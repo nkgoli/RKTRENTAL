@@ -9,16 +9,17 @@
   border-radius: 3px;
 }
 
-.scope :global(.nav-label) {
-  color: #fff;
-}
-.scope :global(.sidebar a:focus-visible),
-.scope :global(.sidebar button:focus-visible) {
-  outline-color: #fff;
-}
 .scope :global(.alert a) {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+.homeMeta {
+  min-height: 1lh;
+}
+@media (max-width: 600px) {
+  .homeMeta {
+    min-height: 2lh;
+  }
 }
 .skip {
   position: fixed;

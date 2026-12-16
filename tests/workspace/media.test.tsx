@@ -22,7 +22,7 @@ describe('Overview media card', () => {
     expect(screen.getByText('Cover')).toBeTruthy();
     expect(screen.getByText('Property documents')).toBeTruthy();
     expect(screen.getAllByText('2 of 20 photos')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Set missing.png as cover' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Set cover · missing.png' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove missing.png' })).toBeTruthy();
     expect(screen.queryByText('Move down')).toBeNull();
   });

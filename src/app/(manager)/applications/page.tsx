@@ -279,6 +279,7 @@ export default async function ApplicationsPage({
       />
 
       {await InvitationList({
+        showSend: false,
         organizationId: session.organizationId,
         scope,
         linksUnavailable,

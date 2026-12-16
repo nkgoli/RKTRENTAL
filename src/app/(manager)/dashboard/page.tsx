@@ -60,8 +60,12 @@ export default async function DashboardPage({
     ? Math.min(100, Math.round((dashboard.rentCollectedCents / dashboard.rentDueCents) * 100))
     : 0;
   const { rentRoll, applicationStatusCounts: apps, urgentRequest } = dashboard;
+  // The forecast includes scheduled lease rent even before the ledger posts a charge.
+  const unmatched = !rentRoll.openCount && dashboard.rentDueCents > dashboard.rentCollectedCents;
   const needsCount =
-    (rentRoll.lateCount ? 1 : 0) + (dashboard.openApplications ? 1 : 0) + (urgentRequest ? 1 : 0);
+    (rentRoll.lateCount || unmatched ? 1 : 0) +
+    (dashboard.openApplications ? 1 : 0) +
+    (urgentRequest ? 1 : 0);
   const vacant = Math.max(0, dashboard.unitsTotal - dashboard.unitsOccupied);
   const appBreakdown = [
     apps.SUBMITTED && `${apps.SUBMITTED} awaiting consent`,
@@ -79,7 +83,7 @@ export default async function DashboardPage({
         propertyCount={dashboard.propertyCount}
         needsCount={needsCount}
         actions={[
-          { label: 'View reports', href: '/returns', icon: 'download' },
+          { label: 'View reports', href: '/returns', icon: 'arrow-right' },
           { label: 'Add property', href: '/properties?add=1', primary: true, icon: 'plus' },
         ]}
       />
@@ -89,7 +93,7 @@ export default async function DashboardPage({
         value={wholeUsd(dashboard.rentCollectedCents)}
         detail={
           dashboard.rentDueCents
-            ? `collected of ${wholeUsd(dashboard.rentDueCents)} due this month`
+            ? `collected of ${wholeUsd(dashboard.rentDueCents)} scheduled this month`
             : 'No rent is due this month'
         }
         progress={{
@@ -107,7 +111,9 @@ export default async function DashboardPage({
                 {rentRoll.lateCount ? ` · ${rentRoll.lateCount} late` : ''}
               </span>
             ) : (
-              <span className="muted">No open rent balances</span>
+              <span className="muted">
+                {unmatched ? 'Check posted charges' : 'No open rent balances this month'}
+              </span>
             )}
             <Link className="btn btn-primary btn-sm" href="/payments">
               <Icon name="arrow-right" />
@@ -118,11 +124,13 @@ export default async function DashboardPage({
         stats={[
           {
             label: 'Occupancy',
+            icon: 'properties',
             value: `${dashboard.occupancyPercent}%`,
             detail: `${dashboard.unitsOccupied} of ${dashboard.unitsTotal} units`,
             href: '/properties',
           },
           {
+            icon: 'leases',
             label: `Expiring in ${EXPIRING_WINDOW_DAYS} days`,
             value: dashboard.expiringSoonCount,
             detail: `${dashboard.endingWithin60Count} within 60 days`,
@@ -130,6 +138,7 @@ export default async function DashboardPage({
           },
           {
             label: 'Open repairs',
+            icon: 'maintenance',
             value: dashboard.openMaintenanceRequests,
             detail: `${dashboard.urgentMaintenanceRequests} urgent`,
             href: '/maintenance',
@@ -144,7 +153,9 @@ export default async function DashboardPage({
             Needs you today
           </h2>
           <div className={styles.needItem}>
-            <p className={`eyebrow ${rentRoll.lateCount ? styles.danger : ''}`}>Late rent</p>
+            <p className={`eyebrow ${rentRoll.lateCount ? styles.danger : ''}`}>
+              {unmatched ? 'Rent collection' : 'Late rent'}
+            </p>
             {rentRoll.lateCount ? (
               <>
                 <h3>
@@ -155,13 +166,25 @@ export default async function DashboardPage({
                   Review late rent →
                 </Link>
               </>
+            ) : unmatched ? (
+              <>
+                <h3>Review this month’s rent</h3>
+                <p className={styles.small}>
+                  Collections are below scheduled rent, but no open charges show for this month.
+                </p>
+                <Link className={styles.itemLink} href="/payments">
+                  Check rent roll →
+                </Link>
+              </>
             ) : (
               <>
                 <h3>No rent is late</h3>
                 <p className={styles.small}>
                   {rentRoll.openCount
                     ? `${wholeUsd(rentRoll.openCents)} open, none past grace`
-                    : 'All paid up this month'}
+                    : dashboard.rentDueCents
+                      ? 'All paid up this month'
+                      : 'No rent scheduled'}
                 </p>
                 <Link className={styles.itemLink} href="/payments">
                   Open rent roll →
@@ -273,7 +296,7 @@ export default async function DashboardPage({
               href="/leases?tab=expiring"
               aria-label={`View all ${dashboard.expiringSoonCount} leases ending within ${EXPIRING_WINDOW_DAYS} days`}
             >
-              View all {dashboard.expiringSoonCount} →
+              View all {dashboard.expiringSoonCount} leases →
             </Link>
           </div>
           {dashboard.expiringLeases.length ? (

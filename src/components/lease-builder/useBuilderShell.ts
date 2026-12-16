@@ -8,7 +8,7 @@ export function useBuilderShell() {
   useEffect(() => {
     const covered = Array.from(
       document.querySelectorAll<HTMLElement>(
-        '#manager-sidebar, .topbar, .skip, a[href="#main-content"]',
+        '#manager-sidebar, .appbar, .manager-tabbar, .topbar, .skip, a[href="#main-content"]',
       ),
     );
     const previous = covered.map((element) => element.inert);

@@ -187,8 +187,8 @@
   color: var(--design-danger);
 }
 .cents {
-  font-size: 0.62em;
-  opacity: 0.55;
+  font-size: 0.68em;
+  color: var(--design-muted);
 }
 .tileDetail {
   color: var(--design-muted);

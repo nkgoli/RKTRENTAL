@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Icon } from '../shell/Icons';
 import { cx } from './cx';
 
 export type SummaryStat = {
   label: string;
+  icon?: 'properties' | 'leases' | 'maintenance';
   value: ReactNode;
   detail?: ReactNode;
   /** Makes the whole stat card a link to the page that explains the figure. */
@@ -74,6 +76,7 @@ export function SummaryBand({
           {stats.map((stat) => {
             const body = (
               <>
+                {stat.icon && <Icon name={stat.icon} />}
                 <span className="summary-stat-label">{stat.label}</span>
                 <strong>{stat.value}</strong>
                 {stat.detail && <small>{stat.detail}</small>}

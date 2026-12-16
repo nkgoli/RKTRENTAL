@@ -12,7 +12,7 @@ afterEach(() => {
 
 it('shows account context and returns focus when Escape closes the menu', () => {
   render(<AccountMenu initials="AR" name="Alex Rivera" description="Maple Court · Unit 4B" />);
-  const trigger = screen.getByRole('button', { name: 'Account menu' });
+  const trigger = screen.getByRole('button', { name: 'Account menu · AR' });
   fireEvent.click(trigger);
   expect(screen.getByText('Maple Court · Unit 4B')).toBeTruthy();
   const signOut = screen.getByRole('button', { name: 'Sign out' });

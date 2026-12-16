@@ -69,7 +69,7 @@ export default async function MorePage() {
                 <Icon name="integrations" />
                 <span>
                   <strong>Integrations</strong>
-                  <small>Owner payouts coming soon</small>
+                  <small>Payments, screening and rent comps</small>
                 </span>
                 <Icon name="chevron-right" />
               </a>

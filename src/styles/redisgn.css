@@ -1,167 +1,145 @@
-/* Designs/redisgn layer, loaded after globals.css and accessibility.css.
-   Ink sidebar with grouped navigation, white bordered summaries, medium Outfit headings,
-   pill actions and an 8px spacing unit. Phones get an app bar and a five-tab bar with More. */
-
+/* Shared shell, surfaces and controls. Responsive summary sizes live in hero-density.css. */
 body {
   font-size: 15px;
 }
 
-/* ---------- Shell ---------- */
 .app {
   grid-template-columns: minmax(0, 1fr);
 }
 .sidebar {
-  background: var(--design-text);
-  color: #fff;
-  border-right: 0;
-  padding: 28px 20px 20px;
-  gap: 20px;
+  padding: 20px 14px 14px;
+  gap: 16px;
 }
 .sidebar-head {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+  padding: 0 8px;
 }
 .brand {
   height: auto;
   padding: 0;
-  font-family: var(--design-heading-font);
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--design-text);
+  font-size: 22px;
+  letter-spacing: -0.035em;
+  color: var(--rr-pine);
 }
-.sidebar .brand {
-  color: #fff;
-}
-.sidebar-user {
-  margin: 0;
-  color: var(--rr-ink-muted);
-  font-size: 13px;
-  line-height: 1.45;
+.brand svg {
+  width: 32px;
+  height: 32px;
+  flex: none;
 }
 .nav {
-  gap: 12px;
+  gap: clamp(8px, 1.5vh, 22px);
+  padding-block: 6px;
 }
 .nav a.active::after,
 .nav a.active::before {
   display: none;
 }
-.nav-section {
-  gap: 4px;
+.nav-label {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  font-weight: 650;
 }
-.nav-label,
-.scope .nav-label {
-  height: auto;
-  padding: 0 0 4px;
-  color: var(--rr-ink-muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-}
-.nav a {
-  min-height: 36px;
-  padding: 0 16px;
-  gap: 10px;
-  border-radius: 999px;
-  color: #fff;
+.nav a,
+.sidebar-integrations {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px;
+  min-height: clamp(34px, 4.6vh, 44px);
   font-size: 14px;
   font-weight: 500;
+  border-radius: var(--rr-control-radius);
+  color: var(--design-text);
 }
-.nav a svg {
-  width: 16px;
-  height: 16px;
-  color: var(--rr-ink-muted);
+.nav a svg,
+.sidebar-integrations svg {
+  color: var(--design-muted);
+  width: 19px;
+  height: 19px;
+  flex: none;
 }
-.nav a:hover {
-  background: rgb(255 255 255 / 0.08);
-  color: #fff;
-}
-.nav a:hover svg {
-  color: #fff;
+.sidebar-integrations.active,
+.sidebar-integrations:hover {
+  background: var(--rr-primary-tint);
 }
 .nav a.active,
-.nav a.active:hover {
-  background: var(--design-primary);
-  color: #fff;
+.sidebar-integrations.active {
+  color: var(--design-primary);
+  font-weight: 650;
 }
-.nav a.active svg {
-  color: #fff;
+.nav a.active svg,
+.sidebar-integrations.active svg {
+  color: currentColor;
 }
 .sidebar-foot {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
-  padding: 16px 0 0;
+  min-height: auto;
+  padding: 8px 0 0;
+  gap: 2px;
   border: 0;
-  border-top: 1px solid rgb(255 255 255 / 0.14);
   border-radius: 0;
-  background: transparent;
+  border-top: 1px solid var(--rr-border);
 }
-.sidebar-integrations {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 8px;
-  border-radius: 12px;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.4;
-}
-.sidebar-integrations svg {
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
-  flex: none;
-}
-.sidebar-integrations small,
-.sidebar-foot small {
-  display: block;
-  white-space: normal;
-  overflow: visible;
-  color: var(--rr-ink-muted);
-  font-size: 13px;
-  font-weight: 400;
-}
-.sidebar-integrations:hover,
-.sidebar-integrations.active {
-  background: rgb(255 255 255 / 0.08);
-}
-.sidebar-signout,
-.sidebar .sidebar-signout {
-  display: inline-flex;
+.sidebar-account {
+  margin-top: 8px;
+  border-top: 1px solid var(--rr-border);
+  padding: 14px 0 0 4px;
+  display: grid;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 40px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--rr-ink-muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  font-size: 13px;
 }
-.sidebar-signout svg {
-  width: 16px;
-  height: 16px;
+.sidebar-user strong {
+  display: block;
+  margin-bottom: 2px;
+}
+.sidebar-user small {
+  color: var(--design-muted);
+}
+.sidebar .sidebar-signout {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 40px;
+  color: var(--design-muted);
 }
 .sidebar-signout:hover {
-  background: rgb(255 255 255 / 0.08);
-  color: #fff;
+  background: var(--rr-primary-tint);
 }
-.sidebar :where(a, button):focus-visible,
-.scope .sidebar a:focus-visible,
-.scope .sidebar button:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
+@media (max-height: 820px) {
+  .sidebar {
+    padding-block: 10px;
+    gap: 6px;
+  }
+  .nav {
+    gap: 6px;
+  }
+  .nav a,
+  .sidebar-integrations {
+    min-height: 32px;
+  }
+  .nav-label {
+    height: 16px;
+  }
+  .sidebar-account {
+    margin-top: 4px;
+    padding-top: 6px;
+  }
+}
+@media (max-height: 480px) and (min-width: 1024px) {
+  .app .sidebar {
+    overflow-y: auto;
+  }
+  .sidebar .nav {
+    flex: none;
+    overflow: visible;
+  }
+}
+.sidebar :is(a, button):focus-visible {
+  outline: 2px solid var(--design-primary);
+  outline-offset: -2px;
 }
 
 /* Phone and tablet app bar. */
@@ -207,7 +185,7 @@ body {
   height: 36px;
 }
 
-/* Phone tab bar: Home, Properties, People, Payments and More. */
+/* Phone tab bar: Home, Properties, People, Payments and Sections. */
 .tabbar {
   position: fixed;
   left: 0;
@@ -235,7 +213,7 @@ body {
   min-height: 52px;
   padding: 4px 2px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--rr-control-radius);
   color: var(--design-muted);
   font-size: 12px;
   font-weight: 500;
@@ -256,9 +234,8 @@ body {
 }
 .tabbar a span {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: clamp(10px, 3vw, 12px);
+  overflow-wrap: anywhere;
 }
 .main {
   padding-bottom: 88px;
@@ -266,8 +243,12 @@ body {
 @media (min-width: 1024px) {
   .app {
     grid-template-columns: 240px minmax(0, 1fr);
-    /* The ink rail continues below the sticky sidebar on long pages. */
-    background: linear-gradient(to right, var(--design-text) 240px, transparent 240px);
+    background: linear-gradient(
+      to right,
+      var(--design-surface) 239px,
+      var(--rr-border) 239px 240px,
+      transparent 240px
+    );
   }
   .appbar,
   .tabbar {
@@ -296,7 +277,8 @@ body {
   font-size: 28px;
   font-weight: 500;
   line-height: 1.15;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.03em;
+  font-weight: 580;
 }
 .topbar-sub,
 .topbar .topbar-sub {
@@ -326,11 +308,11 @@ body {
     padding: 48px var(--rr-gutter) 32px;
   }
   .topbar h1 {
-    font-size: 30px;
+    font-size: 34px;
   }
   .topbar-sub,
   .topbar .topbar-sub {
-    font-size: 16px;
+    font-size: 14px;
   }
   .page {
     gap: 32px;
@@ -349,7 +331,7 @@ body {
 .hero {
   border-radius: var(--rr-card-radius);
   border: 1px solid var(--rr-border);
-  box-shadow: none;
+  box-shadow: var(--rr-card-shadow);
 }
 .card {
   padding: var(--rr-card-pad);
@@ -540,8 +522,8 @@ a.summary-stat:hover {
 /* ---------- Controls ---------- */
 .btn {
   min-height: 40px;
-  padding: 0 20px;
-  border-radius: 999px;
+  padding: 0 16px;
+  border-radius: var(--rr-control-radius);
   font-weight: 600;
   font-size: 15px;
   box-shadow: none;
@@ -564,9 +546,9 @@ a.summary-stat:hover {
 .btn-secondary,
 .btn-light {
   background: var(--design-surface);
-  color: var(--design-primary);
-  border-color: var(--design-primary);
-  box-shadow: none;
+  color: var(--design-text);
+  border-color: var(--rr-border);
+  box-shadow: var(--rr-shadow);
 }
 .btn-secondary:hover,
 .btn-light:hover {
@@ -576,9 +558,7 @@ a.summary-stat:hover {
   background: var(--design-text);
   border-color: var(--design-text);
 }
-.btn-danger {
-  border-radius: 999px;
-}
+
 .btn-sm {
   min-height: 32px;
   padding: 0 14px;
@@ -622,12 +602,12 @@ a.summary-stat:hover {
 }
 .badge.info {
   background: var(--rr-primary-tint);
-  color: #3340c4;
+  color: var(--design-primary);
 }
 
 .avatar {
   background: var(--rr-primary-tint);
-  color: #3340c4;
+  color: var(--design-primary);
   font-weight: 600;
 }
 
@@ -689,7 +669,7 @@ a.summary-stat:hover {
 .field textarea {
   min-height: var(--rr-control);
   padding: 9px 14px;
-  border-radius: 12px;
+  border-radius: var(--rr-control-radius);
   border-color: var(--rr-border-strong);
   font-size: 15px;
 }
@@ -798,4 +778,119 @@ h3.eyebrow,
 }
 .dialog-head h2 {
   font-weight: 500;
+}
+
+/* Focus must clear the sticky app header and bottom navigation on smaller screens. */
+@media (max-width: 1023px) {
+  /* Only the content row should grow while the streamed page is still short. */
+  .app {
+    grid-template-rows: auto 1fr;
+  }
+  html:has(.app) {
+    scroll-padding-block: 72px calc(86px + env(safe-area-inset-bottom));
+  }
+  .main {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .main :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+    font-size: 16px;
+  }
+  .topbar-actions {
+    gap: 8px;
+  }
+  .topbar-actions .btn {
+    min-height: 44px;
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn,
+  .nav a,
+  a.summary-stat,
+  .tabbar a {
+    transition:
+      background-color 140ms ease,
+      color 140ms ease,
+      border-color 140ms ease;
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+}
+
+/* The enclosing search field draws one continuous focus ring. */
+.app .search input:focus-visible {
+  outline: none;
+}
+.find-page,
+button.appbar-icon {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.find-page {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  min-height: 36px;
+  border: 1px solid var(--rr-border);
+  color: var(--design-muted);
+  background: var(--rr-subtle);
+  border-radius: var(--rr-control-radius);
+  font: inherit;
+  font-size: 14px;
+}
+.find-page svg,
+.page-finder a svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.find-page:hover {
+  border-color: var(--design-primary);
+}
+.page-finder .search {
+  width: 100%;
+  max-width: none;
+}
+.page-finder p {
+  font-size: 13px;
+  margin-block: 10px;
+}
+.page-finder ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.page-finder a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: var(--rr-control-radius);
+  color: var(--design-text);
+  font-weight: 500;
+}
+.page-finder a svg:last-child {
+  margin-left: auto;
+  color: var(--design-muted);
+}
+.page-finder a:is(:focus-visible, :hover) {
+  background: var(--rr-primary-tint);
+}
+@media (max-width: 380px) {
+  .appbar {
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  .appbar-actions {
+    gap: 2px;
+  }
+  .appbar .brand {
+    font-size: 18px;
+    gap: 6px;
+  }
 }

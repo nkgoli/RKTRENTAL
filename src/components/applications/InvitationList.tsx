@@ -21,7 +21,10 @@ export async function InvitationList({
   organizationId,
   scope,
   linksUnavailable,
+  showSend = true,
 }: {
+  /** The portfolio header already offers Send. Embedded property views need it here. */
+  showSend?: boolean;
   organizationId: string;
   scope: ScopeFilter;
   /** Reason secure application links cannot be issued, or empty when they can. */
@@ -54,9 +57,20 @@ export async function InvitationList({
     >
       <div className={styles.listHead}>
         <h2 id="invitations-title">Invitations · {open ? `${open} open` : 'none open'}</h2>
-        <Button href={sendHref} variant="secondary" size="sm" icon="arrow-right">
-          Send application
-        </Button>
+        {showSend ? (
+          <Button href={sendHref} variant="secondary" size="sm" icon="arrow-right">
+            Send application
+          </Button>
+        ) : (
+          <Button
+            href={`/applications/invitations${query.size ? `?${query}` : ''}`}
+            variant="secondary"
+            size="sm"
+            icon="arrow-right"
+          >
+            View all invitations
+          </Button>
+        )}
       </div>
       {linksUnavailable && (
         <Alert tone="warning">
@@ -90,7 +104,7 @@ export async function InvitationList({
           })}
         </ul>
       )}
-      {invitations.length > 0 && (
+      {showSend && invitations.length > 0 && (
         <Link
           className={styles.viewAll}
           href={`/applications/invitations${query.size ? `?${query}` : ''}`}

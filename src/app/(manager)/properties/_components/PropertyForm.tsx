@@ -1,7 +1,16 @@
 'use client';
 
 import { useActionState, useEffect, useId, useRef, useState } from 'react';
-import { Alert, Button, ConfirmDialog, Field, FormRow, Input, Select, useToast } from '@/components/ui';
+import {
+  Alert,
+  Button,
+  ConfirmDialog,
+  Field,
+  FormRow,
+  Input,
+  Select,
+  useToast,
+} from '@/components/ui';
 import {
   createPropertyAction,
   savePropertyPageAction,
@@ -102,7 +111,9 @@ export function PropertyForm({
       },
     };
   }
-  const e = state.errors ?? {};
+  const e = { ...state.errors };
+  // Clear the local minimum error immediately without discarding server-side validation.
+  if (e.unitCount === 'Enter at least 1 unit.' && Number(values.unitCount) >= 1) delete e.unitCount;
   const formId = useId();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -306,7 +317,17 @@ export function AddPropertyForm({
   return <PropertyForm owners={owners} cancelHref="/properties" onCancel={onCancel} />;
 }
 
-export function ArchiveButton({ propertyId, archived, propertyName = 'property', compact }: { propertyId: string; archived: boolean; propertyName?: string; /** Small button with no top margin, for the overview's archive row. */ compact?: boolean }) {
+export function ArchiveButton({
+  propertyId,
+  archived,
+  propertyName = 'property',
+  compact,
+}: {
+  propertyId: string;
+  archived: boolean;
+  propertyName?: string;
+  /** Small button with no top margin, for the overview's archive row. */ compact?: boolean;
+}) {
   const [state, action, pending] = useActionState(setPropertyArchivedAction, empty);
   const [open, setOpen] = useState(false);
   const toast = useToast();
@@ -318,10 +339,30 @@ export function ArchiveButton({ propertyId, archived, propertyName = 'property',
   }, [state, toast]);
   return (
     <div className="row" style={compact ? undefined : { marginTop: 12 }}>
-      <Button type="button" onClick={() => setOpen(true)} variant={archived ? 'secondary' : 'danger'} size={compact ? 'sm' : 'md'} disabled={pending}>
+      <Button
+        type="button"
+        onClick={() => setOpen(true)}
+        variant={archived ? 'secondary' : 'danger'}
+        size={compact ? 'sm' : 'md'}
+        disabled={pending}
+      >
         {archived ? 'Restore property' : 'Archive property'}
       </Button>
-      <ConfirmDialog open={open} onClose={() => setOpen(false)} title={`${archived ? 'Restore' : 'Archive'} ${propertyName}?`} description={archived ? 'It returns to your active portfolio.' : 'It leaves your active portfolio. Its records stay saved and you can restore it later.'} confirmLabel={pending ? 'Saving…' : archived ? 'Restore property' : 'Archive property'} tone={archived ? 'primary' : 'danger'} pending={pending} action={action} fields={{ propertyId, archived: String(!archived) }}>
+      <ConfirmDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`${archived ? 'Restore' : 'Archive'} ${propertyName}?`}
+        description={
+          archived
+            ? 'It returns to your active portfolio.'
+            : 'It leaves your active portfolio. Its records stay saved and you can restore it later.'
+        }
+        confirmLabel={pending ? 'Saving…' : archived ? 'Restore property' : 'Archive property'}
+        tone={archived ? 'primary' : 'danger'}
+        pending={pending}
+        action={action}
+        fields={{ propertyId, archived: String(!archived) }}
+      >
         {state.message && !state.ok && <FieldError message={state.message} />}
       </ConfirmDialog>
     </div>

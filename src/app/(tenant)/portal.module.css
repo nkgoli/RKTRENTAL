@@ -148,18 +148,39 @@
   color: var(--design-muted);
 }
 .rentHero {
-  border: 1px solid var(--rr-border);
   border-radius: var(--design-radius);
-  background: var(--design-surface);
-  padding: 16px 20px;
+  background: var(--rr-pine) url('/neighborhood.svg') right bottom / min(48%, 224px) auto no-repeat;
+  padding: 20px;
+  color: white;
   display: grid;
+  grid-template-columns: minmax(0, 65%);
   gap: 10px;
+  overflow-wrap: anywhere;
+}
+.rentHero :global(.eyebrow) {
+  color: var(--rr-mint);
+}
+.homeLease .rentHero :global(.btn) {
+  background: var(--rr-mint);
+  color: var(--rr-pine);
+  border: none;
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+  white-space: normal;
+}
+.homeLease .rentHero :global(.btn:hover) {
+  background: white;
+}
+.homeLease .rentHero :global(.btn:focus-visible) {
+  outline-color: white;
 }
 .paymentRow {
   display: grid;
   gap: 12px;
 }
 .homeLease .rentHero :global(.amount) {
+  color: white;
   font: 500 40px/1.1 var(--design-heading-font);
   letter-spacing: -0.045em;
 }
@@ -168,16 +189,17 @@
   margin: 0;
 }
 .rentHero .heroNote {
-  color: var(--design-muted);
+  color: #e1f6ee;
 }
 .rentHero .pending {
+  color: var(--design-text);
   border-left: 3px solid var(--design-primary);
   padding: 12px;
   background: var(--rr-primary-tint);
 }
 .homeLease .rentHero :global(.amount).settled {
   font-size: 30px;
-  color: var(--design-accent);
+  color: var(--rr-mint);
 }
 .quickActions {
   display: grid;
@@ -209,19 +231,12 @@
     font-size: 38px;
   }
 }
-/* Wide screens: the hero column fits the amount and Pay now side by side again. */
-@media (min-width: 1200px) {
-  .homeGrid .paymentRow {
-    grid-template-columns: minmax(0, 1fr) 184px;
-    align-items: center;
-  }
-}
 .homeLease .quickActions :global(.tile) {
   padding: 14px;
   gap: 5px;
   background: var(--design-surface);
   border-radius: var(--design-radius);
-  box-shadow: 0 2px 3px #17233a14;
+  box-shadow: var(--rr-card-shadow);
 }
 .homeLease .quickActions :global(.tile-icon) {
   width: 30px;
@@ -260,7 +275,7 @@
   font-size: 14px;
 }
 .homeLease :global(.card) {
-  box-shadow: 0 2px 3px #17233a14;
+  box-shadow: var(--rr-card-shadow);
 }
 .activity {
   list-style: none;
@@ -428,5 +443,16 @@
   }
   .sectionLinks a {
     font-size: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .homeLease .quickActions :global(.tile) {
+    padding: 10px 8px;
+    overflow-wrap: anywhere;
+  }
+  .rentHero {
+    background-image: none;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

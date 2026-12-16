@@ -76,18 +76,27 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
       )}
 
       <nav className={portal.sectionLinks} aria-label="Repair sections">
-        <a href="#new-request">New repair request</a>
+        {view.canSubmit && <a href="#new-request">New repair request</a>}
         <a href="#your-requests">Your requests ({view.requests.length})</a>
       </nav>
-      <section className="card" id="new-request" aria-labelledby="new-request-title">
-        <div className={`card-header ${styles.formHeader}`}>
-          <h2 id="new-request-title" style={{ fontSize: 20 }}>
-            New repair request
-          </h2>
-          {view.unitLabel && <Badge tone="info">{view.unitLabel}</Badge>}
-        </div>
-        <RepairForm />
-      </section>
+      {view.canSubmit ? (
+        <section className="card" id="new-request" aria-labelledby="new-request-title">
+          <div className={`card-header ${styles.formHeader}`}>
+            <h2 id="new-request-title" style={{ fontSize: 20 }}>
+              New repair request
+            </h2>
+            {view.unitLabel && <Badge tone="info">{view.unitLabel}</Badge>}
+          </div>
+          <RepairForm />
+        </section>
+      ) : (
+        <Alert tone="warning">
+          <p>
+            New requests are available during your lease term. <a href="/lease">Check your dates</a>{' '}
+            or contact your property manager for help with a repair.
+          </p>
+        </Alert>
+      )}
 
       <section id="your-requests" aria-labelledby="your-requests-title">
         <div className={styles.sectionHeader}>

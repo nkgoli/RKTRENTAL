@@ -31,12 +31,40 @@ describe('ManagerShell phone navigation', () => {
     expect(screen.getByRole('link', { name: 'Notifications' }).getAttribute('href')).toBe(
       '/notifications',
     );
-    expect(screen.getByRole('button', { name: 'Account menu' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Account menu · JM' })).toBeTruthy();
     expect(sidebar().getAttribute('role')).toBeNull();
     expect(document.getElementById('main-content')!.hasAttribute('inert')).toBe(false);
   });
 
-  it('offers Home, Properties, People, Payments and More in the tab bar', () => {
+  it('filters page shortcuts, handles no results and restores keyboard focus', () => {
+    const modal = HTMLDialogElement.prototype;
+    const { showModal, close } = modal;
+    modal.showModal = function () {
+      this.open = true;
+    };
+    modal.close = function () {
+      this.open = false;
+    };
+    try {
+      render(ui());
+      const trigger = within(sidebar()).getByRole('button', { name: 'Find a page' });
+      trigger.focus();
+      fireEvent.click(trigger);
+      const search = screen.getByRole('searchbox');
+      expect(document.activeElement).toBe(search);
+      fireEvent.change(search, { target: { value: 'zzz' } });
+      expect(screen.getByText(/No matches/)).toBeTruthy();
+      fireEvent.change(search, { target: { value: 'template lease' } });
+      fireEvent.keyDown(search, { key: 'ArrowDown' });
+      expect(document.activeElement?.getAttribute('href')).toBe('/leases/templates');
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      Object.assign(modal, { showModal, close });
+    }
+  });
+
+  it('offers Home, Properties, People, Payments and Sections in the tab bar', () => {
     render(ui());
     const links = within(tabbar()).getAllByRole('link');
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
@@ -44,14 +72,14 @@ describe('ManagerShell phone navigation', () => {
       ['Properties', '/properties'],
       ['People', '/tenants'],
       ['Payments', '/payments'],
-      ['More', '/more'],
+      ['Sections', '/more'],
     ]);
     expect(within(tabbar()).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe(
       'page',
     );
   });
 
-  it('marks More for sections reached from it without claiming to be the page', () => {
+  it('marks Sections for tools reached from it without claiming to be the page', () => {
     for (const [path, current] of [
       ['/leases/abc', 'true'],
       ['/maintenance', 'true'],
@@ -59,7 +87,7 @@ describe('ManagerShell phone navigation', () => {
     ] as const) {
       pathname = path;
       const { unmount } = render(ui());
-      const more = within(tabbar()).getByRole('link', { name: 'More' });
+      const more = within(tabbar()).getByRole('link', { name: 'Sections' });
       expect(more.classList.contains('active')).toBe(true);
       expect(more.getAttribute('aria-current')).toBe(current);
       expect(

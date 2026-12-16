@@ -600,7 +600,7 @@ export default async function DocumentsPage({
                         href={`/api/files/${preview.id}/preview`}
                         target="_blank"
                         rel="noreferrer"
-                        aria-label={`Open ${preview.name} (opens in a new tab)`}
+                        aria-label={`Open in a new tab · ${preview.name}`}
                       >
                         Open in a new tab
                       </a>
@@ -660,7 +660,7 @@ export default async function DocumentsPage({
                       <a
                         className="btn btn-secondary"
                         href={`/api/files/${preview.id}/download`}
-                        aria-label={`Download ${preview.name}`}
+                        aria-label={`Download ${previewIsPdf ? 'PDF' : 'file'} · ${preview.name}`}
                       >
                         <Icon name="download" />
                         {previewIsPdf ? 'Download PDF' : 'Download file'}
@@ -735,7 +735,7 @@ export default async function DocumentsPage({
                                       ? `/properties/${property.id}`
                                       : '/documents'
                                 }
-                                aria-label={`Open ${property?.name ?? 'property'} photo`}
+                                aria-label={`Open ${property?.name ?? 'property'} photo · ${photo.name}`}
                               >
                                 <PhotoImage photo={photo} index={index} />
                               </Link>

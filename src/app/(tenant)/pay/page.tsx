@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/Badge';
 import { PaymentNotice } from './PaymentNotice';
 import { EmptyState } from '@/components/RouteStates';
 import { requireTenantRole } from '@/lib/auth/access';
-import { graceEnd } from '@/lib/ledger/core';
+import { graceEnd, isPastGrace } from '@/lib/ledger/core';
 import { formatUsd, loadTenantPayView, monthLabel } from '@/lib/tenant-pay';
 import { AutopayToggle } from './AutopayToggle';
 import { AddPaymentMethods, PayForm } from './PayForm';
@@ -145,7 +145,12 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
               </p>
             )}
             {grace && view.graceDays > 0 && (
-              <p className={`muted ${styles.note}`}>No late fee if paid by {shortDate(grace)}.</p>
+              <p className={`muted ${styles.note}`}>
+                {dueDate && isPastGrace(dueDate, view.graceDays, new Date())
+                  ? 'Grace period ended'
+                  : 'No late fee if paid by'}{' '}
+                {shortDate(grace)}.
+              </p>
             )}
           </>
         ) : (

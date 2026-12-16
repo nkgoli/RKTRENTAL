@@ -31,7 +31,9 @@ export function EditorPhoto({
         type="button"
         className={styles.thumbnail}
         onClick={() => setOpen(true)}
-        aria-label={`Preview ${name}`}
+        aria-label={
+          failed ? `Preview unavailable · Open for download · ${name}` : `Preview ${name}`
+        }
       >
         {failed ? (
           <span>
@@ -44,7 +46,7 @@ export function EditorPhoto({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt={name} onError={() => setFailed(true)} loading="lazy" />
         )}
-        <span className={styles.photoOverlay}>View photo ↗</span>
+        <span className={styles.photoOverlay}>Preview ↗</span>
       </button>
       <figcaption>
         <strong title={name}>{name}</strong>

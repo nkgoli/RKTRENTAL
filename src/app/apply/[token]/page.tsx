@@ -1,3 +1,4 @@
+import { Icon } from '@/components/shell/Icons';
 import type { Metadata } from 'next';
 import { getApplicantInvitation } from '@/lib/applications/invitations';
 import { ApplicantForm } from '@/components/applications/InvitationForms';
@@ -15,7 +16,10 @@ export default async function ApplyPage({ params }: { params: Promise<{ token: s
   const row = await getApplicantInvitation(token);
   return (
     <main className={styles.public}>
-      <div className={styles.brand}>RocketRental</div>
+      <div className={`brand ${styles.brand}`}>
+        <Icon name="brand" />
+        RocketRental
+      </div>
       {!row ? (
         <section className={styles.card}>
           <h1 className={styles.title}>This invitation is unavailable</h1>

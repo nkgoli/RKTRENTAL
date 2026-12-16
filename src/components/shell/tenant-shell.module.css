@@ -15,7 +15,15 @@
 .header :global(.brand-mark) {
   width: 44px;
   height: 44px;
+  transform: none;
+  background: transparent;
+  box-shadow: none;
 }
+.header :global(.brand-mark svg) {
+  width: 36px;
+  height: 36px;
+}
+.wordmark,
 .topTabs {
   display: none;
 }
@@ -111,9 +119,10 @@
   border-radius: 0 0 8px 8px;
 }
 .navigation a:global(.active) {
-  background: var(--design-primary);
-  border-color: var(--design-primary);
-  color: #fff;
+  color: var(--design-primary);
+  border-color: transparent;
+  border-radius: var(--rr-control-radius);
+  background: var(--rr-primary-tint);
 }
 .navigation a::before {
   display: none;
@@ -141,7 +150,7 @@
 
 @media (min-width: 900px) {
   .shell {
-    max-width: 808px;
+    max-width: 960px;
   }
   .body {
     padding: 24px 24px 48px;
@@ -152,6 +161,12 @@
   /* The active top tab directly below already names the page. */
   .header :global(.title) {
     display: none;
+  }
+  .wordmark {
+    display: block;
+    margin-right: auto;
+    color: var(--rr-pine);
+    font: 600 22px var(--design-heading-font);
   }
   .topTabs {
     display: flex;

@@ -44,9 +44,66 @@ The mind map’s owners use agreement access and manager-run payout views. Vendo
 - On a phone the property form competed with the tab bar, and the builder let focus move behind it. Form actions now sit above the tabs. The builder makes the underlying navigation inert. The app bar keeps its height while data loads.
 - Outside a lease term the repair form used to accept input before rejecting the request. The page now explains the date restriction before entry and preserves request history. The service still rechecks permissions on submit.
 
-## Review environment
+## Private review and page search
 
-Managed Preview was absent (generation 0). During the walkthrough the private app used loopback port 32196. Open `/sign-in` there with the README demo accounts while the local processes are running. It uses a separate temporary database and mock providers. No public deployment, outbound delivery, spending or live transactions.
+Managed Preview could not start the private Node runtime. Orchestra reported `DELIVERY_PREVIEW_STRONG_ISOLATION_UNAVAILABLE` at generation 135. There is no READY link. The previous temporary server is retired. The steps below start the production build on loopback with a new embedded PostgreSQL database, local file storage and sandbox providers. No public deployment, live services, transactions or outbound messages were used.
+
+### Reopen the demo on Windows
+
+Use Node 22+ (tested on 22.23.1) and two fresh PowerShell windows in a clean checkout without a local `.env`, database overrides or provider credentials. Both ports below must be free. Prepare the checkout once per revision in the first window. The review used cached npm packages and Prisma engines. Omit `--offline` on a machine without a populated npm cache.
+
+```powershell
+npm.cmd ci --offline --ignore-scripts --no-audit --no-fund
+npm.cmd ci --prefix prisma --offline --ignore-scripts --no-audit --no-fund
+npm.cmd run build
+```
+
+For each new demo, run this in the first window and wait for “Local PostgreSQL ready”. Stop if startup fails so the next commands cannot target another database.
+
+```powershell
+$env:ROCKETRENTAL_DB_PORT = '55527'
+$env:ROCKETRENTAL_DB_DIR = Join-Path $env:TEMP ("rr-pg-" + [guid]::NewGuid().ToString('N'))
+node --import ./prisma/os-userinfo.mjs scripts/embedded-postgres.mjs
+```
+
+In the second window, apply the migrations, seed the demo accounts and start Next.js. Keep both windows open during review.
+
+```powershell
+$env:DATABASE_URL = (node --env-file=env.example -p "process.env.DATABASE_URL").Replace('localhost:5432','127.0.0.1:55527')
+if ($env:DATABASE_URL -notmatch '@127\.0\.0\.1:55527/rocketrental\?schema=public$') { throw 'Unexpected fixture' }
+$env:ROCKETRENTAL_SANDBOX = 'true'
+$env:ROCKETRENTAL_AUTH_COOKIE_SECURE = 'false'
+$env:ROCKETRENTAL_AUTH_SECRET = node -p "require('crypto').randomBytes(48).toString('hex')"
+$env:STORAGE_DRIVER = 'local'
+$env:STORAGE_LOCAL_DIR = Join-Path $env:TEMP ("rr-files-" + [guid]::NewGuid().ToString('N'))
+$env:NEXT_TELEMETRY_DISABLED = '1'
+npm.cmd run db:migrate
+if ($LASTEXITCODE) { throw 'Migration failed' }
+node --import ./prisma/os-userinfo.mjs --import tsx prisma/seed.ts
+if ($LASTEXITCODE) { throw 'Demo seed failed' }
+npm.cmd run start -- -H 127.0.0.1 -p 32257
+```
+
+Open `/sign-in` on `127.0.0.1` port `32257` over HTTP. Use the [README manager demo account](../../README.md#demo-accounts-dev-only). Stop Next.js with Ctrl+C, then enter `q` in the database window. Each new run creates fresh temporary directories and leaves earlier demo data untouched.
+
+### Finder checks
+
+Use **Find a page** in the sidebar or the search icon in the phone header. The examples now wrap below the input. Matching uses only local destination names, paths, titles and aliases. The first result opens with Enter. Down Arrow focuses it, Tab advances and Escape returns focus to the opener.
+
+| Search | Destinations in order |
+| --- | --- |
+| repair, repairs | Maintenance, New repair request |
+| open repairs | Maintenance |
+| rent roll, open rent roll, check rent roll | Payments |
+| tenants | People (Tenant directory) |
+| templates | Lease templates |
+
+- The manager shell passed 32 tests, including matching, uniqueness, keyboard activation, no results and focus return. Production build, TypeScript, scoped ESLint and Prettier passed. The existing Prisma configuration, lockfile and template CSS warnings remain.
+- Bundled Playwright verified the build ID and opened all five destinations at 1280×800 and 390×844. At 320px, the old placeholder clipped “repairs”. The revised hint fits, no-result searches stay in the dialog, and typing issued no requests.
+- Lighthouse snapshots of the open finder scored 100 across all four categories for desktop “repairs” and mobile “rent roll”. Home navigation scored 100 for accessibility, best practices and SEO at both sizes. Agentic browsing scored 100 desktop and 96 mobile, with a mobile Lighthouse layout shift of 0.092. Separate reload traces measured zero shift and largest contentful paint of 132ms desktop and 1,319ms mobile (390px, fast 4G, 4× CPU slowdown).
+- Current evidence in this checkout’s `.playwright-mcp/` includes `final-search-repairs-1280.jpg`, `final-opened-maintenance-1280.jpg`, `final-search-rent-roll-390.jpg` and `final-opened-payments-390.jpg`. Both flows were captured at both widths.
+
+## Earlier walkthrough evidence
 
 Screenshots are local to the retained Task checkout in `.playwright-mcp/`. These are examples from the walkthrough, so the test balances and counts vary as records were added. Some intermediate screens predate the last change from More to Sections.
 
@@ -61,7 +118,7 @@ Screenshots are local to the retained Task checkout in `.playwright-mcp/`. These
 | Operations and analysis | `maintenance-1280.jpg`, `upload-1280.jpg`, `charts-1280.jpg` | `unit-390.jpg`, `rent-390.jpg` |
 | Tenant self-service | `tenant-lease-1280.jpg` | `tenant-390.jpg`, `repair-sent-390.jpg`, `repair-390.jpg` |
 
-## Checks
+### Earlier checks
 
 - Production build, TypeScript and ESLint passed. The build retained warnings about the existing template editor CSS, Prisma configuration and workspace lockfiles.
 - Scoped Vitest run across the UI and affected workflows passed 902 tests in 147 files. It skipped 56 tests in eight files. The full suite and standalone native browser specs were outside this run.

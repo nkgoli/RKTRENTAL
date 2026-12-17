@@ -16,23 +16,30 @@ const destinations: ManagerNavItem[] = [
   { label: 'New lease', href: '/leases/new', icon: 'leases' },
 ];
 
+// Include Home's shortcuts and the search examples without adding duplicate links.
+const aliases: Record<string, string[]> = {
+  '/maintenance': ['Open repairs'],
+  '/maintenance/new': ['Repairs'],
+  '/payments': ['Open rent roll', 'Check rent roll'],
+};
+
 /** Search only manager destinations. Never send keystrokes or load customer records. */
 export function PageFinder({ close }: { close: () => void }) {
   const [query, setQuery] = useState('');
-  const matches = destinations.filter(({ label, href, title }) =>
-    query
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .every((word) => [label, href, title].join(' ').toLowerCase().includes(word)),
-  );
+  const filter = query.trim().toLowerCase();
+  const words = filter.split(/\s+/);
+  const matches = destinations.filter(({ label, href, title }) => {
+    const text = [label, href, title, ...(aliases[href] ?? [])].join(' ').toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
   return (
     <Dialog open onClose={close} title="Find a page" size="sm" className="page-finder">
       <div className="search">
         <Icon name="search" />
         <input
           aria-label="Filter pages"
-          placeholder="Try tenants, templates or repairs"
+          aria-describedby="page-finder-status"
+          placeholder="Filter pages"
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -47,12 +54,13 @@ export function PageFinder({ close }: { close: () => void }) {
           }}
         />
       </div>
-      <p role="status" className="muted">
+      <p id="page-finder-status" role="status" className="muted">
         {matches.length
           ? matches.length === 1
             ? '1 page'
             : matches.length + ' pages'
           : 'No matches. Try a shorter search.'}
+        {!filter && ' · Try tenants, templates or repairs'}
       </p>
       <ul>
         {matches.map((item) => (

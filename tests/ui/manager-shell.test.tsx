@@ -36,32 +36,69 @@ describe('ManagerShell phone navigation', () => {
     expect(document.getElementById('main-content')!.hasAttribute('inert')).toBe(false);
   });
 
-  it('filters page shortcuts, handles no results and restores keyboard focus', () => {
-    const modal = HTMLDialogElement.prototype;
-    const { showModal, close } = modal;
-    modal.showModal = function () {
-      this.open = true;
-    };
-    modal.close = function () {
-      this.open = false;
-    };
-    try {
+  describe('Find a page', () => {
+    beforeEach(() => {
+      const modal = HTMLDialogElement.prototype;
+      const { showModal, close } = modal;
+      modal.showModal = function () {
+        this.open = true;
+      };
+      modal.close = function () {
+        this.open = false;
+      };
+      return () => {
+        Object.assign(modal, { showModal, close });
+      };
+    });
+
+    it.each([
+      ['tenants', ['/tenants']],
+      ['templates', ['/leases/templates']],
+      ['repair', ['/maintenance', '/maintenance/new']],
+      ['repairs', ['/maintenance', '/maintenance/new']],
+      ['open repairs', ['/maintenance']],
+      ['new repair', ['/maintenance/new']],
+      ['rent roll', ['/payments']],
+      ['check rent roll', ['/payments']],
+      ['  Open   RENT roll ', ['/payments']],
+      ['rent analysis', ['/rent-analysis']],
+    ] as const)('shows the relevant destinations once for "%s"', (query, expected) => {
+      render(ui());
+      const appbar = within(document.querySelector<HTMLElement>('.appbar')!);
+      fireEvent.click(appbar.getByRole('button', { name: 'Find a page' }));
+      const finder = within(screen.getByRole('dialog'));
+      const search = finder.getByRole('searchbox');
+      fireEvent.change(search, { target: { value: query } });
+      const links = finder.queryAllByRole('link');
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(expected);
+
+      const activate = vi.fn((event: Event) => event.preventDefault());
+      links[0].addEventListener('click', activate);
+      fireEvent.keyDown(search, { key: 'Enter' });
+      expect(activate).toHaveBeenCalledOnce();
+    });
+
+    it('handles no results and restores keyboard focus', () => {
       render(ui());
       const trigger = within(sidebar()).getByRole('button', { name: 'Find a page' });
       trigger.focus();
       fireEvent.click(trigger);
-      const search = screen.getByRole('searchbox');
+      const search = screen.getByRole('searchbox', {
+        description: /Try tenants, templates or repairs/,
+      });
       expect(document.activeElement).toBe(search);
+      const all = within(screen.getByRole('dialog')).getAllByRole('link');
+      expect(new Set(all.map((link) => link.getAttribute('href'))).size).toBe(all.length);
       fireEvent.change(search, { target: { value: 'zzz' } });
       expect(screen.getByText(/No matches/)).toBeTruthy();
+      fireEvent.keyDown(search, { key: 'Enter' });
+      expect(document.activeElement).toBe(search);
       fireEvent.change(search, { target: { value: 'template lease' } });
       fireEvent.keyDown(search, { key: 'ArrowDown' });
       expect(document.activeElement?.getAttribute('href')).toBe('/leases/templates');
       fireEvent.click(screen.getByRole('button', { name: 'Close' }));
       expect(document.activeElement).toBe(trigger);
-    } finally {
-      Object.assign(modal, { showModal, close });
-    }
+    });
   });
 
   it('offers Home, Properties, People, Payments and Sections in the tab bar', () => {

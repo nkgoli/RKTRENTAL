@@ -135,7 +135,7 @@
 }
 
 .operationHint {
-  color: #3340c4;
+  color: var(--rr-primary-hover);
   font-size: 13px;
 }
 

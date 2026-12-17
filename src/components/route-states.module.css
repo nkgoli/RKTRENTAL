@@ -73,7 +73,7 @@
 }
 
 .empty .stateMark {
-  background: var(--rr-ok-bg);
+  background: var(--rr-primary-tint);
   color: var(--design-accent);
 }
 

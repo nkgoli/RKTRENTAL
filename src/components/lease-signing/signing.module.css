@@ -84,7 +84,7 @@
   color: var(--design-muted);
 }
 .signed {
-  color: #007770;
+  color: var(--rr-ok);
 }
 .waiting {
   color: var(--design-muted);

@@ -18,7 +18,7 @@ body {
   padding: 0;
   font-size: 22px;
   letter-spacing: -0.035em;
-  color: var(--rr-pine);
+  color: var(--rr-hero);
 }
 .brand svg {
   width: 32px;
@@ -542,6 +542,10 @@ a.summary-stat:hover {
 .btn-primary:hover {
   background: var(--rr-primary-hover);
   border-color: var(--rr-primary-hover);
+}
+.btn-primary:active {
+  background: var(--rr-primary-active);
+  border-color: var(--rr-primary-active);
 }
 .btn-secondary,
 .btn-light {

@@ -81,31 +81,30 @@ export function Statement({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 /**
- * Colours from `src/styles/globals.css`. SVG attributes cannot read CSS variables, so the
- * values are repeated here. Charts use the `--chart-*` palette in its fixed order; the app
- * tokens below it stay for other panels.
+ * Inline SVG marks and their HTML legends resolve the same palette as the dashboard.
+ * Preserve the ROI entity assignments when changing the order of comparison colours.
  */
 export const chartColors = {
-  indigo: '#3e4fe5', // --chart-1
-  teal: '#0e9384', // --chart-2
-  orange: '#d9732f', // --chart-3
-  violet: '#a855c7', // --chart-4
-  negative: '#b4233f', // --chart-negative
-  grid: '#eceff4', // --chart-grid
-  axis: '#6b778a', // --chart-axis
-  primary: '#3e4fe5', // --design-primary
-  primaryDark: '#2c39b3', // --rr-primary-active
+  indigo: 'var(--chart-1)',
+  teal: 'var(--chart-3)',
+  orange: 'var(--chart-2)',
+  violet: 'var(--chart-4)',
+  negative: 'var(--chart-negative)',
+  grid: 'var(--chart-grid)',
+  axis: 'var(--chart-axis)',
+  primary: 'var(--design-primary)',
+  primaryDark: 'var(--rr-primary-active)',
   primaryMid: '#6383e6',
   primaryLight: '#a7b9f0',
   primaryPale: '#dbe4ff',
-  navy: '#17233a', // --rr-navy
-  accent: '#007f7a', // --design-accent, --rr-ok
+  navy: 'var(--rr-navy)',
+  accent: 'var(--design-accent)',
   accentDark: '#06606f',
-  ink: '#17233a', // --design-text
-  muted: '#58677d', // --design-muted
-  mutedMid: '#7e8b9e', // --rr-border-strong
+  ink: 'var(--design-text)',
+  muted: 'var(--design-muted)',
+  mutedMid: 'var(--rr-border-strong)',
   mutedLight: '#a3aebf',
-  border: '#dce3ed', // --rr-border
+  border: 'var(--rr-border)',
   bad: '#b4233f', // --design-danger, --rr-bad
   warn: '#8a4b09', // --rr-warn
   warm: '#cf8a68', // --rr-warm
@@ -120,7 +119,7 @@ export const seriesPalette = [
 ];
 
 /**
- * One colour per entity across every ROI chart: cash flow is always indigo, principal teal,
+ * One colour per entity across every ROI chart: cash flow is always blue, principal teal,
  * interest orange, appreciation violet; loan balances are a neutral context line, and running
  * totals a dark neutral line so they never pass for another series.
  */

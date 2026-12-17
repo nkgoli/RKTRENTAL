@@ -235,7 +235,7 @@
   background: var(--rr-primary-hover);
 }
 .btnPrimary:active:not(:disabled) {
-  background: #2c39b3;
+  background: var(--rr-primary-active);
 }
 .btnOutline {
   border-color: var(--lb-soft-control);
@@ -1123,7 +1123,7 @@ button.step:disabled {
   box-shadow: 0 0 0 4px var(--lb-tint);
 }
 .timelineEnd {
-  border: 2px solid rgb(62 79 229 / 0.4);
+  border: 2px solid color-mix(in srgb, var(--design-primary) 40%, transparent);
   background: #fff;
   box-shadow: none;
 }
@@ -1133,10 +1133,14 @@ button.step:disabled {
   height: 2px;
   margin: 0 10px;
   border-radius: 2px;
-  background: rgb(62 79 229 / 0.35);
+  background: color-mix(in srgb, var(--design-primary) 35%, transparent);
 }
 .timelineOpen {
-  background: linear-gradient(90deg, rgb(62 79 229 / 0.4), rgb(62 79 229 / 0.06));
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--design-primary) 40%, transparent),
+    color-mix(in srgb, var(--design-primary) 6%, transparent)
+  );
 }
 .timelineLabel {
   position: absolute;

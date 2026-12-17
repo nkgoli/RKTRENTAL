@@ -9,7 +9,7 @@
 .dashboard :global(.summary-band-main) {
   justify-content: center;
   border-radius: var(--design-radius);
-  background: var(--rr-pine) url('/neighborhood.svg') right bottom / min(44%, 280px) auto no-repeat;
+  background: var(--rr-hero) url('/neighborhood.svg') right bottom / min(44%, 280px) auto no-repeat;
   padding: 18px 24px;
   gap: 4px;
 }
@@ -18,31 +18,31 @@
   color: white;
 }
 .dashboard :global(.summary-band-main .eyebrow) {
-  color: var(--rr-mint);
+  color: var(--rr-sky);
 }
 .dashboard :global(.summary-band-value) {
   font-size: clamp(36px, 4vw, 54px);
   overflow-wrap: anywhere;
 }
 .dashboard :global(.summary-band-progress .bar) {
-  background: #49746b;
+  background: var(--rr-hero-track);
 }
 .dashboard :global(.summary-band-progress .bar > span) {
-  background: var(--rr-mint);
+  background: var(--rr-sky);
 }
 .dashboard :global(.summary-band-foot) {
   gap: 8px 14px;
   font-size: 13px;
 }
 .dashboard :global(.summary-band-foot .muted) {
-  color: #d3ece5;
+  color: var(--rr-hero-muted);
 }
 .dashboard :global(.summary-band-foot .danger) {
   color: #ffdaa8;
 }
 .dashboard :global(.summary-band-foot .btn) {
-  background: var(--rr-mint);
-  color: var(--rr-pine);
+  background: var(--rr-sky);
+  color: var(--rr-hero);
   border: 0;
   min-height: 36px;
 }

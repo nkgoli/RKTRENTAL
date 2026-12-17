@@ -9,7 +9,7 @@
 
 .card {
   width: min(100%, 440px);
-  box-shadow: 0 18px 64px rgb(16 63 57 / 9%);
+  box-shadow: 0 18px 64px rgb(19 52 129 / 9%);
   overflow: hidden;
   border: 1px solid var(--rr-border);
   border-radius: var(--design-radius);
@@ -20,7 +20,7 @@
   padding: 28px 28px 20px;
   border-bottom: 1px solid var(--rr-border);
   border-radius: var(--design-radius) var(--design-radius) 0 0;
-  background: var(--rr-pine) url('/neighborhood.svg') right bottom / 40% auto no-repeat;
+  background: var(--rr-hero) url('/neighborhood.svg') right bottom / 40% auto no-repeat;
   color: white;
 }
 .cardHead :is(.brand, h1, .description, .period) {
@@ -32,7 +32,7 @@
 }
 .cardHead .description {
   font-size: 14px;
-  color: #e1f6ee;
+  color: var(--rr-hero-muted);
 }
 .brand {
   display: flex;
@@ -219,9 +219,9 @@
 }
 
 .success {
-  border-color: var(--design-accent);
+  border-color: var(--rr-ok);
   background: var(--rr-ok-bg);
-  color: var(--design-accent);
+  color: var(--rr-ok);
 }
 
 .footnote {

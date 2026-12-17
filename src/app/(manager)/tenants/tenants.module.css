@@ -389,7 +389,7 @@
   font-weight: 600;
 }
 .complete {
-  color: var(--design-accent);
+  color: var(--rr-ok);
 }
 .incomplete {
   color: var(--lp-warn);

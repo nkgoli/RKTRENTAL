@@ -380,7 +380,7 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: var(--chart-2);
+  background: var(--chart-3);
 }
 .insightCards {
   display: grid;
@@ -747,7 +747,7 @@
 }
 .rangeField input[type='range'] {
   width: 100%;
-  accent-color: var(--rr-ok);
+  accent-color: var(--design-primary);
 }
 .heat {
   display: grid;

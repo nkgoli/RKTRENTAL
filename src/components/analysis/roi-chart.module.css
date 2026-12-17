@@ -377,7 +377,7 @@
 }
 /* Hover wash behind the year the card describes. */
 .hover {
-  fill: rgb(62 79 229 / 0.06);
+  fill: color-mix(in srgb, var(--design-primary) 6%, transparent);
 }
 /* Landmark lines (breakeven, crossover) are references: thin and dashed. */
 .marker line {

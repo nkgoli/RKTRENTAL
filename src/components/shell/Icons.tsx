@@ -9,7 +9,7 @@ const icons = {
         strokeWidth="3"
         strokeLinejoin="round"
       />
-      <path d="M14 20l4-4v9h-4z" fill="var(--rr-mint)" />
+      <path d="M14 20l4-4v9h-4z" fill="var(--rr-sky)" />
     </svg>
   ),
   dashboard: (

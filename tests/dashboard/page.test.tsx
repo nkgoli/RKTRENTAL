@@ -115,6 +115,16 @@ describe('dashboard presentation', () => {
     expect(html).toContain('<span class="badge warning">Nov 30 · 42 days</span>');
   });
 
+  it('flags scheduled rent without open charges instead of claiming full collection', async () => {
+    guard.mockResolvedValue({ organizationId: 'org-current', name: 'Jordan Mills' });
+    load.mockResolvedValue({ ...empty, rentDueCents: 125000 });
+    const html = renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain('Review this month’s rent');
+    expect(html).toContain('Check posted charges');
+    expect(html).not.toContain('All paid up');
+    expect(html).not.toContain('No rent is late');
+  });
+
   it('renders each panel as a bordered card', async () => {
     guard.mockResolvedValue({ organizationId: 'org-current', name: 'Jordan Mills' });
     load.mockResolvedValue(empty);

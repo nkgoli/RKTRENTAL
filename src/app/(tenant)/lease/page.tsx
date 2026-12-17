@@ -43,6 +43,8 @@ export default async function TenantLeasePage({
     );
   }
 
+  const today = new Date();
+  const outsideTerm = today < view.term.start || today > view.term.end;
   const others = [...view.coTenants, ...view.occupants.filter((n) => n !== view.tenantName)];
 
   return (
@@ -63,9 +65,10 @@ export default async function TenantLeasePage({
       >
         <div className="card-header">
           <h2 id="current-lease" style={{ fontSize: 18 }}>
-            {selected ? 'Selected lease' : 'Current lease'}
+            {selected ? 'Selected lease' : outsideTerm ? 'Lease on file' : 'Current lease'}
           </h2>
           <Badge tone={view.status === 'ACTIVE' ? 'success' : 'neutral'}>
+            {outsideTerm ? 'Record status · ' : ''}
             {statusLabel(view.status)}
           </Badge>
         </div>

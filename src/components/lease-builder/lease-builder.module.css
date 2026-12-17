@@ -22,9 +22,9 @@
   --lb-warn-line: #f1d5ad;
   --lb-bad: var(--rr-bad);
   --lb-bad-bg: var(--rr-bad-bg);
-  --lb-radius: 16px;
-  --lb-control-radius: 12px;
-  --lb-ring: 0 0 0 3px rgb(62 79 229 / 0.2);
+  --lb-radius: var(--design-radius);
+  --lb-control-radius: var(--rr-control-radius);
+  --lb-ring: 0 0 0 3px color-mix(in srgb, var(--design-primary) 22%, transparent);
   --lb-float: 0 8px 24px rgb(23 35 58 / 0.08);
   position: fixed;
   inset: 0;

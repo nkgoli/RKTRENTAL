@@ -1,11 +1,4 @@
 .page {
-  --design-primary: #3e4fe5;
-  --design-background: #f4f5f8;
-  --design-surface: #fff;
-  --design-text: #17233a;
-  --design-muted: #58677d;
-  --design-accent: #007770;
-  --design-danger: #b4233f;
   min-height: 100vh;
   background: var(--design-background);
   color: var(--design-text);
@@ -28,6 +21,7 @@
   overflow-wrap: anywhere;
 }
 .header {
+  overflow-wrap: anywhere;
   padding: 24px;
   border: 1px solid var(--rr-border);
   border-radius: var(--rr-card-radius, 16px);
@@ -48,7 +42,7 @@
   margin: 0;
 }
 .muted {
-  color: #58677d;
+  color: var(--design-muted);
   font-size: 14px;
 }
 .actions {
@@ -87,13 +81,13 @@
 }
 .party small {
   display: block;
-  color: #58677d;
+  color: var(--design-muted);
 }
 .signed {
   color: #007770;
 }
 .waiting {
-  color: #58677d;
+  color: var(--design-muted);
 }
 .form {
   display: grid;
@@ -149,7 +143,7 @@
   width: 20px;
   height: 20px;
   margin-top: 2px;
-  accent-color: #3e4fe5;
+  accent-color: var(--design-primary);
 }
 .agreement {
   display: grid;
@@ -161,6 +155,8 @@
   gap: 8px;
 }
 .wording {
+  max-width: 72ch;
+  line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -175,14 +171,14 @@
   gap: 16px;
 }
 .facts dt {
-  color: #58677d;
+  color: var(--design-muted);
 }
 .facts dd {
   margin: 0;
 }
 .panel :is(a, button, input, summary):focus-visible,
 .page a:focus-visible {
-  outline: 3px solid #3e4fe5;
+  outline: 3px solid var(--design-primary);
   outline-offset: 3px;
 }
 @media (max-width: 700px) {
@@ -209,4 +205,23 @@
   .wrap {
     gap: 16px;
   }
+}
+
+.header .actions {
+  justify-content: space-between;
+}
+.header a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  justify-self: start;
+  font-weight: 600;
+}
+.header h1 {
+  font-size: clamp(26px, 4vw, 34px);
+  letter-spacing: -0.035em;
+}
+.header p {
+  margin: 0;
+  color: var(--design-muted);
 }

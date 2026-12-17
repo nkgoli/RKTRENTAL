@@ -102,7 +102,8 @@ export function PropertyRoiFields({
         name="roiInputs"
         value={JSON.stringify(propertyRoiPatch(values, original))}
       />
-      <details open>
+      {/* Keep inputs mounted so closing the disclosure cannot drop unsaved assumptions. */}
+      <details open={!!baseline || !!original || !!focusField}>
         <summary>
           {baseline ? (
             'ROI assumptions'
@@ -153,8 +154,8 @@ export function PropertyRoiFields({
         )}
         {demoCount > 0 && (
           <p className="muted" data-demo-assumptions={demoCount}>
-            Sample data: {demoCount} fictional demo value{demoCount === 1 ? '' : 's'} (
-            {demo!.label}).
+            Sample data: {demoCount} fictional demo value{demoCount === 1 ? '' : 's'} ({demo!.label}
+            ).
           </p>
         )}
         {!!found.length && (

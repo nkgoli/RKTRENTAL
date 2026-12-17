@@ -9,6 +9,7 @@
 
 .card {
   width: min(100%, 440px);
+  box-shadow: 0 18px 64px rgb(16 63 57 / 9%);
   overflow: hidden;
   border: 1px solid var(--rr-border);
   border-radius: var(--design-radius);
@@ -19,9 +20,20 @@
   padding: 28px 28px 20px;
   border-bottom: 1px solid var(--rr-border);
   border-radius: var(--design-radius) var(--design-radius) 0 0;
-  background: var(--design-surface);
+  background: var(--rr-pine) url('/neighborhood.svg') right bottom / 40% auto no-repeat;
+  color: white;
 }
-
+.cardHead :is(.brand, h1, .description, .period) {
+  color: inherit;
+}
+.heading {
+  max-width: 70%;
+  overflow-wrap: anywhere;
+}
+.cardHead .description {
+  font-size: 14px;
+  color: #e1f6ee;
+}
 .brand {
   display: flex;
   align-items: center;
@@ -34,25 +46,14 @@
   letter-spacing: -0.02em;
 }
 
-/* Designs/redisgn uses the RocketRental wordmark alone. */
 .brandMark {
-  display: none;
-  width: 29px;
-  height: 32px;
-  flex-shrink: 0;
+  display: grid;
   place-items: center;
-  transform: rotate(-5deg);
-  border-radius: 7px;
-  background: var(--design-primary);
-  color: var(--design-surface);
-  box-shadow: 2px 3px 0 var(--rr-border);
 }
-
 .brandMark svg {
-  width: 25px;
-  height: 25px;
+  width: 32px;
+  height: 32px;
 }
-
 .period {
   color: var(--design-primary);
 }
@@ -302,6 +303,7 @@
 
   .cardHead {
     padding: 24px 20px 20px;
+    background-size: 33% auto;
   }
 
   .cardBody {
@@ -309,6 +311,6 @@
   }
 
   .card h1 {
-    font-size: 28px;
+    font-size: 26px;
   }
 }

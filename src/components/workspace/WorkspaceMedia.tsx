@@ -83,7 +83,7 @@ export function WorkspaceMedia({ target, photos, files }: { target: Target; phot
               <button type="button" title="Move up" aria-label={`Move ${photo.name} up`} disabled={index === 0 || photos[index - 1]?.isCover} onClick={() => reorder(index, -1)}>↑</button>
               <button type="button" title="Move down" aria-label={`Move ${photo.name} down`} disabled={index === photos.length - 1} onClick={() => reorder(index, 1)}>↓</button>
             </>}
-            <button type="button" title="Set as cover" aria-label={`Set ${photo.name} as cover`} disabled={photo.isCover} onClick={() => void persist(() => send('/api/files/cover', 'POST', { targetType: target.kind, targetId: target.id, documentId: photo.id }))}>{photo.isCover ? 'Current cover' : 'Set cover'}</button>
+            <button type="button" aria-label={photo.isCover ? 'Current cover' : `Set cover · ${photo.name}`} disabled={photo.isCover} onClick={() => void persist(() => send('/api/files/cover', 'POST', { targetType: target.kind, targetId: target.id, documentId: photo.id }))}>{photo.isCover ? 'Current cover' : 'Set cover'}</button>
             <button type="button" title="Remove photo" aria-label={`Remove ${photo.name}`} className={styles.remove} onClick={() => setRemoving(photo)}>Remove</button>
           </div>
         </div>

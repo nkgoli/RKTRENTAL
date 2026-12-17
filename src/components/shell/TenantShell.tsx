@@ -35,6 +35,7 @@ export function TenantShell({
           <a className="brand-mark" href="/home" aria-label="RocketRental home">
             <Icon name="brand" />
           </a>
+          <span className={styles.wordmark}>RocketRental</span>
           <span className="title">{current?.label ?? 'RocketRental'}</span>
           <AccountMenu initials={initials} name={name} description={premises} />
         </header>

@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { cx } from '../ui/cx';
+import { PageFinder } from './PageFinder';
 import { AccountMenu } from './AccountMenu';
 import { Icon } from './Icons';
 import { PageHeaderContext, type PageHeaderConfig } from './PageHeader';
@@ -30,6 +31,7 @@ export function ManagerShell({
       !pathname.endsWith('/edit')) ||
     pathname === '/roi-analysis' ||
     pathname === '/leases/new';
+  const [finding, setFinding] = useState(false);
   const current = findManagerItem(pathname);
   const [override, setOverride] = useState<PageHeaderConfig | null>(null);
   const title =
@@ -48,12 +50,18 @@ export function ManagerShell({
         <aside className="sidebar" id="manager-sidebar">
           <div className="sidebar-head">
             <a className="brand" href="/dashboard">
-              RocketRental
+              <Icon name="brand" /> RocketRental
             </a>
-            <p className="sidebar-user">
-              {user.name} · {user.role}
-            </p>
           </div>
+          <button
+            className="find-page"
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setFinding(true)}
+          >
+            <Icon name="search" />
+            Find a page
+          </button>
           <nav className="nav" aria-label="Main">
             {managerNav.map((group) => {
               const items = group.items.filter((item) => !item.hidden);
@@ -97,19 +105,50 @@ export function ManagerShell({
                   </a>
                 );
               })}
-            <form action={signOutAction}>
-              <button type="submit" className="sidebar-signout">
-                <Icon name="sign-out" />
-                Sign out
-              </button>
-            </form>
+            <a
+              href="/notifications"
+              className={cx('sidebar-integrations', pathname === '/notifications' && 'active')}
+              aria-current={pathname === '/notifications' ? 'page' : undefined}
+            >
+              <Icon name="bell" />
+              Payment reminders
+            </a>
+            <div className="sidebar-account">
+              <span aria-hidden="true" className="avatar">
+                {user.initials}
+              </span>
+              <span className="sidebar-user">
+                <strong>{user.name}</strong>
+                <span hidden> · </span>
+                <small>{user.role}</small>
+              </span>
+              <form action={signOutAction}>
+                <button
+                  type="submit"
+                  className="sidebar-signout"
+                  aria-label="Sign out"
+                  title="Sign out"
+                >
+                  <Icon name="sign-out" />
+                </button>
+              </form>
+            </div>
           </div>
         </aside>
         <header className="appbar">
           <a className="brand" href="/dashboard">
-            RocketRental
+            <Icon name="brand" /> RocketRental
           </a>
           <div className="appbar-actions">
+            <button
+              className="appbar-icon"
+              aria-label="Find a page"
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setFinding(true)}
+            >
+              <Icon name="search" />
+            </button>
             <a
               className={cx('appbar-icon', pathname === '/notifications' && 'active')}
               href="/notifications"
@@ -121,6 +160,7 @@ export function ManagerShell({
             <AccountMenu initials={user.initials} name={user.name} description={user.role} />
           </div>
         </header>
+        {finding && <PageFinder close={() => setFinding(false)} />}
         <main className="main" id="main-content" tabIndex={-1}>
           <header
             className={cx('topbar', workspaceRoute && focus.workspaceTopbar, meta && 'topbar-meta')}
@@ -136,7 +176,12 @@ export function ManagerShell({
                   </p>
                 )}
                 <h1>{title}</h1>
-                {meta && <p className="topbar-sub">{meta}</p>}
+                {/* Reserve the viewer-local date line while the greeting hydrates. */}
+                {(meta || pathname === '/dashboard') && (
+                  <p className={cx('topbar-sub', pathname === '/dashboard' && focus.homeMeta)}>
+                    {meta}
+                  </p>
+                )}
               </div>
             )}
             {!workspaceRoute && actions?.length ? (
@@ -167,7 +212,7 @@ export function ManagerShell({
                 key={tab.href}
                 href={tab.href}
                 className={cx(active && 'active')}
-                // More stays highlighted for sections reached from it, without claiming to be the page.
+                // Highlight the Sections tab for nested tools without claiming the index is current.
                 aria-current={active ? (pathname === tab.href ? 'page' : 'true') : undefined}
               >
                 <Icon name={tab.icon} />

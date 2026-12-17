@@ -290,7 +290,7 @@ test('candidate synthetic media upload, cover, reorder, remove and preview recov
   await expect(page.getByText('synth-a.png')).toBeVisible();
   await expect(page.getByText('synth-b.png')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Set synth-a.png as cover' }).click();
+  await page.getByRole('button', { name: 'Set cover · synth-a.png' }).click();
   await expect(page.getByRole('button', { name: 'Current cover' })).toBeVisible({ timeout: 20000 });
 
   await page.getByRole('button', { name: 'Move synth-b.png up' }).click();

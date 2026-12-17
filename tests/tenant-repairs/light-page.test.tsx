@@ -34,12 +34,27 @@ const request = (id: string, tenantId: string, status: string) => ({
 });
 beforeEach(() =>
   mocks.load.mockResolvedValue({
+    canSubmit: true,
     leaseId: 'own-lease',
     propertyName: 'Live House',
     unitLabel: 'Unit 7',
     requests: [request('one', 'own', 'IN_PROGRESS'), request('two', 'other', 'CANCELLED')],
   }),
 );
+it('explains an unavailable repair form while retaining request history outside the term', async () => {
+  mocks.load.mockResolvedValueOnce({
+    canSubmit: false,
+    leaseId: 'own-lease',
+    propertyName: 'Test property',
+    unitLabel: null,
+    requests: [request('one', 'own', 'IN_PROGRESS')],
+  });
+  const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
+  expect(html).toContain('Check your dates');
+  expect(html).toContain('Your requests (1)');
+  expect(html).not.toContain('action="/repairs/submit"');
+});
+
 it('renders live history, tenant-only comments and authorized photo routes', async () => {
   const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
   for (const text of [

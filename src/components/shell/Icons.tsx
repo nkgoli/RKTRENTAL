@@ -2,13 +2,14 @@ import type { IconName } from './nav';
 const icons = {
   brand: (
     <svg focusable="false" aria-hidden="true" viewBox="0 0 32 32" fill="none">
+      <rect width="32" height="32" rx="10" fill="var(--design-primary)" />
       <path
-        d="M9 25V7h9a6 6 0 0 1 1 12l6 6M9 17h9"
-        stroke="currentColor"
-        strokeWidth="3.5"
-        strokeLinecap="square"
-      ></path>
-      <path d="M23 5l4-2-2 4" fill="currentColor"></path>
+        d="M6 17 16 7l10 10M10 15v10m12-10v10"
+        stroke="white"
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      <path d="M14 20l4-4v9h-4z" fill="var(--rr-mint)" />
     </svg>
   ),
   dashboard: (

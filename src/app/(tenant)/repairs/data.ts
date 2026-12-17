@@ -1,3 +1,4 @@
+import { currentRepairLease } from '@/lib/maintenance/service';
 import { db } from '@/lib/db/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { findTenantLeaseForPortal } from '@/lib/tenant-portal';
@@ -10,28 +11,32 @@ import { findTenantLeaseForPortal } from '@/lib/tenant-portal';
 export async function loadTenantRepairs(session: AuthSession) {
   const lease = await findTenantLeaseForPortal(session);
   if (!lease) return null;
-  const requests = await db.maintenanceRequest.findMany({
-    where: {
-      organizationId: session.organizationId,
-      unitId: lease.unitId,
-      OR: [
-        ...(session.tenantId ? [{ tenantId: session.tenantId }] : []),
-        { createdAt: { gte: lease.startDate } },
-      ],
-    },
-    include: {
-      photos: {
-        include: { document: { select: { id: true, name: true, leaseId: true, unitId: true } } },
-        orderBy: { createdAt: 'asc' },
+  const [current, requests] = await Promise.all([
+    currentRepairLease(session, lease.unitId),
+    db.maintenanceRequest.findMany({
+      where: {
+        organizationId: session.organizationId,
+        unitId: lease.unitId,
+        OR: [
+          ...(session.tenantId ? [{ tenantId: session.tenantId }] : []),
+          { createdAt: { gte: lease.startDate } },
+        ],
       },
-      events: {
-        where: { kind: { in: ['COMMENT', 'STATUS_CHANGED'] } },
-        orderBy: { createdAt: 'asc' },
+      include: {
+        photos: {
+          include: { document: { select: { id: true, name: true, leaseId: true, unitId: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+        events: {
+          where: { kind: { in: ['COMMENT', 'STATUS_CHANGED'] } },
+          orderBy: { createdAt: 'asc' },
+        },
       },
-    },
-    orderBy: { createdAt: 'desc' },
-  });
+      orderBy: { createdAt: 'desc' },
+    }),
+  ]);
   return {
+    canSubmit: Boolean(current),
     leaseId: lease.id,
     unitId: lease.unitId,
     // A single-family home has one implicit unit; it is named by the property alone.

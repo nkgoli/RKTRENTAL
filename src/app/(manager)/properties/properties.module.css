@@ -281,6 +281,17 @@
 .basicsSection h2 {
   font-size: 20px;
 }
+/* Keep Save clear of the manager tab bar, including on tablets. */
+@media (max-width: 1023px) {
+  .formPage .propertyForm .formActions {
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    border-radius: var(--design-radius) var(--design-radius) 0 0;
+    box-shadow: 0 -4px 16px rgb(16 63 57 / 6%);
+  }
+  .propertyForm :is(input, select, summary) {
+    scroll-margin-bottom: 84px;
+  }
+}
 .formPage .formActions {
   position: sticky;
   bottom: 0;

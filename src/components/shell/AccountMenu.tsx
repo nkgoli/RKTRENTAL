@@ -53,7 +53,7 @@ export function AccountMenu({
       <button
         ref={trigger}
         type="button"
-        aria-label="Account menu"
+        aria-label={`Account menu · ${initials}`}
         aria-expanded={open}
         className={styles.trigger}
         onClick={() => setOpen(!open)}

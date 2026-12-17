@@ -93,7 +93,7 @@ export function PaymentsSummary({
             {view && view.overdueCents > 0 && (
               <Action
                 icon="bell"
-                text="Send reminder"
+                text="Send payment reminder"
                 label="Send payment reminder"
                 tone="secondary"
                 href={reminderHref}

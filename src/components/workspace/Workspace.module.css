@@ -183,7 +183,7 @@
     width: 100%;
   }
 }
-/* Phones (property-mobile): tabs become wrapping pill buttons, every one visible. */
+/* Distribute each line across the available space, keeping all destinations visible. */
 @media (max-width: 640px) {
   .tabs {
     flex-wrap: wrap;
@@ -193,17 +193,19 @@
     mask-image: none;
   }
   .tab {
-    min-height: 40px;
-    padding: 0 14px;
-    border: 1px solid var(--design-primary);
-    border-radius: 999px;
+    flex: 1 0 auto;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 1px solid var(--rr-border);
+    border-radius: var(--rr-control-radius);
     background: var(--design-surface);
-    color: var(--design-primary);
-    font-size: 14px;
+    color: var(--design-text);
+    font-size: 13px;
     font-weight: 600;
   }
   .tab:focus-visible {
-    border-radius: 999px;
+    border-radius: var(--rr-control-radius);
     outline-offset: 2px;
   }
   .active {

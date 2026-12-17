@@ -55,7 +55,7 @@ export const managerNav: ManagerNavGroup[] = [
         href: '/dashboard',
         icon: 'home',
         actions: [
-          { label: 'View reports', href: '/returns', icon: 'download' },
+          { label: 'View reports', href: '/returns', icon: 'arrow-right' },
           { label: 'Add property', href: '/properties?add=1', primary: true, icon: 'plus' },
         ],
       },
@@ -144,21 +144,21 @@ export const managerNav: ManagerNavGroup[] = [
     items: [
       { label: 'Integrations', href: '/integrations', icon: 'integrations' },
       { label: 'Notifications', href: '/notifications', icon: 'bell', hidden: true },
-      { label: 'More', href: '/more', icon: 'menu', title: 'All sections', hidden: true },
+      { label: 'Sections', href: '/more', icon: 'menu', title: 'All sections', hidden: true },
     ],
   },
 ];
 
-/** Phone tab bar: four destinations plus More, which lists every section. */
+/** Phone tab bar: four destinations plus Sections, which lists every section. */
 export const mobileTabs: { label: string; href: string; icon: IconName }[] = [
   { label: 'Home', href: '/dashboard', icon: 'home' },
   { label: 'Properties', href: '/properties', icon: 'properties' },
   { label: 'People', href: '/tenants', icon: 'tenants' },
   { label: 'Payments', href: '/payments', icon: 'payments' },
-  { label: 'More', href: '/more', icon: 'menu' },
+  { label: 'Sections', href: '/more', icon: 'menu' },
 ];
 
-/** The phone tab marked current: a direct match, otherwise More for every other section. */
+/** The phone tab marked current: a direct match, otherwise Sections for every other section. */
 export function activeMobileTab(pathname: string): string {
   const direct = mobileTabs.find((tab) => tab.href !== '/more' && isActive(pathname, tab.href));
   return direct?.href ?? '/more';

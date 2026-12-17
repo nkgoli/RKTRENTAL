@@ -205,15 +205,15 @@ export type CreateMaintenanceInput = {
   priority?: MaintenancePriority;
 };
 
-/** Tenant entry point for the repairs screen; validates an active lease on the selected unit. */
-export async function createRequestAsTenant(session: AuthSession, input: CreateMaintenanceInput) {
+/** A portal can show historical records. New requests require a current term on this unit. */
+export async function currentRepairLease(session: AuthSession, unitId: string) {
   if (session.role !== 'TENANT' || !session.tenantId)
     throw new MaintenanceError('Tenant access required');
   const today = new Date();
-  const lease = await db.lease.findFirst({
+  return db.lease.findFirst({
     where: {
       organizationId: session.organizationId,
-      unitId: input.unitId,
+      unitId,
       status: 'ACTIVE',
       startDate: { lte: today },
       endDate: { gte: today },
@@ -221,7 +221,12 @@ export async function createRequestAsTenant(session: AuthSession, input: CreateM
     },
     select: { unit: { select: { propertyId: true } } },
   });
-  if (!lease) throw new MaintenanceError('Unit is not on your active lease');
+}
+
+/** Always recheck eligibility on submit, even if the form was available when rendered. */
+export async function createRequestAsTenant(session: AuthSession, input: CreateMaintenanceInput) {
+  const lease = await currentRepairLease(session, input.unitId);
+  if (!lease || !session.tenantId) throw new MaintenanceError('Unit is not on your active lease');
   return createRequestRecord(session, input, lease.unit.propertyId, session.tenantId);
 }
 

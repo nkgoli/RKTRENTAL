@@ -149,7 +149,7 @@
 }
 .rentHero {
   border-radius: var(--design-radius);
-  background: var(--rr-pine) url('/neighborhood.svg') right bottom / min(48%, 224px) auto no-repeat;
+  background: var(--rr-hero) url('/neighborhood.svg') right bottom / min(48%, 224px) auto no-repeat;
   padding: 20px;
   color: white;
   display: grid;
@@ -158,11 +158,11 @@
   overflow-wrap: anywhere;
 }
 .rentHero :global(.eyebrow) {
-  color: var(--rr-mint);
+  color: var(--rr-sky);
 }
 .homeLease .rentHero :global(.btn) {
-  background: var(--rr-mint);
-  color: var(--rr-pine);
+  background: var(--rr-sky);
+  color: var(--rr-hero);
   border: none;
   justify-self: start;
   width: auto;
@@ -189,7 +189,7 @@
   margin: 0;
 }
 .rentHero .heroNote {
-  color: #e1f6ee;
+  color: var(--rr-hero-muted);
 }
 .rentHero .pending {
   color: var(--design-text);
@@ -199,7 +199,7 @@
 }
 .homeLease .rentHero :global(.amount).settled {
   font-size: 30px;
-  color: var(--rr-mint);
+  color: var(--rr-sky);
 }
 .quickActions {
   display: grid;
@@ -247,7 +247,7 @@
   border-radius: 8px;
 }
 .quickActions :global(.tile):nth-child(3) :global(.tile-icon) {
-  background: var(--rr-ok-bg);
+  background: var(--rr-primary-tint);
   color: var(--design-accent);
 }
 .homeLease :global(.alert) {
@@ -319,7 +319,7 @@
   flex: none;
   border-radius: 50%;
   font-size: 12px;
-  color: var(--design-accent);
+  color: var(--rr-ok);
   background: var(--rr-ok-bg);
 }
 .activityMark[data-tone='warning'] {

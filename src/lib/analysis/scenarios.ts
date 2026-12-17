@@ -51,7 +51,7 @@ export const scenarioExamples: Pick<ScenarioDraft, 'name' | 'values'>[] = [
  * companions); other cases cycle through distinct hues. Each carries white chip text.
  */
 const presetColors: Record<string, string> = {
-  'Base Case': '#3e4fe5',
+  'Base Case': '#245bea',
   Optimistic: '#007f7a',
   Conservative: '#b04a1c',
   'Best Case': '#4f7a2b',

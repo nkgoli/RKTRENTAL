@@ -286,7 +286,7 @@
   .formPage .propertyForm .formActions {
     bottom: calc(66px + env(safe-area-inset-bottom));
     border-radius: var(--design-radius) var(--design-radius) 0 0;
-    box-shadow: 0 -4px 16px rgb(16 63 57 / 6%);
+    box-shadow: 0 -4px 16px rgb(19 52 129 / 6%);
   }
   .propertyForm :is(input, select, summary) {
     scroll-margin-bottom: 84px;

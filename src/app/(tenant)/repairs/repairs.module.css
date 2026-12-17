@@ -288,7 +288,7 @@
   border-left: 3px solid var(--design-primary);
 }
 .repairs :global(.alert.success) {
-  border-color: var(--design-accent);
+  border-color: var(--rr-ok);
 }
 .repairs :global(.alert.warning) {
   border-color: var(--rr-warn);

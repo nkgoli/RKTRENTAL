@@ -165,7 +165,7 @@
   .wordmark {
     display: block;
     margin-right: auto;
-    color: var(--rr-pine);
+    color: var(--rr-hero);
     font: 600 22px var(--design-heading-font);
   }
   .topTabs {

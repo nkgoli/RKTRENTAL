@@ -333,7 +333,7 @@
   margin: 4px 0 8px;
 }
 .good {
-  color: var(--design-accent);
+  color: var(--rr-ok);
 }
 .warning {
   color: var(--design-danger);

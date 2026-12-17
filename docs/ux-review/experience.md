@@ -4,7 +4,7 @@ The live tree has 51 page entries. This review uses the current app for coverage
 
 ## Direction
 
-Use the illustrated evergreen header for rent and account entry. Keep operational pages light with one primary action, compact controls, muted context and clear status text. Shared tokens in `src/styles/globals.css`, shell controls in `src/styles/redisgn.css` and local Inter and Outfit fonts carry through the app. `ManagerShell` and `PageFinder` expose destinations without querying customer records. The mobile tab bar, tenant portal navigation and focused lease builder remain separate.
+Use cobalt for actions, active navigation and collected rent. Pair the deep blue illustrated header with sky blue highlights for rent and account entry. Green signals success, amber flags warnings and red marks overdue items and errors. Keep operational pages light with one primary action, compact controls, muted context and clear status text. Shared tokens in `src/styles/globals.css`, shell controls in `src/styles/redisgn.css` and local Inter and Outfit fonts carry through the app. `ManagerShell` and `PageFinder` expose destinations without querying customer records. The mobile tab bar, tenant portal navigation and focused lease builder remain separate.
 
 ## Coverage
 

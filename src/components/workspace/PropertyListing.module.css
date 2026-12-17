@@ -5,7 +5,7 @@
 .count { color: var(--design-muted); font-size: 13px; }
 .intro { margin: 0; padding: 0 16px 12px; color: var(--design-muted); font-size: 13px; }
 .rentKind { display: block; margin-top: 3px; color: var(--design-muted); font-size: 11px; }
-.positive { color: var(--design-accent); }
+.positive { color: var(--rr-ok); }
 .negative { color: var(--design-danger); }
 @media (max-width: 640px) {
   .tableWrap table { min-width: 0; }

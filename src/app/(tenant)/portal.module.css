@@ -380,6 +380,10 @@
   border-radius: 18px;
   background: var(--hue-tint);
 }
+/* No hole beside an odd last one. */
+.facts > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 .facts dt {
   display: flex;
   align-items: center;
@@ -476,6 +480,12 @@
   .facts {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
+  }
+  .facts:not(:has(> :nth-child(4))) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .facts > :last-child:nth-child(odd) {
+    grid-column: auto;
   }
   .paymentRow {
     grid-template-columns: minmax(0, 1fr) 184px;

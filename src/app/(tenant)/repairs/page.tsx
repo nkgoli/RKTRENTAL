@@ -1,10 +1,11 @@
-import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Feedback';
 import { requireTenantRole } from '@/lib/auth/access';
 import { repairStatusLabel } from '@/lib/tenant-portal';
 import { loadTenantRepairs } from './data';
 import { MAX_PHOTOS } from './format';
+import { Scene } from '@/components/art/Scene';
 import { RepairForm } from './RepairForm';
+import { PortalTitle } from '../_components/PortalTitle';
 import { RepairRequestCard } from '../_components/RepairRequestCard';
 import portal from '../portal.module.css';
 import styles from './repairs.module.css';
@@ -42,10 +43,10 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
   if (!view) {
     return (
       <div className={styles.repairs}>
-        <h1 style={{ fontSize: 'var(--rr-h1)' }}>Repairs</h1>
+        <PortalTitle title="Repairs" icon="maintenance" />
         <EmptyState
-          title="No active lease"
-          description="You can request repairs once your lease is active."
+          scene="maintenance"
+          title="No active lease yet"
           action="Check again"
           href="/repairs"
         />
@@ -61,13 +62,11 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
 
   return (
     <div className={styles.repairs}>
-      <header className={styles.heading}>
-        <h1 style={{ fontSize: 'var(--rr-h1)' }}>Repairs</h1>
-        <p className="muted" style={{ fontSize: 13 }}>
-          {view.propertyName}
-          {view.unitLabel ? ` · ${view.unitLabel}` : ''}
-        </p>
-      </header>
+      <PortalTitle
+        title="Repairs"
+        detail={[view.propertyName, view.unitLabel].filter(Boolean).join(' · ')}
+        icon="maintenance"
+      />
 
       {notice && (
         <Alert tone={notice.tone}>
@@ -81,11 +80,9 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
       </nav>
       {view.canSubmit ? (
         <section className="card" id="new-request" aria-labelledby="new-request-title">
-          <div className={`card-header ${styles.formHeader}`}>
-            <h2 id="new-request-title" style={{ fontSize: 20 }}>
-              New repair request
-            </h2>
-            {view.unitLabel && <Badge tone="info">{view.unitLabel}</Badge>}
+          <div className={styles.formHeader} data-hue="sun">
+            <h2 id="new-request-title">New repair request</h2>
+            <Scene name="maintenance" />
           </div>
           <RepairForm />
         </section>

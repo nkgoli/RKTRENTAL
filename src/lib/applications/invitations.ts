@@ -226,7 +226,15 @@ export async function getApplicantInvitation(token: string, client: PrismaClient
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const row = await client.applicationInvitation.findUnique({
     where: { tokenHash: tokenHash(token) },
-    include: { unit: { include: { property: true } } },
+    include: {
+      unit: {
+        include: {
+          property: {
+            include: { _count: { select: { units: { where: { status: { not: 'ARCHIVED' } } } } } },
+          },
+        },
+      },
+    },
   });
   if (!row || row.expiresAt <= new Date() || row.unit.property.archivedAt) return null;
   return row;

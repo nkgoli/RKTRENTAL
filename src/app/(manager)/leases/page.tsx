@@ -178,13 +178,9 @@ export default async function LeasesPage({
                 <tr>
                   <td colSpan={6}>
                     <EmptyState
+                      scene="leases"
                       title={
                         q || tab !== 'active' ? 'No leases match this view' : 'No active leases yet'
-                      }
-                      description={
-                        q || tab !== 'active'
-                          ? 'Try another search or view to find a lease.'
-                          : 'Create a lease to connect a tenant with a property.'
                       }
                       action={
                         q

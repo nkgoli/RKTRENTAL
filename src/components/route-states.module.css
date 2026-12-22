@@ -2,25 +2,45 @@
 .error {
   display: grid;
   align-content: start;
-  justify-items: start;
+  justify-items: center;
   gap: 12px;
   min-width: 0;
-  padding: 24px;
+  padding: 28px 24px 32px;
   border: 1px solid var(--rr-border);
   border-radius: var(--design-radius);
   background: var(--design-surface);
   color: var(--design-text);
   box-shadow: var(--rr-card-shadow);
   overflow-wrap: anywhere;
+  text-align: center;
 }
-
-.empty {
-  border-top: 3px solid var(--design-accent);
+/* What the list is about, on its own colour. */
+.art {
+  display: block;
+  width: 212px;
+  max-width: 100%;
+  margin-bottom: 4px;
+  padding: 14px 18px 0;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--hue-tint);
 }
-
+/* A page that is not there or did not load: the drawing runs edge to edge. */
+.empty[data-lost],
 .error {
-  border-top: 3px solid var(--design-danger);
-  background: linear-gradient(150deg, var(--rr-bad-bg), var(--design-surface) 66%);
+  width: min(100%, 520px);
+  margin-inline: auto;
+  padding: 0 0 28px;
+  overflow: hidden;
+}
+.empty[data-lost] > :first-child,
+.error > :first-child {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.empty[data-lost] > :not(:first-child),
+.error > :not(:first-child) {
+  margin-inline: 24px;
 }
 
 .eyebrow {
@@ -57,30 +77,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.stateMark {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  border: 1px solid var(--rr-border);
-  border-radius: 8px;
-  background: var(--rr-primary-tint);
-  color: var(--design-primary);
-}
-.stateMark svg {
-  width: 20px;
-  height: 20px;
-}
-
-.empty .stateMark {
-  background: var(--rr-primary-tint);
-  color: var(--design-accent);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 12px;
   padding-top: 8px;
 }
@@ -92,7 +93,7 @@
 /* Inside a card or table the empty state is just text: no second box. */
 :global(.card) .empty,
 td .empty {
-  padding: 4px 0;
+  padding: 16px 0 20px;
   border: 0;
   box-shadow: none;
   background: transparent;
@@ -220,10 +221,6 @@ td .empty {
 @media (max-width: 700px) {
   .grid2 {
     grid-template-columns: 1fr;
-  }
-
-  .error {
-    padding: 20px;
   }
 }
 

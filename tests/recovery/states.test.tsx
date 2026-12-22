@@ -38,11 +38,11 @@ it('supports an explicit h1 for standalone error boundaries', () => {
   expect(html).not.toContain('<h2>Something went wrong</h2>');
 });
 
-it('renders the shared empty state with an optional eyebrow, icon and primary action', () => {
+it('renders the shared empty state with an optional eyebrow, drawing and primary action', () => {
   const html = renderToStaticMarkup(
     <EmptyState
       eyebrow="Page unavailable"
-      icon="folder"
+      scene="documents"
       title="Page not found"
       description="This page is unavailable."
       action="Return to your account"
@@ -55,7 +55,7 @@ it('renders the shared empty state with an optional eyebrow, icon and primary ac
   expect(html).toContain('This page is unavailable.');
   expect(html).toContain('href="/"');
   expect(html).toContain('btn-primary');
-  expect(html).toContain('<svg');
+  expect(html).toContain('data-scene="documents"');
 });
 
 it('supports an explicit h1 for standalone empty states', () => {

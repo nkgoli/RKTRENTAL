@@ -389,10 +389,7 @@ export function ApplicantForm({
             value={email}
             readOnly
           />
-          <small id="applicant-email-help">
-            This invitation is for this email address. Contact the property manager if it needs to
-            change.
-          </small>
+          <small id="applicant-email-help">Wrong address? Contact the property manager.</small>
         </label>
       </div>
       <label className={styles.check}>

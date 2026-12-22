@@ -450,6 +450,7 @@ export default async function DocumentsPage({
         {matchingFiles.length === 0 && (
           <Card>
             <EmptyState
+              scene="documents"
               title={
                 libraryFiles.length ? 'No files match these filters' : 'No documents or photos yet'
               }

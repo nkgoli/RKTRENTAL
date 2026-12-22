@@ -1,27 +1,49 @@
-.heading {
-  display: grid;
-  gap: 4px;
-}
-.heading h1 {
-  line-height: 1.18;
-  font-weight: 600;
-}
+/* What is owed, in the colour of money. */
 .hero {
-  background: var(--design-surface);
+  position: relative;
   display: grid;
   gap: 8px;
-  padding: 20px 24px;
+  padding: 22px 24px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--hue-tint);
+  color: var(--design-text);
+}
+.hero > svg {
+  position: absolute;
+  right: 18px;
+  bottom: -2px;
+  width: 190px;
+}
+.hero > :not(svg) {
+  position: relative;
+  margin-right: 206px;
+}
+.heroHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.heroHead h2 {
+  color: var(--hue-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.heroHead :global(.badge) {
+  background: var(--design-surface);
+  color: var(--hue-ink);
 }
 /* The amount-due hero keeps every line item; its notes follow the grid gap, not extra margins. */
 .hero .breakdown {
   padding-bottom: 10px;
 }
 .hero .note {
-  margin: 0;
-  font-size: 12px;
+  font-size: 13px;
 }
-.hero :global(.card-header) {
-  margin-bottom: 0;
+.allPaid {
+  font: 600 26px/1.2 var(--design-heading-font);
+  letter-spacing: -0.03em;
 }
 .breakdown,
 .reviewTotals {
@@ -85,6 +107,16 @@
 .option span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.methodIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--hue-tint);
+  color: var(--hue-ink);
 }
 .option small {
   display: block;
@@ -210,10 +242,23 @@
 }
 @media (max-width: 599px) {
   .total {
-    font-size: 32px;
+    font-size: 34px;
   }
   .hero {
-    padding: 14px 16px;
+    padding: 16px;
+  }
+  .hero > svg {
+    top: 12px;
+    right: 10px;
+    bottom: auto;
+    width: 112px;
+  }
+  .hero > :not(svg) {
+    margin-right: 0;
+  }
+  .hero > .heroHead,
+  .hero > .totalRow:nth-child(3) {
+    margin-right: 116px;
   }
   /* Same 16px phone padding as the Lease and Repairs cards. */
   .autopay,

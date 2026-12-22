@@ -67,8 +67,8 @@ export async function RentAnalysisComps({
   if (!unit)
     return (
       <EmptyState
-        title="No rent comps available"
-        description="This unit is archived or is not available for pricing."
+        scene="properties"
+        title="This unit isn’t available for pricing"
         action="Go to property"
         href="/properties"
       />

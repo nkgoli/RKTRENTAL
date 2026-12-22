@@ -35,7 +35,15 @@ function requireTenantScope(scope: TenantScope): { organizationId: string; tenan
 }
 
 const leaseInclude = {
-  unit: { include: { property: true } },
+  unit: {
+    include: {
+      property: {
+        include: {
+          _count: { select: { units: { where: { status: { not: 'ARCHIVED' as const } } } } },
+        },
+      },
+    },
+  },
   tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' as const } },
 };
 
@@ -90,6 +98,7 @@ export type TenantHomeView = {
   tenantName: string;
   leaseId: string;
   premises: string;
+  property: { id: string; units: number };
   managerName: string;
   managerEmail?: string | null;
   term: { start: Date; end: Date };
@@ -132,6 +141,7 @@ export async function loadTenantHome(
     tenantName: tenant?.name ?? pay.tenantName,
     leaseId: lease.id,
     premises: unitLabel(lease.unit.property, lease.unit),
+    property: { id: lease.unit.property.id, units: lease.unit.property._count.units },
     managerName: manager.name,
     managerEmail: manager.email,
     term: { start: lease.startDate, end: lease.endDate },

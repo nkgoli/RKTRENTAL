@@ -37,18 +37,26 @@ const SMOKE = [
   [350, 195, 17],
 ];
 
+function Sky() {
+  return (
+    <>
+      <rect width="520" height="190" fill="#133481" />
+      <circle cx="424" cy="56" r="25" fill="#ffd98a" />
+      <circle cx="415" cy="49" r="5" fill="#f3c169" />
+      <circle cx="431" cy="64" r="7" fill="#f3c169" />
+      {STARS.map(([cx, cy, r, fill]) => (
+        <circle key={cx} cx={cx} cy={cy} r={r} fill={fill} />
+      ))}
+    </>
+  );
+}
+
 /** The rocket on its way up over the rooftops, or still on the ground. */
 export function Launch({ off }: { off: boolean }) {
   return (
     <div className={styles.launch} data-off={off || undefined} aria-hidden="true">
       <svg viewBox="0 0 520 190" preserveAspectRatio="xMidYMax slice" focusable="false">
-        <rect width="520" height="190" fill="#133481" />
-        <circle cx="424" cy="56" r="25" fill="#ffd98a" />
-        <circle cx="415" cy="49" r="5" fill="#f3c169" />
-        <circle cx="431" cy="64" r="7" fill="#f3c169" />
-        {STARS.map(([cx, cy, r, fill]) => (
-          <circle key={cx} cx={cx} cy={cy} r={r} fill={fill} />
-        ))}
+        <Sky />
         <path d={ROOFS} fill="#2450b8" />
         {LIT.map(([x, y]) => (
           <rect key={`${x}-${y}`} x={x} y={y} width="10" height="11" rx="1.500" fill="#ffd98a" />
@@ -60,6 +68,34 @@ export function Launch({ off }: { off: boolean }) {
           <circle key={cx} cx={cx} cy={cy} r={r} fill="#fff" />
         ))}
       </svg>
+    </div>
+  );
+}
+
+/** The rocket somewhere it did not mean to be, for a page that is not there. */
+export function Adrift() {
+  return (
+    <div className={styles.adrift} aria-hidden="true">
+      <svg viewBox="0 0 520 190" preserveAspectRatio="xMidYMid slice" focusable="false">
+        <Sky />
+        <circle cx="96" cy="136" r="21" fill="#a384f5" />
+        <path
+          d="M66 146c-8 8 24 6 60-10s28-26 0-14"
+          fill="none"
+          stroke="#ffb327"
+          strokeWidth="4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M128 172c60 8 92-18 82-44s-44-14-34 8 54 18 70-14"
+          fill="none"
+          stroke="#7fa5ff"
+          strokeWidth="2.500"
+          strokeLinecap="round"
+          strokeDasharray="1 9"
+        />
+      </svg>
+      <HouseRocket flying />
     </div>
   );
 }

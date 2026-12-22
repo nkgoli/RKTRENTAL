@@ -38,7 +38,7 @@ export function PortalIcon({
       )}
       {name === 'lease' && <path d="M14 3H5v18h14V8zM14 3v5h5M9 13h6M9 17h4" />}
       {name === 'repair' && (
-        <path d="M14 6a5 5 0 0 0 6 6l-9 9a2 2 0 0 1-3-3l9-9a5 5 0 0 0 3-6l-3 3-3-3z" />
+        <path d="M20.5 7.3a5.2 5.2 0 0 1-6.9 6.1l-6.3 6.3a2.1 2.1 0 0 1-3-3l6.3-6.3a5.2 5.2 0 0 1 6.1-6.9l-3 3 .6 3.2 3.2.6z" />
       )}
       {name === 'folder' && <path d="M3 6h6l2 2h10v12H3z" />}
       {name === 'arrow' && <path d="M5 12h14M14 7l5 5-5 5" />}

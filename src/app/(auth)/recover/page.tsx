@@ -1,10 +1,10 @@
-﻿import { RecoveryCard } from './RecoveryCard';
+import { AuthCard } from '../AuthCard';
 import { RequestRecoveryForm } from './RequestRecoveryForm';
 
 export default function RecoverPage() {
   return (
-    <RecoveryCard title="Reset your password" description="We’ll email you a link to reset it.">
+    <AuthCard title="Reset your password">
       <RequestRecoveryForm />
-    </RecoveryCard>
+    </AuthCard>
   );
 }

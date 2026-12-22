@@ -23,14 +23,12 @@ export default async function NotFound() {
           <span className={styles.brandMark} aria-hidden="true">
             <Icon name="brand" />
           </span>
-          <span>
-            RocketRental<span className={styles.period}>.</span>
-          </span>
+          RocketRental
         </div>
         <EmptyState
+          scene="lost"
           headingLevel={1}
           title="Page not found"
-          description="This page may have moved or been removed."
           action={action}
           href={href}
           variant="primary"

@@ -127,28 +127,41 @@
   display: grid;
   gap: 20px;
   min-width: 0;
-  --rr-h1: 30px;
   --rr-h3: 18px;
 }
 .homeLease > * {
   min-width: 0;
 }
-.homeLease svg {
+.homeLease :where(a, span:not(:global(.topbar-tile))) > svg:where(:not([data-scene], [data-art])) {
   width: 18px;
   height: 18px;
   flex: none;
 }
-.homeLease h1 {
-  letter-spacing: -0.04em;
+.title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
 }
-/* One muted context line under a page title (premises, manager). */
-.subline {
+.title > div {
+  min-width: 0;
+}
+.title h1 {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+/* One muted line for the home, the unit or who manages it. */
+.title p {
   margin: 4px 0 0;
-  font-size: 13px;
   color: var(--design-muted);
+  font-size: 13px;
 }
 .rentHero {
-  border-radius: var(--design-radius);
+  position: relative;
+  border-radius: 20px;
   background: var(--rr-hero) url('/neighborhood.svg') right bottom / min(48%, 224px) auto no-repeat;
   padding: 20px;
   color: white;
@@ -184,6 +197,14 @@
   font: 500 40px/1.1 var(--design-heading-font);
   letter-spacing: -0.045em;
 }
+.homeLease .flyPast {
+  position: absolute;
+  top: 14px;
+  right: min(44%, 200px);
+  width: 40px;
+  height: 55px;
+  rotate: 16deg;
+}
 .rentHero p {
   font-size: 13px;
   margin: 0;
@@ -213,12 +234,8 @@
   align-content: start;
   min-width: 0;
 }
-.homeHeading {
+.homeGrid > .title {
   grid-column: 1 / -1;
-}
-.homeLease .quickActions :global(.tile) {
-  font-size: 13px;
-  padding: 10px;
 }
 @media (min-width: 900px) {
   .homeGrid {
@@ -232,23 +249,33 @@
   }
 }
 .homeLease .quickActions :global(.tile) {
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 112px;
   padding: 14px;
-  gap: 5px;
-  background: var(--design-surface);
-  border-radius: var(--design-radius);
-  box-shadow: var(--rr-card-shadow);
+  border: 0;
+  border-radius: 18px;
+  background: var(--hue-tint);
+  color: var(--hue-ink);
 }
 .homeLease .quickActions :global(.tile-icon) {
-  width: 30px;
-  height: 30px;
-  margin-bottom: 3px;
-  background: var(--rr-primary-tint);
-  color: var(--design-primary);
-  border-radius: 8px;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--hue);
+  color: var(--hue-on);
 }
-.quickActions :global(.tile):nth-child(3) :global(.tile-icon) {
-  background: var(--rr-primary-tint);
-  color: var(--design-accent);
+.homeLease .quickActions :global(.tile-icon) svg {
+  width: 22px;
+  height: 22px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quickActions :global(.tile-icon) {
+    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .quickActions :global(.tile):hover :global(.tile-icon) {
+    transform: rotate(-8deg) scale(1.08);
+  }
 }
 .homeLease :global(.alert) {
   padding: 14px 16px;
@@ -264,12 +291,6 @@
 }
 .homeLease :global(.alert) p {
   margin: 0;
-}
-.repairCard :global(.progress) {
-  height: 6px;
-}
-.repairCard :global(.progress span) {
-  background: var(--design-accent);
 }
 .homeLease :global(.alert strong) {
   font-size: 14px;
@@ -330,19 +351,68 @@
   color: var(--design-muted);
   background: var(--rr-subtle);
 }
-.homeLease .currentLease {
-  padding: 18px 20px;
-}
-.homeLease .currentLease :global(.kv) {
-  margin: 0;
-  gap: 10px 14px;
-  font-size: 13px;
-}
-.currentLease :global(.kv) a {
-  display: inline-flex;
-  min-height: 44px;
+.factsHead {
+  display: flex;
   align-items: center;
-  margin-block: -10px;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.factsHead h2 {
+  font-size: 18px;
+}
+/* What the lease says, each in the colour of what it is about. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.facts > div {
+  min-width: 0;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--hue-tint);
+}
+.facts dt {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--hue-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.facts dt span {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--hue);
+  color: var(--hue-on);
+}
+.facts dd {
+  margin: 10px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+/* A date never breaks in the middle. */
+.facts time {
+  white-space: nowrap;
+}
+.facts small {
+  color: #3b4a62;
+  font-size: 13px;
+  font-weight: 400;
+}
+.facts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -12px;
 }
 .homeLease .documents {
   padding: 18px 20px;
@@ -397,6 +467,10 @@
   font-size: 12px;
 }
 @media (min-width: 600px) {
+  .facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
   .paymentRow {
     grid-template-columns: minmax(0, 1fr) 184px;
     align-items: center;
@@ -413,8 +487,11 @@
   }
 }
 @media (max-width: 599px) {
-  .homeLease {
-    --rr-h1: 28px;
+  .title {
+    gap: 13px;
+  }
+  .title h1 {
+    font-size: 27px;
   }
   /* Compact rent hero on phones: tighter rhythm, same content and 44px Pay now target. */
   .rentHero {
@@ -426,13 +503,6 @@
   }
   .homeLease .rentHero :global(.amount) {
     font-size: 36px;
-  }
-  .homeLease .currentLease {
-    padding: 16px;
-  }
-  .homeLease .currentLease :global(.kv) {
-    grid-template-columns: 76px minmax(0, 1fr) !important;
-    gap: 10px 12px;
   }
   .homeLease .documents {
     padding: 16px;

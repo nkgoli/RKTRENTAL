@@ -171,6 +171,12 @@ export function PayForm({
                     setConfirming(false);
                   }}
                 />
+                <span
+                  className={styles.methodIcon}
+                  data-hue={option.type === 'card' ? 'grape' : 'aqua'}
+                >
+                  <PayIcon name={option.type === 'card' ? 'pay' : 'bank'} />
+                </span>
                 <span style={{ flex: 1 }}>
                   <strong style={{ display: 'block', fontSize: 14 }}>{option.title}</strong>
                   <small className="muted">

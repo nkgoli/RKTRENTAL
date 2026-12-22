@@ -141,7 +141,8 @@ describe('navigation', () => {
   it('TenantShell marks the current tab active', () => {
     pathname.value = '/repairs';
     const out = html(<TenantShell>body</TenantShell>);
-    expect(out.match(/class="active"/g)).toHaveLength(1);
+    // Once along the top and once along the bottom, for wide screens and phones.
+    expect(out.match(/class="active"/g)).toHaveLength(2);
     expect(out).toMatch(/class="active"[^>]*>[\s\S]*?Repairs</);
   });
 });

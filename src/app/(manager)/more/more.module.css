@@ -1,0 +1,57 @@
+.sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sections a {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  height: 100%;
+  min-height: 112px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--hue-tint);
+  color: var(--hue-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.sections svg {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  border-radius: 13px;
+  background: var(--hue);
+  color: var(--hue-on);
+}
+@media (min-width: 768px) {
+  .sections {
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 14px;
+  }
+  .sections a {
+    min-height: 136px;
+    padding: 18px;
+    font-size: 16px;
+  }
+  .sections svg {
+    width: 48px;
+    height: 48px;
+    padding: 11px;
+    border-radius: 15px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sections svg {
+    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .sections a:hover svg {
+    transform: rotate(-8deg) scale(1.08);
+  }
+}

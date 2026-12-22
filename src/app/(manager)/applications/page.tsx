@@ -393,6 +393,7 @@ export default async function ApplicationsPage({
             </ul>
           ) : (
             <EmptyState
+              scene="applications"
               title="No applications in this view"
               action={q || status ? 'Clear filters' : 'View properties'}
               href={q || status ? clearHref : '/properties'}

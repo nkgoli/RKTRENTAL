@@ -153,7 +153,11 @@ export function CompsWorkbench(props: WorkbenchProps) {
   const leaseLabel = props.occupied ? 'Use for renewal' : 'Create lease';
 
   const sourceRow = (
-    <CompsSource providerName={props.providerName} syncedAt={props.syncedAt} cached={props.cached} />
+    <CompsSource
+      providerName={props.providerName}
+      syncedAt={props.syncedAt}
+      cached={props.cached}
+    />
   );
 
   const map = (
@@ -325,8 +329,8 @@ export function CompsWorkbench(props: WorkbenchProps) {
               <tr>
                 <td colSpan={mixedSources ? 10 : 9}>
                   <EmptyState
+                    scene="properties"
                     title="No comparable rentals match"
-                    description="Widen the search filters to see more nearby rentals."
                     action="Reset filters"
                     href={props.resetHref ?? `/rent-comps?unit=${props.unitId}`}
                   />

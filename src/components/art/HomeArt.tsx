@@ -1,4 +1,4 @@
-import { HOME_LOOKS, hashOf, hueOf } from './hues';
+import { HOME_LOOKS, hashOf, hueOf, type HomeLook } from './hues';
 
 export type HomeKind = 'house' | 'townhomes' | 'apartment';
 
@@ -15,7 +15,7 @@ const CLOUDS = [
   ['translate(56 28)', 'translate(306 52) scale(.7)'],
 ];
 
-function Tree({ x, small }: { x: number; small?: boolean }) {
+export function Tree({ x, small }: { x: number; small?: boolean }) {
   return (
     <>
       <path d={`M${x} 138v-18`} stroke="#0b5e47" strokeWidth="3" />
@@ -57,6 +57,97 @@ function Window({
   );
 }
 
+/** The building on its own, standing on y 136 between x 48 and x 196. */
+export function Building({
+  look,
+  kind,
+  variant,
+}: {
+  look: HomeLook;
+  kind: HomeKind;
+  variant: number;
+}) {
+  return (
+    <>
+      {kind === 'house' && (
+        <>
+          <path d="M148 84h34v52h-34Z" fill={look.shade} />
+          <path d="M142 84l12-16h34v16Z" fill={look.roof} />
+          <Window x={159} y={96} lit={variant !== 0} />
+          <path d="M74 78l40-34 40 34v58H74Z" fill={look.wall} />
+          <path d="M132 40h10v20l-10-9Z" fill={look.roof} />
+          <path
+            d="M66 82l48-41 48 41"
+            fill="none"
+            stroke={look.roof}
+            strokeWidth="9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Window x={84} y={92} w={18} h={18} />
+          <circle cx="114" cy="68" r="6" fill={WINDOW} />
+          <path d="M116 136v-29a10 10 0 0 1 20 0v29Z" fill={look.door} />
+          <circle cx="131" cy="119" r="1.600" fill="#fff" />
+        </>
+      )}
+      {kind === 'townhomes' && (
+        <>
+          {[0, 1, 2].map((index) => {
+            const x = 48 + index * 48;
+            const high = index === 1 ? 8 : 0;
+            return (
+              <g key={index}>
+                <path
+                  d={`M${x} ${72 - high}l24-20 24 20v${64 + high}h-48Z`}
+                  fill={index === 1 ? look.wall : look.shade}
+                />
+                <path
+                  d={`M${x - 2} ${74 - high}l26-22 26 22`}
+                  fill="none"
+                  stroke={look.roof}
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <Window x={x + 8} y={82 - high} lit={index !== variant} w={12} h={14} />
+                <Window x={x + 28} y={82 - high} w={12} h={14} />
+                <path
+                  d={`M${x + 16} 136v-22a8 8 0 0 1 16 0v22Z`}
+                  fill={index === 1 ? look.door : look.roof}
+                />
+              </g>
+            );
+          })}
+        </>
+      )}
+      {kind === 'apartment' && (
+        <>
+          <path d="M146 66h46v70h-46Z" fill={look.shade} />
+          <path d="M142 60h54v8h-54Z" fill={look.roof} />
+          <path d="M58 42h88v94H58Z" fill={look.wall} />
+          <path d="M53 35h98v9H53Z" fill={look.roof} />
+          <path d="M70 24h22v11H70Z" fill={look.shade} />
+          {[54, 80].map((y) =>
+            [68, 95, 122].map((x) => (
+              <Window key={`${x}-${y}`} x={x} y={y} lit={(x + y + variant) % 4 !== 0} />
+            )),
+          )}
+          {[76, 100].map((y) => (
+            <g key={y}>
+              <Window x={153} y={y} w={12} lit={y !== 76 || variant !== 2} />
+              <Window x={173} y={y} w={12} />
+            </g>
+          ))}
+          <Window x={68} y={108} />
+          <Window x={122} y={108} lit={variant === 0} />
+          <path d="M92 136v-24a10 10 0 0 1 20 0v24Z" fill={look.door} />
+          <path d="M87 96h30v5H87Z" fill={look.roof} />
+        </>
+      )}
+    </>
+  );
+}
+
 /**
  * A home drawn in its own colours. The seed picks them, so a property looks the same everywhere it
  * is shown. Decorative: whatever shows it also names the property.
@@ -88,81 +179,7 @@ export function HomeArt({
       <path d={CLOUD} fill="#fff" opacity=".8" transform={CLOUDS[variant][1]} />
       <path d="M0 126q50-20 104-6t112-4 144-2v36H0Z" fill={look.shade} opacity=".26" />
       <g transform="translate(60 0)">
-        {kind === 'house' && (
-          <>
-            <path d="M148 84h34v52h-34Z" fill={look.shade} />
-            <path d="M142 84l12-16h34v16Z" fill={look.roof} />
-            <Window x={159} y={96} lit={variant !== 0} />
-            <path d="M74 78l40-34 40 34v58H74Z" fill={look.wall} />
-            <path d="M132 40h10v20l-10-9Z" fill={look.roof} />
-            <path
-              d="M66 82l48-41 48 41"
-              fill="none"
-              stroke={look.roof}
-              strokeWidth="9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <Window x={84} y={92} w={18} h={18} />
-            <circle cx="114" cy="68" r="6" fill={WINDOW} />
-            <path d="M116 136v-29a10 10 0 0 1 20 0v29Z" fill={look.door} />
-            <circle cx="131" cy="119" r="1.600" fill="#fff" />
-          </>
-        )}
-        {kind === 'townhomes' && (
-          <>
-            {[0, 1, 2].map((index) => {
-              const x = 48 + index * 48;
-              const high = index === 1 ? 8 : 0;
-              return (
-                <g key={index}>
-                  <path
-                    d={`M${x} ${72 - high}l24-20 24 20v${64 + high}h-48Z`}
-                    fill={index === 1 ? look.wall : look.shade}
-                  />
-                  <path
-                    d={`M${x - 2} ${74 - high}l26-22 26 22`}
-                    fill="none"
-                    stroke={look.roof}
-                    strokeWidth="7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <Window x={x + 8} y={82 - high} lit={index !== variant} w={12} h={14} />
-                  <Window x={x + 28} y={82 - high} w={12} h={14} />
-                  <path
-                    d={`M${x + 16} 136v-22a8 8 0 0 1 16 0v22Z`}
-                    fill={index === 1 ? look.door : look.roof}
-                  />
-                </g>
-              );
-            })}
-          </>
-        )}
-        {kind === 'apartment' && (
-          <>
-            <path d="M146 66h46v70h-46Z" fill={look.shade} />
-            <path d="M142 60h54v8h-54Z" fill={look.roof} />
-            <path d="M58 42h88v94H58Z" fill={look.wall} />
-            <path d="M53 35h98v9H53Z" fill={look.roof} />
-            <path d="M70 24h22v11H70Z" fill={look.shade} />
-            {[54, 80].map((y) =>
-              [68, 95, 122].map((x) => (
-                <Window key={`${x}-${y}`} x={x} y={y} lit={(x + y + variant) % 4 !== 0} />
-              )),
-            )}
-            {[76, 100].map((y) => (
-              <g key={y}>
-                <Window x={153} y={y} w={12} lit={y !== 76 || variant !== 2} />
-                <Window x={173} y={y} w={12} />
-              </g>
-            ))}
-            <Window x={68} y={108} />
-            <Window x={122} y={108} lit={variant === 0} />
-            <path d="M92 136v-24a10 10 0 0 1 20 0v24Z" fill={look.door} />
-            <path d="M87 96h30v5H87Z" fill={look.roof} />
-          </>
-        )}
+        <Building look={look} kind={kind} variant={variant} />
       </g>
       <path d="M0 136h360v14H0Z" fill={look.roof} opacity=".92" />
       <Tree x={94} />

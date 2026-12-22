@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { REPAIR_HUES } from '@/components/art/hues';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Dialog } from '@/components/ui/Dialog';
 import { Progress } from '@/components/ui/Feedback';
@@ -89,7 +90,11 @@ export function RepairRequestCard({
   const category = request.category?.trim() || description.category;
   const step = request.status === 'DONE' ? 2 : request.status === 'NEW' ? 0 : 1;
   return (
-    <article className={`card ${styles.request}`} id={`request-${request.id}`}>
+    <article
+      className={`card ${styles.request}`}
+      id={`request-${request.id}`}
+      data-hue={REPAIR_HUES[request.status]}
+    >
       <div className={styles.requestHeading}>
         <h3>{request.title}</h3>
         <Badge tone={statusTone[request.status]}>{repairStatusLabel(request.status)}</Badge>

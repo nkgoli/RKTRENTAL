@@ -7,31 +7,11 @@
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  margin: 0 0 8px;
+  margin: 0 0 16px;
 }
 .search > :global(.search) {
   width: min(100%, 360px);
   min-width: 0;
-}
-.property {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  border-top: 1px solid var(--rr-border);
-  padding: 14px 0;
-}
-.property:last-of-type {
-  padding-bottom: 0;
-}
-.property h3 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-.property p {
-  margin: 2px 0 0;
-  font-size: 13px;
 }
 /* Cell prefixes the phone card layout needs once the column headers are hidden. */
 .cellLabel {
@@ -57,11 +37,6 @@
   }
 }
 @media (max-width: 600px) {
-  .property {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-  }
   .workspace input,
   .workspace select {
     min-height: 44px;

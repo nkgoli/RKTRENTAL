@@ -47,6 +47,9 @@ import { TRIGGER_ID, WhatIfPanel, WhatIfStatus } from './RoiWhatIf';
 import { SavedCases } from './RoiSavedCases';
 import w from './what-if.module.css';
 import { PropertySelector } from './PropertySelector';
+import { HomeArt, homeKind } from '../art/HomeArt';
+import { areaHue } from '../art/hues';
+import { Icon } from '../shell/Icons';
 import { AnalysisTabs, RoiProjections } from './RoiProjections';
 import {
   allFields,
@@ -872,6 +875,18 @@ export function RoiWorkspace({
         <div className={`${styles.heading} ${shown ? styles.headingCompact : ''}`}>
           <div className={styles.titleBlock}>
             <div className={styles.titleRow}>
+              <span
+                className="topbar-tile"
+                data-hue={areaHue('roi-analysis')}
+                data-home={shownProperty ? '' : undefined}
+                aria-hidden="true"
+              >
+                {shownProperty ? (
+                  <HomeArt seed={shownProperty.id} kind={homeKind(shownProperty.units.length)} />
+                ) : (
+                  <Icon name="roi-analysis" />
+                )}
+              </span>
               <h1>
                 {shown ? (shownProperty?.name ?? 'Unavailable property') : 'Choose a property'}
               </h1>

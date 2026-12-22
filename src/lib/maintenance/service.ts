@@ -51,7 +51,13 @@ const boardSelect = {
   propertyId: true,
   vendorId: true,
   vendorName: true,
-  property: { select: { id: true, name: true } },
+  property: {
+    select: {
+      id: true,
+      name: true,
+      _count: { select: { units: { where: { status: { not: 'ARCHIVED' } } } } },
+    },
+  },
   unit: { select: { id: true, number: true } },
   vendor: { select: { id: true, name: true } },
   // Cover photo only; the image itself is fetched lazily by the browser.

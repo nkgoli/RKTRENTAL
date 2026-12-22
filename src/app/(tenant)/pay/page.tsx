@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Scene } from '@/components/art/Scene';
 import { Badge } from '@/components/ui/Badge';
 import { PaymentNotice } from './PaymentNotice';
 import { EmptyState } from '@/components/RouteStates';
@@ -7,6 +8,7 @@ import { graceEnd, isPastGrace } from '@/lib/ledger/core';
 import { formatUsd, loadTenantPayView, monthLabel } from '@/lib/tenant-pay';
 import { AutopayToggle } from './AutopayToggle';
 import { AddPaymentMethods, PayForm } from './PayForm';
+import { PortalTitle } from '../_components/PortalTitle';
 import portal from '../portal.module.css';
 import styles from './pay.module.css';
 import { PayIcon } from './PayIcon';
@@ -57,15 +59,8 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
   if (!view) {
     return (
       <>
-        <header className={styles.heading}>
-          <h1 style={{ fontSize: 'var(--rr-h1)' }}>Pay rent</h1>
-        </header>
-        <EmptyState
-          title="No active lease"
-          description="Nothing to pay yet."
-          action="Check again"
-          href="/pay"
-        />
+        <PortalTitle title="Pay rent" icon="payments" />
+        <EmptyState scene="payments" title="No active lease yet" action="Check again" href="/pay" />
       </>
     );
   }
@@ -85,13 +80,11 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
 
   return (
     <>
-      <header className={styles.heading}>
-        <h1 style={{ fontSize: 'var(--rr-h1)' }}>Pay {headingMonth} rent</h1>
-        <p className="muted" style={{ fontSize: 13 }}>
-          {view.propertyName}
-          {view.unitLabel ? ` · Unit ${view.unitLabel}` : ''}
-        </p>
-      </header>
+      <PortalTitle
+        title={`Pay ${headingMonth} rent`}
+        detail={`${view.propertyName}${view.unitLabel ? ` · Unit ${view.unitLabel}` : ''}`}
+        icon="payments"
+      />
 
       {notice && (
         <PaymentNotice
@@ -106,11 +99,10 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
         />
       )}
 
-      <section className={`card ${styles.hero}`} aria-labelledby="amount-due-title">
-        <div className="card-header">
-          <h2 id="amount-due-title" style={{ fontSize: 16 }}>
-            Amount due
-          </h2>
+      <section className={styles.hero} aria-labelledby="amount-due-title" data-hue="mint">
+        <Scene name="payments" />
+        <div className={styles.heroHead}>
+          <h2 id="amount-due-title">Amount due</h2>
           {dueDate ? (
             <Badge tone="info">Due {shortDate(dueDate)}</Badge>
           ) : (
@@ -154,9 +146,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
             )}
           </>
         ) : (
-          <p className="muted" style={{ fontSize: 13 }}>
-            You&rsquo;re all paid up.
-          </p>
+          <p className={styles.allPaid}>You&rsquo;re all paid up.</p>
         )}
       </section>
 

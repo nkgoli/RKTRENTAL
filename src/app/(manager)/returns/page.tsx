@@ -152,8 +152,8 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
 
       {overview.properties.length === 0 && (
         <EmptyState
+          scene="returns"
           title="No properties to report"
-          description="Add a property to start tracking income, expenses and returns."
           action="View properties"
           href="/properties"
         />

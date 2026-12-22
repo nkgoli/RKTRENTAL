@@ -29,8 +29,8 @@ export function UiShowcase() {
       <Section title="Page states">
         <div className="grid-2">
           <EmptyState
+            scene="properties"
             title="No results yet"
-            description="Change the filters or add your first item."
             action="Back to dashboard"
             href="/dashboard"
           />

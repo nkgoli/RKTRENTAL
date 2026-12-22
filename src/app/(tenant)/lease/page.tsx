@@ -1,5 +1,8 @@
 import { LeaseAgreementList } from '@/components/lease-signing/LeaseAgreementList';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
+import type { Hue } from '@/components/art/hues';
+import { Glyph, type GlyphName } from '@/components/lease-builder/icons';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/RouteStates';
 import { requireTenantRole } from '@/lib/auth/access';
@@ -8,10 +11,35 @@ import { formatBytes, formatDate } from '@/lib/properties/format';
 import { statusLabel } from '@/lib/leases/format';
 import { canPreview, fileBadge, loadTenantLease } from '@/lib/tenant-portal';
 import { TenantPhoto } from '../TenantPhoto';
+import { PortalTitle } from '../_components/PortalTitle';
 import { PortalIcon } from '../home/PortalIcon';
 import styles from '../portal.module.css';
 
 export const dynamic = 'force-dynamic';
+
+function Fact({
+  label,
+  icon,
+  hue,
+  children,
+}: {
+  label: string;
+  icon: GlyphName;
+  hue: Hue;
+  children: ReactNode;
+}) {
+  return (
+    <div data-hue={hue}>
+      <dt>
+        <span aria-hidden="true">
+          <Glyph name={icon} />
+        </span>
+        {label}
+      </dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
 
 export default async function TenantLeasePage({
   searchParams,
@@ -31,14 +59,9 @@ export default async function TenantLeasePage({
   if (!view) {
     return (
       <div className={styles.homeLease}>
-        <h1 style={{ fontSize: 'var(--rr-h1)' }}>Your lease</h1>
+        <PortalTitle title="Your lease" icon="leases" />
         {agreements}
-        <EmptyState
-          title="No active lease yet"
-          description="Your property manager will add it here."
-          action="Check again"
-          href="/lease"
-        />
+        <EmptyState scene="leases" title="No active lease yet" action="Check again" href="/lease" />
       </div>
     );
   }
@@ -49,21 +72,16 @@ export default async function TenantLeasePage({
 
   return (
     <div className={styles.homeLease}>
-      <div>
-        <h1 style={{ fontSize: 'var(--rr-h1)' }}>Your lease</h1>
-        <p className={styles.subline}>
-          {view.premises} · Managed by {view.managerName}
-        </p>
-      </div>
+      <PortalTitle
+        title="Your lease"
+        detail={`${view.premises} · Managed by ${view.managerName}`}
+        icon="leases"
+      />
 
       {agreements}
-      <section
-        className={`card ${styles.currentLease}`}
-        id="overview"
-        aria-labelledby="current-lease"
-      >
-        <div className="card-header">
-          <h2 id="current-lease" style={{ fontSize: 18 }}>
+      <section id="overview" aria-labelledby="current-lease">
+        <div className={styles.factsHead}>
+          <h2 id="current-lease">
             {selected ? 'Selected lease' : outsideTerm ? 'Lease on file' : 'Current lease'}
           </h2>
           <Badge tone={view.status === 'ACTIVE' ? 'success' : 'neutral'}>
@@ -71,44 +89,35 @@ export default async function TenantLeasePage({
             {statusLabel(view.status)}
           </Badge>
         </div>
-        <dl className="kv" style={{ gridTemplateColumns: '88px minmax(0, 1fr)' }}>
+        <dl className={styles.facts}>
+          <Fact label="Rent" icon="cash" hue="mint">
+            {formatUsd(view.monthlyRentCents)} <small>/ month</small>
+          </Fact>
+          <Fact label="Term" icon="calendar" hue="grape">
+            <time>{formatDate(view.term.start)} –</time> <time>{formatDate(view.term.end)}</time>
+            {view.notice?.kind === 'renewal' && <small>Renewal pending</small>}
+          </Fact>
+          <Fact label="Deposit" icon="lock" hue="aqua">
+            {formatUsd(view.depositCents)} <small>held</small>
+          </Fact>
+          <Fact label="Autopay" icon="bolt" hue="blue">
+            {view.autopayOn ? 'On' : <Link href="/pay">Set up in Pay</Link>}
+          </Fact>
           {others.length > 0 && (
-            <>
-              <dt>Occupants</dt>
-              <dd>{[view.tenantName, ...others].join(', ')}</dd>
-            </>
+            <Fact label="Occupants" icon="people" hue="pink">
+              {[view.tenantName, ...others].join(', ')}
+            </Fact>
           )}
-          <dt>Term</dt>
-          <dd>
-            {formatDate(view.term.start)} – {formatDate(view.term.end)}
-            {view.notice?.kind === 'renewal' && (
-              <small className="muted" style={{ display: 'block', marginTop: 4 }}>
-                Renewal pending
-              </small>
-            )}
-          </dd>
-          <dt>Rent</dt>
-          <dd>{formatUsd(view.monthlyRentCents)} / month</dd>
-          <dt>Deposit</dt>
-          <dd>{formatUsd(view.depositCents)} · Held</dd>
           {view.notice?.kind === 'move-out' && (
             <>
-              <dt>Notice given</dt>
-              <dd>{formatDate(view.notice.noticeGivenAt)}</dd>
-              <dt>Move-out</dt>
-              <dd>{formatDate(view.notice.moveOutDate)}</dd>
+              <Fact label="Notice given" icon="flag" hue="sun">
+                {formatDate(view.notice.noticeGivenAt)}
+              </Fact>
+              <Fact label="Move-out" icon="calendar" hue="sun">
+                {formatDate(view.notice.moveOutDate)}
+              </Fact>
             </>
           )}
-          <dt>Autopay</dt>
-          <dd>
-            {view.autopayOn ? (
-              'On'
-            ) : (
-              <>
-                Off — <Link href="/pay">set up in Pay</Link>
-              </>
-            )}
-          </dd>
         </dl>
       </section>
 

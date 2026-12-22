@@ -1,4 +1,7 @@
 import Link from 'next/link';
+import { HomeArt, homeKind } from '@/components/art/HomeArt';
+import { REPAIR_HUES } from '@/components/art/hues';
+import { initials } from '@/lib/properties/format';
 import { maintenanceFormHref } from '@/lib/maintenance/navigation';
 import { withRequestPhotos } from '@/components/maintenance/request-photos';
 import { PageHeader } from '@/components/shell/PageHeader';
@@ -30,15 +33,6 @@ const columns = [
   { status: 'CANCELLED', title: 'Cancelled' },
 ] as const;
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-}
-
 function RequestTicket({
   request,
   returnTo,
@@ -48,6 +42,8 @@ function RequestTicket({
 }) {
   const priorityTone =
     request.priority === 'URGENT' ? 'danger' : request.priority === 'HIGH' ? 'warning' : 'info';
+  const { property } = request;
+  const vendor = request.vendor?.name ?? request.vendorName;
   return (
     <Ticket>
       <article id={`request-${request.id}`} className={styles.ticketContent}>
@@ -59,22 +55,27 @@ function RequestTicket({
             {request.title}
           </Link>
         </h3>
-        <span className="muted" style={{ fontSize: 12 }}>
-          {request.property.name} · {request.unit.number}
-        </span>
+        <div className={styles.place}>
+          <span className={styles.home}>
+            <HomeArt seed={property.id} kind={homeKind(property._count.units)} />
+          </span>
+          <span>
+            {property.name} · {request.unit.number}
+          </span>
+        </div>
         <div className="row between">
           <Badge tone={priorityTone}>
             {request.priority[0] + request.priority.slice(1).toLowerCase()}
           </Badge>
-          <span className="muted" style={{ fontSize: 12 }}>
+          <span>
             {request.createdAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
           </span>
         </div>
-        <div className="row" style={{ fontSize: 12 }}>
-          {request.vendor || request.vendorName ? (
+        <div className={styles.vendor}>
+          {vendor ? (
             <>
-              <Avatar initials={initials(request.vendor?.name ?? request.vendorName!)} size="sm" />
-              <span>{request.vendor?.name ?? request.vendorName}</span>
+              <Avatar initials={initials(vendor)} size="sm" />
+              <span>{vendor}</span>
             </>
           ) : (
             <>
@@ -84,7 +85,7 @@ function RequestTicket({
           )}
         </div>
         {request.photos.length > 0 && (
-          <span className="muted" style={{ fontSize: 12 }}>
+          <span>
             {request.photos.length} {request.photos.length === 1 ? 'photo' : 'photos'}
           </span>
         )}
@@ -139,10 +140,16 @@ export default async function MaintenancePage({
       />
       <MaintenanceFilters action="/maintenance" hidden={hidden} query={query} />
       {list.isEmpty && (
-        <EmptyState title="No repair requests yet" action="Create a request" href={createHref} />
+        <EmptyState
+          scene="maintenance"
+          title="No repair requests yet"
+          action="Create a request"
+          href={createHref}
+        />
       )}
       {!list.isEmpty && list.total === 0 && (
         <EmptyState
+          scene="maintenance"
           title="No repair requests match this view"
           action="Show all requests"
           href={`/maintenance${maintenanceQueryString({ allHistory: true, page: 1 }, hidden)}`}
@@ -159,6 +166,7 @@ export default async function MaintenancePage({
                   <KanbanColumn
                     key={column.status}
                     title={column.title}
+                    hue={REPAIR_HUES[column.status]}
                     count={statusCounts[column.status] ?? 0}
                   >
                     {items.map((request) => (

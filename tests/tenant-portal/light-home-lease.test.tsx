@@ -15,6 +15,7 @@ const term = { start: new Date('2026-01-01'), end: new Date('2026-12-31') };
 const home = () => ({
   tenantName: 'Live Tenant',
   premises: 'Live House · Unit 7',
+  property: { id: 'live-house', units: 7 },
   managerName: 'Live Manager',
   term,
   pay: {
@@ -104,6 +105,9 @@ it('renders settled balance and omits absent repair and renewal content', async 
     },
   });
   const html = renderToStaticMarkup(await Home());
+  // Greets by first name, beside a drawing of the tenant's own home.
+  expect(html).toContain('Welcome home, Live</h1>');
+  expect(html).toContain('data-art="apartment"');
   expect(html).toContain('All paid up');
   expect(html).toContain('View payments &amp; receipts');
   expect(html).toContain('Autopay is on.');
@@ -118,7 +122,7 @@ it('preserves MIME-gated authenticated document links and conditional photo/occu
   expect(html).not.toContain('href="/api/files/other/preview"');
   expect(html).toContain('href="/api/files/other/download"');
   expect(html).not.toContain('id="photos"');
-  expect(html).not.toContain('<dt>Occupants</dt>');
+  expect(html).not.toContain('Occupants');
   expect(html).toContain('Live House · Unit 7');
   expect(html).toContain('$2,310.47');
   expect(html).toContain('Your lease');
@@ -140,6 +144,7 @@ it('retains move-out dates, enabled autopay, empty documents and authenticated p
   });
   const html = renderToStaticMarkup(await Lease({}));
   for (const text of [
+    'Occupants',
     'Other Occupant',
     'Notice given',
     'Move-out soon',

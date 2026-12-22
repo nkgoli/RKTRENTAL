@@ -1,3 +1,4 @@
+import type { MaintenanceStatus } from '@prisma/client';
 import { knownField, type FieldGroup } from '@/lib/lease-create/fields';
 import type { TemplateSection } from '@/lib/lease-create/templates';
 import type { IconName } from '../shell/nav';
@@ -59,6 +60,14 @@ export const SECTION_HUES: Record<TemplateSection, Hue> = {
   CLAUSE: 'blue',
   RULE: 'grape',
   DISCLOSURE: 'coral',
+};
+
+/** A repair has one colour for where it is, on the manager's board and on the tenant's card. */
+export const REPAIR_HUES: Partial<Record<MaintenanceStatus, Hue>> = {
+  NEW: 'blue',
+  ASSIGNED: 'grape',
+  IN_PROGRESS: 'sun',
+  DONE: 'mint',
 };
 
 export type HomeLook = { wall: string; shade: string; roof: string; door: string; sky: string };

@@ -1,4 +1,5 @@
 .page {
+  position: relative;
   display: grid;
   min-height: 100dvh;
   place-items: center;
@@ -8,44 +9,27 @@
 }
 
 .card {
-  width: min(100%, 440px);
-  box-shadow: 0 18px 64px rgb(19 52 129 / 9%);
-  overflow: hidden;
-  border: 1px solid var(--rr-border);
-  border-radius: var(--design-radius);
+  position: relative;
+  width: min(100%, 420px);
+  padding: 32px;
+  border-radius: 24px;
   background: var(--design-surface);
+  box-shadow: 0 24px 70px rgb(4 14 48 / 38%);
 }
 
-.cardHead {
-  padding: 28px 28px 20px;
-  border-bottom: 1px solid var(--rr-border);
-  border-radius: var(--design-radius) var(--design-radius) 0 0;
-  background: var(--rr-hero) url('/neighborhood.svg') right bottom / 40% auto no-repeat;
-  color: white;
-}
-.cardHead :is(.brand, h1, .description, .period) {
-  color: inherit;
-}
-.heading {
-  max-width: 70%;
-  overflow-wrap: anywhere;
-}
-.cardHead .description {
-  font-size: 14px;
-  color: var(--rr-hero-muted);
-}
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 28px;
-  color: var(--design-text);
+  gap: 10px;
+  color: var(--rr-hero);
   font-family: var(--design-heading-font);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
-
+.card .brand {
+  margin-bottom: 28px;
+}
 .brandMark {
   display: grid;
   place-items: center;
@@ -54,31 +38,25 @@
   width: 32px;
   height: 32px;
 }
-.period {
-  color: var(--design-primary);
-}
-
-.heading {
-  display: grid;
-  gap: 8px;
-}
 
 .card h1 {
   font-family: var(--design-heading-font);
-  font-size: 30px;
-  font-weight: 500;
+  font-size: 32px;
+  font-weight: 600;
   letter-spacing: -0.035em;
-  line-height: 1.2;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .description {
+  margin-top: 8px;
   color: var(--design-muted);
   font-size: 14px;
   line-height: 1.5;
 }
 
 .cardBody {
-  padding: 24px 28px 28px;
+  padding-top: 24px;
 }
 
 .form {
@@ -138,6 +116,11 @@
   font-size: 13px;
   font-weight: 600;
   text-underline-offset: 3px;
+}
+
+/* The link keeps its target size without pushing the label and its box apart. */
+.labelRow a {
+  margin-block: -14px;
 }
 
 .labelRow a:hover,
@@ -301,16 +284,11 @@
     padding: 16px;
   }
 
-  .cardHead {
-    padding: 24px 20px 20px;
-    background-size: 33% auto;
-  }
-
-  .cardBody {
-    padding: 22px 20px 24px;
+  .card {
+    padding: 26px 22px;
   }
 
   .card h1 {
-    font-size: 26px;
+    font-size: 28px;
   }
 }

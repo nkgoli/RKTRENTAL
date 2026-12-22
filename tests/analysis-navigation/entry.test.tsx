@@ -75,7 +75,7 @@ it('follows the real menu to explicit selection, selected dashboard and return s
     'page',
   );
   expect(nav.getByRole('link', { name: 'Returns & ROI' }).hasAttribute('aria-current')).toBe(false);
-  const select = screen.getByRole('link', { name: 'Open rent analysis' });
+  const select = screen.getByRole('link', { name: /^Maple Court/ });
   expect(select.getAttribute('href')).toBe('/rent-analysis?property=authorized-maple');
   await navigate(select.getAttribute('href')!);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Maple Court');

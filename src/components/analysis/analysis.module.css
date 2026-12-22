@@ -182,37 +182,7 @@
   max-width: 360px;
 }
 .properties {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
   margin: 16px 0 0;
-}
-.workspace .properties button {
-  display: grid;
-  gap: 4px;
-  align-content: start;
-  text-align: left;
-  padding: 16px 18px;
-  border-color: var(--rr-border);
-  border-radius: var(--rr-card-radius);
-  color: var(--design-text);
-  font-weight: 600;
-  font-size: 15px;
-}
-.workspace .properties button:hover:not(:disabled) {
-  border-color: var(--design-primary);
-  background: var(--design-surface);
-}
-.properties strong {
-  font-weight: 600;
-}
-.properties span,
-.properties small {
-  display: block;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.45;
-  color: var(--design-muted);
 }
 .properties + p {
   margin: 16px 0 0;
@@ -463,9 +433,6 @@
   .card {
     padding: 16px;
   }
-  .properties {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* ------------------------------------------------ Returns & ROI header (Designs/redisgn) */
@@ -508,9 +475,9 @@
   margin: 0;
   font-family: var(--design-heading-font);
   font-size: 34px;
-  font-weight: 500;
+  font-weight: 580;
   line-height: 1.15;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.03em;
 }
 .assumptionsLink {
   display: grid;

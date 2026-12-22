@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Button } from '@/components/ui/Button';
 import { recoveryUser } from '@/lib/auth/recovery';
-import { RecoveryCard } from '../RecoveryCard';
+import { AuthCard } from '../../AuthCard';
 import { ResetPasswordForm } from '../ResetPasswordForm';
 
 export const dynamic = 'force-dynamic';
@@ -20,21 +20,15 @@ export default async function ResetPasswordPage({
   const user = await recoveryUser(token);
   if (!user)
     return (
-      <RecoveryCard
-        title="Link expired"
-        description="This reset link has expired or was already used."
-      >
+      <AuthCard title="Link expired" description="This reset link has expired or was already used.">
         <Button href="/recover" variant="primary" block>
           Request a new reset link
         </Button>
-      </RecoveryCard>
+      </AuthCard>
     );
   return (
-    <RecoveryCard
-      title="Choose a new password"
-      description="Changing it signs you out on all devices."
-    >
+    <AuthCard title="Choose a new password" description="Changing it signs you out on all devices.">
       <ResetPasswordForm token={token} />
-    </RecoveryCard>
+    </AuthCard>
   );
 }

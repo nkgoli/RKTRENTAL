@@ -15,9 +15,7 @@ export default function ErrorBoundary(props: {
           <span className={styles.brandMark} aria-hidden="true">
             <Icon name="brand" />
           </span>
-          <span>
-            RocketRental<span className={styles.period}>.</span>
-          </span>
+          RocketRental
         </div>
         <RouteError {...props} headingLevel={1} homeHref="/" homeLabel="Return to your account" />
       </div>

@@ -6,27 +6,30 @@
 .repairs > * {
   min-width: 0;
 }
-.heading {
-  display: grid;
-  gap: 4px;
-}
-.heading h1 {
-  font-size: 32px;
-  line-height: 1.18;
-  letter-spacing: -0.035em;
-}
-.heading p {
-  margin: 0;
-}
 .repairs :global(.card) {
   padding: 20px;
   box-shadow: 0 2px 3px #17233a14;
 }
+/* The top of the form, edge to edge in its card. */
 .formHeader {
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--rr-border);
-  margin-bottom: 20px;
-  gap: 12px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 92px;
+  margin: -20px -20px 20px;
+  padding: 16px 170px 16px 20px;
+  overflow: hidden;
+  border-radius: 15px 15px 0 0;
+  background: var(--hue-tint);
+}
+.formHeader h2 {
+  font-size: 20px;
+}
+.formHeader svg {
+  position: absolute;
+  right: 16px;
+  bottom: -2px;
+  width: 134px;
 }
 .form {
   gap: 16px;
@@ -183,7 +186,7 @@
   font-size: 12px;
 }
 .progressLabels [aria-current='step'] {
-  color: var(--design-accent);
+  color: var(--hue-ink);
   font-weight: 600;
 }
 .requestAction {
@@ -193,10 +196,11 @@
   overflow-wrap: anywhere;
 }
 .request :global(.progress) {
-  height: 6px;
+  height: 10px;
+  background: var(--hue-tint);
 }
 .request :global(.progress span) {
-  background: var(--design-accent);
+  background: var(--hue);
 }
 .photos {
   display: flex;
@@ -300,11 +304,16 @@
   .repairs {
     gap: 20px;
   }
-  .heading h1 {
-    font-size: 28px;
-  }
   .repairs :global(.card) {
     padding: 16px;
+  }
+  .formHeader {
+    margin: -16px -16px 18px;
+    padding: 14px 140px 14px 16px;
+  }
+  .formHeader svg {
+    right: 10px;
+    width: 118px;
   }
 }
 

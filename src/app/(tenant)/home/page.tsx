@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { homeKind } from '@/components/art/HomeArt';
+import { HouseRocket } from '@/components/art/HouseRocket';
 import { Alert } from '@/components/ui/Feedback';
 import { EmptyState } from '@/components/RouteStates';
 import { requireTenantRole } from '@/lib/auth/access';
@@ -8,6 +10,7 @@ import { loadTenantHome, type TenantHomeView } from '@/lib/tenant-portal';
 import styles from '../portal.module.css';
 import { PortalIcon } from './PortalIcon';
 import { RenewalNotice } from './RenewalNotice';
+import { PortalTitle } from '../_components/PortalTitle';
 import { RepairRequestCard } from '../_components/RepairRequestCard';
 
 export const dynamic = 'force-dynamic';
@@ -45,6 +48,8 @@ function RentHero({ view }: { view: TenantHomeView }) {
       {due.pendingCents > 0 && (
         <p className={styles.pending}>{formatUsd(due.pendingCents)} bank payment pending.</p>
       )}
+      {/* Nothing owed is worth a fly-past. */}
+      {settled && <HouseRocket flying className={styles.flyPast} />}
     </section>
   );
 }
@@ -52,17 +57,14 @@ function RentHero({ view }: { view: TenantHomeView }) {
 export default async function TenantHomePage() {
   const session = await requireTenantRole();
   const view = await loadTenantHome(session);
+  const [firstName] = (view?.tenantName ?? session.name ?? '').split(' ');
+  const welcome = firstName ? `Welcome home, ${firstName}` : 'Welcome home';
 
   if (!view) {
     return (
       <div className={styles.homeLease}>
-        <h1 style={{ fontSize: 'var(--rr-h1)' }}>Welcome home</h1>
-        <EmptyState
-          title="No active lease yet"
-          description="Your property manager will add it here."
-          action="Check again"
-          href="/home"
-        />
+        <PortalTitle title={welcome} icon="home" />
+        <EmptyState scene="tenants" title="No active lease yet" action="Check again" href="/home" />
       </div>
     );
   }
@@ -71,10 +73,11 @@ export default async function TenantHomePage() {
 
   return (
     <div className={`${styles.homeLease} ${styles.homeGrid}`}>
-      <div className={styles.homeHeading}>
-        <h1 style={{ fontSize: 'var(--rr-h1)' }}>Welcome home</h1>
-        <p className={styles.subline}>{view.premises}</p>
-      </div>
+      <PortalTitle
+        title={welcome}
+        detail={view.premises}
+        home={{ seed: view.property.id, kind: homeKind(view.property.units) }}
+      />
 
       <div className={styles.homePrimary}>
         <RentHero view={view} />
@@ -84,19 +87,19 @@ export default async function TenantHomePage() {
             Quick actions
           </h2>
           <div className={styles.quickActions}>
-            <Link className="tile" href="/lease">
+            <Link className="tile" href="/lease" data-hue="blue">
               <span className="tile-icon">
                 <PortalIcon name="lease" />
               </span>
               My lease
             </Link>
-            <Link className="tile" href="/repairs">
+            <Link className="tile" href="/repairs" data-hue="sun">
               <span className="tile-icon">
                 <PortalIcon name="repair" />
               </span>
               Request repair
             </Link>
-            <Link className="tile" href="/lease#documents">
+            <Link className="tile" href="/lease#documents" data-hue="aqua">
               <span className="tile-icon">
                 <PortalIcon name="folder" />
               </span>

@@ -27,10 +27,12 @@
 .topTabs {
   display: none;
 }
+/* A wash of the page's own colour behind its title, as on the manager's side. */
 .body {
   gap: 20px;
   padding: 20px 16px 100px;
   min-width: 0;
+  background: radial-gradient(760px 260px at 72% -110px, var(--hue-tint), transparent 74%) no-repeat;
 }
 .body > * {
   min-width: 0;
@@ -119,10 +121,8 @@
   border-radius: 0 0 8px 8px;
 }
 .navigation a:global(.active) {
-  color: var(--design-primary);
   border-color: transparent;
   border-radius: var(--rr-control-radius);
-  background: var(--rr-primary-tint);
 }
 .navigation a::before {
   display: none;
@@ -150,43 +150,64 @@
 
 @media (min-width: 900px) {
   .shell {
-    max-width: 960px;
+    max-width: none;
+    border: 0;
+  }
+  .header {
+    gap: 14px;
+    padding-inline: max(24px, calc(50% - 456px));
   }
   .body {
-    padding: 24px 24px 48px;
+    width: 100%;
+    padding: 32px max(24px, calc(50% - 456px)) 48px;
   }
   .navigation {
     display: none;
   }
-  /* The active top tab directly below already names the page. */
+  /* The active tab beside the name already says which page this is. */
   .header :global(.title) {
     display: none;
   }
   .wordmark {
     display: block;
-    margin-right: auto;
     color: var(--rr-hero);
     font: 600 22px var(--design-heading-font);
   }
   .topTabs {
     display: flex;
-    gap: 28px;
-    padding: 0 24px;
-    background: var(--design-surface);
-    border-bottom: 1px solid var(--rr-border);
+    gap: 6px;
+    margin-inline: auto;
   }
   .topTabs a {
     display: flex;
     align-items: center;
-    min-height: 48px;
-    border-bottom: 3px solid transparent;
+    gap: 9px;
+    min-height: 44px;
+    padding: 0 16px 0 7px;
+    border-radius: 13px;
     color: var(--design-muted);
     font-size: 14px;
-    text-decoration: none;
+    font-weight: 500;
+  }
+  .topTabs svg {
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+    border-radius: 9px;
+    background: var(--hue-tint);
+    color: var(--hue-ink);
+  }
+  .topTabs a:hover,
+  .topTabs a[aria-current] {
+    background: var(--hue-tint);
+    color: var(--design-text);
   }
   .topTabs a[aria-current] {
-    border-color: var(--design-primary);
-    color: var(--design-primary);
     font-weight: 600;
+  }
+  .topTabs a:hover svg,
+  .topTabs a[aria-current] svg {
+    background: var(--hue);
+    color: var(--hue-on);
   }
 }

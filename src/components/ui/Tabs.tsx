@@ -20,10 +20,12 @@ export function Tabs({ items, label = 'Sections' }: { items: TabItem[]; label?: 
       const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
       el.dataset.overflow = scrollable ? (atEnd ? 'start' : 'end') : 'none';
     };
-    el.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({
-      inline: 'center',
-      block: 'nearest',
-    });
+    const active = el.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+    if (active) {
+      // Moves the strip alone: `scrollIntoView` would also scroll the page to a strip further down.
+      const strip = el.getBoundingClientRect();
+      el.scrollLeft += active.left + active.width / 2 - (strip.left + strip.width / 2);
+    }
     update();
     el.addEventListener('scroll', update, { passive: true });
     const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);

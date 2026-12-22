@@ -4,6 +4,7 @@ import { db } from '@/lib/db/client';
 
 import { resolveRentSelection, rentGap, loadRentProperties } from '@/lib/analysis/rent';
 import { RentAnalysisComps } from './RentAnalysisComps';
+import { HomeCard, homeCards } from '@/components/properties/HomeCard';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { SearchField } from '@/components/ui/SearchField';
 import { Badge } from '@/components/ui/Badge';
@@ -38,8 +39,8 @@ export default async function RentAnalysisPage({
       <>
         <PageHeader title="Rent analysis" />
         <EmptyState
+          scene="properties"
           title="Property or unit unavailable"
-          description="It may have been archived or your access changed. Choose another property."
           action="Choose a property"
           href="/rent-analysis"
         />
@@ -58,34 +59,24 @@ export default async function RentAnalysisPage({
             <form action="/rent-analysis" className={styles.search}>
               <SearchField defaultValue={search} placeholder="Search properties" />
             </form>
-            {matches.map((p) => {
-              const occupied = p.units.filter((u) => u.status === 'OCCUPIED').length;
-              return (
-                <div className={styles.property} key={p.id}>
-                  <div>
-                    <h3>{p.name}</h3>
-                    <p className="muted">
-                      {formatAddress(p)} · {p.units.length}{' '}
-                      {p.units.length === 1 ? 'unit' : 'units'} · {occupied} occupied
-                    </p>
-                  </div>
-                  <Link
-                    className="btn btn-ghost btn-sm"
-                    href={buildCompsHref(rentAnalysisContext(p.id))}
-                  >
-                    Open rent analysis
-                  </Link>
-                </div>
-              );
-            })}
+            <div className={homeCards.grid}>
+              {matches.map((p) => (
+                <Link
+                  className={homeCards.card}
+                  key={p.id}
+                  href={buildCompsHref(rentAnalysisContext(p.id))}
+                >
+                  <HomeCard
+                    property={p}
+                    detail={`${p.units.filter((u) => u.status === 'OCCUPIED').length} occupied`}
+                  />
+                </Link>
+              ))}
+            </div>
             {!matches.length && (
               <EmptyState
+                scene="properties"
                 title={properties.length ? 'No matching properties' : 'No properties yet'}
-                description={
-                  properties.length
-                    ? 'Try a different name or street.'
-                    : 'Add your first property, then return here.'
-                }
                 action={properties.length ? 'Clear search' : 'Go to properties'}
                 href={properties.length ? '/rent-analysis' : '/properties'}
               />
@@ -112,8 +103,8 @@ export default async function RentAnalysisPage({
   if (!facts)
     return (
       <EmptyState
+        scene="properties"
         title="Property unavailable"
-        description="Choose another property."
         action="Choose a property"
         href="/rent-analysis"
       />

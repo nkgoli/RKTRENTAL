@@ -1,12 +1,14 @@
 import Link from 'next/link';
-import { Icon } from './shell/Icons';
+import { areaHue } from './art/hues';
+import { Adrift } from './art/Launch';
+import { Scene, type SceneName } from './art/Scene';
 import { cx } from './ui/cx';
 import styles from './route-states.module.css';
 
 /**
- * One empty state, two sizes: `page` (icon, title, sentence, button) for list no-match views and
+ * One empty state, two sizes: `page` (drawing, title, button) for list no-match views and
  * `inline` (a muted sentence with an optional link) for sections inside cards, kanban columns and
- * empty groups.
+ * empty groups. `lost` is for a page that is not there.
  */
 export function EmptyState({
   title,
@@ -14,7 +16,7 @@ export function EmptyState({
   action,
   href,
   eyebrow,
-  icon,
+  scene,
   variant = 'secondary',
   headingLevel = 2,
   size = 'page',
@@ -24,7 +26,7 @@ export function EmptyState({
   action?: string;
   href?: string;
   eyebrow?: string;
-  icon?: 'folder' | 'document' | 'tenants' | 'properties' | 'maintenance';
+  scene?: SceneName | 'lost';
   variant?: 'primary' | 'secondary';
   headingLevel?: 1 | 2 | 3;
   size?: 'page' | 'inline';
@@ -44,23 +46,19 @@ export function EmptyState({
     );
   }
   const Heading = headingLevel === 1 ? 'h1' : headingLevel === 3 ? 'h3' : 'h2';
-  const iconName =
-    icon === 'folder'
-      ? 'documents'
-      : icon === 'document'
-        ? 'leases'
-        : icon === undefined
-          ? undefined
-          : icon;
 
   return (
-    <section className={styles.empty}>
-      {eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}
-      {iconName && (
-        <span className={styles.stateMark} aria-hidden="true">
-          <Icon name={iconName} />
-        </span>
+    <section className={styles.empty} data-lost={scene === 'lost' || undefined}>
+      {scene === 'lost' ? (
+        <Adrift />
+      ) : (
+        scene && (
+          <span className={styles.art} data-hue={areaHue(scene)}>
+            <Scene name={scene} />
+          </span>
+        )
       )}
+      {eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}
       <Heading>{title}</Heading>
       {description && <p>{description}</p>}
       {action && href && (

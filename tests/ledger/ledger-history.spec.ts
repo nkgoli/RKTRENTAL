@@ -71,7 +71,7 @@ for (const width of [1280, 390]) {
       for (const target of [lease.ended, 'seed-lease-maple-1', 'not-a-lease']) {
         await page.goto(payments(unit.terms, `&record=1&lease=${target}`));
         const dialog = page.getByRole('dialog', { name: 'Record payment' });
-        await expect(dialog.getByRole('alert')).toContainText('can no longer take payments here');
+        await expect(dialog.getByRole('alert')).toContainText('is not in this unit');
         const select = dialog.getByRole('combobox', { name: 'Lease' });
         await expect(select).toHaveValue('');
         await dialog.getByRole('textbox', { name: /^Amount/ }).fill('5.00');

@@ -9,6 +9,8 @@ const PNG = Buffer.from(
 test('approved Repairs phone/desktop labels, focus, photo controls and feedback', async ({
   page,
 }) => {
+  // The browser starts reporting file dialogs once something listens. A key press can come sooner.
+  page.on('filechooser', () => {});
   await page.goto('/sign-in');
   await page.getByLabel('Email address').fill('alex.rivera@email.com');
   await page.getByLabel('Password', { exact: true }).fill('AlexDemo#2026');

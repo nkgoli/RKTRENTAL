@@ -1,15 +1,9 @@
 import type { ReactNode } from 'react';
 import { cx } from '@/components/ui/cx';
 import { splitWording } from '@/lib/lease-create/fields';
-import { SECTIONS, type TemplateItem, type TemplateSection } from '@/lib/lease-create/templates';
+import { SECTION_TITLES, SECTIONS, type TemplateItem } from '@/lib/lease-create/templates';
 import { LocalTime } from './LocalTime';
 import styles from './document.module.css';
-
-export const SECTION_TITLES: Record<TemplateSection, string> = {
-  CLAUSE: 'Terms',
-  RULE: 'House rules',
-  DISCLOSURE: 'Disclosures',
-};
 
 /** The page a lease is written, reviewed and signed on. */
 export function Sheet({

@@ -2,11 +2,23 @@
 
 All people, accounts, addresses, agreements, signatures and addendum references in these samples are synthetic. The samples are generated directly by `tests/esign/pdf.test.ts`; no database or customer records are used.
 
-The final renderer uses the immutable reviewed snapshot, resolved agreed terms and individually recorded signature evidence. It separates agreed clauses from the complete review record, which may also contain unselected source-template options. It includes each signer’s actual name, email, phone, timestamp, consent version and authentication audit fields. Original addendum names and content hashes identify the separately preserved files; the renderer does not invent signatures inside those originals.
+The renderer prints the same document people review and sign on screen, read from the immutable snapshot: the parties, home and term, rent and charges, numbered terms, house rules, disclosures, addendums and signatures. Disclosures are set in 12-point type, and in bold where the template marks them, because several states ask for that. Typed names are drawn in a handwriting face, or in plain type when it lacks a letter.
 
-The PDF also embeds `agreement-snapshot.json` and `signature-evidence.json` so the original structured values and Unicode names can be recovered exactly. `ActualText` surrounds each drawn line. Some plain text extractors ignore this information and reorder right-to-left characters or lose contextual glyph mappings; the inspection script checks the logical marked text and independently checks ordinary fields through pypdf extraction. Rendering was checked separately.
+A signature record follows on its own page: the agreement, version, times and SHA-256, the consent wording, and for each signer the name, email, phone, time and account that signed. Addendum names, IDs and content hashes identify the separately preserved files; the renderer does not invent signatures inside those originals.
+
+Wording nobody agreed to, such as unselected template options, is not printed. The PDF embeds the complete `agreement-snapshot.json` and `signature-evidence.json`, so the original structured values and Unicode names can be recovered exactly. `ActualText` surrounds each drawn line. Some plain text extractors ignore this information and reorder right-to-left characters or lose contextual glyph mappings; the inspection script checks the logical marked text and independently checks ordinary fields through pypdf extraction. Rendering was checked separately.
 
 ## Verification
+
+Observed on 2026-12-22 for the layout above.
+
+- Ten renderer tests passed: every agreed term, the order of the document, 12-point and bold disclosures, long names and values, identical bytes on retry, missing or partial evidence, unsupported characters and multilingual names.
+- With `RUN_DB_INTEGRATION=1`, `tests/db/individual-signing.test.ts` and `tests/db/lease-archive.test.ts` passed: 24 tests against a disposable PostgreSQL cluster.
+- PyMuPDF rendered all 19 pages of four samples (7, 4, 4 and 4) and every page was looked at. `inspect_pdfs.py` found no word outside the margins, and its text checks passed.
+
+## Verification of the first layout
+
+Observed on 2026-10-21, before the layout above. That layout also printed the whole review record.
 
 - Seven renderer tests passed: full long content and financial terms, three actual signers, frozen attachment recovery, missing/partial evidence rejection, unsupported character rejection, multilingual preflight and rendering, renewal/addendum references, deterministic repeated PDF bytes, and truthful legacy summary wording.
 - Twelve existing lease-create tests also passed. Project typecheck and scoped ESLint passed.
@@ -28,13 +40,17 @@ The inspection script requires PyMuPDF and pypdf. Poppler was unavailable in thi
 
 ## Font provenance and delivery
 
-Server deployments must include the bundled `public/fonts/Noto*.ttf` files. Files are read from the application working directory and cached. The renderer embeds only fonts used by each document. Full static embedding intentionally avoids the missing composite glyphs observed with fontkit CJK subsets; a CJK sample is approximately 6.9 MB, below the application’s 25 MB file limit. Other language samples are smaller.
+Server deployments must include every `public/fonts/*.ttf` file. Files are read from the application working directory and cached. The renderer embeds the regular, bold and handwriting fonts, and any other script a document uses. Full static embedding intentionally avoids the missing composite glyphs observed with fontkit CJK subsets; a CJK sample is approximately 6.9 MB, below the application’s 25 MB file limit. Other language samples are smaller.
 
 The regular, Arabic, Hebrew and Devanagari font files come from the [Noto font repository](https://github.com/notofonts/noto-fonts/tree/main/hinted/ttf), under the bundled `NotoSans-LICENSE.txt` (SIL Open Font License). The Chinese font comes from [Google Fonts Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc), under `NotoSansSC-LICENSE.txt`. The downloaded variable Chinese TrueType font was instantiated at weight 400 using fonttools 4.67.0, then saved as the bundled static `NotoSansSC-Regular.ttf`. Temporary font-conversion tools and the variable download were removed.
+
+NotoSans-Bold.ttf is the static bold in the npm package `@expo-google-fonts/noto-sans` 0.4.2, which repackages Google Fonts, under `NotoSans-Bold-LICENSE.txt`. DancingScript-Medium.ttf is the unmodified static build from the [Dancing Script repository](https://github.com/googlefonts/DancingScript/tree/master/fonts/ttf), under `DancingScript-LICENSE.txt` (SIL Open Font License).
 
 | Bundled file                   | SHA-256                                                          |
 | ------------------------------ | ---------------------------------------------------------------- |
 | NotoSans-Regular.ttf           | b85c38ecea8a7cfb39c24e395a4007474fa5a4fc864f6ee33309eb4948d232d5 |
+| NotoSans-Bold.ttf              | 13a813c49624ae3ba3c5c6e72c5ebffc4b9e1e6ea32f421c04069b037c6ad431 |
+| DancingScript-Medium.ttf       | 86b754e8c910ffbe6ab3cab6f2bc6921f05869444d9da49c12168f37e2cd0a0e |
 | NotoSansSC-Regular.ttf         | b036909224de210191dfd35d866c0e0b495254a0e41fd7c6698a85e1eda3b2b5 |
 | NotoSansArabic-Regular.ttf     | ceea25b464a656dc3b26849bab9356740401af62aedf1bfa8b7f0d9b75925b1b |
 | NotoSansHebrew-Regular.ttf     | a7fa16fffb27bedb060a0866267c29e9859aeb9c21cc33f5b3aaf6eb062eca85 |

@@ -41,14 +41,14 @@ retryable and visible; it never becomes a completed archive.
 
 ## Complete agreement and separate originals
 
-The final PDF uses the frozen property/parties, dates, rent/deposit/fees, resolved
-terms, selected clauses/rules/disclosures and supplemental wizard values. It
-includes actual submitted signer names, email, phone, server timestamps, consent
-wording/version and recorded authentication audit values. The complete review
-record is reproduced in a separately labeled annex and embedded as JSON. Raw
-template options in that annex do not become additional operative terms.
+The final PDF prints the document the parties reviewed: the frozen parties, home and
+term, rent and charges, resolved terms, house rules and disclosures, and the addendum
+names, then each typed signature. A signature record on its own page lists the submitted
+names, email, phone, server timestamps, consent wording and version, and the accounts that
+signed. The complete frozen record and signature evidence are embedded as JSON. Unselected
+template options stay in that JSON and are not printed.
 
-Embedded open-source Noto fonts support Latin, Greek, Cyrillic, CJK, Arabic,
+Embedded open-source fonts support Latin, Greek, Cyrillic, CJK, Arabic,
 Hebrew and Devanagari names;
 measured line wrapping and pagination retain long clauses and identifiers. An
 unsupported character is rejected before a new agreement is sent or a new

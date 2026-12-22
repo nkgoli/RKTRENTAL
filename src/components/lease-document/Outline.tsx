@@ -4,8 +4,12 @@ import { useMemo, useRef, useState, type DragEvent } from 'react';
 import { SECTION_HUES } from '@/components/art/hues';
 import { cx } from '@/components/ui';
 import { Glyph } from '@/components/lease-builder/icons';
-import { SECTIONS, type TemplateItem, type TemplateSection } from '@/lib/lease-create/templates';
-import { SECTION_TITLES } from './Sheet';
+import {
+  SECTION_TITLES,
+  SECTIONS,
+  type TemplateItem,
+  type TemplateSection,
+} from '@/lib/lease-create/templates';
 import styles from './workspace.module.css';
 
 type OutlineItem = Pick<TemplateItem, 'id' | 'section' | 'title' | 'body'>;

@@ -1,45 +1,54 @@
 # Lease review, individual signatures and documents
 
-Create lease and Renew lease now hand off to the same authenticated signing view.
-Review & send retains the light wizard layout and now shows all resolved wording,
-custom clauses/rules, designated owner account, every tenant email and individual
-attachment preview/download links. Actual files marked Addendum are included in
-the immutable agreement; supporting documents remain separate.
+## One document
 
-The owner / lessor signs at `/sign/leases/{leaseId}`. Owners land at `/sign`, which
-lists only their properties' agreements and retained document links. General
-manager pages and actions remain unavailable to owners. Managers can open the
-signing page as observers; a manager can sign only when that account is the
-designated property owner. No signer selector or client-supplied party ID exists.
+A lease is one document from the first draft to the signed PDF. The builder, the signing
+page, the lease page and the PDF print the same page: the parties, home and term, rent and
+charges, numbered terms, house rules, disclosures, addendums and signatures. A sent lease is
+always read from the copy frozen when it was sent (`src/lib/esign/agreement-document.ts`),
+never from a live template. Leases sent before this page existed print everything they
+recorded, including ticked options and free text.
 
-Every signer types their full name and phone and explicitly checks the exact
-stored consent wording. Their account email is displayed as a required read-only
-field because the service requires it to match the designated account. Corrections
-to account identity must be reconciled before sending; this form never edits
-account contacts. Server identity, source/hash validation and signature persistence
-remain in the existing signing service.
+## Sending
 
-The roster shows every owner/tenant signature independently. Saved parties see an
-already-signed confirmation after reload. A stale-version response disables the
-form and clears consent until the signer checks status and reviews again. Network
-failures retain typed details and allow status checking. The view polls visible
-pending agreements every 15 seconds and offers an explicit Check status action.
+The last step of the builder lists the signers and what still needs attention. It refuses
+to start or send a lease while a blank is empty or two terms contradict each other. The
+landlord's signer is the property's owner; every tenant needs a linked account. "Start and
+send" starts the lease and sends it; "Start without sending" only starts it, and the lease
+page can send it later. No email or text message is sent. The finished screen and the lease
+page give a link to share.
 
-`SIGNED` and document storage are separate results: processing and retryable
-failure preserve signatures and never request new signatures. Only `ARCHIVED`
-with a document ID shows the final PDF links. Recovery reads honor the service's
-retry time. The lease detail Agreement tab offers a manager-only current-version
-send action, including recovery when activation succeeded but sending failed.
-The wizard no longer invokes the retired bulk/mock completion action or claims
-that email was sent.
+A lease nobody has fully signed or paid on can be taken back with "Edit lease". That retires
+the sent version, so everyone signs the new one.
 
-Tenant Lease now lists current, upcoming and previous leases separately from the
-Home/Pay current-lease selection. Selecting `/lease?lease={leaseId}` uses the same
-tenant membership policy and lists that lease's files. Prior renewal files remain
-accessible. The manager's existing Documents library automatically lists the final
-lease and each original addendum; lease detail also offers PDF/image preview.
+## Signing
+
+People sign at `/sign/leases/{leaseId}`. Owners land at `/sign`, which lists the agreements
+of their own properties. General manager pages stay unavailable to owners. A manager can
+open the page to look, and can sign only when that account is the designated owner. There is
+no signer selector and no client-supplied party ID.
+
+A signer types their full name and phone and checks the exact stored consent wording. The
+typed name appears on the signature line as it is typed. Their account email is shown and
+cannot be changed here, because the service requires it to match the designated account.
+
+Each signature is listed separately with its time. A version that changed after it was sent
+disables the form until the signer loads the new one. A network failure keeps what was
+typed. The page checks a pending agreement every 15 seconds while it is visible.
+
+`SIGNED` and the stored PDF are separate results. A PDF that is still being prepared, or
+that failed, keeps every signature and never asks for them again. Only `ARCHIVED` with a
+document ID shows the PDF links. Opening the page only reads
+(`readSigningAgreement`); the status check also retries a PDF that is due
+(`getSigningAgreement`).
+
+The tenant portal's Lease tab lists current, upcoming and previous leases, each with its own
+files. Files marked Addendum when a lease is sent are part of the agreement; other files are
+not.
 
 ## Verification observed on 2026-10-21
+
+This records the first version of these screens. Names and file paths are from that date.
 
 - `npm.cmd test -- --reporter=dot`: **171 files passed, 13 skipped; 1,125 tests
   passed, 77 skipped**. The default suite gates database integration tests.

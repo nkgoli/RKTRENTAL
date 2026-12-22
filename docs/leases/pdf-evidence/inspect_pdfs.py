@@ -17,14 +17,19 @@ for source in root.glob('*.pdf'):
                      if operator == b'BDC' and '/ActualText' in arguments[1])
     raw_text = '\n'.join(page.extract_text() for page in reader.pages)
     (root / (source.stem + '.txt')).write_text(text, encoding='utf-8')
-    names = ['محمد أحمد', 'אביגיל', 'अर्जुन'] if 'multiscript' in source.stem else ['Zoë García', '李明', 'Олена Коваль']
-    for phrase in names + ['+1 415 555 0102',
-                   '2026-10-20T10:02:00.000Z', 'Pet agreement - approved cat.pdf']:
+    if 'long-names' in source.stem:
+        phrases = ['Resident299', 'Maximiliana23']
+        fields = ['$1,690.00', 'tenant@example.test']
+    else:
+        phrases = ['محمد أحمد', 'אביגיל', 'अर्जुन'] if 'multiscript' in source.stem else ['Zoë García', '李明', 'Олена Коваль']
+        phrases += ['+1 415 555 0102', 'October 20, 2026, 10:02:00 UTC', 'Pet agreement - approved cat.pdf']
+        fields = ['$2,450.00', 'October 31, 2027', 'tenant@example.test']
+    for phrase in phrases:
         assert phrase in text, (source.name, phrase)
-    for phrase in ['2450.00', '2027-10-31', 'tenant@example.test']:
+    for phrase in fields:
         assert phrase in raw_text, (source.name, phrase)
-    if 'long' in source.stem:
-        assert text.count('FINAL AGREED SENTENCE.') == 2
+    if 'long-signed' in source.stem:
+        assert text.replace('\n', ' ').replace('  ', ' ').count('FINAL AGREED SENTENCE.') == 1
     violations = []
     renders = []
     for index, page in enumerate(document):

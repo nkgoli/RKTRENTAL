@@ -1,13 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  decodePDFRawStream,
+  type PDFHexString,
+} from 'pdf-lib';
 import {
   buildSignedAgreementPdf,
-  assertArchivableText,
   signedLeaseLines,
   type SignedAgreementPdfInput,
 } from '@/lib/esign/pdf';
+import { assertArchivableText } from '@/lib/esign/pdf-text';
+import { leaseSnapshot } from '../lease-signing/snapshots';
 
 function snapshotHash(value: unknown): string {
   const canonical = (item: unknown): string => {
@@ -141,50 +150,110 @@ function evidence(name: string, bytes: Uint8Array) {
   }
 }
 
-/** Read logical Unicode from the marked text that encloses each PDF drawing line. */
-function extractedText(pdf: PDFDocument): string {
-  return pdf
-    .getPages()
-    .map((page) => {
-      const content = page.node.Contents();
-      const streams = content instanceof PDFArray ? content.asArray() : [content!];
-      return streams
-        .map((reference) => {
-          const stream = pdf.context.lookup(reference) as PDFRawStream;
-          const drawing = new TextDecoder().decode(decodePDFRawStream(stream).decode());
-          return [...drawing.matchAll(/\/ActualText <FEFF([0-9A-F]+)>/g)]
-            .map((match) =>
-              String.fromCharCode(
-                ...(match[1].match(/.{4}/g) ?? []).map((unit) => parseInt(unit, 16)),
-              ),
-            )
-            .join('\n');
-        })
-        .join('\n');
-    })
-    .join('\n');
+type Line = { page: number; text: string; font: string; size: number; x: number; y: number };
+
+/** The lines on every page, in reading order: their logical text, type size and place. */
+function printedLines(pdf: PDFDocument): Line[] {
+  return pdf.getPages().flatMap((page, index) => {
+    const content = page.node.Contents();
+    const streams = content instanceof PDFArray ? content.asArray() : [content!];
+    const drawing = streams
+      .map((reference) => {
+        const stream = pdf.context.lookup(reference) as PDFRawStream;
+        return new TextDecoder().decode(decodePDFRawStream(stream).decode());
+      })
+      .join('\n');
+    return [...drawing.matchAll(/\/ActualText <FEFF([0-9A-F]*)>([\s\S]*?)EMC/g)].map(
+      ([, text, glyphs]) => {
+        const [, font, size] = /\/(\S+) ([\d.]+) Tf/.exec(glyphs) ?? [];
+        const [, x, y] = /1 0 0 1 (\S+) (\S+) Tm/.exec(glyphs) ?? [];
+        return {
+          page: index + 1,
+          text: String.fromCharCode(
+            ...(text.match(/.{4}/g) ?? []).map((unit) => parseInt(unit, 16)),
+          ),
+          font,
+          size: Number(size),
+          x: Number(x),
+          y: Number(y),
+        };
+      },
+    );
+  });
+}
+const FOOTER = 36;
+/** What the pages say between their footers, with every line break read as a space. */
+const printedText = (pdf: PDFDocument) =>
+  printedLines(pdf)
+    .filter((line) => line.y !== FOOTER)
+    .map((line) => line.text)
+    .join(' ')
+    .replace(/\s+/g, ' ');
+
+function attachment(pdf: PDFDocument, name: string) {
+  const names = pdf.catalog
+    .lookup(PDFName.of('Names'), PDFDict)
+    .lookup(PDFName.of('EmbeddedFiles'), PDFDict)
+    .lookup(PDFName.of('Names'), PDFArray);
+  for (let index = 0; index < names.size(); index += 2) {
+    if ((names.lookup(index) as PDFHexString).decodeText() !== name) continue;
+    const file = names
+      .lookup(index + 1, PDFDict)
+      .lookup(PDFName.of('EF'), PDFDict)
+      .lookup(PDFName.of('F')) as PDFRawStream;
+    return JSON.parse(new TextDecoder().decode(decodePDFRawStream(file).decode()));
+  }
+  throw new Error(`No attachment named ${name}`);
+}
+
+/** The same signatures on a lease as it is written now. */
+function currentLease(change: (snapshot: typeof leaseSnapshot) => void = () => {}) {
+  const agreement = example();
+  const snapshot = structuredClone(leaseSnapshot);
+  change(snapshot);
+  const [owner, tenant] = agreement.parties;
+  agreement.parties = [
+    { ...owner, fullName: 'Owner Account', expectedName: 'Owner Account' },
+    { ...tenant, fullName: 'Tenant One', expectedName: 'Tenant One' },
+  ];
+  const { consentText, consentVersion } = agreement.snapshot as Record<string, string>;
+  agreement.snapshot = {
+    ...snapshot,
+    consentText,
+    consentVersion,
+    parties: agreement.parties.map(({ userId, role, expectedName, expectedEmail }) => ({
+      userId,
+      role,
+      expectedName,
+      expectedEmail,
+    })),
+  };
+  agreement.snapshotHash = snapshotHash(agreement.snapshot);
+  return agreement;
 }
 
 describe('immutable signed agreement PDF', () => {
-  it('renders full long terms, all actual signatures and Unicode names across readable pages', async () => {
+  it('prints every agreed term, then who signed and how', async () => {
     const agreement = example();
     const bytes = await buildSignedAgreementPdf(agreement);
     evidence('synthetic-long-signed-agreement', bytes);
     const pdf = await PDFDocument.load(bytes);
-    const text = extractedText(pdf);
-    expect(pdf.getPageCount()).toBeGreaterThan(4);
+    const text = printedText(pdf);
+    expect(pdf.getTitle()).toBe(
+      'Residential lease, Cedar Court, 101 Example Lane, Unit 4B, San Francisco, CA 94102',
+    );
     for (const phrase of [
-      'Agreement version 3',
+      'November 1, 2026 to October 31, 2027',
+      '$2,450.00',
+      '$75.00',
+      '$125.00',
+      '$300.00',
+      '$20.00',
+      '$35.00',
       'FINAL AGREED SENTENCE.',
-      '2450.00',
-      '75.00',
-      '125.00',
-      '300.00',
-      '20.00',
-      '35.00',
-      '2027-10-31',
       'Residential use only',
-      'synthetic-prior-lease',
+      'Quiet hours after 10 pm. Keep common areas accessible.',
+      'Pet agreement - approved cat.pdf',
       'Zoë García',
       '李明',
       'Олена Коваль',
@@ -192,38 +261,119 @@ describe('immutable signed agreement PDF', () => {
       'tenant@example.test',
       'cotenant@example.test',
       '+1 415 555 0102',
-      '2026-10-20T10:02:00.000Z',
-      '1792400000000',
-      '1792400000',
-      'consent to sign it electronically',
-      'Pet agreement - approved cat.pdf',
-      'Separate addendum files',
+      'October 20, 2026, 10:02:00 UTC',
+      'I have reviewed this agreement and consent to sign it electronically.',
+      'lease-esign-v1',
+      'user-2',
+      'party-2',
+      agreement.id,
+      agreement.leaseId,
+      agreement.snapshotHash,
+      'synthetic-prior-lease',
+      'original-pet-addendum',
+      'b'.repeat(64),
     ])
       expect(text).toContain(phrase);
+    const order = [
+      'Residential lease',
+      'Rent and charges',
+      'Terms',
+      'House rules',
+      'Addendums',
+      'Signatures',
+      'Signature record',
+    ];
+    const lines = printedLines(pdf);
+    const places = order.map((title) => lines.findIndex((line) => line.text === title));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
     expect(text).not.toContain('mock');
-    expect(text).not.toContain(' - signed');
-    expect(text.indexOf('FINAL AGREED SENTENCE.')).toBeLessThan(
-      text.indexOf('Complete frozen review record'),
-    );
-    expect(text.indexOf('UNSELECTED TEMPLATE OPTION')).toBeGreaterThan(
-      text.indexOf('Complete frozen review record'),
-    );
-    // The complete snapshot is also recoverable without text reflow or label transformation.
-    const embedded = pdf.catalog
-      .lookup(PDFName.of('Names'), PDFDict)
-      .lookup(PDFName.of('EmbeddedFiles'), PDFDict)
-      .lookup(PDFName.of('Names'), PDFArray);
-    const attachment = pdf.context
-      .lookup(embedded.get(1), PDFDict)
-      .lookup(PDFName.of('EF'), PDFDict)
-      .lookup(PDFName.of('F')) as PDFRawStream;
-    expect(JSON.parse(new TextDecoder().decode(decodePDFRawStream(attachment).decode()))).toEqual(
-      agreement.snapshot,
-    );
+    // What nobody agreed to is not printed; the exact record it came from travels with the file.
+    expect(text).not.toContain('UNSELECTED TEMPLATE OPTION');
+    expect(attachment(pdf, 'agreement-snapshot.json')).toEqual(agreement.snapshot);
+    expect(attachment(pdf, 'signature-evidence.json')).toMatchObject({
+      agreementId: agreement.id,
+      snapshotHash: agreement.snapshotHash,
+      parties: agreement.parties.map((party) => ({
+        fullName: party.fullName,
+        signedAt: party.signedAt!.toISOString(),
+        authenticationVersion: '1792400000000',
+        sessionIssuedAt: 1792400000,
+      })),
+    });
     for (const page of pdf.getPages()) expect(page.getSize()).toEqual({ width: 612, height: 792 });
+    for (const line of lines) {
+      expect(line.x).toBeGreaterThanOrEqual(64);
+      expect(line.x).toBeLessThan(548);
+      expect(line.y === FOOTER || line.y > 70).toBe(true);
+      expect(line.y).toBeLessThan(740);
+    }
   }, 30000);
 
-  it('produces identical bytes on retry and preserves separate renewal/addendum references', async () => {
+  it('prints a lease the way it was signed on screen', async () => {
+    const pdf = await PDFDocument.load(await buildSignedAgreementPdf(currentLease()));
+    const lines = printedLines(pdf);
+    const line = (text: string) => lines.find((item) => item.text === text)!;
+    expect(lines.map((item) => item.text)).toEqual(
+      expect.arrayContaining([
+        'Synthetic Homes',
+        'March 1, 2035',
+        '$1,690.00',
+        'Terms',
+        '1.',
+        'Use',
+        'Only as a home.',
+        'House rules',
+        'From 10 pm to 7 am.',
+        'Disclosures',
+        'None known.',
+        // Somebody signs for a company the lease names as landlord.
+        'Landlord, for Synthetic Homes',
+      ]),
+    );
+    expect(lines.map((item) => item.text).join(' ')).not.toContain('nobody sees');
+    // States ask for some notices in 12-point type, and for some of those in bold.
+    expect(line('Only as a home.')).toMatchObject({ size: 10.5 });
+    expect(line('Only as a home.').font).toContain('NotoSans-Regular');
+    expect(line('None known.')).toMatchObject({ size: 12 });
+    expect(line('None known.').font).toContain('NotoSans-Bold');
+    // The typed name stands on the line in handwriting, with the printed name under it.
+    const signed = lines.filter(
+      (item) => item.text === 'Tenant One' && item.page === line('Signatures').page,
+    );
+    expect(signed.slice(-2).map((item) => item.font.replace(/-\d+$/, ''))).toEqual([
+      'DancingScript-Medium',
+      'NotoSans-Bold',
+    ]);
+  }, 30000);
+
+  it('starts the lease with its rent and charges', async () => {
+    const pdf = await PDFDocument.load(await buildSignedAgreementPdf(currentLease()));
+    const lines = printedLines(pdf);
+    const at = (text: string) => lines.findIndex((line) => line.text === text);
+    expect(lines[at('Rent and charges')].page).toBe(1);
+    expect(at('Rent and charges')).toBeLessThan(at('Terms'));
+  }, 30000);
+
+  it('keeps long names and long values whole', async () => {
+    const name = Array.from({ length: 24 }, (_, index) => `Maximiliana${index}`).join(' ');
+    const occupants = Array.from({ length: 300 }, (_, index) => `Resident${index}`).join(', ');
+    const agreement = currentLease((snapshot) => {
+      snapshot.wizard.occupants = occupants;
+    });
+    agreement.parties[1].fullName = name;
+    const bytes = await buildSignedAgreementPdf(agreement);
+    const pdf = await PDFDocument.load(bytes);
+    const text = printedText(pdf);
+    expect(text).toContain(name);
+    expect(text).toContain(occupants);
+    // Smaller, but never too small to read.
+    const signature = printedLines(pdf).find((line) => line.text.startsWith('Maximiliana0'))!;
+    expect(signature.size).toBeGreaterThanOrEqual(13);
+    evidence('synthetic-long-names', bytes);
+  }, 30000);
+
+  it('produces identical bytes on retry', async () => {
     const agreement = example();
     const snapshot = agreement.snapshot as Record<string, unknown>;
     snapshot.termsSnapshot = {
@@ -237,10 +387,6 @@ describe('immutable signed agreement PDF', () => {
     expect(createHash('sha256').update(first).digest('hex')).toBe(
       createHash('sha256').update(retry).digest('hex'),
     );
-    const text = extractedText(await PDFDocument.load(first));
-    expect(text).toContain('synthetic-prior-lease');
-    expect(text).toContain('original-pet-addendum');
-    expect(text).toContain('Their file bytes are preserved separately');
     evidence('synthetic-renewal-with-addendum-reference', first);
   }, 30000);
 
@@ -279,7 +425,7 @@ describe('immutable signed agreement PDF', () => {
     }));
     agreement.snapshotHash = snapshotHash(snapshot);
     const bytes = await buildSignedAgreementPdf(agreement);
-    const text = extractedText(await PDFDocument.load(bytes));
+    const text = printedText(await PDFDocument.load(bytes));
     for (const name of names) expect(text).toContain(name);
     evidence('synthetic-multiscript-signatures', bytes);
   }, 30000);

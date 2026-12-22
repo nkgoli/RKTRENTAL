@@ -22,7 +22,7 @@ import { ConflictList, type ConflictActions } from '@/components/lease-document/
 import { Outline } from '@/components/lease-document/Outline';
 import { PickList, type PickOption } from '@/components/lease-document/PickList';
 import { Popover, type Anchor } from '@/components/lease-document/Popover';
-import { SECTION_TITLES, Sheet, SheetSection } from '@/components/lease-document/Sheet';
+import { Sheet, SheetSection } from '@/components/lease-document/Sheet';
 import { TemplateSheet, chipLook } from '@/components/lease-document/TemplateSheet';
 import { ValueField } from '@/components/lease-document/ValueField';
 import { useAutosave, type SaveOutcome } from '@/components/lease-document/useAutosave';
@@ -75,6 +75,7 @@ import {
 } from '@/lib/lease-create/template-edits';
 import type { EditableTemplate, TemplateProperty } from '@/lib/lease-create/template-service';
 import {
+  SECTION_TITLES,
   SECTIONS,
   type IncludeWhen,
   type TemplateContent,

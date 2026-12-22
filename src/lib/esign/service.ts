@@ -20,7 +20,7 @@ import type { EsignCallbackPayload, EsignEnvelope } from './types';
 import { EsignError } from './types';
 import { snapshotAddendums } from './attachments';
 import { archiveSignedAgreement, runLeaseArchiveSweep } from './archive';
-import { assertArchivableText } from './pdf';
+import { assertArchivableText } from './pdf-text';
 
 export const SIGNED_LEASE_NAME = 'Signed lease agreement.pdf';
 export const SIGNATURE_CONSENT_VERSION = 'lease-esign-v1';

@@ -10,6 +10,8 @@ import { createLeaseFromWizard, createRenewalFromWizard } from '@/lib/lease-crea
 import { renewalDefaults } from '@/lib/lease-create/start';
 import {
   getLeaseSignStatus,
+  getSigningAgreement,
+  readSigningAgreement,
   sendLeaseForSignature,
   SIGNATURE_CONSENT_VERSION,
   submitLeaseSignature,
@@ -464,6 +466,38 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       expect(recovered.archiveLastError).toBeNull();
       expect(recovered.archiveAttempts).toBe(2);
       expect(await generated(f.lease.id)).toHaveLength(1);
+    }, 120000);
+
+    it('reads an agreement for its page without storing anything', async () => {
+      const f = await fixture();
+      storage.fault = 'throw';
+      const { sent } = await signAll(f);
+      storage.fault = 'none';
+      await client.leaseAgreement.update({
+        where: { id: sent.id },
+        data: { archiveNextAttemptAt: new Date(0) },
+      });
+      const before = await record(sent.id);
+      expect(await readSigningAgreement(f.ownerSession, f.lease.id, client)).toMatchObject({
+        id: sent.id,
+        status: 'SIGNED',
+        archiveStatus: 'PDF_FAILED',
+        snapshot: before.snapshot,
+        myPartyId: before.parties.find((party) => party.userId === f.owner.id)!.id,
+      });
+      // A manager may look without being one of the signers; nobody else may.
+      expect(
+        (await readSigningAgreement(f.session(f.manager), f.lease.id, client)).myPartyId,
+      ).toBeNull();
+      await expect(
+        readSigningAgreement(f.unrelatedSession, f.lease.id, client),
+      ).rejects.toMatchObject({ code: 'SIGNING_UNAVAILABLE' });
+      expect(await record(sent.id)).toEqual(before);
+      expect(await generated(f.lease.id)).toHaveLength(0);
+      // The status check makes another try at the PDF.
+      expect(await getSigningAgreement(f.ownerSession, f.lease.id, client)).toMatchObject({
+        archiveStatus: 'ARCHIVED',
+      });
     }, 120000);
 
     it('rejects torn storage writes and repairs the stable object with a due job without another signature', async () => {

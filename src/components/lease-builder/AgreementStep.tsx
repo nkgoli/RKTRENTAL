@@ -18,7 +18,7 @@ import { LeaseOpening, leaseLook } from '@/components/lease-document/LeaseSheet'
 import { Outline } from '@/components/lease-document/Outline';
 import { PickList, type PickOption } from '@/components/lease-document/PickList';
 import { Popover, type Anchor } from '@/components/lease-document/Popover';
-import { SECTION_TITLES, Sheet, SheetSection } from '@/components/lease-document/Sheet';
+import { Sheet, SheetSection } from '@/components/lease-document/Sheet';
 import { ValueField } from '@/components/lease-document/ValueField';
 import { useClauses } from '@/components/lease-document/useClauses';
 import { useMedia } from '@/components/lease-document/useMedia';
@@ -44,6 +44,7 @@ import {
 import type { LeaseSummary } from '@/lib/lease-create/lease-summary';
 import { changedItem, editRun } from '@/lib/lease-create/template-edits';
 import {
+  SECTION_TITLES,
   SECTIONS,
   type ResolvedTerm,
   type TemplateDefinition,

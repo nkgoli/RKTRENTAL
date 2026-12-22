@@ -1,24 +1,35 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import 'regenerator-runtime/runtime';
-import fontkit, { type Font as SourceFont, type GlyphRun } from '@pdf-lib/fontkit';
-import bidiFactory from 'bidi-js';
+import fontkit from '@pdf-lib/fontkit';
 import {
   PDFDocument,
-  type PDFFont,
-  type PDFPage,
-  PDFName,
   PDFHexString,
+  PDFName,
   PDFOperator,
   PDFOperatorNames,
   beginText,
   endText,
+  rgb,
+  setFillingColor,
   setFontAndSize,
   setTextMatrix,
   showText,
-  setFillingColor,
-  rgb,
+  type PDFFont,
+  type PDFPage,
+  type RGB,
 } from 'pdf-lib';
+import { longDate } from '@/lib/lease-create/format';
+import type { LeaseCharge, LeaseFact } from '@/lib/lease-create/lease-summary';
+import { SECTION_TITLES, SECTIONS } from '@/lib/lease-create/templates';
+import { agreementDocument, termsIn } from './agreement-document';
+import {
+  loadFonts,
+  otherScripts,
+  runsFor,
+  shape,
+  textWidth,
+  wrapText,
+  type FontSource,
+} from './pdf-text';
+import { signingAs } from './signers';
 
 export type SignedAgreementPdfInput = {
   id: string;
@@ -47,357 +58,152 @@ export type SignedAgreementPdfInput = {
   }[];
 };
 
-type Block = {
-  text: string;
-  heading?: boolean;
-  title?: boolean;
-  indent?: number;
-  newPage?: boolean;
-};
-type FontSource = {
-  filename: string;
-  bytes: Uint8Array;
-  source: SourceFont;
-  characters: Set<number>;
-};
 type Font = FontSource & { font: PDFFont };
-type Run = { text: string; font: Font; level: number; start: number; end: number };
-const bidi = bidiFactory();
-const fontFiles = [
-  'NotoSans-Regular.ttf',
-  'NotoSansSC-Regular.ttf',
-  'NotoSansArabic-Regular.ttf',
-  'NotoSansHebrew-Regular.ttf',
-  'NotoSansDevanagari-Regular.ttf',
-];
-let fontSources: Promise<FontSource[]> | undefined;
+type Face = 'regular' | 'bold' | 'script';
+type Style = { size: number; leading: number; face?: Face; ink?: RGB };
+type FactsLook = { columns?: number; label?: Style; value?: Style; gap?: number };
 
-function loadFonts(): Promise<FontSource[]> {
-  fontSources ??= Promise.all(
-    fontFiles.map(async (filename) => {
-      const bytes = await readFile(path.join(process.cwd(), 'public', 'fonts', filename));
-      const source = fontkit.create(bytes);
-      return { filename, bytes, source, characters: new Set(source.characterSet) };
-    }),
-  ).catch((error: unknown) => {
-    fontSources = undefined;
-    throw error;
-  });
-  return fontSources;
-}
+const INK = rgb(0.09, 0.14, 0.23);
+const MUTED = rgb(0.32, 0.38, 0.48);
+const NAVY = rgb(0.07, 0.2, 0.5);
+const BLUE = rgb(0.14, 0.36, 0.92);
+const RULE = rgb(0.86, 0.89, 0.94);
 
-/** Validate before committing a signature; adding a font also makes old failed archives retryable. */
-export async function assertArchivableText(value: string): Promise<void> {
-  const sources = await loadFonts();
-  for (const character of safeText(value)) {
-    if (character === '\n') continue;
-    if (!sources.some((font) => font.characters.has(character.codePointAt(0)!)))
-      throw new Error(
-        `PDF font does not support U+${character.codePointAt(0)!.toString(16).toUpperCase()}; install an appropriate archival font.`,
-      );
-  }
-}
+const STYLES = {
+  title: { size: 25, leading: 32, face: 'bold', ink: NAVY },
+  heading: { size: 14.5, leading: 20, face: 'bold', ink: NAVY },
+  strong: { size: 10.5, leading: 15.5, face: 'bold' },
+  body: { size: 10.5, leading: 15.5 },
+  /** Several states ask for their notices in 12-point type, some of them in bold. */
+  notice: { size: 12, leading: 17.5 },
+  label: { size: 8.5, leading: 13, ink: MUTED },
+  small: { size: 9, leading: 13.5, ink: MUTED },
+  /** The signature record holds many short values. */
+  recordTitle: { size: 11.5, leading: 16, face: 'bold', ink: NAVY },
+  recordLabel: { size: 8, leading: 11.5, ink: MUTED },
+  recordValue: { size: 9.5, leading: 13.5 },
+  signature: { size: 24, leading: 30, face: 'script', ink: NAVY },
+} satisfies Record<string, Style>;
+
+const PAGE = { width: 612, height: 792 };
+const LEFT = 64;
+const RIGHT = PAGE.width - LEFT;
+const TOP = PAGE.height - 62;
+const BOTTOM = 70;
+/** Room for the clause numbers. */
+const GUTTER = 28;
+const COLUMN_GAP = 28;
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
 
-const label = (key: string) =>
-  key
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[_-]/g, ' ')
-    .replace(/^./, (character) => character.toUpperCase());
+type Party = SignedAgreementPdfInput['parties'][number];
+type SignedParty = Party & {
+  [K in Exclude<keyof Party, 'consent'>]: NonNullable<Party[K]>;
+};
 
-/** Preserve every frozen value, including future fields, rather than selecting live lease data. */
-function snapshotBlocks(value: unknown, name: string, depth = 0): Block[] {
-  const indent = Math.min(depth, 4) * 12;
-  if (Array.isArray(value)) {
-    if (!value.length) return [{ text: `${name}: (empty list)`, indent }];
-    return [
-      { text: name, heading: true, indent },
-      ...value.flatMap((item, index) => snapshotBlocks(item, `Item ${index + 1}`, depth + 1)),
-    ];
-  }
-  if (value !== null && typeof value === 'object') {
-    const entries = Object.entries(value).sort(([a], [b]) => a.localeCompare(b, 'en'));
-    if (!entries.length) return [{ text: `${name}: (empty object)`, indent }];
-    return [
-      { text: name, heading: true, indent },
-      ...entries.flatMap(([key, item]) => snapshotBlocks(item, label(key), depth + 1)),
-    ];
-  }
-  const text = value === null ? '(not specified)' : String(value);
-  return [{ text: `${name}: ${text === '' ? '(empty text)' : text}`, indent }];
-}
-
-function signedAgreementBlocks(agreement: SignedAgreementPdfInput): Block[] {
+/** Every person who had to sign, in the order the lease lists them, each with a full signature record. */
+function signedParties(agreement: SignedAgreementPdfInput): SignedParty[] {
   const snapshot = asRecord(agreement.snapshot);
-  const frozenParties = Array.isArray(snapshot.parties) ? snapshot.parties.map(asRecord) : [];
+  const required = Array.isArray(snapshot.parties) ? snapshot.parties.map(asRecord) : [];
+  const complete = (party: Party): party is SignedParty =>
+    Boolean(
+      party.signedAt &&
+      party.fullName &&
+      party.email &&
+      party.phone &&
+      party.consent === true &&
+      party.consentVersion &&
+      party.consentVersion === snapshot.consentVersion &&
+      party.authenticatedSubjectId &&
+      party.authenticatedEmail,
+    ) &&
+    party.authenticationVersion !== null &&
+    party.sessionIssuedAt !== null;
+  const parties = required.flatMap(({ userId }) =>
+    agreement.parties.filter((party) => party.userId === userId).filter(complete),
+  );
   if (
     !agreement.signedAt ||
-    !agreement.parties.length ||
-    frozenParties.length !== agreement.parties.length ||
-    frozenParties.some(
-      (party) => !agreement.parties.some((signedParty) => signedParty.userId === party.userId),
-    ) ||
+    !parties.length ||
+    parties.length !== agreement.parties.length ||
+    parties.length !== required.length ||
     typeof snapshot.consentText !== 'string' ||
-    !snapshot.consentText ||
-    agreement.parties.some(
-      (party) =>
-        !party.signedAt ||
-        !party.fullName ||
-        !party.email ||
-        !party.phone ||
-        party.consent !== true ||
-        !party.consentVersion ||
-        party.consentVersion !== snapshot.consentVersion ||
-        !party.authenticatedSubjectId ||
-        !party.authenticatedEmail ||
-        party.authenticationVersion === null ||
-        party.sessionIssuedAt === null,
-    )
+    !snapshot.consentText
   )
     throw new Error(
       'A final agreement PDF requires every frozen party and complete signature evidence.',
     );
-
-  const property = asRecord(snapshot.property);
-  const unit = asRecord(snapshot.unit);
-  const terms = asRecord(snapshot.termsSnapshot);
-  const wizard = asRecord(snapshot.wizard);
-  const selectedText = asRecord(snapshot.selectedText);
-  const blocks: Block[] = [
-    { text: 'Signed lease agreement', heading: true, title: true },
-    { text: `Agreement version ${agreement.version}` },
-    { text: `Lease: ${agreement.leaseId}` },
-    { text: `Agreement: ${agreement.id}` },
-    { text: `Premises: ${String(property.name ?? '')} - Unit ${String(unit.number ?? '')}` },
-    {
-      text: [property.street, property.city, property.state, property.postalCode]
-        .filter((part) => part !== null && part !== undefined && part !== '')
-        .join(', '),
-    },
-    { text: `Term: ${String(snapshot.startDate ?? '')} to ${String(snapshot.endDate ?? '')}` },
-    { text: `Issued for signing (UTC): ${agreement.createdAt.toISOString()}` },
-    { text: `All required signatures recorded (UTC): ${agreement.signedAt.toISOString()}` },
-    { text: `Frozen agreement SHA-256: ${agreement.snapshotHash}` },
-    { text: 'Dates, rent and fees', heading: true },
-    ...[
-      'startDate',
-      'endDate',
-      'monthlyRent',
-      'deposit',
-      'lateFee',
-      'graceDays',
-      'rentDueDay',
-      'prorateFirstMonth',
-      'moveInFee',
-      'petDeposit',
-      'occupants',
-    ].flatMap((key) =>
-      snapshot[key] === undefined ? [] : snapshotBlocks(snapshot[key], label(key)),
-    ),
-    ...['returnedPaymentFee', 'keyFee'].flatMap((key) =>
-      wizard[key] === undefined ? [] : snapshotBlocks(wizard[key], label(key)),
-    ),
-    { text: 'Agreed clauses, rules and disclosures', heading: true },
-    ...(Array.isArray(terms.items)
-      ? terms.items.flatMap((value, index) => {
-          const term = asRecord(value);
-          return [
-            {
-              text: `${index + 1}. ${String(term.title ?? term.section ?? 'Agreement term')}`,
-              heading: true,
-            },
-            { text: String(term.body ?? '') },
-          ];
-        })
-      : []),
-    ...Object.entries(selectedText).flatMap(([key, value]) => snapshotBlocks(value, label(key))),
-    ...['customClause', 'customRules'].flatMap((key) =>
-      typeof wizard[key] === 'string' && wizard[key] ? snapshotBlocks(wizard[key], label(key)) : [],
-    ),
-    { text: 'Complete frozen review record', heading: true, newPage: true },
-    {
-      text: 'The following reproduces every field of the version reviewed by the signing parties, including supporting template and selection data. Source templates can contain unselected options: they are retained as review evidence, not added to the agreed terms. The resolved items and selections above identify the agreed clauses. The embedded agreement-snapshot.json retains the exact structured record.',
-    },
-    ...Object.entries(snapshot)
-      .sort(([a], [b]) => a.localeCompare(b, 'en'))
-      .flatMap(([key, value]) => snapshotBlocks(value, label(key))),
-    { text: 'Electronic signatures and consent', heading: true, newPage: true },
-    {
-      text: 'Each entry below records an independently authenticated signature on this agreement version. These records document electronic consent; this PDF does not claim a certificate-based digital signature.',
-    },
-    { text: `Recorded consent version: ${String(snapshot.consentVersion)}` },
-    { text: `Recorded consent text: ${snapshot.consentText}` },
-  ];
-  for (const [index, party] of agreement.parties.entries()) {
-    blocks.push(
-      { text: `${index + 1}. ${party.role} - ${party.fullName}`, heading: true },
-      { text: `Typed signature: ${party.fullName}` },
-      { text: `Email: ${party.email}` },
-      { text: `Phone: ${party.phone}` },
-      { text: `Signed at (UTC): ${party.signedAt!.toISOString()}` },
-      { text: `Consent: accepted; version ${party.consentVersion}` },
-      { text: `Required party: ${party.expectedName} <${party.expectedEmail}>` },
-      { text: `Signature record: ${party.id}` },
-      { text: `Authenticated account: ${party.authenticatedSubjectId}` },
-      { text: `Authenticated email: ${party.authenticatedEmail}` },
-      { text: `Authentication version: ${party.authenticationVersion}` },
-      { text: `Session issued at (Unix seconds): ${party.sessionIssuedAt}` },
-      { text: `Signed agreement: ${agreement.id}; version ${agreement.version}` },
-      { text: `Signed snapshot SHA-256: ${agreement.snapshotHash}` },
-    );
-  }
-  if (Array.isArray(snapshot.addendums) && snapshot.addendums.length)
-    blocks.push(
-      { text: 'Separate addendum files', heading: true },
-      {
-        text: 'The addendum names and content hashes in the frozen agreement identify separate original files included in this signed agreement. Their file bytes are preserved separately in Documents. This PDF does not add or assert separate signatures within those originals.',
-      },
-    );
-  return blocks;
+  return parties;
 }
 
-function safeText(text: string): string {
-  return text
-    .replace(/\r\n?/g, '\n')
-    .replace(/\t/g, '    ')
-    .replace(
-      /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,
-      (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
-    );
-}
-
-function runsFor(text: string, fonts: Font[]): Run[] {
-  const runs: Run[] = [];
-  const embedding = bidi.getEmbeddingLevels(text, 'ltr');
-  const mirrored = bidi.getMirroredCharactersMap(text, embedding);
-  let offset = 0;
-  for (const character of text) {
-    const rendered = mirrored.get(offset) ?? character;
-    const point = rendered.codePointAt(0)!;
-    const previous = runs.at(-1);
-    const level = embedding.levels[offset];
-    // Keep common spaces and punctuation with their script when the bidi level agrees.
-    const font =
-      previous?.level === level &&
-      /^[\p{P}\p{Z}]$/u.test(rendered) &&
-      previous.font.characters.has(point)
-        ? previous.font
-        : fonts.find((candidate) => candidate.characters.has(point));
-    // Missing characters must leave archival recoverable, never silently replace a legal name.
-    if (!font)
-      throw new Error(
-        `PDF font does not support U+${point.toString(16).toUpperCase()}; install an appropriate archival font.`,
-      );
-    if (previous?.font === font && previous.level === level) {
-      previous.text += rendered;
-      previous.end = offset + character.length - 1;
-    } else
-      runs.push({ text: rendered, font, level, start: offset, end: offset + character.length - 1 });
-    offset += character.length;
-  }
-  const visual = bidi.getReorderedIndices(text, embedding);
-  const positions = new Map(visual.map((logical, index) => [logical, index]));
-  return runs.sort(
-    (a, b) =>
-      Math.min(positions.get(a.start)!, positions.get(a.end)!) -
-      Math.min(positions.get(b.start)!, positions.get(b.end)!),
-  );
-}
-
-function shape(run: Run): GlyphRun {
-  // Fontkit supports direction in its runtime API; the bundled declarations omit these arguments.
-  const layout = run.font.source.layout as (
-    text: string,
-    features: undefined,
-    script: undefined,
-    language: undefined,
-    direction: 'ltr' | 'rtl',
-  ) => GlyphRun;
-  return layout.call(
-    run.font.source,
-    run.text,
-    undefined,
-    undefined,
-    undefined,
-    run.level % 2 ? 'rtl' : 'ltr',
-  );
-}
-
-const textWidth = (text: string, size: number, fonts: Font[]) =>
-  runsFor(text, fonts).reduce(
-    (total, run) => total + (shape(run).advanceWidth * size) / run.font.source.unitsPerEm,
-    0,
-  );
-
-/** Wrap by measured glyph widths, splitting long identifiers without dropping any characters. */
-function wrapMeasured(text: string, width: number, size: number, fonts: Font[]): string[] {
-  return safeText(text)
-    .split('\n')
-    .flatMap((paragraph) => {
-      const lines: string[] = [];
-      let line = '';
-      for (const token of paragraph.match(/\S+|\s+/gu) ?? []) {
-        if (textWidth(line + token, size, fonts) <= width) {
-          line += token;
-          continue;
-        }
-        if (line) {
-          lines.push(line);
-          line = '';
-        }
-        for (const character of token) {
-          if (line && textWidth(line + character, size, fonts) > width) {
-            lines.push(line);
-            line = '';
-          }
-          line += character;
-        }
-      }
-      if (line || !lines.length) lines.push(line);
-      return lines;
-    });
-}
+/** "October 20, 2026, 10:02:00 UTC" */
+const stamp = (date: Date) => `${longDate(date)}, ${date.toISOString().slice(11, 19)} UTC`;
 
 /** Final archival path: uses only the immutable snapshot and recorded individual signatures. */
 export async function buildSignedAgreementPdf(
   agreement: SignedAgreementPdfInput,
 ): Promise<Uint8Array> {
-  const blocks = signedAgreementBlocks(agreement);
+  const parties = signedParties(agreement);
+  const signedAt = agreement.signedAt!;
+  const snapshot = asRecord(agreement.snapshot);
+  const { landlord, summary, details, terms, addendums } = agreementDocument(snapshot);
+  const home = summary.facts.find((fact) => fact.label === 'Home')?.value;
+
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
-  pdf.setTitle(`Signed lease agreement - version ${agreement.version}`);
+  pdf.setTitle(['Residential lease', home].filter(Boolean).join(', '), {
+    showInWindowTitleBar: true,
+  });
+  pdf.setLanguage('en-US');
   pdf.setAuthor('RocketRental');
   pdf.setCreator('RocketRental signed agreement archive');
-  pdf.setCreationDate(agreement.signedAt!);
-  pdf.setModificationDate(agreement.signedAt!);
-  const fonts: Font[] = [];
-  const sources = await loadFonts();
-  const needed = new Set([sources[0]]);
-  for (const block of blocks) {
-    await assertArchivableText(block.text);
-    for (const character of safeText(block.text)) {
-      const source = sources.find((candidate) =>
-        candidate.characters.has(character.codePointAt(0)!),
-      );
-      if (source) needed.add(source);
-    }
-  }
-  // Full static fonts preserve composite glyphs and permit exact shaped-glyph positioning.
-  for (const source of sources.filter((candidate) => needed.has(candidate)))
-    fonts.push({ ...source, font: await pdf.embedFont(source.bytes, { subset: false }) });
+  pdf.setCreationDate(signedAt);
+  pdf.setModificationDate(signedAt);
 
-  const margin = 48;
-  const pageWidth = 612;
-  const pageHeight = 792;
-  const bottom = 54;
+  const sources = await loadFonts();
+  // Full static fonts preserve composite glyphs and permit exact shaped-glyph positioning.
+  const embed = async (source: FontSource): Promise<Font> => ({
+    ...source,
+    font: await pdf.embedFont(source.bytes, { subset: false }),
+  });
+  const regular = await embed(sources.regular);
+  const bold = await embed(sources.bold);
+  const script = await embed(sources.script);
+  const others: Font[] = [];
+  for (const source of otherScripts(
+    JSON.stringify(
+      [summary, details, terms, addendums, snapshot.consentText, parties],
+      (_, value) => (typeof value === 'bigint' ? String(value) : value),
+    ),
+    sources,
+  ))
+    others.push(await embed(source));
+  const faces: Record<Face, Font[]> = {
+    regular: [regular, ...others],
+    bold: [bold, regular, ...others],
+    script: [script, regular, ...others],
+  };
+
   let page: PDFPage;
   let y = 0;
   const pageFonts = new WeakMap<PDFPage, Map<PDFFont, PDFName>>();
-  const drawLine = (text: string, x: number, at: number, size: number, muted = false) => {
+  const fontName = (font: PDFFont) => {
+    const names = pageFonts.get(page) ?? new Map<PDFFont, PDFName>();
+    pageFonts.set(page, names);
+    const name = names.get(font) ?? page.node.newFontDictionary(font.name, font.ref);
+    names.set(font, name);
+    return name;
+  };
+  /** One line of text, with its baseline at `at`. */
+  const draw = (
+    text: string,
+    x: number,
+    at: number,
+    { size, face = 'regular', ink = INK }: Style,
+  ) => {
     // ActualText retains logical Unicode ordering for assistive readers and copied text.
     page.pushOperators(
       PDFOperator.of(PDFOperatorNames.BeginMarkedContentSequence, [
@@ -405,23 +211,13 @@ export async function buildSignedAgreementPdf(
         pdf.context.obj({ ActualText: PDFHexString.fromText(text) }).toString(),
       ]),
     );
-    for (const run of runsFor(text, fonts)) {
-      let names = pageFonts.get(page);
-      if (!names) {
-        names = new Map();
-        pageFonts.set(page, names);
-      }
-      let name = names.get(run.font.font);
-      if (!name) {
-        name = page.node.newFontDictionary(run.font.font.name, run.font.font.ref);
-        names.set(run.font.font, name);
-      }
+    for (const run of runsFor(text, faces[face])) {
       const shaped = shape(run);
       const scale = size / run.font.source.unitsPerEm;
       page.pushOperators(
         beginText(),
-        setFontAndSize(name, size),
-        setFillingColor(muted ? rgb(0.34, 0.4, 0.49) : rgb(0.09, 0.14, 0.23)),
+        setFontAndSize(fontName(run.font.font), size),
+        setFillingColor(ink),
       );
       for (const [index, glyph] of shaped.glyphs.entries()) {
         const position = shaped.positions[index];
@@ -435,45 +231,263 @@ export async function buildSignedAgreementPdf(
     }
     page.pushOperators(PDFOperator.of(PDFOperatorNames.EndMarkedContent));
   };
-  const addPage = () => {
-    page = pdf.addPage([pageWidth, pageHeight]);
-    drawLine('ROCKETRENTAL  /  LEASE RECORD', margin, pageHeight - 32, 8, true);
-    page.drawLine({
-      start: { x: margin, y: pageHeight - 41 },
-      end: { x: pageWidth - margin, y: pageHeight - 41 },
-      thickness: 0.5,
-      color: rgb(0.8, 0.83, 0.88),
-    });
-    y = pageHeight - 66;
-  };
-  addPage();
-  for (const block of blocks) {
-    const size = block.title ? 18 : block.heading ? 11.5 : 9.5;
-    const leading = block.title ? 24 : block.heading ? 17 : 14;
-    const indent = block.indent ?? 0;
-    const lines = wrapMeasured(block.text, pageWidth - 2 * margin - indent, size, fonts);
-    if (block.newPage || y - leading * (block.heading ? Math.min(lines.length + 2, 5) : 1) < bottom)
-      addPage();
-    if (block.heading) y -= 8;
-    for (const line of lines) {
-      if (y < bottom) addPage();
-      drawLine(line, margin + indent, y, size);
-      y -= leading;
+  const widthOf = (text: string, style: Style) =>
+    textWidth(text, style.size, faces[style.face ?? 'regular']);
+  const wrap = (text: string, width: number, style: Style) =>
+    wrapText(text, width, style.size, faces[style.face ?? 'regular']);
+  /** Breaks a short value into lines of about the same length, so no word is left alone. */
+  const balance = (text: string, width: number, style: Style) => {
+    let lines = wrap(text, width, style);
+    if (lines.length === 1) return lines;
+    for (let narrower = width * 0.95; narrower > width / 2; narrower *= 0.95) {
+      const next = wrap(text, narrower, style);
+      if (next.length > lines.length) break;
+      lines = next;
     }
-    y -= block.heading ? 3 : 4;
+    return lines;
+  };
+  const rule = (at: number, from = LEFT, to = RIGHT, color = RULE, thickness = 0.75) =>
+    page.drawLine({ start: { x: from, y: at }, end: { x: to, y: at }, thickness, color });
+  const addPage = () => {
+    page = pdf.addPage([PAGE.width, PAGE.height]);
+    y = TOP;
+  };
+  /** Moves to a new page unless this much still fits on the current one. */
+  const room = (height: number) => {
+    if (y - height < BOTTOM) addPage();
+  };
+  /** Lines from the top down; `y` ends up under the last one. */
+  const lines = (text: string[], x: number, style: Style) => {
+    for (const [index, line] of text.entries()) {
+      // The last line of a paragraph never starts a page alone.
+      room(style.leading * (index === text.length - 2 ? 2 : 1));
+      y -= style.leading;
+      draw(line, x, y + style.leading * 0.28, style);
+    }
+  };
+  const heading = (text: string, follows: number, style: Style = STYLES.heading, above = 22) => {
+    const titles = balance(text, RIGHT - LEFT, style);
+    y -= above;
+    room(style.leading * titles.length + follows);
+    lines(titles, LEFT, style);
+    y -= style.leading * 0.3;
+  };
+  const columnWidth = (columns: number) => (RIGHT - LEFT - COLUMN_GAP * (columns - 1)) / columns;
+  /** Labels over their values, two to a row. A long value takes a row of its own. */
+  const facts = (
+    items: LeaseFact[],
+    { columns = 2, label = STYLES.label, value = STYLES.body, gap = 9 }: FactsLook = {},
+  ) => {
+    const cell = (item: LeaseFact, width: number) => ({
+      labels: wrap(item.label, width, label),
+      values: balance(item.value, width, value),
+    });
+    const heightOf = ({ labels, values }: ReturnType<typeof cell>) =>
+      labels.length * label.leading + values.length * value.leading;
+    const width = columnWidth(columns);
+    const rows: LeaseFact[][] = [];
+    for (const item of items.filter((fact) => fact.value)) {
+      const row = rows.at(-1);
+      const long = cell(item, width).values.length > 5;
+      if (row && row.length < columns && !long && cell(row[0], width).values.length <= 5)
+        row.push(item);
+      else rows.push([item]);
+    }
+    for (const row of rows) {
+      if (row.length === 1) {
+        const only = cell(row[0], cell(row[0], width).values.length > 5 ? RIGHT - LEFT : width);
+        room(Math.min(heightOf(only), label.leading + value.leading * 2));
+        lines(only.labels, LEFT, label);
+        lines(only.values, LEFT, value);
+        y -= gap;
+        continue;
+      }
+      const cells = row.map((item) => cell(item, width));
+      const height = Math.max(...cells.map(heightOf));
+      room(height);
+      const top = y;
+      for (const [index, { labels, values }] of cells.entries()) {
+        y = top;
+        lines(labels, LEFT + index * (width + COLUMN_GAP), label);
+        lines(values, LEFT + index * (width + COLUMN_GAP), value);
+      }
+      y = top - height - gap;
+    }
+  };
+  const chargeTable = (rows: LeaseCharge[]) => {
+    for (const [index, row] of rows.entries()) {
+      const style = row.total ? STYLES.strong : STYLES.body;
+      const names = wrap(row.label, 190, style);
+      const when = wrap(row.when, 170, STYLES.body);
+      const height = style.leading * Math.max(names.length, when.length) + 9;
+      room(height);
+      if (index) rule(y);
+      const top = y;
+      y -= 4;
+      lines(names, LEFT, style);
+      y = top - 4;
+      lines(when, LEFT + 204, { ...STYLES.body, ink: MUTED });
+      y = top - 4;
+      lines([row.amount], RIGHT - widthOf(row.amount, style), style);
+      y = top - height;
+    }
+  };
+
+  // ---- The lease
+  addPage();
+  page!.drawRectangle({ x: LEFT, y: y + 4, width: 34, height: 4, color: BLUE });
+  y -= 10;
+  lines(['Residential lease'], LEFT, STYLES.title);
+  y -= 10;
+  facts(summary.facts);
+  if (summary.charges.length) {
+    heading('Rent and charges', 60);
+    chargeTable(summary.charges);
   }
-  for (const [index, currentPage] of pdf.getPages().entries()) {
-    page = currentPage;
-    drawLine(
-      `Agreement v${agreement.version}  |  ${agreement.snapshotHash.slice(0, 16)}`,
-      margin,
-      28,
-      8,
-      true,
+  if (details.length) {
+    heading('Details', 60);
+    facts(details);
+  }
+  for (const section of SECTIONS) {
+    const clauses = termsIn(terms, section);
+    if (!clauses.length) continue;
+    const base = section === 'DISCLOSURE' ? STYLES.notice : STYLES.body;
+    heading(SECTION_TITLES[section], 60);
+    for (const [index, term] of clauses.entries()) {
+      const title = { ...base, face: 'bold' as const };
+      const titles = wrap(term.title, RIGHT - LEFT - GUTTER, title);
+      const style: Style = term.bold ? title : base;
+      const body = wrap(term.body, RIGHT - LEFT - GUTTER, style);
+      if (index) y -= 9;
+      room(base.leading * (titles.length + Math.min(body.length, 2)));
+      draw(`${index + 1}.`, LEFT, y - base.leading * 0.72, { ...base, ink: MUTED });
+      lines(titles, LEFT + GUTTER, title);
+      y -= 2;
+      lines(body, LEFT + GUTTER, style);
+    }
+  }
+  if (addendums.length) {
+    heading('Addendums', 20);
+    for (const file of addendums)
+      lines(wrap(file.name, RIGHT - LEFT, STYLES.body), LEFT, STYLES.body);
+  }
+
+  // ---- Where each person signed
+  const half = columnWidth(2);
+  const { signature, strong, small } = STYLES;
+  const signers = parties.map((party) => {
+    const as = signingAs(party.role, party.expectedName, landlord);
+    // A name the handwriting has no letters for is signed in plain type.
+    const hand = [...party.fullName].every((letter) =>
+      script.characters.has(letter.codePointAt(0)!),
     );
-    const count = `${index + 1} / ${pdf.getPageCount()}`;
-    drawLine(count, pageWidth - margin - textWidth(count, 8, fonts), 28, 8, true);
+    const face: Face = hand ? 'script' : 'regular';
+    const wanted = { ...signature, face, size: hand ? signature.size : 17 };
+    const size = Math.max(
+      13,
+      Math.min(wanted.size, (wanted.size * half) / widthOf(party.fullName, wanted)),
+    );
+    const signed: Style = { ...wanted, size };
+    return {
+      ...party,
+      as,
+      signed,
+      name: wrap(party.fullName, half, signed),
+      printed: wrap(party.expectedName, half, strong),
+      under: [...wrap(as, half, small), stamp(party.signedAt)],
+    };
+  });
+  for (let at = 0; at < signers.length; at += 2) {
+    const row = signers.slice(at, at + 2);
+    const height = Math.max(
+      ...row.map(
+        ({ name, printed, under }) =>
+          signature.leading * name.length +
+          8 +
+          strong.leading * printed.length +
+          small.leading * under.length,
+      ),
+    );
+    if (at) {
+      y -= 18;
+      room(height);
+    } else heading('Signatures', height);
+    const top = y;
+    for (const [index, { name, signed, printed, under }] of row.entries()) {
+      const x = LEFT + index * (half + COLUMN_GAP);
+      y = top;
+      lines(name, x, signed);
+      rule(y - 1, x, x + half, MUTED);
+      y -= 8;
+      lines(printed, x, strong);
+      lines(under, x, small);
+    }
+    y = top - height;
   }
+
+  // ---- How each signature was made
+  const record: FactsLook = { label: STYLES.recordLabel, value: STYLES.recordValue, gap: 7 };
+  addPage();
+  lines(['Signature record'], LEFT, { ...STYLES.title, size: 19, leading: 25 });
+  y -= 6;
+  const renews = snapshot.renewsLeaseId;
+  facts(
+    [
+      { label: 'Agreement ID', value: agreement.id },
+      { label: 'Version', value: String(agreement.version) },
+      { label: 'Sent', value: stamp(agreement.createdAt) },
+      { label: 'Completed', value: stamp(signedAt) },
+      { label: 'Lease ID', value: agreement.leaseId },
+      { label: 'Renews lease', value: typeof renews === 'string' ? renews : '' },
+    ],
+    record,
+  );
+  facts([{ label: 'SHA-256 of the agreement', value: agreement.snapshotHash }], {
+    ...record,
+    columns: 1,
+  });
+  const block = (title: string, follows: number) => heading(title, follows, STYLES.recordTitle, 13);
+  const plain = (text: string, style: Style) => lines(wrap(text, RIGHT - LEFT, style), LEFT, style);
+  block('Consent', 40);
+  plain(String(snapshot.consentText), STYLES.recordValue);
+  y -= 2;
+  plain(
+    `Accepted by everyone who signed (${String(snapshot.consentVersion)}). Each signature was typed in the signer’s own account. These are not certificate-based digital signatures.`,
+    small,
+  );
+  for (const signer of signers) {
+    // Four rows of values: one person is not split over two pages.
+    block(signer.fullName, 128);
+    facts(
+      [
+        { label: 'Signed as', value: signer.as },
+        { label: 'Signed', value: stamp(signer.signedAt) },
+        { label: 'Email', value: signer.email },
+        { label: 'Phone', value: signer.phone },
+        { label: 'Account email', value: signer.authenticatedEmail },
+        { label: 'Signed in', value: stamp(new Date(signer.sessionIssuedAt * 1000)) },
+        { label: 'Account ID', value: signer.authenticatedSubjectId },
+        { label: 'Signature ID', value: signer.id },
+      ],
+      record,
+    );
+  }
+  if (addendums.length) {
+    block('Addendum files', 60);
+    facts(
+      addendums.map((file) => ({ label: `${file.name} · ${file.id}`, value: file.sha256 })),
+      { ...record, columns: 1 },
+    );
+    plain('Each file is stored separately and matched by its SHA-256.', small);
+  }
+  for (const [index, current] of pdf.getPages().entries()) {
+    page = current;
+    const count = `${index + 1} / ${pdf.getPageCount()}`;
+    const foot: Style = { size: 8, leading: 12, ink: MUTED };
+    draw(`Version ${agreement.version}  ·  ${agreement.snapshotHash.slice(0, 16)}`, LEFT, 36, foot);
+    draw(count, RIGHT - widthOf(count, foot), 36, foot);
+  }
+
   await pdf.attach(
     new TextEncoder().encode(JSON.stringify(agreement.snapshot, null, 2)),
     'agreement-snapshot.json',
@@ -482,7 +496,7 @@ export async function buildSignedAgreementPdf(
       description:
         'Exact immutable agreement snapshot reviewed and signed by all required parties.',
       creationDate: agreement.createdAt,
-      modificationDate: agreement.signedAt!,
+      modificationDate: signedAt,
     },
   );
   await pdf.attach(
@@ -505,8 +519,8 @@ export async function buildSignedAgreementPdf(
       mimeType: 'application/json',
       description:
         'Exact individual signature and authentication records; Unicode names remain in logical order.',
-      creationDate: agreement.signedAt!,
-      modificationDate: agreement.signedAt!,
+      creationDate: signedAt,
+      modificationDate: signedAt,
     },
   );
   return pdf.save();

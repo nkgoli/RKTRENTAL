@@ -8,6 +8,11 @@ import { VALUE_SOURCES } from './value-sources';
 /** The stored template definition is copied into every draft and signed snapshot. */
 export type TemplateSection = 'CLAUSE' | 'RULE' | 'DISCLOSURE';
 export const SECTIONS: TemplateSection[] = ['CLAUSE', 'RULE', 'DISCLOSURE'];
+export const SECTION_TITLES: Record<TemplateSection, string> = {
+  CLAUSE: 'Terms',
+  RULE: 'House rules',
+  DISCLOSURE: 'Disclosures',
+};
 export const INCLUDE_WHEN = [
   'ALWAYS', 'FIXED_TERM', 'MONTH_TO_MONTH', 'AUTO_RENEW', 'NO_AUTO_RENEW',
   'PRORATED', 'RENT_STARTS_LATER', 'LATE_FEE', 'RETURNED_FEE', 'KEY_FEE', 'MOVE_IN_FEE', 'SECURITY_DEPOSIT',

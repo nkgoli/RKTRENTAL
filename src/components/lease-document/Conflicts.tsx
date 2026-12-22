@@ -79,7 +79,11 @@ export function ConflictList({
   onIgnore,
   onUseField,
   onAddClause,
-}: { conflicts: Conflict[]; look: (key: string) => ChipLook; children?: ReactNode } & ConflictActions) {
+}: {
+  conflicts: Conflict[];
+  look: (key: string) => ChipLook;
+  children?: ReactNode;
+} & ConflictActions) {
   return (
     <div className={styles.conflicts}>
       <ul>

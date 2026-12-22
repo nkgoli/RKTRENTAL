@@ -77,7 +77,15 @@ export function FormDisclosure({
 }
 
 /** Cancel (or Done after a save) for a form inside a FormDisclosure. */
-function CloseButton({ done, disabled, onClose }: { done: boolean; disabled: boolean; onClose: () => void }) {
+function CloseButton({
+  done,
+  disabled,
+  onClose,
+}: {
+  done: boolean;
+  disabled: boolean;
+  onClose: () => void;
+}) {
   const close = useContext(DisclosureClose);
   if (!close) return null;
   return (
@@ -325,11 +333,14 @@ export function EditTermsForm({
   values,
   returnScope,
   saved = false,
+  signed = false,
 }: {
   leaseId: string;
   values: TermValues;
   returnScope?: LeaseReturnScope;
   saved?: boolean;
+  /** Somebody has signed the lease as it is. */
+  signed?: boolean;
 }) {
   const [state, action, pending] = useActionState(
     editDetailTermsAction,
@@ -345,6 +356,7 @@ export function EditTermsForm({
       <input type="hidden" name="returnScope" value={returnScope ?? ''} />
       <FormFeedback state={shown} />
       <TermFields key={round} values={values} errors={shown.errors} />
+      {signed && <p className={styles.formNote}>A change has to be signed by everyone again.</p>}
       <div className={styles.formActions}>
         <CloseButton
           done={Boolean(shown.ok)}
@@ -362,84 +374,83 @@ export function EditTermsForm({
   );
 }
 
-/** One lease status action: what it does on the left, its button on the right. */
-function StatusAction({
-  title,
-  consequence,
-  children,
-}: {
-  title: string;
-  consequence: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className={styles.statusAction}>
-      <div>
-        <strong>{title}</strong>
-        <p>{consequence}</p>
-      </div>
-      {children}
-    </div>
-  );
-}
+const STATUS_ACTIONS = {
+  activate: {
+    label: 'Activate lease',
+    pending: 'Activating…',
+    title: 'Activate this lease?',
+    description: 'The unit is marked occupied and move-in charges are added.',
+  },
+  terminate: {
+    label: 'Terminate lease',
+    pending: 'Terminating…',
+    title: 'Terminate this lease?',
+    description:
+      'The lease ends today and the unit is marked vacant if no other lease holds it. Charges, payments and documents are kept.',
+  },
+  discard: {
+    label: 'Discard draft',
+    pending: 'Discarding…',
+    title: 'Discard this draft?',
+    description: 'It was sent for signature before, so the sent copy is kept.',
+  },
+} as const;
 
+/** Starts a draft that was not written in the builder, ends a lease, or closes a sent draft. */
 export function LeaseStatusActions({
   leaseId,
-  status,
+  does,
   returnScope,
-  placeLabel = 'this property',
+  placeLabel,
 }: {
   leaseId: string;
-  status: string;
+  does: keyof typeof STATUS_ACTIONS;
   returnScope?: LeaseReturnScope;
-  placeLabel?: string;
+  placeLabel: string;
 }) {
-  const [activeState, activate, activating] = useActionState(activateDetailLeaseAction, initial);
-  const [endState, terminate, terminating] = useActionState(terminateDetailLeaseAction, initial);
+  const [state, act, pending] = useActionState(
+    does === 'activate' ? activateDetailLeaseAction : terminateDetailLeaseAction,
+    initial,
+  );
   const [confirming, setConfirming] = useState(false);
-  useEffect(() => {
-    if (endState.message) setConfirming(false);
-  }, [endState]);
+  const [dismissed, setDismissed] = useState(initial);
+  const { label, title, description, pending: doing } = STATUS_ACTIONS[does];
+  const problem = state !== dismissed && !state.ok ? state.message : undefined;
   return (
-    <div className={styles.statusActions}>
-      {status === 'DRAFT' && (
-        <StatusAction
-          title="Activate lease"
-          consequence="Marks the unit occupied and adds move-in charges."
-        >
-          <form action={activate}>
-            <input type="hidden" name="leaseId" value={leaseId} />
-            <input type="hidden" name="returnScope" value={returnScope ?? ''} />
-            <Button type="submit" variant="secondary" disabled={activating} aria-busy={activating}>
-              {activating ? 'Activating…' : 'Activate lease'}
-            </Button>
-          </form>
-        </StatusAction>
-      )}
-      {status === 'ACTIVE' && (
-        <StatusAction title="Terminate lease" consequence="Ends the lease and frees the unit.">
-          <Button type="button" variant="danger" onClick={() => setConfirming(true)}>
-            Terminate
-          </Button>
-          <ConfirmDialog
-            open={confirming}
-            onClose={() => setConfirming(false)}
-            title={`Terminate lease for ${placeLabel}?`}
-            description="Ends this lease and marks the unit vacant if no other active lease remains. Existing charges, payment history and documents stay available."
-            confirmLabel={terminating ? 'Terminating…' : 'Terminate lease'}
-            pending={terminating}
-            action={terminate}
-            fields={{ leaseId, returnScope: returnScope ?? '' }}
-          />
-        </StatusAction>
-      )}
-      {activeState.message && (
-        <Alert tone={activeState.ok ? 'success' : 'error'}>{activeState.message}</Alert>
-      )}
-      {endState.message && (
-        <Alert tone={endState.ok ? 'success' : 'error'}>{endState.message}</Alert>
-      )}
-    </div>
+    <>
+      <Button
+        type="button"
+        variant={does === 'activate' ? 'secondary' : 'ghost'}
+        size="sm"
+        className={does === 'activate' ? undefined : styles.ending}
+        onClick={() => setConfirming(true)}
+      >
+        {label}
+      </Button>
+      <ConfirmDialog
+        open={confirming}
+        onClose={() => {
+          if (pending) return;
+          setDismissed(state);
+          setConfirming(false);
+        }}
+        title={title}
+        description={
+          <>
+            <strong>{placeLabel}</strong>
+            <br />
+            {description}
+          </>
+        }
+        confirmLabel={pending ? doing : label}
+        tone={does === 'activate' ? 'primary' : 'danger'}
+        pending={pending}
+        action={act}
+        fields={{ leaseId, returnScope: returnScope ?? '' }}
+      >
+        {problem && <Alert tone="error">{problem}</Alert>}
+      </ConfirmDialog>
+    </>
   );
 }
 

@@ -21,7 +21,7 @@ export default async function TenantLeasePage({
   const session = await requireTenantRole();
   const selected = (await searchParams)?.lease;
   const view = await loadTenantLease(session, { leaseId: selected });
-  // The lease shown below needs no "View documents" link in its own agreement row.
+  // The lease shown below is listed here only while there is something to sign.
   const agreements = await LeaseAgreementList({
     session,
     tenantPortal: true,
@@ -56,7 +56,6 @@ export default async function TenantLeasePage({
         </p>
       </div>
 
-      {/* Signing lives in the agreements list: it offers Review & sign only once one is sent. */}
       {agreements}
       <section
         className={`card ${styles.currentLease}`}

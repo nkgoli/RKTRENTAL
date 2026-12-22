@@ -335,6 +335,12 @@ button.conflictRow:hover {
   overflow-wrap: anywhere;
 }
 
+.section > .facts {
+  margin: 0;
+  padding: 10px 0 0;
+  border: 0;
+}
+
 /* What the lease charges, and when. */
 .charges {
   width: 100%;
@@ -384,9 +390,18 @@ button.conflictRow:hover {
   gap: 2px;
 }
 .signatureLine {
-  height: 28px;
+  min-height: 36px;
   margin-bottom: 8px;
+  padding-bottom: 4px;
   border-bottom: 1px solid var(--rr-border-strong);
+  color: var(--design-muted);
+  font-family: var(--design-heading-font);
+  font-size: 20px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.signatureLine[data-signed] {
+  color: var(--rr-primary-hover);
 }
 .signatures strong {
   font-weight: 500;

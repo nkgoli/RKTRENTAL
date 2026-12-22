@@ -3,7 +3,21 @@
 const same = (a: string | null | undefined, b: string | null | undefined) =>
   a?.trim().toLowerCase() === b?.trim().toLowerCase();
 
-export type LandlordSigner = { name: string; email: string; role?: string };
+export type LandlordSigner = {
+  name: string;
+  email: string;
+  role?: string;
+  /** Whoever is looking at this signs for the landlord themselves. */
+  you?: boolean;
+};
+
+/** What a signature stands for. It names the landlord when somebody else signs for them. */
+export const signingAs = (role: string | undefined, name: string, landlord?: string | null) => {
+  if (role !== 'OWNER') return 'Tenant';
+  return !landlord?.trim() || same(landlord, name)
+    ? 'Landlord'
+    : `Landlord, for ${landlord.trim()}`;
+};
 
 /** The property's owner signs for the landlord. Null when they can. */
 export function landlordProblem(

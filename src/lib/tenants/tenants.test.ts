@@ -241,7 +241,19 @@ describe('move-in and move-out', () => {
 
   it('activates a draft lease and occupies the unit', async () => {
     const { tx, client } = fakeTx({});
-    tx.lease.findFirst.mockResolvedValueOnce(lease('DRAFT')).mockResolvedValueOnce(null).mockResolvedValueOnce({ ...lease('ACTIVE'), monthlyRent: '1850.00', deposit: '1850.00', moveInFee: '0', petDeposit: '0', prorateFirstMonth: true, rentDueDay: 1 });
+    const terms = {
+      monthlyRent: '1850.00',
+      deposit: '1850.00',
+      moveInFee: '0',
+      petDeposit: '0',
+      prorateFirstMonth: true,
+      rentDueDay: 1,
+      draft: null,
+    };
+    // Nobody else lives there.
+    tx.lease.findFirst.mockImplementation(async ({ where }: { where: { status?: string } }) =>
+      where.status === 'ACTIVE' ? null : { ...lease('DRAFT'), ...terms },
+    );
     await moveInTenant('org-1', 't1', 'l1', client);
     expect(tx.lease.findFirst.mock.calls[0][0].where.organizationId).toBe('org-1');
     expect(tx.lease.update).toHaveBeenCalledWith({

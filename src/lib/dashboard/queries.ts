@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { EVENT_LABEL } from '@/lib/leases/events';
+import { EVENT_LABEL, eventNote } from '@/lib/leases/events';
 import { listMaintenanceBoard } from '@/lib/maintenance';
 import {
   addMonths,
@@ -373,7 +373,7 @@ export async function loadDashboardData(
       activity.push({
         id: `lease-event-${event.id}`,
         title: EVENT_LABEL[event.kind],
-        description: [person, event.message].filter(Boolean).join(' · '),
+        description: [person, eventNote(event.message)].filter(Boolean).join(' · '),
         propertyName,
         propertyHref,
         unitLabel,

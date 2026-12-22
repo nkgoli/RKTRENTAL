@@ -89,7 +89,7 @@
   background: var(--rr-primary-tint);
   color: var(--design-primary);
 }
-.banner[data-state='attention'] .bannerIcon {
+.banner[data-attention] .bannerIcon {
   background: #fff1d9;
   color: #7a4206;
 }
@@ -202,12 +202,6 @@
   gap: 20px;
   align-items: start;
 }
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
 .mainCol,
 .sideCol {
   display: grid;
@@ -231,19 +225,12 @@
   min-height: 32px;
   margin-bottom: 16px;
 }
-.cardHead h2,
-.rowCard h2 {
+.cardHead h2 {
   margin: 0;
   font-family: var(--design-heading-font);
   font-size: 18px;
   font-weight: 500;
   line-height: 1.3;
-}
-.headExtras {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
 }
 .goLink {
   display: inline-flex;
@@ -258,15 +245,6 @@
 .goLink:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-.cardFoot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--rr-border);
 }
 .lateLine {
   margin: -4px 0 12px;
@@ -293,42 +271,80 @@
 .facts dd {
   margin: 0;
 }
-/* Lease terms: label above value, in columns. */
-.factGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px 24px;
-  margin: 0;
-}
-.factGrid dt {
-  margin-bottom: 4px;
-  color: var(--design-muted);
-  font-size: 13px;
-}
-.factGrid dd {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.factGrid dd small {
+.facts dd small {
   display: block;
-  margin-top: 2px;
   color: var(--design-muted);
   font-size: 13px;
-  font-weight: 400;
 }
-.factGrid.twoUp {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.facts dd a {
+  color: var(--design-primary);
+  font-weight: 600;
+  text-decoration: none;
 }
-@container (max-width: 560px) {
-  .factGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  /* The date range reads on one line. */
-  .factGrid:not(.twoUp) > div:first-child {
-    grid-column: 1 / -1;
-  }
+.facts dd a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The lease, with signatures, terms and actions beside it. On a phone those come first. */
+.agreement {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 20px;
+  align-items: start;
+}
+.beside {
+  display: grid;
+  grid-column: 2;
+  grid-row: 1;
+  gap: 16px;
+  min-width: 0;
+}
+.paperCol {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+.noPaper {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 56px 24px;
+  color: var(--design-muted);
+}
+.noPaper p {
+  margin: 0;
+}
+.note {
+  margin: 0;
+  color: var(--design-muted);
+}
+.signedFile {
+  margin-top: 8px;
+  border-top: 1px solid var(--rr-border);
+}
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.cardActions:empty {
+  display: none;
+}
+.endings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.endings .ending {
+  color: var(--design-danger);
+}
+.endings .ending:hover {
+  background: var(--rr-bad-bg);
+}
+.formNote {
+  margin: 0;
+  color: var(--rr-warn);
 }
 
 /* Overview side column: Terms, Tenants, Unit and Documents as one card. */
@@ -389,36 +405,6 @@
 .unitLine {
   margin-bottom: 2px;
 }
-.docLine {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-}
-.docLine a {
-  font-weight: 600;
-}
-.agreementState {
-  margin: 0 0 12px;
-  color: var(--design-text);
-}
-.signers {
-  display: grid;
-  gap: 8px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.signers li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-}
-.signers :global(.badge) {
-  font-size: 12px;
-}
-
 /* "Edit terms" / "Record notice": opening swaps the card's facts for the form. */
 .disclosure {
   min-width: 0;
@@ -438,7 +424,7 @@
 .disclosure[open] > summary {
   display: none;
 }
-.card:has(.disclosure[open]) > :is(.facts, .factGrid) {
+.card:has(.disclosure[open]) > .facts {
   display: none;
 }
 .disclosureBody :global(.form) {
@@ -489,14 +475,7 @@
   padding-right: 56px;
 }
 
-/* Signing card: quiet disclosure for a new signing version. */
-.prepare {
-  margin-top: 16px;
-  padding-top: 8px;
-  border-top: 1px solid var(--rr-border);
-}
-.prepare > summary,
-.wording > summary,
+/* A quiet disclosure in a list row. */
 .documentMenu > summary,
 .rename > summary {
   display: inline-flex;
@@ -506,191 +485,6 @@
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-}
-.prepare[open] > summary {
-  margin-bottom: 8px;
-}
-
-/* Prepared lease terms: template line, then the wording as a paper document. */
-.templateLine {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-.templateLine > span:last-child {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.templateLine small {
-  color: var(--design-muted);
-  font-size: 13px;
-}
-.templateName {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-}
-.templateName strong {
-  font-size: 15px;
-  font-weight: 600;
-}
-.docIcon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 48px;
-  border: 1px solid var(--rr-border);
-  border-radius: 8px;
-  background: var(--design-surface);
-  color: var(--design-primary);
-}
-.docIcon svg {
-  width: 20px;
-  height: 20px;
-}
-.wording {
-  margin-top: 16px;
-  padding-top: 8px;
-  border-top: 1px solid var(--rr-border);
-}
-.wording > summary {
-  gap: 8px;
-  list-style: none;
-}
-.wording > summary::-webkit-details-marker {
-  display: none;
-}
-.wording > summary::after {
-  content: '';
-  width: 7px;
-  height: 7px;
-  margin-top: -3px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(45deg);
-  transition: transform var(--rr-duration, 0.15s) ease;
-}
-.wording[open] > summary::after {
-  margin-top: 3px;
-  transform: rotate(-135deg);
-}
-.wording:not([open]) .whenOpen,
-.wording[open] .whenClosed {
-  display: none;
-}
-.desk {
-  margin-top: 12px;
-  padding: 32px 24px;
-  border-radius: 12px;
-  background: var(--design-background);
-}
-.paper {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 56px 64px;
-  border: 1px solid var(--rr-border);
-  border-radius: 6px;
-  background: var(--design-surface);
-  color: var(--design-text);
-  font-size: 15px;
-  line-height: 1.6;
-}
-.paper section + section {
-  margin-top: 40px;
-}
-.paper h3 {
-  margin: 0 0 4px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--rr-border);
-  font-family: var(--design-heading-font);
-  font-size: 20px;
-  font-weight: 500;
-}
-.paper ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: term;
-}
-.paper li {
-  counter-increment: term;
-}
-.paper h4 {
-  margin: 20px 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-.paper h4::before {
-  content: counter(term) '. ';
-  color: var(--design-muted);
-  font-variant-numeric: tabular-nums;
-}
-.paper p {
-  margin: 0;
-  white-space: pre-wrap;
-}
-.paper mark {
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: #fff1d9;
-  color: #7a4206;
-  font-size: 0.9em;
-  font-weight: 500;
-}
-
-/* Slim card: heading and count on the left, one action on the right. */
-.rowCard {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-}
-.rowCard > span {
-  display: grid;
-  gap: 2px;
-}
-.rowCard small {
-  color: var(--design-muted);
-  font-size: 13px;
-}
-
-/* Lease actions: what each does on the left, its button on the right. */
-.statusActions {
-  display: grid;
-}
-.statusActions :global(.alert) {
-  margin-top: 12px;
-}
-.statusAction {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 24px;
-  padding: 16px 0;
-  border-top: 1px solid var(--rr-border);
-}
-.actionsCard .cardHead + * > .statusAction:first-child,
-.actionsCard .cardHead + .statusAction {
-  padding-top: 0;
-  border-top: 0;
-}
-.statusAction:last-child {
-  padding-bottom: 0;
-}
-.statusAction strong {
-  font-weight: 600;
-}
-.statusAction p {
-  margin-top: 2px;
-  color: var(--design-muted);
-  font-size: 13px;
 }
 
 /* Lease documents: groups of file rows. */
@@ -858,20 +652,18 @@
   font-size: 13px;
 }
 
-/* The signing panel sits flush inside the E-signatures card instead of a card in a card. */
-.esign > [aria-label='Lease signing'] {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
+@media (max-width: 1100px) {
+  .agreement {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .beside,
+  .paperCol {
+    grid-column: 1;
+    grid-row: auto;
+  }
 }
-.esign :global(p.muted) {
-  margin-top: 8px;
-  font-size: 13px;
-}
-
 @media (max-width: 1023px) {
-  .grid,
-  .split {
+  .grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .tiles {
@@ -932,13 +724,6 @@
   .facts > div {
     grid-template-columns: 96px minmax(0, 1fr);
   }
-  .paper {
-    padding: 28px 20px;
-  }
-  .desk {
-    margin-inline: -8px;
-    padding: 8px;
-  }
   .formActions :global(.btn) {
     flex: 1;
   }
@@ -955,8 +740,6 @@
   .fileBadges:empty {
     display: none;
   }
-  .prepare > summary,
-  .wording > summary,
   .documentMenu > summary,
   .rename > summary,
   .menuPanel > a,

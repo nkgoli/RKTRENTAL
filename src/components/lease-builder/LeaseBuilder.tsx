@@ -18,7 +18,7 @@ import { useAutosave, type SaveOutcome } from '@/components/lease-document/useAu
 import { useHistory } from '@/components/lease-document/useHistory';
 import { useMedia } from '@/components/lease-document/useMedia';
 import ws from '@/components/lease-document/workspace.module.css';
-import { landlordProblem, type LandlordSigner } from '@/lib/esign/signers';
+import { landlordProblem, signingAs, type LandlordSigner } from '@/lib/esign/signers';
 import { agreementOf } from '@/lib/lease-create/agreement';
 import type { DraftSnapshot } from '@/lib/lease-create/drafts';
 import { settle } from '@/lib/lease-create/draft-model';
@@ -62,6 +62,8 @@ export type LeaseBuilderProps = {
   furthestStep: number;
   /** When the draft was last saved; a newer copy on the server is never overwritten unasked. */
   savedAt: string | null;
+  /** Sent for signature before, so it can't be deleted from here. */
+  sent: boolean;
   files: LeaseFile[];
   /** The day the lease being renewed ends. */
   sourceEnd?: string;
@@ -303,14 +305,16 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
     ...ordered.map(({ id: tenantId, name, problem }) => ({
       id: tenantId,
       name,
-      role: 'Tenant' as const,
+      role: 'Tenant',
       problem: problem ?? null,
     })),
     {
       id: 'landlord',
       name: owner?.name ?? (draft.lessorName.trim() || 'Landlord'),
-      role: 'Landlord',
+      role: signingAs('OWNER', owner?.name ?? draft.lessorName, draft.lessorName),
+      landlord: true,
       problem: landlordProblem(owner, draft.lessorEmail),
+      you: owner?.you,
     },
   ];
 
@@ -504,7 +508,7 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
         )}
         {!outcome && (
           <div className={styles.actions}>
-            {leaseId && (
+            {leaseId && !props.sent && (
               <DeleteDraftButton
                 leaseId={leaseId}
                 placeLabel={props.placeLabel}
@@ -567,8 +571,9 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
         <Started
           leaseId={leaseId}
           {...outcome}
-          signers={signers.map((signer) => signer.name)}
+          signers={signers}
           heading={heading}
+          onSent={() => setOutcome({ sent: true })}
         />
       ) : (
         <>

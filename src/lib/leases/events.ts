@@ -41,8 +41,26 @@ export const EVENT_LABEL: Record<LeaseEventKind, string> = {
   COMPLETED: 'Lease fully signed',
   RENEWED: 'Renewal created',
   NOTICE_GIVEN: 'Notice given',
-  NOTE: 'Note',
+  NOTE: 'Lease updated',
 };
+
+/** Older entries spell out ids and versions that nobody reads; the records they name have them. */
+const INTERNAL = /^(Agreement v\d|Renews lease \S+$|Renewal \S+ created$)/;
+export const eventNote = (message: string | null | undefined): string =>
+  message && !INTERNAL.test(message) ? message : '';
+
+/** One line of a lease's activity. */
+export function eventText(event: {
+  kind: LeaseEventKind;
+  message: string | null;
+  actorName: string | null;
+  tenant?: { name: string } | null;
+}): string {
+  const note = eventNote(event.message);
+  if (note && (event.kind === 'CREATED' || event.kind === 'NOTE')) return note;
+  const who = event.tenant?.name ?? (event.kind === 'SIGNED' ? event.actorName : null);
+  return [EVENT_LABEL[event.kind], who, note].filter(Boolean).join(' · ');
+}
 
 export type NoticeInput = { noticeGivenAt: Date; moveOutDate: Date | null };
 

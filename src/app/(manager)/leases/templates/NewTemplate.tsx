@@ -85,16 +85,14 @@ export function NewTemplate({
         state: null,
         content: () => ({ ...genericContent('Untitled lease'), items: [] }),
       },
-      ...templates.map(
-        (template): Choice => ({
-          id: `copy-${template.id}`,
-          label: template.name || 'Untitled lease',
-          group: 'Your templates',
-          source: { kind: 'copy', templateId: template.id },
-          state: stateCode(template.state),
-          content: () => contentOf(template),
-        }),
-      ),
+      ...templates.map((template): Choice => ({
+        id: `copy-${template.id}`,
+        label: template.name || 'Untitled lease',
+        group: 'Your templates',
+        source: { kind: 'copy', templateId: template.id },
+        state: stateCode(template.state),
+        content: () => contentOf(template),
+      })),
       ...STATE_CODES.filter((code) => !mine.slice(0, 4).includes(code)).map((code) =>
         state(code, 'States'),
       ),
@@ -149,7 +147,8 @@ export function NewTemplate({
                 checked={use}
                 onChange={(event) => setUse(event.target.checked)}
               />
-              Use for {homes.length === 1 ? homes[0].name : `${homes.length} ${choice.label} properties`}
+              Use for{' '}
+              {homes.length === 1 ? homes[0].name : `${homes.length} ${choice.label} properties`}
             </label>
           )}
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>

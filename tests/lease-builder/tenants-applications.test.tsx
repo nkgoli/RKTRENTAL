@@ -107,7 +107,7 @@ describe('new people come through Applications', () => {
     fireEvent.click(screen.getByRole('link', { name: "Review Pending Applicant's application" }));
     expect((await screen.findByRole('alert')).textContent).toContain('Could not save.');
     expect(assign).not.toHaveBeenCalled();
-    const dialog = screen.getByRole('dialog', { name: 'Leave without saving?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Leave without saving?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
     expect(assign).toHaveBeenCalledWith(`${scoped}&applicant=app-new#selected-applicant`);
   });

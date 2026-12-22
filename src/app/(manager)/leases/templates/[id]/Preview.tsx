@@ -2,12 +2,7 @@
 
 import { useMemo } from 'react';
 import { cx } from '@/components/ui';
-import {
-  Facts,
-  Sheet,
-  SignatureLines,
-  TermsView,
-} from '@/components/lease-document/Sheet';
+import { Facts, Sheet, SignatureLines, TermsView } from '@/components/lease-document/Sheet';
 import { FieldChip } from '@/components/lease-document/TemplateSheet';
 import { fieldLabel } from '@/lib/lease-create/fields';
 import {
@@ -91,7 +86,9 @@ export function PreviewOptions({
   onChange: (on: Set<IncludeWhen>) => void;
 }) {
   const used = conditionsUsed(content);
-  const picked = PREVIEW_CHOICES.flatMap(({ options }) => options.filter((option) => on.has(option)));
+  const picked = PREVIEW_CHOICES.flatMap(({ options }) =>
+    options.filter((option) => on.has(option)),
+  );
   // Month to month has no end date, and a home without pets has no pet deposit.
   const possible = (condition: IncludeWhen, siblings: readonly IncludeWhen[] = []) =>
     used.has(condition) &&

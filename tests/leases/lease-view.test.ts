@@ -6,6 +6,7 @@ import {
   isRestrictedKind,
   lateLine,
   leaseStatusBadge,
+  signatureBanner,
   signatureSummary,
   type AgreementState,
 } from '@/app/(manager)/leases/[id]/lease-view';
@@ -17,22 +18,35 @@ const base = {
   eSignStatus: 'SIGNED',
   signedAt: day('2025-11-18'),
   agreement: null,
-  leaseFile: null,
-  tenants: [{ id: 't1', name: 'Alex Rivera' }],
-  formatDate: fmt,
+  leaseFileId: null,
 };
+const party = (id: string, role: string, expectedName: string, signedAt: Date | null) => ({
+  id,
+  role,
+  expectedName,
+  fullName: signedAt && expectedName,
+  signedAt,
+});
 const agreement = (over: Partial<AgreementState> = {}): AgreementState => ({
   signedAt: day('2026-10-02'),
   supersededAt: null,
   archiveStatus: 'ARCHIVED',
-  archiveError: null,
-  version: 3,
+  landlord: 'Harbor Homes LLC',
   parties: [
-    { role: 'TENANT', expectedName: 'Alex Rivera', signedAt: day('2026-10-01') },
-    { role: 'OWNER', expectedName: 'Morgan Owner', signedAt: day('2026-10-02') },
+    party('p1', 'TENANT', 'Alex Rivera', day('2026-10-01')),
+    party('p2', 'OWNER', 'Morgan Owner', day('2026-10-02')),
   ],
   files: [{ slot: 'LEASE', documentId: 'doc-archived' }],
   ...over,
+});
+const waiting = agreement({
+  signedAt: null,
+  archiveStatus: 'AWAITING_SIGNATURES',
+  parties: [
+    party('p1', 'TENANT', 'Alex Rivera', day('2026-10-01')),
+    party('p2', 'OWNER', 'Morgan Owner', null),
+  ],
+  files: [],
 });
 
 describe('lease header status', () => {
@@ -57,63 +71,71 @@ describe('lease header status', () => {
 });
 
 describe('signature summary', () => {
-  it('reports an archived signed PDF as on file with both signers', () => {
+  const banner = (summary: ReturnType<typeof signatureSummary>, status = 'ACTIVE') =>
+    signatureBanner(summary, { status }, fmt);
+
+  it('reports a stored signed lease with who signed it, and asks for nothing', () => {
     const s = signatureSummary({ ...base, agreement: agreement() });
-    expect(s.state).toBe('done');
-    expect(s.headline).toBe('Signed agreement on file');
-    expect(s.signedFileId).toBe('doc-archived');
-    expect(s.signers.map((x) => [x.label, x.signed])).toEqual([
-      ['Tenant · Alex Rivera', true],
-      ['Owner / lessor · Morgan Owner', true],
+    expect(s).toMatchObject({ kind: 'SIGNED', signedFileId: 'doc-archived', changed: false });
+    expect(s.signers.map((x) => [x.name, x.role, x.signature, x.signedAt?.slice(0, 10)])).toEqual([
+      ['Alex Rivera', 'Tenant', 'Alex Rivera', '2026-10-01'],
+      // The owner signs for the landlord the lease names.
+      ['Morgan Owner', 'Landlord, for Harbor Homes LLC', 'Morgan Owner', '2026-10-02'],
     ]);
+    expect(banner(s)).toBeNull();
   });
 
-  it('flags a failed PDF without asking anyone to sign again', () => {
+  it('flags a signed PDF that could not be stored', () => {
+    const failed = agreement({ archiveStatus: 'PDF_FAILED' });
+    const s = signatureSummary({ ...base, agreement: failed });
+    expect(s).toMatchObject({ kind: 'PDF_FAILED', badge: { label: 'Signed' }, signedFileId: null });
+    expect(banner(s)).toMatchObject({
+      title: 'Signed PDF unavailable',
+      attention: true,
+      action: { label: 'Retry PDF', tab: 'agreement' },
+    });
+    const pending = agreement({ archiveStatus: 'PDF_PENDING', files: [] });
+    expect(signatureSummary({ ...base, agreement: pending }).kind).toBe('PDF_PENDING');
+  });
+
+  it('counts who has signed while waiting', () => {
+    const s = signatureSummary({ ...base, eSignStatus: 'PARTIALLY_SIGNED', agreement: waiting });
+    expect(s).toMatchObject({ kind: 'OPEN', badge: { label: 'Awaiting signatures' } });
+    expect(banner(s)).toMatchObject({ detail: '1 of 2 signed', attention: false });
+    // Nobody signs a lease that has ended.
+    expect(banner(s, 'TERMINATED')).toBeNull();
+  });
+
+  it('says a lease changed after it was sent, and forgets who signed the old copy', () => {
     const s = signatureSummary({
-      ...base,
-      agreement: agreement({ archiveStatus: 'PDF_FAILED', archiveError: 'Storage offline.' }),
-    });
-    expect(s.state).toBe('attention');
-    expect(s.headline).toBe('Signed PDF unavailable');
-    expect(s.pdfMissing).toBe(true);
-    expect(s.caption).toContain('Storage offline.');
-    expect(s.caption).toContain('no one signs again');
-  });
-
-  it('counts signers while awaiting signatures and ignores superseded versions', () => {
-    const waiting = agreement({
-      signedAt: null,
-      archiveStatus: 'AWAITING_SIGNATURES',
-      parties: [
-        { role: 'TENANT', expectedName: 'Alex Rivera', signedAt: day('2026-10-01') },
-        { role: 'OWNER', expectedName: 'Morgan Owner', signedAt: null },
-      ],
-    });
-    expect(signatureSummary({ ...base, agreement: waiting }).caption).toMatch(/^1 of 2 signed/);
-    const old = signatureSummary({
       ...base,
       eSignStatus: 'NOT_SENT',
       agreement: agreement({ supersededAt: day('2026-10-03') }),
     });
-    expect(old.headline).toBe('Agreement not sent for signature');
+    expect(s).toMatchObject({ kind: 'NOT_SENT', changed: true, signers: [], signedFileId: null });
+    expect(banner(s)).toMatchObject({
+      title: 'Changed since it was sent',
+      action: { label: 'Send again' },
+    });
+    const never = signatureSummary({ ...base, eSignStatus: 'NOT_SENT' });
+    expect(banner(never)).toMatchObject({
+      title: 'Not sent for signature',
+      action: { label: 'Send for signature' },
+    });
+    // A draft is sent from the builder.
+    expect(banner(never, 'DRAFT')).toBeNull();
   });
 
-  it('uses a stored lease file for leases signed before signing versions existed', () => {
-    const withFile = signatureSummary({ ...base, leaseFile: { id: 'doc-1', name: 'Signed.pdf' } });
-    expect(withFile.headline).toBe('Signed agreement on file');
-    expect(withFile.caption).toBe(
-      'Historical status: signed 2025-11-18 · Signed.pdf is on file · the signed agreement is locked; changes go in an addendum',
-    );
-    // Without a signing record the file is not proof of who signed.
-    expect(withFile.historical).toBe(true);
-    expect(withFile.signers.map((x) => [x.label, x.signed, x.note])).toEqual([
-      ['Alex Rivera', false, 'Named tenant'],
-      ['Signer details', false, 'Review in PDF'],
-    ]);
+  it('goes by the stored file for a lease marked signed with no signing record', () => {
+    const withFile = signatureSummary({ ...base, leaseFileId: 'doc-1' });
+    expect(withFile).toMatchObject({ kind: 'RECORDED', signedFileId: 'doc-1', signers: [] });
+    expect(banner(withFile)).toBeNull();
     const without = signatureSummary(base);
-    expect(without.headline).toBe('Signed PDF unavailable');
-    expect(without.historical).toBe(true);
-    expect(without.signers.map((x) => x.label)).toEqual(['Alex Rivera', 'Signer details']);
+    expect(without).toMatchObject({ kind: 'RECORDED', signedFileId: null });
+    expect(banner(without)).toMatchObject({
+      detail: 'Signed 2025-11-18 · PDF not stored',
+      action: { label: 'Upload PDF', tab: 'documents' },
+    });
   });
 });
 

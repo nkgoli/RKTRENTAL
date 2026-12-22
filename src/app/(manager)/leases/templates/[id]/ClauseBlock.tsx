@@ -21,15 +21,41 @@ import styles from './template-editor.module.css';
 
 const CONDITION_GROUPS: [string, IncludeWhen[]][] = [
   ['Term', ['FIXED_TERM', 'MONTH_TO_MONTH', 'AUTO_RENEW', 'NO_AUTO_RENEW']],
-  ['Money', ['SECURITY_DEPOSIT', 'PRORATED', 'RENT_STARTS_LATER', 'LATE_FEE', 'RETURNED_FEE', 'MOVE_IN_FEE', 'KEY_FEE']],
+  [
+    'Money',
+    [
+      'SECURITY_DEPOSIT',
+      'PRORATED',
+      'RENT_STARTS_LATER',
+      'LATE_FEE',
+      'RETURNED_FEE',
+      'MOVE_IN_FEE',
+      'KEY_FEE',
+    ],
+  ],
   ['Pets', ['PETS_ALLOWED', 'NO_PETS', 'PET_DEPOSIT']],
-  ['Home', ['MULTI_UNIT', 'SINGLE_FAMILY', 'ASSIGNED_PARKING', 'APPLIANCES', 'BALCONY_PATIO', 'SHARED_LAUNDRY', 'FLOOD_ZONE', 'PRE_1978']],
+  [
+    'Home',
+    [
+      'MULTI_UNIT',
+      'SINGLE_FAMILY',
+      'ASSIGNED_PARKING',
+      'APPLIANCES',
+      'BALCONY_PATIO',
+      'SHARED_LAUNDRY',
+      'FLOOD_ZONE',
+      'PRE_1978',
+    ],
+  ],
   ['Utilities and contact', ['TENANT_UTILITIES', 'LANDLORD_UTILITIES', 'LANDLORD_PHONE']],
 ];
 
 export type ClauseAction = 'up' | 'down' | 'add' | 'duplicate' | 'bold' | 'required' | 'delete';
 export type ClauseEvents = Omit<ClauseEditorEvents, 'change'> & {
-  change: (id: string, patch: Partial<Pick<TemplateItem, 'title' | 'body' | 'includeWhen'>>) => void;
+  change: (
+    id: string,
+    patch: Partial<Pick<TemplateItem, 'title' | 'body' | 'includeWhen'>>,
+  ) => void;
   field: (id: string, anchor: Element) => void;
   action: (id: string, action: ClauseAction) => void;
 };

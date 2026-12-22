@@ -10,11 +10,7 @@ const EDGE = 12;
 export type Anchor = Element | DOMRect;
 
 const rectOf = (anchor: Anchor): DOMRect | null =>
-  anchor instanceof Element
-    ? anchor.isConnected
-      ? anchor.getBoundingClientRect()
-      : null
-    : anchor;
+  anchor instanceof Element ? (anchor.isConnected ? anchor.getBoundingClientRect() : null) : anchor;
 
 /**
  * A small panel beside a chip, a button or the caret. It stays inside the viewport, follows an

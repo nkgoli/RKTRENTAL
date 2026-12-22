@@ -285,6 +285,7 @@ function envelope(agreement: Agreement): EsignEnvelope {
       email: party.expectedEmail,
       role: party.role as 'OWNER' | 'TENANT',
       signedAt: party.signedAt?.toISOString() ?? null,
+      signature: party.fullName,
     })),
     sentAt: agreement.createdAt.toISOString(),
     signedAt: agreement.signedAt?.toISOString() ?? null,
@@ -380,12 +381,35 @@ export async function sendLeaseForSignature(
       source.parties.map((party) => ({
         kind: 'SENT',
         tenantId: party.tenantId,
-        message: `Agreement v${created.version} sent to ${party.expectedEmail}`,
+        message: party.tenantId ? null : party.expectedName,
       })),
     );
     return envelope(created);
   });
 }
+
+/** Whether a sent copy still says what the lease, its people and its addendums say. */
+async function isCurrent(tx: Tx, lease: Lease, agreement: Agreement): Promise<boolean> {
+  if (agreement.supersededAt) return false;
+  try {
+    return (await agreementSource(tx, lease)).snapshotHash === agreement.snapshotHash;
+  } catch (error) {
+    if (!(error instanceof EsignError)) throw error;
+    return false;
+  }
+}
+
+/** Whether the lease as sent can still be signed. False when nothing was sent. */
+export const sentCopyIsCurrent = (
+  organizationId: string,
+  leaseId: string,
+  client: PrismaClient = db,
+): Promise<boolean> =>
+  transaction(client, async (tx) => {
+    const lease = await lockLease(tx, organizationId, leaseId);
+    const agreement = await latestAgreement(tx, organizationId, leaseId);
+    return Boolean(agreement) && isCurrent(tx, lease, agreement!);
+  });
 
 /** Trusted organization-scoped manager read, retained for existing callers. */
 export async function getLeaseSignStatus(
@@ -397,14 +421,7 @@ export async function getLeaseSignStatus(
     const lease = await lockLease(tx, organizationId, leaseId);
     const agreement = await latestAgreement(tx, organizationId, leaseId);
     if (agreement) {
-      let current = !agreement.supersededAt;
-      try {
-        current =
-          current && (await agreementSource(tx, lease)).snapshotHash === agreement.snapshotHash;
-      } catch (error) {
-        if (!(error instanceof EsignError)) throw error;
-        current = false;
-      }
+      const current = await isCurrent(tx, lease, agreement);
       return { ...envelope(agreement), ...(!current ? { status: 'NOT_SENT' as const } : {}) };
     }
     return {
@@ -494,13 +511,16 @@ async function accessibleAgreement(
   return { user, lease, agreement, party };
 }
 
-/** Narrow signing access for the designated lessor and tenants; no general owner permissions. */
-export async function getSigningAgreement(
+/**
+ * Narrow signing access for the landlord's signer and the tenants; no general owner permissions.
+ * Only reads, so a page can show the agreement without waiting for a PDF to be stored.
+ */
+export const readSigningAgreement = (
   session: AuthSession,
   leaseId: string,
   client: PrismaClient = db,
-) {
-  const result = await transaction(client, async (tx) => {
+) =>
+  transaction(client, async (tx) => {
     const { agreement, party } = await accessibleAgreement(tx, session, leaseId, false);
     return {
       ...envelope(agreement),
@@ -510,6 +530,14 @@ export async function getSigningAgreement(
       consentText: SIGNATURE_CONSENT_TEXT,
     };
   });
+
+/** The same, after another try at any signed PDF that is not stored yet. */
+export async function getSigningAgreement(
+  session: AuthSession,
+  leaseId: string,
+  client: PrismaClient = db,
+) {
+  const result = await readSigningAgreement(session, leaseId, client);
   return refreshArchive(result, session.organizationId, client);
 }
 
@@ -589,14 +617,12 @@ export async function submitLeaseSignature(
         tenantId: party.tenantId,
         actorName: value.fullName,
         createdAt: signedAt,
-        message: `Agreement v${agreement.version}; party ${party.id}`,
       },
       ...(allSigned
         ? [
             {
               kind: 'COMPLETED' as const,
               createdAt: signedAt,
-              message: `Agreement v${agreement.version}: all signatures recorded; PDF pending`,
             },
           ]
         : []),

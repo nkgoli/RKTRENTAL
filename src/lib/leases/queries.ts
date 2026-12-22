@@ -5,6 +5,8 @@ import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 export const leaseInclude = {
   unit: { include: { property: true } },
   tenants: { include: { tenant: true } },
+  // A draft that was sent before keeps that record, so it can't be deleted.
+  _count: { select: { agreements: true } },
 } as const;
 
 export function leasesDb(organizationId: string, client: PrismaClient = db, now = new Date()) {

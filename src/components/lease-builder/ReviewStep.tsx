@@ -14,7 +14,11 @@ import styles from './lease-builder.module.css';
 export type Signer = {
   id: string;
   name: string;
-  role: 'Tenant' | 'Landlord';
+  /** What their signature stands for. */
+  role: string;
+  landlord?: boolean;
+  /** The person looking at this. */
+  you?: boolean;
   /** What keeps them from signing online. */
   problem: string | null;
 };
@@ -105,7 +109,7 @@ export function ReviewStep({
                 ) : (
                   <span className="badge success">Ready</span>
                 )}
-                {signer.role === 'Landlord' &&
+                {signer.landlord &&
                   signer.problem &&
                   (ownerEmail ? (
                     <button

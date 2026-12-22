@@ -1,27 +1,8 @@
-import { SigningPanel } from '@/components/lease-signing/SigningPanel';
-import { SendAgreementButton } from '@/components/lease-signing/SendAgreementButton';
-import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
-import { draftRenewalSources } from '@/lib/lease-create/delete-draft';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { PageHeader } from '@/components/shell/PageHeader';
 import type { ReactNode } from 'react';
-import { workspaceTabHref } from '@/components/workspace/routes';
-import { ActionGlyph, Alert, Avatar, Badge, cx } from '@/components/ui';
-import { Icon } from '@/components/shell/Icons';
-import { requireManagerRole } from '@/lib/auth/access';
-import { db } from '@/lib/db/client';
-import { LeaseDocumentGrid } from './LeaseDocumentGrid';
-import { LeaseSectionNavigation } from './LeaseSectionNavigation';
-import { leaseResult, leaseResultMessages } from './feedback';
-import styles from './lease-detail.module.css';
-import { dateInput } from '@/lib/leases/core';
-import { EVENT_LABEL } from '@/lib/leases/events';
-import { money, signLabel, term } from '@/lib/leases/format';
-import { leasesDb } from '@/lib/leases/queries';
-import { formatAddress, formatDate, initials } from '@/lib/properties/format';
-import { EditTermsForm, FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
-import type { TemplateItem } from '@/lib/lease-create/templates';
+import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
+import { FileLinks } from '@/components/lease-signing/FileLinks';
+import signingStyles from '@/components/lease-signing/signing.module.css';
 import { RentLedger, RentLedgerRows } from '@/components/payments/RentLedger';
 import {
   recentLedgerRows,
@@ -29,13 +10,29 @@ import {
   toLedgerRows,
   toPaymentViews,
 } from '@/components/payments/ledger-view';
-import {
-  ensureRentCharges,
-  formatMoney,
-  leaseLedger,
-  periodLabel,
-  previewScheduledCharges,
-} from '@/lib/ledger';
+import { PageHeader } from '@/components/shell/PageHeader';
+import { ActionGlyph, Alert, Avatar, Badge, cx } from '@/components/ui';
+import { workspaceTabHref } from '@/components/workspace/routes';
+import { requireManagerRole } from '@/lib/auth/access';
+import { SIGNED_LEASE_NAME } from '@/lib/esign/service';
+import { loadLeaseDraft } from '@/lib/lease-create/drafts';
+import { moveInCharges } from '@/lib/lease-create/lease-summary';
+import { ensureRentCharges, formatMoney, leaseLedger, periodLabel } from '@/lib/ledger';
+import { dateInput } from '@/lib/leases/core';
+import { eventText } from '@/lib/leases/events';
+import { money, term } from '@/lib/leases/format';
+import { leasesDb } from '@/lib/leases/queries';
+import { canReopen } from '@/lib/leases/reopen';
+import { termsLocked } from '@/lib/leases/service';
+import { formatAddress, formatDate, initials, unitName } from '@/lib/properties/format';
+import { EditTermsForm, FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
+import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
+import { EditLeaseButton } from './EditLeaseButton';
+import { LeaseDocumentGrid } from './LeaseDocumentGrid';
+import { LeaseSectionNavigation } from './LeaseSectionNavigation';
+import { latestSentCopy, leasePaper, leaseWriting, paperSigners } from './agreement';
+import { leaseResult, leaseResultMessages } from './feedback';
+import styles from './lease-detail.module.css';
 import {
   formatFileSize,
   lateLine,
@@ -44,21 +41,7 @@ import {
   signatureBanner,
   signatureSummary,
   termProgress,
-  type SignatureSummary,
 } from './lease-view';
-
-/** Unfilled blanks in saved wording read as a small chip naming the field. */
-const showSignedBody = (body: string) =>
-  body.split(/(\{\{[a-z_]+\}\})/g).map((part, index) =>
-    /^\{\{[a-z_]+\}\}$/.test(part) ? (
-      <mark key={index}>
-        <span className={styles.srOnly}>Blank: </span>
-        {part.slice(2, -2).replaceAll('_', ' ')}
-      </mark>
-    ) : (
-      part
-    ),
-  );
 
 const LEASE_TABS = [
   { key: 'overview', label: 'Overview' },
@@ -67,13 +50,6 @@ const LEASE_TABS = [
   { key: 'payments', label: 'Payments' },
   { key: 'activity', label: 'Activity' },
 ] as const;
-
-const SECTION_LABEL = { CLAUSE: 'Clauses', RULE: 'Rules', DISCLOSURE: 'Disclosures' } as const;
-const SECTION_NOUN = {
-  CLAUSE: ['clause', 'clauses'],
-  RULE: ['rule', 'rules'],
-  DISCLOSURE: ['disclosure', 'disclosures'],
-} as const;
 
 /** Whole cents from a stored decimal; missing or invalid values count as zero. */
 const toCents = (value: { toString(): string } | null | undefined) =>
@@ -90,38 +66,12 @@ function Amount({ cents }: { cents: number }) {
   );
 }
 
-function CardHead({ title, id, children }: { title: string; id: string; children?: ReactNode }) {
-  return (
-    <div className={styles.cardHead}>
-      <h2 id={id}>{title}</h2>
-      {children}
-    </div>
-  );
-}
-
 /** A quiet text link with a trailing arrow, e.g. "View rent ledger →". */
 function GoLink({ href, children, label }: { href: string; children: string; label?: string }) {
   return (
     <a className={styles.goLink} href={href} aria-label={label}>
       {children} <span aria-hidden="true">→</span>
     </a>
-  );
-}
-
-/** Each signer with a Signed / Awaiting pill (or what to verify on a historical lease). */
-function SignerList({ signers }: { signers: SignatureSummary['signers'] }) {
-  if (!signers.length) return null;
-  return (
-    <ul className={styles.signers} aria-label="Signers">
-      {signers.map((signer) => (
-        <li key={signer.key}>
-          <span>{signer.label}</span>
-          <Badge tone={signer.note ? 'info' : signer.signed ? 'success' : 'neutral'}>
-            {signer.note ?? (signer.signed ? 'Signed' : 'Awaiting')}
-          </Badge>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -141,26 +91,16 @@ export default async function LeaseDetailPage({
   if (!lease) notFound();
   const now = new Date();
   const property = lease.unit.property;
-  const signedTerms =
-    lease.termsSnapshot &&
-    typeof lease.termsSnapshot === 'object' &&
-    !Array.isArray(lease.termsSnapshot)
-      ? (lease.termsSnapshot as Record<string, unknown>)
-      : null;
-  const snapshotItems = Array.isArray(signedTerms?.items)
-    ? (signedTerms.items as TemplateItem[])
-    : [];
-  const snapshotTemplate =
-    signedTerms?.template && typeof signedTerms.template === 'object'
-      ? (signedTerms.template as { name?: string })
-      : null;
-  const title = property.name + (lease.unit.isImplicit ? '' : ' · Unit ' + lease.unit.number);
-  // Read-only: the stored state of the latest signing version for the signature panel.
-  const agreement = await db.leaseAgreement.findFirst({
-    where: { organizationId: session.organizationId, leaseId: lease.id },
-    orderBy: { version: 'desc' },
-    include: { parties: { orderBy: { id: 'asc' } }, files: true },
-  });
+  const title = property.name + (lease.unit.isImplicit ? '' : ` · ${unitName(lease.unit.number)}`);
+  const { organizationId } = session;
+  const [sent, writing, draft] = await Promise.all([
+    latestSentCopy(organizationId, lease.id),
+    leaseWriting(lease),
+    // Rent, move-in money and wording of a draft are its own until it starts.
+    lease.status === 'DRAFT'
+      ? loadLeaseDraft(organizationId, lease.id).then((open) => open?.draft ?? null)
+      : null,
+  ]);
   // The same statement the property and unit Payments tabs show for this lease.
   const ledger = leaseLedger(lease, now);
   const lastPayment = toLastPayment(ledger.lastPayment);
@@ -173,10 +113,6 @@ export default async function LeaseDetailPage({
     lateFee: lease.lateFee.toString(),
     graceDays: lease.graceDays,
   };
-  const eventText = (e: (typeof lease.events)[number]) =>
-    [e.tenant ? `${EVENT_LABEL[e.kind]}: ${e.tenant.name}` : EVENT_LABEL[e.kind], e.message]
-      .filter(Boolean)
-      .join(' · ');
   const activities = [
     ...lease.documents.map((d) => ({ date: d.createdAt, text: `${d.name} uploaded` })),
     ...lease.events.map((e) => ({ date: e.createdAt, text: eventText(e) })),
@@ -193,11 +129,9 @@ export default async function LeaseDetailPage({
     lease.status === 'DRAFT' &&
     lease.eSignStatus === 'NOT_SENT' &&
     !lease.signedAt &&
+    !sent &&
     !lease.charges.length &&
     !lease.payments.length;
-  const renewal = deletable
-    ? (await draftRenewalSources(session.organizationId, [lease.id])).has(lease.id)
-    : false;
 
   const activeTab = LEASE_TABS.find((tab) => tab.key === query.tab)?.key ?? 'overview';
   // Derive scope from the authorized lease, never from caller-supplied IDs.
@@ -216,27 +150,32 @@ export default async function LeaseDetailPage({
     if (tab !== 'overview') search.set('tab', tab);
     return `/leases/${lease.id}${search.size ? `?${search}` : ''}`;
   };
-  const tenants = lease.tenants.map(({ tenant }) => ({ id: tenant.id, name: tenant.name }));
-  const leaseFile = lease.documents.find((d) => d.kind === 'LEASE') ?? null;
+  const leaseFile = lease.documents.find((d) => d.kind === 'LEASE');
   const signature = signatureSummary({
     eSignStatus: lease.eSignStatus,
     signedAt: lease.signedAt,
-    agreement: agreement && { ...agreement, archiveError: agreement.archiveLastError },
-    leaseFile: leaseFile && { id: leaseFile.id, name: leaseFile.name },
-    tenants,
-    formatDate,
+    agreement: sent,
+    leaseFileId: leaseFile?.id ?? null,
   });
-  // Shown only while its one action leads elsewhere: the Agreement tab holds the full signing
-  // section and the Documents tab the upload.
+  // Shown only while its one action leads elsewhere.
   const signing = signatureBanner(signature, lease, formatDate);
-  const banner =
-    activeTab !== 'agreement' && signing?.action && signing.action.tab !== activeTab
-      ? { ...signing, action: signing.action }
-      : null;
+  const banner = signing && signing.action.tab !== activeTab ? signing : null;
+  const paper = activeTab === 'agreement' ? leasePaper(lease, sent, writing, draft) : null;
+  const reopenable =
+    activeTab === 'agreement' &&
+    lease.status === 'ACTIVE' &&
+    writing.written &&
+    (await canReopen(organizationId, lease.id));
   const status = leaseStatusBadge(lease, now);
   const progress = termProgress(lease, now, formatDate);
   const dueDay = ordinal(lease.rentDueDay);
-  const editable = lease.status === 'ACTIVE' || lease.status === 'DRAFT';
+  const active = lease.status === 'ACTIVE';
+  const lateFee = toCents(lease.lateFee)
+    ? `${money(lease.lateFee)} after ${lease.graceDays} ${lease.graceDays === 1 ? 'day' : 'days'}`
+    : 'None';
+  const termLine = writing.monthToMonth
+    ? `Month to month from ${formatDate(lease.startDate)}`
+    : term(lease.startDate, lease.endDate);
   // Primary tenant first: the header names them, the Tenants card marks them.
   const people = [...lease.tenants].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   const names = people.map(({ tenant }) => tenant.name);
@@ -247,7 +186,7 @@ export default async function LeaseDetailPage({
       : `${names[0]} +${names.length - 1}`;
   const ledgerScope = [
     periodLabel({ start: lease.startDate, end: lease.endDate }, ledger.rows),
-    lease.status === 'ACTIVE' ? '' : status.label,
+    active ? '' : status.label,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -257,48 +196,37 @@ export default async function LeaseDetailPage({
   const reminderHrefs = { [lease.id]: `${ledgerHref}#reminder-review` };
   const late = lateLine(ledgerRows, lease.graceDays);
   const ledgerNotes = late ? <p className={styles.lateLine}>{late}</p> : null;
-  const signedFileName =
-    signature.signedFileId && leaseFile?.id === signature.signedFileId
-      ? leaseFile.name
-      : 'Signed lease agreement.pdf';
+  const signedDocument = lease.documents.find((d) => d.id === signature.signedFileId);
+  const signedFile = signature.signedFileId
+    ? {
+        id: signature.signedFileId,
+        name: signedDocument?.name ?? SIGNED_LEASE_NAME,
+        mimeType: signedDocument?.mimeType ?? 'application/pdf',
+      }
+    : null;
 
   const rentCents = toCents(lease.monthlyRent);
   const depositCents = toCents(lease.deposit);
   const petCents = toCents(lease.petDeposit);
-  const depositDetail = petCents ? `+ ${formatMoney(petCents)} pet deposit` : undefined;
+  const depositDetail = petCents ? `+ ${money(lease.petDeposit)} pet deposit` : undefined;
   const nextCharge = ledgerRows.filter((r) => r.status === 'SCHEDULED').at(-1);
-  // A draft has no ledger yet: show what sending or activating it will charge.
-  const preview =
-    lease.status === 'DRAFT'
-      ? previewScheduledCharges({
-          startDate: lease.startDate,
-          endDate: lease.endDate,
-          asOf: now,
-          fees: {
-            monthlyRentCents: rentCents,
-            depositCents,
-            moveInFeeCents: toCents(lease.moveInFee),
-            petDepositCents: petCents,
-            prorateFirstMonth: Boolean(lease.prorateFirstMonth),
-            rentDueDay: lease.rentDueDay,
-          },
-        })
-      : null;
-  const firstRent = preview?.monthly[0];
+  // A draft has no ledger yet: show what starting it will charge.
+  const moveIn = draft && moveInCharges(draft, now);
+  const nextRent = moveIn?.recurring[0];
   const tiles: { label: string; value: ReactNode; detail?: string; danger?: boolean }[] = [
     { label: 'Monthly rent', value: <Amount cents={rentCents} />, detail: `Due on the ${dueDay}` },
     { label: 'Deposit', value: <Amount cents={depositCents} />, detail: depositDetail },
-    ...(preview
+    ...(draft
       ? [
           {
-            label: 'Due at move-in',
-            value: <Amount cents={preview.moveInTotalCents} />,
-            detail: preview.moveIn.length ? `On ${formatDate(lease.startDate)}` : undefined,
+            label: draft.heldDeposit ? 'Due at start' : 'Due at move-in',
+            value: moveIn ? <Amount cents={moveIn.totalCents} /> : '—',
+            detail: moveIn?.rows.length ? `On ${formatDate(lease.startDate)}` : undefined,
           },
           {
-            label: 'First rent',
-            value: firstRent ? <Amount cents={firstRent.amountCents} /> : '—',
-            detail: firstRent ? `Due ${formatDate(firstRent.date)}` : undefined,
+            label: 'Next rent',
+            value: nextRent ? <Amount cents={nextRent.amountCents} /> : '—',
+            detail: nextRent ? `Due ${formatDate(nextRent.date)}` : undefined,
           },
         ]
       : [
@@ -321,13 +249,6 @@ export default async function LeaseDetailPage({
           },
         ]),
   ];
-  const sectionCounts = (['CLAUSE', 'RULE', 'DISCLOSURE'] as const)
-    .map((section) => ({
-      section,
-      items: snapshotItems.filter((item) => item.section === section),
-    }))
-    .filter((group) => group.items.length);
-
   const activityList = (items: typeof activities) => (
     <ol className={styles.timeline}>
       {items.map((item, index) => (
@@ -342,41 +263,21 @@ export default async function LeaseDetailPage({
     </ol>
   );
 
-  const agreementLine = signature.signedFileId ? (
-    <span className={styles.docLine}>
-      <a
-        href={`/api/files/${encodeURIComponent(signature.signedFileId)}/download`}
-        aria-label={`${signedFileName}: download the signed lease agreement`}
-      >
-        {signedFileName}
-      </a>
-      <Badge tone="success">Signed</Badge>
-    </span>
-  ) : signature.pdfMissing ? (
-    'PDF not stored'
-  ) : signature.badge.label === 'Signed' ? (
-    'PDF processing'
-  ) : (
-    signature.badge.label
-  );
-
   /** Terms, tenants, unit and documents: one quiet column beside the overview's charges. */
   const detailsCard = (
     <aside className={cx(styles.card, styles.details)} aria-label="Lease details">
       <section aria-labelledby="lease-terms-card">
         <CardHead title="Terms" id="lease-terms-card">
-          <GoLink href={tabHref('agreement')}>Manage agreement</GoLink>
+          <GoLink href={tabHref('agreement')}>View lease</GoLink>
         </CardHead>
         <dl className={styles.facts}>
           <div>
             <dt>Term</dt>
-            <dd>{term(lease.startDate, lease.endDate)}</dd>
+            <dd>{termLine}</dd>
           </div>
           <div>
             <dt>Late fee</dt>
-            <dd>
-              {money(lease.lateFee)} after a {lease.graceDays}-day grace period
-            </dd>
+            <dd>{lateFee}</dd>
           </div>
           {lease.occupants && (
             <div>
@@ -423,7 +324,7 @@ export default async function LeaseDetailPage({
             <>
               {' · '}
               <a href={`/properties/${property.id}/units/${lease.unitId}`}>
-                Unit {lease.unit.number}
+                {unitName(lease.unit.number)}
               </a>
             </>
           )}
@@ -432,19 +333,20 @@ export default async function LeaseDetailPage({
       </section>
       <section aria-labelledby="lease-documents-card">
         <CardHead title="Documents" id="lease-documents-card">
-          <GoLink href={tabHref('documents')}>Lease documents</GoLink>
+          <GoLink href={tabHref('documents')}>All documents</GoLink>
         </CardHead>
-        <dl className={styles.facts}>
-          <div>
-            <dt>Agreement</dt>
-            <dd>{agreementLine}</dd>
-          </div>
-          <div>
-            <dt>Addenda</dt>
-            <dd>{addendums.length || 'None'}</dd>
-          </div>
-        </dl>
-        {!signature.historical && <SignerList signers={signature.signers} />}
+        {signedFile || addendums.length ? (
+          <ul className={signingStyles.files}>
+            {[...(signedFile ? [signedFile] : []), ...addendums].map(({ id, name, mimeType }) => (
+              <li key={id}>
+                <span>{name}</span>
+                <FileLinks id={id} name={name} mimeType={mimeType} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No lease or addendums on file.</p>
+        )}
       </section>
     </aside>
   );
@@ -466,50 +368,13 @@ export default async function LeaseDetailPage({
         </div>
         <div>
           <dt>Late fee</dt>
-          <dd>
-            {money(lease.lateFee)} after a {lease.graceDays}-day grace period
-          </dd>
+          <dd>{lateFee}</dd>
         </div>
         <div>
           <dt>Term</dt>
-          <dd>{term(lease.startDate, lease.endDate)}</dd>
+          <dd>{termLine}</dd>
         </div>
       </dl>
-    </section>
-  );
-
-  /** The signed agreement and who has signed it, beside the lease documents. */
-  const agreementCard = (
-    <section className={styles.card} aria-labelledby="lease-signed-agreement">
-      <CardHead title="Signed agreement" id="lease-signed-agreement">
-        <Badge tone={signature.badge.tone}>{signature.badge.label}</Badge>
-      </CardHead>
-      <p className={styles.agreementState}>
-        {signature.signedFileId
-          ? signedFileName
-          : signature.pdfMissing
-            ? `${signature.signedOn ? `Signed ${formatDate(signature.signedOn)}` : 'Marked signed'} · PDF not stored`
-            : signature.headline}
-      </p>
-      {signature.signedFileId && (
-        <a
-          className="btn btn-secondary btn-sm"
-          href={`/api/files/${encodeURIComponent(signature.signedFileId)}/download`}
-          aria-label="Download the signed lease agreement"
-        >
-          Download
-        </a>
-      )}
-      <SignerList signers={signature.signers} />
-      <div className={styles.cardFoot}>
-        <a
-          className={styles.goLink}
-          href={`/sign/leases/${lease.id}`}
-          aria-label="Signing page: open the owner / lessor signing page"
-        >
-          Signing page
-        </a>
-      </div>
     </section>
   );
 
@@ -518,9 +383,9 @@ export default async function LeaseDetailPage({
       <PageHeader
         title={title}
         back={{ href: backHref, label: scoped ? `${property.name} leases` : 'Leases' }}
-        meta={`${tenantLine} · ${term(lease.startDate, lease.endDate)} · ${money(lease.monthlyRent)}/mo`}
+        meta={`${tenantLine} · ${termLine} · ${money(lease.monthlyRent)}/mo`}
         actions={[
-          ...(lease.status === 'ACTIVE'
+          ...(active
             ? [
                 {
                   label: 'Record payment',
@@ -531,13 +396,7 @@ export default async function LeaseDetailPage({
               ]
             : []),
           ...(lease.status === 'DRAFT'
-            ? [
-                {
-                  label: 'Continue in lease wizard',
-                  href: `/leases/new?draft=${lease.id}`,
-                  primary: true,
-                },
-              ]
+            ? [{ label: 'Continue', href: `/leases/new?draft=${lease.id}`, primary: true }]
             : []),
         ]}
       />
@@ -546,7 +405,9 @@ export default async function LeaseDetailPage({
         <section className={styles.strip} aria-label="Lease summary">
           <span className={styles.pills}>
             <Badge tone={status.tone}>{status.label}</Badge>
-            <Badge tone={signature.badge.tone}>{signature.badge.label}</Badge>
+            {lease.status !== 'DRAFT' && (
+              <Badge tone={signature.badge.tone}>{signature.badge.label}</Badge>
+            )}
             {noticeGiven && (
               <Badge tone="warning">Notice given {formatDate(lease.noticeGivenAt!)}</Badge>
             )}
@@ -573,7 +434,11 @@ export default async function LeaseDetailPage({
 
         {/* Shown only when someone has to act; stored state only, no status checks run here. */}
         {banner && (
-          <section className={styles.banner} data-state={signature.state} aria-label="Agreement signing">
+          <section
+            className={styles.banner}
+            data-attention={banner.attention ? '' : undefined}
+            aria-label="Agreement signing"
+          >
             <span className={styles.bannerIcon} aria-hidden="true">
               <ActionGlyph name="signature" />
             </span>
@@ -621,7 +486,10 @@ export default async function LeaseDetailPage({
                   <div key={tile.label} className={styles.tile}>
                     <dt>{tile.label}</dt>
                     <dd>
-                      <span className={styles.tileValue} data-tone={tile.danger ? 'danger' : undefined}>
+                      <span
+                        className={styles.tileValue}
+                        data-tone={tile.danger ? 'danger' : undefined}
+                      >
                         {tile.value}
                       </span>
                       {tile.detail && <span className={styles.tileDetail}>{tile.detail}</span>}
@@ -643,14 +511,14 @@ export default async function LeaseDetailPage({
                           heading: `${title} · recent charges`,
                           meta: '',
                           balanceCents: ledger.balanceCents,
-                          active: lease.status === 'ACTIVE',
+                          active,
                           rows: recentLedgerRows(ledgerRows),
                         },
                       ]}
                       groupHeadings={false}
                       compact
                       emptyText={
-                        lease.status === 'DRAFT' ? 'No charges until the lease is sent.' : undefined
+                        lease.status === 'DRAFT' ? 'No charges until the lease starts.' : undefined
                       }
                       reminderHrefs={reminderHrefs}
                     />
@@ -678,260 +546,196 @@ export default async function LeaseDetailPage({
               {(saved === 'activated' || saved === 'terminated') && (
                 <Alert tone="success">{leaseResultMessages[saved]}</Alert>
               )}
-              <div className={styles.split}>
+              <AgreementTab
+                paper={paper}
+                signers={paperSigners(paper, signature, people)}
+                documentsHref={tabHref('documents')}
+              >
+                {lease.status !== 'DRAFT' && (
+                  <SignaturesCard
+                    leaseId={lease.id}
+                    open={active}
+                    signature={signature}
+                    mine={
+                      signature.kind === 'OPEN' &&
+                      Boolean(
+                        sent?.parties.some(
+                          (party) =>
+                            party.role === 'OWNER' &&
+                            party.userId === session.subjectId &&
+                            !party.signedAt,
+                        ),
+                      )
+                    }
+                    file={signedFile}
+                    archiveStatus={sent?.archiveStatus ?? null}
+                    uploadHref={tabHref('documents')}
+                  />
+                )}
                 <section className={styles.card} aria-labelledby="lease-terms-heading">
-                  <CardHead title="Lease terms" id="lease-terms-heading">
-                    {editable && (
-                      <FormDisclosure label="Edit terms" open={saved === 'terms'}>
-                        <EditTermsForm
-                          leaseId={lease.id}
-                          values={terms}
-                          returnScope={returnScope}
-                          saved={saved === 'terms'}
-                        />
-                      </FormDisclosure>
+                  <CardHead title="Terms" id="lease-terms-heading">
+                    {reopenable ? (
+                      <EditLeaseButton
+                        leaseId={lease.id}
+                        sent={signature.kind === 'OPEN'}
+                        signed={signature.signers.filter((s) => s.signedAt).map((s) => s.name)}
+                      />
+                    ) : (
+                      active &&
+                      !termsLocked({ ...lease, agreements: sent ? [sent] : [] }) && (
+                        <FormDisclosure label="Edit terms" open={saved === 'terms'}>
+                          <EditTermsForm
+                            leaseId={lease.id}
+                            values={terms}
+                            returnScope={returnScope}
+                            saved={saved === 'terms'}
+                            signed={signature.signers.some((signer) => signer.signedAt)}
+                          />
+                        </FormDisclosure>
+                      )
                     )}
                   </CardHead>
-                  <dl className={styles.factGrid}>
+                  <dl className={styles.facts}>
                     <div>
                       <dt>Term</dt>
                       <dd>
-                        {term(lease.startDate, lease.endDate)}
-                        <small>
-                          {progress.months} {progress.months === 1 ? 'month' : 'months'}
-                        </small>
+                        {termLine}
+                        {writing.monthToMonth && active && (
+                          <small>Rent is charged through {formatDate(lease.endDate)}</small>
+                        )}
                       </dd>
                     </div>
                     <div>
-                      <dt>Monthly rent</dt>
+                      <dt>Rent</dt>
                       <dd>
-                        {money(lease.monthlyRent)}
-                        <small>Due on the {dueDay}</small>
+                        {money(lease.monthlyRent)} on the {dueDay}
                       </dd>
                     </div>
                     <div>
-                      <dt>Security deposit</dt>
+                      <dt>Deposit</dt>
                       <dd>
                         {money(lease.deposit)}
-                        {depositDetail && <small>{depositDetail}</small>}
+                        {depositDetail && ` ${depositDetail}`}
                       </dd>
                     </div>
                     <div>
                       <dt>Late fee</dt>
-                      <dd>
-                        {money(lease.lateFee)}
-                        <small>After a {lease.graceDays}-day grace period</small>
-                      </dd>
+                      <dd>{lateFee}</dd>
                     </div>
-                    <div>
-                      <dt>Occupants</dt>
-                      <dd>{lease.occupants ?? '—'}</dd>
-                    </div>
-                  </dl>
-                </section>
-                <section
-                  className={styles.card}
-                  id="lease-notice-card"
-                  aria-labelledby="lease-notice-heading"
-                >
-                  <CardHead title="Notice & move-out" id="lease-notice-heading">
-                    {lease.status === 'ACTIVE' && (
-                      <FormDisclosure
-                        label={noticeGiven ? 'Update notice' : 'Record notice'}
-                        open={saved === 'notice'}
-                      >
-                        <NoticeForm
-                          leaseId={lease.id}
-                          noticeGivenAt={lease.noticeGivenAt ? dateInput(lease.noticeGivenAt) : ''}
-                          moveOutDate={lease.moveOutDate ? dateInput(lease.moveOutDate) : ''}
-                          returnScope={returnScope}
-                          saved={saved === 'notice'}
-                        />
-                      </FormDisclosure>
-                    )}
-                  </CardHead>
-                  <dl className={cx(styles.factGrid, styles.twoUp)}>
-                    <div>
-                      <dt>Notice given</dt>
-                      <dd>{noticeGiven ? formatDate(lease.noticeGivenAt!) : 'No notice given'}</dd>
-                    </div>
-                    <div>
-                      <dt>Planned move-out</dt>
-                      <dd>{lease.moveOutDate ? formatDate(lease.moveOutDate) : 'Not scheduled'}</dd>
-                    </div>
-                  </dl>
-                </section>
-              </div>
-
-              <section className={styles.card} aria-labelledby="lease-esign">
-                <CardHead title="E-signatures" id="lease-esign">
-                  <span className={styles.headExtras}>
-                    <Badge tone={signature.badge.tone}>{signature.badge.label}</Badge>
-                    <a
-                      className={styles.goLink}
-                      href={`/sign/leases/${lease.id}`}
-                      aria-label="Signing page: open the owner / lessor signing page"
-                    >
-                      Signing page
-                    </a>
-                  </span>
-                </CardHead>
-                {lease.eSignStatus === 'NOT_SENT' ? (
-                  <SendAgreementButton leaseId={lease.id} />
-                ) : (
-                  <>
-                    {agreement ? (
-                      <SigningPanel leaseId={lease.id} documentsHref={tabHref('documents')} />
-                    ) : (
-                      // No signing record to load: say what is stored instead of a failed lookup.
-                      <>
-                        <p className={styles.agreementState}>
-                          {signature.signedOn
-                            ? `Signed ${formatDate(signature.signedOn)}`
-                            : signature.headline}
-                          {signature.historical &&
-                            (leaseFile ? ` · ${leaseFile.name} on file` : ' · PDF not stored')}
-                        </p>
-                        <SignerList signers={signature.signers} />
-                      </>
-                    )}
-                    <details className={styles.prepare}>
-                      <summary>Prepare current signing version</summary>
-                      <SendAgreementButton leaseId={lease.id} />
-                    </details>
-                  </>
-                )}
-              </section>
-
-              {signedTerms && (
-                <section className={styles.card} aria-labelledby="terms-as-signed">
-                  <CardHead title="Prepared lease terms" id="terms-as-signed" />
-                  <div className={styles.templateLine}>
-                    <span className={styles.docIcon} aria-hidden="true">
-                      <Icon name="leases" />
-                    </span>
-                    <span>
-                      <span className={styles.templateName}>
-                        <strong>{snapshotTemplate?.name ?? 'Lease template'}</strong>
-                        <Badge>v{lease.templateVersion ?? 1}</Badge>
-                      </span>
-                      <small>
-                        {[
-                          ...sectionCounts.map(
-                            ({ section, items }) =>
-                              `${items.length} ${SECTION_NOUN[section][items.length === 1 ? 0 : 1]}`,
-                          ),
-                          lease.signedAt
-                            ? `Signed ${formatDate(lease.signedAt)}`
-                            : 'Sent for signature',
-                        ].join(' · ')}
-                      </small>
-                    </span>
-                  </div>
-                  {snapshotItems.length > 0 && (
-                    <details className={styles.wording}>
-                      <summary>
-                        <span className={styles.whenClosed}>
-                          Show all {snapshotItems.length} clauses, rules and disclosures
-                        </span>
-                        <span className={styles.whenOpen}>Hide wording</span>
-                      </summary>
-                      <div className={styles.desk}>
-                        <article className={styles.paper} aria-label="Prepared lease wording">
-                          {sectionCounts.map(({ section, items }) => (
-                            <section key={section}>
-                              <h3>{SECTION_LABEL[section]}</h3>
-                              <ol>
-                                {items.map((item) => (
-                                  <li key={item.id}>
-                                    <h4>{item.title}</h4>
-                                    <p>{showSignedBody(item.body)}</p>
-                                  </li>
-                                ))}
-                              </ol>
-                            </section>
-                          ))}
-                        </article>
-                      </div>
-                    </details>
-                  )}
-                </section>
-              )}
-
-              <section className={cx(styles.card, styles.rowCard)} aria-labelledby="lease-addenda">
-                <span>
-                  <h2 id="lease-addenda">Amendments &amp; addenda</h2>
-                  <small>
-                    {addendums.length
-                      ? `${addendums.length} on file`
-                      : 'None on this lease'}
-                  </small>
-                </span>
-                <Link className="btn btn-secondary btn-sm" href="/leases/templates">
-                  Browse templates
-                </Link>
-              </section>
-
-              {editable && (
-                <section
-                  className={cx(styles.card, styles.actionsCard)}
-                  id="lease-actions"
-                  aria-labelledby="lease-actions-heading"
-                >
-                  <CardHead title="Lease actions" id="lease-actions-heading" />
-                  <LeaseStatusActions
-                    placeLabel={title}
-                    leaseId={lease.id}
-                    status={lease.status}
-                    returnScope={returnScope}
-                  />
-                  {deletable && (
-                    <div className={styles.statusAction}>
+                    {writing.template && (
                       <div>
-                        <strong>Delete draft</strong>
-                        <p>Removes this unsent draft for good.</p>
+                        <dt>Template</dt>
+                        <dd>
+                          {writing.template.id ? (
+                            <a href={`/leases/templates/${writing.template.id}`}>
+                              {writing.template.name}
+                            </a>
+                          ) : (
+                            writing.template.name
+                          )}
+                        </dd>
                       </div>
+                    )}
+                  </dl>
+                </section>
+                {(active || noticeGiven || lease.moveOutDate) && (
+                  <section
+                    className={styles.card}
+                    id="lease-notice-card"
+                    aria-labelledby="lease-notice-heading"
+                  >
+                    <CardHead title="Notice" id="lease-notice-heading">
+                      {active && (
+                        <FormDisclosure
+                          label={noticeGiven ? 'Update notice' : 'Record notice'}
+                          open={saved === 'notice'}
+                        >
+                          <NoticeForm
+                            leaseId={lease.id}
+                            noticeGivenAt={
+                              lease.noticeGivenAt ? dateInput(lease.noticeGivenAt) : ''
+                            }
+                            moveOutDate={lease.moveOutDate ? dateInput(lease.moveOutDate) : ''}
+                            returnScope={returnScope}
+                            saved={saved === 'notice'}
+                          />
+                        </FormDisclosure>
+                      )}
+                    </CardHead>
+                    <dl className={styles.facts}>
+                      <div>
+                        <dt>Given</dt>
+                        <dd>
+                          {noticeGiven ? formatDate(lease.noticeGivenAt!) : 'No notice given'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Move-out</dt>
+                        <dd>
+                          {lease.moveOutDate ? formatDate(lease.moveOutDate) : 'Not scheduled'}
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+                )}
+                {paper?.kind === 'draft' && addendums.length > 0 && (
+                  <section className={styles.card} aria-labelledby="lease-addendums">
+                    <CardHead title="Addendums" id="lease-addendums" />
+                    <ul className={signingStyles.files}>
+                      {addendums.map(({ id, name, mimeType }) => (
+                        <li key={id}>
+                          <span>{name}</span>
+                          <FileLinks id={id} name={name} mimeType={mimeType} />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {(active || lease.status === 'DRAFT') && (
+                  <section className={styles.endings} aria-label="Lease actions">
+                    {(active || sent || !writing.written) && (
+                      <LeaseStatusActions
+                        placeLabel={title}
+                        leaseId={lease.id}
+                        does={active ? 'terminate' : sent ? 'discard' : 'activate'}
+                        returnScope={returnScope}
+                      />
+                    )}
+                    {deletable && (
                       <DeleteDraftButton
                         leaseId={lease.id}
                         placeLabel={title}
                         tenantName={names.join(', ') || undefined}
-                        renewal={renewal}
+                        renewal={Boolean(writing.renewId)}
                         fileCount={lease.documents.length}
                         returnTo={returnScope ?? 'leases'}
                       />
-                    </div>
-                  )}
-                </section>
-              )}
+                    )}
+                  </section>
+                )}
+              </AgreementTab>
             </>
           )}
           {activeTab === 'documents' && (
-            <div className={styles.grid}>
-              <section
-                className={styles.card}
-                id="documents"
-                aria-labelledby="lease-files"
-              >
-                <CardHead title="Lease documents" id="lease-files">
-                  <GoLink href="/documents">Portfolio documents</GoLink>
-                </CardHead>
-                <LeaseDocumentGrid
-                  leaseId={lease.id}
-                  withUploader
-                  documents={lease.documents.map((file) => ({
-                    id: file.id,
-                    name: file.name,
-                    kind: file.kind.toLowerCase(),
-                    uploaded: formatDate(file.createdAt),
-                    mimeType: file.mimeType,
-                    size: formatFileSize(Number(file.sizeBytes)) || undefined,
-                    // A historical file is on record, not proof of signatures (as in Documents).
-                    signed: file.id === signature.signedFileId && !signature.historical,
-                  }))}
-                />
-              </section>
-              <div className={styles.sideCol}>{agreementCard}</div>
-            </div>
+            <section className={styles.card} id="documents" aria-labelledby="lease-files">
+              <CardHead title="Lease documents" id="lease-files">
+                <GoLink href="/documents">Portfolio documents</GoLink>
+              </CardHead>
+              <LeaseDocumentGrid
+                leaseId={lease.id}
+                withUploader
+                documents={lease.documents.map((file) => ({
+                  id: file.id,
+                  name: file.name,
+                  kind: file.kind.toLowerCase(),
+                  uploaded: formatDate(file.createdAt),
+                  mimeType: file.mimeType,
+                  size: formatFileSize(Number(file.sizeBytes)) || undefined,
+                  // An uploaded file is on record, not proof of signatures (as in Documents).
+                  signed: file.id === signature.signedFileId && signature.kind === 'SIGNED',
+                }))}
+              />
+            </section>
           )}
           {activeTab === 'payments' && (
             <div className={styles.grid}>
@@ -958,7 +762,7 @@ export default async function LeaseDetailPage({
                         heading: title,
                         meta: '',
                         balanceCents: ledger.balanceCents,
-                        active: lease.status === 'ACTIVE',
+                        active,
                         rows: ledgerRows,
                         payments: toPaymentViews(ledger.payments),
                       },
@@ -972,41 +776,10 @@ export default async function LeaseDetailPage({
             </div>
           )}
           {activeTab === 'activity' && (
-            <div className={styles.grid}>
-              <section className={styles.card} aria-labelledby="lease-activity">
-                <CardHead title="Activity" id="lease-activity" />
-                {activityList(activities)}
-              </section>
-              <section className={styles.card} aria-labelledby="lease-esign-history">
-                <CardHead title="E-signature history" id="lease-esign-history">
-                  <Badge
-                    tone={
-                      lease.eSignStatus === 'SIGNED'
-                        ? 'success'
-                        : lease.eSignStatus === 'PARTIALLY_SIGNED'
-                          ? 'warning'
-                          : 'info'
-                    }
-                  >
-                    {signLabel(lease.eSignStatus)}
-                  </Badge>
-                </CardHead>
-                <p className={styles.agreementState}>
-                  {lease.signedAt
-                    ? `Fully signed ${formatDate(lease.signedAt)}`
-                    : lease.eSignStatus === 'SIGNED'
-                      ? 'Marked signed; signature time was not recorded.'
-                      : 'No completed signature recorded yet.'}
-                </p>
-                <a
-                  className="btn btn-secondary btn-sm"
-                  href={tabHref('agreement')}
-                  aria-label="Signature status: see each party's current signature status"
-                >
-                  Signature status
-                </a>
-              </section>
-            </div>
+            <section className={styles.card} aria-labelledby="lease-activity">
+              <CardHead title="Activity" id="lease-activity" />
+              {activityList(activities)}
+            </section>
           )}
         </div>
       </div>

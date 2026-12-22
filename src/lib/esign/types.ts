@@ -6,6 +6,8 @@ export type EsignSigner = {
   id?: string;
   role?: 'OWNER' | 'TENANT';
   signedAt?: string | null;
+  /** The name they typed as their signature. */
+  signature?: string | null;
 };
 
 export type EsignEnvelope = {

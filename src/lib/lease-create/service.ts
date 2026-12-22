@@ -151,10 +151,10 @@ export async function createRenewalFromWizard(
     if (status === 'ACTIVE') await ensureLeaseSetupCharges(tx, organizationId, lease.id);
     await recordLeaseEvents(tx, organizationId, lease.id, [
       { kind: 'CREATED', message: 'Created as a renewal' },
-      { kind: 'RENEWED', message: `Renews lease ${source.id}` },
+      { kind: 'RENEWED' },
     ]);
     await recordLeaseEvents(tx, organizationId, source.id, [
-      { kind: 'RENEWED', message: `Renewal ${lease.id} created` },
+      { kind: 'RENEWED' },
     ]);
     return lease;
   });

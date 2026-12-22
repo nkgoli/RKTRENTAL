@@ -164,6 +164,13 @@ export async function renewLease(
   });
 }
 
+/**
+ * Marked signed with no signing record of its own, so nothing could show what was agreed to once
+ * its terms changed. The database refuses it too.
+ */
+export const termsLocked = (lease: { eSignStatus: string; agreements?: unknown[] }) =>
+  lease.eSignStatus === 'SIGNED' && !lease.agreements?.length;
+
 /** Whether these terms say anything the lease does not already say. */
 const changes = (lease: Record<string, unknown>, terms: Terms): boolean =>
   Object.entries(terms).some(([key, next]) => {
@@ -181,11 +188,16 @@ export async function updateLeaseTerms(
 ) {
   return client
     .$transaction(async (tx) => {
-      const lease = await tx.lease.findFirst({ where: { id: leaseId, organizationId } });
+      const lease = await tx.lease.findFirst({
+        where: { id: leaseId, organizationId },
+        include: { agreements: { select: { id: true }, take: 1 } },
+      });
       if (!lease) throw new LeaseServiceError('Lease not found.');
       if (lease.status !== 'DRAFT' && lease.status !== 'ACTIVE')
         throw new LeaseServiceError('Only draft or active lease terms can be edited.');
       if (!changes(lease, terms)) return;
+      if (termsLocked(lease))
+        throw new LeaseServiceError('This lease is signed. Renew it to change its terms.');
       await lockUnit(tx, organizationId, lease.unitId);
       if (lease.status === 'ACTIVE')
         await assertAvailable(tx, organizationId, lease.unitId, terms, lease.id);
@@ -249,9 +261,18 @@ export async function terminateLease(
         endDate: true,
         status: true,
         eSignStatus: true,
+        agreements: { select: { id: true }, take: 1 },
       },
     });
     if (!lease) throw new LeaseServiceError('Lease not found.');
+    // A draft that was sent before keeps that record, so it is closed instead of deleted.
+    if (lease.status === 'DRAFT' && lease.agreements?.length) {
+      await tx.lease.updateMany({
+        where: { id: leaseId, organizationId, status: 'DRAFT' },
+        data: { status: 'TERMINATED' },
+      });
+      return;
+    }
     if (lease.status !== 'ACTIVE')
       throw new LeaseServiceError('Only an active lease can be terminated.');
     await lockUnit(tx, organizationId, lease.unitId);

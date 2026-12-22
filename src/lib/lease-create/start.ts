@@ -52,11 +52,14 @@ async function habits(
         appliances: before.appliances,
       };
   }
+  // The property's owner signs for the landlord, so the lease names them.
+  const { owner } = unit.property;
+  if (owner) return { lessorName: owner.name, lessorEmail: owner.email };
   const { name } = await client.organization.findUniqueOrThrow({
     where: { id: organizationId },
     select: { name: true },
   });
-  return { lessorName: name, lessorEmail: unit.property.owner?.email ?? '' };
+  return { lessorName: name };
 }
 
 async function usualTemplate(client: PrismaClient, organizationId: string, unit: UnitWithHome) {

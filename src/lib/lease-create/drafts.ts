@@ -33,6 +33,8 @@ export type DraftSnapshot = {
   draft: WizardDraft;
   /** When it was last saved. A save from an older copy is refused. */
   savedAt: string;
+  /** Sent for signature before, so it can be closed but not deleted. */
+  sent: boolean;
 };
 
 /** What the landlord already holds from the lease being renewed. */
@@ -49,7 +51,7 @@ export async function loadLeaseDraft(
 ): Promise<DraftSnapshot | null> {
   const lease = await client.lease.findFirst({
     where: { id: leaseId, organizationId, status: 'DRAFT' },
-    include: leaseRecords,
+    include: { ...leaseRecords, _count: { select: { agreements: true } } },
   });
   if (!lease) return null;
   const raw = storedDraft(lease);
@@ -76,6 +78,7 @@ export async function loadLeaseDraft(
     ...(lease.draft ? savedSteps(raw, lease.draft) : { step: 0, furthestStep: 0 }),
     draft: { ...draft, ...recordFields(draft, lease), ...heldFields(source) },
     savedAt: (lease.draft?.updatedAt ?? lease.updatedAt).toISOString(),
+    sent: lease._count.agreements > 0,
   };
 }
 
@@ -362,10 +365,10 @@ export async function activateDraftLease(
     await ensureLeaseSetupCharges(tx, organizationId, leaseId);
     if (source) {
       await recordLeaseEvents(tx, organizationId, leaseId, [
-        { kind: 'RENEWED', message: `Renews lease ${source.id}` },
+        { kind: 'RENEWED' },
       ]);
       await recordLeaseEvents(tx, organizationId, source.id, [
-        { kind: 'RENEWED', message: `Renewal ${leaseId} created` },
+        { kind: 'RENEWED' },
       ]);
     } else {
       await recordLeaseEvents(tx, organizationId, leaseId, [

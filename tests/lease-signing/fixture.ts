@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { resolve } from 'node:path';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { hashPassword } from '../../src/lib/auth/password';
-import { emptyDraft } from '../../src/lib/lease-create/types';
+import { emptyDraft, STEP } from '../../src/lib/lease-create/types';
 import { saveLeaseDraft } from '../../src/lib/lease-create/drafts';
 import { createPrismaFileService } from '../../src/lib/storage/service';
 import { PDFDocument } from 'pdf-lib';
@@ -138,12 +138,24 @@ async function main() {
       lessorEmail: owner.email,
       lessorPhone: '4155550100',
       lessorAddress: '18 Elm Street',
-      customClause: 'Synthetic agreement: keep all shared exits clear.',
-      customRules: 'Quiet hours begin at 10 pm.',
+      termOverrides: {
+        'shared-exits': {
+          section: 'CLAUSE',
+          included: true,
+          title: 'Shared exits',
+          body: 'Tenant will keep all shared exits clear.',
+        },
+        'quiet-hours': {
+          section: 'RULE',
+          included: true,
+          title: 'Quiet hours',
+          body: 'Quiet hours begin at 10 pm.',
+        },
+      },
     });
     const saved = await saveLeaseDraft(
       organizationId,
-      { draft, renewId, step: 9, nextStep: 9, strict: false },
+      { draft, renewId, step: STEP.review },
       client,
     );
     if (!saved.ok) throw new Error(JSON.stringify(saved));

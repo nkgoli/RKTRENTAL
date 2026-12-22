@@ -36,7 +36,12 @@ import {
   knownField,
 } from '@/lib/lease-create/fields';
 import { SAMPLE_CONDITIONS } from '@/lib/lease-create/preview';
-import { applyState, stateLaw, type LocalField, type ReadyClause } from '@/lib/lease-create/state-leases';
+import {
+  applyState,
+  stateLaw,
+  type LocalField,
+  type ReadyClause,
+} from '@/lib/lease-create/state-leases';
 import {
   LIMITS,
   contentFields,
@@ -73,7 +78,11 @@ import {
   type TemplateSection,
 } from '@/lib/lease-create/templates';
 import { STATE_NAMES, stateName, type StateCode } from '@/lib/lease-create/us-states';
-import { publishTemplateAction, saveTemplateDraftAction, setTemplatePropertiesAction } from '../actions';
+import {
+  publishTemplateAction,
+  saveTemplateDraftAction,
+  setTemplatePropertiesAction,
+} from '../actions';
 import { ClauseBlock, problemFor, type ClauseEvents } from './ClauseBlock';
 import { ASKED, Panel, type PanelTab } from './Panel';
 import { PreviewOptions, PreviewSheet, usePreview } from './Preview';
@@ -199,7 +208,8 @@ export function TemplateEditor({
   function showProblem(problem: ContentProblem) {
     setMode('edit');
     if (problem.part === 'name') return nameInput.current?.focus();
-    if (problem.itemId) return focusClause(problem.itemId, problem.part === 'title' ? 'title' : 'end');
+    if (problem.itemId)
+      return focusClause(problem.itemId, problem.part === 'title' ? 'title' : 'end');
     if (problem.part === 'clauses') return toast.error(problem.message);
     setTab('fees');
     if (narrow) setSheet('panel');
@@ -209,7 +219,8 @@ export function TemplateEditor({
     if (busy) return;
     setChecked(true);
     if (found.length) return showProblem(found[0]);
-    if (button && templateConflicts(content).length) return setListing({ anchor: button, publish: true });
+    if (button && templateConflicts(content).length)
+      return setListing({ anchor: button, publish: true });
     setListing(null);
     setBusy(true);
     try {
@@ -375,7 +386,10 @@ export function TemplateEditor({
         const [[part, next]] = Object.entries(patch) as [keyof typeof patch, string][];
         const was = newest.current.items.find((item) => item.id === id)?.[part] ?? '';
         const run = part === 'includeWhen' ? null : editRun(was, next);
-        change((current) => updateItem(current, id, patch), run ? `${id}:${part}:${run}` : undefined);
+        change(
+          (current) => updateItem(current, id, patch),
+          run ? `${id}:${part}:${run}` : undefined,
+        );
       },
       field: (id, anchor) => setPicking({ kind: 'field', id, anchor }),
       slash: (id) => {
@@ -439,7 +453,12 @@ export function TemplateEditor({
     const used = contentFields(content);
     const own = [...new Set([...Object.keys(labels), ...used])].filter((key) => !knownField(key));
     return [
-      ...own.map((key) => ({ id: key, label: fieldLabel(key, labels), group: 'Your fields', hint: values[key] })),
+      ...own.map((key) => ({
+        id: key,
+        label: fieldLabel(key, labels),
+        group: 'Your fields',
+        hint: values[key],
+      })),
       ...LEASE_FIELDS.filter((field) => !field.legacy || used.includes(field.key)).map((field) => ({
         id: field.key,
         label: field.label,
@@ -510,7 +529,11 @@ export function TemplateEditor({
   /* ------------------------------------------------------------------------------ Layout */
 
   const shownItems =
-    mode === 'preview' ? preview.terms : mode === 'history' ? (versions.content?.items ?? []) : content.items;
+    mode === 'preview'
+      ? preview.terms
+      : mode === 'history'
+        ? (versions.content?.items ?? [])
+        : content.items;
 
   function show(next: Mode) {
     setListing(null);
@@ -596,7 +619,8 @@ export function TemplateEditor({
       return;
     }
     if (mode !== 'edit' || (key !== 'z' && key !== 'y')) return;
-    if ((event.target as HTMLElement).closest('input[type="search"], [role="combobox"], dialog')) return;
+    if ((event.target as HTMLElement).closest('input[type="search"], [role="combobox"], dialog'))
+      return;
     event.preventDefault();
     if (key === 'y' || event.shiftKey) forward();
     else back();
@@ -606,7 +630,8 @@ export function TemplateEditor({
 
   return (
     <div
-      className={ws.page} data-focus="own"
+      className={ws.page}
+      data-focus="own"
       role="region"
       aria-label="Lease template"
       inert={!hydrated}
@@ -653,7 +678,10 @@ export function TemplateEditor({
             <span className={styles.stateTag}>{STATE_NAMES[content.state as StateCode]}</span>
           )}
         </div>
-        <div className={ws.status} data-tone={unsaved ? 'bad' : saving ? 'busy' : hasDraft ? 'draft' : 'ok'}>
+        <div
+          className={ws.status}
+          data-tone={unsaved ? 'bad' : saving ? 'busy' : hasDraft ? 'draft' : 'ok'}
+        >
           <span role="status">{status}</span>
           {autosave.status === 'failed' && (
             <button type="button" className={ws.textButton} onClick={() => void flush()}>
@@ -729,19 +757,23 @@ export function TemplateEditor({
       <div className={ws.body} data-mode={mode}>
         {!small && <aside className={ws.left}>{outline}</aside>}
 
-        <div
-          ref={canvas}
-          className={ws.canvas}
-          {...scrolling}
-        >
+        <div ref={canvas} className={ws.canvas} {...scrolling}>
           {conflict && (
             <div className={ws.banner} role="alert" data-tone="warn">
               <Glyph name="alert" />
               <strong>{conflict.savedBy ?? 'Someone else'} also changed this template</strong>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => takeTheirs(conflict)}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => takeTheirs(conflict)}
+              >
                 Load theirs
               </button>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => keepMine(conflict)}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => keepMine(conflict)}
+              >
                 Keep mine
               </button>
             </div>
@@ -750,7 +782,11 @@ export function TemplateEditor({
             <div className={ws.banner} role="alert" data-tone="bad">
               <Glyph name="alert" />
               <strong>{autosave.error}</strong>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void flush()}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => void flush()}
+              >
                 Retry
               </button>
             </div>
@@ -782,9 +818,7 @@ export function TemplateEditor({
               on={conditions}
             />
           )}
-          {mode === 'history' && versions.content && (
-            <TemplateSheet content={versions.content} />
-          )}
+          {mode === 'history' && versions.content && <TemplateSheet content={versions.content} />}
           {mode === 'edit' && (
             <Sheet>
               {SECTIONS.map((section) => {
@@ -836,7 +870,11 @@ export function TemplateEditor({
                       }
                     >
                       <Glyph name="plus" />
-                      {{ CLAUSE: 'Add clause', RULE: 'Add rule', DISCLOSURE: 'Add disclosure' }[section]}
+                      {
+                        { CLAUSE: 'Add clause', RULE: 'Add rule', DISCLOSURE: 'Add disclosure' }[
+                          section
+                        ]
+                      }
                     </button>
                   </SheetSection>
                 );
@@ -876,7 +914,9 @@ export function TemplateEditor({
         <Dialog
           open={sheet === 'panel'}
           onClose={() => setSheet(null)}
-          title={mode === 'preview' ? 'Example lease' : mode === 'history' ? 'Versions' : 'Settings'}
+          title={
+            mode === 'preview' ? 'Example lease' : mode === 'history' ? 'Versions' : 'Settings'
+          }
           className={ws.drawer}
         >
           {panel}
@@ -896,7 +936,11 @@ export function TemplateEditor({
         >
           <ConflictList conflicts={conflicts} look={look} {...conflictActions}>
             {listing.publish && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void publish()}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => void publish()}
+              >
                 Publish anyway
               </button>
             )}
@@ -1005,7 +1049,12 @@ export function TemplateEditor({
               className={ws.textButton}
               onClick={() => {
                 setChip(null);
-                setPicking({ kind: 'field', id: chip.id, anchor: chip.element, replace: chip.element });
+                setPicking({
+                  kind: 'field',
+                  id: chip.id,
+                  anchor: chip.element,
+                  replace: chip.element,
+                });
               }}
             >
               Change field

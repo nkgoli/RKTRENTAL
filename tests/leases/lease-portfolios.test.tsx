@@ -47,6 +47,7 @@ beforeEach(() => {
             tenant: { id: `tenant-${i}`, name: `Tenant ${i}`, email: `t${i}@example.com` },
           },
         ],
+        _count: { agreements: 0 },
       }) as unknown as LeaseListItem,
   );
 });

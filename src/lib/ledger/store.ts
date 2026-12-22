@@ -95,6 +95,12 @@ async function lock(tx: Tx, key: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 }
 
+/** Holds back every charge the app would add to a lease until the transaction is done. */
+export async function lockLedger(tx: Tx, organizationId: string, leaseId: string) {
+  await lock(tx, `ledger:${organizationId}`);
+  await lock(tx, `lease:${leaseId}`);
+}
+
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 

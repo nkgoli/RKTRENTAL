@@ -1,10 +1,6 @@
 import { useMemo } from 'react';
 import { fieldLabel, isLeaseField } from '@/lib/lease-create/fields';
-import {
-  conditionTag,
-  type IncludeWhen,
-  type TemplateContent,
-} from '@/lib/lease-create/templates';
+import { conditionTag, type IncludeWhen, type TemplateContent } from '@/lib/lease-create/templates';
 import { Sheet, TermsView } from './Sheet';
 import type { ChipLook } from './wording-dom';
 import styles from './document.module.css';

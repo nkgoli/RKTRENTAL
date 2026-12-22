@@ -4,6 +4,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const fixture = vi.hoisted(() => ({
   lease: {} as Record<string, unknown>,
   agreement: null as Record<string, unknown> | null,
+  /** The lease still says what was sent. */
+  current: true,
+  /** What the builder saved with the lease. */
+  written: null as Record<string, unknown> | null,
+  /** The builder's draft while the lease is one. */
+  open: null as Record<string, unknown> | null,
+  reopenable: false,
 }));
 const rowProps = vi.hoisted(() => [] as Record<string, unknown>[]);
 // Records what the server page hands the client ledger rows (it must stay serializable).
@@ -18,13 +25,29 @@ vi.mock('@/components/payments/RentLedger', async (original) => {
   };
 });
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'org-1' }),
+  requireManagerRole: async () => ({ organizationId: 'org-1', subjectId: 'user-owner' }),
 }));
 vi.mock('@/lib/db/client', () => ({
   db: {
-    providerConnection: { count: async () => 1 },
     leaseAgreement: { findFirst: async () => fixture.agreement },
+    leaseDraft: { findUnique: async () => fixture.written && { data: fixture.written } },
+    leaseTemplate: { findFirst: async () => ({ id: 'template-1', name: 'Texas lease' }) },
   },
+}));
+vi.mock('@/lib/esign/service', () => ({
+  SIGNED_LEASE_NAME: 'Signed lease agreement.pdf',
+  sentCopyIsCurrent: async () => fixture.current,
+}));
+vi.mock('@/lib/lease-create/drafts', () => ({ loadLeaseDraft: async () => fixture.open }));
+vi.mock('@/lib/leases/reopen', () => ({ canReopen: async () => fixture.reopenable }));
+vi.mock('@/app/(manager)/leases/actions', () => ({
+  editLeaseAction: vi.fn(),
+  deleteDraftLeaseAction: vi.fn(),
+}));
+vi.mock('@/app/(manager)/leases/new/actions', () => ({ prepareSigningAction: vi.fn() }));
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof import('next/navigation')>()),
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock('@/lib/leases/queries', () => ({
   leasesDb: () => ({ detail: async () => fixture.lease }),
@@ -63,15 +86,14 @@ vi.mock('@/app/(manager)/leases/LeaseForms', () => ({
   ),
   EditTermsForm: () => <form aria-label="Edit lease terms" />,
   NoticeForm: () => <form aria-label="Record lease notice" />,
-  LeaseStatusActions: ({ status }: { status: string }) => (
-    <button>{status === 'DRAFT' ? 'Activate lease' : 'Terminate'}</button>
-  ),
+  LeaseStatusActions: ({ does }: { does: string }) => <button>{`${does} lease`}</button>,
 }));
 vi.mock('@/app/(manager)/leases/[id]/LeaseDocumentGrid', () => ({
   LeaseDocumentGrid: () => <div>Upload lease document · Document controls</div>,
 }));
 
 import LeaseDetailPage from '@/app/(manager)/leases/[id]/page';
+import { leaseDraft, tenant as signer, withTenant } from '../lease-builder/fixture';
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
 async function render(query: { tab?: string; propertyId?: string; unitId?: string } = {}) {
@@ -83,10 +105,70 @@ async function render(query: { tab?: string; propertyId?: string; unitId?: strin
   );
 }
 
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&#x27;/g, "'")
+    .replace(/\s+/g, ' ');
+/** The document on the Agreement tab, and everything beside it. */
+const agreementTab = async () => {
+  const html = await render({ tab: 'agreement' });
+  const at = html.indexOf('aria-label="Lease agreement"');
+  return { html, beside: text(html.slice(0, at)), paper: text(html.slice(at)) };
+};
+const frozen = (over: Record<string, unknown> = {}) => ({
+  version: 2,
+  signedAt: null,
+  supersededAt: null,
+  archiveStatus: 'AWAITING_SIGNATURES',
+  snapshot: {
+    wizard: leaseDraft({ ...withTenant, lessorName: 'Harbor Homes LLC' }),
+    termsSnapshot: {
+      items: [{ id: 'use', section: 'CLAUSE', title: 'Use', body: 'Only as a home.' }],
+    },
+  },
+  parties: [
+    {
+      id: 'p1',
+      userId: 'user-tenant',
+      role: 'TENANT',
+      expectedName: signer.name,
+      fullName: signer.name,
+      signedAt: day('2026-10-01'),
+    },
+    {
+      id: 'p2',
+      userId: 'user-owner',
+      role: 'OWNER',
+      expectedName: 'Morgan Owner',
+      fullName: null,
+      signedAt: null,
+    },
+  ],
+  files: [],
+  ...over,
+});
+const signedPdf = {
+  id: 'doc-signed',
+  name: 'Signed lease agreement.pdf',
+  kind: 'LEASE',
+  mimeType: 'application/pdf',
+  sizeBytes: 24_576n,
+  createdAt: day('2025-11-24'),
+};
+
 beforeEach(() => {
-  fixture.agreement = null;
+  Object.assign(fixture, {
+    agreement: null,
+    current: true,
+    written: null,
+    open: null,
+    reopenable: false,
+  });
   fixture.lease = {
     id: 'lease-1',
+    organizationId: 'org-1',
     status: 'ACTIVE',
     eSignStatus: 'SIGNED',
     unitId: 'unit-1',
@@ -109,8 +191,11 @@ beforeEach(() => {
     monthlyRent: '1850',
     rentDueDay: 1,
     deposit: '1850',
+    petDeposit: '0',
+    moveInFee: '0',
     lateFee: '75',
     graceDays: 5,
+    templateId: 'template-1',
     tenants: [
       {
         isPrimary: true,
@@ -122,6 +207,154 @@ beforeEach(() => {
     payments: [],
     events: [],
   };
+});
+
+describe('agreement tab', () => {
+  it('shows the lease as it was sent, who has signed and how to reach the rest', async () => {
+    fixture.agreement = frozen();
+    fixture.lease.eSignStatus = 'PARTIALLY_SIGNED';
+    const { html, beside, paper } = await agreementTab();
+    expect(paper).toContain('Residential lease');
+    expect(paper).toContain('Landlord Harbor Homes LLC');
+    expect(paper).toContain('Only as a home.');
+    expect(paper).toContain('Morgan Owner Landlord, for Harbor Homes LLC');
+    expect(beside).toContain(`${signer.name} Tenant`);
+    expect(beside).toContain('Waiting');
+    expect(beside).toContain('Copy signing link');
+    // The manager looking at this is also the one who signs for the landlord.
+    expect(html).toContain('href="/sign/leases/lease-1"');
+    expect(beside).toContain('Review and sign');
+    expect(beside).not.toMatch(/Send (again|for signature)/);
+    fixture.agreement = frozen({
+      parties: frozen().parties.map((party) => ({ ...party, userId: `other-${party.id}` })),
+    });
+    expect((await agreementTab()).beside).not.toContain('Review and sign');
+  });
+
+  it('offers a signed lease as a file, or to make that file again', async () => {
+    const signed = {
+      signedAt: day('2026-10-02'),
+      parties: frozen().parties.map((party) => ({
+        ...party,
+        fullName: party.expectedName,
+        signedAt: day('2026-10-02'),
+      })),
+    };
+    fixture.lease.documents = [signedPdf];
+    fixture.agreement = frozen({
+      ...signed,
+      archiveStatus: 'ARCHIVED',
+      files: [{ slot: 'LEASE', documentId: 'doc-signed' }],
+    });
+    let { beside } = await agreementTab();
+    expect(beside).toContain('Signed lease agreement.pdf Preview Download');
+    expect(beside).not.toContain('Copy signing link');
+    fixture.agreement = frozen({ ...signed, archiveStatus: 'PDF_FAILED' });
+    ({ beside } = await agreementTab());
+    expect(beside).toContain('All signatures are saved.');
+    expect(beside).toContain('Try again');
+  });
+
+  it('says when the lease changed after it was sent, and sends it again', async () => {
+    fixture.agreement = frozen();
+    fixture.current = false;
+    fixture.lease.eSignStatus = 'SENT';
+    fixture.written = { draft: leaseDraft(withTenant) };
+    fixture.lease.termsSnapshot = {
+      items: [{ id: 'use', section: 'CLAUSE', title: 'Use', body: 'As a home and an office.' }],
+    };
+    const { beside, paper } = await agreementTab();
+    expect(beside).toContain('The lease changed after it was sent.');
+    expect(beside).toContain('Send again');
+    expect(beside).not.toContain('Copy signing link');
+    // The page shows the lease as it reads now, with nobody's signature on it.
+    expect(paper).toContain('As a home and an office.');
+    expect(paper).toContain('Alex Rivera Tenant');
+    expect(paper).not.toContain('Oct 1');
+  });
+
+  it('goes back to the builder while nothing has come of the lease, else edits its terms', async () => {
+    fixture.agreement = frozen();
+    fixture.lease.eSignStatus = 'SENT';
+    fixture.written = { draft: leaseDraft(withTenant) };
+    fixture.reopenable = true;
+    let { beside } = await agreementTab();
+    expect(beside).toContain('Edit lease');
+    expect(beside).not.toContain('Edit terms');
+    fixture.reopenable = false;
+    ({ beside } = await agreementTab());
+    expect(beside).toContain('Edit terms');
+    // Marked signed with no record of what was signed: a change could not be told apart.
+    fixture.agreement = null;
+    fixture.lease.eSignStatus = 'SIGNED';
+    ({ beside } = await agreementTab());
+    expect(beside).not.toMatch(/Edit (terms|lease)/);
+    expect(beside).toContain('Record notice');
+    expect(beside).toContain('terminate lease');
+  });
+
+  it('prints an older lease from its own records and names what was left blank', async () => {
+    fixture.lease.termsSnapshot = {
+      items: [
+        {
+          id: 'clause-1',
+          section: 'CLAUSE',
+          title: 'Security deposit',
+          body: 'Deposit: {{security_deposit}}',
+        },
+      ],
+    };
+    const { beside, paper } = await agreementTab();
+    expect(paper).toContain('Home 214 Maple Ave, Unit 4B, Austin, TX 78704');
+    expect(paper).toContain('Rent 1st of each month $1,850.00');
+    expect(paper).toContain('Deposit: [Security deposit]');
+    // Nobody knows who signed or when, so there is no signature block to fill in.
+    expect(paper).not.toContain('Signatures');
+    expect(beside).toContain('Signed Nov 18, 2025 · PDF not stored');
+    expect(beside).toContain('Template Texas lease');
+    fixture.lease.termsSnapshot = null;
+    expect((await agreementTab()).paper).toContain('No lease wording here.');
+  });
+
+  it('shows a draft as it stands, to continue or delete', async () => {
+    Object.assign(fixture.lease, { status: 'DRAFT', eSignStatus: 'NOT_SENT', signedAt: null });
+    const draft = leaseDraft();
+    fixture.written = { draft };
+    fixture.open = { draft };
+    let { html, beside, paper } = await agreementTab();
+    expect(html).toContain('href="/leases/new?draft=lease-1"');
+    expect(paper).toContain('Landlord Synthetic Rentals');
+    expect(beside).toContain('Delete draft');
+    expect(beside).not.toMatch(/Signatures|Edit terms|Record notice|activate|terminate/);
+    // Sent before, so there is a copy to keep.
+    fixture.agreement = frozen({ supersededAt: day('2026-10-03') });
+    ({ html, beside, paper } = await agreementTab());
+    expect(beside).toContain('discard lease');
+    expect(beside).not.toContain('Delete draft');
+    // Made without the builder, so it can also start as it is.
+    fixture.agreement = null;
+    fixture.written = null;
+    ({ beside } = await agreementTab());
+    expect(beside).toContain('activate lease');
+  });
+
+  it('charges a renewal only for what the landlord does not hold yet', async () => {
+    Object.assign(fixture.lease, { status: 'DRAFT', eSignStatus: 'NOT_SENT', signedAt: null });
+    fixture.open = {
+      draft: leaseDraft({ ...withTenant, heldDeposit: '1400', monthlyRent: '1600' }),
+    };
+    const overview = text(await render());
+    // The $200 deposit increase and January's rent.
+    expect(overview).toContain('Due at start $1,800 .00');
+    expect(overview).toContain('Next rent $1,600 .00 Due Feb 1, 2035');
+    expect(overview).toContain('No charges until the lease starts.');
+  });
+
+  it('offers nothing to change on a lease that has ended', async () => {
+    fixture.lease.status = 'ENDED';
+    const { beside } = await agreementTab();
+    expect(beside).not.toMatch(/Edit terms|Edit lease|Record notice|terminate|activate/);
+  });
 });
 
 describe('lease workspace', () => {
@@ -141,7 +374,7 @@ describe('lease workspace', () => {
     expect(html).toContain('/tenants/tenant-1');
     expect(html).not.toContain('Edit lease terms');
     expect(html).not.toContain('Upload lease document');
-    expect(html).not.toContain('Terminate');
+    expect(html).not.toContain('terminate lease');
   });
 
   it('heads the lease with its term, place, rent, payments state and an expiry warning', async () => {
@@ -156,53 +389,26 @@ describe('lease workspace', () => {
     expect(html).toContain('href="/tenants/tenant-1"');
   });
 
-  it('shows a state-aware signature banner only when signing needs action', async () => {
+  it('shows a signature banner only when signing needs action', async () => {
     // Marked signed without a stored PDF or signing record: the banner offers the upload path.
     let html = await render();
-    expect(html).toContain('aria-label="Agreement signing"');
-    expect(html).toContain('data-state="attention"');
+    expect(html).toMatch(/data-attention="" aria-label="Agreement signing"/);
     expect(html).toContain('Signed PDF unavailable');
     expect(html).toContain('Signed Nov 18, 2025 · PDF not stored');
     expect(html).toMatch(
       /aria-label="Upload PDF: add the signed agreement to the lease documents"[^>]*>Upload PDF<\/a>/,
     );
-    // Signer details live with the agreement.
-    const agreement = await render({ tab: 'agreement' });
-    expect(agreement).toContain('Named tenant');
-    expect(agreement).toContain('Review in PDF');
-    expect(agreement).toContain('href="/sign/leases/lease-1"');
-    // A stored signed lease file needs no banner; its download stays one click away.
-    fixture.lease.documents = [
-      {
-        id: 'doc-signed',
-        name: 'Signed lease agreement.pdf',
-        kind: 'LEASE',
-        mimeType: 'application/pdf',
-        sizeBytes: 24_576n,
-        createdAt: day('2025-11-24'),
-      },
-    ];
+    // A stored signed lease needs no banner; its download stays one click away.
+    fixture.lease.documents = [signedPdf];
     html = await render();
     expect(html).not.toContain('aria-label="Agreement signing"');
     expect(html).toContain('/api/files/doc-signed/download');
-    // The latest signing version wins: awaiting the owner.
-    fixture.agreement = {
-      signedAt: null,
-      supersededAt: null,
-      archiveStatus: 'AWAITING_SIGNATURES',
-      archiveLastError: null,
-      version: 2,
-      parties: [
-        { role: 'TENANT', expectedName: 'Alex Rivera', signedAt: day('2026-10-01') },
-        { role: 'OWNER', expectedName: 'Morgan Owner', signedAt: null },
-      ],
-      files: [],
-    };
+    // The latest sent copy wins: waiting for the landlord.
+    fixture.agreement = frozen();
     html = await render();
-    expect(html).toContain('data-state="pending"');
+    expect(html).not.toContain('data-attention');
     expect(html).toContain('Awaiting signatures');
     expect(html).toContain('1 of 2 signed');
-    expect(html).toContain('Owner / lessor · Morgan Owner');
     fixture.agreement = null;
     fixture.lease.documents = [];
     fixture.lease.eSignStatus = 'NOT_SENT';
@@ -212,10 +418,9 @@ describe('lease workspace', () => {
     expect(html).toMatch(
       /aria-label="Send for signature from the lease agreement"[^>]*>Send for signature<\/a>/,
     );
-    // The agreement tab already holds the signer panel, so no banner repeats it there.
+    // The Agreement tab holds the signatures, so no banner repeats them there.
     html = await render({ tab: 'agreement' });
     expect(html).not.toContain('aria-label="Agreement signing"');
-    expect(html).toContain('href="/sign/leases/lease-1"');
   });
 
   it('puts terms, documents and activity beside the charges, and the full ledger on payments', async () => {
@@ -224,12 +429,12 @@ describe('lease workspace', () => {
       'id="lease-charges"',
       'View rent ledger',
       'id="lease-terms-card"',
-      'Manage agreement',
+      'View lease',
       'id="lease-documents-card"',
       'id="lease-activity-card"',
       'Lease created',
       'No notice given',
-      '$75 after a 5-day grace period',
+      '$75 after 5 days',
     ])
       expect(overview, `overview: ${value}`).toContain(value);
     const payments = await render({ tab: 'payments' });
@@ -238,18 +443,20 @@ describe('lease workspace', () => {
       'Full ledger &amp; reminder review',
       '/leases/lease-1/ledger',
       'Payment terms',
-      '$75 after a 5-day grace period',
+      '$75 after 5 days',
     ])
       expect(payments, `payments: ${value}`).toContain(value);
   });
 
   it('includes the visible text in every labelled link’s accessible name', async () => {
+    let found = 0;
     for (const eSignStatus of ['SIGNED', 'SENT', 'NOT_SENT']) {
       fixture.lease.eSignStatus = eSignStatus;
+      fixture.lease.documents = [signedPdf];
       for (const tab of ['overview', 'agreement', 'documents', 'payments', 'activity']) {
         const html = await render({ tab });
         const labelled = [...html.matchAll(/<a [^>]*aria-label="([^"]+)"[^>]*>(.*?)<\/a>/g)];
-        expect(labelled.length).toBeGreaterThan(0);
+        found += labelled.length;
         for (const [, label, inner] of labelled) {
           const text = inner
             .replace(/<span aria-hidden="true">.*?<\/span>/g, '')
@@ -260,6 +467,7 @@ describe('lease workspace', () => {
         }
       }
     }
+    expect(found).toBeGreaterThan(10);
   });
 
   it('passes only serializable props to the client ledger rows', async () => {
@@ -281,84 +489,32 @@ describe('lease workspace', () => {
     }
   });
 
-  it('groups lease documents with the signed agreement', async () => {
-    fixture.lease.documents = [
+  it('keeps documents and history in their own sections', async () => {
+    fixture.lease.documents = [signedPdf];
+    const documents = await render({ tab: 'documents' });
+    expect(documents).toContain('Lease documents');
+    expect(documents).toContain('Upload lease document');
+    expect(documents).not.toContain('id="lease-activity-card"');
+    fixture.lease.events = [
       {
-        id: 'doc-signed',
-        name: 'Signed lease agreement.pdf',
-        kind: 'LEASE',
-        mimeType: 'application/pdf',
-        sizeBytes: 24_576n,
-        createdAt: day('2025-11-24'),
+        kind: 'SIGNED',
+        tenant: null,
+        actorName: 'Morgan Owner',
+        message: 'Agreement v1; party cmxy4p99f000k7dp',
+        createdAt: day('2025-11-18'),
+      },
+      {
+        kind: 'NOTE',
+        tenant: null,
+        actorName: 'Jordan Mills',
+        message: 'Back to a draft for changes',
+        createdAt: day('2025-11-12'),
       },
     ];
-    const html = await render({ tab: 'documents' });
-    expect(html).toContain('Lease documents');
-    expect(html).toContain('Signed agreement');
-    expect(html).toContain('/api/files/doc-signed/download');
-    expect(html).not.toContain('id="lease-activity-card"');
-  });
-
-  it('keeps editing, notice, templates and termination in the agreement', async () => {
-    const html = await render({ tab: 'agreement' });
-    for (const value of [
-      'Edit lease terms',
-      'Record lease notice',
-      'Terminate',
-      '/leases/templates',
-    ])
-      expect(html).toContain(value);
-    expect(html).not.toContain('Document controls');
-    expect(html).not.toContain('No agreement snapshot');
-    expect(html).not.toContain('Prepared lease terms');
-  });
-
-  it('preserves signed wording and template version separately from editable terms', async () => {
-    fixture.lease.termsSnapshot = {
-      template: { name: 'Standard residential lease' },
-      items: [
-        {
-          id: 'clause-1',
-          section: 'CLAUSE',
-          title: 'Security deposit',
-          body: 'Deposit: {{security_deposit}}',
-        },
-      ],
-    };
-    fixture.lease.templateVersion = 2;
-    const html = await render({ tab: 'agreement' });
-    for (const value of [
-      'Prepared lease terms',
-      'Standard residential lease',
-      'v2',
-      'Security deposit',
-    ])
-      expect(html).toContain(value);
-    // An unfilled blank shows as a marked field name, announced as a blank.
-    expect(html).toMatch(/<mark>.*?Blank: <\/span>security deposit<\/mark>/);
-  });
-
-  it('keeps draft activation and ended lease restrictions', async () => {
-    fixture.lease.status = 'DRAFT';
-    let html = await render({ tab: 'agreement' });
-    expect(html).toContain('Activate lease');
-    expect(html).toContain('Edit lease terms');
-    expect(html).not.toContain('Record lease notice');
-    fixture.lease.status = 'ENDED';
-    html = await render({ tab: 'agreement' });
-    for (const value of ['Activate lease', 'Edit lease terms', 'Record lease notice', 'Terminate'])
-      expect(html).not.toContain(value);
-  });
-
-  it('keeps documents and history in their own sections', async () => {
-    const documents = await render({ tab: 'documents' });
-    expect(documents).toContain('Upload lease document');
-    expect(documents).toContain('Document controls');
-    expect(documents).not.toContain('E-signature history');
     const activity = await render({ tab: 'activity' });
-    expect(activity).toContain('E-signature history');
-    expect(activity).toContain('Lease created');
-    expect(activity).toContain('Fully signed Nov 18, 2025');
+    expect(activity).toContain('<strong>Signed · Morgan Owner</strong>');
+    expect(activity).toContain('<strong>Back to a draft for changes</strong>');
+    expect(activity).toContain('Signed lease agreement.pdf uploaded');
   });
 
   it('derives tab, return and payment scope from the lease instead of supplied IDs', async () => {

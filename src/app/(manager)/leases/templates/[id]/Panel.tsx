@@ -112,7 +112,9 @@ function Values({ content, fields, onState, onValue }: ValuesProps) {
       })}
       {!fields.length && <p className={ws.panelEmpty}>No values in this wording</p>}
       <p className={ws.legalNote}>
-        {content.state && law ? `${STATE_NAMES[content.state as StateCode]} rules checked ${LAW_CHECKED}. ` : ''}
+        {content.state && law
+          ? `${STATE_NAMES[content.state as StateCode]} rules checked ${LAW_CHECKED}. `
+          : ''}
         Have a local attorney review your lease.
       </p>
     </>
@@ -169,7 +171,10 @@ function Fees({ content, problems, onFee }: FeesProps) {
           aria-invalid={grace ? true : undefined}
           aria-describedby={grace ? `${id}-grace-error` : undefined}
           onChange={(event) =>
-            onFee({ graceDays: event.target.value === '' ? -1 : Number(event.target.value) }, 'graceDays')
+            onFee(
+              { graceDays: event.target.value === '' ? -1 : Number(event.target.value) },
+              'graceDays',
+            )
           }
         />
         {grace && (
@@ -198,9 +203,10 @@ function Properties({ content, templateId, properties, canUse, onProperties }: P
   const inState = content.state
     ? properties.filter((property) => stateCode(property.state) === content.state)
     : properties;
-  const shown = [...inState, ...properties.filter((property) => !inState.includes(property))].filter(
-    (property) => property.name.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const shown = [
+    ...inState,
+    ...properties.filter((property) => !inState.includes(property)),
+  ].filter((property) => property.name.toLowerCase().includes(query.trim().toLowerCase()));
   const all = inState.length > 0 && inState.every((property) => ids.has(property.id));
   if (!properties.length) return <p className={ws.panelEmpty}>No properties yet</p>;
   return (

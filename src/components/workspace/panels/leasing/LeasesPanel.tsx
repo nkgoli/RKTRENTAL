@@ -80,7 +80,7 @@ function LeaseCard({
             Continue setup
           </Button>
         ) : null}
-        {lease.status === 'DRAFT' && lease.eSignStatus === 'NOT_SENT' && (
+        {lease.status === 'DRAFT' && !lease._count.agreements && (
           <DeleteDraftButton
             leaseId={lease.id}
             placeLabel={`${lease.unit.property.name}${lease.unit.isImplicit ? '' : ` · ${unitName(lease.unit.number)}`}`}

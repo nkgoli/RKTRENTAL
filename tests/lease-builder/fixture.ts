@@ -57,6 +57,7 @@ export const builderProps = (overrides: Partial<LeaseBuilderProps> = {}): LeaseB
   step: 0,
   furthestStep: 0,
   savedAt: '2034-12-01T00:00:00.000Z',
+  sent: false,
   files: [],
   today: '2034-12-01',
   backHref: '/properties/property-synthetic/leases',

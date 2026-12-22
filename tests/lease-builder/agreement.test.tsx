@@ -8,19 +8,18 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(),
   template: vi.fn(),
   state: vi.fn(),
+  prepare: vi.fn(),
 }));
 vi.mock('@/app/(manager)/leases/new/actions', () => ({
   saveLeaseDraftAction: mocks.save,
   startLeaseAction: mocks.start,
   saveTemplateFromDraftAction: mocks.template,
   addStateTemplateAction: mocks.state,
+  prepareSigningAction: mocks.prepare,
 }));
 vi.mock('@/app/(manager)/leases/actions', () => ({ deleteDraftLeaseAction: vi.fn() }));
 vi.mock('@/components/upload', () => ({ FileUploader: () => <div>Upload files</div> }));
-vi.mock('@/components/lease-signing/SigningPanel', () => ({ SigningPanel: () => <p>Signing</p> }));
-vi.mock('@/components/lease-signing/SendAgreementButton', () => ({
-  SendAgreementButton: () => <button type="button">Send now</button>,
-}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { LeaseBuilder, type LeaseBuilderProps } from '@/components/lease-builder/LeaseBuilder';
 import { ToastProvider } from '@/components/ui';
@@ -38,7 +37,11 @@ const clause = (id: string, title: string, body: string): TemplateItem => ({
   required: false,
   includeWhen: 'ALWAYS',
 });
-const aquariums = clause('aquariums', 'Aquariums', 'No aquariums over {{aquarium_gallons}} gallons.');
+const aquariums = clause(
+  'aquariums',
+  'Aquariums',
+  'No aquariums over {{aquarium_gallons}} gallons.',
+);
 const lateRent = clause('late-rent', 'Late rent', 'Tenant will pay a late fee of $90.');
 
 const show = (extra: TemplateItem[], overrides: Partial<LeaseBuilderProps> = {}) => {
@@ -177,7 +180,9 @@ describe('review', () => {
     expect(document.activeElement).toBe(left);
     fireEvent.click(within(left).getByRole('button', { name: /Missing: Aquarium limit/ }));
     expect(title('Agreement')).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Aquarium limit (gallons)' }));
+    expect(document.activeElement).toBe(
+      screen.getByRole('textbox', { name: 'Aquarium limit (gallons)' }),
+    );
   });
 
   it('sends the lease and shows who signs next', async () => {
@@ -187,11 +192,18 @@ describe('review', () => {
     fireEvent.click(button('Send for signature'));
     expect(await screen.findByRole('heading', { name: 'Lease sent' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Awaiting signatures');
+    // Nobody is emailed, so the way to sign has to be passed on.
+    expect(screen.getByText('Share the signing link. It isn’t emailed.')).toBeTruthy();
+    expect(button('Copy signing link')).toBeTruthy();
     expect(
-      screen.getByText(
-        `${tenant.name} and Synthetic Owner sign next. No email or text was sent.`,
-      ),
-    ).toBeTruthy();
+      within(signers())
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toEqual([
+      `${tenant.name}TenantWaiting`,
+      'Synthetic OwnerLandlord, for Synthetic RentalsWaiting',
+    ]);
+    expect(screen.queryByRole('link', { name: 'Sign now' })).toBeNull();
     expect(mocks.start).toHaveBeenCalledWith(
       expect.objectContaining({ leaseId: 'draft-synthetic', send: true }),
     );
@@ -202,11 +214,22 @@ describe('review', () => {
 
   it('starts without sending and offers to send it', async () => {
     mocks.start.mockResolvedValue({ ok: true, leaseId: 'draft-synthetic', sent: false });
-    review();
+    const you = { name: 'Synthetic Owner', email: 'owner@example.test', role: 'OWNER', you: true };
+    review({ owner: you });
     fireEvent.click(button('Start without sending'));
     expect(await screen.findByRole('heading', { name: 'Lease started' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Active');
-    expect(button('Send now')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Signers' })).toBeNull();
+    mocks.prepare.mockResolvedValueOnce({ message: 'The owner has no account.' });
+    fireEvent.click(button('Send for signature'));
+    expect((await screen.findByRole('alert')).textContent).toBe('The owner has no account.');
+    mocks.prepare.mockResolvedValueOnce({ ok: true });
+    fireEvent.click(button('Send for signature'));
+    expect(await screen.findByRole('heading', { name: 'Lease sent' })).toBeTruthy();
+    // Whoever signs for the landlord and is sitting here can do it now.
+    expect(screen.getByRole('link', { name: 'Sign now' }).getAttribute('href')).toBe(
+      '/sign/leases/draft-synthetic',
+    );
   });
 
   it('says so when it started but could not be sent', async () => {

@@ -61,19 +61,20 @@ export function PickList({
       : found;
   }, [options, text]);
   const exact = options.some((option) => option.label.toLowerCase() === text.toLowerCase());
-  const entries: { key: string; label: string; group?: string; hint?: string; run: () => void }[] = [
-    ...(first && !text ? [{ key: first.id, label: first.label, run: () => onPick(first) }] : []),
-    ...rows.map((option) => ({
-      key: option.id,
-      label: option.label,
-      group: text ? undefined : option.group,
-      hint: option.hint,
-      run: () => onPick(option),
-    })),
-    ...(create && onCreate && text && !exact
-      ? [{ key: 'create', label: create(text), run: () => onCreate(text) }]
-      : []),
-  ];
+  const entries: { key: string; label: string; group?: string; hint?: string; run: () => void }[] =
+    [
+      ...(first && !text ? [{ key: first.id, label: first.label, run: () => onPick(first) }] : []),
+      ...rows.map((option) => ({
+        key: option.id,
+        label: option.label,
+        group: text ? undefined : option.group,
+        hint: option.hint,
+        run: () => onPick(option),
+      })),
+      ...(create && onCreate && text && !exact
+        ? [{ key: 'create', label: create(text), run: () => onCreate(text) }]
+        : []),
+    ];
   const current = Math.min(active, entries.length - 1);
 
   return (

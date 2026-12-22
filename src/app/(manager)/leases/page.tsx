@@ -261,7 +261,7 @@ export default async function LeasesPage({
                             Continue setup
                           </Link>
                         )}
-                        {lease.status === 'DRAFT' && lease.eSignStatus === 'NOT_SENT' && (
+                        {lease.status === 'DRAFT' && !lease._count.agreements && (
                           <DeleteDraftButton
                             leaseId={lease.id}
                             placeLabel={

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { cx } from '@/components/ui/cx';
 import { splitWording } from '@/lib/lease-create/fields';
 import { SECTIONS, type TemplateItem, type TemplateSection } from '@/lib/lease-create/templates';
+import { LocalTime } from './LocalTime';
 import styles from './document.module.css';
 
 export const SECTION_TITLES: Record<TemplateSection, string> = {
@@ -155,16 +156,34 @@ export function TermsView<
   });
 }
 
-/** Where each person signs. */
-export function SignatureLines({ signers }: { signers: { role: string; name: string }[] }) {
+export type SheetSigner = {
+  role: string;
+  name: string;
+  /** What they typed to sign, or are typing now. */
+  signature?: string | null;
+  signedAt?: string | null;
+};
+
+/** Where each person signs, and who has. */
+export function SignatureLines({ signers }: { signers: SheetSigner[] }) {
   return (
     <SheetSection title="Signatures">
       <ul className={styles.signatures}>
         {signers.map((signer, index) => (
           <li key={index}>
-            <span className={styles.signatureLine} />
+            <span className={styles.signatureLine} data-signed={signer.signedAt ? '' : undefined}>
+              {signer.signature}
+            </span>
             <strong>{signer.name}</strong>
-            <span>{signer.role}</span>
+            <span>
+              {signer.role}
+              {signer.signedAt && (
+                <>
+                  {' · '}
+                  <LocalTime value={signer.signedAt} />
+                </>
+              )}
+            </span>
           </li>
         ))}
       </ul>

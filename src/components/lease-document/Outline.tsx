@@ -43,7 +43,9 @@ export function Outline({
     event.preventDefault();
     const box = event.currentTarget.getBoundingClientRect();
     const after = event.clientY > box.top + box.height / 2;
-    setDrop((value) => (value?.id === item.id && value.after === after ? value : { id: item.id, after }));
+    setDrop((value) =>
+      value?.id === item.id && value.after === after ? value : { id: item.id, after },
+    );
   };
   const found = items.some(matches);
   return (
@@ -112,7 +114,10 @@ export function Outline({
                   >
                     <button
                       type="button"
-                      className={cx(styles.outlineRow, current === item.id && styles.outlineCurrent)}
+                      className={cx(
+                        styles.outlineRow,
+                        current === item.id && styles.outlineCurrent,
+                      )}
                       aria-current={current === item.id || undefined}
                       onClick={() => onGo(item.id)}
                       onKeyDown={(event) => {

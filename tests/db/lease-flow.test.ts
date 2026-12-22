@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { getLeaseSignStatus, sendLeaseForSignature, signingProblem } from '@/lib/esign/service';
+import { deleteLeaseDraft } from '@/lib/lease-create/delete-draft';
 import { settle } from '@/lib/lease-create/draft-model';
 import {
   activateDraftLease,
@@ -12,7 +13,8 @@ import {
 import { startingFees } from '@/lib/lease-create/fees';
 import { newLeaseDraft, renewalDraft } from '@/lib/lease-create/start';
 import type { WizardDraft } from '@/lib/lease-create/types';
-import { activateLease, updateLeaseTerms } from '@/lib/leases/service';
+import { canReopen, reopenLease } from '@/lib/leases/reopen';
+import { activateLease, terminateLease, updateLeaseTerms } from '@/lib/leases/service';
 import { ensureRentCharges } from '@/lib/ledger';
 import { buildLeaseStatement } from '@/lib/ledger/statement';
 import { leaseTerms, toLedgerCharge } from '@/lib/ledger/store';
@@ -121,21 +123,22 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
         propertyAddress: '1 Test St, Unit 1, Austin, TX 78701',
         propertyState: 'TX',
         tenantNames: 'Tom Tenant',
-        lessorName: 'Harbor Homes LLC',
+        // The property's owner signs, so the lease names them and not the company account.
+        lessorName: 'Olive Owner',
         lessorEmail: h.owner.email,
         options: ['auto-renew'],
         lateFeeEnabled: true,
       });
       expect(first.template?.items.length).toBeGreaterThan(20);
       await saved(h, {
-        lessorName: 'Olive Owner',
+        lessorName: 'Harbor Homes LLC',
         lessorPhone: '555 0100',
         landlordUtilities: ['Water'],
       });
       expect(
         await newLeaseDraft(h.organizationId, { unitId: h.otherUnit.id }, client),
       ).toMatchObject({
-        lessorName: 'Olive Owner',
+        lessorName: 'Harbor Homes LLC',
         lessorAddress: '100 Main Street',
         lessorPhone: '555 0100',
         landlordUtilities: ['Water'],
@@ -216,7 +219,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
     expect(await charges(leaseId)).toEqual([]);
 
     expect(await start(draft)).toMatchObject({ ok: true });
-    expect(await wording(leaseId)).toContain('Harbor Homes LLC rents 1 Test St, Unit 1');
+    expect(await wording(leaseId)).toContain('Olive Owner rents 1 Test St, Unit 1');
     expect(await charges(leaseId)).toEqual([['DEPOSIT', '1500']]);
   });
 
@@ -371,6 +374,202 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
     expect(await wording(renewal)).toContain('The security deposit is $1,600.00.');
     expect(await wording(renewal)).toContain('The pet deposit is $200.00.');
     expect(await charges(renewal)).toEqual([['DEPOSIT', '100']]);
+  });
+
+  /** A lease that has started and, unless told otherwise, is out for signature. */
+  async function started(h: Home, change: Partial<WizardDraft> = {}, send = true) {
+    const { leaseId, draft } = await saved(h, change);
+    await activateLease(h.organizationId, leaseId, client);
+    if (send) await sendLeaseForSignature(h.organizationId, leaseId, client);
+    return { leaseId, draft };
+  }
+  const unitStatus = async (h: Home) =>
+    (await client.unit.findUniqueOrThrow({ where: { id: h.unit.id } })).status;
+
+  check(
+    'takes a sent lease back to a draft, and sends the changed one as a new version',
+    async () => {
+      const h = await home();
+      const { leaseId, draft } = await started(h);
+      expect(await unitStatus(h)).toBe('OCCUPIED');
+      expect(await canReopen(h.organizationId, leaseId, client)).toBe(true);
+
+      await reopenLease(h.organizationId, leaseId, 'Olive Owner', client);
+      expect(await client.lease.findUniqueOrThrow({ where: { id: leaseId } })).toMatchObject({
+        status: 'DRAFT',
+        eSignStatus: 'NOT_SENT',
+      });
+      expect(await unitStatus(h)).toBe('VACANT');
+      expect(await charges(leaseId)).toEqual([]);
+      const agreements = () =>
+        client.leaseAgreement.findMany({ where: { leaseId }, orderBy: { version: 'asc' } });
+      expect((await agreements()).map((sent) => Boolean(sent.supersededAt))).toEqual([true]);
+      expect(await client.leaseEvent.findFirst({ where: { leaseId, kind: 'NOTE' } })).toMatchObject(
+        {
+          actorName: 'Olive Owner',
+          message: 'Back to a draft for changes',
+        },
+      );
+      // It opens in the builder as it was, and says there is a copy to keep.
+      expect(await loadLeaseDraft(h.organizationId, leaseId, client)).toMatchObject({
+        sent: true,
+        draft: { monthlyRent: '1500', lessorName: 'Olive Owner' },
+      });
+      expect(await deleteLeaseDraft(h.organizationId, leaseId, client)).toMatchObject({
+        ok: false,
+        reason: 'ineligible',
+      });
+
+      const changed = settle({ ...draft, monthlyRent: '1450', deposit: '1450' });
+      expect(await activateDraftLease(h.organizationId, leaseId, changed, client)).toMatchObject({
+        ok: true,
+      });
+      await sendLeaseForSignature(h.organizationId, leaseId, client);
+      expect(
+        (await agreements()).map((sent) => [sent.version, Boolean(sent.supersededAt)]),
+      ).toEqual([
+        [1, true],
+        [2, false],
+      ]);
+      expect(await charges(leaseId)).toEqual([['DEPOSIT', '1450']]);
+      expect(await unitStatus(h)).toBe('OCCUPIED');
+    },
+  );
+
+  check('takes back this month’s rent and the first partial month with the lease', async () => {
+    const h = await home();
+    const { leaseId } = await started(h, { startDate: '2070-05-15', monthlyRent: '1850' });
+    const june = new Date('2070-06-10T00:00:00Z');
+    await ensureRentCharges(h.organizationId, june, client);
+    expect((await charges(leaseId)).map(([kind]) => kind).sort()).toEqual([
+      'DEPOSIT',
+      'RENT',
+      'RENT',
+    ]);
+    expect(await canReopen(h.organizationId, leaseId, client, june)).toBe(true);
+    // A month later June's rent is owed, and starting the lease again would not bring it back.
+    expect(
+      await canReopen(h.organizationId, leaseId, client, new Date('2070-07-10T00:00:00Z')),
+    ).toBe(false);
+    await reopenLease(h.organizationId, leaseId, 'Olive Owner', client, june);
+    expect(await charges(leaseId)).toEqual([]);
+  });
+
+  check('leaves a lease alone once something has come of it', async () => {
+    const reasons: [string, string, (h: Home, leaseId: string) => Promise<unknown>][] = [
+      [
+        'a payment',
+        'payment activity',
+        (h, leaseId) =>
+          client.payment.create({
+            data: {
+              organizationId: h.organizationId,
+              leaseId,
+              amount: '1500',
+              status: 'SUCCEEDED',
+              paidAt: new Date(),
+            },
+          }),
+      ],
+      [
+        'a charge added by hand',
+        'payment activity',
+        (h, leaseId) =>
+          client.charge.create({
+            data: {
+              organizationId: h.organizationId,
+              leaseId,
+              kind: 'OTHER',
+              amount: '40',
+              dueDate: new Date(),
+              description: 'Extra key',
+            },
+          }),
+      ],
+      [
+        'a notice',
+        'Notice was given',
+        (_, leaseId) =>
+          client.lease.update({ where: { id: leaseId }, data: { noticeGivenAt: new Date() } }),
+      ],
+      [
+        'the end of the lease',
+        'Only an active lease',
+        (h, leaseId) => terminateLease(h.organizationId, leaseId, client),
+      ],
+      [
+        'a renewal',
+        'renewal of this lease has been started',
+        async (h, leaseId) => {
+          const draft = settle((await renewalDraft(h.organizationId, leaseId, client))!);
+          return saveLeaseDraft(h.organizationId, { renewId: leaseId, step: 0, draft }, client);
+        },
+      ],
+    ];
+    for (const [what, message, happen] of reasons) {
+      const h = await home();
+      const { leaseId } = await started(h);
+      await happen(h, leaseId);
+      expect(await canReopen(h.organizationId, leaseId, client), what).toBe(false);
+      await expect(
+        reopenLease(h.organizationId, leaseId, 'Olive Owner', client),
+        what,
+      ).rejects.toThrow(message);
+      // Refusing leaves everything where it was.
+      const lease = await client.lease.findUniqueOrThrow({ where: { id: leaseId } });
+      expect(lease.status, what).toBe(what === 'the end of the lease' ? 'TERMINATED' : 'ACTIVE');
+      expect((await charges(leaseId)).length, what).toBeGreaterThan(0);
+    }
+    // Someone else's lease does not exist.
+    const [mine, theirs] = [await home(), await home()];
+    const { leaseId } = await started(theirs);
+    expect(await canReopen(mine.organizationId, leaseId, client)).toBe(false);
+    await expect(reopenLease(mine.organizationId, leaseId, 'Olive', client)).rejects.toThrow();
+  });
+
+  check('takes a renewal back only while the lease it renews is active', async () => {
+    const h = await home();
+    const { leaseId } = await started(h, {}, false);
+    const draft = settle((await renewalDraft(h.organizationId, leaseId, client))!);
+    const renewal = await saveLeaseDraft(
+      h.organizationId,
+      { renewId: leaseId, step: 5, draft },
+      client,
+    );
+    if (!renewal.ok) throw new Error(JSON.stringify(renewal));
+    await activateDraftLease(h.organizationId, renewal.leaseId, draft, client);
+    expect(await canReopen(h.organizationId, renewal.leaseId, client)).toBe(true);
+    await client.lease.update({ where: { id: leaseId }, data: { status: 'ENDED' } });
+    await expect(
+      reopenLease(h.organizationId, renewal.leaseId, 'Olive Owner', client),
+    ).rejects.toThrow('The lease it renews has ended.');
+    await client.lease.update({ where: { id: leaseId }, data: { status: 'ACTIVE' } });
+    await reopenLease(h.organizationId, renewal.leaseId, 'Olive Owner', client);
+    // The lease it renews still lives there.
+    expect(await unitStatus(h)).toBe('OCCUPIED');
+  });
+
+  check('discards a draft that was sent before without losing the sent copy', async () => {
+    const h = await home();
+    const { leaseId } = await started(h);
+    await reopenLease(h.organizationId, leaseId, 'Olive Owner', client);
+    await terminateLease(h.organizationId, leaseId, client);
+    expect(await client.lease.findUniqueOrThrow({ where: { id: leaseId } })).toMatchObject({
+      status: 'TERMINATED',
+    });
+    expect(await client.leaseAgreement.count({ where: { leaseId } })).toBe(1);
+    // One that was never sent is deleted instead.
+    const other = await saved(h, { unitId: h.otherUnit.id });
+    await expect(terminateLease(h.organizationId, other.leaseId, client)).rejects.toThrow();
+  });
+
+  check('does not change the terms of a lease marked signed with nothing to compare', async () => {
+    const h = await home();
+    const { leaseId } = await started(h, {}, false);
+    await client.lease.update({ where: { id: leaseId }, data: { eSignStatus: 'SIGNED' } });
+    await expect(
+      updateLeaseTerms(h.organizationId, leaseId, { ...terms, monthlyRent: '1650' }, client),
+    ).rejects.toThrow('This lease is signed. Renew it to change its terms.');
   });
 
   check('keeps the agreement when its template was deleted meanwhile', async () => {

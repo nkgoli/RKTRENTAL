@@ -1,10 +1,31 @@
+import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
-import { formatDate } from '@/lib/properties/format';
+import { formatDate, unitLabel } from '@/lib/properties/format';
+import { FileLinks } from './FileLinks';
 import styles from './signing.module.css';
-import { DocumentLinks } from './AgreementContent';
 
-/** Discovery is separate from the current lease used for rent and billing. */
+type Agreement = {
+  signedAt: Date | null;
+  supersededAt: Date | null;
+  parties: { userId: string; signedAt: Date | null }[];
+};
+
+/** Where a lease stands for the person looking at it. */
+function standing(
+  agreement: Agreement | undefined,
+  userId: string,
+): { label: string; tone: BadgeTone; action: string | null; mine?: boolean } | null {
+  if (!agreement) return null;
+  if (agreement.supersededAt) return { label: 'Being updated', tone: 'neutral', action: null };
+  if (agreement.signedAt) return { label: 'Signed', tone: 'success', action: 'View' };
+  const me = agreement.parties.find((party) => party.userId === userId);
+  return me && !me.signedAt
+    ? { label: 'Ready to sign', tone: 'warning', action: 'Review and sign', mine: true }
+    : { label: 'Waiting for others', tone: 'info', action: 'View' };
+}
+
+/** Every lease a tenant or a property owner is part of, the ones to sign first. Null when none. */
 export async function LeaseAgreementList({
   session,
   tenantPortal = false,
@@ -12,7 +33,7 @@ export async function LeaseAgreementList({
 }: {
   session: AuthSession;
   tenantPortal?: boolean;
-  /** Tenant portal: the lease whose documents the page already shows; its row links nowhere. */
+  /** The lease whose documents the tenant portal already shows. */
   currentLeaseId?: string;
 }) {
   if (session.role !== 'OWNER' && session.role !== 'TENANT') return null;
@@ -35,82 +56,53 @@ export async function LeaseAgreementList({
     },
     include: {
       unit: { include: { property: true } },
-      agreements: { orderBy: { version: 'desc' }, take: 1 },
+      agreements: { orderBy: { version: 'desc' }, take: 1, include: { parties: true } },
       documents: { where: { agreementFiles: { some: {} } }, orderBy: { createdAt: 'desc' } },
     },
     orderBy: { startDate: 'desc' },
   });
+  const rows = leases
+    .map((lease) => ({ lease, state: standing(lease.agreements[0], session.subjectId) }))
+    // The portal shows its current lease in full below; it is listed only while there is one to sign.
+    .filter(({ lease, state }) => state || lease.id !== currentLeaseId)
+    .sort((a, b) => Number(Boolean(b.state?.mine)) - Number(Boolean(a.state?.mine)));
+  if (!rows.length) return null;
   return (
-    <section className={styles.panel} aria-label="Current, upcoming and previous agreements">
-      <h2>Your agreements</h2>
-      {!leases.length && <p>No agreements yet.</p>}
-      {leases.map((lease) => {
-        const agreement = lease.agreements[0];
-        const documentsLink = tenantPortal && lease.id !== currentLeaseId;
-        return (
-          <div className={styles.file} key={lease.id}>
-            <div>
-              <strong>
-                {lease.unit.property.name} · {lease.unit.number}
-              </strong>
-              <p>
-                {formatDate(lease.startDate)} – {formatDate(lease.endDate)}
-              </p>
-              <small>
-                {lease.startDate > new Date()
-                  ? 'Upcoming'
-                  : lease.endDate < new Date()
-                    ? 'Previous'
-                    : 'Current'}{' '}
-                ·{' '}
-                {agreement?.supersededAt
-                  ? 'Agreement changed · awaiting a new version'
-                  : agreement?.archiveStatus === 'ARCHIVED'
-                    ? 'Documents ready'
-                    : agreement?.signedAt
-                      ? 'All signed · document processing'
-                      : agreement
-                        ? 'Awaiting signatures'
-                        : 'Not sent for signing'}
-              </small>
-              {!tenantPortal &&
-                lease.documents.map((file) => (
-                  <div key={file.id} className={styles.file}>
-                    <span>{file.name}</span>
-                    <DocumentLinks
-                      id={file.id}
-                      name={file.name}
-                      preview={
-                        file.mimeType === 'application/pdf' || file.mimeType.startsWith('image/')
-                      }
-                    />
-                  </div>
-                ))}
-            </div>
-            {(documentsLink || agreement) && (
-              <div className={styles.actions}>
-                {documentsLink && (
-                  <a className={styles.quietLink} href={`/lease?lease=${lease.id}#documents`}>
-                    View documents
-                  </a>
-                )}
-                {agreement && (
-                  <a
-                    className={
-                      !agreement.signedAt && !agreement.supersededAt
-                        ? 'btn btn-primary'
-                        : 'btn btn-secondary'
-                    }
-                    href={`/sign/leases/${lease.id}`}
-                  >
-                    Review &amp; sign
-                  </a>
-                )}
-              </div>
+    <ul className={styles.leases} aria-label="Leases">
+      {rows.map(({ lease, state }) => (
+        <li key={lease.id}>
+          <div className={styles.lease}>
+            <strong>{unitLabel(lease.unit.property, lease.unit)}</strong>
+            <span>
+              {formatDate(lease.startDate)} – {formatDate(lease.endDate)}
+            </span>
+          </div>
+          <div className={styles.leaseActions}>
+            {state && <Badge tone={state.tone}>{state.label}</Badge>}
+            {tenantPortal && lease.id !== currentLeaseId && (
+              <a href={`/lease?lease=${lease.id}#documents`}>Documents</a>
+            )}
+            {state?.action && (
+              <a
+                className={state.mine ? 'btn btn-primary' : 'btn btn-secondary'}
+                href={`/sign/leases/${lease.id}`}
+              >
+                {state.action}
+              </a>
             )}
           </div>
-        );
-      })}
-    </section>
+          {!tenantPortal && lease.documents.length > 0 && (
+            <ul className={`${styles.files} ${styles.leaseFiles}`}>
+              {lease.documents.map((file) => (
+                <li key={file.id}>
+                  <span>{file.name}</span>
+                  <FileLinks id={file.id} name={file.name} mimeType={file.mimeType} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -1,4 +1,6 @@
+import type { SignerRow } from '@/components/lease-signing/Signers';
 import type { BadgeTone } from '@/components/ui/Badge';
+import { signingAs } from '@/lib/esign/signers';
 
 const DAY = 86_400_000;
 
@@ -40,181 +42,107 @@ export type AgreementState = {
   signedAt: Date | null;
   supersededAt: Date | null;
   archiveStatus: string;
-  archiveError: string | null;
-  version: number;
-  parties: { role: string; expectedName: string; signedAt: Date | null }[];
+  parties: {
+    id: string;
+    role: string;
+    expectedName: string;
+    fullName: string | null;
+    signedAt: Date | null;
+  }[];
   files: { slot: string; documentId: string }[];
+  /** The landlord as the lease names them. */
+  landlord?: string;
 };
 
 export type SignatureSummary = {
-  /** done = signed PDF on file, pending = waiting on signers or the PDF, attention = act now. */
-  state: 'done' | 'pending' | 'attention';
-  headline: string;
-  caption: string;
-  /** The header e-sign pill: Signed / Awaiting signatures / Declined / Not sent. */
+  kind:
+    | 'NOT_SENT'
+    /** Waiting for signatures. */
+    | 'OPEN'
+    | 'DECLINED'
+    /** Everyone signed; the PDF is on its way, could not be made, or is stored. */
+    | 'PDF_PENDING'
+    | 'PDF_FAILED'
+    | 'SIGNED'
+    /** Marked signed with no record of who signed, so a stored file is all there is to go by. */
+    | 'RECORDED';
+  /** It was sent before, and the lease has changed since. */
+  changed: boolean;
   badge: { tone: BadgeTone; label: string };
   /** When every party signed (or the lease was marked signed), if known. */
   signedOn: Date | null;
   /** Stored signed PDF, when there is one. */
   signedFileId: string | null;
-  /** The signed PDF should exist but does not: offer the retry path. */
-  pdfMissing: boolean;
-  /**
-   * The lease is marked signed without a RocketRental signing record, so the stored file is not
-   * proof of who signed. Its rows show what to verify instead of per-signer signatures.
-   */
-  historical?: boolean;
-  /** `note` replaces the Signed/Awaiting badge where no signature was recorded per person. */
-  signers: { key: string; label: string; signed: boolean; note?: string }[];
+  signers: SignerRow[];
 };
 
-const roleLabel = (role: string) => (role === 'OWNER' ? 'Owner / lessor' : 'Tenant');
 const SIGNED_BADGE = { tone: 'success', label: 'Signed' } as const;
 const AWAITING_BADGE = { tone: 'warning', label: 'Awaiting signatures' } as const;
 
-/**
- * The signature panel's state from the stored lease fields and its latest signing version. Reads
- * only stored state; the agreement tab is where status checks and PDF retries run.
- */
+/** Where a lease's signatures stand, from what is stored about it and its latest sent copy. */
 export function signatureSummary(input: {
   eSignStatus: string;
   signedAt: Date | null;
   agreement: AgreementState | null;
   /** A stored lease document of kind LEASE (an uploaded or seeded signed agreement). */
-  leaseFile: { id: string; name: string } | null;
-  tenants: { id: string; name: string }[];
-  formatDate: (date: Date) => string;
+  leaseFileId: string | null;
 }): SignatureSummary {
-  const { eSignStatus, agreement, leaseFile, tenants, formatDate } = input;
-  const current = agreement && !agreement.supersededAt ? agreement : null;
-  if (current) {
-    const signers = current.parties.map((p, index) => ({
-      key: `${p.role}-${index}`,
-      label: `${roleLabel(p.role)} · ${p.expectedName}`,
-      signed: Boolean(p.signedAt),
-    }));
-    const archived = current.files.find((f) => f.slot === 'LEASE')?.documentId ?? null;
-    if (current.signedAt) {
-      const when = `All parties signed ${formatDate(current.signedAt)} · version ${current.version}`;
-      const signed = { badge: SIGNED_BADGE, signedOn: current.signedAt, signers };
-      if (current.archiveStatus === 'ARCHIVED' && archived)
-        return {
-          ...signed,
-          state: 'done',
-          headline: 'Signed agreement on file',
-          caption: `${when} · Signed lease agreement.pdf`,
-          signedFileId: archived,
-          pdfMissing: false,
-        };
-      if (current.archiveStatus === 'PDF_FAILED')
-        return {
-          ...signed,
-          state: 'attention',
-          headline: 'Signed PDF unavailable',
-          caption: `${when}. ${current.archiveError || 'The signed PDF could not be stored yet.'} Signatures are saved; no one signs again.`,
-          signedFileId: null,
-          pdfMissing: true,
-        };
-      return {
-        ...signed,
-        state: 'pending',
-        headline: 'Signed · preparing the PDF',
-        caption: `${when}. The final PDF is processing.`,
-        signedFileId: null,
-        pdfMissing: false,
-      };
-    }
-    const signedCount = signers.filter((s) => s.signed).length;
-    return {
-      state: 'pending',
-      headline: 'Awaiting signatures',
-      caption: `${signedCount} of ${signers.length} signed · version ${current.version}. Each person signs from their own account.`,
-      badge: AWAITING_BADGE,
-      signedOn: null,
-      signedFileId: null,
-      pdfMissing: false,
-      signers,
-    };
-  }
-  const tenantSigners = (signed: boolean) =>
-    tenants.map((t) => ({ key: t.id, label: `Tenant · ${t.name}`, signed }));
-  if (eSignStatus === 'SIGNED') {
-    // Historical status only: no signing record says who signed, so name the tenants instead.
-    const signers = [
-      ...tenants.map((t) => ({
-        key: t.id,
-        label: t.name,
-        signed: false,
-        note: 'Named tenant',
-      })),
-      { key: 'verify', label: 'Signer details', signed: false, note: 'Review in PDF' },
-    ];
-    const when = input.signedAt
-      ? `Historical status: signed ${formatDate(input.signedAt)}`
-      : 'Historical status: marked signed';
-    const historical = {
-      badge: SIGNED_BADGE,
-      signedOn: input.signedAt,
-      historical: true,
-      signers,
-    };
-    return leaseFile
-      ? {
-          ...historical,
-          state: 'done',
-          headline: 'Signed agreement on file',
-          caption: `${when} · ${leaseFile.name} is on file · the signed agreement is locked; changes go in an addendum`,
-          signedFileId: leaseFile.id,
-          pdfMissing: false,
-        }
-      : {
-          ...historical,
-          state: 'attention',
-          headline: 'Signed PDF unavailable',
-          caption: `${when}. Verify it against the original agreement; no signed PDF is stored on this lease yet.`,
-          signedFileId: null,
-          pdfMissing: true,
-        };
-  }
-  if (eSignStatus === 'DECLINED')
-    return {
-      state: 'attention',
-      headline: 'Signature declined',
-      caption: 'Review the agreement and prepare a new signing version.',
-      badge: { tone: 'danger', label: 'Declined' },
-      signedOn: null,
-      signedFileId: null,
-      pdfMissing: false,
-      signers: tenantSigners(false),
-    };
-  if (eSignStatus === 'SENT' || eSignStatus === 'PARTIALLY_SIGNED')
-    return {
-      state: 'pending',
-      headline: 'Awaiting signatures',
-      caption: 'Sent for signature. Each person signs from their own account.',
-      badge: AWAITING_BADGE,
-      signedOn: null,
-      signedFileId: null,
-      pdfMissing: false,
-      signers: tenantSigners(false),
-    };
-  return {
-    state: 'attention',
-    headline: 'Agreement not sent for signature',
-    caption: 'Prepare the agreement from the Agreement tab, then share the signing page.',
-    badge: { tone: 'neutral', label: 'Not sent' },
+  const { agreement } = input;
+  const changed = Boolean(agreement?.supersededAt);
+  // Whoever signed or was asked to sign a copy that no longer holds has to be asked again.
+  const eSignStatus = changed ? 'NOT_SENT' : input.eSignStatus;
+  const none = {
+    changed,
     signedOn: null,
     signedFileId: null,
-    pdfMissing: false,
     signers: [],
   };
+  if (agreement && !agreement.supersededAt) {
+    const { landlord, signedAt, archiveStatus } = agreement;
+    const signers = agreement.parties.map((party) => ({
+      key: party.id,
+      name: party.expectedName,
+      role: signingAs(party.role, party.expectedName, landlord),
+      signature: party.fullName,
+      signedAt: party.signedAt?.toISOString() ?? null,
+    }));
+    if (!signedAt) return { ...none, kind: 'OPEN', badge: AWAITING_BADGE, signers };
+    const file = agreement.files.find(({ slot }) => slot === 'LEASE')?.documentId ?? null;
+    return {
+      ...none,
+      kind:
+        archiveStatus === 'ARCHIVED' && file
+          ? 'SIGNED'
+          : archiveStatus === 'PDF_FAILED'
+            ? 'PDF_FAILED'
+            : 'PDF_PENDING',
+      badge: SIGNED_BADGE,
+      signedOn: signedAt,
+      signedFileId: archiveStatus === 'ARCHIVED' ? file : null,
+      signers,
+    };
+  }
+  if (eSignStatus === 'SIGNED')
+    return {
+      ...none,
+      kind: 'RECORDED',
+      badge: SIGNED_BADGE,
+      signedOn: input.signedAt,
+      signedFileId: input.leaseFileId,
+    };
+  if (eSignStatus === 'DECLINED')
+    return { ...none, kind: 'DECLINED', badge: { tone: 'danger', label: 'Declined' } };
+  if (eSignStatus === 'SENT' || eSignStatus === 'PARTIALLY_SIGNED')
+    return { ...none, kind: 'OPEN', badge: AWAITING_BADGE };
+  return { ...none, kind: 'NOT_SENT', badge: { tone: 'neutral', label: 'Not sent' } };
 }
 
 export type SignatureBanner = {
   title: string;
   detail: string;
+  attention: boolean;
   /** At most one action; `tab` is the lease section it opens. */
-  action: { label: string; tab: 'agreement' | 'documents'; ariaLabel: string } | null;
+  action: { label: string; tab: 'agreement' | 'documents'; ariaLabel: string };
 };
 
 /**
@@ -223,61 +151,69 @@ export type SignatureBanner = {
  */
 export function signatureBanner(
   summary: SignatureSummary,
-  lease: { status: string; eSignStatus: string },
+  lease: { status: string },
   formatDate: (date: Date) => string,
 ): SignatureBanner | null {
-  const open = lease.status === 'ACTIVE' || lease.status === 'DRAFT';
-  const signed = summary.signedOn ? `Signed ${formatDate(summary.signedOn)}` : 'Marked signed';
-  if (summary.pdfMissing)
+  const { kind, signedOn, signers } = summary;
+  const signed = signedOn ? `Signed ${formatDate(signedOn)}` : 'Marked signed';
+  if (kind === 'PDF_FAILED')
     return {
       title: 'Signed PDF unavailable',
       detail: `${signed} · PDF not stored`,
-      // A historical lease has no signing record to archive: the signed copy is uploaded instead.
-      action: summary.historical
-        ? {
-            label: 'Upload PDF',
-            tab: 'documents',
-            ariaLabel: 'Upload PDF: add the signed agreement to the lease documents',
-          }
-        : {
-            label: 'Retry PDF',
-            tab: 'agreement',
-            ariaLabel: 'Retry PDF: check the signed PDF again from the agreement',
-          },
+      attention: true,
+      action: {
+        label: 'Retry PDF',
+        tab: 'agreement',
+        ariaLabel: 'Retry PDF: check the signed PDF again from the agreement',
+      },
     };
-  if (!open || summary.state === 'done') return null;
-  if (lease.eSignStatus === 'DECLINED')
+  // No signing record means no PDF to make: the signed copy is uploaded instead.
+  if (kind === 'RECORDED' && !summary.signedFileId)
+    return {
+      title: 'Signed PDF unavailable',
+      detail: `${signed} · PDF not stored`,
+      attention: true,
+      action: {
+        label: 'Upload PDF',
+        tab: 'documents',
+        ariaLabel: 'Upload PDF: add the signed agreement to the lease documents',
+      },
+    };
+  // A draft is finished and sent from the lease builder, which the header already offers.
+  const active = lease.status === 'ACTIVE';
+  if (kind === 'DECLINED' && active)
     return {
       title: 'Signature declined',
       detail: '',
+      attention: true,
       action: {
         label: 'Review agreement',
         tab: 'agreement',
-        ariaLabel: 'Review agreement and prepare a new signing version',
+        ariaLabel: 'Review agreement and send it again',
       },
     };
-  if (summary.headline === 'Awaiting signatures') {
-    const signers = summary.signers.filter((s) => !s.note);
-    const signedCount = signers.filter((s) => s.signed).length;
+  if (kind === 'OPEN' && (active || lease.status === 'DRAFT'))
     return {
       title: 'Awaiting signatures',
-      detail: signers.length ? `${signedCount} of ${signers.length} signed` : 'Sent for signature',
+      detail: signers.length
+        ? `${signers.filter((signer) => signer.signedAt).length} of ${signers.length} signed`
+        : 'Sent for signature',
+      attention: false,
       action: {
         label: 'Review signatures',
         tab: 'agreement',
         ariaLabel: 'Review signatures on the lease agreement',
       },
     };
-  }
-  // A draft is finished and sent from the lease wizard, which the header already offers.
-  if (lease.eSignStatus === 'NOT_SENT' && lease.status === 'ACTIVE')
+  if (kind === 'NOT_SENT' && active)
     return {
-      title: 'Not sent for signature',
+      title: summary.changed ? 'Changed since it was sent' : 'Not sent for signature',
       detail: '',
+      attention: true,
       action: {
-        label: 'Send for signature',
+        label: summary.changed ? 'Send again' : 'Send for signature',
         tab: 'agreement',
-        ariaLabel: 'Send for signature from the lease agreement',
+        ariaLabel: `${summary.changed ? 'Send again' : 'Send for signature'} from the lease agreement`,
       },
     };
   return null;
@@ -317,7 +253,12 @@ export function termProgress(
   if (lease.status === 'ENDED' || lease.status === 'TERMINATED' || today >= end) {
     const moveOut = lease.status === 'TERMINATED' ? lease.moveOutDate : null;
     const ended = moveOut && moveOut < lease.endDate ? moveOut : lease.endDate;
-    return { label: `Ended ${formatDate(ended)}`, detail: `${months}-month term`, percent: null, months };
+    return {
+      label: `Ended ${formatDate(ended)}`,
+      detail: `${months}-month term`,
+      percent: null,
+      months,
+    };
   }
   const s = lease.startDate;
   const month =

@@ -280,8 +280,7 @@ export const WordingEditor = memo(function WordingEditor({
       }}
       onClick={(event) => {
         const target = (event.target as HTMLElement).closest<HTMLElement>('[data-field]');
-        if (target && root.current?.contains(target))
-          onChipClick?.(target.dataset.field!, target);
+        if (target && root.current?.contains(target)) onChipClick?.(target.dataset.field!, target);
       }}
       onKeyDown={(event) => {
         const el = root.current;

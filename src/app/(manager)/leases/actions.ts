@@ -6,6 +6,7 @@ import { requireManagerRole, requireManagerWriteRole } from '@/lib/auth/access';
 import { deleteLeaseDraft } from '@/lib/lease-create/delete-draft';
 import { parseTerms } from '@/lib/leases/core';
 import { recordNotice } from '@/lib/leases/events';
+import { reopenLease } from '@/lib/leases/reopen';
 import { parseIsoDate } from '@/lib/tenants/validation';
 import {
   activateLease,
@@ -67,6 +68,22 @@ export async function editTermsAction(
   revalidatePath('/leases');
   revalidatePath(`/leases/${leaseId}`);
   return { ok: true, message: 'Lease terms saved.' };
+}
+
+/** Takes a started lease back to the builder, where all of it can be changed. */
+export async function editLeaseAction(
+  _prev: LeaseFormState,
+  form: FormData,
+): Promise<LeaseFormState> {
+  const session = await requireManagerWriteRole();
+  const leaseId = String(form.get('leaseId') ?? '');
+  try {
+    await reopenLease(session.organizationId, leaseId, session.name);
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath('/leases');
+  redirect(`/leases/new?draft=${encodeURIComponent(leaseId)}`);
 }
 
 export async function activateLeaseAction(

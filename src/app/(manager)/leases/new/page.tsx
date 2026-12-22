@@ -61,7 +61,7 @@ async function pickerUnits(
 }
 
 export default async function NewLeasePage({ searchParams }: { searchParams: Promise<Search> }) {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId, subjectId } = await requireManagerRole();
   const search = await searchParams;
 
   // A link to a draft resumes it. Once it has started it is a lease like any other.
@@ -176,7 +176,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
       key={`${unit.id}:${renewId ?? ''}`}
       placeLabel={unitLabel(unit.property, unit)}
       propertyId={unit.propertyId}
-      owner={owner}
+      owner={owner && { ...owner, you: unit.property.ownerId === subjectId }}
       tenants={tenants.map(({ id, name, email }) => ({
         id,
         name,
@@ -207,6 +207,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
       step={saved?.step ?? 0}
       furthestStep={saved?.furthestStep ?? 0}
       savedAt={saved?.savedAt ?? null}
+      sent={saved?.sent ?? false}
       files={files.map((file) => ({
         id: file.id,
         name: file.name,

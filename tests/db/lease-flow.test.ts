@@ -144,6 +144,20 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
     },
   );
 
+  check('starts the day after the lease the home has now', async () => {
+    const h = await home();
+    const starts = async (unitId: string) =>
+      (await newLeaseDraft(h.organizationId, { unitId }, client)).startDate;
+    const today = new Date().toISOString().slice(0, 10);
+    expect(await starts(h.unit.id)).toBe(today);
+    const { leaseId } = await saved(h);
+    // A draft does not take the home yet.
+    expect(await starts(h.unit.id)).toBe(today);
+    await activateLease(h.organizationId, leaseId, client);
+    expect(await starts(h.unit.id)).toBe('2071-01-01');
+    expect(await starts(h.otherUnit.id)).toBe(today);
+  });
+
   check('saves as far as it goes and never over someone else’s newer copy', async () => {
     const h = await home();
     const { draft, leaseId, savedAt } = await saved(h, { monthlyRent: 'abc', tenantIds: [] });

@@ -9,6 +9,7 @@ import {
   removeTerm,
   resetTerm,
   restoreTerm,
+  revertTerms,
   setConflictAside,
   setTermValue,
   termSuggestions,
@@ -16,6 +17,7 @@ import {
   withChargeClause,
   withFieldInTerm,
 } from '@/lib/lease-create/lease-edits';
+import { leaseLimits, withinLimit } from '@/lib/lease-create/fees';
 import { leaseSummary, moveInCharges } from '@/lib/lease-create/lease-summary';
 import { stateLease } from '@/lib/lease-create/state-leases';
 import type { TemplateContent, TemplateDefinition } from '@/lib/lease-create/templates';
@@ -101,6 +103,18 @@ describe('changing a clause on one lease', () => {
     expect(offered(restoreTerm(draft, 'lease.guests'), 'CLAUSE')[0].removed).toBeUndefined();
   });
 
+  it('undoes one removal and leaves every later edit alone', () => {
+    const before = updateTerm(ready(), 'rent', { body: 'Rent is due monthly.' });
+    const after = removeTerm(before, 'deposit');
+    const later = updateTerm(after, 'home', { title: 'The home' });
+    const back = revertTerms(later, before, after);
+    expect(shown(back)).toEqual(shown(before));
+    expect(back.termOverrides).toEqual({
+      rent: { body: 'Rent is due monthly.' },
+      home: { title: 'The home' },
+    });
+  });
+
   it('swaps the California rent limit for the exemption, and back', () => {
     const draft = ready({ propertyState: 'CA', template: template(stateLease('CA')) });
     const limits = shown(draft).find((id) => id.endsWith('ca-rent-limits'))!;
@@ -162,6 +176,31 @@ describe('values changed inside the wording', () => {
     expect(amountOf(ready({ lateFeeEnabled: false, lateFee: '0' }), 'lateFee')).toBe('0');
     expect(typedValue(ready(), 'monthly_rent')).toBe('1500');
     expect(typedValue(ready({ placeholderValues: { quiet_hours: 'ten' } }), 'quiet_hours')).toBe('ten');
+  });
+});
+
+describe('amounts past a limit the state sets', () => {
+  const parts = (draft: WizardDraft) => leaseLimits(draft).map(({ part, fix }) => [part, fix]);
+
+  it('are found from the lease’s own rent, and one click keeps to them', () => {
+    const texas = ready({ deposit: '9000', lateFee: '75' });
+    expect(parts(texas)).toEqual([]);
+    const california = settle({ ...texas, propertyState: 'CA' });
+    expect(parts(california)).toEqual([['deposit', '1500.00']]);
+    const [problem] = leaseLimits(california);
+    expect(leaseLimits(settle({ ...california, ...withinLimit(problem) }))).toEqual([]);
+  });
+
+  it('leave out charges that are switched off', () => {
+    // North Carolina limits a late fee to $15 or 5% of the rent, and asks for 5 days of grace.
+    const lease = ready({ propertyState: 'NC', deposit: '1000', lateFee: '100', graceDays: 2 });
+    expect(parts(lease)).toEqual([
+      ['lateFee', '75.00'],
+      ['graceDays', '5'],
+    ]);
+    expect(parts(settle({ ...lease, lateFeeEnabled: false }))).toEqual([]);
+    const [, days] = leaseLimits(lease);
+    expect(withinLimit(days)).toEqual({ graceDays: 5 });
   });
 });
 

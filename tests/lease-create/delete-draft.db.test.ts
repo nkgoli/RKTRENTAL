@@ -106,7 +106,7 @@ describe.skipIf(!live)('draft lease deletion (database)', () => {
       },
       db,
     );
-    if (!saved.ok) throw new Error(JSON.stringify(saved.errors));
+    if (!saved.ok) throw new Error(JSON.stringify(saved));
     return saved.leaseId;
   }
 

@@ -9,6 +9,7 @@ import {
   loadLeaseDraft,
   saveLeaseDraft,
 } from '@/lib/lease-create/drafts';
+import { startingFees } from '@/lib/lease-create/fees';
 import { newLeaseDraft, renewalDraft } from '@/lib/lease-create/start';
 import type { WizardDraft } from '@/lib/lease-create/types';
 import { activateLease, updateLeaseTerms } from '@/lib/leases/service';

@@ -3,41 +3,42 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react';
 import { cx } from '@/components/ui';
 import { Glyph } from '@/components/lease-builder/icons';
-import { SECTION_TITLES } from '@/components/lease-document/Sheet';
 import { SECTIONS, type TemplateItem, type TemplateSection } from '@/lib/lease-create/templates';
-import styles from './template-editor.module.css';
+import { SECTION_TITLES } from './Sheet';
+import styles from './workspace.module.css';
 
-/** The lease at a glance: find a clause, jump to it, drag it somewhere else, or add one. */
+type OutlineItem = Pick<TemplateItem, 'id' | 'section' | 'title' | 'body'>;
+
+/** The lease at a glance: find a clause, jump to it and, where that is possible, move or add one. */
 export function Outline({
   items,
   current,
   flagged,
-  readOnly,
   onGo,
   onPlace,
   onMove,
   onAdd,
 }: {
-  items: TemplateItem[];
+  items: OutlineItem[];
   current: string | null;
   /** Clauses with something to fix, or that conflict with another one. */
-  flagged: ReadonlyMap<string, 'bad' | 'warn'>;
-  /** Only finds and jumps to clauses. */
-  readOnly?: boolean;
+  flagged?: ReadonlyMap<string, 'bad' | 'warn'>;
   onGo: (id: string) => void;
-  onPlace: (id: string, index: number) => void;
-  onMove: (id: string, by: number) => void;
-  onAdd: (section: TemplateSection, anchor: Element) => void;
+  /** Dropped at this position in its section. */
+  onPlace?: (id: string, index: number) => void;
+  /** Moved up or down from the keyboard. */
+  onMove?: (id: string, by: number) => void;
+  onAdd?: (section: TemplateSection, anchor: Element) => void;
 }) {
   const [query, setQuery] = useState('');
-  const dragging = useRef<TemplateItem | null>(null);
+  const dragging = useRef<OutlineItem | null>(null);
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null);
   const words = useMemo(() => query.toLowerCase().split(/\s+/).filter(Boolean), [query]);
-  const matches = (item: TemplateItem) => {
+  const matches = (item: OutlineItem) => {
     const text = `${item.title} ${item.body.replaceAll('_', ' ')}`.toLowerCase();
     return words.every((word) => text.includes(word));
   };
-  const over = (event: DragEvent<HTMLLIElement>, item: TemplateItem) => {
+  const over = (event: DragEvent<HTMLLIElement>, item: OutlineItem) => {
     if (!dragging.current || dragging.current.section !== item.section) return;
     event.preventDefault();
     const box = event.currentTarget.getBoundingClientRect();
@@ -61,13 +62,13 @@ export function Outline({
       {SECTIONS.map((section) => {
         const list = items.filter((item) => item.section === section);
         const shown = list.filter(matches);
-        if (!shown.length && (words.length || readOnly)) return null;
+        if (!shown.length && (words.length || !onAdd)) return null;
         return (
           <section key={section}>
             <header className={styles.outlineHead}>
               <h2>{SECTION_TITLES[section]}</h2>
               <span>{list.length}</span>
-              {!readOnly && (
+              {onAdd && (
                 <button
                   type="button"
                   className={styles.outlineAdd}
@@ -85,7 +86,7 @@ export function Outline({
                 return (
                   <li
                     key={item.id}
-                    draggable={!readOnly && !words.length}
+                    draggable={Boolean(onPlace) && !words.length}
                     data-drop={drop?.id === item.id ? (drop.after ? 'after' : 'before') : undefined}
                     onDragStart={(event) => {
                       dragging.current = item;
@@ -104,7 +105,7 @@ export function Outline({
                       if (!moving || !drop || moving.section !== item.section) return;
                       const from = list.findIndex((entry) => entry.id === moving.id);
                       const to = index + (drop.after ? 1 : 0);
-                      onPlace(moving.id, to > from ? to - 1 : to);
+                      onPlace?.(moving.id, to > from ? to - 1 : to);
                       dragging.current = null;
                       setDrop(null);
                     }}
@@ -115,7 +116,7 @@ export function Outline({
                       aria-current={current === item.id || undefined}
                       onClick={() => onGo(item.id)}
                       onKeyDown={(event) => {
-                        if (!event.altKey || readOnly) return;
+                        if (!event.altKey || !onMove) return;
                         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
                         event.preventDefault();
                         event.stopPropagation();
@@ -124,12 +125,12 @@ export function Outline({
                     >
                       <span className={styles.outlineNumber}>{index + 1}</span>
                       <span className={styles.outlineTitle}>{item.title.trim() || 'Untitled'}</span>
-                      {flagged.has(item.id) && (
+                      {flagged?.has(item.id) && (
                         <span className={styles.outlineFlag} data-tone={flagged.get(item.id)}>
                           <span className={styles.srOnly}>, needs attention</span>
                         </span>
                       )}
-                      {!readOnly && <Glyph name="grip" className={styles.grip} />}
+                      {onPlace && <Glyph name="grip" className={styles.grip} />}
                     </button>
                   </li>
                 );

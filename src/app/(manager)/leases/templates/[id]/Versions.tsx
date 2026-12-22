@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { VersionSummary } from '@/lib/lease-create/template-service';
 import type { TemplateContent } from '@/lib/lease-create/templates';
 import { templateVersionAction, templateVersionsAction } from '../actions';
+import ws from '@/components/lease-document/workspace.module.css';
 import styles from './template-editor.module.css';
 
 const when = (iso: string) =>
@@ -78,11 +79,11 @@ export function useVersions(id: string, open: boolean, current: number): Version
 export function VersionList({ versions, current }: { versions: VersionState; current: number }) {
   const { list, selected, select } = versions;
   return (
-    <div className={styles.panelInner}>
-      <section className={styles.group}>
-        <h2 className={styles.panelTitle}>Versions</h2>
-        {list && !list.length && <p className={styles.panelEmpty}>Nothing published yet</p>}
-        {!list && !versions.error && <p className={styles.panelEmpty}>Loading…</p>}
+    <div className={ws.panelInner}>
+      <section className={ws.group}>
+        <h2 className={ws.panelTitle}>Versions</h2>
+        {list && !list.length && <p className={ws.panelEmpty}>Nothing published yet</p>}
+        {!list && !versions.error && <p className={ws.panelEmpty}>Loading…</p>}
         <ol className={styles.versionList}>
           {list?.map((entry) => (
             <li key={entry.version}>

@@ -16,6 +16,11 @@ import { withLeaseValue } from './value-sources';
 
 /** Every change one lease can make to its wording. Each returns a new draft, or the same one unchanged. */
 
+const without = <T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit<T, K> =>
+  Object.fromEntries(
+    Object.entries(value).filter(([key]) => !keys.includes(key as K)),
+  ) as Omit<T, K>;
+
 const templateItem = (draft: WizardDraft, id: string) =>
   draft.template?.items.find((item) => item.id === id);
 
@@ -34,10 +39,11 @@ function withOverride(draft: WizardDraft, id: string, change: TermOverride): Wiz
   const before = draft.termOverrides[id] ?? {};
   const keys = new Set([...Object.keys(before), ...Object.keys(next)]) as Set<keyof TermOverride>;
   if ([...keys].every((key) => before[key] === next[key])) return draft;
-  const { [id]: _was, ...rest } = draft.termOverrides;
   return {
     ...draft,
-    termOverrides: Object.keys(next).length ? { ...draft.termOverrides, [id]: next } : rest,
+    termOverrides: Object.keys(next).length
+      ? { ...draft.termOverrides, [id]: next }
+      : without(draft.termOverrides, id),
   };
 }
 
@@ -48,16 +54,16 @@ export const updateTerm = (
 ): WizardDraft => withOverride(draft, id, { ...draft.termOverrides[id], ...patch });
 
 /** Back to the template's wording. */
-export function resetTerm(draft: WizardDraft, id: string): WizardDraft {
-  const { title: _title, body: _body, bold: _bold, ...rest } = draft.termOverrides[id] ?? {};
-  return templateItem(draft, id) ? withOverride(draft, id, rest) : draft;
-}
+export const resetTerm = (draft: WizardDraft, id: string): WizardDraft =>
+  templateItem(draft, id)
+    ? withOverride(draft, id, without(draft.termOverrides[id] ?? {}, 'title', 'body', 'bold'))
+    : draft;
 
 /** Puts back a clause that was removed from this lease. */
-export function restoreTerm(draft: WizardDraft, id: string): WizardDraft {
-  const { included: _included, ...rest } = draft.termOverrides[id] ?? {};
-  return templateItem(draft, id) ? withOverride(draft, id, rest) : draft;
-}
+export const restoreTerm = (draft: WizardDraft, id: string): WizardDraft =>
+  templateItem(draft, id)
+    ? withOverride(draft, id, without(draft.termOverrides[id] ?? {}, 'included'))
+    : draft;
 
 const termIds = (draft: WizardDraft) => [
   ...(draft.template?.items.map((item) => item.id) ?? []),
@@ -73,10 +79,10 @@ function stoodInFor(draft: WizardDraft, id: string): string | undefined {
 }
 
 export function removeTerm(draft: WizardDraft, id: string): WizardDraft {
-  const { [id]: override, ...rest } = draft.termOverrides;
+  const override = draft.termOverrides[id];
   if (templateItem(draft, id)) return withOverride(draft, id, { ...override, included: false });
   if (!override) return draft;
-  const next = { ...draft, termOverrides: rest };
+  const next = { ...draft, termOverrides: without(draft.termOverrides, id) };
   const back = stoodInFor(draft, id);
   return back ? restoreTerm(next, back) : next;
 }

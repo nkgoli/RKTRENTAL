@@ -125,7 +125,9 @@ export function applyState(
     values,
     items: [
       ...kept,
-      ...added.map(({ replaces: _replaces, ...item }) => item),
+      ...added.map(({ id, section, title, body, includeWhen, required, bold }) => ({
+        id, section, title, body, includeWhen, required, ...(bold ? { bold } : {}),
+      })),
     ].map((item, order) => ({ ...item, order })),
   };
 }

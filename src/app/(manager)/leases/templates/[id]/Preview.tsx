@@ -24,7 +24,7 @@ import {
   type ResolvedTerm,
   type TemplateContent,
 } from '@/lib/lease-create/templates';
-import styles from './template-editor.module.css';
+import ws from '@/components/lease-document/workspace.module.css';
 
 /** The lease as a tenant would read it, for a made-up home and tenant. */
 export function usePreview(content: TemplateContent, on: ReadonlySet<IncludeWhen>) {
@@ -108,11 +108,11 @@ export function PreviewOptions({
     onChange(next);
   };
   return (
-    <div className={styles.panelInner}>
-      <section className={styles.group}>
-        <h2 className={styles.panelTitle}>Example lease</h2>
+    <div className={ws.panelInner}>
+      <section className={ws.group}>
+        <h2 className={ws.panelTitle}>Example lease</h2>
         {choices.map(({ label, options }) => (
-          <div key={label} className={styles.choice} role="radiogroup" aria-label={label}>
+          <div key={label} className={ws.choice} role="radiogroup" aria-label={label}>
             {options.map((option) => (
               <label key={option}>
                 <input
@@ -128,7 +128,7 @@ export function PreviewOptions({
         ))}
       </section>
       {switches.length > 0 && (
-        <section className={styles.group}>
+        <section className={ws.group}>
           {switches.map((condition) => {
             const checked = on.has(condition);
             return (
@@ -137,7 +137,7 @@ export function PreviewOptions({
                 type="button"
                 role="switch"
                 aria-checked={checked}
-                className={styles.switchRow}
+                className={ws.switchRow}
                 onClick={() =>
                   set(
                     condition,

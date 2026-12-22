@@ -1,5 +1,5 @@
 import { Glyph } from '@/components/lease-builder/icons';
-import styles from './template-editor.module.css';
+import styles from './workspace.module.css';
 
 /** The law behind a value or a clause. */
 export const SourceLink = ({

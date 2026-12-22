@@ -16,13 +16,17 @@ import { ConfirmDialog, Dialog, cx, useToast } from '@/components/ui';
 import { Glyph } from '@/components/lease-builder/icons';
 import { useBuilderShell } from '@/components/lease-builder/useBuilderShell';
 import { ConflictList, type ConflictActions } from '@/components/lease-document/Conflicts';
+import { Outline } from '@/components/lease-document/Outline';
 import { PickList, type PickOption } from '@/components/lease-document/PickList';
 import { Popover, type Anchor } from '@/components/lease-document/Popover';
 import { SECTION_TITLES, Sheet, SheetSection } from '@/components/lease-document/Sheet';
 import { TemplateSheet, chipLook } from '@/components/lease-document/TemplateSheet';
+import { ValueField } from '@/components/lease-document/ValueField';
 import { useAutosave, type SaveOutcome } from '@/components/lease-document/useAutosave';
+import { useClauses } from '@/components/lease-document/useClauses';
 import { useHistory } from '@/components/lease-document/useHistory';
 import { useMedia } from '@/components/lease-document/useMedia';
+import ws from '@/components/lease-document/workspace.module.css';
 import { templateConflicts, withLeaseField, type Conflict } from '@/lib/lease-create/conflicts';
 import {
   LEASE_FIELDS,
@@ -70,9 +74,8 @@ import {
 } from '@/lib/lease-create/templates';
 import { STATE_NAMES, stateName, type StateCode } from '@/lib/lease-create/us-states';
 import { publishTemplateAction, saveTemplateDraftAction, setTemplatePropertiesAction } from '../actions';
-import { ClauseBlock, problemFor, type ClauseEvents, type ClauseHandle } from './ClauseBlock';
-import { Outline } from './Outline';
-import { Panel, Value, type PanelTab } from './Panel';
+import { ClauseBlock, problemFor, type ClauseEvents } from './ClauseBlock';
+import { ASKED, Panel, type PanelTab } from './Panel';
 import { PreviewOptions, PreviewSheet, usePreview } from './Preview';
 import { VersionList, useVersions } from './Versions';
 import styles from './template-editor.module.css';
@@ -116,8 +119,6 @@ export function TemplateEditor({
   const [mode, setMode] = useState<Mode>('edit');
   const [tab, setTab] = useState<PanelTab>(initialTab);
   const [sheet, setSheet] = useState<'outline' | 'panel' | null>(null);
-  const [active, setActive] = useState<string | null>(null);
-  const [inView, setInView] = useState<string | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [chip, setChip] = useState<{ id: string; key: string; element: HTMLElement } | null>(null);
   const [checked, setChecked] = useState(false);
@@ -128,7 +129,21 @@ export function TemplateEditor({
   );
   const [properties, setProperties] = useState(initialProperties);
 
-  const canvas = useRef<HTMLDivElement>(null);
+  const {
+    canvas,
+    scrolling,
+    active,
+    setActive,
+    inView,
+    setInView,
+    refFor,
+    handle,
+    scrollTo,
+    afterEdit,
+    focusClause,
+    goTo,
+    holdOutline,
+  } = useClauses();
   const nameInput = useRef<HTMLInputElement>(null);
   const newest = useRef(content);
   useLayoutEffect(() => {
@@ -244,65 +259,20 @@ export function TemplateEditor({
 
   /* ----------------------------------------------------------------------------- Clauses */
 
-  const [handles] = useState(() => new Map<string, ClauseHandle>());
-  const [refs] = useState(() => new Map<string, (handle: ClauseHandle | null) => void>());
-  const refFor = (id: string) => {
-    let ref = refs.get(id);
-    if (!ref) {
-      ref = (handle) => {
-        if (handle) handles.set(id, handle);
-        else handles.delete(id);
-      };
-      refs.set(id, ref);
-    }
-    return ref;
-  };
-
-  /** False when the clause is not on screen, or not yet. */
-  const scrollTo = useCallback((id: string, block: ScrollLogicalPosition = 'start') => {
-    const clause = canvas.current?.querySelector(`[data-clause="${CSS.escape(id)}"]`);
-    clause?.scrollIntoView({ block, behavior: 'instant' });
-    return Boolean(clause);
-  }, []);
-
-  /** Runs once the lease on screen has caught up with an edit; false asks to be run again. */
-  const after = useRef<(() => boolean | void) | null>(null);
-  const settle = useCallback(() => {
-    const run = after.current;
-    if (run && run() !== false && after.current === run) after.current = null;
-  }, []);
-  useEffect(settle, [settle, content, mode]);
-
-  const focusClause = useCallback(
-    (id: string, part: 'title' | 'start' | 'end') => {
-      const go = () => {
-        const handle = handles.get(id);
-        if (!handle) return false;
-        scrollTo(id, 'center');
-        if (part === 'title') handle.focusTitle();
-        else handle.wording()?.focus(part);
-        return true;
-      };
-      if (!go()) after.current = go;
-    },
-    [handles, scrollTo],
-  );
-
   const place = useCallback(
     (id: string, recipe: (current: TemplateContent) => TemplateContent) => {
       // Moving a clause on the page drops focus from it, so give it back.
       const focused = document.activeElement as HTMLElement | null;
-      after.current = () => {
-        const handle = handles.get(id);
+      afterEdit(() => {
         if (focused?.isConnected && document.activeElement !== focused) {
-          if (focused.isContentEditable) handle?.wording()?.focus('last');
+          if (focused.isContentEditable) handle(id)?.wording()?.focus('last');
           else focused.focus({ preventScroll: true });
         }
         scrollTo(id, 'nearest');
-      };
+      });
       change(recipe);
     },
-    [change, handles, scrollTo],
+    [afterEdit, change, handle, scrollTo],
   );
 
   const freshId = useCallback(
@@ -331,7 +301,7 @@ export function TemplateEditor({
       const at = siblings.indexOf(gone);
       const before = siblings[at - 1]?.id ?? null;
       const next = siblings[at + 1]?.id ?? before;
-      if (next) after.current = () => handles.get(next)?.focusTitle();
+      if (next) afterEdit(() => handle(next)?.focusTitle());
       change((current) => removeItem(current, id));
       toast.push({
         tone: 'info',
@@ -345,7 +315,7 @@ export function TemplateEditor({
         },
       });
     },
-    [change, focusClause, handles, toast],
+    [afterEdit, change, focusClause, handle, toast],
   );
 
   /** Undo and redo can change something out of sight. */
@@ -409,8 +379,8 @@ export function TemplateEditor({
       },
       field: (id, anchor) => setPicking({ kind: 'field', id, anchor }),
       slash: (id) => {
-        const handle = handles.get(id);
-        const anchor = handle?.wording()?.caretRect() ?? handle?.element();
+        const clause = handle(id);
+        const anchor = clause?.wording()?.caretRect() ?? clause?.element();
         if (anchor) setPicking({ kind: 'field', id, anchor });
       },
       chip: (id, key, element) => setChip({ id, key, element }),
@@ -429,7 +399,7 @@ export function TemplateEditor({
           focusClause(copy, 'title');
           change((current) => duplicateItem(current, id, copy));
         }
-        const anchor = handles.get(id)?.element();
+        const anchor = handle(id)?.element();
         if (action === 'add' && anchor)
           setPicking({ kind: 'clause', section: item.section, after: id, anchor });
       },
@@ -437,7 +407,19 @@ export function TemplateEditor({
       redo: forward,
       conflict: conflictActions,
     }),
-    [back, change, conflictActions, focusClause, forward, freshId, handles, place, remove],
+    [
+      back,
+      change,
+      conflictActions,
+      focusClause,
+      forward,
+      freshId,
+      handle,
+      place,
+      remove,
+      setActive,
+      setInView,
+    ],
   );
 
   const { values, labels } = content;
@@ -469,7 +451,7 @@ export function TemplateEditor({
 
   function putField(key: string) {
     if (picking?.kind !== 'field') return;
-    const wording = handles.get(picking.id)?.wording();
+    const wording = handle(picking.id)?.wording();
     setPicking(null);
     if (picking.replace) wording?.replaceField(picking.replace, key);
     else wording?.insertField(key);
@@ -479,7 +461,7 @@ export function TemplateEditor({
     const open = picking;
     setPicking(null);
     if (!escaped || !open) return;
-    if (open.kind === 'field') handles.get(open.id)?.wording()?.focus('last');
+    if (open.kind === 'field') handle(open.id)?.wording()?.focus('last');
     else if (open.anchor instanceof HTMLElement) open.anchor.focus();
   }
 
@@ -514,7 +496,6 @@ export function TemplateEditor({
 
   const preview = usePreview(content, conditions);
   const versions = useVersions(template.id, mode === 'history', version);
-  useEffect(settle, [settle, versions.content]);
   /** A version's wording under the name the template has now. */
   const older = versions.content && { ...versions.content, name: content.name };
   const restorable = older && !sameContent(older, content);
@@ -528,20 +509,6 @@ export function TemplateEditor({
 
   /* ------------------------------------------------------------------------------ Layout */
 
-  // The outline follows along as the page is scrolled by hand.
-  const byHand = useRef(false);
-  const follow = () => {
-    const root = canvas.current;
-    if (!byHand.current || !root) return;
-    const line = root.getBoundingClientRect().top + 140;
-    let current: string | null = null;
-    for (const element of root.querySelectorAll<HTMLElement>('[data-clause]')) {
-      if (element.getBoundingClientRect().top > line) break;
-      current = element.dataset.clause ?? null;
-    }
-    setInView(current);
-  };
-
   const shownItems =
     mode === 'preview' ? preview.terms : mode === 'history' ? (versions.content?.items ?? []) : content.items;
 
@@ -550,10 +517,10 @@ export function TemplateEditor({
     setPicking(null);
     setChip(null);
     setSheet(null);
-    byHand.current = false;
+    holdOutline();
     const at = inView;
     // Stay on the clause that was being read.
-    after.current = at ? () => scrollTo(at) : null;
+    afterEdit(at ? () => scrollTo(at) : null);
     setMode(next);
   }
 
@@ -562,24 +529,24 @@ export function TemplateEditor({
       items={shownItems}
       current={inView}
       flagged={flagged}
-      readOnly={mode !== 'edit'}
       onGo={(id) => {
-        byHand.current = false;
-        setInView(id);
         setSheet(null);
         if (mode === 'edit') setActive(id);
-        scrollTo(id);
+        goTo(id);
       }}
-      onPlace={(id, index) => place(id, (current) => placeItem(current, id, index))}
-      onMove={(id, by) => place(id, (current) => moveItem(current, id, by))}
-      onAdd={(section, button) => {
-        // On a phone the outline is a sheet over the page, so the list opens on the page instead.
-        const anchor = small ? canvas.current?.querySelector(`[data-add="${section}"]`) : button;
-        if (!anchor) return;
-        if (small) anchor.scrollIntoView({ block: 'center' });
-        setSheet(null);
-        setPicking({ kind: 'clause', section, anchor });
-      }}
+      {...(mode === 'edit' && {
+        onPlace: (id: string, index: number) =>
+          place(id, (current) => placeItem(current, id, index)),
+        onMove: (id: string, by: number) => place(id, (current) => moveItem(current, id, by)),
+        onAdd: (section: TemplateSection, button: Element) => {
+          // On a phone the outline is a sheet over the page, so the list opens on the page instead.
+          const anchor = small ? canvas.current?.querySelector(`[data-add="${section}"]`) : button;
+          if (!anchor) return;
+          if (small) anchor.scrollIntoView({ block: 'center' });
+          setSheet(null);
+          setPicking({ kind: 'clause', section, anchor });
+        },
+      })}
     />
   );
   const panel =
@@ -639,15 +606,15 @@ export function TemplateEditor({
 
   return (
     <div
-      className={styles.page}
+      className={ws.page}
       role="region"
       aria-label="Lease template"
       inert={!hydrated}
       onKeyDown={onKeyDown}
     >
-      <header className={styles.bar}>
+      <header className={ws.bar}>
         <Link
-          className={styles.back}
+          className={ws.back}
           href={LIBRARY}
           aria-label="Lease templates"
           onClick={(event) => {
@@ -658,8 +625,8 @@ export function TemplateEditor({
         >
           <Glyph name="back" />
         </Link>
-        <div className={styles.identity}>
-          <h1 className={styles.srOnly}>{content.name || 'Untitled lease'}</h1>
+        <div className={ws.identity}>
+          <h1 className={ws.srOnly}>{content.name || 'Untitled lease'}</h1>
           <input
             ref={nameInput}
             className={styles.name}
@@ -678,7 +645,7 @@ export function TemplateEditor({
             }}
           />
           {nameProblem && (
-            <span className={styles.problem} id="template-name-problem">
+            <span className={ws.problem} id="template-name-problem">
               {nameProblem}
             </span>
           )}
@@ -686,10 +653,10 @@ export function TemplateEditor({
             <span className={styles.stateTag}>{STATE_NAMES[content.state as StateCode]}</span>
           )}
         </div>
-        <div className={styles.status} data-tone={unsaved ? 'bad' : saving ? 'busy' : hasDraft ? 'draft' : 'ok'}>
+        <div className={ws.status} data-tone={unsaved ? 'bad' : saving ? 'busy' : hasDraft ? 'draft' : 'ok'}>
           <span role="status">{status}</span>
           {autosave.status === 'failed' && (
-            <button type="button" className={styles.textButton} onClick={() => void flush()}>
+            <button type="button" className={ws.textButton} onClick={() => void flush()}>
               Retry
             </button>
           )}
@@ -697,7 +664,7 @@ export function TemplateEditor({
         {conflicts.length > 0 && mode !== 'history' && (
           <button
             type="button"
-            className={styles.conflictCount}
+            className={ws.conflictCount}
             aria-expanded={listing !== null}
             onClick={(event) => {
               const anchor = event.currentTarget;
@@ -708,7 +675,7 @@ export function TemplateEditor({
             {conflicts.length === 1 ? '1 conflict' : `${conflicts.length} conflicts`}
           </button>
         )}
-        <div className={styles.history}>
+        <div className={ws.history}>
           <button
             type="button"
             className="icon-btn"
@@ -730,7 +697,7 @@ export function TemplateEditor({
             <Glyph name="redo" />
           </button>
         </div>
-        <div className={cx(styles.segments, styles.modes)} role="group" aria-label="View">
+        <div className={cx(ws.segments, styles.modes)} role="group" aria-label="View">
           {MODES.map(([key, label]) => (
             <button key={key} type="button" aria-pressed={mode === key} onClick={() => show(key)}>
               {label}
@@ -740,7 +707,7 @@ export function TemplateEditor({
         {mode === 'history' ? (
           <button
             type="button"
-            className={cx('btn btn-primary', styles.primary)}
+            className={cx('btn btn-primary', ws.primary)}
             disabled={!restorable}
             onClick={restore}
           >
@@ -749,7 +716,7 @@ export function TemplateEditor({
         ) : (
           <button
             type="button"
-            className={cx('btn btn-primary', styles.primary)}
+            className={cx('btn btn-primary', ws.primary)}
             disabled={busy || (!hasDraft && autosave.status === 'saved')}
             aria-busy={busy || undefined}
             onClick={(event) => void publish(event.currentTarget)}
@@ -759,22 +726,16 @@ export function TemplateEditor({
         )}
       </header>
 
-      <div className={styles.body} data-mode={mode}>
-        {!small && <aside className={styles.left}>{outline}</aside>}
+      <div className={ws.body} data-mode={mode}>
+        {!small && <aside className={ws.left}>{outline}</aside>}
 
         <div
           ref={canvas}
-          className={styles.canvas}
-          onScroll={follow}
-          onWheel={() => {
-            byHand.current = true;
-          }}
-          onTouchMove={() => {
-            byHand.current = true;
-          }}
+          className={ws.canvas}
+          {...scrolling}
         >
           {conflict && (
-            <div className={styles.banner} role="alert" data-tone="warn">
+            <div className={ws.banner} role="alert" data-tone="warn">
               <Glyph name="alert" />
               <strong>{conflict.savedBy ?? 'Someone else'} also changed this template</strong>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => takeTheirs(conflict)}>
@@ -786,7 +747,7 @@ export function TemplateEditor({
             </div>
           )}
           {autosave.status === 'failed' && (
-            <div className={styles.banner} role="alert" data-tone="bad">
+            <div className={ws.banner} role="alert" data-tone="bad">
               <Glyph name="alert" />
               <strong>{autosave.error}</strong>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => void flush()}>
@@ -795,13 +756,13 @@ export function TemplateEditor({
             </div>
           )}
           {mode === 'history' && versions.error && (
-            <div className={styles.banner} role="alert" data-tone="bad">
+            <div className={ws.banner} role="alert" data-tone="bad">
               <Glyph name="alert" />
               <strong>{versions.error}</strong>
             </div>
           )}
           {mode === 'edit' && hasOldPartyNames(content) && (
-            <div className={styles.banner}>
+            <div className={ws.banner}>
               <strong>This wording says Lessor and Lessee</strong>
               <button
                 type="button"
@@ -825,7 +786,7 @@ export function TemplateEditor({
             <TemplateSheet content={versions.content} />
           )}
           {mode === 'edit' && (
-            <Sheet className={styles.editing}>
+            <Sheet>
               {SECTIONS.map((section) => {
                 const list = content.items.filter((item) => item.section === section);
                 return (
@@ -868,7 +829,7 @@ export function TemplateEditor({
                     ))}
                     <button
                       type="button"
-                      className={styles.add}
+                      className={ws.add}
                       data-add={section}
                       onClick={(event) =>
                         setPicking({ kind: 'clause', section, anchor: event.currentTarget })
@@ -884,11 +845,11 @@ export function TemplateEditor({
           )}
         </div>
 
-        {!narrow && <aside className={styles.right}>{panel}</aside>}
+        {!narrow && <aside className={ws.right}>{panel}</aside>}
       </div>
 
       {narrow && (
-        <nav className={styles.dock} aria-label="Template tools">
+        <nav className={ws.dock} aria-label="Template tools">
           {small && (
             <button type="button" onClick={() => setSheet('outline')}>
               <Glyph name="list" />
@@ -906,7 +867,7 @@ export function TemplateEditor({
           open={sheet === 'outline'}
           onClose={() => setSheet(null)}
           title="Outline"
-          className={styles.drawer}
+          className={ws.drawer}
         >
           {outline}
         </Dialog>
@@ -916,7 +877,7 @@ export function TemplateEditor({
           open={sheet === 'panel'}
           onClose={() => setSheet(null)}
           title={mode === 'preview' ? 'Example lease' : mode === 'history' ? 'Versions' : 'Settings'}
-          className={styles.drawer}
+          className={ws.drawer}
         >
           {panel}
         </Dialog>
@@ -926,7 +887,7 @@ export function TemplateEditor({
         <Popover
           anchor={listing.anchor}
           label="Conflicts"
-          className={styles.conflictCard}
+          className={ws.conflictCard}
           onClose={(escaped) => {
             const { anchor } = listing;
             setListing(null);
@@ -990,10 +951,10 @@ export function TemplateEditor({
         <Popover
           anchor={chip.element}
           label={fieldLabel(chip.key, labels)}
-          className={styles.chipCard}
+          className={ws.chipCard}
           onClose={(escaped) => {
             setChip(null);
-            if (escaped) handles.get(chip.id)?.wording()?.focus('last');
+            if (escaped) handle(chip.id)?.wording()?.focus('last');
           }}
         >
           {isLeaseField(chip.key) ? (
@@ -1001,11 +962,11 @@ export function TemplateEditor({
           ) : (
             <>
               {!knownField(chip.key) && (
-                <div className={styles.value}>
+                <div className={ws.value}>
                   <label htmlFor="field-name">Field</label>
                   <input
                     id="field-name"
-                    className={styles.control}
+                    className={ws.control}
                     value={labels[chip.key] ?? fieldLabel(chip.key)}
                     maxLength={LIMITS.label}
                     onChange={(event) =>
@@ -1020,11 +981,12 @@ export function TemplateEditor({
                   />
                 </div>
               )}
-              <Value
+              <ValueField
                 name={chip.key}
                 label={knownField(chip.key) ? fieldLabel(chip.key, labels) : 'Value'}
                 value={values[chip.key] ?? ''}
-                state={content.state as StateCode | null}
+                placeholder={ASKED}
+                state={content.state}
                 rule={chipRule ?? undefined}
                 autoFocus
                 onChange={(value) =>
@@ -1032,7 +994,7 @@ export function TemplateEditor({
                 }
                 onDone={() => {
                   setChip(null);
-                  handles.get(chip.id)?.wording()?.focus('last');
+                  handle(chip.id)?.wording()?.focus('last');
                 }}
               />
             </>
@@ -1040,7 +1002,7 @@ export function TemplateEditor({
           <footer>
             <button
               type="button"
-              className={styles.textButton}
+              className={ws.textButton}
               onClick={() => {
                 setChip(null);
                 setPicking({ kind: 'field', id: chip.id, anchor: chip.element, replace: chip.element });
@@ -1050,10 +1012,10 @@ export function TemplateEditor({
             </button>
             <button
               type="button"
-              className={cx(styles.textButton, styles.danger)}
+              className={cx(ws.textButton, ws.danger)}
               onClick={() => {
                 setChip(null);
-                handles.get(chip.id)?.wording()?.replaceField(chip.element, null);
+                handle(chip.id)?.wording()?.replaceField(chip.element, null);
               }}
             >
               Remove

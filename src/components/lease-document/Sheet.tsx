@@ -74,19 +74,20 @@ export function Clause({
   title,
   aside,
   children,
-  className,
   id,
+  on,
 }: {
   number: number;
   title: string;
   aside?: ReactNode;
   children: ReactNode;
-  className?: string;
   /** Lets an outline find the clause. */
   id?: string;
+  /** Marks the clause something else on the screen is about. */
+  on?: boolean;
 }) {
   return (
-    <section className={cx(styles.clause, className)} data-clause={id}>
+    <section className={styles.clause} data-clause={id} data-on={on || undefined}>
       <span className={styles.number} aria-hidden="true">
         {number}.
       </span>
@@ -121,10 +122,14 @@ export function TermsView<
   terms,
   blank,
   aside,
+  on,
 }: {
   terms: T[];
+  /** How a field still in the wording is shown. */
   blank?: (key: string) => ReactNode;
   aside?: (term: T) => ReactNode;
+  /** The clause to mark. */
+  on?: string | null;
 }) {
   return SECTIONS.map((section) => {
     const list = terms.filter((term) => term.section === section);
@@ -138,6 +143,7 @@ export function TermsView<
             number={index + 1}
             title={term.title}
             aside={aside?.(term)}
+            on={term.id === on}
           >
             <Wording blank={blank} bold={term.bold}>
               {term.body}

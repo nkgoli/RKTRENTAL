@@ -32,21 +32,6 @@
   border-radius: 15px 15px 0 0;
   background: var(--hue-tint);
 }
-/* A band of the state's colour for the lease to stand on. */
-.thumb::before {
-  content: '';
-  position: absolute;
-  inset: 62% 0 0;
-  background: var(--hue);
-}
-.plate {
-  position: absolute;
-  right: 16px;
-  bottom: 14px;
-  width: 104px;
-  box-shadow: 0 8px 18px -8px rgb(9 24 74 / 55%);
-  transform: rotate(5deg);
-}
 .page {
   position: relative;
   height: 100%;
@@ -58,30 +43,19 @@
   color: #44536b;
   font-size: 5.5px;
   line-height: 1.6;
-  transform: rotate(-3deg);
-  transform-origin: 50% 100%;
   user-select: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .card,
-  .page,
-  .plate {
+  .card {
     transition:
-      top 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
-      transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+      top 0.2s ease,
       border-color var(--rr-duration) ease,
       box-shadow 0.2s ease;
   }
   /* Lifted with `top`: a transform here would make the card clip and carry its open menu. */
   .card:hover,
   .card:has(:global(.row-menu-open)) {
-    top: -4px;
-  }
-  .card:hover .page {
-    transform: translateY(-6px);
-  }
-  .card:hover .plate {
-    transform: rotate(-3deg) scale(1.08);
+    top: -3px;
   }
 }
 .page strong {
@@ -295,7 +269,7 @@ dialog.gallery {
   overflow-wrap: anywhere;
 }
 .choice small {
-  margin-top: -4px;
+  margin-top: -3px;
   color: var(--design-muted);
   font-size: 11.5px;
   font-weight: 400;
@@ -317,12 +291,12 @@ dialog.gallery {
   height: 18px;
 }
 .choice:hover {
-  background: var(--hue-tint);
+  background: var(--design-surface);
+  box-shadow: 0 0 0 1px var(--rr-border);
 }
 .choice:has(input:checked) {
-  background: var(--hue-tint);
-  box-shadow: inset 0 0 0 2px var(--hue);
-  color: var(--hue-ink);
+  background: var(--design-surface);
+  box-shadow: inset 0 0 0 2px var(--design-primary);
   font-weight: 600;
 }
 .choice:has(input:focus-visible) {
@@ -340,37 +314,6 @@ dialog.gallery {
 .row .miniPlate {
   flex: none;
   width: 52px;
-}
-/* The chosen plate hangs over the lease it belongs to. */
-.hung {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  float: right;
-  width: 128px;
-  margin: -6px -4px -64px 0;
-  box-shadow: 0 10px 20px -10px rgb(9 24 74 / 55%);
-  transform: rotate(4deg);
-  transform-origin: 12% 20%;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .miniPlate {
-    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-  .choice:hover .miniPlate {
-    transform: rotate(-3deg) scale(1.04);
-  }
-  .hung {
-    animation: hang 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-}
-@keyframes hang {
-  from {
-    transform: rotate(-22deg);
-  }
-  45% {
-    transform: rotate(14deg);
-  }
 }
 .none {
   margin: 20px 8px;

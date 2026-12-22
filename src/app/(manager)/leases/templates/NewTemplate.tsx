@@ -206,7 +206,6 @@ export function NewTemplate({
                     <label
                       key={entry.id}
                       className={cx(styles.choice, group === 'Your templates' && styles.row)}
-                      data-hue={plateHue(entry.state)}
                     >
                       <input
                         type="radio"
@@ -219,7 +218,7 @@ export function NewTemplate({
                           <Glyph name="plus" />
                         </span>
                       ) : (
-                        <StatePlate state={entry.state} plain className={styles.miniPlate} />
+                        <StatePlate state={entry.state} className={styles.miniPlate} />
                       )}
                       <span>{entry.label}</span>
                       {entry.hint && <small>{entry.hint}</small>}
@@ -240,9 +239,6 @@ export function NewTemplate({
         aria-label="Preview"
         data-hue={plateHue(choice?.state ?? null)}
       >
-        {choice && choice.source.kind !== 'blank' && (
-          <StatePlate key={choice.id} state={choice.state} className={styles.hung} />
-        )}
         {content && <TemplateSheet content={content} />}
         {choice?.source.kind === 'state' && (
           <p className={styles.legal}>

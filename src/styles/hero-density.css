@@ -9,7 +9,7 @@
 
 /* ---------- Page header ---------- */
 .topbar {
-  padding: 16px 16px 12px;
+  padding: 16px;
 }
 @media (min-width: 768px) {
   .topbar {
@@ -118,6 +118,9 @@
   .summary-band-stats .summary-stat .summary-stat-label,
   .summary-band-stats .summary-stat small {
     grid-column: 1;
+  }
+  .summary-band-stats .summary-stat .summary-stat-label:has(+ strong:last-child) {
+    grid-row: 1 / span 2;
   }
   .summary-band-stats .summary-stat strong {
     grid-column: 2;

@@ -18,6 +18,7 @@
   color: white;
 }
 .dashboard :global(.summary-band-main .eyebrow) {
+  width: 100%;
   color: var(--rr-sky);
 }
 .dashboard :global(.summary-band-value) {
@@ -116,11 +117,8 @@
   .dashboard :global(.summary-band-main) > * {
     width: 68%;
   }
-  .dashboard :global(.summary-band-main .eyebrow),
   .dashboard :global(.summary-band-main .summary-band-detail) {
     width: 100%;
-  }
-  .dashboard :global(.summary-band-main .summary-band-detail) {
     font-size: 14px;
   }
   .dashboard :global(.summary-band-foot .btn) {

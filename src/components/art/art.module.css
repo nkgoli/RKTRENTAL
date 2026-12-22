@@ -144,23 +144,15 @@
 
 .plate {
   display: block;
-  border-radius: 9% / 17%;
+}
+.plate rect {
+  fill: var(--hue-tint);
 }
 .plate text {
+  fill: var(--hue-ink);
   font-family: var(--design-heading-font);
-  text-anchor: middle;
-}
-.plateName {
-  font-size: 8.5px;
+  font-size: 34px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-}
-.plateCode {
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  /* A white edge keeps the letters clear of the landscape behind them. */
-  paint-order: stroke;
-  stroke: #fff;
-  stroke-width: 5px;
-  stroke-linejoin: round;
+  letter-spacing: 0.03em;
+  text-anchor: middle;
 }

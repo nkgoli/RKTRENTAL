@@ -176,13 +176,74 @@
   right: 10px;
   width: 92px;
 }
-/* The figure and its label keep clear of the drawing. */
+/* The words keep clear of the drawing. */
 .summary-band[data-hue] .summary-band-main > :is(.eyebrow, .summary-band-value) {
   padding-right: 100px;
 }
-@media (min-width: 768px) {
-  .summary-band[data-hue] {
+/* From a tablet up, a band without figures has the drawing standing at its end. */
+@media (min-width: 600px) {
+  .summary-band.single[data-hue] {
+    grid-template-columns: minmax(0, 1fr);
     padding-right: 232px;
+  }
+  .summary-band.single[data-hue] .summary-band-main > :is(.eyebrow, .summary-band-value) {
+    padding-right: 0;
+  }
+  .summary-band.single .summary-band-scene {
+    top: auto;
+    right: 20px;
+    bottom: -2px;
+    width: 200px;
+  }
+}
+/* With figures, it stands beside the headline and the figures share one row under both... */
+@media (min-width: 600px) and (max-width: 1159px) {
+  .summary-band[data-hue]:not(.single) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .summary-band[data-hue]:not(.single) .summary-band-main {
+    justify-content: center;
+    min-height: 88px;
+  }
+  .summary-band[data-hue]:not(.single)
+    .summary-band-main
+    > :is(.eyebrow, .summary-band-value, .summary-band-detail, .summary-band-value + *) {
+    padding-right: 172px;
+  }
+  .summary-band:not(.single) .summary-band-scene {
+    top: 14px;
+    right: 22px;
+    width: 152px;
+  }
+  .summary-band[data-hue] .summary-band-stats {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .summary-band[data-hue] .summary-band-stats .summary-stat {
+    display: block;
+    padding: 12px 14px;
+  }
+  .summary-band[data-hue] .summary-band-stats .summary-stat strong {
+    margin: 2px 0;
+    font-size: 22px;
+    text-align: left;
+  }
+  /* One figure alone reads as a row. */
+  .summary-band[data-hue] .summary-band-stats .summary-stat:only-child {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+/* ...until there is room for all three side by side. */
+@media (min-width: 1160px) {
+  .summary-band[data-hue] {
+    min-height: 150px;
+    padding-right: 268px;
+  }
+  .summary-band[data-hue]:not(.single) {
+    grid-template-columns: minmax(0, 1.2fr) minmax(250px, 1fr);
   }
   .summary-band[data-hue] .summary-band-main > :is(.eyebrow, .summary-band-value) {
     padding-right: 0;
@@ -191,19 +252,6 @@
     top: auto;
     right: 20px;
     bottom: -2px;
-    width: 200px;
-  }
-}
-@media (min-width: 1024px) {
-  .summary-band[data-hue] {
-    grid-template-columns: minmax(0, 1.2fr) minmax(250px, 1fr);
-    min-height: 150px;
-    padding-right: 268px;
-  }
-  .summary-band.single[data-hue] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .summary-band .summary-band-scene {
     width: 226px;
   }
 }

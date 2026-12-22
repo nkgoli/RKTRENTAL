@@ -47,13 +47,8 @@ export function TemplateLibrary({
         <ul>
           {STATE_CODES.map((code) => (
             <li key={code}>
-              <Link
-                className={styles.choice}
-                href={`${LIBRARY}?new=${code}`}
-                scroll={false}
-                data-hue={plateHue(code)}
-              >
-                <StatePlate state={code} plain className={styles.miniPlate} />
+              <Link className={styles.choice} href={`${LIBRARY}?new=${code}`} scroll={false}>
+                <StatePlate state={code} className={styles.miniPlate} />
                 <span>{STATE_NAMES[code]}</span>
               </Link>
             </li>
@@ -101,7 +96,7 @@ function TemplateCard({ template, homes }: { template: TemplateSummary; homes: s
   );
 }
 
-/** The first page of the lease itself, small enough to recognise and not to read, and its plate. */
+/** The first page of the lease itself, small enough to recognise and not to read. */
 function Thumbnail({ template }: { template: TemplateSummary }) {
   const look = chipLook(contentOf(template));
   return (
@@ -117,7 +112,6 @@ function Thumbnail({ template }: { template: TemplateSummary }) {
           </p>
         ))}
       </div>
-      <StatePlate state={stateCode(template.state)} className={styles.plate} />
     </div>
   );
 }

@@ -660,12 +660,7 @@ export function TemplateEditor({
           <Glyph name="back" />
         </Link>
         <div className={ws.identity}>
-          <StatePlate
-            key={content.state}
-            state={stateCode(content.state)}
-            plain
-            className={styles.plate}
-          />
+          <StatePlate state={stateCode(content.state)} className={styles.plate} />
           <h1 className={ws.srOnly}>{content.name || 'Untitled lease'}</h1>
           <input
             ref={nameInput}

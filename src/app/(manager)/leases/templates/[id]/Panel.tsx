@@ -1,7 +1,6 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { StatePlate } from '@/components/art/StatePlate';
 import { cx } from '@/components/ui';
 import { VALUE_GROUPS } from '@/components/lease-builder/AgreementPanel';
 import { Glyph } from '@/components/lease-builder/icons';
@@ -60,29 +59,26 @@ function Values({ content, fields, onState, onValue }: ValuesProps) {
   const law = stateLaw(content.state);
   return (
     <>
-      <div className={cx(ws.group, styles.stateField)}>
-        <StatePlate key={content.state} state={stateCode(content.state)} />
-        <div>
-          <label className={ws.fieldLabel} htmlFor={`${id}-state`}>
-            State
-          </label>
-          <span className={ws.selectWrap}>
-            <select
-              id={`${id}-state`}
-              className={ws.control}
-              value={content.state ?? ''}
-              onChange={(event) => onState(event.target.value || null)}
-            >
-              <option value="">Any state</option>
-              {STATE_CODES.map((code) => (
-                <option key={code} value={code}>
-                  {STATE_NAMES[code]}
-                </option>
-              ))}
-            </select>
-            <Glyph name="chevron" />
-          </span>
-        </div>
+      <div className={ws.group}>
+        <label className={ws.fieldLabel} htmlFor={`${id}-state`}>
+          State
+        </label>
+        <span className={ws.selectWrap}>
+          <select
+            id={`${id}-state`}
+            className={ws.control}
+            value={content.state ?? ''}
+            onChange={(event) => onState(event.target.value || null)}
+          >
+            <option value="">Any state</option>
+            {STATE_CODES.map((code) => (
+              <option key={code} value={code}>
+                {STATE_NAMES[code]}
+              </option>
+            ))}
+          </select>
+          <Glyph name="chevron" />
+        </span>
       </div>
       {VALUE_GROUPS.map(({ title, hue, has }) => {
         const keys = fields.filter((key) => has(knownField(key)?.group));

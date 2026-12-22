@@ -5,24 +5,14 @@ import { celebrate } from '@/components/art/celebrate';
 import { fieldHue, HUES } from '@/components/art/hues';
 import { plateHue, StatePlate } from '@/components/art/StatePlate';
 import { LEASE_FIELDS } from '@/lib/lease-create/fields';
-import { STATE_CODES, STATE_NAMES } from '@/lib/lease-create/us-states';
+import { STATE_CODES } from '@/lib/lease-create/us-states';
 
 it('has a plate for every state and one for a lease that suits any state', () => {
   for (const code of STATE_CODES) {
-    const plate = renderToStaticMarkup(<StatePlate state={code} />);
-    expect(plate).toContain(`>${code}</text>`);
-    expect(plate).toContain(STATE_NAMES[code].toUpperCase());
+    expect(renderToStaticMarkup(<StatePlate state={code} />)).toContain(`>${code}</text>`);
     expect(HUES).toContain(plateHue(code));
   }
-  const any = renderToStaticMarkup(<StatePlate state={null} />);
-  expect(any).toContain('>USA</text>');
-  expect(any).toContain('ANY STATE');
-});
-
-it('leaves the name off a small plate', () => {
-  const plate = renderToStaticMarkup(<StatePlate state="TX" plain />);
-  expect(plate).toContain('>TX</text>');
-  expect(plate).not.toContain('TEXAS');
+  expect(renderToStaticMarkup(<StatePlate state={null} />)).toContain('>US</text>');
 });
 
 it('colours a lease field by what it is about', () => {

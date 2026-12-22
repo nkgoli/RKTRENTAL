@@ -374,7 +374,7 @@ export default async function DocumentsPage({
           footer={
             summary.latestLease && (
               <Link
-                className="btn btn-ghost btn-sm"
+                className="btn btn-secondary btn-sm"
                 href={`/leases/${summary.latestLease.leaseId}?tab=documents`}
               >
                 {latestTenant

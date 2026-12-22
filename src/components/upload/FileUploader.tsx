@@ -72,6 +72,8 @@ export interface FileUploaderProps {
   showCounter?: boolean;
   /** Context-specific format and count guidance shown beneath the dropzone title. */
   hint?: string;
+  /** One fact to add after that guidance, such as who can open the files. */
+  note?: string;
   accept?: string;
   kind: FileUploaderKind | 'PHOTO' | 'DOCUMENT';
   /** Where files are stored. Omit with formField to submit files with an enclosing form. */
@@ -394,6 +396,7 @@ export function FileUploader(props: FileUploaderProps) {
         <p className={styles.dropTitle}>Drag and drop files here or browse</p>
         <p className={styles.dropHint}>
           {props.hint ?? `${kind === 'photo' ? 'JPG, PNG or HEIC photos' : 'PDF, JPG, PNG, HEIC or Word'} · up to ${Math.round(MAX_FILE_BYTES / (1024 * 1024))} MB each`}
+          {props.note && ` · ${props.note}`}
         </p>
         <button
           type="button"

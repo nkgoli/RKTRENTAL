@@ -65,6 +65,15 @@ describe('lease documents', () => {
     expect(screen.queryByRole('link', { name: /^Preview Notes\.docx/ })).toBeNull();
   });
 
+  it('says who will see a file before it is added', () => {
+    render(
+      <ToastProvider>
+        <LeaseDocumentGrid leaseId="lease-1" documents={[]} withUploader />
+      </ToastProvider>,
+    );
+    expect(screen.getByText(/up to 25 MB each · visible to your tenant$/)).toBeTruthy();
+  });
+
   it('keeps a file that is part of a lease sent for signature', async () => {
     const user = userEvent.setup();
     show(file({ kept: true }));

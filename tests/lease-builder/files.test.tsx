@@ -73,8 +73,8 @@ describe('files added to a lease', () => {
       />,
     );
     expect(shown('pets.pdf')).toBe('Signed with the lease');
-    expect(shown('scan.pdf')).toBe('On file only');
-    expect(shown('lead.pdf')).toBe('On file only');
+    expect(shown('scan.pdf')).toBe('Shared, not signed');
+    expect(shown('lead.pdf')).toBe('Shared, not signed');
   });
 
   it('changes a file’s use once the server has', async () => {
@@ -86,7 +86,7 @@ describe('files added to a lease', () => {
     render(<Page start={[file('lead', 'DISCLOSURE')]} />);
     await userEvent.selectOptions(choice('lead.pdf'), 'Signed with the lease');
     expect((await screen.findByRole('alert')).textContent).toContain('lead.pdf');
-    expect(shown('lead.pdf')).toBe('On file only');
+    expect(shown('lead.pdf')).toBe('Shared, not signed');
     await userEvent.selectOptions(choice('lead.pdf'), 'Signed with the lease');
     await waitFor(() => expect(shown('lead.pdf')).toBe('Signed with the lease'));
     expect(screen.queryByRole('alert')).toBeNull();

@@ -8,10 +8,13 @@ import styles from './lease-builder.module.css';
 export type LeaseFileKind = 'LEASE' | 'ADDENDUM' | 'DISCLOSURE' | 'OTHER';
 export type LeaseFile = { id: string; name: string; sizeBytes: number; kind: LeaseFileKind };
 
-/** Only an addendum is read and signed with the lease, so that is the one thing to decide. */
+/**
+ * Only an addendum is read and signed with the lease, so that is the one thing to decide. The
+ * tenant's portal lists every file on the lease either way.
+ */
 const KINDS: [LeaseFileKind, string][] = [
   ['ADDENDUM', 'Signed with the lease'],
-  ['OTHER', 'On file only'],
+  ['OTHER', 'Shared, not signed'],
 ];
 
 /** Files added to the lease before it goes out. */
@@ -58,6 +61,7 @@ export function Files({
         initialFiles={files}
         accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.heic,.heif"
         label="Add files"
+        note="visible to your tenant"
         renderItemAction={(item) => {
           const id = item.document?.id;
           if (typeof id !== 'string') return null;

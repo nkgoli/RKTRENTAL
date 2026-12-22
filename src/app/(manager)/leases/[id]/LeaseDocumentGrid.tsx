@@ -285,6 +285,7 @@ export function LeaseDocumentGrid({
             documentKind="LEASE"
             accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
             label="Upload lease document"
+            note="visible to your tenant"
             onUploaded={uploaded}
           />
         </div>

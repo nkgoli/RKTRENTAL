@@ -86,6 +86,16 @@ export function monthLabel(date: Date): string {
   return MONTHS[date.getUTCMonth()] ?? '';
 }
 
+/** "Oct 1", and "Oct 1, 2025" when that is not this year. */
+export function dayLabel(date: Date, now: Date): string {
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: date.getUTCFullYear() === now.getUTCFullYear() ? undefined : 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 export function monthYearLabel(date: Date): string {
   return `${monthLabel(date)} ${date.getUTCFullYear()}`;
 }

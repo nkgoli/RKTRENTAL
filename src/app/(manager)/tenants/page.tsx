@@ -145,6 +145,15 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                 value: stats.endingSoon,
                 href: '/leases?tab=expiring',
               },
+              ...(stats.pastOwedCents > 0
+                ? [
+                    {
+                      label: 'Past tenants owe',
+                      value: formatMoney(stats.pastOwedCents / 100),
+                      href: href({ status: 'past' }),
+                    },
+                  ]
+                : []),
             ]}
           />
           <Card className={styles.pad}>
@@ -280,7 +289,11 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                             </Link>
                           )}
                           {row.lease && (
-                            <Link href={`/leases/${row.lease.id}?tab=payments`}>Open ledger</Link>
+                            <Link
+                              href={`/leases/${row.owes[0]?.leaseId ?? row.lease.id}?tab=payments`}
+                            >
+                              Open ledger
+                            </Link>
                           )}
                         </RowMenu>
                       </td>

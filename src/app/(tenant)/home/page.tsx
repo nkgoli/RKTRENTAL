@@ -4,8 +4,8 @@ import { HouseRocket } from '@/components/art/HouseRocket';
 import { Alert } from '@/components/ui/Feedback';
 import { EmptyState } from '@/components/RouteStates';
 import { requireTenantRole } from '@/lib/auth/access';
-import { formatUsd } from '@/lib/ledger/core';
-import { loadTenantHome, type TenantHomeView } from '@/lib/tenant-portal';
+import { loadFormerHome, loadTenantHome } from '@/lib/tenant-portal';
+import { dayLabel, formatUsd, type TenantPayView } from '@/lib/tenant-pay';
 
 import styles from '../portal.module.css';
 import { PortalIcon } from './PortalIcon';
@@ -15,17 +15,17 @@ import { RepairRequestCard } from '../_components/RepairRequestCard';
 
 export const dynamic = 'force-dynamic';
 
-const shortDate = (date: Date) =>
-  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-
-function RentHero({ view }: { view: TenantHomeView }) {
-  const { pay } = view;
+function RentHero({ pay }: { pay: TenantPayView }) {
   const due = pay.amountDue;
   const settled = due.totalDueCents <= 0;
   return (
     <section className={styles.rentHero} aria-labelledby="rent-due">
       <p id="rent-due" className="eyebrow">
-        {settled ? 'Rent' : `Rent due ${due.dueDate ? shortDate(due.dueDate) : ''}`}
+        {pay.over
+          ? 'Balance'
+          : settled
+            ? 'Rent'
+            : `Rent due ${due.dueDate ? dayLabel(due.dueDate, new Date()) : ''}`}
       </p>
       <div className={styles.paymentRow}>
         <div className={`amount ${settled ? styles.settled : ''}`}>
@@ -42,15 +42,13 @@ function RentHero({ view }: { view: TenantHomeView }) {
           </Link>
         )}
       </div>
-      <p className={styles.heroNote}>
-        {pay.autopay.enabled ? 'Autopay is on.' : 'Autopay is off.'}
-      </p>
-      {due.pendingCents > 0 && (
-        <p className={styles.pending}>{formatUsd(due.pendingCents)} bank payment pending.</p>
+      {pay.autopay && (
+        <p className={styles.heroNote}>
+          {pay.autopay.enabled ? 'Autopay is on.' : 'Autopay is off.'}
+        </p>
       )}
-      {pay.alsoDueCents > 0 && (
-        <p className={styles.pending}>Another {formatUsd(pay.alsoDueCents)} is due after this.</p>
-      )}
+      {due.pendingCents > 0 && <p>{formatUsd(due.pendingCents)} bank payment pending.</p>}
+      {pay.alsoDueCents > 0 && <p>Another {formatUsd(pay.alsoDueCents)} is due after this.</p>}
       {/* Nothing owed is worth a fly-past. */}
       {settled && <HouseRocket flying className={styles.flyPast} />}
     </section>
@@ -64,6 +62,36 @@ export default async function TenantHomePage() {
   const welcome = firstName ? `Welcome home, ${firstName}` : 'Welcome home';
 
   if (!view) {
+    const former = await loadFormerHome(session);
+    if (former)
+      return (
+        <div className={styles.homeLease}>
+          <PortalTitle
+            title={firstName ? `Hello, ${firstName}` : 'Hello'}
+            detail={former.premises}
+            home={{ seed: former.property.id, kind: homeKind(former.property.units) }}
+          />
+          <RentHero pay={former.pay} />
+          <nav className={styles.quickActions} aria-label="Your papers">
+            <Link className="tile" href={`/lease?lease=${former.leaseId}`} data-hue="blue">
+              <span className="tile-icon">
+                <PortalIcon name="lease" />
+              </span>
+              My lease
+            </Link>
+            <Link
+              className="tile"
+              href={`/lease?lease=${former.leaseId}#documents`}
+              data-hue="aqua"
+            >
+              <span className="tile-icon">
+                <PortalIcon name="folder" />
+              </span>
+              Documents
+            </Link>
+          </nav>
+        </div>
+      );
     return (
       <div className={styles.homeLease}>
         <PortalTitle title={welcome} icon="home" />
@@ -83,7 +111,7 @@ export default async function TenantHomePage() {
       />
 
       <div className={styles.homePrimary}>
-        <RentHero view={view} />
+        <RentHero pay={view.pay} />
 
         <section aria-labelledby="quick-actions">
           <h2 id="quick-actions" style={{ fontSize: 'var(--rr-h3)', marginBottom: 8 }}>

@@ -11,6 +11,8 @@
  * - Payments settle the oldest charge first (rent before late fee within the same due date).
  */
 
+import { lastDay } from '@/lib/leases/current';
+
 export type Cents = number;
 export type ChargeKindName = 'RENT' | 'LATE_FEE' | 'DEPOSIT' | 'OTHER';
 export type PaymentStatusName = 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED';
@@ -24,6 +26,7 @@ export type LeaseTerms = {
   graceDays: number;
   rentDueDay?: number;
   status: 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';
+  moveOutDate?: Date | null;
 };
 
 export type LedgerCharge = {
@@ -33,6 +36,8 @@ export type LedgerCharge = {
   amountCents: Cents;
   dueDate: Date;
   description?: string | null;
+  /** What `owedCharges` took off a deposit because it was given back. */
+  returnedCents?: Cents;
 };
 
 export type LedgerPayment = {
@@ -189,6 +194,49 @@ export function planRentCharges(
 }
 
 // ---------------------------------------------------------------------------------------- balances
+
+/**
+ * The charges a lease still answers for: all of them while it runs. Once it is over, a balance on it
+ * is a debt someone is asked to pay, so what nobody owes is left out:
+ * - everything, if it was over before it began;
+ * - rent for after its last day, which may already have been charged;
+ * - the part of its deposit that was given back. A refund leaves its charge unpaid, and money given
+ *   back at the end is the deposit.
+ */
+export function owedCharges<
+  T extends Pick<LedgerCharge, 'kind' | 'dueDate' | 'amountCents'>,
+>(
+  lease: Pick<LeaseTerms, 'status' | 'startDate' | 'endDate' | 'moveOutDate'>,
+  charges: T[],
+  payments: Pick<LedgerPayment, 'status' | 'amountCents'>[],
+): (T & Pick<LedgerCharge, 'returnedCents'>)[] {
+  if (lease.status !== 'ENDED' && lease.status !== 'TERMINATED') return charges;
+  const last = startOfUtcDay(lastDay(lease));
+  if (last <= startOfUtcDay(lease.startDate)) return [];
+  let givenBack = payments.reduce((s, p) => (p.status === 'REFUNDED' ? s + p.amountCents : s), 0);
+  return charges
+    .filter((charge) => charge.kind !== 'RENT' || startOfUtcDay(charge.dueDate) <= last)
+    .map((charge) => {
+      const returnedCents =
+        charge.kind === 'DEPOSIT' ? Math.min(givenBack, charge.amountCents) : 0;
+      givenBack -= returnedCents;
+      return returnedCents
+        ? { ...charge, amountCents: charge.amountCents - returnedCents, returnedCents }
+        : charge;
+    });
+}
+
+/** What is owed on a lease by now. */
+export const owedCents = (
+  lease: Parameters<typeof owedCharges>[0],
+  charges: LedgerCharge[],
+  payments: LedgerPayment[],
+  asOf: Date,
+): Cents => computeBalance(owedCharges(lease, charges, payments), payments, asOf).outstandingCents;
+
+/** Whether money can still come in on a lease: while it runs, and afterwards while it is owed. */
+export const takesPayment = (status: LeaseTerms['status'], balanceCents: Cents) =>
+  status === 'ACTIVE' || (status !== 'DRAFT' && balanceCents > 0);
 
 export type ChargeAllocation = {
   charge: LedgerCharge;

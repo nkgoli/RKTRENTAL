@@ -3,7 +3,7 @@ import { buildLeaseAccessWhere } from '@/lib/auth/policy';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { continuesAfterEnd, isMonthToMonth } from '@/lib/lease-create/lease-terms';
-import { currentLease, hasEnded } from '@/lib/leases/current';
+import { currentLease, hasEnded, isFormerLease, lastDay } from '@/lib/leases/current';
 import { unitLabel } from '@/lib/properties/format';
 import type { FileService } from '@/lib/storage/service';
 import {
@@ -55,21 +55,35 @@ const leaseInclude = {
  * of another tenant (or another organization) resolves to null exactly like a missing one.
  * Without one, the tenant's own current lease is chosen first and then re-read through the
  * same policy, so there is a single place that decides who can see a lease. A renewed lease has
- * its renewal beside it: the one that runs today is the current one.
+ * its renewal beside it: the one that runs today is the current one. Somebody who moved out has none;
+ * `orLast` gives them the last one they had, for their own papers and never for the home itself.
  */
 export async function findTenantLeaseForPortal(
   scope: TenantScope,
-  options: { leaseId?: string; client?: Client; now?: Date } = {},
+  options: { leaseId?: string; orLast?: boolean; client?: Client; now?: Date } = {},
 ) {
   const { organizationId, tenantId } = requireTenantScope(scope);
   const client = options.client ?? db;
   let leaseId = options.leaseId;
   if (!leaseId) {
+    const now = options.now ?? new Date();
     const own = await client.lease.findMany({
-      where: { organizationId, status: 'ACTIVE', tenants: { some: { tenantId, organizationId } } },
-      select: { id: true, startDate: true, endDate: true },
+      where: {
+        organizationId,
+        status: options.orLast ? { not: 'DRAFT' } : 'ACTIVE',
+        tenants: { some: { tenantId, organizationId } },
+      },
+      select: { id: true, status: true, startDate: true, endDate: true, moveOutDate: true },
     });
-    leaseId = currentLease(own, options.now)?.id;
+    const [last] = own
+      .filter((lease) => isFormerLease(lease, now))
+      .sort((a, b) => lastDay(b).getTime() - lastDay(a).getTime());
+    leaseId = (
+      currentLease(
+        own.filter(({ status }) => status === 'ACTIVE'),
+        now,
+      ) ?? last
+    )?.id;
   }
   if (!leaseId) return null;
   const where = buildLeaseAccessWhere(scope, leaseId);
@@ -206,6 +220,34 @@ export async function loadTenantHome(
   };
 }
 
+export type FormerHomeView = {
+  leaseId: string;
+  premises: string;
+  property: { id: string; units: number };
+  pay: TenantPayView;
+};
+
+/** For somebody who moved out: what is left to pay, and the lease their papers are with. */
+export async function loadFormerHome(
+  scope: TenantScope,
+  now: Date = new Date(),
+  client: Client = db,
+): Promise<FormerHomeView | null> {
+  const { organizationId, tenantId } = requireTenantScope(scope);
+  const [lease, pay] = await Promise.all([
+    findTenantLeaseForPortal(scope, { client, now, orLast: true }),
+    loadTenantPayView(organizationId, tenantId, now, client),
+  ]);
+  if (!lease || !pay) return null;
+  const { property } = lease.unit;
+  return {
+    leaseId: lease.id,
+    premises: unitLabel(property, lease.unit),
+    property: { id: property.id, units: property._count.units },
+    pay,
+  };
+}
+
 export type PortalDocument = {
   id: string;
   name: string;
@@ -226,6 +268,8 @@ export type TenantLeaseView = {
   propertyName: string;
   managerName: string;
   status: 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';
+  /** They moved out; the term is then how long they stayed. */
+  over: boolean;
   term: { start: Date; end: Date; monthToMonth: boolean };
   monthlyRentCents: number;
   depositCents: number;
@@ -291,8 +335,15 @@ export async function loadTenantLease(
   const { organizationId, tenantId } = requireTenantScope(scope);
   const client = options.client ?? db;
   const now = options.now ?? new Date();
-  const lease = await findTenantLeaseForPortal(scope, { client, now, leaseId: options.leaseId });
+  const lease = await findTenantLeaseForPortal(scope, {
+    client,
+    now,
+    leaseId: options.leaseId,
+    orLast: true,
+  });
   if (!lease) return null;
+  // The home belongs to whoever lives there now; the lease and its papers stay theirs.
+  const over = lease.status === 'ENDED' || lease.status === 'TERMINATED';
   const files =
     options.files ?? (await (await import('@/lib/storage/service')).createPrismaFileService());
   const [{ followed, monthToMonth }, manager, autopay, documents, photoRows] = await Promise.all([
@@ -302,14 +353,16 @@ export async function loadTenantLease(
       where: { leaseId_tenantId: { leaseId: lease.id, tenantId } },
     }),
     listTenantLeaseDocuments(scope, lease.id, files),
-    client.document.findMany({
-      where: { organizationId, unitId: lease.unitId, kind: 'PHOTO' },
-      orderBy: [
-        { isCover: 'desc' },
-        { sortOrder: { sort: 'asc', nulls: 'last' } },
-        { createdAt: 'asc' },
-      ],
-    }),
+    over
+      ? []
+      : client.document.findMany({
+          where: { organizationId, unitId: lease.unitId, kind: 'PHOTO' },
+          orderBy: [
+            { isCover: 'desc' },
+            { sortOrder: { sort: 'asc', nulls: 'last' } },
+            { createdAt: 'asc' },
+          ],
+        }),
   ]);
   const me = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
   return {
@@ -319,14 +372,17 @@ export async function loadTenantLease(
     propertyName: lease.unit.property.name,
     managerName: manager.name,
     status: lease.status,
-    term: { start: lease.startDate, end: lease.endDate, monthToMonth },
+    over,
+    term: over
+      ? { start: lease.startDate, end: lastDay(lease), monthToMonth: false }
+      : { start: lease.startDate, end: lease.endDate, monthToMonth },
     monthlyRentCents: cents(lease.monthlyRent),
     depositCents: cents(lease.deposit),
     rentDueDay: lease.rentDueDay,
     autopayOn: autopay?.enabled ?? false,
     occupants: parseOccupants(lease.occupants),
     coTenants: lease.tenants.filter((t) => t.tenantId !== tenantId).map((t) => t.tenant.name),
-    notice: leaseNotice({ ...lease, monthToMonth, followed }, manager.name, now),
+    notice: over ? null : leaseNotice({ ...lease, monthToMonth, followed }, manager.name, now),
     documents,
     photos: photoRows.map((p) => ({
       id: p.id,

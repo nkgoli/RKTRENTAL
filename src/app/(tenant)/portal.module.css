@@ -212,11 +212,9 @@
 .rentHero .heroNote {
   color: var(--rr-hero-muted);
 }
-.rentHero .pending {
-  color: var(--design-text);
-  border-left: 3px solid var(--design-primary);
-  padding: 12px;
-  background: var(--rr-primary-tint);
+/* Clear of the houses. */
+.rentHero > p:not(:global(.eyebrow)) {
+  max-width: 80%;
 }
 .homeLease .rentHero :global(.amount).settled {
   font-size: 30px;
@@ -224,7 +222,8 @@
 }
 .quickActions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .homePrimary,
@@ -354,9 +353,16 @@
 .factsHead {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
+}
+.factsHead > a,
+.factsHead > :global(.badge):last-child {
+  margin-left: auto;
+}
+.factsHead > a {
+  font-size: 14px;
+  font-weight: 600;
 }
 .factsHead h2 {
   font-size: 18px;

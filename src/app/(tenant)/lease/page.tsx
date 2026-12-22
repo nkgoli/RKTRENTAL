@@ -1,4 +1,4 @@
-import { LeaseAgreementList } from '@/components/lease-signing/LeaseAgreementList';
+import { LeaseAgreementList, leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Hue } from '@/components/art/hues';
@@ -49,30 +49,36 @@ export default async function TenantLeasePage({
 }) {
   const session = await requireTenantRole();
   const selected = (await searchParams)?.lease;
-  const view = await loadTenantLease(session, { leaseId: selected });
-  // The lease shown below is listed here only while there is something to sign.
-  const agreements = await LeaseAgreementList({
-    session,
-    tenantPortal: true,
-    currentLeaseId: view?.leaseId,
-  });
+  const [view, leases] = await Promise.all([
+    loadTenantLease(session, { leaseId: selected }),
+    leaseAgreements(session),
+  ]);
+  const toSign = leases.filter(({ state }) => state?.open);
+  const others = leases.filter(({ lease, state }) => !state?.open && lease.id !== view?.leaseId);
+  const list = (rows: typeof leases) => (
+    <LeaseAgreementList rows={rows} tenantPortal currentLeaseId={view?.leaseId} />
+  );
 
   if (!view) {
     return (
       <div className={styles.homeLease}>
         <PortalTitle title="Your lease" icon="leases" />
-        {agreements}
+        {leases.length > 0 && list([...toSign, ...others])}
         <EmptyState scene="leases" title="No active lease yet" action="Check again" href="/lease" />
       </div>
     );
   }
 
   const today = new Date();
-  const { term } = view;
+  const { term, over } = view;
   const outsideTerm =
-    !hasStarted({ startDate: term.start }, today) ||
-    (!term.monthToMonth && hasEnded({ endDate: term.end }, today));
-  const others = [...view.coTenants, ...view.occupants.filter((n) => n !== view.tenantName)];
+    !over &&
+    (!hasStarted({ startDate: term.start }, today) ||
+      (!term.monthToMonth && hasEnded({ endDate: term.end }, today)));
+  const signed = leases.some(({ lease, state }) => {
+    return lease.id === view.leaseId && !state?.open && state?.action;
+  });
+  const household = [...view.coTenants, ...view.occupants.filter((n) => n !== view.tenantName)];
 
   return (
     <div className={styles.homeLease}>
@@ -82,16 +88,23 @@ export default async function TenantLeasePage({
         icon="leases"
       />
 
-      {agreements}
+      {toSign.length > 0 && list(toSign)}
       <section id="overview" aria-labelledby="current-lease">
         <div className={styles.factsHead}>
           <h2 id="current-lease">
-            {selected ? 'Selected lease' : outsideTerm ? 'Lease on file' : 'Current lease'}
+            {over
+              ? 'Past lease'
+              : selected
+                ? 'Selected lease'
+                : outsideTerm
+                  ? 'Lease on file'
+                  : 'Current lease'}
           </h2>
           <Badge tone={view.status === 'ACTIVE' ? 'success' : 'neutral'}>
             {outsideTerm ? 'Record status · ' : ''}
             {statusLabel(view.status)}
           </Badge>
+          {signed && <Link href={`/sign/leases/${view.leaseId}`}>View signed lease</Link>}
         </div>
         <dl className={styles.facts}>
           <Fact label="Rent" icon="cash" hue="mint">
@@ -110,14 +123,16 @@ export default async function TenantLeasePage({
             {view.notice?.kind === 'renewal' && <small>Renewal pending</small>}
           </Fact>
           <Fact label="Deposit" icon="lock" hue="aqua">
-            {formatUsd(view.depositCents)} <small>held</small>
+            {formatUsd(view.depositCents)} {!over && <small>held</small>}
           </Fact>
-          <Fact label="Autopay" icon="bolt" hue="blue">
-            {view.autopayOn ? 'On' : <Link href="/pay">Set up in Pay</Link>}
-          </Fact>
-          {others.length > 0 && (
+          {!over && (
+            <Fact label="Autopay" icon="bolt" hue="blue">
+              {view.autopayOn ? 'On' : <Link href="/pay">Set up in Pay</Link>}
+            </Fact>
+          )}
+          {household.length > 0 && (
             <Fact label="Occupants" icon="people" hue="pink">
-              {[view.tenantName, ...others].join(', ')}
+              {[view.tenantName, ...household].join(', ')}
             </Fact>
           )}
           {view.notice?.kind === 'move-out' && (
@@ -212,6 +227,15 @@ export default async function TenantLeasePage({
               />
             ))}
           </div>
+        </section>
+      )}
+
+      {others.length > 0 && (
+        <section aria-labelledby="other-leases">
+          <h2 id="other-leases" style={{ fontSize: 'var(--rr-h3)', marginBottom: 8 }}>
+            Other leases
+          </h2>
+          {list(others)}
         </section>
       )}
     </div>

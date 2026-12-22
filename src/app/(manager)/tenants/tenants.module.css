@@ -446,6 +446,9 @@
   font-variant-numeric: tabular-nums;
 }
 .balance {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
   text-align: right;
 }
 .sectionNav {
@@ -828,12 +831,16 @@
   }
   .profileBand > .balance {
     grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    justify-items: start;
     border-top: 1px solid #cfdaeb;
     padding-top: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     text-align: left;
+  }
+  .profileBand > .balance > a {
+    grid-column: 1 / -1;
+    min-height: 44px;
   }
   .sectionNav {
     gap: 4px 20px;

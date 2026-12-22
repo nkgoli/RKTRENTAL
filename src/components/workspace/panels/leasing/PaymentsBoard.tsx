@@ -94,7 +94,7 @@ export function PaymentsBoard({
   openRecord: boolean;
   /**
    * Lease the page was asked to record a payment for (the lease page's Record payment). It is used
-   * only when it is an active lease in this scope; otherwise the manager must choose explicitly.
+   * only when it can take one in this scope; otherwise the manager must choose explicitly.
    */
   recordLeaseId?: string;
   today: string;
@@ -105,14 +105,18 @@ export function PaymentsBoard({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [amount, setAmount] = useState('');
   const activeGroups = groups.filter((g) => g.active);
+  // What is still owed on a lease that is over can be paid too.
+  const payableGroups = groups.filter((g) => g.active || g.balanceCents > 0);
   // One active lease is unambiguous; with several, nothing is preselected.
-  const defaultLease = !summary && activeGroups.length === 1 ? activeGroups[0].leaseId : '';
-  const target = recordLeaseId ? activeGroups.find((g) => g.leaseId === recordLeaseId) : undefined;
-  // A requested lease that ended, moved or is outside this scope never falls back to another one.
+  const only = (list: BoardGroup[]) => (!summary && list.length === 1 ? list[0].leaseId : '');
+  const defaultLease = only(activeGroups);
+  const defaultPayable = activeGroups.length ? defaultLease : only(payableGroups);
+  const target = recordLeaseId ? payableGroups.find((g) => g.leaseId === recordLeaseId) : undefined;
+  // A requested lease that is settled, moved or outside this scope never falls back to another one.
   const staleTarget = Boolean(openRecord && recordLeaseId && !target);
-  const [leaseId, setLeaseId] = useState(target?.leaseId ?? (staleTarget ? '' : defaultLease));
+  const [leaseId, setLeaseId] = useState(target?.leaseId ?? (staleTarget ? '' : defaultPayable));
   const [paymentOpen, setPaymentOpen] = useState(false);
-  const [staleNotice, setStaleNotice] = useState(staleTarget && activeGroups.length > 0);
+  const [staleNotice, setStaleNotice] = useState(staleTarget && payableGroups.length > 0);
 
   const cell = (group: BoardGroup, row: BoardRow) => `${group.leaseId}|${row.key}`;
   const picked = groups.flatMap((g) =>
@@ -123,12 +127,12 @@ export function PaymentsBoard({
   const pickedLease = [...pickedLeases][0] ?? '';
   const canRecordSelected =
     pickedLeases.size === 1 &&
-    activeGroups.some((g) => g.leaseId === pickedLease) &&
+    payableGroups.some((g) => g.leaseId === pickedLease) &&
     pickedOwed > 0;
 
   useEffect(() => {
-    if (openRecord && activeGroups.length) setPaymentOpen(true);
-  }, [openRecord, activeGroups.length]);
+    if (openRecord && payableGroups.length) setPaymentOpen(true);
+  }, [openRecord, payableGroups.length]);
 
   const openPayment = (lease: string, cents: number) => {
     setStaleNotice(false);
@@ -146,11 +150,17 @@ export function PaymentsBoard({
       {unitId && <input type="hidden" name="unitId" value={unitId} />}
     </>
   );
-  const staleMessage = `The lease you started from can no longer take payments here: it has ended or is not in this ${unitId ? 'unit' : 'property'}.`;
+  const staleMessage = `The lease you started from owes nothing or is not in this ${unitId ? 'unit' : 'property'}.`;
   const occupied = summary?.units.filter((u) => u.status !== 'ENDED').length ?? 0;
-  const chosen = activeGroups.find((g) => g.leaseId === leaseId);
-  const leasePicker =
-    activeGroups.length > 1 || summary || !chosen ? (
+  const leasePicker = (choices: BoardGroup[]) => {
+    const chosen = choices.find((g) => g.leaseId === leaseId);
+    const option = (g: BoardGroup) => (
+      <option key={g.leaseId} value={g.leaseId}>
+        {leaseName(g)}
+      </option>
+    );
+    const ended = choices.filter((g) => !g.active);
+    return choices.length > 1 || summary || !chosen ? (
       <Field label={summary ? 'Unit and lease' : 'Lease'}>
         <Select
           name="leaseId"
@@ -161,11 +171,8 @@ export function PaymentsBoard({
           <option value="" disabled>
             {summary ? 'Choose a unit' : 'Choose a lease'}
           </option>
-          {activeGroups.map((g) => (
-            <option key={g.leaseId} value={g.leaseId}>
-              {leaseName(g)}
-            </option>
-          ))}
+          {choices.filter((g) => g.active).map(option)}
+          {ended.length > 0 && <optgroup label="Ended leases">{ended.map(option)}</optgroup>}
         </Select>
       </Field>
     ) : (
@@ -176,6 +183,7 @@ export function PaymentsBoard({
         <input type="hidden" name="leaseId" value={chosen.leaseId} />
       </>
     );
+  };
 
   const actions = (
     <>
@@ -193,8 +201,8 @@ export function PaymentsBoard({
       <Button
         variant="secondary"
         size="sm"
-        disabled={activeGroups.length === 0}
-        onClick={() => openPayment(defaultLease, 0)}
+        disabled={payableGroups.length === 0}
+        onClick={() => openPayment(defaultPayable, 0)}
       >
         Record payment
       </Button>
@@ -244,7 +252,7 @@ export function PaymentsBoard({
                   ` · ${summary.units.length - occupied} with ended leases only`}
               </span>
             )}
-            {staleTarget && activeGroups.length === 0 && (
+            {staleTarget && payableGroups.length === 0 && (
               <p className={styles.warning} role="alert" data-testid="stale-lease">
                 {staleMessage}
               </p>
@@ -418,7 +426,7 @@ export function PaymentsBoard({
       >
         <form id={chargeFormId} action={createPropertyChargeAction} className="form">
           {hidden}
-          {leasePicker}
+          {leasePicker(activeGroups)}
           <FormRow>
             <Field label="Type">
               <Select name="kind" defaultValue="OTHER" required>
@@ -462,7 +470,7 @@ export function PaymentsBoard({
               {staleMessage} Choose the lease to apply this payment to.
             </p>
           )}
-          {leasePicker}
+          {leasePicker(payableGroups)}
           <Field label="Amount" hint="Applied to the oldest charges first.">
             <Input
               name="amount"

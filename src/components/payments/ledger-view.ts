@@ -9,6 +9,8 @@ export type LedgerRowView = {
   dateLabel: string;
   amountCents: number;
   paidCents: number;
+  /** Given back of a deposit once the lease was over. */
+  returnedCents?: number;
   balanceCents: number;
   status: StatementStatus;
   derived: boolean;
@@ -45,7 +47,11 @@ export const STATUS_PILL: Record<StatementStatus, { tone: BadgeTone; label: stri
   LATE: { tone: 'danger', label: 'Late · past grace' },
   DUE: { tone: 'info', label: 'Due' },
   SCHEDULED: { tone: 'neutral', label: 'Scheduled' },
+  RETURNED: { tone: 'neutral', label: 'Returned' },
 };
+
+const isSettled = (row: Pick<LedgerRowView, 'status'>) =>
+  row.status === 'PAID' || row.status === 'RETURNED';
 
 export const ledgerDate = (date: Date) =>
   date.toLocaleDateString('en-US', {
@@ -65,6 +71,7 @@ export const toLedgerRows = (rows: StatementRow[]): LedgerRowView[] =>
       dateLabel: ledgerDate(row.dueDate),
       amountCents: row.amountCents,
       paidCents: row.paidCents,
+      ...(row.returnedCents ? { returnedCents: row.returnedCents } : {}),
       balanceCents: row.balanceCents,
       status: row.status,
       derived: row.derived,
@@ -98,7 +105,7 @@ export function monthRangeLabel(first: string, last: string): string {
 
 export type SettledRun = {
   rows: LedgerRowView[];
-  /** "January – August 2026 · 8 rent charges · all paid". */
+  /** "January – August 2026 · 8 rent charges · all paid", or "all settled" with a returned deposit. */
   label: string;
 };
 
@@ -111,7 +118,7 @@ export function foldSettledRows(rows: LedgerRowView[]): {
   settled: SettledRun | null;
 } {
   let start = rows.length;
-  while (start > 0 && rows[start - 1].status === 'PAID') start -= 1;
+  while (start > 0 && isSettled(rows[start - 1])) start -= 1;
   // Keep the newest paid charge of the run visible as recent context.
   const from = start + 1;
   const folded = rows.slice(from);
@@ -124,7 +131,12 @@ export function foldSettledRows(rows: LedgerRowView[]): {
   const noun = types.size === 1 ? `${[...types][0].toLowerCase()} charges` : 'charges';
   return {
     visible: rows.slice(0, from),
-    settled: { rows: folded, label: `${range} · ${folded.length} ${noun} · all paid` },
+    settled: {
+      rows: folded,
+      label: `${range} · ${folded.length} ${noun} · all ${
+        folded.every((r) => r.status === 'PAID') ? 'paid' : 'settled'
+      }`,
+    },
   };
 }
 
@@ -133,7 +145,7 @@ export function foldSettledRows(rows: LedgerRowView[]): {
  * scheduled charge and the most recent paid one, newest first.
  */
 export function recentLedgerRows(rows: LedgerRowView[], limit = 4): LedgerRowView[] {
-  const open = rows.filter((r) => r.status !== 'PAID' && r.status !== 'SCHEDULED');
+  const open = rows.filter((r) => !isSettled(r) && r.status !== 'SCHEDULED');
   const scheduled = rows.filter((r) => r.status === 'SCHEDULED');
   const next = scheduled.at(-1);
   const paid = rows.find((r) => r.status === 'PAID');

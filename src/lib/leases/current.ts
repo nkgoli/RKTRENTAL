@@ -21,6 +21,15 @@ export const lastDay = (lease: { status: string; endDate: Date; moveOutDate?: Da
     ? lease.moveOutDate
     : lease.endDate;
 
+/** Over, and somebody lived there under it: a lease can also be withdrawn before its first day. */
+export const isFormerLease = (
+  lease: Term & { status: string; moveOutDate?: Date | null },
+  now: Date,
+) =>
+  (lease.status === 'ENDED' || lease.status === 'TERMINATED') &&
+  dayOf(lastDay(lease)) > dayOf(lease.startDate) &&
+  dayOf(lastDay(lease)) <= dayOf(now);
+
 /** Of several active leases, the one running today, else the last to have started, else the next. */
 export function currentLease<T extends Term>(active: readonly T[], now = new Date()): T | null {
   const newest = [...active].sort((a, b) => b.startDate.getTime() - a.startDate.getTime());

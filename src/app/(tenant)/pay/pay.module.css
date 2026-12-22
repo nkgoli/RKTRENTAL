@@ -260,6 +260,10 @@
   .hero > .totalRow:nth-child(3) {
     margin-right: 116px;
   }
+  /* Its amounts use the full width, so they start below the picture. */
+  .heroHead:has(+ .breakdown) {
+    min-height: 66px;
+  }
   /* Same 16px phone padding as the Lease and Repairs cards. */
   .autopay,
   .receipts {

@@ -60,7 +60,7 @@ export function SignaturesCard({
   uploadHref: string;
 }) {
   const { kind, badge, signers, signedOn, changed } = signature;
-  const waiting = kind === 'OPEN' ? signers.filter((signer) => !signer.signedAt) : [];
+  const waiting = open && kind === 'OPEN' ? signers.filter((signer) => !signer.signedAt) : [];
   const others = waiting.filter((signer) => !signer.you);
   const mine = waiting.length > others.length;
   const asked = others.every(({ mail }) => mail && mail.state !== 'failed');
@@ -99,14 +99,14 @@ export function SignaturesCard({
             Review and sign
           </a>
         )}
-        {open && email !== 'off' && others.length > 0 && (
+        {email !== 'off' && others.length > 0 && (
           <EmailSigners
             leaseId={leaseId}
             label={asked ? 'Send reminder' : 'Email signers'}
             className="btn btn-secondary btn-sm"
           />
         )}
-        {kind === 'OPEN' && signers.length > 0 && (
+        {waiting.length > 0 && (
           <CopySigningLink leaseId={leaseId} className="btn btn-secondary btn-sm" />
         )}
         {send && (
@@ -123,7 +123,7 @@ export function SignaturesCard({
           </a>
         )}
       </div>
-      {archiveStatus && signers.length > 0 && kind !== 'SIGNED' && (
+      {archiveStatus && signers.length > 0 && kind !== 'SIGNED' && (open || kind !== 'OPEN') && (
         <SigningWatch
           leaseId={leaseId}
           signed={signers.filter((signer) => signer.signedAt).length}

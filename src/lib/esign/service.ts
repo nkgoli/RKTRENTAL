@@ -530,6 +530,8 @@ async function accessibleAgreement(
           !lease.tenants.some(({ tenantId }) => tenantId === party.tenantId))))
   )
     throw denied();
+  if (!agreement.signedAt && !['DRAFT', 'ACTIVE'].includes(lease.status))
+    throw conflict('This lease is no longer open for signing.');
   if (agreement.supersededAt)
     throw conflict('The agreement changed. Ask the manager to send a new version.');
   // What everyone has signed stands, and stays open to them when a name or an email changes later.
@@ -589,10 +591,8 @@ export async function submitLeaseSignature(
   const value = parsed.data;
   await requireArchivableText(value.fullName, 'fullName');
   const result = await transaction(client, async (tx) => {
-    const { user, lease, agreement, party } = await accessibleAgreement(tx, session, leaseId, true);
+    const { user, agreement, party } = await accessibleAgreement(tx, session, leaseId, true);
     if (!party) throw denied();
-    if (!['DRAFT', 'ACTIVE'].includes(lease.status))
-      throw conflict('This lease is no longer open for signing.');
     if (agreement.id !== value.agreementId || agreement.snapshotHash !== value.snapshotHash)
       throw conflict('Review the current agreement before signing.');
     if (value.email !== party.expectedEmail || value.email !== user.email.trim().toLowerCase())

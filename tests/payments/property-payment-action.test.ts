@@ -28,7 +28,7 @@ const form = (leaseId: string) => {
 beforeEach(() => vi.clearAllMocks());
 
 describe('recording a payment from property or unit Payments', () => {
-  it('only accepts an ACTIVE lease in this organization, property and unit', async () => {
+  it('only accepts a lease in this organization, property and unit that is no draft', async () => {
     mocks.findFirst.mockResolvedValue({ id: 'lease-now' });
     mocks.record.mockResolvedValue({ duplicate: false });
     await expect(recordPropertyPaymentAction(form('lease-now'))).rejects.toThrow(
@@ -38,7 +38,7 @@ describe('recording a payment from property or unit Payments', () => {
       where: {
         id: 'lease-now',
         organizationId: 'org-1',
-        status: 'ACTIVE',
+        status: { not: 'DRAFT' },
         unit: { propertyId: 'p-1', id: 'u-1' },
       },
       select: { id: true },
@@ -48,9 +48,9 @@ describe('recording a payment from property or unit Payments', () => {
     );
   });
 
-  it('fails a stale, ended or missing lease instead of recording elsewhere', async () => {
+  it('fails a stale or missing lease instead of recording elsewhere', async () => {
     mocks.findFirst.mockResolvedValue(null);
-    await expect(recordPropertyPaymentAction(form('lease-ended'))).rejects.toThrow(
+    await expect(recordPropertyPaymentAction(form('lease-gone'))).rejects.toThrow(
       'notice=payment-failed',
     );
     await expect(recordPropertyPaymentAction(form(''))).rejects.toThrow('notice=payment-failed');

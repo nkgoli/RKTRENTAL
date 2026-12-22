@@ -48,6 +48,59 @@ const pay = (id: string, cents: number, at: string, ref = `manual:${id}`): Ledge
   providerReference: ref,
 });
 
+describe('a deposit that was given back', () => {
+  const over: LeaseTerms = { ...lease, status: 'ENDED', moveOutDate: d('2026-06-30') };
+  const deposit: LedgerCharge = {
+    id: 'dep',
+    leaseId: 'L1',
+    kind: 'DEPOSIT',
+    amountCents: 100_000,
+    dueDate: d('2026-05-01'),
+    description: 'setup:deposit:L1',
+  };
+  const statement = (refund: number, kept = 0) =>
+    buildLeaseStatement({
+      lease: over,
+      charges: [deposit, rent('2026-05'), rent('2026-06'), rent('2026-07')],
+      payments: [
+        pay('p', 2 * 342_500 + kept, '2026-05-01'),
+        { ...pay('r', refund, '2026-06-30'), status: 'REFUNDED' },
+      ],
+      asOf,
+    });
+
+  it('reads as returned and leaves nothing open', () => {
+    const { rows, balanceCents, chargedCents } = statement(100_000);
+    // July was charged ahead; they were gone by then.
+    expect(rows.map((r) => [r.description, r.status])).toEqual([
+      ['May rent', 'PAID'],
+      ['Security deposit', 'RETURNED'],
+      ['June rent', 'PAID'],
+    ]);
+    expect(rows[1]).toMatchObject({
+      amountCents: 100_000,
+      paidCents: 100_000,
+      returnedCents: 100_000,
+      balanceCents: 0,
+      applied: [],
+    });
+    expect(balanceCents).toBe(0);
+    expect(chargedCents).toBe(685_000);
+  });
+
+  it('shows the part that was kept as paid', () => {
+    const { rows, balanceCents } = statement(80_000, 20_000);
+    expect(rows[1]).toMatchObject({
+      status: 'PAID',
+      amountCents: 100_000,
+      paidCents: 100_000,
+      returnedCents: 80_000,
+      balanceCents: 0,
+    });
+    expect(balanceCents).toBe(0);
+  });
+});
+
 describe('scheduled rent', () => {
   const stored = ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'].map((m) =>
     rent(m),

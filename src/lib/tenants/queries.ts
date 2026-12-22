@@ -1,9 +1,10 @@
 import type { LeaseStatus, Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { owedCents } from '@/lib/ledger/core';
+import { toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
 import { currentLease, nextLeases } from '@/lib/leases/current';
 import { todayUtc, toCents } from './format';
 import {
-  balanceCents,
   deriveSetupChecklist,
   deriveStatus,
   matchesStatusFilter,
@@ -27,7 +28,10 @@ export type TenantRow = {
   email: string | null;
   phone: string | null;
   status: TenantStatus;
+  /** Owed on every lease they are on, the ones that are over included. */
   balanceCents: number;
+  /** The leases it is owed on. Everyone on a lease owes all of it, so it is counted once in totals. */
+  owes: { leaseId: string; cents: number }[];
   property: { id: string; name: string; isImplicit: boolean } | null;
   unit: { id: string; number: string } | null;
   lease: { id: string; endDate: Date } | null;
@@ -37,8 +41,11 @@ export type TenantStats = {
   activeTenants: number;
   moveIns30: number;
   endingSoon: number;
+  /** Owed by the people who rent today. */
   outstandingCents: number;
   lateTenants: number;
+  /** Owed by the people who moved out. */
+  pastOwedCents: number;
 };
 
 const LEASE_RANK: Record<LeaseStatus, number> = { ACTIVE: 0, DRAFT: 1, ENDED: 2, TERMINATED: 3 };
@@ -79,15 +86,20 @@ export function buildTenantWhere(
   return where;
 }
 
+type BalanceLease = Parameters<typeof owedCents>[0] & { id: string };
+
+/** What is owed on each lease; settled ones are left out. Adding up finds the few to look at. */
 async function balancesFor(
   client: PrismaClient,
   organizationId: string,
-  leaseIds: string[],
+  leases: BalanceLease[],
   today: Date,
 ): Promise<Map<string, number>> {
   const result = new Map<string, number>();
-  if (!leaseIds.length) return result;
-  const [charges, payments] = await Promise.all([
+  const byId = new Map(leases.map((lease) => [lease.id, lease]));
+  if (!byId.size) return result;
+  const leaseIds = [...byId.keys()];
+  const [charged, paid] = await Promise.all([
     client.charge.groupBy({
       by: ['leaseId'],
       where: { organizationId, leaseId: { in: leaseIds }, dueDate: { lte: today } },
@@ -99,14 +111,37 @@ async function balancesFor(
       _sum: { amount: true },
     }),
   ]);
-  const paid = new Map(payments.map((p) => [p.leaseId, toCents(p._sum.amount ?? 0)]));
-  for (const charge of charges) {
-    result.set(
-      charge.leaseId,
-      balanceCents([toCents(charge._sum.amount ?? 0)], [paid.get(charge.leaseId) ?? 0]),
+  const paidCents = new Map(paid.map((p) => [p.leaseId, toCents(p._sum.amount ?? 0)]));
+  const open = charged
+    .filter((c) => toCents(c._sum.amount ?? 0) > (paidCents.get(c.leaseId) ?? 0))
+    .map((c) => c.leaseId);
+  if (!open.length) return result;
+  const where = { organizationId, leaseId: { in: open } };
+  const [charges, payments] = await Promise.all([
+    client.charge.findMany({ where }),
+    client.payment.findMany({ where }),
+  ]);
+  for (const id of open) {
+    const cents = owedCents(
+      byId.get(id)!,
+      charges.filter((c) => c.leaseId === id).map(toLedgerCharge),
+      payments.filter((p) => p.leaseId === id).map(toLedgerPayment),
+      today,
     );
+    if (cents > 0) result.set(id, cents);
   }
   return result;
+}
+
+/** Adds up what people owe. A lease somebody already counted is not counted again. */
+function owedOnce(people: Pick<TenantRow, 'owes'>[], counted: Set<string>): number {
+  let total = 0;
+  for (const { leaseId, cents } of people.flatMap((person) => person.owes)) {
+    if (counted.has(leaseId)) continue;
+    counted.add(leaseId);
+    total += cents;
+  }
+  return total;
 }
 
 export function organizationTenants(
@@ -128,10 +163,12 @@ export function organizationTenants(
         },
       },
     });
-    const activeLeaseIds = tenants.flatMap((t) =>
-      t.leases.filter((l) => l.lease.status === 'ACTIVE').map((l) => l.leaseId),
+    const balances = await balancesFor(
+      client,
+      organizationId,
+      tenants.flatMap((t) => t.leases.map((l) => l.lease)).filter((l) => l.status !== 'DRAFT'),
+      today,
     );
-    const balances = await balancesFor(client, organizationId, activeLeaseIds, today);
 
     return tenants.map((tenant) => {
       const leases = [...tenant.leases]
@@ -142,9 +179,10 @@ export function organizationTenants(
             b.endDate.getTime() - a.endDate.getTime(),
         );
       const current = leases[0] ?? null;
-      const balance = leases
-        .filter((l) => l.status === 'ACTIVE')
-        .reduce((sum, l) => sum + (balances.get(l.id) ?? 0), 0);
+      const owes = leases.flatMap(({ id }) =>
+        balances.has(id) ? [{ leaseId: id, cents: balances.get(id)! }] : [],
+      );
+      const balance = owes.reduce((sum, { cents }) => sum + cents, 0);
       return {
         id: tenant.id,
         name: tenant.name,
@@ -155,6 +193,7 @@ export function organizationTenants(
           balance,
         ),
         balanceCents: balance,
+        owes,
         property: current
           ? {
               id: current.unit.property.id,
@@ -211,6 +250,8 @@ export function organizationTenants(
     async list(filters: TenantFilters = {}) {
       const status = filters.status ?? 'all';
       const rows = (await loadRows(filters)).filter((r) => matchesStatusFilter(r.status, status));
+      // Of everyone who ever moved out, the few who still owe come first.
+      if (status === 'past') rows.sort((a, b) => b.balanceCents - a.balanceCents);
       const page = Math.max(1, Math.floor(filters.page ?? 1));
       const size =
         filters.pageSize === undefined
@@ -233,17 +274,23 @@ export function organizationTenants(
       });
       const next = nextLeases(active);
       const renewals = new Set([...next.values()].map((lease) => lease.id));
-      const owing = rows.filter((r) => r.balanceCents > 0);
+      const renting = rows.filter((r) => r.status === 'CURRENT' || r.status === 'LATE');
+      const counted = new Set<string>();
+      const outstandingCents = owedOnce(renting, counted);
       return {
-        activeTenants: rows.filter((r) => r.status === 'CURRENT' || r.status === 'LATE').length,
+        activeTenants: renting.length,
         moveIns30: active.filter(
           ({ id, startDate }) => startDate >= ago30 && startDate <= today && !renewals.has(id),
         ).length,
         endingSoon: active.filter(
           ({ id, endDate }) => endDate >= today && endDate <= in60 && !next.has(id),
         ).length,
-        outstandingCents: owing.reduce((sum, r) => sum + r.balanceCents, 0),
-        lateTenants: owing.length,
+        outstandingCents,
+        lateTenants: renting.filter((r) => r.balanceCents > 0).length,
+        pastOwedCents: owedOnce(
+          rows.filter((r) => r.status === 'PAST'),
+          counted,
+        ),
       };
     },
 
@@ -303,18 +350,24 @@ export function organizationTenants(
         );
       const active = leases.filter((l) => l.status === 'ACTIVE');
       const current = currentLease(active, now);
-      const balance = active.reduce(
-        (sum, lease) =>
-          sum +
-          balanceCents(
-            lease.charges.map((c) => toCents(c.amount)),
-            lease.payments.filter((p) => p.status === 'SUCCEEDED').map((p) => toCents(p.amount)),
+      const owes = leases
+        .filter((lease) => lease.status !== 'DRAFT')
+        .map((lease) => ({
+          lease,
+          cents: owedCents(
+            lease,
+            lease.charges.map(toLedgerCharge),
+            lease.payments.map(toLedgerPayment),
+            today,
           ),
-        0,
-      );
+        }))
+        .filter(({ cents }) => cents > 0);
+      const balance = owes.reduce((sum, { cents }) => sum + cents, 0);
       return {
         tenant,
         leases,
+        /** The leases there is something owed on. */
+        owes,
         currentLease: current ?? leases[0] ?? null,
         /** The renewal that already follows it. */
         nextLease: (current && nextLeases(active).get(current.id)) ?? null,

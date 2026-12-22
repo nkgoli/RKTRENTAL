@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { Scene } from '@/components/art/Scene';
-import { LeaseAgreementList } from '@/components/lease-signing/LeaseAgreementList';
+import { LeaseAgreementList, leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
 import styles from '@/components/lease-signing/signing.module.css';
 import { Icon } from '@/components/shell/Icons';
 import { getSession } from '@/lib/auth/server-session';
@@ -12,7 +12,7 @@ export default async function LeasesToSignPage() {
   if (!session) redirect('/sign-in?next=/sign');
   // Managers have every lease in their own workspace.
   if (session.role === 'MANAGER') redirect('/leases');
-  const leases = await LeaseAgreementList({ session, tenantPortal: session.role === 'TENANT' });
+  const leases = await leaseAgreements(session);
   return (
     <div className={styles.list}>
       <header className={styles.listBar}>
@@ -30,7 +30,11 @@ export default async function LeasesToSignPage() {
           <h1>Leases</h1>
           <Scene name="leases" />
         </header>
-        {leases ?? <p className={styles.empty}>No leases yet.</p>}
+        {leases.length > 0 ? (
+          <LeaseAgreementList rows={leases} tenantPortal={session.role === 'TENANT'} />
+        ) : (
+          <p className={styles.empty}>No leases yet.</p>
+        )}
       </main>
     </div>
   );

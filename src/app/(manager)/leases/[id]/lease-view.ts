@@ -88,6 +88,7 @@ export type SignatureSummary = {
 
 const SIGNED_BADGE = { tone: 'success', label: 'Signed' } as const;
 const AWAITING_BADGE = { tone: 'warning', label: 'Awaiting signatures' } as const;
+const UNSIGNED_BADGE = { tone: 'neutral', label: 'Not signed' } as const;
 
 /** Where a lease's signatures stand, from what is stored about it and its latest sent copy. */
 export function signatureSummary(input: {
@@ -96,12 +97,15 @@ export function signatureSummary(input: {
   agreement: AgreementState | null;
   /** A stored lease document of kind LEASE (an uploaded or seeded signed agreement). */
   leaseFileId: string | null;
+  /** The lease is over, so whoever has not signed no longer will. */
+  over?: boolean;
   /** Whoever is looking at this, who may sign for the landlord. */
   viewerId?: string;
   /** The last email to each party, by the party's id. */
   mails?: Record<string, MailStatus>;
 }): SignatureSummary {
   const { agreement } = input;
+  const awaiting = input.over ? UNSIGNED_BADGE : AWAITING_BADGE;
   const changed = Boolean(agreement?.supersededAt);
   // Whoever signed or was asked to sign a copy that no longer holds has to be asked again.
   const eSignStatus = changed ? 'NOT_SENT' : input.eSignStatus;
@@ -122,7 +126,7 @@ export function signatureSummary(input: {
       you: Boolean(party.userId) && party.userId === input.viewerId,
       mail: input.mails?.[party.id] ?? null,
     }));
-    if (!signedAt) return { ...none, kind: 'OPEN', badge: AWAITING_BADGE, signers };
+    if (!signedAt) return { ...none, kind: 'OPEN', badge: awaiting, signers };
     const file = agreement.files.find(({ slot }) => slot === 'LEASE')?.documentId ?? null;
     return {
       ...none,
@@ -149,7 +153,7 @@ export function signatureSummary(input: {
   if (eSignStatus === 'DECLINED')
     return { ...none, kind: 'DECLINED', badge: { tone: 'danger', label: 'Declined' } };
   if (eSignStatus === 'SENT' || eSignStatus === 'PARTIALLY_SIGNED')
-    return { ...none, kind: 'OPEN', badge: AWAITING_BADGE };
+    return { ...none, kind: 'OPEN', badge: awaiting };
   return { ...none, kind: 'NOT_SENT', badge: { tone: 'neutral', label: 'Not sent' } };
 }
 

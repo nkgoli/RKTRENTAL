@@ -248,6 +248,33 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       }
     });
 
+    it('asks somebody who moved out for what is left, never for a deposit that was given back', async () => {
+      const { lease } = await fixture();
+      const preview = () => service().preview(actor, lease.id, 'EMAIL');
+      // October's rent is for after they left, and the $1,200 covers September and the fee.
+      await db.lease.update({
+        where: { id: lease.id },
+        data: { status: 'ENDED', endDate: new Date('2026-09-30') },
+      });
+      await expect(preview()).rejects.toMatchObject({ code: 'NOT_OVERDUE' });
+      await db.charge.create({
+        data: {
+          organizationId: org,
+          leaseId: lease.id,
+          kind: 'DEPOSIT',
+          amount: '1000',
+          dueDate: new Date('2026-01-01'),
+        },
+      });
+      await expect(preview()).rejects.toMatchObject({ code: 'NOT_OVERDUE' });
+      // Only part of the deposit went back, so the rest of it covers part of what is owed.
+      await db.payment.updateMany({
+        where: { leaseId: lease.id, status: 'REFUNDED' },
+        data: { amount: '400' },
+      });
+      expect((await preview()).snapshot).toMatchObject({ amountCents: 45000 });
+    });
+
     it('does not let content edits or a different subset bypass same-state duplicate prevention', async () => {
       const { lease, tenant, second } = await fixture();
       const transport = mock();

@@ -19,12 +19,6 @@ export const STATUS_TONE: Record<TenantStatus, 'success' | 'danger' | 'neutral' 
 
 type LeaseStatusLike = 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';
 
-/** Balance owed in cents: charges due on or before `asOf` minus succeeded payments. */
-export function balanceCents(charges: number[], payments: number[]): number {
-  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
-  return Math.max(0, sum(charges) - sum(payments));
-}
-
 export function deriveStatus(leaseStatuses: LeaseStatusLike[], balance: number): TenantStatus {
   if (leaseStatuses.includes('ACTIVE')) return balance > 0 ? 'LATE' : 'CURRENT';
   if (leaseStatuses.some((s) => s === 'ENDED' || s === 'TERMINATED')) return 'PAST';

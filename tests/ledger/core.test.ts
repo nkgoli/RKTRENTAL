@@ -5,11 +5,14 @@ import {
   computeBalance,
   formatUsd,
   isPastGrace,
+  owedCents,
+  owedCharges,
   planLateFees,
   planOwnerPayout,
   planRefund,
   planRentCharges,
   rentStatus,
+  takesPayment,
   toCents,
   type LeaseTerms,
   type LedgerCharge,
@@ -329,6 +332,72 @@ describe('refunds', () => {
     };
     const after = computeBalance([charge], [pay(135000), pay(50000, 'REFUNDED')]);
     expect(after.outstandingCents).toBe(50000);
+  });
+});
+
+describe('what is left of a lease that is over', () => {
+  const over: LeaseTerms = { ...lease, status: 'ENDED', moveOutDate: d('2026-09-12') };
+  const charge = (kind: LedgerCharge['kind'], cents: number, due: string): LedgerCharge => ({
+    leaseId: 'L1',
+    kind,
+    amountCents: cents,
+    dueDate: d(due),
+  });
+  const deposit = charge('DEPOSIT', 150000, '2026-01-01');
+  const january = charge('RENT', 185000, '2026-01-01');
+  const asOf = d('2026-10-20');
+
+  it('is still owed', () => {
+    expect(owedCents(over, [deposit, january], [pay(300000)], asOf)).toBe(35000);
+    expect(owedCents({ ...over, status: 'TERMINATED' }, [january], [], asOf)).toBe(185000);
+  });
+
+  it('leaves out rent for after the last day, but not a fee that was agreed for later', () => {
+    const october = charge('RENT', 185000, '2026-10-01');
+    const cleaning = charge('OTHER', 9000, '2026-10-01');
+    expect(owedCents(over, [october, cleaning], [], asOf)).toBe(9000);
+    // The day they moved out is one they lived there.
+    const sameDay = { ...over, moveOutDate: d('2026-10-01') };
+    expect(owedCents(sameDay, [october], [], asOf)).toBe(185000);
+    // A lease that still runs owes it, notice or not.
+    expect(owedCents({ ...over, status: 'ACTIVE' }, [october], [], asOf)).toBe(185000);
+  });
+
+  it('does not ask for a deposit again that was given back', () => {
+    const paid = pay(185000, 'SUCCEEDED', '2026-01-01');
+    const back = pay(150000, 'REFUNDED', '2026-09-12');
+    expect(owedCharges(over, [january, deposit], [paid, back])).toEqual([
+      january,
+      { ...deposit, amountCents: 0, returnedCents: 150000 },
+    ]);
+    expect(owedCents(over, [january, deposit], [paid, back], asOf)).toBe(0);
+    // Part of it was kept for a debt.
+    const part = pay(100000, 'REFUNDED', '2026-09-12');
+    expect(owedCents(over, [january, deposit], [pay(200000), part], asOf)).toBe(35000);
+    // More than the deposit was some other payment, and that charge is open again.
+    const more = pay(170000, 'REFUNDED', '2026-09-12');
+    expect(owedCents(over, [january, deposit], [pay(165000), more], asOf)).toBe(20000);
+    // While the lease runs, a refund only undoes a payment.
+    expect(owedCents(lease, [january, deposit], [paid, back], asOf)).toBe(150000);
+  });
+
+  it('is nothing when the lease was withdrawn before it began', () => {
+    const start = d('2026-11-01');
+    const never = { ...over, startDate: start, endDate: start, moveOutDate: null };
+    const later = d('2026-12-01');
+    const due = [charge('DEPOSIT', 150000, '2026-11-01'), charge('RENT', 185000, '2026-11-01')];
+    expect(owedCents({ ...never, status: 'TERMINATED' }, due, [], later)).toBe(0);
+    // A signed lease keeps its dates.
+    const signed = { ...never, endDate: d('2027-10-31'), moveOutDate: start };
+    expect(owedCents(signed, due, [], later)).toBe(0);
+  });
+
+  it('takes payments until it is settled', () => {
+    expect(takesPayment('ACTIVE', 0)).toBe(true);
+    expect(takesPayment('ENDED', 1)).toBe(true);
+    expect(takesPayment('TERMINATED', 0)).toBe(false);
+    expect(takesPayment('ENDED', -500)).toBe(false);
+    expect(takesPayment('DRAFT', 500)).toBe(false);
   });
 });
 

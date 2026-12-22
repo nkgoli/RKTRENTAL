@@ -91,7 +91,7 @@ type Where = {
   id?: string;
   organizationId?: string;
   unitId?: string;
-  status?: string;
+  status?: string | { not: string };
   startDate?: { gt: Date };
   tenants?: { some: { tenantId: string; organizationId: string } };
 };
@@ -102,7 +102,10 @@ function fakeClient(documents: Array<Record<string, unknown>> = [], rows = lease
     (where.id === undefined || lease.id === where.id) &&
     (where.organizationId === undefined || lease.organizationId === where.organizationId) &&
     (where.unitId === undefined || lease.unitId === where.unitId) &&
-    (where.status === undefined || lease.status === where.status) &&
+    (where.status === undefined ||
+      (typeof where.status === 'string'
+        ? lease.status === where.status
+        : lease.status !== where.status.not)) &&
     (where.startDate === undefined || lease.startDate > where.startDate.gt) &&
     (where.tenants === undefined || lease.tenantIds.includes(where.tenants.some.tenantId));
   const hydrate = (lease: LeaseRow) => ({

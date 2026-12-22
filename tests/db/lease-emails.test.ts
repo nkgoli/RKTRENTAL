@@ -15,7 +15,8 @@ import {
   submitLeaseSignature,
 } from '@/lib/esign/service';
 import { emailProblem } from '@/lib/esign/signers';
-import { activateLease, updateLeaseTerms } from '@/lib/leases/service';
+import { leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
+import { activateLease, terminateLease, updateLeaseTerms } from '@/lib/leases/service';
 import type { OpenChannel } from '@/lib/mail/channel';
 import type { TransportMessage, TransportResult } from '@/lib/notifications/reminder-transport';
 import { updateTenant } from '@/lib/tenants/service';
@@ -359,6 +360,40 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about a lease', 
     );
     const later = await readSigningAgreement(await session(ana.id), r.leaseId, client);
     expect(later).toMatchObject({ status: 'SIGNED', id: agreement.id });
+  });
+
+  check('stop when the lease is called off, and nobody is asked to sign it', async () => {
+    const r = await running();
+    await r.send();
+    const rows = async () =>
+      (await leaseAgreements(await session(r.account.id), client)).map(({ lease, state }) => [
+        lease.id,
+        state?.label,
+        state?.action,
+        Boolean(state?.open),
+      ]);
+    expect(await rows()).toEqual([[r.leaseId, 'Ready to sign', 'Review and sign', true]]);
+    await terminateLease(r.organizationId, r.leaseId, client);
+    expect(await rows()).toEqual([[r.leaseId, 'Terminated', null, false]]);
+    await expect(
+      readSigningAgreement(await session(r.account.id), r.leaseId, client),
+    ).rejects.toThrow('This lease is no longer open for signing.');
+    await expect(sign(r.account, r.leaseId)).rejects.toThrow('no longer open for signing');
+    expect(await r.email()).toEqual([]);
+    expect(await r.mails()).toEqual([]);
+  });
+
+  check('leave a signed lease readable after it is over', async () => {
+    const r = await running();
+    await r.send();
+    const ana = await client.user.findFirstOrThrow({ where: { email: r.ana.email } });
+    for (const user of [r.owner, r.account, ana]) await sign(user, r.leaseId);
+    await terminateLease(r.organizationId, r.leaseId, client);
+    const [row] = await leaseAgreements(await session(r.account.id), client);
+    expect(row.state).toEqual({ label: 'Terminated', tone: 'neutral', action: 'View' });
+    expect(
+      await readSigningAgreement(await session(r.account.id), r.leaseId, client),
+    ).toMatchObject({ status: 'SIGNED' });
   });
 
   it('come with one login when two leases go out at once', async () => {

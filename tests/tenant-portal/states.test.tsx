@@ -10,6 +10,7 @@ vi.mock('@/lib/auth/access', () => ({
 }));
 vi.mock('@/lib/tenant-portal', () => ({
   loadTenantHome: async () => null,
+  loadFormerHome: async () => null,
   loadTenantLease: async () => null,
 }));
 vi.mock('@/lib/tenant-pay', () => ({ loadTenantPayView: async () => null }));

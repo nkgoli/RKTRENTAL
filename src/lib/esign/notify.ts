@@ -77,7 +77,13 @@ export async function emailSigners(
 ): Promise<EmailedSigner[]> {
   const { organizationId } = sender;
   const agreement = await client.leaseAgreement.findFirst({
-    where: { organizationId, leaseId, supersededAt: null, signedAt: null },
+    where: {
+      organizationId,
+      leaseId,
+      supersededAt: null,
+      signedAt: null,
+      lease: { status: { in: ['DRAFT', 'ACTIVE'] } },
+    },
     include,
   });
   if (!agreement) return [];

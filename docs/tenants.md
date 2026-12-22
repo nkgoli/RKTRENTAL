@@ -21,12 +21,15 @@ new one. That link works for 15 minutes.
 - A failed payment keeps your balance unchanged and tells you why (for
   example an expired card). Update the method and pay again; late fees
   follow the terms on your lease page.
+- After you move out, anything still owed stays here to be paid. Autopay stops
+  with the lease and no further rent is added.
 
 ## Your lease (`/lease`)
 
 Review the lease term, monthly rent, deposit, grace period and clauses, sign
 documents sent for e-signature, and download your lease documents. Occupants
-and notice/move-out dates your manager records also appear here.
+and notice/move-out dates your manager records also appear here. Earlier
+leases stay under **Other leases** with their documents.
 
 ## Repairs (`/repairs`)
 

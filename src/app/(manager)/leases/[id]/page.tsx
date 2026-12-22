@@ -25,7 +25,13 @@ import { signerMails } from '@/lib/esign/notify';
 import { SIGNED_LEASE_NAME } from '@/lib/esign/service';
 import { loadLeaseDraft } from '@/lib/lease-create/drafts';
 import { moveInCharges } from '@/lib/lease-create/lease-summary';
-import { ensureRentCharges, formatMoney, leaseLedger, periodLabel } from '@/lib/ledger';
+import {
+  ensureRentCharges,
+  formatMoney,
+  leaseLedger,
+  periodLabel,
+  takesPayment,
+} from '@/lib/ledger';
 import { dateInput } from '@/lib/leases/core';
 import { hasEnded } from '@/lib/leases/current';
 import { eventText } from '@/lib/leases/events';
@@ -202,6 +208,7 @@ export default async function LeaseDetailPage({
     signedAt: lease.signedAt,
     agreement: sent,
     leaseFileId: leaseFile?.id ?? null,
+    over: lease.status === 'ENDED' || lease.status === 'TERMINATED',
     viewerId: session.subjectId,
     mails,
   });
@@ -464,13 +471,17 @@ export default async function LeaseDetailPage({
         back={{ href: backHref, label: scoped ? `${property.name} leases` : 'Leases' }}
         meta={`${tenantLine} · ${termLine} · ${money(lease.monthlyRent)}/mo`}
         actions={[
-          ...(active
+          ...(takesPayment(lease.status, ledger.balanceCents)
             ? [
                 {
                   label: 'Record payment',
                   // Carries this lease so Payments records against it, never a sibling term.
                   href: `${paymentsHref}${paymentsHref.includes('?') ? '&' : '?'}record=1&lease=${encodeURIComponent(lease.id)}`,
                 },
+              ]
+            : []),
+          ...(active
+            ? [
                 next
                   ? { label: 'Next lease', href: `/leases/${next.id}`, primary: true }
                   : { label: 'Renew lease', href: `/leases/new?renew=${lease.id}`, primary: true },

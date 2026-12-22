@@ -46,7 +46,7 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
         <PortalTitle title="Repairs" icon="maintenance" />
         <EmptyState
           scene="maintenance"
-          title="No active lease yet"
+          title="No active lease"
           action="Check again"
           href="/repairs"
         />

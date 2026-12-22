@@ -53,6 +53,17 @@ describe('ledger view helpers', () => {
     expect(settled?.label).toBe('June – August 2026 · 3 charges · all paid');
   });
 
+  it('folds a returned deposit with the paid months and does not call it paid', () => {
+    const { visible, settled } = foldSettledRows([
+      row('2026-08', 'PAID'),
+      row('2026-07', 'PAID'),
+      row('2026-06', 'RETURNED', { type: 'Security deposit' }),
+    ]);
+    expect(visible.map((r) => r.key)).toEqual(['2026-08']);
+    expect(settled?.label).toBe('June – July 2026 · 2 charges · all settled');
+    expect(recentLedgerRows([row('2026-06', 'RETURNED')])).toEqual([]);
+  });
+
   it('never folds a single paid row or a paid row newer than an open one', () => {
     expect(
       foldSettledRows([row('2026-10', 'LATE'), row('2026-09', 'PAID'), row('2026-08', 'PAID')])

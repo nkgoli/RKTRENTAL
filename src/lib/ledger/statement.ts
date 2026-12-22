@@ -8,6 +8,7 @@ import {
   computeBalance,
   isPastGrace,
   monthKey,
+  owedCharges,
   monthStart,
   rentKey,
   rentDueDate,
@@ -19,7 +20,7 @@ import {
   type LedgerPayment,
 } from './core';
 
-export type StatementStatus = 'PAID' | 'PARTIAL' | 'LATE' | 'DUE' | 'SCHEDULED';
+export type StatementStatus = 'PAID' | 'PARTIAL' | 'LATE' | 'DUE' | 'SCHEDULED' | 'RETURNED';
 
 export type AppliedPayment = {
   paymentId: string;
@@ -40,6 +41,8 @@ export type StatementRow = {
   dueDate: Date;
   amountCents: Cents;
   paidCents: Cents;
+  /** Given back of a deposit once the lease was over. */
+  returnedCents: Cents;
   balanceCents: Cents;
   status: StatementStatus;
   applied: AppliedPayment[];
@@ -222,13 +225,15 @@ export function buildLeaseStatement(input: {
   payments: LedgerPayment[];
   asOf: Date;
 }): LeaseStatement {
-  const { lease, charges, payments, asOf } = input;
+  const { lease, payments, asOf } = input;
+  const charges = owedCharges(lease, input.charges, payments);
   const upcoming = scheduledRent(lease, charges, asOf);
   const everything = [...charges, ...upcoming];
   const applied = applyPayments(everything, payments);
   const rows = everything.sort(compareCharges).map((charge): StatementRow => {
     const list = applied.get(charge) ?? [];
     const paidCents = list.reduce((sum, a) => sum + a.amountCents, 0);
+    const returnedCents = charge.returnedCents ?? 0;
     return {
       key: charge.id ?? charge.description ?? `${charge.leaseId}:${charge.dueDate.toISOString()}`,
       chargeId: charge.id ?? null,
@@ -237,16 +242,21 @@ export function buildLeaseStatement(input: {
       typeLabel: chargeTypeLabel(charge),
       description: describeCharge(charge),
       dueDate: charge.dueDate,
-      amountCents: charge.amountCents,
-      paidCents,
+      // A deposit that was given back had been paid first.
+      amountCents: charge.amountCents + returnedCents,
+      paidCents: paidCents + returnedCents,
+      returnedCents,
       balanceCents: charge.amountCents - paidCents,
-      status: statementStatus({
-        amountCents: charge.amountCents,
-        paidCents,
-        dueDate: charge.dueDate,
-        graceDays: lease.graceDays,
-        asOf,
-      }),
+      status:
+        returnedCents > 0 && charge.amountCents === 0
+          ? 'RETURNED'
+          : statementStatus({
+              amountCents: charge.amountCents,
+              paidCents,
+              dueDate: charge.dueDate,
+              graceDays: lease.graceDays,
+              asOf,
+            }),
       applied: list,
     };
   });

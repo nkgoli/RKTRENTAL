@@ -34,6 +34,10 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
 - Balance due and Last payment cover the active leases in scope. Ended and terminated leases stay
   listed as collapsed groups with their own balance. If they still carry a balance, a note
   states the amount instead of hiding it.
+- What a lease owes once it is over is decided in one place, `owedCharges` in `src/lib/ledger/core.ts`,
+  for every ledger, list, reminder and the tenant portal: rent due after the last day is not owed, a
+  deposit that was given back is not asked for again (its row reads **Returned**), and a lease that
+  was called off before it began owes nothing.
 - Rows are newest first and nothing is truncated. The lease tab shows the full statement, including
   scheduled rent and assessed fees, not a three-row excerpt.
 - A multi-unit property without a unit filter keeps the per-unit balance table (stacked cards
@@ -53,10 +57,12 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
   selection with "Record payment for selected" and per-row Details (applied payments).
 - Lease: Record payment (opens the unit/property Payments with the dialog) and a trailing-arrow
   link to the unit/property Payments for charges and reminders. The link carries lease=<id>; the
-  dialog preselects exactly that lease when it is ACTIVE in the scope. A stale, ended or foreign id
-  shows a warning and an empty, required lease choice; it never falls back to another lease. With
-  several active terms and no target nothing is preselected, and options read
-  "Unit · Tenant · Period". The server action also accepts only an ACTIVE lease in the scope.
+  dialog preselects exactly that lease when it can take a payment in the scope: every ACTIVE lease,
+  and an ended one while it still owes something (listed apart as **Ended leases**). A stale, settled
+  or foreign id shows a warning and an empty, required lease choice; it never falls back to another
+  lease. With several active terms and no target nothing is preselected, and options read
+  "Unit · Tenant · Period". The server action accepts any lease in the scope but a draft. New charges
+  are for ACTIVE leases only.
 
 Equivalent-scope regressions: `tests/ledger/rent-ledger-scope.test.ts`. Component behaviour:
 `tests/payments/rent-ledger.test.tsx`. Browser proof (1280px and 390px, isolated database on port 55434):

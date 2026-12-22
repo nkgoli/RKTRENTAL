@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
-import { computeBalance, isPastGrace, startOfUtcDay, toCents } from '@/lib/ledger/core';
+import {
+  computeBalance,
+  isPastGrace,
+  owedCharges,
+  startOfUtcDay,
+  toCents,
+} from '@/lib/ledger/core';
 import type { Prisma } from '@prisma/client';
 import { overdueReminderMessage } from './messages';
 import { z } from 'zod';
@@ -116,8 +122,12 @@ export function restoreReminderReview(base: Content, stored: unknown) {
 
 export function reminderContent(lease: ReminderLease, channel: Channel, now: Date) {
   const today = startOfUtcDay(now);
-  const charges = lease.charges.map((c) => ({ ...c, amountCents: toCents(c.amount) }));
   const payments = lease.payments.map((p) => ({ ...p, amountCents: toCents(p.amount) }));
+  const charges = owedCharges(
+    lease,
+    lease.charges.map((c) => ({ ...c, amountCents: toCents(c.amount) })),
+    payments,
+  );
   const balance = computeBalance(charges, payments, today);
   const overdue = balance.allocations.filter(
     ({ charge: c, outstandingCents }) =>

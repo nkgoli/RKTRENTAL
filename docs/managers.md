@@ -12,7 +12,8 @@ summarises occupancy, rent due and open work across the portfolio.
 - **Tenants** (`/tenants`) — keep tenant contact and emergency-contact
   details, notes, and move-in/move-out status in one place. **Login** on a
   tenant's page shows whether they can sign in and emails them an invite. When
-  their email changes, move the login there too.
+  their email changes, move the login there too. **Past tenants owe** is what
+  people who moved out left unpaid; the Past filter lists who owes most first.
 - **Leases** (`/leases`) — create a lease with the wizard (unit, tenants,
   dates, rent, deposit, clauses), send it for e-signature, and follow who has
   signed on the lease page. Everyone who has to sign is emailed a link; a
@@ -25,6 +26,8 @@ summarises occupancy, rent due and open work across the portfolio.
 - **Payments** (`/payments`) — review charges and payments, refunds and
   payouts. Charges, late fees and balances live on the lease ledger; provider
   webhooks update payment status automatically (see the deployment guide).
+  What is left on a lease that is over can still be recorded with
+  **Record payment** on the lease, its ledger or the property.
 - **Maintenance** (`/maintenance`) — triage requests by priority, assign a
   vendor, move them New -> Assigned -> In progress -> Done, and attach
   photos. Tenants see status updates on their repairs page.

@@ -43,6 +43,7 @@ type LeaseRow = {
   graceDays: number;
   rentDueDay?: number;
   status: LeaseTerms['status'];
+  moveOutDate?: Date | null;
 };
 
 export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
@@ -54,6 +55,7 @@ export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
   graceDays: lease.graceDays,
   rentDueDay: lease.rentDueDay ?? 1,
   status: lease.status,
+  moveOutDate: lease.moveOutDate,
 });
 
 export const toLedgerCharge = (row: {

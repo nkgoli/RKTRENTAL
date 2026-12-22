@@ -80,3 +80,24 @@ it('keeps no-active-lease recovery and all-paid method setup', async () => {
   expect(html).toContain('Add methods');
   expect(html).toContain('No receipts yet.');
 });
+
+it('takes what is left from somebody who moved out, without the things of a running lease', async () => {
+  const view = { ...fixture(), over: true, autopay: null };
+  view.amountDue.lines.push({ label: 'Late fee', paidCents: 0, outstandingCents: 7500 });
+  load.mockResolvedValue(view);
+  const owing = renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({}) }));
+  for (const text of ['Pay your balance', 'Late fee', 'Source amount 181047', 'Recent receipts'])
+    expect(owing).toContain(text);
+  for (const text of ['Pay November rent', 'Autopay', 'race period', 'No late fee'])
+    expect(owing).not.toContain(text);
+
+  view.amountDue.lines = [];
+  view.amountDue.totalDueCents = 0;
+  const settled = renderToStaticMarkup(
+    await Pay({ searchParams: Promise.resolve({ notice: 'paid' }) }),
+  );
+  expect(settled).toContain('all paid up');
+  expect(settled).toContain('Payment received.');
+  expect(settled).not.toContain('Add methods');
+  expect(settled).not.toContain('Autopay');
+});

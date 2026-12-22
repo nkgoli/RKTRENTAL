@@ -377,7 +377,7 @@ describe('Record payment keeps the lease it was started for', () => {
     render(<PaymentsBoard {...base} openRecord recordLeaseId="ENDED-OR-FOREIGN" />);
     const dialog = screen.getByRole('dialog', { name: 'Record payment' });
     expect(within(dialog).getByRole('alert').textContent).toContain(
-      'can no longer take payments here',
+      'owes nothing or is not in this unit',
     );
     const select = leaseSelect(dialog);
     expect(select.value).toBe('');
@@ -397,13 +397,48 @@ describe('Record payment keeps the lease it was started for', () => {
     render(
       <PaymentsBoard
         {...base}
-        groups={[{ ...terms[1], active: false }]}
+        groups={[{ ...terms[1], active: false, balanceCents: 0 }]}
         openRecord
         recordLeaseId="NOW"
       />,
     );
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByTestId('stale-lease').textContent).toContain('not in this unit');
+    expect(screen.getByRole('button', { name: 'Record payment' })).toHaveProperty('disabled', true);
+  });
+
+  it('takes what is left on a lease that is over, and nothing new', async () => {
+    const user = userEvent.setup();
+    const left = { ...terms[1], leaseId: 'LEFT', active: false, balanceCents: 64_200 };
+    const { rerender } = render(
+      <PaymentsBoard {...base} groups={[left]} openRecord recordLeaseId="LEFT" />,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Record payment' });
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(within(dialog).getByTestId('dialog-lease').textContent).toContain('Sam Wilson');
+    await user.type(within(dialog).getByRole('textbox', { name: /^Amount/ }), '642');
+    await user.click(within(dialog).getByRole('button', { name: 'Save payment' }));
+    await waitFor(() => expect(mocks.payment).toHaveBeenCalledOnce());
+    expect(mocks.payment.mock.calls[0][0].get('leaseId')).toBe('LEFT');
+    expect(screen.getByRole('button', { name: 'Create a charge' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+
+    // Beside the lease that runs now it is offered on its own, and never chosen for the manager.
+    const settled = { ...left, leaseId: 'SETTLED', balanceCents: 0 };
+    rerender(
+      <PaymentsBoard key="b" {...base} groups={[terms[1], left, settled]} openRecord={false} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Record payment' }));
+    const select = leaseSelect(screen.getByRole('dialog', { name: 'Record payment' }));
+    expect(select.value).toBe('NOW');
+    const ended = within(select).getByRole('group', { name: 'Ended leases' });
+    expect(
+      within(ended)
+        .getAllByRole('option')
+        .map((o) => (o as HTMLOptionElement).value),
+    ).toEqual(['LEFT']);
   });
 
   it('does not default to the newest term when several are active', async () => {

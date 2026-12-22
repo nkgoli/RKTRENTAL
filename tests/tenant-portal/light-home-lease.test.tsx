@@ -1,11 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const loaders = vi.hoisted(() => ({ home: vi.fn(), lease: vi.fn() }));
+const loaders = vi.hoisted(() => ({ home: vi.fn(), former: vi.fn(), lease: vi.fn() }));
 vi.mock('@/lib/auth/access', () => ({ requireTenantRole: async () => ({ tenantId: 'own' }) }));
 vi.mock('@/lib/tenant-portal', async (original) => ({
   ...(await original<typeof import('@/lib/tenant-portal')>()),
   loadTenantHome: loaders.home,
+  loadFormerHome: loaders.former,
   loadTenantLease: loaders.lease,
 }));
 import Home from '@/app/(tenant)/home/page';
@@ -158,6 +159,7 @@ it('retains move-out dates, enabled autopay, empty documents and authenticated p
 });
 it('offers route-specific retry for an unassigned tenant', async () => {
   loaders.home.mockResolvedValue(null);
+  loaders.former.mockResolvedValue(null);
   loaders.lease.mockResolvedValue(null);
   for (const [page, route] of [
     [await Home(), '/home'],
@@ -167,4 +169,35 @@ it('offers route-specific retry for an unassigned tenant', async () => {
     expect(html).toContain('No active lease yet');
     expect(html).toContain(`href="${route}"`);
   }
+});
+
+it('shows somebody who moved out what is left to pay and their papers, not the home', async () => {
+  loaders.home.mockResolvedValue(null);
+  const left = {
+    leaseId: 'left',
+    premises: 'Live House · Unit 7',
+    property: { id: 'live-house', units: 7 },
+    pay: {
+      over: true,
+      amountDue: { totalDueCents: 64_200, pendingCents: 0, dueDate: new Date('2026-09-01') },
+      alsoDueCents: 0,
+      autopay: null,
+    },
+  };
+  loaders.former.mockResolvedValue(left);
+  const owing = renderToStaticMarkup(await Home());
+  for (const text of ['Balance', '$642', 'Pay now', 'href="/lease?lease=left#documents"'])
+    expect(owing).toContain(text);
+  for (const text of ['Welcome home', 'Rent due', 'Autopay', 'Request repair', 'No active lease'])
+    expect(owing).not.toContain(text);
+
+  left.pay.amountDue = { totalDueCents: 0, pendingCents: 0, dueDate: null as never };
+  const settled = renderToStaticMarkup(await Home());
+  expect(settled).toContain('All paid up');
+  expect(settled).toContain('View receipts');
+
+  loaders.lease.mockResolvedValue({ ...lease(), over: true, status: 'ENDED' });
+  const past = renderToStaticMarkup(await Lease({}));
+  for (const text of ['Past lease', 'Ended', 'Signed live lease.pdf']) expect(past).toContain(text);
+  for (const text of ['Autopay', 'held', 'Record status']) expect(past).not.toContain(text);
 });

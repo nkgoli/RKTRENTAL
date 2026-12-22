@@ -7,6 +7,7 @@ import { requireManagerRole } from '@/lib/auth/access';
 import { tenantLogin } from '@/lib/auth/accounts';
 import { db } from '@/lib/db/client';
 import { describePaymentReference } from '@/lib/ledger';
+import { termLabel } from '@/lib/ledger/statement';
 import { lastDay } from '@/lib/leases/current';
 import { sessionChannel } from '@/lib/mail/channel';
 import { formatBytes, formatDate, formatMoney, initials } from '@/lib/tenants/format';
@@ -160,7 +161,8 @@ export default async function TenantDetailPage({
   const detail = await organizationTenants(session.organizationId).detail(id);
   if (!detail) notFound();
 
-  const { tenant, leases, currentLease, nextLease } = detail;
+  const { tenant, leases, currentLease, nextLease, owes } = detail;
+  const homesOwed = new Set(owes.map(({ lease }) => lease.unitId)).size;
   const editing = raw.edit === '1';
   const returnTo = tenantReturnHref(raw.returnTo);
   const profileHref = `/tenants/${tenant.id}?${new URLSearchParams({ returnTo })}`;
@@ -188,6 +190,14 @@ export default async function TenantDetailPage({
     .filter((l) => l.status === 'ACTIVE' || l.status === 'ENDED' || l.status === 'TERMINATED')
     .map((l) => l.startDate)
     .sort((a, b) => a.getTime() - b.getTime())[0];
+  // Whoever moved out was here from one day to another.
+  const movedOut =
+    detail.status === 'PAST'
+      ? leases
+          .filter((l) => l.status !== 'DRAFT')
+          .map(lastDay)
+          .sort((a, b) => b.getTime() - a.getTime())[0]
+      : undefined;
   const docLeases = leases.filter((l) => l.documents.length > 0);
   const documentCount = docLeases.reduce((count, lease) => count + lease.documents.length, 0);
   const [autopay, login, channel] = await Promise.all([
@@ -293,7 +303,9 @@ export default async function TenantDetailPage({
                 {firstMoveIn && (
                   <>
                     <br />
-                    Tenant since {formatDate(firstMoveIn)}
+                    {movedOut
+                      ? `${formatDate(firstMoveIn)} – ${formatDate(movedOut)}`
+                      : `Tenant since ${formatDate(firstMoveIn)}`}
                   </>
                 )}
               </>
@@ -307,6 +319,20 @@ export default async function TenantDetailPage({
           <strong className={detail.balanceCents > 0 ? styles.dangerText : undefined}>
             {formatMoney(detail.balanceCents / 100)}
           </strong>
+          {owes.map(({ lease, cents }) => (
+            <Link key={lease.id} className={styles.link} href={`/leases/${lease.id}/ledger`}>
+              {owes.length > 1
+                ? [
+                    homesOwed > 1 && unitLabel(lease),
+                    homesOwed < owes.length && termLabel(lease.startDate, lastDay(lease)),
+                    formatMoney(cents / 100),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : 'Open ledger'}{' '}
+              <ArrowRight />
+            </Link>
+          ))}
         </div>
       </section>
 

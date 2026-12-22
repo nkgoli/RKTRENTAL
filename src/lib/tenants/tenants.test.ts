@@ -9,7 +9,7 @@ import {
   TenantServiceError,
   updateTenant,
 } from './service';
-import { balanceCents, deriveStatus, matchesStatusFilter, parseStatusFilter } from './status';
+import { deriveStatus, matchesStatusFilter, parseStatusFilter } from './status';
 import { parseNewTenantInput, parseNoteInput, parseTenantInput } from './validation';
 
 const form = (values: Record<string, string>) => new Map(Object.entries(values));
@@ -65,11 +65,6 @@ describe('status helpers', () => {
     expect(deriveStatus(['ENDED'], 0)).toBe('PAST');
     expect(deriveStatus(['DRAFT'], 0)).toBe('PROSPECT');
     expect(deriveStatus([], 0)).toBe('PROSPECT');
-  });
-
-  it('computes balances without going negative', () => {
-    expect(balanceCents([185000, 185000], [185000])).toBe(185000);
-    expect(balanceCents([100], [500])).toBe(0);
   });
 
   it('parses and matches filters', () => {

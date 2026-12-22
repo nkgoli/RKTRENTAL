@@ -287,6 +287,18 @@ describe('agreement tab', () => {
     expect(beside).not.toMatch(/Email signers|Send reminder/);
   });
 
+  it('asks nobody to sign a lease that is over', async () => {
+    fixture.agreement = frozen();
+    fixture.lease.eSignStatus = 'PARTIALLY_SIGNED';
+    fixture.lease.status = 'TERMINATED';
+    fixture.mode = 'live';
+    const { html, beside } = await agreementTab();
+    expect(beside).toContain('Not signed');
+    expect(beside).toContain(`${signer.name} Tenant`);
+    expect(html).not.toContain('Awaiting signatures');
+    expect(beside).not.toMatch(/Review and sign|Copy signing link|Email signers|Send/);
+  });
+
   it('offers a signed lease as a file, or to make that file again', async () => {
     const signed = {
       signedAt: day('2026-10-02'),

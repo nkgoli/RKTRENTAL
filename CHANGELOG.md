@@ -4,6 +4,13 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ## [Unreleased] — 2026-12-22
 
+### Balances after moving out
+
+- A tenant who moved out still owing money no longer shows $0.00. The directory totals what past tenants owe and lists who owes most first; the tenant's page links to each lease that is not settled.
+- **Record payment** works on a lease that is over while it still owes something, and the tenant can pay it in the portal. Autopay and new rent stay off.
+- One rule for what a lease owes once it is over: no rent after the last day, and a deposit that was given back reads **Returned** instead of owed.
+- A lease that was called off no longer asks anyone to sign it. The tenant's lease page shows the current lease first and earlier ones under **Other leases**.
+
 ### Tenant logins and signing emails
 
 - Tenants get a login: **Send invite** on the tenant's page, or automatically with their first lease. The emailed link lets them choose a password and works once, for 7 days.

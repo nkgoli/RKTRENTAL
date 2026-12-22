@@ -11,7 +11,13 @@ import { requireManagerRole } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { activeIntegration } from '@/lib/integrations/active';
 import { findProvider } from '@/lib/integrations/catalog';
-import { ensureRentCharges, leaseLedger, paymentsProviderLabel, periodLabel } from '@/lib/ledger';
+import {
+  ensureRentCharges,
+  leaseLedger,
+  paymentsProviderLabel,
+  periodLabel,
+  takesPayment,
+} from '@/lib/ledger';
 import { formatMoney, termLabel } from '@/lib/ledger/statement';
 import { leasesDb } from '@/lib/leases/queries';
 import { leaseWriting } from '../agreement';
@@ -159,12 +165,14 @@ export default async function LeaseLedgerPage({
           }
           footer={
             <>
-              <span>
-                {autopayCount > 0
-                  ? `Autopay on for ${autopayCount} ${autopayCount === 1 ? 'tenant' : 'tenants'}`
-                  : 'Autopay off'}
-              </span>
               {lease.status === 'ACTIVE' && (
+                <span>
+                  {autopayCount > 0
+                    ? `Autopay on for ${autopayCount} ${autopayCount === 1 ? 'tenant' : 'tenants'}`
+                    : 'Autopay off'}
+                </span>
+              )}
+              {takesPayment(lease.status, ledger.balanceCents) && (
                 <a
                   className="btn btn-secondary btn-sm"
                   // Carries this lease so Payments records against it, never a sibling term.

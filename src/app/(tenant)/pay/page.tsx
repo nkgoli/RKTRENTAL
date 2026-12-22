@@ -5,7 +5,7 @@ import { PaymentNotice } from './PaymentNotice';
 import { EmptyState } from '@/components/RouteStates';
 import { requireTenantRole } from '@/lib/auth/access';
 import { graceEnd, isPastGrace } from '@/lib/ledger/core';
-import { formatUsd, loadTenantPayView, monthLabel } from '@/lib/tenant-pay';
+import { dayLabel, formatUsd, loadTenantPayView, monthLabel } from '@/lib/tenant-pay';
 import { AutopayToggle } from './AutopayToggle';
 import { AddPaymentMethods, PayForm } from './PayForm';
 import { PortalTitle } from '../_components/PortalTitle';
@@ -46,15 +46,13 @@ const notices: Record<string, { tone: 'success' | 'warning' | 'error'; text: str
   'method-failed': { tone: 'error', text: 'That payment method could not be added.' },
 };
 
-const shortDate = (date: Date) =>
-  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-
 export default async function TenantPayPage({ searchParams }: { searchParams: SearchParams }) {
   const session = await requireTenantRole();
   const params = await searchParams;
   const notice = params.notice ? notices[params.notice] : undefined;
+  const now = new Date();
   const view = session.tenantId
-    ? await loadTenantPayView(session.organizationId, session.tenantId, new Date())
+    ? await loadTenantPayView(session.organizationId, session.tenantId, now)
     : null;
 
   if (!view) {
@@ -68,9 +66,10 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
 
   const { amountDue } = view;
   const dueDate = amountDue.dueDate;
-  const headingMonth = dueDate ? monthLabel(dueDate) : monthLabel(new Date());
-  const grace = dueDate ? graceEnd(dueDate, view.graceDays) : null;
-  const autopayMethodId = view.autopay.paymentMethodId ?? view.methods[0]?.id ?? null;
+  const headingMonth = monthLabel(dueDate ?? now);
+  const grace = dueDate && !view.over ? graceEnd(dueDate, view.graceDays) : null;
+  const { autopay } = view;
+  const autopayMethodId = autopay?.paymentMethodId ?? view.methods[0]?.id ?? null;
   // A lone, unpaid "{Month} rent" line just repeats the heading and the total, so it is listed
   // only when there are several lines, a partial payment, or another kind of charge.
   const [onlyLine] = amountDue.lines;
@@ -82,7 +81,13 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
   return (
     <>
       <PortalTitle
-        title={`Pay ${headingMonth} rent`}
+        title={
+          !view.over
+            ? `Pay ${headingMonth} rent`
+            : amountDue.totalDueCents > 0
+              ? 'Pay your balance'
+              : 'Payments'
+        }
         detail={`${view.propertyName}${view.unitLabel ? ` · ${unitName(view.unitLabel)}` : ''}`}
         icon="payments"
       />
@@ -105,7 +110,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
         <div className={styles.heroHead}>
           <h2 id="amount-due-title">Amount due</h2>
           {dueDate ? (
-            <Badge tone="info">Due {shortDate(dueDate)}</Badge>
+            <Badge tone="info">Due {dayLabel(dueDate, now)}</Badge>
           ) : (
             <Badge tone="success">Paid</Badge>
           )}
@@ -144,10 +149,10 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
             )}
             {grace && view.graceDays > 0 && (
               <p className={`muted ${styles.note}`}>
-                {dueDate && isPastGrace(dueDate, view.graceDays, new Date())
+                {dueDate && isPastGrace(dueDate, view.graceDays, now)
                   ? 'Grace period ended'
                   : 'No late fee if paid by'}{' '}
-                {shortDate(grace)}.
+                {dayLabel(grace, now)}.
               </p>
             )}
           </>
@@ -162,25 +167,31 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
           totalDueCents={amountDue.totalDueCents}
           passFees={view.passFees}
           methods={view.methods}
-          autopay={{
-            ...view.autopay,
-            monthlyRentCents: view.monthlyRentCents,
-            rentDueDay: view.rentDueDay,
-          }}
+          autopay={
+            autopay
+              ? {
+                  ...autopay,
+                  monthlyRentCents: view.monthlyRentCents,
+                  rentDueDay: view.rentDueDay,
+                }
+              : undefined
+          }
         />
       ) : (
-        <section aria-labelledby="payment-method-title">
-          <h2 id="payment-method-title" style={{ fontSize: 16 }}>
-            Payment method
-          </h2>
-          <AddPaymentMethods />
-        </section>
+        autopay && (
+          <section aria-labelledby="payment-method-title">
+            <h2 id="payment-method-title" style={{ fontSize: 16 }}>
+              Payment method
+            </h2>
+            <AddPaymentMethods />
+          </section>
+        )
       )}
 
-      {amountDue.totalDueCents === 0 && (
+      {amountDue.totalDueCents === 0 && autopay && (
         <AutopayToggle
-          leaseId={view.autopay.leaseId}
-          enabled={view.autopay.enabled}
+          leaseId={autopay.leaseId}
+          enabled={autopay.enabled}
           paymentMethodId={autopayMethodId}
           paymentMethodLabel={view.methods.find((method) => method.id === autopayMethodId)?.label}
           monthlyRentCents={view.monthlyRentCents}
@@ -203,7 +214,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
               <li className={styles.receipt} key={receipt.paymentId ?? receipt.label}>
                 <span style={{ flex: 1 }}>
                   <strong style={{ display: 'block', fontSize: 14 }}>{receipt.label}</strong>
-                  <small className="muted">{shortDate(receipt.date)}</small>
+                  <small className="muted">{dayLabel(receipt.date, now)}</small>
                 </span>
                 <span style={{ textAlign: 'right' }}>
                   <strong style={{ display: 'block', fontSize: 14 }}>

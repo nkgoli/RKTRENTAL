@@ -395,6 +395,12 @@ function ChargeDetail({ row, group }: { row: LedgerRowView; group: RentLedgerGro
           <dt>Paid</dt>
           <dd>{formatMoney(row.paidCents)}</dd>
         </div>
+        {row.returnedCents ? (
+          <div>
+            <dt>Returned</dt>
+            <dd>{formatMoney(row.returnedCents)}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>Balance</dt>
           <dd>{formatMoney(row.balanceCents)}</dd>
@@ -403,20 +409,24 @@ function ChargeDetail({ row, group }: { row: LedgerRowView; group: RentLedgerGro
       {row.derived && (
         <p className={styles.note}>Scheduled from the lease; it becomes a charge when due.</p>
       )}
-      <h3 className={styles.appliedTitle}>Payments applied</h3>
-      {row.applied.length === 0 ? (
-        <p className={styles.note}>No payments applied yet.</p>
-      ) : (
-        <ul className={styles.applied}>
-          {row.applied.map((a, i) => (
-            <li key={`${a.id}-${i}`}>
-              <span>
-                <strong>{formatMoney(a.amountCents)}</strong> on {a.dateLabel}
-              </span>
-              <small>{a.method}</small>
-            </li>
-          ))}
-        </ul>
+      {row.status !== 'RETURNED' && (
+        <>
+          <h3 className={styles.appliedTitle}>Payments applied</h3>
+          {row.applied.length === 0 ? (
+            <p className={styles.note}>No payments applied yet.</p>
+          ) : (
+            <ul className={styles.applied}>
+              {row.applied.map((a, i) => (
+                <li key={`${a.id}-${i}`}>
+                  <span>
+                    <strong>{formatMoney(a.amountCents)}</strong> on {a.dateLabel}
+                  </span>
+                  <small>{a.method}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </>
   );

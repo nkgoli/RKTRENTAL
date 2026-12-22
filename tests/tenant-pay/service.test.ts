@@ -238,7 +238,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
       ),
     ).toEqual({ enabled: true });
     const view = await loadTenantPayView(org, tenantId, now, prisma);
-    expect(view?.autopay.enabled).toBe(true);
+    expect(view?.autopay?.enabled).toBe(true);
     expect(
       await setAutopay(
         { organizationId: org, tenantId, leaseId, enabled: false },

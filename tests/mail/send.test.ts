@@ -117,6 +117,42 @@ describe('sending an email', () => {
     await expect(sendMail(mail, { client, transport })).rejects.toThrow('database down');
   });
 
+  it('tries one that failed again only when it is told to, and once', async () => {
+    const taken = () =>
+      new Prisma.PrismaClientKnownRequestError('Unique constraint', {
+        code: 'P2002',
+        clientVersion: 'test',
+      });
+    const earlier = { id: 'mail', status: 'FAILED', sentAt: new Date(0), errorCode: 'SMTP_ERROR' };
+    const attempt = async (over: Partial<typeof earlier>, again: boolean, count = 1) => {
+      const { client, calls, row } = outbox();
+      const updateMany = vi.fn(async () => ({ count }));
+      Object.assign(calls, { updateMany });
+      calls.create.mockRejectedValue(taken());
+      calls.findUniqueOrThrow.mockResolvedValue({ ...earlier, ...over });
+      const transport = server({ status: 'ACCEPTED' });
+      await sendMail(mail, { client, transport, again });
+      return { sent: transport.send.mock.calls.length, updateMany, row };
+    };
+    expect((await attempt({}, false)).sent).toBe(0);
+    for (const status of ['ACCEPTED', 'UNCERTAIN', 'SENDING', 'RECORDED'])
+      expect((await attempt({ status }, true)).sent).toBe(0);
+    const second = await attempt({}, true);
+    expect(second.sent).toBe(1);
+    expect(second.row()).toMatchObject({ status: 'ACCEPTED' });
+    // It starts over: what it says may have changed, and the old error is gone.
+    expect(second.updateMany).toHaveBeenCalledWith({
+      where: { id: 'mail', status: 'FAILED', sentAt: new Date(0) },
+      data: expect.objectContaining({
+        status: 'SENDING',
+        errorCode: null,
+        subject: mail.content.subject,
+      }),
+    });
+    // Another server was faster.
+    expect((await attempt({}, true, 0)).sent).toBe(0);
+  });
+
   it('is unconfirmed when nothing ever came back', () => {
     expect(mailStatus({ id: 'mail', status: 'SENDING', sentAt: new Date(0) }).state).toBe('unsure');
   });

@@ -8,6 +8,7 @@ import {
   saveMaintenanceEditor,
 } from '@/lib/maintenance/service';
 import { serializeMaintenanceEditor } from '@/lib/maintenance/editor';
+import { repairChanged } from '@/lib/notifications/repair-news';
 import { updateRequest } from '@/components/maintenance/request-actions';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -37,6 +38,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         },
         scope,
       );
+      repairChanged(session, id);
     } else if (operation === 'comment' || operation === 'photo') {
       form.set('requestId', id);
       const result = await updateRequest(operation, form, scope.propertyId, scope.unitId);

@@ -1,6 +1,6 @@
 import type { MailContent } from './layout';
 
-/** What the emails about accounts and leases say. */
+/** What the app's emails say. */
 
 type Sender = {
   /** The manager who sends it. */
@@ -170,4 +170,167 @@ export const signedMail = ({
   action: { label: 'View the signed lease', url },
   hue: 'mint',
   from,
+});
+
+// ------------------------------------------------------------------- to tenants, by themselves
+
+type Notice = {
+  name: string;
+  /** Their home. */
+  place: string;
+  /** The app's address, for somebody who can sign in there; null for somebody who can't. */
+  origin: string | null;
+  from: string;
+};
+
+/** What every one of these ends with. */
+const ending = ({ name, origin, from }: Notice, label: string, path: string) => ({
+  name,
+  from,
+  ...(origin && {
+    action: { label, url: `${origin}${path}` },
+    footer: 'To stop these emails, turn off Email notices in your account menu.',
+  }),
+});
+const dayText = (date: Date) =>
+  date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+const dateText = (date: Date) =>
+  date.toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+
+/** Rent that is due soon. */
+export const rentDueMail = ({
+  due,
+  amount,
+  more,
+  ...notice
+}: Notice & {
+  due: Date;
+  amount: string;
+  /** Something besides the rent is due that day, like a deposit. */
+  more: boolean;
+}): MailContent => ({
+  subject: `Rent for ${notice.place} is due ${dayText(due)}`,
+  heading: `Rent is due ${dayText(due)}`,
+  text: [
+    `Your ${due.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' })} rent ${more ? 'and other charges are' : 'is'} due on ${dayText(due)}.`,
+  ],
+  facts: [
+    { label: 'Home', value: notice.place },
+    { label: 'To pay', value: amount },
+    { label: 'Due', value: dateText(due) },
+  ],
+  note: 'Already paid? You can ignore this email.',
+  hue: 'mint',
+  ...ending(notice, 'Pay rent', '/pay'),
+});
+
+/** Rent that was not paid in time. */
+export const rentLateMail = ({
+  due,
+  amount,
+  more,
+  ...notice
+}: Notice & {
+  due: Date;
+  /** Everything that is overdue. */
+  amount: string;
+  /** Something besides this rent is part of it. */
+  more: boolean;
+}): MailContent => ({
+  subject: `Rent for ${notice.place} is late`,
+  heading: 'Your rent is late',
+  text: [
+    `It was due on ${dayText(due)}, and ${amount} is unpaid${more ? ', including earlier charges and fees' : ''}.`,
+  ],
+  facts: [
+    { label: 'Home', value: notice.place },
+    { label: 'Unpaid', value: amount },
+    { label: 'Due', value: dateText(due) },
+  ],
+  note: 'Already paid? Reply to this email.',
+  hue: 'coral',
+  ...ending(notice, 'Pay rent', '/pay'),
+});
+
+type RepairStatus = 'NEW' | 'ASSIGNED' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
+/** In the words of the tenant's own repairs page. */
+const REPAIRS: Record<RepairStatus, { is: string; heading: string; text: string }> = {
+  NEW: {
+    is: 'open again',
+    heading: 'Your repair request is open again',
+    text: 'It still has to be scheduled.',
+  },
+  ASSIGNED: {
+    is: 'scheduled',
+    heading: 'Your repair is scheduled',
+    text: 'Someone will take care of it.',
+  },
+  IN_PROGRESS: {
+    is: 'in progress',
+    heading: 'Your repair is in progress',
+    text: 'Work on it has started.',
+  },
+  DONE: {
+    is: 'done',
+    heading: 'Your repair is done',
+    text: 'If something still isn’t right, reply to this email.',
+  },
+  CANCELLED: {
+    is: 'cancelled',
+    heading: 'Your repair request was cancelled',
+    text: 'If you still need it, reply to this email.',
+  },
+};
+
+/** A repair request that moved on. */
+export function repairMail({
+  requestId,
+  title,
+  status,
+  vendor,
+  ...notice
+}: Notice & {
+  requestId: string;
+  title: string;
+  status: RepairStatus;
+  vendor: string | null;
+}): MailContent {
+  const { is, heading, text } = REPAIRS[status];
+  const doing = status === 'ASSIGNED' || status === 'IN_PROGRESS' ? vendor : null;
+  return {
+    subject: `Repair ${is}: ${title}`,
+    heading,
+    text: [doing && status === 'ASSIGNED' ? `${doing} will take care of it.` : text],
+    facts: [
+      { label: 'Request', value: title },
+      { label: 'Home', value: notice.place },
+      ...(doing ? [{ label: 'Vendor', value: doing }] : []),
+    ],
+    hue: status === 'DONE' ? 'mint' : 'sun',
+    ...ending(notice, 'View request', `/repairs#request-${requestId}`),
+  };
+}
+
+/** A lease that is about to end. */
+export const leaseEndMail = ({
+  ends,
+  continues,
+  ...notice
+}: Notice & {
+  ends: Date;
+  /** It says that it goes on by itself. */
+  continues: boolean;
+}): MailContent => ({
+  subject: `Your lease for ${notice.place} ends ${dayText(ends)}`,
+  heading: `Your lease ends ${dayText(ends)}`,
+  text: [
+    'Reply to this email if you want to renew or plan to move out.',
+    ...(continues ? ['Without a new lease, it goes on month to month.'] : []),
+  ],
+  facts: [
+    { label: 'Home', value: notice.place },
+    { label: 'Ends', value: dateText(ends) },
+  ],
+  hue: 'blue',
+  ...ending(notice, 'View lease', '/lease'),
 });

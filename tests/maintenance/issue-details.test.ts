@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { updateMany } = vi.hoisted(() => ({ updateMany: vi.fn() }));
 vi.mock('@/lib/db/client', () => ({ db: { maintenanceRequest: { updateMany } } }));
-vi.mock('@/lib/notifications/service', () => ({ publishRepairStatusEvent: vi.fn() }));
 import { editRequestDetails } from '@/lib/maintenance/service';
 import { maintenanceReturn, maintenanceFormHref } from '@/lib/maintenance/navigation';
 import type { AuthSession } from '@/lib/auth/session';

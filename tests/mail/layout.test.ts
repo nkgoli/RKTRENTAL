@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mailHtml, mailSubject, mailText, type MailContent } from '@/lib/mail/layout';
 
-const content: MailContent = {
+const content = {
   subject: 'Your lease for Maple Court · Unit 2A is ready to sign',
   heading: 'Your lease is ready to sign',
   name: 'Alex Wu',
@@ -17,7 +17,7 @@ const content: MailContent = {
   },
   note: 'This link is only for you.',
   from: 'Harbor Homes',
-};
+} satisfies MailContent;
 
 describe('an email', () => {
   it('says the same as text and as HTML', () => {
@@ -36,8 +36,8 @@ describe('an email', () => {
       content.heading,
       'Hello Alex Wu,',
       ...content.text,
-      ...content.facts!.flatMap(({ label, value }) => [label, value]),
-      content.note!,
+      ...content.facts.flatMap(({ label, value }) => [label, value]),
+      content.note,
       'Harbor Homes',
       'href="https://rentals.example/welcome/secret"',
     ])
@@ -48,6 +48,17 @@ describe('an email', () => {
     const short = { ...content, facts: undefined, note: undefined };
     expect(mailText(short)).not.toMatch(/Home:|\n\n\n/);
     expect(mailHtml(short)).not.toMatch(/undefined|Home<|only for you/);
+  });
+
+  it('has no button for somebody who can’t use one, and ends with how to stop it', () => {
+    const { action: _action, ...rest } = content;
+    const plain = { ...rest, footer: 'To stop these emails, turn them off.' };
+    expect(mailText(plain)).toMatch(
+      /only for you\.\n\nHarbor Homes\n\nTo stop these emails, turn them off\.$/,
+    );
+    expect(mailText(plain)).not.toMatch(/Review|undefined|\n\n\n/);
+    expect(mailHtml(plain)).not.toMatch(/<a |undefined/);
+    expect(mailHtml(plain)).toContain('Harbor Homes<br>To stop these emails, turn them off.');
   });
 
   it('keeps a private link out of the copy that is stored, and only that', () => {

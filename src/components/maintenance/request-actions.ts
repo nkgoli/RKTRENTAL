@@ -11,6 +11,7 @@ import {
   createRequestAsManager,
   MaintenanceError,
 } from '@/lib/maintenance';
+import { repairChanged } from '@/lib/notifications/repair-news';
 import type { RequestActionResult } from './RequestActionForm';
 
 export const formValue = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
@@ -104,6 +105,7 @@ export async function updateRequest(
     if (kind === 'assign') await assignVendor(session, requestId, formValue(form, 'vendorId'));
     if (kind === 'status')
       await changeRequestStatus(session, requestId, formValue(form, 'status') as MaintenanceStatus);
+    if (kind === 'assign' || kind === 'status') repairChanged(session, requestId);
     if (kind === 'comment') await addRequestComment(session, requestId, formValue(form, 'comment'));
     if (kind === 'photo') {
       const photo = form.get('photo');

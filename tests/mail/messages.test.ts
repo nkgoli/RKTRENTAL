@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { inviteMail, ownerInviteMail, signedMail, signMail, testMail } from '@/lib/mail/messages';
+import {
+  inviteMail,
+  leaseEndMail,
+  ownerInviteMail,
+  rentDueMail,
+  rentLateMail,
+  repairMail,
+  signedMail,
+  signMail,
+  testMail,
+} from '@/lib/mail/messages';
 
 const lease = {
   place: 'Maple Court · Unit 2A',
@@ -62,9 +72,9 @@ describe('a lease to sign', () => {
   });
 
   it('treats a link that opens an account as private', () => {
-    expect(asked().action.private).toBe(false);
+    expect(asked().action?.private).toBe(false);
     const first = asked({ opensLogin: true });
-    expect(first.action.private).toBe(true);
+    expect(first.action?.private).toBe(true);
     expect(first.note).toBe(
       'You’ll choose a password first. This link is only for you. It works once, for 7 days.',
     );
@@ -128,5 +138,95 @@ it('shows a manager what an email looks like', () => {
     subject: 'Test email from RocketRental',
     heading: 'Your email works',
     action: { label: 'Open RocketRental', url },
+  });
+});
+
+describe('emails that go out by themselves', () => {
+  const reader = { name: 'Alex Wu', origin: 'https://rentals.example', from: 'Harbor Homes' };
+  const day = (value: string) => new Date(`${value}T00:00:00Z`);
+  const due = day('2027-01-15');
+
+  it('say what rent is due, when and how much', () => {
+    const mail = { ...reader, place: lease.place, due, amount: '$1,850' };
+    expect(rentDueMail({ ...mail, more: false })).toMatchObject({
+      subject: 'Rent for Maple Court · Unit 2A is due January 15',
+      heading: 'Rent is due January 15',
+      text: ['Your January rent is due on January 15.'],
+      facts: [
+        { label: 'Home', value: lease.place },
+        { label: 'To pay', value: '$1,850' },
+        { label: 'Due', value: 'January 15, 2027' },
+      ],
+      action: { label: 'Pay rent', url: 'https://rentals.example/pay' },
+      footer: expect.stringContaining('Email notices'),
+    });
+    expect(rentDueMail({ ...mail, more: true }).text).toEqual([
+      'Your January rent and other charges are due on January 15.',
+    ]);
+  });
+
+  it('say what is unpaid once rent is late, and ask for an answer if it is not', () => {
+    const mail = { ...reader, place: lease.place, due, amount: '$2,000' };
+    expect(rentLateMail({ ...mail, more: false })).toMatchObject({
+      subject: 'Rent for Maple Court · Unit 2A is late',
+      text: ['It was due on January 15, and $2,000 is unpaid.'],
+      note: 'Already paid? Reply to this email.',
+    });
+    expect(rentLateMail({ ...mail, more: true }).text[0]).toContain(
+      '$2,000 is unpaid, including earlier charges and fees.',
+    );
+  });
+
+  it('say how far a repair is, in the words of the tenant’s own page', () => {
+    const at = (status: Parameters<typeof repairMail>[0]['status'], vendor: string | null = null) =>
+      repairMail({
+        ...reader,
+        place: lease.place,
+        requestId: 'leak',
+        title: 'Leaking tap',
+        status,
+        vendor,
+      });
+    expect(at('ASSIGNED', 'Bright Plumbing')).toMatchObject({
+      subject: 'Repair scheduled: Leaking tap',
+      heading: 'Your repair is scheduled',
+      text: ['Bright Plumbing will take care of it.'],
+      facts: expect.arrayContaining([{ label: 'Vendor', value: 'Bright Plumbing' }]),
+      action: { label: 'View request', url: 'https://rentals.example/repairs#request-leak' },
+    });
+    expect(at('ASSIGNED').text).toEqual(['Someone will take care of it.']);
+    // Who did it no longer matters once it is over.
+    expect(at('DONE', 'Bright Plumbing').facts).toHaveLength(2);
+    expect(
+      ['NEW', 'IN_PROGRESS', 'DONE', 'CANCELLED'].map((status) => at(status as 'NEW').subject),
+    ).toEqual([
+      'Repair open again: Leaking tap',
+      'Repair in progress: Leaking tap',
+      'Repair done: Leaking tap',
+      'Repair cancelled: Leaking tap',
+    ]);
+  });
+
+  it('say that a lease ends, and what happens without a new one', () => {
+    const mail = { ...reader, place: lease.place, ends: day('2027-01-31') };
+    const ending = leaseEndMail({ ...mail, continues: false });
+    expect(ending.subject).toBe('Your lease for Maple Court · Unit 2A ends January 31');
+    expect(ending.text).toEqual(['Reply to this email if you want to renew or plan to move out.']);
+    expect(leaseEndMail({ ...mail, continues: true }).text).toContain(
+      'Without a new lease, it goes on month to month.',
+    );
+  });
+
+  it('have no button and no switch for somebody without a login', () => {
+    const mail = rentDueMail({
+      ...reader,
+      origin: null,
+      place: lease.place,
+      due,
+      amount: '$1,850',
+      more: false,
+    });
+    expect(mail).not.toHaveProperty('action');
+    expect(mail).not.toHaveProperty('footer');
   });
 });

@@ -7,7 +7,8 @@ export type MailContent = {
   /** One paragraph each. */
   text: string[];
   facts?: { label: string; value: string }[];
-  action: {
+  /** Left out for somebody who has no login to use it with. */
+  action?: {
     label: string;
     url: string;
     /** Whoever opens it gets into the account, so it must not be kept where others can read it. */
@@ -19,10 +20,18 @@ export type MailContent = {
   hue?: keyof typeof STRIPES;
   /** Who it comes from, as the reader knows them. */
   from: string;
+  /** Under all of it: how to stop emails that nobody pressed a button for. */
+  footer?: string;
 };
 
 /** The app's own colors (styles/globals.css); mail programs read no style sheets. */
-const STRIPES = { blue: '#5b8cff', grape: '#a384f5', mint: '#3fcf9f', sun: '#ffb327' };
+const STRIPES = {
+  blue: '#5b8cff',
+  coral: '#ff8a6b',
+  grape: '#a384f5',
+  mint: '#3fcf9f',
+  sun: '#ffb327',
+};
 const FONT = "Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 /** Names come from forms and imports; in an email each stays on its own line. */
@@ -37,21 +46,23 @@ export const mailSubject = (content: MailContent) => line(content.subject);
 
 /** `keepLink: false` leaves a private link out, for the copy that is stored. */
 export function mailText(content: MailContent, { keepLink = true } = {}): string {
-  const { action, facts = [], note } = content;
+  const { action, facts = [], note, footer } = content;
   return [
     `Hello ${line(content.name)},`,
     ...content.text.map(line),
     facts.map(({ label, value }) => `${line(label)}: ${line(value)}`).join('\n'),
-    `${line(action.label)}:\n${action.private && !keepLink ? '(private link)' : action.url}`,
+    action &&
+      `${line(action.label)}:\n${action.private && !keepLink ? '(private link)' : action.url}`,
     note && line(note),
     line(content.from),
+    footer && line(footer),
   ]
     .filter(Boolean)
     .join('\n\n');
 }
 
 export function mailHtml(content: MailContent): string {
-  const { action, facts = [], note } = content;
+  const { action, facts = [], note, footer } = content;
   const paragraph = (value: string, style = '') =>
     `<p style="margin:0 0 16px;font:400 16px/1.55 ${FONT};color:#17233a;${style}">${value}</p>`;
   const rows = facts
@@ -84,12 +95,16 @@ export function mailHtml(content: MailContent): string {
 ${paragraph(`Hello ${escaped(content.name)},`)}
 ${content.text.map((value) => paragraph(escaped(value))).join('\n')}
 ${rows && `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 24px;background:#f4f7fd;border-radius:12px;">${rows}</table>`}
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 0;"><tr><td style="background:#245bea;border-radius:12px;">
+${
+  action
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 0;"><tr><td style="background:#245bea;border-radius:12px;">
 <a href="${escaped(action.url)}" target="_blank" rel="noopener" style="display:inline-block;padding:15px 24px;font:600 16px/1.2 ${FONT};color:#ffffff;text-decoration:none;">${escaped(action.label)}</a>
-</td></tr></table>
+</td></tr></table>`
+    : ''
+}
 ${note ? paragraph(escaped(note), 'margin:20px 0 0;font-size:14px;color:#51627a;') : ''}
 </td></tr>
-<tr><td style="padding:18px 28px 0;font:400 13px/1.5 ${FONT};color:#51627a;">${escaped(content.from)}</td></tr>
+<tr><td style="padding:18px 28px 0;font:400 13px/1.5 ${FONT};color:#51627a;">${[content.from, footer ?? ''].filter(Boolean).map(escaped).join('<br>')}</td></tr>
 </table>
 </td></tr>
 </table>

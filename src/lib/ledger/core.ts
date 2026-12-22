@@ -130,6 +130,16 @@ export function isPastGrace(dueDate: Date, graceDays: number, asOf: Date): boole
   return startOfUtcDay(asOf).getTime() > graceEnd(dueDate, graceDays).getTime();
 }
 
+/** Rent is overdue once its grace period is over, a late fee at once, anything else a day later. */
+export function isOverdue(
+  charge: Pick<LedgerCharge, 'kind' | 'dueDate'>,
+  graceDays: number,
+  asOf: Date,
+): boolean {
+  if (charge.kind === 'LATE_FEE') return startOfUtcDay(charge.dueDate) <= startOfUtcDay(asOf);
+  return isPastGrace(charge.dueDate, charge.kind === 'RENT' ? graceDays : 0, asOf);
+}
+
 // ---------------------------------------------------------------------------------------- keys
 
 export const rentKey = (leaseId: string, month: string) => `rent:${leaseId}:${month}`;

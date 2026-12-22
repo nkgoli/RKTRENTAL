@@ -13,7 +13,6 @@ import type { AuthSession } from '@/lib/auth/session';
 import { actorFromSession } from '@/lib/storage/http';
 import { createPrismaFileService } from '@/lib/storage/service';
 import { MAX_FILE_BYTES } from '@/lib/storage/types';
-import { publishRepairStatusEvent } from '@/lib/notifications/service';
 
 export class MaintenanceError extends Error {
   constructor(message: string) {
@@ -32,15 +31,6 @@ const required = (value: string, label: string, max: number) => {
     throw new MaintenanceError(`${label} is required (up to ${max} characters)`);
   return trimmed;
 };
-
-async function publishStatusWithoutBlocking(organizationId: string, eventId: string) {
-  try {
-    await publishRepairStatusEvent(organizationId, eventId);
-  } catch (error) {
-    // The status event remains in the database for the notification sweep to replay.
-    console.error('Repair email delivery deferred', error);
-  }
-}
 
 const boardSelect = {
   id: true,
@@ -318,7 +308,7 @@ export async function assignVendor(session: AuthSession, requestId: string, vend
     where: { id: vendorId, organizationId: session.organizationId },
   });
   if (!vendor) throw new MaintenanceError('Vendor not found in your portfolio');
-  const { updated, statusEventId } = await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     const updated = await tx.maintenanceRequest.update({
       where: { id: request.id },
       data: {
@@ -336,9 +326,8 @@ export async function assignVendor(session: AuthSession, requestId: string, vend
         body: vendor.name,
       },
     });
-    let statusEventId: string | null = null;
-    if (request.status === 'NEW') {
-      const event = await tx.maintenanceEvent.create({
+    if (request.status === 'NEW')
+      await tx.maintenanceEvent.create({
         data: {
           organizationId: session.organizationId,
           maintenanceRequestId: request.id,
@@ -348,15 +337,10 @@ export async function assignVendor(session: AuthSession, requestId: string, vend
           toStatus: 'ASSIGNED',
         },
       });
-      statusEventId = event.id;
-    }
-    return { updated, statusEventId };
+    return updated;
   });
-  if (statusEventId) await publishStatusWithoutBlocking(session.organizationId, statusEventId);
-  return updated;
 }
 
-/** Status-change event is persisted and returned for the later notification publisher. */
 export async function changeRequestStatus(
   session: AuthSession,
   requestId: string,
@@ -367,7 +351,7 @@ export async function changeRequestStatus(
     throw new MaintenanceError('Invalid status');
   const request = await ownedRequest(session, requestId);
   if (request.status === status) return null;
-  const event = await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     await tx.maintenanceRequest.update({
       where: { id: request.id },
       data: {
@@ -385,21 +369,6 @@ export async function changeRequestStatus(
         toStatus: status,
       },
     });
-  });
-  await publishStatusWithoutBlocking(session.organizationId, event.id);
-  return event;
-}
-
-/** Ordered status events for a notification worker; consumers deduplicate by event ID. */
-export async function listStatusChangeEvents(organizationId: string, since: Date) {
-  return db.maintenanceEvent.findMany({
-    where: { organizationId, kind: 'STATUS_CHANGED', createdAt: { gte: since } },
-    include: {
-      maintenanceRequest: {
-        select: { id: true, title: true, tenantId: true, propertyId: true, unitId: true },
-      },
-    },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
 }
 
@@ -526,7 +495,7 @@ export async function getMaintenanceEditor(
   });
 }
 
-/** One commit for staged fields, with the same assignment/status and notification semantics. */
+/** One commit for staged fields, with the same assignment and status events. */
 export async function saveMaintenanceEditor(
   session: AuthSession,
   requestId: string,
@@ -550,7 +519,7 @@ export async function saveMaintenanceEditor(
   const revision = new Date(input.updatedAt);
   if (!Number.isFinite(revision.getTime()))
     throw new MaintenanceError('Refresh this request before saving. Your changes are still here.');
-  const statusEventId = await db.$transaction(async (tx) => {
+  await db.$transaction(async (tx) => {
     const where = {
       id: requestId,
       organizationId: session.organizationId,
@@ -576,7 +545,7 @@ export async function saveMaintenanceEditor(
       title !== request.title ||
       description !== request.description ||
       priority !== request.priority;
-    if (!detailsChanged && !vendorChanged && status === request.status) return null;
+    if (!detailsChanged && !vendorChanged && status === request.status) return;
     // Compare-and-set is inside the transaction: concurrent saves cannot create duplicate events.
     const result = await tx.maintenanceRequest.updateMany({
       where: { ...where, updatedAt: revision },
@@ -606,13 +575,9 @@ export async function saveMaintenanceEditor(
       await tx.maintenanceEvent.create({
         data: { ...event, kind: 'VENDOR_ASSIGNED', body: vendor.name },
       });
-    if (status !== request.status) {
-      const saved = await tx.maintenanceEvent.create({
+    if (status !== request.status)
+      await tx.maintenanceEvent.create({
         data: { ...event, kind: 'STATUS_CHANGED', fromStatus: request.status, toStatus: status },
       });
-      return saved.id;
-    }
-    return null;
   });
-  if (statusEventId) await publishStatusWithoutBlocking(session.organizationId, statusEventId);
 }

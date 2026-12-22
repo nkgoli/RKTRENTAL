@@ -1,0 +1,539 @@
+import { randomUUID } from 'node:crypto';
+import { PrismaClient } from '@prisma/client';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import type { OpenChannel } from '@/lib/mail/channel';
+import type { NoticeKind } from '@/lib/notifications/kinds';
+import type { TransportMessage, TransportResult } from '@/lib/notifications/reminder-transport';
+import { sendNotices, UNDO_MS } from '@/lib/notifications/run';
+import { noticeSettings, organizationsWithNotices, setNotice } from '@/lib/notifications/settings';
+import { rolledBack } from './rolled-back';
+
+const day = (value: string) => new Date(`${value}T00:00:00Z`);
+/** The time of day these go out. */
+const at = (value: string) => new Date(`${value}T16:00:00Z`);
+const origin = 'https://rentals.example';
+const sandbox: OpenChannel = {
+  mode: 'sandbox',
+  origin,
+  transport: { name: 'mock', send: vi.fn() },
+};
+/** A mail server that takes everything, unless it is told what to answer. */
+function server(answer: (message: TransportMessage) => TransportResult = () => accepted) {
+  const send = vi.fn(async (message: TransportMessage) => answer(message));
+  const channel = { mode: 'live', origin, transport: { name: 'smtp', send } } as const;
+  return { channel, to: () => send.mock.calls.map(([{ recipient }]) => recipient), send };
+}
+const accepted: TransportResult = { status: 'ACCEPTED' };
+const failed = (errorCode: string): TransportResult => ({ status: 'FAILED', errorCode });
+
+describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by themselves', () => {
+  const database = new PrismaClient();
+  const organizations: string[] = [];
+  afterAll(async () => {
+    const mine = { organizationId: { in: organizations } };
+    await database.paymentReminderAttempt.deleteMany({ where: mine });
+    await database.paymentReminderPreview.deleteMany({ where: mine });
+    await database.organization.deleteMany({ where: { id: { in: organizations } } });
+    await database.$disconnect();
+  });
+
+  /** A landlord with one building, who turned on what is asked for in the middle of November. */
+  async function landlord(on: NoticeKind[], client = database) {
+    const organizationId = `notices-${randomUUID()}`;
+    if (client === database) organizations.push(organizationId);
+    await client.organization.create({ data: { id: organizationId, name: 'Harbor Homes' } });
+    const user = (name: string, role: 'MANAGER' | 'TENANT', over = {}) =>
+      client.user.create({
+        data: {
+          organizationId,
+          name,
+          role,
+          email: `${name.toLowerCase()}-${organizationId}@example.test`,
+          passwordHash: 'scrypt$hash',
+          ...over,
+        },
+      });
+    const first = await user('First', 'MANAGER');
+    const jordan = await user('Jordan', 'MANAGER');
+    const property = await client.property.create({
+      data: {
+        organizationId,
+        name: 'Maple Court',
+        type: 'MULTI_UNIT',
+        street: '1 Maple St',
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+      },
+    });
+    const turn = (kind: NoticeKind, state: boolean, now = at('2026-11-15'), by = jordan) =>
+      setNotice({ organizationId, subjectId: by.id }, kind, state, { client, now });
+    for (const kind of on) await turn(kind, true);
+
+    const tenant = async (name: string, { login = true, ...over } = {}) => {
+      const account = login ? await user(name, 'TENANT') : null;
+      return client.tenant.create({
+        data: {
+          organizationId,
+          name,
+          email: `${name.toLowerCase()}-${organizationId}@example.test`,
+          userId: account?.id,
+          ...over,
+        },
+      });
+    };
+    type Tenant = Awaited<ReturnType<typeof tenant>>;
+    /** A lease from January 2026 to the end of 2027 with rent of $1,850 on the 1st. */
+    const lease = async (
+      tenants: Tenant[],
+      { unitId, wording, ...over }: Record<string, unknown> = {},
+    ) => {
+      const home =
+        unitId ??
+        (
+          await client.unit.create({
+            data: { organizationId, propertyId: property.id, number: randomUUID().slice(0, 4) },
+          })
+        ).id;
+      const row = await client.lease.create({
+        data: {
+          organizationId,
+          unitId: home as string,
+          startDate: day('2026-01-01'),
+          endDate: day('2027-12-31'),
+          monthlyRent: '1850.00',
+          deposit: '0',
+          graceDays: 5,
+          status: 'ACTIVE',
+          tenants: {
+            create: tenants.map(({ id }, index) => ({ tenantId: id, isPrimary: index === 0 })),
+          },
+          ...over,
+        },
+      });
+      if (wording)
+        await client.leaseDraft.create({
+          data: {
+            organizationId,
+            leaseId: row.id,
+            data: { draft: { flow: 2, options: [], ...wording } },
+          },
+        });
+      return row;
+    };
+    const run = (now: Date, channel: OpenChannel = sandbox) =>
+      sendNotices(organizationId, channel, { client, now });
+    const sent = async (kind?: NoticeKind) =>
+      client.emailDelivery.findMany({
+        where: { organizationId, ...(kind ? { kind } : {}) },
+        orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
+      });
+    return {
+      organizationId,
+      client,
+      user,
+      turn,
+      first,
+      jordan,
+      property,
+      tenant,
+      lease,
+      run,
+      sent,
+    };
+  }
+
+  it('are off until somebody turns them on, one by one', async () => {
+    const h = await landlord([]);
+    await h.lease([await h.tenant('Alex')]);
+    expect(await h.run(at('2026-12-29'))).toEqual({ considered: 0, sent: 0 });
+    expect(await organizationsWithNotices(database)).not.toContain(h.organizationId);
+
+    await h.turn('LEASE_RENEWAL', true);
+    expect(await h.run(at('2026-12-29'))).toEqual({ considered: 0, sent: 0 });
+    // Pressed at once, neither gets lost, and turning one on twice changes nothing.
+    await Promise.all([
+      h.turn('RENT_DUE', true, at('2026-12-20')),
+      h.turn('REPAIR_UPDATE', true, at('2026-12-20')),
+    ]);
+    await h.turn('RENT_DUE', true, at('2026-12-25'), h.first);
+    expect(await noticeSettings(h.organizationId, database)).toEqual({
+      LEASE_RENEWAL: { since: at('2026-11-15'), by: h.jordan.id },
+      RENT_DUE: { since: at('2026-12-20'), by: h.jordan.id },
+      REPAIR_UPDATE: { since: at('2026-12-20'), by: h.jordan.id },
+    });
+    expect(await organizationsWithNotices(database)).toContain(h.organizationId);
+    expect((await h.run(at('2026-12-29'))).sent).toBe(1);
+
+    await h.turn('RENT_DUE', false);
+    expect(await noticeSettings(h.organizationId, database)).not.toHaveProperty('RENT_DUE');
+  });
+
+  it('keep the other settings of the same row', async () => {
+    const h = await landlord([]);
+    const key = { organizationId: h.organizationId, kind: 'EMAIL', provider: 'settings' } as const;
+    await database.providerConnection.create({ data: { ...key, settings: { mode: 'sandbox' } } });
+    await h.turn('RENT_DUE', true);
+    const { settings, status } = await database.providerConnection.findFirstOrThrow({ where: key });
+    expect(settings).toMatchObject({ mode: 'sandbox', notices: { RENT_DUE: {} } });
+    // It is no mail server that somebody connected.
+    expect(status).toBe('DISCONNECTED');
+  });
+
+  it('announce rent once to everybody on the lease', async () => {
+    const h = await landlord(['RENT_DUE']);
+    const [alex, sam] = [await h.tenant('Alex'), await h.tenant('Sam', { login: false })];
+    const { id } = await h.lease([alex, sam], { rentDueDay: 15 });
+    expect((await h.run(at('2027-01-11'))).sent).toBe(0);
+    // Two servers that look at the same moment.
+    await Promise.all([h.run(at('2027-01-12')), h.run(at('2027-01-12'))]);
+    expect(await h.run(at('2027-01-13'))).toEqual({ considered: 0, sent: 0 });
+
+    const mails = await h.sent();
+    expect(mails.map(({ recipient }) => recipient).sort()).toEqual([alex.email, sam.email].sort());
+    const [forAlex, forSam] = [alex, sam].map(({ email }) =>
+      mails.find(({ recipient }) => recipient === email)!,
+    );
+    expect(forAlex).toMatchObject({
+      kind: 'RENT_DUE',
+      eventKey: `rent_due:rent:${id}:2027-01`,
+      status: 'RECORDED',
+    });
+    expect(forAlex.subject).toMatch(/^Rent for Maple Court · .+ is due January 15$/);
+    expect(forAlex.body).toContain('To pay: $1,850');
+    expect(forAlex.body).toContain(`Pay rent:\n${origin}/pay`);
+    // Sam has no login to pay with.
+    expect(forSam.body).toContain('Hello Sam,');
+    expect(forSam.body).not.toContain(origin);
+    // The next month is a new email.
+    expect((await h.run(at('2027-02-12'))).sent).toBe(2);
+  });
+
+  it('announce late rent with all that is overdue, once, and not before it is late', async () => {
+    const h = await landlord(['RENT_LATE']);
+    const alex = await h.tenant('Alex');
+    const { id } = await h.lease([alex]);
+    // The first look in January adds its rent.
+    expect((await h.run(at('2027-01-01'))).sent).toBe(0);
+    await database.charge.create({
+      data: {
+        organizationId: h.organizationId,
+        leaseId: id,
+        kind: 'OTHER',
+        amount: '50.00',
+        dueDate: day('2027-01-02'),
+      },
+    });
+    expect((await h.run(at('2027-01-06'))).sent).toBe(0);
+    expect((await h.run(at('2027-01-07'))).sent).toBe(1);
+    expect((await h.run(at('2027-01-20'))).sent).toBe(0);
+    const [mail] = await h.sent();
+    expect(mail.body).toContain(
+      'It was due on January 1, and $1,900 is unpaid, including earlier charges and fees.',
+    );
+    await database.payment.create({
+      data: {
+        organizationId: h.organizationId,
+        leaseId: id,
+        amount: '1900.00',
+        status: 'PENDING',
+        providerReference: `pending-${id}`,
+        createdAt: at('2027-01-21'),
+      },
+    });
+    // February is late, too, and the transfer on its way pays for the rest.
+    await h.run(at('2027-02-01'));
+    expect((await h.run(at('2027-02-07'))).sent).toBe(1);
+    expect((await h.sent()).at(-1)!.body).toContain(
+      'It was due on February 1, and $1,850 is unpaid.',
+    );
+  });
+
+  it('leave late rent to a manager who has already reminded somebody of it', async () => {
+    const h = await landlord(['RENT_LATE']);
+    const [alex, sam] = [await h.tenant('Alex'), await h.tenant('Sam')];
+    const { id, unitId } = await h.lease([alex, sam]);
+    await h.run(at('2027-01-01'));
+    const remind = async (recipient: string, status: 'ACCEPTED' | 'FAILED', createdAt: Date) => {
+      const preview = await database.paymentReminderPreview.create({
+        data: {
+          organizationId: h.organizationId,
+          managerId: h.jordan.id,
+          leaseId: id,
+          propertyId: h.property.id,
+          unitId,
+          channel: 'EMAIL',
+          fingerprint: randomUUID(),
+          snapshot: {},
+          expiresAt: createdAt,
+        },
+      });
+      await database.paymentReminderAttempt.create({
+        data: {
+          organizationId: h.organizationId,
+          previewId: preview.id,
+          tenantId: 'tenant',
+          recipient,
+          subject: 'Overdue',
+          body: 'Overdue',
+          provider: 'smtp',
+          status,
+          createdAt,
+        },
+      });
+    };
+    await remind(alex.email!, 'ACCEPTED', at('2027-01-08'));
+    // One that failed did not reach Sam, and one about December says nothing about January.
+    await remind(sam.email!, 'FAILED', at('2027-01-08'));
+    await remind(sam.email!, 'ACCEPTED', at('2027-01-03'));
+    await h.run(at('2027-01-09'));
+    expect((await h.sent()).map(({ recipient }) => recipient)).toEqual([sam.email]);
+  });
+
+  it('announce the end of a lease that nobody has followed up', async () => {
+    const h = await landlord(['LEASE_RENEWAL']);
+    const ends = { endDate: day('2027-01-31') };
+    const plain = await h.lease([await h.tenant('Plain')], ends);
+    await h.lease([await h.tenant('Goes')], { ...ends, wording: { options: ['auto-renew'] } });
+    await h.lease([await h.tenant('Open')], { ...ends, wording: { endOption: 'month-to-month' } });
+    await h.lease([await h.tenant('Moves')], { ...ends, noticeGivenAt: day('2026-12-30') });
+    const old = await h.lease([await h.tenant('Renewed')], ends);
+    await h.lease([], { unitId: old.unitId, startDate: day('2027-02-01') });
+
+    expect((await h.run(at('2026-12-31'))).sent).toBe(0);
+    expect((await h.run(at('2027-01-04'))).sent).toBe(2);
+    expect((await h.run(at('2027-01-30'))).sent).toBe(0);
+    const mails = await h.sent();
+    expect(mails[0]).toMatchObject({
+      eventKey: `lease-renewal:${plain.id}:2027-01-31`,
+      kind: 'LEASE_RENEWAL',
+    });
+    expect(mails[0].body).toContain('Ends: January 31, 2027');
+    expect(mails[0].body).not.toContain('month to month');
+    expect(mails[1].body).toContain('Hello Goes,');
+    expect(mails[1].body).toContain('Without a new lease, it goes on month to month.');
+    // A new end is news again.
+    await database.lease.update({ where: { id: plain.id }, data: { endDate: day('2027-02-10') } });
+    expect((await h.run(at('2027-01-30'))).sent).toBe(1);
+  });
+
+  it('go to nobody who turned them off, and answers to the manager who turned them on', async () => {
+    const h = await landlord(['RENT_DUE']);
+    const alex = await h.tenant('Alex');
+    const sam = await h.tenant('Sam');
+    await h.lease([alex, sam]);
+    await database.user.update({
+      where: { id: sam.userId! },
+      data: { emailNotificationsEnabled: false },
+    });
+    const mail = server();
+    await h.run(at('2026-12-29'), mail.channel);
+    expect(mail.to()).toEqual([alex.email]);
+    expect(mail.send.mock.calls[0][0]).toMatchObject({
+      senderName: 'Harbor Homes',
+      replyTo: h.jordan.email,
+    });
+    // Jordan has left.
+    await database.user.update({ where: { id: h.jordan.id }, data: { role: 'OWNER' } });
+    await h.run(at('2027-01-29'), mail.channel);
+    expect(mail.send.mock.lastCall![0].replyTo).toBe(h.first.email);
+  });
+
+  describe('when the mail server fails', () => {
+    const three = async () => {
+      const h = await landlord(['RENT_DUE']);
+      const names = ['Ana', 'Ben', 'Cho'];
+      const emails: string[] = [];
+      for (const name of names) {
+        const tenant = await h.tenant(name);
+        await h.lease([tenant]);
+        emails.push(tenant.email!);
+      }
+      return { ...h, emails };
+    };
+    const now = at('2026-12-29');
+
+    it('stop at once and go on the next time', async () => {
+      const h = await three();
+      const down = server(() => failed('SMTP_UNREACHABLE'));
+      expect(await h.run(now, down.channel)).toEqual({
+        considered: 3,
+        sent: 0,
+        stopped: 'SMTP_UNREACHABLE',
+      });
+      expect(down.to()).toEqual([h.emails[0]]);
+      const up = server();
+      expect(await h.run(now, up.channel)).toEqual({ considered: 3, sent: 3 });
+      expect(up.to().sort()).toEqual(h.emails);
+      expect(await h.sent()).toHaveLength(3);
+      expect(
+        (await h.sent()).every(({ status, errorCode }) => status === 'ACCEPTED' && !errorCode),
+      ).toBe(true);
+      expect((await h.run(now, up.channel)).considered).toBe(0);
+    });
+
+    it('are not held up by one that it never takes', async () => {
+      const h = await three();
+      const [ana] = h.emails;
+      const picky = server(({ recipient }) =>
+        recipient === ana ? failed('SMTP_ERROR') : accepted,
+      );
+      expect(await h.run(now, picky.channel)).toMatchObject({ sent: 0, stopped: 'SMTP_ERROR' });
+      expect(await h.run(now, picky.channel)).toMatchObject({ sent: 2, stopped: 'SMTP_ERROR' });
+      expect(await h.run(now, picky.channel)).toMatchObject({ considered: 1, sent: 0 });
+    });
+
+    it('skip an address it refuses and do not ask again', async () => {
+      const h = await three();
+      const [ana, ...others] = h.emails;
+      const mail = server(({ recipient }) =>
+        recipient === ana ? failed('SMTP_RECIPIENT') : accepted,
+      );
+      expect(await h.run(now, mail.channel)).toEqual({ considered: 3, sent: 2 });
+      expect(await h.run(now, mail.channel)).toEqual({ considered: 0, sent: 0 });
+      expect(mail.to()).toEqual([ana, ...others]);
+    });
+
+    it('never repeat one that may have arrived', async () => {
+      const h = await three();
+      const unsure = server(() => ({ status: 'UNCERTAIN', errorCode: 'SMTP_ERROR' }));
+      expect(await h.run(now, unsure.channel)).toMatchObject({ sent: 0, stopped: 'SMTP_ERROR' });
+      const up = server();
+      expect(await h.run(now, up.channel)).toEqual({ considered: 2, sent: 2 });
+      expect(up.to()).toEqual(h.emails.slice(1));
+    });
+  });
+
+  describe('about repairs', () => {
+    async function leak(on: NoticeKind[] = ['REPAIR_UPDATE']) {
+      const h = await landlord(on);
+      const tenant = await h.tenant('Alex');
+      const { unitId } = await h.lease([tenant]);
+      const request = await database.maintenanceRequest.create({
+        data: {
+          organizationId: h.organizationId,
+          propertyId: h.property.id,
+          unitId,
+          title: 'Leaking tap',
+          tenantId: tenant.id,
+        },
+      });
+      let status = request.status;
+      const change = async (to: typeof status, createdAt: Date, actorId = h.jordan.id) => {
+        const event = await database.maintenanceEvent.create({
+          data: {
+            organizationId: h.organizationId,
+            maintenanceRequestId: request.id,
+            kind: 'STATUS_CHANGED',
+            fromStatus: status,
+            toStatus: to,
+            actorId,
+            createdAt,
+          },
+        });
+        await database.maintenanceRequest.update({
+          where: { id: request.id },
+          data: { status: to, vendorName: 'Bright Plumbing' },
+        });
+        status = to;
+        return event;
+      };
+      return { ...h, request, change, tenant };
+    }
+    const later = (date: Date, ms: number) => new Date(date.getTime() + ms);
+    const noon = at('2026-12-29');
+
+    it('leave when the time to put a slip right is over, and answers go to who did it', async () => {
+      const h = await leak();
+      const mail = server();
+      const event = await h.change('ASSIGNED', noon, h.first.id);
+      expect((await h.run(later(noon, UNDO_MS - 1), mail.channel)).considered).toBe(0);
+      expect((await h.run(later(noon, UNDO_MS), mail.channel)).sent).toBe(1);
+      expect((await h.run(later(noon, 2 * UNDO_MS), mail.channel)).considered).toBe(0);
+      expect(mail.send.mock.calls[0][0]).toMatchObject({
+        recipient: h.tenant.email,
+        subject: 'Repair scheduled: Leaking tap',
+        replyTo: h.first.email,
+      });
+      expect(mail.send.mock.calls[0][0].body).toContain(`/repairs#request-${h.request.id}`);
+      expect((await h.sent())[0].eventKey).toBe(`repair-update:${event.id}`);
+    });
+
+    it('say only where it stands, and nothing about a slip', async () => {
+      const h = await leak();
+      const mail = server();
+      await h.change('ASSIGNED', noon);
+      await h.change('IN_PROGRESS', later(noon, 1_000));
+      await h.run(later(noon, 5 * UNDO_MS), mail.channel);
+      await h.change('DONE', later(noon, 6 * UNDO_MS));
+      await h.change('IN_PROGRESS', later(noon, 6 * UNDO_MS + 9_000));
+      await h.run(later(noon, 9 * UNDO_MS), mail.channel);
+      expect(mail.send.mock.calls.map(([{ subject }]) => subject)).toEqual([
+        'Repair in progress: Leaking tap',
+      ]);
+    });
+
+    it('are kept at once in a sandbox', async () => {
+      const h = await leak();
+      await h.change('DONE', noon);
+      expect((await h.run(noon)).sent).toBe(1);
+    });
+
+    it('leave out what is old or happened before they were turned on', async () => {
+      const h = await leak([]);
+      await h.change('ASSIGNED', at('2026-12-28'));
+      await h.turn('REPAIR_UPDATE', true, noon);
+      expect((await h.run(noon)).considered).toBe(0);
+      await h.change('DONE', later(noon, 1));
+      expect((await h.run(at('2027-01-02'))).considered).toBe(0);
+      expect((await h.run(at('2026-12-31'))).sent).toBe(1);
+    });
+
+    it('can be sent for one request alone', async () => {
+      const h = await leak(['REPAIR_UPDATE', 'RENT_DUE']);
+      await h.change('ASSIGNED', noon);
+      const only = (requestId: string) =>
+        sendNotices(h.organizationId, sandbox, { client: database, now: noon, requestId });
+      expect((await only('another')).considered).toBe(0);
+      expect(await only(h.request.id)).toEqual({ considered: 1, sent: 1 });
+      expect((await h.sent()).map(({ kind }) => kind)).toEqual(['REPAIR_UPDATE']);
+    });
+  });
+
+  it('wait for the first signatures on a new lease, unless rent has been paid', () =>
+    rolledBack(database, async (client) => {
+      const h = await landlord(['RENT_DUE'], client);
+      const sentOut = async (name: string, signedAt?: Date) => {
+        const lease = await h.lease([await h.tenant(name)]);
+        await client.leaseAgreement.create({
+          data: {
+            organizationId: h.organizationId,
+            leaseId: lease.id,
+            version: 1,
+            snapshot: {},
+            snapshotHash: 'a'.repeat(64),
+            signedAt,
+          },
+        });
+        return lease;
+      };
+      await sentOut('Waiting');
+      await sentOut('Signed', at('2026-12-20'));
+      const lease = await sentOut('Paying');
+      await client.payment.create({
+        data: {
+          organizationId: h.organizationId,
+          leaseId: lease.id,
+          amount: '1850.00',
+          status: 'SUCCEEDED',
+          providerReference: `paid-${lease.id}`,
+          paidAt: at('2026-12-02'),
+        },
+      });
+      await h.run(at('2026-12-29'));
+      expect((await h.sent()).map(({ body }) => /^Hello (\w+)/.exec(body)![1]).sort()).toEqual([
+        'Paying',
+        'Signed',
+      ]);
+    }));
+});

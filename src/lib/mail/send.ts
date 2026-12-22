@@ -1,5 +1,6 @@
 import { Prisma, type EmailDelivery, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import type { NoticeKind } from '@/lib/notifications/kinds';
 import { validEmail } from '@/lib/notifications/reminder-content';
 import {
   boundedSend,
@@ -8,8 +9,8 @@ import {
 } from '@/lib/notifications/reminder-transport';
 import { mailHtml, mailSubject, mailText, type MailContent } from './layout';
 
-/** Emails about accounts and leases. Rent and repair notices are in `notifications/messages`. */
-export type MailKind = 'PASSWORD_RESET' | 'ACCOUNT_INVITE' | 'LEASE_SIGN' | 'LEASE_SIGNED' | 'TEST';
+export type MailKind =
+  'PASSWORD_RESET' | 'ACCOUNT_INVITE' | 'LEASE_SIGN' | 'LEASE_SIGNED' | 'TEST' | NoticeKind;
 /** These can carry a link into somebody's account, so they are never part of a shared history. */
 export const PRIVATE_KINDS: MailKind[] = ['PASSWORD_RESET', 'ACCOUNT_INVITE', 'LEASE_SIGN'];
 
@@ -27,6 +28,8 @@ export type MailOptions = {
   client?: PrismaClient;
   env?: Record<string, string | undefined>;
   transport?: ReminderTransport;
+  /** Tries one that failed again. Without it, whatever became of the first attempt is the answer. */
+  again?: boolean;
 };
 
 /**
@@ -35,31 +38,38 @@ export type MailOptions = {
  */
 export async function sendMail(
   { content, replyTo, ...mail }: OutgoingMail,
-  { client = db, env = process.env, transport: given }: MailOptions = {},
+  { client = db, env = process.env, transport: given, again = false }: MailOptions = {},
 ): Promise<EmailDelivery> {
   const transport = given ?? (await reminderTransport(mail.organizationId, 'EMAIL', client, env));
   const live = transport.name !== 'mock';
   const subject = mailSubject(content);
   const html = mailHtml(content);
+  const data = {
+    ...mail,
+    subject,
+    body: mailText(content, { keepLink: !live }),
+    provider: transport.name,
+    ...(live ? { status: 'SENDING' } : { html, finishedAt: new Date() }),
+  };
   let row: EmailDelivery;
   try {
     // Stored first: if this stops halfway, the email shows as unconfirmed and is not sent twice.
-    row = await client.emailDelivery.create({
-      data: {
-        ...mail,
-        subject,
-        body: mailText(content, { keepLink: !live }),
-        provider: transport.name,
-        ...(live ? { status: 'SENDING' } : { html, finishedAt: new Date() }),
-      },
-    });
+    row = await client.emailDelivery.create({ data });
   } catch (error) {
     if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002')
       throw error;
     const { organizationId, eventKey, recipient } = mail;
-    return client.emailDelivery.findUniqueOrThrow({
+    const earlier = await client.emailDelivery.findUniqueOrThrow({
       where: { organizationId_eventKey_recipient: { organizationId, eventKey, recipient } },
     });
+    if (!again || !live || earlier.status !== 'FAILED') return earlier;
+    // Of two servers that try at once, one gets it.
+    const { count } = await client.emailDelivery.updateMany({
+      where: { id: earlier.id, status: 'FAILED', sentAt: earlier.sentAt },
+      data: { ...data, sentAt: new Date(), errorCode: null, finishedAt: null },
+    });
+    if (!count) return earlier;
+    row = earlier;
   }
   if (!live) return row;
   const result = validEmail(mail.recipient)

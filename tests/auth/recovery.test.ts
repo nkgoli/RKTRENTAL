@@ -189,7 +189,7 @@ describe('recovery delivery', () => {
       // Whoever has the link gets in, so it is not kept with the email.
       content: { name: 'Alex Rivera', action: { private: true } },
     });
-    const { url } = mail.content.action;
+    const { url } = mail.content.action!;
     expect(url.startsWith('https://rentals.example/recover/')).toBe(true);
     expect(verifyRecoveryToken(url.split('/recover/')[1], initial, { now, secret })).toBe(true);
     expect(JSON.stringify(mail)).not.toContain(initial.passwordHash);

@@ -1,11 +1,5 @@
 import { createHash } from 'node:crypto';
-import {
-  computeBalance,
-  isPastGrace,
-  owedCharges,
-  startOfUtcDay,
-  toCents,
-} from '@/lib/ledger/core';
+import { computeBalance, isOverdue, owedCharges, startOfUtcDay, toCents } from '@/lib/ledger/core';
 import type { Prisma } from '@prisma/client';
 import { overdueReminderMessage } from './messages';
 import { z } from 'zod';
@@ -130,13 +124,8 @@ export function reminderContent(lease: ReminderLease, channel: Channel, now: Dat
   );
   const balance = computeBalance(charges, payments, today);
   const overdue = balance.allocations.filter(
-    ({ charge: c, outstandingCents }) =>
-      outstandingCents > 0 &&
-      (c.kind === 'RENT'
-        ? isPastGrace(c.dueDate, lease.graceDays, today)
-        : c.kind === 'LATE_FEE'
-          ? c.dueDate <= today
-          : c.dueDate < today),
+    ({ charge, outstandingCents }) =>
+      outstandingCents > 0 && isOverdue(charge, lease.graceDays, today),
   );
   const amountCents = overdue.reduce((sum, a) => sum + a.outstandingCents, 0);
   const excluded: { tenantId: string; reason: string }[] = [];

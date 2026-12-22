@@ -321,7 +321,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in Postgr
       store: createRecoveryStore(client),
       deliver: async (mail) => {
         expect(mail.kind).toBe('PASSWORD_RESET');
-        expect(await readInvite(mail.content.action.url.split('/').at(-1)!, { client })).toBeNull();
+        expect(
+          await readInvite(mail.content.action!.url.split('/').at(-1)!, { client }),
+        ).toBeNull();
       },
     });
     expect.hasAssertions();

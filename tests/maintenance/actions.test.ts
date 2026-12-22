@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   status: vi.fn(),
   comment: vi.fn(),
   revalidate: vi.fn(),
+  tell: vi.fn(),
 }));
 vi.mock('@/lib/auth/access', () => ({
   requireManagerRole: vi.fn(async () => ({ organizationId: 'org', role: 'MANAGER' })),
@@ -17,6 +18,7 @@ vi.mock('@/lib/db/client', () => ({
   db: { unit: { findFirst: mocks.unit }, maintenanceRequest: { findFirst: mocks.request } },
 }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }));
+vi.mock('@/lib/notifications/repair-news', () => ({ repairChanged: mocks.tell }));
 vi.mock('@/lib/maintenance', () => ({
   createRequestAsManager: mocks.create,
   addRequestPhoto: mocks.photo,
@@ -90,6 +92,20 @@ describe('maintenance actions in the current scope', () => {
       '/maintenance',
       '/properties/p',
       '/properties/p/maintenance',
+    ]);
+  });
+  it('lets the tenant know once a status has changed, and only then', async () => {
+    const session = expect.objectContaining({ organizationId: 'org' });
+    await updateRequest('comment', form({ requestId: 'r', comment: 'Called them' }));
+    mocks.status.mockRejectedValueOnce(new Error('not saved'));
+    await updateRequest('status', form({ requestId: 'r', status: 'DONE' }));
+    expect(mocks.tell).not.toHaveBeenCalled();
+    await updateRequest('status', form({ requestId: 'r', status: 'DONE' }));
+    // A new request is scheduled as soon as it has a vendor.
+    await updateRequest('assign', form({ requestId: 'r', vendorId: 'v' }));
+    expect(mocks.tell.mock.calls).toEqual([
+      [session, 'r'],
+      [session, 'r'],
     ]);
   });
   it('requires an attachment before uploading', async () => {

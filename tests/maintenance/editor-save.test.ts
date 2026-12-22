@@ -8,15 +8,11 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   vendor: vi.fn(),
   event: vi.fn(),
-  publish: vi.fn(),
 }));
 vi.mock('@/lib/db/client', () => ({
   db: {
     $transaction: mocks.transaction,
   },
-}));
-vi.mock('@/lib/notifications/service', () => ({
-  publishRepairStatusEvent: mocks.publish,
 }));
 import { saveMaintenanceEditor } from '@/lib/maintenance/service';
 
@@ -67,7 +63,6 @@ beforeEach(() => {
   mocks.update.mockResolvedValue({ count: 1 });
   mocks.vendor.mockResolvedValue({ id: 'vendor', organizationId: 'org', name: 'Harbor Plumbing' });
   mocks.event.mockImplementation(async ({ data }) => ({ id: `event-${data.kind}`, ...data }));
-  mocks.publish.mockResolvedValue(1);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -78,7 +73,6 @@ describe('atomic maintenance editor save', () => {
     ).rejects.toThrow(/manager/i);
     expect(mocks.transaction).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
-    expect(mocks.publish).not.toHaveBeenCalled();
   });
 
   it('requires the request to belong to the organization, property and unit', async () => {
@@ -104,7 +98,6 @@ describe('atomic maintenance editor save', () => {
     await expect(save(invalid)).rejects.toThrow();
     expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.event).not.toHaveBeenCalled();
-    expect(mocks.publish).not.toHaveBeenCalled();
   });
 
   it('rejects a missing or foreign vendor before changing details', async () => {
@@ -174,10 +167,9 @@ describe('atomic maintenance editor save', () => {
       ]),
     );
     expect(mocks.event).toHaveBeenCalledTimes(3);
-    expect(mocks.publish).toHaveBeenCalledExactlyOnceWith('org', 'event-STATUS_CHANGED');
   });
 
-  it('records changed details without reassigning an existing vendor or notifying status', async () => {
+  it('records changed details without reassigning an existing vendor or a status event', async () => {
     mocks.request.mockResolvedValue({
       ...request(),
       vendorId: 'vendor',
@@ -194,7 +186,6 @@ describe('atomic maintenance editor save', () => {
         kind: 'DETAILS_UPDATED',
       },
     });
-    expect(mocks.publish).not.toHaveBeenCalled();
   });
 
   it('records only the final explicit status when assigning and starting work together', async () => {
@@ -206,7 +197,6 @@ describe('atomic maintenance editor save', () => {
       expect.objectContaining({ fromStatus: 'NEW', toStatus: 'IN_PROGRESS' }),
     ]);
     expect(mocks.update.mock.calls[0][0].data.status).toBe('IN_PROGRESS');
-    expect(mocks.publish).toHaveBeenCalledTimes(1);
   });
 
   it('sets the completion date when completing and clears it when reopening', async () => {
@@ -240,14 +230,12 @@ describe('atomic maintenance editor save', () => {
       if ('completedAt' in args.data) expect(args.data.completedAt).toEqual(new Date(timestamp));
     }
     expect(mocks.event).not.toHaveBeenCalled();
-    expect(mocks.publish).not.toHaveBeenCalled();
   });
 
-  it('rejects a concurrent write without creating events or sending notifications', async () => {
+  it('rejects a concurrent write without creating events', async () => {
     mocks.update.mockResolvedValue({ count: 0 });
     await expect(save({ title: 'Changed title', vendorId: 'vendor' })).rejects.toThrow();
     expect(mocks.event).not.toHaveBeenCalled();
-    expect(mocks.publish).not.toHaveBeenCalled();
   });
 
   it('does not duplicate events when a stale submission is retried', async () => {
@@ -262,29 +250,10 @@ describe('atomic maintenance editor save', () => {
     mocks.update.mockResolvedValue({ count: 0 });
     await save({ vendorId: 'vendor', status: 'IN_PROGRESS' }).catch(() => undefined);
     expect(mocks.event).toHaveBeenCalledTimes(2);
-    expect(mocks.publish).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects the transaction when an event write fails without publishing', async () => {
+  it('rejects the transaction when an event write fails', async () => {
     mocks.event.mockRejectedValue(new Error('event write failed'));
     await expect(save({ vendorId: 'vendor' })).rejects.toThrow('event write failed');
-    expect(mocks.publish).not.toHaveBeenCalled();
-  });
-
-  it('publishes only after commit and still succeeds when email delivery is deferred', async () => {
-    let committed = false;
-    mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => {
-      const result = await callback(tx);
-      committed = true;
-      return result;
-    });
-    mocks.publish.mockImplementation(async () => {
-      expect(committed).toBe(true);
-      throw new Error('email unavailable');
-    });
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    await save({ status: 'IN_PROGRESS' });
-    expect(mocks.event).toHaveBeenCalledTimes(1);
-    expect(mocks.publish).toHaveBeenCalledTimes(1);
   });
 });

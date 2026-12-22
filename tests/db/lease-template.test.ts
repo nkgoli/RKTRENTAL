@@ -1,77 +1,294 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { deleteUnusedTemplate, ensureStandardTemplate, getTemplate, saveTemplate, setPropertyTemplate } from '@/lib/lease-create/template-service';
-import { contextFromDraft, createTermsSnapshot, STANDARD_FEES } from '@/lib/lease-create/templates';
+import {
+  createTemplate,
+  defaultTemplate,
+  deleteUnusedTemplate,
+  ensureStandardTemplate,
+  getTemplate,
+  listTemplates,
+  publishTemplate,
+  saveTemplateDraft,
+  setTemplateProperties,
+  templateForEditing,
+  templateVersion,
+  templateVersions,
+} from '@/lib/lease-create/template-service';
+import { GENERIC_ITEMS } from '@/lib/lease-create/generic-lease';
+import { STANDARD_V2_ITEMS } from '@/lib/lease-create/standard-v2';
+import {
+  contextFromDraft,
+  createTermsSnapshot,
+  STANDARD_FEES,
+  type TemplateContent,
+} from '@/lib/lease-create/templates';
 import { emptyDraft } from '@/lib/lease-create/types';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('lease template persistence', () => {
   const prisma = new PrismaClient();
-  const suffix = randomUUID();
-  const organizationId = `template-org-${suffix}`;
-  const propertyId = `template-property-${suffix}`;
-  const unitId = `template-unit-${suffix}`;
-  let templateId = '';
+  const organizations: string[] = [];
+  const by = 'Jordan Mills';
+
+  /** An organization of its own per test, so none depends on another. */
+  async function organization(state = 'TX') {
+    const suffix = randomUUID();
+    const organizationId = `template-org-${suffix}`;
+    const propertyId = `template-property-${suffix}`;
+    const unitId = `template-unit-${suffix}`;
+    organizations.push(organizationId);
+    await prisma.organization.create({ data: { id: organizationId, name: 'Template test' } });
+    await prisma.property.create({
+      data: {
+        id: propertyId, organizationId, name: 'Test home', type: 'SINGLE_UNIT', street: '1 Test St',
+        city: 'Austin', state, postalCode: '78701', yearBuilt: 1970,
+      },
+    });
+    await prisma.unit.create({ data: { id: unitId, organizationId, propertyId, number: 'Home' } });
+    return { organizationId, propertyId, unitId };
+  }
+  const edit = (content: TemplateContent, id: string, body: string): TemplateContent => ({
+    ...content,
+    items: content.items.map((item) => (item.id === id ? { ...item, body } : item)),
+  });
+  const openTemplate = async (organizationId: string, id: string) =>
+    (await templateForEditing(organizationId, id, prisma))!;
 
   beforeAll(async () => {
-    await prisma.organization.create({ data: { id: organizationId, name: 'Template test' } });
-    await prisma.property.create({ data: { id: propertyId, organizationId, name: 'Test home',
-      type: 'SINGLE_UNIT', street: '1 Test St', city: 'Austin', state: 'TX', postalCode: '78701', yearBuilt: 1970 } });
-    await prisma.unit.create({ data: { id: unitId, organizationId, propertyId, number: 'Home' } });
+    await prisma.$connect();
   });
   afterAll(async () => {
-    await prisma.lease.deleteMany({ where: { organizationId } });
-    await prisma.property.updateMany({ where: { organizationId }, data: { defaultLeaseTemplateId: null } });
-    await prisma.unit.deleteMany({ where: { organizationId } });
-    await prisma.property.deleteMany({ where: { organizationId } });
-    await prisma.leaseTemplate.deleteMany({ where: { organizationId } });
-    await prisma.organization.deleteMany({ where: { id: organizationId } });
+    const where = { organizationId: { in: organizations } };
+    await prisma.lease.deleteMany({ where });
+    await prisma.property.updateMany({ where, data: { defaultLeaseTemplateId: null } });
+    await prisma.unit.deleteMany({ where });
+    await prisma.property.deleteMany({ where });
+    await prisma.leaseTemplate.deleteMany({ where });
+    await prisma.organization.deleteMany({ where: { id: { in: organizations } } });
     await prisma.$disconnect();
   });
 
-  it('seeds the default, bumps versions, enforces usage, and preserves the sent snapshot', async () => {
-    const legacy = await prisma.leaseTemplate.create({ data: { organizationId,
-      name: 'Standard residential lease', version: 1, defaultFees: STANDARD_FEES,
-      items: { create: { section: 'CLAUSE', title: 'Legacy rent', body: 'Original sent text.',
-        sortOrder: 0, required: true, includeWhen: 'ALWAYS' } } } });
-    const prior = await prisma.lease.create({ data: { organizationId, unitId,
-      startDate: new Date('2026-01-01'), endDate: new Date('2026-12-31'), monthlyRent: 1000, deposit: 1000,
-      status: 'ACTIVE', eSignStatus: 'SIGNED', signedAt: new Date('2026-01-01'),
-      templateId: legacy.id, templateVersion: 1,
-      termsSnapshot: { template: { version: 1 }, items: [{ body: 'Original sent text.' }] } } });
+  const stockRow = (organizationId: string, version: number, items: typeof STANDARD_V2_ITEMS) =>
+    prisma.leaseTemplate.create({
+      data: {
+        organizationId, name: 'Standard residential lease', version,
+        defaultFees: { ...STANDARD_FEES, lateFee: '60' },
+        items: {
+          create: items.map((item) => ({
+            section: item.section, title: item.title, body: item.body, sortOrder: item.order,
+            required: item.required, includeWhen: item.includeWhen,
+          })),
+        },
+      },
+    });
+
+  it('starts an organization on the general lease, once, for concurrent first visits', async () => {
+    const { organizationId, propertyId } = await organization();
+    const [a, b, c] = await Promise.all(
+      [0, 1, 2].map(() => ensureStandardTemplate(organizationId, prisma)),
+    );
+    expect(new Set([a.id, b.id, c.id]).size).toBe(1);
+    expect(a.version).toBe(1);
+    expect(a.items.map((item) => item.title)).toEqual(GENERIC_ITEMS.map((item) => item.title));
+    expect(a.values?.entry_notice).toBe('the notice the law requires');
+    expect(await prisma.leaseTemplate.count({ where: { organizationId } })).toBe(1);
+    const property = await prisma.property.findUniqueOrThrow({ where: { id: propertyId } });
+    expect(property.defaultLeaseTemplateId).toBe(a.id);
+    expect(await templateVersions(organizationId, a.id, prisma)).toMatchObject([{ version: 1 }]);
+  });
+
+  it('moves untouched earlier wording to the current lease and keeps the old version', async () => {
+    const { organizationId, unitId } = await organization();
+    const stock = await stockRow(organizationId, 2, STANDARD_V2_ITEMS);
+    const prior = await prisma.lease.create({
+      data: {
+        organizationId, unitId, startDate: new Date('2026-01-01'), endDate: new Date('2026-12-31'),
+        monthlyRent: 1000, deposit: 1000, status: 'ACTIVE', eSignStatus: 'SIGNED',
+        signedAt: new Date('2026-01-01'), templateId: stock.id, templateVersion: 2,
+        termsSnapshot: { template: { version: 2 }, items: [{ body: 'Original sent text.' }] },
+      },
+    });
+    const standard = await ensureStandardTemplate(organizationId, prisma);
+    expect(standard).toMatchObject({ id: stock.id, version: 3, defaultFees: { lateFee: '60' } });
+    const wording = JSON.stringify(standard.items.filter((item) => item.title !== 'Lead-based paint'));
+    expect(wording).not.toMatch(/less(or|ee)/i);
+    expect((await templateVersions(organizationId, stock.id, prisma)).map((v) => v.version)).toEqual([3, 2]);
+    const old = await templateVersion(organizationId, stock.id, 2, prisma);
+    expect(old.items).toHaveLength(STANDARD_V2_ITEMS.length);
+    expect(old.items[0].body).toContain('Lessor');
+    const lease = await prisma.lease.findUniqueOrThrow({ where: { id: prior.id } });
+    expect(lease.templateVersion).toBe(2);
+    expect(JSON.stringify(lease.termsSnapshot)).toContain('Original sent text.');
+    // Asking again changes nothing.
+    expect((await ensureStandardTemplate(organizationId, prisma)).version).toBe(3);
+  });
+
+  it('leaves wording a manager changed alone', async () => {
+    const { organizationId } = await organization();
+    const edited = STANDARD_V2_ITEMS.map((item, index) =>
+      index === 3 ? { ...item, body: 'Our own wording.' } : item,
+    );
+    await stockRow(organizationId, 2, edited);
     const standard = await ensureStandardTemplate(organizationId, prisma);
     expect(standard.version).toBe(2);
-    expect(standard.items).toHaveLength(71);
-    const priorAfterUpgrade = await prisma.lease.findUniqueOrThrow({ where: { id: prior.id } });
-    expect(priorAfterUpgrade.templateVersion).toBe(1);
-    expect(JSON.stringify(priorAfterUpgrade.termsSnapshot)).toContain('Original sent text.');
-    templateId = standard.id;
-    const property = await prisma.property.findUniqueOrThrow({ where: { id: propertyId } });
-    expect(property.defaultLeaseTemplateId).toBe(standard.id);
-    const draft = emptyDraft({ template: standard, propertyType: 'SINGLE_UNIT', yearBuilt: 1970 });
-    const depositItem = standard.items.find((item) => item.title === 'Security Deposit');
-    expect(depositItem).toBeDefined();
-    const snapshot = createTermsSnapshot(standard, contextFromDraft(draft), { [depositItem!.id]: { body: 'Exact agreed wording.' } });
-    const lease = await prisma.lease.create({ data: { organizationId, unitId,
-      startDate: new Date('2027-01-01'), endDate: new Date('2027-12-31'), monthlyRent: 1500, deposit: 1500,
-      templateId, templateVersion: standard.version, termsSnapshot: snapshot } });
-    const updated = await saveTemplate(organizationId, { id: templateId, name: standard.name,
-      items: standard.items.map((item) => ({ ...item, body: item.id === depositItem!.id ? 'New wording.' : item.body })),
-      defaultFees: standard.defaultFees }, prisma);
-    expect(updated.version).toBe(3);
-    const revised = await getTemplate(organizationId, templateId, prisma);
-    expect(revised?.items.find((item) => item.title === 'Security Deposit')?.body).toBe('New wording.');
-    expect(revised?.items.find((item) => item.title === 'Security Deposit')?.id).toBe(depositItem?.id);
-    const unchanged = await prisma.lease.findUniqueOrThrow({ where: { id: lease.id } });
-    expect(unchanged.templateVersion).toBe(2);
-    expect(JSON.stringify(unchanged.termsSnapshot)).toContain('Exact agreed wording.');
-    expect(JSON.stringify(unchanged.termsSnapshot)).not.toContain('New wording.');
-    await expect(deleteUnusedTemplate(organizationId, templateId, prisma)).rejects.toThrow('Remove this template');
-    const copy = await saveTemplate(organizationId, { name: 'Copy', items: standard.items,
-      defaultFees: standard.defaultFees }, prisma);
-    await setPropertyTemplate(organizationId, propertyId, copy.id, prisma);
-    await expect(deleteUnusedTemplate(organizationId, copy.id, prisma)).rejects.toThrow('Remove this template');
-    await setPropertyTemplate(organizationId, propertyId, templateId, prisma);
+    expect(standard.items[3].body).toBe('Our own wording.');
+  });
+
+  it('keeps edits in a draft until they are published, and keeps every version', async () => {
+    const { organizationId, unitId } = await organization();
+    const { id } = await ensureStandardTemplate(organizationId, prisma);
+    const opened = await openTemplate(organizationId, id);
+    const deposit = opened.content.items.find((item) => item.title === 'Security deposit')!;
+
+    const saved = await saveTemplateDraft(
+      organizationId, id,
+      { content: edit(opened.content, deposit.id, 'New wording.'), revision: opened.revision, by },
+      prisma,
+    );
+    expect(saved).toMatchObject({ revision: opened.revision + 1, hasDraft: true });
+    const live = await getTemplate(organizationId, id, prisma);
+    expect(live?.version).toBe(1);
+    expect(live?.items.find((item) => item.id === deposit.id)?.body).toBe(deposit.body);
+
+    const published = await publishTemplate(organizationId, id, { revision: opened.revision + 1, by }, prisma);
+    if (!('template' in published)) throw new Error('not published');
+    expect(published.template).toMatchObject({ version: 2, hasDraft: false });
+    const next = await getTemplate(organizationId, id, prisma);
+    // Clause ids survive, so a lease that changed this clause still points at it.
+    expect(next?.items.find((item) => item.id === deposit.id)?.body).toBe('New wording.');
+    const history = await templateVersions(organizationId, id, prisma);
+    expect(history).toMatchObject([{ version: 2, publishedBy: by }, { version: 1 }]);
+    const first = await templateVersion(organizationId, id, 1, prisma);
+    expect(first.items.find((item) => item.id === deposit.id)?.body).toBe(deposit.body);
+
+    // A lease keeps the wording it was made with.
+    const draft = emptyDraft({ template: live!, propertyType: 'SINGLE_UNIT', yearBuilt: 1970, deposit: '1500' });
+    const snapshot = createTermsSnapshot(live!, contextFromDraft(draft));
+    const lease = await prisma.lease.create({
+      data: {
+        organizationId, unitId, startDate: new Date('2027-01-01'), endDate: new Date('2027-12-31'),
+        monthlyRent: 1500, deposit: 1500, templateId: id, templateVersion: 1,
+        termsSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+      },
+    });
+    expect(JSON.stringify(lease.termsSnapshot)).toContain('$1,500.00');
+    expect(JSON.stringify(lease.termsSnapshot)).not.toContain('New wording.');
+    await expect(deleteUnusedTemplate(organizationId, id, prisma)).rejects.toThrow('in use');
+  });
+
+  it('drops the draft when every edit is undone', async () => {
+    const { organizationId } = await organization();
+    const { id } = await ensureStandardTemplate(organizationId, prisma);
+    const { content, revision } = await openTemplate(organizationId, id);
+    const [item] = content.items;
+    await saveTemplateDraft(organizationId, id, { content: edit(content, item.id, 'Changed.'), revision, by }, prisma);
+    expect((await openTemplate(organizationId, id)).hasDraft).toBe(true);
+    const undone = await saveTemplateDraft(organizationId, id, { content, revision: revision + 1, by }, prisma);
+    expect(undone).toMatchObject({ hasDraft: false });
+    expect((await openTemplate(organizationId, id)).hasDraft).toBe(false);
+  });
+
+  it('never overwrites someone else’s edits', async () => {
+    const { organizationId } = await organization();
+    const { id } = await ensureStandardTemplate(organizationId, prisma);
+    const { content, revision } = await openTemplate(organizationId, id);
+    const [item] = content.items;
+    const attempts = await Promise.all(
+      ['Mine.', 'Theirs.'].map((body) =>
+        saveTemplateDraft(organizationId, id, { content: edit(content, item.id, body), revision, by: body }, prisma),
+      ),
+    );
+    expect(attempts.filter((result) => 'conflict' in result)).toHaveLength(1);
+    const kept = await openTemplate(organizationId, id);
+    const loser = attempts.find((result) => 'conflict' in result)!;
+    if (!('conflict' in loser)) throw new Error('expected a conflict');
+    expect(loser.conflict.content.items[0].body).toBe(kept.content.items[0].body);
+    expect(loser.conflict.savedBy).toBe(kept.content.items[0].body);
+    // Publishing from the stale editor is refused as well.
+    expect(await publishTemplate(organizationId, id, { revision, by }, prisma)).toHaveProperty('conflict');
+    expect((await openTemplate(organizationId, id)).version).toBe(1);
+  });
+
+  it('reports what is missing instead of publishing an unfinished lease', async () => {
+    const { organizationId } = await organization();
+    const { id } = await createTemplate(organizationId, { kind: 'blank' }, by, prisma);
+    const blank = await openTemplate(organizationId, id);
+    expect(blank).toMatchObject({ version: 0, published: null, hasDraft: true });
+    expect(await getTemplate(organizationId, id, prisma)).toBeNull();
+    const refused = await publishTemplate(organizationId, id, { revision: blank.revision, by }, prisma);
+    expect(refused).toMatchObject({ problems: [{ part: 'clauses' }] });
+
+    // The refusal does not cost the editor its place.
+    const content: TemplateContent = {
+      ...blank.content,
+      name: 'Short lease',
+      items: [{ id: 'mine', section: 'CLAUSE', title: 'Rent', body: 'Rent is {{monthly_rent}}.', order: 0, required: false, includeWhen: 'ALWAYS' }],
+    };
+    const saved = await saveTemplateDraft(organizationId, id, { content, revision: blank.revision, by }, prisma);
+    expect(saved).toHaveProperty('revision', blank.revision + 1);
+    await publishTemplate(organizationId, id, { revision: blank.revision + 1, by }, prisma);
+    const template = await getTemplate(organizationId, id, prisma);
+    expect(template).toMatchObject({ version: 1, name: 'Short lease' });
+    expect(template?.items[0].id).toBe(`${id}.mine`);
+  });
+
+  it('keeps another organization’s clauses and templates out of reach', async () => {
+    const mine = await organization();
+    const other = await organization();
+    const { id } = await ensureStandardTemplate(mine.organizationId, prisma);
+    const theirs = await ensureStandardTemplate(other.organizationId, prisma);
+    const { content, revision } = await openTemplate(mine.organizationId, id);
+    // A forged clause id gets one of our own instead of touching theirs.
+    const forged = { ...content, items: [{ ...content.items[0], id: theirs.items[0].id, body: 'Forged.' }] };
+    await saveTemplateDraft(mine.organizationId, id, { content: forged, revision, by }, prisma);
+    await publishTemplate(mine.organizationId, id, { revision: revision + 1, by }, prisma);
+    expect((await getTemplate(mine.organizationId, id, prisma))?.items[0].id).toMatch(new RegExp(`^${id}\\.`));
+    expect((await getTemplate(other.organizationId, theirs.id, prisma))?.items[0].body).toBe(theirs.items[0].body);
+
+    expect(await templateForEditing(mine.organizationId, theirs.id, prisma)).toBeNull();
+    await expect(
+      saveTemplateDraft(mine.organizationId, theirs.id, { content, revision: 0, by }, prisma),
+    ).rejects.toThrow('not found');
+    await expect(templateVersions(mine.organizationId, theirs.id, prisma)).rejects.toThrow('not found');
+    await expect(templateVersion(mine.organizationId, theirs.id, 1, prisma)).rejects.toThrow('no longer');
+    await expect(
+      createTemplate(mine.organizationId, { kind: 'copy', templateId: theirs.id }, by, prisma),
+    ).rejects.toThrow('not found');
+    await expect(
+      setTemplateProperties(mine.organizationId, id, [other.propertyId], prisma),
+    ).rejects.toThrow('Property not found');
+    expect(
+      (await prisma.property.findUniqueOrThrow({ where: { id: other.propertyId } })).defaultLeaseTemplateId,
+    ).toBe(theirs.id);
+  });
+
+  it('creates state leases and copies, and picks the right one for a property', async () => {
+    const { organizationId, propertyId } = await organization();
+    const standard = await ensureStandardTemplate(organizationId, prisma);
+    const texas = await createTemplate(organizationId, { kind: 'state', state: 'TX' }, by, prisma);
+    const again = await createTemplate(organizationId, { kind: 'state', state: 'TX' }, by, prisma);
+    const copy = await createTemplate(organizationId, { kind: 'copy', templateId: texas.id }, by, prisma);
+    expect(await getTemplate(organizationId, texas.id, prisma)).toMatchObject({
+      name: 'Texas lease', state: 'TX', version: 1, values: { deposit_return_period: '30 days' },
+    });
+    expect((await getTemplate(organizationId, again.id, prisma))?.name).toBe('Texas lease 2');
+    expect((await getTemplate(organizationId, copy.id, prisma))?.name).toBe('Copy of Texas lease');
+    await deleteUnusedTemplate(organizationId, again.id, prisma);
     await deleteUnusedTemplate(organizationId, copy.id, prisma);
+
+    const choice = async () => {
+      const { templates, properties, standardId } = await listTemplates(organizationId, prisma);
+      expect(standardId).toBe(standard.id);
+      return defaultTemplate(templates, properties[0], standardId)?.id;
+    };
+    expect(await choice()).toBe(standard.id);
+    await setTemplateProperties(organizationId, texas.id, [propertyId], prisma);
+    expect(await choice()).toBe(texas.id);
+    await expect(deleteUnusedTemplate(organizationId, texas.id, prisma)).rejects.toThrow('in use');
+    // With no default of its own, a Texas property still gets the Texas lease.
+    await setTemplateProperties(organizationId, texas.id, [], prisma);
+    expect(await choice()).toBe(texas.id);
+    await deleteUnusedTemplate(organizationId, texas.id, prisma);
+    expect(await choice()).toBe(standard.id);
   });
 });

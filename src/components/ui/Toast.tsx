@@ -17,8 +17,8 @@ export type ToastTone = 'success' | 'error' | 'info';
 export type ToastInput = {
   message: string;
   tone?: ToastTone;
-  /** Optional link shown after the message ("View", "Undo"). */
-  action?: { label: string; href: string };
+  /** Optional link ("View") or button ("Undo") shown after the message. */
+  action?: { label: string; href: string } | { label: string; onClick: () => void };
   /** Milliseconds before auto-dismiss; errors stay until dismissed. */
   duration?: number;
 };
@@ -40,6 +40,27 @@ const ToastContext = createContext<ToastApi>({
 
 const MAX_VISIBLE = 3;
 const DEFAULT_MS = 4000;
+
+function ToastButton({
+  action,
+  done,
+}: {
+  action: { label: string; onClick: () => void };
+  done: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="toast-action"
+      onClick={() => {
+        action.onClick();
+        done();
+      }}
+    >
+      {action.label}
+    </button>
+  );
+}
 
 function ToastMessage({ item, dismiss }: { item: ToastItem; dismiss: (id: number) => void }) {
   const duration = item.duration ?? (item.tone === 'error' ? 0 : DEFAULT_MS);
@@ -72,11 +93,14 @@ function ToastMessage({ item, dismiss }: { item: ToastItem; dismiss: (id: number
     >
       <span className="toast-dot" aria-hidden="true" />
       <span className="toast-text">{item.message}</span>
-      {item.action && (
-        <a className="toast-action" href={item.action.href}>
-          {item.action.label}
-        </a>
-      )}
+      {item.action &&
+        ('href' in item.action ? (
+          <a className="toast-action" href={item.action.href}>
+            {item.action.label}
+          </a>
+        ) : (
+          <ToastButton action={item.action} done={() => dismiss(item.id)} />
+        ))}
       <button
         type="button"
         className="toast-close"

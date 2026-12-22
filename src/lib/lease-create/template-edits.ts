@@ -1,0 +1,184 @@
+import { CLAUSE_LIBRARY, GENERIC_ITEMS } from './generic-lease';
+import {
+  fieldKey,
+  isLeaseField,
+  knownField,
+  modernPartyNames,
+  splitWording,
+  usesOldPartyNames,
+} from './fields';
+import { stateDisclosures } from './state-leases';
+import { SECTIONS, type TemplateContent, type TemplateItem, type TemplateSection } from './templates';
+import { STATE_NAMES, stateCode } from './us-states';
+
+/** Every change the template editor can make. Each returns new content, or the same one unchanged. */
+
+const withItems = (content: TemplateContent, items: TemplateItem[]): TemplateContent => ({
+  ...content,
+  items: items.map((item, order) => (item.order === order ? item : { ...item, order })),
+});
+
+export function updateItem(
+  content: TemplateContent,
+  id: string,
+  patch: Partial<Omit<TemplateItem, 'id' | 'order' | 'section'>>,
+): TemplateContent {
+  const current = content.items.find((item) => item.id === id);
+  if (!current) return content;
+  const next = { ...current, ...patch };
+  const same = (Object.keys(patch) as (keyof typeof patch)[]).every((key) => current[key] === next[key]);
+  return same ? content : withItems(content, content.items.map((item) => (item.id === id ? next : item)));
+}
+
+export type NewItem = Omit<TemplateItem, 'order'>;
+
+/** Adds after `afterId`, first in the section for null, or last in it when nothing is given. */
+export function insertItem(
+  content: TemplateContent,
+  item: NewItem,
+  afterId?: string | null,
+): TemplateContent {
+  const items = [...content.items];
+  let at = items.findIndex((entry) => entry.id === afterId) + 1;
+  if (!at) {
+    // Sections keep their order even while one of them is empty.
+    const rank = SECTIONS.indexOf(item.section);
+    const from = items.findIndex((entry) => SECTIONS.indexOf(entry.section) >= rank);
+    const to = items.findIndex((entry) => SECTIONS.indexOf(entry.section) > rank);
+    const edge = afterId === null ? from : to;
+    at = edge < 0 ? items.length : edge;
+  }
+  const { id, section, title, body, includeWhen, required } = item;
+  items.splice(at, 0, { id, section, title, body, includeWhen, required, order: at });
+  return withItems(content, items);
+}
+
+export const removeItem = (content: TemplateContent, id: string): TemplateContent =>
+  content.items.some((item) => item.id === id)
+    ? withItems(content, content.items.filter((item) => item.id !== id))
+    : content;
+
+/** Moves a clause to a position within its own section. */
+export function placeItem(content: TemplateContent, id: string, index: number): TemplateContent {
+  const moving = content.items.find((item) => item.id === id);
+  if (!moving) return content;
+  const siblings = content.items.filter((item) => item.section === moving.section);
+  const to = Math.max(0, Math.min(index, siblings.length - 1));
+  if (siblings.indexOf(moving) === to) return content;
+  const rest = siblings.filter((item) => item !== moving);
+  rest.splice(to, 0, moving);
+  let next = 0;
+  return withItems(
+    content,
+    content.items.map((item) => (item.section === moving.section ? rest[next++] : item)),
+  );
+}
+
+export function moveItem(content: TemplateContent, id: string, by: number): TemplateContent {
+  const moving = content.items.find((item) => item.id === id);
+  if (!moving) return content;
+  const siblings = content.items.filter((item) => item.section === moving.section);
+  return placeItem(content, id, siblings.indexOf(moving) + by);
+}
+
+export function duplicateItem(content: TemplateContent, id: string, newId: string): TemplateContent {
+  const source = content.items.find((item) => item.id === id);
+  return source
+    ? insertItem(content, { ...source, id: newId, title: `${source.title} copy`, required: false }, id)
+    : content;
+}
+
+export const setValue = (content: TemplateContent, key: string, value: string): TemplateContent =>
+  (content.values[key] ?? '') === value
+    ? content
+    : { ...content, values: { ...content.values, [key]: value } };
+
+/**
+ * Which run of edits a change to some wording belongs to, for undo. Null is a step of its own:
+ * a field, a new line, or anything pasted.
+ */
+export function editRun(before: string, after: string): 'type' | 'erase' | null {
+  const grew = after.length - before.length;
+  if (fieldsCount(before) !== fieldsCount(after)) return null;
+  if (after.split('\n').length !== before.split('\n').length) return null;
+  if (Math.abs(grew) > 1) return null;
+  return grew < 0 ? 'erase' : 'type';
+}
+const fieldsCount = (body: string) => splitWording(body).filter((part) => 'key' in part).length;
+
+/** The clause that differs between two versions of the lease, for scrolling to an undone change. */
+export function changedItem(before: TemplateContent, after: TemplateContent): string | null {
+  const old = new Map(before.items.map((item) => [item.id, item]));
+  const differs = (item: TemplateItem) => {
+    const was = old.get(item.id);
+    return !was || was.title !== item.title || was.body !== item.body || was.includeWhen !== item.includeWhen;
+  };
+  const edited = after.items.find(differs);
+  if (edited) return edited.id;
+  const index = before.items.findIndex((item, at) => after.items[at]?.id !== item.id);
+  return index < 0 ? null : (after.items[Math.min(index, after.items.length - 1)]?.id ?? null);
+}
+
+/** Finds the field someone typed a name for, or makes one of their own. */
+export function fieldFor(
+  content: TemplateContent,
+  name: string,
+): { content: TemplateContent; key: string } | null {
+  const label = name.trim().replace(/\s+/g, ' ').slice(0, 60);
+  const base = fieldKey(label);
+  if (!base) return null;
+  const labelled = Object.entries(content.labels).find(
+    ([, text]) => text.toLowerCase() === label.toLowerCase(),
+  );
+  if (labelled) return { content, key: labelled[0] };
+  let key = base;
+  // A name of their own must not take over a field the lease fills in.
+  for (let n = 2; knownField(key) || (content.labels[key] ?? label) !== label; n++) key = `${base}_${n}`;
+  return { key, content: { ...content, labels: { ...content.labels, [key]: label } } };
+}
+
+export const hasOldPartyNames = (content: TemplateContent): boolean =>
+  content.items.some(
+    (item) =>
+      !/lead/i.test(item.title) && (usesOldPartyNames(item.body) || usesOldPartyNames(item.title)),
+  );
+
+/**
+ * Lessor becomes Landlord and Lessee becomes Tenant. The federal lead warning is left alone: its
+ * wording is set by regulation.
+ */
+export const withModernPartyNames = (content: TemplateContent): TemplateContent =>
+  withItems(
+    content,
+    content.items.map((item) =>
+      /lead/i.test(item.title)
+        ? item
+        : { ...item, title: modernPartyNames(item.title), body: modernPartyNames(item.body) },
+    ),
+  );
+
+export type ClauseSuggestion = NewItem & { group: string };
+
+/** Ready-made clauses that are not in this template yet. */
+export function clauseSuggestions(
+  content: TemplateContent,
+  section: TemplateSection,
+): ClauseSuggestion[] {
+  const present = new Set(content.items.map((item) => item.title.trim().toLowerCase()));
+  const state = stateCode(content.state);
+  const library = [
+    ...(state ? stateDisclosures(state).map((item) => ({ ...item, group: STATE_NAMES[state] })) : []),
+    ...CLAUSE_LIBRARY.map((item) => ({ ...item, group: 'More clauses' })),
+    ...GENERIC_ITEMS.map((item) => ({ ...item, group: 'Standard clauses' })),
+  ];
+  const seen = new Set<string>();
+  return library.filter((item) => {
+    const title = item.title.toLowerCase();
+    if (item.section !== section || present.has(title) || seen.has(title)) return false;
+    seen.add(title);
+    return true;
+  });
+}
+
+/** Fields the wording uses that this template, not each lease, gives a value to. */
+export const sharedFields = (keys: string[]): string[] => keys.filter((key) => !isLeaseField(key));

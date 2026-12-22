@@ -1,0 +1,64 @@
+import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
+
+/** How values read inside a lease: $1,775.00, March 1, 2027, 1st, "Ana, Ben, and Cy". */
+
+/** 1st, 2nd, 3rd, 4th … */
+export function ordinal(day: number): string {
+  const tens = day % 100;
+  if (tens >= 11 && tens <= 13) return `${day}th`;
+  return `${day}${({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[day % 10] ?? 'th'}`;
+}
+
+export const longDate = (date: Date): string =>
+  date.toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+/** "March 1, 2027" for an ISO date, or '' while it is not a date. */
+export function dateText(value: string | undefined): string {
+  const date = parseLeaseDate(value ?? '');
+  return date ? longDate(date) : '';
+}
+
+/** "$1,775.00" for a typed amount, or '' while it is not money. */
+export function amountText(value: string | undefined): string {
+  const money = parseMoney(value ?? '');
+  return money === null
+    ? ''
+    : Number(money).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+}
+
+/** "Ana, Ben, and Cy" */
+export const listText = (items: string[]): string =>
+  new Intl.ListFormat('en-US', { style: 'long', type: 'conjunction' }).format(items);
+
+/** The primary tenant first, then the rest in the order they were added. */
+export function namesInOrder(
+  tenants: { id: string; name: string }[],
+  tenantIds: string[],
+  primaryTenantId: string,
+): string {
+  const ids = [...tenantIds].sort(
+    (a, b) => Number(b === primaryTenantId) - Number(a === primaryTenantId),
+  );
+  return listText(
+    ids.flatMap((id) => tenants.filter((tenant) => tenant.id === id).map((tenant) => tenant.name)),
+  );
+}
+
+/** "25 Oak Avenue, Unit 3A, Austin, TX 78701"; a single home has no unit number. */
+export const addressText = (
+  property: { street: string; city: string; state: string; postalCode: string },
+  unitNumber?: string | null,
+): string =>
+  [
+    property.street,
+    unitNumber ? `Unit ${unitNumber}` : '',
+    property.city,
+    `${property.state} ${property.postalCode}`.trim(),
+  ]
+    .filter(Boolean)
+    .join(', ');

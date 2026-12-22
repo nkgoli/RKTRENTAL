@@ -9,7 +9,6 @@ import { STANDARD_FEES, STANDARD_ITEMS } from '@/lib/lease-create/templates';
 const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   push: vi.fn(),
-  saveTemplate: vi.fn(),
   refresh: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
@@ -22,16 +21,10 @@ vi.mock('@/app/(manager)/leases/new/actions', () => ({
   completeSigningAction: vi.fn(),
   saveTemplateFromDraftAction: vi.fn(),
 }));
-vi.mock('@/app/(manager)/leases/templates/actions', () => ({
-  saveLeaseTemplateAction: mocks.saveTemplate,
-  deleteLeaseTemplateAction: vi.fn(),
-  setPropertyLeaseTemplateAction: vi.fn(),
-}));
 vi.mock('@/components/upload', () => ({ FileUploader: () => <div>Upload files</div> }));
 
 import { LeaseBuilder, type LeaseBuilderProps } from '@/components/lease-builder/LeaseBuilder';
 import { UnitPicker } from '@/components/lease-builder/UnitPicker';
-import { TemplateEditor } from '@/app/(manager)/leases/templates/[id]/TemplateEditor';
 
 const template = {
   id: 'template-ux',
@@ -157,83 +150,5 @@ describe('lease workflow feedback', () => {
     unmount();
     expect(sidebar.inert).toBe(false);
     sidebar.remove();
-  });
-});
-
-describe('template editing', () => {
-  it('reorders an added clause within its section even when another section was stored between them', async () => {
-    const user = userEvent.setup();
-    const initial = {
-      ...template,
-      items: [
-        {
-          id: 'first',
-          title: 'First clause',
-          body: 'First wording',
-          order: 0,
-          required: false,
-          section: 'CLAUSE' as const,
-          includeWhen: 'ALWAYS' as const,
-        },
-        {
-          id: 'rule',
-          title: 'Quiet hours',
-          body: 'Rule wording',
-          order: 1,
-          required: false,
-          section: 'RULE' as const,
-          includeWhen: 'ALWAYS' as const,
-        },
-      ],
-    };
-    mocks.saveTemplate.mockImplementation(async (input) => ({
-      template: { ...initial, ...input, version: 3 },
-    }));
-    render(<TemplateEditor initial={initial} properties={[]} />);
-    await user.click(screen.getByRole('button', { name: '+ Add clause' }));
-    await user.type(screen.getByRole('textbox', { name: 'New item title' }), 'Added clause');
-    await user.type(screen.getByRole('textbox', { name: 'Added clause wording' }), 'Added wording');
-    await user.click(screen.getByRole('button', { name: 'Move Added clause up' }));
-    await user.click(screen.getByRole('button', { name: 'Save template' }));
-    await waitFor(() => {
-      expect(screen.getByText('Saved version 3.')).toBeTruthy();
-      expect(screen.getByText(/^Version 3 · editing creates version 4$/)).toBeTruthy();
-      expect(
-        (screen.getByRole('button', { name: 'Save template' }) as HTMLButtonElement).disabled,
-      ).toBe(true);
-    });
-    expect(mocks.saveTemplate).toHaveBeenCalledOnce();
-    expect(
-      mocks.saveTemplate.mock.calls[0][0].items
-        .filter((item: { section: string }) => item.section === 'CLAUSE')
-        .map((item: { title: string }) => item.title),
-    ).toEqual(['Added clause', 'First clause']);
-  });
-
-  it('expands incomplete wording and recovers from a rejected save without discarding edits', async () => {
-    const user = userEvent.setup();
-    render(<TemplateEditor initial={{ ...template, items: [] }} properties={[]} />);
-    await user.click(screen.getByRole('button', { name: /^Rules / }));
-    await user.click(screen.getByRole('button', { name: '+ Add rule' }));
-    await user.click(screen.getByRole('button', { name: 'Save template' }));
-    await screen.findByText(/Complete the title and wording/);
-    expect(mocks.saveTemplate).not.toHaveBeenCalled();
-    await user.type(screen.getByRole('textbox', { name: 'New item title' }), 'Quiet hours');
-    await user.type(
-      screen.getByRole('textbox', { name: 'Quiet hours wording' }),
-      'Keep noise low.',
-    );
-    mocks.saveTemplate.mockRejectedValueOnce(new Error('offline'));
-    await user.click(screen.getByRole('button', { name: 'Save template' }));
-    await waitFor(() => {
-      expect(screen.getByText(/Your edits are still here/)).toBeTruthy();
-      expect(
-        (screen.getByRole('button', { name: 'Save template' }) as HTMLButtonElement).disabled,
-      ).toBe(false);
-      expect(screen.getByText('Unsaved changes')).toBeTruthy();
-    });
-    expect(
-      (screen.getByRole('textbox', { name: 'Quiet hours wording' }) as HTMLTextAreaElement).value,
-    ).toBe('Keep noise low.');
   });
 });

@@ -1,652 +1,995 @@
-﻿'use client';
+'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { PageHeader } from '@/components/shell/PageHeader';
-import { Icon } from '@/components/shell/Icons';
-import { Switch, cx } from '@/components/ui';
-import { useEffect, useId, useRef, useState } from 'react';
 import {
-  deleteLeaseTemplateAction,
-  saveLeaseTemplateAction,
-  setPropertyLeaseTemplateAction,
-} from '../actions';
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
+import { ConfirmDialog, Dialog, cx, useToast } from '@/components/ui';
+import { Glyph } from '@/components/lease-builder/icons';
+import { useBuilderShell } from '@/components/lease-builder/useBuilderShell';
+import { PickList, type PickOption } from '@/components/lease-document/PickList';
+import { Popover, type Anchor } from '@/components/lease-document/Popover';
+import { SECTION_TITLES, Sheet, SheetSection } from '@/components/lease-document/Sheet';
+import { TemplateSheet, chipLook } from '@/components/lease-document/TemplateSheet';
+import { useAutosave, type SaveOutcome } from '@/components/lease-document/useAutosave';
+import { useHistory } from '@/components/lease-document/useHistory';
+import { useMedia } from '@/components/lease-document/useMedia';
 import {
-  CONDITION_LABELS,
-  INCLUDE_WHEN,
-  STANDARD_FEES,
-  contextFromDraft,
-  type TemplateDefinition,
-  type TemplateItem,
+  LEASE_FIELDS,
+  LOCAL_RULE_KEYS,
+  fieldLabel,
+  isLeaseField,
+  knownField,
+} from '@/lib/lease-create/fields';
+import { SAMPLE_CONDITIONS } from '@/lib/lease-create/preview';
+import { applyState, stateLaw, type LocalField } from '@/lib/lease-create/state-leases';
+import {
+  LIMITS,
+  contentFields,
+  contentProblems,
+  newItemId,
+  sameContent,
+  type ContentProblem,
+} from '@/lib/lease-create/template-content';
+import {
+  changedItem,
+  clauseSuggestions,
+  duplicateItem,
+  editRun,
+  fieldFor,
+  hasOldPartyNames,
+  insertItem,
+  moveItem,
+  placeItem,
+  removeItem,
+  setValue,
+  sharedFields,
+  updateItem,
+  withModernPartyNames,
+  type NewItem,
+} from '@/lib/lease-create/template-edits';
+import type { EditableTemplate, TemplateProperty } from '@/lib/lease-create/template-service';
+import {
+  SECTIONS,
+  type IncludeWhen,
+  type TemplateContent,
   type TemplateSection,
 } from '@/lib/lease-create/templates';
+import { STATE_NAMES, stateName, type StateCode } from '@/lib/lease-create/us-states';
+import { publishTemplateAction, saveTemplateDraftAction, setTemplatePropertiesAction } from '../actions';
+import { ClauseBlock, problemFor, type ClauseEvents, type ClauseHandle } from './ClauseBlock';
+import { Outline } from './Outline';
+import { Panel, Value, type PanelTab } from './Panel';
+import { PreviewOptions, PreviewSheet, usePreview } from './Preview';
+import { VersionList, useVersions } from './Versions';
 import styles from './template-editor.module.css';
-import { TemplateIcon } from '../TemplateIcons';
 
-type PropertyChoice = { id: string; name: string; defaultLeaseTemplateId: string | null };
-const sections: TemplateSection[] = ['CLAUSE', 'RULE', 'DISCLOSURE'];
-const labels = { CLAUSE: 'Clauses', RULE: 'Rules', DISCLOSURE: 'Disclosures' };
-const FEE_FIELDS = [
-  { key: 'lateFee', label: 'Late fee' },
-  { key: 'graceDays', label: 'Grace days' },
-  { key: 'moveInFee', label: 'Move-in fee' },
-  { key: 'petDeposit', label: 'Pet deposit' },
-  { key: 'returnedPaymentFee', label: 'Returned payment fee' },
-  { key: 'keyFee', label: 'Key replacement fee' },
-] as const;
-/** Blanks each lease fills from its own terms, listed under the wording for reference. */
-const AUTO_FIELDS = Object.keys(
-  contextFromDraft({
-    leaseType: 'fixed',
-    options: [],
-    petDepositEnabled: false,
-    assignedParking: false,
-    propertyType: 'MULTI_UNIT',
-    tenantUtilities: [],
-    yearBuilt: null,
-  }).values ?? {},
-);
+const LIBRARY = '/leases/templates';
 
-/** Wording with each {{field}} blank shown as a small chip naming the field. */
-function Wording({ body }: { body: string }) {
-  return (
-    <>
-      {body.split(/(\{\{[a-z_]+\}\})/g).map((part, index) =>
-        /^\{\{[a-z_]+\}\}$/.test(part) ? (
-          <span key={index} className={styles.blank}>
-            {part.slice(2, -2).replaceAll('_', ' ')}
-          </span>
-        ) : (
-          part
-        ),
-      )}
-    </>
-  );
-}
+type Mode = 'edit' | 'preview' | 'history';
+const MODES: [Mode, string][] = [
+  ['edit', 'Edit'],
+  ['preview', 'Preview'],
+  ['history', 'History'],
+];
+
+type Picking =
+  | { kind: 'field'; id: string; anchor: Anchor; replace?: HTMLElement }
+  | { kind: 'clause'; section: TemplateSection; after?: string | null; anchor: Anchor };
 
 export function TemplateEditor({
-  initial,
-  properties,
+  template,
+  properties: initialProperties,
+  initialTab = 'values',
 }: {
-  initial: TemplateDefinition | null;
-  properties: PropertyChoice[];
+  template: EditableTemplate;
+  properties: TemplateProperty[];
+  initialTab?: PanelTab;
 }) {
   const router = useRouter();
-  const [name, setName] = useState(initial?.name ?? 'New lease template');
-  const [items, setItems] = useState<TemplateItem[]>(initial?.items ?? []);
-  const [fees, setFees] = useState(initial?.defaultFees ?? STANDARD_FEES);
-  const [message, setMessage] = useState('');
+  const toast = useToast();
+  const hydrated = useBuilderShell();
+  const narrow = useMedia('(max-width: 1100px)');
+  const small = useMedia('(max-width: 820px)');
+
+  const { value: content, change, undo, redo, canUndo, canRedo } = useHistory(template.content);
+  const [version, setVersion] = useState(template.version);
+  const [hasDraft, setHasDraft] = useState(template.hasDraft);
+  const revision = useRef(template.revision);
+  const publishing = useRef<Promise<unknown> | null>(null);
   const [busy, setBusy] = useState(false);
-  const [dirty, setDirty] = useState(false);
-  const [version, setVersion] = useState(initial?.version ?? 1);
-  const [invalid, setInvalid] = useState(false);
-  const messageRef = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (message) messageRef.current?.focus();
-  }, [message]);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [allExpanded, setAllExpanded] = useState(false);
-  const [section, setSection] = useState<TemplateSection | 'fees' | 'properties'>('CLAUSE');
-  const [search, setSearch] = useState('');
-  const changed = () => {
-    setDirty(true);
-    setMessage('');
-  };
-  const edit = (id: string, patch: Partial<TemplateItem>) => {
-    changed();
-    setItems((all) => all.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-  };
-  const add = (section: TemplateSection) => {
-    changed();
-    setSearch('');
-    const id = `new-${crypto.randomUUID()}`;
-    setExpanded((value) => ({ ...value, [id]: true }));
-    setItems((all) => [
-      ...all,
-      {
-        id,
-        section,
-        title: '',
-        body: '',
-        order: all.length,
-        required: false,
-        includeWhen: 'ALWAYS',
-      },
-    ]);
-  };
-  const move = (id: string, delta: number) => {
-    changed();
-    setItems((all) => {
-      const index = all.findIndex((item) => item.id === id);
-      if (index < 0) return all;
-      const siblings = all
-        .map((item, position) => ({ item, position }))
-        .filter(({ item }) => item.section === all[index].section);
-      const next =
-        siblings[siblings.findIndex(({ position }) => position === index) + delta]?.position;
-      if (next === undefined) return all;
-      const copy = [...all];
-      [copy[index], copy[next]] = [copy[next], copy[index]];
-      return copy.map((item, order) => ({ ...item, order }));
-    });
-  };
-  const save = async (duplicate = false) => {
-    setInvalid(true);
-    const incomplete = items.find((item) => !item.title.trim() || !item.body.trim());
-    if (!name.trim()) {
-      setMessage('Enter a template name.');
-      return;
-    }
-    if (incomplete) {
-      setSection(incomplete.section);
-      setSearch('');
-      setExpanded((value) => ({ ...value, [incomplete.id]: true }));
-      setMessage(
-        `Complete the title and wording for ${incomplete.title || 'the new item'} in ${labels[incomplete.section]}.`,
-      );
-      return;
-    }
-    if (
-      Object.entries(fees).some(
-        ([key, value]) =>
-          key !== 'graceDays' && value && (!Number.isFinite(Number(value)) || Number(value) < 0),
-      )
-    ) {
-      setSection('fees');
-      setMessage('Enter a valid amount of zero or more for each fee.');
-      return;
-    }
-    if (!Number.isInteger(fees.graceDays) || fees.graceDays < 0 || fees.graceDays > 31) {
-      setSection('fees');
-      setMessage('Enter 0 to 31 grace days.');
-      return;
-    }
-    setMessage('');
-    setBusy(true);
-    try {
-      const result = await saveLeaseTemplateAction({
-        id: duplicate ? undefined : initial?.id,
-        name: duplicate ? `${name} copy` : name,
-        items,
-        defaultFees: fees,
-      });
-      if ('error' in result) {
-        setMessage(result.error ?? 'Could not save template.');
-        return;
-      }
-      if (result.template) {
-        setName(result.template.name);
-        setVersion(result.template.version);
-        setItems(result.template.items);
-        setDirty(false);
-        setInvalid(false);
-      }
-      if (result.template && (duplicate || !initial)) {
-        router.push(`/leases/templates/${result.template.id}`);
-      } else {
-        router.refresh();
-      }
-      setMessage(`Saved version ${result.template?.version ?? 1}.`);
-    } catch {
-      setMessage('The template could not be saved. Your edits are still here; try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const remove = async () => {
-    if (!initial) return;
-    setBusy(true);
-    try {
-      const result = await deleteLeaseTemplateAction(initial.id);
-      if ('error' in result) {
-        setMessage(result.error ?? 'Could not delete template.');
-        return;
-      }
-      router.push('/leases/templates');
-    } catch {
-      setMessage('The template could not be deleted. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const setDefault = async (propertyId: string) => {
-    if (!initial) {
-      setMessage('Save this template before making it a property default.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const result = await setPropertyLeaseTemplateAction(propertyId, initial.id);
-      setMessage(
-        'error' in result
-          ? (result.error ?? 'Could not set default.')
-          : 'Property default updated.',
-      );
-      router.refresh();
-    } catch {
-      setMessage('The property default could not be updated. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const feeId = useId();
-  const listed = sections.includes(section as TemplateSection)
-    ? (section as TemplateSection)
-    : null;
-  const sectionItems = listed ? items.filter((item) => item.section === listed) : [];
-  const query = search.trim().toLowerCase();
-  const shown = sectionItems
-    .map((item, index) => ({ item, number: index + 1 }))
-    .filter(({ item }) => `${item.title} ${item.body}`.toLowerCase().includes(query));
-  const saveState = busy
-    ? { tone: 'saving', text: 'Saving…' }
-    : dirty
-      ? { tone: 'dirty', text: 'Unsaved changes' }
-      : initial
-        ? { tone: 'clean', text: `Version ${version} · editing creates version ${version + 1}` }
-        : { tone: 'new', text: 'Not saved yet' };
-  const addButton = (key: TemplateSection) => (
-    <button
-      type="button"
-      className="btn btn-secondary btn-sm"
-      aria-label={`+ Add ${key.toLowerCase()}`}
-      onClick={() => add(key)}
-    >
-      <TemplateIcon name="add" /> Add {key.toLowerCase()}
-    </button>
+  const [leaving, setLeaving] = useState(false);
+
+  const [mode, setMode] = useState<Mode>('edit');
+  const [tab, setTab] = useState<PanelTab>(initialTab);
+  const [sheet, setSheet] = useState<'outline' | 'panel' | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  const [inView, setInView] = useState<string | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [chip, setChip] = useState<{ id: string; key: string; element: HTMLElement } | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [conditions, setConditions] = useState<ReadonlySet<IncludeWhen>>(
+    () => new Set(SAMPLE_CONDITIONS),
   );
-  return (
-    <div className={styles.editor}>
-      <PageHeader
-        title={initial ? 'Edit template' : 'New template'}
-        back={{ href: '/leases/templates', label: 'Lease templates' }}
-        // The Leases section's "Create lease" shortcut does not belong on the template editor.
-        actions={[]}
+  const [properties, setProperties] = useState(initialProperties);
+
+  const canvas = useRef<HTMLDivElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const newest = useRef(content);
+  useLayoutEffect(() => {
+    newest.current = content;
+  });
+
+  /* ---------------------------------------------------------------- Saving and publishing */
+
+  const save = useCallback(
+    async (next: TemplateContent): Promise<SaveOutcome<EditableTemplate>> => {
+      // A publish moves the revision on, so a save made meanwhile waits for it.
+      await publishing.current;
+      const result = await saveTemplateDraftAction(template.id, next, revision.current);
+      if ('error' in result || 'conflict' in result) return result;
+      revision.current = result.revision;
+      setHasDraft(result.hasDraft);
+      return { ok: true };
+    },
+    [template.id],
+  );
+  const autosave = useAutosave<TemplateContent, EditableTemplate>(content, save);
+  const { flush, adopt, overwrite, conflict } = autosave;
+
+  /** The library behind this page still shows the name and status it loaded with. */
+  const edited = useRef(false);
+  useEffect(() => {
+    if (autosave.status !== 'saved') edited.current = true;
+  }, [autosave.status]);
+  useEffect(
+    () => () => {
+      if (edited.current) void flush().then(() => router.refresh());
+    },
+    [flush, router],
+  );
+
+  const found = useMemo(() => contentProblems(content), [content]);
+  const problems = checked ? found : [];
+  const flagged = new Set(problems.flatMap((problem) => problem.itemId ?? []));
+
+  function showProblem(problem: ContentProblem) {
+    setMode('edit');
+    if (problem.part === 'name') return nameInput.current?.focus();
+    if (problem.itemId) return focusClause(problem.itemId, problem.part === 'title' ? 'title' : 'end');
+    if (problem.part === 'clauses') return toast.error(problem.message);
+    setTab('fees');
+    if (narrow) setSheet('panel');
+  }
+
+  async function publish() {
+    if (busy) return;
+    setChecked(true);
+    if (found.length) return showProblem(found[0]);
+    setBusy(true);
+    try {
+      if (!(await flush())) return;
+      const request = publishTemplateAction(template.id, revision.current);
+      publishing.current = request.catch(() => undefined);
+      const result = await request;
+      if ('error' in result) toast.error(result.error);
+      else if ('problems' in result) showProblem(result.problems[0]);
+      else if ('conflict' in result) toast.error('This template changed. Try again.');
+      else {
+        revision.current = result.template.revision;
+        setVersion(result.template.version);
+        setHasDraft(!sameContent(newest.current, result.template.content));
+        setChecked(false);
+        toast.success(`Version ${result.template.version} published`);
+      }
+    } catch {
+      toast.error('The template could not be published.');
+    } finally {
+      publishing.current = null;
+      setBusy(false);
+    }
+  }
+
+  function takeTheirs(theirs: EditableTemplate) {
+    revision.current = theirs.revision;
+    setVersion(theirs.version);
+    setHasDraft(theirs.hasDraft);
+    adopt(theirs.content);
+    // An edit like any other, so undo brings back what was here.
+    change(() => theirs.content);
+  }
+
+  function keepMine(theirs: EditableTemplate) {
+    revision.current = theirs.revision;
+    setVersion(theirs.version);
+    void overwrite();
+  }
+
+  async function leave() {
+    if (!(await flush())) return setLeaving(true);
+    // The library loads fresh when it is opened this way.
+    edited.current = false;
+    router.push(LIBRARY);
+  }
+
+  /* ----------------------------------------------------------------------------- Clauses */
+
+  const [handles] = useState(() => new Map<string, ClauseHandle>());
+  const [refs] = useState(() => new Map<string, (handle: ClauseHandle | null) => void>());
+  const refFor = (id: string) => {
+    let ref = refs.get(id);
+    if (!ref) {
+      ref = (handle) => {
+        if (handle) handles.set(id, handle);
+        else handles.delete(id);
+      };
+      refs.set(id, ref);
+    }
+    return ref;
+  };
+
+  /** False when the clause is not on screen, or not yet. */
+  const scrollTo = useCallback((id: string, block: ScrollLogicalPosition = 'start') => {
+    const clause = canvas.current?.querySelector(`[data-clause="${CSS.escape(id)}"]`);
+    clause?.scrollIntoView({ block, behavior: 'instant' });
+    return Boolean(clause);
+  }, []);
+
+  /** Runs once the lease on screen has caught up with an edit; false asks to be run again. */
+  const after = useRef<(() => boolean | void) | null>(null);
+  const settle = useCallback(() => {
+    const run = after.current;
+    if (run && run() !== false && after.current === run) after.current = null;
+  }, []);
+  useEffect(settle, [settle, content, mode]);
+
+  const focusClause = useCallback(
+    (id: string, part: 'title' | 'start' | 'end') => {
+      const go = () => {
+        const handle = handles.get(id);
+        if (!handle) return false;
+        scrollTo(id, 'center');
+        if (part === 'title') handle.focusTitle();
+        else handle.wording()?.focus(part);
+        return true;
+      };
+      if (!go()) after.current = go;
+    },
+    [handles, scrollTo],
+  );
+
+  const place = useCallback(
+    (id: string, recipe: (current: TemplateContent) => TemplateContent) => {
+      // Moving a clause on the page drops focus from it, so give it back.
+      const focused = document.activeElement as HTMLElement | null;
+      after.current = () => {
+        const handle = handles.get(id);
+        if (focused?.isConnected && document.activeElement !== focused) {
+          if (focused.isContentEditable) handle?.wording()?.focus('last');
+          else focused.focus({ preventScroll: true });
+        }
+        scrollTo(id, 'nearest');
+      };
+      change(recipe);
+    },
+    [change, handles, scrollTo],
+  );
+
+  const freshId = useCallback(
+    (slug?: string) => {
+      const wanted = newItemId(template.id, slug);
+      return slug && newest.current.items.some((item) => item.id === wanted)
+        ? newItemId(template.id)
+        : wanted;
+    },
+    [template.id],
+  );
+
+  const add = (item: NewItem, afterId: string | null | undefined, part: 'title' | 'start') => {
+    setPicking(null);
+    setSheet(null);
+    focusClause(item.id, part);
+    change((current) => insertItem(current, item, afterId));
+  };
+
+  const remove = useCallback(
+    (id: string) => {
+      const { items } = newest.current;
+      const gone = items.find((item) => item.id === id);
+      if (!gone) return;
+      const siblings = items.filter((item) => item.section === gone.section);
+      const at = siblings.indexOf(gone);
+      const before = siblings[at - 1]?.id ?? null;
+      const next = siblings[at + 1]?.id ?? before;
+      if (next) after.current = () => handles.get(next)?.focusTitle();
+      change((current) => removeItem(current, id));
+      toast.push({
+        tone: 'info',
+        message: `${gone.title.trim() || 'Clause'} deleted`,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            focusClause(id, 'title');
+            change((current) => insertItem(current, gone, before));
+          },
+        },
+      });
+    },
+    [change, focusClause, handles, toast],
+  );
+
+  /** Undo and redo can change something out of sight. */
+  const travelled = useRef(false);
+  const last = useRef(content);
+  useEffect(() => {
+    if (travelled.current) {
+      const id = changedItem(last.current, content);
+      if (id) scrollTo(id, 'nearest');
+    }
+    travelled.current = false;
+    last.current = content;
+  }, [content, scrollTo]);
+  const back = useCallback(() => {
+    travelled.current = true;
+    undo();
+  }, [undo]);
+  const forward = useCallback(() => {
+    travelled.current = true;
+    redo();
+  }, [redo]);
+
+  const on = useMemo<ClauseEvents>(
+    () => ({
+      activate: (id) => {
+        setActive(id);
+        setInView(id);
+      },
+      change: (id, patch) => {
+        const [[part, next]] = Object.entries(patch) as [keyof typeof patch, string][];
+        const was = newest.current.items.find((item) => item.id === id)?.[part] ?? '';
+        const run = part === 'includeWhen' ? null : editRun(was, next);
+        change((current) => updateItem(current, id, patch), run ? `${id}:${part}:${run}` : undefined);
+      },
+      field: (id, anchor) => setPicking({ kind: 'field', id, anchor }),
+      slash: (id) => {
+        const handle = handles.get(id);
+        const anchor = handle?.wording()?.caretRect() ?? handle?.element();
+        if (anchor) setPicking({ kind: 'field', id, anchor });
+      },
+      chip: (id, key, element) => setChip({ id, key, element }),
+      action: (id, action) => {
+        const item = newest.current.items.find((entry) => entry.id === id);
+        if (!item) return;
+        if (action === 'up') place(id, (current) => moveItem(current, id, -1));
+        if (action === 'down') place(id, (current) => moveItem(current, id, 1));
+        if (action === 'required')
+          change((current) => updateItem(current, id, { required: !item.required }));
+        if (action === 'delete') remove(id);
+        if (action === 'duplicate') {
+          const copy = freshId();
+          focusClause(copy, 'title');
+          change((current) => duplicateItem(current, id, copy));
+        }
+        const anchor = handles.get(id)?.element();
+        if (action === 'add' && anchor)
+          setPicking({ kind: 'clause', section: item.section, after: id, anchor });
+      },
+      undo: back,
+      redo: forward,
+    }),
+    [back, change, focusClause, forward, freshId, handles, place, remove],
+  );
+
+  const { values, labels } = content;
+  const look = useMemo(() => chipLook({ values, labels }), [values, labels]);
+  const fields = useMemo(() => {
+    const used = sharedFields(contentFields(content));
+    // Local rules read in one order whatever the wording's order is.
+    return [
+      ...LOCAL_RULE_KEYS.filter((key) => used.includes(key)),
+      ...used.filter((key) => !LOCAL_RULE_KEYS.includes(key)),
+    ];
+  }, [content]);
+
+  /* ----------------------------------------------------------------------------- Pickers */
+
+  const fieldOptions = (): PickOption[] => {
+    const used = contentFields(content);
+    const own = [...new Set([...Object.keys(labels), ...used])].filter((key) => !knownField(key));
+    return [
+      ...own.map((key) => ({ id: key, label: fieldLabel(key, labels), group: 'Your fields', hint: values[key] })),
+      ...LEASE_FIELDS.filter((field) => !field.legacy || used.includes(field.key)).map((field) => ({
+        id: field.key,
+        label: field.label,
+        group: field.group,
+        hint: field.source === 'template' ? values[field.key] : undefined,
+      })),
+    ];
+  };
+
+  function putField(key: string) {
+    if (picking?.kind !== 'field') return;
+    const wording = handles.get(picking.id)?.wording();
+    setPicking(null);
+    if (picking.replace) wording?.replaceField(picking.replace, key);
+    else wording?.insertField(key);
+  }
+
+  function closePicker(escaped: boolean) {
+    const open = picking;
+    setPicking(null);
+    if (!escaped || !open) return;
+    if (open.kind === 'field') handles.get(open.id)?.wording()?.focus('last');
+    else if (open.anchor instanceof HTMLElement) open.anchor.focus();
+  }
+
+  /* ---------------------------------------------------------------------------- Settings */
+
+  function onState(state: string | null) {
+    change((current) => applyState(current, state, freshId));
+    const name = stateName(state);
+    if (name) toast.success(`${name} rules applied`);
+  }
+
+  async function onProperties(ids: string[]) {
+    const before = properties;
+    setProperties((list) =>
+      list.map((property) => ({
+        ...property,
+        defaultLeaseTemplateId: ids.includes(property.id)
+          ? template.id
+          : property.defaultLeaseTemplateId === template.id
+            ? null
+            : property.defaultLeaseTemplateId,
+      })),
+    );
+    const result = await setTemplatePropertiesAction(template.id, ids).catch(() => ({
+      error: 'The properties could not be updated.',
+    }));
+    if ('error' in result) {
+      setProperties(before);
+      toast.error(result.error);
+    }
+  }
+
+  const preview = usePreview(content, conditions);
+  const versions = useVersions(template.id, mode === 'history', version);
+  useEffect(settle, [settle, versions.content]);
+  /** A version's wording under the name the template has now. */
+  const older = versions.content && { ...versions.content, name: content.name };
+  const restorable = older && !sameContent(older, content);
+
+  function restore() {
+    if (!older) return;
+    change(() => older);
+    setMode('edit');
+    toast.success(`Version ${versions.selected} restored`);
+  }
+
+  /* ------------------------------------------------------------------------------ Layout */
+
+  // The outline follows along as the page is scrolled by hand.
+  const byHand = useRef(false);
+  const follow = () => {
+    const root = canvas.current;
+    if (!byHand.current || !root) return;
+    const line = root.getBoundingClientRect().top + 140;
+    let current: string | null = null;
+    for (const element of root.querySelectorAll<HTMLElement>('[data-clause]')) {
+      if (element.getBoundingClientRect().top > line) break;
+      current = element.dataset.clause ?? null;
+    }
+    setInView(current);
+  };
+
+  const shownItems =
+    mode === 'preview' ? preview.terms : mode === 'history' ? (versions.content?.items ?? []) : content.items;
+
+  function show(next: Mode) {
+    setPicking(null);
+    setChip(null);
+    setSheet(null);
+    byHand.current = false;
+    const at = inView;
+    // Stay on the clause that was being read.
+    after.current = at ? () => scrollTo(at) : null;
+    setMode(next);
+  }
+
+  const outline = (
+    <Outline
+      items={shownItems}
+      current={inView}
+      flagged={flagged}
+      readOnly={mode !== 'edit'}
+      onGo={(id) => {
+        byHand.current = false;
+        setInView(id);
+        setSheet(null);
+        if (mode === 'edit') setActive(id);
+        scrollTo(id);
+      }}
+      onPlace={(id, index) => place(id, (current) => placeItem(current, id, index))}
+      onMove={(id, by) => place(id, (current) => moveItem(current, id, by))}
+      onAdd={(section, button) => {
+        // On a phone the outline is a sheet over the page, so the list opens on the page instead.
+        const anchor = small ? canvas.current?.querySelector(`[data-add="${section}"]`) : button;
+        if (!anchor) return;
+        if (small) anchor.scrollIntoView({ block: 'center' });
+        setSheet(null);
+        setPicking({ kind: 'clause', section, anchor });
+      }}
+    />
+  );
+  const panel =
+    mode === 'preview' ? (
+      <PreviewOptions content={content} on={conditions} onChange={setConditions} />
+    ) : mode === 'history' ? (
+      <VersionList versions={versions} current={version} />
+    ) : (
+      <Panel
+        tab={tab}
+        onTab={setTab}
+        content={content}
+        fields={fields}
+        problems={problems}
+        templateId={template.id}
+        properties={properties}
+        canUse={version > 0}
+        onState={onState}
+        onValue={(key, value) => change((current) => setValue(current, key, value), `value:${key}`)}
+        onFee={(patch, key) =>
+          change(
+            (current) => ({ ...current, defaultFees: { ...current.defaultFees, ...patch } }),
+            `fee:${key}`,
+          )
+        }
+        onProperties={(ids) => void onProperties(ids)}
       />
-      <div className={styles.savebar}>
-        <div className={styles.savebarRow}>
+    );
+
+  const saving = autosave.status === 'saving' || autosave.status === 'waiting';
+  const unsaved = autosave.status === 'failed' || autosave.status === 'conflict';
+  const status = unsaved
+    ? 'Not saved'
+    : saving
+      ? 'Saving…'
+      : hasDraft
+        ? 'Draft saved'
+        : `Version ${version}`;
+  const nameProblem = problems.find((problem) => problem.part === 'name')?.message;
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 's') {
+      event.preventDefault();
+      void flush();
+      return;
+    }
+    if (mode !== 'edit' || (key !== 'z' && key !== 'y')) return;
+    if ((event.target as HTMLElement).closest('input[type="search"], [role="combobox"], dialog')) return;
+    event.preventDefault();
+    if (key === 'y' || event.shiftKey) forward();
+    else back();
+  }
+
+  const chipRule = chip && stateLaw(content.state)?.rules[chip.key as LocalField];
+
+  return (
+    <div
+      className={styles.page}
+      role="region"
+      aria-label="Lease template"
+      inert={!hydrated}
+      onKeyDown={onKeyDown}
+    >
+      <header className={styles.bar}>
+        <Link
+          className={styles.back}
+          href={LIBRARY}
+          aria-label="Lease templates"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            void leave();
+          }}
+        >
+          <Glyph name="back" />
+        </Link>
+        <div className={styles.identity}>
+          <h1 className={styles.srOnly}>{content.name || 'Untitled lease'}</h1>
           <input
-            className={styles.nameInput}
+            ref={nameInput}
+            className={styles.name}
+            value={content.name}
+            maxLength={LIMITS.name}
+            readOnly={mode !== 'edit'}
             aria-label="Template name"
-            aria-describedby={message ? 'template-feedback' : undefined}
-            aria-invalid={invalid && !name.trim()}
-            placeholder="Template name"
-            disabled={busy}
-            value={name}
-            onChange={(e) => {
-              changed();
-              setName(e.target.value);
+            placeholder="Untitled lease"
+            aria-invalid={nameProblem ? true : undefined}
+            aria-describedby={nameProblem ? 'template-name-problem' : undefined}
+            onChange={(event) =>
+              change((current) => ({ ...current, name: event.target.value }), 'name')
+            }
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
             }}
           />
-          <div className={styles.saveMeta}>
-            <span className={styles.saveState} data-tone={saveState.tone} role="status">
-              {saveState.text}
+          {nameProblem && (
+            <span className={styles.problem} id="template-name-problem">
+              {nameProblem}
             </span>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || (!dirty && Boolean(initial))}
-              onClick={() => save()}
-            >
-              {busy ? 'Saving…' : 'Save template'}
-            </button>
-          </div>
+          )}
+          {content.state && (
+            <span className={styles.stateTag}>{STATE_NAMES[content.state as StateCode]}</span>
+          )}
         </div>
-        {message && (
-          <p
-            id="template-feedback"
-            ref={messageRef}
-            tabIndex={-1}
-            role="status"
-            className={cx(
-              styles.feedback,
-              /^(Saved version|Property default updated)/.test(message)
-                ? styles.success
-                : styles.error,
-            )}
+        <div className={styles.status} data-tone={unsaved ? 'bad' : saving ? 'busy' : hasDraft ? 'draft' : 'ok'}>
+          <span role="status">{status}</span>
+          {autosave.status === 'failed' && (
+            <button type="button" className={styles.textButton} onClick={() => void flush()}>
+              Retry
+            </button>
+          )}
+        </div>
+        <div className={styles.history}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Undo"
+            title="Undo"
+            disabled={!canUndo || mode !== 'edit'}
+            onClick={back}
           >
-            {message}
-          </p>
+            <Glyph name="undo" />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Redo"
+            title="Redo"
+            disabled={!canRedo || mode !== 'edit'}
+            onClick={forward}
+          >
+            <Glyph name="redo" />
+          </button>
+        </div>
+        <div className={cx(styles.segments, styles.modes)} role="group" aria-label="View">
+          {MODES.map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={mode === key} onClick={() => show(key)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {mode === 'history' ? (
+          <button
+            type="button"
+            className={cx('btn btn-primary', styles.primary)}
+            disabled={!restorable}
+            onClick={restore}
+          >
+            Restore
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={cx('btn btn-primary', styles.primary)}
+            disabled={busy || (!hasDraft && autosave.status === 'saved')}
+            aria-busy={busy || undefined}
+            onClick={() => void publish()}
+          >
+            {busy ? 'Publishing…' : 'Publish'}
+          </button>
         )}
-      </div>
-      <fieldset className={styles.editFields} disabled={busy}>
-        <div className={styles.layout}>
-          <nav className={styles.sectionNav} aria-label="Template sections">
-            {sections.map((key) => (
+      </header>
+
+      <div className={styles.body} data-mode={mode}>
+        {!small && <aside className={styles.left}>{outline}</aside>}
+
+        <div
+          ref={canvas}
+          className={styles.canvas}
+          onScroll={follow}
+          onWheel={() => {
+            byHand.current = true;
+          }}
+          onTouchMove={() => {
+            byHand.current = true;
+          }}
+        >
+          {conflict && (
+            <div className={styles.banner} role="alert" data-tone="warn">
+              <Glyph name="alert" />
+              <strong>{conflict.savedBy ?? 'Someone else'} also changed this template</strong>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => takeTheirs(conflict)}>
+                Load theirs
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => keepMine(conflict)}>
+                Keep mine
+              </button>
+            </div>
+          )}
+          {autosave.status === 'failed' && (
+            <div className={styles.banner} role="alert" data-tone="bad">
+              <Glyph name="alert" />
+              <strong>{autosave.error}</strong>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void flush()}>
+                Retry
+              </button>
+            </div>
+          )}
+          {mode === 'history' && versions.error && (
+            <div className={styles.banner} role="alert" data-tone="bad">
+              <Glyph name="alert" />
+              <strong>{versions.error}</strong>
+            </div>
+          )}
+          {mode === 'edit' && hasOldPartyNames(content) && (
+            <div className={styles.banner}>
+              <strong>This wording says Lessor and Lessee</strong>
               <button
                 type="button"
-                key={key}
-                aria-pressed={section === key}
-                onClick={() => setSection(key)}
+                className="btn btn-secondary btn-sm"
+                onClick={() => change(withModernPartyNames)}
               >
-                {labels[key]}{' '}
-                <span className={styles.navCount}>
-                  {items.filter((item) => item.section === key).length}
-                </span>
+                Use Landlord and Tenant
               </button>
-            ))}
-            <span className={styles.navDivider} aria-hidden="true" />
-            <button
-              type="button"
-              aria-pressed={section === 'fees'}
-              onClick={() => setSection('fees')}
-            >
-              Default fees
-            </button>
-            <button
-              type="button"
-              aria-pressed={section === 'properties'}
-              onClick={() => setSection('properties')}
-            >
-              Property defaults
-            </button>
-          </nav>
-          <div className={styles.main}>
-            {listed && (
-              <section
-                className={styles.panel}
-                id={`template-${listed.toLowerCase()}`}
-                aria-labelledby="template-section-title"
-              >
-                <div className={styles.panelHead}>
-                  <h2 id="template-section-title">{labels[listed]}</h2>
-                  {sectionItems.length > 0 && addButton(listed)}
-                </div>
-                {sectionItems.length === 0 ? (
-                  <div className={styles.empty}>
-                    <span className={styles.emptyIcon} aria-hidden="true">
-                      <Icon name="leases" />
-                    </span>
-                    <p>No {labels[listed].toLowerCase()} yet</p>
-                    {addButton(listed)}
-                  </div>
-                ) : (
-                  <>
-                    <div className={styles.toolbar}>
-                      <label className={styles.search}>
-                        <Icon name="search" />
-                        <input
-                          type="search"
-                          aria-label="Search titles and wording"
-                          value={search}
-                          onChange={(event) => setSearch(event.target.value)}
-                          placeholder="Search titles and wording"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => {
-                          setAllExpanded(!allExpanded);
-                          setExpanded({});
-                        }}
-                      >
-                        {allExpanded ? 'Collapse all' : 'Expand all'}
-                      </button>
-                    </div>
-                    {!shown.length && (
-                      <p className={styles.noMatch}>No {labels[listed].toLowerCase()} match.</p>
-                    )}
-                    <ol className={styles.items}>
-                      {shown.map(({ item, number }) => {
-                        const open = expanded[item.id] ?? allExpanded;
-                        const named = item.title || 'New item';
-                        return (
-                          <li key={item.id}>
-                            <article className={styles.item} data-open={open || undefined}>
-                              <button
-                                type="button"
-                                className={styles.itemToggle}
-                                aria-controls={`template-item-${item.id}`}
-                                aria-expanded={open}
-                                aria-label={`${number}. ${named}`}
-                                onClick={() =>
-                                  setExpanded((value) => ({
-                                    ...value,
-                                    [item.id]: !(value[item.id] ?? allExpanded),
-                                  }))
-                                }
-                              >
-                                <span className={styles.itemNumber}>{number}</span>
-                                <span className={styles.itemMain}>
-                                  <strong>{named}</strong>
-                                  {!open && item.body && (
-                                    <span className={styles.itemPreview}>
-                                      <Wording body={item.body} />
-                                    </span>
-                                  )}
-                                </span>
-                                <span className={styles.itemTags}>
-                                  {item.includeWhen !== 'ALWAYS' && (
-                                    <span className={styles.tag}>
-                                      {CONDITION_LABELS[item.includeWhen]}
-                                    </span>
-                                  )}
-                                  {item.required && <span className={styles.tag}>Required</span>}
-                                </span>
-                                <span className={styles.chevron} aria-hidden="true" />
-                              </button>
-                              {open && (
-                                <div className={styles.itemEdit} id={`template-item-${item.id}`}>
-                                  <label className={styles.field}>
-                                    <span>Title</span>
-                                    <input
-                                      aria-label={`${named} title`}
-                                      aria-describedby={message ? 'template-feedback' : undefined}
-                                      aria-invalid={invalid && !item.title.trim()}
-                                      placeholder="Title"
-                                      value={item.title}
-                                      onChange={(e) => edit(item.id, { title: e.target.value })}
-                                    />
-                                  </label>
-                                  <label className={styles.field}>
-                                    <span>Wording</span>
-                                    <textarea
-                                      aria-label={`${named} wording`}
-                                      aria-describedby={message ? 'template-feedback' : undefined}
-                                      aria-invalid={invalid && !item.body.trim()}
-                                      placeholder="Write the term in plain language"
-                                      value={item.body}
-                                      onChange={(e) => edit(item.id, { body: e.target.value })}
-                                    />
-                                  </label>
-                                  <details className={styles.fields}>
-                                    <summary>Available fields</summary>
-                                    <p>
-                                      {AUTO_FIELDS.map((field) => (
-                                        <code key={field}>{`{{${field}}}`}</code>
-                                      ))}
-                                    </p>
-                                  </details>
-                                  <div className={styles.itemOptions}>
-                                    <label className={styles.field}>
-                                      <span>Include when</span>
-                                      <select
-                                        aria-label={`${named} include when`}
-                                        value={item.includeWhen}
-                                        onChange={(e) =>
-                                          edit(item.id, {
-                                            includeWhen: e.target.value as TemplateItem['includeWhen'],
-                                          })
-                                        }
-                                      >
-                                        {INCLUDE_WHEN.map((condition) => (
-                                          <option key={condition} value={condition}>
-                                            {CONDITION_LABELS[condition]}
-                                          </option>
-                                        ))}
-                                      </select>
-                                    </label>
-                                    <label className={styles.switchRow}>
-                                      <Switch
-                                        on={item.required}
-                                        label="Required by template"
-                                        onChange={(required) => edit(item.id, { required })}
-                                      />
-                                      Required by template
-                                    </label>
-                                  </div>
-                                  <div className={styles.itemFoot}>
-                                    <span className={styles.reorder}>
-                                      <button
-                                        type="button"
-                                        className="btn btn-secondary btn-sm"
-                                        aria-label={`Move ${item.title} up`}
-                                        disabled={sectionItems[0]?.id === item.id}
-                                        onClick={() => move(item.id, -1)}
-                                      >
-                                        ↑
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="btn btn-secondary btn-sm"
-                                        aria-label={`Move ${item.title} down`}
-                                        disabled={sectionItems.at(-1)?.id === item.id}
-                                        onClick={() => move(item.id, 1)}
-                                      >
-                                        ↓
-                                      </button>
-                                    </span>
-                                    <button
-                                      type="button"
-                                      className={cx('btn btn-ghost btn-sm', styles.danger)}
-                                      aria-label={`Remove ${item.title || 'new item'}`}
-                                      onClick={() => {
-                                        changed();
-                                        setItems((all) => all.filter((i) => i.id !== item.id));
-                                      }}
-                                    >
-                                      Remove
-                                    </button>
-                                  </div>
-                                </div>
-                              )}
-                            </article>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </>
-                )}
-              </section>
-            )}
-            <section
-              className={styles.panel}
-              id="template-fees"
-              hidden={section !== 'fees'}
-              aria-labelledby="template-fees-title"
-            >
-              <div className={styles.panelHead}>
-                <h2 id="template-fees-title">Default fees</h2>
-              </div>
-              <p className={styles.panelNote}>Prefilled in each new lease.</p>
-              <div className={styles.feeGrid}>
-                {FEE_FIELDS.map(({ key, label }) => (
-                  <div key={key} className={styles.field}>
-                    <label htmlFor={`${feeId}-${key}`}>{label}</label>
-                    <span className={styles.adorned} data-adorn={key === 'graceDays' ? 'suffix' : 'prefix'}>
-                      {key !== 'graceDays' && (
-                        <span className={styles.prefix} aria-hidden="true">
-                          $
-                        </span>
-                      )}
-                      <input
-                        id={`${feeId}-${key}`}
-                        type="number"
-                        aria-describedby={message ? 'template-feedback' : undefined}
-                        aria-invalid={
-                          invalid &&
-                          (key === 'graceDays'
-                            ? !Number.isInteger(fees.graceDays) ||
-                              fees.graceDays < 0 ||
-                              fees.graceDays > 31
-                            : !!fees[key] &&
-                              (!Number.isFinite(Number(fees[key])) || Number(fees[key]) < 0))
-                        }
-                        min="0"
-                        max={key === 'graceDays' ? 31 : undefined}
-                        step={key === 'graceDays' ? 1 : 0.01}
-                        value={fees[key] ?? ''}
-                        onChange={(e) => {
-                          changed();
-                          setFees({
-                            ...fees,
-                            [key]: key === 'graceDays' ? Number(e.target.value) : e.target.value,
-                          });
-                        }}
-                      />
-                      {key === 'graceDays' && (
-                        <span className={styles.suffix} aria-hidden="true">
-                          days
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
-            <section
-              className={styles.panel}
-              id="template-properties"
-              hidden={section !== 'properties'}
-              aria-labelledby="template-properties-title"
-            >
-              <div className={styles.panelHead}>
-                <h2 id="template-properties-title">Property defaults</h2>
-              </div>
-              <p className={styles.panelNote}>New leases on a property start from its default.</p>
-              {!properties.length ? (
-                <p className={styles.noMatch}>No properties yet.</p>
-              ) : (
-                <ul className={styles.properties}>
-                  {properties.map((property) => (
-                    <li key={property.id}>
-                      <span className={styles.propertyIcon} aria-hidden="true">
-                        <Icon name="property-house" />
-                      </span>
-                      <strong>{property.name}</strong>
-                      {property.defaultLeaseTemplateId === initial?.id ? (
-                        <span className={styles.isDefault}>
-                          <Icon name="check" />
-                          Default for this property
-                        </span>
-                      ) : (
+            </div>
+          )}
+
+          {mode === 'preview' && (
+            <PreviewSheet
+              content={content}
+              terms={preview.terms}
+              values={preview.values}
+              on={conditions}
+            />
+          )}
+          {mode === 'history' && versions.content && (
+            <TemplateSheet content={versions.content} />
+          )}
+          {mode === 'edit' && (
+            <Sheet className={styles.editing}>
+              {SECTIONS.map((section) => {
+                const list = content.items.filter((item) => item.section === section);
+                return (
+                  <SheetSection key={section} title={SECTION_TITLES[section]}>
+                    {list.map((item, index) => (
+                      <div key={item.id} className={styles.slot}>
                         <button
                           type="button"
-                          className="btn btn-secondary btn-sm"
-                          aria-label={`Set as default for ${property.name}`}
-                          onClick={() => setDefault(property.id)}
+                          className={styles.insert}
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          title="Add clause here"
+                          onClick={(event) =>
+                            setPicking({
+                              kind: 'clause',
+                              section,
+                              after: list[index - 1]?.id ?? null,
+                              anchor: event.currentTarget,
+                            })
+                          }
                         >
-                          Set as default
+                          <span>
+                            <Glyph name="plus" />
+                          </span>
                         </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-            {initial && (
-              <div className={styles.quietActions}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={busy}
-                  onClick={() => save(true)}
-                >
-                  Duplicate
-                </button>
-                <button
-                  type="button"
-                  className={cx('btn btn-ghost btn-sm', styles.danger)}
-                  disabled={busy}
-                  onClick={remove}
-                >
-                  Delete when unused
-                </button>
-              </div>
-            )}
-          </div>
+                        <ClauseBlock
+                          ref={refFor(item.id)}
+                          item={item}
+                          number={index + 1}
+                          active={active === item.id}
+                          first={index === 0}
+                          last={index === list.length - 1}
+                          titleProblem={problemFor(problems, item.id, 'title')}
+                          bodyProblem={problemFor(problems, item.id, 'body')}
+                          chip={look}
+                          on={on}
+                        />
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className={styles.add}
+                      data-add={section}
+                      onClick={(event) =>
+                        setPicking({ kind: 'clause', section, anchor: event.currentTarget })
+                      }
+                    >
+                      <Glyph name="plus" />
+                      {{ CLAUSE: 'Add clause', RULE: 'Add rule', DISCLOSURE: 'Add disclosure' }[section]}
+                    </button>
+                  </SheetSection>
+                );
+              })}
+            </Sheet>
+          )}
         </div>
-      </fieldset>
+
+        {!narrow && <aside className={styles.right}>{panel}</aside>}
+      </div>
+
+      {narrow && (
+        <nav className={styles.dock} aria-label="Template tools">
+          {small && (
+            <button type="button" onClick={() => setSheet('outline')}>
+              <Glyph name="list" />
+              Outline
+            </button>
+          )}
+          <button type="button" onClick={() => setSheet('panel')}>
+            <Glyph name={mode === 'history' ? 'history' : 'sliders'} />
+            {mode === 'preview' ? 'Example' : mode === 'history' ? 'Versions' : 'Settings'}
+          </button>
+        </nav>
+      )}
+      {small && (
+        <Dialog
+          open={sheet === 'outline'}
+          onClose={() => setSheet(null)}
+          title="Outline"
+          className={styles.drawer}
+        >
+          {outline}
+        </Dialog>
+      )}
+      {narrow && (
+        <Dialog
+          open={sheet === 'panel'}
+          onClose={() => setSheet(null)}
+          title={mode === 'preview' ? 'Example lease' : mode === 'history' ? 'Versions' : 'Settings'}
+          className={styles.drawer}
+        >
+          {panel}
+        </Dialog>
+      )}
+
+      {picking?.kind === 'field' && (
+        <PickList
+          key="field"
+          anchor={picking.anchor}
+          label="Fields"
+          placeholder="Search fields"
+          options={fieldOptions()}
+          create={(query) => `New field “${query}”`}
+          onPick={(option) => putField(option.id)}
+          onCreate={(query) => {
+            const made = fieldFor(newest.current, query);
+            if (!made) return;
+            change((current) => fieldFor(current, query)?.content ?? current);
+            putField(made.key);
+          }}
+          onClose={closePicker}
+        />
+      )}
+      {picking?.kind === 'clause' && (
+        <PickList
+          key="clause"
+          anchor={picking.anchor}
+          label={SECTION_TITLES[picking.section]}
+          placeholder="Search or name a new one"
+          first={{ id: 'blank', label: 'Blank', group: '' }}
+          options={clauseSuggestions(content, picking.section).map((item) => ({
+            id: item.id,
+            label: item.title,
+            group: item.group,
+            keywords: item.body,
+          }))}
+          create={(query) => `New “${query}”`}
+          onPick={(option) => {
+            const { section, after: at } = picking;
+            const ready = clauseSuggestions(content, section).find((item) => item.id === option.id);
+            if (!ready) return add(blank(section, freshId()), at, 'title');
+            add({ ...ready, id: freshId(ready.id) }, at, 'start');
+          }}
+          onCreate={(query) =>
+            add({ ...blank(picking.section, freshId()), title: query }, picking.after, 'start')
+          }
+          onClose={closePicker}
+        />
+      )}
+      {chip && (
+        <Popover
+          anchor={chip.element}
+          label={fieldLabel(chip.key, labels)}
+          className={styles.chipCard}
+          onClose={(escaped) => {
+            setChip(null);
+            if (escaped) handles.get(chip.id)?.wording()?.focus('last');
+          }}
+        >
+          {isLeaseField(chip.key) ? (
+            <strong>{fieldLabel(chip.key, labels)}</strong>
+          ) : (
+            <>
+              {!knownField(chip.key) && (
+                <div className={styles.value}>
+                  <label htmlFor="field-name">Field</label>
+                  <input
+                    id="field-name"
+                    className={styles.control}
+                    value={labels[chip.key] ?? fieldLabel(chip.key)}
+                    maxLength={LIMITS.label}
+                    onChange={(event) =>
+                      change(
+                        (current) => ({
+                          ...current,
+                          labels: { ...current.labels, [chip.key]: event.target.value },
+                        }),
+                        `label:${chip.key}`,
+                      )
+                    }
+                  />
+                </div>
+              )}
+              <Value
+                name={chip.key}
+                label={knownField(chip.key) ? fieldLabel(chip.key, labels) : 'Value'}
+                value={values[chip.key] ?? ''}
+                state={content.state as StateCode | null}
+                rule={chipRule ?? undefined}
+                autoFocus
+                onChange={(value) =>
+                  change((current) => setValue(current, chip.key, value), `value:${chip.key}`)
+                }
+                onDone={() => {
+                  setChip(null);
+                  handles.get(chip.id)?.wording()?.focus('last');
+                }}
+              />
+            </>
+          )}
+          <footer>
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={() => {
+                setChip(null);
+                setPicking({ kind: 'field', id: chip.id, anchor: chip.element, replace: chip.element });
+              }}
+            >
+              Change field
+            </button>
+            <button
+              type="button"
+              className={cx(styles.textButton, styles.danger)}
+              onClick={() => {
+                setChip(null);
+                handles.get(chip.id)?.wording()?.replaceField(chip.element, null);
+              }}
+            >
+              Remove
+            </button>
+          </footer>
+        </Popover>
+      )}
+
+      <ConfirmDialog
+        open={leaving}
+        onClose={() => setLeaving(false)}
+        title="Leave without saving?"
+        description="Your latest changes did not reach the server."
+        confirmLabel="Leave"
+        onConfirm={() => router.push(LIBRARY)}
+      />
     </div>
   );
 }
+
+const blank = (section: TemplateSection, id: string): NewItem => ({
+  id,
+  section,
+  title: '',
+  body: '',
+  includeWhen: 'ALWAYS',
+  required: false,
+});

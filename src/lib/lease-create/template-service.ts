@@ -1,133 +1,552 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { genericContent } from './generic-lease';
+import { stateLease } from './state-leases';
 import {
-  INCLUDE_WHEN, STANDARD_FEES,
-  type IncludeWhen, type TemplateDefinition, type TemplateFees, type TemplateItem,
-} from './templates';
+  LIMITS,
+  cleanContent,
+  contentProblems,
+  finishContent,
+  newItemId,
+  sameContent,
+  type ContentProblem,
+} from './template-content';
+import type { TemplateContent, TemplateDefinition, TemplateItem } from './templates';
+import { stateCode } from './us-states';
 import { STANDARD_V2_ITEMS } from './standard-v2';
 
+export const STANDARD_NAME = 'Standard residential lease';
+
 const include = { items: { orderBy: { sortOrder: 'asc' as const } } };
-const fees = (raw: unknown): TemplateFees => {
-  const f = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+type Row = Prisma.LeaseTemplateGetPayload<{ include: typeof include }>;
+type Tx = Prisma.TransactionClient;
+
+export class TemplateError extends Error {}
+const notFound = () => new TemplateError('Template not found.');
+const json = (value: unknown) => value as Prisma.InputJsonValue;
+
+/** The published wording of a stored template. */
+function rowContent(row: Row): TemplateContent {
+  const { values, labels } = cleanContent(row.fieldValues);
   return {
-    lateFee: String(f.lateFee ?? STANDARD_FEES.lateFee),
-    graceDays: Number(f.graceDays ?? STANDARD_FEES.graceDays),
-    moveInFee: String(f.moveInFee ?? ''),
-    petDeposit: String(f.petDeposit ?? ''),
-    returnedPaymentFee: String(f.returnedPaymentFee ?? ''),
-    keyFee: String(f.keyFee ?? ''),
+    ...cleanContent({
+      name: row.name,
+      state: row.state,
+      defaultFees: row.defaultFees,
+      items: row.items.map((item) => ({ ...item, order: item.sortOrder })),
+    }),
+    values,
+    labels,
   };
-};
-export function toDefinition(row: {
-  id: string; name: string; version: number; defaultFees: unknown;
-  items: { id: string; section: string; title: string; body: string; sortOrder: number; required: boolean; includeWhen: string }[];
-}): TemplateDefinition {
-  return { id: row.id, name: row.name, version: row.version, defaultFees: fees(row.defaultFees),
-    items: row.items.map((i) => ({ id: i.id, section: i.section as TemplateItem['section'],
-      title: i.title, body: i.body, order: i.sortOrder, required: i.required,
-      includeWhen: i.includeWhen as IncludeWhen })) };
 }
 
-export async function ensureStandardTemplate(organizationId: string, client: PrismaClient = db) {
-  const first = await client.leaseTemplate.findFirst({ where: { organizationId, name: 'Standard residential lease' }, include, orderBy: { createdAt: 'asc' } });
-  if (first?.version === 1) {
-    const upgraded = await client.$transaction(async (tx) => {
-      await tx.leaseTemplateItem.deleteMany({ where: { templateId: first.id, organizationId } });
-      const result = await tx.leaseTemplate.update({ where: { id: first.id }, data: {
-        version: 2, defaultFees: STANDARD_FEES as unknown as Prisma.InputJsonValue,
-        items: { create: STANDARD_V2_ITEMS.map((i) => ({ section: i.section, title: i.title, body: i.body,
-          sortOrder: i.order, required: i.required, includeWhen: i.includeWhen })) },
-      }, include });
-      await tx.property.updateMany({ where: { organizationId, defaultLeaseTemplateId: null }, data: { defaultLeaseTemplateId: first.id } });
-      return result;
+export const toDefinition = (row: Row): TemplateDefinition => ({
+  ...rowContent(row),
+  id: row.id,
+  version: row.version,
+});
+
+const columns = (content: TemplateContent) => ({
+  name: content.name,
+  state: content.state,
+  defaultFees: json(content.defaultFees),
+  fieldValues: json({ values: content.values, labels: content.labels }),
+});
+const itemRows = (items: TemplateItem[]) =>
+  items.map(({ order, ...item }) => ({ ...item, sortOrder: order }));
+
+/** Ids are primary keys: keep the ones this template already owns and prefix anything else. */
+function ownItems(content: TemplateContent, templateId: string, known: Set<string>): TemplateContent {
+  const used = new Set<string>();
+  const own = (id: string) => {
+    const slug = id.split('.').pop()!.replace(/[^\w-]/g, '').slice(-48);
+    const base =
+      known.has(id) || id.startsWith(`${templateId}.`) ? id : newItemId(templateId, slug || 'clause');
+    let next = base;
+    for (let n = 2; used.has(next); n++) next = `${base}-${n}`;
+    used.add(next);
+    return next;
+  };
+  return { ...content, items: content.items.map((item) => ({ ...item, id: own(item.id) })) };
+}
+
+const keepVersion = (
+  tx: Tx,
+  row: { id: string; organizationId: string },
+  version: number,
+  content: TemplateContent,
+  by: string | null,
+  publishedAt = new Date(),
+) =>
+  tx.leaseTemplateVersion.upsert({
+    where: { templateId_version: { templateId: row.id, version } },
+    create: {
+      organizationId: row.organizationId,
+      templateId: row.id,
+      version,
+      name: content.name,
+      content: json(content),
+      publishedAt,
+      publishedBy: by,
+    },
+    update: {},
+  });
+
+/** Replaces the published wording and keeps both the outgoing and the new version in history. */
+async function writeVersion(tx: Tx, row: Row, content: TemplateContent, by: string | null) {
+  const next = ownItems(finishContent(content), row.id, new Set(row.items.map((item) => item.id)));
+  if (row.version > 0) await keepVersion(tx, row, row.version, rowContent(row), null, row.updatedAt);
+  const version = row.version + 1;
+  await tx.leaseTemplateItem.deleteMany({
+    where: { templateId: row.id, organizationId: row.organizationId },
+  });
+  const saved = await tx.leaseTemplate.update({
+    where: { id: row.id },
+    data: {
+      ...columns(next),
+      version,
+      draft: Prisma.DbNull,
+      draftSavedAt: null,
+      draftSavedBy: null,
+      items: { create: itemRows(next.items) },
+    },
+    include,
+  });
+  await keepVersion(tx, row, version, next, by);
+  return saved;
+}
+
+async function insertTemplate(
+  tx: Tx,
+  organizationId: string,
+  content: TemplateContent,
+  by: string | null,
+): Promise<Row> {
+  const { id } = await tx.leaseTemplate.create({
+    data: { organizationId, ...columns(content), version: 1 },
+    select: { id: true },
+  });
+  const own = ownItems(finishContent(content), id, new Set());
+  const row = await tx.leaseTemplate.update({
+    where: { id },
+    data: { items: { create: itemRows(own.items) } },
+    include,
+  });
+  await keepVersion(tx, row, 1, own, by);
+  return row;
+}
+
+/** Untouched wording from an earlier release, so it can move to the current lease. */
+function isStock(row: Row): boolean {
+  if (row.version === 1) return true;
+  return (
+    row.version === 2 &&
+    row.items.length === STANDARD_V2_ITEMS.length &&
+    row.items.every((item, index) => {
+      const stock = STANDARD_V2_ITEMS[index];
+      return (
+        item.title === stock.title &&
+        item.body === stock.body &&
+        item.section === stock.section &&
+        item.includeWhen === stock.includeWhen &&
+        item.required === stock.required
+      );
+    })
+  );
+}
+
+/**
+ * The lease an organization falls back to. The first one is created from the general lease;
+ * wording from an earlier release that nobody edited moves to it as the next version, and the
+ * version it replaces stays in history.
+ */
+export async function ensureStandardTemplate(
+  organizationId: string,
+  client: PrismaClient = db,
+): Promise<TemplateDefinition> {
+  const find = (tx: Tx | PrismaClient) =>
+    tx.leaseTemplate.findMany({
+      where: { organizationId, version: { gt: 0 } },
+      include: { ...include, _count: { select: { versions: true } } },
+      orderBy: { createdAt: 'asc' },
     });
-    return toDefinition(upgraded);
-  }
-  if (first) return toDefinition(first);
-  const created = await client.leaseTemplate.create({ data: {
-    organization: { connect: { id: organizationId } }, name: 'Standard residential lease', version: 2,
-    defaultFees: STANDARD_FEES as unknown as Prisma.InputJsonValue,
-    items: { create: STANDARD_V2_ITEMS.map((i) => ({
-      section: i.section, title: i.title, body: i.body,
-      sortOrder: i.order, required: i.required, includeWhen: i.includeWhen })) },
-  }, include });
-  await client.property.updateMany({ where: { organizationId, defaultLeaseTemplateId: null }, data: { defaultLeaseTemplateId: created.id } });
-  return toDefinition(created);
+  type Found = Awaited<ReturnType<typeof find>>[number];
+  const pick = (rows: Found[]) => rows.find((row) => row.name === STANDARD_NAME) ?? rows[0];
+  const stale = (row: Found) =>
+    row.name === STANDARD_NAME && row._count.versions === 0 && !row.draft && isStock(row);
+
+  const first = pick(await find(client));
+  if (first && !stale(first)) return toDefinition(first);
+  return client.$transaction(async (tx) => {
+    // One request at a time per organization, so two first visits cannot create two leases.
+    await tx.$queryRaw`SELECT "id" FROM "Organization" WHERE "id" = ${organizationId} FOR UPDATE`;
+    const current = pick(await find(tx));
+    if (current && !stale(current)) return toDefinition(current);
+    const { defaultFees, ...general } = genericContent(STANDARD_NAME);
+    const row = current
+      ? await writeVersion(tx, current, { ...general, defaultFees: rowContent(current).defaultFees }, null)
+      : await insertTemplate(tx, organizationId, { ...general, defaultFees }, null);
+    await tx.property.updateMany({
+      where: { organizationId, defaultLeaseTemplateId: null },
+      data: { defaultLeaseTemplateId: row.id },
+    });
+    return toDefinition(row);
+  });
 }
 
-export async function listTemplates(organizationId: string, client: PrismaClient = db) {
-  await ensureStandardTemplate(organizationId, client);
-  const [rows, properties] = await Promise.all([
-    client.leaseTemplate.findMany({ where: { organizationId }, include: { ...include, _count: { select: { leases: true } } }, orderBy: { updatedAt: 'desc' } }),
-    client.property.findMany({ where: { organizationId, archivedAt: null }, select: { id: true, name: true, defaultLeaseTemplateId: true }, orderBy: { name: 'asc' } }),
-  ]);
-  return { templates: rows.map((row) => ({ ...toDefinition(row), usageCount: row._count.leases })), properties };
-}
+export type TemplateSummary = TemplateDefinition & {
+  usageCount: number;
+  /** Edits that are not published yet. */
+  hasDraft: boolean;
+  updatedAt: string;
+};
+export type TemplateProperty = {
+  id: string;
+  name: string;
+  state: string;
+  defaultLeaseTemplateId: string | null;
+};
 
-export async function templateForProperty(organizationId: string, propertyId: string, client: PrismaClient = db) {
+/** Every template, with drafts of new ones, and the property each one is the default for. */
+export async function listTemplates(
+  organizationId: string,
+  client: PrismaClient = db,
+): Promise<{ templates: TemplateSummary[]; properties: TemplateProperty[]; standardId: string }> {
   const standard = await ensureStandardTemplate(organizationId, client);
-  const property = await client.property.findFirst({ where: { id: propertyId, organizationId }, select: { defaultLeaseTemplateId: true } });
-  if (!property?.defaultLeaseTemplateId) return standard;
-  const row = await client.leaseTemplate.findFirst({ where: { id: property.defaultLeaseTemplateId, organizationId }, include });
-  return row ? toDefinition(row) : standard;
+  const [rows, properties] = await Promise.all([
+    client.leaseTemplate.findMany({
+      where: { organizationId },
+      include: { ...include, _count: { select: { leases: true } } },
+      orderBy: { updatedAt: 'desc' },
+    }),
+    client.property.findMany({
+      where: { organizationId, archivedAt: null },
+      select: { id: true, name: true, state: true, defaultLeaseTemplateId: true },
+      orderBy: { name: 'asc' },
+    }),
+  ]);
+  return {
+    standardId: standard.id,
+    properties,
+    templates: rows.map((row) => ({
+      ...toDefinition(row),
+      // A template that was never published has only its draft to show.
+      ...(row.version === 0 && row.draft ? cleanContent(row.draft) : {}),
+      usageCount: row._count.leases,
+      hasDraft: row.draft !== null,
+      updatedAt: (row.draftSavedAt ?? row.updatedAt).toISOString(),
+    })),
+  };
 }
 
-export async function getTemplate(organizationId: string, id: string, client: PrismaClient = db) {
-  const row = await client.leaseTemplate.findFirst({ where: { id, organizationId }, include });
+/** The property's own default, else the lease written for its state, else the standard one. */
+export function defaultTemplate<T extends { id: string; version: number; state?: string | null }>(
+  templates: T[],
+  property: { state: string; defaultLeaseTemplateId: string | null } | undefined,
+  standardId: string,
+): T | undefined {
+  const published = templates.filter((template) => template.version > 0);
+  const state = stateCode(property?.state);
+  return (
+    published.find((template) => template.id === property?.defaultLeaseTemplateId) ??
+    (state ? published.find((template) => template.state === state) : undefined) ??
+    published.find((template) => template.id === standardId) ??
+    published[0]
+  );
+}
+
+export async function getTemplate(
+  organizationId: string,
+  id: string,
+  client: PrismaClient = db,
+): Promise<TemplateDefinition | null> {
+  const row = await client.leaseTemplate.findFirst({
+    where: { id, organizationId, version: { gt: 0 } },
+    include,
+  });
   return row ? toDefinition(row) : null;
 }
 
-function validated(input: { name: string; items: TemplateItem[]; defaultFees: TemplateFees }) {
-  const name = input.name.trim().slice(0, 120);
-  if (!name) throw new Error('Enter a template name.');
-  if (input.items.length > 100) throw new Error('A template can have at most 100 items.');
-  const items = input.items.map((i, index) => {
-    const section = ['CLAUSE', 'RULE', 'DISCLOSURE'].includes(i.section) ? i.section : 'CLAUSE';
-    const includeWhen = INCLUDE_WHEN.includes(i.includeWhen) ? i.includeWhen : 'ALWAYS';
-    const title = i.title.trim().slice(0, 160);
-    const body = i.body.trim().slice(0, 4000);
-    if (!title || !body) throw new Error('Every template item needs a title and wording.');
-    return { id: i.id, section, includeWhen, title, body, required: Boolean(i.required), sortOrder: index };
+export type EditableTemplate = {
+  id: string;
+  version: number;
+  /** What new leases use; null until the first publish. */
+  published: TemplateContent | null;
+  /** What the editor opens: the draft when there is one. */
+  content: TemplateContent;
+  hasDraft: boolean;
+  revision: number;
+  savedAt: string;
+  savedBy: string | null;
+  usageCount: number;
+};
+
+export async function templateForEditing(
+  organizationId: string,
+  id: string,
+  client: PrismaClient = db,
+): Promise<EditableTemplate | null> {
+  const row = await client.leaseTemplate.findFirst({
+    where: { id, organizationId },
+    include: { ...include, _count: { select: { leases: true } } },
   });
-  const defaultFees = fees(input.defaultFees);
-  if ([defaultFees.lateFee, defaultFees.moveInFee, defaultFees.petDeposit, defaultFees.returnedPaymentFee, defaultFees.keyFee].some((v) => v && (!Number.isFinite(Number(v)) || Number(v) < 0))) throw new Error('Enter valid fee amounts.');
-  if (!Number.isInteger(defaultFees.graceDays) || defaultFees.graceDays < 0 || defaultFees.graceDays > 31) throw new Error('Enter 0 to 31 grace days.');
-  return { name, items, defaultFees };
+  if (!row) return null;
+  const published = row.version > 0 ? rowContent(row) : null;
+  return {
+    id: row.id,
+    version: row.version,
+    published,
+    content: row.draft ? cleanContent(row.draft) : (published ?? rowContent(row)),
+    hasDraft: row.draft !== null,
+    revision: row.draftRevision,
+    savedAt: (row.draftSavedAt ?? row.updatedAt).toISOString(),
+    savedBy: row.draftSavedBy,
+    usageCount: row._count.leases,
+  };
 }
 
-export async function saveTemplate(organizationId: string, input: { id?: string; name: string; items: TemplateItem[]; defaultFees: TemplateFees }, client: PrismaClient = db) {
-  const data = validated(input);
+export type TemplateSource =
+  | { kind: 'general' }
+  | { kind: 'state'; state: string }
+  | { kind: 'copy'; templateId: string }
+  | { kind: 'content'; content: unknown }
+  | { kind: 'blank' };
+
+/** "Texas lease", then "Texas lease 2", so two templates never share a name. */
+async function freeName(tx: Tx, organizationId: string, wanted: string): Promise<string> {
+  const taken = new Set(
+    (await tx.leaseTemplate.findMany({ where: { organizationId }, select: { name: true } })).map(
+      ({ name }) => name.toLowerCase(),
+    ),
+  );
+  let name = wanted;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${wanted} ${n}`;
+  return name;
+}
+
+export async function createTemplate(
+  organizationId: string,
+  source: TemplateSource,
+  by: string | null,
+  client: PrismaClient = db,
+): Promise<{ id: string }> {
   return client.$transaction(async (tx) => {
-    if (input.id) {
-      const existing = await tx.leaseTemplate.findFirst({ where: { id: input.id, organizationId }, select: { id: true, items: { select: { id: true } } } });
-      if (!existing) throw new Error('Template not found.');
-      const knownIds = new Set(existing.items.map((i) => i.id));
-      await tx.leaseTemplateItem.deleteMany({ where: { templateId: input.id, organizationId } });
-      return tx.leaseTemplate.update({ where: { id: input.id }, data: {
-        name: data.name, version: { increment: 1 }, defaultFees: data.defaultFees as unknown as Prisma.InputJsonValue,
-        items: { create: data.items.map((item) => ({ ...item, id: knownIds.has(item.id) ? item.id : undefined })) },
-      }, select: { id: true, version: true } });
+    if (source.kind === 'blank') {
+      const name = await freeName(tx, organizationId, 'Untitled lease');
+      const content: TemplateContent = { ...genericContent(name), items: [] };
+      return tx.leaseTemplate.create({
+        data: {
+          organizationId,
+          ...columns(content),
+          version: 0,
+          draft: json(content),
+          draftSavedAt: new Date(),
+          draftSavedBy: by,
+        },
+        select: { id: true },
+      });
     }
-    return tx.leaseTemplate.create({ data: { organization: { connect: { id: organizationId } }, name: data.name,
-      defaultFees: data.defaultFees as unknown as Prisma.InputJsonValue,
-      items: { create: data.items.map((item) => ({ section: item.section, includeWhen: item.includeWhen,
-        title: item.title, body: item.body, required: item.required, sortOrder: item.sortOrder })) },
-    }, select: { id: true, version: true } });
+    let content: TemplateContent;
+    if (source.kind === 'general') content = genericContent('General lease');
+    else if (source.kind === 'state') {
+      const state = stateCode(source.state);
+      if (!state) throw new TemplateError('Choose a state.');
+      content = stateLease(state);
+    } else if (source.kind === 'copy') {
+      const row = await tx.leaseTemplate.findFirst({
+        where: { id: source.templateId, organizationId },
+        include,
+      });
+      if (!row) throw notFound();
+      const original =
+        row.version === 0 && row.draft ? cleanContent(row.draft) : rowContent(row);
+      content = { ...original, name: `Copy of ${original.name}`.slice(0, 110) };
+    } else content = cleanContent(source.content);
+    content = finishContent({
+      ...content,
+      name: await freeName(tx, organizationId, content.name.trim() || 'Untitled lease'),
+    });
+    const [problem] = contentProblems(content);
+    if (problem) throw new TemplateError(problem.message);
+    const { id } = await insertTemplate(tx, organizationId, content, by);
+    return { id };
   });
 }
 
-export async function setPropertyTemplate(organizationId: string, propertyId: string, templateId: string, client: PrismaClient = db) {
-  const template = await client.leaseTemplate.findFirst({ where: { id: templateId, organizationId }, select: { id: true } });
-  if (!template) throw new Error('Template not found.');
-  const result = await client.property.updateMany({ where: { id: propertyId, organizationId }, data: { defaultLeaseTemplateId: templateId } });
-  if (!result.count) throw new Error('Property not found.');
+/** Someone else saved first; their work is returned so the manager can choose. */
+export type TemplateConflict = { conflict: EditableTemplate };
+export type DraftSaved = { revision: number; savedAt: string; hasDraft: boolean };
+
+async function conflictWith(organizationId: string, id: string, client: PrismaClient) {
+  const theirs = await templateForEditing(organizationId, id, client);
+  if (!theirs) throw notFound();
+  return { conflict: theirs };
 }
 
-export async function deleteUnusedTemplate(organizationId: string, templateId: string, client: PrismaClient = db) {
+/**
+ * Saves unpublished edits. Leases keep using the published version. `revision` is the one the
+ * editor last saw; if it has moved on, nothing is written. The name is only for finding the
+ * template, so a new one applies straight away.
+ */
+export async function saveTemplateDraft(
+  organizationId: string,
+  id: string,
+  input: { content: unknown; revision: number; by: string | null },
+  client: PrismaClient = db,
+): Promise<DraftSaved | TemplateConflict> {
+  const content = cleanContent(input.content);
+  const row = await client.leaseTemplate.findFirst({ where: { id, organizationId }, include });
+  if (!row) throw notFound();
+  const name = content.name.trim().slice(0, LIMITS.name) || row.name;
+  // Undoing every edit leaves nothing to publish.
+  const hasDraft =
+    row.version === 0 || !sameContent({ ...content, name }, { ...rowContent(row), name });
+  const savedAt = new Date();
+  const { count } = await client.leaseTemplate.updateMany({
+    where: { id, organizationId, draftRevision: input.revision, version: row.version },
+    data: {
+      name,
+      draft: hasDraft ? json(content) : Prisma.DbNull,
+      draftRevision: { increment: 1 },
+      draftSavedAt: hasDraft ? savedAt : null,
+      draftSavedBy: hasDraft ? input.by : null,
+    },
+  });
+  if (!count) return conflictWith(organizationId, id, client);
+  return { revision: input.revision + 1, savedAt: savedAt.toISOString(), hasDraft };
+}
+
+export type PublishResult =
+  | { template: EditableTemplate }
+  | { problems: ContentProblem[] }
+  | TemplateConflict;
+
+/** Makes the saved draft the version every new lease uses. */
+export async function publishTemplate(
+  organizationId: string,
+  id: string,
+  input: { revision: number; by: string | null },
+  client: PrismaClient = db,
+): Promise<PublishResult> {
+  const outcome = await client.$transaction(async (tx) => {
+    // Claiming the revision also locks the row against a second publish.
+    const { count } = await tx.leaseTemplate.updateMany({
+      where: { id, organizationId, draftRevision: input.revision },
+      data: { draftRevision: { increment: 1 } },
+    });
+    if (!count) return 'conflict' as const;
+    const row = await tx.leaseTemplate.findUniqueOrThrow({ where: { id }, include });
+    if (!row.draft) return 'published' as const;
+    const content = finishContent(cleanContent(row.draft));
+    const problems = contentProblems(content);
+    if (problems.length) {
+      // Nothing changed, so the editor's revision stays good.
+      await tx.leaseTemplate.update({
+        where: { id },
+        data: { draftRevision: input.revision },
+      });
+      return { problems };
+    }
+    await writeVersion(tx, row, content, input.by);
+    return 'published' as const;
+  });
+  if (outcome === 'conflict') return conflictWith(organizationId, id, client);
+  if (typeof outcome === 'object') return outcome;
+  const template = await templateForEditing(organizationId, id, client);
+  if (!template) throw notFound();
+  return { template };
+}
+
+export type VersionSummary = {
+  version: number;
+  name: string;
+  publishedAt: string;
+  publishedBy: string | null;
+};
+
+/** Published versions, newest first. */
+export async function templateVersions(
+  organizationId: string,
+  id: string,
+  client: PrismaClient = db,
+): Promise<VersionSummary[]> {
+  const [row, versions] = await Promise.all([
+    client.leaseTemplate.findFirst({ where: { id, organizationId } }),
+    client.leaseTemplateVersion.findMany({
+      where: { templateId: id, organizationId },
+      select: { version: true, name: true, publishedAt: true, publishedBy: true },
+      orderBy: { version: 'desc' },
+    }),
+  ]);
+  if (!row) throw notFound();
+  const list = versions.map((entry) => ({ ...entry, publishedAt: entry.publishedAt.toISOString() }));
+  // Published before history was kept; its content is the template itself.
+  if (row.version > 0 && !list.some((entry) => entry.version === row.version))
+    list.unshift({
+      version: row.version,
+      name: row.name,
+      publishedAt: row.updatedAt.toISOString(),
+      publishedBy: null,
+    });
+  return list;
+}
+
+export async function templateVersion(
+  organizationId: string,
+  id: string,
+  version: number,
+  client: PrismaClient = db,
+): Promise<TemplateContent> {
+  const kept = await client.leaseTemplateVersion.findFirst({
+    where: { templateId: id, organizationId, version },
+  });
+  if (kept) return cleanContent(kept.content);
+  const row = await client.leaseTemplate.findFirst({
+    where: { id, organizationId, version },
+    include,
+  });
+  if (!row) throw new TemplateError('That version is no longer available.');
+  return rowContent(row);
+}
+
+/** Makes this the default for exactly these properties; the rest go back to the automatic choice. */
+export async function setTemplateProperties(
+  organizationId: string,
+  templateId: string,
+  propertyIds: string[],
+  client: PrismaClient = db,
+): Promise<void> {
+  await client.$transaction(async (tx) => {
+    const template = await tx.leaseTemplate.findFirst({
+      where: { id: templateId, organizationId },
+      select: { version: true },
+    });
+    if (!template) throw notFound();
+    if (template.version === 0 && propertyIds.length)
+      throw new TemplateError('Publish this template before using it for a property.');
+    const ids = [...new Set(propertyIds)];
+    const { count } = await tx.property.updateMany({
+      where: { organizationId, id: { in: ids } },
+      data: { defaultLeaseTemplateId: templateId },
+    });
+    if (count !== ids.length) throw new TemplateError('Property not found.');
+    await tx.property.updateMany({
+      where: { organizationId, defaultLeaseTemplateId: templateId, id: { notIn: ids } },
+      data: { defaultLeaseTemplateId: null },
+    });
+  });
+}
+
+export async function deleteUnusedTemplate(
+  organizationId: string,
+  templateId: string,
+  client: PrismaClient = db,
+): Promise<void> {
   const [leases, properties] = await Promise.all([
     client.lease.count({ where: { organizationId, templateId } }),
     client.property.count({ where: { organizationId, defaultLeaseTemplateId: templateId } }),
   ]);
-  if (leases || properties) throw new Error('Remove this template from leases and property defaults before deleting it.');
+  if (leases || properties)
+    throw new TemplateError('This template is in use by a lease or a property.');
   await client.leaseTemplate.deleteMany({ where: { id: templateId, organizationId } });
 }

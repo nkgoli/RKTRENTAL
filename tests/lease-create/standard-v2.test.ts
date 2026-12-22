@@ -34,12 +34,12 @@ describe('standard residential lease v2', () => {
       startDate: '2027-02-01', deposit: '1600', occupants: 'Alex Rivera',
       tenantUtilities: ['Electricity'], placeholderValues: { deposit_institution: 'Example Bank' } });
     const snapshot = createTermsSnapshot(template, contextFromDraft(draft));
-    expect(snapshot.items.find((item) => item.id === 'clause-01')?.body).toContain('$1600.00');
+    expect(snapshot.items.find((item) => item.id === 'clause-01')?.body).toContain('$1,600.00');
     expect(snapshot.items.find((item) => item.id === 'clause-03')?.body).toContain('Example Bank');
-    expect(snapshot.items.find((item) => item.id === 'clause-13')?.body).toContain('Electricity');
+    expect(snapshot.items.find((item) => item.id === 'clause-13')?.body).toContain('electricity');
     expect(snapshot.items.find((item) => item.id === 'clause-02')?.body).toContain('{{returned_payment_fee}}');
     draft.monthlyRent = '2000';
-    expect(snapshot.items.find((item) => item.id === 'clause-01')?.body).toContain('$1600.00');
+    expect(snapshot.items.find((item) => item.id === 'clause-01')?.body).toContain('$1,600.00');
     expect(snapshot.template.version).toBe(2);
   });
 });

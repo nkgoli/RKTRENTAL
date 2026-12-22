@@ -1,15 +1,30 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { requireManagerRole } from '@/lib/auth/access';
-import { listTemplates } from '@/lib/lease-create/template-service';
+import { listTemplates, templateForEditing } from '@/lib/lease-create/template-service';
 import { TemplateEditor } from './TemplateEditor';
 
 export const dynamic = 'force-dynamic';
 
-export default async function LeaseTemplateEditPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function LeaseTemplateEditPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const session = await requireManagerRole();
-  const { id } = await params;
-  const { templates, properties } = await listTemplates(session.organizationId);
-  const template = id === 'new' ? null : templates.find((t) => t.id === id);
-  if (id !== 'new' && !template) notFound();
-  return <TemplateEditor initial={template ?? null} properties={properties} />;
+  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
+  if (id === 'new') redirect('/leases/templates?new=1');
+  // Lists first: it moves an untouched stock lease to its current wording.
+  const { properties } = await listTemplates(session.organizationId);
+  const template = await templateForEditing(session.organizationId, id);
+  if (!template) notFound();
+  return (
+    <TemplateEditor
+      key={template.id}
+      template={template}
+      properties={properties}
+      initialTab={tab === 'properties' || tab === 'fees' ? tab : 'values'}
+    />
+  );
 }

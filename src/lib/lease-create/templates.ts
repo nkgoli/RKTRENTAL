@@ -1,9 +1,18 @@
+import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
+import { toCents } from '@/lib/ledger/core';
+import { prorateFirstMonth } from '@/lib/ledger/lease-setup';
+import { fieldsIn, fillWording } from './fields';
+import { amountText, dateText, listText, longDate, ordinal } from './format';
+
 /** The stored template definition is copied into every draft and signed snapshot. */
 export type TemplateSection = 'CLAUSE' | 'RULE' | 'DISCLOSURE';
+export const SECTIONS: TemplateSection[] = ['CLAUSE', 'RULE', 'DISCLOSURE'];
 export const INCLUDE_WHEN = [
-  'ALWAYS', 'FIXED_TERM', 'MONTH_TO_MONTH', 'PETS_ALLOWED', 'NO_PETS',
-  'ASSIGNED_PARKING', 'MULTI_UNIT', 'SINGLE_FAMILY', 'TENANT_UTILITIES', 'PRE_1978',
-  'BALCONY_PATIO', 'SHARED_LAUNDRY', 'FLOOD_ZONE', 'SECURITY_DEPOSIT',
+  'ALWAYS', 'FIXED_TERM', 'MONTH_TO_MONTH', 'AUTO_RENEW', 'NO_AUTO_RENEW',
+  'PRORATED', 'LATE_FEE', 'RETURNED_FEE', 'KEY_FEE', 'MOVE_IN_FEE', 'SECURITY_DEPOSIT',
+  'PETS_ALLOWED', 'NO_PETS', 'PET_DEPOSIT', 'ASSIGNED_PARKING',
+  'TENANT_UTILITIES', 'LANDLORD_UTILITIES', 'APPLIANCES', 'LANDLORD_PHONE',
+  'MULTI_UNIT', 'SINGLE_FAMILY', 'BALCONY_PATIO', 'SHARED_LAUNDRY', 'FLOOD_ZONE', 'PRE_1978',
 ] as const;
 export type IncludeWhen = (typeof INCLUDE_WHEN)[number];
 export type TemplateItem = {
@@ -23,13 +32,21 @@ export type TemplateFees = {
   returnedPaymentFee?: string;
   keyFee?: string;
 };
-export type TemplateDefinition = {
-  id: string;
+/** Everything a manager edits, publishes and restores. */
+export type TemplateContent = {
   name: string;
-  version: number;
+  /** Two-letter state this wording was written for; none for a general lease. */
+  state: string | null;
   items: TemplateItem[];
   defaultFees: TemplateFees;
+  /** Values every lease from this template shares, keyed by field. */
+  values: Record<string, string>;
+  /** Names a manager gave to fields of their own. */
+  labels: Record<string, string>;
 };
+/** A published version. Leases made before state, values and labels existed do not have them. */
+export type TemplateDefinition = Pick<TemplateContent, 'name' | 'items' | 'defaultFees'> &
+  Partial<Pick<TemplateContent, 'state' | 'values' | 'labels'>> & { id: string; version: number };
 export type TermOverride = {
   included?: boolean;
   title?: string;
@@ -48,6 +65,15 @@ export type TermsContext = {
   sharedLaundry?: boolean;
   floodZone?: boolean;
   securityDeposit?: boolean;
+  autoRenew?: boolean;
+  prorated?: boolean;
+  lateFee?: boolean;
+  returnedFee?: boolean;
+  keyFee?: boolean;
+  moveInFee?: boolean;
+  landlordUtilities?: boolean;
+  appliances?: boolean;
+  landlordPhone?: boolean;
   values?: Record<string, string>;
 };
 export type ResolvedTerm = TemplateItem & {
@@ -57,64 +83,125 @@ export type ResolvedTerm = TemplateItem & {
   changed?: boolean;
 };
 
+/** "Electricity" reads as electricity inside a sentence; TV, HVAC and Wi-Fi keep their capitals. */
+const lower = (text: string) =>
+  /^[A-Z][^A-Z]*$/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+const positive = (value?: string) => Number(parseMoney(value ?? '') ?? 0) > 0;
+
+/** What the lease's own steps say: which conditions hold, and the value of every lease field. */
 export function contextFromDraft(draft: {
   leaseType: TermsContext['leaseType']; options: string[]; petDepositEnabled: boolean;
   assignedParking: boolean; propertyType: TermsContext['propertyType'];
   tenantUtilities: string[]; yearBuilt: number | null;
   balconyPatio?: boolean; sharedLaundry?: boolean; floodZone?: boolean;
   deposit?: string; monthlyRent?: string; rentDueDay?: number; startDate?: string; endDate?: string;
-  lateFee?: string; graceDays?: number; occupants?: string; petDeposit?: string;
+  prorateFirstMonth?: boolean; lateFee?: string; lateFeeEnabled?: boolean; graceDays?: number;
+  moveInFeeEnabled?: boolean; moveInFee?: string; occupants?: string; petDeposit?: string;
   returnedPaymentFee?: string; keyFee?: string;
-  lessorName?: string; lessorAddress?: string; lessorPhone?: string;
+  landlordUtilities?: string[]; appliances?: string[];
+  propertyAddress?: string; tenantNames?: string;
+  lessorName?: string; lessorAddress?: string; lessorPhone?: string; lessorEmail?: string;
   renewalNoticeDays?: number; placeholderValues?: Record<string, string>;
 }): TermsContext {
-  const amount = (value?: string) => value && Number.isFinite(Number(value)) ? `$${Number(value).toFixed(2)}` : '';
+  const start = parseLeaseDate(draft.startDate ?? '');
+  const rent = parseMoney(draft.monthlyRent ?? '');
+  const proration = draft.prorateFirstMonth && start && rent
+    ? prorateFirstMonth(start, toCents(rent), parseLeaseDate(draft.endDate ?? '') ?? undefined, draft.rentDueDay)
+    : null;
+  const list = (items: string[] = []) => (items.length ? listText(items.map(lower)) : '');
+  const lateFee = draft.lateFeeEnabled !== false && positive(draft.lateFee);
+  const phone = draft.lessorPhone?.trim() ?? '';
   const values: Record<string, string> = {
-    monthly_rent: amount(draft.monthlyRent), rent_due_day: String(draft.rentDueDay ?? ''),
-    start_date: draft.startDate ?? '', end_date: draft.endDate ?? '',
-    security_deposit: amount(draft.deposit), late_fee: amount(draft.lateFee),
-    grace_period_days: String(draft.graceDays ?? ''), occupants: draft.occupants ?? '',
-    tenant_paid_utilities: draft.tenantUtilities.join(', '),
-    pet_deposit: amount(draft.petDeposit), nonrenewal_notice_days: String(draft.renewalNoticeDays ?? ''),
-    returned_payment_fee: amount(draft.returnedPaymentFee), key_fee: amount(draft.keyFee),
+    landlord_name: draft.lessorName ?? '', landlord_address: draft.lessorAddress ?? '',
+    landlord_phone: phone, landlord_email: draft.lessorEmail ?? '',
+    tenant_names: draft.tenantNames ?? '', property_address: draft.propertyAddress ?? '',
+    monthly_rent: amountText(draft.monthlyRent),
+    rent_due_day: draft.rentDueDay ? ordinal(draft.rentDueDay) : '',
+    start_date: dateText(draft.startDate), end_date: dateText(draft.endDate),
+    first_period: proration ? `${longDate(proration.from)} through ${longDate(proration.to)}` : '',
+    prorated_rent: proration ? amountText((proration.cents / 100).toFixed(2)) : '',
+    security_deposit: amountText(draft.deposit),
+    late_fee: lateFee ? amountText(draft.lateFee) : '$0.00',
+    grace_period_days: String(draft.graceDays ?? ''), occupants: draft.occupants?.trim() || 'none',
+    move_in_fee: draft.moveInFeeEnabled ? amountText(draft.moveInFee) : '$0.00',
+    pet_deposit: draft.petDepositEnabled ? amountText(draft.petDeposit) : '$0.00',
+    nonrenewal_notice_days: String(draft.renewalNoticeDays ?? ''),
+    returned_payment_fee: amountText(draft.returnedPaymentFee), key_fee: amountText(draft.keyFee),
+    tenant_paid_utilities: list(draft.tenantUtilities),
+    landlord_paid_utilities: list(draft.landlordUtilities), appliances: list(draft.appliances),
     owner_agent_name: draft.lessorName ?? '', owner_agent_address: draft.lessorAddress ?? '',
-    lessor_notice_address: draft.lessorAddress ?? '', emergency_phone: draft.lessorPhone ?? '',
+    lessor_notice_address: draft.lessorAddress ?? '', emergency_phone: phone,
   };
+  const typed = Object.entries(draft.placeholderValues ?? {}).filter(([, value]) => value.trim());
   return { leaseType: draft.leaseType, petsAllowed: draft.options.includes('pets-allowed'),
     petFee: draft.petDepositEnabled, assignedParking: draft.assignedParking,
     propertyType: draft.propertyType, tenantUtilities: draft.tenantUtilities, yearBuilt: draft.yearBuilt,
     balconyPatio: draft.balconyPatio, sharedLaundry: draft.sharedLaundry, floodZone: draft.floodZone,
-    securityDeposit: Number(draft.deposit) > 0, values: { ...values, ...draft.placeholderValues } };
+    securityDeposit: positive(draft.deposit), autoRenew: draft.options.includes('auto-renew'),
+    prorated: Boolean(proration), lateFee, returnedFee: positive(draft.returnedPaymentFee),
+    keyFee: positive(draft.keyFee), moveInFee: Boolean(draft.moveInFeeEnabled) && positive(draft.moveInFee),
+    landlordUtilities: Boolean(draft.landlordUtilities?.length),
+    appliances: Boolean(draft.appliances?.length), landlordPhone: Boolean(phone),
+    values: { ...values, ...Object.fromEntries(typed) } };
 }
 
+/** When a clause belongs in a lease, in as few words as the control needs. */
 export const CONDITION_LABELS: Record<IncludeWhen, string> = {
   ALWAYS: 'Always', FIXED_TERM: 'Fixed term', MONTH_TO_MONTH: 'Month-to-month',
-  PETS_ALLOWED: 'Pets allowed or pet fee set', NO_PETS: 'No pets',
-  ASSIGNED_PARKING: 'Assigned parking', MULTI_UNIT: 'Multi-unit property',
-  SINGLE_FAMILY: 'Single-family home', TENANT_UTILITIES: 'Tenant pays utilities',
-  PRE_1978: 'Built before 1978',
-  BALCONY_PATIO: 'Unit has balcony or patio', SHARED_LAUNDRY: 'Shared laundry',
-  FLOOD_ZONE: 'Property is in a flood zone', SECURITY_DEPOSIT: 'Security deposit set',
+  AUTO_RENEW: 'Continues monthly', NO_AUTO_RENEW: 'Ends on end date',
+  PRORATED: 'Prorated first month', LATE_FEE: 'Late fee', RETURNED_FEE: 'Returned payment fee',
+  KEY_FEE: 'Key fee', MOVE_IN_FEE: 'Move-in fee', SECURITY_DEPOSIT: 'Security deposit',
+  PETS_ALLOWED: 'Pets allowed', NO_PETS: 'No pets', PET_DEPOSIT: 'Pet deposit',
+  ASSIGNED_PARKING: 'Assigned parking', TENANT_UTILITIES: 'Tenant pays utilities',
+  LANDLORD_UTILITIES: 'Landlord pays utilities', APPLIANCES: 'Appliances provided',
+  LANDLORD_PHONE: 'Landlord phone given', MULTI_UNIT: 'Multi-unit property',
+  SINGLE_FAMILY: 'Single-family home', BALCONY_PATIO: 'Balcony or patio',
+  SHARED_LAUNDRY: 'Shared laundry', FLOOD_ZONE: 'Flood zone', PRE_1978: 'Built before 1978',
 };
 
+/** "If pets allowed", for the tag beside a clause; nothing for one that is always there. */
+export const conditionTag = (condition: IncludeWhen): string | null =>
+  condition === 'ALWAYS' ? null : `If ${lower(CONDITION_LABELS[condition])}`;
+
 export function conditionReason(condition: IncludeWhen, context: TermsContext): string | null {
+  const because = (holds: boolean | undefined, reason: string) => (holds ? `Added because ${reason}` : null);
+  const fixed = context.leaseType === 'fixed';
   switch (condition) {
     case 'ALWAYS': return 'Included by the template';
-    case 'FIXED_TERM': return context.leaseType === 'fixed' ? 'Added because this is a fixed-term lease' : null;
-    case 'MONTH_TO_MONTH': return context.leaseType === 'month-to-month' ? 'Added because this lease is month-to-month' : null;
-    case 'PETS_ALLOWED': return context.petsAllowed || context.petFee ? 'Added because pets are allowed or a pet fee is set' : null;
-    case 'NO_PETS': return !context.petsAllowed && !context.petFee ? 'Added because pets are not allowed' : null;
-    case 'ASSIGNED_PARKING': return context.assignedParking ? 'Added because parking is assigned' : null;
-    case 'MULTI_UNIT': return context.propertyType === 'MULTI_UNIT' ? 'Added because this is a multi-unit property' : null;
-    case 'SINGLE_FAMILY': return context.propertyType === 'SINGLE_UNIT' ? 'Added because this is a single-family home' : null;
-    case 'TENANT_UTILITIES': return context.tenantUtilities.length ? `Added because the tenant pays ${context.tenantUtilities.join(', ')}` : null;
-    case 'PRE_1978': return context.yearBuilt !== null && context.yearBuilt < 1978 ? 'Added because the home was built before 1978' : null;
-    case 'BALCONY_PATIO': return context.balconyPatio ? 'Added because the unit has a balcony or patio' : null;
-    case 'SHARED_LAUNDRY': return context.sharedLaundry ? 'Added because the property has shared laundry' : null;
-    case 'FLOOD_ZONE': return context.floodZone ? 'Added because the property is in a flood zone' : null;
-    case 'SECURITY_DEPOSIT': return context.securityDeposit ? 'Added because a security deposit is set' : null;
+    case 'FIXED_TERM': return because(fixed, 'this is a fixed-term lease');
+    case 'MONTH_TO_MONTH': return because(!fixed, 'this lease is month-to-month');
+    case 'AUTO_RENEW': return because(fixed && context.autoRenew, 'the lease continues month to month');
+    case 'NO_AUTO_RENEW': return because(fixed && !context.autoRenew, 'the lease ends on its end date');
+    case 'PRORATED': return because(context.prorated, 'the first month is prorated');
+    case 'LATE_FEE': return because(context.lateFee, 'a late fee is set');
+    case 'RETURNED_FEE': return because(context.returnedFee, 'a returned payment fee is set');
+    case 'KEY_FEE': return because(context.keyFee, 'a key fee is set');
+    case 'MOVE_IN_FEE': return because(context.moveInFee, 'a move-in fee is set');
+    case 'SECURITY_DEPOSIT': return because(context.securityDeposit, 'a security deposit is set');
+    case 'PETS_ALLOWED': return because(context.petsAllowed || context.petFee, 'pets are allowed or a pet fee is set');
+    case 'NO_PETS': return because(!context.petsAllowed && !context.petFee, 'pets are not allowed');
+    case 'PET_DEPOSIT': return because(context.petFee, 'a pet deposit is set');
+    case 'ASSIGNED_PARKING': return because(context.assignedParking, 'parking is assigned');
+    case 'TENANT_UTILITIES': return because(context.tenantUtilities.length > 0, `the tenant pays ${context.tenantUtilities.join(', ')}`);
+    case 'LANDLORD_UTILITIES': return because(context.landlordUtilities, 'the landlord pays utilities');
+    case 'APPLIANCES': return because(context.appliances, 'appliances are provided');
+    case 'LANDLORD_PHONE': return because(context.landlordPhone, 'the landlord gave a phone number');
+    case 'MULTI_UNIT': return because(context.propertyType === 'MULTI_UNIT', 'this is a multi-unit property');
+    case 'SINGLE_FAMILY': return because(context.propertyType === 'SINGLE_UNIT', 'this is a single-family home');
+    case 'BALCONY_PATIO': return because(context.balconyPatio, 'the unit has a balcony or patio');
+    case 'SHARED_LAUNDRY': return because(context.sharedLaundry, 'the property has shared laundry');
+    case 'FLOOD_ZONE': return because(context.floodZone, 'the property is in a flood zone');
+    case 'PRE_1978': return because(context.yearBuilt !== null && context.yearBuilt < 1978, 'the home was built before 1978');
   }
 }
+
+/** The lease's own value for a field, else the template's; undefined while it is a blank. */
+export const fieldValue = (
+  key: string,
+  context: Pick<TermsContext, 'values'>,
+  definition?: Pick<TemplateDefinition, 'values'> | null,
+): string | undefined =>
+  context.values?.[key]?.trim() || definition?.values?.[key]?.trim() || undefined;
 
 export function resolveTerms(
   definition: TemplateDefinition,
@@ -136,7 +223,7 @@ export function resolveTerms(
     const sourceBody = override.body ?? (item.includeWhen === 'TENANT_UTILITIES' && !item.body.includes('{{tenant_paid_utilities}}') && context.tenantUtilities.length
       ? `The tenant will arrange and pay for ${context.tenantUtilities.join(', ')} and keep those services active during the tenancy.`
       : item.body);
-    const body = sourceBody.replace(/\{\{([a-z_]+)\}\}/g, (token, key: string) => context.values?.[key]?.trim() || token);
+    const body = fillWording(sourceBody, (key) => fieldValue(key, context, definition));
     const old = previous.find((entry) => entry.id === item.id);
     return { ...item, title, body, included,
       reason: override.included !== undefined ? 'Selected manually' : reason ?? 'Condition is not met',
@@ -145,6 +232,11 @@ export function resolveTerms(
     };
   });
 }
+
+/** Fields an included term still needs before the lease can be sent, in reading order. */
+export const missingFields = (terms: ResolvedTerm[]): string[] => [
+  ...new Set(terms.filter((term) => term.included).flatMap((term) => fieldsIn(term.body))),
+];
 
 export function createTermsSnapshot(
   definition: TemplateDefinition,
@@ -157,6 +249,7 @@ export function createTermsSnapshot(
       ({ id, section, title, body, order, required, includeWhen }));
   return {
     template: { ...definition, defaultFees: { ...definition.defaultFees },
+      ...(definition.values ? { values: { ...definition.values } } : {}),
       items: definition.items.map((item) => ({ ...item })) },
     context: { ...context, tenantUtilities: [...context.tenantUtilities], values: { ...context.values } },
     items,

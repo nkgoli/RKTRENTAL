@@ -2456,8 +2456,13 @@ h4 {
   overflow-wrap: anywhere;
 }
 .toast-action {
+  padding: 0;
+  border: 0;
+  background: none;
   color: #fff;
+  font: inherit;
   font-weight: 600;
+  cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;
   white-space: nowrap;

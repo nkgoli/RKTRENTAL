@@ -497,21 +497,49 @@ model LeaseAgreementParty {
   @@index([organizationId, userId])
 }
 
+/// The published lease wording. Edits collect in `draft` until a manager publishes the next version.
 model LeaseTemplate {
-  id             String              @id @default(cuid())
+  id             String                 @id @default(cuid())
   organizationId String
-  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   name           String
-  version        Int                 @default(1)
+  /// 0 until the first publish; such a template is not offered to leases.
+  version        Int                    @default(1)
+  /// Two-letter code when the wording was written for one state.
+  state          String?
   defaultFees    Json
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  /// { values, labels } for the fields in the wording, keyed by field.
+  fieldValues    Json                   @default("{}")
+  draft          Json?
+  /// Rises on every draft change, so two open editors cannot overwrite each other.
+  draftRevision  Int                    @default(0)
+  draftSavedAt   DateTime?
+  draftSavedBy   String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
   items          LeaseTemplateItem[]
-  defaultFor     Property[]          @relation("PropertyDefaultLeaseTemplate")
+  versions       LeaseTemplateVersion[]
+  defaultFor     Property[]             @relation("PropertyDefaultLeaseTemplate")
   leases         Lease[]
 
   @@unique([id, organizationId])
   @@index([organizationId, name])
+}
+
+/// A published version, kept so it can be read or restored.
+model LeaseTemplateVersion {
+  id             String        @id @default(cuid())
+  organizationId String
+  templateId     String
+  template       LeaseTemplate @relation(fields: [templateId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  version        Int
+  name           String
+  content        Json
+  publishedAt    DateTime      @default(now())
+  publishedBy    String?
+
+  @@unique([templateId, version])
+  @@index([organizationId, templateId])
 }
 
 model LeaseTemplateItem {

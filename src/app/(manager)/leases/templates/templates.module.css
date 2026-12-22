@@ -1,14 +1,9 @@
-/* Lease template library: one card per template with its contents, usage and defaults. */
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  min-width: 0;
-}
+/* Library: each card shows the lease it opens. */
+
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(264px, 1fr));
+  gap: 20px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -17,151 +12,286 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  padding: 20px;
+  overflow: hidden;
   border: 1px solid var(--rr-border);
-  border-radius: var(--rr-card-radius);
+  border-radius: 16px;
   background: var(--design-surface);
   transition:
-    border-color 120ms ease,
-    box-shadow 120ms ease;
+    border-color var(--rr-duration) ease,
+    box-shadow var(--rr-duration) ease;
 }
 .card:hover {
-  border-color: #c9cfdb;
-  box-shadow: 0 8px 24px rgb(23 35 58 / 0.06);
+  border-color: #b9cdf3;
+  box-shadow: 0 14px 32px -20px rgb(19 52 129 / 40%);
 }
-.cardTop {
+.card:focus-within {
+  border-color: var(--design-primary);
+}
+.thumb {
+  height: 188px;
+  padding: 20px 28px 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--rr-border);
+  background: #eaf0fb;
+}
+.page {
+  height: 100%;
+  padding: 16px 18px 0;
+  overflow: hidden;
+  border-radius: 6px 6px 0 0;
+  background: #fff;
+  box-shadow: 0 2px 14px rgb(19 52 129 / 14%);
+  color: #44536b;
+  font-size: 5.5px;
+  line-height: 1.6;
+  transition: transform 0.18s ease;
+  user-select: none;
+}
+.card:hover .page {
+  transform: translateY(-4px);
+}
+.page strong {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--design-text);
+  font-family: var(--design-heading-font);
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.page p {
+  margin: 0 0 5px;
+}
+.page b {
+  display: block;
+  color: var(--design-text);
+  font-weight: 600;
+}
+.cardBody {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px 16px;
+}
+.cardHead {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
-.docIcon {
-  display: inline-grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--rr-primary-tint);
-  color: var(--design-primary);
+.cardHead h2 {
+  min-width: 0;
+  margin: 0;
+  padding-top: 6px;
+  font-family: var(--design-font);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
 }
-.docIcon svg {
-  width: 20px;
-  height: 20px;
+.cardHead a {
+  color: inherit;
+  text-decoration: none;
 }
-/* The menu sits above the card's stretched title link. */
-.menu {
-  position: relative;
-  z-index: 2;
-}
-.name {
-  font-size: 18px;
-  line-height: 1.3;
-}
-.name a {
-  color: var(--design-text);
-}
-/* The whole card opens the template; the menu and Edit button stay their own targets. */
-.name a::after {
+/* The whole card opens the template. */
+.cardHead h2 a::after {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  border-radius: 16px;
 }
-.name a:focus-visible {
+.cardHead h2 a:focus-visible {
   outline: none;
 }
-.card:has(.name a:focus-visible) {
-  outline: 3px solid var(--design-primary);
+.card:has(h2 a:focus-visible) {
+  outline: 2px solid var(--design-primary);
   outline-offset: 2px;
 }
-.meta {
+.menu {
+  position: relative;
+  z-index: 1;
+  margin-right: -8px;
+}
+.tags,
+.usage {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: -6px;
+  gap: 4px 8px;
+  margin: 0;
   color: var(--design-muted);
   font-size: 13px;
 }
-.version {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #eef1f5;
-  color: #3a465c;
+.state {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--rr-primary-tint);
+  color: var(--rr-primary-hover);
+  font-size: 12px;
+  font-weight: 500;
+}
+.usage span + span::before {
+  content: '·';
+  margin-right: 8px;
+}
+
+/* New template: choices beside the lease they create. */
+dialog.gallery {
+  width: min(100% - 32px, 1080px);
+  height: min(100dvh - 48px, 780px);
+}
+.gallery :global(.dialog-head) {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rr-border);
+}
+.gallery :global(.dialog-body) {
+  flex: 1;
+  grid-template-columns: 292px minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.gallery :global(.dialog-foot) {
+  align-items: center;
+  background: var(--design-surface);
+}
+.choices {
+  min-height: 0;
+  padding: 0 12px 20px;
+  overflow-y: auto;
+  border-right: 1px solid var(--rr-border);
+}
+.search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  margin: 0 -12px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--rr-border);
+  background: var(--design-surface);
+}
+.search svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--design-muted);
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.search input:focus-visible {
+  outline: none;
+}
+.search:focus-within {
+  box-shadow: inset 0 -2px 0 var(--design-primary);
+}
+.choices h3 {
+  margin: 18px 8px 4px;
+  color: var(--design-muted);
+  font-family: var(--design-font);
   font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0;
 }
-.counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0;
-  padding: 12px 0 0;
-  border-top: 1px solid var(--rr-border);
-  list-style: none;
-  color: var(--design-text);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-.defaults {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-.defaultsLabel {
-  color: var(--design-muted);
-  font-size: 13px;
-}
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
-.chip {
-  max-width: 100%;
-  padding: 3px 10px;
-  overflow: hidden;
-  border: 1px solid var(--rr-border);
-  border-radius: 999px;
-  color: var(--design-text);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.edit {
+.choice {
   position: relative;
-  z-index: 2;
-  align-self: flex-start;
-  margin-top: auto;
-}
-.empty {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding: 48px 24px;
-  border: 1px dashed var(--rr-border-strong);
-  border-radius: var(--rr-card-radius);
-  background: var(--design-surface);
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.choice:hover {
+  background: var(--rr-hover);
+}
+.choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.choice span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.choice small {
+  flex: none;
+  color: var(--design-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.choice:has(input:checked) {
+  background: var(--rr-primary-tint);
+  color: var(--rr-primary-hover);
+}
+.choice:has(input:focus-visible) {
+  outline: 2px solid var(--design-primary);
+  outline-offset: -2px;
+}
+.none {
+  margin: 20px 8px;
+  color: var(--design-muted);
+}
+.preview {
+  min-height: 0;
+  padding: 24px;
+  overflow-y: auto;
+  background: var(--design-background);
+}
+.legal {
+  margin: 16px 0 0;
+  color: var(--design-muted);
+  font-size: 12px;
   text-align: center;
 }
-.footnote {
-  color: var(--design-muted);
-  font-size: 13px;
+.use {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+  cursor: pointer;
 }
-@media (max-width: 600px) {
-  .grid {
+.use input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--design-primary);
+}
+
+@media (max-width: 760px) {
+  .gallery :global(.dialog-body) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .card {
-    padding: 16px;
+  .choices {
+    border-right: 0;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .card {
-    transition: none;
+  .preview {
+    display: none;
+  }
+  .search input {
+    font-size: 16px;
+  }
+  /* The shared footer stacks from the bottom up here. */
+  .use {
+    order: 1;
+    margin: 0;
+    padding: 4px 0;
   }
 }

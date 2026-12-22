@@ -1,0 +1,314 @@
+/* The lease as a page: the same sheet is edited, built, reviewed and signed. */
+
+.sheet {
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 56px 64px 72px;
+  border: 1px solid var(--rr-border);
+  border-radius: 14px;
+  background: var(--design-surface);
+  box-shadow:
+    0 1px 2px rgb(19 52 129 / 5%),
+    0 18px 40px -28px rgb(19 52 129 / 28%);
+  color: var(--design-text);
+}
+.sheetTitle {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.section {
+  margin-top: 40px;
+}
+.section + .section {
+  padding-top: 32px;
+  border-top: 1px solid var(--rr-border);
+}
+.sectionTitle {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* A clause: number, title row, wording. */
+.clause {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  padding: 14px 0;
+}
+.number {
+  color: var(--design-muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  line-height: 24px;
+}
+.clauseHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  min-height: 24px;
+}
+.clauseTitle {
+  min-width: 0;
+  font-family: var(--design-font);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.clauseBody {
+  grid-column: 2;
+  min-width: 0;
+}
+.wording {
+  margin: 4px 0 0;
+  color: #2b3950;
+  font-size: 15px;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+/* Editable wording and its fields. */
+.editable {
+  position: relative;
+  min-height: 26px;
+  border-radius: 6px;
+  outline: none;
+  caret-color: var(--design-primary);
+}
+.editable[data-empty]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  color: #75839a;
+  pointer-events: none;
+}
+.chip {
+  padding: 1px 6px 2px;
+  border-radius: 6px;
+  background: var(--rr-primary-tint);
+  color: var(--rr-primary-hover);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 0.12s;
+}
+.chip[data-long] {
+  white-space: normal;
+}
+.chip:hover {
+  background: #cfe1ff;
+}
+.chip[data-tone='value'] {
+  background: #edf1f7;
+  color: var(--design-text);
+}
+.chip[data-tone='value']:hover {
+  background: #dfe6f0;
+}
+.chip[data-tone='blank'] {
+  background: var(--rr-warn-bg);
+  color: var(--rr-warn);
+}
+.chip[data-tone='blank']:hover {
+  background: #ffe6c4;
+}
+
+.chip[data-static] {
+  cursor: default;
+}
+.chip[data-static]:hover {
+  background: var(--rr-primary-tint);
+}
+.chip[data-static][data-tone='value']:hover {
+  background: #edf1f7;
+}
+.chip[data-static][data-tone='blank']:hover {
+  background: var(--rr-warn-bg);
+}
+/* The condition a clause depends on. */
+.when {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--design-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Facts */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 18px 32px;
+  margin: 28px 0 0;
+  padding: 22px 0;
+  border: solid var(--rr-border);
+  border-width: 1px 0;
+}
+.facts dt {
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.facts dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* Signatures */
+.signatures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 32px 40px;
+  margin: 0;
+  padding: 28px 0 0;
+  list-style: none;
+}
+.signatures li {
+  display: grid;
+  gap: 2px;
+}
+.signatureLine {
+  height: 28px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--rr-border-strong);
+}
+.signatures strong {
+  font-weight: 500;
+}
+.signatures li > span:last-child {
+  color: var(--design-muted);
+  font-size: 13px;
+}
+
+/* Popovers */
+.popover {
+  position: fixed;
+  z-index: 60;
+  width: min(300px, calc(100vw - 24px));
+  overflow: auto;
+  border: 1px solid var(--rr-border);
+  border-radius: 12px;
+  background: var(--design-surface);
+  box-shadow:
+    0 2px 4px rgb(19 52 129 / 6%),
+    0 16px 40px -8px rgb(19 52 129 / 22%);
+  color: var(--design-text);
+  font-family: var(--design-font);
+  font-size: 14px;
+}
+.pick {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pickSearch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--rr-border);
+}
+.pickSearch svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--design-muted);
+}
+.pickSearch input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.pickSearch input::placeholder {
+  color: #75839a;
+}
+.pickList {
+  flex: 1;
+  min-height: 0;
+  max-height: 320px;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  list-style: none;
+}
+.pickGroup {
+  padding: 10px 8px 4px;
+  color: var(--design-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pickOption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.pickOption[aria-selected='true'] {
+  background: var(--rr-hover);
+}
+.pickOption small {
+  overflow: hidden;
+  color: var(--design-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pickEmpty {
+  padding: 16px 8px;
+  color: var(--design-muted);
+}
+
+@media (max-width: 720px) {
+  .sheet {
+    padding: 28px 20px 40px;
+    border-radius: 12px;
+  }
+  .sheetTitle {
+    font-size: 25px;
+  }
+  .clause {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+  }
+  /* 16px keeps iOS from zooming in on a focused control. */
+  .pickSearch input {
+    font-size: 16px;
+  }
+}
+@media print {
+  .sheet {
+    max-width: none;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+}

@@ -6,35 +6,38 @@ import { activateDraftLease, coerceDraft, saveLeaseDraft } from '@/lib/lease-cre
 import { STEP } from '@/lib/lease-create/types';
 import { getLeaseSignStatus, sendLeaseForSignature } from '@/lib/esign/service';
 import { EsignError } from '@/lib/esign/types';
-import { getTemplate, saveTemplate } from '@/lib/lease-create/template-service';
-import { contextFromDraft, resolveTerms } from '@/lib/lease-create/templates';
+import { contentFromLease } from '@/lib/lease-create/template-content';
+import { TemplateError, createTemplate, getTemplate } from '@/lib/lease-create/template-service';
+import type { TemplateDefinition } from '@/lib/lease-create/templates';
 
-export async function saveTemplateFromDraftAction(input: { name: string; draft: unknown }) {
+/** Keeps this lease's wording as a template of its own. */
+export async function saveTemplateFromDraftAction(input: {
+  name: string;
+  draft: unknown;
+}): Promise<{ template: TemplateDefinition } | { error: string }> {
   const session = await requireManagerRole();
   try {
     const draft = coerceDraft(input.draft);
     if (!draft.template) return { error: 'Choose a template first.' };
-    const resolved = resolveTerms(draft.template, contextFromDraft(draft), draft.termOverrides)
-      .filter((item) => item.included)
-      .map((item, index) => ({
-        id: item.id,
-        section: item.section,
-        title: item.title,
-        body: item.body,
-        order: index,
-        required: item.required,
-        includeWhen: item.includeWhen,
-      }));
-    const saved = await saveTemplate(session.organizationId, {
-      name: input.name,
-      items: resolved,
-      defaultFees: draft.template.defaultFees,
-    });
-    const template = await getTemplate(session.organizationId, saved.id);
-    if (!template) return { error: 'The new template could not be loaded.' };
-    return { template };
+    const { id } = await createTemplate(
+      session.organizationId,
+      {
+        kind: 'content',
+        content: contentFromLease(
+          draft.template,
+          draft.termOverrides,
+          draft.placeholderValues,
+          String(input.name ?? ''),
+        ),
+      },
+      session.name,
+    );
+    const template = await getTemplate(session.organizationId, id);
+    return template ? { template } : { error: 'The new template could not be loaded.' };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : 'Could not save template.' };
+    if (error instanceof TemplateError) return { error: error.message };
+    console.error(error);
+    return { error: 'The template could not be saved.' };
   }
 }
 

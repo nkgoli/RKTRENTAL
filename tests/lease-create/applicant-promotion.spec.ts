@@ -1,129 +1,77 @@
 import { expect, test, type Page } from '@playwright/test';
 import { applicantWizardFixture } from '../applications/wizard-fixture';
+import { fits, next, openBuilder, ready, signInTo } from './builder';
 
-/** The primary tenant is a radio on each selected tenant's row; its value is the tenant ID. */
-const primaryTenant = (page: Page) => page.locator('input[name="primary-tenant"]:checked');
+const selected = (page: Page) => page.getByRole('list', { name: 'Selected tenants' });
 
-async function tenantsStep(page: Page, url: string) {
-  await page.goto(url);
-  await expect(page.getByRole('heading', { name: 'Lease term', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Rent, deposit & fees', exact: true }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Tenants', exact: true })).toBeVisible();
+async function people(page: Page, query: string) {
+  await openBuilder(page, `${query}&fresh=1`);
+  await next(page, 'Rent');
+  await next(page, 'People');
 }
 
 for (const width of [1280, 390]) {
-  test(`general and legacy applicant selection preserve promotion identity at ${width}px`, async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(180_000);
+  test(`an applicant becomes the tenant they were promoted to at ${width}px`, async ({ page }) => {
+    test.setTimeout(120_000);
     const fixture = await applicantWizardFixture(width);
-    const shots = 'tests/lease-create/evidence';
-    try {
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto('/sign-in');
-      await page.getByLabel('Email address').fill('jordan.mills@rocketrental.example');
-      await page
-        .getByLabel('Password', { exact: true })
-        .fill(process.env.ROCKETRENTAL_DEMO_MANAGER_PASSWORD ?? 'JordanDemo#2026');
-      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await expect(page).toHaveURL(/\/dashboard$/);
-
-      // No applicant parameter: choosing the visible applicant must use their saved tenant ID.
-      await tenantsStep(page, `/leases/new?unit=${fixture.unitId}&fresh=1`);
-      const applicants = page.getByRole('region', { name: 'Applicants for this unit' });
-      await applicants.getByRole('checkbox', { name: fixture.name, exact: true }).check();
-      await expect(primaryTenant(page)).toHaveValue(fixture.tenantId);
-      await expect(
-        page.getByRole('button', { name: `Remove ${fixture.tenantName}`, exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole('button', { name: `Remove ${fixture.collision.name}`, exact: true }),
-      ).toHaveCount(0);
-      for (const applicant of fixture.pending) {
-        await expect(
-          applicants.getByRole('checkbox', { name: applicant.applicantName }),
-        ).toHaveCount(0);
-        await expect(
-          applicants.getByRole('link', { name: `Review ${applicant.applicantName}'s application` }),
-        ).toBeVisible();
-      }
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
-      );
-      await page.screenshot({
-        path: `${shots}/applicant-promotion-general-${width}.png`,
-        fullPage: true,
-      });
-
-      // Keyboard review must save the unsaved selection and render the actual scoped review body.
-      const unpromoted = fixture.pending[1];
-      const review = applicants.getByRole('link', {
-        name: `Review ${unpromoted.applicantName}'s application`,
-      });
-      await review.focus();
-      await page.keyboard.press('Enter');
+    const unpromoted = fixture.pending[1];
+    const reviewed = async () => {
       await expect(page).toHaveURL(
         new RegExp(
           `/applications\\?propertyId=${fixture.propertyId}&unitId=${fixture.unitId}&applicant=${unpromoted.id}#selected-applicant$`,
         ),
       );
-      await expect(page.getByRole('heading', { name: 'Applications', level: 1 })).toBeVisible();
       await expect(
-        page.getByRole('heading', { name: unpromoted.applicantName, exact: true }),
+        page.locator('#selected-applicant').getByRole('heading', {
+          name: unpromoted.applicantName,
+          exact: true,
+        }),
       ).toBeVisible();
-      await expect(
-        page.getByRole('heading', { name: 'Applicant review', exact: true }),
-      ).toBeVisible();
-      await page.screenshot({
-        path: `${shots}/applicant-promotion-review-${width}.png`,
-        fullPage: true,
-      });
+    };
+    try {
+      await page.setViewportSize({ width, height: 900 });
+      await signInTo(page, '/dashboard');
+
+      // Their contact email has changed since, and someone else has the old one.
+      await people(page, `unit=${fixture.unitId}`);
+      const applicants = page.getByRole('region', { name: 'Applicants for this unit' });
+      await applicants.getByRole('checkbox', { name: fixture.name, exact: true }).check();
+      await expect(selected(page)).toContainText(fixture.tenantName);
+      await expect(selected(page)).not.toContainText(fixture.collision.name);
+      for (const { applicantName } of fixture.pending) {
+        await expect(applicants.getByRole('checkbox', { name: applicantName })).toHaveCount(0);
+        await expect(
+          applicants.getByRole('link', { name: `Review ${applicantName}'s application` }),
+        ).toBeVisible();
+      }
+      await fits(page);
+
+      // Leaving to review someone keeps the choice just made.
+      await applicants
+        .getByRole('link', { name: `Review ${unpromoted.applicantName}'s application` })
+        .focus();
+      await page.keyboard.press('Enter');
+      await reviewed();
       const drafts = await fixture.drafts();
       expect(drafts).toHaveLength(1);
       expect(drafts[0].data).toMatchObject({
         draft: { tenantIds: [fixture.tenantId], primaryTenantId: fixture.tenantId },
       });
       await page.goto(`/leases/new?draft=${drafts[0].leaseId}`);
-      await expect(page.getByRole('heading', { name: 'Tenants', exact: true })).toBeVisible();
-      await expect(primaryTenant(page)).toHaveValue(fixture.tenantId);
-      await expect(page.getByRole('status')).toHaveText('Draft saved');
+      await ready(page, 'People');
+      await expect(selected(page)).toContainText(fixture.tenantName);
+      await expect(page.getByRole('status').first()).toHaveText('Draft saved');
 
-      // Legacy applicant links retain the same association after the contact email edit.
-      await tenantsStep(page, `/leases/new?applicant=${fixture.applicationId}&fresh=1`);
-      await expect(primaryTenant(page)).toHaveValue(fixture.tenantId);
-      await page.screenshot({
-        path: `${shots}/applicant-promotion-legacy-${width}.png`,
-        fullPage: true,
-      });
+      // A link from their application picks the same person.
+      await people(page, `applicant=${fixture.applicationId}`);
+      await expect(selected(page)).toContainText(fixture.tenantName);
 
-      // A legacy unpromoted link cannot select the same-email tenant; its notice routes to review.
-      await tenantsStep(page, `/leases/new?applicant=${unpromoted.id}&fresh=1`);
-      await expect(primaryTenant(page)).toHaveCount(0);
-      await expect(
-        page.getByText(/isn’t a tenant yet\. Approve and promote their application first\./),
-      ).toBeVisible();
-      const noticeLink = page.getByRole('link', { name: 'Review application', exact: true });
-      await noticeLink.focus();
+      // Someone not promoted yet is never matched by email; the notice leads to their application.
+      await people(page, `applicant=${unpromoted.id}`);
+      await expect(selected(page)).toHaveCount(0);
+      await page.getByRole('link', { name: 'Review application', exact: true }).focus();
       await page.keyboard.press('Enter');
-      await expect(
-        page.getByRole('heading', { name: unpromoted.applicantName, exact: true }),
-      ).toBeVisible();
-      await page.screenshot({
-        path: `${shots}/applicant-promotion-legacy-review-${width}.png`,
-        fullPage: true,
-      });
-      await testInfo.attach('applicant-promotion-selection', {
-        body: JSON.stringify({
-          tenantId: fixture.tenantId,
-          collisionId: fixture.collision.id,
-          draft: drafts[0],
-        }),
-        contentType: 'application/json',
-      });
+      await reviewed();
     } finally {
       await fixture.cleanup();
     }

@@ -8,14 +8,13 @@ import styles from './lease-builder.module.css';
 export type LeaseFileKind = 'LEASE' | 'ADDENDUM' | 'DISCLOSURE' | 'OTHER';
 export type LeaseFile = { id: string; name: string; sizeBytes: number; kind: LeaseFileKind };
 
+/** Only an addendum is read and signed with the lease, so that is the one thing to decide. */
 const KINDS: [LeaseFileKind, string][] = [
-  ['ADDENDUM', 'Addendum, signed with the lease'],
-  ['LEASE', 'Lease'],
-  ['DISCLOSURE', 'Disclosure'],
-  ['OTHER', 'Other'],
+  ['ADDENDUM', 'Signed with the lease'],
+  ['OTHER', 'On file only'],
 ];
 
-/** Files kept with the lease. Addenda become part of what everyone signs. */
+/** Files added to the lease before it goes out. */
 export function Files({
   leaseId,
   files,
@@ -40,8 +39,7 @@ export function Files({
       () => false,
     );
     setSaving(null);
-    if (saved)
-      onChange((list) => list.map((file) => (file.id === id ? { ...file, kind } : file)));
+    if (saved) onChange((list) => list.map((file) => (file.id === id ? { ...file, kind } : file)));
     else setError(`${name} could not be changed. Try again.`);
   }
 
@@ -55,7 +53,7 @@ export function Files({
       <FileUploader
         key={leaseId}
         kind="document"
-        documentKind="LEASE"
+        documentKind="ADDENDUM"
         target={{ kind: 'lease', id: leaseId }}
         initialFiles={files}
         accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.heic,.heif"
@@ -63,15 +61,14 @@ export function Files({
         renderItemAction={(item) => {
           const id = item.document?.id;
           if (typeof id !== 'string') return null;
+          const kind = files.find((file) => file.id === id)?.kind ?? 'ADDENDUM';
           return (
             <select
               className={styles.fileKind}
-              aria-label={`Type for ${item.name}`}
-              value={files.find((file) => file.id === id)?.kind ?? 'LEASE'}
+              aria-label={`Use of ${item.name}`}
+              value={kind === 'ADDENDUM' ? kind : 'OTHER'}
               disabled={saving !== null}
-              onChange={(event) =>
-                void setKind(id, item.name, event.target.value as LeaseFileKind)
-              }
+              onChange={(event) => void setKind(id, item.name, event.target.value as LeaseFileKind)}
             >
               {KINDS.map(([kind, label]) => (
                 <option key={kind} value={kind}>
@@ -87,7 +84,7 @@ export function Files({
             id,
             name: typeof name === 'string' ? name : 'Document',
             sizeBytes: typeof sizeBytes === 'number' ? sizeBytes : 0,
-            kind: 'LEASE',
+            kind: 'ADDENDUM',
           };
           onChange((list) => [...list.filter((entry) => entry.id !== id), file]);
         }}

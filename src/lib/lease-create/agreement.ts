@@ -35,10 +35,7 @@ export function agreementOf(draft: WizardDraft): Agreement | null {
   };
 }
 
-/**
- * Clauses that say what the lease charges or how long it runs. They come and go with the setting,
- * so removing one by hand would leave the lease silent about something it still does.
- */
+/** Where the answer that puts a clause in the lease is given. */
 export const SETTING_STEP: Partial<Record<IncludeWhen, number>> = {
   FIXED_TERM: STEP.term,
   MONTH_TO_MONTH: STEP.term,
@@ -52,4 +49,35 @@ export const SETTING_STEP: Partial<Record<IncludeWhen, number>> = {
   MOVE_IN_FEE: STEP.rent,
   SECURITY_DEPOSIT: STEP.rent,
   PET_DEPOSIT: STEP.details,
+  PETS_ALLOWED: STEP.details,
+  NO_PETS: STEP.details,
+  ASSIGNED_PARKING: STEP.details,
+  TENANT_UTILITIES: STEP.details,
+  LANDLORD_UTILITIES: STEP.details,
+  APPLIANCES: STEP.details,
+  BALCONY_PATIO: STEP.details,
+  SHARED_LAUNDRY: STEP.details,
+  FLOOD_ZONE: STEP.details,
 };
+
+/**
+ * Clauses that say what the lease charges or how long it runs. They come and go with the answer,
+ * so removing one by hand would leave the lease silent about something it still does.
+ */
+const KEPT: ReadonlySet<IncludeWhen> = new Set<IncludeWhen>([
+  'FIXED_TERM',
+  'MONTH_TO_MONTH',
+  'AUTO_RENEW',
+  'NO_AUTO_RENEW',
+  'PRORATED',
+  'RENT_STARTS_LATER',
+  'LATE_FEE',
+  'RETURNED_FEE',
+  'KEY_FEE',
+  'MOVE_IN_FEE',
+  'SECURITY_DEPOSIT',
+  'PET_DEPOSIT',
+]);
+
+export const isRemovable = (term: Pick<ResolvedTerm, 'required' | 'includeWhen'>): boolean =>
+  !term.required && !KEPT.has(term.includeWhen);

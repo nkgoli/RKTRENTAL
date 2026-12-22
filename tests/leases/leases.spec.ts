@@ -1,63 +1,54 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { builder, clause, fits, goTo, next, openBuilder, signInTo } from '../lease-create/builder';
 
-const managerEmail = 'jordan.mills@rocketrental.example';
-const managerPassword = process.env.ROCKETRENTAL_DEMO_MANAGER_PASSWORD ?? 'JordanDemo#2026';
+const signed = '/leases/seed-lease-maple-11';
+const sections = (page: Page) => page.getByRole('navigation', { name: 'Lease sections' });
 
 test('manager reviews lease tabs, Alex Rivera detail, and uploads a lease document', async ({
   page,
 }) => {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email address').fill(managerEmail);
-  await page.getByLabel('Password').fill(managerPassword);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-
-  await page.goto('/leases');
+  await signInTo(page, '/leases');
   await expect(page.getByRole('heading', { name: 'Leases', level: 1 })).toBeVisible();
   const tabs = page.getByRole('navigation', { name: 'Sections' });
-  for (const name of [/^Active \d+$/, /^Expiring soon \d+$/, /^Drafts \d+$/, /^Ended \d+$/]) {
+  for (const name of [/^Active \d+$/, /^Expiring soon \d+$/, /^Drafts \d+$/, /^Ended \d+$/])
     await expect(tabs.getByRole('link', { name })).toBeVisible();
+  const search = page.getByRole('searchbox', { name: 'Search leases' });
+  await search.fill('Alex Rivera');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/q=Alex\+Rivera/);
+  await expect(page.locator('tbody tr', { hasText: 'Alex Rivera' })).toBeVisible();
+  for (const [name, tab] of [
+    [/^Expiring soon/, 'expiring'],
+    [/^Drafts/, 'drafts'],
+    [/^Ended/, 'ended'],
+  ] as const) {
+    await tabs.getByRole('link', { name }).click();
+    await expect(page).toHaveURL(new RegExp(`tab=${tab}`));
   }
-  await expect(page.locator('tbody tr', { hasText: 'Alex Rivera' })).toBeVisible();
-  await page.screenshot({ path: 'test-results/leases-list.png', fullPage: true });
-  await tabs.getByRole('link', { name: /^Expiring soon/ }).click();
-  await expect(page).toHaveURL(/tab=expiring/);
-  await expect(page.locator('tbody tr', { hasText: 'Alex Rivera' })).toBeVisible();
-  await tabs.getByRole('link', { name: /^Drafts/ }).click();
-  await expect(page).toHaveURL(/tab=drafts/);
-  await tabs.getByRole('link', { name: /^Ended/ }).click();
-  await expect(page).toHaveURL(/tab=ended/);
 
-  await page.goto('/leases/seed-lease-maple-11');
+  await page.goto(signed);
   await expect(
-    page.getByRole('heading', { name: /^Maple Court · Unit \w+/, level: 1 }),
+    page.getByRole('heading', { name: 'Maple Court · Unit 4B', level: 1 }),
   ).toBeVisible();
-  for (const heading of ['Leased premises', 'Tenants on this lease']) {
-    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
-  }
-  await expect(page.getByLabel('Lease summary').getByText('Alex Rivera').first()).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Maple Court' }).first()).toHaveAttribute(
+  const details = page.getByRole('complementary', { name: 'Lease details' });
+  await expect(details.getByRole('region', { name: 'Tenants' })).toContainText('Alex Rivera');
+  await expect(details.getByRole('link', { name: 'Maple Court' })).toHaveAttribute(
     'href',
     '/properties/seed-property-maple',
   );
-  await expect(page.getByRole('link', { name: /Renew lease/ })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Renew lease' })).toHaveAttribute(
     'href',
     '/leases/new?renew=seed-lease-maple-11',
   );
-  await page.screenshot({ path: 'test-results/lease-detail-alex.png', fullPage: true });
-
-  const sections = page.getByRole('navigation', { name: 'Lease sections' });
   for (const [name, heading] of [
-    ['Agreement', 'Lease terms'],
+    ['Agreement', 'Signatures'],
     ['Payments', 'Rent ledger'],
-    ['Activity', 'E-signature history'],
+    ['Activity', 'Activity'],
     ['Documents', 'Lease documents'],
   ]) {
-    await sections.getByRole('link', { name, exact: true }).click();
-    await expect(sections.getByRole('link', { name, exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    const link = sections(page).getByRole('link', { name, exact: true });
+    await link.click();
+    await expect(link).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
   }
 
@@ -72,13 +63,14 @@ test('manager reviews lease tabs, Alex Rivera detail, and uploads a lease docume
     });
   const file = page.locator('article', { hasText: name });
   await expect(file.getByText(name, { exact: true })).toBeVisible();
-  const download = file.getByRole('link', { name: /Download/ }).first();
-  const href = await download.getAttribute('href');
+  const href = await file
+    .getByRole('link', { name: /Download/ })
+    .first()
+    .getAttribute('href');
   expect(href).toMatch(/^\/api\/files\/[^/]+\/download$/);
   const response = await page.request.get(href!);
   expect(response.ok()).toBe(true);
   expect(response.headers()['content-disposition']).toContain('attachment');
-  await page.screenshot({ path: 'test-results/lease-uploaded.png', fullPage: true });
   await page.request.delete(href!.replace('/download', ''));
 });
 
@@ -87,63 +79,58 @@ test('lease pages require a manager session', async ({ page }) => {
   await expect(page).toHaveURL(/\/sign-in/);
 });
 
-test('lease workspace supports keyboard navigation and phone layouts', async ({ page }) => {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email address').fill(managerEmail);
-  await page.getByLabel('Password').fill(managerPassword);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await page.goto('/leases/seed-lease-maple-11');
-  const sections = page.getByRole('navigation', { name: 'Lease sections' });
-  await sections.getByRole('link', { name: 'Overview', exact: true }).focus();
+test('a lease is worked with from the keyboard and on a phone', async ({ page }) => {
+  await signInTo(page, '/leases/seed-lease-maple-1');
+  await sections(page).getByRole('link', { name: 'Overview', exact: true }).focus();
   await page.keyboard.press('Tab');
-  await expect(sections.getByRole('link', { name: 'Agreement', exact: true })).toBeFocused();
+  const agreement = sections(page).getByRole('link', { name: 'Agreement', exact: true });
+  await expect(agreement).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Lease terms', exact: true })).toBeVisible();
-  await page.getByText('Edit terms', { exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Save terms' })).toBeVisible();
-  await page.getByText('Record notice', { exact: true }).click();
-  await expect(page.getByLabel('Planned move-out')).toBeVisible();
-  // Termination asks in a confirmation dialog; cancelling records nothing.
-  await page.getByRole('button', { name: 'Terminate', exact: true }).click();
-  const confirm = page.getByRole('dialog', { name: /Terminate lease for/ });
+  const notice = page.getByRole('region', { name: 'Notice', exact: true });
+  await notice.getByText('Record notice', { exact: true }).click();
+  // Opening it moves to the first field; closing it returns to the button.
+  await expect(notice.getByLabel('Notice given')).toBeFocused();
+  await expect(notice.getByLabel('Planned move-out')).toBeVisible();
+  await notice.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(notice.getByText('Record notice', { exact: true })).toBeFocused();
+  await expect(notice.getByLabel('Notice given')).toBeHidden();
+
+  // Ending a lease asks first; cancelling records nothing.
+  const end = page.getByRole('button', { name: 'Terminate lease', exact: true });
+  await end.click();
+  const confirm = page.getByRole('dialog', { name: 'Terminate this lease?' });
   await expect(confirm.getByRole('button', { name: 'Terminate lease' })).toBeVisible();
   await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(confirm).toBeHidden();
+  await expect(end).toBeFocused();
+
   await page.setViewportSize({ width: 390, height: 844 });
   for (const name of ['Overview', 'Agreement', 'Documents', 'Payments', 'Activity']) {
-    await sections.getByRole('link', { name, exact: true }).click();
-    await expect(sections.getByRole('link', { name, exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true);
+    const link = sections(page).getByRole('link', { name, exact: true });
+    await link.click();
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    await fits(page);
   }
-  await page.screenshot({ path: 'test-results/lease-activity-phone.png', fullPage: true });
 });
 
-test('manager starts a renewal and reviews re-evaluated template terms', async ({ page }) => {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email address').fill(managerEmail);
-  await page.getByLabel('Password').fill(managerPassword);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await page.goto('/leases/seed-lease-maple-11');
-  await page.goto('/leases/new?renew=seed-lease-maple-11&fresh=1');
-  await expect(page).toHaveURL(/\/leases\/new\?renew=seed-lease-maple-11&fresh=1/);
-  await expect(page.getByRole('region', { name: 'Create lease' })).not.toHaveAttribute('inert', '');
+test('a signed lease is renewed, not edited, and the renewal keeps its people', async ({
+  page,
+}) => {
+  await signInTo(page, `${signed}?tab=agreement`);
+  await expect(page.getByRole('region', { name: 'Signatures' })).toContainText('Signed');
+  await expect(page.getByText('Edit terms', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit lease' })).toHaveCount(0);
+
+  await openBuilder(page, 'renew=seed-lease-maple-11&fresh=1');
+  await expect(builder(page)).toContainText('Renewal');
   await expect(page.getByLabel('Start date')).toHaveValue('2026-12-01');
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Rent, deposit & fees' })).toBeVisible();
+  await next(page, 'Rent');
   await page.getByLabel('Monthly rent').fill('1900.00');
-  for (const heading of ['Tenants', 'Options', 'Clauses']) {
-    await page.getByRole('button', { name: 'Next', exact: true }).click();
-    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
-  }
-  await expect(page.getByText('Carried over from the prior lease.')).toBeVisible();
-  await expect(page.getByText('Added because this is a fixed-term lease').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Re-apply template' }).click();
-  await expect(page.getByRole('button', { name: /Early Termination/ })).toBeVisible();
+  // The deposit Alex paid is carried over, so it is not charged a second time.
+  await expect(page.getByText('$1,850.00 already held')).toBeVisible();
+  await expect(page.getByTestId('charges-preview')).not.toContainText('Security deposit');
+  await next(page, 'People');
+  await expect(page.getByRole('list', { name: 'Selected tenants' })).toContainText('Alex Rivera');
+  await goTo(page, 'Agreement');
+  await expect(clause(page, 'Rent')).toContainText('$1,900.00');
 });

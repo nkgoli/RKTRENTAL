@@ -770,7 +770,13 @@ export function TemplateEditor({
       <div className={ws.body} data-mode={mode}>
         {!small && <aside className={ws.left}>{outline}</aside>}
 
-        <div ref={canvas} className={ws.canvas} {...scrolling}>
+        <div
+          ref={canvas}
+          className={ws.canvas}
+          {...scrolling}
+          // Nothing in it takes focus then, so it does, for the keyboard to scroll it.
+          {...(mode !== 'edit' && { tabIndex: 0, role: 'region', 'aria-label': 'Lease' })}
+        >
           {conflict && (
             <div className={ws.banner} role="alert" data-tone="warn">
               <Glyph name="alert" />

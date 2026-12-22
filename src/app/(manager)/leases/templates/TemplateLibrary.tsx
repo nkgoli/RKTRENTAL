@@ -83,7 +83,7 @@ function TemplateCard({ template, homes }: { template: TemplateSummary; homes: s
           <h2>
             <Link href={href}>{name}</Link>
           </h2>
-          <CardMenu template={template} name={name} inUse={homes.length > 0} />
+          <CardMenu template={template} name={name} homes={homes.length} />
         </div>
         <p className={styles.tags}>
           {state && <span className={styles.state}>{state}</span>}
@@ -125,11 +125,12 @@ function Thumbnail({ template }: { template: TemplateSummary }) {
 function CardMenu({
   template,
   name,
-  inUse,
+  homes,
 }: {
   template: TemplateSummary;
   name: string;
-  inUse: boolean;
+  /** How many properties start their leases from it. */
+  homes: number;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -171,7 +172,11 @@ function CardMenu({
       {template.version > 0 && (
         <Link href={`${LIBRARY}/${template.id}?tab=properties`}>Set properties</Link>
       )}
-      {!inUse && !template.usageCount && (
+      {template.usageCount ? (
+        <button type="button" disabled>
+          Delete <small>In {count(template.usageCount, 'lease')}</small>
+        </button>
+      ) : (
         <>
           <button
             type="button"
@@ -185,7 +190,11 @@ function CardMenu({
             open={confirming}
             onClose={() => !busy && setConfirming(false)}
             title={`Delete ${name}?`}
-            description="Its versions are deleted too. This can’t be undone."
+            description={
+              homes
+                ? `${homes === 1 ? '1 property uses it and switches' : `${homes} properties use it and switch`} to another template. This can’t be undone.`
+                : 'Its versions are deleted too. This can’t be undone.'
+            }
             confirmLabel={busy ? 'Deleting…' : 'Delete'}
             pending={busy}
             onConfirm={() =>

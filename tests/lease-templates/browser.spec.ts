@@ -1,306 +1,191 @@
-import { test, expect, type Page } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
-import path from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { fits, signInTo } from '../lease-create/builder';
 
-const baseline = process.env.TEMPLATE_BASELINE === '1';
-const surface = baseline ? 'baseline-foundation' : 'candidate';
-const evidence = path.resolve('.playwright-mcp');
-const prisma = new PrismaClient();
-let comparisonId: string;
-test.beforeAll(async () => {
-  const standard = await prisma.leaseTemplate.findFirstOrThrow({
-    where: { name: 'Standard residential lease' },
+const LIBRARY = '/leases/templates';
+const editor = (page: Page) => page.getByRole('region', { name: 'Lease template', exact: true });
+const status = (page: Page) => editor(page).locator('header').getByRole('status');
+const publish = (page: Page) => page.getByRole('button', { name: 'Publish', exact: true });
+const mode = (page: Page, name: 'Edit' | 'Preview' | 'History') =>
+  page.getByRole('group', { name: 'View' }).getByRole('button', { name, exact: true });
+const wording = (page: Page, title: string) =>
+  page.getByRole('textbox', { name: `${title} wording`, exact: true });
+
+const seen = async (page: Page) => {
+  // The title arrives after the page itself.
+  await expect(page).toHaveTitle(/\S/);
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
+};
+
+/** Creates a template from the picker and waits until it can be typed in. */
+async function create(page: Page, search: string) {
+  const picker = page.getByRole('dialog', { name: 'New template' });
+  await picker.getByRole('searchbox').fill(search);
+  await picker.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(page).toHaveURL(/\/leases\/templates\/[^/?]+$/, { timeout: 15_000 });
+  await expect(editor(page)).not.toHaveAttribute('inert', '');
+}
+
+async function addClause(page: Page, title: string, body: string) {
+  await page.getByRole('button', { name: 'Add clause', exact: true }).last().click();
+  await page.getByRole('combobox', { name: /^Search or name/ }).fill(title);
+  await page.getByRole('option', { name: `New “${title}”` }).click();
+  await wording(page, title).fill(body);
+}
+
+/** From the library, so each run leaves the templates as it found them. */
+async function remove(page: Page, name: string) {
+  await page.goto(LIBRARY);
+  await page.getByRole('button', { name: `More for ${name}`, exact: true }).click();
+  // The menu opens past the edge of its card instead of being cut off by it.
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeInViewport({
+    ratio: 1,
   });
-  const existing = await prisma.leaseTemplate.findFirst({
-    where: {
-      name: 'Automation comparison · reusable residential terms',
-      organizationId: standard.organizationId,
-    },
-  });
-  const comparison =
-    existing ??
-    (await prisma.leaseTemplate.create({
-      data: {
-        organizationId: standard.organizationId,
-        name: 'Automation comparison · reusable residential terms',
-        defaultFees: {
-          lateFee: '75',
-          graceDays: 5,
-          moveInFee: '',
-          petDeposit: '250',
-          returnedPaymentFee: '',
-          keyFee: '',
-        },
-        items: {
-          create: [
-            {
-              section: 'CLAUSE',
-              title: 'Residential use and complete agreement wording',
-              body: 'Use the home as a residence. Review the complete agreement wording before signing. '.repeat(
-                16,
-              ),
-              sortOrder: 0,
-              required: true,
-              includeWhen: 'ALWAYS',
-            },
-            {
-              section: 'RULE',
-              title: 'Quiet hours',
-              body: 'Keep noise low so neighbors can rest.',
-              sortOrder: 1,
-              required: false,
-              includeWhen: 'MULTI_UNIT',
-            },
-            {
-              section: 'DISCLOSURE',
-              title: 'Lead-based paint',
-              body: 'Review the separate disclosure and required information before signing.',
-              sortOrder: 2,
-              required: true,
-              includeWhen: 'PRE_1978',
-            },
-          ],
-        },
-      },
-    }));
-  comparisonId = comparison.id;
-});
-async function signIn(page: Page) {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email address').fill('jordan.mills@rocketrental.example');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await page
-    .getByLabel('Password')
-    .fill(process.env.ROCKETRENTAL_DEMO_MANAGER_PASSWORD ?? 'JordanDemo#2026');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+    .getByRole('dialog', { name: `Delete ${name}?` })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+  await expect(page.getByText(`${name} deleted`)).toBeVisible();
+  await expect(page.getByRole('link', { name, exact: true })).toHaveCount(0);
 }
-async function capture(page: Page, name: string) {
-  await page.screenshot({ path: path.join(evidence, `${surface}-${name}.png`), fullPage: true });
-}
-async function noOverflow(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
-}
-test.afterAll(async () => {
-  await prisma.$disconnect();
+
+test('a state lease is created, edited, published and put back', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signInTo(page, LIBRARY);
+  await seen(page);
+  await page.getByRole('link', { name: 'New template' }).click();
+  const picker = page.getByRole('dialog', { name: 'New template' });
+  // What is picked is shown as the lease it makes.
+  await picker.getByRole('searchbox').fill('oregon');
+  await expect(picker.getByRole('radio', { name: 'Oregon' })).toBeChecked();
+  await expect(picker.getByRole('region', { name: 'Preview' })).toContainText('Security deposit');
+  await seen(page);
+  await create(page, 'oregon');
+  const name = `Oregon lease ${Date.now()}`;
+  await expect(status(page)).toHaveText('Version 1');
+  await expect(publish(page)).toBeDisabled();
+  await seen(page);
+
+  // Saved while typing; only Publish gives it to new leases.
+  await page.getByRole('textbox', { name: 'Template name' }).fill(name);
+  await addClause(page, 'Bicycles', 'Keep bicycles in the bicycle room.');
+  await expect(status(page)).toHaveText('Draft saved');
+  await page.reload();
+  await expect(editor(page)).not.toHaveAttribute('inert', '');
+  await expect(wording(page, 'Bicycles')).toHaveText('Keep bicycles in the bicycle room.');
+
+  await wording(page, 'Bicycles').fill('Keep bicycles out of the halls.');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(wording(page, 'Bicycles')).toHaveText('Keep bicycles in the bicycle room.');
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(wording(page, 'Bicycles')).toHaveText('Keep bicycles out of the halls.');
+
+  // A local rule is one value, wherever the wording says it.
+  const guests = page.getByRole('textbox', { name: 'Guest stay limit (days)' });
+  await guests.fill('10');
+  await expect(wording(page, 'Guests')).toContainText('up to 10 days');
+  await publish(page).click();
+  await expect(status(page)).toHaveText('Version 2');
+  await expect(publish(page)).toBeDisabled();
+
+  // The example lease answers what the template leaves open.
+  await mode(page, 'Preview').click();
+  const paper = page.getByRole('article');
+  await expect(paper).toContainText('may not keep or host a pet');
+  await page.getByRole('radio', { name: 'Pets allowed' }).check({ force: true });
+  await expect(paper).not.toContainText('may not keep or host a pet');
+  await seen(page);
+
+  await mode(page, 'History').click();
+  await page.getByRole('button', { name: /^Version 1 / }).click();
+  await expect(paper).toContainText('up to 14 days');
+  await expect(paper).not.toContainText('bicycles');
+  await seen(page);
+  await page.getByRole('button', { name: 'Restore', exact: true }).click();
+  await expect(mode(page, 'Edit')).toHaveAttribute('aria-pressed', 'true');
+  await expect(wording(page, 'Guests')).toContainText('up to 14 days');
+  await expect(page.getByRole('textbox', { name: 'Bicycles wording' })).toHaveCount(0);
+  await expect(status(page)).toHaveText('Draft saved');
+  await publish(page).click();
+  await expect(status(page)).toHaveText('Version 3');
+
+  const restored = await page.getByRole('textbox', { name: 'Template name' }).inputValue();
+  await remove(page, restored);
 });
 
-for (const width of [1440, 390]) {
-  test(`${surface}: library/editor ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 1000 });
-    await signIn(page);
-    await page.goto('/leases/templates');
-    await expect(page.getByRole('link', { name: 'Edit template' }).first()).toBeVisible();
-    await capture(page, `library-${width}`);
-    if (!baseline) await noOverflow(page);
-    await page.locator(`a[href="/leases/templates/${comparisonId}"]:visible`).click();
-    await expect(page.getByRole('button', { name: 'Expand all' })).toBeVisible();
-    if (!baseline) {
-      const preview = page.locator('article [class*="itemPreview"]').first();
-      const metrics = await preview.evaluate((el) => {
-        const style = getComputedStyle(el);
-        return {
-          height: el.getBoundingClientRect().height,
-          line: parseFloat(style.lineHeight),
-          padding: style.paddingBottom,
-        };
-      });
-      expect(metrics.padding).toBe('0px');
-      expect(metrics.height).toBeLessThanOrEqual(metrics.line * 2 + 0.5);
-      await expect(page.locator('#template-properties svg')).toHaveCount(5);
-    }
-    await capture(page, `editor-${width}`);
-    await page.getByRole('button', { name: 'Expand all' }).click();
-    await capture(page, `editor-expanded-${width}`);
-    if (!baseline) {
-      await expect(page.locator('article [class*="itemPreview"]')).toHaveCount(0);
-      const title = page.getByLabel('Residential use and complete agreement wording title');
-      await expect(title.locator('..')).toContainText(
-        'Residential use and complete agreement wording title',
-      );
-      await expect(
-        page.getByLabel('Residential use and complete agreement wording wording').locator('..'),
-      ).toContainText('Residential use and complete agreement wording wording');
-      expect(
-        await page
-          .getByRole('button', {
-            name: 'Remove Residential use and complete agreement wording',
-            exact: true,
-          })
-          .evaluate((el) => getComputedStyle(el).color),
-      ).toBe('rgb(180, 35, 62)');
-      await title.focus();
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Shift+Tab');
-      await expect(title).toBeFocused();
-      expect(await title.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
-    }
-    if (!baseline) {
-      await noOverflow(page);
-      await page.getByLabel('Key replacement fee').scrollIntoViewIfNeeded();
-      const save = page.getByRole('button', { name: 'Save template', exact: true });
-      const box = await save.boundingBox();
-      expect(box && box.y >= 0 && box.y + box.height <= 1000).toBeTruthy();
-      await save.focus();
-      await expect(save).toBeFocused();
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Shift+Tab');
-      await expect(save).toBeFocused();
-      expect(await save.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
-      await capture(page, `sticky-focus-${width}`);
-    }
-  });
-}
+test('a template with contradicting clauses is not published', async ({ page }) => {
+  await signInTo(page, `${LIBRARY}?new=1`);
+  await create(page, 'general');
+  await page.getByRole('textbox', { name: 'Template name' }).fill(`Conflict check ${Date.now()}`);
+  const conflicts = page.getByRole('button', { name: /^\d+ conflicts?$/ });
+  await expect(conflicts).toHaveCount(0);
+  await addClause(page, 'Guest rooms', 'A guest may stay up to 30 days in any six-month period.');
+  await expect(conflicts).toHaveText('1 conflict');
+  await publish(page).click();
+  const list = page.getByRole('dialog', { name: 'Conflicts' });
+  await expect(list).toContainText('Guests');
+  await expect(list).toContainText('Guest rooms');
+  await seen(page);
+  await expect(status(page)).toHaveText('Draft saved');
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Guest rooms wording' }).fill('Guests may use the pool.');
+  await expect(conflicts).toHaveCount(0);
+  await publish(page).click();
+  await expect(status(page)).toHaveText('Version 2');
+  await remove(page, await page.getByRole('textbox', { name: 'Template name' }).inputValue());
+});
 
-test('candidate: actual mutations, validation, failure retention and keyboard', async ({
-  page,
-}) => {
-  test.skip(baseline);
+test('typing is kept while the server cannot be reached', async ({ page }) => {
+  await signInTo(page, `${LIBRARY}?new=1`);
+  await create(page, 'blank');
+  const address = '**/leases/templates/**';
+  await page.route(address, (route) =>
+    route.request().method() === 'POST' ? route.abort('failed') : route.continue(),
+  );
+  const name = page.getByRole('textbox', { name: 'Template name' });
+  const typed = `Kept while offline ${Date.now()}`;
+  await name.fill(typed);
+  await expect(status(page)).toHaveText('Not saved');
+  await expect(name).toHaveValue(typed);
+  await page.unroute(address);
+  await page.getByRole('alert').getByRole('button', { name: 'Retry' }).click();
+  await expect(status(page)).toHaveText('Draft saved');
+  await page.reload();
+  await expect(name).toHaveValue(typed);
+  await remove(page, typed);
+});
+
+test('a template is written on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page);
-  await page.goto('/leases/templates/new');
-  const name = `Automation terms ${Date.now()}`;
-  await page.getByLabel('Template name', { exact: true }).fill('');
-  await page.getByRole('button', { name: 'Save template', exact: true }).click();
-  await expect(page.getByText('Enter a template name.')).toBeFocused();
-  await page.getByLabel('Template name', { exact: true }).fill(name);
-  await page.getByRole('button', { name: '+ Add clause', exact: true }).focus();
-  await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Save template', exact: true }).click();
-  await expect(page.getByLabel('New item title')).toHaveAttribute('aria-invalid', 'true');
-  await capture(page, 'validation-phone');
-  await page.getByLabel('New item title').fill('Original clause');
-  await page.getByLabel('Original clause wording').fill('Full reusable wording. '.repeat(45));
-  expect(await page.getByLabel('Original clause include when').locator('option').count()).toBe(14);
-  await page.getByLabel('Original clause include when').selectOption('PETS_ALLOWED');
-  await page.getByRole('button', { name: '+ Add clause', exact: true }).click();
-  await page.getByLabel('New item title').fill('First ordered clause');
-  await page.getByLabel('First ordered clause wording').fill('This clause is ordered first.');
-  await page.getByRole('button', { name: 'Move First ordered clause up' }).click();
-  await page.getByRole('button', { name: '+ Add rule', exact: true }).click();
-  await page.getByLabel('New item title').fill('House rule');
-  await page.getByLabel('House rule wording').fill('Respect the home and shared areas.');
-  await page.getByRole('button', { name: '+ Add disclosure', exact: true }).click();
-  await page.getByLabel('New item title').fill('Disclosure');
-  await page
-    .getByLabel('Disclosure wording', { exact: true })
-    .fill('Read the required disclosure before signing.');
-  for (const [label, value] of [
-    ['Late fee', '80'],
-    ['Grace days', '6'],
-    ['Move-in fee', '120'],
-    ['Pet deposit', '250'],
-    ['Returned payment fee', '30'],
-    ['Key replacement fee', '25'],
-  ])
-    await page.getByLabel(label, { exact: true }).fill(value);
-  await page.getByRole('button', { name: 'Save template', exact: true }).click();
-  await expect(page).toHaveURL(/\/leases\/templates\/(?!new)[^/]+$/);
-  const originalUrl = page.url();
-  await expect(page.getByRole('status').filter({ hasText: 'Version 1' })).toBeVisible();
-  await page.getByLabel('Template name', { exact: true }).fill(`${name} edited`);
-  await page.route('**/leases/templates/**', async (route) => {
-    if (route.request().method() === 'POST') await route.abort('failed');
-    else await route.continue();
-  });
-  await page.getByRole('button', { name: 'Save template', exact: true }).click();
-  await expect(
-    page.getByText('The template could not be saved. Your edits are still here; try again.'),
-  ).toBeFocused();
-  await expect(page.getByLabel('Template name', { exact: true })).toHaveValue(`${name} edited`);
-  await capture(page, 'failure-retention-phone');
-  await page.unroute('**/leases/templates/**');
-  await page.route('**/leases/templates/**', async (route) => {
-    if (route.request().method() === 'POST')
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    await route.continue();
-  });
-  await page.getByRole('button', { name: 'Save template', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Saving…', exact: true })).toBeDisabled();
-  await expect(page.getByLabel('Template name', { exact: true })).toBeDisabled();
-  await capture(page, 'pending-save-phone');
-  await expect(page.getByText('Saved version 2.')).toBeVisible();
-  await page.unroute('**/leases/templates/**');
-  expect(page.url()).toBe(originalUrl);
-  await page.reload();
-  await expect(page.getByLabel('Template name', { exact: true })).toHaveValue(`${name} edited`);
-  await page.getByRole('button', { name: 'Expand all' }).click();
-  await expect(page.locator('article button[aria-expanded] strong').first()).toHaveText(
-    '1. First ordered clause',
-  );
-  await expect(page.getByLabel('Original clause wording')).toHaveValue(
-    'Full reusable wording. '.repeat(45).trim(),
-  );
-  for (const [label, value] of [
-    ['Late fee', '80'],
-    ['Grace days', '6'],
-    ['Move-in fee', '120'],
-    ['Pet deposit', '250'],
-    ['Returned payment fee', '30'],
-    ['Key replacement fee', '25'],
-  ])
-    await expect(page.getByLabel(label, { exact: true })).toHaveValue(value);
-  await expect(page.getByLabel('Original clause include when')).toHaveValue('PETS_ALLOWED');
-  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
-  await expect(page).not.toHaveURL(originalUrl);
-  await expect(page.getByLabel('Template name', { exact: true })).toHaveValue(
-    `${name} edited copy`,
-  );
-  const copyUrl = page.url();
-  const copyId = copyUrl.split('/').at(-1)!;
-  const propertyButton = page.getByRole('button', { name: /^Set as default for/ }).first();
-  const propertyName = (await propertyButton.getAttribute('aria-label'))!.replace(
-    'Set as default for ',
-    '',
-  );
-  await propertyButton.click();
-  await expect(page.getByText('Property default updated.')).toBeVisible();
-  await expect(
-    page
-      .locator('div')
-      .filter({ has: page.getByText(propertyName, { exact: true }) })
-      .filter({ hasText: 'Default for this property' })
-      .first(),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Delete when unused' }).click();
-  await expect(
-    page.getByText('Remove this template from leases and property defaults before deleting it.'),
-  ).toBeVisible();
-  await capture(page, 'property-default-denial-phone');
-  // Keep the fixture isolated; attach one existing fixture lease solely to exercise usage denial.
-  const template = await prisma.leaseTemplate.findUniqueOrThrow({ where: { id: copyId } });
-  const lease = await prisma.lease.findFirstOrThrow({
-    where: { organizationId: template.organizationId },
-  });
-  await prisma.property.updateMany({
-    where: { defaultLeaseTemplateId: copyId },
-    data: { defaultLeaseTemplateId: null },
-  });
-  await prisma.lease.update({ where: { id: lease.id }, data: { templateId: copyId } });
-  await page.reload();
-  await page.getByRole('button', { name: 'Delete when unused' }).click();
-  await expect(
-    page.getByText('Remove this template from leases and property defaults before deleting it.'),
-  ).toBeVisible();
-  await capture(page, 'used-deletion-denial-phone');
-  await expect(page.getByRole('button', { name: 'Delete when unused' })).toBeEnabled();
-  await prisma.lease.update({ where: { id: lease.id }, data: { templateId: lease.templateId } });
-  expect(await prisma.lease.count({ where: { templateId: copyId } })).toBe(0);
-  expect(await prisma.property.count({ where: { defaultLeaseTemplateId: copyId } })).toBe(0);
-  await page.reload();
-  await page.getByRole('button', { name: 'Expand all' }).click();
-  await expect(page.getByRole('button', { name: 'Collapse all' })).toBeVisible();
-  const deletionResponse = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' &&
-      response.url().includes(`/leases/templates/${copyId}`),
-  );
-  await page.getByRole('button', { name: 'Delete when unused' }).click();
-  expect((await deletionResponse).status()).toBe(200);
-  await expect(page).toHaveURL(/\/leases\/templates$/);
-  await expect(page.getByText(`${name} edited copy`, { exact: true })).toHaveCount(0);
-  await capture(page, 'unused-deleted-phone');
-  // The duplicate's unused deletion above is the UI assertion. Remove the original fixture directly.
-  await prisma.leaseTemplate.delete({ where: { id: originalUrl.split('/').at(-1)! } });
+  await signInTo(page, LIBRARY);
+  await fits(page);
+  await seen(page);
+  await page.getByRole('link', { name: 'New template' }).click();
+  await fits(page);
+  await seen(page);
+  await create(page, 'texas');
+  // Its name is not part of the lease, so a new one needs no new version.
+  await page.getByRole('textbox', { name: 'Template name' }).fill(`Phone lease ${Date.now()}`);
+  await expect(status(page)).toHaveText('Version 1');
+  await fits(page);
+  await seen(page);
+  const dock = page.getByRole('navigation', { name: 'Template tools' });
+  await dock.getByRole('button', { name: 'Outline' }).click();
+  const outline = page.getByRole('dialog', { name: 'Outline' });
+  await seen(page);
+  await outline.getByRole('button', { name: /Guests/ }).click();
+  await expect(outline).toBeHidden();
+  await expect(wording(page, 'Guests')).toBeInViewport();
+  await dock.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('textbox', { name: 'Guest stay limit (days)' }).fill('12');
+  await seen(page);
+  await page.keyboard.press('Escape');
+  await expect(wording(page, 'Guests')).toContainText('up to 12 days');
+  await fits(page);
+  await expect(status(page)).toHaveText('Draft saved');
+  await remove(page, await page.getByRole('textbox', { name: 'Template name' }).inputValue());
 });

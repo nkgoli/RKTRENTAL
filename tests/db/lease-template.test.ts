@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import {
   createTemplate,
   defaultTemplate,
-  deleteUnusedTemplate,
+  deleteTemplate,
   ensureStandardTemplate,
   getTemplate,
   listTemplates,
@@ -173,7 +173,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('lease template persiste
     });
     expect(JSON.stringify(lease.termsSnapshot)).toContain('$1,500.00');
     expect(JSON.stringify(lease.termsSnapshot)).not.toContain('New wording.');
-    await expect(deleteUnusedTemplate(organizationId, id, prisma)).rejects.toThrow('in use');
+    await expect(deleteTemplate(organizationId, id, prisma)).rejects.toThrow('in use');
   });
 
   it('drops the draft when every edit is undone', async () => {
@@ -273,8 +273,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('lease template persiste
     });
     expect((await getTemplate(organizationId, again.id, prisma))?.name).toBe('Texas lease 2');
     expect((await getTemplate(organizationId, copy.id, prisma))?.name).toBe('Copy of Texas lease');
-    await deleteUnusedTemplate(organizationId, again.id, prisma);
-    await deleteUnusedTemplate(organizationId, copy.id, prisma);
+    await deleteTemplate(organizationId, again.id, prisma);
+    await deleteTemplate(organizationId, copy.id, prisma);
 
     const choice = async () => {
       const { templates, properties, standardId } = await listTemplates(organizationId, prisma);
@@ -284,11 +284,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('lease template persiste
     expect(await choice()).toBe(standard.id);
     await setTemplateProperties(organizationId, texas.id, [propertyId], prisma);
     expect(await choice()).toBe(texas.id);
-    await expect(deleteUnusedTemplate(organizationId, texas.id, prisma)).rejects.toThrow('in use');
     // With no default of its own, a Texas property still gets the Texas lease.
     await setTemplateProperties(organizationId, texas.id, [], prisma);
     expect(await choice()).toBe(texas.id);
-    await deleteUnusedTemplate(organizationId, texas.id, prisma);
+    // Deleting the property's own template hands it back to the automatic choice.
+    await setTemplateProperties(organizationId, texas.id, [propertyId], prisma);
+    await deleteTemplate(organizationId, texas.id, prisma);
+    expect((await prisma.property.findUniqueOrThrow({ where: { id: propertyId } })).defaultLeaseTemplateId).toBeNull();
     expect(await choice()).toBe(standard.id);
   });
 });

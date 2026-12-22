@@ -13,6 +13,7 @@ const suites: { dir: string; viewport?: { width: number; height: number } }[] = 
   { dir: 'tenants' },
   { dir: 'leases' },
   { dir: 'lease-create' },
+  { dir: 'lease-templates' },
   { dir: 'documents' },
   { dir: 'portfolio' },
   { dir: 'integrations' },

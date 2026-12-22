@@ -809,6 +809,7 @@ export default async function LeaseDetailPage({
                   size: formatFileSize(Number(file.sizeBytes)) || undefined,
                   // An uploaded file is on record, not proof of signatures (as in Documents).
                   signed: file.id === signature.signedFileId && signature.kind === 'SIGNED',
+                  kept: file._count.agreementFiles > 0,
                 }))}
               />
             </section>

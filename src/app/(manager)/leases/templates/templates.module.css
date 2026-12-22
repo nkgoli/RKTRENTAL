@@ -10,9 +10,9 @@
 }
 .card {
   position: relative;
+  top: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
   border: 1px solid var(--rr-border);
   border-radius: 16px;
   background: var(--design-surface);
@@ -67,12 +67,15 @@
   .page,
   .plate {
     transition:
+      top 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
       transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
       border-color var(--rr-duration) ease,
       box-shadow 0.2s ease;
   }
-  .card:hover {
-    transform: translateY(-4px);
+  /* Lifted with `top`: a transform here would make the card clip and carry its open menu. */
+  .card:hover,
+  .card:has(:global(.row-menu-open)) {
+    top: -4px;
   }
   .card:hover .page {
     transform: translateY(-6px);

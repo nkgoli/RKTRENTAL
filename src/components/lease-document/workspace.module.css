@@ -21,6 +21,11 @@
   outline: 2px solid var(--design-primary);
   outline-offset: 2px;
 }
+/* A column that scrolls takes focus so the keyboard can scroll it; its edges are cut off. */
+.page [tabindex='0']:focus-visible {
+  outline: 2px solid var(--design-primary);
+  outline-offset: -2px;
+}
 /* Clear of the panels on both sides. */
 :global(body):has(.page) :global(.toaster) {
   bottom: 24px;

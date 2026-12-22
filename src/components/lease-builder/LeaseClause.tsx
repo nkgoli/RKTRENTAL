@@ -10,7 +10,7 @@ import {
 } from '@/components/lease-document/ClauseEditor';
 import doc from '@/components/lease-document/document.module.css';
 import ws from '@/components/lease-document/workspace.module.css';
-import { SETTING_STEP } from '@/lib/lease-create/agreement';
+import { SETTING_STEP, isRemovable } from '@/lib/lease-create/agreement';
 import type { ResolvedTerm } from '@/lib/lease-create/templates';
 import { WIZARD_STEPS } from '@/lib/lease-create/types';
 import { Glyph } from './icons';
@@ -35,7 +35,7 @@ export function LeaseClause({
   added: boolean;
   on: LeaseClauseEvents;
 }) {
-  const { id, title, source, bold, edited, changed, required } = term;
+  const { id, title, source, bold, edited, changed } = term;
   const setting = SETTING_STEP[term.includeWhen];
   const tag = added ? 'Added' : edited ? 'Edited' : changed ? 'Changed' : null;
   return (
@@ -78,7 +78,7 @@ export function LeaseClause({
             >
               {bold ? 'Regular type' : 'Bold type'}
             </button>
-            {(added || (!required && setting === undefined)) && (
+            {(added || isRemovable(term)) && (
               <button type="button" className="danger" onClick={() => on.action(id, 'remove')}>
                 Remove
               </button>

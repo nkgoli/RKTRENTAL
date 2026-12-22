@@ -285,7 +285,7 @@ export const DOCUMENT_GROUPS: { key: DocumentGroupKey; title: string }[] = [
   { key: 'signed', title: 'Signed agreement' },
   { key: 'addendums', title: 'Addendums' },
   { key: 'inspections', title: 'Inspections & IDs' },
-  { key: 'other', title: 'Other lease files' },
+  { key: 'other', title: 'Other files' },
 ];
 
 /**

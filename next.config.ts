@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { NextConfig } from 'next';
 
 export function contentSecurityPolicy(nodeEnv = process.env.NODE_ENV): string {
@@ -7,6 +8,14 @@ export function contentSecurityPolicy(nodeEnv = process.env.NODE_ENV): string {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  webpack(config, { dir, isServer }) {
+    if (!isServer)
+      config.module.rules.push({
+        test: /[\\/]next[\\/]dist[\\/]compiled[\\/]react-dom[\\/]cjs[\\/]react-dom-client\.production\.js$/,
+        loader: path.join(dir, 'scripts/react-streaming-fix.mjs'),
+      });
+    return config;
+  },
   async headers() {
     return [
       {

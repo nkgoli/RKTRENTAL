@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { builder, next, openBuilder } from '../lease-create/builder';
 
 const managerEmail = 'jordan.mills@rocketrental.example';
 const managerPassword = process.env.ROCKETRENTAL_DEMO_MANAGER_PASSWORD ?? 'JordanDemo#2026';
@@ -37,16 +38,15 @@ test('create-lease links open the wizard prefilled', async ({ page }) => {
     );
   }
 
-  // `fresh` starts a new wizard instead of resuming a draft another suite left on this unit.
-  await page.goto('/leases/new?unit=seed-unit-maple-7&fresh=1');
-  await expect(page.getByText('Build the agreement for Maple Court · Unit 3A')).toBeVisible();
+  // `fresh` starts a new lease instead of resuming a draft another suite left on this unit.
+  await openBuilder(page, 'unit=seed-unit-maple-7&fresh=1');
+  await expect(builder(page)).toContainText('Maple Court · Unit 3A');
 
-  await page.goto('/leases/new?unit=seed-unit-maple-7&applicant=seed-application-olivia&fresh=1');
-  await expect(page.getByText('Build the agreement for Maple Court · Unit 3A')).toBeVisible();
-  // Olivia is an applicant, not a tenant yet; the Tenants step says so.
-  const wizard = page.getByRole('region', { name: 'Create lease' });
-  await wizard.getByRole('button', { name: 'Next', exact: true }).click();
-  await wizard.getByRole('button', { name: 'Next', exact: true }).click();
+  await openBuilder(page, 'unit=seed-unit-maple-7&applicant=seed-application-olivia&fresh=1');
+  await expect(builder(page)).toContainText('Maple Court · Unit 3A');
+  // Olivia is an applicant, not a tenant yet; the People step says so.
+  await next(page, 'Rent');
+  await next(page, 'People');
   await expect(page.getByText('Olivia Reed (olivia.reed@example.com) isn’t a tenant yet.')).toBeVisible();
 
   await page.goto('/tenants/seed-tenant-maple-11');
@@ -81,11 +81,13 @@ test('tenant detail shows emergency contact, notice and writable notes', async (
 
 test('lease detail lists per-signer e-sign events and notice', async ({ page }) => {
   await signIn(page);
-  await page.goto('/leases/seed-lease-maple-11');
-  const signers = page.getByLabel('Signers');
-  await expect(signers.getByText('Alex Rivera')).toBeVisible();
-  await expect(signers.getByText('Signed', { exact: true })).toBeVisible();
-  await expect(page.getByText('Sent for signature: Alex Rivera')).toBeVisible();
+  await page.goto('/leases/seed-lease-maple-11?tab=agreement');
+  const signatures = page.getByRole('region', { name: 'Signatures' });
+  await expect(signatures.getByText('Signed', { exact: true })).toBeVisible();
+  await expect(signatures.getByText('Signed Nov 24, 2025')).toBeVisible();
+  await page.goto('/leases/seed-lease-maple-11?tab=activity');
+  await expect(page.getByText('Signed · Alex Rivera')).toBeVisible();
+  await expect(page.getByText('Sent for signature · Alex Rivera')).toBeVisible();
   await page.screenshot({ path: 'test-results/portfolio-lease-events.png', fullPage: true });
 
   await page.goto('/leases/seed-lease-maple-6');

@@ -5,7 +5,7 @@ import { requireManagerRole } from '@/lib/auth/access';
 import {
   TemplateError,
   createTemplate,
-  deleteUnusedTemplate,
+  deleteTemplate,
   publishTemplate,
   saveTemplateDraft,
   setTemplateProperties,
@@ -120,7 +120,7 @@ export async function setTemplatePropertiesAction(
 export async function deleteLeaseTemplateAction(id: string): Promise<{ ok: true } | Failed> {
   const session = await requireManagerRole();
   try {
-    await deleteUnusedTemplate(session.organizationId, id);
+    await deleteTemplate(session.organizationId, id);
     revalidatePath(LIBRARY);
     return { ok: true };
   } catch (error) {

@@ -173,7 +173,7 @@ export function SigningPage({
         </main>
       ) : (
         <div className={styles.body}>
-          <main className={ws.canvas}>
+          <main className={ws.canvas} tabIndex={0} aria-label="Lease agreement">
             <AgreementSheet
               document={document}
               signers={signers.map((signer) => ({

@@ -157,6 +157,7 @@ const signedPdf = {
   mimeType: 'application/pdf',
   sizeBytes: 24_576n,
   createdAt: day('2025-11-24'),
+  _count: { agreementFiles: 1 },
 };
 
 beforeEach(() => {

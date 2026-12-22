@@ -505,18 +505,6 @@
   padding-right: 56px;
 }
 
-/* A quiet disclosure in a list row. */
-.documentMenu > summary,
-.rename > summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  color: var(--design-primary);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 /* Lease documents: groups of file rows. */
 .documentGroups {
   display: grid;
@@ -539,27 +527,24 @@
 }
 .fileRow {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-areas: 'type meta badges actions';
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 8px 14px;
   padding: 12px 0;
   border-top: 1px solid var(--rr-border);
 }
 .fileType {
-  grid-area: type;
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: var(--rr-primary-tint);
-  color: var(--design-primary);
+  background: var(--hue-tint);
+  color: var(--hue-ink);
   font-size: 12px;
   font-weight: 700;
 }
 .fileMeta {
-  grid-area: meta;
   display: grid;
   min-width: 0;
 }
@@ -572,7 +557,6 @@
   font-size: 13px;
 }
 .fileBadges {
-  grid-area: badges;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -589,48 +573,6 @@
 .restricted svg {
   width: 16px;
   height: 16px;
-}
-.fileActions {
-  grid-area: actions;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.documentMenu {
-  position: relative;
-}
-.documentMenu > summary {
-  padding: 0 8px;
-}
-.menuPanel {
-  display: grid;
-  gap: 10px;
-  width: min(280px, 80vw);
-  margin-top: 8px;
-  padding: 12px;
-  border: 1px solid var(--rr-border);
-  border-radius: var(--rr-card-radius);
-  background: var(--design-surface);
-}
-.menuPanel > a {
-  display: flex;
-  align-items: center;
-  min-height: 36px;
-  color: var(--design-primary);
-  font-weight: 600;
-}
-.menuPanel > button {
-  justify-self: start;
-}
-.rename form {
-  display: grid;
-  gap: 8px;
-}
-.rename input {
-  width: 100%;
-  min-width: 0;
 }
 .uploader {
   margin-top: 16px;
@@ -764,21 +706,18 @@
     flex: 1;
   }
   .fileRow {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas:
-      'type meta'
-      '. badges'
-      '. actions';
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  .fileActions {
-    justify-content: flex-start;
+  .fileMenu {
+    grid-area: 1 / 3;
+  }
+  .fileBadges,
+  .fileOpen {
+    grid-column: 2 / -1;
   }
   .fileBadges:empty {
     display: none;
   }
-  .documentMenu > summary,
-  .rename > summary,
-  .menuPanel > a,
   .goLink {
     min-height: 44px;
   }

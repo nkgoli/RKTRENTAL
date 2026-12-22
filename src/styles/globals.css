@@ -2332,6 +2332,15 @@ h4 {
 .row-menu-panel > form > button:focus-visible {
   background: var(--rr-hover);
 }
+.row-menu-panel > button:disabled {
+  background: transparent;
+  color: var(--design-muted);
+  cursor: default;
+}
+.row-menu-panel > button:disabled > small {
+  margin-inline-start: auto;
+  padding-inline-start: 16px;
+}
 .row-menu-panel > small {
   padding: 6px 10px;
 }

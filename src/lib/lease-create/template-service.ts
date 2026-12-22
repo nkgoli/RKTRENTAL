@@ -538,16 +538,19 @@ export async function setTemplateProperties(
   });
 }
 
-export async function deleteUnusedTemplate(
+/** Leases keep the template they were written from; properties go back to the automatic choice. */
+export async function deleteTemplate(
   organizationId: string,
   templateId: string,
   client: PrismaClient = db,
 ): Promise<void> {
-  const [leases, properties] = await Promise.all([
-    client.lease.count({ where: { organizationId, templateId } }),
-    client.property.count({ where: { organizationId, defaultLeaseTemplateId: templateId } }),
-  ]);
-  if (leases || properties)
-    throw new TemplateError('This template is in use by a lease or a property.');
-  await client.leaseTemplate.deleteMany({ where: { id: templateId, organizationId } });
+  await client.$transaction(async (tx) => {
+    if (await tx.lease.count({ where: { organizationId, templateId } }))
+      throw new TemplateError('This template is in use by a lease.');
+    await tx.property.updateMany({
+      where: { organizationId, defaultLeaseTemplateId: templateId },
+      data: { defaultLeaseTemplateId: null },
+    });
+    await tx.leaseTemplate.deleteMany({ where: { id: templateId, organizationId } });
+  });
 }

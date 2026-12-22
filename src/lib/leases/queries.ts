@@ -40,7 +40,10 @@ export function leasesDb(organizationId: string, client: PrismaClient = db, now 
         where: { id, organizationId },
         include: {
           ...leaseInclude,
-          documents: { orderBy: { createdAt: 'desc' } },
+          documents: {
+            orderBy: { createdAt: 'desc' },
+            include: { _count: { select: { agreementFiles: true } } },
+          },
           charges: { orderBy: { dueDate: 'desc' } },
           payments: { orderBy: { createdAt: 'desc' } },
           events: { orderBy: { createdAt: 'desc' }, include: { tenant: true } },

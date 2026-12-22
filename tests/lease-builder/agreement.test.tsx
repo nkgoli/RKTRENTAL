@@ -64,9 +64,12 @@ const show = (extra: TemplateItem[], overrides: Partial<LeaseBuilderProps> = {})
 const wording = (title: string) => screen.getByRole('textbox', { name: `${title} wording` });
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 /** The tools of the clause being worked on. */
-const removeClause = (name: string) => {
+const openMenu = (name: string) => {
   fireEvent.pointerDown(wording(name));
   fireEvent.click(button(`More for ${name}`));
+};
+const removeClause = (name: string) => {
+  openMenu(name);
   fireEvent.click(button('Remove'));
 };
 const title = (name: string) => screen.getByRole('heading', { level: 2, name });
@@ -132,6 +135,19 @@ describe('the agreement', () => {
     const toast = screen.getByText('Aquariums removed').closest<HTMLElement>('.toast')!;
     fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
     expect(wording('Aquariums')).toBeTruthy();
+  });
+
+  it('leads back to the answer a clause comes from, and keeps what the lease charges', () => {
+    show([
+      { ...clause('no-pets', 'No pets', 'Tenant may not keep a pet.'), includeWhen: 'NO_PETS' },
+    ]);
+    openMenu('Late fee');
+    expect(button('Change in Rent')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    openMenu('No pets');
+    expect(button('Remove')).toBeTruthy();
+    fireEvent.click(button('Change in Details'));
+    expect(title('Details')).toBeTruthy();
   });
 
   it('switches to the lease written for the home’s state', async () => {

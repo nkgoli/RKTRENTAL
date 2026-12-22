@@ -313,11 +313,12 @@ describe('the library', () => {
   const summary = (patch: Partial<TemplateSummary>): TemplateSummary => ({
     ...content(), id: 't1', version: 3, usageCount: 2, hasDraft: false, updatedAt: '2026-12-01T00:00:00.000Z', ...patch,
   });
-  const library = (creating?: string) =>
+  const spareOne = summary({ id: 't2', name: 'Spare', state: null, version: 0, usageCount: 0, hasDraft: true });
+  const library = (creating?: string, templates = [summary({}), spareOne]) =>
     render(
       <ToastProvider>
         <TemplateLibrary
-          templates={[summary({}), summary({ id: 't2', name: 'Spare', state: null, version: 0, usageCount: 0, hasDraft: true })]}
+          templates={templates}
           properties={homes}
           creating={creating}
         />
@@ -328,7 +329,7 @@ describe('the library', () => {
     HTMLDialogElement.prototype.close = function close() { this.open = false; };
   });
 
-  it('says where each template is used and only deletes an unused one', async () => {
+  it('says where each template is used and only deletes one no lease was written from', async () => {
     const user = userEvent.setup();
     library();
     const [first, spare] = within(screen.getByRole('list', { name: 'Lease templates' })).getAllByRole('listitem');
@@ -336,13 +337,24 @@ describe('the library', () => {
     expect(first.textContent).toContain('2 leases');
     expect(first.textContent).toContain('1 property');
     expect(spare.textContent).toContain('Not published');
-    expect(within(first).queryByRole('button', { name: 'Delete', hidden: true })).toBeNull();
+    const kept = within(first).getByRole('button', { name: 'Delete In 2 leases', hidden: true });
+    expect((kept as HTMLButtonElement).disabled).toBe(true);
     mocks.remove.mockResolvedValueOnce({ ok: true });
     await user.click(screen.getByRole('button', { name: 'More for Spare' }));
     await user.click(within(spare).getAllByRole('button', { name: 'Delete' })[0]);
     await user.click(within(screen.getByRole('dialog', { name: 'Delete Spare?' })).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('t2'));
     expect(mocks.refresh).toHaveBeenCalled();
+  });
+
+  it('says which properties lose their template before deleting it', async () => {
+    const user = userEvent.setup();
+    library(undefined, [summary({ usageCount: 0 })]);
+    await user.click(screen.getByRole('button', { name: /^More for / }));
+    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    expect(screen.getByRole('dialog', { name: /^Delete / }).textContent).toContain(
+      '1 property uses it and switches to another template.',
+    );
   });
 
   it('starts from the manager’s own state and uses it for their homes there', async () => {

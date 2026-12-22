@@ -1,0 +1,66 @@
+import { expect, type Page } from '@playwright/test';
+
+export const managerEmail = 'jordan.mills@rocketrental.example';
+export const managerPassword = process.env.ROCKETRENTAL_DEMO_MANAGER_PASSWORD ?? 'JordanDemo#2026';
+export const tenantEmail = 'alex.rivera@email.com';
+export const tenantPassword = process.env.ROCKETRENTAL_DEMO_TENANT_PASSWORD ?? 'AlexDemo#2026';
+
+/** Signs in and leaves on the page asked for. */
+export async function signInTo(
+  page: Page,
+  path: string,
+  email = managerEmail,
+  password = managerPassword,
+) {
+  await page.goto(`/sign-in?next=${encodeURIComponent(path)}`);
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).not.toHaveURL(/\/sign-in/);
+}
+
+export const builder = (page: Page) => page.getByRole('region', { name: 'Create lease' });
+export const step = (page: Page) => page.locator('#step-title');
+/** Every clause, rule and disclosure on the page being written. */
+export const clause = (page: Page, title: string) =>
+  page.locator('section[data-clause]').filter({ has: page.locator(`input[value="${title}"]`) });
+
+/** Nothing works until the page has loaded its script. */
+export async function ready(page: Page, title?: string) {
+  await expect(builder(page)).not.toHaveAttribute('inert', '');
+  if (title) await expect(step(page)).toHaveText(title);
+}
+
+export async function openBuilder(page: Page, query: string, title = 'Term') {
+  await page.goto(`/leases/new?${query}`);
+  await ready(page, title);
+}
+
+export async function next(page: Page, title: string) {
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(step(page)).toHaveText(title);
+}
+
+export async function goTo(page: Page, title: string) {
+  await page
+    .getByRole('navigation', { name: 'Lease steps' })
+    .getByRole('button', { name: new RegExp(`^${title}`) })
+    .click();
+  await expect(step(page)).toHaveText(title);
+}
+
+export async function addTenant(page: Page, name: string) {
+  const search = page.getByRole('searchbox', { name: 'Search tenants by name or email' });
+  await search.fill(name);
+  await search.press('Enter');
+  await expect(page.getByRole('list', { name: 'Selected tenants' })).toContainText(name);
+}
+
+/** No sideways scrolling at this width. */
+export async function fits(page: Page) {
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+}

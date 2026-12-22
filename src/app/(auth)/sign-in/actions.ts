@@ -1,16 +1,10 @@
 'use server';
 
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { authenticateCredentials } from '@/lib/auth/credentials';
 import { safeRedirectTarget } from '@/lib/auth/policy';
 import { INVALID_CREDENTIALS, validateSignIn, type SignInState } from '@/lib/auth/sign-in';
-import {
-  createSessionToken,
-  SESSION_COOKIE,
-  SESSION_TTL_SECONDS,
-  sessionCookieSecure,
-} from '@/lib/auth/session';
+import { startSession } from '@/lib/auth/server-session';
 
 export async function signInAction(
   previousState: SignInState,
@@ -25,13 +19,6 @@ export async function signInAction(
   const identity = await authenticateCredentials(email, password);
   if (!identity) return { email, message: INVALID_CREDENTIALS, attempt };
 
-  const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE, await createSessionToken(identity), {
-    httpOnly: true,
-    secure: sessionCookieSecure(),
-    sameSite: 'lax',
-    path: '/',
-    maxAge: SESSION_TTL_SECONDS,
-  });
+  await startSession(identity);
   redirect(safeRedirectTarget(next, identity.role));
 }

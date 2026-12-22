@@ -4,9 +4,11 @@ import { hueOf } from '@/components/art/hues';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Alert, Badge, Button, Card, cx, pageFrom, paginate } from '@/components/ui';
 import { requireManagerRole } from '@/lib/auth/access';
+import { tenantLogin } from '@/lib/auth/accounts';
 import { db } from '@/lib/db/client';
 import { describePaymentReference } from '@/lib/ledger';
 import { lastDay } from '@/lib/leases/current';
+import { sessionChannel } from '@/lib/mail/channel';
 import { formatBytes, formatDate, formatMoney, initials } from '@/lib/tenants/format';
 import { organizationTenants, type TenantDetail } from '@/lib/tenants/queries';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/tenants/status';
@@ -16,6 +18,7 @@ import { tenantReturnHref } from '../navigation';
 import { TenantPager } from '../Pager';
 import { PaymentHistory } from '../PaymentHistory';
 import { NoticeToast } from '@/components/ui/Toast';
+import { LoginCard } from './LoginCard';
 import styles from '../tenants.module.css';
 import { unitName } from '@/lib/properties/format';
 
@@ -187,16 +190,21 @@ export default async function TenantDetailPage({
     .sort((a, b) => a.getTime() - b.getTime())[0];
   const docLeases = leases.filter((l) => l.documents.length > 0);
   const documentCount = docLeases.reduce((count, lease) => count + lease.documents.length, 0);
-  const autopayOn = currentLease
-    ? (await db.autopaySetting.count({
-        where: {
-          organizationId: session.organizationId,
-          leaseId: currentLease.id,
-          tenantId: tenant.id,
-          enabled: true,
-        },
-      })) > 0
-    : false;
+  const [autopay, login, channel] = await Promise.all([
+    currentLease
+      ? db.autopaySetting.count({
+          where: {
+            organizationId: session.organizationId,
+            leaseId: currentLease.id,
+            tenantId: tenant.id,
+            enabled: true,
+          },
+        })
+      : 0,
+    tenantLogin(session.organizationId, tenant.id),
+    sessionChannel(session),
+  ]);
+  const autopayOn = autopay > 0;
   const events = history(detail);
 
   return (
@@ -304,6 +312,7 @@ export default async function TenantDetailPage({
 
       <nav className={styles.sectionNav} aria-label="Tenant profile sections">
         <a href="#contact">Contact</a>
+        <a href="#login">Login</a>
         <a href="#lease-summary">Lease summary</a>
         <a href="#payment-history">Payments</a>
         <a href="#tenant-documents">Documents</a>
@@ -454,7 +463,10 @@ export default async function TenantDetailPage({
                       <td data-label="Lease / reference">
                         <span>
                           {leases.length > 1 && (
-                            <Link href={`/leases/${lease.id}`}>{unitLabel(lease)}</Link>
+                            <>
+                              <Link href={`/leases/${lease.id}`}>{unitLabel(lease)}</Link>
+                              {' · '}
+                            </>
                           )}
                           <span>{describePaymentReference(payment.providerReference)}</span>
                         </span>
@@ -568,6 +580,16 @@ export default async function TenantDetailPage({
               </dd>
             </dl>
           </Card>
+
+          {login && (
+            <LoginCard
+              tenantId={tenant.id}
+              name={tenant.name}
+              login={login}
+              mode={channel.mode}
+              editHref={`${profileHref}&edit=1#edit-profile`}
+            />
+          )}
 
           <Card id="move-dates" className={cx(styles.pad, styles.stack)}>
             <h2>Move-in / move-out</h2>

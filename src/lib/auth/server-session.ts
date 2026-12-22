@@ -1,6 +1,15 @@
 import { cookies } from 'next/headers';
 import { db } from '@/lib/db/client';
-import { SESSION_COOKIE, verifySessionToken, type AuthRole, type AuthSession } from './session';
+import {
+  createSessionToken,
+  SESSION_COOKIE,
+  SESSION_TTL_SECONDS,
+  sessionCookieSecure,
+  verifySessionToken,
+  type AuthRole,
+  type AuthSession,
+  type SessionIdentity,
+} from './session';
 
 type SessionUser = {
   id: string;
@@ -35,6 +44,17 @@ export function hydrateCurrentSession(token: AuthSession, user: SessionUser | nu
     role: user.role,
     ...(tenantId ? { tenantId } : { tenantId: undefined }),
   };
+}
+
+/** Signs this browser in. The identity comes from a checked password or a checked link. */
+export async function startSession(identity: SessionIdentity): Promise<void> {
+  (await cookies()).set(SESSION_COOKIE, await createSessionToken(identity), {
+    httpOnly: true,
+    secure: sessionCookieSecure(),
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_TTL_SECONDS,
+  });
 }
 
 export async function getSession(): Promise<AuthSession | null> {

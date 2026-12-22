@@ -196,11 +196,12 @@ describe('session cookie transport', () => {
     expect(sessionCookieSecure({ NODE_ENV: 'development', ROCKETRENTAL_AUTH_COOKIE_SECURE: 'false' })).toBe(false);
   });
 
-  it('uses the shared cookie security policy at the sign-in call site', () => {
-    const action = readFileSync(
-      path.join(process.cwd(), 'src/app/(auth)/sign-in/actions.ts'),
-      'utf8',
-    );
-    expect(action).toContain('secure: sessionCookieSecure()');
+  it('uses the shared cookie security policy wherever a browser is signed in', () => {
+    const source = (file: string) => readFileSync(path.join(process.cwd(), 'src', file), 'utf8');
+    expect(source('lib/auth/server-session.ts')).toContain('secure: sessionCookieSecure()');
+    for (const action of ['sign-in/actions.ts', 'welcome/[token]/actions.ts']) {
+      expect(source(`app/(auth)/${action}`)).toContain('startSession(');
+      expect(source(`app/(auth)/${action}`)).not.toContain('createSessionToken');
+    }
   });
 });

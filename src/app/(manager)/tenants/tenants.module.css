@@ -493,6 +493,24 @@
 .contact a {
   display: inline-block;
 }
+/* Not its dialog, which centers itself with its margins. */
+.login > :not(dialog) {
+  margin: 0;
+}
+.login > :not(dialog) + :not(dialog) {
+  margin-top: 12px;
+}
+.loginLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-size: 13px;
+}
+.loginLine > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .rent {
   padding: 16px 0;
   margin: 16px 0;

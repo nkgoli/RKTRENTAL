@@ -1,0 +1,343 @@
+import type { EmailDelivery, Prisma, PrismaClient, User } from '@prisma/client';
+import { db } from '@/lib/db/client';
+import { currentLease } from '@/lib/leases/current';
+import type { OpenChannel, Sender } from '@/lib/mail/channel';
+import { inviteMail } from '@/lib/mail/messages';
+import { nextKey } from '@/lib/mail/pace';
+import { sendMail, type MailKind } from '@/lib/mail/send';
+import { mailStatus, type MailStatus } from '@/lib/mail/status';
+import { validEmail } from '@/lib/notifications/reminder-content';
+import { unitLabel } from '@/lib/properties/format';
+import { lockTenantContacts } from '@/lib/tenants/identity';
+import { emailIs, sameEmail } from './email';
+import { hashPassword } from './password';
+import { roleHome } from './policy';
+import {
+  createRecoveryToken,
+  INVITE_TOKEN_TTL_MS,
+  recoveryTokenClaims,
+  verifyRecoveryToken,
+  type RecoveryIdentity,
+} from './recovery-token';
+import type { AuthRole, SessionIdentity } from './session';
+
+/** Why somebody cannot be given a login, in words a manager can act on. */
+export class AccountError extends Error {}
+
+/* ------------------------------------------------------------------------ Where a login stands */
+
+export type TenantLogin = {
+  /** 'invited' once the emailed link went out, until they choose a password. */
+  state: 'none' | 'invited' | 'active';
+  /** What they sign in with. */
+  email: string | null;
+  /** The email on file, which a new invite goes to. */
+  contact: string | null;
+  /** Somebody else signs in with the email on file. */
+  taken: boolean;
+  /** The last email with a link to choose a password, and whether that link has run out. */
+  mail: MailStatus | null;
+  expired: boolean;
+};
+
+export async function tenantLogin(
+  organizationId: string,
+  tenantId: string,
+  { client = db, now = Date.now() }: { client?: PrismaClient; now?: number } = {},
+): Promise<TenantLogin | null> {
+  const [tenant, taken] = await Promise.all([
+    client.tenant.findFirst({
+      where: { id: tenantId, organizationId },
+      select: { email: true, user: true },
+    }),
+    tenantsWithTakenEmail(organizationId, client),
+  ]);
+  if (!tenant) return null;
+  const contact = tenant.email?.trim() || null;
+  const user = tenant.user?.role === 'TENANT' ? tenant.user : null;
+  const login = { email: user?.email ?? null, contact, taken: taken.has(tenantId) };
+  if (user?.passwordHash) return { ...login, state: 'active', mail: null, expired: false };
+  const mails =
+    user && sameEmail(user.email, contact)
+      ? await client.emailDelivery.findMany({
+          where: {
+            organizationId,
+            kind: { in: ['ACCOUNT_INVITE', 'LEASE_SIGN'] satisfies MailKind[] },
+            recipient: emailIs(user.email),
+          },
+          orderBy: { sentAt: 'desc' },
+          take: 20,
+          select: { id: true, status: true, sentAt: true, errorCode: true },
+        })
+      : [];
+  const mail = mails.length ? mailStatus(mails[0]) : null;
+  // Nobody is invited by an email that never left.
+  const arrived = mails.find(({ status }) => status !== 'FAILED');
+  if (!user || !arrived) return { ...login, state: 'none', mail, expired: false };
+  return {
+    ...login,
+    state: 'invited',
+    mail,
+    // A changed account ends the links sent before.
+    expired:
+      arrived.sentAt.getTime() + INVITE_TOKEN_TTL_MS <= now || arrived.sentAt < user.updatedAt,
+  };
+}
+
+/* ------------------------------------------------------------------------------ Opening a login */
+
+/**
+ * The account a tenant signs in with, opened when they have none. It has no password: only the link
+ * emailed to them can set one. A login already in use is kept, unless `move` says that person's
+ * email has changed for good; the old login then stops working.
+ */
+export async function openTenantAccount(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  tenantId: string,
+  { move = false } = {},
+): Promise<User> {
+  await lockTenantContacts(tx, organizationId);
+  const tenant = await tx.tenant.findFirst({
+    where: { id: tenantId, organizationId },
+    include: { user: true },
+  });
+  if (!tenant) throw new AccountError('Tenant not found.');
+  const email = tenant.email?.trim().toLowerCase();
+  if (!email) throw new AccountError('Add an email first.');
+  if (!validEmail(email)) throw new AccountError(`${email} is not a valid email.`);
+  const { user } = tenant;
+  if (user && (sameEmail(user.email, email) || (user.passwordHash && !move))) return user;
+
+  // Signing in looks an email up in every organization, so it belongs to one account and no other.
+  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`account-email:${email}`}, 0))`;
+  const holders = await tx.user.findMany({
+    where: { email: emailIs(email) },
+    include: { tenant: { select: { id: true } } },
+    take: 2,
+  });
+  const [holder] = holders;
+  // A tenant's account nobody is linked to any more can be theirs.
+  const unused =
+    holders.length === 1 &&
+    holder.organizationId === organizationId &&
+    holder.role === 'TENANT' &&
+    !holder.tenant;
+  if (holder && !unused) throw new AccountError('Someone else signs in with this email.');
+  // The same account: the leases they signed with it stay theirs.
+  if (user && !holder)
+    return tx.user.update({ where: { id: user.id }, data: { email, passwordHash: null } });
+  const account = holder
+    ? await tx.user.update({ where: { id: holder.id }, data: { passwordHash: null } })
+    : await tx.user.create({
+        data: { organizationId, email, name: tenant.name, role: 'TENANT' },
+      });
+  await tx.tenant.update({ where: { id: tenant.id }, data: { userId: account.id } });
+  return account;
+}
+
+/** Tenants who cannot be given a login: somebody else already signs in with their email. */
+export async function tenantsWithTakenEmail(
+  organizationId: string,
+  client: PrismaClient = db,
+): Promise<Set<string>> {
+  const rows = await client.$queryRaw<{ id: string }[]>`
+    SELECT DISTINCT tenant.id
+    FROM "Tenant" tenant
+    JOIN "User" account ON lower(account.email) = lower(btrim(tenant.email))
+    LEFT JOIN "Tenant" holder ON holder."userId" = account.id
+    WHERE tenant."organizationId" = ${organizationId}
+      AND account.id IS DISTINCT FROM tenant."userId"
+      AND NOT (
+        account."organizationId" = tenant."organizationId"
+        AND account.role = 'TENANT'
+        AND holder.id IS NULL
+      )`;
+  return new Set(rows.map(({ id }) => id));
+}
+
+/**
+ * A login nobody has opened yet follows the email on file, and the links sent before stop working.
+ * One in use stays as it is: moving it is a decision of its own.
+ */
+export async function followContactEmail(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  tenantId: string,
+) {
+  const tenant = await tx.tenant.findFirst({
+    where: { id: tenantId, organizationId },
+    include: { user: true },
+  });
+  const user = tenant?.user;
+  if (!user || user.passwordHash || sameEmail(tenant.email, user.email)) return;
+  try {
+    await openTenantAccount(tx, organizationId, tenantId);
+  } catch (error) {
+    if (!(error instanceof AccountError)) throw error;
+    // Nowhere to follow to. The old links still have to end.
+    await tx.user.update({ where: { id: user.id }, data: { updatedAt: new Date() } });
+  }
+}
+
+/* --------------------------------------------------------------------------------- Inviting */
+
+/** Only tenants and owners are let in by an emailed link; a manager's account can do far more. */
+export const canBeInvited = (user: Pick<User, 'role' | 'passwordHash'>) =>
+  !user.passwordHash && (user.role === 'TENANT' || user.role === 'OWNER');
+
+/** The link that opens an account, and then the lease it was sent for. */
+export const inviteUrl = (
+  user: RecoveryIdentity,
+  origin: string,
+  { now, leaseId }: { now?: number; leaseId?: string } = {},
+) =>
+  `${origin}/welcome/${createRecoveryToken(user, { now, purpose: 'account-invite' })}` +
+  (leaseId ? `?lease=${encodeURIComponent(leaseId)}` : '');
+
+export async function inviteTenant(
+  sender: Sender,
+  tenantId: string,
+  channel: OpenChannel,
+  {
+    move = false,
+    client = db,
+    now = Date.now(),
+  }: { move?: boolean; client?: PrismaClient; now?: number } = {},
+): Promise<EmailDelivery> {
+  const { organizationId } = sender;
+  const user = await client.$transaction((tx) =>
+    openTenantAccount(tx, organizationId, tenantId, { move }),
+  );
+  if (!canBeInvited(user)) throw new AccountError('They already have a login.');
+  const about = `account-invite:${user.id}`;
+  const eventKey = await nextKey(client, organizationId, about, user.email, now);
+  const [organization, leases] = await Promise.all([
+    client.organization.findUniqueOrThrow({ where: { id: organizationId } }),
+    client.lease.findMany({
+      where: { organizationId, status: 'ACTIVE', tenants: { some: { tenantId } } },
+      include: { unit: { include: { property: true } } },
+    }),
+  ]);
+  const lease = currentLease(leases, new Date(now));
+  return sendMail(
+    {
+      organizationId,
+      eventKey,
+      kind: 'ACCOUNT_INVITE',
+      recipient: user.email,
+      replyTo: sender.email,
+      content: inviteMail({
+        name: user.name,
+        place: lease && unitLabel(lease.unit.property, lease.unit),
+        url: inviteUrl(user, channel.origin, { now }),
+        manager: sender.name,
+        from: organization.name,
+      }),
+    },
+    { client, transport: channel.transport },
+  );
+}
+
+/* --------------------------------------------------------------------------- Using the link */
+
+const invited = { tenant: { select: { id: true, name: true } } } satisfies Prisma.UserInclude;
+type InvitedUser = Prisma.UserGetPayload<{ include: typeof invited }>;
+type LinkOptions = { client?: PrismaClient; now?: number; secret?: string };
+
+/**
+ * What an invite link leads to: a password to choose, or a login that already has one. Null when the
+ * link is too old, was replaced or was never ours.
+ */
+export async function readInvite(
+  token: string,
+  { client = db, now = Date.now(), secret }: LinkOptions = {},
+): Promise<{ user: InvitedUser; used: boolean } | null> {
+  const purpose = 'account-invite';
+  const claims = recoveryTokenClaims(token, now, purpose, { expired: true });
+  if (!claims) return null;
+  const user = await client.user.findFirst({
+    where: { id: claims.subjectId, organizationId: claims.organizationId },
+    include: invited,
+  });
+  if (!user || (user.role === 'TENANT' ? !user.tenant : user.role !== 'OWNER')) return null;
+  // As it was when the link was made: whoever holds it was invited, whatever happened since.
+  const asInvited = { ...user, passwordHash: null, updatedAt: new Date(claims.authVersion) };
+  const options = { now, secret, purpose } as const;
+  if (!verifyRecoveryToken(token, asInvited, { ...options, expired: true })) return null;
+  if (user.passwordHash) return { user, used: true };
+  return verifyRecoveryToken(token, user, options) ? { user, used: false } : null;
+}
+
+/** Sets the first password and says who that is, or null when the link no longer holds. */
+export async function acceptInvite(
+  token: string,
+  password: string,
+  options: LinkOptions & { hash?: typeof hashPassword } = {},
+): Promise<SessionIdentity | null> {
+  const { client = db } = options;
+  if (password.length < 12 || password.length > 128) return null;
+  const invite = await readInvite(token, options);
+  if (!invite || invite.used) return null;
+  const { user } = invite;
+  const passwordHash = await (options.hash ?? hashPassword)(password);
+  const now = options.now ?? Date.now();
+  // Hashing takes a moment, in which the link can run out.
+  if (!verifyRecoveryToken(token, user, { ...options, now, purpose: 'account-invite' }))
+    return null;
+  const updatedAt = new Date(Math.max(now, user.updatedAt.getTime() + 1));
+  const name = user.tenant?.name ?? user.name;
+  // One of two people with the same link wins; the other finds an account that has a password.
+  const { count } = await client.user.updateMany({
+    where: {
+      id: user.id,
+      organizationId: user.organizationId,
+      passwordHash: null,
+      updatedAt: user.updatedAt,
+    },
+    data: { passwordHash, updatedAt, name },
+  });
+  if (count !== 1) return null;
+  return {
+    subjectId: user.id,
+    organizationId: user.organizationId,
+    authVersion: updatedAt.getTime(),
+    email: user.email,
+    name,
+    role: user.role as AuthRole,
+    ...(user.role === 'TENANT' && user.tenant ? { tenantId: user.tenant.id } : {}),
+  };
+}
+
+/**
+ * Where an invited person goes: to the lease they were asked to sign, or any other that waits for
+ * them, or home. The lease comes from the link, so its page still checks who may see it.
+ */
+export async function landingPage(
+  {
+    organizationId,
+    subjectId,
+    role,
+  }: Pick<SessionIdentity, 'organizationId' | 'subjectId'> & {
+    role: string;
+  },
+  leaseId = '',
+  client: PrismaClient = db,
+): Promise<string> {
+  if (/^[A-Za-z0-9_-]{1,100}$/.test(leaseId)) return `/sign/leases/${leaseId}`;
+  const waiting = await client.leaseAgreementParty.findFirst({
+    where: {
+      organizationId,
+      userId: subjectId,
+      signedAt: null,
+      agreement: {
+        supersededAt: null,
+        signedAt: null,
+        lease: { status: { in: ['DRAFT', 'ACTIVE'] } },
+      },
+    },
+    orderBy: { agreement: { createdAt: 'desc' } },
+    select: { agreement: { select: { leaseId: true } } },
+  });
+  return waiting ? `/sign/leases/${waiting.agreement.leaseId}` : roleHome(role as AuthRole);
+}

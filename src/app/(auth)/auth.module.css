@@ -98,6 +98,12 @@
   border-color: var(--design-danger);
 }
 
+.field input:read-only {
+  border-color: var(--rr-border);
+  background: var(--design-background);
+  color: var(--design-muted);
+}
+
 .labelRow {
   display: flex;
   flex-wrap: wrap;

@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { followContactEmail } from '@/lib/auth/accounts';
 import { db } from '@/lib/db/client';
 import { finishTerms } from '@/lib/lease-create/lease-terms';
 import { closeLease } from '@/lib/leases/close';
@@ -131,6 +132,7 @@ export async function updateTenant(
       },
     });
     if (count === 0) throw new TenantServiceError('Tenant not found.');
+    await followContactEmail(tx, organizationId, tenantId);
   });
 }
 

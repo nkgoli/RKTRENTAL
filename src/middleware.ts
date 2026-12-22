@@ -3,7 +3,8 @@ import { canAccessRole, requiredRoleForRoute, roleHome } from '@/lib/auth/policy
 import { SESSION_COOKIE, verifySessionToken } from '@/lib/auth/session';
 
 export async function middleware(request: NextRequest) {
-  if (request.nextUrl.pathname.startsWith('/apply/')) {
+  // Whoever has one of these links can use it, so it must not travel on or be kept.
+  if (/^\/(?:apply|welcome|recover)\//.test(request.nextUrl.pathname)) {
     const response = NextResponse.next();
     response.headers.set('Cache-Control', 'private, no-store');
     response.headers.set('Referrer-Policy', 'no-referrer');
@@ -78,6 +79,8 @@ export function isAllowedRequestOrigin(
 export const config = {
   matcher: [
     '/apply/:path*',
+    '/welcome/:path+',
+    '/recover/:path+',
     '/dashboard/:path*',
     '/properties/:path*',
     '/tenants/:path*',

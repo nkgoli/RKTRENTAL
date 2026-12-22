@@ -1,0 +1,61 @@
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { Button } from '@/components/ui/Button';
+import { landingPage, readInvite } from '@/lib/auth/accounts';
+import { getSession } from '@/lib/auth/server-session';
+import { AuthCard } from '../../AuthCard';
+import styles from '../../auth.module.css';
+import { SignInForm } from '../../sign-in/SignInForm';
+import { WelcomeForm } from './WelcomeForm';
+
+export const dynamic = 'force-dynamic';
+export const metadata: Metadata = {
+  title: 'Welcome',
+  referrer: 'no-referrer',
+  robots: { index: false, follow: false },
+};
+
+/** Where an emailed invite leads: a first password, then the lease waiting for them. */
+export default async function WelcomePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ lease?: string | string[] }>;
+}) {
+  const [{ token }, query] = await Promise.all([params, searchParams]);
+  const invite = await readInvite(token);
+  if (!invite)
+    return (
+      <AuthCard title="This link no longer works">
+        <Button href="/recover" variant="primary" block>
+          Get a new link
+        </Button>
+      </AuthCard>
+    );
+  const { user, used } = invite;
+  const next = await landingPage(
+    { organizationId: user.organizationId, subjectId: user.id, role: user.role },
+    typeof query.lease === 'string' ? query.lease : '',
+  );
+  const session = await getSession();
+  if (used) {
+    // The link in the email keeps leading to the lease; from now on by signing in.
+    if (session?.subjectId === user.id) redirect(next);
+    return (
+      <AuthCard title="Welcome back">
+        <SignInForm next={next} email={user.email} />
+      </AuthCard>
+    );
+  }
+  return (
+    <AuthCard title={`Welcome, ${user.tenant?.name ?? user.name}`}>
+      <WelcomeForm
+        token={token}
+        email={user.email}
+        lease={/^\/sign\/leases\/([^/]+)$/.exec(next)?.[1]}
+      />
+      {session && <p className={styles.footnote}>This signs {session.name} out.</p>}
+    </AuthCard>
+  );
+}

@@ -32,6 +32,8 @@ export type StateNotice = Source & {
   includeWhen?: IncludeWhen;
   /** The law asks for bold or otherwise conspicuous type. */
   bold?: boolean;
+  /** Another of the state's notices that cannot be true in the same lease. */
+  replaces?: string;
 };
 
 /** The most a deposit can be, in months of rent. */

@@ -27,6 +27,8 @@ export const SAMPLE_CONDITIONS: IncludeWhen[] = [
 /** A made-up lease for which exactly these conditions hold. */
 export function sampleContext(on: ReadonlySet<IncludeWhen>): TermsContext {
   const has = (condition: IncludeWhen) => on.has(condition);
+  // Only a lease that starts between two due dates has a first period of its own.
+  const midMonth = has('PRORATED') || has('RENT_STARTS_LATER');
   return {
     leaseType: has('MONTH_TO_MONTH') ? 'month-to-month' : 'fixed',
     autoRenew: has('AUTO_RENEW'),
@@ -49,8 +51,11 @@ export function sampleContext(on: ReadonlySet<IncludeWhen>): TermsContext {
     moveInFee: has('MOVE_IN_FEE'),
     appliances: has('APPLIANCES'),
     landlordPhone: has('LANDLORD_PHONE'),
-    values: Object.fromEntries(
-      LEASE_FIELDS.filter((field) => field.source === 'lease').map((field) => [field.key, field.sample]),
-    ),
+    values: {
+      ...Object.fromEntries(
+        LEASE_FIELDS.filter((field) => field.source === 'lease').map((field) => [field.key, field.sample]),
+      ),
+      ...(midMonth ? { start_date: 'March 15, 2027', end_date: 'March 14, 2028' } : {}),
+    },
   };
 }

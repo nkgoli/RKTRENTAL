@@ -32,7 +32,7 @@ import {
   knownField,
 } from '@/lib/lease-create/fields';
 import { SAMPLE_CONDITIONS } from '@/lib/lease-create/preview';
-import { applyState, stateLaw, type LocalField } from '@/lib/lease-create/state-leases';
+import { applyState, stateLaw, type LocalField, type ReadyClause } from '@/lib/lease-create/state-leases';
 import {
   LIMITS,
   contentFields,
@@ -42,6 +42,7 @@ import {
   type ContentProblem,
 } from '@/lib/lease-create/template-content';
 import {
+  addReady,
   changedItem,
   clauseSuggestions,
   clauseWithField,
@@ -314,11 +315,11 @@ export function TemplateEditor({
     [template.id],
   );
 
-  const add = (item: NewItem, afterId: string | null | undefined, part: 'title' | 'start') => {
+  const add = (item: ReadyClause, afterId: string | null | undefined, part: 'title' | 'start') => {
     setPicking(null);
     setSheet(null);
     focusClause(item.id, part);
-    change((current) => insertItem(current, item, afterId));
+    change((current) => addReady(current, item, afterId));
   };
 
   const remove = useCallback(

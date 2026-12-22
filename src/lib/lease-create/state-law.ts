@@ -39,7 +39,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
   AK: {
     rules: {
       deposit_return_period: rule(
-        '14 days (30 days if Landlord keeps any of it)',
+        '14 days (30 days if Landlord makes deductions)',
         'Alaska Stat. § 34.03.070(g)',
         'https://www.akleg.gov/basis/statutes.asp?media=print&secStart=34.03.070&secEnd=34.03.070',
       ),
@@ -105,7 +105,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'fee-purpose',
         title: 'Nonrefundable fee',
-        body: 'The move-in fee is nonrefundable. It pays for {{move_in_fee_purpose}}.',
+        body: 'The move-in fee is nonrefundable once Tenant moves in. It pays for {{move_in_fee_purpose}}.',
         includeWhen: 'MOVE_IN_FEE',
         cite: 'Ariz. Rev. Stat. § 33-1321(B)',
         url: 'https://www.azleg.gov/ars/33/01321.htm',
@@ -113,7 +113,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'move-in-papers',
         title: 'Move-in papers',
-        body: 'When Tenant moves in, Landlord will give Tenant a signed copy of this lease and the move-in checklist. Tenant may attend the move-out inspection.',
+        body: 'When Tenant moves in, Landlord will give Tenant a signed copy of this lease and the move-in checklist. Tenant may attend any move-out inspection.',
         cite: 'Ariz. Rev. Stat. § 33-1321(C)',
         url: 'https://www.azleg.gov/ars/33/01321.htm',
       },
@@ -173,7 +173,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
         'https://california.public.law/codes/civil_code_section_1954',
       ),
       landlord_notice_period: rule(
-        '30 days (60 days after a year)',
+        '30 days (60 days once Tenant has lived in the Premises a year)',
         'Cal. Civ. Code § 1946.1',
         'https://law.justia.com/codes/california/code-civ/division-3/part-4/title-5/chapter-2/section-1946-1/',
       ),
@@ -201,6 +201,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
         id: 'rent-limits',
         title: 'Rent limits and just cause',
         body: 'California law limits the amount your rent can be increased. See Section 1947.12 of the Civil Code for more information. California law also provides that after all of the tenants have continuously and lawfully occupied the property for 12 months or more or at least one of the tenants has continuously and lawfully occupied the property for 24 months or more, a landlord must provide a statement of cause in any notice to terminate a tenancy. See Section 1946.2 of the Civil Code for more information.',
+        replaces: 'exempt',
         cite: 'Cal. Civ. Code § 1946.2(f)',
         url: 'https://california.public.law/codes/civil_code_section_1946.2',
       },
@@ -239,6 +240,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
         id: 'exempt',
         title: 'Exemption from rent limits',
         body: 'This property is not subject to the rent limits imposed by Section 1947.12 of the Civil Code and is not subject to the just cause requirements of Section 1946.2 of the Civil Code. This property meets the requirements of Sections 1947.12 (d)(5) and 1946.2 (e)(8) of the Civil Code and the owner is not any of the following: (1) a real estate investment trust, as defined by Section 856 of the Internal Revenue Code; (2) a corporation; or (3) a limited liability company in which at least one member is a corporation.',
+        replaces: 'rent-limits',
         cite: 'Cal. Civ. Code § 1946.2(f)',
         url: 'https://california.public.law/codes/civil_code_section_1946.2',
       },
@@ -253,12 +255,12 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       ),
       entry_notice: { value: 'at least 24 hours’ notice' },
       landlord_notice_period: rule(
-        '21 days (28 days after six months, 91 days after a year)',
+        '21 days (28 days once the tenancy has lasted six months, 91 days once it has lasted a year)',
         'Colo. Rev. Stat. § 13-40-107(1)',
         'https://law.justia.com/codes/colorado/title-13/forcible-entry-and-detainer/article-40/section-13-40-107/',
       ),
       tenant_notice_period: rule(
-        '21 days (28 days after six months, 91 days after a year)',
+        '21 days (28 days once the tenancy has lasted six months, 91 days once it has lasted a year)',
         'Colo. Rev. Stat. § 13-40-107(1)',
         'https://law.justia.com/codes/colorado/title-13/forcible-entry-and-detainer/article-40/section-13-40-107/',
       ),
@@ -477,7 +479,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
   FL: {
     rules: {
       deposit_return_period: rule(
-        '15 days (30 days if Landlord keeps any of it)',
+        '15 days (30 days if Landlord makes deductions)',
         'Fla. Stat. § 83.49',
         'https://www.flsenate.gov/Laws/Statutes/2025/83.49',
       ),
@@ -515,7 +517,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'deposit-account',
         title: 'Deposit account',
-        body: 'Landlord will hold the deposit at {{deposit_institution}}. Within 30 days after receiving it, Landlord will give Tenant the deposit notice state law requires.',
+        body: 'Landlord will hold the security deposit and any pet deposit at {{deposit_institution}}. Within 30 days after receiving a deposit, Landlord will give Tenant the deposit notice state law requires.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'Fla. Stat. § 83.49(2)',
         url: 'https://www.flsenate.gov/Laws/Statutes/2026/0083.49',
@@ -550,7 +552,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'damage-list',
         title: 'Existing damage',
-        body: 'Before Tenant pays the deposit, Landlord will give Tenant a complete written list of existing damage to check against the Premises and keep.',
+        body: 'Before Tenant pays a deposit, Landlord will give Tenant a complete written list of existing damage to check against the Premises and keep.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'Ga. Code Ann. § 44-7-33',
         url: 'https://law.justia.com/codes/georgia/title-44/chapter-7/article-2/section-44-7-33/',
@@ -653,7 +655,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'safer-homes',
         title: 'Safer Homes summary',
-        body: 'Landlord will attach the state’s Summary of Rights for Safer Homes to the front of this lease, and each Tenant will sign it.',
+        body: 'Landlord will attach the state’s Summary of Rights for Safer Homes to the front of this lease, and each person signing as Tenant will sign it.',
         cite: '765 ILCS 752/20',
         url: 'https://dhr.illinois.gov/compliance/real-estate-and-housing/summary-of-rights-for-safer-homes-act.html',
       },
@@ -807,7 +809,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'deposit-account',
         title: 'Deposit account',
-        body: 'Landlord will hold the deposit at {{deposit_institution}}, account number {{deposit_account}}.',
+        body: 'Landlord will hold the security deposit and any pet deposit at {{deposit_institution}}, account number {{deposit_account}}.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'Ky. Rev. Stat. § 383.580(1)',
         url: 'https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=35733',
@@ -815,7 +817,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'damage-list',
         title: 'Existing damage',
-        body: 'Before Tenant pays the deposit, Landlord will give Tenant a complete list of existing damage with the estimated cost to repair it.',
+        body: 'Before Tenant pays a deposit, Landlord will give Tenant a complete list of existing damage with the estimated cost to repair it.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'Ky. Rev. Stat. § 383.580(2)',
         url: 'https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=35733',
@@ -856,7 +858,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
   ME: {
     rules: {
       deposit_return_period: rule(
-        '30 days (21 days if month to month)',
+        '30 days (21 days if this lease is month to month by then)',
         'Me. Rev. Stat. tit. 14, § 6033(2)',
         'https://legislature.maine.gov/legis/statutes/14/title14sec6033.html',
       ),
@@ -910,7 +912,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'late-fee',
         title: 'Late fee limit',
-        body: 'State law allows a late fee of up to 4% of one month’s rent.',
+        body: 'State law allows a late fee of up to 4% of one month’s rent. Tenant never owes more than that.',
         includeWhen: 'LATE_FEE',
         cite: 'Me. Rev. Stat. tit. 14, § 6028',
         url: 'https://www.mainelegislature.org/legis/statutes/14/title14sec6028.html',
@@ -983,7 +985,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'deposit-receipt',
         title: 'Deposit receipt',
-        body: 'Landlord will give Tenant a receipt for the deposit. It explains Tenant’s right to move-in and move-out inspections and to an itemized list of damage, and what Landlord owes for missing a deadline.',
+        body: 'Landlord will give Tenant a receipt for each deposit. It explains Tenant’s right to move-in and move-out inspections and to an itemized list of damage, and what Landlord owes for missing a deadline.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'Md. Code Ann., Real Prop. § 8-203.1',
         url: 'https://mgaleg.maryland.gov/mgawebsite/Laws/StatuteText?article=grp&section=8-203.1',
@@ -1040,14 +1042,14 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'maintenance-contact',
         title: 'Owner and maintenance',
-        body: '{{landlord_name}}, {{landlord_address}}, {{landlord_phone}}, is responsible for maintenance and accepts violation notices and legal papers for the owner.',
+        body: '{{landlord_name}}, {{landlord_address}}, {{landlord_phone}}, is responsible for Landlord’s repairs and accepts violation notices and legal papers.',
         cite: '940 Mass. Code Regs. 3.17(3)(b)',
         url: 'https://www.law.cornell.edu/regulations/massachusetts/940-CMR-3-17',
       },
       {
         id: 'deposit-rights',
         title: 'Deposit rights',
-        body: 'Landlord will hold the deposit in a separate, interest-bearing account, give Tenant a receipt with the bank’s name and the account number, and pay the interest state law requires.',
+        body: 'Landlord will hold the security deposit and any pet deposit in a separate, interest-bearing account, give Tenant a receipt with the bank’s name and the account number, and pay the interest state law requires.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: '940 Mass. Code Regs. 3.17(3)(b)',
         url: 'https://www.law.cornell.edu/regulations/massachusetts/940-CMR-3-17',
@@ -1055,7 +1057,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'condition',
         title: 'Statement of condition',
-        body: 'Landlord will give Tenant a signed statement of the condition of the Premises when Landlord receives the deposit or within 10 days after the tenancy starts, whichever is later.',
+        body: 'Landlord will give Tenant a signed statement of the condition of the Premises when Landlord receives a deposit or within 10 days after the tenancy starts, whichever is later.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'Mass. Gen. Laws ch. 186, § 15B(2)(c)',
         url: 'https://www.mass.gov/info-details/mandatory-statement-of-condition',
@@ -1109,7 +1111,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'deposit-account',
         title: 'Deposit account',
-        body: 'Landlord will hold the deposit at {{deposit_institution}}. Within 14 days after Tenant moves in, Landlord will give Tenant the deposit notice state law requires. Tenant will give Landlord a forwarding address in writing within 4 days after moving out.',
+        body: 'Landlord will hold the security deposit and any pet deposit at {{deposit_institution}}. Within 14 days after Tenant moves in, Landlord will give Tenant the deposit notice state law requires. Tenant will give Landlord a forwarding address in writing within 4 days after moving out.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'Mich. Comp. Laws § 554.603',
         url: 'https://www.legislature.mi.gov/Laws/MCL?objectName=mcl-554-603',
@@ -1210,7 +1212,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
   MT: {
     rules: {
       deposit_return_period: rule(
-        '10 days (30 days if Landlord keeps any of it)',
+        '10 days (30 days if Landlord makes deductions)',
         'Mont. Code Ann. § 70-25-202',
         'https://mca.legmt.gov/bills/mca/title_0700/chapter_0250/part_0020/section_0020/0700-0250-0020-0020.html',
       ),
@@ -1280,7 +1282,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'electronic-notices',
         title: 'Electronic notices',
-        body: 'Tenant may withdraw consent to electronic notices at any time and get paper notices instead.',
+        body: 'Tenant may stop email notices at any time and get paper notices instead.',
         cite: 'Neb. Rev. Stat. § 76-1474 (2025 LB 185)',
         url: 'https://nebraskalegislature.gov/FloorDocs/109/PDF/Slip/LB185.pdf',
       },
@@ -1388,7 +1390,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'deposit-receipt',
         title: 'Deposit receipt',
-        body: 'Landlord will give Tenant a signed receipt that states the deposit amount and where it is held.',
+        body: 'Landlord will give Tenant a signed receipt that states the amount of each deposit and where it is held.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'N.H. Rev. Stat. Ann. § 540-A:6',
         url: 'https://gc.nh.gov/rsa/html/LV/540-A/540-A-6.htm',
@@ -1424,7 +1426,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'flood',
         title: 'Flood risk',
-        body: 'Before Tenant signs, Landlord will give Tenant the state’s flood risk notice as a separate rider, and Tenant will sign for it.',
+        body: 'Before Tenant signs, Landlord will give Tenant the state’s flood risk notice as a separate document, and Tenant will sign for it.',
         cite: 'N.J. Stat. Ann. § 46:8-50',
         url: 'https://law.justia.com/codes/new-jersey/title-46/section-46-8-50/',
       },
@@ -1445,7 +1447,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'deposit-account',
         title: 'Deposit account',
-        body: 'Landlord will hold the deposit at {{deposit_institution}}. Within 30 days after receiving it, Landlord will tell Tenant in writing the account type, interest rate and amount.',
+        body: 'Landlord will hold the security deposit and any pet deposit at {{deposit_institution}}. Within 30 days after receiving a deposit, Landlord will tell Tenant in writing the account type, interest rate and amount.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'N.J. Stat. Ann. § 46:8-19',
         url: 'https://www.nj.gov/dca/codes/publications/pdf_lti/sdepsit_law.pdf',
@@ -1496,7 +1498,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       ),
       entry_notice: { value: 'at least 24 hours’ notice' },
       landlord_notice_period: rule(
-        '30 days (60 days after a year, 90 days after two years)',
+        '30 days (60 days once Tenant has lived in the Premises a year, 90 days once it is two years)',
         'N.Y. Real Prop. Law §§ 226-c, 232-b',
         'https://law.justia.com/codes/new-york/rpp/article-7/226-c/',
       ),
@@ -1599,7 +1601,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'deposit-account',
         title: 'Deposit account',
-        body: 'Landlord will hold the deposit at {{deposit_institution}}.',
+        body: 'Landlord will hold the security deposit and any pet deposit at {{deposit_institution}}.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'N.C. Gen. Stat. § 42-50',
         url: 'https://www.ncleg.net/EnactedLegislation/Statutes/HTML/BySection/Chapter_42/GS_42-50.html',
@@ -1721,7 +1723,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
         'https://oregon.public.law/statutes/ors_90.322',
       ),
       landlord_notice_period: rule(
-        '30 days (90 days after the first year)',
+        '30 days (90 days once Tenant has lived in the Premises a year)',
         'Or. Rev. Stat. § 90.427',
         'https://oregon.public.law/statutes/ors_90.427',
       ),
@@ -1942,7 +1944,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'deposit-account',
         title: 'Deposit account',
-        body: 'Landlord will hold the deposit in a separate account at {{deposit_institution}}.',
+        body: 'Landlord will hold the security deposit and any pet deposit in a separate account at {{deposit_institution}}.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'Tenn. Code Ann. § 66-28-301',
         url: 'https://law.justia.com/codes/tennessee/title-66/chapter-28/part-3/section-66-28-301/',
@@ -2061,7 +2063,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
         'https://legislature.vermont.gov/statutes/section/09/137/04460',
       ),
       landlord_notice_period: rule(
-        '30 days (60 days after two years)',
+        '30 days (60 days once Tenant has lived in the Premises two years)',
         '9 V.S.A. §§ 4467, 4456(d)',
         'https://legislature.vermont.gov/statutes/section/09/137/04467',
       ),
@@ -2123,7 +2125,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'charges',
         title: 'Listed charges',
-        body: 'No additional security deposit or rent may be charged unless it is listed at the start of this lease or added by a separate addendum after both parties sign.',
+        body: 'No additional security deposit or rent may be charged unless it is listed at the start of this lease or added by a separate addendum after both parties sign. A rent change this lease allows is not additional rent.',
         cite: 'Va. Code Ann. § 55.1-1204.1',
         url: 'https://law.lis.virginia.gov/vacode/title55.1/chapter12/section55.1-1204.1/',
       },
@@ -2175,14 +2177,14 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'flood',
         title: 'Flood information',
-        body: 'The county has information about flood risk, including whether the Premises may be in a flood hazard area. Landlord’s insurance does not cover Tenant’s belongings.',
+        body: 'The county has information about flood risk and flood hazard areas. Landlord’s insurance does not cover Tenant’s belongings.',
         cite: 'Wash. Rev. Code § 59.18.060(13)',
         url: 'https://app.leg.wa.gov/rcw/default.aspx?cite=59.18.060',
       },
       {
         id: 'fire-safety',
         title: 'Fire safety',
-        body: 'Before Tenant moves in, Landlord and Tenant will sign the state’s fire safety notice, which covers the smoke detectors Tenant must maintain.',
+        body: 'Before Tenant moves in, Landlord and Tenant will sign the state’s fire safety notice, which covers Tenant’s smoke alarm duties.',
         cite: 'Wash. Rev. Code § 59.18.060',
         url: 'https://app.leg.wa.gov/rcw/default.aspx?cite=59.18.060',
       },
@@ -2204,7 +2206,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'deposit-account',
         title: 'Deposit account',
-        body: 'Landlord will hold the deposit at {{deposit_institution}} and give Tenant a written receipt for it.',
+        body: 'Landlord will hold the security deposit and any pet deposit at {{deposit_institution}} and give Tenant a written receipt.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'Wash. Rev. Code § 59.18.270',
         url: 'https://app.leg.wa.gov/rcw/default.aspx?cite=59.18&full=true',
@@ -2285,7 +2287,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
       {
         id: 'check-in',
         title: 'Check-in rights',
-        body: 'Before paying the deposit, Tenant may ask for a list of the damage charged to the last tenant’s deposit.',
+        body: 'Before paying a deposit, Tenant may ask for a list of the damage charged to the last tenant’s deposit.',
         includeWhen: 'SECURITY_DEPOSIT',
         cite: 'Wis. Admin. Code § ATCP 134.06(1)',
         url: 'https://docs.legis.wisconsin.gov/code/admin_code/atcp/090/134/06',

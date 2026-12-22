@@ -7,7 +7,7 @@ import {
   splitWording,
   usesOldPartyNames,
 } from './fields';
-import { optionalDisclosures, stateDisclosures } from './state-leases';
+import { optionalDisclosures, stateDisclosures, type ReadyClause } from './state-leases';
 import { SECTIONS, type TemplateContent, type TemplateItem, type TemplateSection } from './templates';
 import { STATE_NAMES, stateCode } from './us-states';
 
@@ -53,6 +53,21 @@ export function insertItem(
     id, section, title, body, includeWhen, required, order: at, ...(bold ? { bold } : {}),
   });
   return withItems(content, items);
+}
+
+/** A clause that came with a template, whichever template's id it carries now. */
+export const isSlug = (id: string, slug: string): boolean => id.split('.').pop() === slug;
+
+/** Adds a ready-made clause, in the place of the one it cannot stand beside when there is one. */
+export function addReady(
+  content: TemplateContent,
+  { replaces, ...ready }: ReadyClause,
+  afterId?: string | null,
+): TemplateContent {
+  const gone = replaces && content.items.find((item) => isSlug(item.id, replaces));
+  return gone
+    ? removeItem(insertItem(content, ready, gone.id), gone.id)
+    : insertItem(content, ready, afterId);
 }
 
 export const removeItem = (content: TemplateContent, id: string): TemplateContent =>
@@ -174,7 +189,7 @@ export const withModernPartyNames = (content: TemplateContent): TemplateContent 
     ),
   );
 
-export type ClauseSuggestion = NewItem & { group: string };
+export type ClauseSuggestion = ReadyClause & { group: string };
 
 /** Ready-made clauses that are not in this template yet. */
 export function clauseSuggestions(

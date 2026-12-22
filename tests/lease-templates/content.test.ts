@@ -9,6 +9,7 @@ import {
   splitWording,
   usesOldPartyNames,
 } from '@/lib/lease-create/fields';
+import { templateConflicts } from '@/lib/lease-create/conflicts';
 import { CLAUSE_LIBRARY, GENERIC_ITEMS, GENERIC_VALUES, genericContent } from '@/lib/lease-create/generic-lease';
 import {
   applyState,
@@ -28,6 +29,7 @@ import {
   sameContent,
 } from '@/lib/lease-create/template-content';
 import {
+  addReady,
   changedItem,
   clauseSuggestions,
   duplicateItem,
@@ -259,10 +261,23 @@ describe('editing a template', () => {
   it('offers clauses that are not in the lease yet', () => {
     const general = genericContent('General');
     const titles = clauseSuggestions(general, 'CLAUSE').map((item) => item.title);
-    expect(titles).toContain('Pet rent');
+    expect(titles).toContain('Early move-out fee');
     expect(titles).not.toContain('Rent');
     expect(clauseSuggestions(removeItem(general, 'rent'), 'CLAUSE').map((item) => item.title)).toContain('Rent');
     expect(clauseSuggestions(general, 'RULE').every((item) => item.section === 'RULE')).toBe(true);
+  });
+
+  it('puts a notice in the place of the one it rules out', () => {
+    const covered = stateLease('CA');
+    const at = covered.items.findIndex((item) => item.id === 'ca-rent-limits');
+    const exempt = clauseSuggestions(covered, 'DISCLOSURE').find((item) => item.id === 'ca-exempt')!;
+    const swapped = addReady(covered, { ...exempt, id: 'lease.ca-exempt' }, null);
+    expect(swapped.items).toHaveLength(covered.items.length);
+    expect(swapped.items[at].id).toBe('lease.ca-exempt');
+    expect(templateConflicts(swapped)).toEqual([]);
+    // And back again.
+    const limits = clauseSuggestions(swapped, 'DISCLOSURE').find((item) => item.id === 'ca-rent-limits')!;
+    expect(addReady(swapped, limits).items.map((item) => item.id)).toEqual(covered.items.map((item) => item.id));
   });
 
   it('changes Lessor and Lessee to Landlord and Tenant, except in the federal lead warning', () => {

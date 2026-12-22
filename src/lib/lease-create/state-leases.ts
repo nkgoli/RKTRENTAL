@@ -39,7 +39,9 @@ export function lateFeeLimit(state: string | null | undefined, rent: number) {
 const LAW_OF = 'The law where the Premises are located';
 const lawOf = (code: StateCode | null) => (code ? `${STATE_NAMES[code]} law` : LAW_OF);
 const slugFor = (code: StateCode, notice: StateNotice) => `${code.toLowerCase()}-${notice.id}`;
-const asItem = (code: StateCode, notice: StateNotice, id: string): Omit<TemplateItem, 'order'> => ({
+/** A ready-made clause; `replaces` names the one it cannot stand beside, by the end of its id. */
+export type ReadyClause = Omit<TemplateItem, 'order'> & { replaces?: string };
+const asItem = (code: StateCode, notice: StateNotice, id: string): ReadyClause => ({
   id,
   section: 'DISCLOSURE',
   title: notice.title,
@@ -47,19 +49,20 @@ const asItem = (code: StateCode, notice: StateNotice, id: string): Omit<Template
   includeWhen: notice.includeWhen ?? 'ALWAYS',
   required: true,
   ...(notice.bold ? { bold: true } : {}),
+  ...(notice.replaces ? { replaces: `${code.toLowerCase()}-${notice.replaces}` } : {}),
 });
 
 /** The notices a state wants in every lease, as clauses. */
 export const stateDisclosures = (
   code: StateCode,
   makeId: (slug: string) => string = (slug) => slug,
-): Omit<TemplateItem, 'order'>[] =>
+): ReadyClause[] =>
   (STATE_LAW[code].disclosures ?? []).map((notice) =>
     asItem(code, notice, makeId(slugFor(code, notice))),
   );
 
 /** Notices for some of a state's leases only. */
-export const optionalDisclosures = (code: StateCode): Omit<TemplateItem, 'order'>[] =>
+export const optionalDisclosures = (code: StateCode): ReadyClause[] =>
   (STATE_LAW[code].optional ?? []).map((notice) => ({
     ...asItem(code, notice, slugFor(code, notice)),
     required: false,
@@ -120,7 +123,10 @@ export function applyState(
     ...content,
     state: to,
     values,
-    items: [...kept, ...added].map((item, order) => ({ ...item, order })),
+    items: [
+      ...kept,
+      ...added.map(({ replaces: _replaces, ...item }) => item),
+    ].map((item, order) => ({ ...item, order })),
   };
 }
 

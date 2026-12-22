@@ -54,6 +54,27 @@ describe('ready-made leases never contradict themselves', () => {
     }
   });
 
+  it.each(LEASES)('%s says when things are due and what its words mean once', (_, content) => {
+    for (const on of SITUATIONS) {
+      const context = sampleContext(new Set(on));
+      const terms = resolveTerms({ ...withLibrary(content), id: 'lease', version: 1 }, context)
+        .filter((term) => term.included);
+      const lease = terms.map((term) => term.body).join('\n');
+      // The first rent period starts when the lease does.
+      const period = /(?:Rent for|due for) (\w+ \d+, \d{4}) through/.exec(lease);
+      const start = /begins on (\w+ \d+, \d{4})/.exec(lease)![1];
+      if (period) expect(period[1], on.join(' ')).toBe(start);
+      else expect(start).toMatch(/ 1, /);
+      // The ledger charges deposits and the move-in fee on the start date.
+      for (const { title, body } of terms)
+        if (['Security deposit', 'Pet deposit', 'Move-in fee'].includes(title))
+          expect(body, title).toContain('by the start date');
+      expect(lease.match(/The tenancy ends when/g)).toHaveLength(1);
+      expect(lease.match(/they control in this order/g)).toHaveLength(1);
+      expect(lease).not.toMatch(/\.\.|\bfor any other reason\b|\bthe deposit at\b/);
+    }
+  });
+
   it('California’s covered and exempt notices cannot both stay', () => {
     const [exempt] = optionalDisclosures('CA');
     const both = insertItem(stateLease('CA'), exempt);

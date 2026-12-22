@@ -62,6 +62,13 @@ describe('wording that cannot both be true', () => {
     ['Early move-out fee', 'Tenant may end this lease early by paying two months’ rent.', 'The early termination fee is one month’s rent.'],
     ['Payment method', 'Tenant will pay rent online or by check.', 'Rent must be paid with certified funds.'],
     ['Running a business', 'Tenant may not run a business that brings customers.', 'Tenant may run a business from the Premises.'],
+    ['Landlord’s notice to end', 'Landlord’s notice period is 60 days and Tenant’s is 30 days, or longer if the law requires.', 'Landlord may end this tenancy with 30 days’ notice.'],
+    ['Tenant’s notice to end', 'Landlord’s notice period is then 30 days and Tenant’s is 30 days, or longer if the law requires.', 'Tenant must give 60 days’ written notice before moving out.'],
+    ['Tenant’s notice to end', 'Landlord’s notice period is 30 days (60 days once Tenant has lived in the Premises a year) and Tenant’s is 30 days.', 'Tenant must give 60 days’ written notice before moving out.'],
+    ['First rent payment', 'The first rent payment is due on {{first_rent_date}}.', 'The first payment is due on March 1, 2027.'],
+    ['Refund of the move-in fee', 'The move-in fee is nonrefundable once Tenant moves in.', 'The move-in fee is refundable.'],
+    ['Deposit due', 'The security deposit is $1,500, due by the start date unless Landlord already holds it.', 'Tenant will pay the security deposit when signing this lease.'],
+    ['Forwarding address', 'Tenant will give Landlord a forwarding address in writing within 4 days after moving out.', 'Tenant must provide a forwarding address no later than 10 days after move-out.'],
     ['Assistance animals', 'An assistance animal is not a pet.', 'No pets, including service animals, may live in the Premises.'],
   ])('%s: %s / %s', (subject, a, b) => {
     expect(subjects(a, b)).toContain(subject);
@@ -109,6 +116,13 @@ describe('wording that goes together', () => {
     ['If rent is more than 5 days late, Tenant will pay a late fee of $50.', 'State law allows a late fee of up to 4% of one month’s rent.'],
     ['The notice period is one month for Landlord and one month for Tenant.', 'Landlord will give Tenant the deposit notice state law requires. Tenant will give Landlord a forwarding address in writing within 4 days after moving out.'],
     ['The notice period is 30 days (60 days after a year) for Landlord and 30 days for Tenant.', 'After all of the tenants have lawfully occupied the property for 12 months or more, a landlord must provide a statement of cause in any notice to terminate a tenancy.'],
+    ['Landlord’s notice period is 30 days (60 days once Tenant has lived in the Premises a year) and Tenant’s is 30 days, or longer if the law requires.', 'Landlord may end a month-to-month tenancy with 60 days’ notice.'],
+    ['Landlord’s notice period is 21 days (28 days once the tenancy has lasted six months, 91 days once it has lasted a year) and Tenant’s is 21 days.', 'Tenant must give 21 days’ notice before moving out.'],
+    ['Landlord’s notice period is then the time the law requires and Tenant’s is 30 days, or longer if the law requires.', 'Tenant must give 30 days’ notice before moving out.'],
+    ['Tenant will give Landlord a forwarding address in writing.', 'Tenant will give Landlord a forwarding address in writing within 4 days after moving out.'],
+    ['The security deposit is $1,500, due by the start date unless Landlord already holds it.', 'Before Tenant pays a deposit, Landlord will give Tenant a list of existing damage.'],
+    ['The security deposit is $1,500, due by the start date.', 'Landlord and Tenant will sign the energy disclosure before Tenant signs this lease or pays a deposit.'],
+    ['The first rent payment is due on {{first_rent_date}}.', 'The security deposit is $1,500, due by the start date.'],
     ['The Premises are in a flood hazard area.', 'The county has information about flood risk, including whether the Premises may be in a flood hazard area.'],
   ])('%s / %s', (a, b) => {
     expect(subjects(a, b)).toEqual([]);

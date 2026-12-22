@@ -76,13 +76,13 @@ export const LEASE_FIELDS: LeaseField[] = [
   shared('quiet_hours', 'Quiet hours', 'House rules', '10:00 p.m. to 7:00 a.m.'),
   shared('early_termination_notice_days', 'Early move-out notice (days)', 'House rules', '60'),
   shared('early_termination_fee', 'Early move-out fee', 'House rules', 'two months’ rent'),
-  shared('pet_rent', 'Monthly pet rent', 'House rules', '$35.00'),
 
   // Used by earlier templates and by leases made from them.
   lease('owner_agent_name', 'Landlord or agent name', 'Parties', 'Harbor Homes LLC', true),
   lease('owner_agent_address', 'Landlord or agent address', 'Parties', '100 Main Street, Suite 2', true),
   lease('lessor_notice_address', 'Landlord notice address', 'Parties', '100 Main Street, Suite 2', true),
   lease('emergency_phone', 'Emergency phone', 'Parties', '(555) 010-0100', true),
+  shared('pet_rent', 'Monthly pet rent', 'House rules', '$35.00', true),
   shared('monthly_notice_days', 'Month-to-month notice (days)', 'Local rules', '30', true),
   shared('entry_notice_hours', 'Entry notice (hours)', 'Local rules', '24', true),
   shared('bed_bug_lookback_months', 'Bed bug history (months)', 'Local rules', '12', true),

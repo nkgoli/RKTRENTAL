@@ -175,25 +175,28 @@ const oneOf = (...options: [key: string, text: string, pattern: RegExp][]) => (s
   return match ? said([match[0], match[1]]) : said();
 };
 
+const REFUND = oneOf(
+  ['no', 'Nonrefundable', /\bnon-?refundable\b|\bnot (?:be )?refund(?:able|ed)\b/i],
+  ['yes', 'Refundable', /\brefundable\b|\b(?:will|must|shall) (?:return|refund)\b|\bbe (?:returned|refunded)\b/i],
+);
+
 /** Notice that Landlord or Tenant has to give, when a sentence sets one for each of them. */
-const noticeFrom = (who: 'landlord' | 'tenant') => (sentence: string): Said => {
+const noticeFrom = (who: 'landlord' | 'tenant') => (text: string): Said => {
+  // "60 days once Tenant has lived there a year" is a notice of 60 days, then who gets the longer one.
+  const sentence = text.replace(/\bonce\b[^(),.;]*/gi, (part) => ' '.repeat(part.length));
   const either = /\beither (?:party|side)\b|\bboth parties\b|\b(?:landlord|tenant) (?:or|and) (?:landlord|tenant)\b/i.test(sentence);
   const found: Said = new Map();
-  for (const { key, text, index } of lengths(sentence)) {
+  for (const { key, text: length, index } of lengths(sentence)) {
+    const before = sentence.slice(0, index);
+    const after = sentence.slice(index + length.length);
     // "28 days after six months": the notice, then how long the tenancy has lasted. "Within 4 days
     // after moving out" is a deadline, not a notice.
-    if (/\b(?:day|week|month)s?\s+after\s+$/i.test(sentence.slice(0, index))) continue;
-    if (/^\s+(?:after|of|from|following)\s+(?:mov|vacat|the (?:tenancy|lease)|leav)/i.test(sentence.slice(index + text.length))) continue;
-    const named = new RegExp(`^(?:[’']s?)?(?: written)?(?: notice)? (?:for|from|by) (?:the )?(${TENANT}|${LANDLORD})\\b`, 'i').exec(
-      sentence.slice(index + text.length),
-    );
-    const giver =
-      named?.[1] ??
-      (either
-        ? who
-        : [...sentence.slice(0, index).matchAll(new RegExp(`\\b(${TENANT}|${LANDLORD}) (?:will|must|shall|may|can|gives?|has|agrees?)\\b`, 'gi'))].at(-1)?.[1]) ??
-      who;
-    if (side(giver)[0] === who) found.set(key, text);
+    if (/\b(?:day|week|month)s?\s+after\s+$/i.test(before)) continue;
+    if (/^\s+(?:after|of|from|following)\s+(?:mov|vacat|the (?:tenancy|lease)|leav)/i.test(after)) continue;
+    const named = new RegExp(`^(?:[’']s?)?(?: written)?(?: notice)? (?:for|from|by) (?:the )?(${TENANT}|${LANDLORD})\\b`, 'i').exec(after);
+    const owned = [...before.matchAll(new RegExp(`\\b(${TENANT}|${LANDLORD})(?:[’']s? (?:notice|is)| (?:will|must|shall|may|can|gives?|has|agrees?))\\b`, 'gi'))].at(-1);
+    const giver = named?.[1] ?? (either ? who : owned?.[1]) ?? who;
+    if (side(giver)[0] === who) found.set(key, length);
   }
   return found;
 };
@@ -256,6 +259,7 @@ export const SUBJECTS: Subject[] = [
 
   { name: 'Rent', field: 'monthly_rent', about: [/\brent\b/i, /\bmonth(?:ly)?\b|\brent (?:is|will be|of)\b/i], not: /\b(?:pet|storage|parking|garage|prorated|daily|market) rent\b|\b(?:late|deposit|instead|fee|fees|increase\w*|insurance|first month|last month|each day)\b/i, read: money('monthly_rent') },
   { name: 'Rent due day', field: 'rent_due_day', phrase: (value) => `on the ${value}`, about: [/\brent\b/i, /\b(?:due|paid|payable|pay)\b/i], not: /\bnotice\b|\blate\b|\breceived\b/i, read: dayOfMonth },
+  { name: 'First rent payment', field: 'first_rent_date', phrase: (value) => `is due on ${value}`, about: [/\bfirst (?:rent payment|payment|rent)\b/i, /\bdue\b/i], not: /\bdeposit\b|\bfee\b/i, read: date('first_rent_date') },
   { name: 'Payment method', about: [/\bpay(?:s|ments?)?\b|\bpaid\b/i, /\brent\b|\btenant will pay\b/i, /\b(?:online|check|money order|certified funds|cash)\b/i], not: /\breturn|\bbounced\b|\bdeposit\b|\bnot\b|\bno cash\b/i, read: (text) => {
     const ways = ['online', 'check', 'money order', 'certified funds', 'cash', 'another method'].filter((way) => new RegExp(`\\b${way}`, 'i').test(text));
     return new Map(ways.map((way) => [way, way.charAt(0).toUpperCase() + way.slice(1)]));
@@ -264,6 +268,7 @@ export const SUBJECTS: Subject[] = [
   { name: 'Grace period', field: 'grace_period_days', phrase: days, about: [/\blate (?:payment )?(?:fee|charge)s?\b|\bgrace period\b/i], read: time },
   { name: 'Returned payment fee', field: 'returned_payment_fee', about: [/\b(?:returned|returns|bounced|dishonored|nsf|insufficient)\b/i, /\b(?:payments?|checks?|funds)\b/i], not: /\bdeposit\b/i, read: money('returned_payment_fee') },
   { name: 'Move-in fee', field: 'move_in_fee', about: [/\bmove-in fee\b/i], read: money('move_in_fee') },
+  { name: 'Refund of the move-in fee', about: [/\bmove-in fee\b/i, /\b(?:non-?)?refund\w*\b/i], read: REFUND },
   { name: 'Key fee', field: 'key_fee', about: [/\bkeys?\b/i, /\b(?:pay|fee|charge|cost)\w*\b/i], not: /\block(?:ed)?[- ]?outs?\b|\bdeposit\b/i, read: money('key_fee') },
   { name: 'Pet rent', field: 'pet_rent', about: [/\bpet rent\b/i], read: money('pet_rent') },
   { name: 'Notice of a rent change', about: [/\brent\b/i, /\b(?:chang|increas|rais)\w+\b/i], near: /\bnotice\b/i, read: time },
@@ -276,8 +281,13 @@ export const SUBJECTS: Subject[] = [
   { name: 'Security deposit', field: 'security_deposit', about: [/\bsecurity deposit\b/i, /\b(?:is|of|will be|pay|pays)\b/i], not: /\bpet deposit\b|\binterest\b|\bwithin\b|\bmonth/i, read: money('security_deposit') },
   { name: 'Pet deposit', field: 'pet_deposit', about: [/\bpet deposit\b/i, /\b(?:is|of|will be|pay|pays)\b/i], not: /\bwithin\b/i, read: money('pet_deposit') },
   { name: 'Deposit return', about: [/\bdeposit\b|\breturn the rest\b/i, /\b(?:return|refund|send|mail|give back|account)\w*\b/i, /\b(?:within|later than|at most|less than)\b|\bdays? (?:after|of|from|following)\b/i], not: /\binterest\b|\bmove[sd]?[- ]in\b|\bbank\b|\breceipt\b|\breceiv\w+\b|\bdisput|\bobject/i, read: time },
-  { name: 'Refund of the security deposit', about: [/\bdeposit\b/i, /\b(?:non-?)?refund\w*\b|\breturn\w*\b/i], not: /\bpet\b|\bfee\b|\binterest\b/i, read: oneOf(['no', 'Nonrefundable', /\bnon-?refundable\b|\bnot (?:be )?refund(?:able|ed)\b/i], ['yes', 'Refundable', /\brefundable\b|\b(?:will|must|shall) (?:return|refund)\b|\bbe (?:returned|refunded)\b/i]) },
-  { name: 'Refund of the pet deposit', about: [/\bpet deposit\b/i, /\b(?:non-?)?refund\w*\b|\breturn\w*\b/i], read: oneOf(['no', 'Nonrefundable', /\bnon-?refundable\b|\bnot (?:be )?refund(?:able|ed)\b/i], ['yes', 'Refundable', /\brefundable\b|\b(?:will|must|shall) (?:return|refund)\b|\bbe (?:returned|refunded)\b/i]) },
+  { name: 'Refund of the security deposit', about: [/\bdeposit\b/i, /\b(?:non-?)?refund\w*\b|\breturn\w*\b/i], not: /\bpet\b|\bfee\b|\binterest\b/i, read: REFUND },
+  { name: 'Refund of the pet deposit', about: [/\bpet deposit\b/i, /\b(?:non-?)?refund\w*\b|\breturn\w*\b/i], read: REFUND },
+  { name: 'Deposit due', about: [/\bdeposit\b[^.]*\bdue\b|\bpa(?:y|ys|id)\b[^.]*\bdeposit\b/i], not: /\bbefore (?:tenant|paying)\b|\bwithin\b|\breceiv|\breturn/i, read: oneOf(
+    ['start', 'By the start date', /\bstart date\b|\bmov(?:e|es|ing)[- ]in\b/i],
+    ['signing', 'At signing', /\bsign(?:s|ing|ed|ature)?\b/i],
+  ) },
+  { name: 'Forwarding address', about: [/\bforwarding address\b/i], not: /\bdeposit\b|\breturn\b|\brest\b/i, read: time },
   can('Deposit used as rent', 'deposit (?:in place of|as|for|toward|to pay) (?:a |the |any )?(?:last |final )?(?:month[’\']?s? )?rent(?: payment)?'),
 
   notice('landlord', 'Landlord’s notice to end'),

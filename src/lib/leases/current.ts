@@ -24,9 +24,14 @@ export const lastDay = (lease: { status: string; endDate: Date; moveOutDate?: Da
 type ClosedLease = Term & { status: string; moveOutDate?: Date | null };
 const isClosed = ({ status }: ClosedLease) => status === 'ENDED' || status === 'TERMINATED';
 
-/** Called off before its first day: nobody lived there under it. */
-export const neverStarted = (lease: ClosedLease) =>
-  isClosed(lease) && dayOf(lastDay(lease)) <= dayOf(lease.startDate);
+/**
+ * Called off before its first day: nobody lived there under it. One that has ended on that very day
+ * is different: somebody moved in and out again.
+ */
+export const neverStarted = (lease: ClosedLease) => {
+  const [first, last] = [dayOf(lease.startDate), dayOf(lastDay(lease))];
+  return isClosed(lease) && (last < first || (last === first && lease.status === 'TERMINATED'));
+};
 
 /** The first and the last day of somebody's leases, without those that were called off. */
 export function stayOf(leases: readonly ClosedLease[]): { from: Date; until: Date } | null {

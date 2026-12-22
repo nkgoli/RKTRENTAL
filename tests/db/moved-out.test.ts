@@ -270,6 +270,37 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       });
     });
 
+    it('moved in and out on the first day, but not when that is recorded before it', async () => {
+      await rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const leave = async (name: string, firstDay: string) => {
+          const { id, tenantId, scope } = await h.lease([name], {
+            status: 'ACTIVE',
+            startDate: d(firstDay),
+            endDate: d('2027-10-31'),
+          });
+          await ensureLeaseSetupCharges(client, h.organizationId, id);
+          await moveOutTenant(h.organizationId, tenantId, id, client, now);
+          const { detail } = organizationTenants(h.organizationId, client, now);
+          return {
+            status: (await client.lease.findUniqueOrThrow({ where: { id } })).status,
+            lived: (await loadFormerHome(scope, now, client)) !== null,
+            owes: (await detail(tenantId))?.balanceCents,
+          };
+        };
+        expect(await leave('Bo Brief', '2026-10-20')).toEqual({
+          status: 'ENDED',
+          lived: true,
+          owes: 0,
+        });
+        expect(await leave('Nia Never', '2026-11-01')).toEqual({
+          status: 'TERMINATED',
+          lived: false,
+          owes: 0,
+        });
+      });
+    });
+
     it('stays in the months of the chart on Home, however the lease was ended', async () => {
       await rolledBack(prisma, async (client) => {
         const h = await landlord(client);

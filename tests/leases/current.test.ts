@@ -61,6 +61,9 @@ describe('which lease counts', () => {
     // Signed, and called off before its first day.
     const off = { ...renewal, status: 'TERMINATED', moveOutDate: renewal.startDate };
     expect([neverStarted(off), isFormerLease(off, now)]).toEqual([true, false]);
+    // Moved in and out again on the same day.
+    const brief = { ...off, status: 'ENDED' };
+    expect([neverStarted(brief), isFormerLease(brief, now)]).toEqual([false, true]);
     // A lease that has yet to begin, or is still running, is neither.
     expect([neverStarted(renewal), isFormerLease(renewal, now)]).toEqual([false, false]);
     // Closed ahead of the date it was written for: over once that day comes.

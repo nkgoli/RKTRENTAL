@@ -6,7 +6,8 @@ import { hasStarted } from './current';
  * Ends a lease today and frees its home unless someone else still has a lease on it. The move-out is
  * recorded with it, whatever day was planned for it before; a signed lease keeps the dates that were
  * signed. The leases it renewed are over by now as well: a renewal leaves them active, so they close
- * with it. Nobody moved out at the end of those.
+ * with it. Nobody moved out at the end of those. Before its first day nobody can move out either: the
+ * lease is called off, however it was asked for.
  */
 export async function closeLease(
   tx: Prisma.TransactionClient,
@@ -16,12 +17,17 @@ export async function closeLease(
   today: Date,
 ): Promise<void> {
   const last = terminationEnd(lease, today);
+  const began = hasStarted(lease, today);
   const signed = lease.eSignStatus === 'SIGNED' || lease.eSignStatus === 'PARTIALLY_SIGNED';
   await tx.lease.updateMany({
     where: { id: lease.id, organizationId },
-    data: { status, moveOutDate: last, ...(signed ? {} : { endDate: last }) },
+    data: {
+      status: began ? status : 'TERMINATED',
+      moveOutDate: last,
+      ...(signed ? {} : { endDate: last }),
+    },
   });
-  if (hasStarted(lease, today))
+  if (began)
     await tx.lease.updateMany({
       where: {
         organizationId,

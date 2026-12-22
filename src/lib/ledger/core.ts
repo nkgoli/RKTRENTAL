@@ -220,7 +220,7 @@ const DEPOSIT_BACK_DAYS = 30;
 /**
  * The charges a lease still answers for: all of them while it runs. Once it is over, a balance on it
  * is a debt someone is asked to pay, so what nobody owes is left out:
- * - everything, if it was over before it began;
+ * - everything, if it was over before it began or on the day it did;
  * - rent for after its last day, which may already have been charged;
  * - the part of its deposit that was given back. A refund leaves its charge unpaid, and money given
  *   back at the end is the deposit. What went back while the lease ran was a payment, like one that

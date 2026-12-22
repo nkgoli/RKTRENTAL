@@ -635,7 +635,11 @@ export default async function LeaseDetailPage({
                       groupHeadings={false}
                       compact
                       emptyText={
-                        lease.status === 'DRAFT' ? 'No charges until the lease starts.' : undefined
+                        lease.status === 'DRAFT'
+                          ? 'No charges until the lease starts.'
+                          : active
+                            ? undefined
+                            : 'No charges.'
                       }
                       reminderHrefs={reminderHrefs}
                     />

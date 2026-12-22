@@ -439,6 +439,15 @@ describe('agreement tab', () => {
     expect(overview).toContain('No charges until the lease starts.');
   });
 
+  it('shows no move-out and nothing to come on a lease that was called off', async () => {
+    const { startDate } = fixture.lease;
+    Object.assign(fixture.lease, { status: 'TERMINATED', moveOutDate: startDate });
+    const overview = text(await render());
+    expect(overview).toContain('Never started');
+    expect(overview).toContain('Move-out —');
+    expect(overview).toContain('No charges.');
+  });
+
   it('offers nothing to change on a lease that has ended', async () => {
     fixture.lease.status = 'ENDED';
     const { beside } = await agreementTab();

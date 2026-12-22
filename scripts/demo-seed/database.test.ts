@@ -44,6 +44,10 @@ describe('seeded database audit', () => {
           expect(lease.termsSnapshot).toBeTruthy();
           const snapshot = lease.termsSnapshot as { template?: { version?: number } } | null;
           expect(snapshot?.template?.version).toBe(lease.templateVersion);
+          // Every lease reads as a finished one: no blanks, and the general wording's own names.
+          const wording = JSON.stringify((lease.termsSnapshot as { items?: unknown }).items);
+          expect(wording).not.toMatch(/\{\{|lessee signs/i);
+          expect(wording).toContain('Demo Holdings LLC (“Landlord”)');
         }
         const charges = lease.charges.map((row) => ({ leaseId: row.leaseId, kind: row.kind,
           amountCents: toCents(row.amount), dueDate: row.dueDate, description: row.description }));
@@ -155,8 +159,8 @@ describe('seeded database audit', () => {
           expect(file, `Missing stored file for ${document.id}`).not.toBeNull();
           expect(file!.body.byteLength).toBe(Number(document.sizeBytes));
           if (document.kind === 'PHOTO') {
-            expect(Number(document.sizeBytes)).toBeGreaterThanOrEqual(20_000);
-            expect(Number(document.sizeBytes)).toBeLessThanOrEqual(60_000);
+            expect(Number(document.sizeBytes)).toBeGreaterThan(1_500);
+            expect(Number(document.sizeBytes)).toBeLessThan(40_000);
             expect(document.mimeType).toBe('image/png');
             expect(Array.from(file!.body.slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
           }

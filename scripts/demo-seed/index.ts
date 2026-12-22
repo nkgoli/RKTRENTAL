@@ -7,22 +7,28 @@ import {
   assessLateFee, centsToDecimal, computeBalance, monthKey, addMonths, rentDueDate,
   rentKey, type LedgerCharge, type LedgerPayment,
 } from '../../src/lib/ledger/core';
-import { planSetupCharges } from '../../src/lib/ledger/lease-setup';
-import { createTermsSnapshot, STANDARD_ITEMS } from '../../src/lib/lease-create/templates';
-import { ensureStandardTemplate, toDefinition } from '../../src/lib/lease-create/template-service';
-import { STANDARD_V2_ITEMS } from '../../src/lib/lease-create/standard-v2';
+import { planSetupCharges, type SetupFees } from '../../src/lib/ledger/lease-setup';
+import { feesFromDraft } from '../../src/lib/lease-create/fees';
+import { asJson, storedTerms } from '../../src/lib/lease-create/lease-terms';
+import {
+  createTemplate, ensureStandardTemplate, getTemplate, setTemplateProperties,
+} from '../../src/lib/lease-create/template-service';
+import { STEP } from '../../src/lib/lease-create/types';
+import { validateReview } from '../../src/lib/lease-create/validation';
 import { createStorageAdapter } from '../../src/lib/storage/config';
 import { photoLimits } from '../../src/lib/storage/photo-limits';
-import { cardPng, type CardKind } from './image';
+import { homeKind } from '../../src/components/art/HomeArt';
+import { HUES, hueOf, type Hue } from '../../src/components/art/hues';
+import { picturePng, type SceneName } from './image';
 import { planApplications } from './applications';
 import { assertDemoTarget } from './guard';
+import { demoDraft, type Held } from './leases';
 import {
   assertNoLeaseOverlap, pickInt, planPortfolio, prng, properties,
   propertyId,
 } from './plan';
 
 const organizationId = 'seed-rocket-rental';
-const asDate = (date: Date) => date.toISOString().slice(0, 10);
 const day = (date: Date, offset: number) => new Date(date.getTime() + offset * 86_400_000);
 const cents = (amount: number) => centsToDecimal(amount);
 const now = new Date();
@@ -72,27 +78,13 @@ async function seedDatabase() {
     annualDebtService: 9_600 + property.count * 2_800,
   }));
   await prisma.property.createMany({ data: propertyRows });
-  const historicalTemplateRow = await prisma.leaseTemplate.create({ data: {
-    id: 'demo-historical-lease-template', organizationId, name: 'Residential lease 2021 edition',
-    version: 1, createdAt: new Date('2021-01-01T00:00:00.000Z'),
-    defaultFees: { lateFee: '75', graceDays: 5, moveInFee: '150', petDeposit: '250' },
-    items: { create: STANDARD_ITEMS.map((item, index) => ({ id: `demo-historical-template-item-${index}`,
-      section: item.section, title: item.title, body: item.body, sortOrder: item.order,
-      required: item.required, includeWhen: item.includeWhen })) },
-  }, include: { items: { orderBy: { sortOrder: 'asc' } } } });
-  const historicalTemplate = toDefinition(historicalTemplateRow);
-  const templateId = 'demo-standard-lease-template';
-  await prisma.leaseTemplate.create({ data: {
-    id: templateId, organizationId, name: 'Standard residential lease', version: 2,
-    createdAt: new Date('2024-10-01T00:00:00.000Z'),
-    defaultFees: { lateFee: '75', graceDays: 5, moveInFee: '150', petDeposit: '250', returnedPaymentFee: '35', keyFee: '0' },
-    items: { create: STANDARD_V2_ITEMS.map((item, index) => ({
-      id: `demo-template-item-${index}`, section: item.section, title: item.title,
-      body: item.body, sortOrder: item.order, required: item.required, includeWhen: item.includeWhen,
-    })) },
-  } });
-  const template = await ensureStandardTemplate(organizationId, prisma);
-  await prisma.property.updateMany({ where: { organizationId }, data: { defaultLeaseTemplateId: template.id } });
+  // The general lease, and one written for the demo homes' own state that every lease uses.
+  await ensureStandardTemplate(organizationId, prisma);
+  const { id: templateId } = await createTemplate(organizationId, { kind: 'state', state: 'TX' }, 'Jordan Mills', prisma);
+  await createTemplate(organizationId, { kind: 'state', state: 'CA' }, 'Jordan Mills', prisma);
+  await setTemplateProperties(organizationId, templateId, propertyRows.map((row) => row.id!), prisma);
+  await prisma.leaseTemplate.updateMany({ where: { organizationId }, data: { createdAt: new Date('2021-01-01T00:00:00.000Z') } });
+  const template = (await getTemplate(organizationId, templateId, prisma))!;
 
   await prisma.unit.createMany({ data: plan.units.map((unit) => {
     const property = properties.find((candidate) => candidate.slug === unit.propertySlug)!;
@@ -123,37 +115,41 @@ async function seedDatabase() {
 
   const leaseRows: Prisma.LeaseCreateManyInput[] = [];
   const membershipRows: Prisma.LeaseTenantCreateManyInput[] = [];
+  const draftRows: Prisma.LeaseDraftCreateManyInput[] = [];
+  const setupFees = new Map<string, SetupFees>();
+  // The lease before this one in the same home: its deposits stay held through a renewal.
+  const before = new Map<string, { leaseId: string; held: Held }>();
   for (const lease of plan.leases) {
     const unit = plan.units.find((candidate) => candidate.id === lease.unitId)!;
     const property = properties.find((candidate) => candidate.slug === unit.propertySlug)!;
-    const depositCents = lease.renewal ? 0 : lease.rentCents;
-    const petDepositCents = !lease.renewal && unit.index % 7 === 0 ? 25000 : 0;
-    const signedAt = day(lease.startDate, -7);
-    const signingTemplate = signedAt < new Date('2024-10-01T00:00:00.000Z')
-      ? historicalTemplate : template;
-    const snapshot = createTermsSnapshot(signingTemplate, {
-      leaseType: 'fixed', petsAllowed: petDepositCents > 0, petFee: petDepositCents > 0,
-      assignedParking: true, propertyType: property.type, tenantUtilities: ['electricity', 'water'],
-      yearBuilt: property.yearBuilt, balconyPatio: property.type === 'SINGLE_UNIT' || unit.index % 3 === 0,
-      sharedLaundry: property.hasSharedLaundry, floodZone: property.isFloodZone,
-      securityDeposit: depositCents > 0,
-      values: { monthly_rent: `$${(lease.rentCents / 100).toFixed(2)}`, start_date: asDate(lease.startDate),
-        end_date: asDate(lease.endDate), security_deposit: `$${(depositCents / 100).toFixed(2)}` },
-    });
+    const last = lease.renewal ? before.get(lease.unitId) : undefined;
+    const draft = demoDraft({ lease, unit, property, template, held: last?.held,
+      tenantName: plan.tenants.find((tenant) => tenant.id === lease.tenantId)!.name });
+    const [problem] = Object.values(validateReview(draft, { isRenewal: Boolean(last) }));
+    if (problem) throw new Error(`${lease.id}: ${problem}`);
+    const depositCents = Math.round(Number(draft.deposit) * 100);
+    const petDepositCents = draft.petDepositEnabled ? Math.round(Number(draft.petDeposit) * 100) : 0;
+    before.set(lease.unitId, { leaseId: lease.id, held: { depositCents, petDepositCents } });
+    setupFees.set(lease.id, feesFromDraft(draft));
     leaseRows.push({
       id: lease.id, organizationId, unitId: lease.unitId, startDate: lease.startDate, endDate: lease.endDate,
       monthlyRent: cents(lease.rentCents), deposit: cents(depositCents), lateFee: '75.00', graceDays: 5,
-      rentDueDay: 1 + unit.index % 5, moveInFee: lease.renewal ? '0.00' : '150.00',
+      rentDueDay: draft.rentDueDay, moveInFee: draft.moveInFeeEnabled ? '150.00' : '0.00',
       petDeposit: cents(petDepositCents), prorateFirstMonth: false, status: lease.status,
       eSignStatus: lease.status === 'DRAFT' ? 'NOT_SENT' : 'SIGNED',
-      signedAt: lease.status === 'DRAFT' ? null : signedAt,
-      templateId: signingTemplate.id, templateVersion: signingTemplate.version,
-      termsSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+      signedAt: lease.status === 'DRAFT' ? null : day(lease.startDate, -7),
+      templateId: template.id, templateVersion: template.version,
+      termsSnapshot: asJson(storedTerms(draft)),
       createdAt: day(lease.startDate, -12),
     });
     membershipRows.push({ organizationId, leaseId: lease.id, tenantId: lease.tenantId, isPrimary: true });
+    if (lease.status !== 'ENDED')
+      draftRows.push({ organizationId, leaseId: lease.id, step: STEP.review, furthestStep: STEP.review,
+        data: asJson({ draft, renewId: last?.leaseId ?? null }) });
   }
-  await createManyInChunks(leaseRows, (data) => prisma.lease.createMany({ data }));
+  // Each lease carries its whole wording, so they go in smaller groups.
+  await createManyInChunks(leaseRows, (data) => prisma.lease.createMany({ data }), 50);
+  await createManyInChunks(draftRows, (data) => prisma.leaseDraft.createMany({ data }), 50);
   await createManyInChunks(membershipRows, (data) => prisma.leaseTenant.createMany({ data }));
   await createManyInChunks(plan.leases.flatMap((lease): Prisma.LeaseEventCreateManyInput[] => [
     { id: `demo-event-${lease.id}-created`, organizationId, leaseId: lease.id,
@@ -170,12 +166,8 @@ async function seedDatabase() {
   for (const lease of plan.leases) {
     if (lease.status === 'DRAFT' || lease.startDate > now) continue;
     const storedLease = leaseRows.find((row) => row.id === lease.id)!;
-    const depositCents = Math.round(Number(storedLease.deposit) * 100);
-    const moveInFeeCents = Math.round(Number(storedLease.moveInFee) * 100);
-    const petDepositCents = Math.round(Number(storedLease.petDeposit) * 100);
-    const setup = planSetupCharges({ leaseId: lease.id, startDate: lease.startDate, endDate: lease.endDate,
-      fees: { monthlyRentCents: lease.rentCents, depositCents, moveInFeeCents, petDepositCents,
-        prorateFirstMonth: false, rentDueDay: storedLease.rentDueDay ?? 1 } });
+    const fees = setupFees.get(lease.id)!;
+    const setup = planSetupCharges({ leaseId: lease.id, startDate: lease.startDate, endDate: lease.endDate, fees });
     const localCharges: LedgerCharge[] = [];
     const localPayments: LedgerPayment[] = [];
     for (const [index, charge] of setup.entries()) {
@@ -191,7 +183,7 @@ async function seedDatabase() {
       payments.push({ id, organizationId, leaseId: lease.id, amount: cents(amountCents), status: 'SUCCEEDED',
         providerReference: `manual:${lease.id}:setup`, paidAt: lease.startDate, createdAt: lease.startDate });
       localPayments.push({ id, leaseId: lease.id, amountCents, status: 'SUCCEEDED', paidAt: lease.startDate });
-      if (lease.status === 'ENDED' && !lease.renewal && lease.cycle === 0 && depositCents > 0) refunds.push(id);
+      if (lease.status === 'ENDED' && !lease.renewal && lease.cycle === 0 && fees.depositCents > 0) refunds.push(id);
     }
     for (let month = monthKey(lease.startDate); month <= monthKey(lease.endDate) && month <= monthKey(now); month = addMonths(month, 1)) {
       const dueDate = rentDueDate(month, storedLease.rentDueDay ?? 1);
@@ -347,15 +339,20 @@ async function seedDatabase() {
     throw new Error('Demo galleries require photo limits of at least 7 per property and 3 per unit.');
   const photos: Prisma.DocumentCreateManyInput[] = [];
   const photoAttachments: Prisma.MaintenancePhotoCreateManyInput[] = [];
-  const payloads: { key: string; kind: CardKind; label: string; variant: number }[] = [];
-  const propertyLabels = ['Front exterior', 'Entryway', 'Living room', 'Kitchen', 'Courtyard', 'Laundry room', 'Parking'];
+  const payloads: { key: string; scene: SceneName; hue: Hue }[] = [];
+  const propertyViews: [string, SceneName | null][] = [
+    ['Front exterior', null], ['Entryway', 'entry'], ['Living room', 'living'], ['Kitchen', 'kitchen'],
+    ['Courtyard', 'garden'], ['Laundry room', 'laundry'], ['Parking', 'parking'],
+  ];
   for (const [index, property] of properties.entries()) {
     const count = 4 + (index + seed) % 4;
     for (let image = 0; image < count; image++) {
       const id = `demo-property-photo-${property.slug}-${image}`;
       const key = `demo/${id}.png`;
-      const label = propertyLabels[image]!;
-      payloads.push({ key, kind: 'property', label, variant: seed + index + image * 3 });
+      const [label, scene] = propertyViews[image]!;
+      // The app draws a home from its property's id; its photos keep the same colours.
+      payloads.push({ key, hue: hueOf(propertyId(property.slug)),
+        scene: scene ?? homeKind(plan.units.filter((unit) => unit.propertySlug === property.slug).length) });
       photos.push({ id, organizationId, propertyId: propertyId(property.slug), kind: 'PHOTO',
         name: `${property.slug}-${label.toLowerCase().replaceAll(' ', '-')}.png`, storageKey: key, sizeBytes: 0n,
         mimeType: 'image/png', isCover: image === 0, sortOrder: image,
@@ -364,12 +361,14 @@ async function seedDatabase() {
   }
   for (const [index, unit] of plan.units.entries()) {
     const count = 1 + (index + seed) % 3;
-    const labels = [`${unit.number} living room`, 'Kitchen', 'Bedroom'];
+    const views: [string, SceneName][] = [
+      [`${unit.number} living room`, 'living'], ['Kitchen', 'kitchen'], ['Bedroom', 'bedroom'],
+    ];
     for (let image = 0; image < count; image++) {
       const id = `demo-unit-photo-${index}-${image}`;
       const key = `demo/${id}.png`;
-      const label = labels[image]!;
-      payloads.push({ key, kind: 'unit', label, variant: seed + index + image * 5 });
+      const [label, scene] = views[image]!;
+      payloads.push({ key, scene, hue: HUES[(seed + index + image * 2) % HUES.length]! });
       photos.push({ id, organizationId, unitId: unit.id, kind: 'PHOTO',
         name: `${unit.propertySlug}-${unit.number.replaceAll(' ', '-')}-${image + 1}.png`,
         storageKey: key, sizeBytes: 0n, mimeType: 'image/png', isCover: image === 0,
@@ -380,7 +379,7 @@ async function seedDatabase() {
     for (let image = 0; image < target.count; image++) {
       const id = `demo-maintenance-photo-${target.requestId}-${image}`;
       const key = `demo/${id}.png`;
-      payloads.push({ key, kind: 'repair', label: target.title, variant: seed + image + target.requestId.length });
+      payloads.push({ key, scene: 'repair', hue: hueOf(`${target.title} ${image}`) });
       photos.push({ id, organizationId, leaseId: target.leaseId, kind: 'PHOTO',
         name: `${target.title.toLowerCase().replaceAll(' ', '-')}-${image + 1}.png`,
         storageKey: key, sizeBytes: 0n, mimeType: 'image/png', sortOrder: image,
@@ -397,10 +396,10 @@ async function seedDatabase() {
   await Promise.all(Array.from({ length: 24 }, async () => {
     while (nextPayload < payloads.length) {
       const payload = payloads[nextPayload++]!;
-      const cacheKey = `${payload.kind}:${payload.label}:${payload.variant % 6}`;
+      const cacheKey = `${payload.scene}:${payload.hue}`;
       let bytes = pictureBytes.get(cacheKey);
       if (!bytes) {
-        bytes = cardPng(payload.kind, payload.label, payload.variant);
+        bytes = picturePng(payload.scene, payload.hue);
         pictureBytes.set(cacheKey, bytes);
       }
       await storage.put(payload.key, bytes, 'image/png');

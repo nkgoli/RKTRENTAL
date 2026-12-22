@@ -4,11 +4,14 @@ import { db } from '@/lib/db/client';
 import { activeIntegration } from '@/lib/integrations/active';
 import { currentLease, isFormerLease } from '@/lib/leases/current';
 import {
+  addMonths,
   centsToDecimal,
   ensureRentCharges,
   leaseTerms,
   monthKey,
   owedCharges,
+  planRentCharges,
+  rentDueDate,
   rentKey,
   toCents,
   toLedgerCharge,
@@ -145,7 +148,11 @@ async function findTenantLeaseById(
   });
 }
 
-async function loadLedger(client: Client, organizationId: string, leaseId: string) {
+async function loadLedger(
+  client: Client | Prisma.TransactionClient,
+  organizationId: string,
+  leaseId: string,
+) {
   const [charges, payments] = await Promise.all([
     client.charge.findMany({ where: { organizationId, leaseId } }),
     client.payment.findMany({ where: { organizationId, leaseId } }),
@@ -154,37 +161,40 @@ async function loadLedger(client: Client, organizationId: string, leaseId: strin
 }
 
 /**
- * Creates next month's rent charge when everything due is settled, so the portal can show
- * and take the upcoming payment (the design's "Pay November rent"). Never creates a charge
- * past the lease end or on a lease that is over, and never duplicates the deterministic rent key.
+ * Creates next month's rent charge when everything due is settled, so the portal can show and take
+ * the upcoming payment (the design's "Pay November rent"). It is the charge the ledger would make
+ * itself once that month comes: on the lease's due day, and only while the lease runs.
  */
 async function ensureUpcomingCharge(
   client: Client,
   organizationId: string,
-  lease: { id: string; status: string; endDate: Date; monthlyRent: { toString(): string } },
+  lease: TenantLease,
   due: AmountDue,
   now: Date,
 ): Promise<boolean> {
   if (due.totalDueCents > 0 || lease.status !== 'ACTIVE') return false;
-  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  if (next.getTime() > lease.endDate.getTime()) return false;
-  const description = rentKey(lease.id, monthKey(next));
+  const terms = leaseTerms(lease);
+  const month = addMonths(monthKey(now), 1);
   // Serialised per lease (same advisory lock the ledger uses): concurrent page loads in
   // dev can otherwise both see "no charge yet" and create the upcoming month twice.
   return client.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lease:${lease.id}`}))`;
-    const existing = await tx.charge.findFirst({
-      where: { organizationId, leaseId: lease.id, description },
-    });
-    if (existing) return false;
+    const { charges, payments } = await loadLedger(tx, organizationId, lease.id);
+    const next = planRentCharges(
+      terms,
+      charges,
+      payments,
+      rentDueDate(month, terms.rentDueDay),
+    ).find(({ description }) => description === rentKey(lease.id, month));
+    if (!next) return false;
     await tx.charge.create({
       data: {
         organizationId,
         leaseId: lease.id,
-        kind: 'RENT',
-        amount: centsToDecimal(toCents(lease.monthlyRent)),
-        dueDate: next,
-        description,
+        kind: next.kind,
+        amount: centsToDecimal(next.amountCents),
+        dueDate: next.dueDate,
+        description: next.description,
       },
     });
     return true;

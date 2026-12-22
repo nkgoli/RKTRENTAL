@@ -11,6 +11,11 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Correcting an owner's name or phone keeps their login and the links they were sent. A new email ends both, and the form says so first.
 - The tenant directory is now called People, with Tenants, Status and Owners side by side.
 
+### Next month's rent on the Pay page
+
+- A tenant who is paid up sees the next rent on the day their lease says; it was always the 1st, so rent due later in the month counted as late too early.
+- Nobody is charged a month before their lease starts or after it ends.
+
 ### Balances after moving out
 
 - A tenant who moved out still owing money no longer shows $0.00. The directory totals what past tenants owe and lists who owes most first; the tenant's page links to each lease that is not settled.

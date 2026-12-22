@@ -272,6 +272,7 @@ export default async function ApplicationsPage({
       {params.notice === 'declined' && <NoticeToast message="Decision recorded." />}
 
       <SummaryBand
+        scene="applications"
         eyebrow="Submitted applications"
         label="Applications at a glance"
         value={`${counts.toReview} to review`}

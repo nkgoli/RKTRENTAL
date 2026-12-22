@@ -85,52 +85,37 @@
   color: var(--design-text);
   text-decoration: none;
   box-shadow: 0 2px 3px #17233a14;
-  transition: border-color 120ms;
 }
 .propertyCard:hover {
-  border-color: var(--rr-border-strong);
+  border-color: var(--hue);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .propertyCard,
+  .cover > svg {
+    transition:
+      transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+      box-shadow 0.22s ease,
+      border-color 120ms ease;
+  }
+  .propertyCard:hover {
+    box-shadow: 0 16px 28px -20px var(--hue-ink);
+    transform: translateY(-4px);
+  }
+  .propertyCard:hover .cover > svg {
+    transform: scale(1.05);
+    transform-origin: 50% 100%;
+  }
 }
 .cover {
-  height: 96px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   position: relative;
+  height: 148px;
   overflow: hidden;
-  background: var(--rr-primary-tint);
-  border-bottom: 1px solid var(--rr-border);
-  color: var(--design-primary);
-}
-.cover::before,
-.cover::after {
-  content: '';
-  position: absolute;
-  width: 180px;
-  height: 180px;
-  border: 1px solid var(--rr-border);
-  border-radius: 50%;
-  right: -72px;
-  top: -70px;
-}
-.cover::before,
-.cover::after {
-  display: none;
-}
-.cover::after {
-  width: 220px;
-  height: 220px;
-  right: -92px;
-  top: -90px;
-}
-.cover.teal {
-  background: var(--rr-primary-tint);
-  color: var(--design-primary);
+  background: var(--hue-tint);
 }
 .cover > svg {
-  width: 40px;
-  height: 40px;
-  position: relative;
-  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .coverPhoto {
   position: absolute;
@@ -183,15 +168,18 @@
   display: grid;
   gap: 7px;
   margin-top: 7px;
-  color: var(--design-accent);
+  color: var(--hue-ink);
   font-size: 12px;
   font-weight: 600;
 }
 .occupancy :global(.progress) {
-  height: 4px;
+  height: 6px;
+  border-radius: 6px;
+  background: var(--hue-tint);
 }
 .occupancy :global(.progress span) {
-  background: var(--design-accent);
+  border-radius: 6px;
+  background: var(--hue);
 }
 .warm {
   color: #8a4b09;
@@ -385,7 +373,7 @@
     display: none;
   }
   .cover {
-    height: 80px;
+    height: 128px;
   }
   .grid {
     grid-template-columns: minmax(0, 1fr);

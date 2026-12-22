@@ -174,6 +174,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
       )}
 
       <SummaryBand
+        scene="payments"
         label={`Payment totals for ${monthLabel(month)}`}
         eyebrow={`Collected · ${monthLabel(month)}`}
         value={formatUsd(overview.collectedCents).replace(/\.00$/, '')}

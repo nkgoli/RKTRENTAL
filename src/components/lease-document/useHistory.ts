@@ -23,7 +23,10 @@ export function useHistory<T>(initial: T) {
       const next = recipe(current.present);
       if (Object.is(next, current.present)) return current;
       return {
-        past: joins && current.past.length ? current.past : [...current.past, current.present].slice(-LIMIT),
+        past:
+          joins && current.past.length
+            ? current.past
+            : [...current.past, current.present].slice(-LIMIT),
         present: next,
         future: [],
       };

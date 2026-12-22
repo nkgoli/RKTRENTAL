@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from 'react';
 import { saveTemplateFromDraftAction } from '@/app/(manager)/leases/new/actions';
+import { GROUP_HUES, type Hue } from '@/components/art/hues';
 import { Dialog, useToast } from '@/components/ui';
 import { ValueField } from '@/components/lease-document/ValueField';
 import ws from '@/components/lease-document/workspace.module.css';
@@ -42,14 +43,20 @@ export function valueInput(draft: WizardDraft, key: string) {
 export const stepFor = (draft: WizardDraft, key: string): number | null =>
   withLeaseValue(draft, key, '') ? null : (VALUE_SOURCES[key]?.step ?? null);
 
-const GROUPS: { title: string; has: (group: FieldGroup | undefined) => boolean }[] = [
-  { title: 'Local rules', has: (group) => group === 'Local rules' },
-  { title: 'House rules', has: (group) => group === 'House rules' },
+/** How the values a template shares are grouped beside its wording. */
+export const VALUE_GROUPS: {
+  title: string;
+  hue: Hue;
+  has: (group: FieldGroup | undefined) => boolean;
+}[] = [
+  { title: 'Local rules', hue: GROUP_HUES['Local rules'], has: (group) => group === 'Local rules' },
+  { title: 'House rules', hue: GROUP_HUES['House rules'], has: (group) => group === 'House rules' },
   {
     title: 'Details',
+    hue: GROUP_HUES.Home,
     has: (group) => group !== undefined && group !== 'Local rules' && group !== 'House rules',
   },
-  { title: 'Your fields', has: (group) => group === undefined },
+  { title: 'Your fields', hue: 'blue', has: (group) => group === undefined },
 ];
 
 export function AgreementPanel({
@@ -176,14 +183,12 @@ export function AgreementPanel({
           {asked.map(field)}
         </section>
       )}
-      {GROUPS.map(({ title, has }) => {
-        const keys = shared.filter(
-          (key) => !asked.includes(key) && has(knownField(key)?.group),
-        );
+      {VALUE_GROUPS.map(({ title, hue, has }) => {
+        const keys = shared.filter((key) => !asked.includes(key) && has(knownField(key)?.group));
         return (
           keys.length > 0 && (
             <section key={title} className={ws.group}>
-              <h3>{title}</h3>
+              <h3 data-hue={hue}>{title}</h3>
               {keys.map(field)}
             </section>
           )

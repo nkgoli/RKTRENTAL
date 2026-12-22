@@ -413,6 +413,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
           </section>
         ) : (
           <SummaryBand
+            scene="properties"
             label="Suggested rent"
             eyebrow={`Suggested rent · ${props.unitLabel}${props.subjectFacts ? ` · ${props.subjectFacts}` : ''}`}
             value={

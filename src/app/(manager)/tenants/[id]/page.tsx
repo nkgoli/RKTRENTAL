@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { hueOf } from '@/components/art/hues';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Alert, Badge, Button, Card, cx, pageFrom, paginate } from '@/components/ui';
 import { requireManagerRole } from '@/lib/auth/access';
@@ -236,7 +237,12 @@ export default async function TenantDetailPage({
       )}
 
       <section className={styles.profileBand} aria-label="Tenant overview">
-        <span className={cx('avatar', styles.profileAvatar)}>{initials(tenant.name)}</span>
+        <span
+          className={cx('avatar', styles.profileAvatar)}
+          data-hue={hueOf(initials(tenant.name))}
+        >
+          {initials(tenant.name)}
+        </span>
         <div>
           <div className={styles.actions}>
             <Badge tone={STATUS_TONE[detail.status]}>{STATUS_LABEL[detail.status]}</Badge>

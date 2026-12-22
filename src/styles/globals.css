@@ -54,6 +54,29 @@
   --rr-bad: #b4233f;
   --rr-bad-bg: #fdecef;
   --rr-ink-muted: #b9c2d3;
+  /* The bright set (components/art/hues). Every hue has a solid for tiles and drawings, a tint for
+     surfaces, and an ink that reads on white and on its tint. */
+  --hue-blue: #245bea;
+  --hue-blue-tint: #e3eeff;
+  --hue-blue-ink: #1946c1;
+  --hue-coral: #d63f1f;
+  --hue-coral-tint: #ffe7df;
+  --hue-coral-ink: #a4311a;
+  --hue-mint: #088358;
+  --hue-mint-tint: #d9f6e9;
+  --hue-mint-ink: #07664a;
+  --hue-grape: #7b4fe0;
+  --hue-grape-tint: #ede7ff;
+  --hue-grape-ink: #5630b5;
+  --hue-sun: #ffb327;
+  --hue-sun-tint: #fff1cf;
+  --hue-sun-ink: #7a4300;
+  --hue-pink: #d62a73;
+  --hue-pink-tint: #ffe4ef;
+  --hue-pink-ink: #a3195b;
+  --hue-aqua: #067c9c;
+  --hue-aqua-tint: #dbf4fb;
+  --hue-aqua-ink: #0a6079;
   /* Pair blue with orange for grouped bars and comparisons. The due line crosses blue bars. */
   --chart-1: var(--design-primary);
   --chart-2: #b9550a;
@@ -1347,7 +1370,7 @@ button.switch {
   background-size: cover;
   background-position: center;
 }
-.cover::after {
+.cover:has(.cover-name)::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -1360,21 +1383,6 @@ button.switch {
   width: 100%;
   height: 100%;
   display: block;
-}
-.cover.has-img .art {
-  display: none;
-}
-.cover--apartment {
-  background-image: linear-gradient(180deg, #8fb8ff 0, #dbe8ff 62%, #fbe9dc 100%);
-}
-.cover--lofts {
-  background-image: linear-gradient(180deg, #6b66c4 0, #e6aa8e 70%, #f1dcc2 100%);
-}
-.cover--townhomes {
-  background-image: linear-gradient(180deg, #9fd3ff 0, #d9f0e4 70%, #f4f7df 100%);
-}
-.cover--house {
-  background-image: linear-gradient(180deg, #8cc8ff 0, #d6ecff 60%, #fff1d6 100%);
 }
 .cover-pill {
   position: absolute;
@@ -1695,7 +1703,8 @@ h4 {
   background: var(--rr-primary-active);
   box-shadow: none;
 }
-.btn:disabled {
+.btn:disabled,
+.btn:disabled:hover {
   background: var(--design-background);
   color: var(--design-muted);
   border-color: var(--rr-border);

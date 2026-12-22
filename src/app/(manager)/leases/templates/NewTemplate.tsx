@@ -2,7 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Dialog, useToast } from '@/components/ui';
+import { plateHue, StatePlate } from '@/components/art/StatePlate';
+import { Button, cx, Dialog, useToast } from '@/components/ui';
 import { Glyph } from '@/components/lease-builder/icons';
 import { TemplateSheet } from '@/components/lease-document/TemplateSheet';
 import { genericContent } from '@/lib/lease-create/generic-lease';
@@ -33,11 +34,14 @@ const count = (number: number) => `${number} ${number === 1 ? 'property' : 'prop
 /** Pick a starting point and read it before creating anything. */
 export function NewTemplate({
   open,
+  start,
   onClose,
   templates,
   properties,
 }: {
   open: boolean;
+  /** The state that was asked for, if one was. */
+  start: StateCode | null;
   onClose: () => void;
   templates: TemplateSummary[];
   properties: TemplateProperty[];
@@ -49,6 +53,14 @@ export function NewTemplate({
   const [use, setUse] = useState(true);
   const [busy, setBusy] = useState(false);
   const paper = useRef<HTMLDivElement>(null);
+  const [asked, setAsked] = useState<StateCode | null>(null);
+  if (asked !== start) {
+    setAsked(start);
+    if (start) {
+      setPicked(`state-${start}`);
+      setQuery('');
+    }
+  }
 
   const choices = useMemo(() => {
     const homes = new Map<StateCode, number>();
@@ -188,25 +200,49 @@ export function NewTemplate({
             return (
               <section key={group}>
                 <h3>{group}</h3>
-                {list.map((entry) => (
-                  <label key={entry.id} className={styles.choice}>
-                    <input
-                      type="radio"
-                      name="template-source"
-                      checked={entry.id === choice?.id}
-                      onChange={() => setPicked(entry.id)}
-                    />
-                    <span>{entry.label}</span>
-                    {entry.hint && <small>{entry.hint}</small>}
-                  </label>
-                ))}
+                {/* A state is found by its plate; a template of your own by its name. */}
+                <div className={group === 'Your templates' ? undefined : styles.plates}>
+                  {list.map((entry) => (
+                    <label
+                      key={entry.id}
+                      className={cx(styles.choice, group === 'Your templates' && styles.row)}
+                      data-hue={plateHue(entry.state)}
+                    >
+                      <input
+                        type="radio"
+                        name="template-source"
+                        checked={entry.id === choice?.id}
+                        onChange={() => setPicked(entry.id)}
+                      />
+                      {entry.source.kind === 'blank' ? (
+                        <span className={styles.blank} aria-hidden="true">
+                          <Glyph name="plus" />
+                        </span>
+                      ) : (
+                        <StatePlate state={entry.state} plain className={styles.miniPlate} />
+                      )}
+                      <span>{entry.label}</span>
+                      {entry.hint && <small>{entry.hint}</small>}
+                    </label>
+                  ))}
+                </div>
               </section>
             );
           })}
         </div>
         {!shown.length && <p className={styles.none}>No matches</p>}
       </div>
-      <div className={styles.preview} ref={paper} tabIndex={0} role="region" aria-label="Preview">
+      <div
+        className={styles.preview}
+        ref={paper}
+        tabIndex={0}
+        role="region"
+        aria-label="Preview"
+        data-hue={plateHue(choice?.state ?? null)}
+      >
+        {choice && choice.source.kind !== 'blank' && (
+          <StatePlate key={choice.id} state={choice.state} className={styles.hung} />
+        )}
         {content && <TemplateSheet content={content} />}
         {choice?.source.kind === 'state' && (
           <p className={styles.legal}>

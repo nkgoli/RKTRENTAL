@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { hueOf } from '../art/hues';
 import { cx } from './cx';
 
 export type BadgeTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
@@ -8,7 +9,11 @@ export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; childr
 }
 
 export function Avatar({ initials, size }: { initials: string; size?: 'sm' | 'lg' }) {
-  return <span className={cx('avatar', size)}>{initials}</span>;
+  return (
+    <span className={cx('avatar', size)} data-hue={hueOf(initials)}>
+      {initials}
+    </span>
+  );
 }
 
 export function Chips({ children }: { children: ReactNode }) {

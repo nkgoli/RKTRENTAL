@@ -24,11 +24,7 @@ export default async function LeaseTemplatesPage({
           { label: 'New template', href: '/leases/templates?new=1', primary: true, icon: 'plus' },
         ]}
       />
-      <TemplateLibrary
-        templates={templates}
-        properties={properties}
-        creating={search.new !== undefined}
-      />
+      <TemplateLibrary templates={templates} properties={properties} creating={search.new} />
     </>
   );
 }

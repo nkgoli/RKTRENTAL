@@ -6,7 +6,7 @@ import {
   EXPIRING_STRIP_DAYS,
   initialsOf,
 } from '@/components/dashboard/assemble';
-import { coverKindFor } from '@/components/dashboard/MiniCover';
+import { homeKind } from '@/components/art/HomeArt';
 import { trendOf } from '@/components/dashboard/trend';
 
 const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
@@ -106,9 +106,9 @@ describe('dashboard helpers', () => {
   });
 
   it('chooses a cover from the property shape', () => {
-    expect(coverKindFor({ type: 'SINGLE_UNIT', unitCount: 1 })).toBe('house');
-    expect(coverKindFor({ type: 'MULTI_UNIT', unitCount: 12 })).toBe('apartment');
-    expect(coverKindFor({ type: 'MULTI_UNIT', unitCount: 3 })).toBe('townhomes');
+    expect(homeKind(1)).toBe('house');
+    expect(homeKind(12)).toBe('apartment');
+    expect(homeKind(3)).toBe('townhomes');
   });
 
   it('computes month-over-month trends and which direction is good', () => {
@@ -215,7 +215,6 @@ describe('loadDashboardView', () => {
         unitCount: 2,
         occupancyPercent: 50,
         address: 'Austin, TX',
-        cover: { type: 'MULTI_UNIT', unitCount: 2, coverPhotoId: 'photo-1' },
       }),
     ]);
     expect(

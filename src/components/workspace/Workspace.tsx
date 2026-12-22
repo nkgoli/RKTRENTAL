@@ -1,4 +1,3 @@
-import type { CoverKind } from '@/components/ui';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import { WorkspaceTabs } from './WorkspaceTabs';
 
@@ -21,15 +20,14 @@ export type WorkspaceScope = {
 export type WorkspaceUnit = { id: string; number: string; isImplicit: boolean; status: string };
 export type WorkspaceAction = { label: string; href: string; primary?: boolean };
 
-export function Workspace({ scope, units = [], activeTab, coverKind, coverSrc }: {
+export function Workspace({ scope, units = [], activeTab, coverSrc }: {
   scope: WorkspaceScope;
   units?: WorkspaceUnit[];
   activeTab?: WorkspaceTab;
-  coverKind?: CoverKind;
   coverSrc?: string;
 }) {
   return <>
-    <WorkspaceHeader scope={scope} units={units} coverKind={coverKind} coverSrc={coverSrc} />
+    <WorkspaceHeader scope={scope} units={units} coverSrc={coverSrc} />
     <WorkspaceTabs propertyId={scope.propertyId} unitId={scope.unitId} activeTab={activeTab} />
   </>;
 }

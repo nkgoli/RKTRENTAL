@@ -14,10 +14,7 @@ const LONGEST = 5000;
  * A failed save keeps everything on screen and is tried again on the next edit, when the
  * connection comes back, or on `flush`. After a conflict nothing is sent until someone chooses.
  */
-export function useAutosave<T, C = never>(
-  value: T,
-  save: (value: T) => Promise<SaveOutcome<C>>,
-) {
+export function useAutosave<T, C = never>(value: T, save: (value: T) => Promise<SaveOutcome<C>>) {
   const [status, setStatus] = useState<SaveStatus>('saved');
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState<C | null>(null);

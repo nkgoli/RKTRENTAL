@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation';
 import { Icon } from '@/components/shell/Icons';
 import { Card, NoticeToast, Progress, SearchField, Table, TableHead } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
+import { HomeArt, homeKind } from '@/components/art/HomeArt';
+import { hueOf } from '@/components/art/hues';
 import { MiniCover } from '@/components/dashboard/MiniCover';
 import { requireManagerRole } from '@/lib/auth/access';
 import { propertiesDb, propertyFilterFrom, type PropertyFilter } from '@/lib/properties/data';
@@ -89,6 +91,7 @@ export default async function PropertiesPage({
         ]}
       />
       <SummaryBand
+        scene="properties"
         label="Properties in this view"
         eyebrow="Portfolio occupancy"
         value={`${occupancy}%`}
@@ -168,19 +171,16 @@ export default async function PropertiesPage({
           aria-label="Property directory"
         >
           {properties.map((p) => {
-            const single = p.type === 'SINGLE_UNIT';
             const occ = occupancyOf(p);
             return (
               <Link
                 key={p.id}
                 className={`card flush ${styles.propertyCard}`}
                 href={`/properties/${p.id}`}
+                data-hue={hueOf(p.id)}
               >
-                <div
-                  className={`${styles.cover} ${!single && p.unitCount >= 12 ? styles.teal : ''}`}
-                  aria-hidden="true"
-                >
-                  <Icon name={single ? 'rent-analysis' : 'properties'} />
+                <div className={styles.cover} aria-hidden="true">
+                  <HomeArt seed={p.id} kind={homeKind(p.unitCount)} />
                   {p.coverPhotoId && (
                     <span
                       className={styles.coverPhoto}
@@ -235,7 +235,7 @@ export default async function PropertiesPage({
                         <Link className={styles.rowLink} href={`/properties/${p.id}`}>
                           <MiniCover
                             cover={{
-                              type: p.type,
+                              id: p.id,
                               unitCount: p.unitCount,
                               coverPhotoId: p.coverPhotoId,
                             }}

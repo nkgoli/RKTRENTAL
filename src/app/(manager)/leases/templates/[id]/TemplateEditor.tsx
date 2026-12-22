@@ -12,6 +12,9 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
+import { celebrate } from '@/components/art/celebrate';
+import { fieldHue } from '@/components/art/hues';
+import { StatePlate, plateHue } from '@/components/art/StatePlate';
 import { ConfirmDialog, Dialog, cx, useToast } from '@/components/ui';
 import { Glyph } from '@/components/lease-builder/icons';
 import { useBuilderShell } from '@/components/lease-builder/useBuilderShell';
@@ -77,7 +80,7 @@ import {
   type TemplateContent,
   type TemplateSection,
 } from '@/lib/lease-create/templates';
-import { STATE_NAMES, stateName, type StateCode } from '@/lib/lease-create/us-states';
+import { stateCode, stateName } from '@/lib/lease-create/us-states';
 import {
   publishTemplateAction,
   saveTemplateDraftAction,
@@ -154,6 +157,7 @@ export function TemplateEditor({
     holdOutline,
   } = useClauses();
   const nameInput = useRef<HTMLInputElement>(null);
+  const publishButton = useRef<HTMLButtonElement>(null);
   const newest = useRef(content);
   useLayoutEffect(() => {
     newest.current = content;
@@ -237,6 +241,7 @@ export function TemplateEditor({
         setHasDraft(!sameContent(newest.current, result.template.content));
         setChecked(false);
         toast.success(`Version ${result.template.version} published`);
+        celebrate(publishButton.current);
       }
     } catch {
       toast.error('The template could not be published.');
@@ -458,12 +463,14 @@ export function TemplateEditor({
         label: fieldLabel(key, labels),
         group: 'Your fields',
         hint: values[key],
+        hue: fieldHue(key),
       })),
       ...LEASE_FIELDS.filter((field) => !field.legacy || used.includes(field.key)).map((field) => ({
         id: field.key,
         label: field.label,
         group: field.group,
         hint: field.source === 'template' ? values[field.key] : undefined,
+        hue: fieldHue(field.key),
       })),
     ];
   };
@@ -634,6 +641,7 @@ export function TemplateEditor({
       data-focus="own"
       role="region"
       aria-label="Lease template"
+      data-hue={plateHue(stateCode(content.state))}
       inert={!hydrated}
       onKeyDown={onKeyDown}
     >
@@ -651,6 +659,12 @@ export function TemplateEditor({
           <Glyph name="back" />
         </Link>
         <div className={ws.identity}>
+          <StatePlate
+            key={content.state}
+            state={stateCode(content.state)}
+            plain
+            className={styles.plate}
+          />
           <h1 className={ws.srOnly}>{content.name || 'Untitled lease'}</h1>
           <input
             ref={nameInput}
@@ -673,9 +687,6 @@ export function TemplateEditor({
             <span className={ws.problem} id="template-name-problem">
               {nameProblem}
             </span>
-          )}
-          {content.state && (
-            <span className={styles.stateTag}>{STATE_NAMES[content.state as StateCode]}</span>
           )}
         </div>
         <div
@@ -744,6 +755,7 @@ export function TemplateEditor({
         ) : (
           <button
             type="button"
+            ref={publishButton}
             className={cx('btn btn-primary', ws.primary)}
             disabled={busy || (!hasDraft && autosave.status === 'saved')}
             aria-busy={busy || undefined}

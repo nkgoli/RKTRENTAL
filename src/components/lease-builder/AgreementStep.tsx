@@ -271,7 +271,10 @@ export function AgreementStep({
         const term = newest.current.agreement?.terms.find((entry) => entry.id === id);
         const [[part, next]] = Object.entries(patch) as ['title' | 'body', string][];
         const run = editRun((part === 'title' ? term?.title : term?.source) ?? '', next);
-        change((current) => updateTerm(current, id, patch), run ? `${id}:${part}:${run}` : undefined);
+        change(
+          (current) => updateTerm(current, id, patch),
+          run ? `${id}:${part}:${run}` : undefined,
+        );
       },
       field: (id, anchor) => setPicking({ kind: 'field', id, anchor }),
       slash: (id) => {
@@ -284,8 +287,7 @@ export function AgreementStep({
         const term = newest.current.agreement?.terms.find((entry) => entry.id === id);
         if (action === 'remove') remove(id);
         if (action === 'reset') change((current) => resetTerm(current, id));
-        if (action === 'bold')
-          change((current) => updateTerm(current, id, { bold: !term?.bold }));
+        if (action === 'bold') change((current) => updateTerm(current, id, { bold: !term?.bold }));
       },
       step: onGo,
       undo: back,
@@ -302,8 +304,8 @@ export function AgreementStep({
     const used = new Set(terms.flatMap((term) => fieldsIn(term.source)));
     const own = [...new Set([...Object.keys(labels), ...used])].filter((key) => !knownField(key));
     const option = (id: string, label: string, group: string) => {
-      const { text, tone } = look(id);
-      return { id, label, group, hint: tone === 'blank' ? undefined : text };
+      const { text, tone, hue } = look(id);
+      return { id, label, group, hue, hint: tone === 'blank' ? undefined : text };
     };
     return [
       ...own.map((key) => option(key, fieldLabel(key, labels), 'Your fields')),

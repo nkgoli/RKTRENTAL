@@ -367,6 +367,7 @@ export default async function DocumentsPage({
       />
       <div className={`stack ${styles.library}`}>
         <SummaryBand
+          scene="documents"
           eyebrow="Portfolio files"
           value={plural(summary.total, 'file')}
           detail={`${formatBytes(summary.bytes)} stored · ${plural(summary.leaseDocuments, 'lease document')} · ${plural(summary.propertyFiles, 'property file')}`}

@@ -313,7 +313,7 @@ describe('the library', () => {
   const summary = (patch: Partial<TemplateSummary>): TemplateSummary => ({
     ...content(), id: 't1', version: 3, usageCount: 2, hasDraft: false, updatedAt: '2026-12-01T00:00:00.000Z', ...patch,
   });
-  const library = (creating = false) =>
+  const library = (creating?: string) =>
     render(
       <ToastProvider>
         <TemplateLibrary
@@ -348,7 +348,7 @@ describe('the library', () => {
   it('starts from the manager’s own state and uses it for their homes there', async () => {
     const user = userEvent.setup();
     mocks.create.mockResolvedValue({ id: 'new1' });
-    library(true);
+    library('1');
     const dialog = screen.getByRole('dialog', { name: 'New template' });
     expect((within(dialog).getByRole('radio', { name: /^Texas\s?2 properties/ }) as HTMLInputElement).checked).toBe(true);
     expect(within(dialog).getByRole('region', { name: 'Preview' }).textContent).toContain('Texas law');
@@ -357,10 +357,22 @@ describe('the library', () => {
     expect(mocks.push).toHaveBeenCalledWith('/leases/templates/new1');
   });
 
+  it('opens on the state whose plate was picked', async () => {
+    const user = userEvent.setup();
+    mocks.create.mockResolvedValue({ id: 'new3' });
+    library('NY');
+    expect(screen.getByRole('link', { name: 'New York' }).getAttribute('href')).toBe('/leases/templates?new=NY');
+    expect(within(screen.getByRole('region', { name: 'State leases' })).getAllByRole('link')).toHaveLength(51);
+    const dialog = screen.getByRole('dialog', { name: 'New template' });
+    expect((within(dialog).getByRole('radio', { name: 'New York' }) as HTMLInputElement).checked).toBe(true);
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(mocks.create).toHaveBeenCalledWith({ kind: 'state', state: 'NY' }, []);
+  });
+
   it('finds any state by name', async () => {
     const user = userEvent.setup();
     mocks.create.mockResolvedValue({ id: 'new2' });
-    library(true);
+    library('1');
     await user.type(screen.getByRole('searchbox', { name: 'Search states and templates' }), 'verm{Enter}');
     expect(mocks.create).toHaveBeenCalledWith({ kind: 'state', state: 'VT' }, []);
   });

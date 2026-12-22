@@ -32,6 +32,7 @@ export function ReturnsWorkspace({
         now={now}
       />
       <SummaryBand
+        scene="returns"
         label={`${title} returns`}
         eyebrow="Net operating income"
         value={moneyCents(returns.metrics.noiCents)}

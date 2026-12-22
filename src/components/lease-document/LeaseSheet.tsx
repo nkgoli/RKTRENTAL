@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { fieldHue } from '@/components/art/hues';
 import { fieldLabel, isLeaseField } from '@/lib/lease-create/fields';
 import type { LeaseCharge, LeaseSummary } from '@/lib/lease-create/lease-summary';
 import {
@@ -20,8 +21,9 @@ export const leaseLook =
   ) =>
   (key: string): ChipLook => {
     const value = fieldValue(key, context, template);
-    if (!value) return { text: fieldLabel(key, template?.labels), tone: 'blank' };
-    return { text: value, tone: isLeaseField(key) ? 'lease' : 'value' };
+    const hue = fieldHue(key);
+    if (!value) return { text: fieldLabel(key, template?.labels), tone: 'blank', hue };
+    return { text: value, tone: isLeaseField(key) ? 'lease' : 'value', hue };
   };
 
 export function ChargeTable({ rows, label }: { rows: LeaseCharge[]; label?: string }) {

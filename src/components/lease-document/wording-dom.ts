@@ -1,3 +1,4 @@
+import type { Hue } from '@/components/art/hues';
 import { splitWording } from '@/lib/lease-create/fields';
 
 /**
@@ -9,7 +10,7 @@ import { splitWording } from '@/lib/lease-create/fields';
 /** Gives the caret somewhere to stand beside a chip; never part of the wording. */
 const GAP = '\u200B';
 
-export type ChipLook = { text: string; tone: 'lease' | 'value' | 'blank' };
+export type ChipLook = { text: string; tone: 'lease' | 'value' | 'blank'; hue?: Hue };
 
 const visible = (data: string) => data.replaceAll(GAP, '');
 
@@ -21,7 +22,12 @@ export function readWording(root: Node): string {
     else if (node instanceof HTMLElement && node.dataset.field) out += `{{${node.dataset.field}}}`;
     else {
       // A browser that splits a paragraph on its own still means a new line.
-      if (node instanceof HTMLElement && /^(DIV|P)$/.test(node.tagName) && out && !out.endsWith('\n'))
+      if (
+        node instanceof HTMLElement &&
+        /^(DIV|P)$/.test(node.tagName) &&
+        out &&
+        !out.endsWith('\n')
+      )
         out += '\n';
       node.childNodes.forEach(walk);
     }
@@ -33,6 +39,7 @@ export function readWording(root: Node): string {
 function paintChip(chip: HTMLElement, look: ChipLook) {
   if (chip.textContent !== look.text) chip.textContent = look.text;
   if (chip.dataset.tone !== look.tone) chip.dataset.tone = look.tone;
+  if (chip.dataset.hue !== look.hue) chip.dataset.hue = look.hue ?? 'blue';
   // Short names and values stay on one line; a sentence has to wrap.
   chip.toggleAttribute('data-long', look.text.length > 32);
 }
@@ -46,7 +53,8 @@ export function paintWording(
 ) {
   const parts = splitWording(value);
   const nodes: Node[] = [];
-  const text = (part: (typeof parts)[number] | undefined) => (part && 'text' in part ? part.text : '');
+  const text = (part: (typeof parts)[number] | undefined) =>
+    part && 'text' in part ? part.text : '';
   parts.forEach((part, index) => {
     if ('text' in part) {
       nodes.push(document.createTextNode(part.text));

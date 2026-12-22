@@ -33,11 +33,11 @@ describe('restyled page pieces', () => {
 
   it('draws a mini cover from the property shape or its photo', () => {
     const illustrated = renderToStaticMarkup(
-      <MiniCover cover={{ type: 'SINGLE_UNIT', unitCount: 1, coverPhotoId: null }} />,
+      <MiniCover cover={{ unitCount: 1, coverPhotoId: null }} />,
     );
     expect(illustrated).toContain('cover--house');
     const photo = renderToStaticMarkup(
-      <MiniCover cover={{ type: 'MULTI_UNIT', unitCount: 8, coverPhotoId: 'p1' }} />,
+      <MiniCover cover={{ unitCount: 8, coverPhotoId: 'p1' }} />,
     );
     expect(photo).toContain('/api/files/p1/preview');
     expect(photo).toContain('cover--apartment');

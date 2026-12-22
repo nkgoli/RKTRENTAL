@@ -434,7 +434,6 @@
   width: 48px;
   height: 48px;
   font-size: 16px;
-  background: var(--design-surface);
 }
 .profileBand p {
   font-size: 13px;
@@ -644,9 +643,6 @@
   border-radius: 7px;
 }
 .scope :global(.avatar) {
-  background: var(--lp-tint);
-  color: var(--design-primary);
-  border: 1px solid #d6e0f6;
   font-family: var(--design-heading-font);
 }
 

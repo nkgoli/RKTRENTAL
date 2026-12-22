@@ -2,6 +2,8 @@
 
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
+import { HomeArt } from '../art/HomeArt';
+import { areaHue, hueOf } from '../art/hues';
 import { cx } from '../ui/cx';
 import { PageFinder } from './PageFinder';
 import { AccountMenu } from './AccountMenu';
@@ -39,6 +41,7 @@ export function ManagerShell({
   const actions = override?.actions ?? current?.item.actions;
   const meta = override?.meta;
   const back = override?.back;
+  const home = override?.home;
   const mobileTab = activeMobileTab(pathname);
 
   return (
@@ -76,6 +79,7 @@ export function ManagerShell({
                         key={item.href}
                         href={item.href}
                         className={cx(active && 'active')}
+                        data-hue={areaHue(item.icon)}
                         aria-current={active ? 'page' : undefined}
                       >
                         <Icon name={item.icon} />
@@ -98,6 +102,7 @@ export function ManagerShell({
                     key={item.href}
                     href={item.href}
                     className={cx('sidebar-integrations', active && 'active')}
+                    data-hue={areaHue(item.icon)}
                     aria-current={active ? 'page' : undefined}
                   >
                     <Icon name={item.icon} />
@@ -108,13 +113,14 @@ export function ManagerShell({
             <a
               href="/notifications"
               className={cx('sidebar-integrations', pathname === '/notifications' && 'active')}
+              data-hue={areaHue('bell')}
               aria-current={pathname === '/notifications' ? 'page' : undefined}
             >
               <Icon name="bell" />
               Payment reminders
             </a>
             <div className="sidebar-account">
-              <span aria-hidden="true" className="avatar">
+              <span aria-hidden="true" className="avatar" data-hue={hueOf(user.initials)}>
                 {user.initials}
               </span>
               <span className="sidebar-user">
@@ -161,27 +167,42 @@ export function ManagerShell({
           </div>
         </header>
         {finding && <PageFinder close={() => setFinding(false)} />}
-        <main className="main" id="main-content" tabIndex={-1}>
+        <main
+          className="main"
+          id="main-content"
+          tabIndex={-1}
+          data-hue={areaHue(current?.item.icon)}
+        >
           <header
             className={cx('topbar', workspaceRoute && focus.workspaceTopbar, meta && 'topbar-meta')}
           >
             {!workspaceRoute && (
-              <div>
-                {back && (
-                  <p className="eyebrow">
-                    <a className="topbar-back" href={back.href}>
-                      <Icon name="arrow-left" />
-                      {back.label}
-                    </a>
-                  </p>
-                )}
-                <h1>{title}</h1>
-                {/* Reserve the viewer-local date line while the greeting hydrates. */}
-                {(meta || pathname === '/dashboard') && (
-                  <p className={cx('topbar-sub', pathname === '/dashboard' && focus.homeMeta)}>
-                    {meta}
-                  </p>
-                )}
+              <div className="topbar-head">
+                <span
+                  className="topbar-tile"
+                  data-home={home ? '' : undefined}
+                  key={home?.seed ?? current?.item.href}
+                  aria-hidden="true"
+                >
+                  {home ? <HomeArt {...home} /> : <Icon name={current?.item.icon ?? 'home'} />}
+                </span>
+                <div>
+                  {back && (
+                    <p className="eyebrow">
+                      <a className="topbar-back" href={back.href}>
+                        <Icon name="arrow-left" />
+                        {back.label}
+                      </a>
+                    </p>
+                  )}
+                  <h1>{title}</h1>
+                  {/* Reserve the viewer-local date line while the greeting hydrates. */}
+                  {(meta || pathname === '/dashboard') && (
+                    <p className={cx('topbar-sub', pathname === '/dashboard' && focus.homeMeta)}>
+                      {meta}
+                    </p>
+                  )}
+                </div>
               </div>
             )}
             {!workspaceRoute && actions?.length ? (
@@ -214,6 +235,7 @@ export function ManagerShell({
                 className={cx(active && 'active')}
                 // Highlight the Sections tab for nested tools without claiming the index is current.
                 aria-current={active ? (pathname === tab.href ? 'page' : 'true') : undefined}
+                data-hue={areaHue(tab.icon)}
               >
                 <Icon name={tab.icon} />
                 <span>{tab.label}</span>

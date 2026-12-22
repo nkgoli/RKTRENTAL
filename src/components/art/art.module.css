@@ -1,0 +1,51 @@
+/* The mascot hovers and its flame flickers only while it is flying. */
+.rocket {
+  overflow: visible;
+}
+.flame {
+  transform-origin: 32px 62px;
+  opacity: 0;
+}
+.rocket[data-flying] .flame {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rocket[data-flying] .flame {
+    animation: flicker 0.18s ease-in-out infinite alternate;
+  }
+}
+@keyframes flicker {
+  from {
+    transform: scaleY(0.82);
+  }
+  to {
+    transform: scaleY(1.08) scaleX(0.95);
+  }
+}
+.scene {
+  display: block;
+  overflow: visible;
+}
+
+.plate {
+  display: block;
+  border-radius: 9% / 17%;
+}
+.plate text {
+  font-family: var(--design-heading-font);
+  text-anchor: middle;
+}
+.plateName {
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.plateCode {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  /* A white edge keeps the letters clear of the landscape behind them. */
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}

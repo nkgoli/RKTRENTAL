@@ -47,7 +47,6 @@ export default async function PropertyWorkspaceLayout({
               activeUnitCount,
             }}
             units={units}
-            coverKind={activeUnitCount === 1 ? 'house' : 'apartment'}
             coverSrc={firstPhoto ? previewUrl(firstPhoto.id) : undefined}
           />
         }

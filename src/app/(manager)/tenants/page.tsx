@@ -126,6 +126,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
       ) : (
         <>
           <SummaryBand
+            scene="tenants"
             label="Tenant balances"
             eyebrow="Tenant balances"
             value={formatMoney(stats.outstandingCents / 100)}

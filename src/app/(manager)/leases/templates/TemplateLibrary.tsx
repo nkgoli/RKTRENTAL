@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { plateHue, StatePlate } from '@/components/art/StatePlate';
 import { ConfirmDialog, RowMenu, useToast } from '@/components/ui';
 import { chipLook } from '@/components/lease-document/TemplateSheet';
 import { fillWording } from '@/lib/lease-create/fields';
 import { contentOf } from '@/lib/lease-create/template-content';
 import type { TemplateProperty, TemplateSummary } from '@/lib/lease-create/template-service';
-import { stateName } from '@/lib/lease-create/us-states';
+import { STATE_CODES, STATE_NAMES, stateCode, stateName } from '@/lib/lease-create/us-states';
 import { createTemplateAction, deleteLeaseTemplateAction } from './actions';
 import { NewTemplate } from './NewTemplate';
 import styles from './templates.module.css';
@@ -24,7 +25,8 @@ export function TemplateLibrary({
 }: {
   templates: TemplateSummary[];
   properties: TemplateProperty[];
-  creating: boolean;
+  /** Opens the picker, on a state when it names one. */
+  creating?: string;
 }) {
   const router = useRouter();
   return (
@@ -40,8 +42,27 @@ export function TemplateLibrary({
           />
         ))}
       </ul>
+      <section className={styles.states} aria-labelledby="state-leases">
+        <h2 id="state-leases">State leases</h2>
+        <ul>
+          {STATE_CODES.map((code) => (
+            <li key={code}>
+              <Link
+                className={styles.choice}
+                href={`${LIBRARY}?new=${code}`}
+                scroll={false}
+                data-hue={plateHue(code)}
+              >
+                <StatePlate state={code} plain className={styles.miniPlate} />
+                <span>{STATE_NAMES[code]}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
       <NewTemplate
-        open={creating}
+        open={creating !== undefined}
+        start={stateCode(creating)}
         onClose={() => router.replace(LIBRARY, { scroll: false })}
         templates={templates}
         properties={properties}
@@ -55,7 +76,7 @@ function TemplateCard({ template, homes }: { template: TemplateSummary; homes: s
   const state = stateName(template.state);
   const href = `${LIBRARY}/${template.id}`;
   return (
-    <li className={styles.card}>
+    <li className={styles.card} data-hue={plateHue(stateCode(template.state))}>
       <Thumbnail template={template} />
       <div className={styles.cardBody}>
         <div className={styles.cardHead}>
@@ -80,7 +101,7 @@ function TemplateCard({ template, homes }: { template: TemplateSummary; homes: s
   );
 }
 
-/** The first page of the lease itself, small enough to recognise and not to read. */
+/** The first page of the lease itself, small enough to recognise and not to read, and its plate. */
 function Thumbnail({ template }: { template: TemplateSummary }) {
   const look = chipLook(contentOf(template));
   return (
@@ -96,6 +117,7 @@ function Thumbnail({ template }: { template: TemplateSummary }) {
           </p>
         ))}
       </div>
+      <StatePlate state={stateCode(template.state)} className={styles.plate} />
     </div>
   );
 }

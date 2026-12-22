@@ -49,7 +49,6 @@ describe('property and unit workspace render', () => {
     const html = renderToStaticMarkup(<Workspace
       scope={{ propertyId: 'property-1', propertyName: 'Maple Court', propertyType: 'MULTI_UNIT', activeUnitCount: 4, propertyAddress: '214 Maple Ave, Austin, TX' }}
       activeTab="listing"
-      coverKind="apartment"
     />);
 
     expect(html).toContain('<h1>Maple Court</h1>');

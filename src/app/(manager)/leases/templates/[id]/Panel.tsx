@@ -1,9 +1,11 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { StatePlate } from '@/components/art/StatePlate';
 import { cx } from '@/components/ui';
+import { VALUE_GROUPS } from '@/components/lease-builder/AgreementPanel';
 import { Glyph } from '@/components/lease-builder/icons';
-import { fieldLabel, knownField, type FieldGroup } from '@/lib/lease-create/fields';
+import { fieldLabel, knownField } from '@/lib/lease-create/fields';
 import { LAW_CHECKED, stateLaw, type LocalField } from '@/lib/lease-create/state-leases';
 import { FEE_FIELDS, type ContentProblem } from '@/lib/lease-create/template-content';
 import type { TemplateProperty } from '@/lib/lease-create/template-service';
@@ -53,48 +55,41 @@ type ValuesProps = {
   onValue: (key: string, value: string) => void;
 };
 
-const GROUPS: { title: string; has: (group: FieldGroup | undefined) => boolean }[] = [
-  { title: 'Local rules', has: (group) => group === 'Local rules' },
-  { title: 'House rules', has: (group) => group === 'House rules' },
-  {
-    title: 'Details',
-    has: (group) => group !== undefined && group !== 'Local rules' && group !== 'House rules',
-  },
-  { title: 'Your fields', has: (group) => group === undefined },
-];
-
 function Values({ content, fields, onState, onValue }: ValuesProps) {
   const id = useId();
   const law = stateLaw(content.state);
   return (
     <>
-      <div className={ws.group}>
-        <label className={ws.fieldLabel} htmlFor={`${id}-state`}>
-          State
-        </label>
-        <span className={ws.selectWrap}>
-          <select
-            id={`${id}-state`}
-            className={ws.control}
-            value={content.state ?? ''}
-            onChange={(event) => onState(event.target.value || null)}
-          >
-            <option value="">Any state</option>
-            {STATE_CODES.map((code) => (
-              <option key={code} value={code}>
-                {STATE_NAMES[code]}
-              </option>
-            ))}
-          </select>
-          <Glyph name="chevron" />
-        </span>
+      <div className={cx(ws.group, styles.stateField)}>
+        <StatePlate key={content.state} state={stateCode(content.state)} />
+        <div>
+          <label className={ws.fieldLabel} htmlFor={`${id}-state`}>
+            State
+          </label>
+          <span className={ws.selectWrap}>
+            <select
+              id={`${id}-state`}
+              className={ws.control}
+              value={content.state ?? ''}
+              onChange={(event) => onState(event.target.value || null)}
+            >
+              <option value="">Any state</option>
+              {STATE_CODES.map((code) => (
+                <option key={code} value={code}>
+                  {STATE_NAMES[code]}
+                </option>
+              ))}
+            </select>
+            <Glyph name="chevron" />
+          </span>
+        </div>
       </div>
-      {GROUPS.map(({ title, has }) => {
+      {VALUE_GROUPS.map(({ title, hue, has }) => {
         const keys = fields.filter((key) => has(knownField(key)?.group));
         if (!keys.length) return null;
         return (
           <section key={title} className={ws.group}>
-            <h3>{title}</h3>
+            <h3 data-hue={hue}>{title}</h3>
             {keys.map((key) => (
               <ValueField
                 key={key}

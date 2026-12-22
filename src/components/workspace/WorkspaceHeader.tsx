@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { homeKind } from '@/components/art/HomeArt';
 import { ActionGlyph, Badge, Cover } from '@/components/ui';
-import type { BadgeTone, CoverKind } from '@/components/ui';
+import type { BadgeTone } from '@/components/ui';
 import type { WorkspaceScope, WorkspaceUnit } from './Workspace';
 import { UnitSwitcher } from './UnitSwitcher';
 import styles from './Workspace.module.css';
@@ -56,12 +57,10 @@ function MapPin() {
 export function WorkspaceHeader({
   scope,
   units,
-  coverKind,
   coverSrc,
 }: {
   scope: WorkspaceScope;
   units: WorkspaceUnit[];
-  coverKind?: CoverKind;
   coverSrc?: string;
 }) {
   const searchParams = useSearchParams();
@@ -99,8 +98,9 @@ export function WorkspaceHeader({
         <div className={styles.identity}>
           <div className={styles.cover}>
             <Cover
-              kind={coverKind ?? (scope.activeUnitCount === 1 ? 'house' : 'apartment')}
+              kind={homeKind(scope.activeUnitCount ?? 1)}
               src={coverSrc}
+              seed={scope.propertyId}
             />
           </div>
           <div className={styles.headerCopy}>

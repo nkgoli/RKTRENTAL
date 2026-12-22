@@ -12,7 +12,6 @@ import {
 } from '@/lib/dashboard/queries';
 import { propertiesDb } from '@/lib/properties/data';
 import { loadPaymentsOverview, monthKey } from '@/lib/ledger';
-import type { CoverSource } from './MiniCover';
 
 const DAY_MS = 86_400_000;
 /** Matches the window of the Leases "expiring" tab this strip links to. */
@@ -36,7 +35,6 @@ export type DashboardProperty = {
   unitCount: number;
   occupied: number;
   occupancyPercent: number;
-  cover: CoverSource;
 };
 
 /** This month's rent roll, with the same open and late definitions as the Payments page. */
@@ -236,7 +234,6 @@ export async function loadDashboardView(
       unitCount: p.unitCount,
       occupied: p.occupied,
       occupancyPercent: p.unitCount ? Math.round((p.occupied / p.unitCount) * 100) : 0,
-      cover: { type: p.type, unitCount: p.unitCount, coverPhotoId: p.coverPhotoId },
     })),
   };
 }

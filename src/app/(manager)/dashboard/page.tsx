@@ -1,5 +1,8 @@
 import Link from 'next/link';
+import { HomeArt, homeKind } from '@/components/art/HomeArt';
+import { hueOf } from '@/components/art/hues';
 import { Icon } from '@/components/shell/Icons';
+import type { IconName } from '@/components/shell/nav';
 import { loadDashboardView, initialsOf } from '@/components/dashboard/assemble';
 import { CollectionChart, CollectionRangeChips } from '@/components/dashboard/CollectionChart';
 import { HomeHeader } from '@/components/dashboard/HomeHeader';
@@ -35,6 +38,12 @@ const activityStatus: Record<string, { label: string; tone: BadgeTone; title?: s
   Paid: { label: 'Paid', tone: 'success' },
   Signed: { label: 'Signed', tone: 'success' },
 };
+
+const NeedTile = ({ icon }: { icon: IconName }) => (
+  <span className={styles.needTile} aria-hidden="true">
+    <Icon name={icon} />
+  </span>
+);
 
 function listNames(names: string[]) {
   if (names.length <= 3) return names.join(', ');
@@ -152,7 +161,8 @@ export default async function DashboardPage({
             <Icon name="bell" />
             Needs you today
           </h2>
-          <div className={styles.needItem}>
+          <div className={styles.needItem} data-hue="mint">
+            <NeedTile icon="payments" />
             <p className={`eyebrow ${rentRoll.lateCount ? styles.danger : ''}`}>
               {unmatched ? 'Rent collection' : 'Late rent'}
             </p>
@@ -192,15 +202,17 @@ export default async function DashboardPage({
               </>
             )}
           </div>
-          <div className={styles.needItem}>
-            <p className={`eyebrow ${styles.accent}`}>Leasing</p>
+          <div className={styles.needItem} data-hue="grape">
+            <NeedTile icon="applications" />
+            <p className="eyebrow">Leasing</p>
             <h3>{plural(dashboard.openApplications, 'open application')}</h3>
             {appBreakdown.length > 0 && <p className={styles.small}>{appBreakdown.join(' · ')}</p>}
             <Link className={styles.itemLink} href="/applications">
               Review applicants →
             </Link>
           </div>
-          <div className={styles.needItem}>
+          <div className={styles.needItem} data-hue="sun">
+            <NeedTile icon="maintenance" />
             <p className={`eyebrow ${urgentRequest ? styles.danger : ''}`}>
               {urgentRequest ? 'Urgent repair' : 'Repairs'}
             </p>
@@ -253,8 +265,13 @@ export default async function DashboardPage({
             {dashboard.properties.length ? (
               <ul className={styles.occupancy}>
                 {dashboard.properties.map((property) => (
-                  <li key={property.id}>
+                  <li key={property.id} data-hue={hueOf(property.id)}>
                     <Link href={`/properties/${property.id}`}>
+                      <HomeArt
+                        className={styles.home}
+                        seed={property.id}
+                        kind={homeKind(property.unitCount)}
+                      />
                       <span>
                         {property.name} · {property.occupied} of {property.unitCount} ·{' '}
                         {property.occupancyPercent}%

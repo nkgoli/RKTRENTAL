@@ -112,8 +112,8 @@
 .chip {
   padding: 1px 6px 2px;
   border-radius: 6px;
-  background: var(--rr-primary-tint);
-  color: var(--rr-primary-hover);
+  background: var(--hue-tint);
+  color: var(--hue-ink);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -125,14 +125,16 @@
   white-space: normal;
 }
 .chip:hover {
-  background: #cfe1ff;
+  background: color-mix(in srgb, var(--hue) 24%, #fff);
 }
+/* Already filled in: the same colour, only underlined. */
 .chip[data-tone='value'] {
-  background: #edf1f7;
+  background: color-mix(in srgb, var(--hue-tint) 45%, #fff);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--hue) 45%, #fff);
   color: var(--design-text);
 }
 .chip[data-tone='value']:hover {
-  background: #dfe6f0;
+  background: var(--hue-tint);
 }
 .chip[data-tone='blank'] {
   background: var(--rr-warn-bg);
@@ -146,10 +148,10 @@
   cursor: default;
 }
 .chip[data-static]:hover {
-  background: var(--rr-primary-tint);
+  background: var(--hue-tint);
 }
 .chip[data-static][data-tone='value']:hover {
-  background: #edf1f7;
+  background: color-mix(in srgb, var(--hue-tint) 45%, #fff);
 }
 .chip[data-static][data-tone='blank']:hover {
   background: var(--rr-warn-bg);
@@ -491,6 +493,18 @@ button.conflictRow:hover {
 }
 .pickOption[aria-selected='true'] {
   background: var(--rr-hover);
+}
+.pickOption > span {
+  flex: 1;
+}
+/* The colour the field has in the wording. */
+.pickOption > i {
+  flex: none;
+  align-self: center;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--hue);
 }
 .pickOption small {
   overflow: hidden;

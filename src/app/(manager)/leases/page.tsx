@@ -114,6 +114,7 @@ export default async function LeasesPage({
         ]}
       />
       <SummaryBand
+        scene="leases"
         label="Lease stats"
         eyebrow="Active leases"
         value={counts.active}

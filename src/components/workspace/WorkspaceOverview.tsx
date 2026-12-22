@@ -68,6 +68,7 @@ export function PaymentsSummary({
   const view = payments ? paymentsView(payments, today) : null;
   return (
     <SummaryBand
+      scene="payments"
       label="Payments this month"
       eyebrow={view?.eyebrow ?? 'Payments this month'}
       value={view?.value ?? '—'}

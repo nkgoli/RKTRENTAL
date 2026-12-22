@@ -155,7 +155,7 @@ const icons = {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d="M14 6a5 5 0 0 0 6 6l-9 9a2 2 0 0 1-3-3l9-9a5 5 0 0 0 3-6l-3 3-3-3z"></path>
+      <path d="M20.500 7.300a5.200 5.200 0 0 1-6.900 6.100l-6.300 6.300a2.100 2.100 0 0 1-3-3l6.300-6.300a5.200 5.200 0 0 1 6.100-6.900l-3 3 .6 3.200 3.200.6z"></path>
     </svg>
   ),
   documents: (

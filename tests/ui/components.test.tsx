@@ -107,7 +107,7 @@ describe('navigation', () => {
       /<a[^>]*class="active"[^>]*aria-current="page"[^>]*>(?:<svg.*?<\/svg>)Payments/,
     );
     expect(out).toMatch(
-      /<a href="\/payments" class="active" aria-current="page">.*?<span>Payments<\/span>/,
+      /<a href="\/payments" class="active" aria-current="page"[^>]*>.*?<span>Payments<\/span>/,
     );
     expect(out).toContain('<div><h1>Payments</h1></div>');
     expect(out).not.toContain('<p class="eyebrow">Money</p>');
@@ -182,11 +182,14 @@ describe('flair components', () => {
   });
 
   it('Cover renders each illustration and an optional image', () => {
-    for (const kind of ['apartment', 'lofts', 'townhomes', 'house'] as const) {
-      expect(html(<Cover kind={kind} />)).toContain('cover cover--' + kind);
+    for (const kind of ['apartment', 'townhomes', 'house'] as const) {
+      const drawn = html(<Cover kind={kind} />);
+      expect(drawn).toContain('cover cover--' + kind);
+      expect(drawn).toContain(`data-art="${kind}"`);
     }
     const photo = html(<Cover kind="house" src="/p/1.jpg" />);
     expect(photo).toContain('has-img');
+    expect(photo).not.toContain('data-art');
     expect(photo).toContain('background-image:url(&quot;/p/1.jpg&quot;)');
     expect(html(<Cover />)).not.toContain('has-img');
   });

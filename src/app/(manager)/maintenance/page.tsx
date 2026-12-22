@@ -121,6 +121,7 @@ export default async function MaintenancePage({
         actions={[{ label: 'New request', href: createHref, primary: true, icon: 'plus' }]}
       />
       <SummaryBand
+        scene="maintenance"
         label="Repair request summary"
         eyebrow="Open repair requests"
         value={`${summary.open} open`}

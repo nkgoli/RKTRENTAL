@@ -4,6 +4,7 @@ import '@/styles/globals.css';
 import '@/styles/accessibility.css';
 import '@/styles/redisgn.css';
 import '@/styles/hero-density.css';
+import '@/styles/color.css';
 
 export const metadata: Metadata = {
   title: 'RocketRental',

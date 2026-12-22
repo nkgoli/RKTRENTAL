@@ -9,6 +9,7 @@ import {
   summarizeUnits,
 } from '@/lib/ledger';
 import type { ScopeFilter } from '@/lib/workspace/scope';
+import { unitName } from '@/lib/properties/format';
 import {
   ledgerDate,
   toLastPayment,
@@ -69,7 +70,7 @@ export async function PaymentsPanel({
   const groups: BoardGroup[] = ledger.groups.map((group) => ({
     leaseId: group.leaseId,
     label: group.label,
-    place: group.singleUnit ? '' : group.unitLabel,
+    place: group.singleUnit ? '' : unitName(group.unitLabel),
     active: group.active,
     tenantNames: group.tenants.map((t) => t.name).join(', '),
     balanceCents: group.balanceCents,
@@ -80,7 +81,7 @@ export async function PaymentsPanel({
   const scoped = ledger.groups.find((g) => g.active) ?? ledger.groups[0];
   const place = scope.unitId
     ? scoped && !scoped.singleUnit
-      ? scoped.unitLabel
+      ? unitName(scoped.unitLabel)
       : 'This unit'
     : unitCount > 1
       ? `All ${unitCount} units`

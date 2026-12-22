@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Badge, Card, CardHeader, Table } from '@/components/ui';
 import type { PropertyDetail } from '@/lib/properties/data';
 import type { PropertyWorkspaceReturns } from '@/lib/metrics/queries';
-import { formatMoney } from '@/lib/properties/format';
+import { formatMoney, unitName } from '@/lib/properties/format';
 import { propertyListingMode } from '@/components/properties/listing';
 import { RentCompsPanel } from '@/components/rent-comps/RentCompsPanel';
 import { EmptyState } from '@/components/RouteStates';
@@ -43,7 +43,7 @@ export async function PropertyListing({
             const gap = unit.marketRent != null && comparisonRent != null ? unit.marketRent - comparisonRent : null;
             const statusLabel = unit.status === 'OCCUPIED' ? 'Occupied' : unit.status === 'VACANT' ? 'Vacant' : 'Turnover';
             return <tr key={unit.id} className="row-link">
-              <td data-cell="title"><Link className="row-anchor" href={`/properties/${property.id}/listing?unit=${unit.id}`}><strong>{unit.number}</strong></Link></td>
+              <td data-cell="title"><Link className="row-anchor" href={`/properties/${property.id}/listing?unit=${unit.id}`}><strong>{unitName(unit.number)}</strong></Link></td>
               {hasConfiguration && <td data-cell="sub">{unit.bedrooms == null && unit.bathrooms == null ? 'Add beds / baths' : `${unit.bedrooms ?? '—'} bd · ${unit.bathrooms ?? '—'} ba`}{unit.squareFeet ? ` · ${unit.squareFeet.toLocaleString('en-US')} sqft` : ''}</td>}
               <td className="num" data-cell="amount">{formatMoney(comparisonRent)}<small className={styles.rentKind}>{unit.currentRent == null ? 'Listed' : 'Current lease'}</small></td>
               <td className={`num ${styles.market}`} data-cell="meta">{unit.marketRent == null ? <span className="muted">Not set</span> : formatMoney(unit.marketRent)}</td>

@@ -196,7 +196,7 @@ function PhoneUnitRow({ row, today }: { row: UnitRowView; today: Date }) {
     <li className={styles.phoneRow}>
       <div>
         <p className={styles.phoneTitle}>
-          <Link href={row.href}>{unit.isImplicit ? 'Whole property' : unit.number}</Link>
+          <Link href={row.href}>{unitName(unit)}</Link>
           <span aria-hidden="true"> · </span>
           {unit.tenant ? (
             <Link href={`/tenants/${unit.tenant.id}`}>{unit.tenant.name}</Link>
@@ -768,7 +768,7 @@ export function UnitOverview({
             <DeleteUnitControl
               propertyId={unit.property.id}
               unitId={unit.id}
-              unitLabel={unit.number}
+              unitLabel={unitName(unit)}
               disabled={unit.isImplicit || !canDelete}
               implicit={unit.isImplicit}
             />

@@ -35,6 +35,7 @@ import {
 } from './actions';
 
 import { parseMonthInput } from '@/lib/returns/period';
+import { unitName } from '@/lib/properties/format';
 import styles from './payments.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -227,7 +228,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                   {overview.rows.map((row) => (
                     <option key={row.leaseId} value={row.leaseId}>
                       {row.tenantName} · {row.propertyName}
-                      {row.singleUnit ? '' : ` ${row.unitLabel}`}
+                      {row.singleUnit ? '' : ` · ${unitName(row.unitLabel)}`}
                     </option>
                   ))}
                 </Select>
@@ -345,7 +346,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                       <div className="cell-main">
                         <div>
                           <strong>{row.propertyName}</strong>
-                          <small>{row.singleUnit ? 'Single-unit' : row.unitLabel}</small>
+                          <small>{row.singleUnit ? 'Single-unit' : unitName(row.unitLabel)}</small>
                         </div>
                       </div>
                     </td>

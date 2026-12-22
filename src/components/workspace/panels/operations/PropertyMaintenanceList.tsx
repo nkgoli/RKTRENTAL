@@ -13,6 +13,7 @@ import {
   type MaintenanceListQuery,
 } from '@/lib/maintenance';
 import { workspaceTabHref } from '@/components/workspace/routes';
+import { unitName } from '@/lib/properties/format';
 import styles from './operations.module.css';
 
 /** Sentence case, as everywhere else: "In progress". */
@@ -143,7 +144,7 @@ export function PropertyMaintenanceList({
                       <Link
                         href={`/properties/${propertyId}?unit=${encodeURIComponent(request.unit.id)}`}
                       >
-                        {request.unit.number}
+                        {unitName(request.unit.number)}
                       </Link>
                     </td>
                     <td data-cell="amount">

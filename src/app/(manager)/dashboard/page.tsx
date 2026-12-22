@@ -377,8 +377,14 @@ export default async function DashboardPage({
                         {status.title ?? item.title}
                       </Link>
                       <small>
-                        {item.description} · {item.propertyName} {item.unitLabel} ·{' '}
-                        {shortDate(item.happenedAt)}
+                        {[
+                          item.description,
+                          item.propertyName,
+                          item.unitLabel,
+                          shortDate(item.happenedAt),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </small>
                     </span>
                     <Badge tone={status.tone}>{status.label}</Badge>

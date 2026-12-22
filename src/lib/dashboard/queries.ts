@@ -364,7 +364,7 @@ export async function loadDashboardData(
   for (const lease of leases) {
     const tenantName = lease.tenants[0]?.tenant.name ?? 'Tenant';
     const propertyName = lease.unit.property.name;
-    const unitLabel = lease.unit.isImplicit ? 'Single-unit' : lease.unit.number;
+    const unitLabel = lease.unit.isImplicit ? '' : unitName(lease.unit.number);
     const propertyHref = `/properties/${lease.unit.property.id}`;
     const unitHref = `/properties/${lease.unit.property.id}/units/${lease.unit.id}`;
     const href = `/leases/${lease.id}`;
@@ -413,7 +413,7 @@ export async function loadDashboardData(
       description: application.applicantName,
       propertyName: application.unit.property.name,
       propertyHref: `/properties/${application.unit.property.id}`,
-      unitLabel: application.unit.isImplicit ? 'Single-unit' : application.unit.number,
+      unitLabel: application.unit.isImplicit ? '' : unitName(application.unit.number),
       unitHref: `/properties/${application.unit.property.id}/units/${application.unit.id}`,
       happenedAt: application.appliedAt,
       status: appStatus[application.status],

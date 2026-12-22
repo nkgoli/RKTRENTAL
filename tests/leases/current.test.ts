@@ -3,9 +3,12 @@ import {
   currentLease,
   currentPerHome,
   hasEnded,
+  isFormerLease,
   isPastLease,
   lastDay,
+  neverStarted,
   nextLeases,
+  stayOf,
 } from '../../src/lib/leases/current';
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -49,6 +52,30 @@ describe('which lease counts', () => {
     expect(lastDay(ended)).toEqual(day('2026-11-30'));
     // A planned move-out has not happened yet.
     expect(lastDay({ ...first, moveOutDate: day('2026-06-15') })).toEqual(day('2026-11-30'));
+  });
+
+  it('has a home behind it only when somebody lived there under it', () => {
+    const now = noon('2027-03-01');
+    const ended = { ...first, status: 'ENDED' };
+    expect([neverStarted(ended), isFormerLease(ended, now)]).toEqual([false, true]);
+    // Signed, and called off before its first day.
+    const off = { ...renewal, status: 'TERMINATED', moveOutDate: renewal.startDate };
+    expect([neverStarted(off), isFormerLease(off, now)]).toEqual([true, false]);
+    // A lease that has yet to begin, or is still running, is neither.
+    expect([neverStarted(renewal), isFormerLease(renewal, now)]).toEqual([false, false]);
+    // Closed ahead of the date it was written for: over once that day comes.
+    expect(isFormerLease(ended, noon('2026-11-29'))).toBe(false);
+  });
+
+  it('is one stay with the leases that renewed it, but not with one that was called off', () => {
+    const ended = { ...first, status: 'ENDED' };
+    const off = { ...renewal, status: 'TERMINATED', moveOutDate: renewal.startDate };
+    const draft = { ...renewal, status: 'DRAFT' };
+    expect(stayOf([off, ended])).toEqual({ from: day('2025-12-01'), until: day('2026-11-30') });
+    expect(
+      stayOf([{ ...renewal, status: 'ENDED', moveOutDate: day('2027-03-15') }, ended]),
+    ).toEqual({ from: day('2025-12-01'), until: day('2027-03-15') });
+    expect(stayOf([off, draft])).toBeNull();
   });
 
   it('counts one lease for each home', () => {

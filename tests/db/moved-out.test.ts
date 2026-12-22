@@ -1,8 +1,9 @@
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
+import { loadCollectionSeries, loadDashboardData } from '../../src/lib/dashboard/queries';
 import { ensureLeaseSetupCharges } from '../../src/lib/ledger/lease-setup';
-import { loadPropertyLedger, rentKey } from '../../src/lib/ledger';
+import { loadPropertyLedger, refundPayment, rentKey } from '../../src/lib/ledger';
 import { terminateLease } from '../../src/lib/leases/service';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';
 import { loadTenantPayView, payRent, setAutopay } from '../../src/lib/tenant-pay';
@@ -100,7 +101,15 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         status: 'SUCCEEDED' | 'REFUNDED' = 'SUCCEEDED',
       ) =>
         client.payment.create({
-          data: { organizationId, leaseId, amount, status, paidAt: d(at), createdAt: d(at) },
+          data: {
+            organizationId,
+            leaseId,
+            amount,
+            status,
+            paidAt: d(at),
+            refundedAt: status === 'REFUNDED' ? d(at) : null,
+            createdAt: d(at),
+          },
         });
       return { organizationId, propertyId: property.id, lease, charge, pay };
     }
@@ -214,6 +223,85 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         // Finn never lived there, so there is nothing to come back to.
         expect(await loadTenantPayView(h.organizationId, never.tenantId, later, client)).toBeNull();
         expect(await loadFormerHome(never.scope, later, client)).toBeNull();
+      });
+    });
+
+    it('owes the last rent although a payment made twice was once given back', async () => {
+      await rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const dora = await h.lease(['Dora Double'], {});
+        await h.charge(dora.id, '900.00', '2025-10-01', 'DEPOSIT');
+        const deposit = await h.pay(dora.id, '900.00', '2025-10-01');
+        await h.pay(dora.id, '1000.00', '2026-03-05', 'REFUNDED');
+        await h.charge(dora.id, '1000.00', '2026-09-01');
+        const owes = async () =>
+          (await organizationTenants(h.organizationId, client, now).detail(dora.tenantId))
+            ?.balanceCents;
+        expect(await owes()).toBe(100_000);
+        // The deposit goes back as well, and changes nothing about the rent.
+        await refundPayment(
+          { organizationId: h.organizationId, paymentId: deposit.id, idempotencyKey: 'deposit' },
+          { client, now: d('2026-10-02') },
+        );
+        expect(await owes()).toBe(100_000);
+      });
+    });
+
+    it('moved out on the day they did, whatever had been planned', async () => {
+      await rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        // Said they would leave in July, and stayed.
+        const olga = await h.lease(['Olga Overstay'], {
+          status: 'ACTIVE',
+          eSignStatus: 'NOT_SENT',
+          endDate: d('2027-03-31'),
+          noticeGivenAt: d('2026-06-20'),
+          moveOutDate: d('2026-07-31'),
+        });
+        await h.charge(olga.id, '1000.00', '2026-10-01');
+        await moveOutTenant(h.organizationId, olga.tenantId, olga.id, client, now);
+        expect(await client.lease.findUniqueOrThrow({ where: { id: olga.id } })).toMatchObject({
+          status: 'ENDED',
+          endDate: d('2026-10-20'),
+          moveOutDate: d('2026-10-20'),
+        });
+        const { detail } = organizationTenants(h.organizationId, client, now);
+        expect((await detail(olga.tenantId))?.balanceCents).toBe(100_000);
+      });
+    });
+
+    it('stays in the months of the chart on Home, however the lease was ended', async () => {
+      await rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const signed = { status: 'ACTIVE', endDate: d('2027-06-30') } as const;
+        const august = new Date('2026-08-20T15:00:00.000Z');
+        const moved = await h.lease(['Mona Moved'], signed);
+        await h.pay(moved.id, '1000.00', '2026-08-02');
+        await moveOutTenant(h.organizationId, moved.tenantId, moved.id, client, august);
+        const ended = await h.lease(['Tess Terminated'], signed);
+        await h.pay(ended.id, '1000.00', '2026-08-03');
+        await terminateLease(h.organizationId, ended.id, client, august);
+        // Paid in October what was open since August.
+        await h.pay(ended.id, '300.00', '2026-10-05');
+        // Called off before it began, with its deposit returned.
+        const never = await h.lease(['Finn Never'], { ...signed, startDate: d('2026-09-15') });
+        await h.pay(never.id, '900.00', '2026-08-10', 'REFUNDED');
+        await terminateLease(h.organizationId, never.id, client, august);
+
+        const months = await loadCollectionSeries(h.organizationId, now, 6, client);
+        expect(
+          months.map(({ key, dueCents, collectedCents }) => [key, dueCents, collectedCents]),
+        ).toEqual([
+          ['2026-05', 200_000, 0],
+          ['2026-06', 200_000, 0],
+          ['2026-07', 200_000, 0],
+          ['2026-08', 200_000, 200_000],
+          ['2026-09', 0, 0],
+          ['2026-10', 0, 30_000],
+        ]);
+        // The two ways to add it up agree.
+        const home = await loadDashboardData(h.organizationId, now, client, async () => []);
+        expect(home.collection).toEqual(months);
       });
     });
 

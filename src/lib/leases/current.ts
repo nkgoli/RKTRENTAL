@@ -21,14 +21,26 @@ export const lastDay = (lease: { status: string; endDate: Date; moveOutDate?: Da
     ? lease.moveOutDate
     : lease.endDate;
 
-/** Over, and somebody lived there under it: a lease can also be withdrawn before its first day. */
-export const isFormerLease = (
-  lease: Term & { status: string; moveOutDate?: Date | null },
-  now: Date,
-) =>
-  (lease.status === 'ENDED' || lease.status === 'TERMINATED') &&
-  dayOf(lastDay(lease)) > dayOf(lease.startDate) &&
-  dayOf(lastDay(lease)) <= dayOf(now);
+type ClosedLease = Term & { status: string; moveOutDate?: Date | null };
+const isClosed = ({ status }: ClosedLease) => status === 'ENDED' || status === 'TERMINATED';
+
+/** Called off before its first day: nobody lived there under it. */
+export const neverStarted = (lease: ClosedLease) =>
+  isClosed(lease) && dayOf(lastDay(lease)) <= dayOf(lease.startDate);
+
+/** The first and the last day of somebody's leases, without those that were called off. */
+export function stayOf(leases: readonly ClosedLease[]): { from: Date; until: Date } | null {
+  const lived = leases.filter((lease) => lease.status !== 'DRAFT' && !neverStarted(lease));
+  if (!lived.length) return null;
+  return {
+    from: new Date(Math.min(...lived.map(({ startDate }) => startDate.getTime()))),
+    until: new Date(Math.max(...lived.map((lease) => lastDay(lease).getTime()))),
+  };
+}
+
+/** Over, and somebody lived there under it. */
+export const isFormerLease = (lease: ClosedLease, now: Date) =>
+  isClosed(lease) && !neverStarted(lease) && dayOf(lastDay(lease)) <= dayOf(now);
 
 /** Of several active leases, the one running today, else the last to have started, else the next. */
 export function currentLease<T extends Term>(active: readonly T[], now = new Date()): T | null {

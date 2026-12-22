@@ -160,7 +160,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('ledger store (PostgreSQ
     );
     expect((await rows(L2))?.status).toBe('PAID');
     const partial = { organizationId: org, paymentId, amountCents: 20000, idempotencyKey: 'r1' };
-    expect(await refundPayment(partial, { client: prisma })).toEqual({
+    const now = new Date('2026-10-12T09:00:00Z');
+    expect(await refundPayment(partial, { client: prisma, now })).toEqual({
       refundedCents: 20000,
       duplicate: false,
     });
@@ -169,17 +170,23 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('ledger store (PostgreSQ
       where: { leaseId: L2 },
       orderBy: { amount: 'desc' },
     });
-    expect(parts.map((p) => [p.amount.toString(), p.status])).toEqual([
-      ['1000', 'SUCCEEDED'],
-      ['200', 'REFUNDED'],
+    expect(parts.map((p) => [p.amount.toString(), p.status, p.refundedAt])).toEqual([
+      ['1000', 'SUCCEEDED', null],
+      ['200', 'REFUNDED', now],
     ]);
     expect((await rows(L2))?.outstandingCents).toBe(20000);
     expect(
       await refundPayment(
         { organizationId: org, paymentId, idempotencyKey: 'r2' },
-        { client: prisma },
+        { client: prisma, now },
       ),
     ).toEqual({ refundedCents: 100000, duplicate: false });
+    // When it went back, beside when it came in.
+    const { paidAt, refundedAt } = await prisma.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+    });
+    expect(refundedAt).toEqual(now);
+    expect(paidAt).not.toEqual(now);
     expect(
       await refundPayment(
         { organizationId: org, paymentId, idempotencyKey: 'r2' },
@@ -297,6 +304,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('ledger store (PostgreSQ
     expect(await status()).toBe('SUCCEEDED');
     await applyPaymentWebhook(event('payment.refunded'), body('payment.refunded'), prisma);
     expect(await status()).toBe('REFUNDED');
+    expect(
+      (await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).refundedAt,
+    ).not.toBeNull();
     expect(
       await applyPaymentWebhook(event('customer.created'), body('customer.created'), prisma),
     ).toEqual({ kind: 'ignored' });

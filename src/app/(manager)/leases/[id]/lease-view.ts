@@ -1,7 +1,7 @@
 import type { SignerRow } from '@/components/lease-signing/Signers';
 import type { BadgeTone } from '@/components/ui/Badge';
 import { signingAs } from '@/lib/esign/signers';
-import { lastDay } from '@/lib/leases/current';
+import { lastDay, neverStarted } from '@/lib/leases/current';
 import type { MailStatus } from '@/lib/mail/status';
 
 const DAY = 86_400_000;
@@ -273,13 +273,12 @@ export function termProgress(
   if (lease.status === 'ENDED' || lease.status === 'TERMINATED') {
     const last = lastDay(lease);
     return {
-      // Withdrawn before its first day, or closed ahead of the date it was written for.
-      label:
-        utcDay(last) <= start
-          ? 'Never started'
-          : utcDay(last) > today
-            ? 'Ended'
-            : `Ended ${formatDate(last)}`,
+      label: neverStarted(lease)
+        ? 'Never started'
+        : // Closed ahead of the date it was written for.
+          utcDay(last) > today
+          ? 'Ended'
+          : `Ended ${formatDate(last)}`,
       detail: term,
       percent: null,
       months,

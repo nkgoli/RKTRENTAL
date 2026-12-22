@@ -87,6 +87,7 @@ export async function applyPaymentWebhook(
       data: {
         status: paymentStatus,
         ...(paymentStatus === 'SUCCEEDED' ? { paidAt: new Date() } : {}),
+        ...(paymentStatus === 'REFUNDED' ? { refundedAt: new Date() } : {}),
       },
     });
     return { kind: 'payment', status: paymentStatus, updated: result.count };

@@ -34,7 +34,7 @@ import {
   takesPayment,
 } from '@/lib/ledger';
 import { dateInput } from '@/lib/leases/core';
-import { hasEnded } from '@/lib/leases/current';
+import { hasEnded, neverStarted } from '@/lib/leases/current';
 import { eventText } from '@/lib/leases/events';
 import { money, term } from '@/lib/leases/format';
 import { leasesDb } from '@/lib/leases/queries';
@@ -234,6 +234,13 @@ export default async function LeaseDetailPage({
   const progress = termProgress({ ...lease, monthToMonth: openEnded }, now, formatDate);
   const dueDay = ordinal(lease.rentDueDay);
   const active = lease.status === 'ACTIVE';
+  // Nobody moves out of a lease that was called off.
+  const moveOut = neverStarted(lease) ? null : lease.moveOutDate;
+  const moveOutText = moveOut
+    ? formatDate(moveOut)
+    : active || lease.status === 'DRAFT'
+      ? 'Not scheduled'
+      : '—';
   const lateFee = toCents(lease.lateFee)
     ? `${money(lease.lateFee)} after ${lease.graceDays} ${lease.graceDays === 1 ? 'day' : 'days'}`
     : 'None';
@@ -378,7 +385,7 @@ export default async function LeaseDetailPage({
           </div>
           <div>
             <dt>Move-out</dt>
-            <dd>{lease.moveOutDate ? formatDate(lease.moveOutDate) : 'Not scheduled'}</dd>
+            <dd>{moveOutText}</dd>
           </div>
         </dl>
       </section>
@@ -747,7 +754,7 @@ export default async function LeaseDetailPage({
                     )}
                   </dl>
                 </section>
-                {(active || noticeGiven || lease.moveOutDate) && (
+                {(active || noticeGiven || moveOut) && (
                   <section
                     className={styles.card}
                     id="lease-notice-card"
@@ -780,9 +787,7 @@ export default async function LeaseDetailPage({
                       </div>
                       <div>
                         <dt>Move-out</dt>
-                        <dd>
-                          {lease.moveOutDate ? formatDate(lease.moveOutDate) : 'Not scheduled'}
-                        </dd>
+                        <dd>{moveOutText}</dd>
                       </div>
                     </dl>
                   </section>

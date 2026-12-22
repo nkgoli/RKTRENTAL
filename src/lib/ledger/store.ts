@@ -81,6 +81,7 @@ export const toLedgerPayment = (row: {
   amount: { toString(): string };
   status: LedgerPayment['status'];
   paidAt: Date | null;
+  refundedAt: Date | null;
   createdAt: Date;
   providerReference: string | null;
 }): LedgerPayment => ({
@@ -89,6 +90,7 @@ export const toLedgerPayment = (row: {
   amountCents: toCents(row.amount),
   status: row.status,
   paidAt: row.paidAt,
+  refundedAt: row.refundedAt,
   createdAt: row.createdAt,
   providerReference: row.providerReference,
 });
@@ -285,9 +287,9 @@ export async function refundPayment(
     amountCents?: Cents;
     idempotencyKey: string;
   },
-  options: { client?: Client; provider?: PaymentsProvider } = {},
+  options: { client?: Client; provider?: PaymentsProvider; now?: Date } = {},
 ): Promise<{ refundedCents: Cents; duplicate: boolean }> {
-  const client = options.client ?? db;
+  const { client = db, now = new Date() } = options;
   const { organizationId, paymentId, idempotencyKey } = input;
   const row = await client.payment.findFirst({ where: { id: paymentId, organizationId } });
   if (!row) throw new Error('Payment not found');
@@ -314,7 +316,10 @@ export async function refundPayment(
     const current = await tx.payment.findFirstOrThrow({ where: { id: paymentId, organizationId } });
     if (plan.kind === 'full') {
       if (current.status !== 'SUCCEEDED') return { refundedCents: 0, duplicate: true };
-      await tx.payment.update({ where: { id: paymentId }, data: { status: 'REFUNDED' } });
+      await tx.payment.update({
+        where: { id: paymentId },
+        data: { status: 'REFUNDED', refundedAt: now },
+      });
       return { refundedCents: plan.refundCents, duplicate: false };
     }
     const done = await tx.payment.findUnique({
@@ -334,7 +339,8 @@ export async function refundPayment(
         amount: centsToDecimal(plan.refundCents),
         status: 'REFUNDED',
         providerReference: plan.refundReference,
-        paidAt: new Date(),
+        paidAt: now,
+        refundedAt: now,
       },
     });
     return { refundedCents: plan.refundCents, duplicate: false };

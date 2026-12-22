@@ -11,6 +11,7 @@ import {
 } from '@/lib/lease-create/drafts';
 import { newLeaseDraft, renewalDraft } from '@/lib/lease-create/start';
 import type { WizardDraft } from '@/lib/lease-create/types';
+import { neverStarted } from '@/lib/leases/current';
 import { canReopen, reopenLease } from '@/lib/leases/reopen';
 import { activateLease, terminateLease, updateLeaseTerms } from '@/lib/leases/service';
 import { ensureRentCharges } from '@/lib/ledger';
@@ -502,9 +503,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
     const { leaseId } = await started(h);
     await reopenLease(h.organizationId, leaseId, 'Olive Owner', client);
     await terminateLease(h.organizationId, leaseId, client);
-    expect(await client.lease.findUniqueOrThrow({ where: { id: leaseId } })).toMatchObject({
-      status: 'TERMINATED',
-    });
+    const discarded = await client.lease.findUniqueOrThrow({ where: { id: leaseId } });
+    expect(discarded.status).toBe('TERMINATED');
+    // Nobody lived there under it, whatever its dates say.
+    expect(neverStarted(discarded)).toBe(true);
     expect(await client.leaseAgreement.count({ where: { leaseId } })).toBe(1);
     // One that was never sent is deleted instead.
     const other = await saved(h, { unitId: h.otherUnit.id });

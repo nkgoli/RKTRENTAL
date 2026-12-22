@@ -45,7 +45,8 @@ summarises occupancy, rent due and open work across the portfolio.
   reports and photos (PDF/JPG/PNG/HEIC/DOC/DOCX, up to 25 MB) against a
   lease, property or unit.
 - **Expenses and returns** (`/returns`) — record expenses per property and
-  review NOI, cash flow, cap rate, cash-on-cash return, ROI and yield.
+  review NOI, cash flow, cap rate, cash-on-cash return, ROI and yield. The
+  rates are per year, whatever range you look at.
 - **Rent comps** (`/rent-comps`) — compare a unit's rent with nearby comps
   before setting market rent.
 - **Integrations** (`/integrations`) — connect or disconnect payment,

@@ -433,6 +433,30 @@ describe('what is left of a lease that is over', () => {
     expect(owedCents(lease, [january, deposit], [paid, back], asOf)).toBe(150000);
   });
 
+  it('knows a payment that was made twice from the deposit', () => {
+    const owed = (refundedAt: string | null) =>
+      owedCents(
+        over,
+        [january, deposit],
+        [
+          pay(185000, 'SUCCEEDED', '2026-01-01'),
+          {
+            ...pay(150000, 'REFUNDED', '2026-01-02'),
+            refundedAt: refundedAt ? d(refundedAt) : null,
+          },
+        ],
+        asOf,
+      );
+    // Given back in March, it was no deposit: that one is still open.
+    expect(owed('2026-03-02')).toBe(150000);
+    expect(owed('2026-08-12')).toBe(150000);
+    // A deposit can go back shortly before they leave on September 12, or long after.
+    expect(owed('2026-08-13')).toBe(0);
+    expect(owed('2026-10-15')).toBe(0);
+    // An old refund doesn't say when it was.
+    expect(owed(null)).toBe(0);
+  });
+
   it('is nothing when the lease was withdrawn before it began', () => {
     const start = d('2026-11-01');
     const never = { ...over, startDate: start, endDate: start, moveOutDate: null };

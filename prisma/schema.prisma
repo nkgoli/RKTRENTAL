@@ -671,6 +671,8 @@ model Payment {
   status            PaymentStatus @default(PENDING)
   providerReference String?       @unique
   paidAt            DateTime?
+  /// Kept since December 2026: a payment refunded in full before then has none.
+  refundedAt        DateTime?
   createdAt         DateTime      @default(now())
 
   @@index([organizationId, leaseId, createdAt])

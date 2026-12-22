@@ -30,6 +30,24 @@ describe('dashboard ledger summaries', () => {
     expect(series.at(-1)).toMatchObject({ dueCents: 100_000, collectedCents: 85_000 });
   });
 
+  it('counts what somebody pays after leaving, and no rent for a lease that was called off', () => {
+    const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+    const paid = (on: string) => [{ status: 'SUCCEEDED', amount: '1000.00', paidAt: day(on) }];
+    const lease = { monthlyRent: '1000.00', startDate: day('2026-01-01') };
+    const series = collectionMonths(
+      [
+        { ...lease, endDate: day('2026-08-31'), payments: paid('2026-10-05') },
+        { ...lease, startDate: day('2026-09-10'), endDate: day('2026-09-10'), payments: [] },
+        // It begins in November, and its deposit came in with the signature.
+        { ...lease, startDate: day('2026-11-01'), endDate: day('2027-10-31'), payments: paid('2026-10-20') },
+      ],
+      now,
+    );
+    expect(series.map(({ dueCents, collectedCents }) => [dueCents, collectedCents])).toEqual([
+      [100_000, 0], [100_000, 0], [100_000, 0], [100_000, 0], [0, 0], [0, 200_000],
+    ]);
+  });
+
   it('counts unpaid rent after grace and ledger late fees as overdue', () => {
     const summary = overdueSummary(
       [

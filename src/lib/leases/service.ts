@@ -266,11 +266,12 @@ export async function terminateLease(
       },
     });
     if (!lease) throw new LeaseServiceError('Lease not found.');
-    // A draft that was sent before keeps that record, so it is closed instead of deleted.
+    // A draft that was sent before keeps that record, so it is closed instead of deleted. Leaving on
+    // its first day says that it never began.
     if (lease.status === 'DRAFT' && lease.agreements?.length) {
       await tx.lease.updateMany({
         where: { id: leaseId, organizationId, status: 'DRAFT' },
-        data: { status: 'TERMINATED' },
+        data: { status: 'TERMINATED', moveOutDate: lease.startDate },
       });
       return;
     }

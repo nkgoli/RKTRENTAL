@@ -46,6 +46,8 @@ export type LedgerPayment = {
   amountCents: Cents;
   status: PaymentStatusName;
   paidAt?: Date | null;
+  /** When it was given back. Older refunds don't say. */
+  refundedAt?: Date | null;
   createdAt?: Date;
   providerReference?: string | null;
 };
@@ -212,25 +214,33 @@ export function planRentCharges(
 
 // ---------------------------------------------------------------------------------------- balances
 
+/** A deposit can go back this many days before the last day, or before the move-out is recorded. */
+const DEPOSIT_BACK_DAYS = 30;
+
 /**
  * The charges a lease still answers for: all of them while it runs. Once it is over, a balance on it
  * is a debt someone is asked to pay, so what nobody owes is left out:
  * - everything, if it was over before it began;
  * - rent for after its last day, which may already have been charged;
  * - the part of its deposit that was given back. A refund leaves its charge unpaid, and money given
- *   back at the end is the deposit.
+ *   back at the end is the deposit. What went back while the lease ran was a payment, like one that
+ *   was made twice, and the deposit is still there.
  */
 export function owedCharges<
   T extends Pick<LedgerCharge, 'kind' | 'dueDate' | 'amountCents'>,
 >(
   lease: Pick<LeaseTerms, 'status' | 'startDate' | 'endDate' | 'moveOutDate'>,
   charges: T[],
-  payments: Pick<LedgerPayment, 'status' | 'amountCents'>[],
+  payments: Pick<LedgerPayment, 'status' | 'amountCents' | 'refundedAt'>[],
 ): (T & Pick<LedgerCharge, 'returnedCents'>)[] {
   if (lease.status !== 'ENDED' && lease.status !== 'TERMINATED') return charges;
   const last = startOfUtcDay(lastDay(lease));
   if (last <= startOfUtcDay(lease.startDate)) return [];
-  let givenBack = payments.reduce((s, p) => (p.status === 'REFUNDED' ? s + p.amountCents : s), 0);
+  const since = last.getTime() - DEPOSIT_BACK_DAYS * DAY_MS;
+  // Nobody is asked for money because an old refund doesn't say when it was.
+  let givenBack = payments
+    .filter((p) => p.status === 'REFUNDED' && (p.refundedAt?.getTime() ?? since) >= since)
+    .reduce((sum, p) => sum + p.amountCents, 0);
   return charges
     .filter((charge) => charge.kind !== 'RENT' || startOfUtcDay(charge.dueDate) <= last)
     .map((charge) => {

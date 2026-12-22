@@ -8,7 +8,7 @@ import { tenantLogin } from '@/lib/auth/accounts';
 import { db } from '@/lib/db/client';
 import { describePaymentReference } from '@/lib/ledger';
 import { termLabel } from '@/lib/ledger/statement';
-import { lastDay } from '@/lib/leases/current';
+import { lastDay, neverStarted, stayOf } from '@/lib/leases/current';
 import { sessionChannel } from '@/lib/mail/channel';
 import { formatBytes, formatDate, formatMoney, initials } from '@/lib/tenants/format';
 import { organizationTenants, type TenantDetail } from '@/lib/tenants/queries';
@@ -66,8 +66,11 @@ function history(detail: TenantDetail) {
   }
   for (const lease of detail.leases) {
     const label = unitLabel(lease);
-    // Renewing is neither a move-out nor a move-in.
-    const sameHome = detail.leases.filter((l) => l.unitId === lease.unitId && l.status !== 'DRAFT');
+    // Renewing is neither a move-out nor a move-in, and nor is a lease that was called off.
+    const calledOff = neverStarted(lease);
+    const sameHome = detail.leases.filter(
+      (l) => l.unitId === lease.unitId && l.status !== 'DRAFT' && !neverStarted(l),
+    );
     const renewal = sameHome.some((l) => l.startDate < lease.startDate);
     const renewed = sameHome.some((l) => l.startDate > lease.startDate);
     events.push({
@@ -75,14 +78,14 @@ function history(detail: TenantDetail) {
       title: `Lease drafted: ${label}`,
       meta: LEASE_LABEL[lease.status],
     });
-    if (lease.status !== 'DRAFT') {
+    if (lease.status !== 'DRAFT' && !calledOff) {
       events.push({
         at: lease.startDate,
         title: `${renewal ? 'Renewal' : 'Move-in'}: ${label}`,
         meta: 'Lease start date',
       });
     }
-    if (!renewed && (lease.status === 'ENDED' || lease.status === 'TERMINATED')) {
+    if (!renewed && !calledOff && (lease.status === 'ENDED' || lease.status === 'TERMINATED')) {
       events.push({
         at: lastDay(lease),
         title: `Move-out: ${label}`,
@@ -186,18 +189,7 @@ export default async function TenantDetailPage({
   const movedIn = leases
     .filter((l) => l.status === 'ACTIVE' && l.unitId === activeLease?.unitId)
     .reduce((first, l) => (l.startDate < first ? l.startDate : first), new Date(8.64e15));
-  const firstMoveIn = leases
-    .filter((l) => l.status === 'ACTIVE' || l.status === 'ENDED' || l.status === 'TERMINATED')
-    .map((l) => l.startDate)
-    .sort((a, b) => a.getTime() - b.getTime())[0];
-  // Whoever moved out was here from one day to another.
-  const movedOut =
-    detail.status === 'PAST'
-      ? leases
-          .filter((l) => l.status !== 'DRAFT')
-          .map(lastDay)
-          .sort((a, b) => b.getTime() - a.getTime())[0]
-      : undefined;
+  const stay = stayOf(leases);
   const docLeases = leases.filter((l) => l.documents.length > 0);
   const documentCount = docLeases.reduce((count, lease) => count + lease.documents.length, 0);
   const [autopay, login, channel] = await Promise.all([
@@ -300,12 +292,12 @@ export default async function TenantDetailPage({
                     </Link>
                   </>
                 )}
-                {firstMoveIn && (
+                {stay && (
                   <>
                     <br />
-                    {movedOut
-                      ? `${formatDate(firstMoveIn)} – ${formatDate(movedOut)}`
-                      : `Tenant since ${formatDate(firstMoveIn)}`}
+                    {detail.status === 'PAST'
+                      ? `${formatDate(stay.from)} – ${formatDate(stay.until)}`
+                      : `Tenant since ${formatDate(stay.from)}`}
                   </>
                 )}
               </>
@@ -650,7 +642,7 @@ export default async function TenantDetailPage({
             )}
             {!draftLease && !activeLease && (
               <p className={styles.muted}>
-                {leases.length ? 'This tenant has moved out.' : 'No move-in to record.'}
+                {stay ? 'This tenant has moved out.' : 'No move-in to record.'}
               </p>
             )}
           </Card>

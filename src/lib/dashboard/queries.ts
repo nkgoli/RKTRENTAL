@@ -110,6 +110,10 @@ export function collectionRangeFrom(value: string | undefined | null): Collectio
   return value && value in COLLECTION_RANGES ? (value as CollectionRange) : '6M';
 }
 
+/**
+ * Rent due and money received in each of the last `length` months: the rent of every lease that ran
+ * in the month, and every settled payment that came in, also from somebody who had left by then.
+ */
 function collectionMonths(
   leases: readonly CollectionLease[],
   now: Date,
@@ -120,9 +124,12 @@ function collectionMonths(
     const key = addMonths(currentMonth, index - (length - 1));
     const start = monthStart(key);
     const end = monthStart(addMonths(key, 1));
-    const inMonth = leases.filter((lease) => lease.startDate < end && lease.endDate >= start);
+    const inMonth = leases.filter(
+      // A lease that was called off ends on its first day.
+      ({ startDate, endDate }) => startDate < end && endDate >= start && endDate > startDate,
+    );
     const dueCents = inMonth.reduce((total, lease) => total + toCents(lease.monthlyRent), 0);
-    const collectedCents = inMonth.reduce(
+    const collectedCents = leases.reduce(
       (total, lease) =>
         total +
         lease.payments
@@ -146,9 +153,8 @@ function collectionMonths(
 }
 
 /**
- * Rent due and money received in each of the last `length` months, summed in SQL
- * so five years of payments cost one query and `length` rows. Same rules as
- * collectionMonths: leases that overlap the month, settled payments paid in it.
+ * The same as collectionMonths, summed in SQL so five years of payments cost one query and
+ * `length` rows.
  */
 async function loadCollectionSeries(
   organizationId: string,
@@ -163,33 +169,32 @@ async function loadCollectionSeries(
     WITH months AS (
       SELECT generate_series(${startIso}::date, ${endIso}::date - 1, interval '1 month')::date AS m
     ),
-    live AS (
+    lease AS (
       SELECT l.id, l."startDate", l."monthlyRent",
-             CASE WHEN l.status = 'ENDED' THEN LEAST(l."endDate", l."moveOutDate")
-                  ELSE l."endDate" END AS "endDate"
+             CASE WHEN l.status = 'ACTIVE' THEN l."endDate"
+                  ELSE LEAST(l."endDate", l."moveOutDate") END AS "endDate"
       FROM "Lease" l
       JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
       JOIN "Property" pr ON pr.id = u."propertyId" AND pr."organizationId" = u."organizationId"
       WHERE l."organizationId" = ${organizationId}
-        AND l.status IN ('ACTIVE', 'ENDED')
+        AND l.status <> 'DRAFT'
         AND pr."archivedAt" IS NULL
     ),
     due AS (
-      SELECT m.m, (SUM(live."monthlyRent") * 100)::bigint AS cents
+      SELECT m.m, (SUM(lease."monthlyRent") * 100)::bigint AS cents
       FROM months m
-      JOIN live ON live."startDate" < (m.m + interval '1 month') AND live."endDate" >= m.m
+      JOIN lease ON lease."startDate" < (m.m + interval '1 month') AND lease."endDate" >= m.m
+        AND lease."endDate" > lease."startDate"
       GROUP BY m.m
     ),
     paid AS (
       SELECT date_trunc('month', p."paidAt")::date AS m, (SUM(p.amount) * 100)::bigint AS cents
       FROM "Payment" p
-      JOIN live ON live.id = p."leaseId"
+      JOIN lease ON lease.id = p."leaseId"
       WHERE p."organizationId" = ${organizationId}
         AND p.status = 'SUCCEEDED'
         AND p."paidAt" >= ${startIso}::timestamp
         AND p."paidAt" < ${endIso}::timestamp
-        AND live."startDate" < (date_trunc('month', p."paidAt") + interval '1 month')
-        AND live."endDate" >= date_trunc('month', p."paidAt")
       GROUP BY 1
     )
     SELECT to_char(months.m, 'YYYY-MM') AS month,
@@ -298,7 +303,7 @@ export async function loadDashboardData(
     client.lease.findMany({
       where: {
         organizationId,
-        status: { in: ['ACTIVE', 'ENDED'] },
+        status: { not: 'DRAFT' },
         unit: { property: { archivedAt: null } },
       },
       include: {
@@ -343,7 +348,9 @@ export async function loadDashboardData(
   const unitsOccupied = units.filter((unit) => unit.status === 'OCCUPIED').length;
   const activeMonthLeases = leases.filter(
     (lease) =>
-      lease.startDate < nextMonthStart && lease.endDate >= currentMonthStart,
+      lease.status === 'ACTIVE' &&
+      lease.startDate < nextMonthStart &&
+      lease.endDate >= currentMonthStart,
   );
   const collection = collectionMonths(leases, now);
   // Same scope as the Payments rent roll: leases running this month, not balances left on ended leases.

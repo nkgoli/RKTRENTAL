@@ -279,6 +279,7 @@ describe('move-in and move-out', () => {
     await moveOutTenant('org-1', 't1', 'l1', client, new Date('2026-06-15T00:00:00Z'));
     expect(tx.lease.updateMany.mock.calls[0][0].data).toEqual({
       status: 'ENDED',
+      moveOutDate: new Date('2026-06-15T00:00:00Z'),
       endDate: new Date('2026-06-15T00:00:00Z'),
     });
     // The lease this one renewed is over as well.
@@ -289,7 +290,7 @@ describe('move-in and move-out', () => {
         status: 'ACTIVE',
         startDate: { lt: lease('ACTIVE').startDate },
       },
-      data: { status: 'ENDED' },
+      data: { status: 'ENDED', moveOutDate: null },
     });
     expect(tx.unit.updateMany.mock.calls[0][0].data).toEqual({ status: 'VACANT' });
   });

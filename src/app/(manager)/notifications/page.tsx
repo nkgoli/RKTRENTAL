@@ -43,7 +43,7 @@ export default async function RemindersPage({
       <PageHeader
         title="Payment reminders"
         back={{ href: returnHref, label: returnLabel }}
-        actions={[{ label: 'Payment reminder setup', href: '/integrations#payment-reminders' }]}
+        actions={[{ label: 'Email and text setup', href: '/integrations#payment-reminders' }]}
       />
       <ReminderWorkspace
         choices={choices}

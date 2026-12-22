@@ -250,9 +250,9 @@ describe('payment reminder composer (synthetic recipients only)', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Text message (SMS)' }));
     expect(screen.getByText(/opted out · ask/)).toBeTruthy();
     expect(screen.getByText(/missing or invalid contact/)).toBeTruthy();
-    expect(
-      screen.getByRole('link', { name: 'Open payment reminder setup' }).getAttribute('href'),
-    ).toBe('/integrations#payment-reminders');
+    expect(screen.getByRole('link', { name: 'Email and text setup' }).getAttribute('href')).toBe(
+      '/integrations#payment-reminders',
+    );
     expect(
       (screen.getByRole('button', { name: 'Preview reminder' }) as HTMLButtonElement).disabled,
     ).toBe(true);

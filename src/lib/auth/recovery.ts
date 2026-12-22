@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { emailProvider } from '@/lib/notifications/provider';
-import type { EmailMessage } from '@/lib/notifications/messages';
-import { isSandboxEnabled } from '@/lib/providers/sandbox';
+import { sendMail, type OutgoingMail } from '@/lib/mail/send';
+import { emailIs } from './email';
 import { hashPassword } from './password';
 import {
   createRecoveryToken,
@@ -12,19 +11,26 @@ import {
   type RecoveryIdentity,
 } from './recovery-token';
 
-export type RecoveryUser = RecoveryIdentity & { email: string };
+export type RecoveryUser = RecoveryIdentity & { email: string; name: string };
 export interface RecoveryStore {
   findByEmail(email: string): Promise<RecoveryUser[]>;
   findById(id: string, organizationId: string): Promise<RecoveryUser | null>;
   replacePassword(user: RecoveryUser, passwordHash: string, updatedAt: Date): Promise<boolean>;
 }
 
-const select = { id: true, organizationId: true, email: true, passwordHash: true, updatedAt: true };
+const select = {
+  id: true,
+  organizationId: true,
+  email: true,
+  name: true,
+  passwordHash: true,
+  updatedAt: true,
+};
 export function createRecoveryStore(client: Pick<PrismaClient, 'user'> = db): RecoveryStore {
   return {
     findByEmail: (email) =>
       client.user.findMany({
-        where: { email: { equals: email, mode: 'insensitive' } },
+        where: { email: emailIs(email) },
         select,
         take: 2,
       }),
@@ -48,52 +54,34 @@ export function createRecoveryStore(client: Pick<PrismaClient, 'user'> = db): Re
 }
 export const recoveryStore = createRecoveryStore();
 
-export function recoveryOrigin(
-  requestOrigin: string | null,
-  env: Record<string, string | undefined> = process.env,
-): string {
-  const configured = env.ROCKETRENTAL_APP_URL;
-  const value = configured || (isSandboxEnabled(env) ? requestOrigin : null);
-  if (!value) throw new Error('Recovery origin is unavailable');
-  const url = new URL(value);
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if (
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    url.pathname !== '/' ||
-    (url.protocol !== 'https:' &&
-      !(isSandboxEnabled(env) && loopback && url.protocol === 'http:')) ||
-    (!configured && !loopback)
-  )
-    throw new Error('Recovery origin is unavailable');
-  return url.origin;
-}
-
 type Options = { store?: RecoveryStore; now?: number; secret?: string };
 
 /** Runs after the uniform public response so lookup/delivery timing cannot disclose accounts. */
 export async function sendPasswordRecovery(
   email: string,
   origin: string,
-  options: Options & { deliver?: (message: EmailMessage) => Promise<unknown> } = {},
+  options: Options & { deliver?: (mail: OutgoingMail) => Promise<unknown> } = {},
 ): Promise<void> {
   const users = await (options.store ?? recoveryStore).findByEmail(email.trim().toLowerCase());
   // Sign-in requires a unique email across organizations too; do not guess an account.
   if (users.length !== 1) return;
   const user = users[0];
   const token = createRecoveryToken(user, options);
-  const message: EmailMessage = {
+  await (options.deliver ?? sendMail)({
     organizationId: user.organizationId,
     eventKey: `password-reset:${createHash('sha256').update(token).digest('hex')}`,
     kind: 'PASSWORD_RESET',
     recipient: user.email,
-    subject: 'Reset your RocketRental password',
-    body: `Use this link to choose a new password:\n\n${origin}/recover/${token}\n\nThis link expires in 15 minutes and can be used once. If you did not request this change, you can ignore this email. Your password has not changed.\n\nRocketRental`,
-  };
-  if (options.deliver) await options.deliver(message);
-  else await (await emailProvider(user.organizationId)).send(message);
+    content: {
+      subject: 'Reset your RocketRental password',
+      heading: 'Choose a new password',
+      name: user.name,
+      text: ['You asked for a link to choose a new password.'],
+      action: { label: 'Choose a new password', url: `${origin}/recover/${token}`, private: true },
+      note: 'The link works once, for 15 minutes. If you didn’t ask for it, ignore this email: your password hasn’t changed.',
+      from: 'RocketRental',
+    },
+  });
 }
 
 export async function recoveryUser(

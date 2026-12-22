@@ -13,10 +13,15 @@ export function validateRecoveryEmail(email: string): string | undefined {
     return 'Enter a valid email address.';
 }
 
+export function passwordProblem(password: string): string | undefined {
+  if (password.length < 12) return 'Use at least 12 characters.';
+  if (password.length > 128) return 'Use no more than 128 characters.';
+}
+
 export function validateResetPassword(password: string, confirmation: string): ResetErrors {
   const errors: ResetErrors = {};
-  if (password.length < 12) errors.password = 'Use at least 12 characters for your new password.';
-  else if (password.length > 128) errors.password = 'Use no more than 128 characters.';
+  const problem = passwordProblem(password);
+  if (problem) errors.password = problem;
   if (!confirmation) errors.confirmation = 'Enter your new password again.';
   else if (confirmation !== password) errors.confirmation = 'The passwords do not match.';
   return errors;

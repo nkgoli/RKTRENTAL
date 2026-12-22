@@ -5,14 +5,13 @@ import {
   verifyRecoveryToken,
 } from '@/lib/auth/recovery-token';
 import {
-  recoveryOrigin,
   resetPassword,
   sendPasswordRecovery,
   type RecoveryStore,
   type RecoveryUser,
 } from '@/lib/auth/recovery';
 import { hydrateCurrentSession } from '@/lib/auth/server-session';
-import type { EmailMessage } from '@/lib/notifications/messages';
+import type { OutgoingMail } from '@/lib/mail/send';
 
 vi.mock('@/lib/db/client', () => ({ db: {} }));
 
@@ -22,6 +21,7 @@ const initial: RecoveryUser = {
   id: 'user-1',
   organizationId: 'org-1',
   email: 'alex@example.com',
+  name: 'Alex Rivera',
   passwordHash: 'stored-hash',
   updatedAt: new Date(now - 10),
 };
@@ -163,7 +163,7 @@ describe('password reset consumption', () => {
 describe('recovery delivery', () => {
   it('only sends to the unique matched account and returns the same public result for unknown and duplicate accounts', async () => {
     const { store } = memoryStore();
-    const deliver = vi.fn(async (message: EmailMessage) => Boolean(message));
+    const deliver = vi.fn(async (mail: OutgoingMail) => Boolean(mail));
     const options = { store, now, secret, deliver };
     expect(
       await sendPasswordRecovery(' ALEX@example.com ', 'https://rentals.example', options),
@@ -181,10 +181,20 @@ describe('recovery delivery', () => {
       }),
     ).toBeUndefined();
     expect(deliver).toHaveBeenCalledTimes(1);
-    const message = deliver.mock.calls[0]![0];
-    expect(message).toMatchObject({ recipient: initial.email, kind: 'PASSWORD_RESET' });
-    expect(message.body).toContain('https://rentals.example/recover/');
-    expect(message.body).not.toContain(initial.passwordHash);
+    const mail = deliver.mock.calls[0]![0];
+    expect(mail).toMatchObject({
+      organizationId: initial.organizationId,
+      recipient: initial.email,
+      kind: 'PASSWORD_RESET',
+      // Whoever has the link gets in, so it is not kept with the email.
+      content: { name: 'Alex Rivera', action: { private: true } },
+    });
+    const { url } = mail.content.action;
+    expect(url.startsWith('https://rentals.example/recover/')).toBe(true);
+    expect(verifyRecoveryToken(url.split('/recover/')[1], initial, { now, secret })).toBe(true);
+    expect(JSON.stringify(mail)).not.toContain(initial.passwordHash);
+    // The key of an email is stored, and says nothing about the link in it.
+    expect(mail.eventKey).toMatch(/^password-reset:[0-9a-f]{64}$/);
   });
 
   it('does not change credentials when the email provider fails', async () => {
@@ -201,23 +211,5 @@ describe('recovery delivery', () => {
     ).rejects.toThrow('Provider unavailable');
     expect(current()).toEqual(initial);
     expect(store.replacePassword).not.toHaveBeenCalled();
-  });
-
-  it('uses a configured canonical origin and rejects hostile host input and insecure deployed origins', () => {
-    expect(
-      recoveryOrigin('https://attacker.example', {
-        ROCKETRENTAL_APP_URL: 'https://rentals.example',
-      }),
-    ).toBe('https://rentals.example');
-    expect(recoveryOrigin('http://localhost:3100', { ROCKETRENTAL_SANDBOX: 'true' })).toBe(
-      'http://localhost:3100',
-    );
-    expect(() =>
-      recoveryOrigin('https://attacker.example', { ROCKETRENTAL_SANDBOX: 'true' }),
-    ).toThrow();
-    expect(() =>
-      recoveryOrigin(null, { ROCKETRENTAL_APP_URL: 'http://rentals.example' }),
-    ).toThrow();
-    expect(() => recoveryOrigin(null, {})).toThrow();
   });
 });

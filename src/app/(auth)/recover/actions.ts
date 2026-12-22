@@ -4,7 +4,7 @@ import { after } from 'next/server';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { CredentialAttemptLimiter } from '@/lib/auth/credentials';
-import { recoveryOrigin, resetPassword, sendPasswordRecovery } from '@/lib/auth/recovery';
+import { resetPassword, sendPasswordRecovery } from '@/lib/auth/recovery';
 import {
   validateRecoveryEmail,
   validateResetPassword,
@@ -12,6 +12,7 @@ import {
   type ResetPasswordState,
 } from '@/lib/auth/recovery-fields';
 import { SESSION_COOKIE } from '@/lib/auth/session';
+import { publicOrigin } from '@/lib/mail/origin';
 import { isSandboxEnabled } from '@/lib/providers/sandbox';
 
 const requests = new CredentialAttemptLimiter();
@@ -29,9 +30,11 @@ export async function requestRecoveryAction(
   const requestHeaders = await headers();
   let origin: string;
   try {
-    origin = recoveryOrigin(requestHeaders.get('origin'));
-    // The installed transport is the sandbox outbox; never claim a live delivery is available.
-    if (!isSandboxEnabled()) throw new Error('Unavailable');
+    origin = publicOrigin(requestHeaders.get('origin'));
+    // Whether this person's organization has a mail server is not known before the account is, and
+    // must not be told, so only what is set for everybody is checked here.
+    if (!isSandboxEnabled() && process.env.REMINDERS_LIVE_ENABLED !== 'true')
+      throw new Error('Unavailable');
     if ((process.env.ROCKETRENTAL_AUTH_SECRET?.length ?? 0) < 32) throw new Error('Unavailable');
   } catch {
     return {

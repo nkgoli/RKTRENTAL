@@ -47,18 +47,75 @@ describe('mocked reminder transport contracts', () => {
     );
   });
 
-  it('distinguishes SMTP rejection from uncertain transport timeouts', async () => {
-    for (const [error, status] of [
-      [{ responseCode: 550 }, 'FAILED'],
-      [{ code: 'ETIMEDOUT' }, 'UNCERTAIN'],
-      [{ code: 'EAUTH' }, 'FAILED'],
-    ] as const) {
-      const smtp = new SmtpReminderTransport(
-        { sendMail: vi.fn().mockRejectedValue(error) },
-        'manager@example.invalid',
-      );
-      expect((await smtp.send(message)).status).toBe(status);
-    }
+  it('adds the layout, who it comes from and where answers go when an email has them', async () => {
+    const sendMail = vi.fn<(mail: Record<string, unknown>) => Promise<object>>(async () => ({
+      accepted: [message.recipient],
+      messageId: '<synthetic-id>',
+    }));
+    const smtp = new SmtpReminderTransport(
+      { sendMail } as unknown as ConstructorParameters<typeof SmtpReminderTransport>[0],
+      'office@example.invalid',
+    );
+    await smtp.send({
+      ...message,
+      html: '<p>Synthetic content</p>',
+      senderName: 'Harbor Homes',
+      replyTo: 'manager@example.invalid',
+    });
+    expect(sendMail.mock.calls[0]![0]).toMatchObject({
+      from: { name: 'Harbor Homes', address: 'office@example.invalid' },
+      replyTo: 'manager@example.invalid',
+      text: message.body,
+      html: '<p>Synthetic content</p>',
+    });
+    await smtp.send(message);
+    expect(sendMail.mock.calls[1]![0]).toMatchObject({ from: 'office@example.invalid' });
+    expect(sendMail.mock.calls[1]![0]).not.toHaveProperty('html');
+    expect(sendMail.mock.calls[1]![0]).not.toHaveProperty('replyTo');
+  });
+
+  // As a real mail server and the mail library put them.
+  it.each([
+    ['EAUTH', { command: 'AUTH PLAIN', responseCode: 535 }, 'FAILED', 'SMTP_SIGN_IN'],
+    ['ETLS', { command: 'STARTTLS', responseCode: 500 }, 'FAILED', 'SMTP_SECURITY'],
+    [
+      'ESOCKET',
+      { command: 'CONN', originalCode: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' },
+      'FAILED',
+      'SMTP_SECURITY',
+    ],
+    ['ESOCKET', { command: 'CONN', originalCode: 'CERT_HAS_EXPIRED' }, 'FAILED', 'SMTP_SECURITY'],
+    [
+      'ESOCKET',
+      { command: 'CONN', originalCode: 'ECONNREFUSED', syscall: 'connect' },
+      'FAILED',
+      'SMTP_UNREACHABLE',
+    ],
+    ['EDNS', { command: 'CONN', originalCode: 'ENOTFOUND' }, 'FAILED', 'SMTP_UNREACHABLE'],
+    [
+      'ETIMEDOUT',
+      { command: 'CONN', originalCode: 'CONNECT_TIMEOUT' },
+      'FAILED',
+      'SMTP_UNREACHABLE',
+    ],
+    ['EENVELOPE', { command: 'MAIL FROM', responseCode: 553 }, 'FAILED', 'SMTP_SENDER'],
+    ['EENVELOPE', { command: 'RCPT TO', responseCode: 550 }, 'FAILED', 'SMTP_RECIPIENT'],
+    ['EMESSAGE', { command: 'DATA', responseCode: 554 }, 'FAILED', 'SMTP_ERROR'],
+    ['ECONNECTION', { command: 'CONN' }, 'FAILED', 'SMTP_ERROR'],
+    // Lost on the way: the server may have taken the email all the same.
+    ['ETIMEDOUT', { command: 'CONN', originalCode: 'SOCKET_TIMEOUT' }, 'UNCERTAIN', 'SMTP_ERROR'],
+    [
+      'ESOCKET',
+      { command: 'CONN', originalCode: 'ECONNRESET', syscall: 'read' },
+      'UNCERTAIN',
+      'SMTP_ERROR',
+    ],
+  ])('says where SMTP stopped: %s %o', async (code, details, status, errorCode) => {
+    const smtp = new SmtpReminderTransport(
+      { sendMail: vi.fn().mockRejectedValue({ code, ...details }) },
+      'manager@example.invalid',
+    );
+    expect(await smtp.send(message)).toEqual({ status, errorCode });
   });
 
   it('creates Twilio SMS with a signed-callback correlation URL and reconciles delivery separately', async () => {
@@ -147,5 +204,45 @@ describe('mocked reminder transport contracts', () => {
     await expect(
       reminderTransport('org-a', 'SMS', live, { REMINDERS_LIVE_ENABLED: 'true' }),
     ).rejects.toMatchObject({ code: 'TRANSPORT_UNCONFIGURED' });
+  });
+
+  it('uses the shared mail server for an organization without one of its own', async () => {
+    const server = {
+      REMINDERS_LIVE_ENABLED: 'true',
+      ROCKETRENTAL_SMTP_HOST: 'mail.example.invalid',
+      ROCKETRENTAL_SMTP_PORT: '587',
+      ROCKETRENTAL_SMTP_USER: 'synthetic-user',
+      ROCKETRENTAL_SMTP_PASSWORD: 'synthetic-password',
+      ROCKETRENTAL_SMTP_FROM: 'office@example.invalid',
+    };
+    const connections = (...rows: object[]) =>
+      ({ providerConnection: { findMany: async () => rows } }) as unknown as PrismaClient;
+    const own = {
+      provider: 'smtp',
+      status: 'CONNECTED',
+      settings: { credentialPrefix: 'RR_REMINDER_TEST' },
+    };
+    const refused = { code: 'TRANSPORT_UNCONFIGURED' };
+    const settings = { provider: 'settings', status: 'CONNECTED' };
+    for (const rows of [[], [settings]])
+      expect((await reminderTransport('org-a', 'EMAIL', connections(...rows), server)).name).toBe(
+        'smtp',
+      );
+    // Its own server is never swapped for the shared one, and there is no shared SMS account.
+    await expect(
+      reminderTransport('org-a', 'EMAIL', connections(own), server),
+    ).rejects.toMatchObject(refused);
+    await expect(reminderTransport('org-a', 'SMS', connections(), server)).rejects.toMatchObject(
+      refused,
+    );
+    for (const wrong of [
+      { REMINDERS_LIVE_ENABLED: 'false' },
+      { ROCKETRENTAL_SMTP_HOST: '' },
+      { ROCKETRENTAL_SMTP_PORT: '25' },
+      { ROCKETRENTAL_SMTP_FROM: 'Harbor Homes <office@example.invalid>' },
+    ])
+      await expect(
+        reminderTransport('org-a', 'EMAIL', connections(), { ...server, ...wrong }),
+      ).rejects.toMatchObject(refused);
   });
 });

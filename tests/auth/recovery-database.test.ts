@@ -5,7 +5,7 @@ import { createRecoveryStore, resetPassword, sendPasswordRecovery } from '@/lib/
 import { createRecoveryToken } from '@/lib/auth/recovery-token';
 import { hashPassword, verifyPasswordHash } from '@/lib/auth/password';
 import { hydrateCurrentSession } from '@/lib/auth/server-session';
-import { MockEmailProvider } from '@/lib/notifications/provider';
+import { sendMail } from '@/lib/mail/send';
 
 const url = process.env.AUTH_RECOVERY_DATABASE_URL;
 const organizationId = `auth-recovery-test-${randomUUID()}`;
@@ -38,7 +38,7 @@ describe.runIf(Boolean(url))('password recovery in isolated PostgreSQL fixtures'
     await sendPasswordRecovery(user.email, 'http://localhost:3100', {
       store,
       secret,
-      deliver: (message) => new MockEmailProvider(client).send(message),
+      deliver: (mail) => sendMail(mail, { client, env: { ROCKETRENTAL_SANDBOX: 'true' } }),
     });
     const deliveries = await client.emailDelivery.findMany({
       where: { organizationId, kind: 'PASSWORD_RESET' },

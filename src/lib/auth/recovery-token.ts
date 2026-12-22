@@ -1,6 +1,15 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const RECOVERY_TOKEN_TTL_MS = 15 * 60_000;
+export const INVITE_TOKEN_TTL_MS = 7 * 24 * 60 * 60_000;
+/** Both links let someone choose a password; an invite is for an account that never had one. */
+export type TokenPurpose = 'password-reset' | 'account-invite';
+const LIFETIMES: Record<TokenPurpose, number> = {
+  'password-reset': RECOVERY_TOKEN_TTL_MS,
+  'account-invite': INVITE_TOKEN_TTL_MS,
+};
+type TokenOptions = { now?: number; secret?: string; purpose?: TokenPurpose };
+
 export type RecoveryIdentity = {
   id: string;
   organizationId: string;
@@ -8,7 +17,7 @@ export type RecoveryIdentity = {
   updatedAt: Date;
 };
 type Claims = {
-  purpose: 'password-reset';
+  purpose: TokenPurpose;
   subjectId: string;
   organizationId: string;
   authVersion: number;
@@ -23,42 +32,53 @@ function secret(value?: string): string {
   return configured;
 }
 
-function signature(payload: string, user: RecoveryIdentity, signingSecret?: string): Buffer {
+function signature(
+  payload: string,
+  user: RecoveryIdentity,
+  purpose: TokenPurpose,
+  signingSecret?: string,
+): Buffer {
   return createHmac('sha256', secret(signingSecret))
-    .update('rocketrental-password-reset-v1\0')
+    .update(`rocketrental-${purpose}-v1\0`)
     .update(user.passwordHash ?? '')
     .update('\0')
     .update(payload)
     .digest();
 }
 
-export function createRecoveryToken(
-  user: RecoveryIdentity,
-  options: { now?: number; secret?: string } = {},
-): string {
+export function createRecoveryToken(user: RecoveryIdentity, options: TokenOptions = {}): string {
   const now = options.now ?? Date.now();
+  const purpose = options.purpose ?? 'password-reset';
   const claims: Claims = {
-    purpose: 'password-reset',
+    purpose,
     subjectId: user.id,
     organizationId: user.organizationId,
     authVersion: user.updatedAt.getTime(),
     issuedAt: now,
-    expiresAt: now + RECOVERY_TOKEN_TTL_MS,
+    expiresAt: now + LIFETIMES[purpose],
     nonce: randomBytes(24).toString('base64url'),
   };
   const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
-  return `${payload}.${signature(payload, user, options.secret).toString('base64url')}`;
+  return `${payload}.${signature(payload, user, purpose, options.secret).toString('base64url')}`;
 }
 
-/** These bounded claims identify a lookup only; callers must still verify the signature. */
-export function recoveryTokenClaims(token: string, now = Date.now()): Claims | null {
+/**
+ * These bounded claims identify a lookup only; callers must still verify the signature. Claims past
+ * their time are left out unless `expired` asks for them, to say what became of a link.
+ */
+export function recoveryTokenClaims(
+  token: string,
+  now = Date.now(),
+  purpose: TokenPurpose = 'password-reset',
+  { expired = false } = {},
+): Claims | null {
   if (token.length > 2048 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(token)) return null;
   try {
     const claims = JSON.parse(
       Buffer.from(token.split('.')[0], 'base64url').toString(),
     ) as Partial<Claims>;
     if (
-      claims.purpose !== 'password-reset' ||
+      claims.purpose !== purpose ||
       typeof claims.subjectId !== 'string' ||
       !claims.subjectId ||
       claims.subjectId.length > 128 ||
@@ -69,8 +89,8 @@ export function recoveryTokenClaims(token: string, now = Date.now()): Claims | n
       !Number.isSafeInteger(claims.issuedAt) ||
       !Number.isSafeInteger(claims.expiresAt) ||
       claims.issuedAt! > now ||
-      claims.expiresAt! <= now ||
-      claims.expiresAt! - claims.issuedAt! !== RECOVERY_TOKEN_TTL_MS ||
+      (claims.expiresAt! <= now && !expired) ||
+      claims.expiresAt! - claims.issuedAt! !== LIFETIMES[purpose] ||
       typeof claims.nonce !== 'string' ||
       !/^[A-Za-z0-9_-]{32}$/.test(claims.nonce)
     )
@@ -84,9 +104,10 @@ export function recoveryTokenClaims(token: string, now = Date.now()): Claims | n
 export function verifyRecoveryToken(
   token: string,
   user: RecoveryIdentity,
-  options: { now?: number; secret?: string } = {},
+  options: TokenOptions & { expired?: boolean } = {},
 ): boolean {
-  const claims = recoveryTokenClaims(token, options.now);
+  const purpose = options.purpose ?? 'password-reset';
+  const claims = recoveryTokenClaims(token, options.now, purpose, options);
   if (
     !claims ||
     claims.subjectId !== user.id ||
@@ -98,7 +119,7 @@ export function verifyRecoveryToken(
     const [payload, provided] = token.split('.');
     return timingSafeEqual(
       Buffer.from(provided, 'base64url'),
-      signature(payload, user, options.secret),
+      signature(payload, user, purpose, options.secret),
     );
   } catch {
     return false;

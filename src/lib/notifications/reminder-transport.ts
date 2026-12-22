@@ -12,7 +12,16 @@ export class ReminderError extends Error {
     super(code);
   }
 }
-export type TransportMessage = { id: string; recipient: string; subject: string; body: string };
+export type TransportMessage = {
+  id: string;
+  recipient: string;
+  subject: string;
+  body: string;
+  /** The same email with its layout. */
+  html?: string;
+  senderName?: string;
+  replyTo?: string;
+};
 export type TransportResult = {
   status: ReminderAttemptStatus;
   providerId?: string;
@@ -32,6 +41,32 @@ export const twilioStatus = (status: string): ReminderAttemptStatus => {
     : 'UNCERTAIN';
 };
 
+/** Codes of a connection that was never made; after them, nothing can have been sent. */
+const NO_CONNECTION = ['CONNECT_TIMEOUT', 'GREETING_TIMEOUT', 'UPGRADE_TIMEOUT'];
+
+/** Where sending stopped, and whether the email can have left all the same. */
+function smtpFailure(e: unknown): TransportResult {
+  const error = e as {
+    code?: string;
+    /** What the system called it, behind the mail library's own `code`. */
+    originalCode?: string;
+    syscall?: string;
+    command?: string;
+    responseCode?: number;
+  };
+  const failed = (errorCode: string) => ({ status: 'FAILED' as const, errorCode });
+  const cause = error.originalCode ?? '';
+  if (error.code === 'EAUTH') return failed('SMTP_SIGN_IN');
+  if (error.code === 'ETLS' || /CERT|SIGNATURE|^ERR_(SSL|TLS)/.test(cause))
+    return failed('SMTP_SECURITY');
+  if (error.code === 'EDNS' || error.syscall === 'connect' || NO_CONNECTION.includes(cause))
+    return failed('SMTP_UNREACHABLE');
+  if (error.command === 'MAIL FROM') return failed('SMTP_SENDER');
+  if (error.command === 'RCPT TO') return failed('SMTP_RECIPIENT');
+  if (error.code === 'ECONNECTION' || (error.responseCode ?? 0) >= 400) return failed('SMTP_ERROR');
+  return { status: 'UNCERTAIN', errorCode: 'SMTP_ERROR' };
+}
+
 export class SmtpReminderTransport implements ReminderTransport {
   readonly name = 'smtp';
   constructor(
@@ -41,10 +76,12 @@ export class SmtpReminderTransport implements ReminderTransport {
   async send(message: TransportMessage): Promise<TransportResult> {
     try {
       const result = await this.smtp.sendMail({
-        from: this.from,
+        from: message.senderName ? { name: message.senderName, address: this.from } : this.from,
+        ...(message.replyTo ? { replyTo: message.replyTo } : {}),
         to: message.recipient,
         subject: message.subject,
         text: message.body,
+        ...(message.html ? { html: message.html } : {}),
         messageId: `<reminder-${message.id}@${this.from.split('@')[1]}>`,
         disableFileAccess: true,
         disableUrlAccess: true,
@@ -53,15 +90,7 @@ export class SmtpReminderTransport implements ReminderTransport {
         ? { status: 'ACCEPTED', providerId: result.messageId }
         : { status: 'FAILED', errorCode: 'SMTP_REJECTED' };
     } catch (e) {
-      const error = e as { code?: string; responseCode?: number };
-      return {
-        status:
-          ['EAUTH', 'ECONNECTION', 'EDNS'].includes(error.code ?? '') ||
-          (error.responseCode ?? 0) >= 400
-            ? 'FAILED'
-            : 'UNCERTAIN',
-        errorCode: 'SMTP_ERROR',
-      };
+      return smtpFailure(e);
     }
   }
 }
@@ -130,16 +159,17 @@ export async function reminderTransport(
     return { name: 'mock', send: async () => ({ status: 'MOCK_RECORDED' }) };
   }
   const provider = channel === 'EMAIL' ? 'smtp' : 'twilio';
-  if (
-    env.REMINDERS_LIVE_ENABLED !== 'true' ||
-    connected.length !== 1 ||
-    connected[0].provider !== provider
-  )
-    throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
-  const settings = connected[0].settings as Record<string, unknown> | null;
-  const prefix = settings?.credentialPrefix;
-  if (typeof prefix !== 'string' || !/^RR_REMINDER_[A-Z0-9_]+$/.test(prefix))
-    throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
+  if (env.REMINDERS_LIVE_ENABLED !== 'true') throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
+  let prefix: unknown;
+  // An organization without a mail server of its own uses the one set up for everybody.
+  if (channel === 'EMAIL' && !connected.length) prefix = 'ROCKETRENTAL';
+  else {
+    if (connected.length !== 1 || connected[0].provider !== provider)
+      throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
+    prefix = (connected[0].settings as Record<string, unknown> | null)?.credentialPrefix;
+    if (typeof prefix !== 'string' || !/^RR_REMINDER_[A-Z0-9_]+$/.test(prefix))
+      throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
+  }
   const get = (key: string) => {
     const value = env[`${prefix}_${key}`];
     if (!value) throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);

@@ -16,7 +16,12 @@ export type LeaseChoice = {
   EMAIL: ReminderSnapshot;
   SMS: ReminderSnapshot;
 };
-export type ChannelState = { mode: 'sandbox' | 'live' | 'unavailable'; message: string };
+export type ChannelState = {
+  mode: 'sandbox' | 'live' | 'unavailable';
+  message: string;
+  /** What `message` is about, for a channel that is unavailable. */
+  code?: string;
+};
 export type Channels = Record<Channel, ChannelState>;
 export type Preview = {
   id: string;
@@ -58,8 +63,7 @@ export const errorMessage = (code: string) =>
     AUTH_REQUIRED:
       'Your session has expired. Sign in again before continuing. Your draft remains on this page.',
     MANAGER_REQUIRED: 'A current manager account is required. Sign in with a manager account.',
-    TRANSPORT_UNCONFIGURED:
-      'This channel is unavailable. Ask your administrator to configure the reminder provider in Payment reminder setup.',
+    TRANSPORT_UNCONFIGURED: 'This channel isn’t set up yet.',
     SANDBOX_LIVE_PROVIDER_BLOCKED:
       'Sandbox cannot use a connected live provider. Ask your administrator to remove the live connection or configure a separate test environment.',
     NOT_OVERDUE:

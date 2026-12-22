@@ -24,13 +24,8 @@ export async function loadReminderChannels(organizationId: string): Promise<Chan
               },
         ] as const;
       } catch (e) {
-        return [
-          channel,
-          {
-            mode: 'unavailable',
-            message: errorMessage(e instanceof ReminderError ? e.code : 'TRANSPORT_UNCONFIGURED'),
-          },
-        ] as const;
+        const code = e instanceof ReminderError ? e.code : 'TRANSPORT_UNCONFIGURED';
+        return [channel, { mode: 'unavailable', message: errorMessage(code), code }] as const;
       }
     }),
   );

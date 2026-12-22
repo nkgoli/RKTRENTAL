@@ -65,11 +65,25 @@
 .channelList strong {
   font-weight: 500;
 }
+.channelEnd {
+  display: inline-flex;
+  /* The status stays on top when there is no room beside it. */
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  gap: 8px 12px;
+}
+.channelResult,
 .channelError {
   flex-basis: 100%;
   margin: 0;
-  color: var(--design-danger);
   font-size: 13px;
+}
+/* Kept for screen readers, without the space of a line. */
+.channelResult:empty {
+  margin-top: -8px;
+}
+.channelError {
+  color: var(--design-danger);
 }
 .setupSteps {
   color: var(--design-muted);

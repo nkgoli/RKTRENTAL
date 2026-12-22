@@ -416,7 +416,7 @@ export function ReminderWorkspace({
 
       {error && (
         <div className={styles.alert} role="alert">
-          {error} <Link href="/integrations#payment-reminders">Payment reminder setup</Link>
+          {error} <Link href="/integrations#payment-reminders">Email and text setup</Link>
         </div>
       )}
       {notice && (
@@ -511,9 +511,7 @@ export function ReminderWorkspace({
                     </strong>
                     {channelState.mode !== 'sandbox' && <p>{channelState.message}</p>}
                     {channelState.mode === 'unavailable' && (
-                      <Link href="/integrations#payment-reminders">
-                        Open payment reminder setup
-                      </Link>
+                      <Link href="/integrations#payment-reminders">Email and text setup</Link>
                     )}
                   </div>
                   <fieldset className={styles.recipients} disabled={blocked}>

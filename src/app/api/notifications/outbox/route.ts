@@ -1,5 +1,6 @@
 import { getSession } from '@/lib/auth/server-session';
 import { db } from '@/lib/db/client';
+import { PRIVATE_KINDS } from '@/lib/mail/send';
 
 export const runtime = 'nodejs';
 
@@ -11,8 +12,8 @@ export async function GET() {
   if (session.role !== 'MANAGER' && session.role !== 'OWNER')
     return Response.json({ error: 'Manager access required' }, { status: 403 });
   const deliveries = await db.emailDelivery.findMany({
-    // Recovery links are bearer credentials, never organization-wide notification history.
-    where: { organizationId: session.organizationId, kind: { not: 'PASSWORD_RESET' } },
+    // Links into an account are bearer credentials, never organization-wide notification history.
+    where: { organizationId: session.organizationId, kind: { notIn: PRIVATE_KINDS } },
     orderBy: { sentAt: 'desc' },
     take: 100,
   });

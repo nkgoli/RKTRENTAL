@@ -436,6 +436,8 @@ model LeaseAgreement {
   snapshot       Json
   snapshotHash   String
   createdAt      DateTime @default(now())
+  /// The manager who sent it, to be told once everyone has signed.
+  sentById       String?
   signedAt       DateTime?
   supersededAt   DateTime?
   // A signing result is not proof that a PDF has been stored.
@@ -758,12 +760,21 @@ model EmailDelivery {
   kind           String
   recipient      String
   subject        String
+  /// The text version. A private link is left out of it once the email really goes out.
   body           String
+  /// How it looks in a mail program. Kept only where nothing is really sent, to be looked at.
+  html           String?
   provider       String       @default("mock")
+  /// RECORDED (nothing was sent), SENDING, ACCEPTED (by the mail server), FAILED or UNCERTAIN.
+  status         String       @default("RECORDED")
+  errorCode      String?
+  providerId     String?
   sentAt         DateTime     @default(now())
+  finishedAt     DateTime?
 
   @@unique([organizationId, eventKey, recipient])
   @@index([organizationId, sentAt])
+  @@index([organizationId, recipient, sentAt])
 }
 
 // settings contain non-secret connection metadata only. Credentials belong in environment variables.

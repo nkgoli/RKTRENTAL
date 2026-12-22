@@ -12,6 +12,10 @@ import {
 } from '@/lib/integrations/service';
 import { SettingsError } from '@/lib/integrations/settings';
 import type { IntegrationGroup } from '@/lib/integrations/catalog';
+import { sessionChannel } from '@/lib/mail/channel';
+import { MailPaceError } from '@/lib/mail/pace';
+import { mailStatus, type MailStatus } from '@/lib/mail/status';
+import { sendTestEmail } from '@/lib/mail/test-email';
 
 const store = db.providerConnection;
 
@@ -90,5 +94,20 @@ export async function saveSettingsInlineAction(
   } catch (error) {
     if (!(error instanceof IntegrationError || error instanceof SettingsError)) throw error;
     return { ok: false, message: error.message };
+  }
+}
+
+export type TestEmailState = { mail?: MailStatus; to?: string; message?: string };
+
+/** Emails the manager who asks, to see whether emails arrive. */
+export async function testEmailAction(): Promise<TestEmailState> {
+  const session = await requireManagerRole();
+  const channel = await sessionChannel(session);
+  if (channel.mode === 'off') return { message: channel.reason };
+  try {
+    return { mail: mailStatus(await sendTestEmail(session, channel)), to: session.email };
+  } catch (error) {
+    if (error instanceof MailPaceError) return { message: error.message };
+    throw error;
   }
 }

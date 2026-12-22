@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
 import type { UserRole } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { emailIs } from './email';
 import type { AuthRole, SessionIdentity } from './session';
 import { verifyPasswordHash } from './password';
 
@@ -100,7 +101,7 @@ export async function authenticateCredentials(
     options.findUsers ??
     (async (normalizedEmail: string) =>
       (await db.user.findMany({
-        where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
+        where: { email: emailIs(normalizedEmail) },
         include: { tenant: { select: { id: true } } },
         take: 2,
       })) as CredentialUser[]);

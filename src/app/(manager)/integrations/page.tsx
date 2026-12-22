@@ -19,8 +19,9 @@ import { ProviderLogo } from '@/components/integrations/ProviderLogo';
 import { connectAction, disconnectAction } from './actions';
 import { FeeSwitch } from './FeeSwitch';
 import { AutoSaveSettings } from './AutoSaveSettings';
-import { ReminderSetup } from '@/components/notifications/ReminderSetup';
+import { ChannelSetup } from '@/components/notifications/ChannelSetup';
 import { loadReminderChannels } from '@/components/notifications/server';
+import { sessionChannel } from '@/lib/mail/channel';
 
 export const dynamic = 'force-dynamic';
 
@@ -179,9 +180,10 @@ export default async function Page({
 }) {
   const session = await requireManagerRole();
   const { notice, error } = await searchParams;
-  const [view, reminderChannels] = await Promise.all([
+  const [view, channels, mail] = await Promise.all([
     loadIntegrations(session.organizationId, db.providerConnection),
     loadReminderChannels(session.organizationId),
+    sessionChannel(session),
   ]);
   const { payments, screening, comps } = view.settings;
   const providers = [...view.groups.payments, ...view.groups.screening, ...view.groups.comps];
@@ -196,7 +198,7 @@ export default async function Page({
       />
       <nav className={styles.jumpLinks} aria-label="Integration groups">
         <a className="chip" href="#payment-reminders">
-          Reminders
+          Email and texts
         </a>
         <a className="chip" href="#payments-providers">
           Payments
@@ -229,7 +231,7 @@ export default async function Page({
           </div>
         </div>
       ))}
-      <ReminderSetup channels={reminderChannels} />
+      <ChannelSetup channels={channels} mail={mail} />
 
       <Section title="Payment providers">
         <div className="grid-2">

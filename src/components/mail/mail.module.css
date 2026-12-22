@@ -1,0 +1,15 @@
+.view {
+  color: var(--design-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+.view:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bad {
+  color: var(--rr-bad);
+}
+.warn {
+  color: var(--rr-warn);
+}

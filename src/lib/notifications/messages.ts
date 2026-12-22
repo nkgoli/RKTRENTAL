@@ -7,8 +7,8 @@ import {
 } from '@/lib/ledger/core';
 import { unitName } from '@/lib/properties/format';
 
-export type MailKind =
-  'RENT_DUE' | 'RENT_LATE' | 'REPAIR_UPDATE' | 'LEASE_RENEWAL' | 'PASSWORD_RESET';
+/** Emails about accounts and leases are in `lib/mail`. */
+export type MailKind = 'RENT_DUE' | 'RENT_LATE' | 'REPAIR_UPDATE' | 'LEASE_RENEWAL';
 export type EmailMessage = {
   organizationId: string;
   eventKey: string;

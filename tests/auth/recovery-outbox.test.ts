@@ -7,11 +7,16 @@ vi.mock('@/lib/auth/server-session', () => ({
 import { GET } from '@/app/api/notifications/outbox/route';
 afterEach(() => vi.unstubAllEnvs());
 
-it('excludes password reset bearer links from the organization-wide outbox API', async () => {
+it('keeps emails with a way into somebody’s account out of the organization-wide outbox API', async () => {
   vi.stubEnv('NODE_ENV', 'development');
   const response = await GET();
   expect(response.status).toBe(200);
   expect(findMany).toHaveBeenCalledWith(
-    expect.objectContaining({ where: { organizationId: 'org', kind: { not: 'PASSWORD_RESET' } } }),
+    expect.objectContaining({
+      where: {
+        organizationId: 'org',
+        kind: { notIn: ['PASSWORD_RESET', 'ACCOUNT_INVITE', 'LEASE_SIGN'] },
+      },
+    }),
   );
 });

@@ -7,8 +7,8 @@ import { ensureRentCharges, leaseTerms, toLedgerCharge, toLedgerPayment } from '
 import type { OpenChannel } from '@/lib/mail/channel';
 import type { MailContent } from '@/lib/mail/layout';
 import { leaseEndMail, rentDueMail, rentLateMail, repairMail } from '@/lib/mail/messages';
-import { sendMail } from '@/lib/mail/send';
-import { ADDRESS_FAULTS } from '@/lib/mail/status';
+import { neverLeft, sendMail } from '@/lib/mail/send';
+import { ADDRESS_FAULTS, SERVER_FAULTS } from '@/lib/mail/status';
 import { unitLabel } from '@/lib/properties/format';
 import type { NoticeKind } from './kinds';
 import {
@@ -25,6 +25,8 @@ import { noticeSettings } from './settings';
 export const UNDO_MS = 60_000;
 /** Older changes of a repair are no longer news. */
 const REPAIR_NEWS_MS = 3 * 86_400_000;
+/** After so many failures in a row, it is the mail server and not the emails. */
+const GIVE_UP = 3;
 
 type Notice = {
   kind: NoticeKind;
@@ -53,6 +55,7 @@ const tenant = {
   select: {
     name: true,
     email: true,
+    emailRemindersEnabled: true,
     user: { select: { email: true, emailNotificationsEnabled: true, passwordHash: true } },
   },
 } satisfies Prisma.TenantDefaultArgs;
@@ -86,6 +89,7 @@ export async function sendNotices(
     (ids.map((id) => managers.find((manager) => manager.id === id)).find(Boolean) ?? managers[0])
       ?.email;
 
+  const live = channel.mode === 'live';
   const notices: Notice[] = [];
   if (!requestId && (on.RENT_DUE || on.RENT_LATE || on.LEASE_RENEWAL))
     notices.push(...(await leaseNotices(client, organizationId, on, now, answers)));
@@ -95,38 +99,41 @@ export async function sendNotices(
         since: on.REPAIR_UPDATE.since,
         now,
         // Nothing leaves a sandbox, so there is nothing to put right in time.
-        until: channel.mode === 'live' ? new Date(now.getTime() - UNDO_MS) : now,
+        until: live ? new Date(now.getTime() - UNDO_MS) : now,
+        live,
         requestId,
         answers: (actorId) => answers(actorId, on.REPAIR_UPDATE!.by),
       })),
     );
 
   const emails = notices.flatMap((notice) =>
-    noticeRecipients(notice.tenants)
+    noticeRecipients(notice.tenants, { rent: notice.kind.startsWith('RENT_') })
       .filter(({ email }) => !notice.except?.(email))
       .map((reader) => ({ ...notice, reader })),
   );
   if (!emails.length) return { considered: 0, sent: 0 };
   const rows = await client.emailDelivery.findMany({
     where: { organizationId, eventKey: { in: emails.map(({ eventKey }) => eventKey) } },
-    select: { eventKey: true, recipient: true, status: true, errorCode: true },
+    select: { eventKey: true, recipient: true, status: true, errorCode: true, sentAt: true },
   });
   const earlier = new Map(rows.map((row) => [`${row.eventKey} ${row.recipient}`, row]));
   const before = ({ eventKey, reader }: (typeof emails)[number]) =>
     earlier.get(`${eventKey} ${reader.email}`);
   const fresh = emails.filter((email) => !before(email));
-  const failed = emails.filter((email) => {
-    const row = before(email);
-    return (
-      channel.mode === 'live' &&
-      row?.status === 'FAILED' &&
-      !ADDRESS_FAULTS.includes(row.errorCode ?? '')
-    );
-  });
+  const again = emails
+    .flatMap((email) => {
+      const row = before(email);
+      return live && row && neverLeft(row) && !ADDRESS_FAULTS.includes(row.errorCode ?? '')
+        ? [{ ...email, tried: row.sentAt.getTime() }]
+        : [];
+    })
+    // Whichever has waited longest comes first, so that those which keep failing take turns.
+    .sort((a, b) => a.tried - b.tried);
 
-  const run: NoticeRun = { considered: fresh.length + failed.length, sent: 0 };
+  const run: NoticeRun = { considered: fresh.length + again.length, sent: 0 };
+  let failures = 0;
   // One that keeps failing comes last: it must not hold up the others.
-  for (const { kind, eventKey, reader, content, replyTo } of [...fresh, ...failed]) {
+  for (const { kind, eventKey, reader, content, replyTo } of [...fresh, ...again]) {
     const row = await sendMail(
       {
         organizationId,
@@ -142,11 +149,19 @@ export async function sendNotices(
       },
       { client, transport: channel.transport, again: true },
     );
-    if (row.status === 'ACCEPTED' || row.status === 'RECORDED') run.sent++;
+    const code = row.errorCode ?? '';
+    if (row.status === 'ACCEPTED' || row.status === 'RECORDED') {
+      run.sent++;
+      failures = 0;
+    }
     // "SENDING" is somebody else's, who runs this at the same moment.
-    else if (row.status !== 'SENDING' && !ADDRESS_FAULTS.includes(row.errorCode ?? '')) {
-      run.stopped = row.errorCode ?? row.status;
-      break;
+    else if (row.status !== 'SENDING' && !ADDRESS_FAULTS.includes(code)) {
+      failures++;
+      // One that may have arrived is never sent again, so no more than one is risked at a time.
+      if (row.status === 'UNCERTAIN' || SERVER_FAULTS.includes(code) || failures === GIVE_UP) {
+        run.stopped = code || row.status;
+        break;
+      }
     }
   }
   return run;
@@ -310,12 +325,14 @@ async function repairNotices(
     since,
     now,
     until,
+    live,
     requestId,
     answers,
   }: {
     since: Date;
     now: Date;
     until: Date;
+    live: boolean;
     requestId?: string;
     answers: (actorId: string | null) => string | undefined;
   },
@@ -333,8 +350,17 @@ async function repairNotices(
       id: true,
       title: true,
       vendorName: true,
+      unitId: true,
       unit: home,
-      tenant,
+      tenant: {
+        select: {
+          ...tenant.select,
+          leases: {
+            where: { lease: { status: 'ACTIVE' } },
+            select: { lease: { select: { unitId: true } } },
+          },
+        },
+      },
       events: {
         where: { ...changes, createdAt: { gte: since } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -348,7 +374,7 @@ async function repairNotices(
       await client.emailDelivery.findMany({
         where: {
           organizationId,
-          status: { not: 'FAILED' },
+          status: { notIn: live ? ['FAILED', 'RECORDED'] : ['FAILED'] },
           eventKey: { in: requests.flatMap(({ events }) => events.map(({ id }) => repairKey(id))) },
         },
         select: { eventKey: true },
@@ -359,7 +385,9 @@ async function repairNotices(
     const news = repairNews(request.events, ({ id }) => told.has(repairKey(id)));
     if (!news?.toStatus || !request.tenant || news.createdAt < recent || news.createdAt > until)
       return [];
-    const { id, title, vendorName: vendor, unit } = request;
+    const { id, title, vendorName: vendor, unit, unitId } = request;
+    // Whoever has moved out has nothing to do with the home any more.
+    if (!request.tenant.leases.some(({ lease }) => lease.unitId === unitId)) return [];
     const { toStatus: status } = news;
     const place = unitLabel(unit.property, unit);
     return {

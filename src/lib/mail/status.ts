@@ -29,6 +29,8 @@ const PROBLEMS: Record<string, string> = {
 
 /** The address is at fault: another try, or the next email, has nothing to do with it. */
 export const ADDRESS_FAULTS = ['INVALID_ADDRESS', 'SMTP_RECIPIENT', 'SMTP_REJECTED'];
+/** The mail server, or how it is set up, is at fault: the next email would fail as well. */
+export const SERVER_FAULTS = ['SMTP_SIGN_IN', 'SMTP_SECURITY', 'SMTP_UNREACHABLE', 'SMTP_SENDER'];
 
 export function mailStatus(row: {
   id: string;

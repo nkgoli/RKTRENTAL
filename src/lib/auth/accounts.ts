@@ -307,7 +307,10 @@ export async function readInvite(
   return verifyRecoveryToken(token, user, options) ? { user, used: false } : null;
 }
 
-/** Sets the first password and says who that is, or null when the link no longer holds. */
+/**
+ * Sets the first password and says who that is, or null when the link no longer holds. From here on
+ * a tenant can turn emails off themselves, so they start with all of them on.
+ */
 export async function acceptInvite(
   token: string,
   password: string,
@@ -325,17 +328,25 @@ export async function acceptInvite(
     return null;
   const updatedAt = new Date(Math.max(now, user.updatedAt.getTime() + 1));
   const name = user.tenant?.name ?? user.name;
-  // One of two people with the same link wins; the other finds an account that has a password.
-  const { count } = await client.user.updateMany({
-    where: {
-      id: user.id,
-      organizationId: user.organizationId,
-      passwordHash: null,
-      updatedAt: user.updatedAt,
-    },
-    data: { passwordHash, updatedAt, name },
+  const accepted = await client.$transaction(async (tx) => {
+    // One of two people with the same link wins; the other finds an account that has a password.
+    const { count } = await tx.user.updateMany({
+      where: {
+        id: user.id,
+        organizationId: user.organizationId,
+        passwordHash: null,
+        updatedAt: user.updatedAt,
+      },
+      data: { passwordHash, updatedAt, name },
+    });
+    if (count === 1)
+      await tx.tenant.updateMany({
+        where: { userId: user.id, organizationId: user.organizationId },
+        data: { emailRemindersEnabled: true },
+      });
+    return count === 1;
   });
-  if (count !== 1) return null;
+  if (!accepted) return null;
   return {
     subjectId: user.id,
     organizationId: user.organizationId,

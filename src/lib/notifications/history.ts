@@ -76,8 +76,11 @@ export async function listNotices(
   }));
 }
 
+const DAY = 86_400_000;
 /** Rent is asked for once a month: an address without trouble for longer is in order, or unused. */
-const REFUSED_MS = 31 * 86_400_000;
+const REFUSED_MS = 31 * DAY;
+/** What is due is tried every hour. After two days without a failure, nothing is waiting any more. */
+const FAILING_MS = 2 * DAY;
 
 /** Why automatic emails don't get out at the moment, or whom they don't reach. Null when all is well. */
 export async function noticeTrouble(
@@ -90,8 +93,12 @@ export async function noticeTrouble(
   if (channel.mode === 'sandbox') return null;
   const rows = await client.emailDelivery.findMany({
     where: {
-      ...ofThem(organizationId),
-      status: { not: 'RECORDED' },
+      organizationId,
+      // Any email that arrived shows that its address, and the mail server, are in order.
+      OR: [
+        { kind: { in: [...NOTICE_KINDS] }, status: { not: 'RECORDED' } },
+        { status: 'ACCEPTED' },
+      ],
       sentAt: { gte: new Date(now.getTime() - REFUSED_MS) },
     },
     orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
@@ -103,7 +110,8 @@ export async function noticeTrouble(
     ({ status, errorCode }) => status === 'FAILED' && ADDRESS_FAULTS.includes(errorCode ?? ''),
   );
   const last = rows.find((row) => !refused.includes(row));
-  const { state, problem } = last ? mailStatus(last) : {};
+  const recent = last && last.sentAt.getTime() > now.getTime() - FAILING_MS;
+  const { state, problem } = recent ? mailStatus(last) : {};
   if (state === 'failed') return problem ?? 'The last email failed.';
   if (state === 'unsure') return 'The last email may not have arrived.';
   if (!refused.length) return null;

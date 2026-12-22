@@ -44,6 +44,18 @@ export const twilioStatus = (status: string): ReminderAttemptStatus => {
 /** Codes of a connection that was never made; after them, nothing can have been sent. */
 const NO_CONNECTION = ['CONNECT_TIMEOUT', 'GREETING_TIMEOUT', 'UPGRADE_TIMEOUT'];
 
+/**
+ * What the lasting refusal of a recipient is about. Many servers only look at the sender once they
+ * hear who the email is for: 5.7 says that this sender may not, 5.1.7 and 5.1.8 that their address
+ * is wrong. 5.3 to 5.5 are troubles of the server itself.
+ */
+function refusedRecipient(response = ''): string {
+  const code = /(?:^\d{3}[ -]|#)5\.(\d{1,3}\.\d{1,3})\b/.exec(response)?.[1];
+  const words = response.replace(/\S*@\S*/g, '');
+  if (code ? /^(7\.|1\.[78]$)/.test(code) : /relay|sender/i.test(words)) return 'SMTP_SENDER';
+  return code && /^[345]\./.test(code) ? 'SMTP_ERROR' : 'SMTP_RECIPIENT';
+}
+
 /** Where sending stopped, and whether the email can have left all the same. */
 function smtpFailure(e: unknown): TransportResult {
   const error = e as {
@@ -53,17 +65,22 @@ function smtpFailure(e: unknown): TransportResult {
     syscall?: string;
     command?: string;
     responseCode?: number;
+    /** What the mail server answered, with the detailed code most servers add. */
+    response?: string;
   };
   const failed = (errorCode: string) => ({ status: 'FAILED' as const, errorCode });
   const cause = error.originalCode ?? '';
-  if (error.code === 'EAUTH') return failed('SMTP_SIGN_IN');
+  const answer = error.responseCode ?? 0;
   if (error.code === 'ETLS' || /CERT|SIGNATURE|^ERR_(SSL|TLS)/.test(cause))
     return failed('SMTP_SECURITY');
+  // "Not now" is about nobody's address or password: the same email can go out in an hour.
+  if (answer >= 400 && answer < 500) return failed('SMTP_ERROR');
+  if (error.code === 'EAUTH') return failed('SMTP_SIGN_IN');
   if (error.code === 'EDNS' || error.syscall === 'connect' || NO_CONNECTION.includes(cause))
     return failed('SMTP_UNREACHABLE');
   if (error.command === 'MAIL FROM') return failed('SMTP_SENDER');
-  if (error.command === 'RCPT TO') return failed('SMTP_RECIPIENT');
-  if (error.code === 'ECONNECTION' || (error.responseCode ?? 0) >= 400) return failed('SMTP_ERROR');
+  if (error.command === 'RCPT TO') return failed(refusedRecipient(error.response));
+  if (error.code === 'ECONNECTION' || answer >= 500) return failed('SMTP_ERROR');
   return { status: 'UNCERTAIN', errorCode: 'SMTP_ERROR' };
 }
 

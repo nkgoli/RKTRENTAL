@@ -29,13 +29,14 @@ All of them are off until a manager turns them on, one by one, under **Reminders
 
 - Turning one on doesn't bring up the past: rent that was late already, and repairs that changed before, are not emailed about.
 - Money on its way counts as paid. A tenant whom the manager has reminded by email since the rent became late gets no second one.
-- No rent is asked for under a lease that still waits for its first signatures. A lease that was renewed, goes month to month or has a move-out date is not announced as ending.
-- A repair's email waits a minute, so a wrong status can be put right first.
+- Rent is announced as late within a week or not at all. Rent that was paid in time and is open again because that payment was refunded is not announced.
+- No rent is asked for under a lease that still waits for its first signatures, or for after a planned move-out. A lease that was renewed, goes month to month or has a move-out date is not announced as ending.
+- A repair's email waits a minute, so a wrong status can be put right first. It goes only to a tenant who still lives there.
 - One email per person and event, however often the server looks. Tenants without a login get it without the button.
-- A tenant turns all of them off with **Email notices** in their account menu. That also turns off payment reminders by email.
+- A tenant turns all of them off with **Email notices** in their account menu. That also turns off payment reminders by email. Without a login there is no such choice yet, so the payment reminders setting of an [applicant who became a tenant](../applications/promotion.md) only counts once they have one.
 - Answers go to the manager who turned the email on; about a repair, to the one who changed its status.
 
-The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run`.
+The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run` within the same hours.
 
 ## Turn it on
 
@@ -66,19 +67,21 @@ With `ROCKETRENTAL_SANDBOX=true` nothing leaves the app. Each email is kept as i
 
 Without `ROCKETRENTAL_APP_URL`, links start with the address the manager is using.
 
+Automatic emails that a sandbox only kept go out once email is live, if they still apply. Everything else is sent again from its page.
+
 ## When an email fails
 
-The lease page, the tenant's page, the list of owners, **Reminders → Automatic** and the test email say what happened. An automatic email that failed is tried again every hour while it still applies, unless its address is at fault. A lease that was sent stays open for signature either way; **Email signers** tries again for whoever was not reached, and **Copy signing link** works for people who already have a login.
+The lease page, the tenant's page, the list of owners, **Reminders → Automatic** and the test email say what happened. An automatic email that failed is tried again every hour while it still applies, unless its address is at fault. One that keeps failing doesn't hold up the others, but after three failures in a row the rest waits for the next hour. A lease that was sent stays open for signature either way; **Email signers** tries again for whoever was not reached, and **Copy signing link** works for people who already have a login.
 
 | Message                                            | `errorCode`                      | Check                                                                            |
 | -------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------- |
 | The mail server refused the user name or password. | `SMTP_SIGN_IN`                   | `_USER`, `_PASSWORD`; some providers want an app password                        |
 | The mail server can't be reached.                  | `SMTP_UNREACHABLE`               | `_HOST`, `_PORT`, and that the host allows outgoing connections to it            |
 | The mail server has no valid certificate.          | `SMTP_SECURITY`                  | The certificate, its name, and that the port offers TLS                          |
-| The mail server refused the sender.                | `SMTP_SENDER`                    | `_FROM`                                                                          |
+| The mail server refused the sender.                | `SMTP_SENDER`                    | `_FROM`, and that this account may send from it to addresses elsewhere           |
 | The mail server refused the address.               | `SMTP_RECIPIENT`                 | The person's email                                                               |
 | The address isn't valid.                           | `INVALID_ADDRESS`                | The person's email                                                               |
-| The email failed.                                  | `SMTP_ERROR`                     | The mail server's log                                                            |
+| The email failed.                                  | `SMTP_ERROR`                     | The mail server's log. "Not now" and a used-up daily limit end up here           |
 | The email may not have arrived.                    | `PROVIDER_TIMEOUT`, `SMTP_ERROR` | The connection broke after the email was handed over; ask before sending another |
 
 "Emailed" means the mail server took the email. Whether it reached the inbox is not known here.
@@ -102,4 +105,4 @@ Every email is a row in `EmailDelivery`: who it went to, its text, and `status` 
 | `src/lib/notifications/daily.ts`              | The hourly look, started by `src/instrumentation.ts`                   |
 | `src/lib/notifications/reminder-transport.ts` | The SMTP connection                                                    |
 
-Apply migration `20261222120000_account_and_lease_emails` before starting this version.
+Apply the migrations `20261222120000_account_and_lease_emails` and `20261222180000_payment_refund_date` before starting this version.

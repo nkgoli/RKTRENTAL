@@ -79,7 +79,7 @@ describe('sending an email', () => {
     expect(left.html).toContain('/welcome/secret');
     expect(row()).toMatchObject({ status: 'ACCEPTED', providerId: '<id>' });
     expect(JSON.stringify(row())).not.toContain('secret');
-    expect(row()).not.toHaveProperty('html');
+    expect(row().html).toBeNull();
   });
 
   it.each([
@@ -117,7 +117,7 @@ describe('sending an email', () => {
     await expect(sendMail(mail, { client, transport })).rejects.toThrow('database down');
   });
 
-  it('tries one that failed again only when it is told to, and once', async () => {
+  it('tries one that never left again only when it is told to, and once', async () => {
     const taken = () =>
       new Prisma.PrismaClientKnownRequestError('Unique constraint', {
         code: 'P2002',
@@ -135,7 +135,7 @@ describe('sending an email', () => {
       return { sent: transport.send.mock.calls.length, updateMany, row };
     };
     expect((await attempt({}, false)).sent).toBe(0);
-    for (const status of ['ACCEPTED', 'UNCERTAIN', 'SENDING', 'RECORDED'])
+    for (const status of ['ACCEPTED', 'UNCERTAIN', 'SENDING'])
       expect((await attempt({ status }, true)).sent).toBe(0);
     const second = await attempt({}, true);
     expect(second.sent).toBe(1);
@@ -151,6 +151,14 @@ describe('sending an email', () => {
     });
     // Another server was faster.
     expect((await attempt({}, true, 0)).sent).toBe(0);
+    // Only kept while this was a sandbox: it goes out now, and its private link is not kept any more.
+    expect((await attempt({ status: 'RECORDED' }, false)).sent).toBe(0);
+    const kept = await attempt({ status: 'RECORDED' }, true);
+    expect(kept.sent).toBe(1);
+    expect(kept.updateMany).toHaveBeenCalledWith({
+      where: { id: 'mail', status: 'RECORDED', sentAt: new Date(0) },
+      data: expect.objectContaining({ status: 'SENDING', html: null, provider: 'smtp' }),
+    });
   });
 
   it('is unconfirmed when nothing ever came back', () => {

@@ -8,6 +8,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 /** From here until midnight UTC, it is daytime in every state, and the same date as in UTC. */
 const FIRST_HOUR = 15;
+export const isDaytime = (now: Date) => now.getUTCHours() >= FIRST_HOUR;
 
 /** One round: every organization's emails that are due today and have not gone out. */
 export async function sendDueNotices({
@@ -15,7 +16,7 @@ export async function sendDueNotices({
   env = process.env,
   now = new Date(),
 }: { client?: PrismaClient; env?: Record<string, string | undefined>; now?: Date } = {}) {
-  if (now.getUTCHours() < FIRST_HOUR) return;
+  if (!isDaytime(now)) return;
   for (const organizationId of await organizationsWithNotices(client)) {
     try {
       // Only a sandbox without an address of its own uses this one.

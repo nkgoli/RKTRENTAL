@@ -101,6 +101,12 @@ describe('mocked reminder transport contracts', () => {
     ['EENVELOPE', { command: 'MAIL FROM', responseCode: 553 }, 'FAILED', 'SMTP_SENDER'],
     ['EENVELOPE', { command: 'RCPT TO', responseCode: 550 }, 'FAILED', 'SMTP_RECIPIENT'],
     ['EMESSAGE', { command: 'DATA', responseCode: 554 }, 'FAILED', 'SMTP_ERROR'],
+    // "Not now" says nothing about the password, the sender or the recipient.
+    ['EAUTH', { command: 'AUTH PLAIN', responseCode: 454 }, 'FAILED', 'SMTP_ERROR'],
+    ['EENVELOPE', { command: 'MAIL FROM', responseCode: 421 }, 'FAILED', 'SMTP_ERROR'],
+    ['EENVELOPE', { command: 'RCPT TO', responseCode: 450 }, 'FAILED', 'SMTP_ERROR'],
+    ['EMESSAGE', { command: 'DATA', responseCode: 451 }, 'FAILED', 'SMTP_ERROR'],
+    ['ETLS', { command: 'STARTTLS', responseCode: 454 }, 'FAILED', 'SMTP_SECURITY'],
     ['ECONNECTION', { command: 'CONN' }, 'FAILED', 'SMTP_ERROR'],
     // Lost on the way: the server may have taken the email all the same.
     ['ETIMEDOUT', { command: 'CONN', originalCode: 'SOCKET_TIMEOUT' }, 'UNCERTAIN', 'SMTP_ERROR'],
@@ -116,6 +122,34 @@ describe('mocked reminder transport contracts', () => {
       'manager@example.invalid',
     );
     expect(await smtp.send(message)).toEqual({ status, errorCode });
+  });
+
+  // Many servers look at the sender only once they hear who the email is for.
+  it.each([
+    ['550 5.1.1 <alex@example.test>: Recipient address rejected: User unknown', 'SMTP_RECIPIENT'],
+    ['550-5.1.1 The email account that you tried to reach does not exist.', 'SMTP_RECIPIENT'],
+    ['550 5.2.1 Mailbox disabled', 'SMTP_RECIPIENT'],
+    ['550 No such user here', 'SMTP_RECIPIENT'],
+    ['550 <sender-relations@example.test>: unknown', 'SMTP_RECIPIENT'],
+    ['554 5.7.1 <alex@example.test>: Relay access denied', 'SMTP_SENDER'],
+    ['550 #5.7.1 Unable to relay', 'SMTP_SENDER'],
+    ['553 5.7.1 Sender address rejected: not owned by user', 'SMTP_SENDER'],
+    ['550 5.1.8 Sender address rejected: Domain not found', 'SMTP_SENDER'],
+    ['550 relay not permitted', 'SMTP_SENDER'],
+    ['554 5.4.5 Daily sending limit exceeded', 'SMTP_ERROR'],
+    ['554 5.3.0 Other mail system problem', 'SMTP_ERROR'],
+  ])('tells a wrong address from a sender who may not send: %s', async (response, errorCode) => {
+    const refusal = {
+      code: 'EENVELOPE',
+      command: 'RCPT TO',
+      responseCode: Number(response.slice(0, 3)),
+      response,
+    };
+    const smtp = new SmtpReminderTransport(
+      { sendMail: vi.fn().mockRejectedValue(refusal) },
+      'manager@example.invalid',
+    );
+    expect(await smtp.send(message)).toEqual({ status: 'FAILED', errorCode });
   });
 
   it('creates Twilio SMS with a signed-callback correlation URL and reconciles delivery separately', async () => {

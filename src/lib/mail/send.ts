@@ -28,9 +28,13 @@ export type MailOptions = {
   client?: PrismaClient;
   env?: Record<string, string | undefined>;
   transport?: ReminderTransport;
-  /** Tries one that failed again. Without it, whatever became of the first attempt is the answer. */
+  /** Tries one that never left again. Without it, whatever became of the first attempt is the answer. */
   again?: boolean;
 };
+
+/** It failed, or was only kept while this was a sandbox. In live use, both can still go out. */
+export const neverLeft = ({ status }: Pick<EmailDelivery, 'status'>) =>
+  status === 'FAILED' || status === 'RECORDED';
 
 /**
  * Sends one email and keeps what became of it. A sandbox sends nothing: it keeps the email instead,
@@ -49,7 +53,7 @@ export async function sendMail(
     subject,
     body: mailText(content, { keepLink: !live }),
     provider: transport.name,
-    ...(live ? { status: 'SENDING' } : { html, finishedAt: new Date() }),
+    ...(live ? { status: 'SENDING', html: null } : { html, finishedAt: new Date() }),
   };
   let row: EmailDelivery;
   try {
@@ -62,10 +66,10 @@ export async function sendMail(
     const earlier = await client.emailDelivery.findUniqueOrThrow({
       where: { organizationId_eventKey_recipient: { organizationId, eventKey, recipient } },
     });
-    if (!again || !live || earlier.status !== 'FAILED') return earlier;
+    if (!again || !live || !neverLeft(earlier)) return earlier;
     // Of two servers that try at once, one gets it.
     const { count } = await client.emailDelivery.updateMany({
-      where: { id: earlier.id, status: 'FAILED', sentAt: earlier.sentAt },
+      where: { id: earlier.id, status: earlier.status, sentAt: earlier.sentAt },
       data: { ...data, sentAt: new Date(), errorCode: null, finishedAt: null },
     });
     if (!count) return earlier;

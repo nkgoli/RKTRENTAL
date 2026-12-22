@@ -72,7 +72,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
       setNotice({ organizationId, subjectId: by.id }, kind, state, { client, now });
     for (const kind of on) await turn(kind, true);
 
-    const tenant = async (name: string, { login = true, ...over } = {}) => {
+    const tenant = async (
+      name: string,
+      { login = true, ...over }: { login?: boolean; emailRemindersEnabled?: boolean } = {},
+    ) => {
       const account = login ? await user(name, 'TENANT') : null;
       return client.tenant.create({
         data: {
@@ -479,9 +482,26 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
       const picky = server(({ recipient }) =>
         recipient === ana ? failed('SMTP_ERROR') : accepted,
       );
-      expect(await h.run(now, picky.channel)).toMatchObject({ sent: 0, stopped: 'SMTP_ERROR' });
-      expect(await h.run(now, picky.channel)).toMatchObject({ sent: 2, stopped: 'SMTP_ERROR' });
-      expect(await h.run(now, picky.channel)).toMatchObject({ considered: 1, sent: 0 });
+      expect(await h.run(now, picky.channel)).toEqual({ considered: 3, sent: 2 });
+      expect(await h.run(now, picky.channel)).toEqual({ considered: 1, sent: 0 });
+    });
+
+    it('stop after three in a row, and let those which keep failing take turns', async () => {
+      const h = await three();
+      for (const name of ['Dee', 'Eve']) await h.lease([await h.tenant(name)]);
+      const busy = server(() => failed('SMTP_ERROR'));
+      const tried = async () => {
+        const before = busy.to().length;
+        const run = await h.run(now, busy.channel);
+        expect(run).toEqual({ considered: 5, sent: 0, stopped: 'SMTP_ERROR' });
+        return busy
+          .to()
+          .slice(before)
+          .map((email) => email.split('-')[0]);
+      };
+      expect(await tried()).toEqual(['ana', 'ben', 'cho']);
+      expect(await tried()).toEqual(['dee', 'eve', 'ana']);
+      expect(await tried()).toEqual(['ben', 'cho', 'dee']);
     });
 
     it('skip an address it refuses and do not ask again', async () => {
@@ -503,6 +523,71 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
       expect(await h.run(now, up.channel)).toEqual({ considered: 2, sent: 2 });
       expect(up.to()).toEqual(h.emails.slice(1));
     });
+  });
+
+  it('go out after all when they were only kept in a sandbox, and are still true', async () => {
+    const h = await landlord(['RENT_DUE']);
+    const [alex, sam] = [await h.tenant('Alex'), await h.tenant('Sam')];
+    await h.lease([alex]);
+    const paying = await h.lease([sam]);
+    expect(await h.run(at('2026-12-29'))).toEqual({ considered: 2, sent: 2 });
+    expect(await h.run(at('2026-12-29'))).toEqual({ considered: 0, sent: 0 });
+    await database.payment.create({
+      data: {
+        organizationId: h.organizationId,
+        leaseId: paying.id,
+        // December's and January's.
+        amount: '3700.00',
+        status: 'SUCCEEDED',
+        providerReference: `early-${paying.id}`,
+        paidAt: at('2026-12-29'),
+      },
+    });
+    const mail = server();
+    expect(await h.run(at('2026-12-30'), mail.channel)).toEqual({ considered: 1, sent: 1 });
+    expect(mail.to()).toEqual([alex.email]);
+    const [stored] = (await h.sent()).filter(({ recipient }) => recipient === alex.email);
+    expect(stored).toMatchObject({ status: 'ACCEPTED', provider: 'smtp', html: null });
+    expect((await h.run(at('2026-12-30'), mail.channel)).considered).toBe(0);
+  });
+
+  it('reach a tenant who came with an application, until they turn them off', async () => {
+    const h = await landlord(['RENT_DUE']);
+    // Becoming a tenant is no consent, and they had no switch to choose with.
+    const alex = await h.tenant('Alex', { login: false, emailRemindersEnabled: false });
+    await h.lease([alex]);
+    expect((await h.run(at('2026-12-29'))).sent).toBe(1);
+    const { id: userId } = await h.user('Login', 'TENANT');
+    await database.tenant.update({ where: { id: alex.id }, data: { userId } });
+    expect((await h.run(at('2027-01-29'))).considered).toBe(0);
+    await setEmailNotices({ organizationId: h.organizationId, subjectId: userId }, true, database);
+    expect((await h.run(at('2027-01-29'))).sent).toBe(1);
+  });
+
+  it('point out trouble only while it lasts', async () => {
+    const h = await landlord(['RENT_DUE']);
+    const alex = await h.tenant('Alex');
+    await h.lease([alex]);
+    const down = server(() => failed('SMTP_UNREACHABLE'));
+    await h.run(at('2026-12-29'), down.channel);
+    const trouble = (now = new Date()) =>
+      noticeTrouble(h.organizationId, down.channel, database, now);
+    const days = (count: number) => new Date(Date.now() + count * 86_400_000);
+    expect(await trouble(days(1))).toBe('The mail server can’t be reached.');
+    expect(await trouble(days(3))).toBeNull();
+    // A test email that arrives shows that the server is back.
+    await database.emailDelivery.create({
+      data: {
+        organizationId: h.organizationId,
+        eventKey: 'test:jordan',
+        kind: 'TEST',
+        recipient: h.jordan.email,
+        subject: 'Test',
+        body: 'Test',
+        status: 'ACCEPTED',
+      },
+    });
+    expect(await trouble()).toBeNull();
   });
 
   describe('about repairs', () => {
@@ -588,6 +673,30 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
       await h.change('DONE', later(noon, 1));
       expect((await h.run(at('2027-01-02'))).considered).toBe(0);
       expect((await h.run(at('2026-12-31'))).sent).toBe(1);
+    });
+
+    it('do not reach somebody who has moved out', async () => {
+      const h = await leak();
+      await h.change('ASSIGNED', noon);
+      await database.lease.updateMany({
+        where: { organizationId: h.organizationId },
+        data: { status: 'ENDED', moveOutDate: day('2026-12-29') },
+      });
+      // They rent another home of the same landlord by now.
+      await h.lease([h.tenant]);
+      expect((await h.run(noon)).considered).toBe(0);
+    });
+
+    it('go out after all when they were only kept in a sandbox', async () => {
+      const h = await leak();
+      await h.change('ASSIGNED', noon);
+      expect((await h.run(noon)).sent).toBe(1);
+      const mail = server();
+      expect(await h.run(later(noon, 2 * UNDO_MS), mail.channel)).toEqual({
+        considered: 1,
+        sent: 1,
+      });
+      expect((await h.run(later(noon, 3 * UNDO_MS), mail.channel)).considered).toBe(0);
     });
 
     it('can be sent for one request alone', async () => {

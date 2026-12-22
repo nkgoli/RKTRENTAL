@@ -9,7 +9,7 @@ import {
   type LedgerCharge,
   type LedgerPayment,
 } from '@/lib/ledger/core';
-import { LEASE_END_DAYS, RENT_DUE_DAYS } from './kinds';
+import { LATE_NEWS_DAYS, LEASE_END_DAYS, RENT_DUE_DAYS } from './kinds';
 import { validEmail } from './reminder-content';
 
 /**
@@ -25,6 +25,8 @@ const daysAfter = (date: Date, days: number) =>
 export type NoticeTenant = {
   name: string;
   email: string | null;
+  /** Payment reminders by email. An applicant who became a tenant starts without them. */
+  emailRemindersEnabled: boolean;
   user?: {
     email: string;
     emailNotificationsEnabled: boolean;
@@ -39,15 +41,20 @@ export type NoticeRecipient = {
 };
 
 /** One email per address, and none to an address that somebody turned them off for. */
-export function noticeRecipients(tenants: readonly NoticeTenant[]): NoticeRecipient[] {
+export function noticeRecipients(
+  tenants: readonly NoticeTenant[],
+  { rent = false } = {},
+): NoticeRecipient[] {
   const found = new Map<string, NoticeRecipient>();
   const off = new Set<string>();
-  for (const { name, user, ...tenant } of tenants) {
+  for (const { name, user, emailRemindersEnabled, ...tenant } of tenants) {
     const email = (tenant.email || user?.email || '').trim().toLowerCase();
     if (!validEmail(email)) continue;
-    if (user?.emailNotificationsEnabled === false) off.add(email);
     // Of two people with one address, it is for the one who can sign in with it.
     const login = Boolean(user?.passwordHash);
+    // Without a login, nobody has had the choice about payment reminders.
+    if (user?.emailNotificationsEnabled === false || (rent && login && !emailRemindersEnabled))
+      off.add(email);
     if (!found.has(email) || (login && !found.get(email)!.login))
       found.set(email, { name, email, login });
   }
@@ -80,6 +87,11 @@ const unpaid = (charges: LedgerCharge[], payments: LedgerPayment[], asOf: Date) 
   );
 const total = (allocations: ChargeAllocation[]) =>
   allocations.reduce((sum, { outstandingCents }) => sum + outstandingCents, 0);
+/** Whoever has said when they leave is not written to about rent for after that day. */
+const askedFor = ({ moveOutDate }: LeaseTerms, charges: LedgerCharge[]) =>
+  moveOutDate
+    ? charges.filter(({ kind, dueDate }) => kind !== 'RENT' || dueDate <= moveOutDate)
+    : charges;
 
 /** Rent that is due today or in the next days, with whatever else is due on that day. */
 export function rentDueSoon(
@@ -89,7 +101,7 @@ export function rentDueSoon(
   const until = daysAfter(now, RENT_DUE_DAYS);
   // The ledger adds a month's rent when the month begins. That is too late to announce it.
   const ahead = planRentCharges(terms, charges, payments, until);
-  const soon = unpaid([...charges, ...ahead], payments, until).filter(
+  const soon = unpaid(askedFor(terms, [...charges, ...ahead]), payments, until).filter(
     ({ charge }) => charge.dueDate >= startOfUtcDay(now),
   );
   const rent = soon.find(({ charge }) => charge.kind === 'RENT');
@@ -107,14 +119,16 @@ export function rentDueSoon(
 /**
  * The latest rent to have become late, with everything that is overdue by now. Only what became
  * late with these emails on, and while the app knew of it: whoever turns them on or brings their
- * leases along has dealt with older ones.
+ * leases along has dealt with older ones. And only while it is news: rent that was paid in time is
+ * open again once a deposit is refunded, and nobody is late because of that.
  */
 export function rentTurnedLate(
   { terms, charges, payments }: NoticeLedger,
   since: Date,
   now: Date,
 ): (RentNotice & { lateFrom: Date }) | null {
-  const late = unpaid(charges, payments, now).filter(({ charge }) =>
+  const asked = askedFor(terms, charges);
+  const late = unpaid(asked, payments, now).filter(({ charge }) =>
     isOverdue(charge, terms.graceDays, now),
   );
   const rent = late.filter(({ charge }) => charge.kind === 'RENT').at(-1);
@@ -122,6 +136,13 @@ export function rentTurnedLate(
   const { id, dueDate: due, createdAt } = rent.charge as StoredCharge;
   const lateFrom = daysAfter(graceEnd(due, terms.graceDays), 1);
   if (lateFrom < startOfUtcDay(since) || createdAt >= lateFrom) return null;
+  if (now >= daysAfter(lateFrom, LATE_NEWS_DAYS)) return null;
+  const atTheTime = payments.map((payment) =>
+    payment.refundedAt && payment.refundedAt >= lateFrom
+      ? { ...payment, status: 'SUCCEEDED' as const }
+      : payment,
+  );
+  if (!unpaid(asked, atTheTime, now).some(({ charge }) => charge === rent.charge)) return null;
   const cents = total(late);
   return { key: `rent_late:${id}`, due, cents, more: cents > rent.outstandingCents, lateFrom };
 }

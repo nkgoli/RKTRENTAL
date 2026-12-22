@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -25,11 +25,32 @@ beforeEach(() => {
   mocks.archives.mockResolvedValue(archives);
 });
 
+afterEach(() => vi.useRealTimers());
+
 describe('running what is due', () => {
   it('sends emails and stores signed leases for the manager’s own organization', async () => {
     expect(await (await POST()).json()).toEqual({ considered: 2, sent: 2, archives });
     expect(mocks.notices).toHaveBeenCalledExactlyOnceWith('org', { mode: 'sandbox' });
     expect(mocks.archives).toHaveBeenCalledExactlyOnceWith('org');
+  });
+
+  it('writes to nobody at night', async () => {
+    mocks.channel.mockResolvedValue({ mode: 'live' });
+    vi.useFakeTimers({ now: new Date('2026-12-29T14:59:59Z') });
+    expect(await (await POST()).json()).toEqual({
+      considered: 0,
+      sent: 0,
+      stopped: 'Emails go out between 15:00 and 24:00 UTC.',
+      archives,
+    });
+    expect(mocks.notices).not.toHaveBeenCalled();
+    // A sandbox writes to nobody by day either.
+    mocks.channel.mockResolvedValue({ mode: 'sandbox' });
+    expect(await (await POST()).json()).toMatchObject({ sent: 2 });
+
+    vi.setSystemTime(new Date('2026-12-29T15:00:00Z'));
+    mocks.channel.mockResolvedValue({ mode: 'live' });
+    expect(await (await POST()).json()).toEqual({ considered: 2, sent: 2, archives });
   });
 
   it('still stores signed leases when email isn’t set up', async () => {

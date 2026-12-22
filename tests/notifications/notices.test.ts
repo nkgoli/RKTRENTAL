@@ -41,6 +41,10 @@ const paid = (
   amountCents: number,
   status: LedgerPayment['status'] = 'SUCCEEDED',
 ): LedgerPayment => ({ leaseId: 'lease', amountCents, status, paidAt: day('2026-12-02') });
+const returned = (on: string, amountCents = 185_000): LedgerPayment => ({
+  ...paid(amountCents, 'REFUNDED'),
+  refundedAt: day(on),
+});
 const december = charge('2026-12-01');
 
 describe('rent that is due soon', () => {
@@ -72,6 +76,14 @@ describe('rent that is due soon', () => {
     expect(on({ startDate: day('2027-01-02') }, '2026-12-29')).toBeNull();
     expect(on({ endDate: day('2026-12-31') }, '2026-12-29')).toBeNull();
     expect(on({ status: 'ENDED' }, '2026-12-29')).toBeNull();
+  });
+
+  it('is not announced for after the day somebody moves out', () => {
+    const leaving = (moveOutDate: string) =>
+      soon('2026-12-29', { terms: { ...terms, moveOutDate: day(moveOutDate) } });
+    expect(leaving('2026-12-31')).toBeNull();
+    expect(leaving('2027-01-01')?.cents).toBe(185_000);
+    expect(leaving('2027-01-15')?.cents).toBe(185_000);
   });
 
   it('asks for what is left of it, and for nothing once it is paid', () => {
@@ -120,7 +132,43 @@ describe('rent that turned late', () => {
       more: false,
       lateFrom: day('2026-12-07'),
     });
-    expect(late('2026-12-20')).not.toBeNull();
+  });
+
+  it('is news for a week', () => {
+    expect(late('2026-12-13')).not.toBeNull();
+    expect(late('2026-12-14')).toBeNull();
+  });
+
+  it('is not announced when it was paid in time and that payment was returned later', () => {
+    const refunded = (on: string, now = '2026-12-10') => late(now, { payments: [returned(on)] });
+    expect(refunded('2026-12-07')).toBeNull();
+    expect(refunded('2026-12-09')).toBeNull();
+    // Given back before it was late, it was as if they had never paid.
+    expect(refunded('2026-12-06')?.cents).toBe(185_000);
+    // One without a date is from before the app noted it.
+    expect(late('2026-12-10', { payments: [paid(185_000, 'REFUNDED')] })).not.toBeNull();
+    // Half of it had never been paid.
+    expect(late('2026-12-10', { payments: [returned('2026-12-09', 90_000)] })).toMatchObject({
+      cents: 185_000,
+    });
+  });
+
+  it('is not announced for after the day somebody moves out', () => {
+    const leaving = (moveOutDate: string) =>
+      late('2026-12-07', { terms: { ...terms, moveOutDate: day(moveOutDate) } });
+    expect(leaving('2026-11-30')).toBeNull();
+    expect(leaving('2026-12-01')).not.toBeNull();
+    // What they owe from before is still late.
+    expect(
+      late(
+        '2026-11-08',
+        {
+          terms: { ...terms, moveOutDate: day('2026-11-30') },
+          charges: [charge('2026-11-01'), december],
+        },
+        at('2026-11-01'),
+      ),
+    ).toMatchObject({ due: day('2026-11-01'), cents: 185_000 });
   });
 
   it('is not announced when the money is there or on its way', () => {
@@ -211,6 +259,7 @@ describe('who gets them', () => {
   const tenant = (name: string, email: string | null, over: Partial<NoticeTenant> = {}) => ({
     name,
     email,
+    emailRemindersEnabled: true,
     ...over,
   });
   const user = (email: string, over = {}) => ({
@@ -253,5 +302,22 @@ describe('who gets them', () => {
         tenant('Ana', 'ana@example.test'),
       ]).map(({ name }) => name),
     ).toEqual(['Ana']);
+  });
+
+  it('is nobody without payment reminders when it is about rent, once they could choose', () => {
+    const off = { emailRemindersEnabled: false };
+    const people = [
+      tenant('Alex', 'alex@example.test', { user: user('alex@example.test'), ...off }),
+      // An applicant who became a tenant starts without them, and nobody has asked these two.
+      tenant('Sam', 'sam@example.test', off),
+      tenant('Ana', 'ana@example.test', {
+        user: user('ana@example.test', { passwordHash: null }),
+        ...off,
+      }),
+    ];
+    const names = (options?: { rent: boolean }) =>
+      noticeRecipients(people, options).map(({ name }) => name);
+    expect(names({ rent: true })).toEqual(['Sam', 'Ana']);
+    expect(names()).toEqual(['Alex', 'Sam', 'Ana']);
   });
 });

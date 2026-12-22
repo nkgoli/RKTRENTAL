@@ -50,6 +50,7 @@ it('sends only admitted changed basics with explicit clears and returns to the e
   expect(await savePropertyPageAction({}, data())).toEqual({
     ok: true,
     destination: '/properties/owned-home',
+    notice: 'property-saved',
   });
   expect(mocks.update).toHaveBeenCalledWith(
     'owned-home',
@@ -59,6 +60,14 @@ it('sends only admitted changed basics with explicit clears and returns to the e
     ['name'],
     { syncAnalysis: true },
   );
+});
+it('says so when the save changed the saved ROI analysis too', async () => {
+  mocks.update.mockResolvedValue({
+    ok: true,
+    id: 'owned-home',
+    analysis: { revision: 3, status: 'READY' },
+  });
+  expect((await savePropertyPageAction({}, data())).notice).toBe('property-analysis-saved');
 });
 it('returns to a validated Returns & ROI address for the same property only', async () => {
   const fromRoi = data();

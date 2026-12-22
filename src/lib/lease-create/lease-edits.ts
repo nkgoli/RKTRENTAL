@@ -59,6 +59,9 @@ export const resetTerm = (draft: WizardDraft, id: string): WizardDraft =>
     ? withOverride(draft, id, without(draft.termOverrides[id] ?? {}, 'title', 'body', 'bold'))
     : draft;
 
+/** The whole lease as its template has it, without what was added, edited or removed here. */
+export const resetTerms = (draft: WizardDraft): WizardDraft => ({ ...draft, termOverrides: {} });
+
 /** Puts back a clause that was removed from this lease. */
 export const restoreTerm = (draft: WizardDraft, id: string): WizardDraft =>
   templateItem(draft, id)

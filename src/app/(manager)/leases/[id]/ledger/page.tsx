@@ -68,7 +68,7 @@ export default async function LeaseLedgerPage({
   const rows = toLedgerRows(ledger.rows);
   const payments = toPaymentViews(ledger.payments);
   const lastPayment = toLastPayment(ledger.lastPayment);
-  const summary = ledgerSummary(ledger, now);
+  const summary = ledgerSummary(ledger);
   const { monthToMonth } = await leaseWriting(lease);
   const next =
     lease.status === 'ACTIVE' ? await leasesDb(session.organizationId).next(lease) : null;
@@ -141,7 +141,7 @@ export default async function LeaseLedgerPage({
 
         <SummaryBand
           scene="payments"
-          eyebrow={`Balance due · ${summary.asOfLabel}`}
+          eyebrow="Balance due"
           value={formatMoney(summary.balanceDueCents)}
           detail={
             <>

@@ -252,7 +252,6 @@ export default async function LeaseDetailPage({
   ]
     .filter(Boolean)
     .join(' · ');
-  const addendums = lease.documents.filter((d) => d.kind === 'ADDENDUM');
   // Late rows open this lease's reminder review; a reminder is never sent from the ledger.
   // A plain object: this server page cannot hand functions to the client ledger rows.
   const reminderHrefs = { [lease.id]: `${ledgerHref}#reminder-review` };
@@ -266,6 +265,10 @@ export default async function LeaseDetailPage({
         mimeType: signedDocument?.mimeType ?? 'application/pdf',
       }
     : null;
+  const filed = (kind: string) =>
+    lease.documents.filter((d) => d.kind === kind && d.id !== signedFile?.id);
+  const addendums = filed('ADDENDUM');
+  const papers = [...(signedFile ? [signedFile] : []), ...filed('LEASE'), ...addendums];
 
   const rentCents = toCents(lease.monthlyRent);
   const depositCents = toCents(lease.deposit);
@@ -426,9 +429,9 @@ export default async function LeaseDetailPage({
         <CardHead title="Documents" id="lease-documents-card">
           <GoLink href={tabHref('documents')}>All documents</GoLink>
         </CardHead>
-        {signedFile || addendums.length ? (
+        {papers.length ? (
           <ul className={signingStyles.files}>
-            {[...(signedFile ? [signedFile] : []), ...addendums].map(({ id, name, mimeType }) => (
+            {papers.map(({ id, name, mimeType }) => (
               <li key={id}>
                 <span>{name}</span>
                 <FileLinks id={id} name={name} mimeType={mimeType} />
@@ -883,8 +886,8 @@ export default async function LeaseDetailPage({
             </div>
           )}
           {activeTab === 'activity' && (
-            <section className={styles.card} aria-labelledby="lease-activity">
-              <CardHead title="Activity" id="lease-activity" />
+            <section className={styles.card} aria-labelledby="lease-activity-heading">
+              <CardHead title="Activity" id="lease-activity-heading" />
               {activityList(activities)}
             </section>
           )}

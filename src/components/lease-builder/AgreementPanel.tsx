@@ -66,6 +66,7 @@ export function AgreementPanel({
   onValue,
   onTemplate,
   onState,
+  onReset,
   onGo,
 }: {
   draft: WizardDraft;
@@ -75,6 +76,8 @@ export function AgreementPanel({
   onTemplate: (template: TemplateDefinition) => void;
   /** Adds the state's own lease to the templates and uses it. */
   onState: (state: StateCode) => Promise<void>;
+  /** Takes every change to the wording back. */
+  onReset: () => void;
   onGo: (step: number) => void;
 }) {
   const id = useId();
@@ -171,9 +174,14 @@ export function AgreementPanel({
             </button>
           )}
           {Object.keys(draft.termOverrides).length > 0 && (
-            <button type="button" className={ws.textButton} onClick={() => setNaming(true)}>
-              Save as template
-            </button>
+            <>
+              <button type="button" className={ws.textButton} onClick={() => setNaming(true)}>
+                Save as template
+              </button>
+              <button type="button" className={ws.textButton} onClick={onReset}>
+                Reset to template
+              </button>
+            </>
           )}
         </div>
       </div>

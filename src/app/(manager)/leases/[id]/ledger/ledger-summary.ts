@@ -1,8 +1,6 @@
 import type { PaymentHistoryEntry, StatementRow } from '@/lib/ledger';
-import { ledgerDate } from '@/components/payments/ledger-view';
 
 export type LedgerSummary = {
-  asOfLabel: string;
   /** Balance due never goes below zero; a negative statement balance is credit instead. */
   balanceDueCents: number;
   creditCents: number;
@@ -17,21 +15,17 @@ export type LedgerSummary = {
 };
 
 /** Summary band figures for one lease statement, keeping the ledger's exact semantics. */
-export function ledgerSummary(
-  ledger: {
-    rows: Pick<StatementRow, 'status' | 'balanceCents'>[];
-    balanceCents: number;
-    payments: Pick<PaymentHistoryEntry, 'status' | 'amountCents'>[];
-  },
-  asOf: Date,
-): LedgerSummary {
+export function ledgerSummary(ledger: {
+  rows: Pick<StatementRow, 'status' | 'balanceCents'>[];
+  balanceCents: number;
+  payments: Pick<PaymentHistoryEntry, 'status' | 'amountCents'>[];
+}): LedgerSummary {
   const late = ledger.rows.filter((r) => r.status === 'LATE' && r.balanceCents > 0);
   const open = ledger.rows.filter(
     (r) => (r.status === 'DUE' || r.status === 'PARTIAL') && r.balanceCents > 0,
   );
   const sum = (rows: { balanceCents: number }[]) => rows.reduce((s, r) => s + r.balanceCents, 0);
   return {
-    asOfLabel: ledgerDate(asOf),
     balanceDueCents: Math.max(ledger.balanceCents, 0),
     creditCents: Math.max(-ledger.balanceCents, 0),
     lateCount: late.length,

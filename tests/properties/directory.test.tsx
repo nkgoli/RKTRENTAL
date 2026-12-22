@@ -72,6 +72,12 @@ describe('property directory presentation', () => {
         .compareDocumentPosition(screen.getByRole('searchbox')) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
+  it('links the vacancies only where the list behind them holds the same number', async () => {
+    await page({ filter: 'multi' });
+    const band = screen.getByRole('region', { name: 'Properties in this view' });
+    expect(within(band).getByText('Vacant units')).toBeTruthy();
+    expect(within(band).queryByRole('link')).toBeNull();
+  });
   it('preserves query and filter when switching Grid/List and all query fields in search', async () => {
     await page({ q: 'Test & Co', filter: 'vacancies', view: 'list' });
     expect(screen.getByRole('link', { name: 'Grid' }).getAttribute('href')).toBe(

@@ -32,11 +32,30 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - One rule for what a lease owes once it is over: no rent after the last day, and a deposit that was given back reads **Returned** instead of owed.
 - A lease that was called off no longer asks anyone to sign it. The tenant's lease page shows the current lease first and earlier ones under **Other leases**.
 
+### Rent, late tenants and payouts
+
+- A tenant is late once any rent is unpaid past its grace period, also with autopay. Last month's debt used to look current again when the new month began.
+- Home and Payments show how much of this month's rent is paid, whenever the money came in. Rent paid early was missing, and money for an older month was counted.
+- Running payouts for one property pays that property only.
+- The monthly chart on Home says **Received** for what came in and marks the month that is still running.
+
+### Returns and ROI
+
+- Cap rate, cash-on-cash, ROI and yield on Returns are per year for every range, and say so. A single month's figures looked twelve times too low.
+- Returns says when it knows of no loan payments, and what is missing for a comparison with the estimate.
+- Chart axes no longer round $1.5K to $2K. Labels, signs and legends match the numbers they stand for.
+
 ### Small corrections
 
 - Home counts occupied homes the way the property pages do, so the total and the list below it agree.
 - A tenant's lease page says how long the lease still runs. It said "Renewal pending" although nobody had started one.
 - Somebody who moved out sees which month's rent is still open.
+- The last step of a new lease says **Start and send for signature**, because the lease starts right away. Files on a draft can be opened, **Reset to template** is back, and a search no longer starts a lease for a unit it has hidden.
+- A lease past its end date that nobody has ended reads "Term ended". One that was called off reads "Never started".
+- The lease list says **Signed**, and shows how far the rent of a month-to-month lease is charged instead of an end date.
+- A lease that was uploaded shows up on the lease's overview.
+- An invitation to apply says what can still be done with it when its property is archived or its email has no known outcome.
+- Saving a property says so when it changed the saved ROI analysis as well.
 
 ### Tenant logins and signing emails
 

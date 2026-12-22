@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { UnitPicker, type PickerUnit } from '@/components/lease-builder/UnitPicker';
@@ -59,6 +59,24 @@ describe('choosing a unit', () => {
     );
     expect(screen.getByRole('button', { name: 'Start a separate lease' })).toBeTruthy();
     expect(document.querySelector<HTMLInputElement>('input[name="fresh"]')?.value).toBe('1');
+  });
+
+  it('never starts a lease for a unit the list has stopped showing', async () => {
+    const user = userEvent.setup();
+    render(<UnitPicker units={units} backHref="/leases" />);
+    const sent = vi.fn((event: Event) => event.preventDefault());
+    document.querySelector('form')!.addEventListener('submit', sent);
+    const search = screen.getByRole('searchbox', { name: 'Search units' });
+    const chosen = () => new FormData(document.querySelector('form')!).get('unit');
+    await user.click(screen.getByRole('radio', { name: 'Maple Court · Unit 2' }));
+    expect(chosen()).toBe('m2');
+    await user.type(search, 'elm{Enter}');
+    expect(sent).not.toHaveBeenCalled();
+    expect(chosen()).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Resume draft' })).toBeNull();
+    // Back in sight, it is still the one that was chosen.
+    await user.clear(search);
+    expect(chosen()).toBe('m2');
   });
 
   it('shows the chosen unit even when it is occupied', () => {

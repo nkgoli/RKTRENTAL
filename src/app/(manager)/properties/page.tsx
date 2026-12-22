@@ -100,7 +100,15 @@ export default async function PropertiesPage({
           value: occupancy,
           tone: 'accent',
         }}
-        stats={[{ label: 'Vacant units', value: totals.vacant, href: href('vacancies', q, view) }]}
+        stats={[
+          {
+            label: 'Vacant units',
+            value: totals.vacant,
+            // The list of vacancies covers every type, so under another filter it is not this number.
+            href:
+              filter === 'all' || filter === 'vacancies' ? href('vacancies', q, view) : undefined,
+          },
+        ]}
       />
       <section className={styles.toolbar}>
         <SearchField defaultValue={q} placeholder="Search by name or address" />

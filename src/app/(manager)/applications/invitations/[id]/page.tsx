@@ -31,13 +31,14 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
   });
   const now = new Date();
   const expired = row.expiresAt <= now;
+  const archived = Boolean(row.unit.property.archivedAt);
   const latest = row.attempts.find((a) => a.generation === row.generation);
   const blocked = Boolean(latest && ['SENDING', 'UNCERTAIN'].includes(latest.status));
   const delivery = invitationDeliveryState(row, latest, now);
   let link: string | undefined;
   let preview: { subject: string; body: string } | undefined;
   let configurationError = '';
-  if (!expired && !row.submittedAt)
+  if (!expired && !archived && !row.submittedAt)
     try {
       link = invitationLink(row.tokenCipher);
       preview = invitationMessage(row);
@@ -70,7 +71,9 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
             <p className={styles.caption}>
               {row.submittedAt
                 ? `Submitted ${formatDate(row.submittedAt)}`
-                : `${expired ? 'Link expired' : 'Link expires'} ${formatDate(row.expiresAt)}`}
+                : archived
+                  ? 'Property archived'
+                  : `${expired ? 'Link expired' : 'Link expires'} ${formatDate(row.expiresAt)}`}
             </p>
           </div>
           <p className={styles.statusLine}>
@@ -89,7 +92,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
               </div>
             </>
           )}
-          {!row.submittedAt && readiness && <p className={styles.notice}>{readiness}</p>}
+          {link && readiness && <p className={styles.notice}>{readiness}</p>}
           {configurationError && <Alert tone="error">{configurationError}</Alert>}
           <InvitationDelivery
             id={row.id}
@@ -98,7 +101,8 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
             link={link}
             expired={expired}
             submitted={Boolean(row.submittedAt)}
-            blocked={blocked || Boolean(row.unit.property.archivedAt)}
+            archived={archived}
+            blocked={blocked}
             latestStatus={latest?.status}
           />
           {row.attempts.length > 0 && (
@@ -155,7 +159,8 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
               <p className={styles.preview}>{preview.body}</p>
             </>
           ) : (
-            !row.submittedAt && (
+            !row.submittedAt &&
+            !archived && (
               <p className={styles.muted}>
                 {configurationError
                   ? 'No preview until secure links are set up.'

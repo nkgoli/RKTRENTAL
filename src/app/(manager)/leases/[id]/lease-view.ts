@@ -243,7 +243,7 @@ const MONTH_DAYS = 30.44;
 const utcDay = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 
 export type TermProgress = {
-  /** "Month 3 of 12", "Starts Dec 1, 2026" or "Ended Oct 31, 2027". */
+  /** "Month 3 of 12", "Starts Dec 1, 2026", "Term ended Oct 31, 2027" or "Ended Oct 31, 2027". */
   label: string;
   /** "ends Oct 31, 2027", "11-month term" or "month to month". */
   detail: string;
@@ -270,6 +270,21 @@ export function termProgress(
   const months = Math.max(1, Math.round((end - start) / DAY / MONTH_DAYS));
   const today = utcDay(now);
   const term = lease.monthToMonth ? 'month to month' : `${months}-month term`;
+  if (lease.status === 'ENDED' || lease.status === 'TERMINATED') {
+    const last = lastDay(lease);
+    return {
+      // Withdrawn before its first day, or closed ahead of the date it was written for.
+      label:
+        utcDay(last) <= start
+          ? 'Never started'
+          : utcDay(last) > today
+            ? 'Ended'
+            : `Ended ${formatDate(last)}`,
+      detail: term,
+      percent: null,
+      months,
+    };
+  }
   if (lease.status === 'DRAFT' || today < start)
     return {
       label: `Starts ${formatDate(lease.startDate)}`,
@@ -284,14 +299,14 @@ export function termProgress(
       percent: null,
       months,
     };
-  if (lease.status === 'ENDED' || lease.status === 'TERMINATED' || today >= end) {
+  // Only a move-out or a termination ends a lease, so the tenants may still live there.
+  if (today >= end)
     return {
-      label: `Ended ${formatDate(lastDay(lease))}`,
+      label: `Term ended ${formatDate(lease.endDate)}`,
       detail: term,
       percent: null,
       months,
     };
-  }
   const s = lease.startDate;
   const month =
     (now.getUTCFullYear() - s.getUTCFullYear()) * 12 +

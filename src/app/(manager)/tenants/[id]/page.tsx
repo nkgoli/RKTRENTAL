@@ -465,7 +465,7 @@ export default async function TenantDetailPage({
                 </Link>
               </div>
             </div>
-            <PaymentHistory count={payments.length}>
+            <PaymentHistory count={payments.length} total={allPayments.length}>
               <table className={styles.table}>
                 <thead>
                   <tr>

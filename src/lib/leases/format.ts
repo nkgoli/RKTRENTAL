@@ -18,6 +18,16 @@ export function term(start: Date, end: Date, monthToMonth = false) {
     : `${formatDate(start)} – ${formatDate(end)}`;
 }
 
+/** The term in a list of leases. Without an end, the end date is only how far rent is charged. */
+export function listedTerm(
+  lease: Pick<LeaseListItem, 'status' | 'startDate' | 'endDate'>,
+  openEnded: boolean,
+) {
+  return openEnded && lease.status === 'ACTIVE'
+    ? `Month to month · charged through ${formatDate(lease.endDate)}`
+    : term(lease.startDate, lease.endDate, openEnded && lease.status === 'DRAFT');
+}
+
 export function money(value: { toString(): string }) {
   return formatMoney(Number(value.toString()));
 }

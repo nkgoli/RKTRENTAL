@@ -85,10 +85,36 @@ describe('lease header status', () => {
     });
     // Before it starts, and once it has ended, it still has no length of its own.
     expect(termProgress({ ...lease, status: 'DRAFT' }, now, fmt).detail).toBe('month to month');
-    expect(termProgress({ ...lease, status: 'ENDED' }, now, fmt)).toMatchObject({
+    expect(termProgress({ ...lease, status: 'ENDED' }, day('2026-11-05'), fmt)).toMatchObject({
       label: `Ended ${fmt(lease.endDate)}`,
       detail: 'month to month',
     });
+  });
+});
+
+describe('where a lease stands in its term', () => {
+  const now = new Date('2026-12-22T15:00:00Z');
+  const lease = { startDate: day('2025-11-01'), endDate: day('2026-10-31') };
+  const label = (rest: Partial<Parameters<typeof termProgress>[0]> & { status: string }) =>
+    termProgress({ ...lease, ...rest }, now, fmt).label;
+
+  it('says that the term is over, not the lease, while nobody has ended it', () => {
+    expect(label({ status: 'ACTIVE' })).toBe('Term ended 2026-10-31');
+    expect(label({ status: 'ENDED' })).toBe('Ended 2026-10-31');
+    expect(label({ status: 'TERMINATED', moveOutDate: day('2026-08-15') })).toBe(
+      'Ended 2026-08-15',
+    );
+  });
+
+  it('never says that a closed lease starts, or ended on a day still to come', () => {
+    const next = { startDate: day('2027-01-01'), endDate: day('2027-12-31') };
+    expect(label({ ...next, status: 'ACTIVE' })).toBe('Starts 2027-01-01');
+    // Signed and then withdrawn: it keeps its dates, and the move-out is its first day.
+    expect(label({ ...next, status: 'TERMINATED', moveOutDate: next.startDate })).toBe(
+      'Never started',
+    );
+    expect(label({ ...next, status: 'TERMINATED', endDate: next.startDate })).toBe('Never started');
+    expect(label({ status: 'ENDED', endDate: day('2027-03-31') })).toBe('Ended');
   });
 });
 
@@ -199,24 +225,20 @@ describe('lease documents', () => {
 
 describe('ledger summary band', () => {
   it('keeps balance, credit, late, open and pending separate', () => {
-    const s = ledgerSummary(
-      {
-        balanceCents: 260_000,
-        rows: [
-          { status: 'LATE', balanceCents: 185_000 },
-          { status: 'PARTIAL', balanceCents: 75_000 },
-          { status: 'SCHEDULED', balanceCents: 185_000 },
-          { status: 'PAID', balanceCents: 0 },
-        ],
-        payments: [
-          { status: 'PENDING', amountCents: 50_000 },
-          { status: 'SUCCEEDED', amountCents: 185_000 },
-        ],
-      },
-      new Date('2026-10-22T12:00:00Z'),
-    );
+    const s = ledgerSummary({
+      balanceCents: 260_000,
+      rows: [
+        { status: 'LATE', balanceCents: 185_000 },
+        { status: 'PARTIAL', balanceCents: 75_000 },
+        { status: 'SCHEDULED', balanceCents: 185_000 },
+        { status: 'PAID', balanceCents: 0 },
+      ],
+      payments: [
+        { status: 'PENDING', amountCents: 50_000 },
+        { status: 'SUCCEEDED', amountCents: 185_000 },
+      ],
+    });
     expect(s).toEqual({
-      asOfLabel: 'Oct 22, 2026',
       balanceDueCents: 260_000,
       creditCents: 0,
       lateCount: 1,
@@ -225,7 +247,7 @@ describe('ledger summary band', () => {
       openCents: 75_000,
       pendingCents: 50_000,
     });
-    const credit = ledgerSummary({ balanceCents: -2_500, rows: [], payments: [] }, new Date());
+    const credit = ledgerSummary({ balanceCents: -2_500, rows: [], payments: [] });
     expect([credit.balanceDueCents, credit.creditCents]).toEqual([0, 2_500]);
   });
 });

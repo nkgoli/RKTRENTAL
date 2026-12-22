@@ -3,7 +3,16 @@ import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui';
 import styles from './tenants.module.css';
 
-export function PaymentHistory({ children, count }: { children: ReactNode; count: number }) {
+export function PaymentHistory({
+  children,
+  count,
+  total,
+}: {
+  children: ReactNode;
+  /** Payments on this page, and on all of them. */
+  count: number;
+  total: number;
+}) {
   const [expanded, setExpanded] = useState(false);
   return (
     <div className={styles.paymentHistory} data-expanded={expanded}>
@@ -16,7 +25,11 @@ export function PaymentHistory({ children, count }: { children: ReactNode; count
           onClick={() => setExpanded(!expanded)}
           aria-expanded={expanded}
         >
-          {expanded ? 'Show latest 3' : `Show all ${count}`}
+          {expanded
+            ? 'Show fewer'
+            : count === total
+              ? `Show all ${count}`
+              : `Show ${count} of ${total}`}
         </Button>
       )}
     </div>

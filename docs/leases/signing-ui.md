@@ -14,7 +14,7 @@ recorded, including ticked options and free text.
 The last step of the builder lists the signers and what still needs attention. It refuses
 to start or send a lease while a blank is empty or two terms contradict each other. The
 landlord's signer is the property's owner, who can be chosen or added right there; a tenant
-without an account gets one. "Send for signature" starts the lease and sends it; "Start
+without an account gets one. "Start and send for signature" starts the lease and sends it; "Start
 without sending" only starts it, and the lease page can send it later. Everyone who has to
 sign is emailed, see [email](../notifications/email.md). The finished screen and the lease
 page say what became of each email and give a link to share when one is missing.

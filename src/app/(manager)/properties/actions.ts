@@ -15,6 +15,8 @@ export type FormState = {
   message?: string;
   errors?: FieldErrors;
   destination?: string;
+  /** What to say there. */
+  notice?: 'property-saved' | 'property-analysis-saved';
 };
 
 const failed = (errors: FieldErrors): FormState => ({
@@ -86,7 +88,11 @@ export async function savePropertyPageAction(
   revalidatePath('/properties');
   revalidatePath(`/properties/${propertyId}`, 'layout');
   revalidatePath('/roi-analysis');
-  return { ok: true, destination: returnTo ?? `/properties/${propertyId}` };
+  return {
+    ok: true,
+    destination: returnTo ?? `/properties/${propertyId}`,
+    notice: result.analysis ? 'property-analysis-saved' : 'property-saved',
+  };
 }
 
 export async function updatePropertyRoiAction(

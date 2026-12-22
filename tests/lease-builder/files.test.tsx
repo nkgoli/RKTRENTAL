@@ -66,6 +66,13 @@ describe('files added to a lease', () => {
     expect(shown('Rules.pdf')).toBe('Signed with the lease');
   });
 
+  it('opens a file in a tab of its own', () => {
+    render(<Page start={[file('pets', 'ADDENDUM')]} />);
+    const link = screen.getByRole('link', { name: 'Open pets.pdf (opens in a new tab)' });
+    expect(link.getAttribute('href')).toBe('/api/files/pets/preview');
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
+
   it('only calls a file signed when it really is part of what goes out', () => {
     render(
       <Page

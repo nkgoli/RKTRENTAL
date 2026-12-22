@@ -32,6 +32,7 @@ import {
   freshTermId,
   removeTerm,
   resetTerm,
+  resetTerms,
   restoreTerm,
   revertTerms,
   setConflictAside,
@@ -351,6 +352,20 @@ export function AgreementStep({
     });
   }
 
+  function onReset() {
+    const before = draft;
+    const after = resetTerms(before);
+    change((current) => resetTerms(current));
+    toast.push({
+      tone: 'info',
+      message: 'Back to the template’s wording',
+      action: {
+        label: 'Undo',
+        onClick: () => change((current) => revertTerms(current, before, after)),
+      },
+    });
+  }
+
   async function onState(state: StateCode) {
     const result = await addStateTemplateAction(state).catch(() => ({
       error: 'The template could not be added.',
@@ -393,6 +408,7 @@ export function AgreementStep({
         }
         onTemplate={onTemplate}
         onState={onState}
+        onReset={onReset}
         onGo={onGo}
       />
     </div>

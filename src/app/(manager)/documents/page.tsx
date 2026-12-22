@@ -704,7 +704,7 @@ export default async function DocumentsPage({
                   ))
                 ) : (
                   <div className={styles.emptyPanel}>
-                    <h3>No property files yet</h3>
+                    <h3>No property files in this view</h3>
                     <Link className="btn btn-secondary btn-sm" href="/properties">
                       View properties
                       <Icon name="arrow-right" />

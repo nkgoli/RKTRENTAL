@@ -55,7 +55,6 @@ export function UnitPicker({
     () => !mixed || units.some((unit) => unit.id === initialUnit && !isOpen(unit)),
   );
   const list = useRef<HTMLFieldSetElement>(null);
-  const selected = units.find((unit) => unit.id === selectedId);
   const groups = useMemo(() => {
     const byProperty = new Map<string, PickerUnit[]>();
     for (const unit of units)
@@ -73,6 +72,8 @@ export function UnitPicker({
   // A search looks everywhere.
   const matches = (unit: PickerUnit) =>
     words ? labelOf(unit).toLowerCase().includes(words) : all || isOpen(unit);
+  // A unit the list does not show is not chosen, so no lease starts for a home out of sight.
+  const selected = units.find((unit) => unit.id === selectedId && matches(unit));
 
   useEffect(() => {
     if (hydrated && initialUnit)
@@ -108,6 +109,8 @@ export function UnitPicker({
                   placeholder="Search properties and units"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
+                  // Enter searches; it does not start the lease.
+                  onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
                 />
               </div>
               {mixed && (
@@ -157,7 +160,7 @@ export function UnitPicker({
                             name="unit"
                             value={unit.id}
                             required
-                            checked={unit.id === selectedId}
+                            checked={unit === selected}
                             aria-label={labelOf(unit)}
                             aria-describedby={`unit-${unit.id}`}
                             onChange={() => setSelectedId(unit.id)}

@@ -185,6 +185,23 @@ describe('the agreement', () => {
   });
 });
 
+describe('going back to the template', () => {
+  it('takes every change to the wording back at once, and can undo that', async () => {
+    show([aquariums, lateRent]);
+    expect(screen.queryByRole('button', { name: 'Reset to template' })).toBeNull();
+    removeClause('Aquariums');
+    removeClause('Late rent');
+    fireEvent.click(button('Reset to template'));
+    expect(wording('Aquariums')).toBeTruthy();
+    expect(wording('Late rent')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reset to template' })).toBeNull();
+    const toast = (await screen.findByText('Back to the template’s wording')).closest('.toast');
+    fireEvent.click(within(toast as HTMLElement).getByRole('button', { name: 'Undo' }));
+    expect(screen.queryByRole('textbox', { name: 'Aquariums wording' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Late rent wording' })).toBeNull();
+  });
+});
+
 describe('review', () => {
   const review = (overrides: Partial<LeaseBuilderProps> = {}, extra: TemplateItem[] = []) =>
     show(extra, { step: STEP.review, ...overrides });
@@ -194,7 +211,7 @@ describe('review', () => {
     review({}, [aquariums, lateRent]);
     const left = screen.getByRole('region', { name: 'To finish' });
     expect(left.textContent).toContain('Missing: Aquarium limit (gallons).');
-    fireEvent.click(button('Send for signature'));
+    fireEvent.click(button('Start and send for signature'));
     fireEvent.click(button('Start without sending'));
     expect(mocks.start).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(left);
@@ -209,7 +226,7 @@ describe('review', () => {
     mocks.start.mockResolvedValue({ ok: true, leaseId: 'draft-synthetic', sent: true });
     review();
     expect(within(signers()).getAllByText('Ready')).toHaveLength(2);
-    fireEvent.click(button('Send for signature'));
+    fireEvent.click(button('Start and send for signature'));
     expect(await screen.findByRole('heading', { name: 'Lease sent' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Awaiting signatures');
     // Nobody is emailed, so the way to sign has to be passed on.
@@ -247,7 +264,7 @@ describe('review', () => {
       cleanup();
       mocks.start.mockResolvedValue({ ok: true, leaseId: 'draft-synthetic', sent: true, emailed });
       review();
-      fireEvent.click(button('Send for signature'));
+      fireEvent.click(button('Start and send for signature'));
       await screen.findByRole('heading', { name: /^Lease (sent|started)/ });
       return states();
     };
@@ -308,6 +325,7 @@ describe('review', () => {
     expect(screen.getByRole('status').textContent).toBe('Active');
     expect(screen.queryByRole('list', { name: 'Signers' })).toBeNull();
     mocks.prepare.mockResolvedValueOnce({ message: 'The owner has no account.' });
+    // It has started by now, so this one only sends it.
     fireEvent.click(button('Send for signature'));
     expect((await screen.findByRole('alert')).textContent).toBe('The owner has no account.');
     mocks.prepare.mockResolvedValueOnce({ ok: true });
@@ -327,7 +345,7 @@ describe('review', () => {
       message: 'Signing is not set up.',
     });
     review();
-    fireEvent.click(button('Send for signature'));
+    fireEvent.click(button('Start and send for signature'));
     expect(await screen.findByRole('heading', { name: 'Lease started, not sent' })).toBeTruthy();
     expect(screen.getByText('Signing is not set up.')).toBeTruthy();
   });
@@ -340,7 +358,7 @@ describe('review', () => {
     // Their email and login are on their own page.
     const fix = within(signers()).getByRole('link', { name: 'Open tenant' });
     expect(fix.getAttribute('href')).toBe(`/tenants/${tenant.id}#login`);
-    fireEvent.click(button('Send for signature'));
+    fireEvent.click(button('Start and send for signature'));
     expect(screen.getByRole('alert').textContent).toBe(`${tenant.name}: ${problem}.`);
     expect(mocks.start).not.toHaveBeenCalled();
     fireEvent.click(button('Start without sending'));
@@ -388,7 +406,7 @@ describe('review', () => {
       errors: {},
     });
     review();
-    fireEvent.click(button('Send for signature'));
+    fireEvent.click(button('Start and send for signature'));
     expect((await screen.findByRole('alert')).textContent).toBe(
       'This unit already has an active lease.',
     );
@@ -403,7 +421,7 @@ describe('review', () => {
         draft: leaseDraft({ ...withTenant, monthlyRent: '1700' }),
       },
     });
-    fireEvent.click(button('Send for signature'));
+    fireEvent.click(button('Start and send for signature'));
     expect(await screen.findByText('Someone else also changed this lease')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Not saved');
     expect(screen.queryByRole('heading', { name: 'Lease sent' })).toBeNull();

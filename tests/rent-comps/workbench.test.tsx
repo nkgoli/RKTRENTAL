@@ -74,6 +74,12 @@ describe('rent comparison decisions', () => {
     );
     expect(screen.getByRole('columnheader', { name: 'Source' })).toBeTruthy();
   });
+  it('counts one comp as one', () => {
+    render(<CompsWorkbench {...props} rows={props.rows.slice(0, 1)} />);
+    expect(screen.getByText('1 comp found · 1 included')).toBeTruthy();
+    expect(screen.getByText('1 comp')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('1 comps');
+  });
   it('associates a rejected rent with its field without a real financial submission', async () => {
     vi.mocked(applyRentAction).mockResolvedValueOnce({
       ok: false,

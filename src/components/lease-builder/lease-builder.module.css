@@ -617,6 +617,10 @@
   align-items: flex-end;
   gap: 2px;
 }
+.fileOpen {
+  align-self: center;
+  margin-right: 6px;
+}
 .fileKind {
   max-width: 100%;
   height: 34px;

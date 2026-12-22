@@ -40,7 +40,10 @@ export function ApplicantList({
     >
       <div className={styles.listHeader}>
         <h2 id="applicants-title">Applicants</h2>
-        <p>{count === total ? `${total} applications` : `${count} of ${total} applications`}</p>
+        <p>
+          {count === total ? total : `${count} of ${total}`}{' '}
+          {total === 1 ? 'application' : 'applications'}
+        </p>
       </div>
       {children}
     </section>

@@ -19,6 +19,7 @@ const shortDate = (iso?: string) =>
   iso
     ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
     : '—';
+const countComps = (count: number) => `${count} ${count === 1 ? 'comp' : 'comps'}`;
 const SOURCE_LABELS: Record<string, string> = {
   mock: 'Sandbox',
   rentrange: 'RentRange',
@@ -291,7 +292,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
         title="Comparable rentals"
         action={
           <span className="muted">
-            {rows.length} comps found · {included.length} included
+            {countComps(rows.length)} found · {included.length} included
           </span>
         }
       />
@@ -438,7 +439,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
               </>
             }
             progress={{
-              label: `Confidence: ${suggestion.confidence} · ${summary.count} comps within ${radiusMiles} mi`,
+              label: `Confidence: ${suggestion.confidence} · ${countComps(summary.count)} within ${radiusMiles} mi`,
               value: CONFIDENCE[suggestion.confidence] ?? 0,
               valueText: `Confidence ${suggestion.confidence}`,
             }}
@@ -506,7 +507,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
                 {props.filterSummary && <p className={styles.caption}>{props.filterSummary}</p>}
               </div>
               <Badge tone={summary ? 'info' : 'warning'}>
-                {summary ? `${summary.count} comps` : 'No comps'}
+                {summary ? countComps(summary.count) : 'No comps'}
               </Badge>
             </div>
             <div
@@ -633,7 +634,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
             title="Market summary"
             action={
               <Badge tone={summary ? 'success' : 'warning'}>
-                {summary ? `${summary.count} comps` : 'No comps'}
+                {summary ? countComps(summary.count) : 'No comps'}
               </Badge>
             }
           />

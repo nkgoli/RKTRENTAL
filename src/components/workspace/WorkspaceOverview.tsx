@@ -452,7 +452,7 @@ export function propertyNextSteps(
       open.length === 1 ? `${unitName(unit)} · ${asking}` : `${open.length} units not occupied`;
     const appDetail = apps
       ? `${plural(apps.count, 'applicant')} · ${applicantStatus[apps.first.status] ?? 'open'}`
-      : 'No applications yet';
+      : 'No open applications';
     steps.push({
       eyebrow: 'Vacancy',
       tone: 'accent',

@@ -709,7 +709,7 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
                   disabled={busy !== null || deleting}
                   onClick={() => void begin(true)}
                 >
-                  {busy === 'send' ? 'Sending…' : 'Send for signature'}
+                  {busy === 'send' ? 'Sending…' : 'Start and send for signature'}
                 </button>
               </>
             )}

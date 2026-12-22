@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { cx } from '@/components/ui/cx';
 import { FileUploader, type UploadedDocument } from '@/components/upload';
 import ws from '@/components/lease-document/workspace.module.css';
 import styles from './lease-builder.module.css';
@@ -67,19 +68,32 @@ export function Files({
           if (typeof id !== 'string') return null;
           const kind = files.find((file) => file.id === id)?.kind ?? 'ADDENDUM';
           return (
-            <select
-              className={styles.fileKind}
-              aria-label={`Use of ${item.name}`}
-              value={kind === 'ADDENDUM' ? kind : 'OTHER'}
-              disabled={saving !== null}
-              onChange={(event) => void setKind(id, item.name, event.target.value as LeaseFileKind)}
-            >
-              {KINDS.map(([kind, label]) => (
-                <option key={kind} value={kind}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <>
+              <a
+                className={cx(ws.textButton, styles.fileOpen)}
+                href={`/api/files/${encodeURIComponent(id)}/preview`}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`Open ${item.name} (opens in a new tab)`}
+              >
+                Open
+              </a>
+              <select
+                className={styles.fileKind}
+                aria-label={`Use of ${item.name}`}
+                value={kind === 'ADDENDUM' ? kind : 'OTHER'}
+                disabled={saving !== null}
+                onChange={(event) =>
+                  void setKind(id, item.name, event.target.value as LeaseFileKind)
+                }
+              >
+                {KINDS.map(([kind, label]) => (
+                  <option key={kind} value={kind}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </>
           );
         }}
         onUploaded={({ id, name, sizeBytes }: UploadedDocument) => {

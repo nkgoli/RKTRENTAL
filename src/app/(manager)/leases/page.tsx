@@ -8,7 +8,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { requireManagerRole } from '@/lib/auth/access';
 import { formatMoney, initials, unitName } from '@/lib/properties/format';
 import { isPastLease, nextLeases } from '@/lib/leases/current';
-import { signLabel, term } from '@/lib/leases/format';
+import { listedTerm, signLabel } from '@/lib/leases/format';
 import { leasesDb, type LeaseListItem } from '@/lib/leases/queries';
 import { EmptyState } from '@/components/RouteStates';
 import styles from './leases-ux.module.css';
@@ -78,7 +78,8 @@ export default async function LeasesPage({
   const tab: Tab = tabs.includes(params.tab as Tab) ? (params.tab as Tab) : 'active';
   const q = (params.q ?? '').trim();
   const scope = scopeFilterFrom(params);
-  const { leases, counts, today, in60 } = await leasesDb(session.organizationId).list(scope);
+  const portfolio = leasesDb(session.organizationId);
+  const { leases, counts, today, in60 } = await portfolio.list(scope);
   const next = nextLeases(leases);
   const rows = leases.filter((lease) => {
     if (!visible(lease, next.get(lease.id), tab, today, in60)) return false;
@@ -97,10 +98,13 @@ export default async function LeasesPage({
     Math.max(1, Math.ceil(rows.length / PAGE_SIZE)),
   );
   const shown = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const renewals = await draftRenewalSources(
-    session.organizationId,
-    shown.filter((lease) => lease.status === 'DRAFT').map((lease) => lease.id),
-  );
+  const [renewals, openEnded] = await Promise.all([
+    draftRenewalSources(
+      session.organizationId,
+      shown.filter((lease) => lease.status === 'DRAFT').map((lease) => lease.id),
+    ),
+    portfolio.openEnded(shown.map((lease) => lease.id)),
+  ]);
   const notice = draftNotice(params.notice);
   const leaseStatusLabel = tab === 'drafts' ? 'draft' : tab;
   const values = {
@@ -240,16 +244,14 @@ export default async function LeasesPage({
                         {!lease.unit.isImplicit && ` · ${unitName(lease.unit.number)}`}
                       </span>
                     </td>
-                    <td data-cell="sub">{term(lease.startDate, lease.endDate)}</td>
+                    <td data-cell="sub">{listedTerm(lease, openEnded.has(lease.id))}</td>
                     <td className="num" data-cell="amount">
                       <strong>{formatMoney(Number(lease.monthlyRent))}</strong>
                       <small className="muted">/mo</small>
                     </td>
                     <td data-cell="status">
                       {lease.eSignStatus === 'SIGNED' ? (
-                        <span className={`muted ${styles.signed}`} title="Signed">
-                          —
-                        </span>
+                        <span className={`muted ${styles.signed}`}>Signed</span>
                       ) : (
                         <Badge tone={lease.eSignStatus === 'DECLINED' ? 'danger' : 'info'}>
                           {signLabel(lease.eSignStatus)}

@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { isMonthToMonth } from '@/lib/lease-create/lease-terms';
 import { isPastLease, nextLeases } from './current';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 
@@ -36,6 +37,15 @@ export function leasesDb(organizationId: string, client: PrismaClient = db, now 
         today,
         in60,
       };
+    },
+    /** Which of these leases have no end. Their wording says so, and it is too much to list with. */
+    async openEnded(ids: string[]): Promise<Set<string>> {
+      if (!ids.length) return new Set();
+      const written = await client.lease.findMany({
+        where: { organizationId, id: { in: ids } },
+        select: { id: true, termsSnapshot: true, draft: { select: { data: true } } },
+      });
+      return new Set(written.filter(isMonthToMonth).map(({ id }) => id));
     },
     /** The active lease that takes over this one's home: its renewal, or the next tenant's. */
     next(lease: { unitId: string; startDate: Date }) {

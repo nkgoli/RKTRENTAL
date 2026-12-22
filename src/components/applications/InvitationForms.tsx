@@ -214,6 +214,7 @@ export function InvitationDelivery({
   link,
   expired,
   submitted,
+  archived,
   blocked,
   latestStatus,
 }: {
@@ -223,6 +224,8 @@ export function InvitationDelivery({
   link?: string;
   expired: boolean;
   submitted: boolean;
+  /** The property takes no more applications, and its links no longer open. */
+  archived: boolean;
   blocked: boolean;
   latestStatus?: string;
 }) {
@@ -245,6 +248,8 @@ export function InvitationDelivery({
     }
   }
   if (submitted) return null;
+  if (archived)
+    return <p className={styles.notice}>This property is archived, so the invitation is closed.</p>;
   return (
     <>
       {!expired && link && (
@@ -306,8 +311,9 @@ export function InvitationDelivery({
       {copied && <p role="status">Link copied.</p>}
       {blocked && (
         <p className={styles.notice}>
-          Email outcome unknown, so retries are blocked to avoid duplicates. You can still copy the
-          link.
+          {expired
+            ? 'Email outcome unknown, so this link can’t be renewed. Ask your administrator to check the email provider.'
+            : 'Email outcome unknown, so retries are blocked to avoid duplicates. You can still copy the link.'}
         </p>
       )}
       {error && (

@@ -8,7 +8,7 @@ import { draftNotice } from '@/components/lease-create/draft-notice';
 import { draftRenewalSources } from '@/lib/lease-create/delete-draft';
 import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
 import { hasEnded, hasStarted, isPastLease, nextLeases } from '@/lib/leases/current';
-import { leaseName, signLabel, statusLabel, term } from '@/lib/leases/format';
+import { leaseName, listedTerm, signLabel, statusLabel } from '@/lib/leases/format';
 import { leasesDb, type LeaseListItem } from '@/lib/leases/queries';
 import { formatMoney, initials, unitName } from '@/lib/properties/format';
 import { scopeQuery, type ScopeFilter } from '@/lib/workspace/scope';
@@ -30,6 +30,7 @@ function LeaseCard({
   showUnit,
   scope,
   renewal = false,
+  openEnded,
 }: {
   lease: LeaseListItem;
   section: Section['key'];
@@ -38,6 +39,8 @@ function LeaseCard({
   showUnit: boolean;
   scope: ScopeFilter;
   renewal?: boolean;
+  /** Month to month: its end date is only how far rent is charged. */
+  openEnded: boolean;
 }) {
   const now = new Date();
   const name = leaseName(lease);
@@ -66,7 +69,7 @@ function LeaseCard({
         </strong>
         <small>
           {showUnit && `${unit} · `}
-          {term(lease.startDate, lease.endDate)} · {formatMoney(Number(lease.monthlyRent))}/mo
+          {listedTerm(lease, openEnded)} · {formatMoney(Number(lease.monthlyRent))}/mo
         </small>
       </div>
       <div className={styles.leaseStatus}>
@@ -136,11 +139,15 @@ export async function LeasesPanel({
   /** `?notice=` from the URL; draft deletion leaves one here. */
   notice?: string;
 }) {
-  const { leases } = await leasesDb(organizationId).list(scope);
-  const renewals = await draftRenewalSources(
-    organizationId,
-    leases.filter((l) => l.status === 'DRAFT').map((l) => l.id),
-  );
+  const portfolio = leasesDb(organizationId);
+  const { leases } = await portfolio.list(scope);
+  const [renewals, openEnded] = await Promise.all([
+    draftRenewalSources(
+      organizationId,
+      leases.filter((l) => l.status === 'DRAFT').map((l) => l.id),
+    ),
+    portfolio.openEnded(leases.map((l) => l.id)),
+  ]);
   const toast = draftNotice(notice);
   const setupContext = scopeQuery(scope);
   if (scope.propertyId) setupContext.set('property', scope.propertyId);
@@ -232,6 +239,7 @@ export async function LeasesPanel({
                         showUnit={showUnit}
                         scope={scope}
                         renewal={renewals.has(lease.id)}
+                        openEnded={openEnded.has(lease.id)}
                       />
                     ),
                   )}

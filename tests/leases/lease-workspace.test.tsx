@@ -597,6 +597,18 @@ describe('lease workspace', () => {
     }
   });
 
+  it('lists a lease that was uploaded, and gives every part of the page a name of its own', async () => {
+    fixture.lease.documents = [
+      { ...signedPdf, id: 'doc-scan', name: 'Lease from 2025.pdf', kind: 'LEASE' },
+    ];
+    const overview = await render({});
+    const card = overview.slice(overview.indexOf('id="lease-documents-card"'));
+    expect(card).toContain('Lease from 2025.pdf');
+    expect(overview).not.toContain('No lease or addendums on file');
+    const ids = (await render({ tab: 'activity' })).match(/\sid="[^"]+"/g) ?? [];
+    expect(ids).toHaveLength(new Set(ids).size);
+  });
+
   it('keeps documents and history in their own sections', async () => {
     fixture.lease.documents = [signedPdf];
     const documents = await render({ tab: 'documents' });

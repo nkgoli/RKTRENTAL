@@ -7,6 +7,7 @@ import { FileLinks } from '@/components/lease-signing/FileLinks';
 import { Signers } from '@/components/lease-signing/Signers';
 import {
   CopySigningLink,
+  EmailSigners,
   RetrySignedPdf,
   SendForSignature,
   SigningWatch,
@@ -14,6 +15,7 @@ import {
 import signing from '@/components/lease-signing/signing.module.css';
 import { Badge, cx } from '@/components/ui';
 import { leaseSummary } from '@/lib/lease-create/lease-summary';
+import type { MailChannel } from '@/lib/mail/channel';
 import { formatDate } from '@/lib/properties/format';
 import type { LeasePaper } from './agreement';
 import type { SignatureSummary } from './lease-view';
@@ -41,7 +43,7 @@ export function SignaturesCard({
   leaseId,
   open,
   signature,
-  mine,
+  email = 'off',
   file,
   archiveStatus,
   uploadHref,
@@ -50,14 +52,18 @@ export function SignaturesCard({
   /** The lease is running, so it can be sent. */
   open: boolean;
   signature: SignatureSummary;
-  /** The manager signs for the landlord and has not yet. */
-  mine: boolean;
+  /** Whether emails go out, are only kept in a sandbox, or are not set up. */
+  email?: MailChannel['mode'];
   /** The signed lease as it is stored. */
   file: { id: string; name: string; mimeType: string } | null;
   archiveStatus: string | null;
   uploadHref: string;
 }) {
   const { kind, badge, signers, signedOn, changed } = signature;
+  const waiting = kind === 'OPEN' ? signers.filter((signer) => !signer.signedAt) : [];
+  const others = waiting.filter((signer) => !signer.you);
+  const mine = waiting.length > others.length;
+  const asked = others.every(({ mail }) => mail && mail.state !== 'failed');
   const send =
     open && (kind === 'NOT_SENT' || kind === 'DECLINED' || (kind === 'OPEN' && !signers.length));
   return (
@@ -92,6 +98,13 @@ export function SignaturesCard({
           <a className="btn btn-primary btn-sm" href={`/sign/leases/${leaseId}`}>
             Review and sign
           </a>
+        )}
+        {open && email !== 'off' && others.length > 0 && (
+          <EmailSigners
+            leaseId={leaseId}
+            label={asked ? 'Send reminder' : 'Email signers'}
+            className="btn btn-secondary btn-sm"
+          />
         )}
         {kind === 'OPEN' && signers.length > 0 && (
           <CopySigningLink leaseId={leaseId} className="btn btn-secondary btn-sm" />

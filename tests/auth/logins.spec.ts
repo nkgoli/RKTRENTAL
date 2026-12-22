@@ -1,0 +1,227 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { PrismaClient } from '@prisma/client';
+import { hashPassword } from '../../src/lib/auth/password';
+import { createDraft, createHome } from '../db/home';
+import { fits, ready, seen, sign, signInTo, step } from '../lease-create/builder';
+
+/** Logins and leases by email, as a sandbox has them: nothing leaves, every email can be opened. */
+
+const client = new PrismaClient();
+test.afterAll(() => client.$disconnect());
+
+const PASSWORD = { manager: 'MorganDemo#2026', owner: 'OliveDemo#2026', tenant: 'NiaDemo#2026' };
+const desktop = { width: 1280, height: 900 };
+const phone = { width: 390, height: 844 };
+
+/** A landlord per test: what people signed has to stay, and no other test comes across it. */
+async function office() {
+  const home = await createHome(client);
+  const { organizationId } = home;
+  const address = (name: string) => `${name}-${randomUUID()}@example.test`;
+  const manager = await client.user.create({
+    data: {
+      organizationId,
+      role: 'MANAGER',
+      name: 'Morgan Manager',
+      email: address('morgan'),
+      passwordHash: await hashPassword(PASSWORD.manager),
+    },
+  });
+  const nia = await client.tenant.create({
+    data: { organizationId, name: 'Nia Newcomer', email: address('nia') },
+  });
+  return { home, manager, nia: { ...nia, email: nia.email! }, address };
+}
+
+/** Somebody else, on a device of their own. */
+const device = async (browser: Browser, viewport = desktop) =>
+  (await browser.newContext({ viewport })).newPage();
+
+/** Opens a kept email from the page that lists it, and says where its button leads. */
+async function openEmail(view: Locator, subject: string | RegExp, button: string) {
+  const [mail] = await Promise.all([view.page().waitForEvent('popup'), view.click()]);
+  await expect(mail.getByRole('heading', { level: 1 })).toHaveText(subject);
+  const link = mail.frameLocator('iframe').getByRole('link', { name: button });
+  await expect(link).toBeVisible();
+  const href = (await link.getAttribute('href'))!;
+  await mail.setViewportSize(phone);
+  await seen(mail);
+  await fits(mail);
+  // The email itself, as a phone shows it.
+  const id = new URL(mail.url()).pathname.split('/').at(-1);
+  const { html } = await client.emailDelivery.findUniqueOrThrow({ where: { id } });
+  await mail.setContent(html!);
+  await seen(mail);
+  await fits(mail);
+  await mail.close();
+  return href;
+}
+
+async function choosePassword(page: Page, link: string, name: string, password: string) {
+  await page.goto(link);
+  await expect(page.getByRole('heading', { name: `Welcome, ${name}` })).toBeVisible();
+  await seen(page);
+  await fits(page);
+  const field = page.getByLabel('Choose a password');
+  await field.fill('short');
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await field.fill(password);
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page).not.toHaveURL(/\/welcome\//);
+}
+
+test('a new tenant and the owner sign a lease from their emails', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const { home, manager, nia } = await office();
+  const { organizationId, owner } = home;
+  const place = 'Test Oaks · Unit 1';
+  const { leaseId } = await createDraft(client, home, {
+    tenantIds: [nia.id],
+    primaryTenantId: nia.id,
+  });
+
+  await signInTo(page, `/leases/new?draft=${leaseId}`, manager.email, PASSWORD.manager);
+  await ready(page, 'Review');
+  await page.getByRole('button', { name: 'Send for signature' }).click();
+  await expect(step(page)).toHaveText('Lease sent', { timeout: 20_000 });
+  await expect(page.getByText('Sandbox: emails aren’t sent.')).toBeVisible();
+  await seen(page);
+  await page.setViewportSize(phone);
+  await fits(page);
+  await page.setViewportSize(desktop);
+  const signers = page.getByRole('list', { name: 'Signers' });
+  const emailTo = (name: string) => signers.getByRole('link', { name: `View email to ${name}` });
+  const forNia = await openEmail(
+    emailTo(nia.name),
+    `Your lease for ${place} is ready to sign`,
+    'Review and sign',
+  );
+  const forOlive = await openEmail(
+    emailTo(owner.name),
+    `The lease for ${place} is ready to sign`,
+    'Review and sign',
+  );
+
+  // Neither had a login: the email leads to one, and on to the lease.
+  const theirs = await device(browser, phone);
+  await choosePassword(theirs, forNia, nia.name, PASSWORD.tenant);
+  await expect(theirs).toHaveURL(new RegExp(`/sign/leases/${leaseId}$`));
+  await sign(theirs, nia.name);
+  await theirs.context().close();
+
+  // Only who has not signed yet is reminded.
+  await page.goto(`/leases/${leaseId}?tab=agreement`);
+  const view = page.getByRole('region', { name: 'Signatures' });
+  const remind = view.getByRole('button', { name: 'Send reminder' });
+  await remind.click();
+  await expect(view.getByRole('alert')).toHaveText('Just sent. Try again in a minute.');
+  await client.emailDelivery.updateMany({
+    where: { organizationId },
+    data: { sentAt: new Date(Date.now() - 120_000) },
+  });
+  const latest = view.getByRole('link', { name: /^View email/ });
+  const first = (await latest.getAttribute('href'))!;
+  await remind.click();
+  await expect(page.getByText('Sandbox email ready to view').first()).toBeVisible();
+  await expect(latest).not.toHaveAttribute('href', first);
+  await expect(latest).toHaveAccessibleName(`View email to ${owner.name}`);
+  const reminder = await openEmail(
+    latest,
+    `Reminder: the lease for ${place} is ready to sign`,
+    'Review and sign',
+  );
+  expect(new URL(reminder).pathname).toMatch(/^\/welcome\//);
+
+  // The first email still works, and so does the newer one.
+  const olive = await device(browser);
+  await choosePassword(olive, forOlive, owner.name, PASSWORD.owner);
+  await expect(olive).toHaveURL(new RegExp(`/sign/leases/${leaseId}$`));
+  await olive.goto(reminder);
+  await expect(olive).toHaveURL(new RegExp(`/sign/leases/${leaseId}$`));
+  await sign(olive, owner.name);
+  await olive.context().close();
+  await expect
+    .poll(async () => {
+      const mails = await client.emailDelivery.findMany({
+        where: { organizationId, kind: 'LEASE_SIGNED' },
+      });
+      return mails.map(({ recipient }) => recipient).sort();
+    })
+    .toEqual([manager.email, nia.email, owner.email].sort());
+
+  // From then on the same link asks for the password they chose.
+  const later = await device(browser, phone);
+  await later.goto(forNia);
+  await expect(later.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await later.getByLabel('Password', { exact: true }).fill(PASSWORD.tenant);
+  await later.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(later).toHaveURL(new RegExp(`/sign/leases/${leaseId}$`));
+  await expect(later.getByText('You signed this lease.')).toBeVisible();
+  await later.context().close();
+});
+
+test('a tenant is invited from their page, and invited again when their email changes', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { home, manager, nia, address } = await office();
+  const { organizationId } = home;
+  await signInTo(page, `/tenants/${nia.id}`, manager.email, PASSWORD.manager);
+  const login = page.locator('#login');
+  await expect(login).toContainText('No login');
+  await login.getByRole('button', { name: 'Send invite' }).click();
+  await expect(login).toContainText('Invited');
+  const invite = await openEmail(
+    login.getByRole('link', { name: `View email to ${nia.name}` }),
+    /^Your login for /,
+    'Choose a password',
+  );
+  const theirs = await device(browser, phone);
+  await choosePassword(theirs, invite, nia.name, PASSWORD.tenant);
+  await expect(theirs).toHaveURL(/\/home$/);
+
+  // Another email on file changes nothing about the login until the manager says so.
+  const moved = address('nia-moved');
+  await client.tenant.update({ where: { id: nia.id }, data: { email: moved } });
+  await page.reload();
+  await expect(login).toContainText('Active');
+  await expect(login).toContainText(nia.email);
+  await login.getByRole('button', { name: `Invite ${moved}` }).click();
+  const asked = page.getByRole('dialog', { name: `Invite ${moved}?` });
+  await expect(asked).toContainText(`${nia.email} stops working.`);
+  await asked.getByRole('button', { name: 'Send invite' }).click();
+  await expect(asked).toBeHidden();
+  await expect(login).toContainText('Invited');
+  await expect(login).toContainText(moved);
+
+  // Whoever was signed in with the old one is out, and its password is no good any more.
+  await theirs.goto('/home');
+  await expect(theirs).toHaveURL(/\/sign-in/);
+  await theirs.getByLabel('Email address').fill(nia.email);
+  await theirs.getByLabel('Password', { exact: true }).fill(PASSWORD.tenant);
+  await theirs.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(theirs.getByRole('alert').filter({ hasText: /\S/ }).first()).toBeVisible();
+  await expect(theirs).toHaveURL(/\/sign-in/);
+  await theirs.goto(invite);
+  await expect(theirs.getByRole('heading', { name: 'This link no longer works' })).toBeVisible();
+  await seen(theirs);
+  await theirs.context().close();
+  expect(await client.user.count({ where: { organizationId, role: 'TENANT' } })).toBe(2);
+});
+
+test('a manager sees whether email works', async ({ page }) => {
+  const { manager } = await office();
+  await signInTo(page, '/integrations', manager.email, PASSWORD.manager);
+  const channels = page.getByRole('region', { name: 'Email and texts' });
+  await channels.getByRole('button', { name: 'Send test email' }).click();
+  const link = await openEmail(
+    channels.getByRole('link', { name: 'View email to you' }),
+    'Test email from RocketRental',
+    'Open RocketRental',
+  );
+  expect(link).toBe(new URL(page.url()).origin);
+});

@@ -21,6 +21,7 @@ import { ActionGlyph, Alert, Avatar, Badge, cx } from '@/components/ui';
 import { workspaceTabHref } from '@/components/workspace/routes';
 import { requireManagerRole } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
+import { signerMails } from '@/lib/esign/notify';
 import { SIGNED_LEASE_NAME } from '@/lib/esign/service';
 import { loadLeaseDraft } from '@/lib/lease-create/drafts';
 import { moveInCharges } from '@/lib/lease-create/lease-summary';
@@ -32,6 +33,7 @@ import { money, term } from '@/lib/leases/format';
 import { leasesDb } from '@/lib/leases/queries';
 import { canReopen } from '@/lib/leases/reopen';
 import { termsLocked } from '@/lib/leases/service';
+import { sessionChannel } from '@/lib/mail/channel';
 import { formatAddress, formatDate, initials, unitName } from '@/lib/properties/format';
 import { EditTermsForm, FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
 import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
@@ -191,11 +193,17 @@ export default async function LeaseDetailPage({
     return `/leases/${lease.id}${search.size ? `?${search}` : ''}`;
   };
   const leaseFile = lease.documents.find((d) => d.kind === 'LEASE');
+  const [mails, channel] =
+    activeTab === 'agreement' && sent && !sent.signedAt
+      ? await Promise.all([signerMails(organizationId, sent), sessionChannel(session)])
+      : [undefined, undefined];
   const signature = signatureSummary({
     eSignStatus: lease.eSignStatus,
     signedAt: lease.signedAt,
     agreement: sent,
     leaseFileId: leaseFile?.id ?? null,
+    viewerId: session.subjectId,
+    mails,
   });
   // Shown only while its one action leads elsewhere.
   const signing = signatureBanner(signature, lease, formatDate);
@@ -638,17 +646,7 @@ export default async function LeaseDetailPage({
                     leaseId={lease.id}
                     open={active}
                     signature={signature}
-                    mine={
-                      signature.kind === 'OPEN' &&
-                      Boolean(
-                        sent?.parties.some(
-                          (party) =>
-                            party.role === 'OWNER' &&
-                            party.userId === session.subjectId &&
-                            !party.signedAt,
-                        ),
-                      )
-                    }
+                    email={channel?.mode}
                     file={signedFile}
                     archiveStatus={sent?.archiveStatus ?? null}
                     uploadHref={tabHref('documents')}

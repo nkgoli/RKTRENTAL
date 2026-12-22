@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { homeKind } from '@/components/art/HomeArt';
 import { LeaseBuilder, UnitPicker } from '@/components/lease-builder';
 import { requireManagerRole } from '@/lib/auth/access';
+import { tenantsWithTakenEmail } from '@/lib/auth/accounts';
 import { db } from '@/lib/db/client';
 import { tenantProblem } from '@/lib/esign/signers';
 import { findOpenDraft, loadLeaseDraft } from '@/lib/lease-create/drafts';
@@ -9,6 +10,7 @@ import { newLeaseDraft, renewalDraft } from '@/lib/lease-create/start';
 import { listTemplates } from '@/lib/lease-create/template-service';
 import { dateInput } from '@/lib/leases/core';
 import { leasesDb } from '@/lib/leases/queries';
+import { sessionChannel } from '@/lib/mail/channel';
 import { unitLabel, unitName } from '@/lib/properties/format';
 
 export const dynamic = 'force-dynamic';
@@ -63,7 +65,8 @@ async function pickerUnits(
 }
 
 export default async function NewLeasePage({ searchParams }: { searchParams: Promise<Search> }) {
-  const { organizationId, subjectId } = await requireManagerRole();
+  const session = await requireManagerRole();
+  const { organizationId, subjectId } = session;
   const search = await searchParams;
 
   // A link to a draft resumes it. Once it has started it is a lease like any other.
@@ -131,45 +134,51 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
   const tenant = applicantTenant ?? tenants.find((entry) => entry.id === search.tenant);
   const waiting = applicantTenant ? null : applicant;
 
-  const [draft, { templates }, taken, applications, owner, accounts, files] = await Promise.all([
-    saved?.draft ??
-      (renewId
-        ? renewalDraft(organizationId, renewId)
-        : newLeaseDraft(organizationId, { unitId: unit.id, tenant })),
-    listTemplates(organizationId),
-    db.lease.findMany({
-      where: { organizationId, unitId: unit.id, status: 'ACTIVE' },
-      select: { startDate: true, endDate: true },
-    }),
-    db.application.findMany({
-      where: { organizationId, unitId: unit.id, status: { in: ['APPROVED', 'REVIEW'] } },
-      select: {
-        id: true,
-        applicantName: true,
-        applicantEmail: true,
-        status: true,
-        promotedTenantId: true,
-      },
-      orderBy: { appliedAt: 'desc' },
-    }),
-    unit.property.ownerId
-      ? db.user.findFirst({
-          where: { id: unit.property.ownerId, organizationId },
-          select: { name: true, email: true, role: true },
-        })
-      : null,
-    db.tenant.findMany({
-      where: { organizationId, userId: { not: null } },
-      select: { id: true, user: { select: { role: true, organizationId: true, email: true } } },
-    }),
-    saved
-      ? db.document.findMany({
-          where: { organizationId, leaseId: saved.leaseId, kind: { not: 'PHOTO' } },
-          orderBy: { createdAt: 'asc' },
-          select: { id: true, name: true, sizeBytes: true, kind: true },
-        })
-      : [],
-  ]);
+  const [draft, { templates }, taken, applications, owner, accounts, files, takenEmails, { mode }] =
+    await Promise.all([
+      saved?.draft ??
+        (renewId
+          ? renewalDraft(organizationId, renewId)
+          : newLeaseDraft(organizationId, { unitId: unit.id, tenant })),
+      listTemplates(organizationId),
+      db.lease.findMany({
+        where: { organizationId, unitId: unit.id, status: 'ACTIVE' },
+        select: { startDate: true, endDate: true },
+      }),
+      db.application.findMany({
+        where: { organizationId, unitId: unit.id, status: { in: ['APPROVED', 'REVIEW'] } },
+        select: {
+          id: true,
+          applicantName: true,
+          applicantEmail: true,
+          status: true,
+          promotedTenantId: true,
+        },
+        orderBy: { appliedAt: 'desc' },
+      }),
+      unit.property.ownerId
+        ? db.user.findFirst({
+            where: { id: unit.property.ownerId, organizationId },
+            select: { name: true, email: true, role: true },
+          })
+        : null,
+      db.tenant.findMany({
+        where: { organizationId, userId: { not: null } },
+        select: {
+          id: true,
+          user: { select: { role: true, organizationId: true, email: true, passwordHash: true } },
+        },
+      }),
+      saved
+        ? db.document.findMany({
+            where: { organizationId, leaseId: saved.leaseId, kind: { not: 'PHOTO' } },
+            orderBy: { createdAt: 'asc' },
+            select: { id: true, name: true, sizeBytes: true, kind: true },
+          })
+        : [],
+      tenantsWithTakenEmail(organizationId),
+      sessionChannel(session),
+    ]);
   if (!draft) notFound();
 
   return (
@@ -187,6 +196,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
         problem: tenantProblem(
           { email, user: accounts.find((account) => account.id === id)?.user },
           organizationId,
+          { invites: mode !== 'off', taken: takenEmails.has(id) },
         ),
       }))}
       // Those who can be added come first, then those closest to it.

@@ -1,8 +1,10 @@
 import { Glyph } from '@/components/lease-builder/icons';
 import { LocalTime } from '@/components/lease-document/LocalTime';
+import { MailNote } from '@/components/mail/MailNote';
 import { Avatar } from '@/components/ui/Badge';
 import { signingAs } from '@/lib/esign/signers';
 import type { EsignSigner } from '@/lib/esign/types';
+import type { MailStatus } from '@/lib/mail/status';
 import { initials } from '@/lib/properties/format';
 import styles from './signing.module.css';
 
@@ -15,6 +17,8 @@ export type SignerRow = {
   signature?: string | null;
   signedAt?: string | null;
   you?: boolean;
+  /** The last email that asked them to sign. */
+  mail?: MailStatus | null;
 };
 
 export const signerRows = (
@@ -48,7 +52,13 @@ export function Signers({ signers }: { signers: SignerRow[] }) {
             <span>{signer.role}</span>
           </span>
           <span className={styles.signerState}>
-            {signer.signedAt ? <LocalTime value={signer.signedAt} dateOnly /> : 'Waiting'}
+            {signer.signedAt ? (
+              <LocalTime value={signer.signedAt} dateOnly />
+            ) : signer.mail ? (
+              <MailNote mail={signer.mail} name={signer.name} />
+            ) : (
+              'Waiting'
+            )}
           </span>
         </li>
       ))}

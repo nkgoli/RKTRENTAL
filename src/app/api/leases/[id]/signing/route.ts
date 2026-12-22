@@ -1,6 +1,9 @@
+import { after } from 'next/server';
 import { getSession } from '@/lib/auth/server-session';
+import { emailEveryoneSigned } from '@/lib/esign/notify';
 import { getSigningAgreement, submitLeaseSignature } from '@/lib/esign/service';
 import { EsignError } from '@/lib/esign/types';
+import { mailChannel } from '@/lib/mail/channel';
 import { isAllowedRequestOrigin } from '@/middleware';
 
 export const runtime = 'nodejs';
@@ -46,7 +49,15 @@ export async function POST(request: Request, context: Context) {
   try {
     const text = await request.text();
     if (text.length > 8192) return json({ error: 'Signature request is too large.' }, 413);
-    return json(await submitLeaseSignature(session, (await context.params).id, JSON.parse(text)));
+    const { organizationId } = session;
+    const result = await submitLeaseSignature(session, (await context.params).id, JSON.parse(text));
+    if (result.signedAt)
+      // Whoever signed last does not wait for emails, and theirs is saved whatever becomes of them.
+      after(async () => {
+        const channel = await mailChannel(organizationId, origin);
+        if (channel.mode !== 'off') await emailEveryoneSigned(organizationId, result.id, channel);
+      });
+    return json(result);
   } catch (error) {
     return failure(error);
   }

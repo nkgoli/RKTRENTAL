@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   openDraft: vi.fn(),
   fresh: vi.fn(),
   renewal: vi.fn(),
+  taken: vi.fn(),
+  channel: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   notFound: () => {
@@ -26,6 +28,8 @@ vi.mock('@/components/lease-builder', () => ({ LeaseBuilder: () => null, UnitPic
 vi.mock('@/lib/auth/access', () => ({
   requireManagerRole: async () => ({ organizationId: 'org' }),
 }));
+vi.mock('@/lib/auth/accounts', () => ({ tenantsWithTakenEmail: mocks.taken }));
+vi.mock('@/lib/mail/channel', () => ({ sessionChannel: mocks.channel }));
 vi.mock('@/lib/db/client', () => ({
   db: {
     application: { findFirst: mocks.application, findMany: mocks.applications },
@@ -111,6 +115,8 @@ beforeEach(() => {
   mocks.renewed.mockResolvedValue(null);
   mocks.draft.mockResolvedValue(null);
   mocks.openDraft.mockResolvedValue(null);
+  mocks.taken.mockResolvedValue(new Set());
+  mocks.channel.mockResolvedValue({ mode: 'off', reason: 'Email isn’t set up.' });
   mocks.fresh.mockImplementation(async (_org, { tenant }) =>
     emptyDraft(
       tenant
@@ -213,8 +219,13 @@ describe('applicant-derived lease tenant identity', () => {
     expect(props.sourceEnd).toBe('2026-12-31');
   });
   it('says what keeps a tenant from signing online', async () => {
-    const { tenants: options } = await page();
-    expect(options.find(({ id }) => id === 'saved')?.problem).toBeFalsy();
-    expect(options.find(({ id }) => id === 'collision')?.problem).toBeTruthy();
+    const problems = async () =>
+      Object.fromEntries((await page()).tenants.map(({ id, problem }) => [id, problem]));
+    expect(await problems()).toEqual({ saved: null, collision: 'No login' });
+    // Once emails go out, a login comes with the lease, unless the email is somebody else’s.
+    mocks.channel.mockResolvedValue({ mode: 'sandbox' });
+    expect(await problems()).toEqual({ saved: null, collision: null });
+    mocks.taken.mockResolvedValue(new Set(['collision']));
+    expect(await problems()).toEqual({ saved: null, collision: 'Email used by another login' });
   });
 });

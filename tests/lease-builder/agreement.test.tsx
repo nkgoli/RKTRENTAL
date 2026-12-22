@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   template: vi.fn(),
   state: vi.fn(),
   prepare: vi.fn(),
+  email: vi.fn(),
 }));
 vi.mock('@/app/(manager)/leases/new/actions', () => ({
   saveLeaseDraftAction: mocks.save,
@@ -16,6 +17,7 @@ vi.mock('@/app/(manager)/leases/new/actions', () => ({
   saveTemplateFromDraftAction: mocks.template,
   addStateTemplateAction: mocks.state,
   prepareSigningAction: mocks.prepare,
+  emailSignersAction: mocks.email,
 }));
 vi.mock('@/app/(manager)/leases/actions', () => ({ deleteDraftLeaseAction: vi.fn() }));
 vi.mock('@/components/upload', () => ({ FileUploader: () => <div>Upload files</div> }));
@@ -229,6 +231,72 @@ describe('review', () => {
     );
   });
 
+  it('shows what became of each email, and shares the link only when one is missing', async () => {
+    const mail = (state: string, tenantId: string | null = tenant.id) => ({
+      tenantId,
+      name: tenantId ? tenant.name : 'Synthetic Owner',
+      mail: { state, at: '2034-12-01T12:00:00.000Z', id: `mail-${tenantId}` },
+    });
+    const states = () =>
+      within(signers())
+        .getAllByRole('listitem')
+        .map((row) => row.lastElementChild?.textContent);
+    const send = async (...emailed: ReturnType<typeof mail>[]) => {
+      cleanup();
+      mocks.start.mockResolvedValue({ ok: true, leaseId: 'draft-synthetic', sent: true, emailed });
+      review();
+      fireEvent.click(button('Send for signature'));
+      await screen.findByRole('heading', { name: /^Lease (sent|started)/ });
+      return states();
+    };
+    const share = () => screen.queryByRole('button', { name: 'Copy signing link' });
+
+    expect(await send(mail('sent'), mail('sent', null))).toEqual([
+      'Emailed Dec 1, 2034',
+      'Emailed Dec 1, 2034',
+    ]);
+    expect(share()).toBeNull();
+    expect(screen.queryByText(/isn’t emailed|aren’t sent/)).toBeNull();
+
+    await send(mail('kept'), mail('kept', null));
+    expect(screen.getByText('Sandbox: emails aren’t sent.')).toBeTruthy();
+    const view = within(signers()).getByRole('link', { name: `View email to ${tenant.name}` });
+    expect(view.getAttribute('href')).toBe(`/sandbox/mail/mail-${tenant.id}`);
+    expect(share()).toBeNull();
+
+    // One of them does not know yet: that comes first, with the way to put it right.
+    expect(await send(mail('failed'), mail('sent', null))).toEqual([
+      'Email failed',
+      'Emailed Dec 1, 2034',
+    ]);
+    expect(screen.getByRole('heading', { name: 'Lease started, email failed' })).toBeTruthy();
+    const problem = `The email to ${tenant.name} failed.`;
+    expect(screen.getByRole('alert').textContent).toBe(problem);
+    expect(share()).toBeTruthy();
+    const why = 'The mail server can’t be reached.';
+    mocks.email.mockResolvedValueOnce({
+      message: `${problem} ${why}`,
+      emailed: [
+        { ...mail('failed'), mail: { ...mail('failed').mail, problem: why } },
+        { ...mail('sent', null), before: true },
+      ],
+    });
+    fireEvent.click(button('Email signers'));
+    // The list says whose email failed; this only has to say why.
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(why));
+    mocks.email.mockResolvedValueOnce({
+      ok: true,
+      emailed: [mail('sent'), { ...mail('sent', null), before: true }],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Email signers' }));
+    expect(await screen.findByRole('heading', { name: 'Lease sent' })).toBeTruthy();
+    expect(states()).toEqual(['Emailed Dec 1, 2034', 'Emailed Dec 1, 2034']);
+    // Only the one who was missing got an email.
+    expect(await screen.findByText(`Emailed ${tenant.name}`)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Email signers' })).toBeNull();
+    expect(share()).toBeNull();
+  });
+
   it('starts without sending and offers to send it', async () => {
     mocks.start.mockResolvedValue({ ok: true, leaseId: 'draft-synthetic', sent: false });
     const you = { name: 'Synthetic Owner', email: 'owner@example.test', role: 'OWNER', you: true };
@@ -264,9 +332,12 @@ describe('review', () => {
 
   it('does not send while someone cannot sign, though the lease can still start', async () => {
     mocks.start.mockResolvedValue({ ok: true, leaseId: 'draft-synthetic', sent: false });
-    const problem = 'No tenant account';
+    const problem = 'Email used by another login';
     review({ tenants: [{ ...tenant, problem }] });
     expect(signers().textContent).toContain(problem);
+    // Their email and login are on their own page.
+    const fix = within(signers()).getByRole('link', { name: 'Open tenant' });
+    expect(fix.getAttribute('href')).toBe(`/tenants/${tenant.id}#login`);
     fireEvent.click(button('Send for signature'));
     expect(screen.getByRole('alert').textContent).toBe(`${tenant.name}: ${problem}.`);
     expect(mocks.start).not.toHaveBeenCalled();

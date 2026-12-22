@@ -13,6 +13,9 @@ const fixture = vi.hoisted(() => ({
   reopenable: false,
   /** The lease that takes over the home. */
   next: null as { id: string; startDate: Date } | null,
+  mode: 'off' as 'off' | 'sandbox' | 'live',
+  /** The emails about it, newest first. */
+  mails: [] as Record<string, unknown>[],
 }));
 const rowProps = vi.hoisted(() => [] as Record<string, unknown>[]);
 // Records what the server page hands the client ledger rows (it must stay serializable).
@@ -35,8 +38,10 @@ vi.mock('@/lib/db/client', () => ({
     leaseDraft: { findUnique: async () => fixture.written && { data: fixture.written } },
     leaseTemplate: { findFirst: async () => ({ id: 'template-1', name: 'Texas lease' }) },
     unit: { count: async () => 1 },
+    emailDelivery: { findMany: async () => fixture.mails },
   },
 }));
+vi.mock('@/lib/mail/channel', () => ({ sessionChannel: async () => ({ mode: fixture.mode }) }));
 vi.mock('@/lib/esign/service', () => ({
   SIGNED_LEASE_NAME: 'Signed lease agreement.pdf',
   sentCopyIsCurrent: async () => fixture.current,
@@ -121,6 +126,8 @@ const agreementTab = async () => {
   return { html, beside: text(html.slice(0, at)), paper: text(html.slice(at)) };
 };
 const frozen = (over: Record<string, unknown> = {}) => ({
+  id: 'agreement-1',
+  leaseId: 'lease-1',
   version: 2,
   signedAt: null,
   supersededAt: null,
@@ -169,6 +176,8 @@ beforeEach(() => {
     written: null,
     open: null,
     reopenable: false,
+    mode: 'off',
+    mails: [],
   });
   fixture.lease = {
     id: 'lease-1',
@@ -233,6 +242,49 @@ describe('agreement tab', () => {
       parties: frozen().parties.map((party) => ({ ...party, userId: `other-${party.id}` })),
     });
     expect((await agreementTab()).beside).not.toContain('Review and sign');
+  });
+
+  it('shows the last email to each signer and offers another to whoever has not signed', async () => {
+    const [ana, owner] = frozen().parties;
+    const waiting = { ...ana, signedAt: null, fullName: null };
+    fixture.agreement = frozen({ parties: [waiting, owner] });
+    fixture.lease.eSignStatus = 'SENT';
+    // Not set up: the link is there to share, and nothing pretends to email anyone.
+    expect((await agreementTab()).beside).not.toMatch(/Email signers|Send reminder/);
+
+    fixture.mode = 'live';
+    let { beside } = await agreementTab();
+    expect(beside).toContain('Email signers');
+    expect(beside).toContain('Copy signing link');
+
+    const mail = (status: string, sentAt: string, party = 'p1') => ({
+      id: `mail-${status}`,
+      eventKey: `lease-sign:lease-1:agreement-1:${party}`,
+      recipient: 'alex@example.com',
+      status,
+      sentAt: day(sentAt),
+    });
+    fixture.mails = [mail('FAILED', '2026-10-03'), mail('ACCEPTED', '2026-10-02')];
+    ({ beside } = await agreementTab());
+    expect(beside).toContain(`${signer.name} Tenant Email failed`);
+    // The last one never left, so this is no reminder.
+    expect(beside).toContain('Email signers');
+
+    fixture.mails = [mail('ACCEPTED', '2026-10-03')];
+    ({ beside } = await agreementTab());
+    expect(beside).toMatch(new RegExp(`${signer.name} Tenant Emailed Oct [23], 2026`));
+    expect(beside).toContain('Send reminder');
+
+    fixture.mode = 'sandbox';
+    fixture.mails = [mail('RECORDED', '2026-10-03')];
+    const { html } = await agreementTab();
+    expect(html).toContain('href="/sandbox/mail/mail-RECORDED"');
+
+    // The only one left to sign is looking at this page: no email to themselves.
+    fixture.agreement = frozen();
+    ({ beside } = await agreementTab());
+    expect(beside).toContain('Review and sign');
+    expect(beside).not.toMatch(/Email signers|Send reminder/);
   });
 
   it('offers a signed lease as a file, or to make that file again', async () => {

@@ -57,6 +57,15 @@ export async function addTenant(page: Page, name: string) {
   await expect(page.getByRole('list', { name: 'Selected tenants' })).toContainText(name);
 }
 
+/** Signs the lease that is open. */
+export async function sign(page: Page, name: string) {
+  await page.getByRole('textbox', { name: 'Full name' }).fill(name);
+  await page.getByLabel('Phone').fill('512-555-0142');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Sign lease', exact: true }).click();
+  await expect(page.getByText('You signed this lease.')).toBeVisible();
+}
+
 /** Nothing on the page as it stands breaks the accessibility rules. */
 export async function seen(page: Page) {
   // The title arrives after the page itself.
@@ -71,6 +80,8 @@ export async function seen(page: Page) {
     ),
   );
   const { violations } = await new AxeBuilder({ page })
+    // A kept email is in a frame that runs no scripts: this would wait for an answer from it.
+    .exclude('iframe[sandbox]')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
   expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);

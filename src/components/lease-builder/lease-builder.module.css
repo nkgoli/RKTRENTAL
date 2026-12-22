@@ -818,6 +818,7 @@
   font-size: 28px;
   font-weight: 500;
   letter-spacing: -0.02em;
+  text-wrap: balance;
   outline: none;
 }
 .startedCard > p {

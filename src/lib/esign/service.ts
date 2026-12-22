@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { db } from '@/lib/db/client';
+import { AccountError, openTenantAccount } from '@/lib/auth/accounts';
+import { emailIs } from '@/lib/auth/email';
 import type { AuthSession } from '@/lib/auth/session';
 import type { FileActor } from '@/lib/storage/types';
 import { recordLeaseEvents } from '@/lib/leases/events';
@@ -142,6 +144,26 @@ async function lockLease(tx: Tx, organizationId: string, leaseId: string) {
 }
 type Lease = Awaited<ReturnType<typeof lockLease>>;
 
+export type SendOptions = {
+  /** The manager who sends it, to be told once everyone has signed. */
+  sentById?: string;
+  /** Emails go out, so tenants who never signed in are given a login with the lease. */
+  invites?: boolean;
+};
+
+/** Opens a login for every tenant without one. Only the emailed link can set its password. */
+async function openLogins(tx: Tx, lease: Lease): Promise<Lease> {
+  const without = lease.tenants.filter(({ tenant }) => !tenant.user?.passwordHash);
+  for (const { tenant } of without)
+    try {
+      await openTenantAccount(tx, lease.organizationId, tenant.id);
+    } catch (error) {
+      if (!(error instanceof AccountError)) throw error;
+      throw new EsignError(`${tenant.name} can’t sign online yet. ${error.message}`, 'tenantIds');
+    }
+  return without.length ? lockLease(tx, lease.organizationId, lease.id) : lease;
+}
+
 /** Everyone who has to sign. Throws when one of them cannot do it from their own account. */
 async function requiredParties(tx: Tx, lease: Lease) {
   const owner = lease.unit.property.owner;
@@ -182,7 +204,7 @@ async function requiredParties(tx: Tx, lease: Lease) {
     // Login resolves email globally; never silently pick one case-insensitive match.
     if (
       (await tx.user.count({
-        where: { email: { equals: party.expectedEmail, mode: 'insensitive' } },
+        where: { email: emailIs(party.expectedEmail) },
       })) !== 1
     )
       throw new EsignError(`${party.expectedEmail} belongs to multiple accounts.`);
@@ -298,16 +320,20 @@ const latestAgreement = (tx: Tx, organizationId: string, leaseId: string) =>
     include,
   });
 
-/** What would stop this lease from being sent, checked before it is started. Null when nothing does. */
+/**
+ * What would stop this lease from being sent, checked before it is started. Null when nothing does.
+ * With `invites`, tenants without a login are given theirs here, as that can be what stops it.
+ */
 export async function signingProblem(
   organizationId: string,
   leaseId: string,
   client: PrismaClient = db,
+  { invites = false }: Pick<SendOptions, 'invites'> = {},
 ): Promise<{ message: string; field?: string } | null> {
   return transaction(client, async (tx) => {
     const lease = await lockLease(tx, organizationId, leaseId);
     try {
-      await requiredParties(tx, lease);
+      await requiredParties(tx, invites ? await openLogins(tx, lease) : lease);
       await requireArchivableText(storedDraft(lease));
       return null;
     } catch (error) {
@@ -322,6 +348,7 @@ export async function sendLeaseForSignature(
   organizationId: string,
   leaseId: string,
   client: PrismaClient = db,
+  { sentById, invites = false }: SendOptions = {},
 ): Promise<EsignEnvelope> {
   return transaction(client, async (tx) => {
     let lease = await lockLease(tx, organizationId, leaseId);
@@ -339,6 +366,7 @@ export async function sendLeaseForSignature(
       if (problem) throw new EsignError(problem, 'agreement', 409, 'AGREEMENT_UNFINISHED');
       lease = await lockLease(tx, organizationId, leaseId);
     }
+    if (invites) lease = await openLogins(tx, lease);
     const previous = await latestAgreement(tx, organizationId, leaseId);
     const source = await agreementSource(tx, lease, true);
     await requireArchivableText(source.snapshot);
@@ -356,6 +384,7 @@ export async function sendLeaseForSignature(
         version: (previous?.version ?? 0) + 1,
         snapshot: source.snapshot,
         snapshotHash: source.snapshotHash,
+        sentById,
         parties: { create: source.parties },
       },
       include,
@@ -503,8 +532,11 @@ async function accessibleAgreement(
     throw denied();
   if (agreement.supersededAt)
     throw conflict('The agreement changed. Ask the manager to send a new version.');
-  const source = await agreementSource(tx, lease);
-  if (source.snapshotHash !== agreement.snapshotHash)
+  // What everyone has signed stands, and stays open to them when a name or an email changes later.
+  if (
+    !agreement.signedAt &&
+    (await agreementSource(tx, lease)).snapshotHash !== agreement.snapshotHash
+  )
     throw conflict(
       'The agreement or signer identities changed. Ask the manager to send a new version.',
     );

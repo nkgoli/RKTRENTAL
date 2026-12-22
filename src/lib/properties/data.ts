@@ -1,4 +1,4 @@
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient, type UserRole } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { currentLease, nextLeases } from '@/lib/leases/current';
 import {
@@ -53,9 +53,12 @@ const activeLeaseInclude = {
 export function propertiesDb(organizationId: string, client: PrismaClient = db) {
   if (!organizationId.trim()) throw new Error('organizationId is required');
 
+  /** Who signs leases for a property: its owner, or a manager who owns it themselves. */
+  const ownerRoles = { in: ['OWNER', 'MANAGER'] satisfies UserRole[] };
+
   async function listOwners() {
     const owners = await client.user.findMany({
-      where: { organizationId, role: 'OWNER' },
+      where: { organizationId, role: ownerRoles },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     });
@@ -65,7 +68,7 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
   async function ownerError(ownerId: string | null): Promise<FieldErrors | null> {
     if (!ownerId) return null;
     const owner = await client.user.findFirst({
-      where: { id: ownerId, organizationId, role: 'OWNER' },
+      where: { id: ownerId, organizationId, role: ownerRoles },
       select: { id: true },
     });
     return owner ? null : { ownerId: 'Choose an owner from your organization' };

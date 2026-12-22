@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
 import {
@@ -11,6 +11,7 @@ import {
   openBuilder,
   ready,
   seen,
+  sign,
   signInTo,
   step,
   tenantEmail,
@@ -28,14 +29,6 @@ const owner = {
 };
 /** A term of its own per run, so a database that is kept never has two leases overlap. */
 const year = 2100 + (Math.floor(Date.now() / 1000) % 3000);
-
-async function sign(page: Page, name: string) {
-  await page.getByRole('textbox', { name: 'Full name' }).fill(name);
-  await page.getByLabel('Phone').fill('512-555-0142');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', { name: 'Sign lease', exact: true }).click();
-  await expect(page.getByText('You signed this lease.')).toBeVisible();
-}
 
 test('unit picker fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

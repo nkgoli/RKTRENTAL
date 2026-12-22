@@ -2,6 +2,7 @@ import type { SignerRow } from '@/components/lease-signing/Signers';
 import type { BadgeTone } from '@/components/ui/Badge';
 import { signingAs } from '@/lib/esign/signers';
 import { lastDay } from '@/lib/leases/current';
+import type { MailStatus } from '@/lib/mail/status';
 
 const DAY = 86_400_000;
 
@@ -53,6 +54,7 @@ export type AgreementState = {
   parties: {
     id: string;
     role: string;
+    userId?: string;
     expectedName: string;
     fullName: string | null;
     signedAt: Date | null;
@@ -94,6 +96,10 @@ export function signatureSummary(input: {
   agreement: AgreementState | null;
   /** A stored lease document of kind LEASE (an uploaded or seeded signed agreement). */
   leaseFileId: string | null;
+  /** Whoever is looking at this, who may sign for the landlord. */
+  viewerId?: string;
+  /** The last email to each party, by the party's id. */
+  mails?: Record<string, MailStatus>;
 }): SignatureSummary {
   const { agreement } = input;
   const changed = Boolean(agreement?.supersededAt);
@@ -113,6 +119,8 @@ export function signatureSummary(input: {
       role: signingAs(party.role, party.expectedName, landlord),
       signature: party.fullName,
       signedAt: party.signedAt?.toISOString() ?? null,
+      you: Boolean(party.userId) && party.userId === input.viewerId,
+      mail: input.mails?.[party.id] ?? null,
     }));
     if (!signedAt) return { ...none, kind: 'OPEN', badge: AWAITING_BADGE, signers };
     const file = agreement.files.find(({ slot }) => slot === 'LEASE')?.documentId ?? null;

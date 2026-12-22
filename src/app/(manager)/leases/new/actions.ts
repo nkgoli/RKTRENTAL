@@ -1,8 +1,17 @@
 'use server';
 
 import { requireManagerRole } from '@/lib/auth/access';
-import { getLeaseSignStatus, sendLeaseForSignature, signingProblem } from '@/lib/esign/service';
+import type { AuthSession } from '@/lib/auth/session';
+import { emailSigners } from '@/lib/esign/notify';
+import {
+  getLeaseSignStatus,
+  sendLeaseForSignature,
+  sentCopyIsCurrent,
+  signingProblem,
+} from '@/lib/esign/service';
+import { emailProblem, type EmailedSigner } from '@/lib/esign/signers';
 import { EsignError } from '@/lib/esign/types';
+import { sessionChannel, type MailChannel } from '@/lib/mail/channel';
 import {
   activateDraftLease,
   coerceDraft,
@@ -92,12 +101,36 @@ export async function saveLeaseDraftAction(input: {
 }
 
 export type StartLeaseResult =
-  | { ok: true; leaseId: string; sent: boolean; message?: string }
+  | {
+      ok: true;
+      leaseId: string;
+      sent: boolean;
+      message?: string;
+      /** Whom it was emailed to. Left out when email is not set up. */
+      emailed?: EmailedSigner[];
+    }
   | { ok: false; message: string; errors: Record<string, string> }
   | { conflict: DraftSnapshot };
 
 const first = (errors: Record<string, string>) =>
   Object.values(errors)[0] ?? 'The lease could not be started.';
+
+/** Sends the lease as it reads now, and emails everyone else who has to sign it. */
+async function send(session: AuthSession, leaseId: string, channel: MailChannel) {
+  const open = channel.mode !== 'off';
+  await sendLeaseForSignature(session.organizationId, leaseId, undefined, {
+    sentById: session.subjectId,
+    invites: open,
+  });
+  if (!open) return {};
+  try {
+    return { emailed: await emailSigners(session, leaseId, channel) };
+  } catch (error) {
+    // The lease is out by now. Without a list, the screen says nobody was emailed.
+    console.error(error);
+    return {};
+  }
+}
 
 /**
  * Starts the lease: it becomes active, its move-in charges are added and, unless `send` is false,
@@ -124,15 +157,17 @@ export async function startLeaseAction(input: {
     });
     if ('theirs' in saved) return { conflict: saved.theirs };
     if (!saved.ok) return refuse(first(saved.errors), saved.errors);
+    const channel = await sessionChannel(session);
     if (input.send) {
-      const problem = await signingProblem(organizationId, leaseId);
+      const problem = await signingProblem(organizationId, leaseId, undefined, {
+        invites: channel.mode !== 'off',
+      });
       if (problem) return refuse(problem.message, { signers: problem.message });
     }
     const started = await activateDraftLease(organizationId, leaseId, draft);
     if (!started.ok) return refuse(first(started.errors), started.errors);
     if (!input.send) return { ok: true, leaseId, sent: false };
-    await sendLeaseForSignature(organizationId, leaseId);
-    return { ok: true, leaseId, sent: true };
+    return { ok: true, leaseId, sent: true, ...(await send(session, leaseId, channel)) };
   } catch (error) {
     // The lease has started by the time sending can fail this way.
     if (error instanceof EsignError)
@@ -143,17 +178,28 @@ export async function startLeaseAction(input: {
   }
 }
 
-export type SendState = { ok?: boolean; message?: string };
+export type SendState = { ok?: boolean; message?: string; emailed?: EmailedSigner[] };
 
 export async function prepareSigningAction(leaseId: string): Promise<SendState> {
   const session = await requireManagerRole();
   try {
-    await sendLeaseForSignature(session.organizationId, leaseId);
-    return { ok: true };
+    return { ok: true, ...(await send(session, leaseId, await sessionChannel(session))) };
   } catch (error) {
     if (error instanceof EsignError) return { message: error.message };
     throw error;
   }
+}
+
+/** Emails everyone who has not signed yet: their first email, or a reminder. */
+export async function emailSignersAction(leaseId: string): Promise<SendState> {
+  const session = await requireManagerRole();
+  const channel = await sessionChannel(session);
+  if (channel.mode === 'off') return { message: channel.reason };
+  if (!(await sentCopyIsCurrent(session.organizationId, leaseId)))
+    return { message: 'The lease changed after it was sent. Send it again.' };
+  const emailed = await emailSigners(session, leaseId, channel);
+  const message = emailed.length ? emailProblem(emailed) : 'Everyone has signed.';
+  return message ? { message, emailed } : { ok: true, emailed };
 }
 
 export async function signingStatusAction(leaseId: string): Promise<string> {

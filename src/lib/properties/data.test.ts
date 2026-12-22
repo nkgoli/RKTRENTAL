@@ -139,7 +139,7 @@ describe('propertiesDb scoping', () => {
     expect(r).toMatchObject({ ok: false, errors: { ownerId: expect.any(String) } });
     expect(c.user.findFirst.mock.calls[0]![0].where).toMatchObject({
       organizationId: ORG,
-      role: 'OWNER',
+      role: { in: ['OWNER', 'MANAGER'] },
     });
     expect(c.property.create).not.toHaveBeenCalled();
   });

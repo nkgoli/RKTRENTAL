@@ -26,6 +26,12 @@ const cookie = vi.hoisted(() => ({ value: '' }));
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => (cookie.value ? { value: cookie.value } : undefined) }),
 }));
+/** What the route does once it has answered. */
+const afterwards = vi.hoisted(() => [] as (() => Promise<void>)[]);
+vi.mock('next/server', async (original) => ({
+  ...(await original<typeof import('next/server')>()),
+  after: (run: () => Promise<void>) => afterwards.push(run),
+}));
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'durable authenticated individual lease signing (real PostgreSQL)',
@@ -280,7 +286,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       ).toBeNull();
       await client.tenant.update({ where: { id: f.tenants[0].tenant.id }, data: { userId: null } });
       await expect(sendLeaseForSignature(f.organizationId, f.lease.id, client)).rejects.toThrow(
-        'tenant account',
+        'No login',
       );
       await client.tenant.update({
         where: { id: f.tenants[0].tenant.id },
@@ -631,8 +637,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
 
     it('uses signed session cookies in the real API, rejects CSRF/tampering, and grants owners only designated signing', async () => {
       const f = await fixture();
-      const sent = await sendLeaseForSignature(f.organizationId, f.lease.id, client);
+      const sent = await sendLeaseForSignature(f.organizationId, f.lease.id, client, {
+        sentById: f.manager.id,
+      });
       const url = `https://rental.test/api/leases/${f.lease.id}/signing`;
+      afterwards.length = 0;
       const context = { params: Promise.resolve({ id: f.lease.id }) };
       const post = (body: unknown, origin = 'https://rental.test') =>
         POST(
@@ -667,6 +676,26 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       expect((await getLeaseSignStatus(f.organizationId, f.lease.id, client)).status).toBe(
         'SIGNED',
       );
+      // The last signature, and no other, tells everyone who signed and whoever sent the lease.
+      expect(afterwards).toHaveLength(1);
+      const mails = () =>
+        client.emailDelivery.findMany({ where: { organizationId: f.organizationId } });
+      vi.stubEnv('ROCKETRENTAL_SANDBOX', 'false');
+      await afterwards[0]!();
+      expect(await mails()).toEqual([]);
+      vi.stubEnv('ROCKETRENTAL_SANDBOX', 'true');
+      await afterwards[0]!();
+      await afterwards[0]!();
+      const signed = await mails();
+      expect(signed.map(({ recipient }) => recipient).sort()).toEqual(
+        [f.owner, f.manager, ...f.tenants.map(({ account }) => account)]
+          .map(({ email }) => email)
+          .sort(),
+      );
+      for (const mail of signed) {
+        expect(mail.kind).toBe('LEASE_SIGNED');
+        expect(mail.body).toContain('https://rental.test/');
+      }
       cookie.value = await createSessionToken(f.session(f.otherOwner));
       expect((await GET(new Request(url), context)).status).toBe(404);
       expect((await post(input(sent, f.session(f.otherOwner)))).status).toBe(404);

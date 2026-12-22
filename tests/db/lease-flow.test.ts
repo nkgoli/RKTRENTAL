@@ -1,6 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
 import { getLeaseSignStatus, sendLeaseForSignature, signingProblem } from '@/lib/esign/service';
 import { deleteLeaseDraft } from '@/lib/lease-create/delete-draft';
 import { settle } from '@/lib/lease-create/draft-model';
@@ -10,7 +9,6 @@ import {
   loadLeaseDraft,
   saveLeaseDraft,
 } from '@/lib/lease-create/drafts';
-import { startingFees } from '@/lib/lease-create/fees';
 import { newLeaseDraft, renewalDraft } from '@/lib/lease-create/start';
 import type { WizardDraft } from '@/lib/lease-create/types';
 import { canReopen, reopenLease } from '@/lib/leases/reopen';
@@ -19,6 +17,7 @@ import { ensureRentCharges } from '@/lib/ledger';
 import { buildLeaseStatement } from '@/lib/ledger/statement';
 import { leaseTerms, toLedgerCharge } from '@/lib/ledger/store';
 import { smallLease } from '../lease-create/small-lease';
+import { createDraft, createHome, type Home } from './home';
 import { createOldLeases, oldLease } from './old-lease';
 import { rolledBack } from './rolled-back';
 
@@ -33,59 +32,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
       }),
     );
 
-  async function home({ state = 'TX', listedRent = '1500.00' } = {}) {
-    const suffix = randomUUID();
-    const organizationId = `flow-${suffix}`;
-    await client.organization.create({ data: { id: organizationId, name: 'Harbor Homes LLC' } });
-    const user = (role: 'OWNER' | 'TENANT', name: string) =>
-      client.user.create({
-        data: { organizationId, role, name, email: `${role}-${suffix}@example.test`.toLowerCase() },
-      });
-    const owner = await user('OWNER', 'Olive Owner');
-    const account = await user('TENANT', 'Tom Tenant');
-    const tenant = await client.tenant.create({
-      data: { organizationId, userId: account.id, name: account.name, email: account.email },
-    });
-    const property = await client.property.create({
-      data: {
-        organizationId,
-        ownerId: owner.id,
-        name: 'Test Oaks',
-        type: 'MULTI_UNIT',
-        street: '1 Test St',
-        city: 'Austin',
-        state,
-        postalCode: '78701',
-        yearBuilt: 1990,
-      },
-    });
-    const unit = (number: string) =>
-      client.unit.create({ data: { organizationId, propertyId: property.id, number, listedRent } });
-    return {
-      organizationId,
-      owner,
-      tenant,
-      property,
-      unit: await unit('1'),
-      otherUnit: await unit('2'),
-    };
-  }
-  type Home = Awaited<ReturnType<typeof home>>;
-
-  /** A finished draft on the small test lease, saved the way the builder saves it. */
-  async function saved(h: Home, change: Partial<WizardDraft> = {}) {
-    const draft = settle({
-      ...(await newLeaseDraft(h.organizationId, { unitId: h.unit.id, tenant: h.tenant }, client)),
-      template: smallLease(),
-      ...startingFees(smallLease(), 'TX', '1500'),
-      startDate: '2070-01-01',
-      lessorAddress: '100 Main Street',
-      ...change,
-    });
-    const result = await saveLeaseDraft(h.organizationId, { step: 5, draft }, client);
-    if (!result.ok) throw new Error(JSON.stringify(result));
-    return { draft, leaseId: result.leaseId, savedAt: result.savedAt };
-  }
+  const home = (options?: Parameters<typeof createHome>[1]) => createHome(client, options);
+  const saved = (h: Home, change?: Partial<WizardDraft>) => createDraft(client, h, change);
   const wording = async (leaseId: string) => {
     const { termsSnapshot } = await client.lease.findUniqueOrThrow({ where: { id: leaseId } });
     return (termsSnapshot as { items: { body: string }[] }).items
@@ -244,7 +192,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
     const problem = () => signingProblem(h.organizationId, leaseId, client);
     expect(await problem()).toBeNull();
     await client.tenant.update({ where: { id: h.tenant.id }, data: { userId: null } });
-    expect((await problem())?.message).toBe('Tom Tenant can’t sign online yet. No tenant account.');
+    expect((await problem())?.message).toBe('Tom Tenant can’t sign online yet. No login.');
     await saveLeaseDraft(
       h.organizationId,
       { leaseId, step: 2, draft: { ...draft, lessorEmail: 'office@example.test' } },

@@ -19,7 +19,12 @@ import { useAutosave, type SaveOutcome } from '@/components/lease-document/useAu
 import { useHistory } from '@/components/lease-document/useHistory';
 import { useMedia } from '@/components/lease-document/useMedia';
 import ws from '@/components/lease-document/workspace.module.css';
-import { landlordProblem, signingAs, type LandlordSigner } from '@/lib/esign/signers';
+import {
+  landlordProblem,
+  signingAs,
+  type EmailedSigner,
+  type LandlordSigner,
+} from '@/lib/esign/signers';
 import { agreementOf } from '@/lib/lease-create/agreement';
 import type { DraftSnapshot } from '@/lib/lease-create/drafts';
 import { settle } from '@/lib/lease-create/draft-model';
@@ -78,7 +83,7 @@ export type LeaseBuilderProps = {
 };
 
 type Progress = { draft: WizardDraft; step: number; furthest: number };
-type Outcome = { sent: boolean; message?: string };
+type Outcome = { sent: boolean; message?: string; emailed?: EmailedSigner[] };
 
 const CHECKED = [STEP.term, STEP.rent, STEP.people, STEP.details, STEP.agreement];
 /** The part of the lease each step opens on. */
@@ -301,16 +306,18 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
     (a, b) => Number(b.id === draft.primaryTenantId) - Number(a.id === draft.primaryTenantId),
   );
   const signers: Signer[] = [
-    ...ordered.map(({ id: tenantId, name, problem }) => ({
+    ...ordered.map(({ id: tenantId, name, email, problem }) => ({
       id: tenantId,
       name,
       role: 'Tenant',
+      email,
       problem: problem ?? null,
     })),
     {
       id: 'landlord',
       name: owner?.name ?? (draft.lessorName.trim() || 'Landlord'),
       role: signingAs('OWNER', owner?.name ?? draft.lessorName, draft.lessorName),
+      email: owner?.email,
       landlord: true,
       problem: landlordProblem(owner, draft.lessorEmail),
       you: owner?.you,
@@ -336,7 +343,10 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
         basedOn: savedAt.current,
       });
       if ('conflict' in result) return dispute(result.conflict);
-      if (result.ok) return setOutcome({ sent: result.sent, message: result.message });
+      if (result.ok) {
+        const { sent, message, emailed } = result;
+        return setOutcome({ sent, message, emailed });
+      }
       setRefused(result.message);
       point(STEP.review);
     } catch {
@@ -585,7 +595,7 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
           {...outcome}
           signers={signers}
           heading={heading}
-          onSent={() => setOutcome({ sent: true })}
+          onSent={(emailed) => setOutcome({ sent: true, emailed })}
         />
       ) : (
         <>

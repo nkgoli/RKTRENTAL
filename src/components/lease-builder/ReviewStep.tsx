@@ -18,6 +18,8 @@ export type Signer = {
   name: string;
   /** What their signature stands for. */
   role: string;
+  /** Where the lease is sent. */
+  email?: string | null;
   landlord?: boolean;
   /** The person looking at this. */
   you?: boolean;
@@ -105,8 +107,14 @@ export function ReviewStep({
                 <Avatar initials={initials(signer.name)} />
               </span>
               <span className={styles.personText}>
-                <strong>{signer.name}</strong>
-                <span>{signer.role}</span>
+                <strong>
+                  {signer.name}
+                  {signer.you && ' (you)'}
+                </strong>
+                <span>
+                  {signer.role}
+                  {!signer.you && signer.email && ` · ${signer.email}`}
+                </span>
               </span>
               <span className={styles.signerState}>
                 {signer.problem ? (
@@ -129,6 +137,11 @@ export function ReviewStep({
                       Choose an owner
                     </a>
                   ))}
+                {!signer.landlord && signer.problem && (
+                  <a className={ws.textButton} href={`/tenants/${signer.id}#login`}>
+                    Open tenant
+                  </a>
+                )}
               </span>
             </li>
           ))}

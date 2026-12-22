@@ -112,12 +112,15 @@ export function ManagerShell({
               })}
             <a
               href="/notifications"
-              className={cx('sidebar-integrations', pathname === '/notifications' && 'active')}
+              className={cx(
+                'sidebar-integrations',
+                pathname.startsWith('/notifications') && 'active',
+              )}
               data-hue={areaHue('bell')}
-              aria-current={pathname === '/notifications' ? 'page' : undefined}
+              aria-current={pathname.startsWith('/notifications') ? 'page' : undefined}
             >
               <Icon name="bell" />
-              Payment reminders
+              Reminders
             </a>
             <div className="sidebar-account">
               <span aria-hidden="true" className="avatar" data-hue={hueOf(user.initials)}>
@@ -156,10 +159,10 @@ export function ManagerShell({
               <Icon name="search" />
             </button>
             <a
-              className={cx('appbar-icon', pathname === '/notifications' && 'active')}
+              className={cx('appbar-icon', pathname.startsWith('/notifications') && 'active')}
               href="/notifications"
-              aria-label="Notifications"
-              aria-current={pathname === '/notifications' ? 'page' : undefined}
+              aria-label="Reminders"
+              aria-current={pathname.startsWith('/notifications') ? 'page' : undefined}
             >
               <Icon name="bell" />
             </a>

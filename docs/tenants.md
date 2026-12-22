@@ -43,6 +43,8 @@ leases stay under **Other leases** with their documents.
 ## Emails
 
 You are emailed when a lease is ready to sign and when everyone has signed it.
-Your manager can also email or text you about overdue rent. Rent-due,
-late-rent, repair-update and lease-renewal notices are recorded in the app
-and not emailed. In sandbox/demo deployments nothing is emailed.
+Your manager can also email or text you about overdue rent, and can turn on
+emails about rent that is due or late, news of your repairs and the end of
+your lease. **Email notices** in your account menu stops those; the emails you
+need to sign in or to sign a lease still come. In sandbox/demo deployments
+nothing is emailed.

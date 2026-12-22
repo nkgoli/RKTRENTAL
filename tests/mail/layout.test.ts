@@ -51,8 +51,8 @@ describe('an email', () => {
   });
 
   it('has no button for somebody who can’t use one, and ends with how to stop it', () => {
-    const { action: _action, ...rest } = content;
-    const plain = { ...rest, footer: 'To stop these emails, turn them off.' };
+    const footer = 'To stop these emails, turn them off.';
+    const plain = { ...content, action: undefined, footer };
     expect(mailText(plain)).toMatch(
       /only for you\.\n\nHarbor Homes\n\nTo stop these emails, turn them off\.$/,
     );

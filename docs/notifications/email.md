@@ -15,7 +15,27 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 - A tenant without a login gets one when their lease is sent. The same email lets them choose a password and then opens the lease. An owner without a password is let in the same way.
 - Whoever sends a lease is not emailed about signing it themselves.
 - Answers go to the manager who sent the invite or the lease.
-- Rent due, late rent, repair and renewal notices are recorded in the outbox and not emailed.
+
+## Emails that go out by themselves
+
+| Email         | To                        | When                                             |
+| ------------- | ------------------------- | ------------------------------------------------ |
+| Rent due      | Every tenant on the lease | 3 days before the rent is due                    |
+| Rent late     | Every tenant on the lease | The day after the grace period, if it isn't paid |
+| Repair update | The tenant of the request | Its status changes                               |
+| Lease ending  | Every tenant on the lease | 30 days before its last day                      |
+
+All of them are off until a manager turns them on, one by one, under **Reminders → Automatic**. **Preview** shows the email; **History** lists what was sent and why one failed. While some are on, the dashboard says when they can't get out, and which tenant's address was refused until it is corrected or an email arrives.
+
+- Turning one on doesn't bring up the past: rent that was late already, and repairs that changed before, are not emailed about.
+- Money on its way counts as paid. A tenant whom the manager has reminded by email since the rent became late gets no second one.
+- No rent is asked for under a lease that still waits for its first signatures. A lease that was renewed, goes month to month or has a move-out date is not announced as ending.
+- A repair's email waits a minute, so a wrong status can be put right first.
+- One email per person and event, however often the server looks. Tenants without a login get it without the button.
+- A tenant turns all of them off with **Email notices** in their account menu. That also turns off payment reminders by email.
+- Answers go to the manager who turned the email on; about a repair, to the one who changed its status.
+
+The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run`.
 
 ## Turn it on
 
@@ -48,7 +68,7 @@ Without `ROCKETRENTAL_APP_URL`, links start with the address the manager is usin
 
 ## When an email fails
 
-The lease page, the tenant's page, the list of owners and the test email say what happened. A lease that was sent stays open for signature either way; **Email signers** tries again for whoever was not reached, and **Copy signing link** works for people who already have a login.
+The lease page, the tenant's page, the list of owners, **Reminders → Automatic** and the test email say what happened. An automatic email that failed is tried again every hour while it still applies, unless its address is at fault. A lease that was sent stays open for signature either way; **Email signers** tries again for whoever was not reached, and **Copy signing link** works for people who already have a login.
 
 | Message                                            | `errorCode`                      | Check                                                                            |
 | -------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------- |
@@ -78,6 +98,8 @@ Every email is a row in `EmailDelivery`: who it went to, its text, and `status` 
 | `src/lib/mail/send.ts`, `pace.ts`             | Sends one email, keeps what became of it, limits repeats               |
 | `src/lib/auth/accounts.ts`                    | Logins and invites; see [authentication](../../src/lib/auth/README.md) |
 | `src/lib/esign/notify.ts`                     | Who is emailed about a lease                                           |
+| `src/lib/notifications/notices.ts`, `run.ts`  | What goes out by itself: the rules, and sending what is due            |
+| `src/lib/notifications/daily.ts`              | The hourly look, started by `src/instrumentation.ts`                   |
 | `src/lib/notifications/reminder-transport.ts` | The SMTP connection                                                    |
 
 Apply migration `20261222120000_account_and_lease_emails` before starting this version.

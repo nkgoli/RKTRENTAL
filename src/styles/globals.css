@@ -903,6 +903,10 @@ button.switch {
   padding: 0;
   cursor: pointer;
 }
+button.switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 
 .steps {
   display: flex;

@@ -160,7 +160,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
         title="Payments"
         meta={`${overview.rows.length} active ${overview.rows.length === 1 ? 'lease' : 'leases'}`}
         actions={[
-          { label: 'Payment reminders', href: `/notifications?${scopeQuery(scope)}` },
+          { label: 'Reminders', href: `/notifications?${scopeQuery(scope)}` },
           { label: 'Payment settings', href: '/integrations' },
           {
             label: 'Record payment',

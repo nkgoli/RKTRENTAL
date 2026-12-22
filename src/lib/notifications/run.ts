@@ -8,6 +8,7 @@ import type { OpenChannel } from '@/lib/mail/channel';
 import type { MailContent } from '@/lib/mail/layout';
 import { leaseEndMail, rentDueMail, rentLateMail, repairMail } from '@/lib/mail/messages';
 import { sendMail } from '@/lib/mail/send';
+import { ADDRESS_FAULTS } from '@/lib/mail/status';
 import { unitLabel } from '@/lib/properties/format';
 import type { NoticeKind } from './kinds';
 import {
@@ -24,8 +25,6 @@ import { noticeSettings } from './settings';
 export const UNDO_MS = 60_000;
 /** Older changes of a repair are no longer news. */
 const REPAIR_NEWS_MS = 3 * 86_400_000;
-/** The address is at fault: another try, or the next email, has nothing to do with it. */
-const ADDRESS_FAULTS = ['INVALID_ADDRESS', 'SMTP_RECIPIENT', 'SMTP_REJECTED'];
 
 type Notice = {
   kind: NoticeKind;

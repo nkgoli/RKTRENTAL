@@ -151,7 +151,7 @@ export const managerNav: ManagerNavGroup[] = [
     pinned: true,
     items: [
       { label: 'Integrations', href: '/integrations', icon: 'integrations' },
-      { label: 'Notifications', href: '/notifications', icon: 'bell', hidden: true },
+      { label: 'Reminders', href: '/notifications', icon: 'bell', hidden: true },
       { label: 'Sections', href: '/more', icon: 'menu', title: 'All sections', hidden: true },
     ],
   },

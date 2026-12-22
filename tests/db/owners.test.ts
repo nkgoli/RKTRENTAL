@@ -334,15 +334,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('owners in PostgreSQL', 
     const other = await elsewhere.property('Far away');
     const properties = propertiesDb(o.organizationId, client);
     expect(await properties.setOwner(maple.id, olive.id)).toEqual({ ok: true, id: maple.id });
-    const {
-      ownerId,
-      updatedAt: _,
-      ...rest
-    } = await client.property.findUniqueOrThrow({
-      where: { id: maple.id },
-    });
-    expect(ownerId).toBe(olive.id);
-    expect({ ...maple, ownerId }).toMatchObject(rest);
+    const now = await client.property.findUniqueOrThrow({ where: { id: maple.id } });
+    // Nothing else about it changed.
+    expect(now).toEqual({ ...maple, ownerId: olive.id, updatedAt: now.updatedAt });
 
     const refused = { ok: false, errors: { ownerId: 'Choose an owner from your organization' } };
     for (const id of [stranger.id, tenant.id, 'nobody'])

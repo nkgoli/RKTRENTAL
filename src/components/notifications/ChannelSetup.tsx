@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import type { MailChannel } from '@/lib/mail/channel';
 import type { ChannelState, Channels } from './model';
@@ -18,10 +19,13 @@ const problem = ({ code, message }: ChannelState) =>
 export function ChannelSetup({
   channels: { EMAIL: email, SMS: sms },
   mail,
+  automatic,
 }: {
   channels: Channels;
   /** Emails that lead into the app, which need more than a mail server. */
   mail: MailChannel;
+  /** How many kinds of email go out by themselves. */
+  automatic: number;
 }) {
   const status = ({ mode }: ChannelState) => (
     <Badge tone={MODES[mode].tone}>{MODES[mode].label}</Badge>
@@ -29,7 +33,7 @@ export function ChannelSetup({
   const problems = {
     email:
       email.mode === 'live' && mail.mode === 'off'
-        ? 'Invites and leases aren’t emailed until ROCKETRENTAL_APP_URL is set.'
+        ? 'Invites, leases and automatic emails aren’t sent until ROCKETRENTAL_APP_URL is set.'
         : problem(email),
     sms: problem(sms),
   };
@@ -55,6 +59,19 @@ export function ChannelSetup({
             </span>
             {status(sms)}
             {problems.sms && <p className={styles.channelError}>{problems.sms}</p>}
+          </li>
+          <li>
+            <span>
+              <strong>Automatic emails</strong>{' '}
+              <span className={styles.muted}>· {automatic ? `${automatic} on` : 'off'}</span>
+            </span>
+            <Link
+              className="btn btn-secondary btn-sm"
+              href="/notifications/automatic"
+              aria-label="Choose automatic emails"
+            >
+              Choose
+            </Link>
           </li>
         </ul>
         <details className={styles.setupSteps}>

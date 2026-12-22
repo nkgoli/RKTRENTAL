@@ -27,6 +27,9 @@ const PROBLEMS: Record<string, string> = {
   SMTP_UNREACHABLE: 'The mail server can’t be reached.',
 };
 
+/** The address is at fault: another try, or the next email, has nothing to do with it. */
+export const ADDRESS_FAULTS = ['INVALID_ADDRESS', 'SMTP_RECIPIENT', 'SMTP_REJECTED'];
+
 export function mailStatus(row: {
   id: string;
   status: string;

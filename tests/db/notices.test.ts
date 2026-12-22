@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { OpenChannel } from '@/lib/mail/channel';
+import { countNotices, listNotices, noticeTrouble } from '@/lib/notifications/history';
 import type { NoticeKind } from '@/lib/notifications/kinds';
+import { emailNotices, setEmailNotices } from '@/lib/notifications/preference';
 import type { TransportMessage, TransportResult } from '@/lib/notifications/reminder-transport';
 import { sendNotices, UNDO_MS } from '@/lib/notifications/run';
 import { noticeSettings, organizationsWithNotices, setNotice } from '@/lib/notifications/settings';
@@ -337,6 +339,105 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
     await database.user.update({ where: { id: h.jordan.id }, data: { role: 'OWNER' } });
     await h.run(at('2027-01-29'), mail.channel);
     expect(mail.send.mock.lastCall![0].replyTo).toBe(h.first.email);
+  });
+
+  it('can be turned off by a tenant, who stays signed in', async () => {
+    const h = await landlord(['RENT_DUE']);
+    const alex = await h.tenant('Alex');
+    await h.lease([alex]);
+    const me = { organizationId: h.organizationId, subjectId: alex.userId! };
+    const stored = async () => {
+      const { user, emailRemindersEnabled } = await database.tenant.findUniqueOrThrow({
+        where: { id: alex.id },
+        include: { user: true },
+      });
+      return { session: user!.updatedAt, reminders: emailRemindersEnabled };
+    };
+    const before = await stored();
+    expect(await emailNotices(me, database)).toBe(true);
+    await setEmailNotices(me, false, database);
+    expect(await emailNotices(me, database)).toBe(false);
+    // Any change of `updatedAt` ends every session of a login.
+    expect(await stored()).toEqual({ session: before.session, reminders: false });
+    expect((await h.run(at('2026-12-29'))).considered).toBe(0);
+
+    // Somebody else's organization is out of reach.
+    await setEmailNotices({ ...me, organizationId: 'another' }, true, database);
+    expect(await emailNotices(me, database)).toBe(false);
+    await setEmailNotices(me, true, database);
+    expect((await stored()).reminders).toBe(true);
+    expect((await h.run(at('2026-12-29'))).sent).toBe(1);
+  });
+
+  it('are listed with what became of them, and trouble is pointed out', async () => {
+    const h = await landlord(['RENT_DUE']);
+    const [alex, sam] = [await h.tenant('Alex'), await h.tenant('Sam')];
+    await h.lease([alex]);
+    await h.lease([sam]);
+    const page = (skip = 0, take = 20) => listNotices(h.organizationId, { skip, take }, database);
+    const trouble = (channel: Parameters<typeof noticeTrouble>[1]) =>
+      noticeTrouble(h.organizationId, channel, database);
+    expect(await page()).toEqual([]);
+
+    // What an earlier version only noted down has nothing to look at.
+    await database.emailDelivery.create({
+      data: {
+        organizationId: h.organizationId,
+        eventKey: 'rent_due:earlier',
+        kind: 'RENT_DUE',
+        recipient: alex.email!,
+        subject: 'Rent due soon',
+        body: 'Hello',
+      },
+    });
+    expect(await countNotices(h.organizationId, database)).toBe(0);
+
+    const down = server(() => failed('SMTP_UNREACHABLE'));
+    await h.run(at('2026-12-29'), down.channel);
+    expect(await trouble(down.channel)).toBe('The mail server can’t be reached.');
+    expect((await page())[0]).toMatchObject({
+      kind: 'RENT_DUE',
+      recipient: alex.email,
+      tenant: { id: alex.id, name: 'Alex' },
+      mail: { state: 'failed', problem: 'The mail server can’t be reached.' },
+    });
+    const up = server();
+    await h.run(at('2026-12-30'), up.channel);
+    expect(await trouble(up.channel)).toBeNull();
+    expect(await trouble({ mode: 'off', reason: 'Email isn’t set up.' })).toBe(
+      'Email isn’t set up.',
+    );
+    expect(await countNotices(h.organizationId, database)).toBe(2);
+    // The latest first, a page at a time.
+    const [latest] = await page(0, 1);
+    const [other] = await page(1, 1);
+    expect([latest.tenant?.name, other.tenant?.name].sort()).toEqual(['Alex', 'Sam']);
+    expect(latest.mail.at >= other.mail.at).toBe(true);
+    await database.tenant.update({ where: { id: sam.id }, data: { email: 'new@example.test' } });
+    expect((await page()).find(({ recipient }) => recipient === sam.email)?.tenant).toBeNull();
+  });
+
+  it('name a tenant whose address was refused until it is put right', async () => {
+    const h = await landlord(['RENT_DUE']);
+    const people = [await h.tenant('Alex'), await h.tenant('Bo'), await h.tenant('Sam')];
+    for (const tenant of people) await h.lease([tenant]);
+    const [alex, bo] = people;
+    const refuse = (...emails: (string | null)[]) =>
+      server(({ recipient }) => (emails.includes(recipient) ? failed('SMTP_RECIPIENT') : accepted));
+    const change = (id: string, email: string) =>
+      database.tenant.update({ where: { id }, data: { email } });
+    const picky = refuse(alex.email, bo.email);
+    const trouble = (now?: Date) => noticeTrouble(h.organizationId, picky.channel, database, now);
+
+    expect(await h.run(at('2026-12-29'), picky.channel)).toEqual({ considered: 3, sent: 1 });
+    // It makes no difference which of them came last.
+    expect(await trouble()).toBe('The emails to 2 tenants failed.');
+    await change(bo.id, 'bo.new@example.test');
+    expect(await trouble()).toBe('The email to Alex failed.');
+    expect(await trouble(new Date(Date.now() + 32 * 86_400_000))).toBeNull();
+    // The next email arrives: the address works after all.
+    await h.run(at('2027-01-29'), server().channel);
+    expect(await trouble()).toBeNull();
   });
 
   describe('when the mail server fails', () => {

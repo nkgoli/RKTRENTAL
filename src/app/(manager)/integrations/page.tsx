@@ -22,6 +22,7 @@ import { AutoSaveSettings } from './AutoSaveSettings';
 import { ChannelSetup } from '@/components/notifications/ChannelSetup';
 import { loadReminderChannels } from '@/components/notifications/server';
 import { sessionChannel } from '@/lib/mail/channel';
+import { noticeSettings } from '@/lib/notifications/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -180,10 +181,11 @@ export default async function Page({
 }) {
   const session = await requireManagerRole();
   const { notice, error } = await searchParams;
-  const [view, channels, mail] = await Promise.all([
+  const [view, channels, mail, notices] = await Promise.all([
     loadIntegrations(session.organizationId, db.providerConnection),
     loadReminderChannels(session.organizationId),
     sessionChannel(session),
+    noticeSettings(session.organizationId),
   ]);
   const { payments, screening, comps } = view.settings;
   const providers = [...view.groups.payments, ...view.groups.screening, ...view.groups.comps];
@@ -231,7 +233,7 @@ export default async function Page({
           </div>
         </div>
       ))}
-      <ChannelSetup channels={channels} mail={mail} />
+      <ChannelSetup channels={channels} mail={mail} automatic={Object.keys(notices).length} />
 
       <Section title="Payment providers">
         <div className="grid-2">

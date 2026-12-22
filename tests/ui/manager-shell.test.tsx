@@ -25,10 +25,11 @@ const sidebar = () => document.getElementById('manager-sidebar')!;
 const tabbar = () => screen.getByRole('navigation', { name: 'Sections' });
 
 describe('ManagerShell phone navigation', () => {
-  it('replaces the drawer with an app bar, notifications and the account menu', () => {
+  it('replaces the drawer with an app bar, reminders and the account menu', () => {
     render(ui());
     expect(screen.queryByRole('button', { name: 'Open menu' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Notifications' }).getAttribute('href')).toBe(
+    const bar = document.querySelector<HTMLElement>('.appbar')!;
+    expect(within(bar).getByRole('link', { name: 'Reminders' }).getAttribute('href')).toBe(
       '/notifications',
     );
     expect(screen.getByRole('button', { name: 'Account menu · JM' })).toBeTruthy();

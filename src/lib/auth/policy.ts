@@ -14,6 +14,9 @@ const managerRoutes = [
   '/maintenance',
   '/documents',
   '/integrations',
+  '/notifications',
+  '/rent-analysis',
+  '/roi-analysis',
   '/more',
 ];
 

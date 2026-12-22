@@ -21,8 +21,8 @@ const open = (mode: 'live' | 'sandbox'): MailChannel => ({
   transport: { name: mode, send: vi.fn() },
 });
 const off: MailChannel = { mode: 'off', reason: 'Email isn’t set up.' };
-const show = (EMAIL: ChannelState, mail: MailChannel, SMS = missing) => {
-  render(<ChannelSetup channels={{ EMAIL, SMS }} mail={mail} />);
+const show = (EMAIL: ChannelState, mail: MailChannel, SMS = missing, automatic = 0) => {
+  render(<ChannelSetup channels={{ EMAIL, SMS }} mail={mail} automatic={automatic} />);
   return screen.getAllByRole('listitem').map((item) => item.textContent);
 };
 const press = () => userEvent.click(screen.getByRole('button', { name: 'Send test email' }));
@@ -41,6 +41,15 @@ describe('email and texts on Integrations', () => {
     expect(show(state('live'), open('live'), state('live'))[0]).toContain('Live');
     cleanup();
     expect(show(state('sandbox'), open('sandbox'))[0]).toContain('Sandbox · not delivered');
+  });
+
+  it('leads to the emails that go out by themselves', () => {
+    expect(show(state('live'), open('live'))[2]).toContain('Automatic emails · off');
+    expect(screen.getByRole('link', { name: 'Choose automatic emails' }).getAttribute('href')).toBe(
+      '/notifications/automatic',
+    );
+    cleanup();
+    expect(show(state('live'), open('live'), missing, 3)[2]).toContain('Automatic emails · 3 on');
   });
 
   it('points out a setup that is half done or contradicts itself', () => {

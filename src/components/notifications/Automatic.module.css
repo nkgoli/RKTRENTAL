@@ -1,0 +1,179 @@
+/* The reminders' two views, and the emails that go out by themselves. */
+.tabs {
+  display: flex;
+  gap: 24px;
+  /* The page keeps a wide distance between its parts: these belong to what is below them. */
+  margin-bottom: -8px;
+  border-bottom: 1px solid var(--rr-border);
+}
+.tabs a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 2px;
+  border-bottom: 2px solid transparent;
+  color: var(--design-muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+.tabs a[aria-current] {
+  border-bottom-color: var(--design-primary);
+  color: var(--design-primary);
+  font-weight: 600;
+}
+.page {
+  display: grid;
+  gap: 28px;
+  min-width: 0;
+}
+.kinds {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kinds li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+.kinds li + li {
+  border-top: 1px solid var(--rr-border);
+}
+.kind {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--design-muted);
+}
+.kind strong {
+  color: var(--design-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--hue-tint);
+  color: var(--hue-ink);
+}
+.tile svg {
+  width: 20px;
+  height: 20px;
+}
+.history {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.history header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.history h2 {
+  margin: 0;
+  font: 500 var(--rr-h3, 17px) / 1.35 var(--design-heading-font);
+}
+.person,
+.subject {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.person a {
+  color: var(--design-text);
+  text-decoration: none;
+}
+.person a:hover {
+  color: var(--design-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.person small,
+.subject small {
+  display: block;
+  margin-top: 2px;
+  color: var(--design-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.person small {
+  overflow-wrap: anywhere;
+}
+.subject {
+  /* A long one takes two lines before it pushes the status out of sight. */
+  white-space: normal;
+}
+.subject small {
+  color: var(--rr-bad);
+}
+.subject .tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+.subject .tile svg {
+  width: 16px;
+  height: 16px;
+}
+.table td:last-child,
+.table th:last-child {
+  text-align: right;
+}
+.table time {
+  white-space: nowrap;
+}
+.empty {
+  margin: 0;
+  padding: 28px 20px;
+  color: var(--design-muted);
+  text-align: center;
+}
+.sample {
+  display: block;
+  width: 100%;
+  height: min(620px, 62vh);
+  border: 1px solid var(--rr-border);
+  border-radius: 14px;
+  background: #f4f7fd;
+}
+
+@media (max-width: 640px) {
+  .kinds li {
+    gap: 10px;
+  }
+  .kind strong,
+  .when {
+    display: block;
+  }
+  .when::first-letter {
+    text-transform: uppercase;
+  }
+  .dot {
+    display: none;
+  }
+  .subject {
+    margin-top: 6px;
+    color: var(--design-text);
+  }
+  /* In line with the name above it. */
+  .subject .tile {
+    margin-inline: 2px;
+  }
+  .date {
+    padding-left: 44px;
+  }
+  /* In line with the switches above. */
+  .table {
+    --rr-card-pad: 16px;
+  }
+}

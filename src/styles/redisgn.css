@@ -624,6 +624,7 @@ a.summary-stat:hover {
   text-transform: none;
 }
 .table th,
+.table tbody th,
 .table td {
   padding: 12px 16px;
 }

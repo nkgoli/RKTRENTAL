@@ -10,6 +10,7 @@ import { Avatar, Badge, type BadgeTone } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { collectionRangeFrom, EXPIRING_WINDOW_DAYS } from '@/lib/dashboard/queries';
 import { requireManagerRole } from '@/lib/auth/access';
+import { emailTrouble } from '@/lib/notifications/history';
 import { formatUsd } from '@/lib/ledger';
 import styles from './dashboard.module.css';
 
@@ -58,13 +59,10 @@ export default async function DashboardPage({
   const session = await requireManagerRole();
   const now = new Date();
   const range = collectionRangeFrom((await searchParams).range);
-  const dashboard = await loadDashboardView(
-    session.organizationId,
-    now,
-    undefined,
-    formatUsd,
-    range,
-  );
+  const [dashboard, trouble] = await Promise.all([
+    loadDashboardView(session.organizationId, now, undefined, formatUsd, range),
+    emailTrouble(session),
+  ]);
   const collectionPercent = dashboard.rentDueCents
     ? Math.min(100, Math.round((dashboard.rentCollectedCents / dashboard.rentDueCents) * 100))
     : 0;
@@ -74,7 +72,8 @@ export default async function DashboardPage({
   const needsCount =
     (rentRoll.lateCount || unmatched ? 1 : 0) +
     (dashboard.openApplications ? 1 : 0) +
-    (urgentRequest ? 1 : 0);
+    (urgentRequest ? 1 : 0) +
+    (trouble ? 1 : 0);
   const vacant = Math.max(0, dashboard.unitsTotal - dashboard.unitsOccupied);
   const appBreakdown = [
     apps.SUBMITTED && `${apps.SUBMITTED} awaiting consent`,
@@ -244,6 +243,16 @@ export default async function DashboardPage({
               </>
             )}
           </div>
+          {trouble && (
+            <div className={styles.needItem} data-hue="coral">
+              <NeedTile icon="bell" />
+              <p className={`eyebrow ${styles.danger}`}>Automatic emails</p>
+              <h3>{trouble}</h3>
+              <Link className={styles.itemLink} href="/notifications/automatic">
+                Open reminders →
+              </Link>
+            </div>
+          )}
         </section>
 
         <div className={styles.sideColumn}>
@@ -311,9 +320,9 @@ export default async function DashboardPage({
             <Link
               className="section-link"
               href="/leases?tab=expiring"
-              aria-label={`View all ${dashboard.expiringSoonCount} leases ending within ${EXPIRING_WINDOW_DAYS} days`}
+              aria-label={`All leases ending within ${EXPIRING_WINDOW_DAYS} days`}
             >
-              View all {dashboard.expiringSoonCount} leases →
+              All leases →
             </Link>
           </div>
           {dashboard.expiringLeases.length ? (

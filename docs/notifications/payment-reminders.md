@@ -1,6 +1,6 @@
 # Overdue payment reminders
 
-This service adds manager-reviewed email/SMS reminders alongside the existing notification sweep and mock email outbox. It uses the existing ledger allocation and RENT_LATE message library. It does not change authentication, signing, PDF or payment settlement behavior. Deploy the additive migration and regenerate Prisma before using it:
+This service adds email/SMS reminders that a manager reviews and sends, alongside the [emails that go out by themselves](email.md#emails-that-go-out-by-themselves). It uses the existing ledger allocation and RENT_LATE message library. It does not change authentication, signing, PDF or payment settlement behavior. Deploy the additive migration and regenerate Prisma before using it:
 
 ```powershell
 npm.cmd ci
@@ -63,7 +63,7 @@ External transmission cannot be atomic with ledger updates. State is rechecked i
 
 ## External configuration
 
-Defaults fail closed outside explicit sandbox mode. `ROCKETRENTAL_SANDBOX=true` records mock attempts and forbids connected live providers. No recipients are contacted in sandbox. Existing notification sweep behavior and its outbox remain unchanged; these new adapters are selected only for payment reminders.
+Defaults fail closed outside explicit sandbox mode. `ROCKETRENTAL_SANDBOX=true` records mock attempts and forbids connected live providers. No recipients are contacted in sandbox. Automatic emails use the same mail server and are kept in `EmailDelivery`, not here.
 
 For live operation, an operator must turn sandbox off, set `REMINDERS_LIVE_ENABLED=true`, and configure an existing SMTP relay or Twilio account. Email uses the shared mail server described in [Email](email.md) (`ROCKETRENTAL_SMTP_*`) unless the organization has a connection of its own. For that, and for SMS in any case, create exactly one `CONNECTED` ProviderConnection row per organization's channel: kind `EMAIL`, provider `smtp`, or kind `SMS`, provider `twilio`. Connection `settings` contains only `{ "credentialPrefix": "RR_REMINDER_ORG_EMAIL" }` (or another prefix matching `RR_REMINDER_[A-Z0-9_]+`). This follows the existing organization-scoped ProviderConnection convention. The integration screen currently has no email/SMS connection editor; provision these rows through your existing authorized server administration process. Do not put secrets in settings, source, client bundles or logs.
 

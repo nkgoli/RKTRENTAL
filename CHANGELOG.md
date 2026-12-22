@@ -4,6 +4,15 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ## [Unreleased] — 2026-12-22
 
+### Automatic emails
+
+- Rent due, rent late, repair updates and a lease that is ending can be emailed to tenants. Each is turned on under **Reminders → Automatic**, where **Preview** shows it and **History** says what became of every email. All start off.
+- The server sends them once an hour during the day, each once per person, and tries again what failed. In a sandbox they are kept to look at.
+- Tenants turn them off with **Email notices** in their account menu, without being signed out.
+- The dashboard points out automatic emails that can't get out, or a tenant whose address was refused. Integrations shows how many are on.
+- Payment reminders is now called Reminders, with Overdue rent and Automatic side by side. Signing in leads back to it, and to Rent analysis and ROI analysis, instead of to the dashboard.
+- Before, these four were noted down when somebody called `POST /api/notifications/run`, and never sent.
+
 ### Owners
 
 - Owners can be added, changed, invited and removed in the app, under **People → Owners**. The list shows what is theirs and whether they can sign in.

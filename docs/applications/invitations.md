@@ -32,7 +32,7 @@ The applicant explicitly confirms their details before submitting. This confirma
 
 Apply the migration and generate the Prisma client before starting the updated server. The new migration is `20261026000000_application_invitations`; existing migrations are unchanged.
 
-Invitations reuse `reminder-transport.ts` and its SMTP configuration, TLS, timeout and error classification. The older `notifications/provider.ts` durable mock and existing notification behavior are unchanged. Invitation attempts have their own durable table; a sandbox invitation does not masquerade as a delivered `EmailDelivery` row.
+Invitations reuse `reminder-transport.ts` and its SMTP configuration, TLS, timeout and error classification. Invitation attempts have their own durable table; a sandbox invitation does not masquerade as a delivered `EmailDelivery` row.
 
 | Observed state  | Manager meaning                                                                                                        |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------- |

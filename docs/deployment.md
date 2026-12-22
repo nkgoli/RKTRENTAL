@@ -90,7 +90,9 @@ the default everywhere is **sandbox**:
 - **Email** — a sandbox keeps each message in the notification outbox
   (`EmailDelivery`) and sends nothing. With a mail server set up, login
   invites, leases to sign, signed leases and password resets are really
-  sent; see [Email](notifications/email.md).
+  sent, and so are the automatic emails a manager turns on. The server
+  sends those itself once an hour, so it has to keep running; see
+  [Email](notifications/email.md).
 
 Before enabling any live provider, review its adapter, move the real keys
 into your secret store (never into committed documentation or an image layer), and

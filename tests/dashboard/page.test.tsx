@@ -2,12 +2,17 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { DashboardView } from '@/components/dashboard/assemble';
 
-const { load, guard } = vi.hoisted(() => ({ load: vi.fn(), guard: vi.fn() }));
+const { load, guard, trouble } = vi.hoisted(() => ({
+  load: vi.fn(),
+  guard: vi.fn(),
+  trouble: vi.fn(async (): Promise<string | null> => null),
+}));
 vi.mock('@/components/dashboard/assemble', () => ({
   loadDashboardView: load,
   initialsOf: () => 'AR',
 }));
 vi.mock('@/lib/auth/access', () => ({ requireManagerRole: guard }));
+vi.mock('@/lib/notifications/history', () => ({ emailTrouble: trouble }));
 import DashboardPage from '@/app/(manager)/dashboard/page';
 import DashboardError from '@/app/(manager)/dashboard/error';
 
@@ -123,6 +128,19 @@ describe('dashboard presentation', () => {
     expect(html).toContain('Check posted charges');
     expect(html).not.toContain('All paid up');
     expect(html).not.toContain('No rent is late');
+  });
+
+  it('points out automatic emails that don’t get out, and only then', async () => {
+    guard.mockResolvedValue({ organizationId: 'org-current', name: 'Jordan Mills' });
+    load.mockResolvedValue(empty);
+    const page = async () =>
+      renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve({}) }));
+    const calm = await page();
+    expect(calm).not.toContain('Automatic emails');
+    trouble.mockResolvedValueOnce('The mail server can’t be reached.');
+    const html = await page();
+    expect(html).toContain('The mail server can’t be reached.');
+    expect(html).toContain('href="/notifications/automatic"');
   });
 
   it('renders each panel as a bordered card', async () => {

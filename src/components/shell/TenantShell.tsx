@@ -6,6 +6,7 @@ import type { Hue } from '../art/hues';
 import { cx } from '../ui/cx';
 import { Icon } from './Icons';
 import { AccountMenu } from './AccountMenu';
+import { EmailNotices } from './EmailNotices';
 import { findTenantTab, isActive, tenantTabs } from './nav';
 import { ToastProvider } from '../ui/Toast';
 import { RoleNotice } from './RoleNotice';
@@ -25,11 +26,14 @@ export function TenantShell({
   initials = 'AR',
   name,
   premises,
+  emailNotices,
 }: {
   children: ReactNode;
   initials?: string;
   name?: string;
   premises?: string;
+  /** Whether they get emails about rent, repairs and their lease. */
+  emailNotices?: boolean;
 }) {
   const pathname = usePathname() ?? '';
   const current = findTenantTab(pathname);
@@ -68,7 +72,9 @@ export function TenantShell({
           <nav className={styles.topTabs} aria-label="Tenant desktop">
             {tabs}
           </nav>
-          <AccountMenu initials={initials} name={name} description={premises} />
+          <AccountMenu initials={initials} name={name} description={premises}>
+            {emailNotices !== undefined && <EmailNotices on={emailNotices} />}
+          </AccountMenu>
         </header>
         <main className={`phone-body ${styles.body}`} id="tenant-main" tabIndex={-1}>
           <RoleNotice role="tenant" />

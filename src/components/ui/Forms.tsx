@@ -114,10 +114,12 @@ export function SearchInput({
 export function Switch({
   on,
   label,
+  disabled,
   onChange,
 }: {
   on: boolean;
   label: string;
+  disabled?: boolean;
   onChange?: (next: boolean) => void;
 }) {
   return (
@@ -126,6 +128,7 @@ export function Switch({
       role="switch"
       aria-checked={on}
       aria-label={label}
+      disabled={disabled}
       className={cx('switch', on && 'on')}
       onClick={() => onChange?.(!on)}
     />

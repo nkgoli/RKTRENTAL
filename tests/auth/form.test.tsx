@@ -47,8 +47,9 @@ it('keeps the email, clears and focuses the password after rejected credentials'
   await userEvent.type(password, 'wrong-password');
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(INVALID_CREDENTIALS));
+  // It is emptied a moment after the message is there.
+  await waitFor(() => expect(password.value).toBe(''));
   expect(email.value).toBe('alex@example.com');
-  expect(password.value).toBe('');
   expect(password.getAttribute('aria-invalid')).toBe('true');
   expect(document.activeElement).toBe(password);
   expect(screen.getByRole('link', { name: 'Forgot password?' }).getAttribute('href')).toBe(

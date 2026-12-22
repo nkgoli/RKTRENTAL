@@ -7,7 +7,8 @@ import { managerNav, type ManagerNavItem } from './nav';
 
 const destinations: ManagerNavItem[] = [
   ...managerNav.flatMap((group) => group.items.filter((item) => !item.hidden)),
-  { label: 'Payment reminders', href: '/notifications', icon: 'bell' },
+  { label: 'Reminders', href: '/notifications', icon: 'bell' },
+  { label: 'Automatic emails', href: '/notifications/automatic', icon: 'bell' },
   { label: 'Portfolio returns', href: '/returns', icon: 'returns' },
   { label: 'Application invitations', href: '/applications/invitations', icon: 'applications' },
   { label: 'Lease templates', href: '/leases/templates', icon: 'leases' },
@@ -22,6 +23,7 @@ const aliases: Record<string, string[]> = {
   '/maintenance': ['Open repairs'],
   '/maintenance/new': ['Repairs'],
   '/payments': ['Open rent roll', 'Check rent roll'],
+  '/notifications': ['Payment reminders', 'Overdue rent'],
 };
 
 /** Search only manager destinations. Never send keystrokes or load customer records. */

@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { ReminderWorkspace } from '@/components/notifications/ReminderWorkspace';
 import { loadReminderChannels, loadReminderChoices } from '@/components/notifications/server';
 import { unitName } from '@/lib/properties/format';
+import { ReminderTabs } from './ReminderTabs';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,10 +42,11 @@ export default async function RemindersPage({
   return (
     <>
       <PageHeader
-        title="Payment reminders"
+        title="Reminders"
         back={{ href: returnHref, label: returnLabel }}
         actions={[{ label: 'Email and text setup', href: '/integrations#payment-reminders' }]}
       />
+      <ReminderTabs current="overdue" />
       <ReminderWorkspace
         choices={choices}
         channels={channels}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { signOutAction } from '@/app/(auth)/sign-out/actions';
 import { Avatar } from '../ui/Badge';
@@ -19,10 +19,13 @@ export function AccountMenu({
   initials,
   name,
   description,
+  children,
 }: {
   initials: string;
   name?: string;
   description?: string;
+  /** Settings of their own, above signing out. */
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -66,6 +69,7 @@ export function AccountMenu({
             <strong>{name ?? 'Your account'}</strong>
             {description && <small>{description}</small>}
           </div>
+          {children}
           <form action={signOutAction}>
             <SignOutButton />
           </form>

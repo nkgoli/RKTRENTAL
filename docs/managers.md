@@ -34,6 +34,10 @@ summarises occupancy, rent due and open work across the portfolio.
   webhooks update payment status automatically (see the deployment guide).
   What is left on a lease that is over can still be recorded with
   **Record payment** on the lease, its ledger or the property.
+- **Reminders** (`/notifications`) — **Overdue rent** writes to the tenants of
+  one lease after you have seen the text. **Automatic** turns on emails that
+  go out by themselves: rent due, rent late, repair updates and a lease that
+  is ending. Each has a preview, and **History** shows what was sent.
 - **Maintenance** (`/maintenance`) — triage requests by priority, assign a
   vendor, move them New -> Assigned -> In progress -> Done, and attach
   photos. Tenants see status updates on their repairs page.

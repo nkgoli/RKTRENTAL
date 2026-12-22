@@ -50,7 +50,7 @@ async function remindFromRow(page: Page, leaseId: string, tenant: { id: string; 
   );
   await link.click();
   await expect(page).toHaveURL(new RegExp(`/notifications\\?leaseId=${leaseId}&`));
-  await expect(page.getByRole('heading', { name: 'Payment reminders' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Reminders' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Lease' })).toHaveValue(leaseId);
 }
 

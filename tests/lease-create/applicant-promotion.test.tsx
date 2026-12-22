@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   renewal: vi.fn(),
   taken: vi.fn(),
   channel: vi.fn(),
+  owners: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   notFound: () => {
@@ -34,7 +35,7 @@ vi.mock('@/lib/db/client', () => ({
   db: {
     application: { findFirst: mocks.application, findMany: mocks.applications },
     lease: { findFirst: mocks.renewed, findMany: async () => [] },
-    user: { findFirst: async () => null },
+    user: { findFirst: async () => null, findMany: mocks.owners },
     tenant: {
       findMany: async () => [
         {
@@ -116,6 +117,7 @@ beforeEach(() => {
   mocks.draft.mockResolvedValue(null);
   mocks.openDraft.mockResolvedValue(null);
   mocks.taken.mockResolvedValue(new Set());
+  mocks.owners.mockResolvedValue([]);
   mocks.channel.mockResolvedValue({ mode: 'off', reason: 'Email isn’t set up.' });
   mocks.fresh.mockImplementation(async (_org, { tenant }) =>
     emptyDraft(
@@ -227,5 +229,16 @@ describe('applicant-derived lease tenant identity', () => {
     expect(await problems()).toEqual({ saved: null, collision: null });
     mocks.taken.mockResolvedValue(new Set(['collision']));
     expect(await problems()).toEqual({ saved: null, collision: 'Email used by another login' });
+  });
+  it('brings the owners to choose from only while the property has none', async () => {
+    const olive = { id: 'olive', name: 'Olive Tran', email: 'olive@example.test' };
+    mocks.owners.mockResolvedValue([olive]);
+    expect((await page()).owners).toEqual([olive]);
+    mocks.options.mockResolvedValue({
+      units: [{ ...unit, property: { ...unit.property, ownerId: 'olive' } }],
+      tenants,
+    });
+    expect((await page()).owners).toEqual([]);
+    expect(mocks.owners).toHaveBeenCalledTimes(1);
   });
 });

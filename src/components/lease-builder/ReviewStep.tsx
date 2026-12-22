@@ -2,10 +2,13 @@
 
 import type { Ref } from 'react';
 import ws from '@/components/lease-document/workspace.module.css';
+import { ChooseOwner } from '@/components/owners/ChooseOwner';
 import { Avatar } from '@/components/ui/Badge';
 import { leaseLimits } from '@/lib/lease-create/fees';
 import { STEP, WIZARD_STEPS, type WizardDraft } from '@/lib/lease-create/types';
+import type { SavedOwner } from '@/lib/owners/service';
 import { initials } from '@/lib/properties/format';
+import type { OwnerChoice } from '@/app/(manager)/owners/actions';
 import type { StepProps } from './controls';
 import { Files, type LeaseFile } from './Files';
 import { MoveInCharges } from './RentStep';
@@ -36,7 +39,9 @@ export function ReviewStep({
   attention,
   signers,
   ownerEmail,
-  propertyId,
+  property,
+  owners,
+  onOwner,
   charges,
   leaseId,
   files,
@@ -51,7 +56,10 @@ export function ReviewStep({
   attention: Ref<HTMLElement>;
   signers: Signer[];
   ownerEmail?: string;
-  propertyId: string;
+  property: { id: string; name: string };
+  /** Who can be made the property's owner while it has none. */
+  owners: SavedOwner[];
+  onOwner: (choice: OwnerChoice) => void;
   /** Today's date, when what is due has to be listed here. */
   charges: string | null;
   leaseId: string | null;
@@ -133,9 +141,12 @@ export function ReviewStep({
                       Use {ownerEmail}
                     </button>
                   ) : (
-                    <a className={ws.textButton} href={`/properties/${propertyId}/edit`}>
-                      Choose an owner
-                    </a>
+                    <ChooseOwner
+                      property={property}
+                      owners={owners}
+                      className={ws.textButton}
+                      onChosen={onOwner}
+                    />
                   ))}
                 {!signer.landlord && signer.problem && (
                   <a className={ws.textButton} href={`/tenants/${signer.id}#login`}>

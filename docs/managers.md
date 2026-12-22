@@ -14,6 +14,12 @@ summarises occupancy, rent due and open work across the portfolio.
   tenant's page shows whether they can sign in and emails them an invite. When
   their email changes, move the login there too. **Past tenants owe** is what
   people who moved out left unpaid; the Past filter lists who owes most first.
+- **Owners** (`/owners`, under People) — add whoever a property belongs to;
+  they sign its leases. An owner can also be added from the property form, the
+  property's page or the last step of a lease. **Send invite** emails them a
+  link to choose a password, and so does the first lease they have to sign. A
+  new email ends the old login. **Remove** is there until a property or a sent
+  lease is theirs.
 - **Leases** (`/leases`) — create a lease with the wizard (unit, tenants,
   dates, rent, deposit, clauses), send it for e-signature, and follow who has
   signed on the lease page. Everyone who has to sign is emailed a link; a

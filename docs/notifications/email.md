@@ -6,13 +6,13 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 
 | Email          | To                                               | When                                                                                |
 | -------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| Login invite   | A tenant                                         | **Send invite** on the tenant's page                                                |
+| Login invite   | A tenant or an owner                             | **Send invite** on the tenant's page or in the list of owners                       |
 | Lease to sign  | Every tenant and the owner who has not signed    | A lease is sent for signature, or **Email signers** / **Send reminder** on its page |
 | Signed lease   | Everyone who signed, and the manager who sent it | The last signature                                                                  |
 | Password reset | Whoever asks for it                              | **Forgot password?** on the sign-in page                                            |
 | Test           | The manager who asks for it                      | **Send test email** in Integrations                                                 |
 
-- A tenant without a login gets one when their lease is sent. The same email lets them choose a password and then opens the lease.
+- A tenant without a login gets one when their lease is sent. The same email lets them choose a password and then opens the lease. An owner without a password is let in the same way.
 - Whoever sends a lease is not emailed about signing it themselves.
 - Answers go to the manager who sent the invite or the lease.
 - Rent due, late rent, repair and renewal notices are recorded in the outbox and not emailed.
@@ -48,7 +48,7 @@ Without `ROCKETRENTAL_APP_URL`, links start with the address the manager is usin
 
 ## When an email fails
 
-The lease page, the tenant's page and the test email say what happened. A lease that was sent stays open for signature either way; **Email signers** tries again for whoever was not reached, and **Copy signing link** works for people who already have a login.
+The lease page, the tenant's page, the list of owners and the test email say what happened. A lease that was sent stays open for signature either way; **Email signers** tries again for whoever was not reached, and **Copy signing link** works for people who already have a login.
 
 | Message                                            | `errorCode`                      | Check                                                                            |
 | -------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------- |

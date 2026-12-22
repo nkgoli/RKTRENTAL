@@ -1,0 +1,90 @@
+/* Owners: the list, the picker and the form, wherever they open. */
+.consequence {
+  margin: 0;
+  color: var(--design-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.remove {
+  margin-right: auto;
+}
+
+/* Picking one: every row is a button. */
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--design-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.choices {
+  max-height: min(360px, 48dvh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--rr-border);
+  border-radius: 12px;
+  list-style: none;
+}
+.choices li + li {
+  border-top: 1px solid var(--rr-border);
+}
+.choices button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.choices button:hover:not(:disabled) {
+  background: var(--rr-hover);
+}
+.choices button:focus-visible {
+  outline: 2px solid var(--design-primary);
+  outline-offset: -2px;
+}
+.choices button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.who {
+  display: grid;
+  min-width: 0;
+  line-height: 1.4;
+}
+.who > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who strong {
+  font-weight: 500;
+}
+.who > span {
+  color: var(--design-muted);
+  font-size: 13px;
+}
+.none,
+.problem {
+  margin: 0;
+  font-size: 13px;
+}
+.none {
+  color: var(--design-muted);
+}
+.problem {
+  color: var(--rr-bad);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inviteMail, signedMail, signMail, testMail } from '@/lib/mail/messages';
+import { inviteMail, ownerInviteMail, signedMail, signMail, testMail } from '@/lib/mail/messages';
 
 const lease = {
   place: 'Maple Court · Unit 2A',
@@ -82,6 +82,32 @@ it('invites a tenant with or without a home', () => {
     subject: 'Your login for Harbor Homes',
     facts: [],
   });
+});
+
+it('invites an owner to what is theirs, one property or many', () => {
+  const invite = (...homes: string[]) =>
+    ownerInviteMail({
+      ...from,
+      name: 'Olive Tran',
+      url: 'https://rentals.example/welcome/secret',
+      homes,
+    });
+  expect(invite('Maple Court')).toMatchObject({
+    subject: 'Your login for Maple Court',
+    heading: 'Set up your login',
+    text: [
+      'Jordan Mills invited you to RocketRental, to read and sign the leases for your property.',
+    ],
+    facts: [{ label: 'Property', value: 'Maple Court' }],
+    action: { label: 'Choose a password', private: true },
+    from: 'Harbor Homes',
+  });
+  const many = invite('Ash', 'Birch', 'Cedar', 'Dogwood', 'Elm');
+  expect(many.subject).toBe('Your login for Harbor Homes');
+  expect(many.text[0]).toContain('the leases for your properties.');
+  expect(many.facts).toEqual([{ label: 'Properties', value: 'Ash, Birch, Cedar and 2 more' }]);
+  // Before anything is theirs, the email names only who invites them.
+  expect(invite()).toMatchObject({ subject: 'Your login for Harbor Homes', facts: [] });
 });
 
 it('tells everyone once a lease is signed', () => {

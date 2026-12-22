@@ -13,10 +13,11 @@ recorded, including ticked options and free text.
 
 The last step of the builder lists the signers and what still needs attention. It refuses
 to start or send a lease while a blank is empty or two terms contradict each other. The
-landlord's signer is the property's owner; every tenant needs a linked account. "Start and
-send" starts the lease and sends it; "Start without sending" only starts it, and the lease
-page can send it later. No email or text message is sent. The finished screen and the lease
-page give a link to share.
+landlord's signer is the property's owner, who can be chosen or added right there; a tenant
+without an account gets one. "Send for signature" starts the lease and sends it; "Start
+without sending" only starts it, and the lease page can send it later. Everyone who has to
+sign is emailed, see [email](../notifications/email.md). The finished screen and the lease
+page say what became of each email and give a link to share when one is missing.
 
 A lease nobody has fully signed or paid on can be taken back with "Edit lease". That retires
 the sent version, so everyone signs the new one.
@@ -125,10 +126,10 @@ agreement/party/file counts. Run it with `node --import ./prisma/os-userinfo.mjs
 ## Deployment requirements
 
 Apply the individual-signing and signed-archive migrations, generate Prisma, retain
-the archival fonts and configure durable file storage. Each property must have its
-designated owner account and each tenant must have a matching linked account.
-No automatic email/SMS delivery is implemented; share the signing page link with
-the parties through an authorized channel. A configured authenticated notification
+the archival fonts and configure durable file storage. Each property must have an
+owner, added under People → Owners, and each tenant an email. Signers are emailed once
+[email](../notifications/email.md) is set up; until then, share the signing page link
+with people who already have a login. A configured authenticated notification
 job is still required for archival recovery when nobody is browsing; status reads
 retry due work while a party visits. See [signing service](individual-signing.md)
 and [archival service](signed-archive.md). No Preview was published, deployment made

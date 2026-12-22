@@ -47,7 +47,7 @@ export const withTenant = {
 
 export const builderProps = (overrides: Partial<LeaseBuilderProps> = {}): LeaseBuilderProps => ({
   placeLabel: 'Synthetic Court · Unit 2',
-  propertyId: 'property-synthetic',
+  property: { id: 'property-synthetic', name: 'Maple Court' },
   owner: { name: 'Synthetic Owner', email: 'owner@example.test', role: 'OWNER' },
   tenants: [tenant],
   templates: [smallLease()],

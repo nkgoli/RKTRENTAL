@@ -24,6 +24,7 @@ import {
 } from '@/lib/tenants/status';
 import { redirect } from 'next/navigation';
 import { applicationsHref } from './navigation';
+import { PeopleTabs } from './PeopleTabs';
 import { StatusView } from './StatusView';
 import { TenantPager } from './Pager';
 import styles from './tenants.module.css';
@@ -86,7 +87,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
   return (
     <div className={styles.scope}>
       <PageHeader
-        title="Tenant directory"
+        title="People"
         actions={[
           {
             label: 'Review applications',
@@ -97,22 +98,13 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
         ]}
       />
 
-      <nav className={styles.tabs} aria-label="Tenant views">
-        <Link
-          href={href({ q, property })}
-          aria-current={view === 'directory' ? 'page' : undefined}
-          className={view === 'directory' ? styles.selectedTab : undefined}
-        >
-          Directory
-        </Link>
-        <Link
-          href={`/tenants?${new URLSearchParams({ view: 'status', ...(q ? { q } : {}), ...(property ? { property } : {}) })}`}
-          aria-current={view === 'status' ? 'page' : undefined}
-          className={view === 'status' ? styles.selectedTab : undefined}
-        >
-          Status
-        </Link>
-      </nav>
+      <PeopleTabs
+        current={view === 'status' ? 'status' : 'tenants'}
+        hrefs={{
+          tenants: href({ q, property }),
+          status: `/tenants?${new URLSearchParams({ view: 'status', ...(q ? { q } : {}), ...(property ? { property } : {}) })}`,
+        }}
+      />
 
       {view === 'status' ? (
         <StatusView

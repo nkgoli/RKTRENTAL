@@ -9,6 +9,7 @@ import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
 import ws from '@/components/lease-document/workspace.module.css';
 import { FileLinks } from '@/components/lease-signing/FileLinks';
 import signingStyles from '@/components/lease-signing/signing.module.css';
+import { ChooseOwner } from '@/components/owners/ChooseOwner';
 import { RentLedger, RentLedgerRows } from '@/components/payments/RentLedger';
 import {
   recentLedgerRows,
@@ -40,6 +41,7 @@ import { leasesDb } from '@/lib/leases/queries';
 import { canReopen } from '@/lib/leases/reopen';
 import { termsLocked } from '@/lib/leases/service';
 import { sessionChannel } from '@/lib/mail/channel';
+import { propertiesDb } from '@/lib/properties/data';
 import { formatAddress, formatDate, initials, unitName } from '@/lib/properties/format';
 import { EditTermsForm, FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
 import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
@@ -221,6 +223,10 @@ export default async function LeaseDetailPage({
     lease.status === 'ACTIVE' &&
     writing.written &&
     (await canReopen(organizationId, lease.id));
+  const owners =
+    activeTab === 'agreement' && lease.status === 'ACTIVE' && !property.ownerId
+      ? await propertiesDb(organizationId).listOwners()
+      : null;
   const { monthToMonth } = writing;
   // Past its end date with nothing after it, a lease that says so runs on month to month.
   const openEnded = monthToMonth || (writing.continues && !next && hasEnded(lease, now));
@@ -661,6 +667,15 @@ export default async function LeaseDetailPage({
                     file={signedFile}
                     archiveStatus={sent?.archiveStatus ?? null}
                     uploadHref={tabHref('documents')}
+                    chooseOwner={
+                      owners && (
+                        <ChooseOwner
+                          property={{ id: property.id, name: property.name }}
+                          owners={owners}
+                          className="btn btn-primary btn-sm"
+                        />
+                      )
+                    }
                   />
                 )}
                 <section className={styles.card} aria-labelledby="lease-terms-heading">

@@ -14,6 +14,8 @@ const fixture = vi.hoisted(() => ({
   /** The lease that takes over the home. */
   next: null as { id: string; startDate: Date } | null,
   mode: 'off' as 'off' | 'sandbox' | 'live',
+  /** Who can be made the property's owner. */
+  owners: [] as { id: string; name: string; email: string }[],
   /** The emails about it, newest first. */
   mails: [] as Record<string, unknown>[],
 }));
@@ -39,6 +41,7 @@ vi.mock('@/lib/db/client', () => ({
     leaseTemplate: { findFirst: async () => ({ id: 'template-1', name: 'Texas lease' }) },
     unit: { count: async () => 1 },
     emailDelivery: { findMany: async () => fixture.mails },
+    user: { findMany: async () => fixture.owners },
   },
 }));
 vi.mock('@/lib/mail/channel', () => ({ sessionChannel: async () => ({ mode: fixture.mode }) }));
@@ -53,6 +56,7 @@ vi.mock('@/app/(manager)/leases/actions', () => ({
   deleteDraftLeaseAction: vi.fn(),
 }));
 vi.mock('@/app/(manager)/leases/new/actions', () => ({ prepareSigningAction: vi.fn() }));
+vi.mock('@/app/(manager)/owners/actions', () => ({ chooseOwnerAction: vi.fn() }));
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ refresh: vi.fn() }),
@@ -190,6 +194,7 @@ beforeEach(() => {
       isImplicit: false,
       property: {
         id: 'property-1',
+        ownerId: 'user-owner' as string | null,
         name: 'Maple Court',
         street: '214 Maple Ave',
         city: 'Austin',
@@ -339,6 +344,22 @@ describe('agreement tab', () => {
     expect(paper).toContain('As a home and an office.');
     expect(paper).toContain('Alex Rivera Tenant');
     expect(paper).not.toContain('Oct 1');
+  });
+
+  it('asks for an owner first when the property has none, as nobody could sign for one', async () => {
+    fixture.lease.eSignStatus = 'NOT_SENT';
+    const { property } = fixture.lease.unit as { property: { ownerId: string | null } };
+    expect((await agreementTab()).beside).toContain('Send for signature');
+    property.ownerId = null;
+    fixture.owners = [{ id: 'olive', name: 'Olive Tran', email: 'olive@example.com' }];
+    const { beside } = await agreementTab();
+    expect(beside).toContain('No owner on this property.');
+    expect(beside).toContain('Choose an owner');
+    expect(beside).toContain('Olive Tran');
+    expect(beside).not.toContain('Send for signature');
+    // A lease that is over is not sent, whoever owns the property.
+    fixture.lease.status = 'ENDED';
+    expect((await agreementTab()).beside).not.toMatch(/Choose an owner|No owner/);
   });
 
   it('goes back to the builder while nothing has come of the lease, else edits its terms', async () => {

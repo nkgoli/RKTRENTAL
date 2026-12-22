@@ -3,10 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireRole } from '@/lib/auth/access';
-import { AccountError, inviteTenant } from '@/lib/auth/accounts';
-import { sessionChannel } from '@/lib/mail/channel';
-import { MailPaceError } from '@/lib/mail/pace';
-import { mailStatus, type MailStatus } from '@/lib/mail/status';
+import { inviteTenant } from '@/lib/auth/accounts';
+import { inviteResult } from '@/lib/auth/invite-result';
+import type { InviteResult } from '@/lib/mail/status';
 import { tenantReturnHref } from './navigation';
 import {
   moveInTenant,
@@ -84,21 +83,12 @@ export async function addNoteAction(
   redirect(resultHref(tenantId, tenantReturnHref(formData.get('returnTo')), { note: true }));
 }
 
-export type InviteState = { mail?: MailStatus; message?: string };
-
 /** Emails a tenant the link to choose a password. `move` gives them a login with a new email. */
-export async function inviteTenantAction(tenantId: string, move = false): Promise<InviteState> {
+export async function inviteTenantAction(tenantId: string, move = false): Promise<InviteResult> {
   const session = await requireRole('MANAGER');
-  const channel = await sessionChannel(session);
-  if (channel.mode === 'off') return { message: channel.reason };
-  try {
-    const mail = await inviteTenant(session, String(tenantId), channel, { move: move === true });
-    return { mail: mailStatus(mail) };
-  } catch (error) {
-    if (error instanceof AccountError || error instanceof MailPaceError)
-      return { message: error.message };
-    throw error;
-  }
+  return inviteResult(session, (channel) =>
+    inviteTenant(session, String(tenantId), channel, { move: move === true }),
+  );
 }
 
 async function leaseAction(

@@ -4,6 +4,8 @@ import { useActionState, useState, type ReactNode } from 'react';
 import { Action, Alert, Badge, Button, Card, CardHeader, Input, Select } from '@/components/ui';
 import { updateUnitAction, type FormState } from '@/app/(manager)/properties/actions';
 import { FieldError } from '@/app/(manager)/properties/_components/FieldError';
+import { ChooseOwner } from '@/components/owners/ChooseOwner';
+import type { SavedOwner } from '@/lib/owners/service';
 import { formatMoney } from '@/lib/properties/format';
 import styles from './WorkspaceOverview.module.css';
 
@@ -268,7 +270,9 @@ export type PropertyFactsValues = {
  * entry, so they are not repeated here.
  */
 export function PropertyFactsCard({
+  propertyId,
   initial,
+  owners,
   unitSummary,
   ownerName,
   rentRoll,
@@ -277,12 +281,13 @@ export function PropertyFactsCard({
 }: {
   propertyId: string;
   initial: PropertyFactsValues;
-  owners: { id: string; name: string }[];
+  /** Who can be chosen while the property has no owner. */
+  owners: SavedOwner[];
   /** @deprecated Shown in the workspace header. */ address?: string;
   /** @deprecated Shown in the workspace header. */ typeLabel?: string;
   /** Optional; the overview shows units in its header eyebrow and units card instead. */
   unitSummary?: string;
-  ownerName: string;
+  ownerName?: string;
   /** Formatted monthly rent roll, e.g. "$21,400 / month". */
   rentRoll?: string;
   /** Quiet "→" links under the list (Returns & ROI, pricing). */
@@ -305,7 +310,11 @@ export function PropertyFactsCard({
         )}
         <div>
           <dt>Owner</dt>
-          <dd>{ownerName}</dd>
+          <dd>
+            {ownerName ?? (
+              <ChooseOwner property={{ id: propertyId, name: initial.name }} owners={owners} />
+            )}
+          </dd>
         </div>
         {rentRoll && (
           <div>

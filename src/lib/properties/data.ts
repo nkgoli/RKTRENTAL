@@ -59,7 +59,7 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
   async function listOwners() {
     const owners = await client.user.findMany({
       where: { organizationId, role: ownerRoles },
-      select: { id: true, name: true },
+      select: { id: true, name: true, email: true },
       orderBy: { name: 'asc' },
     });
     return owners;
@@ -456,6 +456,17 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
     });
   }
 
+  /** Says who owns a property, and changes nothing else about it. */
+  async function setOwner(id: string, ownerId: string): Promise<WriteResult> {
+    const errors = await ownerError(ownerId);
+    if (errors) return { ok: false, errors };
+    const { count } = await client.property.updateMany({
+      where: { id, organizationId },
+      data: { ownerId },
+    });
+    return count ? { ok: true, id } : { ok: false, errors: { _form: 'Property not found' } };
+  }
+
   async function updateRoiInputs(id: string, patch: PropertyRoiInputs): Promise<WriteResult> {
     return client.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Property" WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`;
@@ -652,6 +663,7 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
     getOverviewSignals,
     createProperty,
     updateProperty,
+    setOwner,
     updateRoiInputs,
     setPropertyArchived,
     createUnit,

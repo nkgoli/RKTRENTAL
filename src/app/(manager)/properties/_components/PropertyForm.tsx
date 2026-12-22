@@ -18,6 +18,7 @@ import {
   type FormState,
 } from '../actions';
 import { valuesFrom } from '@/components/analysis/fields';
+import { OwnerDialog } from '@/components/owners/OwnerDialog';
 import type { AnalysisPayload } from '@/lib/analysis';
 import type { PropertyRoiInputs } from '@/lib/properties/roi-inputs';
 import { FieldError } from './FieldError';
@@ -80,6 +81,8 @@ export function PropertyForm({
     return next;
   }, empty);
   const [type, setType] = useState(initial?.type ?? 'MULTI_UNIT');
+  const [added, setAdded] = useState<OwnerOption[]>([]);
+  const [adding, setAdding] = useState(false);
   const [values, setValues] = useState<Record<string, string>>(() =>
     initial
       ? Object.fromEntries(
@@ -258,22 +261,27 @@ export function PropertyForm({
               />
               <FieldError id={`${formId}-yearBuilt-error`} message={e.yearBuilt} />
             </Field>
-            <Field label="Owner" optional>
-              <Select
-                {...inputProps('ownerId')}
-                aria-invalid={!!e.ownerId}
-                aria-describedby={e.ownerId ? `${formId}-ownerId-error` : undefined}
-                style={{ width: '100%' }}
-              >
-                <option value="">No owner</option>
-                {owners.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </Select>
-              <FieldError id={`${formId}-ownerId-error`} message={e.ownerId} />
-            </Field>
+            <div className={styles.owner}>
+              <Field label="Owner" optional>
+                <Select
+                  {...inputProps('ownerId')}
+                  aria-invalid={!!e.ownerId}
+                  aria-describedby={e.ownerId ? `${formId}-ownerId-error` : undefined}
+                  style={{ width: '100%' }}
+                >
+                  <option value="">No owner</option>
+                  {[...owners, ...added].map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </Select>
+                <FieldError id={`${formId}-ownerId-error`} message={e.ownerId} />
+              </Field>
+              <button type="button" onClick={() => setAdding(true)}>
+                New owner
+              </button>
+            </div>
           </FormRow>
         </section>
         <PropertyRoiFields
@@ -302,6 +310,16 @@ export function PropertyForm({
           )}
         </div>
       </form>
+      {adding && (
+        <OwnerDialog
+          onClose={() => setAdding(false)}
+          onSaved={(owner) => {
+            setAdded((before) => [...before, owner]);
+            setValues((previous) => ({ ...previous, ownerId: owner.id }));
+            setAdding(false);
+          }}
+        />
+      )}
     </>
   );
 }

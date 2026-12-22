@@ -4,6 +4,13 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ## [Unreleased] — 2026-12-22
 
+### Owners
+
+- Owners can be added, changed, invited and removed in the app, under **People → Owners**. The list shows what is theirs and whether they can sign in.
+- **Choose an owner** on a property's page, on the last step of a lease and on a lease that is not sent yet picks one or adds one on the spot. The property form has **New owner** next to its list.
+- Correcting an owner's name or phone keeps their login and the links they were sent. A new email ends both, and the form says so first.
+- The tenant directory is now called People, with Tenants, Status and Owners side by side.
+
 ### Balances after moving out
 
 - A tenant who moved out still owing money no longer shows $0.00. The directory totals what past tenants owe and lists who owes most first; the tenant's page links to each lease that is not settled.

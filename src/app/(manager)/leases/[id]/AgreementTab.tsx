@@ -47,6 +47,7 @@ export function SignaturesCard({
   file,
   archiveStatus,
   uploadHref,
+  chooseOwner,
 }: {
   leaseId: string;
   /** The lease is running, so it can be sent. */
@@ -58,6 +59,8 @@ export function SignaturesCard({
   file: { id: string; name: string; mimeType: string } | null;
   archiveStatus: string | null;
   uploadHref: string;
+  /** Finds somebody to sign for the landlord, while the property has no owner. */
+  chooseOwner?: ReactNode;
 }) {
   const { kind, badge, signers, signedOn, changed } = signature;
   const waiting = open && kind === 'OPEN' ? signers.filter((signer) => !signer.signedAt) : [];
@@ -78,6 +81,7 @@ export function SignaturesCard({
           {!file && ' · PDF not stored'}
         </p>
       )}
+      {send && chooseOwner && <p className={styles.note}>No owner on this property.</p>}
       {kind === 'NOT_SENT' && changed && (
         <p className={styles.note}>The lease changed after it was sent.</p>
       )}
@@ -109,13 +113,14 @@ export function SignaturesCard({
         {waiting.length > 0 && (
           <CopySigningLink leaseId={leaseId} className="btn btn-secondary btn-sm" />
         )}
-        {send && (
-          <SendForSignature
-            leaseId={leaseId}
-            label={kind === 'NOT_SENT' && !changed ? 'Send for signature' : 'Send again'}
-            className="btn btn-primary btn-sm"
-          />
-        )}
+        {send &&
+          (chooseOwner ?? (
+            <SendForSignature
+              leaseId={leaseId}
+              label={kind === 'NOT_SENT' && !changed ? 'Send for signature' : 'Send again'}
+              className="btn btn-primary btn-sm"
+            />
+          ))}
         {kind === 'PDF_FAILED' && <RetrySignedPdf leaseId={leaseId} />}
         {kind === 'RECORDED' && !file && (
           <a className="btn btn-secondary btn-sm" href={uploadHref}>

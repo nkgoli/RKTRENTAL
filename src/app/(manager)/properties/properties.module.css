@@ -251,6 +251,25 @@
 .propertyForm [aria-invalid='true'] {
   border: 2px solid var(--design-danger);
 }
+/* A new owner is added from beside the label. */
+.owner {
+  position: relative;
+  min-width: 0;
+}
+.owner > button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--design-primary);
+  font: 600 13px/1.5 var(--design-font);
+  cursor: pointer;
+}
+.owner > button:hover {
+  text-decoration: underline;
+}
 .formPage {
   width: 100%;
   min-width: 0;

@@ -11,6 +11,7 @@ const destinations: ManagerNavItem[] = [
   { label: 'Portfolio returns', href: '/returns', icon: 'returns' },
   { label: 'Application invitations', href: '/applications/invitations', icon: 'applications' },
   { label: 'Lease templates', href: '/leases/templates', icon: 'leases' },
+  { label: 'Owners', href: '/owners', icon: 'tenants' },
   { label: 'New repair request', href: '/maintenance/new', icon: 'maintenance' },
   { label: 'Add property', href: '/properties/new', icon: 'properties' },
   { label: 'New lease', href: '/leases/new', icon: 'leases' },

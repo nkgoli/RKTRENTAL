@@ -2,6 +2,7 @@ import type { EmailDelivery, Prisma, PrismaClient, User } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { currentLease } from '@/lib/leases/current';
 import type { OpenChannel, Sender } from '@/lib/mail/channel';
+import type { MailContent } from '@/lib/mail/layout';
 import { inviteMail } from '@/lib/mail/messages';
 import { nextKey } from '@/lib/mail/pace';
 import { sendMail, type MailKind } from '@/lib/mail/send';
@@ -26,18 +27,54 @@ export class AccountError extends Error {}
 
 /* ------------------------------------------------------------------------ Where a login stands */
 
-export type TenantLogin = {
+export type Login = {
   /** 'invited' once the emailed link went out, until they choose a password. */
   state: 'none' | 'invited' | 'active';
+  /** The last email with a link to choose a password, and whether that link has run out. */
+  mail: MailStatus | null;
+  expired: boolean;
+};
+
+/** Every email that could have let somebody in, the latest first. */
+export function invitesTo(client: PrismaClient, organizationId: string, emails: string[]) {
+  return client.emailDelivery.findMany({
+    where: {
+      organizationId,
+      kind: { in: ['ACCOUNT_INVITE', 'LEASE_SIGN'] satisfies MailKind[] },
+      OR: emails.map((email) => ({ recipient: emailIs(email) })),
+    },
+    orderBy: { sentAt: 'desc' },
+    select: { id: true, recipient: true, status: true, sentAt: true, errorCode: true },
+  });
+}
+
+export function loginOf(
+  user: Pick<User, 'email' | 'passwordHash' | 'updatedAt'> | null,
+  invites: Awaited<ReturnType<typeof invitesTo>>,
+  now: number,
+): Login {
+  if (user?.passwordHash) return { state: 'active', mail: null, expired: false };
+  const mails = invites.filter(({ recipient }) => user && sameEmail(recipient, user.email));
+  const mail = mails.length ? mailStatus(mails[0]) : null;
+  // Nobody is invited by an email that never left.
+  const arrived = mails.find(({ status }) => status !== 'FAILED');
+  if (!user || !arrived) return { state: 'none', mail, expired: false };
+  return {
+    state: 'invited',
+    mail,
+    // A changed account ends the links sent before.
+    expired:
+      arrived.sentAt.getTime() + INVITE_TOKEN_TTL_MS <= now || arrived.sentAt < user.updatedAt,
+  };
+}
+
+export type TenantLogin = Login & {
   /** What they sign in with. */
   email: string | null;
   /** The email on file, which a new invite goes to. */
   contact: string | null;
   /** Somebody else signs in with the email on file. */
   taken: boolean;
-  /** The last email with a link to choose a password, and whether that link has run out. */
-  mail: MailStatus | null;
-  expired: boolean;
 };
 
 export async function tenantLogin(
@@ -55,36 +92,32 @@ export async function tenantLogin(
   if (!tenant) return null;
   const contact = tenant.email?.trim() || null;
   const user = tenant.user?.role === 'TENANT' ? tenant.user : null;
-  const login = { email: user?.email ?? null, contact, taken: taken.has(tenantId) };
-  if (user?.passwordHash) return { ...login, state: 'active', mail: null, expired: false };
-  const mails =
-    user && sameEmail(user.email, contact)
-      ? await client.emailDelivery.findMany({
-          where: {
-            organizationId,
-            kind: { in: ['ACCOUNT_INVITE', 'LEASE_SIGN'] satisfies MailKind[] },
-            recipient: emailIs(user.email),
-          },
-          orderBy: { sentAt: 'desc' },
-          take: 20,
-          select: { id: true, status: true, sentAt: true, errorCode: true },
-        })
+  const invites =
+    user && !user.passwordHash && sameEmail(user.email, contact)
+      ? await invitesTo(client, organizationId, [user.email])
       : [];
-  const mail = mails.length ? mailStatus(mails[0]) : null;
-  // Nobody is invited by an email that never left.
-  const arrived = mails.find(({ status }) => status !== 'FAILED');
-  if (!user || !arrived) return { ...login, state: 'none', mail, expired: false };
   return {
-    ...login,
-    state: 'invited',
-    mail,
-    // A changed account ends the links sent before.
-    expired:
-      arrived.sentAt.getTime() + INVITE_TOKEN_TTL_MS <= now || arrived.sentAt < user.updatedAt,
+    ...loginOf(user, invites, now),
+    email: user?.email ?? null,
+    contact,
+    taken: taken.has(tenantId),
   };
 }
 
 /* ------------------------------------------------------------------------------ Opening a login */
+
+/**
+ * Whoever signs in with an email, which stays theirs until the transaction ends. Signing in looks an
+ * email up in every organization, so it belongs to one account and no other.
+ */
+export async function holdersOf(tx: Prisma.TransactionClient, email: string) {
+  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`account-email:${email}`}, 0))`;
+  return tx.user.findMany({
+    where: { email: emailIs(email) },
+    include: { tenant: { select: { id: true } } },
+    take: 2,
+  });
+}
 
 /**
  * The account a tenant signs in with, opened when they have none. It has no password: only the link
@@ -109,13 +142,7 @@ export async function openTenantAccount(
   const { user } = tenant;
   if (user && (sameEmail(user.email, email) || (user.passwordHash && !move))) return user;
 
-  // Signing in looks an email up in every organization, so it belongs to one account and no other.
-  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`account-email:${email}`}, 0))`;
-  const holders = await tx.user.findMany({
-    where: { email: emailIs(email) },
-    include: { tenant: { select: { id: true } } },
-    take: 2,
-  });
+  const holders = await holdersOf(tx, email);
   const [holder] = holders;
   // A tenant's account nobody is linked to any more can be theirs.
   const unused =
@@ -195,6 +222,35 @@ export const inviteUrl = (
   `${origin}/welcome/${createRecoveryToken(user, { now, purpose: 'account-invite' })}` +
   (leaseId ? `?lease=${encodeURIComponent(leaseId)}` : '');
 
+/** Emails somebody the link that opens their account. */
+export async function sendInvite(
+  sender: Sender,
+  user: User,
+  channel: OpenChannel,
+  write: (about: { name: string; url: string; manager: string; from: string }) => MailContent,
+  { client = db, now = Date.now() }: { client?: PrismaClient; now?: number } = {},
+): Promise<EmailDelivery> {
+  if (!canBeInvited(user)) throw new AccountError('They already have a login.');
+  const { organizationId } = sender;
+  const about = `account-invite:${user.id}`;
+  const eventKey = await nextKey(client, organizationId, about, user.email, now);
+  const { name: from } = await client.organization.findUniqueOrThrow({
+    where: { id: organizationId },
+  });
+  const url = inviteUrl(user, channel.origin, { now });
+  return sendMail(
+    {
+      organizationId,
+      eventKey,
+      kind: 'ACCOUNT_INVITE',
+      recipient: user.email,
+      replyTo: sender.email,
+      content: write({ name: user.name, url, manager: sender.name, from }),
+    },
+    { client, transport: channel.transport },
+  );
+}
+
 export async function inviteTenant(
   sender: Sender,
   tenantId: string,
@@ -209,34 +265,16 @@ export async function inviteTenant(
   const user = await client.$transaction((tx) =>
     openTenantAccount(tx, organizationId, tenantId, { move }),
   );
-  if (!canBeInvited(user)) throw new AccountError('They already have a login.');
-  const about = `account-invite:${user.id}`;
-  const eventKey = await nextKey(client, organizationId, about, user.email, now);
-  const [organization, leases] = await Promise.all([
-    client.organization.findUniqueOrThrow({ where: { id: organizationId } }),
-    client.lease.findMany({
-      where: { organizationId, status: 'ACTIVE', tenants: { some: { tenantId } } },
-      include: { unit: { include: { property: true } } },
-    }),
-  ]);
+  const leases = await client.lease.findMany({
+    where: { organizationId, status: 'ACTIVE', tenants: { some: { tenantId } } },
+    include: { unit: { include: { property: true } } },
+  });
   const lease = currentLease(leases, new Date(now));
-  return sendMail(
-    {
-      organizationId,
-      eventKey,
-      kind: 'ACCOUNT_INVITE',
-      recipient: user.email,
-      replyTo: sender.email,
-      content: inviteMail({
-        name: user.name,
-        place: lease && unitLabel(lease.unit.property, lease.unit),
-        url: inviteUrl(user, channel.origin, { now }),
-        manager: sender.name,
-        from: organization.name,
-      }),
-    },
-    { client, transport: channel.transport },
-  );
+  const place = lease && unitLabel(lease.unit.property, lease.unit);
+  return sendInvite(sender, user, channel, (about) => inviteMail({ ...about, place }), {
+    client,
+    now,
+  });
 }
 
 /* --------------------------------------------------------------------------- Using the link */

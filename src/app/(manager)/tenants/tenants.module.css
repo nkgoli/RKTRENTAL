@@ -255,8 +255,17 @@
 .table td {
   text-align: left;
   padding: 14px 12px;
-  border-bottom: 1px solid #e7edf4;
+  border-bottom: 1px solid var(--rr-border);
   vertical-align: middle;
+}
+/* The outer columns line up with the card, heading and rows alike. */
+@media (min-width: 641px) {
+  .table tr > :first-child {
+    padding-left: var(--rr-card-pad);
+  }
+  .table tr > :last-child {
+    padding-right: var(--rr-card-pad);
+  }
 }
 .table thead th {
   background: var(--design-background);

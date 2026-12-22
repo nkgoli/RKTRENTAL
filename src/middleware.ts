@@ -84,6 +84,7 @@ export const config = {
     '/dashboard/:path*',
     '/properties/:path*',
     '/tenants/:path*',
+    '/owners/:path*',
     '/leases/:path*',
     '/applications/:path*',
     '/payments/:path*',

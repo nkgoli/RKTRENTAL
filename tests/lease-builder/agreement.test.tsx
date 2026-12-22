@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   state: vi.fn(),
   prepare: vi.fn(),
   email: vi.fn(),
+  chooseOwner: vi.fn(),
 }));
 vi.mock('@/app/(manager)/leases/new/actions', () => ({
   saveLeaseDraftAction: mocks.save,
@@ -20,6 +21,7 @@ vi.mock('@/app/(manager)/leases/new/actions', () => ({
   emailSignersAction: mocks.email,
 }));
 vi.mock('@/app/(manager)/leases/actions', () => ({ deleteDraftLeaseAction: vi.fn() }));
+vi.mock('@/app/(manager)/owners/actions', () => ({ chooseOwnerAction: mocks.chooseOwner }));
 vi.mock('@/components/upload', () => ({ FileUploader: () => <div>Upload files</div> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -349,6 +351,34 @@ describe('review', () => {
     review({ owner: { name: 'Synthetic Owner', email: 'boss@example.test', role: 'OWNER' } });
     fireEvent.click(button('Use boss@example.test'));
     expect(within(signers()).getAllByText('Ready')).toHaveLength(2);
+  });
+
+  it('finds somebody to sign for the landlord without leaving the lease', async () => {
+    const olive = { id: 'olive', name: 'Olive Tran', email: 'olive@example.test' };
+    mocks.chooseOwner.mockResolvedValue({
+      owner: { name: olive.name, email: olive.email, role: 'OWNER', you: false },
+      company: 'Synthetic Rentals',
+    });
+    const choose = async (lessorName: string) => {
+      cleanup();
+      const draft = leaseDraft({ ...withTenant, lessorName, lessorEmail: '' });
+      review({ owner: null, owners: [olive], draft });
+      expect(signers().textContent).toContain('No owner on this property');
+      fireEvent.click(button('Choose an owner'));
+      fireEvent.click(button(/^Olive Tran/));
+      await waitFor(() => expect(within(signers()).getAllByText('Ready')).toHaveLength(2));
+      expect(mocks.chooseOwner).toHaveBeenLastCalledWith('property-synthetic', 'olive');
+      expect(screen.queryByRole('button', { name: 'Choose an owner' })).toBeNull();
+      return within(signers()).getAllByRole('listitem').at(-1)!.textContent;
+    };
+    // The lease named the company because nobody else was known; now it names the owner.
+    expect(await choose('Synthetic Rentals')).toBe(
+      'OTOlive TranLandlord · olive@example.testReady',
+    );
+    // A name somebody typed stays.
+    expect(await choose('Olive’s Homes LLC')).toBe(
+      'OTOlive TranLandlord, for Olive’s Homes LLC · olive@example.testReady',
+    );
   });
 
   it('shows a refusal, and a newer copy from someone else, without starting twice', async () => {

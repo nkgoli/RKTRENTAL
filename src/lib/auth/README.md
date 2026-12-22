@@ -14,6 +14,7 @@ A manager's account can do far more than sign a lease, so an emailed link only e
 - `inviteTenant` emails the link to choose a password. Sending a lease does the same as part of the lease email (`src/lib/esign/notify.ts`), for the owner too.
 - `/welcome/[token]` sets the password, signs the person in and goes to the lease that waits for them. Opening the page changes nothing, so a mail scanner can't use the link up.
 - `tenantLogin` is what the tenant's page shows: no login, invited or active.
+- Owners are accounts from the start, because a lease is signed with one. `src/lib/owners/service.ts` adds, changes, invites and removes them. A changed name or phone leaves their sessions and links alone; a new email takes their password away.
 
 The link is an HMAC token with a purpose of its own, `account-invite`: it can't reset a password, and a reset link can't open an account. It lasts seven days and is bound to the account's `updatedAt` and to its having no password. Choosing a password, a changed email or any other change to the account ends it. Two people using the same link at once can't both succeed.
 

@@ -76,7 +76,7 @@ export const managerNav: ManagerNavGroup[] = [
         label: 'People',
         href: '/tenants',
         icon: 'tenants',
-        title: 'Tenant directory',
+        activeFor: ['/owners'],
         // Tenants are created from approved applicants, so the shortcut leads to Applications.
         actions: [
           {
@@ -86,6 +86,14 @@ export const managerNav: ManagerNavGroup[] = [
             icon: 'arrow-right',
           },
         ],
+      },
+      {
+        label: 'Owners',
+        href: '/owners',
+        icon: 'tenants',
+        title: 'People',
+        actions: [{ label: 'Add owner', href: '/owners?add=1', primary: true, icon: 'plus' }],
+        hidden: true,
       },
       {
         label: 'Applications',
@@ -160,7 +168,10 @@ export const mobileTabs: { label: string; href: string; icon: IconName }[] = [
 
 /** The phone tab marked current: a direct match, otherwise Sections for every other section. */
 export function activeMobileTab(pathname: string): string {
-  const direct = mobileTabs.find((tab) => tab.href !== '/more' && isActive(pathname, tab.href));
+  const items = managerNav.flatMap((group) => group.items);
+  const direct = mobileTabs.find((tab) =>
+    items.some((item) => !item.hidden && item.href === tab.href && isItemActive(pathname, item)),
+  );
   return direct?.href ?? '/more';
 }
 export type TenantTab = { label: string; href: string };

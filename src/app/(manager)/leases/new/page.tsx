@@ -11,6 +11,7 @@ import { listTemplates } from '@/lib/lease-create/template-service';
 import { dateInput } from '@/lib/leases/core';
 import { leasesDb } from '@/lib/leases/queries';
 import { sessionChannel } from '@/lib/mail/channel';
+import { propertiesDb } from '@/lib/properties/data';
 import { unitLabel, unitName } from '@/lib/properties/format';
 
 export const dynamic = 'force-dynamic';
@@ -134,51 +135,62 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
   const tenant = applicantTenant ?? tenants.find((entry) => entry.id === search.tenant);
   const waiting = applicantTenant ? null : applicant;
 
-  const [draft, { templates }, taken, applications, owner, accounts, files, takenEmails, { mode }] =
-    await Promise.all([
-      saved?.draft ??
-        (renewId
-          ? renewalDraft(organizationId, renewId)
-          : newLeaseDraft(organizationId, { unitId: unit.id, tenant })),
-      listTemplates(organizationId),
-      db.lease.findMany({
-        where: { organizationId, unitId: unit.id, status: 'ACTIVE' },
-        select: { startDate: true, endDate: true },
-      }),
-      db.application.findMany({
-        where: { organizationId, unitId: unit.id, status: { in: ['APPROVED', 'REVIEW'] } },
-        select: {
-          id: true,
-          applicantName: true,
-          applicantEmail: true,
-          status: true,
-          promotedTenantId: true,
-        },
-        orderBy: { appliedAt: 'desc' },
-      }),
-      unit.property.ownerId
-        ? db.user.findFirst({
-            where: { id: unit.property.ownerId, organizationId },
-            select: { name: true, email: true, role: true },
-          })
-        : null,
-      db.tenant.findMany({
-        where: { organizationId, userId: { not: null } },
-        select: {
-          id: true,
-          user: { select: { role: true, organizationId: true, email: true, passwordHash: true } },
-        },
-      }),
-      saved
-        ? db.document.findMany({
-            where: { organizationId, leaseId: saved.leaseId, kind: { not: 'PHOTO' } },
-            orderBy: { createdAt: 'asc' },
-            select: { id: true, name: true, sizeBytes: true, kind: true },
-          })
-        : [],
-      tenantsWithTakenEmail(organizationId),
-      sessionChannel(session),
-    ]);
+  const [
+    draft,
+    { templates },
+    taken,
+    applications,
+    owner,
+    owners,
+    accounts,
+    files,
+    takenEmails,
+    { mode },
+  ] = await Promise.all([
+    saved?.draft ??
+      (renewId
+        ? renewalDraft(organizationId, renewId)
+        : newLeaseDraft(organizationId, { unitId: unit.id, tenant })),
+    listTemplates(organizationId),
+    db.lease.findMany({
+      where: { organizationId, unitId: unit.id, status: 'ACTIVE' },
+      select: { startDate: true, endDate: true },
+    }),
+    db.application.findMany({
+      where: { organizationId, unitId: unit.id, status: { in: ['APPROVED', 'REVIEW'] } },
+      select: {
+        id: true,
+        applicantName: true,
+        applicantEmail: true,
+        status: true,
+        promotedTenantId: true,
+      },
+      orderBy: { appliedAt: 'desc' },
+    }),
+    unit.property.ownerId
+      ? db.user.findFirst({
+          where: { id: unit.property.ownerId, organizationId },
+          select: { name: true, email: true, role: true },
+        })
+      : null,
+    unit.property.ownerId ? [] : propertiesDb(organizationId).listOwners(),
+    db.tenant.findMany({
+      where: { organizationId, userId: { not: null } },
+      select: {
+        id: true,
+        user: { select: { role: true, organizationId: true, email: true, passwordHash: true } },
+      },
+    }),
+    saved
+      ? db.document.findMany({
+          where: { organizationId, leaseId: saved.leaseId, kind: { not: 'PHOTO' } },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, name: true, sizeBytes: true, kind: true },
+        })
+      : [],
+    tenantsWithTakenEmail(organizationId),
+    sessionChannel(session),
+  ]);
   if (!draft) notFound();
 
   return (
@@ -186,9 +198,10 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
       // The same page once its first save gives it an address of its own.
       key={`${unit.id}:${renewId ?? ''}`}
       placeLabel={unitLabel(unit.property, unit)}
-      propertyId={unit.propertyId}
+      property={{ id: unit.propertyId, name: unit.property.name }}
       homeKind={homeKind(units.filter((entry) => entry.propertyId === unit.propertyId).length)}
       owner={owner && { ...owner, you: unit.property.ownerId === subjectId }}
+      owners={owners}
       tenants={tenants.map(({ id, name, email }) => ({
         id,
         name,

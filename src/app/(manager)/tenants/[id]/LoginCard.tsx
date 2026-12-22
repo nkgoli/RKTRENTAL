@@ -1,21 +1,14 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
+import { LoginBadge } from '@/components/mail/LoginBadge';
 import { MailNote } from '@/components/mail/MailNote';
-import { Badge, Button, Card, ConfirmDialog, cx, useToast } from '@/components/ui';
+import { useInvite } from '@/components/mail/useInvite';
+import { Button, Card, ConfirmDialog, cx } from '@/components/ui';
 import type { TenantLogin } from '@/lib/auth/accounts';
 import type { MailChannel } from '@/lib/mail/channel';
-import { mailProblem } from '@/lib/mail/status';
 import { inviteTenantAction } from '../actions';
 import styles from '../tenants.module.css';
-
-const BADGES = {
-  none: { tone: 'neutral', label: 'No login' },
-  invited: { tone: 'info', label: 'Invited' },
-  expired: { tone: 'warning', label: 'Invite expired' },
-  active: { tone: 'success', label: 'Active' },
-} as const;
 
 /** What a tenant signs in with, and the one step that gets them there. */
 export function LoginCard({
@@ -33,33 +26,18 @@ export function LoginCard({
   /** Where the email on file is changed. */
   editHref: string;
 }) {
-  const router = useRouter();
-  const toast = useToast();
   const [asking, setAsking] = useState(false);
-  const [message, setMessage] = useState('');
-  const [pending, start] = useTransition();
+  const { invite: send, pending, message } = useInvite(name);
   const { state, email, contact, taken, mail, expired } = login;
   const active = state === 'active';
-  const badge = BADGES[state === 'invited' && expired ? 'expired' : state];
   // Their email on file is not the one they sign in with any more.
   const moved = active && contact && contact.toLowerCase() !== email?.trim().toLowerCase();
 
   const invite = (move: boolean) =>
-    start(async () => {
-      setMessage('');
-      try {
-        const { mail: sent, message: refused } = await inviteTenantAction(tenantId, move);
-        const problem = sent && mailProblem(sent, name);
-        if (!sent) setMessage(refused ?? 'The invite could not be sent.');
-        else if (problem) toast.error(problem);
-        else toast.success(sent.state === 'kept' ? 'Sandbox email ready to view' : 'Invite sent');
-        router.refresh();
-      } catch {
-        setMessage('The invite could not be sent. Try again.');
-      } finally {
-        setAsking(false);
-      }
-    });
+    send(
+      () => inviteTenantAction(tenantId, move),
+      () => setAsking(false),
+    );
 
   const action = () => {
     if (active && !moved) return null;
@@ -98,7 +76,7 @@ export function LoginCard({
     <Card id="login" className={cx(styles.pad, styles.login)}>
       <div className={styles.sectionHead}>
         <h2>Login</h2>
-        <Badge tone={badge.tone}>{badge.label}</Badge>
+        <LoginBadge login={login} />
       </div>
       <p className={styles.loginLine}>
         <span>{(active ? email : contact) ?? 'No email on file'}</span>

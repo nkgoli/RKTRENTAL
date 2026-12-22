@@ -11,6 +11,7 @@ import {
 } from '@/components/ui';
 import { SummaryBand, type SummaryStat } from '@/components/ui/SummaryBand';
 import { bedBath, formatDate, formatMoney, unitName as nameOf } from '@/lib/properties/format';
+import type { SavedOwner } from '@/lib/owners/service';
 import type { OverviewSignals, PropertyDetail, UnitDetail } from '@/lib/properties/data';
 import { ArchiveButton } from '@/app/(manager)/properties/_components/PropertyForm';
 import { DeleteUnitControl } from '@/components/units/DeleteUnitControl';
@@ -477,7 +478,7 @@ export function PropertyOverview({
   unitsPage,
 }: {
   property: PropertyDetail;
-  owners?: { id: string; name: string }[];
+  owners?: SavedOwner[];
   timeline?: Timeline;
   payments?: PaymentsMonth;
   signals?: OverviewSignals;
@@ -519,7 +520,7 @@ export function PropertyOverview({
         <PropertyFactsCard
           propertyId={property.id}
           owners={owners}
-          ownerName={property.owner?.name ?? 'Not assigned'}
+          ownerName={property.owner?.name}
           rentRoll={`${formatMoney(property.stats.monthlyRent)} / month`}
           initial={{
             name: property.name,

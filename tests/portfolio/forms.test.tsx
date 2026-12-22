@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AddUnitForm } from '@/app/(manager)/properties/_components/UnitForm';
 import { AddPropertyForm } from '@/app/(manager)/properties/_components/PropertyForm';
 import { createPropertyAction, type FormState } from '@/app/(manager)/properties/actions';
+import { browserParts } from '../lease-builder/fixture';
 
 vi.mock('@/app/(manager)/properties/actions', () => ({
   createUnitAction: vi.fn(async () => ({
@@ -15,6 +16,11 @@ vi.mock('@/app/(manager)/properties/actions', () => ({
     message: 'Please fix the highlighted fields.',
   })),
   setPropertyArchivedAction: vi.fn(),
+}));
+vi.mock('@/app/(manager)/owners/actions', () => ({
+  saveOwnerAction: vi.fn(async (_: null, form: FormData) => ({
+    owner: { id: 'zoe', name: String(form.get('name')), email: String(form.get('email')) },
+  })),
 }));
 beforeEach(() => {
   vi.mocked(createPropertyAction).mockReset().mockResolvedValue({
@@ -89,6 +95,29 @@ describe('property and unit form validation', () => {
     );
     expect(document.activeElement).toBe(input);
     expect((screen.getByRole('textbox', { name: 'City' }) as HTMLInputElement).value).toBe(
+      'Retained city',
+    );
+  });
+
+  it('takes a new owner without leaving the property', async () => {
+    browserParts();
+    const olive = { id: 'olive', name: 'Olive', email: 'olive@example.test' };
+    render(<AddPropertyForm owners={[olive]} onCancel={() => {}} />);
+    const type = (name: string, value: string) =>
+      fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
+    type('City', 'Retained city');
+    fireEvent.click(screen.getByRole('button', { name: 'New owner' }));
+    const dialog = screen.getByRole('dialog', { name: 'New owner' });
+    type('Name', 'Zoe');
+    type('Email', 'zoe@example.test');
+    fireEvent.submit(dialog.querySelector('form')!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(createPropertyAction).not.toHaveBeenCalled();
+
+    const owner = screen.getByRole<HTMLSelectElement>('combobox', { name: /^Owner/ });
+    expect([...owner.options].map((option) => option.text)).toEqual(['No owner', 'Olive', 'Zoe']);
+    expect(owner.value).toBe('zoe');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'City' }).value).toBe(
       'Retained city',
     );
   });

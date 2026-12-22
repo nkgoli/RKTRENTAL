@@ -29,7 +29,7 @@ export type FieldErrors = Partial<
 
 export type ParseResult<T> = { ok: true; data: T } | { ok: false; errors: FieldErrors };
 
-type FormLike = { get(name: string): FormDataEntryValue | null | undefined };
+export type FormLike = { get(name: string): FormDataEntryValue | null | undefined };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_CHARS = /^[0-9+()\-.\s]+$/;
@@ -51,12 +51,13 @@ export function parseIsoDate(value: string): Date | null {
   return date;
 }
 
-function parseContact(form: FormLike, errors: FieldErrors): TenantInput {
+/** A name, an email and a phone number are checked the same way for everyone. */
+export function parsePerson(form: FormLike, errors: FieldErrors, noName: string) {
   const name = text(form, 'name');
   const email = text(form, 'email').toLowerCase();
   const phone = text(form, 'phone');
 
-  if (!name) errors.name = 'Enter the tenant’s full name.';
+  if (!name) errors.name = noName;
   else if (name.length > 120) errors.name = 'Name must be 120 characters or fewer.';
 
   if (email && (email.length > 254 || !EMAIL.test(email))) errors.email = 'Enter a valid email.';
@@ -67,7 +68,11 @@ function parseContact(form: FormLike, errors: FieldErrors): TenantInput {
       errors.phone = 'Enter a valid phone number.';
     }
   }
+  return { name, email: email || null, phone: phone || null };
+}
 
+function parseContact(form: FormLike, errors: FieldErrors): TenantInput {
+  const person = parsePerson(form, errors, 'Enter the tenant’s full name.');
   const emergencyContactName = text(form, 'emergencyContactName');
   const emergencyContactPhone = text(form, 'emergencyContactPhone');
   const emergencyContactRelationship = text(form, 'emergencyContactRelationship');
@@ -83,9 +88,7 @@ function parseContact(form: FormLike, errors: FieldErrors): TenantInput {
   }
 
   return {
-    name,
-    email: email || null,
-    phone: phone || null,
+    ...person,
     emergencyContactName: emergencyContactName || null,
     emergencyContactPhone: emergencyContactPhone || null,
     emergencyContactRelationship: emergencyContactRelationship || null,

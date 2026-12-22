@@ -52,6 +52,38 @@ export const inviteMail = ({
   from,
 });
 
+/** A login for somebody who owns property and signs its leases. */
+export const ownerInviteMail = ({
+  name,
+  homes,
+  url,
+  manager,
+  from,
+}: Sender & { name: string; homes: string[]; url: string }): MailContent => {
+  const one = homes.length === 1;
+  const more = homes.length - 3;
+  return {
+    subject: `Your login for ${one ? homes[0] : from}`,
+    heading: 'Set up your login',
+    name,
+    text: [
+      `${manager} invited you to RocketRental, to read and sign the leases for your ${one ? 'property' : 'properties'}.`,
+    ],
+    facts: homes.length
+      ? [
+          {
+            label: one ? 'Property' : 'Properties',
+            value: homes.slice(0, 3).join(', ') + (more > 0 ? ` and ${more} more` : ''),
+          },
+        ]
+      : [],
+    action: { label: 'Choose a password', url, private: true },
+    note: ONLY_YOU,
+    hue: 'blue',
+    from,
+  };
+};
+
 type LeaseFacts = {
   place: string;
   term: string;

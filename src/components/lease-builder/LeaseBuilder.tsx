@@ -11,6 +11,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { saveLeaseDraftAction, startLeaseAction } from '@/app/(manager)/leases/new/actions';
+import type { OwnerChoice } from '@/app/(manager)/owners/actions';
 import { HomeArt, type HomeKind } from '@/components/art/HomeArt';
 import { ConfirmDialog, Dialog, cx } from '@/components/ui';
 import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
@@ -34,6 +35,7 @@ import { STEP, WIZARD_STEPS, type TenantOption, type WizardDraft } from '@/lib/l
 import { validateStep } from '@/lib/lease-create/validation';
 import { VALUE_SOURCES } from '@/lib/lease-create/value-sources';
 import { parseLeaseDate } from '@/lib/leases/core';
+import type { SavedOwner } from '@/lib/owners/service';
 import { AgreementStep, type AgreementHandle } from './AgreementStep';
 import { DetailsStep } from './DetailsStep';
 import type { LeaseFile } from './Files';
@@ -52,10 +54,12 @@ import { useBuilderShell } from './useBuilderShell';
 export type LeaseBuilderProps = {
   /** Property and unit, "Maple Court · Unit 3A". */
   placeLabel: string;
-  propertyId: string;
+  property: { id: string; name: string };
   homeKind?: HomeKind;
   /** Signs for the landlord. */
   owner: LandlordSigner | null;
+  /** Who can be made the property's owner while it has none. */
+  owners?: SavedOwner[];
   tenants: TenantOption[];
   applicants?: ApplicantOption[];
   templates: TemplateDefinition[];
@@ -94,7 +98,7 @@ const OPENS_ON: Partial<Record<number, string>> = {
 };
 
 export function LeaseBuilder(props: LeaseBuilderProps) {
-  const { tenants, owner, renewId } = props;
+  const { tenants, renewId } = props;
   const hydrated = useBuilderShell();
   const narrow = useMedia('(max-width: 1100px)');
   const { value: draft, change, undo, redo, canUndo, canRedo, reset } = useHistory(props.draft);
@@ -103,6 +107,7 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
   const [leaseId, setLeaseId] = useState(props.leaseId);
   const [files, setFiles] = useState(props.files);
   const [templates, setTemplates] = useState(props.templates);
+  const [owner, setOwner] = useState(props.owner);
   /** Steps whose mistakes are pointed out while they are being fixed. */
   const [tried, setTried] = useState<ReadonlySet<number>>(new Set());
   /** What the control in use sets in the lease. */
@@ -292,7 +297,7 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
   }, []);
 
   const propertyQuery = (applicantId?: string) => {
-    const query = new URLSearchParams({ propertyId: props.propertyId, unitId: draft.unitId });
+    const query = new URLSearchParams({ propertyId: props.property.id, unitId: draft.unitId });
     if (applicantId) query.set('applicant', applicantId);
     return `/applications?${query}${applicantId ? '#selected-applicant' : ''}`;
   };
@@ -323,6 +328,16 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
       you: owner?.you,
     },
   ];
+
+  function chooseOwner({ owner: chosen, company }: OwnerChoice) {
+    setOwner(chosen);
+    // A lease for a property without an owner starts out in the name of the company.
+    const named = draft.lessorName.trim();
+    update({
+      lessorEmail: chosen.email,
+      ...(!named || named === company ? { lessorName: chosen.name } : {}),
+    });
+  }
 
   async function begin(send: boolean) {
     if (busy || deleting) return;
@@ -414,7 +429,9 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
       attention={attention}
       signers={signers}
       ownerEmail={owner?.email}
-      propertyId={props.propertyId}
+      property={props.property}
+      owners={props.owners ?? []}
+      onOwner={chooseOwner}
       // Beside the form, the lease itself opens with what is due.
       charges={narrow ? props.today : null}
       leaseId={leaseId}
@@ -479,7 +496,7 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
           <Glyph name="back" />
         </Link>
         <span className={ws.homeTile} aria-hidden="true">
-          <HomeArt seed={props.propertyId} kind={props.homeKind} />
+          <HomeArt seed={props.property.id} kind={props.homeKind} />
         </span>
         <div className={styles.identity}>
           <h1>{props.placeLabel}</h1>

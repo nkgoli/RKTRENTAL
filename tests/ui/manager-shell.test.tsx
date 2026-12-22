@@ -53,6 +53,7 @@ describe('ManagerShell phone navigation', () => {
 
     it.each([
       ['tenants', ['/tenants']],
+      ['owners', ['/owners']],
       ['templates', ['/leases/templates']],
       ['repair', ['/maintenance', '/maintenance/new']],
       ['repairs', ['/maintenance', '/maintenance/new']],

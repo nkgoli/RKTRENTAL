@@ -9,6 +9,9 @@ export type MailStatus = {
   problem?: string;
 };
 
+/** What became of an invite, or why there was none. */
+export type InviteResult = { mail?: MailStatus; message?: string };
+
 const STATES: Record<string, MailStatus['state']> = {
   RECORDED: 'kept',
   ACCEPTED: 'sent',

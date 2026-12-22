@@ -213,6 +213,129 @@ test('a tenant is invited from their page, and invited again when their email ch
   expect(await client.user.count({ where: { organizationId, role: 'TENANT' } })).toBe(2);
 });
 
+test('an owner is added, given a property and invited, and starts over with a new email', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { home, manager, address } = await office();
+  const { owner: olive, property } = home;
+  await client.property.update({ where: { id: property.id }, data: { ownerId: null } });
+  const zoe = { name: 'Zoe Marsh', email: address('zoe') };
+  await signInTo(page, '/tenants', manager.email, PASSWORD.manager);
+  await page
+    .getByRole('navigation', { name: 'People' })
+    .getByRole('link', { name: 'Owners' })
+    .click();
+  const row = (name: string) => page.getByRole('row').filter({ hasText: name });
+  await expect(row(olive.name)).toContainText('No login');
+
+  await page.getByRole('link', { name: 'Add owner' }).click();
+  const added = page.getByRole('dialog', { name: 'New owner' });
+  await added.getByLabel('Name').fill(zoe.name);
+  await added.getByLabel('Email').fill(olive.email);
+  await added.getByRole('button', { name: 'Add owner' }).click();
+  await expect(added.getByText(`${olive.name} already uses this email.`)).toBeVisible();
+  await expect(added.getByLabel('Email')).toBeFocused();
+  await seen(page);
+  await added.getByLabel('Email').fill(zoe.email);
+  await added.getByRole('button', { name: 'Add owner' }).click();
+  await expect(added).toBeHidden();
+  await expect(page).toHaveURL(/\/owners$/);
+  await expect(row(zoe.name)).toContainText('No login');
+
+  await page.goto(`/properties/${property.id}`);
+  await page.getByRole('button', { name: 'Choose an owner' }).click();
+  const choices = page.getByRole('dialog', { name: 'Choose an owner' });
+  await seen(page);
+  await choices.getByRole('button', { name: new RegExp(`^${zoe.name}`) }).click();
+  await expect(choices).toBeHidden();
+  await expect(page.getByText(zoe.name, { exact: true })).toBeVisible();
+
+  await page.goto('/owners');
+  await expect(row(zoe.name).getByRole('link', { name: property.name })).toBeVisible();
+  await row(zoe.name)
+    .getByRole('button', { name: `Send invite to ${zoe.name}` })
+    .click();
+  await expect(row(zoe.name)).toContainText('Invited');
+  for (const size of [phone, desktop]) {
+    await page.setViewportSize(size);
+    await seen(page);
+    await fits(page);
+  }
+  const invite = await openEmail(
+    row(zoe.name).getByRole('link', { name: `View email to ${zoe.name}` }),
+    `Your login for ${property.name}`,
+    'Choose a password',
+  );
+  const theirs = await device(browser, phone);
+  await choosePassword(theirs, invite, zoe.name, PASSWORD.owner);
+  await expect(theirs).toHaveURL(/\/sign$/);
+
+  // A new number changes nothing about how they sign in.
+  await page.reload();
+  await expect(row(zoe.name)).toContainText('Active');
+  const edited = page.getByRole('dialog', { name: 'Edit owner' });
+  const edit = (name: string) => page.getByRole('button', { name: `Edit ${name}` }).click();
+  await edit(zoe.name);
+  await expect(edited.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+  await edited.getByLabel('Phone').fill('512-555-0142');
+  await edited.getByRole('button', { name: 'Save' }).click();
+  await expect(edited).toBeHidden();
+  await expect(row(zoe.name)).toContainText('512-555-0142');
+  await theirs.reload();
+  await expect(theirs).toHaveURL(/\/sign$/);
+
+  // A new email does, and the page says so before it is saved.
+  await edit(zoe.name);
+  await edited.getByLabel('Email').fill(address('zoe-moved'));
+  await expect(edited).toContainText(`${zoe.email} stops working.`);
+  await edited.getByRole('button', { name: 'Save' }).click();
+  await expect(edited).toBeHidden();
+  await expect(row(zoe.name)).toContainText('No login');
+  await theirs.goto('/sign');
+  await expect(theirs).toHaveURL(/\/sign-in/);
+  await theirs.context().close();
+
+  await edit(olive.name);
+  await edited.getByRole('button', { name: 'Remove' }).click();
+  await page
+    .getByRole('dialog', { name: `Remove ${olive.name}?` })
+    .getByRole('button', { name: 'Remove' })
+    .click();
+  await expect(row(olive.name)).toHaveCount(0);
+  await expect(row(zoe.name)).toHaveCount(1);
+});
+
+test('a lease finds who signs for the landlord on its last step', async ({ page }) => {
+  const { home, manager, address } = await office();
+  const { organizationId, property } = home;
+  await client.property.update({ where: { id: property.id }, data: { ownerId: null } });
+  const { leaseId, draft } = await createDraft(client, home);
+  expect(draft.lessorName).toBe('Harbor Homes LLC');
+  await signInTo(page, `/leases/new?draft=${leaseId}`, manager.email, PASSWORD.manager);
+  await ready(page, 'Review');
+  const signers = page.getByRole('list', { name: 'Signers' });
+  await expect(signers).toContainText('No owner on this property');
+  await signers.getByRole('button', { name: 'Choose an owner' }).click();
+  await page.getByRole('button', { name: 'New owner' }).click();
+  const added = page.getByRole('dialog', { name: 'New owner' });
+  const zoe = address('zoe');
+  await added.getByLabel('Name').fill('Zoe Marsh');
+  await added.getByLabel('Email').fill(zoe);
+  await added.getByLabel('Email').press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // What was entered is nobody else's business: it never becomes part of an address.
+  await expect(page).toHaveURL(new RegExp(`/leases/new\\?draft=${leaseId}`));
+  await expect(signers).toContainText(`Landlord · ${zoe}`);
+  await seen(page);
+  await page.getByRole('button', { name: 'Send for signature' }).click();
+  await expect(step(page)).toHaveText('Lease sent', { timeout: 20_000 });
+  expect(
+    await client.leaseAgreementParty.findFirst({ where: { organizationId, role: 'OWNER' } }),
+  ).toMatchObject({ expectedName: 'Zoe Marsh', expectedEmail: zoe });
+});
+
 test('a manager sees whether email works', async ({ page }) => {
   const { manager } = await office();
   await signInTo(page, '/integrations', manager.email, PASSWORD.manager);

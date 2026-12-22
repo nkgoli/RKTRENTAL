@@ -18,7 +18,10 @@ type Money = { toString(): string };
 export const leaseRecords = {
   draft: true,
   unit: { include: { property: true } },
-  tenants: { include: { tenant: { select: { id: true, name: true } } } },
+  tenants: {
+    include: { tenant: { select: { id: true, name: true } } },
+    orderBy: { tenantId: 'asc' },
+  },
 } satisfies Prisma.LeaseInclude;
 export type LeaseRecords = Prisma.LeaseGetPayload<{ include: typeof leaseRecords }>;
 

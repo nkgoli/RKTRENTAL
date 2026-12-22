@@ -416,13 +416,18 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
     }, 30000);
 
     it('keeps signed originals, renewal history and ledger intact while renewal signers start unsigned', async () => {
+      // Rows come back in no set order unless one is asked for.
+      const inOrder = {
+        tenants: { orderBy: { tenantId: 'asc' } },
+        charges: { orderBy: { id: 'asc' } },
+      } as const;
       const f = await fixture();
       const sent = await sendLeaseForSignature(f.organizationId, f.lease.id, client);
       for (const session of [f.ownerSession, ...f.tenantSessions])
         await submitLeaseSignature(session, f.lease.id, input(sent, session), client);
       const original = await client.lease.findUniqueOrThrow({
         where: { id: f.lease.id },
-        include: { tenants: true, charges: true },
+        include: inOrder,
       });
       const proof = await client.leaseAgreement.findUniqueOrThrow({
         where: { id: sent.id },
@@ -435,14 +440,19 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         'ACTIVE',
         client,
       );
-      const charges = await client.charge.findMany({ where: { leaseId: renewal.id } });
+      const charges = await client.charge.findMany({
+        where: { leaseId: renewal.id },
+        orderBy: { id: 'asc' },
+      });
       const fresh = await sendLeaseForSignature(f.organizationId, renewal.id, client);
       expect(fresh.version).toBe(1);
       expect(fresh.status).toBe('SENT');
       expect(fresh.signers).toHaveLength(3);
       expect(fresh.signers.every((s) => !s.signedAt)).toBe(true);
       await sendLeaseForSignature(f.organizationId, renewal.id, client);
-      expect(await client.charge.findMany({ where: { leaseId: renewal.id } })).toEqual(charges);
+      expect(
+        await client.charge.findMany({ where: { leaseId: renewal.id }, orderBy: { id: 'asc' } }),
+      ).toEqual(charges);
       expect(
         await client.leaseAgreement.findUniqueOrThrow({
           where: { id: sent.id },
@@ -452,7 +462,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       expect(
         await client.lease.findUniqueOrThrow({
           where: { id: f.lease.id },
-          include: { tenants: true, charges: true },
+          include: inOrder,
         }),
       ).toEqual(original);
       expect(

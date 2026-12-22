@@ -4,11 +4,17 @@ import { useId, useState } from 'react';
 import { cx } from '@/components/ui';
 import { Glyph } from '@/components/lease-builder/icons';
 import { fieldLabel, knownField, type FieldGroup } from '@/lib/lease-create/fields';
-import { LAW_CHECKED, stateLaw, type LocalField } from '@/lib/lease-create/state-leases';
+import {
+  LAW_CHECKED,
+  stateLaw,
+  type LocalField,
+  type LocalRule,
+} from '@/lib/lease-create/state-leases';
 import { FEE_FIELDS, LIMITS, type ContentProblem } from '@/lib/lease-create/template-content';
 import type { TemplateProperty } from '@/lib/lease-create/template-service';
 import type { TemplateContent, TemplateFees } from '@/lib/lease-create/templates';
 import { STATE_CODES, STATE_NAMES, stateCode, type StateCode } from '@/lib/lease-create/us-states';
+import { SourceLink } from './SourceLink';
 import styles from './template-editor.module.css';
 
 export type PanelTab = 'values' | 'fees' | 'properties';
@@ -76,7 +82,11 @@ type ValuesProps = {
 
 const GROUPS: { title: string; has: (group: FieldGroup | undefined) => boolean }[] = [
   { title: 'Local rules', has: (group) => group === 'Local rules' },
-  { title: 'House rules', has: (group) => group !== undefined && group !== 'Local rules' },
+  { title: 'House rules', has: (group) => group === 'House rules' },
+  {
+    title: 'Details',
+    has: (group) => group !== undefined && group !== 'Local rules' && group !== 'House rules',
+  },
   { title: 'Your fields', has: (group) => group === undefined },
 ];
 
@@ -150,13 +160,13 @@ export function Value({
   value: string;
   onChange: (value: string) => void;
   state: StateCode | null;
-  rule?: { value: string; cite: string; url?: string };
+  rule?: LocalRule;
   autoFocus?: boolean;
   /** Enter. */
   onDone?: () => void;
 }) {
   const id = useId();
-  const differs = Boolean(rule && rule.value !== value.trim());
+  const differs = rule && ![rule.value, rule.start].includes(value.trim());
   return (
     <div className={styles.value}>
       <label htmlFor={id}>{label}</label>
@@ -175,7 +185,7 @@ export function Value({
           onDone();
         }}
       />
-      {rule && (
+      {rule?.cite && rule.url && (
         <p className={styles.rule}>
           {differs && state && (
             <>
@@ -185,15 +195,7 @@ export function Value({
               </button>
             </>
           )}
-          {rule.url ? (
-            <a href={rule.url} target="_blank" rel="noreferrer">
-              {rule.cite}
-              <Glyph name="external" />
-              <span className={styles.srOnly}> (opens in a new tab)</span>
-            </a>
-          ) : (
-            <span>{rule.cite}</span>
-          )}
+          <SourceLink cite={rule.cite} url={rule.url} />
         </p>
       )}
     </div>

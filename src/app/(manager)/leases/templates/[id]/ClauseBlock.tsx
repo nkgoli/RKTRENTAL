@@ -10,11 +10,13 @@ import type { ChipLook } from '@/components/lease-document/wording-dom';
 import doc from '@/components/lease-document/document.module.css';
 import type { Conflict } from '@/lib/lease-create/conflicts';
 import type { ContentProblem } from '@/lib/lease-create/template-content';
+import { sourceOf } from '@/lib/lease-create/state-leases';
 import {
   CONDITION_LABELS,
   type IncludeWhen,
   type TemplateItem,
 } from '@/lib/lease-create/templates';
+import { SourceLink } from './SourceLink';
 import styles from './template-editor.module.css';
 
 const CONDITION_GROUPS: [string, IncludeWhen[]][] = [
@@ -30,7 +32,7 @@ export type ClauseHandle = {
   wording: () => WordingHandle | null;
   element: () => HTMLElement | null;
 };
-export type ClauseAction = 'up' | 'down' | 'add' | 'duplicate' | 'required' | 'delete';
+export type ClauseAction = 'up' | 'down' | 'add' | 'duplicate' | 'bold' | 'required' | 'delete';
 
 type Props = {
   ref?: Ref<ClauseHandle>;
@@ -83,6 +85,7 @@ export const ClauseBlock = memo(function ClauseBlock({
     element: () => root.current,
   }));
   const name = item.title.trim() || `Clause ${number}`;
+  const source = active ? sourceOf(item.id) : null;
   return (
     <section
       ref={root}
@@ -167,6 +170,13 @@ export const ClauseBlock = memo(function ClauseBlock({
               </button>
               <button
                 type="button"
+                aria-pressed={Boolean(item.bold)}
+                onClick={() => on.action(item.id, 'bold')}
+              >
+                {item.bold ? 'Regular type' : 'Bold type'}
+              </button>
+              <button
+                type="button"
                 aria-pressed={item.required}
                 onClick={() => on.action(item.id, 'required')}
               >
@@ -179,7 +189,7 @@ export const ClauseBlock = memo(function ClauseBlock({
           </div>
         )}
       </div>
-      <div className={doc.clauseBody}>
+      <div className={doc.clauseBody} data-bold={item.bold || undefined}>
         {titleProblem && (
           <p className={styles.problem} id={`title-problem-${item.id}`}>
             {titleProblem}
@@ -204,6 +214,7 @@ export const ClauseBlock = memo(function ClauseBlock({
             {bodyProblem}
           </p>
         )}
+        {source && <SourceLink className={styles.source} {...source} />}
         {conflicts?.map((conflict) => (
           <ConflictNote
             key={conflict.id}

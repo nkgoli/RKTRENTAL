@@ -54,7 +54,7 @@ const columns = (content: TemplateContent) => ({
   fieldValues: json({ values: content.values, labels: content.labels, ignored: content.ignored }),
 });
 const itemRows = (items: TemplateItem[]) =>
-  items.map(({ order, ...item }) => ({ ...item, sortOrder: order }));
+  items.map(({ order, bold = false, ...item }) => ({ ...item, bold, sortOrder: order }));
 
 /** Ids are primary keys: keep the ones this template already owns and prefix anything else. */
 function ownItems(content: TemplateContent, templateId: string, known: Set<string>): TemplateContent {

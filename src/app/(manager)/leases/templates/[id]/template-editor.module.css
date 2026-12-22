@@ -729,20 +729,27 @@
   color: var(--design-muted);
   font-size: 12px;
 }
-.rule a {
+.rule a,
+.source {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   color: var(--design-muted);
   text-decoration: none;
 }
-.rule a:hover {
+.rule a:hover,
+.source:hover {
   color: var(--design-primary);
   text-decoration: underline;
 }
-.rule svg {
+.rule svg,
+.source svg {
   width: 11px;
   height: 11px;
+}
+.source {
+  margin-top: 8px;
+  font-size: 12px;
 }
 .rule button,
 .textButton {

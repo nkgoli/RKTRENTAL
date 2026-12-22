@@ -553,6 +553,7 @@ model LeaseTemplateItem {
   sortOrder      Int
   required       Boolean       @default(false)
   includeWhen    String        @default("ALWAYS")
+  bold           Boolean       @default(false)
 
   @@index([organizationId, templateId, section, sortOrder])
 }

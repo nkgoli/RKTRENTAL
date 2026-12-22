@@ -10,7 +10,14 @@ import {
   usesOldPartyNames,
 } from '@/lib/lease-create/fields';
 import { CLAUSE_LIBRARY, GENERIC_ITEMS, GENERIC_VALUES, genericContent } from '@/lib/lease-create/generic-lease';
-import { applyState, stateDisclosures, stateLease } from '@/lib/lease-create/state-leases';
+import {
+  applyState,
+  limitProblems,
+  sourceOf,
+  stateDisclosures,
+  stateLaw,
+  stateLease,
+} from '@/lib/lease-create/state-leases';
 import {
   LIMITS,
   cleanContent,
@@ -76,6 +83,18 @@ describe('the general lease', () => {
   });
 });
 
+/** Facts about one home or one landlord, which a template cannot know. */
+const ASKED = new Set([
+  'deposit_institution',
+  'deposit_account',
+  'landlord_tax_id',
+  'move_in_fee_purpose',
+  'flood_zone_status',
+  'flood_history',
+  'mold_history',
+  'sprinkler_status',
+]);
+
 describe('state leases', () => {
   it('exist for every state and DC, ready to publish, under the state’s own law', () => {
     expect(STATE_CODES).toHaveLength(51);
@@ -85,8 +104,67 @@ describe('state leases', () => {
       expect(content.name).toBe(`${STATE_NAMES[code]} lease`);
       expect(content.items.find((item) => item.id === 'governing-law')?.body).toContain(`${STATE_NAMES[code]} law`);
       for (const key of contentFields(content))
-        expect(isLeaseField(key) || Boolean(content.values[key]), `${code} ${key}`).toBe(true);
+        expect(
+          isLeaseField(key) || Boolean(content.values[key]) || ASKED.has(key),
+          `${code} ${key}`,
+        ).toBe(true);
+      for (const { title, body } of stateDisclosures(code)) {
+        expect(usesOldPartyNames(`${title} ${body}`), `${code} ${title}`).toBe(false);
+        for (const key of fieldsIn(body)) expect(knownField(key), `${code} ${key}`).toBeTruthy();
+      }
     }
+  });
+
+  it('start inside the state’s own limits', () => {
+    for (const code of STATE_CODES) {
+      const { defaultFees } = stateLease(code);
+      expect(
+        limitProblems(code, {
+          rent: 1500,
+          deposit: 0,
+          petDeposit: 0,
+          lateFee: Number(defaultFees.lateFee),
+          graceDays: defaultFees.graceDays,
+        }),
+        code,
+      ).toEqual([]);
+    }
+  });
+
+  it('know where a value or a notice comes from', () => {
+    for (const code of STATE_CODES) {
+      const law = stateLaw(code)!;
+      for (const entry of [
+        ...Object.values(law.rules).filter((rule) => rule.cite),
+        ...(law.disclosures ?? []),
+        ...(law.optional ?? []),
+        ...[law.depositMonths, law.graceDays, law.lateFeeCap].flatMap((limit) => limit ?? []),
+      ]) {
+        expect(entry.cite, code).toMatch(/\d/);
+        expect(entry.url, code).toMatch(/^https:\/\//);
+      }
+    }
+    expect(sourceOf('template1.tx-repair-remedies')?.cite).toBe('Tex. Prop. Code § 92.056');
+    expect(sourceOf('template1.rent')).toBeNull();
+    expect(sourceOf('template1.in-kind')).toBeNull();
+  });
+
+  it('warn when a lease goes past a limit, with the amount to use', () => {
+    const lease = { rent: 1200, deposit: 1800, petDeposit: 0, lateFee: 75, graceDays: 5 };
+    expect(limitProblems('NY', lease).map(({ part, fix }) => [part, fix])).toEqual([
+      ['deposit', '1200.00'],
+      ['lateFee', '50.00'],
+    ]);
+    // Colorado allows the greater of $50 or 5%, and Maine wants 15 days.
+    expect(limitProblems('CO', { ...lease, graceDays: 7 }).map(({ fix }) => fix)).toEqual(['60.00']);
+    expect(limitProblems('ME', { ...lease, lateFee: 40 }).map(({ part, fix }) => [part, fix])).toEqual([
+      ['graceDays', '15'],
+    ]);
+    // A pet deposit counts in New Jersey, and Alaska has no limit above $2,000 a month.
+    expect(limitProblems('NJ', { ...lease, petDeposit: 300 })[0]).toMatchObject({ part: 'deposit', fix: '1500.00' });
+    expect(limitProblems('AK', { ...lease, rent: 2500, deposit: 9000 })).toEqual([]);
+    expect(limitProblems('TX', { ...lease, rent: 0 })).toEqual([]);
+    expect(limitProblems(null, lease)).toEqual([]);
   });
 
   it('change with the state, and leave what a manager wrote alone', () => {

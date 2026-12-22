@@ -32,9 +32,9 @@ const toNumber = (text: string): string =>
   String(WORDS[text.toLowerCase()] ?? text.replaceAll(',', ''));
 
 const HOURS: Record<string, number> = { hour: 1, day: 24, night: 24, week: 168, month: 720, year: 8640 };
-const SPAN = `(?<![\\w.$])(${NUMBER})(?:\\s*\\(\\d+\\))?[\\s-]+(?:(business|working)\\s+|(?:full|calendar|consecutive)\\s+)?(hour|day|night|week|month|year)s?\\b`;
+const SPAN = `(?<![\\w.$])(${NUMBER})(?:\\s*\\(\\d+\\))?[\\s-]+(?:(business|working)\\s+|(?:full|calendar|consecutive)\\s+)?(hour|day|night|week|month|year)s?\\b(?![’']s? (?:of )?rent\\b)`;
 
-/** "30 days", "thirty (30) days" and "one month" are the same length of time. */
+/** "30 days", "thirty (30) days" and "one month" are the same length of time; "one month’s rent" is money. */
 function lengths(sentence: string): { key: string; text: string; index: number }[] {
   return [...sentence.matchAll(new RegExp(SPAN, 'gi'))].map((match) => {
     const [text, amount, business, unit] = match;
@@ -180,6 +180,10 @@ const noticeFrom = (who: 'landlord' | 'tenant') => (sentence: string): Said => {
   const either = /\beither (?:party|side)\b|\bboth parties\b|\b(?:landlord|tenant) (?:or|and) (?:landlord|tenant)\b/i.test(sentence);
   const found: Said = new Map();
   for (const { key, text, index } of lengths(sentence)) {
+    // "28 days after six months": the notice, then how long the tenancy has lasted. "Within 4 days
+    // after moving out" is a deadline, not a notice.
+    if (/\b(?:day|week|month)s?\s+after\s+$/i.test(sentence.slice(0, index))) continue;
+    if (/^\s+(?:after|of|from|following)\s+(?:mov|vacat|the (?:tenancy|lease)|leav)/i.test(sentence.slice(index + text.length))) continue;
     const named = new RegExp(`^(?:[’']s?)?(?: written)?(?: notice)? (?:for|from|by) (?:the )?(${TENANT}|${LANDLORD})\\b`, 'i').exec(
       sentence.slice(index + text.length),
     );
@@ -199,7 +203,7 @@ const notice = (who: 'landlord' | 'tenant', name: string): Subject => ({
   name,
   about: [LEAVES],
   near: /\bnotice\b/i,
-  not: /\bend date\b|\brenew|\brent (?:change|increase)|\bearly\b|\bbefore the (?:end|term)\b|\benter|\bentry\b|\bmilitary\b|\bviolence\b|\bbreach|\bviolat|\bfails? to\b|\bdeposit\b/i,
+  not: /\bend date\b|\brenew|\brent (?:change|increase)|\bearly\b|\bbefore the (?:end|term)\b|\benter|\bentry\b|\bmilitary\b|\bviolence\b|\bbreach|\bviolat|\bfails? to\b|\bdeposit\b|\boccupied\b|\bcause\b/i,
   read: noticeFrom(who),
 });
 
@@ -308,6 +312,14 @@ export const SUBJECTS: Subject[] = [
   { name: 'Assistance animals', about: [/\b(?:assistance|service|support) animals?\b/i], read: oneOf(
     ['no', 'Not allowed', /\bno\b[^.]*\b(?:assistance|service|support) animals?\b|\b(?:assistance|service|support) animals?\b[^.]*\b(?:not allowed|prohibited|not permitted)\b/i],
     ['yes', 'Allowed', /\b(?:not (?:a )?pets?|accommodat\w+|allowed)\b/i],
+  ) },
+  { name: 'Flood zone', about: [/\bflood (?:hazard )?(?:area|zone)\b|\bfloodplain\b/i, /\b(?:is|are) /i], not: /\bwhether\b|\bif\b|\bmay be\b/i, read: oneOf(
+    ['no', 'Not in a flood zone', /\b(?:not|outside)\b[^.]*\bflood/i],
+    ['yes', 'In a flood zone', /\bin (?:a|an|the)\b[^.]*\bflood/i],
+  ) },
+  { name: 'Rent limits', about: [/\brent limits?\b|\blimits? the amount (?:your|the) rent\b|\brent (?:control|stabiliz\w+|cap)\b/i], read: oneOf(
+    ['exempt', 'Exempt', /\bnot subject to\b|\bexempt\b|\bdo(?:es)? not apply\b/i],
+    ['covered', 'Covered', /\blimits? the amount\b|\bsubject to\b|\bappl(?:y|ies)\b/i],
   ) },
   { name: 'Governing law', about: [new RegExp(`\\b(?:${STATES}) law\\b|\\blaws? of (?:the )?(?:state of )?(?:${STATES})\\b`, 'i')], read: (text) => new Map(
     [...text.matchAll(new RegExp(`\\b(${STATES}) law\\b|\\blaws? of (?:the )?(?:state of )?(${STATES})\\b`, 'gi'))].map(([, first, second]) => [(first ?? second).toLowerCase(), first ?? second]),

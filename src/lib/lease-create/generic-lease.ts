@@ -90,7 +90,7 @@ const items: Draft[] = [
   disclosure('lead-paint', 'Lead-based paint', `The Premises were built before 1978. Lead Warning Statement: ${LEAD_WARNING_STATEMENT} Before Tenant signs this lease, Landlord and Tenant will complete the federal lead disclosure form and Landlord will give Tenant the pamphlet “Protect Your Family From Lead in Your Home.”`, 'PRE_1978', true),
   disclosure('owner-agent', 'Owner and manager', '{{landlord_name}}, at {{landlord_address}}, is the owner or an agent authorized to manage the Premises and accept notices and legal papers.'),
   disclosure('alarms', 'Smoke and carbon monoxide alarms', 'The Premises have working smoke alarms, and carbon monoxide alarms where the law requires them. Tenant will test them monthly, replace their batteries and report any that do not work.'),
-  disclosure('flood-zone', 'Flood zone', 'The Premises are in a flood hazard area. Landlord’s insurance does not cover Tenant’s belongings, and most renters insurance does not cover flood damage.', 'FLOOD_ZONE'),
+  disclosure('flood-zone', 'Flood zone', 'The Premises are in a flood hazard area, also called a 100-year flood plain. Landlord’s insurance does not cover Tenant’s belongings, and most renters insurance does not cover flood damage.', 'FLOOD_ZONE'),
 ];
 
 /** A complete general lease in plain English. Anything set by state law defers to the law. */

@@ -418,6 +418,8 @@ export function TemplateEditor({
         if (!item) return;
         if (action === 'up') place(id, (current) => moveItem(current, id, -1));
         if (action === 'down') place(id, (current) => moveItem(current, id, 1));
+        if (action === 'bold')
+          change((current) => updateItem(current, id, { bold: item.bold ? undefined : true }));
         if (action === 'required')
           change((current) => updateItem(current, id, { required: !item.required }));
         if (action === 'delete') remove(id);

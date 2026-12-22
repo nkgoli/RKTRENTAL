@@ -75,6 +75,11 @@
   overflow-wrap: break-word;
   white-space: pre-wrap;
 }
+.wording[data-bold],
+.clauseBody[data-bold] .wording {
+  color: var(--design-text);
+  font-weight: 700;
+}
 
 /* Editable wording and its fields. */
 .editable {

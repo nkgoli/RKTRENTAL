@@ -7,7 +7,7 @@ import {
   splitWording,
   usesOldPartyNames,
 } from './fields';
-import { stateDisclosures } from './state-leases';
+import { optionalDisclosures, stateDisclosures } from './state-leases';
 import { SECTIONS, type TemplateContent, type TemplateItem, type TemplateSection } from './templates';
 import { STATE_NAMES, stateCode } from './us-states';
 
@@ -48,8 +48,10 @@ export function insertItem(
     const edge = afterId === null ? from : to;
     at = edge < 0 ? items.length : edge;
   }
-  const { id, section, title, body, includeWhen, required } = item;
-  items.splice(at, 0, { id, section, title, body, includeWhen, required, order: at });
+  const { id, section, title, body, includeWhen, required, bold } = item;
+  items.splice(at, 0, {
+    id, section, title, body, includeWhen, required, order: at, ...(bold ? { bold } : {}),
+  });
   return withItems(content, items);
 }
 
@@ -111,7 +113,13 @@ export function changedItem(before: TemplateContent, after: TemplateContent): st
   const old = new Map(before.items.map((item) => [item.id, item]));
   const differs = (item: TemplateItem) => {
     const was = old.get(item.id);
-    return !was || was.title !== item.title || was.body !== item.body || was.includeWhen !== item.includeWhen;
+    return (
+      !was ||
+      was.title !== item.title ||
+      was.body !== item.body ||
+      was.includeWhen !== item.includeWhen ||
+      Boolean(was.bold) !== Boolean(item.bold)
+    );
   };
   const edited = after.items.find(differs);
   if (edited) return edited.id;
@@ -176,7 +184,12 @@ export function clauseSuggestions(
   const present = new Set(content.items.map((item) => item.title.trim().toLowerCase()));
   const state = stateCode(content.state);
   const library = [
-    ...(state ? stateDisclosures(state).map((item) => ({ ...item, group: STATE_NAMES[state] })) : []),
+    ...(state
+      ? [...stateDisclosures(state), ...optionalDisclosures(state)].map((item) => ({
+          ...item,
+          group: STATE_NAMES[state],
+        }))
+      : []),
     ...CLAUSE_LIBRARY.map((item) => ({ ...item, group: 'More clauses' })),
     ...GENERIC_ITEMS.map((item) => ({ ...item, group: 'Standard clauses' })),
   ];

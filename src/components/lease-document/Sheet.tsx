@@ -53,12 +53,14 @@ export function SheetSection({
 export function Wording({
   children,
   blank,
+  bold,
 }: {
   children: string;
   blank?: (key: string) => ReactNode;
+  bold?: boolean;
 }) {
   return (
-    <p className={styles.wording}>
+    <p className={styles.wording} data-bold={bold || undefined}>
       {splitWording(children).map((part, index) =>
         'text' in part ? part.text : <span key={index}>{blank?.(part.key) ?? part.key}</span>,
       )}
@@ -113,7 +115,9 @@ export function Facts({ items, label }: { items: [string, ReactNode][]; label?: 
 }
 
 /** The terms that apply, by section, numbered the way the signed lease numbers them. */
-export function TermsView<T extends Pick<TemplateItem, 'id' | 'section' | 'title' | 'body'>>({
+export function TermsView<
+  T extends Pick<TemplateItem, 'id' | 'section' | 'title' | 'body' | 'bold'>,
+>({
   terms,
   blank,
   aside,
@@ -135,7 +139,9 @@ export function TermsView<T extends Pick<TemplateItem, 'id' | 'section' | 'title
             title={term.title}
             aside={aside?.(term)}
           >
-            <Wording blank={blank}>{term.body}</Wording>
+            <Wording blank={blank} bold={term.bold}>
+              {term.body}
+            </Wording>
           </Clause>
         ))}
       </SheetSection>

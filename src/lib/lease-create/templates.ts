@@ -36,6 +36,8 @@ export type TemplateItem = {
   order: number;
   required: boolean;
   includeWhen: IncludeWhen;
+  /** Printed in bold, as some notices have to be. */
+  bold?: boolean;
 };
 export type TemplateFees = {
   lateFee: string;
@@ -158,6 +160,8 @@ export function contextFromDraft(draft: {
     landlord_paid_utilities: list(draft.landlordUtilities), appliances: list(draft.appliances),
     owner_agent_name: draft.lessorName ?? '', owner_agent_address: draft.lessorAddress ?? '',
     lessor_notice_address: draft.lessorAddress ?? '', emergency_phone: phone,
+    // Nobody can say a home is outside a flood area just because no one marked it.
+    flood_zone_status: draft.floodZone ? 'in a flood hazard area' : '',
   };
   const typed = Object.entries(draft.placeholderValues ?? {}).filter(([, value]) => value.trim());
   return { leaseType: draft.leaseType, petsAllowed: draft.options.includes('pets-allowed'),
@@ -273,8 +277,8 @@ export function createTermsSnapshot(
 ) {
   const items = resolveTerms(definition, context, overrides)
     .filter((item) => item.included)
-    .map(({ id, section, title, body, order, required, includeWhen }) =>
-      ({ id, section, title, body, order, required, includeWhen }));
+    .map(({ id, section, title, body, order, required, includeWhen, bold }) =>
+      ({ id, section, title, body, order, required, includeWhen, ...(bold ? { bold } : {}) }));
   return {
     template: { ...definition, defaultFees: { ...definition.defaultFees },
       ...(definition.values ? { values: { ...definition.values } } : {}),

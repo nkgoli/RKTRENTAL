@@ -55,6 +55,9 @@ describe('wording that cannot both be true', () => {
     ['Attorney fees', 'In a lawsuit, the winning party may recover reasonable attorney fees.', 'Tenant will pay Landlord’s attorney fees in any dispute.'],
     ['Shared responsibility', 'Each is responsible for the full rent and every other obligation.', 'Each tenant pays only their share of the rent.'],
     ['Governing law', 'Texas law governs this lease.', 'This lease follows the laws of the State of California.'],
+    ['Flood zone', 'The Premises are in a flood hazard area, also called a 100-year flood plain.', 'The Premises are not in a flood hazard area.'],
+    ['Rent limits', 'California law limits the amount your rent can be increased.', 'This property is not subject to the rent limits imposed by Section 1947.12 of the Civil Code.'],
+    ['Tenant’s notice to end', 'The notice period is 21 days (28 days after six months) for Landlord and 21 days (28 days after six months) for Tenant.', 'Tenant must give six months’ notice before moving out.'],
     ['End date', 'This lease begins on {{start_date}} and ends on {{end_date}}.', 'The lease term ends on May 31, 2027.'],
     ['Early move-out fee', 'Tenant may end this lease early by paying two months’ rent.', 'The early termination fee is one month’s rent.'],
     ['Payment method', 'Tenant will pay rent online or by check.', 'Rent must be paid with certified funds.'],
@@ -103,6 +106,10 @@ describe('wording that goes together', () => {
     ['Texas law governs this lease.', 'Tenant acknowledges receiving the notices Texas law requires.'],
     ['This lease begins on March 1, 2027 and ends on February 29, 2028.', 'The lease term ends on 2/29/2028.'],
     ['Do not post signs.', 'Tenant may post signs the law protects.'],
+    ['If rent is more than 5 days late, Tenant will pay a late fee of $50.', 'State law allows a late fee of up to 4% of one month’s rent.'],
+    ['The notice period is one month for Landlord and one month for Tenant.', 'Landlord will give Tenant the deposit notice state law requires. Tenant will give Landlord a forwarding address in writing within 4 days after moving out.'],
+    ['The notice period is 30 days (60 days after a year) for Landlord and 30 days for Tenant.', 'After all of the tenants have lawfully occupied the property for 12 months or more, a landlord must provide a statement of cause in any notice to terminate a tenancy.'],
+    ['The Premises are in a flood hazard area.', 'The county has information about flood risk, including whether the Premises may be in a flood hazard area.'],
   ])('%s / %s', (a, b) => {
     expect(subjects(a, b)).toEqual([]);
     expect(subjects(b, a)).toEqual([]);

@@ -58,6 +58,15 @@ export const LEASE_FIELDS: LeaseField[] = [
   shared('landlord_notice_period', 'Landlord’s notice to end', 'Local rules', '30 days'),
   shared('tenant_notice_period', 'Tenant’s notice to end', 'Local rules', '30 days'),
   shared('move_in_report_days', 'Days to report damage', 'Local rules', '7'),
+  shared('deposit_institution', 'Bank holding the deposit', 'Local rules', 'First Community Bank'),
+  shared('deposit_account', 'Deposit account number', 'Local rules', '000123456'),
+  shared('landlord_tax_id', 'Excise tax number', 'Local rules', 'GE-000-000-0000-01'),
+
+  shared('move_in_fee_purpose', 'What the move-in fee pays for', 'Home', 'new locks and cleaning'),
+  shared('flood_zone_status', 'Flood zone status', 'Home', 'not in a flood hazard area'),
+  shared('flood_history', 'Past flooding', 'Home', 'none'),
+  shared('mold_history', 'Past mold', 'Home', 'none'),
+  shared('sprinkler_status', 'Fire sprinklers', 'Home', 'none'),
 
   shared('possession_grace_days', 'Possession delay limit (days)', 'House rules', '14'),
   shared('guest_max_days', 'Guest stay limit (days)', 'House rules', '14'),
@@ -74,7 +83,6 @@ export const LEASE_FIELDS: LeaseField[] = [
   lease('owner_agent_address', 'Landlord or agent address', 'Parties', '100 Main Street, Suite 2', true),
   lease('lessor_notice_address', 'Landlord notice address', 'Parties', '100 Main Street, Suite 2', true),
   lease('emergency_phone', 'Emergency phone', 'Parties', '(555) 010-0100', true),
-  shared('deposit_institution', 'Bank holding the deposit', 'Local rules', 'First Community Bank', true),
   shared('monthly_notice_days', 'Month-to-month notice (days)', 'Local rules', '30', true),
   shared('entry_notice_hours', 'Entry notice (hours)', 'Local rules', '24', true),
   shared('bed_bug_lookback_months', 'Bed bug history (months)', 'Local rules', '12', true),

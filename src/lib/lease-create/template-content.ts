@@ -77,6 +77,7 @@ export function cleanContent(raw: unknown): TemplateContent {
       includeWhen: INCLUDE_WHEN.includes(item.includeWhen as IncludeWhen)
         ? (item.includeWhen as IncludeWhen)
         : 'ALWAYS',
+      ...(item.bold === true ? { bold: true } : {}),
     };
   });
   return {
@@ -156,6 +157,7 @@ export function finishContent(content: TemplateContent): TemplateContent {
       order,
       required: item.required,
       includeWhen: item.includeWhen,
+      ...(item.bold ? { bold: true } : {}),
     })),
     defaultFees: cleanFees(content.defaultFees),
     values: filled(content.values),

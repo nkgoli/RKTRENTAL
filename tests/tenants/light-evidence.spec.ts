@@ -31,8 +31,8 @@ for (const width of [1280, 390]) {
 
     await page.getByRole('link', { name: 'Status', exact: true }).focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { name: 'Tenant status' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Tenant setup checklist' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Payment setup' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Tenant payment setup' })).toBeVisible();
     await page.screenshot({
       path: `tests/tenants/evidence/tenants-status-${width}.png`,
       fullPage: true,
@@ -57,9 +57,9 @@ for (const width of [1280, 390]) {
       true,
     );
 
-    const moveOut = page.getByRole('button', { name: 'Move out', exact: true });
+    const moveOut = page.getByRole('button', { name: 'Record move-out', exact: true });
     await moveOut.click();
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog', { name: 'Move Alex Rivera out?' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await page.screenshot({

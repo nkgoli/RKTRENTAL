@@ -38,10 +38,15 @@ for (const width of [1440, 390]) {
       await page.getByRole('button', { name: 'Run screening again' }).click();
       expect((await actionResponse).status()).toBe(303);
       expect((await documentRedirect).status()).toBe(303);
+      // The notice leaves the address once it has been shown.
       await expect(page).toHaveURL(
-        `${origin}/applications?applicant=seed-application-olivia&notice=screening`,
+        new RegExp(
+          `^${origin}/applications\\?applicant=seed-application-olivia(&notice=screening)?$`,
+        ),
       );
-      await expect(page.getByRole('status')).toContainText('Screening request sent');
+      await expect(
+        page.getByRole('status').filter({ hasText: 'Screening request sent' }),
+      ).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Olivia Reed' })).toBeVisible();
       await expect(page.getByText('742', { exact: true })).toBeVisible();
       await page.getByLabel('Decision reason', { exact: true }).selectOption('criteria-met');

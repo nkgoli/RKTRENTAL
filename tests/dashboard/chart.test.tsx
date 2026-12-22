@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CollectionChart, CollectionRangeChips } from '@/components/dashboard/CollectionChart';
-import { labelIndexes, niceTicks } from '@/components/charts/ColumnChart';
+import { axisLabels, labelIndexes, niceTicks } from '@/components/charts/ColumnChart';
 
 describe('collection chart accessible amounts', () => {
   it('offers exact amounts for every month without relying on hover or color', () => {
@@ -66,5 +66,16 @@ describe('column chart scale helpers', () => {
     const long = labelIndexes(60);
     expect(long.size).toBeLessThanOrEqual(8);
     expect(long.has(59)).toBe(true);
+  });
+
+  it('names the year once, whichever labels there is room for', () => {
+    const months = Array.from({ length: 24 }, (_, i) => ({
+      label: `M${(i % 12) + 1}`,
+      year: i < 12 ? '2025' : '2026',
+    }));
+    const text = (limit?: number) => axisLabels(months, limit).filter(Boolean).join(' ');
+    expect(text()).toBe('M3 ’25 M6 M9 M12 M3 ’26 M6 M9 M12');
+    expect(text(4)).toBe('M6 ’25 M12 M6 ’26 M12');
+    expect(axisLabels(months.map(({ label }) => ({ label }))).join('')).not.toContain('’');
   });
 });

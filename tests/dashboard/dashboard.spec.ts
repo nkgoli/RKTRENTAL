@@ -12,21 +12,35 @@ test('manager dashboard shows live portfolio data and opens an expiring lease', 
   await page.getByLabel('Password').fill(managerPassword);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Rent collection this month' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Leases expiring soon' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Alex Rivera', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Good \w+, Jordan$/, level: 1 })).toBeVisible();
+  const board = page.getByRole('region', { name: 'Manager dashboard' });
+  await expect(board.getByRole('region', { name: 'Rent collection' })).toContainText(
+    /collected of \$[\d,]+ scheduled this month/,
+  );
+  await expect(board.getByRole('region', { name: 'Occupancy by property' })).toContainText(
+    'Maple Court',
+  );
+  await expect(board.getByRole('region', { name: 'Collection history' })).toBeVisible();
+  await expect(board.getByRole('region', { name: 'Recent activity' })).toBeVisible();
+  await expect(
+    board
+      .getByRole('region', { name: 'Needs you today' })
+      .getByRole('heading', { name: '4 open applications' }),
+  ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('dashboard-after-sign-in.png'),
     fullPage: true,
   });
 
-  await page.getByRole('link', { name: 'Alex Rivera', exact: true }).click();
-  await expect(page).toHaveURL(/\/leases\/seed-lease-maple-11$/);
-  await expect(page.getByRole('heading', { name: /^Maple Court · Unit \w+( Lease)?$/, level: 1 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Leased premises' })).toBeVisible();
+  // Every lease in the list has days left, soonest first.
+  const renewals = board.getByRole('region', { name: 'Renewals ahead' }).getByRole('listitem');
+  const days = (await renewals.allTextContents()).map((row) => Number(/(\d+) days?/.exec(row)![1]));
+  expect(days.length).toBeGreaterThan(0);
+  expect(days).toEqual([...days].sort((a, b) => a - b));
+  await renewals.first().getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/leases\/seed-lease-[\w-]+$/);
+  await expect(page.getByRole('heading', { name: /^.+ · (Unit|Townhome) \w+$/, level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Lease summary' })).toContainText('Active');
   await page.screenshot({
     path: testInfo.outputPath('expiring-lease-detail.png'),
     fullPage: true,

@@ -214,12 +214,12 @@ export type CreateMaintenanceInput = {
 };
 
 /** A portal can show historical records. New requests need a lease on this unit that runs today. */
-export async function currentRepairLease(session: AuthSession, unitId: string) {
+export async function currentRepairLease(session: AuthSession, unitId: string, client = db) {
   if (session.role !== 'TENANT' || !session.tenantId)
     throw new MaintenanceError('Tenant access required');
   const now = new Date();
   const lease = currentLease(
-    await db.lease.findMany({
+    await client.lease.findMany({
       where: {
         organizationId: session.organizationId,
         unitId,

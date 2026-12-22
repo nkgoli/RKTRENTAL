@@ -1,8 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { keepSampleLeaseRunning } from '../support/sample-lease';
 
 /** Tenant repairs at phone width (390px) against the seeded demo database (Alex Rivera). */
 const prisma = new PrismaClient();
+keepSampleLeaseRunning();
 test.use({ viewport: { width: 390, height: 844 } });
 test.afterAll(async () => prisma.$disconnect());
 
@@ -92,43 +94,20 @@ test('Alex submits a repair with a photo, then follows the manager status change
   await manager.goto('/maintenance');
   const ticket = manager.locator('article').filter({ hasText: title });
   await expect(ticket).toBeVisible();
-  await ticket.getByText('Manage request').click();
-  await ticket.getByRole('combobox', { name: /^Change status/ }).selectOption('IN_PROGRESS');
-  await ticket.getByRole('button', { name: 'Update' }).click();
-  // The inherited manager action persists but can leave its streamed UI pending.
-  // Check persistence, then explicitly reload; live manager refresh is a disclosed limitation.
-  await expect
-    .poll(
-      async () =>
-        (await prisma.maintenanceRequest.findFirst({ where: { title: { startsWith: title } } }))
-          ?.status,
-    )
-    .toBe('IN_PROGRESS');
-  await manager.reload();
-  const column = manager.getByRole('region', { name: 'In progress' });
-  await expect(column.locator('article').filter({ hasText: title })).toBeVisible({
-    timeout: 20000,
-  });
-  const moved = manager.locator('article').filter({ hasText: title });
-  await moved.getByText('Manage request').click();
-  await moved
-    .getByRole('textbox', { name: 'Comment', exact: true })
+  await ticket.getByRole('link').click();
+  await manager.getByRole('combobox', { name: 'Status', exact: true }).selectOption('IN_PROGRESS');
+  await manager.getByRole('button', { name: 'Save changes', exact: true }).first().click();
+  await expect(
+    manager.getByRole('status').filter({ hasText: 'Request saved.' }).first(),
+  ).toBeVisible();
+  await manager
+    .getByRole('textbox', { name: 'Add a comment', exact: true })
     .fill('Vendor visit confirmed.');
-  await moved.getByRole('button', { name: 'Add comment' }).click();
-  await expect
-    .poll(async () =>
-      prisma.maintenanceEvent.count({
-        where: {
-          maintenanceRequest: { title: { startsWith: title } },
-          body: 'Vendor visit confirmed.',
-        },
-      }),
-    )
-    .toBeGreaterThan(0);
-  await manager.reload();
-  await expect(manager.locator('article').filter({ hasText: title })).toContainText(
-    'Vendor visit confirmed.',
-  );
+  await manager.getByRole('button', { name: 'Post comment', exact: true }).click();
+  await expect(manager.getByText('Vendor visit confirmed.', { exact: true })).toBeVisible();
+  await manager.goto('/maintenance');
+  const column = manager.getByRole('region', { name: 'In progress' });
+  await expect(column.locator('article').filter({ hasText: title })).toBeVisible();
   await managerContext.close();
 
   await page.goto('/repairs');

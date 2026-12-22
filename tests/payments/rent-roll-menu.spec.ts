@@ -9,13 +9,13 @@ const managerEmail = 'jordan.mills@rocketrental.example';
 const managerPassword = process.env.ROCKETRENTAL_DEMO_MANAGER_PASSWORD ?? 'JordanDemo#2026';
 const shots = 'tests/evidence/rent-roll-menu/';
 
-async function openPayments(page: Page) {
+async function openPayments(page: Page, path = '/payments') {
   await page.goto('/sign-in');
   await page.getByLabel('Email address').fill(managerEmail);
   await page.getByLabel('Password').fill(managerPassword);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await page.goto('/payments');
+  await page.goto(path);
   await expect(page.getByRole('heading', { name: 'Rent roll' })).toBeVisible();
 }
 
@@ -177,7 +177,8 @@ test.describe('rent-roll row menu', () => {
   test('keyboard: arrows, Home/End, Escape and Tab with focus restored to the trigger', async ({
     page,
   }) => {
-    await openPayments(page);
+    // The sample payments end in October 2026.
+    await openPayments(page, '/payments?month=2026-10');
     const row = rows(page)
       .filter({ has: page.locator('.badge', { hasText: 'Paid' }) })
       .first();

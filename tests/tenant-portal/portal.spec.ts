@@ -1,10 +1,12 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { keepSampleLeaseRunning } from '../support/sample-lease';
 
 /**
  * Tenant home and lease at phone width (390px) against the seeded demo database (Alex Rivera).
  */
 const prisma = new PrismaClient();
+const lease = keepSampleLeaseRunning();
 test.use({ viewport: { width: 390, height: 844 } });
 test.afterAll(async () => prisma.$disconnect());
 
@@ -115,14 +117,17 @@ test('Alex opens the lease, previews and downloads a document, and is refused an
   await page.goto('/lease');
   await expect(page.getByRole('heading', { name: 'Your lease', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Current lease' })).toBeVisible();
-  await expect(page.getByText('Dec 1, 2025 – Nov 30, 2026')).toBeVisible();
+  const current = page.getByRole('region', { name: 'Current lease' });
+  await expect(current.getByText(lease.term)).toBeVisible();
   await expect(page.getByText('Alex Rivera, Casey Rivera')).toBeVisible();
   // The detailed reminder lives on Home; Lease keeps renewal as term metadata.
   await expect(page.getByText('Renewal pending')).toBeVisible();
   await expect(page.getByText('Renewal coming up')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Lease & documents' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Unit photos' })).toBeVisible();
-  await expect(page.locator('.photo img').first()).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Unit photos' }).getByRole('img', { name: 'Living room' }),
+  ).toBeVisible();
   await page.screenshot({ path: 'test-results/tenant-lease.png', fullPage: true });
 
   // Preview serves the tenant's own signed lease inline (headless Chromium has no PDF viewer,

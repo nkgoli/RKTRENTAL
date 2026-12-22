@@ -14,24 +14,29 @@ test.beforeEach(async ({ page }) => {
 for (const width of [390, 768]) {
   test(`foundation navigation and chart at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
-    await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Good \w+, Jordan$/, level: 1 })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    const menu = page.getByRole('button', { name: 'Open menu' });
-    await menu.click();
-    const dialog = page.getByRole('dialog', { name: 'Main menu' });
-    await expect(dialog.getByRole('button', { name: 'Close menu' })).toBeFocused();
-    expect(await page.locator('main').evaluate((node) => node.hasAttribute('inert'))).toBe(true);
+    const finder = page.getByRole('button', { name: 'Find a page', exact: true });
+    await finder.click();
+    const dialog = page.getByRole('dialog', { name: 'Find a page' });
+    const filter = dialog.getByRole('searchbox', { name: 'Filter pages' });
+    // A modal dialog: nothing behind it can be reached, and Tab goes round inside it.
+    expect(await dialog.evaluate((node) => node.matches(':modal'))).toBe(true);
+    const close = dialog.getByRole('button', { name: 'Close' });
+    await close.focus();
     await page.keyboard.press('Shift+Tab');
-    await expect(dialog.getByRole('link', { name: 'RocketRental', exact: true })).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
-    await expect(dialog.getByRole('link', { name: 'Sign out' })).toBeFocused();
+    await expect(dialog.getByRole('link').last()).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(dialog.getByRole('link', { name: 'RocketRental', exact: true })).toBeFocused();
+    await expect(close).toBeFocused();
+    await filter.fill('templates');
+    await expect(dialog.getByRole('link')).toHaveText(['Lease templates']);
+    await page.keyboard.press('ArrowDown');
+    await expect(dialog.getByRole('link', { name: 'Lease templates' })).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(menu).toBeFocused();
-    expect(await page.locator('main').evaluate((node) => node.hasAttribute('inert'))).toBe(false);
+    await expect(dialog).toHaveCount(0);
+    await expect(finder).toBeFocused();
     expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden');
 
     await page.getByRole('link', { name: '2Y', exact: true }).click();
@@ -52,11 +57,22 @@ for (const width of [390, 768]) {
       .analyze();
     expect(results.violations).toEqual([]);
 
-    await menu.click();
+    await finder.click();
     await dialog.getByRole('link', { name: 'Properties', exact: true }).click();
     await expect(page).toHaveURL(/\/properties$/);
-    await expect(page.getByRole('heading', { name: 'Properties', exact: true })).toBeVisible();
-    await expect(page.getByRole('dialog', { name: 'Main menu' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Properties', level: 1 })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+
+    // The bar at the bottom leads to the main sections, and to the list of all of them.
+    const bar = page.getByRole('navigation', { name: 'Sections' });
+    await expect(bar.getByRole('link', { name: 'Properties' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await bar.getByRole('link', { name: 'Sections' }).click();
+    await expect(page.getByRole('heading', { name: 'All sections', level: 1 })).toBeVisible();
+    await page.getByRole('main').getByRole('link', { name: 'Leases' }).click();
+    await expect(page).toHaveURL(/\/leases$/);
   });
 }
 

@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
+import { loadTenantRepairs } from '../../src/app/(tenant)/repairs/data';
 import { loadDashboardData } from '../../src/lib/dashboard/queries';
 import { terminateLease } from '../../src/lib/leases/service';
 import { propertiesDb } from '../../src/lib/properties/data';
@@ -103,6 +104,34 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a renewed lease (Postgr
       expect(after.amountDue.totalDueCents).toBe(195_000);
       expect(after.alsoDueCents).toBe(0);
       expect(after.receipts).toHaveLength(1);
+    });
+  });
+
+  it('keeps the repairs from before it, and nobody else’s', async () => {
+    await rolledBack(prisma, async (client) => {
+      const { organizationId, propertyId, unitId, scope } = await renewed(client, 40);
+      const raised = (title: string, days: number) =>
+        client.maintenanceRequest.create({
+          data: { organizationId, propertyId, unitId, title, createdAt: from(days) },
+        });
+      await raised('Before they moved in', -500);
+      await raised('Under the last lease', -90);
+      await raised('Under this one', -10);
+      const session = {
+        ...scope,
+        name: 'Alex Rivera',
+        email: 'alex@example.test',
+        authVersion: 0,
+        issuedAt: 0,
+        expiresAt: 0,
+      };
+      const view = (await loadTenantRepairs(session, client))!;
+      expect(view.requests.map(({ title }) => title)).toEqual([
+        'Under this one',
+        'Under the last lease',
+      ]);
+      expect(view.canSubmit).toBe(true);
+      expect(view.leaseIds).toHaveLength(2);
     });
   });
 

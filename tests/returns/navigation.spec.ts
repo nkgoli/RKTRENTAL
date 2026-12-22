@@ -27,7 +27,7 @@ for (const width of [1280, 390]) {
             await expect(sourceContent).toBeVisible();
             const nav = page.getByRole('navigation', { name: 'Workspace sections' });
             await expect(nav.getByRole('link', { name: source, exact: true })).toHaveAttribute('aria-current', 'page');
-            const returns = nav.getByRole('link', { name: 'Returns', exact: true });
+            const returns = nav.getByRole('link', { name: 'Returns & ROI', exact: true });
             if (input === 'keyboard') {
               await nav.getByRole('link', { name: source, exact: true }).focus();
               await page.keyboard.press(source === 'Payments' ? 'Tab' : 'Shift+Tab');

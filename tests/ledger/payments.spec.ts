@@ -28,17 +28,15 @@ test('manager reviews the rent roll, records a payment and applies a late fee', 
   await expect(page.locator('tbody tr').first()).toBeVisible();
   await page.screenshot({ path: 'test-results/payments-overview.png', fullPage: true });
 
-  // Seeded Alex Rivera has paid October rent in full: status badge Paid, links to tenant/property/lease.
+  // The sample tenant has paid October in full; the row leads to the payments of that lease.
+  await page.goto('/payments?month=2026-10');
   const alex = page.locator('tbody tr', { hasText: 'Alex Rivera' });
   await expect(alex.locator('.badge', { hasText: 'Paid' })).toBeVisible();
-  await expect(alex.getByRole('link', { name: 'Maple Court' })).toHaveAttribute(
+  await expect(alex.getByRole('link', { name: 'Alex Rivera' })).toHaveAttribute(
     'href',
-    /\/properties\/seed-property-maple$/,
+    '/leases/seed-lease-maple-11?tab=payments',
   );
-  await expect(alex.getByRole('link', { name: '$1,850' })).toHaveAttribute(
-    'href',
-    /\/leases\/seed-lease-maple-11$/,
-  );
+  await page.goto('/payments');
 
   // Record a partial offline payment against a late lease.
   const late = page
@@ -55,12 +53,21 @@ test('manager reviews the rent roll, records a payment and applies a late fee', 
 
   // Apply a late fee to a lease still past its grace period.
   const feeRow = page
-    .locator('tbody tr', { has: page.getByRole('button', { name: 'Add late fee' }) })
+    .locator('tbody tr', {
+      has: page.getByRole('button', { name: 'Add late fee', includeHidden: true }),
+    })
     .first();
   const feeTenant = (await feeRow.locator('strong').first().innerText()).trim();
+  const actions = `Actions for ${feeTenant}`;
+  await feeRow.getByRole('button', { name: actions }).click();
   await feeRow.getByRole('button', { name: 'Add late fee' }).click();
+  await page
+    .getByRole('dialog', { name: `Add late fee for ${feeTenant}?` })
+    .getByRole('button', { name: 'Add late fee' })
+    .click();
   await expect(page.getByText('Late fee added to the tenant ledger.')).toBeVisible();
   const after = page.locator('tbody tr', { hasText: feeTenant });
+  await after.getByRole('button', { name: actions }).click();
   await expect(after.getByText('Late fee applied')).toBeVisible();
   await expect(after.getByRole('button', { name: 'Add late fee' })).toHaveCount(0);
   await page.screenshot({ path: 'test-results/payments-late-fee.png', fullPage: true });

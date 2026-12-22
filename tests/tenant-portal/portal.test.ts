@@ -13,7 +13,7 @@ import {
   readTenantUnitPhoto,
   TenantPortalAccessError,
   findTenantLeaseForPortal,
-  tenantLeaseIds,
+  tenantLeases,
   type TenantScope,
 } from '../../src/lib/tenant-portal';
 import { memoryRepo, PDF, PNG } from '../storage/helpers';
@@ -187,7 +187,8 @@ describe('tenant lease lookup', () => {
     // The lease before it is still theirs to read.
     const before = await findTenantLeaseForPortal(alex, { client, leaseId: 'lease-alex' });
     expect(before?.id).toBe('lease-alex');
-    expect(await tenantLeaseIds(alex, 'unit-4b', client)).toEqual(['renewal', 'lease-alex']);
+    const theirs = await tenantLeases(alex, 'unit-4b', client);
+    expect(theirs.map(({ id }) => id)).toEqual(['renewal', 'lease-alex']);
   });
 
   it("refuses another tenant's lease by id", async () => {

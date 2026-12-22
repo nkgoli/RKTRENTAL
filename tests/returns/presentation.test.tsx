@@ -77,9 +77,15 @@ describe('returns presentation', () => {
     fireEvent.click(screen.getByText('Custom dates'));
     const form = screen.getByRole('form', { name: 'Custom range' });
     fireEvent.change(screen.getByLabelText('From'), {target:{value:'2026-09'}});
+    // Going on to the second date leaves the range alone until both are chosen.
+    fireEvent.blur(screen.getByLabelText('From'), {relatedTarget: screen.getByLabelText('To')});
+    expect(replace).not.toHaveBeenCalled();
     fireEvent.blur(screen.getByLabelText('To'));
     expect(replace).toHaveBeenCalledWith('/properties/elm/returns?unit=unit-1&period=CUSTOM&from=2026-09&to=2026-10', {scroll:false});
     expect(screen.queryByRole('button', {name:'Apply'})).toBeNull();
+    fireEvent.change(screen.getByLabelText('To'), {target:{value:'2026-09'}});
+    fireEvent.keyDown(screen.getByLabelText('To'), {key:'Enter'});
+    expect(replace).toHaveBeenLastCalledWith('/properties/elm/returns?unit=unit-1&period=CUSTOM&from=2026-09&to=2026-09', {scroll:false});
     expect(new FormData(form as HTMLFormElement).get('unit')).toBe('unit-1');
     expect(screen.getByRole('link', { name: 'MTD' }).getAttribute('aria-current')).toBe('true');
   });

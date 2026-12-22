@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
+import {
+  email,
+  password,
+  propertyId as fixture,
+  unitId as unit,
+  vendorId,
+  withMaintenanceAccount,
+} from './fixture';
 
-const fixture = 'maintenance-pages-property';
-const unit = 'maintenance-pages-unit';
+withMaintenanceAccount();
 
 for (const width of [1440, 390])
   test(`immediate activity preserves staged request edits at ${width}`, async ({
@@ -10,14 +17,12 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     await page.goto('/sign-in');
-    await page
-      .getByRole('textbox', { name: 'Email address', exact: true })
-      .fill('maintenance-pages@example.test');
-    await page.getByLabel('Password', { exact: true }).fill('MaintenanceTest#2026');
+    await page.getByRole('textbox', { name: 'Email address', exact: true }).fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.waitForURL('**/dashboard');
 
-    // Each case creates its own request; only the account/property/vendor come from runtime.cjs.
+    // Each case creates its own request; only the account, property and vendor are shared.
     const original = {
       title: `Synthetic draft preservation ${width} ${Date.now()}`,
       description: 'Original repair instructions.',
@@ -54,13 +59,13 @@ for (const width of [1440, 390])
     await title.fill(draft.title);
     await description.fill(draft.description);
     await priority.selectOption(draft.priority);
-    await vendor.selectOption('maintenance-pages-vendor');
+    await vendor.selectOption(vendorId);
     await status.selectOption('IN_PROGRESS');
     async function retained() {
       await expect(title).toHaveValue(draft.title);
       await expect(description).toHaveValue(draft.description);
       await expect(priority).toHaveValue(draft.priority);
-      await expect(vendor).toHaveValue('maintenance-pages-vendor');
+      await expect(vendor).toHaveValue(vendorId);
       await expect(status).toHaveValue('IN_PROGRESS');
       await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
     }

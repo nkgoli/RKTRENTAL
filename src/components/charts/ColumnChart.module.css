@@ -1,4 +1,5 @@
 .chart {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -45,7 +46,6 @@
 }
 .yAxis {
   position: relative;
-  min-width: 4ch;
   color: var(--chart-axis);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -192,9 +192,39 @@
   font-size: 12px;
 }
 .xAxis span {
-  overflow: visible;
+  position: relative;
+  height: 1.35em;
+}
+.xAxis b {
+  position: absolute;
+  left: 50%;
+  font-weight: inherit;
   text-align: center;
   white-space: nowrap;
+  transform: translateX(-50%);
+}
+/* Under its column when it fits there, else reaching inwards from the edge of the plot. */
+.xAxis span:first-child b {
+  left: 0;
+  min-width: 100%;
+  transform: none;
+}
+.xAxis span:last-child b {
+  right: 0;
+  left: auto;
+  min-width: 100%;
+  transform: none;
+}
+.xAxis.narrow {
+  display: none;
+}
+@container (max-width: 480px) {
+  .xAxis.wide {
+    display: none;
+  }
+  .xAxis.narrow {
+    display: grid;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

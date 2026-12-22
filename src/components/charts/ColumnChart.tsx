@@ -11,8 +11,10 @@ export type ColumnSeries = {
 
 export type ColumnDatum = {
   key: string;
-  /** Short axis label under the column ("Jun", "Jun '26"). */
+  /** Short axis label under the column ("Jun", "Q2"). */
   label: string;
+  /** On a chart that spans several years: "2026", shown only where it changes. */
+  year?: string;
   /** Longer heading for the hover card ("June 2026"); defaults to `label`. */
   title?: string;
   values: Record<string, number>;
@@ -39,6 +41,18 @@ export function labelIndexes(length: number, limit = 8): Set<number> {
   const shown = new Set<number>();
   for (let index = length - 1; index >= 0; index -= every) shown.add(index);
   return shown;
+}
+
+/** The axis with at most `limit` labels: "Jan ’26, Mar, May". Short, so none run into each other. */
+export function axisLabels(data: Pick<ColumnDatum, 'label' | 'year'>[], limit?: number): string[] {
+  const shown = labelIndexes(data.length, limit);
+  let last: string | undefined;
+  return data.map(({ label, year }, index) => {
+    if (!shown.has(index)) return '';
+    const changed = year !== last;
+    last = year;
+    return year && changed ? `${label} ’${year.slice(-2)}` : label;
+  });
 }
 
 /**
@@ -79,7 +93,11 @@ export function ColumnChart({
   const ticks = niceTicks(max);
   const top = ticks.at(-1) || 1;
   const pct = (value: number) => `${Math.max(0, Math.min(100, (value / top) * 100))}%`;
-  const shown = labelIndexes(data.length);
+  // A phone has room for the months of half a year, or for four labels on anything longer.
+  const axes = {
+    wide: axisLabels(data),
+    narrow: axisLabels(data, data.length > 6 ? 4 : 6),
+  };
   const grouped = series.length > 1;
   const hasTarget = !!targetLabel && data.some((datum) => datum.target !== undefined);
   const columns = { gridTemplateColumns: `repeat(${Math.max(data.length, 1)}, minmax(0, 1fr))` };
@@ -106,7 +124,12 @@ export function ColumnChart({
         role="img"
         aria-label={label}
       >
-        <div className={styles.yAxis} aria-hidden="true">
+        <div
+          className={styles.yAxis}
+          // The labels are placed on their lines, so they do not make room for themselves.
+          style={{ minWidth: `${Math.max(...ticks.map((tick) => axisFormat(tick).length))}ch` }}
+          aria-hidden="true"
+        >
           {ticks.map((tick) => (
             <span key={tick} style={{ bottom: pct(tick) }}>
               {axisFormat(tick)}
@@ -123,7 +146,14 @@ export function ColumnChart({
                 key={datum.key}
                 className={styles.column}
                 data-partial={datum.partial ? 'true' : undefined}
-                data-align={index < 2 ? 'start' : index >= data.length - 2 ? 'end' : undefined}
+                // Hover cards open towards the middle, so none reaches past the page on a phone.
+                data-align={
+                  index * 3 < data.length
+                    ? 'start'
+                    : index * 3 >= data.length * 2
+                      ? 'end'
+                      : undefined
+                }
               >
                 <div className={cx(styles.bars, grouped && styles.grouped)}>
                   {series.map((s) => (
@@ -163,11 +193,18 @@ export function ColumnChart({
             ))}
           </div>
         </div>
-        <div className={styles.xAxis} style={columns} aria-hidden="true">
-          {data.map((datum, index) => (
-            <span key={datum.key}>{shown.has(index) ? datum.label : ''}</span>
-          ))}
-        </div>
+        {(['wide', 'narrow'] as const).map((width) => (
+          <div
+            key={width}
+            className={cx(styles.xAxis, styles[width])}
+            style={columns}
+            aria-hidden="true"
+          >
+            {axes[width].map((text, index) => (
+              <span key={data[index].key}>{text && <b>{text}</b>}</span>
+            ))}
+          </div>
+        ))}
       </div>
     </div>
   );

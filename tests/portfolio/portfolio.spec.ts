@@ -55,12 +55,10 @@ test('create-lease links open the wizard prefilled', async ({ page }) => {
     /^\/leases\/new\?renew=.+/,
   );
 
-  await page.goto('/tenants?view=directory');
-  await page.locator('select[name=propertyId]').selectOption({ label: 'Cedar Row Townhomes' });
-  await page.locator('select[name=unitId]').selectOption({ index: 1 });
-  await expect(page.getByRole('link', { name: 'Create lease' })).toHaveAttribute(
+  await page.goto('/properties/seed-property-cedar/leases?unit=seed-unit-cedar-8');
+  await expect(page.getByRole('link', { name: 'Set up lease' })).toHaveAttribute(
     'href',
-    /\/leases\/new\?unit=seed-unit-cedar-/,
+    /^\/leases\/new\?.*\bunit=seed-unit-cedar-8$/,
   );
 });
 

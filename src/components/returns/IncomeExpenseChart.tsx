@@ -1,5 +1,5 @@
 import { bucketLabel, type SeriesPoint } from '@/lib/returns/period';
-import { ColumnChart, labelIndexes } from '@/components/charts/ColumnChart';
+import { ColumnChart } from '@/components/charts/ColumnChart';
 import styles from './returns.module.css';
 
 const money = (cents: number) =>
@@ -10,20 +10,6 @@ const compactUsd = new Intl.NumberFormat('en-US', {
   notation: 'compact',
   maximumFractionDigits: 0,
 });
-/**
- * Short axis labels for the columns the chart labels: "Jan ’26, Mar, May…". The year shows on
- * the first label and wherever it changes, so labels stay short enough not to collide on phones.
- */
-function axisLabels(rows: SeriesPoint[]) {
-  const labels = rows.map(() => '');
-  let year = '';
-  for (const index of [...labelIndexes(rows.length)].sort((a, b) => a - b)) {
-    const next = rows[index].month.slice(0, 4);
-    labels[index] = bucketLabel(rows[index].month, next !== year);
-    year = next;
-  }
-  return labels;
-}
 
 /** A readable chart and an equivalent, keyboard-accessible table of exact ledger amounts. */
 export function IncomeExpenseChart({
@@ -37,7 +23,6 @@ export function IncomeExpenseChart({
   height?: number;
 }) {
   const hasActivity = rows.some((row) => row.incomeCents !== 0 || row.expensesCents !== 0);
-  const labels = axisLabels(rows);
   return (
     <div>
       {!hasActivity && (
@@ -50,9 +35,10 @@ export function IncomeExpenseChart({
             { key: 'income', label: 'Income', color: 'var(--chart-1)' },
             { key: 'expenses', label: 'Expenses', color: 'var(--chart-2)' },
           ]}
-          data={rows.map((row, index) => ({
+          data={rows.map((row) => ({
             key: row.month,
-            label: labels[index],
+            label: bucketLabel(row.month, false),
+            year: row.month.slice(0, 4),
             title: bucketLabel(row.month, true),
             values: { income: row.incomeCents, expenses: row.expensesCents },
           }))}

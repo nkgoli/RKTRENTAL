@@ -52,7 +52,8 @@ test('manager reviews comps, filters them, and applies a market rent', async ({
   await open(page, `/rent-comps?unit=${unitId}`);
 
   await expect(page.getByRole('heading', { name: 'Maple Court · Unit 3A', level: 1 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Comparable rentals map' })).toBeVisible();
+  await expect(page).toHaveURL(`/properties/${propertyId}/listing?unit=${unitId}`);
+  await page.getByText('Comparable rentals map').click();
   await expect(page.getByRole('heading', { name: 'Market summary' })).toBeVisible();
   const table = page.getByRole('table', { name: 'Comparable rentals' });
   await expect(table).toBeVisible();
@@ -127,8 +128,9 @@ test('rejects an invalid rent and serves repeat views from the cache', async ({ 
 
 test('unit picker switches the subject unit', async ({ page }) => {
   await signIn(page);
-  await open(page, '/rent-comps');
-  await page.locator('select[name="unit"]').selectOption(unitId);
+  await open(page, '/rent-comps?unit=seed-unit-maple-1');
+  await expect(page.getByRole('heading', { name: 'Maple Court · Unit 1A', level: 1 })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Unit', exact: true }).selectOption(unitId);
   await expect(page).toHaveURL(new RegExp(`unit=${unitId}`));
   await expect(page.getByRole('heading', { name: 'Maple Court · Unit 3A', level: 1 })).toBeVisible();
 });

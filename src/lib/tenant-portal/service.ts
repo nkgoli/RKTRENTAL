@@ -97,18 +97,13 @@ async function standing(client: Client, lease: PortalLease, now: Date) {
   };
 }
 
-/** The tenant's leases of one home. Files from before a renewal are still theirs to open. */
-export async function tenantLeaseIds(
-  scope: TenantScope,
-  unitId: string,
-  client: Client = db,
-): Promise<string[]> {
+/** The tenant's leases of one home. What came before a renewal is still theirs to see. */
+export async function tenantLeases(scope: TenantScope, unitId: string, client: Client = db) {
   const { organizationId, tenantId } = requireTenantScope(scope);
-  const leases = await client.lease.findMany({
+  return client.lease.findMany({
     where: { organizationId, unitId, tenants: { some: { tenantId, organizationId } } },
-    select: { id: true },
+    select: { id: true, status: true, startDate: true, endDate: true, moveOutDate: true },
   });
-  return leases.map(({ id }) => id);
 }
 
 async function managerContact(client: Client, organizationId: string) {
@@ -152,9 +147,9 @@ export async function loadTenantHome(
   const { organizationId, tenantId } = requireTenantScope(scope);
   const lease = await findTenantLeaseForPortal(scope, { client, now });
   if (!lease) return null;
-  const [{ followed, monthToMonth }, leaseIds, pay, manager, repair] = await Promise.all([
+  const [{ followed, monthToMonth }, leases, pay, manager, repair] = await Promise.all([
     standing(client, lease, now),
-    tenantLeaseIds(scope, lease.unitId, client),
+    tenantLeases(scope, lease.unitId, client),
     loadTenantPayView(organizationId, tenantId, now, client),
     managerContact(client, organizationId),
     client.maintenanceRequest.findFirst({
@@ -194,7 +189,7 @@ export async function loadTenantHome(
           vendorName: repair.vendorName,
           createdAt: repair.createdAt,
           photos: repair.photos.flatMap(({ id, document }) =>
-            document && (!document.leaseId || leaseIds.includes(document.leaseId))
+            document && (!document.leaseId || leases.some((own) => own.id === document.leaseId))
               ? [
                   {
                     id,

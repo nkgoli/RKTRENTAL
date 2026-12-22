@@ -11,10 +11,13 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/dashboard$/);
 }
 
+const stat = (page: Page, label: string) =>
+  page.getByRole('article').filter({ hasText: new RegExp(`^${label}`) });
+
 test('manager reviews returns, adds an expense and exports CSV', async ({ page }) => {
   await signIn(page);
   await page.goto('/returns');
-  await expect(page.getByRole('heading', { name: 'Returns and metrics', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Portfolio returns', level: 1 })).toBeVisible();
   for (const label of [
     'Net operating income',
     'Cash flow',
@@ -23,7 +26,7 @@ test('manager reviews returns, adds an expense and exports CSV', async ({ page }
     'Occupancy',
     'Expense ratio',
   ])
-    await expect(page.locator('.stat .label', { hasText: new RegExp(`^${label}$`) })).toBeVisible();
+    await expect(stat(page, label)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Income vs expenses' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'NOI by property' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Returns by property' })).toBeVisible();
@@ -39,13 +42,10 @@ test('manager reviews returns, adds an expense and exports CSV', async ({ page }
     await expect(page.locator('tbody tr', { hasText: name }).first()).toBeVisible();
   await expect(
     page.locator('tbody tr', { hasText: 'Maple Court' }).getByRole('link', { name: /Maple Court/ }),
-  ).toHaveAttribute('href', /\/properties\/seed-property-maple\/returns\?period=12M$/);
+  ).toHaveAttribute('href', '/roi-analysis?property=seed-property-maple&view=actual&period=12M');
   await page.screenshot({ path: 'test-results/returns-overview.png', fullPage: true });
 
-  const noiBefore = await page
-    .locator('.stat', { hasText: 'Net operating income' })
-    .locator('.value')
-    .innerText();
+  const noiBefore = await stat(page, 'Net operating income').innerText();
 
   // Add an expense dated inside the trailing 12 months and see NOI move.
   await page.getByRole('link', { name: '+ Add expense' }).click();
@@ -61,10 +61,7 @@ test('manager reviews returns, adds an expense and exports CSV', async ({ page }
   await expenseForm.locator('input[name="description"]').fill('Playwright verification repair');
   await page.getByRole('button', { name: 'Save expense' }).click();
   await expect(page.getByText('Expense added.')).toBeVisible();
-  const noiAfter = await page
-    .locator('.stat', { hasText: 'Net operating income' })
-    .locator('.value')
-    .innerText();
+  const noiAfter = await stat(page, 'Net operating income').innerText();
   expect(noiAfter).not.toBe(noiBefore);
   await page.screenshot({ path: 'test-results/returns-expense-added.png', fullPage: true });
 
@@ -87,10 +84,12 @@ test('returns and dashboard switch to multi-year ranges kept in the URL', async 
   await expect(page.getByText(/by month/)).toBeVisible();
 
   await page.goto('/returns');
+  await page.getByText('Custom dates', { exact: true }).click();
   const custom = page.getByRole('form', { name: 'Custom range' });
   await custom.getByLabel('From').fill('2024-01');
   await custom.getByLabel('To').fill('2024-06');
-  await custom.getByRole('button', { name: 'Apply' }).click();
+  // There is no button: Enter, or leaving the dates, applies them.
+  await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/period=CUSTOM&from=2024-01&to=2024-06/);
   await expect(page.getByText('Jan 2024 – Jun 2024').first()).toBeVisible();
 

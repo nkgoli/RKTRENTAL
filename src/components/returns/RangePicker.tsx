@@ -36,6 +36,14 @@ export function RangePicker({
     `${basePath}?${new URLSearchParams({ ...extra, ...params })}`;
   const current = periodParams(period);
   const lastMonth = monthBucket(new Date(period.end.getTime() - 1));
+  function apply(form: HTMLFormElement) {
+    const data = new FormData(form);
+    const from = String(data.get('from') ?? '');
+    const to = String(data.get('to') ?? '');
+    if (!form.checkValidity() || !from || !to || from > to) return;
+    if (from === current.from && to === current.to) return;
+    router.replace(href({ period: 'CUSTOM', from, to }), { scroll: false });
+  }
   return (
     <div className={styles.range}>
       <div className={styles.presets} role="group" aria-label="Date range">
@@ -55,15 +63,11 @@ export function RangePicker({
           </summary>
           <form
             onSubmit={(event) => event.preventDefault()}
-            onBlur={(event) => {
-              const form = event.currentTarget;
-              const data = new FormData(form);
-              const from = String(data.get('from') ?? '');
-              const to = String(data.get('to') ?? '');
-              if (!form.checkValidity() || !from || !to || from > to) return;
-              if (from === current.from && to === current.to) return;
-              router.replace(href({ period: 'CUSTOM', from, to }), { scroll: false });
-            }}
+            onKeyDown={(event) => event.key === 'Enter' && apply(event.currentTarget)}
+            // Going from one date to the other is not done yet.
+            onBlur={(event) =>
+              event.currentTarget.contains(event.relatedTarget) || apply(event.currentTarget)
+            }
             key={new URLSearchParams(current).toString()}
             method="get"
             action={basePath}

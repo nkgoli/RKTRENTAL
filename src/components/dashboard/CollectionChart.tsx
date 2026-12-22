@@ -45,7 +45,8 @@ export function CollectionChart({ months }: { months: CollectionMonth[]; range?:
           targetLabel="Due"
           data={months.map((month, index) => ({
             key: month.key,
-            label: bucketLabel(month.key, withYear),
+            label: bucketLabel(month.key, false),
+            year: withYear ? month.key.slice(0, 4) : undefined,
             title: bucketLabel(month.key, true),
             values: { collected: month.collectedCents },
             target: month.dueCents,

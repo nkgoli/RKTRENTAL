@@ -24,6 +24,10 @@ async function openApplications(page: Page, applicationId: string) {
   }
 }
 
+/** The page can show other status messages next to the one about this action. */
+const said = (page: Page, text: string) =>
+  expect(page.getByRole('status').filter({ hasText: text })).toBeVisible();
+
 test.afterAll(async () => {
   await prisma.$disconnect();
 });
@@ -43,7 +47,7 @@ test('manager runs screening and approves Olivia Reed with a written reason', as
   await expect(page.getByText('FCRA consent recorded')).toBeVisible();
 
   await page.getByRole('button', { name: 'Run screening again' }).click();
-  await expect(page.getByRole('status')).toContainText('Screening request sent');
+  await said(page, 'Screening request sent');
   await expect(page.getByText('742', { exact: true })).toBeVisible();
   await expect(page.getByText('Background check')).toBeVisible();
   await expect(page.getByText('Eviction check')).toBeVisible();
@@ -54,12 +58,9 @@ test('manager runs screening and approves Olivia Reed with a written reason', as
 
   await page.getByLabel('Decision reason').selectOption('criteria-met');
   await page.getByRole('button', { name: 'Approve' }).click();
-  await expect(page.getByRole('status')).toContainText('Applicant approved');
-  const createLease = page.getByRole('link', { name: 'Create lease', exact: true });
-  await expect(createLease).toHaveAttribute(
-    'href',
-    `/leases/new?unit=seed-unit-maple-7&applicant=${oliviaId}`,
-  );
+  await said(page, 'Applicant approved');
+  // An approved applicant becomes a tenant before there is a lease.
+  await expect(page.getByRole('button', { name: 'Promote to tenant' })).toBeEnabled();
   expect(await prisma.application.findUniqueOrThrow({ where: { id: oliviaId } })).toMatchObject({
     status: 'APPROVED',
     decisionReason: 'criteria-met',
@@ -97,14 +98,17 @@ test('screening and decision redirects keep the property and unit scope', async 
     `/applications?propertyId=${scope.propertyId}&unitId=${scope.unitId}&applicant=${oliviaId}`,
   );
   await page.getByRole('button', { name: 'Run screening again' }).click();
-  await expect(page.getByRole('status')).toContainText('Screening request sent');
+  await said(page, 'Screening request sent');
   await expect(page).toHaveURL(new RegExp(`propertyId=${scope.propertyId}`));
   await expect(page).toHaveURL(new RegExp(`unitId=${scope.unitId}`));
-  await expect(page).toHaveURL(/notice=screening/);
 
   await page.getByLabel('Decision reason').selectOption('credit-below-criteria');
   await page.getByRole('button', { name: 'Decline' }).click();
-  await expect(page.getByRole('status')).toContainText('Decision recorded');
+  await page
+    .getByRole('dialog', { name: 'Decline this application?' })
+    .getByRole('button', { name: 'Decline application' })
+    .click();
+  await said(page, 'Decision recorded');
   await expect(page).toHaveURL(new RegExp(`propertyId=${scope.propertyId}`));
   await expect(page).toHaveURL(new RegExp(`unitId=${scope.unitId}`));
   await prisma.application.update({

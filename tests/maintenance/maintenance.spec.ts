@@ -1,7 +1,15 @@
 import { expect, test } from '@playwright/test';
+import {
+  email,
+  password,
+  propertyId as fixture,
+  unitId as unit,
+  vendorId,
+  withMaintenanceAccount,
+} from './fixture';
 
-const fixture = 'maintenance-pages-property';
-const unit = 'maintenance-pages-unit';
+withMaintenanceAccount();
+
 const photo = {
   name: 'repair.png',
   mimeType: 'image/png',
@@ -15,10 +23,8 @@ for (const width of [1440, 390])
   test(`dedicated maintenance forms at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     await page.goto('/sign-in');
-    await page
-      .getByRole('textbox', { name: 'Email address', exact: true })
-      .fill('maintenance-pages@example.test');
-    await page.getByLabel('Password', { exact: true }).fill('MaintenanceTest#2026');
+    await page.getByRole('textbox', { name: 'Email address', exact: true }).fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.waitForURL('**/dashboard');
     await page.goto('/maintenance');
@@ -86,7 +92,7 @@ for (const width of [1440, 390])
     await requestTitle.fill(editedTitle);
     await description.fill(editedDescription);
     await priority.selectOption('URGENT');
-    await vendor.selectOption('maintenance-pages-vendor');
+    await vendor.selectOption(vendorId);
     await status.selectOption('IN_PROGRESS');
     await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
     await save.click();
@@ -97,7 +103,7 @@ for (const width of [1440, 390])
     await expect(requestTitle).toHaveValue(editedTitle);
     await expect(description).toHaveValue(editedDescription);
     await expect(priority).toHaveValue('URGENT');
-    await expect(vendor).toHaveValue('maintenance-pages-vendor');
+    await expect(vendor).toHaveValue(vendorId);
     await expect(status).toHaveValue('IN_PROGRESS');
     await expect(page.getByRole('button', { name: 'Preview repair.png', exact: true })).toHaveCount(
       1,
@@ -118,7 +124,7 @@ for (const width of [1440, 390])
     await expect(page.getByText('Retained activity', { exact: true })).toBeVisible();
     await page.reload();
     await expect(status).toHaveValue('IN_PROGRESS');
-    await expect(vendor).toHaveValue('maintenance-pages-vendor');
+    await expect(vendor).toHaveValue(vendorId);
     await expect(page.getByText('Retained activity', { exact: true })).toBeVisible();
     await description.fill('Long issue details with retained activity. '.repeat(55));
     await save.click();

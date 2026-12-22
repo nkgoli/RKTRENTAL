@@ -53,8 +53,7 @@ test('Alex Rivera pays $1,850 by card with the mock provider', async ({ page }) 
   await page.screenshot({ path: 'test-results/tenant-pay-screen.png', fullPage: true });
 
   // Card through the provider hosted field; the passed-on fee is shown before paying.
-  await page.getByRole('radio', { name: /Card/ }).check();
-  await expect(page.getByText(/fee \(2\.9%\)/)).toBeVisible();
+  await page.getByRole('radio', { name: /Card.+ fee \(2\.9%\)/ }).check();
   await page.getByRole('button', { name: /Pay \$/ }).click();
   await expect(
     page.getByRole('dialog', { name: 'Confirm payment' }).getByRole('button', { name: /^Pay \$/ }),

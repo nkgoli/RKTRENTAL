@@ -8,6 +8,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - Rent due, rent late, repair updates and a lease that is ending can be emailed to tenants. Each is turned on under **Reminders → Automatic**, where **Preview** shows it and **History** says what became of every email. All start off.
 - The server sends them once an hour during the day, each once per person, and tries again what failed. In a sandbox they are kept to look at.
+- Rent is announced as late within a week or not at all. Nobody is asked for rent after the day they planned to leave, or told about repairs in a home they have left.
 - Tenants turn them off with **Email notices** in their account menu, without being signed out.
 - The dashboard points out automatic emails that can't get out, or a tenant whose address was refused. Integrations shows how many are on.
 - Payment reminders is now called Reminders, with Overdue rent and Automatic side by side. Signing in leads back to it, and to Rent analysis and ROI analysis, instead of to the dashboard.
@@ -23,21 +24,25 @@ All notable changes to RocketRental. This project uses semantic versioning.
 ### Next month's rent on the Pay page
 
 - A tenant who is paid up sees the next rent on the day their lease says; it was always the 1st, so rent due later in the month counted as late too early.
-- Nobody is charged a month before their lease starts or after it ends.
+- Nobody is charged a month before their lease starts or after it ends, or asked early for one after a planned move-out.
+- In the last month of a renewed lease, the next rent is the first one of the new lease. A new tenant sees the first rent together with the deposit.
+- The second of two quick submits no longer pays the month after.
 
 ### Balances after moving out
 
 - A tenant who moved out still owing money no longer shows $0.00. The directory totals what past tenants owe and lists who owes most first; the tenant's page links to each lease that is not settled.
 - **Record payment** works on a lease that is over while it still owes something, and the tenant can pay it in the portal. Autopay and new rent stay off.
-- One rule for what a lease owes once it is over: no rent after the last day, and a deposit that was given back reads **Returned** instead of owed.
-- A lease that was called off no longer asks anyone to sign it. The tenant's lease page shows the current lease first and earlier ones under **Other leases**.
+- One rule for what a lease owes once it is over: no rent after the last day, and a deposit that was given back reads **Returned** instead of owed. Money given back more than 30 days before the last day was no deposit, and hides no open rent.
+- Ending a lease records the day it ended as the move-out, whatever day had been planned.
+- A lease that was called off no longer asks anyone to sign it, and no longer counts as time lived in a home. The tenant's lease page shows the current lease first and earlier ones under **Other leases**.
+- New migration `20261222180000_payment_refund_date`.
 
 ### Rent, late tenants and payouts
 
 - A tenant is late once any rent is unpaid past its grace period, also with autopay. Last month's debt used to look current again when the new month began.
 - Home and Payments show how much of this month's rent is paid, whenever the money came in. Rent paid early was missing, and money for an older month was counted.
 - Running payouts for one property pays that property only.
-- The monthly chart on Home says **Received** for what came in and marks the month that is still running.
+- The monthly chart on Home says **Received** for what came in and marks the month that is still running. It left out leases that were terminated, and what somebody paid after leaving.
 
 ### Returns and ROI
 
@@ -50,6 +55,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Home counts occupied homes the way the property pages do, so the total and the list below it agree.
 - A tenant's lease page says how long the lease still runs. It said "Renewal pending" although nobody had started one.
 - Somebody who moved out sees which month's rent is still open.
+- A tenant's home shows open repairs from their own stay only. A new tenant saw the open request of the one before.
 - The last step of a new lease says **Start and send for signature**, because the lease starts right away. Files on a draft can be opened, **Reset to template** is back, and a search no longer starts a lease for a unit it has hidden.
 - A lease past its end date that nobody has ended reads "Term ended". One that was called off reads "Never started".
 - The lease list says **Signed**, and shows how far the rent of a month-to-month lease is charged instead of an end date.

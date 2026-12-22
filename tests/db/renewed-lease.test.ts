@@ -7,7 +7,7 @@ import { terminateLease } from '../../src/lib/leases/service';
 import { propertiesDb } from '../../src/lib/properties/data';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';
 import { loadTenantPayView, payRent } from '../../src/lib/tenant-pay';
-import { findTenantLeaseForPortal } from '../../src/lib/tenant-portal';
+import { findTenantLeaseForPortal, loadTenantHome } from '../../src/lib/tenant-portal';
 import { organizationTenants } from '../../src/lib/tenants/queries';
 import { moveOutTenant } from '../../src/lib/tenants/service';
 import { rolledBack } from './rolled-back';
@@ -132,6 +132,19 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a renewed lease (Postgr
       ]);
       expect(view.canSubmit).toBe(true);
       expect(view.leaseIds).toHaveLength(2);
+
+      // Home shows the same ones, also when another tenant's request was never closed.
+      const open = async () => (await loadTenantHome(scope, now, client))!.openRepair?.title;
+      const close = (title: string) =>
+        client.maintenanceRequest.updateMany({
+          where: { organizationId, title },
+          data: { status: 'DONE' },
+        });
+      expect(await open()).toBe('Under this one');
+      await close('Under this one');
+      expect(await open()).toBe('Under the last lease');
+      await close('Under the last lease');
+      expect(await open()).toBeUndefined();
     });
   });
 

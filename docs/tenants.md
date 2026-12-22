@@ -12,6 +12,7 @@ new one. That link works for 15 minutes.
 ## Paying rent (`/pay`)
 
 - See your current balance, what is due and when, and your payment history.
+  Once you are paid up, the next rent can be paid early.
 - Add a card or bank account (ACH) payment method using the provider's
   secure fields — never email card or bank numbers to your manager.
 - Pay in full or in part; a card payment confirms immediately, an ACH

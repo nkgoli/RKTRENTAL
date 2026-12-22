@@ -218,4 +218,24 @@ describe('the owners', () => {
     expect(screen.getByRole('heading', { name: 'No matches' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Add owner' })).toBeNull();
   });
+
+  it('are all there again when one is removed and the search goes with them', async () => {
+    const names = ['Amir', 'Ben', 'Cora', 'Dana', 'Eli', 'Fay', 'Gus', 'Hana', 'Ida'];
+    const list = (people: string[]) => (
+      <ToastProvider>
+        <OwnerList
+          owners={people.map((name) => owner(name))}
+          mode="live"
+          adding={false}
+          viewerId="jordan"
+        />
+      </ToastProvider>
+    );
+    const { rerender } = render(list(names));
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search owners' }), 'hana');
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+    rerender(list(names.filter((name) => name !== 'Hana')));
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.getAllByRole('row')).toHaveLength(9);
+  });
 });

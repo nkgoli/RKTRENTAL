@@ -12,11 +12,11 @@ import {
   owedCharges,
   planRentCharges,
   rentDueDate,
-  rentKey,
   toCents,
   toLedgerCharge,
   toLedgerPayment,
 } from '@/lib/ledger';
+import { RENT_DUE_DAYS } from '@/lib/notifications/kinds';
 import { paymentsProvider } from '@/lib/providers';
 import type { PaymentsProvider } from '@/lib/providers/types';
 import {
@@ -160,53 +160,83 @@ async function loadLedger(
   return { charges: charges.map(toLedgerCharge), payments: payments.map(toLedgerPayment) };
 }
 
-/**
- * Creates next month's rent charge when everything due is settled, so the portal can show and take
- * the upcoming payment (the design's "Pay November rent"). It is the charge the ledger would make
- * itself once that month comes: on the lease's due day, and only while the lease runs.
- */
-async function ensureUpcomingCharge(
-  client: Client,
-  organizationId: string,
-  lease: TenantLease,
-  due: AmountDue,
-  now: Date,
-): Promise<boolean> {
-  if (due.totalDueCents > 0 || lease.status !== 'ACTIVE') return false;
-  const terms = leaseTerms(lease);
-  const month = addMonths(monthKey(now), 1);
-  // Serialised per lease (same advisory lock the ledger uses): concurrent page loads in
-  // dev can otherwise both see "no charge yet" and create the upcoming month twice.
-  return client.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lease:${lease.id}`}))`;
-    const { charges, payments } = await loadLedger(tx, organizationId, lease.id);
-    const next = planRentCharges(
-      terms,
-      charges,
-      payments,
-      rentDueDate(month, terms.rentDueDay),
-    ).find(({ description }) => description === rentKey(lease.id, month));
-    if (!next) return false;
-    await tx.charge.create({
-      data: {
-        organizationId,
-        leaseId: lease.id,
-        kind: next.kind,
-        amount: centsToDecimal(next.amountCents),
-        dueDate: next.dueDate,
-        description: next.description,
-      },
-    });
-    return true;
-  });
-}
-
 type TenantLease = Awaited<ReturnType<typeof findTenantLeases>>[number];
 
 async function openAccount(client: Client, lease: TenantLease) {
   const { charges, payments } = await loadLedger(client, lease.organizationId, lease.id);
   const ledger = { charges: owedCharges(leaseTerms(lease), charges, payments), payments };
   return { lease, ledger, due: buildAmountDue(ledger.charges, ledger.payments) };
+}
+type Account = Awaited<ReturnType<typeof openAccount>>;
+
+const isOver = ({ lease }: Pick<Account, 'lease'>) => lease.status !== 'ACTIVE';
+/** Something is left to pay on it besides what is on its way. */
+const isOpen = ({ due }: Pick<Account, 'due'>) => due.totalDueCents > due.pendingCents;
+
+/**
+ * The first rent the ledger has yet to add, this month's when the lease begins later in it. None for
+ * after the day on which the tenant wants to leave.
+ */
+function nextRent({ lease, ledger }: Pick<Account, 'lease' | 'ledger'>, now: Date) {
+  const terms = leaseTerms(lease);
+  const month = monthKey(now);
+  return [month, addMonths(month, 1)]
+    .flatMap((key) =>
+      planRentCharges(terms, ledger.charges, ledger.payments, rentDueDate(key, terms.rentDueDay)),
+    )
+    .find(({ dueDate }) => !lease.moveOutDate || dueDate <= lease.moveOutDate);
+}
+
+/**
+ * Charges the next rent ahead of its month, so the portal can show it and take it early (the
+ * design's "Pay November rent"). It is the charge the ledger would make itself once that month
+ * comes: on the lease's due day, and only while the lease runs. In the last month of a lease that
+ * was renewed, it is the first rent of the new one. Says which lease has it.
+ */
+async function chargeNextRent(
+  client: Client,
+  organizationId: string,
+  accounts: Account[],
+  now: Date,
+): Promise<string | null> {
+  const [next] = accounts
+    .flatMap((account) => {
+      const rent = nextRent(account, now);
+      return rent ? [{ lease: account.lease, rent }] : [];
+    })
+    .sort((a, b) => a.rent.dueDate.getTime() - b.rent.dueDate.getTime());
+  if (!next) return null;
+  const { lease, rent } = next;
+  const daysLeft = (rent.dueDate.getTime() - now.getTime()) / 86_400_000;
+  const waits = accounts.some((account) => {
+    const { lines, pendingCents } = account.due;
+    // Money on its way to this lease can be meant for this rent.
+    if (account.lease.id === lease.id && pendingCents > 0) return true;
+    if (!isOpen(account)) return false;
+    // An old balance comes first until the days in which the rent is announced.
+    if (isOver(account)) return daysLeft > RENT_DUE_DAYS;
+    // So does whatever is due before it. What is due with it, like a deposit, is paid with it.
+    return lines.some(({ dueDate }) => dueDate < rent.dueDate);
+  });
+  if (waits) return null;
+  // Serialised per lease (same advisory lock the ledger uses): concurrent page loads in
+  // dev can otherwise both see "no charge yet" and create the upcoming month twice.
+  await client.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lease:${lease.id}`}))`;
+    const ledger = await loadLedger(tx, organizationId, lease.id);
+    if (nextRent({ lease, ledger }, now)?.description !== rent.description) return;
+    await tx.charge.create({
+      data: {
+        organizationId,
+        leaseId: lease.id,
+        kind: rent.kind,
+        amount: centsToDecimal(rent.amountCents),
+        dueDate: rent.dueDate,
+        description: rent.description,
+      },
+    });
+  });
+  return lease.id;
 }
 
 /** What should have been paid by now, less what is on its way. */
@@ -230,13 +260,19 @@ export async function loadTenantPayView(
     now,
   );
   await ensureRentCharges(organizationId, now, client);
-  const accounts = await Promise.all(leases.map((lease) => openAccount(client, lease)));
-  const isOver = ({ lease }: { lease: TenantLease }) => lease.status !== 'ACTIVE';
+  let accounts = await Promise.all(leases.map((lease) => openAccount(client, lease)));
+  const ahead = await chargeNextRent(client, organizationId, accounts, now);
+  if (ahead)
+    accounts = await Promise.all(
+      accounts.map((account) =>
+        account.lease.id === ahead ? openAccount(client, account.lease) : account,
+      ),
+    );
   // What has been owed longest comes first, so a balance from before a renewal is still payable.
   // What is left of a lease that is over comes last: it never stands in the way of the rent.
-  let account =
+  const account =
     accounts
-      .filter(({ due }) => due.dueDate && due.totalDueCents > due.pendingCents)
+      .filter((one) => one.due.dueDate && isOpen(one))
       .sort(
         (a, b) =>
           Number(isOver(a)) - Number(isOver(b)) ||
@@ -245,8 +281,6 @@ export async function loadTenantPayView(
     accounts.find(({ lease }) => lease.id === current?.id) ??
     accounts.find(({ due }) => due.totalDueCents > 0) ??
     accounts.at(-1)!;
-  if (await ensureUpcomingCharge(client, organizationId, account.lease, account.due, now))
-    account = await openAccount(client, account.lease);
   const { lease, due } = account;
   const others = accounts.filter((other) => other.lease.id !== lease.id);
   const [methodRows, autopayRow] = await Promise.all([
@@ -350,9 +384,9 @@ export async function payRent(
     ({ token, last4 } = validateProviderTokenSafe(input.providerToken, input.method));
   }
   await ensureRentCharges(organizationId, now, client);
-  let { ledger, due } = await openAccount(client, lease);
-  if (await ensureUpcomingCharge(client, organizationId, lease, due, now))
-    ({ ledger, due } = await openAccount(client, lease));
+  // The Pay page has already added the next rent if it can be paid. Adding it here would let the
+  // second of two submits pay for it.
+  const { ledger, due } = await openAccount(client, lease);
   // A double submit can arrive after the first payment settled the balance. Answering with
   // the original payment keeps the retry safe instead of reporting "nothing is due".
   if (due.totalDueCents <= 0 && Number.isSafeInteger(input.amountCents) && input.amountCents > 0) {

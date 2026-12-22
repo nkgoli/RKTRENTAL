@@ -40,7 +40,9 @@ export function OwnerList({
   const toast = useToast();
   const [editing, setEditing] = useState<OwnerRow | null>(null);
   const [query, setQuery] = useState('');
-  const found = ownersMatching(owners, query);
+  const searchable = owners.length > MANY;
+  // Once the search is gone, nothing it hid can stay hidden.
+  const found = searchable ? ownersMatching(owners, query) : owners;
   const close = () => {
     setEditing(null);
     if (adding) router.replace('/owners', { scroll: false });
@@ -53,7 +55,7 @@ export function OwnerList({
 
   return (
     <>
-      {owners.length > MANY && (
+      {searchable && (
         <div className={styles.search}>
           <SearchInput
             placeholder="Search owners"

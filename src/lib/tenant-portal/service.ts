@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { buildLeaseAccessWhere } from '@/lib/auth/policy';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
@@ -120,6 +120,31 @@ export async function tenantLeases(scope: TenantScope, unitId: string, client: C
   });
 }
 
+/**
+ * The repairs of a tenancy: the tenant's own requests, and anything raised on the home during their
+ * leases, renewed ones too. What another tenant asked for is not theirs to see, even while it is open.
+ */
+export function repairsOf(
+  scope: TenantScope,
+  lease: { unitId: string; startDate: Date },
+  leases: Awaited<ReturnType<typeof tenantLeases>>,
+): Prisma.MaintenanceRequestWhereInput {
+  const { organizationId, tenantId } = requireTenantScope(scope);
+  return {
+    organizationId,
+    unitId: lease.unitId,
+    OR: [
+      { tenantId },
+      { createdAt: { gte: lease.startDate } },
+      ...leases.map((own) => {
+        const after = new Date(lastDay(own));
+        after.setUTCDate(after.getUTCDate() + 1);
+        return { createdAt: { gte: own.startDate, lt: after } };
+      }),
+    ],
+  };
+}
+
 async function managerContact(client: Client, organizationId: string) {
   const manager = await client.user.findFirst({
     where: { organizationId, role: 'MANAGER' },
@@ -161,15 +186,14 @@ export async function loadTenantHome(
   const { organizationId, tenantId } = requireTenantScope(scope);
   const lease = await findTenantLeaseForPortal(scope, { client, now });
   if (!lease) return null;
-  const [{ followed, monthToMonth }, leases, pay, manager, repair] = await Promise.all([
+  const leases = await tenantLeases(scope, lease.unitId, client);
+  const [{ followed, monthToMonth }, pay, manager, repair] = await Promise.all([
     standing(client, lease, now),
-    tenantLeases(scope, lease.unitId, client),
     loadTenantPayView(organizationId, tenantId, now, client),
     managerContact(client, organizationId),
     client.maintenanceRequest.findFirst({
       where: {
-        organizationId,
-        unitId: lease.unitId,
+        ...repairsOf(scope, lease, leases),
         status: { in: ['NEW', 'ASSIGNED', 'IN_PROGRESS'] },
       },
       orderBy: { createdAt: 'desc' },

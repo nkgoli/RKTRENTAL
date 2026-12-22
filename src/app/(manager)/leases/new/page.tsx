@@ -125,10 +125,9 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
     application.status === 'APPROVED'
       ? tenants.find((tenant) => tenant.id === application.promotedTenantId)
       : undefined;
-  const tenant = applicant
-    ? promoted(applicant)
-    : tenants.find((entry) => entry.id === search.tenant);
-  const waiting = applicant && !tenant ? applicant : null;
+  const applicantTenant = applicant ? promoted(applicant) : undefined;
+  const tenant = applicantTenant ?? tenants.find((entry) => entry.id === search.tenant);
+  const waiting = applicantTenant ? null : applicant;
 
   const [draft, { templates }, taken, applications, owner, accounts, files] = await Promise.all([
     saved?.draft ??

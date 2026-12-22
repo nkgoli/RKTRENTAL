@@ -1,0 +1,275 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const mocks = vi.hoisted(() => ({
+  save: vi.fn(),
+  start: vi.fn(),
+  template: vi.fn(),
+  state: vi.fn(),
+}));
+vi.mock('@/app/(manager)/leases/new/actions', () => ({
+  saveLeaseDraftAction: mocks.save,
+  startLeaseAction: mocks.start,
+  saveTemplateFromDraftAction: mocks.template,
+  addStateTemplateAction: mocks.state,
+}));
+vi.mock('@/app/(manager)/leases/actions', () => ({ deleteDraftLeaseAction: vi.fn() }));
+vi.mock('@/components/upload', () => ({ FileUploader: () => <div>Upload files</div> }));
+vi.mock('@/components/lease-signing/SigningPanel', () => ({ SigningPanel: () => <p>Signing</p> }));
+vi.mock('@/components/lease-signing/SendAgreementButton', () => ({
+  SendAgreementButton: () => <button type="button">Send now</button>,
+}));
+
+import { LeaseBuilder, type LeaseBuilderProps } from '@/components/lease-builder/LeaseBuilder';
+import { ToastProvider } from '@/components/ui';
+import type { TemplateItem } from '@/lib/lease-create/templates';
+import { STEP } from '@/lib/lease-create/types';
+import { smallLease } from '../lease-create/small-lease';
+import { browserParts, builderProps, leaseDraft, savedAgain, tenant, withTenant } from './fixture';
+
+const clause = (id: string, title: string, body: string): TemplateItem => ({
+  id,
+  title,
+  body,
+  section: 'CLAUSE',
+  order: 0,
+  required: false,
+  includeWhen: 'ALWAYS',
+});
+const aquariums = clause('aquariums', 'Aquariums', 'No aquariums over {{aquarium_gallons}} gallons.');
+const lateRent = clause('late-rent', 'Late rent', 'Tenant will pay a late fee of $90.');
+
+const show = (extra: TemplateItem[], overrides: Partial<LeaseBuilderProps> = {}) => {
+  const template = smallLease(extra);
+  const draft = leaseDraft({ ...withTenant, template });
+  return render(
+    <ToastProvider>
+      <LeaseBuilder
+        {...builderProps({
+          draft,
+          templates: [template],
+          step: STEP.agreement,
+          furthestStep: STEP.review,
+          ...overrides,
+        })}
+      />
+    </ToastProvider>,
+  );
+};
+const wording = (title: string) => screen.getByRole('textbox', { name: `${title} wording` });
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+/** The tools of the clause being worked on. */
+const removeClause = (name: string) => {
+  fireEvent.pointerDown(wording(name));
+  fireEvent.click(button(`More for ${name}`));
+  fireEvent.click(button('Remove'));
+};
+const title = (name: string) => screen.getByRole('heading', { level: 2, name });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  browserParts();
+  // Wide enough for the values beside the page.
+  window.matchMedia = vi.fn(() => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+  mocks.save.mockResolvedValue(savedAgain);
+});
+afterEach(cleanup);
+
+describe('the agreement', () => {
+  it('reads as the lease will, with the lease’s own values', () => {
+    const { container } = show([]);
+    expect(wording('Rent').textContent).toBe('Rent is $1,600.00 per month.');
+    expect(wording('Premises').textContent).toContain(tenant.name);
+    expect(container.textContent).not.toMatch(/\{\{|\}\}|lessor|lessee/i);
+  });
+
+  it('fills a blank without losing the caret, and Continue leads to it first', async () => {
+    const user = userEvent.setup();
+    show([aquariums]);
+    expect(button('1 to fill in')).toBeTruthy();
+    fireEvent.click(button('Continue'));
+    const gallons = screen.getByRole('textbox', { name: 'Aquarium limit (gallons)' });
+    expect(document.activeElement).toBe(gallons);
+    await user.type(gallons, '25');
+    expect(gallons).toHaveProperty('value', '25');
+    expect(document.activeElement).toBe(gallons);
+    expect(wording('Aquariums').textContent).toBe('No aquariums over 25 gallons.');
+    expect(screen.queryByRole('button', { name: /to fill in/ })).toBeNull();
+    fireEvent.click(button('Continue'));
+    expect(title('Review')).toBeTruthy();
+  });
+
+  it('will not go on while two terms contradict each other', () => {
+    show([lateRent]);
+    fireEvent.click(button('Continue'));
+    const card = screen.getByRole('dialog', { name: 'Conflicts' });
+    expect(card.textContent).toContain('Late fee');
+    expect(card.textContent).toContain('$75.00');
+    expect(card.textContent).toContain('$90');
+    // One click makes the second clause follow the lease.
+    fireEvent.click(within(card).getByRole('button', { name: 'Use field' }));
+    expect(wording('Late rent').textContent).toBe('Tenant will pay a late fee of $75.00.');
+    expect(screen.queryByRole('button', { name: '1 conflict' })).toBeNull();
+    fireEvent.click(button('Continue'));
+    expect(title('Review')).toBeTruthy();
+  });
+
+  it('removes a clause on this lease only, with a way back', () => {
+    show([aquariums]);
+    removeClause('Aquariums');
+    expect(screen.queryByRole('textbox', { name: 'Aquariums wording' })).toBeNull();
+    // Its blank went with it.
+    expect(screen.queryByRole('button', { name: /to fill in/ })).toBeNull();
+    const toast = screen.getByText('Aquariums removed').closest<HTMLElement>('.toast')!;
+    fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
+    expect(wording('Aquariums')).toBeTruthy();
+  });
+
+  it('switches to the lease written for the home’s state', async () => {
+    const texas = { ...smallLease(), id: 'texas', name: 'Texas lease', state: 'TX' };
+    mocks.state.mockResolvedValue({ template: texas });
+    show([aquariums]);
+    fireEvent.click(button('Use Texas lease'));
+    await screen.findByText('Texas lease applied');
+    expect(mocks.state).toHaveBeenCalledWith('TX');
+    expect(screen.getByRole('combobox', { name: 'Template' })).toHaveProperty('value', 'texas');
+    expect(screen.queryByRole('textbox', { name: 'Aquariums wording' })).toBeNull();
+  });
+
+  it('keeps this lease’s wording as a template', async () => {
+    const user = userEvent.setup();
+    show([aquariums]);
+    expect(screen.queryByRole('button', { name: 'Save as template' })).toBeNull();
+    removeClause('Aquariums');
+    fireEvent.click(button('Save as template'));
+    const dialog = screen.getByRole('dialog', { name: 'Save as template' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText('Enter a name.')).toBeTruthy();
+    expect(mocks.template).not.toHaveBeenCalled();
+    mocks.template.mockResolvedValue({ template: { ...smallLease(), name: 'No aquariums' } });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'No aquariums{Enter}');
+    expect(await screen.findByText('No aquariums saved')).toBeTruthy();
+    expect(mocks.template.mock.calls[0][0]).toMatchObject({
+      name: 'No aquariums',
+      draft: { termOverrides: { aquariums: { included: false } } },
+    });
+  });
+});
+
+describe('review', () => {
+  const review = (overrides: Partial<LeaseBuilderProps> = {}, extra: TemplateItem[] = []) =>
+    show(extra, { step: STEP.review, ...overrides });
+  const signers = () => screen.getByRole('list', { name: 'Signers' });
+
+  it('lists what is left, each a way to its step, and starts nothing until it is done', () => {
+    review({}, [aquariums, lateRent]);
+    const left = screen.getByRole('region', { name: 'To finish' });
+    expect(left.textContent).toContain('Missing: Aquarium limit (gallons).');
+    fireEvent.click(button('Send for signature'));
+    fireEvent.click(button('Start without sending'));
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(left);
+    fireEvent.click(within(left).getByRole('button', { name: /Missing: Aquarium limit/ }));
+    expect(title('Agreement')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Aquarium limit (gallons)' }));
+  });
+
+  it('sends the lease and shows who signs next', async () => {
+    mocks.start.mockResolvedValue({ ok: true, leaseId: 'draft-synthetic', sent: true });
+    review();
+    expect(within(signers()).getAllByText('Ready')).toHaveLength(2);
+    fireEvent.click(button('Send for signature'));
+    expect(await screen.findByRole('heading', { name: 'Lease sent' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Awaiting signatures');
+    expect(
+      screen.getByText(
+        `${tenant.name} and Synthetic Owner sign next. No email or text was sent.`,
+      ),
+    ).toBeTruthy();
+    expect(mocks.start).toHaveBeenCalledWith(
+      expect.objectContaining({ leaseId: 'draft-synthetic', send: true }),
+    );
+    expect(screen.getByRole('link', { name: 'View lease' }).getAttribute('href')).toBe(
+      '/leases/draft-synthetic',
+    );
+  });
+
+  it('starts without sending and offers to send it', async () => {
+    mocks.start.mockResolvedValue({ ok: true, leaseId: 'draft-synthetic', sent: false });
+    review();
+    fireEvent.click(button('Start without sending'));
+    expect(await screen.findByRole('heading', { name: 'Lease started' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Active');
+    expect(button('Send now')).toBeTruthy();
+  });
+
+  it('says so when it started but could not be sent', async () => {
+    mocks.start.mockResolvedValue({
+      ok: true,
+      leaseId: 'draft-synthetic',
+      sent: false,
+      message: 'Signing is not set up.',
+    });
+    review();
+    fireEvent.click(button('Send for signature'));
+    expect(await screen.findByRole('heading', { name: 'Lease started, not sent' })).toBeTruthy();
+    expect(screen.getByText('Signing is not set up.')).toBeTruthy();
+  });
+
+  it('does not send while someone cannot sign, though the lease can still start', async () => {
+    mocks.start.mockResolvedValue({ ok: true, leaseId: 'draft-synthetic', sent: false });
+    const problem = 'No tenant account';
+    review({ tenants: [{ ...tenant, problem }] });
+    expect(signers().textContent).toContain(problem);
+    fireEvent.click(button('Send for signature'));
+    expect(screen.getByRole('alert').textContent).toBe(`${tenant.name}: ${problem}.`);
+    expect(mocks.start).not.toHaveBeenCalled();
+    fireEvent.click(button('Start without sending'));
+    expect(await screen.findByRole('heading', { name: 'Lease started' })).toBeTruthy();
+  });
+
+  it('offers the owner’s own email when the landlord’s differs', () => {
+    review({ owner: { name: 'Synthetic Owner', email: 'boss@example.test', role: 'OWNER' } });
+    fireEvent.click(button('Use boss@example.test'));
+    expect(within(signers()).getAllByText('Ready')).toHaveLength(2);
+  });
+
+  it('shows a refusal, and a newer copy from someone else, without starting twice', async () => {
+    mocks.start.mockResolvedValueOnce({
+      ok: false,
+      message: 'This unit already has an active lease.',
+      errors: {},
+    });
+    review();
+    fireEvent.click(button('Send for signature'));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'This unit already has an active lease.',
+    );
+    mocks.start.mockResolvedValueOnce({
+      conflict: {
+        leaseId: 'draft-synthetic',
+        unitId: 'unit-synthetic',
+        renewId: null,
+        step: 0,
+        furthestStep: 0,
+        savedAt: '2034-12-01T09:00:00.000Z',
+        draft: leaseDraft({ ...withTenant, monthlyRent: '1700' }),
+      },
+    });
+    fireEvent.click(button('Send for signature'));
+    expect(await screen.findByText('Someone else also changed this lease')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Not saved');
+    expect(screen.queryByRole('heading', { name: 'Lease sent' })).toBeNull();
+    fireEvent.click(button('Load theirs'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Draft saved'));
+    expect(screen.getByRole('region', { name: 'Lease preview' }).textContent).toContain(
+      '$1,700.00',
+    );
+  });
+});

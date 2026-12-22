@@ -277,6 +277,39 @@ test('a step with a missing value stays open', async ({ page }) => {
   await expect(start).toBeFocused();
 });
 
+test('leaving while a save fails asks first, keeps what was typed, and works on a second try', async ({
+  page,
+}) => {
+  await signInTo(page, '/leases');
+  await openBuilder(page, `unit=${unitId}&fresh=1`);
+  await page.getByLabel('Start date').fill(`${year + 2}-06-01`);
+  await next(page, 'Rent');
+  await expect(page.getByRole('status').filter({ hasText: 'Draft saved' })).toBeVisible();
+  const draft = page.url();
+  expect(draft).toMatch(/\?draft=/);
+
+  await page.route('**/leases/new?*', (route) =>
+    route.request().method() === 'POST' ? route.abort('failed') : route.continue(),
+  );
+  await page.getByLabel('Monthly rent').fill('1893');
+  const exit = page.getByRole('button', { name: 'Save and exit' });
+  await exit.click();
+  const asked = page.getByRole('dialog', { name: 'Leave without saving?' });
+  await asked.getByRole('button', { name: 'Cancel' }).click();
+  await expect(asked).toBeHidden();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Your changes could not be saved.' }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Monthly rent')).toHaveValue('1893');
+
+  await page.unroute('**/leases/new?*');
+  await exit.click();
+  await expect(page).toHaveURL(/\/leases\?tab=drafts/);
+  await page.goto(draft);
+  await ready(page, 'Rent');
+  await expect(page.getByLabel('Monthly rent')).toHaveValue('1893');
+});
+
 test('a renewal opens with the following term', async ({ page }) => {
   await signInTo(page, '/leases');
   await openBuilder(page, 'renew=seed-lease-maple-11&fresh=1');

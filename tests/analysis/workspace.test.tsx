@@ -138,6 +138,23 @@ function navigates(link: HTMLElement) {
   fireEvent.click(link);
   return !prevented;
 }
+describe('calculation warnings', () => {
+  it('says how many there are where they are tucked away', async () => {
+    const risky = make();
+    risky.input.appreciationExit = { ...risky.input.appreciationExit!, annualAppreciation: 9 };
+    const { warnings } = calculatePayload(risky).base;
+    expect(warnings.length).toBeGreaterThan(0);
+    vi.mocked(loadRoiDraftAction).mockResolvedValueOnce({
+      ok: true,
+      data: { payload: risky, missing: [], facts },
+    });
+    await open();
+    const summary = screen.getByText(/^Advanced metrics/, { selector: 'summary' });
+    expect(summary.textContent).toBe(
+      `Advanced metrics · ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}`,
+    );
+  });
+});
 describe('property autofill and calculation sufficiency', () => {
   it('summarizes a calculable baseline read-only and edits it through the property', async () => {
     vi.mocked(loadRoiDraftAction).mockResolvedValueOnce({
@@ -834,7 +851,8 @@ describe('ROI projection interactions', () => {
     expect(
       (screen.getByLabelText('Probe exit year', { exact: true }) as HTMLInputElement).value,
     ).toBe('1');
-  });
+    // Redraws every chart about ten times: some four seconds, more when other tests run beside it.
+  }, 20_000);
 
   it('sends incomplete charts to the property editor and keeps overflow drafts saveable', async () => {
     const incomplete = make();

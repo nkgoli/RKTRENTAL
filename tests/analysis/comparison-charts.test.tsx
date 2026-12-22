@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { wholeDollars } from '@/lib/analysis/chart-data';
 import { calculatePayload } from '@/lib/analysis/contract';
 import {
   applyLever,
@@ -111,6 +112,17 @@ describe('Fix My Deal levers (C4)', () => {
   });
 });
 
+describe('the period beside the Deal Snapshot figures', () => {
+  it('sets the monthly cash flow against the monthly debt service', () => {
+    render(<DealSnapshot result={base} payload={sample} />);
+    const band = screen.getByRole('region', { name: 'Deal Snapshot' });
+    const year = base.summaryMetrics.annualDebtService;
+    expect(band.textContent).toContain(`After ${wholeDollars(year / 12)} debt service`);
+    fireEvent.click(within(band).getByRole('button', { name: 'Annual' }));
+    expect(band.textContent).toContain(`After ${wholeDollars(year)} debt service`);
+  });
+});
+
 describe('Scenario and comparison data (C18–C23)', () => {
   it('uses the app preset colours and tones differences', () => {
     expect(scenarioColors(['Base Case', 'Optimistic', 'Conservative', 'Rent case'])).toEqual([
@@ -180,6 +192,45 @@ describe('Scenario and comparison data (C18–C23)', () => {
     fireEvent.click(chips.getByRole('button', { name: /^Optimistic/ }));
     expect(table().textContent).not.toContain('Optimistic');
   });
+  it('shows differences only in the difference view, and years as years', () => {
+    const p = structuredClone(sample);
+    p.scenarios = [
+      {
+        id: 's1',
+        name: 'Longer',
+        overrides: { appreciationExit: { annualAppreciation: 5, holdingPeriodYears: 31 } },
+      },
+    ] as typeof p.scenarios;
+    const calc = calculatePayload(p);
+    render(
+      <ScenarioCharts
+        cases={[
+          { id: 'base', name: 'Base Case', result: calc.base },
+          { id: 's1', name: 'Longer', result: calc.scenarios[0].result },
+        ]}
+        drafts={[
+          {
+            id: 's1',
+            name: 'Longer',
+            values: {
+              'appreciationExit.annualAppreciation': '5',
+              'appreciationExit.holdingPeriodYears': '31',
+            },
+          },
+        ]}
+        baseInput={p.input}
+        label={(path) =>
+          path.endsWith('Years') ? 'Holding period (years)' : 'Annual appreciation (%)'
+        }
+      />,
+    );
+    expect(screen.getByText('+1 year holding period')).toBeTruthy();
+    expect(screen.getByText('+2% annual appreciation')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Δ vs Base' }));
+    // Appreciation leaves the first year alone: no change, rather than its full amount.
+    const noi = screen.getByRole('row', { name: /^NOI/ });
+    expect(within(noi).getByText('No change')).toBeTruthy();
+  });
 });
 
 describe('Benchmarks and Compare presentation (C19–C24)', () => {
@@ -201,6 +252,8 @@ describe('Benchmarks and Compare presentation (C19–C24)', () => {
     );
   it('labels the data basis and keeps the method one click away', () => {
     view({ compare: false });
+    expect(screen.getByText('Lowest yearly cash flow')).toBeTruthy();
+    expect(screen.getByText('Years of negative cash flow')).toBeTruthy();
     // One quiet marker: the market figures beside the property's own are hypothetical.
     const tags = screen.getAllByRole('list', { name: 'Data basis' });
     expect(tags).toHaveLength(1);
@@ -235,6 +288,34 @@ describe('Benchmarks and Compare presentation (C19–C24)', () => {
     expect(screen.getByText(/Selection limit/)).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Nasdaq 100' }));
     expect(changes).toEqual([['sp500']]);
+  });
+  it('gives "vs Property" the same sign on Benchmarks and on Compare', () => {
+    const picked = { selected: [markets[0]], snapshot: { ...sample, benchmarks: [markets[0]] } };
+    view({ ...picked, compare: false });
+    const row = within(screen.getByRole('region', { name: 'Investment comparison' })).getByRole(
+      'row',
+      { name: /S&P 500/ },
+    );
+    const benchmarks = within(row).getAllByRole('cell')[2].textContent!;
+    expect(benchmarks).toMatch(/^[+−]\$/);
+    cleanup();
+    view(picked);
+    fireEvent.click(screen.getByRole('button', { name: 'vs Property' }));
+    const final = within(screen.getByRole('region', { name: 'Side-by-side comparison' })).getByRole(
+      'row',
+      { name: /^Final value/ },
+    );
+    expect(final.textContent).toContain(benchmarks);
+  });
+  it('names every bar of the annualized returns, whatever fits under the axis', () => {
+    view({ selected: [markets[0]], snapshot: { ...sample, benchmarks: [markets[0]] } });
+    const card = screen
+      .getByRole('heading', { name: 'Annualized return' })
+      .closest('section') as HTMLElement;
+    const names = within(card)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(names).toEqual(['Maple Court', markets[0].name]);
   });
   it('shows percentage differences in percentage points in the vs Property view', () => {
     view({

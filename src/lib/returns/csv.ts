@@ -34,10 +34,10 @@ export function buildReturnsCsv(
     'NOI',
     'Debt service (scheduled, not recorded)',
     'Cash flow (estimate: scheduled debt)',
-    'Cap rate',
-    'Cash-on-cash (estimate: scheduled debt)',
-    'ROI (estimate: incl. 3%/yr assumed appreciation)',
-    'Yield (scheduled rent)',
+    'Cap rate (per year)',
+    'Cash-on-cash (per year, estimate: scheduled debt)',
+    'ROI (per year, estimate: incl. 3%/yr assumed appreciation)',
+    'Yield (per year, scheduled rent)',
     'Expense ratio',
   ];
   const line = (row: ReturnsCsvRow) =>

@@ -59,7 +59,11 @@ export function ReturnsWorkspace({
             label: 'Cap rate',
             value: percent(returns.metrics.capRate),
             detail:
-              returns.metrics.capRate === null ? 'Add property value to calculate' : undefined,
+              returns.metrics.capRate === null
+                ? 'Add property value to calculate'
+                : returns.period.months === 12
+                  ? undefined
+                  : 'Per year',
           },
         ]}
       />

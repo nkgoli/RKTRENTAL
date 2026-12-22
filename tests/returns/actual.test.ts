@@ -170,6 +170,8 @@ describe('recorded rent and expenses', () => {
       value: 299_950 - 450_000,
     });
     expect(r.estimates.annualizedNoi).toMatchObject({ basis: 'annualized', value: 299_950 * 4 });
+    expect(r.estimates.annualizedCapRate.unit).toBe('ratio');
+    expect(r.estimates.annualizedCapRate.value).toBeCloseTo((299_950 * 4) / 30_000_000);
   });
 
   it('does not treat the default zero annual debt service as no debt', () => {
@@ -178,9 +180,13 @@ describe('recorded rent and expenses', () => {
     expect(r.scheduled.debtService).toMatchObject({
       status: 'unavailable',
       value: null,
-      missing: ['annualDebtService'],
+      missing: ['loanAmount', 'annualDebtService'],
     });
     expect(r.debtService.actual.status).toBe('unavailable');
+    const financed = computeActualReturns(
+      input({ property: { ...p, loanAmountCents: 20_000_000 } }),
+    );
+    expect(financed.scheduled.debtService.missing).toEqual(['annualDebtService']);
   });
 
   it('uses an explicit zero loan as recorded zero debt service', () => {

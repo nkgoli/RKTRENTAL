@@ -1,15 +1,9 @@
 import { bucketLabel, type SeriesPoint } from '@/lib/returns/period';
-import { ColumnChart } from '@/components/charts/ColumnChart';
+import { axisUsd, ColumnChart } from '@/components/charts/ColumnChart';
 import styles from './returns.module.css';
 
 const money = (cents: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
-const compactUsd = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  notation: 'compact',
-  maximumFractionDigits: 0,
-});
 
 /** A readable chart and an equivalent, keyboard-accessible table of exact ledger amounts. */
 export function IncomeExpenseChart({
@@ -43,7 +37,7 @@ export function IncomeExpenseChart({
             values: { income: row.incomeCents, expenses: row.expensesCents },
           }))}
           format={money}
-          axisFormat={(cents) => compactUsd.format(cents / 100)}
+          axisFormat={axisUsd}
           height={height}
         />
       )}

@@ -122,6 +122,28 @@ describe('computeReturns', () => {
     expect(metrics.expenseRatio).toBeCloseTo(31230000 / 81400000, 6);
   });
 
+  it('gives yearly rates for any range, so a month and five years can be compared', () => {
+    const over = (periodMonths: number) =>
+      computeReturns({
+        incomeCents: 185000 * periodMonths,
+        expensesCents: 65000 * periodMonths,
+        debtServiceCents: 40000 * periodMonths,
+        purchasePriceCents: 25000000,
+        downPaymentCents: 5000000,
+        scheduledRentCents: 185000 * periodMonths,
+        periodMonths,
+      });
+    for (const months of [1, 12, 60]) {
+      const metrics = over(months);
+      expect(metrics.noiCents).toBe(120000 * months);
+      expect(metrics.capRate).toBeCloseTo(0.0576, 6);
+      expect(metrics.cashOnCash).toBeCloseTo(0.192, 6);
+      expect(metrics.roi).toBeCloseTo(0.342, 6);
+      expect(metrics.yieldRate).toBeCloseTo(0.0888, 6);
+      expect(metrics.expenseRatio).toBeCloseTo(65 / 185, 6);
+    }
+  });
+
   it('handles a property with no price and no financing', () => {
     const metrics = computeReturns({ incomeCents: 100000, expensesCents: 40000 });
     expect(metrics.noiCents).toBe(60000);
@@ -196,7 +218,7 @@ describe('CSV export', () => {
     );
     const lines = csv.trim().split('\n');
     expect(lines).toHaveLength(3);
-    expect(lines[0]).toContain('Cap rate');
+    expect(lines[0]).toContain('Cap rate (per year)');
     expect(lines[1]).toContain('Maple Court');
     expect(lines[1]).toContain('1000.00');
     expect(lines[2]).toContain('Portfolio');

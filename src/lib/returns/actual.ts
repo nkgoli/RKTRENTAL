@@ -794,7 +794,10 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
             status: 'unavailable',
             value: null,
             unit: 'cents',
-            missing: ['annualDebtService'],
+            missing: [
+              ...(property.loanAmountCents == null ? ['loanAmount'] : []),
+              'annualDebtService',
+            ],
             basis: 'scheduled',
             note: 'annualDebtService is 0 by default and no zero loan amount confirms it; not treated as no debt.',
           };

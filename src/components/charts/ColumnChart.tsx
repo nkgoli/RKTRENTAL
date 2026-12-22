@@ -20,7 +20,7 @@ export type ColumnDatum = {
   values: Record<string, number>;
   /** A target drawn as a short line across the column, such as rent due. */
   target?: number;
-  /** A period still in progress: its bars are drawn lighter. */
+  /** A period still in progress: its bars are drawn lighter, which the legend explains. */
   partial?: boolean;
 };
 
@@ -33,6 +33,18 @@ export function niceTicks(max: number, count = 4): number[] {
   const top = Math.ceil(max / step - 1e-9) * step;
   return Array.from({ length: Math.round(top / step) + 1 }, (_, index) => index * step);
 }
+
+const compactUsd = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  notation: 'compact',
+  // `niceTicks` also makes steps of 500 and 2,500: without the decimal, $1.5K would read "$2K".
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 1,
+});
+
+/** Axis labels for amounts in cents: "$500", "$1.5K", "$20K". */
+export const axisUsd = (cents: number) => compactUsd.format(cents / 100);
 
 /** At most `limit` evenly spaced axis labels, always including the last column. */
 export function labelIndexes(length: number, limit = 8): Set<number> {
@@ -115,6 +127,12 @@ export function ColumnChart({
           <li>
             <i className={styles.targetKey} />
             {targetLabel}
+          </li>
+        )}
+        {data.some((datum) => datum.partial) && (
+          <li>
+            <i className={styles.partialKey} style={{ background: series[0]?.color }} />
+            {data.find((datum) => datum.partial)!.label} {partialNote}
           </li>
         )}
       </ul>

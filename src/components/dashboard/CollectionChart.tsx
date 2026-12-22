@@ -5,15 +5,9 @@ import {
 } from '@/lib/dashboard/queries';
 import { bucketLabel } from '@/lib/returns/period';
 import { formatUsd } from '@/lib/ledger';
-import { ColumnChart } from '@/components/charts/ColumnChart';
+import { axisUsd, ColumnChart } from '@/components/charts/ColumnChart';
 import styles from './CollectionChart.module.css';
 
-const compactUsd = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  notation: 'compact',
-  maximumFractionDigits: 0,
-});
 
 /** 6M / 12M / 2Y / 5Y switch, kept in the URL. */
 export function CollectionRangeChips({ range }: { range: CollectionRange }) {
@@ -33,16 +27,19 @@ export function CollectionRangeChips({ range }: { range: CollectionRange }) {
   );
 }
 
-/** Rent collected per month against rent due; the current month is drawn lighter (to date). */
+/**
+ * Money received per month, deposits and late payments included, against the rent due in it; the
+ * current month is drawn lighter (to date).
+ */
 export function CollectionChart({ months }: { months: CollectionMonth[]; range?: CollectionRange }) {
   const withYear = months.length > 12;
   return (
     <div className={styles.chart} data-testid="collection-chart">
       {months.length ? (
         <ColumnChart
-          label={`Rent collected against rent due, last ${months.length} months`}
-          series={[{ key: 'collected', label: 'Collected', color: 'var(--chart-1)' }]}
-          targetLabel="Due"
+          label={`Payments received against rent due, last ${months.length} months`}
+          series={[{ key: 'collected', label: 'Received', color: 'var(--chart-1)' }]}
+          targetLabel="Rent due"
           data={months.map((month, index) => ({
             key: month.key,
             label: bucketLabel(month.key, false),
@@ -53,7 +50,7 @@ export function CollectionChart({ months }: { months: CollectionMonth[]; range?:
             partial: index === months.length - 1,
           }))}
           format={formatUsd}
-          axisFormat={(cents) => compactUsd.format(cents / 100)}
+          axisFormat={axisUsd}
         />
       ) : (
         <p className={styles.empty}>No collection data for this range.</p>
@@ -67,18 +64,15 @@ export function CollectionChart({ months }: { months: CollectionMonth[]; range?:
           aria-label="Monthly rent collection amounts"
         >
           <table className="table">
-            <caption className={styles.caption}>Rent collected against rent due</caption>
+            <caption className={styles.caption}>Payments received against rent due</caption>
             <thead>
               <tr>
                 <th scope="col">Month</th>
                 <th scope="col" className="num">
-                  Collected
+                  Received
                 </th>
                 <th scope="col" className="num">
-                  Due
-                </th>
-                <th scope="col" className="num">
-                  Outstanding
+                  Rent due
                 </th>
               </tr>
             </thead>
@@ -91,9 +85,6 @@ export function CollectionChart({ months }: { months: CollectionMonth[]; range?:
                   </th>
                   <td className="num">{formatUsd(month.collectedCents)}</td>
                   <td className="num">{formatUsd(month.dueCents)}</td>
-                  <td className="num">
-                    {formatUsd(Math.max(0, month.dueCents - month.collectedCents))}
-                  </td>
                 </tr>
               ))}
             </tbody>

@@ -234,8 +234,13 @@ export function ScenarioCharts({
                       .map((d) => {
                         const percent = /\(%/.test(d.label);
                         const name = d.label.replace(/\s*\(.*\)\s*$/, '').toLowerCase();
+                        const years = /\(years\)/.test(d.label);
                         const amount = (v: number) =>
-                          percent ? `${+v.toFixed(4)}%` : wholeDollars(v);
+                          percent
+                            ? `${+v.toFixed(4)}%`
+                            : years
+                              ? `${v} ${v === 1 ? 'year' : 'years'}`
+                              : wholeDollars(v);
                         return (
                           <span
                             key={d.path}
@@ -362,9 +367,9 @@ export function ScenarioCharts({
                             >
                               {v == null ? (
                                 <span className={s.na}>Unavailable</span>
-                              ) : view === 'delta' && i > 0 && d ? (
+                              ) : view === 'delta' && i > 0 && d != null ? (
                                 <span data-tone={d < 0 ? 'red' : undefined}>
-                                  {signed(d, m.format)}
+                                  {d === 0 ? 'No change' : signed(d, m.format)}
                                 </span>
                               ) : (
                                 <>

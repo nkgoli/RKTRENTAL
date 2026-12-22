@@ -10,7 +10,7 @@ import {
 } from '@/lib/analysis/actuals';
 import type { Coverage } from '@/lib/returns/actual';
 import type { PeriodKey } from '@/lib/returns/period';
-import { estimateValue, pct, signed, usd, type ActualsState } from './RoiActuals';
+import { estimateValue, signed, usd, type ActualsState } from './RoiActuals';
 import { groups, type Values } from './fields';
 import styles from './returns-summary.module.css';
 
@@ -80,6 +80,7 @@ export function ActualsToComplete({
     const unclassified = data.income.receipts.filter(
       (r) => r.classification === 'mixed' || r.classification === 'unapplied',
     ).length;
+    const toPayments = unclassified > 0 || data.income.excluded.undatedCount > 0;
     items.push(
       {
         key: 'rent',
@@ -89,8 +90,8 @@ export function ActualsToComplete({
         note: unclassified
           ? `${unclassified} unmatched ${unclassified === 1 ? 'receipt' : 'receipts'}`
           : undefined,
-        href: data.income.excluded.undatedCount ? `${base}/payments` : `${base}/leases`,
-        link: data.income.excluded.undatedCount ? 'Review payments →' : 'Review leases →',
+        href: toPayments ? `${base}/payments` : `${base}/leases`,
+        link: toPayments ? 'Review payments →' : 'Review leases →',
       },
       {
         key: 'expenses',
@@ -329,12 +330,7 @@ export function EstimatesPanel({ state }: { state: ActualsState }) {
                     estimateValue(data.estimates.cashFlowAfterScheduledDebt),
                   ],
                   ['Annualized NOI', estimateValue(data.estimates.annualizedNoi)],
-                  [
-                    'Actual cap rate',
-                    data.actual.periodCapRate.status === 'unavailable'
-                      ? 'Unavailable'
-                      : `${pct(data.actual.periodCapRate.value)}${data.actual.periodCapRate.status === 'partial' ? ' (partial)' : ''}`,
-                  ],
+                  ['Annualized cap rate', estimateValue(data.estimates.annualizedCapRate)],
                 ] as const
               ).map(([label, value]) => (
                 <tr key={label}>

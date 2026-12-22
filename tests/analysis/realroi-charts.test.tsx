@@ -317,6 +317,11 @@ describe('RealROI cash-flow and equity charts', () => {
     expect(live(plot)).toContain('End of year 30');
     expect(live(plot)).toContain('Mortgage paid off — 100% equity');
     expect(container.textContent).toMatch(/Equity grew \+\$\d/);
+    // The start is the value after repairs, not the price the tiles above count from.
+    expect(container.textContent).toContain('by year 30, from the after-repair value');
+    cleanup();
+    p.input.purchase!.afterRepairValue = undefined;
+    expect(charts(p).container.textContent).not.toContain('from the after-repair value');
   });
 
   it('defaults cash flow to Y10 with breakeven shading, chips and the reference insight', () => {

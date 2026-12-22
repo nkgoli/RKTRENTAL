@@ -123,7 +123,7 @@ export function DealSnapshot({
           : `stays below $0 through Year ${rows.length}`;
   const debt =
     m.loanAmount > 0
-      ? `After ${wholeDollars(m.annualDebtService)} debt service`
+      ? `After ${wholeDollars(annual ? m.annualDebtService : m.annualDebtService / 12)} debt service`
       : 'No debt service';
   return (
     <section className={`summary-band ${d.band}`} aria-label="Deal Snapshot">

@@ -846,9 +846,9 @@ export function RoiWorkspace({
   const shownProperty = properties.find((p) => p.id === shown);
   return (
     <div className={styles.workspace}>
-      {searchParams?.get('notice') === 'property-saved' && (
-        <NoticeToast message="Property saved." />
-      )}
+      {['property-saved', 'property-analysis-saved'].includes(
+        searchParams?.get('notice') ?? '',
+      ) && <NoticeToast message="Property saved." />}
       <div inert={pending !== null}>
         {recovery !== null && (
           <p className={styles.notice}>
@@ -1314,7 +1314,11 @@ export function RoiWorkspace({
                           />
                           {shownResult && (
                             <details className="disclosure plain">
-                              <summary>Advanced metrics{simulated ? ' · what if' : ''}</summary>
+                              <summary>
+                                Advanced metrics{simulated ? ' · what if' : ''}
+                                {shownResult.warnings.length > 0 &&
+                                  ` · ${shownResult.warnings.length} ${shownResult.warnings.length === 1 ? 'warning' : 'warnings'}`}
+                              </summary>
                               <div className="disclosure-body">
                                 <dl className={styles.statement}>
                                   <div>

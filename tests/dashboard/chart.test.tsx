@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CollectionChart, CollectionRangeChips } from '@/components/dashboard/CollectionChart';
-import { axisLabels, labelIndexes, niceTicks } from '@/components/charts/ColumnChart';
+import { axisLabels, axisUsd, labelIndexes, niceTicks } from '@/components/charts/ColumnChart';
 
 describe('collection chart accessible amounts', () => {
   it('offers exact amounts for every month without relying on hover or color', () => {
@@ -13,13 +13,16 @@ describe('collection chart accessible amounts', () => {
     }));
     const html = renderToStaticMarkup(<CollectionChart months={months} />);
     expect(html).toContain('View monthly amounts');
-    expect(html).toContain('Collected</th>');
+    expect(html).toContain('Received</th>');
     expect(html.match(/scope="row"/g)).toHaveLength(24);
     expect(html).toContain('$750');
     expect(html).toContain('· to date');
     expect(html.match(/data-partial="true"/g)).toHaveLength(1);
-    expect(html).toContain('Outstanding</th>');
-    expect(html).toContain('$250');
+    // The paler column is named, so half a month does not look like missing rent.
+    expect(html).toMatch(/<\/i>Dec to date<\/li>/);
+    // Money can come in for another month or a deposit, so the two don't give what is still open.
+    expect(html).toContain('Rent due</th>');
+    expect(html).not.toContain('Outstanding');
   });
 
   it('keeps the range in the URL and marks the current one', () => {
@@ -50,11 +53,19 @@ describe('collection chart accessible amounts', () => {
     expect(html).toContain('height:75%');
     expect(html.match(/data-series="collected"/g)).toHaveLength(2);
     for (const tick of ['$0', '$1K', '$2K']) expect(html).toContain(`>${tick}</span>`);
-    expect(html).toContain('aria-label="Rent collected against rent due, last 2 months"');
+    expect(html).toContain('aria-label="Payments received against rent due, last 2 months"');
   });
 });
 
 describe('column chart scale helpers', () => {
+  it('writes every axis label so that it reads back as its own amount', () => {
+    const read = (label: string) =>
+      parseFloat(label.slice(1)) * (label.endsWith('M') ? 1e6 : label.endsWith('K') ? 1e3 : 1);
+    for (const highest of [400, 950, 1_200, 1_800, 3_300, 9_600, 45_000, 96_000, 950_000, 9.5e6])
+      for (const tick of niceTicks(highest * 100)) expect(read(axisUsd(tick))).toBe(tick / 100);
+    expect(niceTicks(180_000).map(axisUsd)).toEqual(['$0', '$500', '$1K', '$1.5K', '$2K']);
+  });
+
   it('rounds the axis to readable steps', () => {
     expect(niceTicks(133_210)).toEqual([0, 50_000, 100_000, 150_000]);
     expect(niceTicks(2_000)).toEqual([0, 500, 1_000, 1_500, 2_000]);

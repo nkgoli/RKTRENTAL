@@ -365,7 +365,11 @@ export function Exit({
   const fields: [keyof ExitControls, string, string][] = [
     ['years', 'Probe exit year', 'Whole years, 1–50'],
     ['sellingCosts', 'Probe selling costs (%)', '0–30% of sale price'],
-    ['salePrice', 'Probe sale price override ($)', 'Blank uses the appreciated value'],
+    [
+      'salePrice',
+      'Probe sale price override ($)',
+      'For every exit year. Blank uses the appreciated value',
+    ],
   ];
   const paused = stale
     ? 'Exit comparison is paused until the assumptions flagged above are corrected.'

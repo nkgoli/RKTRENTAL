@@ -115,8 +115,9 @@
   max-width: 28px;
   border-radius: 4px 4px 0 0;
 }
-.column[data-partial] .bar {
-  opacity: 0.8;
+.column[data-partial] .bar,
+.legend .partialKey {
+  opacity: 0.45;
 }
 .target {
   position: absolute;

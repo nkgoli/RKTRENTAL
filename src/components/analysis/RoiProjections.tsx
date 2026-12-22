@@ -636,6 +636,7 @@ function ValueVsMortgage({
             {wholeDollars(growth)}
           </b>
           {growthRate != null && ` (${(growthRate * 100).toFixed(0)}%)`} by year {final.year}
+          {startValue !== result.summaryMetrics.purchasePrice && ', from the after-repair value'}
         </>
       }
       controls={horizon}

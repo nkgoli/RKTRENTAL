@@ -316,7 +316,7 @@ export function neededInputs(
     });
   if (actual.debtService.actual.status === 'unavailable')
     out.push(
-      actual.scheduled.debtService.status === 'unavailable'
+      actual.scheduled.debtService.missing.includes('loanAmount')
         ? {
             id: 'financing',
             text: 'Financing is unknown. Enter the loan amount, or 0 for a cash purchase.',

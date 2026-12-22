@@ -321,6 +321,11 @@
   fill: var(--design-muted) !important;
   font-size: 12px !important;
   font-weight: 500;
+  /* On a phone the label has no free spot between the bars: keep it readable across them. */
+  paint-order: stroke;
+  stroke: var(--design-surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 .figure {
   font-weight: 600;

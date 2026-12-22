@@ -176,26 +176,36 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           <KpiCard
             label="Cash flow"
             value={formatUsd(metrics.cashFlowCents)}
-            note={`After ${formatUsd(metrics.debtServiceCents)} scheduled debt`}
+            note={
+              metrics.debtServiceCents
+                ? `After ${formatUsd(metrics.debtServiceCents)} scheduled debt`
+                : 'Before any loan payments'
+            }
           />
           <KpiCard
             label="Cap rate"
             value={formatPercent(metrics.capRate)}
-            note={metrics.capRate === null ? 'Add property value to calculate' : undefined}
+            note={
+              metrics.capRate === null
+                ? 'Add property value to calculate'
+                : period.months === 12
+                  ? undefined
+                  : 'Per year'
+            }
           />
           <KpiCard
             label="Cash-on-cash return"
             value={formatPercent(metrics.cashOnCash)}
             note={
               metrics.cashInvestedCents
-                ? `On ${formatUsd(metrics.cashInvestedCents)} invested`
+                ? `On ${formatUsd(metrics.cashInvestedCents)} invested${period.months === 12 ? '' : ' · per year'}`
                 : undefined
             }
           />
           <KpiCard
             label="Occupancy"
             value={`${occupancy}%`}
-            note={`${scope?.occupied ?? 0} of ${scope?.units ?? 0} units`}
+            note={`${scope?.occupied ?? 0} of ${scope?.units ?? 0} units today`}
             ring={occupancy}
             ringLabel={`${occupancy}% occupied`}
           />
@@ -365,8 +375,8 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           </table>
         </div>
         <p className={styles.footnote}>
-          Estimates: cash-on-cash and ROI use scheduled debt service, ROI adds 3% yearly
-          appreciation and yield uses scheduled rent.
+          Rates are per year. Estimates: cash-on-cash and ROI use scheduled debt service, ROI adds
+          3% yearly appreciation and yield uses scheduled rent.
         </p>
       </section>
 

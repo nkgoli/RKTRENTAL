@@ -500,7 +500,7 @@ function BenchmarksView({
               info: 'Debt Service Coverage Ratio. Above 1.25 is safe; below 1.0 NOI does not cover the loan.',
             },
             {
-              label: 'Worst year',
+              label: 'Lowest yearly cash flow',
               value: wholeDollars(worst.cashFlow),
               note: `Year ${worst.year}`,
               negative: worst.cashFlow < 0,
@@ -511,7 +511,7 @@ function BenchmarksView({
               info: 'Year when cumulative cash flow equals the initial cash invested.',
             },
             {
-              label: 'Negative years',
+              label: 'Years of negative cash flow',
               value: `${negatives} / ${rows.length}`,
               negative: negatives > 0,
             },
@@ -537,7 +537,8 @@ function BenchmarksView({
             </thead>
             <tbody>
               {assets.map((a) => {
-                const vs = property.finalValue - a.finalValue;
+                // As on Compare: how far this investment is ahead of the property.
+                const vs = a.finalValue - property.finalValue;
                 return (
                   <tr key={a.id} className={a.id === 'property' ? b.propertyRow : undefined}>
                     <th scope="row">
@@ -942,7 +943,7 @@ function CompareView({
               values: assets.map((a) => a.annualizedReturn),
             },
           ]}
-          legend={[]}
+          legend={assets.map((a) => ({ label: a.name, kind: 'bar', color: a.color }))}
           tooltip={(i) => ({
             title: assets[i].name,
             rows: [{ label: 'Annualized return', text: pct(assets[i].annualizedReturn) }],

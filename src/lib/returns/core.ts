@@ -5,7 +5,8 @@
  * (0.053 means 5.3%) or `null` when the denominator is missing or not positive,
  * so callers can render an em dash instead of dividing by zero.
  *
- * Formulas (all amounts are for the same chosen period):
+ * Formulas (all amounts are for the same chosen period; cap rate, cash-on-cash, ROI and yield are
+ * then scaled to twelve months, so a month and five years give rates that can be compared):
  * - NOI (net operating income) = income − operating expenses. Debt service,
  *   income tax and capital expenditure are excluded, by the usual definition.
  * - Cash flow = NOI − debt service for the period.
@@ -40,7 +41,7 @@ export type ReturnsInput = {
   scheduledRentCents?: Cents | null;
   /** Appreciation for the period, in cents. Defaults to 3%/yr of the value. */
   appreciationCents?: Cents | null;
-  /** Period length in months, used to prorate the default appreciation. */
+  /** Period length in months: prorates the default appreciation and makes the rates yearly. */
   periodMonths?: number;
 };
 
@@ -51,6 +52,7 @@ export type ReturnsMetrics = {
   noiCents: Cents;
   cashFlowCents: Cents;
   expenseRatio: number | null;
+  /** This rate and the next three are per year. */
   capRate: number | null;
   cashOnCash: number | null;
   roi: number | null;
@@ -143,6 +145,7 @@ export function computeReturns(input: ReturnsInput): ReturnsMetrics {
   const appreciationCents =
     input.appreciationCents ??
     assumedAppreciationCents(input.purchasePriceCents, periodMonths);
+  const yearly = (rate: number | null) => (rate === null ? null : (rate * 12) / periodMonths);
   return {
     incomeCents: input.incomeCents,
     expensesCents: input.expensesCents,
@@ -150,10 +153,10 @@ export function computeReturns(input: ReturnsInput): ReturnsMetrics {
     noiCents,
     cashFlowCents,
     expenseRatio: input.incomeCents > 0 ? input.expensesCents / input.incomeCents : null,
-    capRate: computeCapRate(noiCents, input.purchasePriceCents),
-    cashOnCash: computeCashOnCash(cashFlowCents, invested),
-    roi: computeRoi(cashFlowCents, appreciationCents, invested),
-    yieldRate: computeYield(input.scheduledRentCents, input.purchasePriceCents),
+    capRate: yearly(computeCapRate(noiCents, input.purchasePriceCents)),
+    cashOnCash: yearly(computeCashOnCash(cashFlowCents, invested)),
+    roi: yearly(computeRoi(cashFlowCents, appreciationCents, invested)),
+    yieldRate: yearly(computeYield(input.scheduledRentCents, input.purchasePriceCents)),
     cashInvestedCents: invested,
     appreciationCents,
   };

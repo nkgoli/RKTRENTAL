@@ -150,6 +150,17 @@ describe('actual versus projected comparison', () => {
     expect(neededInputs('P1', actual, 0)).toEqual([]);
   });
 
+  it('does not ask for a loan amount that is already there', () => {
+    const actual = computeActualReturns(
+      input({
+        property: { ...input().property, loanAmountCents: 20_000_000, annualDebtServiceCents: 0 },
+      }),
+    );
+    const ids = neededInputs('P1', actual, 0).map((n) => n.id);
+    expect(ids).toContain('loan-payments');
+    expect(ids).not.toContain('financing');
+  });
+
   it('asks for financing when it is unknown', () => {
     const actual = computeActualReturns(
       input({

@@ -95,7 +95,7 @@ export const estimateValue = (estimate: Estimate | ActualAmount) =>
   'value' in estimate
     ? estimate.status === 'unavailable'
       ? 'Unavailable'
-      : `${usd(estimate.value)}${estimate.status === 'partial' ? ' (partial)' : ''}`
+      : `${estimate.unit === 'ratio' ? pct(estimate.value) : usd(estimate.value)}${estimate.status === 'partial' ? ' (partial)' : ''}`
     : estimate.status === 'unavailable'
       ? 'Not recorded'
       : usd(estimate.cents);
@@ -377,17 +377,13 @@ export function RoiActuals({
                 <dd>{estimateValue(data.estimates.annualizedNoi)}</dd>
               </div>
               <div>
+                <dt>Annualized cap rate</dt>
+                <dd>{estimateValue(data.estimates.annualizedCapRate)}</dd>
+              </div>
+              <div>
                 <dt>Projected NOI · Year 1</dt>
                 <dd>
                   {projection && !stale ? usd(Math.round(projection.noi * 100)) : 'No projection'}
-                </dd>
-              </div>
-              <div>
-                <dt>Actual cap rate</dt>
-                <dd>
-                  {data.actual.periodCapRate.status === 'unavailable'
-                    ? 'Unavailable'
-                    : `${pct(data.actual.periodCapRate.value)}${data.actual.periodCapRate.status === 'partial' ? ' (partial)' : ''}`}
                 </dd>
               </div>
             </dl>

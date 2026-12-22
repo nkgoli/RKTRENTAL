@@ -75,7 +75,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.step:hover:not(:disabled) {
+.step:hover:not(:disabled, [aria-current]) {
   background: var(--hue-tint);
   color: var(--hue-ink);
 }

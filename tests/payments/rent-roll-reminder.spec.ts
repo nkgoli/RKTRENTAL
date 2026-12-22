@@ -80,7 +80,7 @@ for (const viewport of [
       // The row's tenant is preselected; the co-tenant stays an explicit choice.
       await expect(recipient(page, tenants.avery.name)).toBeChecked();
       await expect(recipient(page, tenants.blair.name)).not.toBeChecked();
-      await expect(page.getByRole('heading', { name: /^Review before/ })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Confirm sandbox reminder' })).toHaveCount(0);
       await page.screenshot({
         path: `${shots}reminder-${viewport.width}-row-shared.png`,
         fullPage: true,
@@ -131,7 +131,7 @@ for (const viewport of [
       await expect(page.getByText('Sandbox · not delivered').first()).toBeVisible();
 
       await page.getByRole('button', { name: 'Preview reminder' }).click();
-      const review = page.getByRole('region', { name: /^Review before recording a sandbox test/ });
+      const review = page.getByRole('region', { name: 'Confirm sandbox reminder' });
       await expect(review).toBeVisible();
       await expect(review).toContainText('Email to avery@example.invalid');
       await expect(review).toContainText('Synthetic edited reminder body for Avery.');
@@ -196,7 +196,7 @@ for (const viewport of [
       await page.getByRole('link', { name: 'Rent roll' }).click();
       await remindFromRow(page, leases.shared, tenants.avery);
       await page.getByRole('button', { name: 'Preview reminder' }).click();
-      await expect(page.getByRole('heading', { name: /^Review before/ })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Confirm sandbox reminder' })).toBeVisible();
       await payInFull(leases.shared, fixture.rent.shared);
       await page.getByRole('button', { name: 'Record sandbox test · not delivered' }).click();
       await expect(page.getByRole('alert').first()).toContainText(

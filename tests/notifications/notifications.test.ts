@@ -167,7 +167,7 @@ describe('notification triggers and mock outbox', () => {
     const { sent, provider } = outbox();
     expect(await sendMessages(renewalMessages(input), provider)).toBe(1);
     expect(sent[0]).toMatchObject({ kind: 'LEASE_RENEWAL', recipient: 'alex@example.com' });
-    expect(sent[0].body).toContain('2026-11-01');
+    expect(sent[0].body).toContain('Maple Court, Unit 2B, ends on November 1, 2026');
     expect(renewalMessages({ ...input, endDate: new Date('2026-12-01T00:00:00Z') })).toEqual([]);
   });
 

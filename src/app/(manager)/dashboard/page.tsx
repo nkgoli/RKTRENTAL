@@ -82,7 +82,7 @@ export default async function DashboardPage({
     apps.REVIEW && `${apps.REVIEW} ready`,
   ].filter(Boolean);
   const urgentPlace = urgentRequest
-    ? [urgentRequest.propertyName, urgentRequest.unitLabel].filter(Boolean).join(' ')
+    ? [urgentRequest.propertyName, urgentRequest.unitLabel].filter(Boolean).join(' · ')
     : '';
 
   return (

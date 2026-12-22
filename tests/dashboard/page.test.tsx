@@ -79,7 +79,7 @@ describe('dashboard presentation', () => {
         id: 'req-1',
         title: 'Kitchen sink leak',
         propertyName: 'Maple Court',
-        unitLabel: '4B',
+        unitLabel: 'Unit 4B',
         createdAt: new Date('2026-10-20T00:00:00Z'),
         assigned: false,
         photoCount: 1,
@@ -105,7 +105,7 @@ describe('dashboard presentation', () => {
     expect(html).toContain('Chloe Fisher');
     expect(html).not.toContain('Review each ledger');
     expect(html).toContain('1 awaiting consent · 2 ready');
-    expect(html).toContain('Kitchen sink leak · Maple Court 4B');
+    expect(html).toContain('Kitchen sink leak · Maple Court · Unit 4B');
     expect(html).toContain('href="/maintenance/req-1/edit"');
     expect(html).toContain('href="/leases/lease-a"');
     expect(html).toContain('href="/properties/property-a/units/unit-a"');

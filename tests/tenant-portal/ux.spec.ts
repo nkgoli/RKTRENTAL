@@ -171,7 +171,9 @@ test('account recovery is readable and keyboard accessible at phone width', asyn
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('link', { name: 'Back to sign in' }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Check your sign-in details.');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'Check your sign-in details.',
+  );
   await expect(page.getByLabel('Email address')).toBeFocused();
   await page.goto('/a-page-that-does-not-exist');
   await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible();

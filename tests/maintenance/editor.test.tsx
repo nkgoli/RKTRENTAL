@@ -18,7 +18,7 @@ const initial: MaintenanceEditorData = {
   completedAt: null,
   propertyId: 'property',
   property: { id: 'property', name: 'Test Court', _count: { units: 1 } },
-  unit: { id: 'unit', number: '4B' },
+  unit: { id: 'unit', number: '4B', isImplicit: false },
   vendorId: null,
   vendorName: null,
   vendor: null,

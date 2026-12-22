@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { HomeArt, homeKind } from '@/components/art/HomeArt';
 import { REPAIR_HUES } from '@/components/art/hues';
-import { initials } from '@/lib/properties/format';
+import { initials, unitLabel } from '@/lib/properties/format';
 import { maintenanceFormHref } from '@/lib/maintenance/navigation';
 import { withRequestPhotos } from '@/components/maintenance/request-photos';
 import { PageHeader } from '@/components/shell/PageHeader';
@@ -59,9 +59,7 @@ function RequestTicket({
           <span className={styles.home}>
             <HomeArt seed={property.id} kind={homeKind(property._count.units)} />
           </span>
-          <span>
-            {property.name} · {request.unit.number}
-          </span>
+          <span>{unitLabel(property, request.unit)}</span>
         </div>
         <div className="row between">
           <Badge tone={priorityTone}>

@@ -11,6 +11,7 @@ import {
   type LedgerLease,
 } from '@/lib/dashboard/queries';
 import { propertiesDb } from '@/lib/properties/data';
+import { unitName } from '@/lib/properties/format';
 import { loadPaymentsOverview, monthKey } from '@/lib/ledger';
 
 const DAY_MS = 86_400_000;
@@ -219,7 +220,7 @@ export async function loadDashboardView(
           id: urgent.id,
           title: urgent.title,
           propertyName: urgent.property.name,
-          unitLabel: urgent.unit.isImplicit ? '' : urgent.unit.number,
+          unitLabel: urgent.unit.isImplicit ? '' : unitName(urgent.unit.number),
           createdAt: urgent.createdAt,
           assigned: Boolean(urgent.vendorId || urgent.vendorName),
           photoCount: urgent._count.photos,

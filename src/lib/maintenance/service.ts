@@ -58,7 +58,7 @@ const boardSelect = {
       _count: { select: { units: { where: { status: { not: 'ARCHIVED' } } } } },
     },
   },
-  unit: { select: { id: true, number: true } },
+  unit: { select: { id: true, number: true, isImplicit: true } },
   vendor: { select: { id: true, name: true } },
   // Cover photo only; the image itself is fetched lazily by the browser.
   photos: {

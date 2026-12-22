@@ -61,8 +61,8 @@ export function RepairForm() {
           Include where it is and when it started.
         </span>
       </Field>
-      <section className={styles.upload} aria-labelledby="repair-photos-title">
-        <h3 id="repair-photos-title">Photos</h3>
+      <div className={styles.upload}>
+        <h3>Photos</h3>
         <FileUploader
           kind="photo"
           formField="photos"
@@ -71,7 +71,7 @@ export function RepairForm() {
           hint={`JPG, PNG or HEIC · up to ${MAX_PHOTOS} photos`}
           showCounter={false}
         />
-      </section>
+      </div>
       <fieldset className={styles.entry}>
         <legend>Entry permission</legend>
         <div className="stack" style={{ gap: 8 }}>

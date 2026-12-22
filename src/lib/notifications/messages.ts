@@ -5,6 +5,7 @@ import {
   type LedgerCharge,
   type LedgerPayment,
 } from '@/lib/ledger/core';
+import { unitName } from '@/lib/properties/format';
 
 export type MailKind =
   'RENT_DUE' | 'RENT_LATE' | 'REPAIR_UPDATE' | 'LEASE_RENEWAL' | 'PASSWORD_RESET';
@@ -23,7 +24,9 @@ export type TenantRecipient = {
 };
 
 const DAY = 86_400_000;
-const dateText = (date: Date) => date.toISOString().slice(0, 10);
+const dateKey = (date: Date) => date.toISOString().slice(0, 10);
+const dateText = (date: Date) =>
+  date.toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 
 /** Aggregated RENT_LATE template for a manager-reviewed lease balance. */
 export function overdueReminderMessage(input: {
@@ -36,7 +39,7 @@ export function overdueReminderMessage(input: {
 }) {
   return {
     subject: `Overdue payment reminder for ${input.propertyName}`,
-    body: `Hello ${input.name},\n\n${formatUsd(input.amountCents)} remains overdue for ${input.propertyName}, unit ${input.unitNumber} as of ${dateText(input.asOf)}. This is the shared lease balance, including assessed charges only. Pending payments: ${formatUsd(input.pendingCents)}. Please contact your property manager if you have already paid.\n\nRocketRental`,
+    body: `Hello ${input.name},\n\n${formatUsd(input.amountCents)} remains overdue for ${input.propertyName}, ${unitName(input.unitNumber)} as of ${dateText(input.asOf)}. This is the shared lease balance, including assessed charges only. Pending payments: ${formatUsd(input.pendingCents)}. Please contact your property manager if you have already paid.\n\nRocketRental`,
   };
 }
 
@@ -82,7 +85,7 @@ export function rentMessages(input: {
         subject: late
           ? `Rent late for ${input.propertyName}`
           : `Rent due soon for ${input.propertyName}`,
-        body: `Hello ${recipient.name},\n\n${late ? 'Your rent is late' : 'Your rent is due soon'} for ${input.propertyName}, unit ${input.unitNumber}. ${formatUsd(allocation.outstandingCents)} remains due for the rent charge dated ${dateText(due)}.\n\nRocketRental`,
+        body: `Hello ${recipient.name},\n\n${late ? 'Your rent is late' : 'Your rent is due soon'} for ${input.propertyName}, ${unitName(input.unitNumber)}. ${formatUsd(allocation.outstandingCents)} remains due for the rent charge dated ${dateText(due)}.\n\nRocketRental`,
       });
     }
   }
@@ -104,11 +107,11 @@ export function renewalMessages(input: {
   if (days < 0 || days > 30) return [];
   return eligibleRecipients(input.tenants).map((recipient) => ({
     organizationId: input.organizationId,
-    eventKey: `lease-renewal:${input.leaseId}:${dateText(input.endDate)}`,
+    eventKey: `lease-renewal:${input.leaseId}:${dateKey(input.endDate)}`,
     kind: 'LEASE_RENEWAL',
     recipient: recipient.email,
     subject: `Lease renewal approaching for ${input.propertyName}`,
-    body: `Hello ${recipient.name},\n\nYour lease for ${input.propertyName}, unit ${input.unitNumber}, ends on ${dateText(input.endDate)}. Please contact your property manager about renewal.\n\nRocketRental`,
+    body: `Hello ${recipient.name},\n\nYour lease for ${input.propertyName}, ${unitName(input.unitNumber)}, ends on ${dateText(input.endDate)}. Please contact your property manager about renewal.\n\nRocketRental`,
   }));
 }
 

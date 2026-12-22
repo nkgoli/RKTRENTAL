@@ -2,13 +2,15 @@
 
 import type { Ref } from 'react';
 import ws from '@/components/lease-document/workspace.module.css';
+import { Avatar } from '@/components/ui/Badge';
 import { leaseLimits } from '@/lib/lease-create/fees';
 import { STEP, WIZARD_STEPS, type WizardDraft } from '@/lib/lease-create/types';
+import { initials } from '@/lib/properties/format';
 import type { StepProps } from './controls';
 import { Files, type LeaseFile } from './Files';
-import { initials } from './PeopleStep';
 import { MoveInCharges } from './RentStep';
 import { Glyph } from './icons';
+import { STEP_LOOKS } from './step-looks';
 import styles from './lease-builder.module.css';
 
 export type Signer = {
@@ -80,7 +82,10 @@ export function ReviewStep({
             )}
             {[...unfinished, ...checks].map(({ message, step }) => (
               <li key={message}>
-                <button type="button" onClick={() => onGo(step)}>
+                <button type="button" onClick={() => onGo(step)} data-hue={STEP_LOOKS[step].hue}>
+                  <i aria-hidden="true">
+                    <Glyph name={STEP_LOOKS[step].icon} />
+                  </i>
                   <span>{message}</span>
                   <small>{WIZARD_STEPS[step]}</small>
                   <Glyph name="next" />
@@ -96,8 +101,8 @@ export function ReviewStep({
         <ul className={styles.people} aria-label="Signers">
           {signers.map((signer) => (
             <li key={signer.id}>
-              <span className={styles.avatar} aria-hidden="true">
-                {initials(signer.name)}
+              <span aria-hidden="true">
+                <Avatar initials={initials(signer.name)} />
               </span>
               <span className={styles.personText}>
                 <strong>{signer.name}</strong>

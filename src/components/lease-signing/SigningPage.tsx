@@ -1,6 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { HomeArt, type HomeKind } from '@/components/art/HomeArt';
+import { HouseRocket } from '@/components/art/HouseRocket';
+import { Scene } from '@/components/art/Scene';
+import { celebrate } from '@/components/art/celebrate';
 import { cx } from '@/components/ui/cx';
 import { Glyph } from '@/components/lease-builder/icons';
 import ws from '@/components/lease-document/workspace.module.css';
@@ -83,6 +87,7 @@ function SignedFile({
 export function SigningPage({
   leaseId,
   place,
+  home,
   back,
   initial,
   problem,
@@ -90,6 +95,7 @@ export function SigningPage({
   leaseId: string;
   /** Property and unit, "Maple Court · Unit 3A". */
   place: string;
+  home?: { seed: string; kind: HomeKind };
   back: { href: string; label: string };
   initial: SigningView | null;
   /** Why there is nothing to sign, when there is not. */
@@ -118,7 +124,9 @@ export function SigningPage({
     if (error) alert.current?.focus();
   }, [error]);
   useEffect(() => {
-    if (justSigned) done.current?.focus();
+    if (!justSigned) return;
+    done.current?.focus();
+    celebrate(done.current);
   }, [justSigned]);
 
   const onSign = async (values: SignatureValues) => {
@@ -134,6 +142,11 @@ export function SigningPage({
         <a className={ws.back} href={back.href} aria-label={back.label} title={back.label}>
           <Glyph name="back" />
         </a>
+        {home && (
+          <span className={ws.homeTile} aria-hidden="true">
+            <HomeArt {...home} />
+          </span>
+        )}
         <div className={cx(ws.identity, styles.identity)}>
           <h1>{place}</h1>
         </div>
@@ -146,6 +159,7 @@ export function SigningPage({
 
       {!view || !document ? (
         <main className={styles.nothing}>
+          <Scene name="leases" className={styles.scene} />
           <h2>Nothing to sign right now</h2>
           <p role="alert">{error}</p>
           <button
@@ -200,6 +214,7 @@ export function SigningPage({
               <p className={styles.done} role="status" tabIndex={-1} ref={done}>
                 <Glyph name="check" />
                 You signed this lease.
+                <HouseRocket flying />
               </p>
             ) : (
               me && (

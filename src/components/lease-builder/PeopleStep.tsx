@@ -1,10 +1,12 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { Avatar } from '@/components/ui/Badge';
 import { cx } from '@/components/ui/cx';
 import ws from '@/components/lease-document/workspace.module.css';
 import { namesInOrder } from '@/lib/lease-create/format';
 import type { TenantOption } from '@/lib/lease-create/types';
+import { initials } from '@/lib/properties/format';
 import { TextField, type StepProps } from './controls';
 import { Glyph } from './icons';
 import styles from './lease-builder.module.css';
@@ -22,18 +24,10 @@ const SHOWN = 8;
 /** Applicants listed before "Show more". */
 const FEW = 4;
 
-export const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((part) => part[0].toUpperCase())
-    .filter((_, index, all) => index === 0 || index === all.length - 1)
-    .join('');
-
 const Person = ({ name, email }: { name: string; email: string | null }) => (
   <>
-    <span className={styles.avatar} aria-hidden="true">
-      {initials(name)}
+    <span aria-hidden="true">
+      <Avatar initials={initials(name)} />
     </span>
     <span className={styles.personText}>
       <strong>{name}</strong>
@@ -110,8 +104,7 @@ export function PeopleStep({
         <p className={ws.banner} data-tone="warn">
           <Glyph name="alert" />
           <strong>{notice}</strong>
-          {noticeApplicantId &&
-            applicationLink('Review', 'Review application', noticeApplicantId)}
+          {noticeApplicantId && applicationLink('Review', 'Review application', noticeApplicantId)}
         </p>
       )}
       <section className={styles.group} data-shows="tenant_names" aria-labelledby={`${id}tenants`}>

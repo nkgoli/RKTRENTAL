@@ -8,6 +8,7 @@ import { browserParts } from './fixture';
 const unit = (id: string, property: string, name: string, rest: Partial<PickerUnit> = {}) => ({
   id,
   property,
+  propertyId: property,
   name,
   status: 'VACANT',
   ...rest,

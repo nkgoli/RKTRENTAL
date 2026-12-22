@@ -22,8 +22,8 @@ export function HouseRocket({
         <path d="M26.500 63h11c.5 6-2 8.500-5.500 15-3.500-6.500-6-9-5.500-15Z" fill="#ffd34d" />
       </g>
       <path d="M13 36C5 41 2 49 2 60l11-5Zm38 0c8 5 11 13 11 24l-11-5Z" fill="#f4583a" />
-      <path d="M13 28 32 8l19 20v32H13Z" fill="#fff" />
-      <path d="M32 8l19 20v32H32Z" fill="#dfeaff" />
+      <path d="M13 28 32 8l19 20v32H13Z" fill="var(--rocket-wall, #fff)" />
+      <path d="M32 8l19 20v32H32Z" fill="var(--rocket-shade, #dfeaff)" />
       <path
         d="M8 32 32 6l24 26"
         fill="none"

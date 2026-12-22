@@ -45,13 +45,13 @@
   margin: 0 -16px;
   padding: 14px 16px;
   border-radius: 10px;
-  background: #f4f8ff;
-  box-shadow: inset 3px 0 0 var(--design-primary);
+  background: color-mix(in srgb, var(--hue-tint) 55%, #fff);
+  box-shadow: inset 3px 0 0 var(--hue);
 }
 .wording mark {
   padding: 1px 3px;
   border-radius: 5px;
-  background: #cfe1ff;
+  background: color-mix(in srgb, var(--hue) 24%, #fff);
   color: inherit;
 }
 .number {
@@ -397,13 +397,17 @@ button.conflictRow:hover {
   padding-bottom: 4px;
   border-bottom: 1px solid var(--rr-border-strong);
   color: var(--design-muted);
-  font-family: var(--design-heading-font);
-  font-size: 20px;
-  line-height: 1.5;
+  font-family: 'Dancing Script', var(--design-font);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.15;
   overflow-wrap: anywhere;
 }
 .signatureLine[data-signed] {
-  color: var(--rr-primary-hover);
+  padding-right: 30px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23088358'/%3E%3Cpath d='M7 12.500l3.400 3.400L17 9' stroke='%23fff' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 2px center / 20px 20px;
+  color: var(--rr-hero);
 }
 .signatures strong {
   font-weight: 500;

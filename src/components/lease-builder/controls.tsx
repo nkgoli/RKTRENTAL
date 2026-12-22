@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, type ComponentProps, type ReactNode } from 'react';
+import type { Hue } from '@/components/art/hues';
 import { cx } from '@/components/ui/cx';
 import { SourceLink } from '@/components/lease-document/SourceLink';
 import ws from '@/components/lease-document/workspace.module.css';
@@ -8,7 +9,7 @@ import { withinLimit } from '@/lib/lease-create/fees';
 import { amountText } from '@/lib/lease-create/format';
 import type { LimitProblem } from '@/lib/lease-create/state-leases';
 import type { WizardDraft, WizardErrors } from '@/lib/lease-create/types';
-import { Glyph } from './icons';
+import { Glyph, type GlyphName } from './icons';
 import styles from './lease-builder.module.css';
 
 export type StepProps = {
@@ -134,6 +135,7 @@ export function Choice<T extends string>({
   onChange,
   shows,
   row,
+  icon,
 }: {
   label: string;
   options: readonly (readonly [T, string])[];
@@ -142,11 +144,19 @@ export function Choice<T extends string>({
   shows?: string;
   /** Label and options share a line. */
   row?: boolean;
+  icon?: [GlyphName, Hue];
 }) {
   const name = useId();
   return (
     <fieldset className={cx(styles.choice, row && styles.choiceRow)} data-shows={shows}>
-      <legend className={ws.fieldLabel}>{label}</legend>
+      <legend className={ws.fieldLabel}>
+        {icon && (
+          <i className={styles.iconTile} data-hue={icon[1]} aria-hidden="true">
+            <Glyph name={icon[0]} />
+          </i>
+        )}
+        {label}
+      </legend>
       <div className={ws.choice}>
         {options.map(([key, text]) => (
           <label key={key}>

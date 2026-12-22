@@ -1,7 +1,9 @@
 import { Glyph } from '@/components/lease-builder/icons';
 import { LocalTime } from '@/components/lease-document/LocalTime';
+import { Avatar } from '@/components/ui/Badge';
 import { signingAs } from '@/lib/esign/signers';
 import type { EsignSigner } from '@/lib/esign/types';
+import { initials } from '@/lib/properties/format';
 import styles from './signing.module.css';
 
 export type SignerRow = {
@@ -34,7 +36,8 @@ export function Signers({ signers }: { signers: SignerRow[] }) {
     <ul className={styles.signers} aria-label="Signers">
       {signers.map((signer) => (
         <li key={signer.key} data-signed={signer.signedAt ? '' : undefined}>
-          <span className={styles.mark} aria-hidden="true">
+          <span className={styles.face} aria-hidden="true">
+            <Avatar initials={initials(signer.name)} />
             {signer.signedAt && <Glyph name="check" />}
           </span>
           <span className={styles.signer}>

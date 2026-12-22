@@ -1,4 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
+import { homeKind } from '@/components/art/HomeArt';
 import { LeaseBuilder, UnitPicker } from '@/components/lease-builder';
 import { requireManagerRole } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
@@ -52,6 +53,7 @@ async function pickerUnits(
     return {
       id: unit.id,
       property: unit.property.name,
+      propertyId: unit.propertyId,
       name: unit.isImplicit ? 'Entire home' : unitName(unit.number),
       status: unit.status,
       until: current && shortDate(current.endDate, { year: 'numeric' }),
@@ -176,6 +178,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
       key={`${unit.id}:${renewId ?? ''}`}
       placeLabel={unitLabel(unit.property, unit)}
       propertyId={unit.propertyId}
+      homeKind={homeKind(units.filter((entry) => entry.propertyId === unit.propertyId).length)}
       owner={owner && { ...owner, you: unit.property.ownerId === subjectId }}
       tenants={tenants.map(({ id, name, email }) => ({
         id,

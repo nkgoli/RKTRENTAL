@@ -198,10 +198,11 @@ describe('review', () => {
     expect(
       within(signers())
         .getAllByRole('listitem')
+        // Each row opens with the person's initials.
         .map((row) => row.textContent),
     ).toEqual([
-      `${tenant.name}TenantWaiting`,
-      'Synthetic OwnerLandlord, for Synthetic RentalsWaiting',
+      `ST${tenant.name}TenantWaiting`,
+      'SOSynthetic OwnerLandlord, for Synthetic RentalsWaiting',
     ]);
     expect(screen.queryByRole('link', { name: 'Sign now' })).toBeNull();
     expect(mocks.start).toHaveBeenCalledWith(

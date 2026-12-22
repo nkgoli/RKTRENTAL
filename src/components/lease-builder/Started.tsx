@@ -1,4 +1,6 @@
-import type { Ref } from 'react';
+import { useEffect, useRef, type Ref } from 'react';
+import { Launch } from '@/components/art/Launch';
+import { celebrate } from '@/components/art/celebrate';
 import { cx } from '@/components/ui';
 import { CopySigningLink, SendForSignature } from '@/components/lease-signing/SigningActions';
 import { Signers } from '@/components/lease-signing/Signers';
@@ -24,10 +26,21 @@ export function Started({
   heading: Ref<HTMLHeadingElement>;
   onSent: () => void;
 }) {
+  const mark = useRef<HTMLSpanElement>(null);
+  const off = !message;
+  useEffect(() => {
+    if (off) celebrate(mark.current);
+  }, [off, sent]);
   return (
     <div className={cx(ws.canvas, styles.started)}>
       <section className={styles.startedCard}>
-        <span className={styles.startedMark} data-tone={message ? 'warn' : 'ok'} aria-hidden="true">
+        <Launch off={off} />
+        <span
+          ref={mark}
+          className={styles.startedMark}
+          data-tone={message ? 'warn' : 'ok'}
+          aria-hidden="true"
+        >
           <Glyph name={message ? 'alert' : 'check'} />
         </span>
         <h2 id="step-title" tabIndex={-1} ref={heading}>

@@ -1,7 +1,9 @@
 'use client';
 
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { Glyph } from '@/components/lease-builder/icons';
 import ws from '@/components/lease-document/workspace.module.css';
+import { cx } from '@/components/ui/cx';
 import { checkSignature, type SignatureErrors, type SignatureValues } from './useSigning';
 import styles from './signing.module.css';
 
@@ -67,7 +69,12 @@ export function SignForm({
       onSubmit={submit}
       noValidate
     >
-      <h2 id={`${id}-title`}>Sign</h2>
+      <h2 id={`${id}-title`}>
+        <span className={styles.pen} aria-hidden="true">
+          <Glyph name="pen" />
+        </span>
+        Sign
+      </h2>
       <p className={styles.account}>
         {email} <a href="/sign-out">Not you?</a>
       </p>
@@ -78,7 +85,7 @@ export function SignForm({
         <input
           {...field('fullName')}
           id={`${id}-name`}
-          className={ws.control}
+          className={cx(ws.control, styles.signature)}
           autoComplete="name"
           maxLength={200}
           required

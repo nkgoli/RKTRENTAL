@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { Scene } from '@/components/art/Scene';
 import { LeaseAgreementList } from '@/components/lease-signing/LeaseAgreementList';
 import styles from '@/components/lease-signing/signing.module.css';
 import { Icon } from '@/components/shell/Icons';
@@ -25,7 +26,10 @@ export default async function LeasesToSignPage() {
         </nav>
       </header>
       <main className={styles.listBody}>
-        <h1>Leases</h1>
+        <header>
+          <h1>Leases</h1>
+          <Scene name="leases" />
+        </header>
         {leases ?? <p className={styles.empty}>No leases yet.</p>}
       </main>
     </div>

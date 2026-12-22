@@ -32,6 +32,7 @@ vi.mock('@/lib/db/client', () => ({
     leaseAgreement: { findFirst: async () => fixture.agreement },
     leaseDraft: { findUnique: async () => fixture.written && { data: fixture.written } },
     leaseTemplate: { findFirst: async () => ({ id: 'template-1', name: 'Texas lease' }) },
+    unit: { count: async () => 1 },
   },
 }));
 vi.mock('@/lib/esign/service', () => ({
@@ -392,7 +393,7 @@ describe('lease workspace', () => {
   it('shows a signature banner only when signing needs action', async () => {
     // Marked signed without a stored PDF or signing record: the banner offers the upload path.
     let html = await render();
-    expect(html).toMatch(/data-attention="" aria-label="Agreement signing"/);
+    expect(html).toMatch(/data-hue="sun" aria-label="Agreement signing"/);
     expect(html).toContain('Signed PDF unavailable');
     expect(html).toContain('Signed Nov 18, 2025 · PDF not stored');
     expect(html).toMatch(
@@ -406,7 +407,7 @@ describe('lease workspace', () => {
     // The latest sent copy wins: waiting for the landlord.
     fixture.agreement = frozen();
     html = await render();
-    expect(html).not.toContain('data-attention');
+    expect(html).toMatch(/data-hue="blue" aria-label="Agreement signing"/);
     expect(html).toContain('Awaiting signatures');
     expect(html).toContain('1 of 2 signed');
     fixture.agreement = null;

@@ -54,17 +54,32 @@
 }
 .meter {
   position: relative;
-  width: 180px;
-  height: 6px;
-  overflow: hidden;
+  width: 200px;
+  height: 8px;
   border-radius: 999px;
-  background: #e4e7ee;
+  background: #dfe6f2;
 }
 .meter > span {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: inherit;
-  background: var(--design-primary);
+  background: var(--hue-grape);
+}
+/* The rocket marks today. */
+.meter > i {
+  /* Seen against white. */
+  --rocket-wall: #cfe0ff;
+  --rocket-shade: #a9c5ff;
+  position: absolute;
+  top: -10px;
+  width: 20px;
+  margin-left: -8px;
+}
+.meter svg {
+  display: block;
+  width: 20px;
+  height: 28px;
+  transform: rotate(90deg);
 }
 
 /* Signing banner: one row, only when someone has to act. */
@@ -75,9 +90,8 @@
   gap: 10px 14px;
   min-width: 0;
   padding: 12px 14px 12px 12px;
-  border: 1px solid var(--rr-border);
   border-radius: 14px;
-  background: var(--design-surface);
+  background: var(--hue-tint);
 }
 .bannerIcon {
   display: grid;
@@ -86,12 +100,8 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: var(--rr-primary-tint);
-  color: var(--design-primary);
-}
-.banner[data-attention] .bannerIcon {
-  background: #fff1d9;
-  color: #7a4206;
+  background: var(--hue);
+  color: var(--hue-on);
 }
 .bannerIcon svg {
   width: 18px;
@@ -110,7 +120,7 @@
   font-weight: 600;
 }
 .bannerText span {
-  color: var(--design-muted);
+  color: #3b4a62;
 }
 
 /* Section tabs: underline style, one row; phones swap "Documents" for "Docs". */
@@ -154,7 +164,7 @@
   min-width: 0;
 }
 
-/* Overview figures: four quiet tiles. */
+/* Overview figures, each in the colour of what it is about. */
 .tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -163,19 +173,35 @@
 }
 .tile {
   min-width: 0;
-  padding: 16px 20px 18px;
-  border: 1px solid var(--rr-border);
+  padding: 16px 18px 18px;
   border-radius: var(--rr-card-radius);
-  background: var(--design-surface);
+  background: var(--hue-tint);
 }
 .tile dt {
-  color: var(--design-muted);
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--hue-ink);
+  font-weight: 600;
+}
+.tileIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--hue);
+  color: var(--hue-on);
+}
+.tileIcon svg {
+  width: 19px;
+  height: 19px;
 }
 .tile dd {
   display: grid;
   gap: 2px;
-  margin: 6px 0 0;
+  margin: 12px 0 0;
 }
 .tileValue {
   color: var(--design-text);
@@ -188,10 +214,10 @@
 }
 .cents {
   font-size: 0.68em;
-  color: var(--design-muted);
+  color: #3b4a62;
 }
 .tileDetail {
-  color: var(--design-muted);
+  color: #3b4a62;
   font-size: 13px;
 }
 
@@ -402,8 +428,12 @@
   color: var(--design-muted);
   font-size: 13px;
 }
-.unitLine {
-  margin-bottom: 2px;
+.unit {
+  display: flex;
+  gap: 12px;
+}
+.unit p {
+  margin: 0;
 }
 /* "Edit terms" / "Record notice": opening swaps the card's facts for the form. */
 .disclosure {
@@ -627,18 +657,24 @@
   content: '';
   width: 2px;
   background: var(--rr-border);
-  left: 4px;
-  top: 26px;
-  bottom: -8px;
+  left: 16px;
+  top: 46px;
+  bottom: -4px;
 }
-.eventDot {
+.eventMark {
+  display: grid;
   flex: none;
-  width: 10px;
-  height: 10px;
-  margin-top: 6px;
-  border-radius: 50%;
-  background: var(--design-primary);
-  box-shadow: 0 0 0 3px var(--rr-primary-tint);
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-top: 3px;
+  border-radius: 11px;
+  background: var(--hue-tint);
+  color: var(--hue-ink);
+}
+.eventMark svg {
+  width: 18px;
+  height: 18px;
 }
 .eventText {
   display: grid;

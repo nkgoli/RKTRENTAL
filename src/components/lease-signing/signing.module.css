@@ -17,24 +17,23 @@
 .signers li + li {
   border-top: 1px solid var(--rr-border);
 }
-.mark {
+.face {
+  position: relative;
   display: grid;
   flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 1.5px dashed #a9b6c9;
+}
+.face svg {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+  border: 2px solid var(--design-surface);
   border-radius: 50%;
-}
-.signers li[data-signed] .mark {
-  border: 0;
-  background: var(--rr-ok);
+  background: var(--hue-mint);
   color: #fff;
-}
-.mark svg {
-  width: 14px;
-  height: 14px;
-  stroke-width: 3;
+  stroke-width: 3.6;
 }
 .signer {
   display: flex;
@@ -58,7 +57,7 @@
   text-align: right;
 }
 .signers li[data-signed] .signerState {
-  color: var(--rr-ok);
+  color: var(--hue-mint-ink);
 }
 
 .files {
@@ -144,13 +143,40 @@
   scroll-margin-top: 16px;
 }
 .form h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin: 0;
+}
+.pen {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--hue-pink);
+  color: #fff;
+  transform: rotate(-5deg);
+}
+.pen svg {
+  width: 20px;
+  height: 20px;
+}
+/* The name is written on a line, the way it will show on the lease. */
+.signature {
+  height: 64px;
+  background: linear-gradient(to right, #a9b6c9 60%, transparent 0) repeat-x 12px
+    calc(100% - 15px) / 7px 1px content-box var(--design-surface);
+  color: var(--rr-hero);
+  font-family: 'Dancing Script', var(--design-font);
+  font-size: 30px;
+  font-weight: 500;
 }
 .form > :global(.btn) {
   min-height: 44px;
 }
 .account {
-  margin: -12px 0 0;
+  margin: -6px 0 0;
   color: var(--design-muted);
   overflow-wrap: anywhere;
 }
@@ -181,20 +207,30 @@
 .done {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   margin: 0;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: var(--rr-ok-bg);
-  color: var(--rr-ok);
+  padding: 14px 18px 14px 14px;
+  border-radius: 14px;
+  background: var(--hue-mint-tint);
+  color: var(--hue-mint-ink);
   font-weight: 600;
   outline: none;
 }
 .done svg {
   flex: none;
-  width: 18px;
-  height: 18px;
-  stroke-width: 2.6;
+  width: 34px;
+  height: 46px;
+}
+.done svg:first-child {
+  height: 34px;
+  padding: 7px;
+  border-radius: 50%;
+  background: var(--hue-mint);
+  color: #fff;
+  stroke-width: 2.8;
+}
+.done svg:last-child {
+  margin-left: auto;
 }
 .pending {
   margin: 0;
@@ -230,6 +266,9 @@
   gap: 12px;
   padding: 32px 20px 15vh;
   text-align: center;
+}
+.scene {
+  width: 236px;
 }
 .nothing h2 {
   margin: 0;
@@ -273,8 +312,24 @@
   margin: 0 auto;
   padding: 40px 24px 64px;
 }
+.listBody > header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  height: 128px;
+  margin-bottom: 20px;
+  padding: 0 28px;
+  border-radius: 20px;
+  background: var(--hue-tint);
+}
+.listBody > header svg {
+  flex: none;
+  width: 186px;
+}
 .listBody h1 {
-  margin: 0 0 20px;
+  align-self: center;
+  margin: 0;
   font-size: 30px;
   font-weight: 500;
   letter-spacing: -0.02em;
@@ -289,9 +344,9 @@
 }
 .leases > li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 20px;
+  gap: 8px 14px;
   padding: 18px 0;
 }
 .leases > li + li {
@@ -360,7 +415,7 @@
     border-color: transparent;
   }
   .side > .done {
-    background-color: var(--rr-ok-bg);
+    background-color: var(--hue-mint-tint);
   }
   .side > .alert {
     background-color: var(--rr-bad-bg);
@@ -394,10 +449,18 @@
     padding: 0 16px;
   }
   .leases > li {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
   }
   .leaseActions {
+    grid-column: 1 / -1;
     justify-content: flex-start;
+  }
+  .listBody > header {
+    height: 104px;
+    padding: 0 20px;
+  }
+  .listBody > header svg {
+    width: 148px;
   }
 }
 @media print {

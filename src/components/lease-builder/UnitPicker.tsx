@@ -2,6 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { HomeArt, homeKind } from '@/components/art/HomeArt';
+import { hueOf } from '@/components/art/hues';
+import { Scene } from '@/components/art/Scene';
 import { cx } from '@/components/ui';
 import ws from '@/components/lease-document/workspace.module.css';
 import { Glyph } from './icons';
@@ -11,6 +14,7 @@ import { useBuilderShell } from './useBuilderShell';
 export type PickerUnit = {
   id: string;
   property: string;
+  propertyId: string;
   /** "Unit 3A", or "Entire home". */
   name: string;
   status: string;
@@ -76,14 +80,23 @@ export function UnitPicker({
   }, [hydrated, initialUnit]);
 
   return (
-    <div className={ws.page} data-focus="own" role="region" aria-label="New lease" inert={!hydrated}>
+    <div
+      className={ws.page}
+      data-focus="own"
+      role="region"
+      aria-label="New lease"
+      inert={!hydrated}
+    >
       <div className={cx(ws.canvas, styles.picker)}>
         <form method="get" action="/leases/new" className={styles.pickerCard}>
           {context.applicant && <input type="hidden" name="applicant" value={context.applicant} />}
           {context.tenant && <input type="hidden" name="tenant" value={context.tenant} />}
           {context.renew && <input type="hidden" name="renew" value={context.renew} />}
           {selected?.draft && <input type="hidden" name="fresh" value="1" />}
-          <h1>Which unit?</h1>
+          <header>
+            <h1>Which unit?</h1>
+            <Scene name="properties" />
+          </header>
           {units.length > 0 ? (
             <>
               <div className={styles.searchField}>
@@ -127,8 +140,14 @@ export function UnitPicker({
                     role="group"
                     aria-label={property}
                     hidden={!group.some(matches)}
+                    data-hue={hueOf(group[0].propertyId)}
                   >
-                    <p aria-hidden="true">{property}</p>
+                    <p aria-hidden="true">
+                      <span className={ws.homeTile}>
+                        <HomeArt seed={group[0].propertyId} kind={homeKind(group.length)} />
+                      </span>
+                      {property}
+                    </p>
                     {group.map((unit) => {
                       const [status, tone] = STATUS[unit.status] ?? [unit.status, ''];
                       return (

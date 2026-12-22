@@ -1,3 +1,5 @@
+import { HomeArt, homeKind } from '@/components/art/HomeArt';
+import ws from '@/components/lease-document/workspace.module.css';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
@@ -55,7 +57,13 @@ export async function LeaseAgreementList({
       OR: [{ status: { not: 'DRAFT' } }, { agreements: { some: {} } }],
     },
     include: {
-      unit: { include: { property: true } },
+      unit: {
+        include: {
+          property: {
+            include: { _count: { select: { units: { where: { status: { not: 'ARCHIVED' } } } } } },
+          },
+        },
+      },
       agreements: { orderBy: { version: 'desc' }, take: 1, include: { parties: true } },
       documents: { where: { agreementFiles: { some: {} } }, orderBy: { createdAt: 'desc' } },
     },
@@ -71,6 +79,12 @@ export async function LeaseAgreementList({
     <ul className={styles.leases} aria-label="Leases">
       {rows.map(({ lease, state }) => (
         <li key={lease.id}>
+          <span className={ws.homeTile} aria-hidden="true">
+            <HomeArt
+              seed={lease.unit.property.id}
+              kind={homeKind(lease.unit.property._count.units)}
+            />
+          </span>
           <div className={styles.lease}>
             <strong>{unitLabel(lease.unit.property, lease.unit)}</strong>
             <span>

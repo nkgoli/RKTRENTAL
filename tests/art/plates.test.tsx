@@ -29,7 +29,7 @@ it('colours a lease field by what it is about', () => {
   expect(fieldHue('tenant_names')).toBe('pink');
   expect(fieldHue('start_date')).toBe('grape');
   expect(fieldHue('monthly_rent')).toBe('mint');
-  expect(fieldHue('property_address')).toBe('coral');
+  expect(fieldHue('property_address')).toBe('aqua');
   expect(fieldHue('our_own_field')).toBe('blue');
   for (const { key } of LEASE_FIELDS) expect(HUES).toContain(fieldHue(key));
 });

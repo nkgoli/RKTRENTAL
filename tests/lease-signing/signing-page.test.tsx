@@ -90,7 +90,8 @@ const submit = () => screen.getByRole('button', { name: 'Sign lease' }) as HTMLB
 const signers = () =>
   within(screen.getByRole('list', { name: 'Signers' }))
     .getAllByRole('listitem')
-    .map((row) => row.textContent);
+    // Each row opens with the person's initials.
+    .map((row) => row.textContent!.slice(2));
 function fillIn() {
   fireEvent.change(name(), { target: { value: 'Owner Legal Name' } });
   fireEvent.change(phone(), { target: { value: '+1 (415) 555-0123' } });

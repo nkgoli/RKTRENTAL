@@ -44,8 +44,8 @@ export const GROUP_HUES: Record<FieldGroup, Hue> = {
   Parties: 'pink',
   Term: 'grape',
   'Rent & fees': 'mint',
-  Home: 'coral',
-  'Local rules': 'aqua',
+  Home: 'aqua',
+  'Local rules': 'coral',
   'House rules': 'blue',
 };
 

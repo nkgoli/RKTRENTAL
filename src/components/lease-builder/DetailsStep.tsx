@@ -1,12 +1,21 @@
 'use client';
 
+import type { Hue } from '@/components/art/hues';
 import { leaseLimits } from '@/lib/lease-create/fees';
 import { amountText } from '@/lib/lease-create/format';
 import { amountOf, typedValue, withAmount, withLeaseValue } from '@/lib/lease-create/value-sources';
 import { Chips, Choice, LimitNote, TextField, type StepProps } from './controls';
+import type { GlyphName } from './icons';
 import styles from './lease-builder.module.css';
 
 const UTILITIES = ['Electricity', 'Gas', 'Water', 'Trash', 'Internet'];
+const UTILITY_LOOKS: Record<string, [GlyphName, Hue]> = {
+  Electricity: ['bolt', 'sun'],
+  Gas: ['flame', 'coral'],
+  Water: ['drop', 'aqua'],
+  Trash: ['trash', 'mint'],
+  Internet: ['wifi', 'grape'],
+};
 const APPLIANCES = [
   'Refrigerator',
   'Stove',
@@ -132,6 +141,7 @@ export function DetailsStep({ draft, update, errors }: StepProps) {
             key={name}
             row
             label={name}
+            icon={UTILITY_LOOKS[name] ?? ['home', 'blue']}
             options={PAYERS}
             value={payerOf(name)}
             shows="TENANT_UTILITIES LANDLORD_UTILITIES tenant_paid_utilities landlord_paid_utilities"
@@ -160,9 +170,7 @@ export function DetailsStep({ draft, update, errors }: StepProps) {
         value={FEATURES.filter(([key]) => draft[key]).map(([, label]) => label)}
         shows="BALCONY_PATIO SHARED_LAUNDRY FLOOD_ZONE"
         onChange={(chosen) =>
-          update(
-            Object.fromEntries(FEATURES.map(([key, label]) => [key, chosen.includes(label)])),
-          )
+          update(Object.fromEntries(FEATURES.map(([key, label]) => [key, chosen.includes(label)])))
         }
       />
     </>

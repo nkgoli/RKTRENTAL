@@ -11,6 +11,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { saveLeaseDraftAction, startLeaseAction } from '@/app/(manager)/leases/new/actions';
+import { HomeArt, type HomeKind } from '@/components/art/HomeArt';
 import { ConfirmDialog, Dialog, cx } from '@/components/ui';
 import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
 import { leaseLook } from '@/components/lease-document/LeaseSheet';
@@ -24,12 +25,7 @@ import type { DraftSnapshot } from '@/lib/lease-create/drafts';
 import { settle } from '@/lib/lease-create/draft-model';
 import { leaseSummary } from '@/lib/lease-create/lease-summary';
 import type { TemplateDefinition } from '@/lib/lease-create/templates';
-import {
-  STEP,
-  WIZARD_STEPS,
-  type TenantOption,
-  type WizardDraft,
-} from '@/lib/lease-create/types';
+import { STEP, WIZARD_STEPS, type TenantOption, type WizardDraft } from '@/lib/lease-create/types';
 import { validateStep } from '@/lib/lease-create/validation';
 import { VALUE_SOURCES } from '@/lib/lease-create/value-sources';
 import { parseLeaseDate } from '@/lib/leases/core';
@@ -40,9 +36,11 @@ import { LeasePreview } from './LeasePreview';
 import { PeopleStep, type ApplicantOption } from './PeopleStep';
 import { RentStep } from './RentStep';
 import { ReviewStep, type Signer, type Unfinished } from './ReviewStep';
+import { Road } from './Road';
 import { Started } from './Started';
 import { TermStep } from './TermStep';
 import { Glyph } from './icons';
+import { STEP_LOOKS } from './step-looks';
 import styles from './lease-builder.module.css';
 import { useBuilderShell } from './useBuilderShell';
 
@@ -50,6 +48,7 @@ export type LeaseBuilderProps = {
   /** Property and unit, "Maple Court · Unit 3A". */
   placeLabel: string;
   propertyId: string;
+  homeKind?: HomeKind;
   /** Signs for the landlord. */
   owner: LandlordSigner | null;
   tenants: TenantOption[];
@@ -415,6 +414,7 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
     />,
   ][step];
 
+  const stepLook = STEP_LOOKS[step];
   const unsaved = autosave.status === 'failed' || autosave.status === 'conflict';
   const working = deleting || busy !== null || autosave.status !== 'saved';
   const [status, tone] = outcome
@@ -451,7 +451,9 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
 
   return (
     <div
-      className={ws.page} data-focus="own"
+      className={cx(ws.page, styles.page)}
+      data-focus="own"
+      data-hue={outcome ? 'blue' : stepLook.hue}
       role="region"
       aria-label="Create lease"
       inert={!hydrated}
@@ -466,6 +468,9 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
         >
           <Glyph name="back" />
         </Link>
+        <span className={ws.homeTile} aria-hidden="true">
+          <HomeArt seed={props.propertyId} kind={props.homeKind} />
+        </span>
         <div className={styles.identity}>
           <h1>{props.placeLabel}</h1>
           <p>
@@ -488,14 +493,17 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
                       type="button"
                       className={styles.step}
                       aria-current={current ? 'step' : undefined}
+                      data-hue={STEP_LOOKS[index].hue}
                       data-state={problem ? 'open' : seen ? 'done' : undefined}
                       disabled={busy !== null || deleting}
                       onClick={() => {
                         if (!current) go(index);
                       }}
                     >
-                      {seen && !problem && <Glyph name="check" />}
-                      {label}
+                      <span className={styles.stepIcon}>
+                        <Glyph name={seen && !problem ? 'check' : STEP_LOOKS[index].icon} />
+                      </span>
+                      <span className={styles.stepName}>{label}</span>
                       {seen && (
                         <span className={ws.srOnly}>{problem ? ', to finish' : ', done'}</span>
                       )}
@@ -504,6 +512,12 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
                 );
               })}
             </ol>
+            <Road
+              step={step}
+              done={WIZARD_STEPS.map(
+                (_, index) => index <= furthest && index !== STEP.review && !failing(index),
+              )}
+            />
           </nav>
         )}
         {!outcome && (
@@ -557,11 +571,7 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
         <div className={cx(ws.banner, styles.strip)} role="alert" data-tone="bad">
           <Glyph name="alert" />
           <strong>{autosave.error}</strong>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => void flush()}
-          >
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void flush()}>
             Retry
           </button>
         </div>
@@ -613,9 +623,14 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
                 onClickCapture={follow}
               >
                 <div className={styles.formInner}>
-                  <h2 id="step-title" tabIndex={-1} ref={heading}>
-                    {WIZARD_STEPS[step]}
-                  </h2>
+                  <header className={styles.stepHead}>
+                    <span key={step} className={styles.stepTile} aria-hidden="true">
+                      <Glyph name={stepLook.icon} />
+                    </span>
+                    <h2 id="step-title" tabIndex={-1} ref={heading}>
+                      {WIZARD_STEPS[step]}
+                    </h2>
+                  </header>
                   {content}
                 </div>
               </form>

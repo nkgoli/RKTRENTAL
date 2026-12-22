@@ -42,7 +42,7 @@ export function demoDraft({ lease, unit, property, tenantName, template, held }:
     ...(held ? { heldDeposit: dollars(held.depositCents), heldPetDeposit: dollars(held.petDepositCents) } : {}),
     assignedParking: true,
     tenantUtilities: ['Electricity', 'Water'], landlordUtilities: ['Trash'],
-    appliances: ['Refrigerator', 'Range', 'Dishwasher'],
+    appliances: ['Refrigerator', 'Stove', 'Dishwasher'],
     balconyPatio: single || unit.index % 3 === 0,
     sharedLaundry: property.hasSharedLaundry, floodZone: property.isFloodZone,
     template,

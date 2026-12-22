@@ -478,7 +478,7 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
 
   return (
     <div
-      className={cx(ws.page, styles.page)}
+      className={ws.page}
       data-focus="own"
       data-hue={outcome ? 'blue' : stepLook.hue}
       role="region"
@@ -530,7 +530,7 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
                       <span className={styles.stepIcon}>
                         <Glyph name={seen && !problem ? 'check' : STEP_LOOKS[index].icon} />
                       </span>
-                      <span className={styles.stepName}>{label}</span>
+                      <span>{label}</span>
                       {seen && (
                         <span className={ws.srOnly}>{problem ? ', to finish' : ', done'}</span>
                       )}
@@ -677,11 +677,7 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
               Back
             </button>
             {narrow && step !== STEP.agreement && (
-              <button
-                type="button"
-                className={cx('btn btn-ghost', styles.previewButton)}
-                onClick={() => setPreviewing(true)}
-              >
+              <button type="button" className="btn btn-ghost" onClick={() => setPreviewing(true)}>
                 Preview
               </button>
             )}

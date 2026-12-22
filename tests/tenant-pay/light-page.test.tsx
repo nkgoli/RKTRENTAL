@@ -91,6 +91,11 @@ it('takes what is left from somebody who moved out, without the things of a runn
   for (const text of ['Pay November rent', 'Autopay', 'race period', 'No late fee'])
     expect(owing).not.toContain(text);
 
+  // The heading has no month, so a single rent says which one it is.
+  view.amountDue.lines = [{ label: 'November rent', paidCents: 0, outstandingCents: 181047 }];
+  const rent = renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({}) }));
+  expect(rent).toContain('November rent');
+
   view.amountDue.lines = [];
   view.amountDue.totalDueCents = 0;
   const settled = renderToStaticMarkup(

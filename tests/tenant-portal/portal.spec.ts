@@ -120,8 +120,8 @@ test('Alex opens the lease, previews and downloads a document, and is refused an
   const current = page.getByRole('region', { name: 'Current lease' });
   await expect(current.getByText(lease.term)).toBeVisible();
   await expect(page.getByText('Alex Rivera, Casey Rivera')).toBeVisible();
-  // The detailed reminder lives on Home; Lease keeps renewal as term metadata.
-  await expect(page.getByText('Renewal pending')).toBeVisible();
+  // The reminder itself is on Home; the lease only says how long it still runs.
+  await expect(current.getByText(/^(\d+ days? to go|Ends today)$/)).toBeVisible();
   await expect(page.getByText('Renewal coming up')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Lease & documents' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Unit photos' })).toBeVisible();

@@ -111,7 +111,15 @@ describe('loadDashboardData', () => {
       ],
     };
     const client = {
-      unit: { findMany: vi.fn().mockResolvedValue([{ id: 'unit-1', propertyId: 'property-1' }]) },
+      unit: {
+        findMany: vi.fn().mockResolvedValue([
+          { propertyId: 'property-1', status: 'OCCUPIED' },
+          // Its lease has ended, but nobody has moved out: the property pages call it occupied too.
+          { propertyId: 'property-1', status: 'OCCUPIED' },
+          { propertyId: 'property-1', status: 'VACANT' },
+          { propertyId: 'property-1', status: 'TURNOVER' },
+        ]),
+      },
       lease: { findMany: vi.fn().mockResolvedValue([lease]) },
       application: {
         count: vi.fn().mockResolvedValue(2),
@@ -153,8 +161,9 @@ describe('loadDashboardData', () => {
     });
     expect(maintenanceBoard).toHaveBeenCalledWith('org-1');
     expect(dashboard).toMatchObject({
-      unitsOccupied: 1,
-      unitsTotal: 1,
+      unitsOccupied: 2,
+      unitsTotal: 4,
+      occupancyPercent: 50,
       propertyCount: 1,
       rentDueCents: 185_000,
       rentCollectedCents: 185_000,

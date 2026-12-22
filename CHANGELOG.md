@@ -32,6 +32,12 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - One rule for what a lease owes once it is over: no rent after the last day, and a deposit that was given back reads **Returned** instead of owed.
 - A lease that was called off no longer asks anyone to sign it. The tenant's lease page shows the current lease first and earlier ones under **Other leases**.
 
+### Small corrections
+
+- Home counts occupied homes the way the property pages do, so the total and the list below it agree.
+- A tenant's lease page says how long the lease still runs. It said "Renewal pending" although nobody had started one.
+- Somebody who moved out sees which month's rent is still open.
+
 ### Tenant logins and signing emails
 
 - Tenants get a login: **Send invite** on the tenant's page, or automatically with their first lease. The emailed link lets them choose a password and works once, for 7 days.

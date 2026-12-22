@@ -24,6 +24,12 @@ export function daysBetween(from: Date, to: Date): number {
   return Math.round((end - start) / DAY_MS);
 }
 
+/** "12 days to go", up to the day itself. */
+export function daysToGo(from: Date, to: Date): string {
+  const left = daysBetween(from, to);
+  return left > 0 ? `${left} day${left === 1 ? '' : 's'} to go` : 'Ends today';
+}
+
 export type LeaseNotice =
   | { kind: 'move-out'; title: string; body: string; noticeGivenAt: Date | null; moveOutDate: Date }
   | { kind: 'renewal'; title: string; body: string }

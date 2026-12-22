@@ -295,7 +295,7 @@ export async function loadDashboardData(
         status: { not: 'ARCHIVED' },
         property: { archivedAt: null },
       },
-      select: { id: true, propertyId: true },
+      select: { propertyId: true, status: true },
     }),
     client.lease.findMany({
       where: {
@@ -341,7 +341,8 @@ export async function loadDashboardData(
     (lease) =>
       lease.status === 'ACTIVE' && lease.startDate <= todayEnd && lease.endDate >= today,
   );
-  const occupiedUnitIds = new Set(activeLeases.map((lease) => lease.unitId));
+  // As on the property pages: a home is taken from the day its lease is sent until it is ended.
+  const unitsOccupied = units.filter((unit) => unit.status === 'OCCUPIED').length;
   const activeMonthLeases = leases.filter(
     (lease) =>
       lease.startDate < nextMonthStart && lease.endDate >= currentMonthStart,
@@ -440,10 +441,10 @@ export async function loadDashboardData(
       year: 'numeric',
       timeZone: 'UTC',
     }),
-    unitsOccupied: occupiedUnitIds.size,
+    unitsOccupied,
     unitsTotal: units.length,
     propertyCount: new Set(units.map((unit) => unit.propertyId)).size,
-    occupancyPercent: units.length ? Math.round((occupiedUnitIds.size / units.length) * 100) : 0,
+    occupancyPercent: units.length ? Math.round((unitsOccupied / units.length) * 100) : 0,
     rentDueCents: currentCollection.dueCents,
     rentCollectedCents: currentCollection.collectedCents,
     overdueCents: overdue.overdueCents,

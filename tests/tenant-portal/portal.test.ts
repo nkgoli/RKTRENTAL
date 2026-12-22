@@ -6,6 +6,7 @@ import {
   buildActivity,
   canPreview,
   fileBadge,
+  daysToGo,
   leaseNotice,
   listTenantLeaseDocuments,
   loadTenantLease,
@@ -384,6 +385,10 @@ describe('portal rules', () => {
     expect(leaseNotice({ ...base, followed: true }, 'Jordan', now)).toBeNull();
     // Nothing ends, so nothing needs renewing.
     expect(leaseNotice({ ...base, monthToMonth: true }, 'Jordan', now)).toBeNull();
+    const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+    expect(daysToGo(new Date('2026-12-22T21:00:00Z'), day('2027-01-16'))).toBe('25 days to go');
+    expect(daysToGo(day('2027-01-15'), day('2027-01-16'))).toBe('1 day to go');
+    expect(daysToGo(day('2027-01-16'), day('2027-01-16'))).toBe('Ends today');
   });
 
   it('classifies files', () => {

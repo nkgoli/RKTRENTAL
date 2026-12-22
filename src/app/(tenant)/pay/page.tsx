@@ -71,9 +71,11 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
   const { autopay } = view;
   const autopayMethodId = autopay?.paymentMethodId ?? view.methods[0]?.id ?? null;
   // A lone, unpaid "{Month} rent" line just repeats the heading and the total, so it is listed
-  // only when there are several lines, a partial payment, or another kind of charge.
+  // only when there are several lines, a partial payment, or another kind of charge. What is left
+  // of a lease that is over has no month in its heading.
   const [onlyLine] = amountDue.lines;
   const itemized =
+    view.over ||
     amountDue.lines.length > 1 ||
     (onlyLine !== undefined &&
       (onlyLine.paidCents > 0 || onlyLine.label !== `${headingMonth} rent`));

@@ -10,7 +10,7 @@ import { formatUsd } from '@/lib/ledger/core';
 import { formatBytes, formatDate } from '@/lib/properties/format';
 import { hasEnded, hasStarted } from '@/lib/leases/current';
 import { statusLabel } from '@/lib/leases/format';
-import { canPreview, fileBadge, loadTenantLease } from '@/lib/tenant-portal';
+import { canPreview, daysToGo, fileBadge, loadTenantLease } from '@/lib/tenant-portal';
 import { TenantPhoto } from '../TenantPhoto';
 import { PortalTitle } from '../_components/PortalTitle';
 import { PortalIcon } from '../home/PortalIcon';
@@ -120,7 +120,7 @@ export default async function TenantLeasePage({
                 <time>{formatDate(term.start)} –</time> <time>{formatDate(term.end)}</time>
               </>
             )}
-            {view.notice?.kind === 'renewal' && <small>Renewal pending</small>}
+            {view.notice?.kind === 'renewal' && <small>{daysToGo(today, term.end)}</small>}
           </Fact>
           <Fact label="Deposit" icon="lock" hue="aqua">
             {formatUsd(view.depositCents)} {!over && <small>held</small>}

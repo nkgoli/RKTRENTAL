@@ -102,9 +102,7 @@ describe.skipIf(!live)('draft lease deletion (database)', () => {
       {
         renewId,
         step: STEP.term,
-        nextStep: STEP.rent,
         draft: draft(unitId, startDate),
-        strict: false,
       },
       db,
     );
@@ -346,9 +344,7 @@ describe.skipIf(!live)('draft lease deletion (database)', () => {
         {
           leaseId: next,
           step: STEP.rent,
-          nextStep: STEP.tenants,
           draft: { ...draft(units[5], '2034-01-01'), occupants: 'Race' },
-          strict: false,
         },
         db,
       ),

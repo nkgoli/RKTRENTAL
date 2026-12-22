@@ -353,7 +353,8 @@ describe('stored content', () => {
         guests: { included: false },
         rent: { body: 'Rent is {{monthly_rent}}, by bank transfer only.' },
         pets: { included: true },
-        own: { included: true, section: 'RULE', title: 'Garden', body: 'Water it.' },
+        own: { included: true, section: 'RULE', title: 'Garden', body: 'Water it.', bold: true },
+        subletting: { bold: true },
       },
       { approved_pets: 'Rex the dog', guest_max_days: '10', gate_code: '1234' },
       'Harbor lease',
@@ -362,7 +363,9 @@ describe('stored content', () => {
     expect(ids(content)).not.toContain('guests');
     expect(content.items.find((item) => item.id === 'rent')?.body).toBe('Rent is {{monthly_rent}}, by bank transfer only.');
     expect(content.items.find((item) => item.id === 'pets')?.includeWhen).toBe('ALWAYS');
-    expect(content.items.find((item) => item.title === 'Garden')?.section).toBe('RULE');
+    expect(content.items.find((item) => item.title === 'Garden')).toMatchObject({ section: 'RULE', bold: true });
+    expect(content.items.find((item) => item.id === 'subletting')?.bold).toBe(true);
+    expect(content.items.find((item) => item.id === 'rent')?.bold).toBeUndefined();
     expect(content.values).toMatchObject({ guest_max_days: '10', gate_code: '1234' });
     expect(JSON.stringify(content)).not.toContain('Rex');
     expect(contentProblems(content)).toEqual([]);

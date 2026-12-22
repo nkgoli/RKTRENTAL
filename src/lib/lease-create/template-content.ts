@@ -111,20 +111,23 @@ export function contentFromLease(
 ): TemplateContent {
   const base = contentOf(template);
   const items = [...base.items];
-  for (const [id, { section, title = '', body = '' }] of Object.entries(overrides))
+  for (const [id, { section, title = '', body = '', bold }] of Object.entries(overrides))
     if (section && !items.some((item) => item.id === id))
-      items.push({ id, section, title, body, order: items.length, required: false, includeWhen: 'ALWAYS' });
+      items.push({
+        id, section, title, body, bold, order: items.length, required: false, includeWhen: 'ALWAYS',
+      });
   return cleanContent({
     ...base,
     name,
     items: items
       .filter((item) => overrides[item.id]?.included !== false)
       .map((item) => {
-        const { included, title, body } = overrides[item.id] ?? {};
+        const { included, title, body, bold } = overrides[item.id] ?? {};
         return {
           ...item,
           title: title ?? item.title,
           body: body ?? item.body,
+          bold: bold ?? item.bold,
           includeWhen: included ? 'ALWAYS' : item.includeWhen,
         };
       }),

@@ -1,0 +1,189 @@
+import type { Prisma, PrismaClient } from '@prisma/client';
+import { db } from '@/lib/db/client';
+import { dateInput } from '@/lib/leases/core';
+import { coerceDraft, fieldsFromTerms, homeFields, settle, snapshotTerms } from './draft-model';
+import { startingFees } from './fees';
+import { leaseRecords, recordFields, storedDraft } from './lease-terms';
+import { defaultTemplate, listTemplates } from './template-service';
+import { emptyDraft, type WizardDraft } from './types';
+import { renewalWindow } from './validation';
+
+/** What a new lease starts with, so there is as little as possible left to type. */
+
+type Client = PrismaClient | Prisma.TransactionClient;
+type Money = { toString(): string };
+const withHome = {
+  property: { include: { owner: { select: { name: true, email: true } } } },
+} satisfies Prisma.UnitInclude;
+type UnitWithHome = Prisma.UnitGetPayload<{ include: typeof withHome }>;
+
+/** What the home itself says about the lease. */
+const features = (unit: UnitWithHome) => ({
+  ...homeFields(unit),
+  balconyPatio: unit.hasBalconyPatio,
+  sharedLaundry: unit.property.hasSharedLaundry,
+  floodZone: unit.property.isFloodZone,
+});
+
+/** The landlord and the utilities usually stay the same from one lease to the next. */
+async function habits(
+  client: Client,
+  organizationId: string,
+  unit: UnitWithHome,
+): Promise<Partial<WizardDraft>> {
+  const latest = (where: Prisma.LeaseWhereInput) =>
+    client.leaseDraft.findFirst({
+      where: { organizationId, data: { path: ['draft', 'flow'], equals: 2 }, lease: where },
+      orderBy: { updatedAt: 'desc' },
+    });
+  const last =
+    (await latest({ unitId: unit.id })) ??
+    (await latest({ unit: { propertyId: unit.propertyId } }));
+  if (last) {
+    const before = coerceDraft((last.data as { draft?: unknown }).draft);
+    if (before.lessorName && before.lessorAddress)
+      return {
+        lessorName: before.lessorName,
+        lessorAddress: before.lessorAddress,
+        lessorPhone: before.lessorPhone,
+        lessorEmail: before.lessorEmail,
+        tenantUtilities: before.tenantUtilities,
+        landlordUtilities: before.landlordUtilities,
+        appliances: before.appliances,
+      };
+  }
+  const { name } = await client.organization.findUniqueOrThrow({
+    where: { id: organizationId },
+    select: { name: true },
+  });
+  return { lessorName: name, lessorEmail: unit.property.owner?.email ?? '' };
+}
+
+async function usualTemplate(client: PrismaClient, organizationId: string, unit: UnitWithHome) {
+  const { templates, properties, standardId } = await listTemplates(organizationId, client);
+  const property = properties.find((entry) => entry.id === unit.propertyId);
+  return defaultTemplate(templates, property, standardId) ?? null;
+}
+
+/** A new lease for a home: its template, usual fees, landlord and features already filled in. */
+export async function newLeaseDraft(
+  organizationId: string,
+  { unitId, tenant }: { unitId: string; tenant?: { id: string; name: string } },
+  client: PrismaClient = db,
+): Promise<WizardDraft> {
+  const unit = await client.unit.findFirstOrThrow({
+    where: { id: unitId, organizationId },
+    include: withHome,
+  });
+  const template = await usualTemplate(client, organizationId, unit);
+  const rent = unit.listedRent?.toString() ?? '';
+  return settle(
+    emptyDraft({
+      ...features(unit),
+      ...(await habits(client, organizationId, unit)),
+      startDate: dateInput(new Date()),
+      options: ['auto-renew'],
+      monthlyRent: rent,
+      deposit: rent,
+      ...(tenant
+        ? { tenantIds: [tenant.id], primaryTenantId: tenant.id, tenantNames: tenant.name }
+        : {}),
+      ...(template ? { template, ...startingFees(template, unit.property.state, rent) } : {}),
+    }),
+  );
+}
+
+export type RenewalSource = {
+  unitId: string;
+  endDate: Date;
+  monthlyRent: Money;
+  deposit: Money;
+  petDeposit?: Money;
+  lateFee: Money;
+  graceDays: number;
+  rentDueDay?: number;
+  prorateFirstMonth?: boolean;
+  occupants?: string | null;
+  tenants: { tenantId: string; isPrimary: boolean }[];
+  draft?: { data: unknown } | null;
+  termsSnapshot?: unknown;
+};
+
+/** The next year of a lease: the same terms and wording, and the deposits already held. */
+export function renewalDefaults(source: RenewalSource): WizardDraft {
+  const stored = storedDraft(source);
+  const before = coerceDraft(stored ?? { flow: 2, ...fieldsFromTerms(source.termsSnapshot) });
+  const terms = source.termsSnapshot as
+    | {
+        template?: unknown;
+        overrides?: unknown;
+      }
+    | null
+    | undefined;
+  const charged = (value: Money | undefined) => Number(value?.toString() ?? 0) > 0;
+  const petDeposit = source.petDeposit?.toString() ?? '';
+  const start = renewalWindow(source.endDate).startDate;
+  return settle({
+    ...before,
+    // The wording that was agreed to, not the template as it reads today.
+    ...(terms?.template
+      ? {
+          template: coerceDraft({ flow: 2, template: terms.template }).template,
+          termOverrides: coerceDraft({ flow: 2, termOverrides: terms.overrides }).termOverrides,
+        }
+      : {}),
+    renewalTerms: snapshotTerms(source.termsSnapshot),
+    unitId: source.unitId,
+    tenantIds: source.tenants.map((entry) => entry.tenantId),
+    primaryTenantId:
+      source.tenants.find((entry) => entry.isPrimary)?.tenantId ??
+      source.tenants[0]?.tenantId ??
+      '',
+    occupants: source.occupants ?? before.occupants,
+    startDate: dateInput(start),
+    endOption: 'full-year',
+    customEndDate: '',
+    monthlyRent: source.monthlyRent.toString(),
+    deposit: source.deposit.toString(),
+    heldDeposit: source.deposit.toString(),
+    lateFee: source.lateFee.toString(),
+    lateFeeEnabled: charged(source.lateFee),
+    graceDays: source.graceDays,
+    rentDueDay: source.rentDueDay ?? 1,
+    prorateFirstMonth: source.prorateFirstMonth ?? true,
+    moveInFeeEnabled: false,
+    petDepositEnabled: charged(source.petDeposit),
+    petDeposit,
+    heldPetDeposit: petDeposit,
+    options:
+      charged(source.petDeposit) && !before.options.includes('pets-allowed')
+        ? [...before.options, 'pets-allowed']
+        : before.options,
+  });
+}
+
+/** A renewal of an active lease, with today's records for the home and the tenants. */
+export async function renewalDraft(
+  organizationId: string,
+  leaseId: string,
+  client: PrismaClient = db,
+): Promise<WizardDraft | null> {
+  const source = await client.lease.findFirst({
+    where: { id: leaseId, organizationId, status: 'ACTIVE' },
+    include: { ...leaseRecords, unit: { include: withHome } },
+  });
+  if (!source) return null;
+  const draft = renewalDefaults(source);
+  const home = features(source.unit);
+  return {
+    ...draft,
+    ...(draft.lessorName && draft.lessorAddress
+      ? {}
+      : await habits(client, organizationId, source.unit)),
+    ...recordFields(draft, source),
+    balconyPatio: draft.balconyPatio || home.balconyPatio,
+    sharedLaundry: draft.sharedLaundry || home.sharedLaundry,
+    floodZone: draft.floodZone || home.floodZone,
+    template: draft.template ?? (await usualTemplate(client, organizationId, source.unit)),
+  };
+}

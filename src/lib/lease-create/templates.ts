@@ -1,8 +1,9 @@
 import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
 import { addMonths, monthKey, rentDueDate, toCents } from '@/lib/ledger/core';
 import { prorateFirstMonth } from '@/lib/ledger/lease-setup';
-import { fieldsIn, fillWording } from './fields';
+import { fieldsIn, fillWording, isLeaseField } from './fields';
 import { amountText, dateText, listText, longDate, ordinal } from './format';
+import { VALUE_SOURCES } from './value-sources';
 
 /** The stored template definition is copied into every draft and signed snapshot. */
 export type TemplateSection = 'CLAUSE' | 'RULE' | 'DISCLOSURE';
@@ -64,10 +65,12 @@ export type TemplateContent = {
 /** A published version. Leases made before state, values and labels existed do not have them. */
 export type TemplateDefinition = Pick<TemplateContent, 'name' | 'items' | 'defaultFees'> &
   Partial<Pick<TemplateContent, 'state' | 'values' | 'labels' | 'ignored'>> & { id: string; version: number };
+/** What one lease changes about a clause, or a whole clause when it has a section. */
 export type TermOverride = {
   included?: boolean;
   title?: string;
   body?: string;
+  bold?: boolean;
   section?: TemplateSection;
 };
 export type TermsContext = {
@@ -163,7 +166,11 @@ export function contextFromDraft(draft: {
     // Nobody can say a home is outside a flood area just because no one marked it.
     flood_zone_status: draft.floodZone ? 'in a flood hazard area' : '',
   };
-  const typed = Object.entries(draft.placeholderValues ?? {}).filter(([, value]) => value.trim());
+  // A value the lease keeps somewhere else always comes from there, so the wording cannot say one
+  // amount while the lease is set to another.
+  const typed = Object.entries(draft.placeholderValues ?? {}).filter(([key, value]) => value.trim()
+    && (VALUE_SOURCES[key]?.typed ?? !isLeaseField(key))
+    && !(draft.floodZone && key === 'flood_zone_status'));
   return { leaseType: draft.leaseType, petsAllowed: draft.options.includes('pets-allowed'),
     petFee: draft.petDepositEnabled, assignedParking: draft.assignedParking,
     propertyType: draft.propertyType, tenantUtilities: draft.tenantUtilities, yearBuilt: draft.yearBuilt,
@@ -257,9 +264,11 @@ export function resolveTerms(
       : item.body);
     const body = fillWording(sourceBody, (key) => fieldValue(key, context, definition));
     const old = previous.find((entry) => entry.id === item.id);
-    return { ...item, title, body, source: sourceBody, included,
+    const bold = override.bold ?? item.bold;
+    return { ...item, bold: bold || undefined, title, body, source: sourceBody, included,
       reason: override.included !== undefined ? 'Selected manually' : reason ?? 'Condition is not met',
-      edited: override.title !== undefined || override.body !== undefined || Boolean(override.section),
+      edited: override.title !== undefined || override.body !== undefined || Boolean(override.section)
+        || Boolean(bold) !== Boolean(item.bold),
       changed: previous.length > 0 && (Boolean(old) !== included || (old && (old.title !== title || old.body !== body))),
     };
   });

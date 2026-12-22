@@ -1,85 +1,28 @@
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { isDeepStrictEqual } from 'node:util';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { recordLeaseEvents } from '@/lib/leases/events';
 import { LeaseServiceError } from '@/lib/leases/service';
-import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
+import { parseLeaseDate, parseMoney, renewedLeaseId } from '@/lib/leases/core';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
-import { contextFromDraft, createTermsSnapshot, type TemplateDefinition, type TemplateItem, type TermOverride } from './templates';
-import { STEP_COUNT, emptyDraft, type WizardDraft, type WizardErrors } from './types';
+import { clampStep, coerceDraft, homeFields, savedSteps, settle } from './draft-model';
+import { namesInOrder } from './format';
 import {
-  endOptionDates,
-  hasOverlap,
-  parseWizardTerms,
-  validateReview,
-  validateStep,
-  withResolvedEnd,
-} from './validation';
+  asJson,
+  leaseRecords,
+  recordFields,
+  refreshLeaseTerms,
+  storedDraft,
+  withColumns,
+} from './lease-terms';
+import { newLeaseDraft } from './start';
+import { STEP, type WizardDraft, type WizardErrors } from './types';
+import { endOptionDates, hasOverlap, parseWizardTerms, validateReview } from './validation';
 
-const str = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback);
-const bool = (value: unknown, fallback: boolean) =>
-  typeof value === 'boolean' ? value : fallback;
-const strings = (value: unknown, fallback: string[] = []) =>
-  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : fallback;
-const int = (value: unknown, fallback: number) => {
-  const n = typeof value === 'string' ? Number(value) : value;
-  return typeof n === 'number' && Number.isInteger(n) ? n : fallback;
-};
+export { coerceDraft };
 
-/** Rebuilds a draft from untrusted JSON (a client payload or a stored row), filling gaps with defaults. */
-export function coerceDraft(raw: unknown): WizardDraft {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const d = emptyDraft();
-  const endOption =
-    r.endOption === 'month-to-month' || r.endOption === 'custom' ? r.endOption : 'full-year';
-  return withResolvedEnd({
-    unitId: str(r.unitId),
-    tenantIds: strings(r.tenantIds),
-    primaryTenantId: str(r.primaryTenantId),
-    leaseType: 'fixed',
-    startDate: str(r.startDate),
-    endDate: '',
-    endOption,
-    customEndDate: str(r.customEndDate),
-    renewalNoticeDays: int(r.renewalNoticeDays, d.renewalNoticeDays),
-    monthlyRent: str(r.monthlyRent),
-    deposit: str(r.deposit),
-    lateFee: str(r.lateFee, d.lateFee),
-    lateFeeEnabled: bool(r.lateFeeEnabled, d.lateFeeEnabled),
-    graceDays: int(r.graceDays, d.graceDays),
-    rentDueDay: int(r.rentDueDay, d.rentDueDay),
-    prorateFirstMonth: bool(r.prorateFirstMonth, d.prorateFirstMonth),
-    moveInFeeEnabled: bool(r.moveInFeeEnabled, false),
-    moveInFee: str(r.moveInFee),
-    petDepositEnabled: bool(r.petDepositEnabled, false),
-    petDeposit: str(r.petDeposit),
-    returnedPaymentFee: str(r.returnedPaymentFee),
-    keyFee: str(r.keyFee),
-    occupants: str(r.occupants),
-    options: strings(r.options),
-    assignedParking: bool(r.assignedParking, false),
-    tenantUtilities: strings(r.tenantUtilities),
-    propertyType: r.propertyType === 'SINGLE_UNIT' ? 'SINGLE_UNIT' : 'MULTI_UNIT',
-    yearBuilt: typeof r.yearBuilt === 'number' && Number.isInteger(r.yearBuilt) ? r.yearBuilt : null,
-    balconyPatio: bool(r.balconyPatio, false),
-    sharedLaundry: bool(r.sharedLaundry, false),
-    floodZone: bool(r.floodZone, false),
-    placeholderValues: r.placeholderValues && typeof r.placeholderValues === 'object' && !Array.isArray(r.placeholderValues)
-      ? Object.fromEntries(Object.entries(r.placeholderValues).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {},
-    template: r.template && typeof r.template === 'object' ? r.template as TemplateDefinition : null,
-    termOverrides: r.termOverrides && typeof r.termOverrides === 'object' && !Array.isArray(r.termOverrides) ? r.termOverrides as Record<string, TermOverride> : {},
-    renewalTerms: Array.isArray(r.renewalTerms) ? r.renewalTerms as TemplateItem[] : [],
-    clauses: strings(r.clauses, d.clauses),
-    customClause: str(r.customClause),
-    rules: strings(r.rules),
-    customRules: str(r.customRules),
-    disclosures: strings(r.disclosures),
-    lessorName: str(r.lessorName),
-    lessorAddress: str(r.lessorAddress),
-    lessorPhone: str(r.lessorPhone),
-    lessorEmail: str(r.lessorEmail),
-    documentNames: strings(r.documentNames),
-  });
-}
+type Tx = Prisma.TransactionClient;
+type Money = { toString(): string };
 
 export type DraftSnapshot = {
   leaseId: string;
@@ -88,21 +31,17 @@ export type DraftSnapshot = {
   step: number;
   furthestStep: number;
   draft: WizardDraft;
+  /** When it was last saved. A save from an older copy is refused. */
+  savedAt: string;
 };
 
-type StoredData = { draft: unknown; renewId: string | null };
+/** What the landlord already holds from the lease being renewed. */
+const heldFields = (source: { deposit: Money; petDeposit: Money } | null) => ({
+  heldDeposit: source ? source.deposit.toString() : '',
+  heldPetDeposit: source ? source.petDeposit.toString() : '',
+});
 
-const clampStep = (step: number) => Math.min(STEP_COUNT - 1, Math.max(0, Math.trunc(step) || 0));
-
-const storedData = (value: Prisma.JsonValue): StoredData => {
-  const obj = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<
-    string,
-    unknown
-  >;
-  return { draft: obj.draft, renewId: typeof obj.renewId === 'string' ? obj.renewId : null };
-};
-
-/** The wizard state saved on a DRAFT lease, or null when the lease is not an open draft. */
+/** The builder's state for a DRAFT lease, or null when the lease is not an open draft. */
 export async function loadLeaseDraft(
   organizationId: string,
   leaseId: string,
@@ -110,54 +49,33 @@ export async function loadLeaseDraft(
 ): Promise<DraftSnapshot | null> {
   const lease = await client.lease.findFirst({
     where: { id: leaseId, organizationId, status: 'DRAFT' },
-    include: { draft: true, tenants: true },
+    include: leaseRecords,
   });
   if (!lease) return null;
-  if (!lease.draft) {
-    // A draft saved before the wizard kept its own state: rebuild it from the lease columns.
-    const start = lease.startDate.toISOString().slice(0, 10);
-    const end = lease.endDate.toISOString().slice(0, 10);
-    const dates = endOptionDates(start);
-    const late = Number(lease.lateFee.toString());
-    return {
-      leaseId: lease.id,
-      unitId: lease.unitId,
-      renewId: null,
-      step: 0,
-      furthestStep: 0,
-      draft: withResolvedEnd(
-        emptyDraft({
-          unitId: lease.unitId,
-          tenantIds: lease.tenants.map((t) => t.tenantId),
-          primaryTenantId: lease.tenants.find((t) => t.isPrimary)?.tenantId ?? '',
-          startDate: start,
-          endOption:
-            end === dates.fullYear ? 'full-year' : end === dates.monthToMonth ? 'month-to-month' : 'custom',
-          customEndDate: end,
-          monthlyRent: lease.monthlyRent.toString(),
-          deposit: lease.deposit.toString(),
-          lateFee: late > 0 ? lease.lateFee.toString() : '75',
-          lateFeeEnabled: late > 0,
-          graceDays: lease.graceDays,
-          rentDueDay: lease.rentDueDay,
-          prorateFirstMonth: lease.prorateFirstMonth,
-          moveInFeeEnabled: Number(lease.moveInFee) > 0,
-          moveInFee: lease.moveInFee.toString(),
-          petDepositEnabled: Number(lease.petDeposit) > 0,
-          petDeposit: lease.petDeposit.toString(),
-          occupants: lease.occupants ?? '',
-        }),
-      ),
-    };
+  const raw = storedDraft(lease);
+  const renewId = renewedLeaseId(lease);
+  const source = renewId
+    ? await client.lease.findFirst({
+        where: { id: renewId, organizationId },
+        select: { deposit: true, petDeposit: true },
+      })
+    : null;
+  let draft: WizardDraft;
+  if (raw) draft = coerceDraft(raw);
+  else {
+    // Made without the builder: it has dates and amounts, and the rest starts like a new lease.
+    const usual = await newLeaseDraft(organizationId, { unitId: lease.unitId }, client);
+    const { monthToMonth } = endOptionDates(lease.startDate.toISOString().slice(0, 10));
+    const monthly = lease.endDate.toISOString().slice(0, 10) === monthToMonth;
+    draft = withColumns({ ...usual, endOption: monthly ? 'month-to-month' : 'full-year' }, lease);
   }
-  const data = storedData(lease.draft.data);
   return {
     leaseId: lease.id,
     unitId: lease.unitId,
-    renewId: data.renewId,
-    step: clampStep(lease.draft.step),
-    furthestStep: clampStep(lease.draft.furthestStep),
-    draft: { ...coerceDraft(data.draft), unitId: lease.unitId },
+    renewId,
+    ...(lease.draft ? savedSteps(raw, lease.draft) : { step: 0, furthestStep: 0 }),
+    draft: { ...draft, ...recordFields(draft, lease), ...heldFields(source) },
+    savedAt: (lease.draft?.updatedAt ?? lease.updatedAt).toISOString(),
   };
 }
 
@@ -183,29 +101,10 @@ export async function findOpenDraft(
     orderBy: { createdAt: 'desc' },
     take: 10,
   });
-  const match = drafts.find(
-    (lease) => lease.draft && storedData(lease.draft.data).renewId === (where.renewId ?? null),
-  );
-  return match?.id ?? null;
+  return drafts.find((lease) => renewedLeaseId(lease) === (where.renewId ?? null))?.id ?? null;
 }
 
-export type SaveDraftInput = {
-  leaseId?: string;
-  renewId?: string;
-  /** The step being saved. */
-  step: number;
-  /** The step to resume on next time. */
-  nextStep: number;
-  draft: WizardDraft;
-  /** Validate the saved step; Save and exit saves what is there instead. */
-  strict: boolean;
-};
-
-export type SaveDraftResult =
-  | { ok: true; leaseId: string; step: number; furthestStep: number }
-  | { ok: false; errors: WizardErrors };
-
-async function lockUnit(tx: Prisma.TransactionClient, organizationId: string, unitId: string) {
+async function lockUnit(tx: Tx, organizationId: string, unitId: string) {
   const { count } = await tx.unit.updateMany({
     where: { id: unitId, organizationId, status: { not: 'ARCHIVED' } },
     data: { updatedAt: new Date() },
@@ -213,163 +112,203 @@ async function lockUnit(tx: Prisma.TransactionClient, organizationId: string, un
   if (!count) throw new LeaseServiceError('Unit not found or archived.', 'unitId');
 }
 
-async function renewalSource(
-  tx: Prisma.TransactionClient,
-  organizationId: string,
-  renewId: string,
-) {
-  const source = await tx.lease.findFirst({
-    where: { id: renewId, organizationId, status: 'ACTIVE' },
-    include: { tenants: true },
-  });
-  if (!source) throw new LeaseServiceError('Only an active lease can be renewed.');
-  return source;
+const gone = () => new LeaseServiceError('This draft is no longer open.');
+const stale = Symbol('stale');
+
+/** Lease columns follow the draft wherever the draft holds a valid value. */
+function draftColumns(draft: WizardDraft) {
+  const startDate = parseLeaseDate(draft.startDate);
+  const endDate = parseLeaseDate(draft.endDate);
+  const dates = startDate && endDate && endDate >= startDate ? { startDate, endDate } : null;
+  const monthlyRent = parseMoney(draft.monthlyRent);
+  const deposit = parseMoney(draft.deposit);
+  const lateFee = draft.lateFeeEnabled ? parseMoney(draft.lateFee || '0') : '0.00';
+  const within = (value: number, from: number, to: number) =>
+    Number.isInteger(value) && value >= from && value <= to;
+  return {
+    dates,
+    amounts: {
+      ...(monthlyRent ? { monthlyRent } : {}),
+      ...(deposit ? { deposit } : {}),
+      ...(lateFee ? { lateFee } : {}),
+      ...(within(draft.graceDays, 0, 31) ? { graceDays: draft.graceDays } : {}),
+      ...(within(draft.rentDueDay, 1, 28) ? { rentDueDay: draft.rentDueDay } : {}),
+      prorateFirstMonth: draft.prorateFirstMonth,
+      moveInFee: draft.moveInFeeEnabled ? (parseMoney(draft.moveInFee) ?? '0.00') : '0.00',
+      petDeposit: draft.petDepositEnabled ? (parseMoney(draft.petDeposit) ?? '0.00') : '0.00',
+      occupants: draft.occupants.trim() || null,
+    },
+  };
 }
 
+export type SaveDraftInput = {
+  leaseId?: string;
+  renewId?: string;
+  /** Where to pick up next time. */
+  step: number;
+  furthestStep?: number;
+  draft: WizardDraft;
+  /** The `savedAt` this copy came from; leave it out to save regardless. */
+  basedOn?: string;
+};
+
+type Written = { leaseId: string; renewId: string | null; draft: WizardDraft; missing: boolean };
+
+/** Stores a draft exactly as far as it goes. The lease row needs a home and valid dates to exist. */
+async function writeDraft(
+  tx: Tx,
+  organizationId: string,
+  input: SaveDraftInput,
+): Promise<Written | { errors: WizardErrors } | typeof stale> {
+  const existing = input.leaseId
+    ? await tx.lease.findFirst({
+        where: { id: input.leaseId, organizationId, status: 'DRAFT' },
+        include: { ...leaseRecords, tenants: true },
+      })
+    : null;
+  if (input.leaseId && !existing) throw gone();
+  if (existing?.draft && input.basedOn && existing.draft.updatedAt.toISOString() !== input.basedOn)
+    return stale;
+
+  const renewId = existing ? renewedLeaseId(existing) : (input.renewId ?? null);
+  const source = renewId
+    ? await tx.lease.findFirst({ where: { id: renewId, organizationId } })
+    : null;
+  if (renewId && !existing && source?.status !== 'ACTIVE')
+    throw new LeaseServiceError('Only an active lease can be renewed.');
+  const unitId = existing?.unitId ?? source?.unitId ?? input.draft.unitId;
+  if (!unitId) return { errors: { unitId: 'Select a unit for this lease.' } };
+  const unit =
+    existing?.unit ??
+    (await tx.unit.findFirst({
+      where: { id: unitId, organizationId },
+      include: { property: true },
+    }));
+  if (!unit) throw new LeaseServiceError('Unit not found or archived.', 'unitId');
+
+  const wanted = [...new Set(input.draft.tenantIds)];
+  const known = wanted.length
+    ? await tx.tenant.findMany({
+        where: { id: { in: wanted }, organizationId },
+        select: { id: true, name: true },
+      })
+    : [];
+  const tenantIds = wanted.filter((id) => known.some((tenant) => tenant.id === id));
+  const primaryTenantId = tenantIds.includes(input.draft.primaryTenantId)
+    ? input.draft.primaryTenantId
+    : (tenantIds[0] ?? '');
+  const draft = settle({
+    ...input.draft,
+    ...homeFields(unit),
+    ...heldFields(source),
+    tenantIds,
+    primaryTenantId,
+    tenantNames: namesInOrder(known, tenantIds, primaryTenantId),
+  });
+
+  const { dates, amounts } = draftColumns(draft);
+  let leaseId = existing?.id ?? '';
+  if (existing) {
+    // A draft deleted, sent or activated meanwhile is not rewritten.
+    const { count } = await tx.lease.updateMany({
+      where: { id: leaseId, organizationId, status: 'DRAFT' },
+      data: { ...dates, ...amounts },
+    });
+    if (!count) throw gone();
+  } else {
+    if (!dates)
+      return {
+        errors: parseLeaseDate(draft.startDate)
+          ? { endDate: 'Enter a valid end date on or after the start date.' }
+          : { startDate: 'Enter a valid start date.' },
+      };
+    await lockUnit(tx, organizationId, unitId);
+    const created = await tx.lease.create({
+      data: {
+        monthlyRent: '0.00',
+        deposit: '0.00',
+        ...dates,
+        ...amounts,
+        organizationId,
+        unitId,
+        status: 'DRAFT',
+      },
+      select: { id: true },
+    });
+    leaseId = created.id;
+    await recordLeaseEvents(tx, organizationId, leaseId, [
+      { kind: 'CREATED', message: renewId ? 'Saved as a renewal draft' : 'Saved as draft' },
+    ]);
+  }
+
+  const people = tenantIds.map((tenantId) => ({
+    tenantId,
+    isPrimary: tenantId === primaryTenantId,
+  }));
+  const byId = (a: { tenantId: string }, b: { tenantId: string }) =>
+    a.tenantId < b.tenantId ? -1 : 1;
+  const before = (existing?.tenants ?? []).map(({ tenantId, isPrimary }) => ({
+    tenantId,
+    isPrimary,
+  }));
+  if (!isDeepStrictEqual([...people].sort(byId), before.sort(byId))) {
+    await tx.leaseTenant.deleteMany({ where: { leaseId, organizationId } });
+    if (people.length)
+      await tx.leaseTenant.createMany({
+        data: people.map((entry) => ({ ...entry, organizationId, leaseId })),
+      });
+  }
+
+  const step = clampStep(input.step);
+  const reached = existing?.draft
+    ? savedSteps(storedDraft(existing), existing.draft).furthestStep
+    : 0;
+  const furthestStep = Math.max(reached, step, clampStep(input.furthestStep ?? 0));
+  const data = asJson({ draft, renewId });
+  await tx.leaseDraft.upsert({
+    where: { leaseId },
+    create: { leaseId, organizationId, step, furthestStep, data },
+    update: { step, furthestStep, data },
+  });
+  return { leaseId, renewId, draft, missing: tenantIds.length !== wanted.length };
+}
+
+export type SaveDraftResult =
+  | { ok: true; leaseId: string; savedAt: string }
+  | { ok: false; errors: WizardErrors }
+  | { ok: false; theirs: DraftSnapshot };
+
 /**
- * Saves one wizard step on a DRAFT lease. The lease row is created the first time (it needs a unit
- * and valid dates) and every save keeps the lease columns and the wizard state in step, so leaving
- * and coming back resumes on `nextStep` with everything entered so far.
+ * Saves a lease being written. The lease row is created the first time and every save keeps its
+ * columns in step with the draft, so leaving and coming back resumes with everything entered.
  */
 export async function saveLeaseDraft(
   organizationId: string,
   input: SaveDraftInput,
   client: PrismaClient = db,
 ): Promise<SaveDraftResult> {
-  const draft = withResolvedEnd(input.draft);
-  const step = clampStep(input.step);
-  const nextStep = clampStep(input.nextStep);
-  return client.$transaction(async (tx) => {
-    const existing = input.leaseId
-      ? await tx.lease.findFirst({
-          where: { id: input.leaseId, organizationId, status: 'DRAFT' },
-          include: { draft: true },
-        })
-      : null;
-    if (input.leaseId && !existing) throw new LeaseServiceError('This draft is no longer open.');
-    const renewId = existing?.draft
-      ? storedData(existing.draft.data).renewId
-      : (input.renewId ?? null);
-    const source = renewId ? await renewalSource(tx, organizationId, renewId) : null;
-    const unitId = existing?.unitId ?? source?.unitId ?? draft.unitId;
-    if (!unitId) return { ok: false, errors: { unitId: 'Select a unit for this lease.' } };
-    draft.unitId = unitId;
-
-    const tenants = draft.tenantIds.length
-      ? await tx.tenant.findMany({
-          where: { id: { in: draft.tenantIds }, organizationId },
-          select: { id: true },
-        })
-      : [];
-    const known = new Set(tenants.map((t) => t.id));
-    if (input.strict) {
-      const errors = validateStep(step, draft, {
-        isRenewal: Boolean(renewId),
-        renewalSourceEnd: source?.endDate ?? null,
-      });
-      if (draft.tenantIds.some((id) => !known.has(id))) errors.tenantIds = 'Tenant not found.';
-      if (Object.keys(errors).length) return { ok: false, errors };
-    }
-    const tenantIds = draft.tenantIds.filter((id) => known.has(id));
-    const primaryTenantId = tenantIds.includes(draft.primaryTenantId)
-      ? draft.primaryTenantId
-      : (tenantIds[0] ?? '');
-
-    // Lease columns follow the draft wherever the draft holds a valid value.
-    const start = parseLeaseDate(draft.startDate);
-    const end = parseLeaseDate(draft.endDate);
-    const datesOk = Boolean(start && end && end >= start);
-    const rent = parseMoney(draft.monthlyRent);
-    const deposit = parseMoney(draft.deposit);
-    const lateFee = draft.lateFeeEnabled ? parseMoney(draft.lateFee || '0') : '0.00';
-    const columns: Prisma.LeaseUncheckedUpdateInput = {
-      ...(datesOk ? { startDate: start as Date, endDate: end as Date } : {}),
-      ...(rent ? { monthlyRent: rent } : {}),
-      ...(deposit ? { deposit } : {}),
-      ...(lateFee ? { lateFee } : {}),
-      ...(Number.isInteger(draft.graceDays) && draft.graceDays >= 0 && draft.graceDays <= 31
-        ? { graceDays: draft.graceDays }
-        : {}),
-      ...(Number.isInteger(draft.rentDueDay) && draft.rentDueDay >= 1 && draft.rentDueDay <= 28
-        ? { rentDueDay: draft.rentDueDay }
-        : {}),
-      prorateFirstMonth: draft.prorateFirstMonth,
-      moveInFee: draft.moveInFeeEnabled ? parseMoney(draft.moveInFee) ?? '0.00' : '0.00',
-      petDeposit: draft.petDepositEnabled ? parseMoney(draft.petDeposit) ?? '0.00' : '0.00',
-      occupants: draft.occupants.trim() || null,
-    };
-
-    let leaseId = existing?.id ?? '';
-    if (!existing) {
-      if (!datesOk)
-        return {
-          ok: false,
-          errors: {
-            startDate: start ? '' : 'Enter a valid start date.',
-            endDate: 'Enter a valid end date on or after the start date.',
-          },
-        };
-      await lockUnit(tx, organizationId, unitId);
-      const created = await tx.lease.create({
-        data: {
-          organizationId,
-          unitId,
-          startDate: start as Date,
-          endDate: end as Date,
-          monthlyRent: rent ?? '0.00',
-          deposit: deposit ?? '0.00',
-          lateFee: lateFee ?? '0.00',
-          graceDays: columns.graceDays as number | undefined,
-          rentDueDay: columns.rentDueDay as number | undefined,
-          prorateFirstMonth: draft.prorateFirstMonth,
-          moveInFee: columns.moveInFee as string,
-          petDeposit: columns.petDeposit as string,
-          occupants: draft.occupants.trim() || null,
-          status: 'DRAFT',
-        },
-        select: { id: true },
-      });
-      leaseId = created.id;
-      await recordLeaseEvents(tx, organizationId, leaseId, [
-        { kind: 'CREATED', message: renewId ? 'Saved as a renewal draft' : 'Saved as draft' },
-      ]);
-    } else {
-      // A draft deleted, sent or activated meanwhile is not rewritten.
-      const { count } = await tx.lease.updateMany({
-        where: { id: leaseId, organizationId, status: 'DRAFT' },
-        data: columns,
-      });
-      if (!count) throw new LeaseServiceError('This draft is no longer open.');
-    }
-
-    await tx.leaseTenant.deleteMany({ where: { leaseId, organizationId } });
-    if (tenantIds.length)
-      await tx.leaseTenant.createMany({
-        data: tenantIds.map((tenantId) => ({
-          organizationId,
-          leaseId,
-          tenantId,
-          isPrimary: tenantId === primaryTenantId,
-        })),
-      });
-
-    const furthestStep = Math.max(existing?.draft?.furthestStep ?? 0, nextStep);
-    const stored = { ...draft, tenantIds, primaryTenantId };
-    const data = { draft: stored, renewId } as unknown as Prisma.InputJsonValue;
-    await tx.leaseDraft.upsert({
-      where: { leaseId },
-      create: { leaseId, organizationId, step: nextStep, furthestStep, data },
-      update: { step: nextStep, furthestStep, data },
+  const saved = await client.$transaction(async (tx) => {
+    const written = await writeDraft(tx, organizationId, input);
+    if (written === stale || 'errors' in written) return written;
+    const { updatedAt } = await tx.leaseDraft.findUniqueOrThrow({
+      where: { leaseId: written.leaseId },
+      select: { updatedAt: true },
     });
-    return { ok: true, leaseId, step: nextStep, furthestStep };
+    return { leaseId: written.leaseId, savedAt: updatedAt.toISOString() };
   });
+  if (saved === stale) {
+    const theirs = await loadLeaseDraft(organizationId, input.leaseId!, client);
+    if (!theirs) throw gone();
+    return { ok: false, theirs };
+  }
+  return 'errors' in saved ? { ok: false, errors: saved.errors } : { ok: true, ...saved };
 }
 
 export type ActivateResult = { ok: true; id: string } | { ok: false; errors: WizardErrors };
 
 /**
- * Turns a draft into an active lease for sending: validates the whole wizard, checks the unit is
- * free, creates the move-in charges in the ledger (once) and marks the unit occupied.
+ * Turns a draft into an active lease: checks everything in it, that the unit is free, stores the
+ * agreement's wording, adds the move-in charges to the ledger (once) and marks the unit occupied.
  */
 export async function activateDraftLease(
   organizationId: string,
@@ -377,33 +316,31 @@ export async function activateDraftLease(
   rawDraft: WizardDraft,
   client: PrismaClient = db,
 ): Promise<ActivateResult> {
-  const draft = withResolvedEnd(rawDraft);
   return client.$transaction(async (tx) => {
-    const lease = await tx.lease.findFirst({
-      where: { id: leaseId, organizationId, status: 'DRAFT' },
-      include: { draft: true },
+    const written = await writeDraft(tx, organizationId, {
+      leaseId,
+      step: STEP.review,
+      draft: rawDraft,
     });
-    if (!lease) throw new LeaseServiceError('This draft is no longer open.');
-    const renewId = lease.draft ? storedData(lease.draft.data).renewId : null;
-    const source = renewId ? await renewalSource(tx, organizationId, renewId) : null;
-    draft.unitId = lease.unitId;
-    const tenants = await tx.tenant.findMany({
-      where: { id: { in: draft.tenantIds }, organizationId },
-      select: { id: true, name: true, email: true },
-    });
+    if (written === stale) throw gone();
+    if ('errors' in written) return { ok: false, errors: written.errors };
+    const { draft, renewId, missing } = written;
+    const source = renewId
+      ? await tx.lease.findFirst({ where: { id: renewId, organizationId, status: 'ACTIVE' } })
+      : null;
+    if (renewId && !source) throw new LeaseServiceError('Only an active lease can be renewed.');
     const errors = validateReview(draft, {
-      tenants,
       isRenewal: Boolean(renewId),
       renewalSourceEnd: source?.endDate ?? null,
     });
-    if (tenants.length !== new Set(draft.tenantIds).size) errors.tenantIds = 'Tenant not found.';
+    if (missing) errors.tenantIds = 'Tenant not found.';
     if (Object.keys(errors).length) return { ok: false, errors };
     const terms = parseWizardTerms(draft);
     if (!terms) return { ok: false, errors: { startDate: 'Please fix the highlighted fields.' } };
 
-    await lockUnit(tx, organizationId, lease.unitId);
+    await lockUnit(tx, organizationId, draft.unitId);
     const active = await tx.lease.findMany({
-      where: { organizationId, unitId: lease.unitId, status: 'ACTIVE' },
+      where: { organizationId, unitId: draft.unitId, status: 'ACTIVE' },
       select: { startDate: true, endDate: true },
     });
     if (hasOverlap(terms, active))
@@ -411,28 +348,15 @@ export async function activateDraftLease(
         'This unit already has an active lease during those dates.',
         'startDate',
       );
-    const snapshot = draft.template ? createTermsSnapshot(draft.template, contextFromDraft(draft), draft.termOverrides) : null;
     const { count } = await tx.lease.updateMany({
       where: { id: leaseId, organizationId, status: 'DRAFT' },
-      data: { ...terms, status: 'ACTIVE',
-        templateId: draft.template?.id ?? null,
-        templateVersion: draft.template?.version ?? null,
-        termsSnapshot: snapshot ? snapshot as unknown as Prisma.InputJsonValue : Prisma.JsonNull,
-      },
+      data: { ...terms, status: 'ACTIVE' },
     });
-    if (!count) throw new LeaseServiceError('This draft is no longer open.');
-    await tx.leaseTenant.deleteMany({ where: { leaseId, organizationId } });
-    await tx.leaseTenant.createMany({
-      data: draft.tenantIds.map((tenantId) => ({
-        organizationId,
-        leaseId,
-        tenantId,
-        isPrimary: tenantId === draft.primaryTenantId,
-      })),
-    });
+    if (!count) throw gone();
+    await refreshLeaseTerms(tx, organizationId, leaseId);
     if (!source)
       await tx.unit.updateMany({
-        where: { id: lease.unitId, organizationId },
+        where: { id: draft.unitId, organizationId },
         data: { status: 'OCCUPIED' },
       });
     await ensureLeaseSetupCharges(tx, organizationId, leaseId);
@@ -445,7 +369,7 @@ export async function activateDraftLease(
       ]);
     } else {
       await recordLeaseEvents(tx, organizationId, leaseId, [
-        { kind: 'CREATED', message: 'Created from wizard' },
+        { kind: 'CREATED', message: 'Lease started' },
       ]);
     }
     return { ok: true, id: leaseId };

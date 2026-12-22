@@ -1,5 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { finishTerms, refreshLeaseTerms } from '@/lib/lease-create/lease-terms';
+import { toCents } from '@/lib/ledger/core';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { recordLeaseEvents } from './events';
 import { nextLeaseStart, overlaps, renewalEnd, terminationEnd, type LeaseWindow } from './core';
@@ -144,6 +146,7 @@ export async function renewLease(
         moveInFee: terms?.moveInFee ?? '0.00',
         petDeposit: terms?.petDeposit ?? '0.00',
         status: 'DRAFT',
+        termsSnapshot: { renewsLeaseId: source.id },
       },
       select: { id: true },
     });
@@ -161,6 +164,15 @@ export async function renewLease(
   });
 }
 
+/** Whether these terms say anything the lease does not already say. */
+const changes = (lease: Record<string, unknown>, terms: Terms): boolean =>
+  Object.entries(terms).some(([key, next]) => {
+    const now = lease[key];
+    if (next === undefined) return false;
+    if (next instanceof Date) return !(now instanceof Date) || next.getTime() !== now.getTime();
+    return typeof next === 'string' ? toCents(next) !== toCents(String(now ?? 0)) : next !== now;
+  });
+
 export async function updateLeaseTerms(
   organizationId: string,
   leaseId: string,
@@ -169,13 +181,11 @@ export async function updateLeaseTerms(
 ) {
   return client
     .$transaction(async (tx) => {
-      const lease = await tx.lease.findFirst({
-        where: { id: leaseId, organizationId },
-        select: { id: true, unitId: true, status: true },
-      });
+      const lease = await tx.lease.findFirst({ where: { id: leaseId, organizationId } });
       if (!lease) throw new LeaseServiceError('Lease not found.');
       if (lease.status !== 'DRAFT' && lease.status !== 'ACTIVE')
         throw new LeaseServiceError('Only draft or active lease terms can be edited.');
+      if (!changes(lease, terms)) return;
       await lockUnit(tx, organizationId, lease.unitId);
       if (lease.status === 'ACTIVE')
         await assertAvailable(tx, organizationId, lease.unitId, terms, lease.id);
@@ -184,6 +194,8 @@ export async function updateLeaseTerms(
         data: terms,
       });
       if (!count) throw new LeaseServiceError('Lease not found.');
+      // The wording quotes these numbers, so it changes with them.
+      await refreshLeaseTerms(tx, organizationId, leaseId);
     })
     .catch(overlapError);
 }
@@ -204,6 +216,8 @@ export async function activateLease(
         throw new LeaseServiceError('Only a draft lease can be activated.');
       await lockUnit(tx, organizationId, lease.unitId);
       await assertAvailable(tx, organizationId, lease.unitId, lease);
+      const unfinished = await finishTerms(tx, organizationId, leaseId);
+      if (unfinished) throw new LeaseServiceError(`Finish this lease first. ${unfinished}`);
       // A draft deleted while this waited for the unit lock is not resurrected.
       const { count } = await tx.lease.updateMany({
         where: { id: leaseId, organizationId, status: 'DRAFT' },

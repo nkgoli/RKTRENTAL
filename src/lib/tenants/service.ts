@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { finishTerms } from '@/lib/lease-create/lease-terms';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { defaultLeaseEnd, todayUtc } from './format';
 import { lockTenantContacts, matchingTenantContacts } from './identity';
@@ -180,6 +181,8 @@ export async function moveInTenant(
       select: { id: true },
     });
     if (other) throw new TenantServiceError('That unit already has an active lease.');
+    const unfinished = await finishTerms(tx, organizationId, leaseId);
+    if (unfinished) throw new TenantServiceError(`Finish this lease first. ${unfinished}`);
 
     await tx.lease.update({ where: { id: lease.id }, data: { status: 'ACTIVE' } });
     await tx.unit.updateMany({

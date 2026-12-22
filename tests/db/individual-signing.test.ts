@@ -5,11 +5,8 @@ import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { db } from '@/lib/db/client';
 import { emptyDraft } from '@/lib/lease-create/types';
-import {
-  createLeaseFromWizard,
-  createRenewalFromWizard,
-  renewalDefaults,
-} from '@/lib/lease-create/service';
+import { createLeaseFromWizard, createRenewalFromWizard } from '@/lib/lease-create/service';
+import { renewalDefaults } from '@/lib/lease-create/start';
 import { terminateLease, updateLeaseTerms } from '@/lib/leases/service';
 import { saveLeaseDraft, activateDraftLease } from '@/lib/lease-create/drafts';
 import {
@@ -23,6 +20,7 @@ import {
 } from '@/lib/esign/service';
 import { createSessionToken, type AuthSession } from '@/lib/auth/session';
 import { GET, POST } from '@/app/api/leases/[id]/signing/route';
+import { smallLease } from '../lease-create/small-lease';
 
 const cookie = vi.hoisted(() => ({ value: '' }));
 vi.mock('next/headers', () => ({
@@ -97,6 +95,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         endDate: '2070-12-31',
         monthlyRent: '1500',
         deposit: '1500',
+        propertyAddress: '1 Test St, Unit 1, Test City, CA 90001',
+        tenantNames: 'Tenant One and Tenant Two',
+        lessorName: 'Owner One',
+        lessorAddress: '1 Test St',
+        template: smallLease(),
       });
       const lease = await createLeaseFromWizard(organizationId, draft, 'ACTIVE', client);
       const session = (account: User, tenantId?: string): AuthSession => ({
@@ -127,6 +130,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         session,
       };
     }
+    const ruled = (body: string) => ({
+      quiet: { section: 'RULE' as const, title: 'Quiet hours', body },
+    });
     const input = (agreement: { id: string; snapshotHash?: string }, session: AuthSession) => ({
       agreementId: agreement.id,
       snapshotHash: agreement.snapshotHash!,
@@ -293,7 +299,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       );
       await client.property.update({ where: { id: f.property.id }, data: { ownerId: null } });
       await expect(sendLeaseForSignature(f.organizationId, f.lease.id, client)).rejects.toThrow(
-        'owner/lessor',
+        'No owner on this property',
       );
       expect(
         await client.leaseAgreementParty.count({
@@ -484,13 +490,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         lessorName: 'Lessor Company',
         lessorAddress: '1 Test St',
         lessorEmail: f.owner.email,
-        customRules: 'Original custom rule.',
+        termOverrides: ruled('Original custom rule.'),
       };
-      const saved = await saveLeaseDraft(
-        f.organizationId,
-        { draft, step: 9, nextStep: 9, strict: false },
-        client,
-      );
+      const saved = await saveLeaseDraft(f.organizationId, { draft, step: 5 }, client);
       if (!saved.ok) throw new Error('Draft fixture failed');
       const sent = await sendLeaseForSignature(f.organizationId, saved.leaseId, client);
       await submitLeaseSignature(
@@ -503,10 +505,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         f.organizationId,
         {
           leaseId: saved.leaseId,
-          draft: { ...draft, customRules: 'Revised custom rule.' },
-          step: 9,
-          nextStep: 9,
-          strict: false,
+          draft: { ...draft, termOverrides: ruled('Revised custom rule.') },
+          step: 5,
         },
         client,
       );
@@ -556,12 +556,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         data: {
           termsSnapshot: {
             ...(source.termsSnapshot as object),
-            wizard: { lessorEmail: 'unmapped@example.com' },
+            wizard: { ...f.draft, lessorEmail: 'unmapped@example.com' },
           },
         },
       });
       await expect(sendLeaseForSignature(f.organizationId, f.lease.id, client)).rejects.toThrow(
-        'lessor details',
+        `Landlord email is not ${f.otherOwner.email}`,
       );
     });
 

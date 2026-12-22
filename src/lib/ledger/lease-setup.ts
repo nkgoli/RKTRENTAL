@@ -5,6 +5,7 @@
  * regular rent begins at the first due day on or after the lease starts.
  */
 import type { Prisma } from '@prisma/client';
+import { renewedLeaseId } from '@/lib/leases/core';
 import {
   addMonths,
   assertCents,
@@ -67,7 +68,8 @@ export function prorateFirstMonth(
   assertCents(monthlyRentCents);
   const start = startOfUtcDay(startDate);
   if (start.getUTCDate() === dueDay || monthlyRentCents <= 0) return null;
-  const firstDueMonth = start.getUTCDate() < dueDay ? monthKey(start) : addMonths(monthKey(start), 1);
+  const firstDueMonth =
+    start.getUTCDate() < dueDay ? monthKey(start) : addMonths(monthKey(start), 1);
   const nextDue = rentDueDate(firstDueMonth, dueDay);
   const previousDue = rentDueDate(addMonths(firstDueMonth, -1), dueDay);
   const cycleEnd = new Date(nextDue.getTime() - DAY_MS);
@@ -153,14 +155,12 @@ export function previewScheduledCharges(input: {
   const proration = fees.prorateFirstMonth
     ? prorateFirstMonth(startDate, fees.monthlyRentCents, endDate, fees.rentDueDay)
     : null;
-  const moveIn = setup.map(
-    (c): PreviewRow => ({
-      date: c.dueDate,
-      label: c.label,
-      amountCents: c.amountCents,
-      group: 'move-in',
-    }),
-  );
+  const moveIn = setup.map((c): PreviewRow => ({
+    date: c.dueDate,
+    label: c.label,
+    amountCents: c.amountCents,
+    group: 'move-in',
+  }));
   const monthly: PreviewRow[] = [];
   if (fees.monthlyRentCents > 0) {
     const first = monthKey(startDate);
@@ -223,14 +223,36 @@ export async function ensureSetupCharges(
   return data.length;
 }
 
+/** What the landlord already holds from the lease being renewed; only an increase is charged. */
+async function heldDeposits(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  renewsLeaseId: string | null,
+) {
+  const source =
+    renewsLeaseId &&
+    (await tx.lease.findFirst({
+      where: { id: renewsLeaseId, organizationId },
+      select: { deposit: true, petDeposit: true },
+    }));
+  return {
+    deposit: source ? toCents(source.deposit) : 0,
+    petDeposit: source ? toCents(source.petDeposit ?? '0') : 0,
+  };
+}
+
 /** Persisted lease terms are the source for every activation path, including non-wizard drafts. */
 export async function ensureLeaseSetupCharges(
   tx: Prisma.TransactionClient,
   organizationId: string,
   leaseId: string,
 ): Promise<number> {
-  const lease = await tx.lease.findFirst({ where: { id: leaseId, organizationId } });
+  const lease = await tx.lease.findFirst({
+    where: { id: leaseId, organizationId },
+    include: { draft: { select: { data: true } } },
+  });
   if (!lease) throw new Error('Lease not found for move-in charges');
+  const held = await heldDeposits(tx, organizationId, renewedLeaseId(lease));
   return ensureSetupCharges(tx, {
     organizationId,
     leaseId,
@@ -238,9 +260,9 @@ export async function ensureLeaseSetupCharges(
     endDate: lease.endDate,
     fees: {
       monthlyRentCents: toCents(lease.monthlyRent),
-      depositCents: toCents(lease.deposit),
+      depositCents: Math.max(0, toCents(lease.deposit) - held.deposit),
       moveInFeeCents: toCents(lease.moveInFee ?? '0'),
-      petDepositCents: toCents(lease.petDeposit ?? '0'),
+      petDepositCents: Math.max(0, toCents(lease.petDeposit ?? '0') - held.petDeposit),
       prorateFirstMonth: lease.prorateFirstMonth ?? true,
       rentDueDay: lease.rentDueDay ?? 1,
     },

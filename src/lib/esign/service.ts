@@ -12,6 +12,10 @@ import {
   DISCLOSURE_OPTIONS,
   type ClauseOption,
 } from '@/lib/lease-create/clauses';
+import { isOneDocument, refreshLeaseTerms, storedDraft } from '@/lib/lease-create/lease-terms';
+import { validateAgreement } from '@/lib/lease-create/validation';
+import { renewedLeaseId } from '@/lib/leases/core';
+import { landlordProblem, tenantProblem } from './signers';
 import type { EsignCallbackPayload, EsignEnvelope } from './types';
 import { EsignError } from './types';
 import { snapshotAddendums } from './attachments';
@@ -138,38 +142,14 @@ async function lockLease(tx: Tx, organizationId: string, leaseId: string) {
 }
 type Lease = Awaited<ReturnType<typeof lockLease>>;
 
-async function agreementSource(tx: Tx, lease: Lease, freezeFiles = false) {
+/** Everyone who has to sign. Throws when one of them cannot do it from their own account. */
+async function requiredParties(tx: Tx, lease: Lease) {
   const owner = lease.unit.property.owner;
-  if (!owner || !['OWNER', 'MANAGER'].includes(owner.role))
-    throw new EsignError(
-      'Assign an owner/lessor account to this property before sending.',
-      'lessorName',
-    );
-  if (!lease.tenants.length) throw new EsignError('At least one tenant is required.', 'tenantIds');
-  const storedDraft = lease.draft?.data as
-    { draft?: Prisma.JsonValue; renewId?: string } | undefined;
-  const storedTerms = lease.termsSnapshot as {
-    wizard?: Prisma.JsonValue;
-    renewsLeaseId?: string;
-  } | null;
-  const wizard = storedDraft?.draft ?? storedTerms?.wizard ?? null;
-  const lessor = wizard as { lessorName?: string; lessorEmail?: string } | null;
-  const selections = wizard as {
-    clauses?: string[];
-    options?: string[];
-    rules?: string[];
-    disclosures?: string[];
-  } | null;
-  const selectedText = (choices: ClauseOption[], ids: unknown) =>
-    choices.filter((choice) => Array.isArray(ids) && ids.includes(choice.id));
-  if (
-    lessor?.lessorEmail &&
-    lessor.lessorEmail.trim().toLowerCase() !== owner.email.trim().toLowerCase()
-  )
-    throw new EsignError(
-      'The lessor details must match the designated property owner account. Reconcile them before sending.',
-      'lessorName',
-    );
+  const landlord = storedDraft(lease) as { lessorEmail?: string } | null;
+  const unready = landlordProblem(owner, landlord?.lessorEmail);
+  if (!owner || unready)
+    throw new EsignError(`The landlord can’t sign online yet. ${unready}.`, 'lessorName');
+  if (!lease.tenants.length) throw new EsignError('Add at least one tenant.', 'tenantIds');
   const parties = [
     {
       role: 'OWNER',
@@ -179,20 +159,9 @@ async function agreementSource(tx: Tx, lease: Lease, freezeFiles = false) {
       expectedEmail: owner.email.trim().toLowerCase(),
     },
     ...lease.tenants.map(({ tenant }) => {
-      if (
-        !tenant.user ||
-        tenant.user.role !== 'TENANT' ||
-        tenant.user.organizationId !== lease.organizationId
-      )
-        throw new EsignError(
-          `Link ${tenant.name} to their tenant account before sending.`,
-          'tenantIds',
-        );
-      if (tenant.email?.trim().toLowerCase() !== tenant.user.email.trim().toLowerCase())
-        throw new EsignError(
-          `Reconcile the email and account for ${tenant.name} before sending.`,
-          'tenantIds',
-        );
+      const problem = tenantProblem(tenant, lease.organizationId);
+      if (!tenant.user || problem)
+        throw new EsignError(`${tenant.name} can’t sign online yet. ${problem}.`, 'tenantIds');
       return {
         role: 'TENANT',
         userId: tenant.user.id,
@@ -206,7 +175,7 @@ async function agreementSource(tx: Tx, lease: Lease, freezeFiles = false) {
     new Set(parties.map((party) => party.userId)).size !== parties.length ||
     new Set(parties.map((party) => party.expectedEmail)).size !== parties.length
   )
-    throw new EsignError('Each required party must have a distinct account and email.');
+    throw new EsignError('Everyone who signs needs their own account and email.');
   for (const party of parties) {
     if (!emailSchema.safeParse(party.expectedEmail).success)
       throw new EsignError('Every signing account needs a valid email.');
@@ -216,10 +185,24 @@ async function agreementSource(tx: Tx, lease: Lease, freezeFiles = false) {
         where: { email: { equals: party.expectedEmail, mode: 'insensitive' } },
       })) !== 1
     )
-      throw new EsignError(
-        'A signing email resolves to multiple accounts. Reconcile the accounts before sending.',
-      );
+      throw new EsignError(`${party.expectedEmail} belongs to multiple accounts.`);
   }
+  return { owner, parties };
+}
+
+async function agreementSource(tx: Tx, lease: Lease, freezeFiles = false) {
+  const { owner, parties } = await requiredParties(tx, lease);
+  const wizard = (storedDraft(lease) ?? null) as Prisma.JsonValue;
+  const landlord = wizard as { lessorName?: string } | null;
+  // Leases from before the agreement was one document also carried these lists of fixed text.
+  const lists = (isOneDocument(lease) ? null : wizard) as {
+    clauses?: string[];
+    options?: string[];
+    rules?: string[];
+    disclosures?: string[];
+  } | null;
+  const selectedText = (choices: ClauseOption[], ids: unknown) =>
+    choices.filter((choice) => Array.isArray(ids) && ids.includes(choice.id));
   const property = lease.unit.property;
   const addendums = await snapshotAddendums(tx, lease.organizationId, lease.id, freezeFiles);
   const snapshot = {
@@ -236,7 +219,7 @@ async function agreementSource(tx: Tx, lease: Lease, freezeFiles = false) {
     },
     unit: { id: lease.unitId, number: lease.unit.number },
     lessor: {
-      name: lessor?.lessorName || owner.name,
+      name: landlord?.lessorName || owner.name,
       signingUserId: owner.id,
       signingName: owner.name,
       email: owner.email.trim().toLowerCase(),
@@ -256,12 +239,12 @@ async function agreementSource(tx: Tx, lease: Lease, freezeFiles = false) {
     templateVersion: lease.templateVersion,
     termsSnapshot: lease.termsSnapshot,
     wizard,
-    renewsLeaseId: storedDraft?.renewId ?? storedTerms?.renewsLeaseId ?? null,
+    renewsLeaseId: renewedLeaseId(lease),
     selectedText: {
-      clauses: selectedText(CLAUSE_OPTIONS, selections?.clauses),
-      options: selectedText(OPTION_CHOICES, selections?.options),
-      rules: selectedText(RULE_OPTIONS, selections?.rules),
-      disclosures: selectedText(DISCLOSURE_OPTIONS, selections?.disclosures),
+      clauses: selectedText(CLAUSE_OPTIONS, lists?.clauses),
+      options: selectedText(OPTION_CHOICES, lists?.options),
+      rules: selectedText(RULE_OPTIONS, lists?.rules),
+      disclosures: selectedText(DISCLOSURE_OPTIONS, lists?.disclosures),
     },
     parties,
     consentVersion: SIGNATURE_CONSENT_VERSION,
@@ -314,6 +297,25 @@ const latestAgreement = (tx: Tx, organizationId: string, leaseId: string) =>
     include,
   });
 
+/** What would stop this lease from being sent, checked before it is started. Null when nothing does. */
+export async function signingProblem(
+  organizationId: string,
+  leaseId: string,
+  client: PrismaClient = db,
+): Promise<{ message: string; field?: string } | null> {
+  return transaction(client, async (tx) => {
+    const lease = await lockLease(tx, organizationId, leaseId);
+    try {
+      await requiredParties(tx, lease);
+      await requireArchivableText(storedDraft(lease));
+      return null;
+    } catch (error) {
+      if (error instanceof EsignError) return { message: error.message, field: error.field };
+      throw error;
+    }
+  });
+}
+
 /** Trusted manager-service compatibility entry point. HTTP callers must use the authenticated API. */
 export async function sendLeaseForSignature(
   organizationId: string,
@@ -321,15 +323,22 @@ export async function sendLeaseForSignature(
   client: PrismaClient = db,
 ): Promise<EsignEnvelope> {
   return transaction(client, async (tx) => {
-    const lease = await lockLease(tx, organizationId, leaseId);
+    let lease = await lockLease(tx, organizationId, leaseId);
     if (!['DRAFT', 'ACTIVE'].includes(lease.status))
       throw conflict('This lease is no longer open for signing.');
-    const previous = await latestAgreement(tx, organizationId, leaseId);
     // Never fabricate individual proof for a historical, already-signed lease.
-    if (!previous && lease.eSignStatus === 'SIGNED')
+    if (lease.eSignStatus === 'SIGNED' && !(await latestAgreement(tx, organizationId, leaseId)))
       throw conflict(
         'This historical signed lease has no individual signing record. Create a renewal or amendment.',
       );
+    if (isOneDocument(lease)) {
+      // The wording follows the lease's current numbers, tenants and home before it is frozen.
+      const draft = await refreshLeaseTerms(tx, organizationId, leaseId);
+      const [problem] = draft ? Object.values(validateAgreement(draft)) : [];
+      if (problem) throw new EsignError(problem, 'agreement', 409, 'AGREEMENT_UNFINISHED');
+      lease = await lockLease(tx, organizationId, leaseId);
+    }
+    const previous = await latestAgreement(tx, organizationId, leaseId);
     const source = await agreementSource(tx, lease, true);
     await requireArchivableText(source.snapshot);
     if (previous && !previous.supersededAt && previous.snapshotHash === source.snapshotHash)

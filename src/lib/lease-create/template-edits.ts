@@ -123,10 +123,15 @@ export function editRun(before: string, after: string): 'type' | 'erase' | null 
 }
 const fieldsCount = (body: string) => splitWording(body).filter((part) => 'key' in part).length;
 
+type Compared = Pick<TemplateItem, 'id' | 'title' | 'body' | 'includeWhen' | 'bold'>;
+
 /** The clause that differs between two versions of the lease, for scrolling to an undone change. */
-export function changedItem(before: TemplateContent, after: TemplateContent): string | null {
+export function changedItem(
+  before: { items: Compared[] },
+  after: { items: Compared[] },
+): string | null {
   const old = new Map(before.items.map((item) => [item.id, item]));
-  const differs = (item: TemplateItem) => {
+  const differs = (item: Compared) => {
     const was = old.get(item.id);
     return (
       !was ||
@@ -191,9 +196,9 @@ export const withModernPartyNames = (content: TemplateContent): TemplateContent 
 
 export type ClauseSuggestion = ReadyClause & { group: string };
 
-/** Ready-made clauses that are not in this template yet. */
+/** Ready-made clauses that are not in this wording yet. */
 export function clauseSuggestions(
-  content: TemplateContent,
+  content: { state: string | null; items: Pick<TemplateItem, 'title'>[] },
   section: TemplateSection,
 ): ClauseSuggestion[] {
   const present = new Set(content.items.map((item) => item.title.trim().toLowerCase()));

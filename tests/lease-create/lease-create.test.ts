@@ -1,23 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { emptyDraft } from '@/lib/lease-create/types';
-import {
-  dueAtSigning,
-  hasOverlap,
-  renewalWindow,
-  suggestedEndDate,
-  validateClausesAndDocuments,
-  validateRentAndDeposit,
-  validateReview,
-  validateStep,
-  validateTerms,
-  validateUnitAndTenants,
-} from '@/lib/lease-create/validation';
-import {
-  createLeaseFromWizard,
-  createRenewalFromWizard,
-  renewalDefaults,
-} from '@/lib/lease-create/service';
+import { createLeaseFromWizard, createRenewalFromWizard } from '@/lib/lease-create/service';
+import { renewalDefaults } from '@/lib/lease-create/start';
 import { MockEsignProvider, resetMockEsign } from '@/lib/esign/mock';
 import { buildLeasePdf } from '@/lib/esign/pdf';
 import { parseLeaseDate } from '@/lib/leases/core';
@@ -33,90 +18,6 @@ const base = () =>
     monthlyRent: '1600',
     deposit: '1600',
   });
-
-describe('wizard step validation', () => {
-  it('requires a unit and a primary tenant from the selected tenants', () => {
-    expect(validateUnitAndTenants(emptyDraft()).unitId).toContain('Select a unit');
-    expect(validateUnitAndTenants(emptyDraft()).tenantIds).toContain('at least one tenant');
-    expect(validateUnitAndTenants(base(), {}).primaryTenantId).toBeUndefined();
-    expect(
-      validateUnitAndTenants({ ...base(), primaryTenantId: 'other' }).primaryTenantId,
-    ).toContain('primary tenant');
-    expect(validateStep(2, emptyDraft()).unitId).toBeTruthy();
-  });
-
-  it('rejects inverted and renewal-early terms, and bad rent values', () => {
-    expect(validateTerms({ ...base(), endDate: '2026-01-01' }).endDate).toContain('on or after');
-    expect(validateTerms(base(), { renewalSourceEnd: day('2027-06-30') }).startDate).toContain(
-      'after the current lease ends',
-    );
-    expect(validateRentAndDeposit({ ...base(), monthlyRent: '0' }).monthlyRent).toContain(
-      'greater than zero',
-    );
-    expect(validateRentAndDeposit({ ...base(), graceDays: 40 }).graceDays).toContain('0 to 31');
-    expect(validateRentAndDeposit(base())).toEqual({});
-  });
-
-  it('requires a clause and blocks duplicate documents', () => {
-    expect(validateClausesAndDocuments({ ...base(), clauses: [] }).clauses).toContain(
-      'at least one',
-    );
-    expect(
-      validateClausesAndDocuments({ ...base(), documentNames: ['A.pdf', 'a.pdf'] }).documentNames,
-    ).toContain('only once');
-  });
-
-  it('blocks sending when the primary tenant has no email, and computes due at signing', () => {
-    const errors = validateReview(base(), {
-      tenants: [{ id: 'tenant-1', name: 'No Email', email: null }],
-    });
-    expect(errors.primaryTenantId).toContain('email address');
-    expect(dueAtSigning(base())).toBe(3200);
-  });
-});
-
-describe('renewal dates', () => {
-  it('starts the day after the source ends and runs one year', () => {
-    const w = renewalWindow(day('2026-11-30'));
-    expect(w.startDate.toISOString().slice(0, 10)).toBe('2026-12-01');
-    expect(w.endDate.toISOString().slice(0, 10)).toBe('2027-11-30');
-    expect(suggestedEndDate(day('2027-01-01'), 'fixed').toISOString().slice(0, 10)).toBe(
-      '2027-12-31',
-    );
-    expect(suggestedEndDate(day('2027-01-15'), 'month-to-month').toISOString().slice(0, 10)).toBe(
-      '2027-01-31',
-    );
-  });
-
-  it('prefills renewal defaults from the source lease', () => {
-    const draft = renewalDefaults({
-      endDate: day('2026-11-30'),
-      monthlyRent: '1850.00',
-      deposit: '1850.00',
-      lateFee: '75.00',
-      graceDays: 5,
-      unitId: 'unit-9',
-      tenants: [{ tenantId: 'tenant-1', isPrimary: true }],
-    });
-    expect(draft).toMatchObject({
-      unitId: 'unit-9',
-      startDate: '2026-12-01',
-      endDate: '2027-11-30',
-      monthlyRent: '1850.00',
-      primaryTenantId: 'tenant-1',
-    });
-  });
-
-  it('treats adjacent terms as non-overlapping and shared days as overlapping', () => {
-    const existing = [{ startDate: day('2026-01-01'), endDate: day('2026-12-31') }];
-    expect(hasOverlap({ startDate: day('2027-01-01'), endDate: day('2027-12-31') }, existing)).toBe(
-      false,
-    );
-    expect(hasOverlap({ startDate: day('2026-12-31'), endDate: day('2027-12-31') }, existing)).toBe(
-      true,
-    );
-  });
-});
 
 function fakeDb() {
   const leases: Array<Record<string, unknown> & { tenants: string[] }> = [

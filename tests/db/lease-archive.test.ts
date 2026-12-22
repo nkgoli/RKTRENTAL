@@ -6,11 +6,8 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStre
 import { db } from '@/lib/db/client';
 import { createSessionToken, type AuthSession } from '@/lib/auth/session';
 import { emptyDraft } from '@/lib/lease-create/types';
-import {
-  createLeaseFromWizard,
-  createRenewalFromWizard,
-  renewalDefaults,
-} from '@/lib/lease-create/service';
+import { createLeaseFromWizard, createRenewalFromWizard } from '@/lib/lease-create/service';
+import { renewalDefaults } from '@/lib/lease-create/start';
 import {
   getLeaseSignStatus,
   sendLeaseForSignature,
@@ -27,6 +24,7 @@ import type { StorageAdapter, StorageObject } from '@/lib/storage/types';
 import { GET as listFiles } from '@/app/api/files/route';
 import { GET as previewFile } from '@/app/api/files/[id]/preview/route';
 import { GET as downloadFile } from '@/app/api/files/[id]/download/route';
+import { smallLease } from '../lease-create/small-lease';
 
 const cookie = vi.hoisted(() => ({ value: '' }));
 vi.mock('next/headers', () => ({
@@ -154,13 +152,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       const unit = await client.unit.create({
         data: { organizationId, propertyId: property.id, number: '21' },
       });
-      const customClause = options.longTerms
-        ? Array.from(
-            { length: 70 },
-            (_, index) =>
-              `Clause ${index + 1}: Every agreed responsibility and exception remains visible in the signed agreement. The last paragraph must remain intact.`,
-          ).join('\n') + '\nARCHIVE FINAL TERM SENTINEL'
-        : 'Reviewed custom agreement clause.';
       const draft = emptyDraft({
         unitId: unit.id,
         tenantIds: tenants.map(({ tenant }) => tenant.id),
@@ -172,45 +163,24 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         lessorName: owner.name,
         lessorEmail: owner.email,
         lessorAddress: '87 Original Avenue',
-        customClause: 'Reviewed custom agreement clause.',
-        customRules: 'Keep shared exits clear.',
-        returnedPaymentFee: '35',
-        keyFee: '20',
+        propertyAddress: '87 Original Avenue, Unit 21, Test City, CA 90001',
+        tenantNames: tenants.map(({ tenant }) => tenant.name).join(' and '),
+        template: smallLease(),
+        termOverrides: {
+          exits: { section: 'RULE', title: 'Exits', body: 'Keep shared exits clear.' },
+        },
       });
-      if (options.longTerms) {
-        const defaultFees = { lateFee: '75', graceDays: 5, moveInFee: '0', petDeposit: '0' };
-        const template = await client.leaseTemplate.create({
-          data: {
-            organizationId,
-            name: 'Long agreement template',
-            version: 1,
-            defaultFees,
-            items: {
-              create: {
-                section: 'CLAUSE',
-                title: 'Complete reviewed responsibilities',
-                body: customClause,
-                sortOrder: 0,
-                required: true,
-                includeWhen: 'ALWAYS',
-              },
-            },
-          },
-          include: { items: true },
-        });
-        draft.template = {
-          id: template.id,
-          name: template.name,
-          version: template.version,
-          defaultFees,
-          items: template.items.map((item) => ({
-            ...item,
-            section: 'CLAUSE' as const,
-            order: item.sortOrder,
-            includeWhen: 'ALWAYS' as const,
-          })),
+      if (options.longTerms)
+        draft.termOverrides.duties = {
+          section: 'CLAUSE',
+          title: 'Complete reviewed responsibilities',
+          body:
+            Array.from(
+              { length: 70 },
+              (_, index) =>
+                `Clause ${index + 1}: Every agreed responsibility and exception remains visible in the signed agreement. The last paragraph must remain intact.`,
+            ).join('\n') + '\nARCHIVE FINAL TERM SENTINEL',
         };
-      }
       const lease = await createLeaseFromWizard(organizationId, draft, 'ACTIVE', client);
       const session = (account: User, tenantId?: string): AuthSession => ({
         subjectId: account.id,

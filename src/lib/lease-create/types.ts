@@ -1,41 +1,37 @@
 import type { TemplateDefinition, TemplateItem, TermOverride } from './templates';
 
-export const WIZARD_STEPS = [
-  'Lease term',
-  'Rent, deposit & fees',
-  'Tenants',
-  'Options',
-  'Clauses',
-  'Rules',
-  'Disclosures',
-  'Attachments',
-  'Lessor info',
-  'Review & send',
-] as const;
+export const WIZARD_STEPS = ['Term', 'Rent', 'People', 'Details', 'Agreement', 'Review'] as const;
 
 export const STEP_COUNT = WIZARD_STEPS.length;
 export const STEP = {
   term: 0,
   rent: 1,
-  tenants: 2,
-  options: 3,
-  clauses: 4,
-  rules: 5,
-  disclosures: 6,
-  attachments: 7,
-  lessor: 8,
-  review: 9,
+  people: 2,
+  details: 3,
+  agreement: 4,
+  review: 5,
 } as const;
-
-export type WizardStepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 export type EndDateOption = 'full-year' | 'month-to-month' | 'custom';
 
-/** Stringly draft as held by the wizard form (dates and money as typed). */
+/** A lease being written. Dates and money are as typed. */
 export type WizardDraft = {
+  /** 2 since the whole agreement became one document; earlier leases also carried fixed lists. */
+  flow: 2;
   unitId: string;
+  /** The home and the tenants as the lease names them, filled in from their records. */
+  propertyAddress: string;
+  propertyState: string;
+  tenantNames: string;
+  propertyType: 'SINGLE_UNIT' | 'MULTI_UNIT';
+  yearBuilt: number | null;
   tenantIds: string[];
   primaryTenantId: string;
+  occupants: string;
+  lessorName: string;
+  lessorAddress: string;
+  lessorPhone: string;
+  lessorEmail: string;
   leaseType: 'fixed' | 'month-to-month';
   startDate: string;
   /** Resolved from endOption: the calculated date, or the custom one. */
@@ -44,58 +40,66 @@ export type WizardDraft = {
   customEndDate: string;
   renewalNoticeDays: number;
   monthlyRent: string;
-  deposit: string;
-  /** Flat late fee; only charged when lateFeeEnabled. */
-  lateFee: string;
-  lateFeeEnabled: boolean;
-  graceDays: number;
   rentDueDay: number;
   prorateFirstMonth: boolean;
+  deposit: string;
+  /** What the landlord already holds from the lease being renewed, so it is not charged again. */
+  heldDeposit: string;
+  heldPetDeposit: string;
+  lateFeeEnabled: boolean;
+  lateFee: string;
+  graceDays: number;
   moveInFeeEnabled: boolean;
   moveInFee: string;
   petDepositEnabled: boolean;
   petDeposit: string;
   returnedPaymentFee: string;
   keyFee: string;
-  occupants: string;
+  /** 'auto-renew' and 'pets-allowed'. */
   options: string[];
   assignedParking: boolean;
   tenantUtilities: string[];
-  propertyType: 'SINGLE_UNIT' | 'MULTI_UNIT';
-  yearBuilt: number | null;
+  landlordUtilities: string[];
+  appliances: string[];
   balconyPatio: boolean;
   sharedLaundry: boolean;
   floodZone: boolean;
-  placeholderValues: Record<string, string>;
   template: TemplateDefinition | null;
+  /** Values typed for this lease only, by field. */
+  placeholderValues: Record<string, string>;
+  /** Clauses reworded, removed, restored or added on this lease. */
   termOverrides: Record<string, TermOverride>;
+  /** The terms of the lease being renewed. */
   renewalTerms: TemplateItem[];
-  clauses: string[];
-  customClause: string;
-  rules: string[];
-  customRules: string;
-  disclosures: string[];
-  lessorName: string;
-  lessorAddress: string;
-  lessorPhone: string;
-  lessorEmail: string;
-  documentNames: string[];
+  /** Conflicts a manager looked at and set aside. */
+  ignored: string[];
 };
 
 export type WizardErrors = Record<string, string>;
 
-export type TenantOption = { id: string; name: string; email: string | null };
-export type UnitOption = {
+export type TenantOption = {
   id: string;
-  label: string;
-  status: string;
-  listedRent: string | null;
+  name: string;
+  email: string | null;
+  /** What keeps them from signing online, if anything does. */
+  problem?: string | null;
 };
 
 export const emptyDraft = (overrides: Partial<WizardDraft> = {}): WizardDraft => ({
+  flow: 2,
   unitId: '',
+  propertyAddress: '',
+  propertyState: '',
+  tenantNames: '',
+  propertyType: 'MULTI_UNIT',
+  yearBuilt: null,
   tenantIds: [],
   primaryTenantId: '',
+  occupants: '',
+  lessorName: '',
+  lessorAddress: '',
+  lessorPhone: '',
+  lessorEmail: '',
   leaseType: 'fixed',
   startDate: '',
   endDate: '',
@@ -103,40 +107,32 @@ export const emptyDraft = (overrides: Partial<WizardDraft> = {}): WizardDraft =>
   customEndDate: '',
   renewalNoticeDays: 60,
   monthlyRent: '',
-  deposit: '',
-  lateFee: '75',
-  lateFeeEnabled: true,
-  graceDays: 5,
   rentDueDay: 1,
   prorateFirstMonth: true,
+  deposit: '',
+  heldDeposit: '',
+  heldPetDeposit: '',
+  lateFeeEnabled: true,
+  lateFee: '75',
+  graceDays: 5,
   moveInFeeEnabled: false,
   moveInFee: '',
   petDepositEnabled: false,
   petDeposit: '',
   returnedPaymentFee: '',
   keyFee: '',
-  occupants: '',
   options: [],
   assignedParking: false,
   tenantUtilities: [],
-  propertyType: 'MULTI_UNIT',
-  yearBuilt: null,
+  landlordUtilities: [],
+  appliances: [],
   balconyPatio: false,
   sharedLaundry: false,
   floodZone: false,
-  placeholderValues: {},
   template: null,
+  placeholderValues: {},
   termOverrides: {},
   renewalTerms: [],
-  clauses: ['residential-use', 'utilities'],
-  customClause: '',
-  rules: [],
-  customRules: '',
-  disclosures: [],
-  lessorName: '',
-  lessorAddress: '',
-  lessorPhone: '',
-  lessorEmail: '',
-  documentNames: [],
+  ignored: [],
   ...overrides,
 });

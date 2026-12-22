@@ -90,7 +90,6 @@ describe('documents library view helpers', () => {
     const summary = librarySummary(files);
     expect(summary).toMatchObject({
       total: 4,
-      bytes: 2000,
       leaseDocuments: 2,
       propertyFiles: 1,
       signed: { count: 1 },

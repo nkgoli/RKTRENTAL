@@ -15,7 +15,7 @@ import {
   signedLeaseLines,
   type SignedAgreementPdfInput,
 } from '@/lib/esign/pdf';
-import { assertArchivableText } from '@/lib/esign/pdf-text';
+import { assertArchivableText, loadFonts, runsFor, shape } from '@/lib/esign/pdf-text';
 import { leaseSnapshot } from '../lease-signing/snapshots';
 
 function snapshotHash(value: unknown): string {
@@ -372,6 +372,13 @@ describe('immutable signed agreement PDF', () => {
     expect(signature.size).toBeGreaterThanOrEqual(13);
     evidence('synthetic-long-names', bytes);
   }, 30000);
+
+  it('prints every letter on its own, so any reader can search for "fixed" or "effect"', async () => {
+    const { regular, bold, script } = await loadFonts();
+    for (const face of [regular, bold, script])
+      for (const word of ['fixed', 'effect', 'conflict', 'office'])
+        expect(shape(runsFor(word, [face])[0]).glyphs).toHaveLength(word.length);
+  });
 
   it('produces identical bytes on retry', async () => {
     const agreement = example();

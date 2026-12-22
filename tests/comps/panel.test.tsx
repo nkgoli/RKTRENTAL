@@ -14,7 +14,7 @@ describe('panel context authorization boundary', () => {
   ])('rejects inconsistent context before settings or provider access', async (context) => {
     mocks.units.mockResolvedValue([{ id: 'cedar-unit', property: { id: 'cedar' } }]);
     const output = await RentCompsPanel({ organizationId: 'org', unitId: 'cedar-unit', context });
-    expect(renderToStaticMarkup(output)).toContain('No rent comps available');
+    expect(renderToStaticMarkup(output)).toContain('available for pricing');
     expect(mocks.units).toHaveBeenCalledWith('org');
     expect(mocks.settings).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();

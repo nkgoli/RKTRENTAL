@@ -16,10 +16,11 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Alert, Badge } from '@/components/ui';
 import { InvitationDelivery } from '@/components/applications/InvitationForms';
 import styles from '@/components/applications/invitations.module.css';
-import { unitName } from '@/lib/properties/format';
+import { formatDate, unitName } from '@/lib/properties/format';
 
 function utc(value: Date) {
-  return `${value.toLocaleString('en-US', { timeZone: 'UTC' })} UTC`;
+  const time = { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' } as const;
+  return `${value.toLocaleString('en-US', time)} UTC`;
 }
 
 export default async function InvitationPage({ params }: { params: Promise<{ id: string }> }) {
@@ -68,8 +69,8 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
             <h2 id="invitation-status-title">{invitationStatus(row, now)}</h2>
             <p className={styles.caption}>
               {row.submittedAt
-                ? `Submitted ${utc(row.submittedAt)}`
-                : `${expired ? 'Link expired' : 'Link expires'} ${utc(row.expiresAt)}`}
+                ? `Submitted ${formatDate(row.submittedAt)}`
+                : `${expired ? 'Link expired' : 'Link expires'} ${formatDate(row.expiresAt)}`}
             </p>
           </div>
           <p className={styles.statusLine}>
@@ -138,7 +139,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
                   : expired
                     ? 'Expired'
                     : link
-                      ? `Active until ${utc(row.expiresAt)}`
+                      ? `Active until ${formatDate(row.expiresAt)}`
                       : 'Unavailable'}
               </dd>
             </div>

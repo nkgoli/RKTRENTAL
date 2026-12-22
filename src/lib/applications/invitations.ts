@@ -112,7 +112,7 @@ export function invitationMessage(
   const location = `${row.unit.property.name} · ${row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number)}`;
   return {
     subject: `Your rental application for ${location}`,
-    body: `Hello ${row.applicantName},\n\nYou are invited to apply for ${location}.\n\nReview and submit your application: ${invitationLink(row.tokenCipher, env)}\n\nThis private link expires ${row.expiresAt.toISOString()}. Keep it private; anyone with this link can complete this application.\n\nSubmitting does not authorize screening or guarantee approval. If you did not expect this invitation, contact the property manager.`,
+    body: `Hello ${row.applicantName},\n\nYou are invited to apply for ${location}.\n\nReview and submit your application: ${invitationLink(row.tokenCipher, env)}\n\nThis private link expires ${row.expiresAt.toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })}. Keep it private; anyone with this link can complete this application.\n\nSubmitting does not authorize screening or guarantee approval. If you did not expect this invitation, contact the property manager.`,
   };
 }
 export async function manageInvitation(

@@ -200,7 +200,7 @@
 @media (min-width: 600px) and (max-width: 1159px) {
   .summary-band[data-hue]:not(.single) {
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+    gap: 14px;
   }
   .summary-band[data-hue]:not(.single) .summary-band-main {
     justify-content: center;

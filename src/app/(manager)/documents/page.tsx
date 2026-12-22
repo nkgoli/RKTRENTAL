@@ -370,7 +370,12 @@ export default async function DocumentsPage({
           scene="documents"
           eyebrow="Portfolio files"
           value={plural(summary.total, 'file')}
-          detail={`${formatBytes(summary.bytes)} stored · ${plural(summary.leaseDocuments, 'lease document')} · ${plural(summary.propertyFiles, 'property file')}`}
+          detail={[
+            summary.leaseDocuments && plural(summary.leaseDocuments, 'lease document'),
+            summary.propertyFiles && plural(summary.propertyFiles, 'property file'),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           footer={
             summary.latestLease && (
               <Link

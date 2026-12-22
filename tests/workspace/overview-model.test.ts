@@ -99,7 +99,7 @@ describe('overview model', () => {
       },
       today,
     );
-    expect(owed.detail).toBe('collected of $2,000 due · $500 outstanding · 1 late');
+    expect(owed.detail).toBe('collected of $2,000 due · 1 late');
     expect(owed.meter).toBe('75% collected');
     expect(owed.overdueCents).toBe(50_000);
   });

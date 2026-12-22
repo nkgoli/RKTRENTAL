@@ -129,7 +129,7 @@ export function paymentsView(payments: PaymentsMonth, today: Date): PaymentsView
   const detail = !payments.hasCharges
     ? 'No rent charges due this month'
     : payments.outstandingCents
-      ? `collected of ${dollars(payments.dueCents)} due · ${dollars(payments.outstandingCents)} outstanding${payments.lateCount ? ` · ${payments.lateCount} late` : ''}`
+      ? `collected of ${dollars(payments.dueCents)} due${payments.lateCount ? ` · ${payments.lateCount} late` : ''}`
       : `collected of ${dollars(payments.dueCents)} due · all paid`;
   // The overdue total to date is shown once, beside the band's reminder action.
   return {

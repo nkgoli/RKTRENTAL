@@ -74,7 +74,6 @@ export function leaseFileSections(files: LibraryDocument[]): LeaseFileSections {
 
 export type LibrarySummary = {
   total: number;
-  bytes: number;
   leaseDocuments: number;
   propertyFiles: number;
   /** Lease with the most recent file: the one a manager most likely wants next. */
@@ -91,7 +90,6 @@ export function librarySummary(files: LibraryDocument[]): LibrarySummary {
   const restricted = files.filter(isRestrictedDocument);
   return {
     total: files.length,
-    bytes: files.reduce((total, file) => total + file.sizeBytes, 0),
     leaseDocuments: groups.reduce((total, group) => total + group.files.length, 0),
     propertyFiles: propertyDocuments(files).length,
     latestLease: groups[0] ?? null,

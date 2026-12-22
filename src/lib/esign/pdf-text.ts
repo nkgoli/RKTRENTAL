@@ -128,18 +128,20 @@ export function shape(run: Run<FontSource>): GlyphRun {
   // Fontkit supports direction in its runtime API; the bundled declarations omit these arguments.
   const layout = run.font.source.layout as (
     text: string,
-    features: undefined,
+    features: Record<string, boolean> | undefined,
     script: undefined,
     language: undefined,
     direction: 'ltr' | 'rtl',
   ) => GlyphRun;
+  const rightToLeft = run.level % 2 === 1;
   return layout.call(
     run.font.source,
     run.text,
+    // Joined "fi" and "ff" letters keep some readers from finding "fixed" or "effect".
+    rightToLeft ? undefined : { liga: false },
     undefined,
     undefined,
-    undefined,
-    run.level % 2 ? 'rtl' : 'ltr',
+    rightToLeft ? 'rtl' : 'ltr',
   );
 }
 

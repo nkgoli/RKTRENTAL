@@ -41,6 +41,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - A tenant is late once any rent is unpaid past its grace period, also with autopay. Last month's debt used to look current again when the new month began.
 - Home and Payments show how much of this month's rent is paid, whenever the money came in. Rent paid early was missing, and money for an older month was counted.
+- Somebody who moves in partway through a month is on Home and Payments right away, with the rent for the first days and the deposit. They were missing until the next month, and so was open rent in the month a lease ends.
 - Running payouts for one property pays that property only.
 - The monthly chart on Home says **Received** for what came in and marks the month that is still running. It left out leases that were terminated, and what somebody paid after leaving.
 

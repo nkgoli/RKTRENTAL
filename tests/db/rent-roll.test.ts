@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadPaymentsOverview, runOwnerPayouts } from '@/lib/ledger';
+import { loadPaymentsOverview, runOwnerPayouts, setupKey } from '@/lib/ledger';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
 import { rolledBack } from './rolled-back';
 
@@ -173,6 +173,106 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('rent roll (PostgreSQL)'
         lateCount: 1,
         lateCents: 370000,
       });
+    });
+  });
+
+  /** A lease of its own: rent on the day given, no charges yet. */
+  async function one(client: PrismaClient, from: string, to: string, rentDueDay = 1) {
+    const { organizationId, leases, read } = await roll(client);
+    const { leaseId } = leases[0];
+    await client.charge.deleteMany({ where: { leaseId } });
+    await client.lease.update({
+      where: { id: leaseId },
+      data: { startDate: d(from), endDate: d(to), rentDueDay },
+    });
+    const charge = (kind: 'RENT' | 'DEPOSIT', amount: string, due: string, description: string) =>
+      client.charge.create({
+        data: { organizationId, leaseId, kind, amount, dueDate: d(due), description },
+      });
+    const pay = (amount: string, day: string) =>
+      client.payment.create({
+        data: { organizationId, leaseId, amount, status: 'SUCCEEDED', paidAt: d(day) },
+      });
+    return { leaseId, charge, pay, read };
+  }
+
+  it('lists the part month a tenant moves in, with the money due that day', async () => {
+    await rolledBack(prisma, async (client) => {
+      const { leaseId, charge, pay, read } = await one(client, '2026-12-15', '2027-12-14');
+      await charge('RENT', '1014.52', '2026-12-15', `prorated:${leaseId}:2026-12-15`);
+      await charge('DEPOSIT', '1850', '2026-12-15', setupKey('deposit', leaseId));
+      // Before the day it can be paid, but is not owed.
+      expect(await read('2026-12', '2026-12-10')).toMatchObject({
+        rows: [{ status: 'PENDING', rentCents: 101452, outstandingCents: 0 }],
+        rentDueCents: 101452,
+        openCount: 0,
+      });
+      expect(await read('2026-12', '2026-12-16')).toMatchObject({
+        rows: [{ status: 'PENDING', outstandingCents: 286452 }],
+        rentPaidCents: 0,
+        openCount: 1,
+        lateCount: 0,
+      });
+      expect(await read('2026-12', '2026-12-22')).toMatchObject({
+        rows: [{ status: 'LATE' }],
+        // The deposit is open, but it is not late rent.
+        lateCents: 101452,
+      });
+      expect((await read('2027-01', '2026-12-22')).rows).toEqual([]);
+      await pay('2864.52', '2026-12-22');
+      expect(await read('2026-12', '2026-12-22')).toMatchObject({
+        rows: [{ status: 'PAID', outstandingCents: 0 }],
+        rentPaidCents: 101452,
+        openCount: 0,
+      });
+    });
+  });
+
+  it('adds the days before the first due day to the rent of the same month', async () => {
+    await rolledBack(prisma, async (client) => {
+      const { leaseId, charge, pay, read } = await one(client, '2026-12-03', '2027-12-02', 15);
+      await charge('RENT', '740', '2026-12-03', `prorated:${leaseId}:2026-12-03`);
+      await charge('RENT', '1850', '2026-12-15', `rent:${leaseId}:2026-12`);
+      await pay('740', '2026-12-03');
+      expect(await read('2026-12', '2026-12-10')).toMatchObject({
+        rows: [{ status: 'PENDING', rentCents: 259000 }],
+        rentDueCents: 259000,
+        rentPaidCents: 74000,
+      });
+      await pay('1850', '2026-12-15');
+      expect(await read('2026-12', '2026-12-22')).toMatchObject({
+        rows: [{ status: 'PAID' }],
+        rentPaidCents: 259000,
+      });
+    });
+  });
+
+  it('lists a deposit without rent until it is paid, also in the month ahead', async () => {
+    await rolledBack(prisma, async (client) => {
+      const { leaseId, charge, pay, read } = await one(client, '2026-12-15', '2027-12-14');
+      await charge('DEPOSIT', '1850', '2026-12-15', setupKey('deposit', leaseId));
+      for (const day of ['2026-11-20', '2026-12-10', '2026-12-22'])
+        expect(await read('2026-12', day)).toMatchObject({
+          rows: [{ status: 'PENDING', rentCents: 0 }],
+          rentDueCents: 0,
+          lateCount: 0,
+        });
+      await pay('1850', '2026-12-22');
+      expect((await read('2026-12', '2026-12-22')).rows).toEqual([]);
+    });
+  });
+
+  it('keeps last month’s open rent in the part month a lease ends in', async () => {
+    await rolledBack(prisma, async (client) => {
+      const { leaseId, charge, pay, read } = await one(client, '2025-12-11', '2026-12-10', 15);
+      await charge('RENT', '1850', '2026-11-15', `rent:${leaseId}:2026-11`);
+      expect(await read('2026-12', '2026-12-05')).toMatchObject({
+        rows: [{ status: 'LATE', rentCents: 0, outstandingCents: 185000 }],
+        rentDueCents: 0,
+        lateCents: 185000,
+      });
+      await pay('1850', '2026-12-05');
+      expect((await read('2026-12', '2026-12-05')).rows).toEqual([]);
     });
   });
 

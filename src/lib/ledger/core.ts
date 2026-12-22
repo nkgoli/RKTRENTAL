@@ -403,6 +403,14 @@ export const lateRentCents = (
 
 export type RentStatus = 'PAID' | 'PENDING' | 'LATE' | 'AUTOPAY';
 
+/** A month's rent. In the month a lease starts, that can be the days before the first due day. */
+export const monthRent = (leaseId: string, month: string, charges: LedgerCharge[]) =>
+  charges.filter(
+    ({ description }) =>
+      description === rentKey(leaseId, month) ||
+      description?.startsWith(`prorated:${leaseId}:${month}-`),
+  );
+
 /**
  * Status of one month's rent for a lease, as shown on the rent roll. Payments go to the oldest rent
  * first, so while an earlier month is late this one is too. Autopay says how rent will come in; once
@@ -415,26 +423,27 @@ export function rentStatus(input: {
   payments: LedgerPayment[];
   autopay: boolean;
   asOf: Date;
-}): { status: RentStatus; outstandingCents: Cents; rent?: LedgerCharge } {
+}): { status: RentStatus; outstandingCents: Cents } {
   const { lease, month, charges, payments, autopay, asOf } = input;
-  const rent = charges.find((c) => c.description === rentKey(lease.id, month));
-  if (!rent) return { status: autopay ? 'AUTOPAY' : 'PENDING', outstandingCents: 0 };
+  const rent = monthRent(lease.id, month, charges);
   const balance = computeBalance(charges, payments);
-  const allocation = balance.allocations.find((a) => a.charge === rent);
-  const outstandingCents = allocation?.outstandingCents ?? rent.amountCents;
-  if (outstandingCents <= 0) return { status: 'PAID', outstandingCents: 0, rent };
+  const open = balance.allocations.filter((a) => a.outstandingCents > 0);
+  const outstandingCents = open
+    .filter((a) => rent.includes(a.charge))
+    .reduce((sum, a) => sum + a.outstandingCents, 0);
+  if (rent.length && !outstandingCents) return { status: 'PAID', outstandingCents };
   // Pending payments cover what is left (e.g. an ACH debit in flight): wait for the provider.
   if (balance.pendingCents >= balance.outstandingCents && balance.pendingCents > 0)
-    return { status: 'PENDING', outstandingCents, rent };
-  const late = balance.allocations.some(
-    ({ charge, outstandingCents: open }) =>
-      charge.kind === 'RENT' &&
-      open > 0 &&
-      charge.dueDate <= rent.dueDate &&
-      isPastGrace(charge.dueDate, lease.graceDays, asOf),
-  );
-  if (late) return { status: 'LATE', outstandingCents, rent };
-  return { status: autopay ? 'AUTOPAY' : 'PENDING', outstandingCents, rent };
+    return { status: 'PENDING', outstandingCents };
+  const late =
+    monthStart(month) <= asOf &&
+    open.some(
+      ({ charge }) =>
+        charge.kind === 'RENT' &&
+        charge.dueDate < monthStart(addMonths(month, 1)) &&
+        isPastGrace(charge.dueDate, lease.graceDays, asOf),
+    );
+  return { status: late ? 'LATE' : autopay ? 'AUTOPAY' : 'PENDING', outstandingCents };
 }
 
 // ---------------------------------------------------------------------------------------- refunds

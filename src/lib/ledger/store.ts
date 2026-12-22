@@ -11,6 +11,7 @@ import {
   lateRentCents,
   manualPaymentRef,
   monthKey,
+  monthRent,
   monthStart,
   addMonths,
   planLateFees,
@@ -18,7 +19,6 @@ import {
   planRefund,
   planRentCharges,
   refundRef,
-  rentKey,
   rentStatus,
   toCents,
   type Cents,
@@ -454,7 +454,6 @@ export type RentRollRow = {
   propertyName: string;
   unitLabel: string;
   singleUnit: boolean;
-  dueDate: Date;
   rentCents: Cents;
   status: RentStatus;
   outstandingCents: Cents;
@@ -530,25 +529,33 @@ export async function loadPaymentsOverview(
     const terms = leaseTerms(lease);
     const charges = lease.charges.map(toLedgerCharge);
     const payments = lease.payments.map(toLedgerPayment);
-    const rent = charges.find((c) => c.description === rentKey(lease.id, month));
-    if (!rent) continue;
+    const rent = monthRent(lease.id, month, charges);
+    const balance = computeBalance(charges, payments);
+    // A month a lease starts or ends in may have no rent. It is listed while money is still open,
+    // like the deposit; a month ahead only for what comes due in it.
+    const owes = balance.allocations.some(
+      ({ charge, outstandingCents: open }) =>
+        open > 0 && charge.dueDate < end && (start <= asOf || charge.dueDate >= start),
+    );
+    if (!rent.length && !owes) continue;
     const { status, outstandingCents: unpaid } = rentStatus({
       lease: terms,
       month,
       charges,
       payments,
-      autopay: lease.autopaySettings.length > 0,
+      // Autopay brings in rent, not a deposit.
+      autopay: rent.length > 0 && lease.autopaySettings.length > 0,
       asOf,
     });
-    const balance = computeBalance(charges, payments);
+    const rentCents = rent.reduce((sum, charge) => sum + charge.amountCents, 0);
     const decision = assessLateFee(terms, month, charges, payments, asOf);
     const lateFee = charges.find((c) => c.description === `late-fee:${lease.id}:${month}`);
     const tenant = lease.tenants[0]?.tenant;
     const name = tenant?.name ?? 'Unassigned tenant';
     const succeeded = payments.filter((p) => p.status === 'SUCCEEDED');
     const last = succeeded.at(-1);
-    rentDueCents += rent.amountCents;
-    rentPaidCents += rent.amountCents - unpaid;
+    rentDueCents += rentCents;
+    rentPaidCents += rentCents - unpaid;
     const due = computeBalance(charges, payments, dueBy);
     if (due.outstandingCents > 0) {
       outstandingCents += due.outstandingCents;
@@ -567,8 +574,7 @@ export async function loadPaymentsOverview(
       propertyName: lease.unit.property.name,
       unitLabel: lease.unit.number,
       singleUnit: lease.unit.isImplicit,
-      dueDate: rent.dueDate,
-      rentCents: rent.amountCents,
+      rentCents,
       status,
       outstandingCents: due.outstandingCents,
       lateFeeCents: terms.lateFeeCents,

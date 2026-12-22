@@ -6,6 +6,7 @@ import { Icon } from '@/components/shell/Icons';
 import { getApplicantInvitation } from '@/lib/applications/invitations';
 import { ApplicantForm } from '@/components/applications/InvitationForms';
 import styles from '@/components/applications/invitations.module.css';
+import { unitName } from '@/lib/properties/format';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -24,7 +25,7 @@ export default async function ApplyPage({ params }: { params: Promise<{ token: s
       </Frame>
     );
   const { property } = row.unit;
-  const unit = row.unit.isImplicit ? 'Whole property' : `Unit ${row.unit.number}`;
+  const unit = row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number);
   if (row.submittedAt)
     return (
       <Frame art={<Launch off />} title="Application received" centered>

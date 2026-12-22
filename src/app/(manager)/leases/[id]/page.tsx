@@ -204,16 +204,15 @@ export default async function LeaseDetailPage({
     lease.status === 'ACTIVE' &&
     writing.written &&
     (await canReopen(organizationId, lease.id));
-  const status = leaseStatusBadge(lease, now);
-  const progress = termProgress(lease, now, formatDate);
+  const { monthToMonth } = writing;
+  const status = leaseStatusBadge({ ...lease, monthToMonth }, now);
+  const progress = termProgress({ ...lease, monthToMonth }, now, formatDate);
   const dueDay = ordinal(lease.rentDueDay);
   const active = lease.status === 'ACTIVE';
   const lateFee = toCents(lease.lateFee)
     ? `${money(lease.lateFee)} after ${lease.graceDays} ${lease.graceDays === 1 ? 'day' : 'days'}`
     : 'None';
-  const termLine = writing.monthToMonth
-    ? `Month to month from ${formatDate(lease.startDate)}`
-    : term(lease.startDate, lease.endDate);
+  const termLine = term(lease.startDate, lease.endDate, monthToMonth);
   // Primary tenant first: the header names them, the Tenants card marks them.
   const people = [...lease.tenants].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   const names = people.map(({ tenant }) => tenant.name);
@@ -482,7 +481,8 @@ export default async function LeaseDetailPage({
           </span>
           <span className={styles.progress}>
             <span>
-              <strong>{progress.label}</strong> · {progress.detail}
+              <strong>{progress.label}</strong>
+              {progress.detail && ` · ${progress.detail}`}
             </span>
             {progress.percent !== null && (
               <span
@@ -676,7 +676,7 @@ export default async function LeaseDetailPage({
                       <dt>Term</dt>
                       <dd>
                         {termLine}
-                        {writing.monthToMonth && active && (
+                        {monthToMonth && active && (
                           <small>Rent is charged through {formatDate(lease.endDate)}</small>
                         )}
                       </dd>

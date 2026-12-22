@@ -10,7 +10,7 @@ const lease = (over: Partial<TimelineLease> & Pick<TimelineLease, 'id' | 'startD
 });
 
 const render = (leases: TimelineLease[], options: { linkUnits?: boolean; limit?: number; units?: { id: string; label: string }[] } = {}) => {
-  const timeline = buildTimeline(options.units ?? [{ id: 'u1', label: 'Unit Townhome 1' }], leases, now);
+  const timeline = buildTimeline(options.units ?? [{ id: 'u1', label: 'Townhome 1' }], leases, now);
   return renderToStaticMarkup(
     <LeaseTimeline timeline={timeline} propertyId="p1" linkUnits={options.linkUnits} limit={options.limit} />,
   );
@@ -20,7 +20,7 @@ describe('lease summary rendering', () => {
   it('shows a current lease with readable dates, time remaining and a scoped lease link', () => {
     const html = render([lease({ id: 'l1', startDate: day('2026-01-01'), endDate: day('2026-12-31') })], { linkUnits: true });
 
-    expect(html).toContain('Unit Townhome 1');
+    expect(html).toContain('Townhome 1');
     expect(html).toContain('Current');
     expect(html).toContain('Chloe Fisher');
     expect(html).toContain('Start');
@@ -141,9 +141,9 @@ describe('lease summary rendering', () => {
   });
 
   it('keeps full unit labels and scoped unit links', () => {
-    const html = render([], { linkUnits: true, units: [{ id: 'u1', label: 'Unit Townhome 1' }] });
+    const html = render([], { linkUnits: true, units: [{ id: 'u1', label: 'Townhome 1' }] });
 
-    expect(html).toContain('Unit Townhome 1');
+    expect(html).toContain('Townhome 1');
     expect(html).toContain('/properties/p1?unit=u1');
   });
 

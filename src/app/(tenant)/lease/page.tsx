@@ -67,7 +67,8 @@ export default async function TenantLeasePage({
   }
 
   const today = new Date();
-  const outsideTerm = today < view.term.start || today > view.term.end;
+  const { term } = view;
+  const outsideTerm = today < term.start || (!term.monthToMonth && today > term.end);
   const others = [...view.coTenants, ...view.occupants.filter((n) => n !== view.tenantName)];
 
   return (
@@ -94,7 +95,15 @@ export default async function TenantLeasePage({
             {formatUsd(view.monthlyRentCents)} <small>/ month</small>
           </Fact>
           <Fact label="Term" icon="calendar" hue="grape">
-            <time>{formatDate(view.term.start)} –</time> <time>{formatDate(view.term.end)}</time>
+            {term.monthToMonth ? (
+              <>
+                Month to month <small>from {formatDate(term.start)}</small>
+              </>
+            ) : (
+              <>
+                <time>{formatDate(term.start)} –</time> <time>{formatDate(term.end)}</time>
+              </>
+            )}
             {view.notice?.kind === 'renewal' && <small>Renewal pending</small>}
           </Fact>
           <Fact label="Deposit" icon="lock" hue="aqua">

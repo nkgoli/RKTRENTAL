@@ -8,6 +8,7 @@ import {
   leaseStatusBadge,
   signatureBanner,
   signatureSummary,
+  termProgress,
   type AgreementState,
 } from '@/app/(manager)/leases/[id]/lease-view';
 import { ledgerSummary } from '@/app/(manager)/leases/[id]/ledger/ledger-summary';
@@ -67,6 +68,27 @@ describe('lease header status', () => {
     expect(leaseStatusBadge({ status: 'ENDED', endDate: day('2026-01-01') }, now).tone).toBe(
       'neutral',
     );
+  });
+
+  it('never says that a month-to-month lease ends', () => {
+    const lease = {
+      status: 'ACTIVE',
+      startDate: day('2026-10-22'),
+      endDate: day('2026-10-31'),
+      monthToMonth: true,
+    };
+    expect(leaseStatusBadge(lease, now)).toEqual({ tone: 'success', label: 'Active' });
+    expect(termProgress(lease, now, fmt)).toMatchObject({
+      label: `Rent charged through ${fmt(lease.endDate)}`,
+      detail: '',
+      percent: null,
+    });
+    // Before it starts, and once it has ended, it still has no length of its own.
+    expect(termProgress({ ...lease, status: 'DRAFT' }, now, fmt).detail).toBe('month to month');
+    expect(termProgress({ ...lease, status: 'ENDED' }, now, fmt)).toMatchObject({
+      label: `Ended ${fmt(lease.endDate)}`,
+      detail: 'month to month',
+    });
   });
 });
 

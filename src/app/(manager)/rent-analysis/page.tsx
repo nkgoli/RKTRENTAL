@@ -12,7 +12,7 @@ import { Card } from '@/components/ui';
 import { Field } from '@/components/ui/Forms';
 import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
 import { EmptyState } from '@/components/RouteStates';
-import { formatAddress, formatMoney } from '@/lib/properties/format';
+import { formatAddress, formatMoney, unitName } from '@/lib/properties/format';
 import {
   buildCompsHref,
   explicitFiltersFromQuery,
@@ -142,12 +142,12 @@ export default async function RentAnalysisPage({
   ]
     .filter(Boolean)
     .join(' · ');
-  const unitName = subject ? (implicit ? property.name : `Unit ${subject.number}`) : null;
+  const home = subject ? (implicit ? property.name : unitName(subject.number)) : null;
   const filterQuery = filtersToQuery(explicitFilters);
   return (
     <>
       <PageHeader
-        title={unitName && !implicit ? `${property.name} · ${unitName}` : property.name}
+        title={home && !implicit ? `${property.name} · ${home}` : property.name}
         meta={meta}
         back={{ href: `/properties/${property.id}`, label: property.name }}
       />
@@ -171,7 +171,7 @@ export default async function RentAnalysisPage({
                   )}
                   {property.units.map((u) => (
                     <option key={u.id} value={u.id}>
-                      Unit {u.number} · {u.status.toLowerCase()}
+                      {unitName(u.number)} · {u.status.toLowerCase()}
                     </option>
                   ))}
                 </AutoSubmitSelect>
@@ -185,15 +185,17 @@ export default async function RentAnalysisPage({
             Change property
           </Link>
         </div>
-        {subject && unitName && (
+        {subject && home && (
           <RentAnalysisComps
             organizationId={session.organizationId}
             unitId={subject.id}
             searchParams={query}
             context={rentAnalysisContext(property.id, subject.id)}
             propertyLevel={!!implicit}
-            subjectLabel={implicit ? property.name : `${property.name} · Unit ${subject.number}`}
-            unitName={unitName}
+            subjectLabel={
+              implicit ? property.name : `${property.name} · ${unitName(subject.number)}`
+            }
+            unitName={home}
             currentLeaseRent={currentRent(subject.id)}
           />
         )}
@@ -246,7 +248,7 @@ export default async function RentAnalysisPage({
                               explicitFilters,
                             )}
                           >
-                            Unit {u.number}
+                            {unitName(u.number)}
                           </Link>
                         </th>
                         <td data-cell="status">

@@ -97,7 +97,7 @@ describe('overview actions', () => {
         .getAttribute('href'),
     ).toBe('/properties/p1/returns?unit=u1');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Cedar Row · Unit Townhome 1',
+      'Cedar Row · Townhome 1',
     );
   });
 

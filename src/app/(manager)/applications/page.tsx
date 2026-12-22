@@ -28,6 +28,7 @@ import { ApplicantList, BackToApplicants } from './ApplicantList';
 import styles from './applications.module.css';
 import { PromoteApplicant } from '@/components/applications/PromoteApplicant';
 import { InvitationList } from '@/components/applications/InvitationList';
+import { unitName } from '@/lib/properties/format';
 
 type SearchParams = {
   applicant?: string;
@@ -383,7 +384,7 @@ export default async function ApplicationsPage({
                         {application.unit.property.name} ·{' '}
                         {application.unit.isImplicit
                           ? 'Whole property'
-                          : `Unit ${application.unit.number}`}{' '}
+                          : unitName(application.unit.number)}{' '}
                         · {shortDate(application.appliedAt)}
                       </small>
                     </Link>
@@ -441,7 +442,7 @@ export default async function ApplicationsPage({
                         encodeURIComponent(selected.unit.id)
                       }
                     >
-                      {selected.unit.isImplicit ? 'Whole property' : `Unit ${selected.unit.number}`}
+                      {selected.unit.isImplicit ? 'Whole property' : unitName(selected.unit.number)}
                     </Link>
                     {' · Applied '}
                     {formatDate(selected.appliedAt)}

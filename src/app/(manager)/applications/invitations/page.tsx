@@ -8,6 +8,7 @@ import { scopeFilterFrom, unitScopeWhere } from '@/lib/workspace/scope';
 import { invitationStatus } from '@/lib/applications/invitation-policy';
 import { invitationDeliveryState } from '@/lib/applications/pipeline';
 import styles from '@/components/applications/invitations.module.css';
+import { unitName } from '@/lib/properties/format';
 
 export default async function InvitationsPage({
   searchParams,
@@ -62,7 +63,7 @@ export default async function InvitationsPage({
                     </Link>
                     <small>
                       {row.applicantEmail} · {row.unit.property.name} ·{' '}
-                      {row.unit.isImplicit ? 'Whole property' : `Unit ${row.unit.number}`}
+                      {row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number)}
                     </small>
                     <small>{invitationStatus(row, now)}</small>
                   </div>

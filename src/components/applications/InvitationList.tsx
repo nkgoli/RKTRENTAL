@@ -5,6 +5,7 @@ import { invitationDeliveryState } from '@/lib/applications/pipeline';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import { Alert, Badge, Button } from '@/components/ui';
 import styles from './invitations.module.css';
+import { unitName } from '@/lib/properties/format';
 
 const SHOWN = 6;
 
@@ -89,7 +90,7 @@ export async function InvitationList({
                   </Link>
                   <small>
                     {row.applicantEmail} · {row.unit.property.name} ·{' '}
-                    {row.unit.isImplicit ? 'Whole property' : `Unit ${row.unit.number}`}
+                    {row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number)}
                   </small>
                   <small>
                     {invitationStatus(row, now)}

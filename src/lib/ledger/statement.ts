@@ -266,11 +266,11 @@ export type TermGroup = {
   rows: StatementRow[];
 };
 
-/** "May 2026 – Apr 2027" for a lease term. */
+/** "May 2026 – Apr 2027", or "May 2026" inside one month. */
 export function termLabel(start: Date, end: Date): string {
   const fmt = (d: Date) =>
     d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-  return `${fmt(start)} – ${fmt(end)}`;
+  return fmt(start) === fmt(end) ? fmt(start) : `${fmt(start)} – ${fmt(end)}`;
 }
 
 /**
@@ -286,9 +286,7 @@ export function periodLabel(
   const first = new Date(Math.min(...times));
   const last = new Date(Math.max(...times));
   const covers = monthKey(first) <= monthKey(term.start) && monthKey(last) >= monthKey(term.end);
-  if (covers) return termLabel(term.start, term.end);
-  if (monthKey(first) !== monthKey(last)) return termLabel(first, last);
-  return first.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return covers ? termLabel(term.start, term.end) : termLabel(first, last);
 }
 
 /** Always two decimal places: $3,395.00, -$12.50. */

@@ -31,7 +31,12 @@ export type LeaseNotice =
 
 /** The lease page banner: a recorded move-out takes priority over the renewal reminder. */
 export function leaseNotice(
-  lease: { endDate: Date; noticeGivenAt: Date | null; moveOutDate: Date | null },
+  lease: {
+    endDate: Date;
+    noticeGivenAt: Date | null;
+    moveOutDate: Date | null;
+    monthToMonth?: boolean;
+  },
   managerName: string,
   now: Date,
 ): LeaseNotice {
@@ -52,6 +57,7 @@ export function leaseNotice(
       moveOutDate: lease.moveOutDate,
     };
   }
+  if (lease.monthToMonth) return null;
   const left = daysBetween(now, lease.endDate);
   if (left >= 0 && left <= RENEWAL_WINDOW_DAYS) {
     return {

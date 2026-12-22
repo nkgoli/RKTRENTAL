@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { agreementOf } from '@/lib/lease-create/agreement';
 import { coerceDraft, savedSteps, settle } from '@/lib/lease-create/draft-model';
 import { feesFromDraft, startingFees } from '@/lib/lease-create/fees';
-import { withColumns } from '@/lib/lease-create/lease-terms';
+import { onlyOccupants } from '@/lib/lease-create/format';
+import { isMonthToMonth, withColumns } from '@/lib/lease-create/lease-terms';
 import { renewalDefaults } from '@/lib/lease-create/start';
 import { LEASE_FIELDS } from '@/lib/lease-create/fields';
 import { STEP, emptyDraft, type WizardDraft } from '@/lib/lease-create/types';
@@ -13,6 +14,7 @@ import {
   renewalWindow,
   suggestedEndDate,
   validateAgreement,
+  validatePeople,
   validateReview,
   validateStep,
   validateTerms,
@@ -50,6 +52,15 @@ const wording = (draft: WizardDraft) =>
     .join('\n');
 
 describe('lease term dates', () => {
+  it('knows which stored leases have no end', () => {
+    const monthly = ready({ endOption: 'month-to-month' });
+    expect(isMonthToMonth({ draft: { data: { draft: monthly } } })).toBe(true);
+    expect(isMonthToMonth({ draft: { data: { draft: ready() } } })).toBe(false);
+    // Older leases keep the dates they were made with.
+    expect(isMonthToMonth({ termsSnapshot: { wizard: { ...monthly, flow: 1 } } })).toBe(false);
+    expect(isMonthToMonth({})).toBe(false);
+  });
+
   it.each([
     ['2027-05-01', 'full-year', '2028-04-30'],
     ['2027-05-15', 'full-year', '2028-05-14'],
@@ -421,6 +432,17 @@ describe('starting a lease', () => {
       petDepositCents: 0,
       moveInFeeCents: 0,
     });
+  });
+
+  it('keeps tenants out of the other occupants', () => {
+    const tenants = 'Ana Lopez, Ben Cho, and Cy Reed';
+    expect(onlyOccupants('Ana Lopez, Dee Cho and cy reed', tenants)).toBe('Dee Cho');
+    expect(onlyOccupants('Dee Cho (age 4) & Eli Cho', tenants)).toBe('Dee Cho (age 4) & Eli Cho');
+    const errors = (occupants: string) =>
+      validatePeople(ready({ tenantNames: tenants, occupants })).occupants;
+    expect(errors('Dee Cho')).toBeUndefined();
+    expect(errors('ben cho, Dee Cho')).toBe('ben cho is already a tenant.');
+    expect(errors('Ana Lopez and Ben Cho')).toBe('Ana Lopez and Ben Cho are already tenants.');
   });
 
   it('reads a lease that has only its stored terms', () => {

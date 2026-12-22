@@ -48,7 +48,7 @@ export function Signers({ signers }: { signers: SignerRow[] }) {
             <span>{signer.role}</span>
           </span>
           <span className={styles.signerState}>
-            {signer.signedAt ? <LocalTime value={signer.signedAt} /> : 'Waiting'}
+            {signer.signedAt ? <LocalTime value={signer.signedAt} dateOnly /> : 'Waiting'}
           </span>
         </li>
       ))}

@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Alert, Badge } from '@/components/ui';
 import { InvitationDelivery } from '@/components/applications/InvitationForms';
 import styles from '@/components/applications/invitations.module.css';
+import { unitName } from '@/lib/properties/format';
 
 function utc(value: Date) {
   return `${value.toLocaleString('en-US', { timeZone: 'UTC' })} UTC`;
@@ -50,7 +51,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
     /* Unconfigured transport is an expected product state. */
   }
   const scope = new URLSearchParams({ propertyId: row.unit.propertyId, unitId: row.unitId });
-  const home = `${row.unit.property.name} · ${row.unit.isImplicit ? 'Whole property' : `Unit ${row.unit.number}`}`;
+  const home = `${row.unit.property.name} · ${row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number)}`;
   const emailStatus = latest
     ? (deliveryLabels[latest.status] ?? 'Email status unavailable')
     : 'No email attempt for this link';

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 export const managerEmail = 'jordan.mills@rocketrental.example';
@@ -54,6 +55,25 @@ export async function addTenant(page: Page, name: string) {
   await search.fill(name);
   await search.press('Enter');
   await expect(page.getByRole('list', { name: 'Selected tenants' })).toContainText(name);
+}
+
+/** Nothing on the page as it stands breaks the accessibility rules. */
+export async function seen(page: Page) {
+  // The title arrives after the page itself.
+  await expect(page).toHaveTitle(/\S/);
+  // A button that was just turned on is still changing color.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => null)),
+    ),
+  );
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
 }
 
 /** No sideways scrolling at this width. */

@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { buildLeaseAccessWhere } from '@/lib/auth/policy';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
+import { isMonthToMonth } from '@/lib/lease-create/lease-terms';
 import { unitLabel } from '@/lib/properties/format';
 import type { FileService } from '@/lib/storage/service';
 import {
@@ -45,6 +46,7 @@ const leaseInclude = {
     },
   },
   tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' as const } },
+  draft: { select: { data: true } },
 };
 
 /**
@@ -101,7 +103,7 @@ export type TenantHomeView = {
   property: { id: string; units: number };
   managerName: string;
   managerEmail?: string | null;
-  term: { start: Date; end: Date };
+  term: { start: Date; end: Date; monthToMonth: boolean };
   pay: TenantPayView;
   activity: ActivityItem[];
   notice: LeaseNotice;
@@ -137,6 +139,7 @@ export async function loadTenantHome(
   // loadTenantPayView resolves the tenant's own active lease the same way; they must agree.
   if (!pay || pay.leaseId !== lease.id) return null;
   const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
+  const monthToMonth = isMonthToMonth(lease);
   return {
     tenantName: tenant?.name ?? pay.tenantName,
     leaseId: lease.id,
@@ -144,10 +147,10 @@ export async function loadTenantHome(
     property: { id: lease.unit.property.id, units: lease.unit.property._count.units },
     managerName: manager.name,
     managerEmail: manager.email,
-    term: { start: lease.startDate, end: lease.endDate },
+    term: { start: lease.startDate, end: lease.endDate, monthToMonth },
     pay,
     activity: buildActivity(pay.receipts),
-    notice: leaseNotice(lease, manager.name, now),
+    notice: leaseNotice({ ...lease, monthToMonth }, manager.name, now),
     openRepair: repair
       ? {
           id: repair.id,
@@ -194,7 +197,7 @@ export type TenantLeaseView = {
   propertyName: string;
   managerName: string;
   status: 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';
-  term: { start: Date; end: Date };
+  term: { start: Date; end: Date; monthToMonth: boolean };
   monthlyRentCents: number;
   depositCents: number;
   rentDueDay: number;
@@ -279,6 +282,7 @@ export async function loadTenantLease(
     }),
   ]);
   const me = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
+  const monthToMonth = isMonthToMonth(lease);
   return {
     leaseId: lease.id,
     tenantName: me?.name ?? 'Tenant',
@@ -286,14 +290,14 @@ export async function loadTenantLease(
     propertyName: lease.unit.property.name,
     managerName: manager.name,
     status: lease.status,
-    term: { start: lease.startDate, end: lease.endDate },
+    term: { start: lease.startDate, end: lease.endDate, monthToMonth },
     monthlyRentCents: cents(lease.monthlyRent),
     depositCents: cents(lease.deposit),
     rentDueDay: lease.rentDueDay,
     autopayOn: autopay?.enabled ?? false,
     occupants: parseOccupants(lease.occupants),
     coTenants: lease.tenants.filter((t) => t.tenantId !== tenantId).map((t) => t.tenant.name),
-    notice: leaseNotice(lease, manager.name, now),
+    notice: leaseNotice({ ...lease, monthToMonth }, manager.name, now),
     documents,
     photos: photoRows.map((p) => ({
       id: p.id,

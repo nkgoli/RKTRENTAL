@@ -14,9 +14,11 @@ import { findProvider } from '@/lib/integrations/catalog';
 import { ensureRentCharges, leaseLedger, paymentsProviderLabel, periodLabel } from '@/lib/ledger';
 import { formatMoney, termLabel } from '@/lib/ledger/statement';
 import { leasesDb } from '@/lib/leases/queries';
+import { leaseWriting } from '../agreement';
 import { leaseStatusBadge } from '../lease-view';
 import { ledgerSummary } from './ledger-summary';
 import styles from './ledger.module.css';
+import { unitName } from '@/lib/properties/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,13 +57,14 @@ export default async function LeaseLedgerPage({
     loadReminderChannels(session.organizationId),
   ]);
   const property = lease.unit.property;
-  const title = property.name + (lease.unit.isImplicit ? '' : ' · Unit ' + lease.unit.number);
+  const title = property.name + (lease.unit.isImplicit ? '' : ` · ${unitName(lease.unit.number)}`);
   const ledger = leaseLedger(lease, now);
   const rows = toLedgerRows(ledger.rows);
   const payments = toPaymentViews(ledger.payments);
   const lastPayment = toLastPayment(ledger.lastPayment);
   const summary = ledgerSummary(ledger, now);
-  const status = leaseStatusBadge(lease, now);
+  const { monthToMonth } = await leaseWriting(lease);
+  const status = leaseStatusBadge({ ...lease, monthToMonth }, now);
   const sandbox = connection?.provider === 'mock';
   const providerName = connection
     ? (findProvider(connection.kind, connection.provider)?.name ?? connection.provider)
@@ -83,7 +86,7 @@ export default async function LeaseLedgerPage({
         actions={[]}
         meta={[
           lease.eSignStatus === 'SIGNED' ? 'Signed lease' : 'Lease not fully signed',
-          termLabel(lease.startDate, lease.endDate),
+          monthToMonth ? 'Month to month' : termLabel(lease.startDate, lease.endDate),
           `${lease.graceDays}-day grace period`,
         ].join(' · ')}
       />

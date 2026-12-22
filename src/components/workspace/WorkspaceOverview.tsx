@@ -10,7 +10,7 @@ import {
   paginate,
 } from '@/components/ui';
 import { SummaryBand, type SummaryStat } from '@/components/ui/SummaryBand';
-import { bedBath, formatDate, formatMoney } from '@/lib/properties/format';
+import { bedBath, formatDate, formatMoney, unitName as nameOf } from '@/lib/properties/format';
 import type { OverviewSignals, PropertyDetail, UnitDetail } from '@/lib/properties/data';
 import { ArchiveButton } from '@/app/(manager)/properties/_components/PropertyForm';
 import { DeleteUnitControl } from '@/components/units/DeleteUnitControl';
@@ -414,7 +414,7 @@ export function propertyNextSteps(
   if (repairs) {
     const first = signals?.repairs.first;
     const where = first
-      ? `${first.title}${first.unitNumber ? `, Unit ${first.unitNumber}` : ''}`
+      ? `${first.title}${first.unitNumber ? `, ${nameOf(first.unitNumber)}` : ''}`
       : '';
     const urgent = signals?.repairs.urgent ?? 0;
     steps.push({

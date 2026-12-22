@@ -4,6 +4,7 @@ import { loadReminderLeases } from '@/lib/workspace/timeline-data';
 import type { ScopeFilter } from '@/lib/workspace/scope';
 import { reminderTransport, ReminderError } from '@/lib/notifications/reminder-transport';
 import { errorMessage, type Channels, type LeaseChoice } from './model';
+import { unitName } from '@/lib/properties/format';
 
 export async function loadReminderChannels(organizationId: string): Promise<Channels> {
   const entries = await Promise.all(
@@ -45,7 +46,7 @@ export async function loadReminderChoices(
   const rows = await loadReminderLeases(organizationId, scope, now);
   return rows.map(({ lease, EMAIL, SMS }) => ({
     id: lease.id,
-    label: `${lease.unit.property.name} · ${lease.unit.isImplicit ? 'Whole property' : `Unit ${lease.unit.number}`} · ${lease.tenants.map(({ tenant }) => tenant.name).join(', ') || 'No tenants'} · ${lease.status.toLowerCase()} lease`,
+    label: `${lease.unit.property.name} · ${lease.unit.isImplicit ? 'Whole property' : unitName(lease.unit.number)} · ${lease.tenants.map(({ tenant }) => tenant.name).join(', ') || 'No tenants'} · ${lease.status.toLowerCase()} lease`,
     tenants: lease.tenants.map(({ tenant }) => ({ id: tenant.id, name: tenant.name })),
     EMAIL,
     SMS,

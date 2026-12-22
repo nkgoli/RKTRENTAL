@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { fits, signInTo } from '../lease-create/builder';
+import { fits, seen, signInTo } from '../lease-create/builder';
 
 const LIBRARY = '/leases/templates';
 const editor = (page: Page) => page.getByRole('region', { name: 'Lease template', exact: true });
@@ -10,15 +9,6 @@ const mode = (page: Page, name: 'Edit' | 'Preview' | 'History') =>
   page.getByRole('group', { name: 'View' }).getByRole('button', { name, exact: true });
 const wording = (page: Page, title: string) =>
   page.getByRole('textbox', { name: `${title} wording`, exact: true });
-
-const seen = async (page: Page) => {
-  // The title arrives after the page itself.
-  await expect(page).toHaveTitle(/\S/);
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
-};
 
 /** Creates a template from the picker and waits until it can be typed in. */
 async function create(page: Page, search: string) {

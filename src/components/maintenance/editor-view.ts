@@ -1,5 +1,6 @@
 import type { BadgeTone } from '@/components/ui/Badge';
 import { eventLabel, type MaintenanceEditorData } from '@/lib/maintenance/editor';
+import { unitName } from '@/lib/properties/format';
 
 type Status = MaintenanceEditorData['status'];
 type Priority = MaintenanceEditorData['priority'];
@@ -47,7 +48,7 @@ export function openedDate(value: string) {
 export function requestMeta(
   record: Pick<MaintenanceEditorData, 'title' | 'property' | 'unit' | 'createdAt'>,
 ) {
-  return `${record.title} · ${record.property.name} · Unit ${record.unit.number} · opened ${openedDate(record.createdAt)}`;
+  return `${record.title} · ${record.property.name} · ${unitName(record.unit.number)} · opened ${openedDate(record.createdAt)}`;
 }
 
 /** "seed-photo.png · 1 photo" or "Photos · none added". */

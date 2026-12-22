@@ -15,6 +15,7 @@ import { withUnit } from './scope';
 import styles from './leasing.module.css';
 import ux from './applications-ux.module.css';
 import { InvitationList } from '@/components/applications/InvitationList';
+import { unitName } from '@/lib/properties/format';
 
 const notices: Record<string, { tone: 'success' | 'warning'; text: string }> = {
   'settings-saved': { tone: 'success', text: 'Application settings saved.' },
@@ -69,7 +70,7 @@ export async function ApplicationsPanel({
     const group = groups.get(key) ?? {
       key,
       unitId: application.unitId,
-      label: application.unit.isImplicit ? 'Whole property' : `Unit ${application.unit.number}`,
+      label: application.unit.isImplicit ? 'Whole property' : unitName(application.unit.number),
       status: (application.applicationGroup?.status ?? application.status) as ApplicationStatus,
       items: [],
     };

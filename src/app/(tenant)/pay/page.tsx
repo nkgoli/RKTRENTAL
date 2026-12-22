@@ -12,6 +12,7 @@ import { PortalTitle } from '../_components/PortalTitle';
 import portal from '../portal.module.css';
 import styles from './pay.module.css';
 import { PayIcon } from './PayIcon';
+import { unitName } from '@/lib/properties/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -82,7 +83,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
     <>
       <PortalTitle
         title={`Pay ${headingMonth} rent`}
-        detail={`${view.propertyName}${view.unitLabel ? ` · Unit ${view.unitLabel}` : ''}`}
+        detail={`${view.propertyName}${view.unitLabel ? ` · ${unitName(view.unitLabel)}` : ''}`}
         icon="payments"
       />
 

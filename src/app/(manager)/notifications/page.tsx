@@ -4,6 +4,7 @@ import { loadWorkspaceScope, scopeFilterFrom, scopeQuery } from '@/lib/workspace
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ReminderWorkspace } from '@/components/notifications/ReminderWorkspace';
 import { loadReminderChannels, loadReminderChoices } from '@/components/notifications/server';
+import { unitName } from '@/lib/properties/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +36,7 @@ export default async function RemindersPage({
   const returnLabel = fromRentRoll
     ? 'Rent roll'
     : workspace
-      ? `${workspace.propertyName}${workspace.unitNumber ? ` · Unit ${workspace.unitNumber}` : ''}`
+      ? `${workspace.propertyName}${workspace.unitNumber ? ` · ${unitName(workspace.unitNumber)}` : ''}`
       : 'Payments';
   return (
     <>

@@ -27,6 +27,7 @@ import { applicationsHref } from './navigation';
 import { StatusView } from './StatusView';
 import { TenantPager } from './Pager';
 import styles from './tenants.module.css';
+import { unitName } from '@/lib/properties/format';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -242,7 +243,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                                 {row.property.isImplicit ? (
                                   'Single-unit'
                                 ) : (
-                                  <>Unit {row.unit.number}</>
+                                  <>{unitName(row.unit.number)}</>
                                 )}
                               </small>
                             </>

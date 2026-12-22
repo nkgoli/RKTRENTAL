@@ -50,6 +50,29 @@ export function namesInOrder(
   );
 }
 
+/** The names in a typed or joined list, such as "Ana, Ben and Cy". */
+const namesIn = (list: string): string[] =>
+  list
+    .split(/[,;\n]|\s(?:and|&)\s/i)
+    .map((name) => name.trim())
+    .filter(Boolean);
+
+/** Occupants who are tenants as well. The lease lists occupants as "other than Tenant". */
+export function listedTwice(occupants: string, tenantNames: string): string[] {
+  const tenants = namesIn(tenantNames).map((name) => name.toLowerCase());
+  return namesIn(occupants).filter((name) => tenants.includes(name.toLowerCase()));
+}
+
+/** The occupants without the tenants, left as typed when no tenant is among them. */
+export function onlyOccupants(occupants: string, tenantNames: string): string {
+  const twice = listedTwice(occupants, tenantNames);
+  return twice.length
+    ? namesIn(occupants)
+        .filter((name) => !twice.includes(name))
+        .join(', ')
+    : occupants;
+}
+
 /** "25 Oak Avenue, Unit 3A, Austin, TX 78701"; a single home has no unit number. */
 export const addressText = (
   property: { street: string; city: string; state: string; postalCode: string },

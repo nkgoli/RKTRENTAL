@@ -210,7 +210,7 @@ describe('writing the lease with another template', () => {
 
   it('takes its fees and drops edits to clauses that are gone', () => {
     const draft = chooseTemplate(ready({ template: null }), general);
-    expect(draft).toMatchObject({ lateFee: '75', returnedPaymentFee: '35', graceDays: 5 });
+    expect(draft).toMatchObject({ lateFee: '75', returnedPaymentFee: '25', graceDays: 5 });
     const edited = addTerm(updateTerm(draft, 'general.guests', { body: 'None.' }), {
       id: 'garden',
       section: 'RULE',

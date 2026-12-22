@@ -18,6 +18,7 @@ import {
   tokenHash,
   type InvitationEnvironment,
 } from './invitation-policy';
+import { unitName } from '@/lib/properties/format';
 
 export type Manager = Pick<AuthSession, 'role' | 'organizationId' | 'subjectId'>;
 function manager(actor: Manager) {
@@ -108,7 +109,7 @@ export function invitationMessage(
   row: Awaited<ReturnType<typeof getManagerInvitation>>,
   env: InvitationEnvironment = process.env,
 ) {
-  const location = `${row.unit.property.name} · ${row.unit.isImplicit ? 'Whole property' : `Unit ${row.unit.number}`}`;
+  const location = `${row.unit.property.name} · ${row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number)}`;
   return {
     subject: `Your rental application for ${location}`,
     body: `Hello ${row.applicantName},\n\nYou are invited to apply for ${location}.\n\nReview and submit your application: ${invitationLink(row.tokenCipher, env)}\n\nThis private link expires ${row.expiresAt.toISOString()}. Keep it private; anyone with this link can complete this application.\n\nSubmitting does not authorize screening or guarantee approval. If you did not expect this invitation, contact the property manager.`,

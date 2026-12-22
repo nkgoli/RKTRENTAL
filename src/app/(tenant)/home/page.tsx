@@ -38,7 +38,7 @@ function RentHero({ view }: { view: TenantHomeView }) {
         )}
         {settled && (
           <Link href="/pay" className="btn btn-primary btn-block">
-            View payments &amp; receipts
+            View receipts
           </Link>
         )}
       </div>

@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { WorkspaceUnit } from './Workspace';
 import styles from './Workspace.module.css';
+import { unitName } from '@/lib/properties/format';
 
 /** Layouts may pass each unit's current tenant so the options read "Unit 4B · Alex Rivera". */
 type SwitcherUnit = WorkspaceUnit & { tenantName?: string | null };
@@ -11,7 +12,7 @@ export function unitOptionLabel(unit: SwitcherUnit) {
   const detail =
     unit.tenantName ??
     (unit.status === 'OCCUPIED' ? null : unit.status === 'TURNOVER' ? 'Turnover' : 'Vacant');
-  return detail ? `Unit ${unit.number} · ${detail}` : `Unit ${unit.number}`;
+  return detail ? `${unitName(unit.number)} · ${detail}` : unitName(unit.number);
 }
 
 /** Switches the property workspace between the whole property and one unit, staying on the current tab. */

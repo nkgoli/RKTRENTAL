@@ -109,7 +109,7 @@ it('renders settled balance and omits absent repair and renewal content', async 
   expect(html).toContain('Welcome home, Live</h1>');
   expect(html).toContain('data-art="apartment"');
   expect(html).toContain('All paid up');
-  expect(html).toContain('View payments &amp; receipts');
+  expect(html).toContain('View receipts');
   expect(html).toContain('Autopay is on.');
   expect(html).toContain('No announcements yet.');
   expect(html).not.toContain('Open repair request');

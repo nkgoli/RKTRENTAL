@@ -11,6 +11,7 @@ import {
   monthStart,
   toCents,
 } from '@/lib/ledger';
+import { unitName } from '@/lib/properties/format';
 
 type MoneyValue = { toString(): string } | string | number;
 
@@ -353,7 +354,7 @@ export async function loadDashboardData(
       unitId: lease.unit.id,
       tenantName: lease.tenants[0]?.tenant.name ?? 'Tenant not assigned',
       propertyName: lease.unit.property.name,
-      unitLabel: lease.unit.isImplicit ? 'Single-unit' : `Unit ${lease.unit.number}`,
+      unitLabel: lease.unit.isImplicit ? 'Single-unit' : unitName(lease.unit.number),
       rentCents: toCents(lease.monthlyRent),
       endDate: lease.endDate,
       daysUntil: Math.max(0, Math.ceil((utcDay(lease.endDate).getTime() - today.getTime()) / DAY_MS)),

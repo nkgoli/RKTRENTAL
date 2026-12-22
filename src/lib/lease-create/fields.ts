@@ -43,7 +43,7 @@ export const LEASE_FIELDS: LeaseField[] = [
   lease('pet_deposit', 'Pet deposit', 'Rent & fees', '$250.00'),
   lease('late_fee', 'Late fee', 'Rent & fees', '$75.00'),
   lease('grace_period_days', 'Grace period days', 'Rent & fees', '5'),
-  lease('returned_payment_fee', 'Returned payment fee', 'Rent & fees', '$35.00'),
+  lease('returned_payment_fee', 'Returned payment fee', 'Rent & fees', '$25.00'),
   lease('key_fee', 'Key fee', 'Rent & fees', '$50.00'),
 
   lease('property_address', 'Property address', 'Home', '25 Oak Avenue, Unit 3A'),

@@ -8,6 +8,7 @@ import type { BadgeTone } from '@/components/ui';
 import type { WorkspaceScope, WorkspaceUnit } from './Workspace';
 import { UnitSwitcher } from './UnitSwitcher';
 import styles from './Workspace.module.css';
+import { unitName } from '@/lib/properties/format';
 
 function isMultiUnit(scope: WorkspaceScope) {
   return scope.activeUnitCount !== 1 && scope.propertyType !== 'SINGLE_UNIT';
@@ -75,9 +76,8 @@ export function WorkspaceHeader({
       }
     : scope;
   const unitScoped = !!current.unitId && !current.unitIsImplicit;
-  const title = unitScoped
-    ? `${current.propertyName} · Unit ${current.unitNumber}`
-    : current.propertyName;
+  const unit = unitScoped ? unitName(current.unitNumber ?? '') : null;
+  const title = unit ? `${current.propertyName} · ${unit}` : current.propertyName;
   const status = statusLabel(current);
   const multiUnit = isMultiUnit(scope);
 
@@ -92,7 +92,7 @@ export function WorkspaceHeader({
           </>
         )}
         <span aria-hidden="true">/</span>
-        <span aria-current="page">{unitScoped ? `Unit ${current.unitNumber}` : title}</span>
+        <span aria-current="page">{unit ?? title}</span>
       </nav>
       <div className={styles.headRow}>
         <div className={styles.identity}>

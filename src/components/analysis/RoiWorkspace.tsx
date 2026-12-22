@@ -85,6 +85,7 @@ import {
 } from '@/lib/analysis/return-path';
 import { browser } from './browser';
 import styles from './analysis.module.css';
+import { unitName } from '@/lib/properties/format';
 
 type Result = ReturnType<typeof calculatePayload>['base'];
 type Facts = Extract<RoiDraftResult, { ok: true }>['data']['facts'];
@@ -289,7 +290,7 @@ export function RoiWorkspace({
       const unit = waiting.unitId
         ? property?.units.find((u) => u.id === waiting.unitId)
         : undefined;
-      const unitName = unit ? `Unit ${unit.number}` : null;
+      const home = unit ? unitName(unit.number) : null;
       const rent = (calculatedPayload ?? payload).input.income?.monthlyRent;
       const change = unit ? waiting.rentChange : null;
       const signed =
@@ -299,10 +300,10 @@ export function RoiWorkspace({
         ...emptyWhatIf(selected),
         values:
           change != null && rent != null ? { 'income.monthlyRent': String(rent + change) } : {},
-        name: unitName && change != null ? `${unitName} at suggested rent` : 'What if',
+        name: home && change != null ? `${home} at suggested rent` : 'What if',
         context: rejected
           ? 'From Rent analysis · unit not found in this property, no rent change applied'
-          : `From Rent analysis${unitName ? ` · ${unitName}${signed}` : ''}`,
+          : `From Rent analysis${home ? ` · ${home}${signed}` : ''}`,
       });
       if (rejected)
         setMessage(
@@ -1103,7 +1104,7 @@ export function RoiWorkspace({
                         <option value="">Whole property</option>
                         {(property?.units ?? []).map((unit) => (
                           <option key={unit.id} value={unit.id}>
-                            Unit {unit.number} · {unit.status.toLowerCase()}
+                            {unitName(unit.number)} · {unit.status.toLowerCase()}
                           </option>
                         ))}
                       </select>
@@ -1397,7 +1398,7 @@ export function RoiWorkspace({
                             className={styles.vacantLink}
                             href={buildCompsHref(rentAnalysisContext(selected, vacantUnit.id))}
                           >
-                            Unit {vacantUnit.number} is vacant · check its rent →
+                            {unitName(vacantUnit.number)} is vacant · check its rent →
                           </a>
                         )}
                       </div>

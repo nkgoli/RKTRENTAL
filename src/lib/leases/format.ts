@@ -12,8 +12,10 @@ export function leaseName(lease: Pick<LeaseListItem, 'tenants'>) {
   );
 }
 
-export function term(start: Date, end: Date) {
-  return `${formatDate(start)} – ${formatDate(end)}`;
+export function term(start: Date, end: Date, monthToMonth = false) {
+  return monthToMonth
+    ? `Month to month from ${formatDate(start)}`
+    : `${formatDate(start)} – ${formatDate(end)}`;
 }
 
 export function money(value: { toString(): string }) {

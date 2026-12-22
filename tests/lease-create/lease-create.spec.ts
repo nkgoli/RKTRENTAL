@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
@@ -11,6 +10,7 @@ import {
   next,
   openBuilder,
   ready,
+  seen,
   signInTo,
   step,
   tenantEmail,
@@ -28,15 +28,6 @@ const owner = {
 };
 /** A term of its own per run, so a database that is kept never has two leases overlap. */
 const year = 2100 + (Math.floor(Date.now() / 1000) % 3000);
-
-const seen = async (page: Page) => {
-  // The title arrives after the page itself.
-  await expect(page).toHaveTitle(/\S/);
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
-};
 
 async function sign(page: Page, name: string) {
   await page.getByRole('textbox', { name: 'Full name' }).fill(name);

@@ -8,6 +8,7 @@ import { propertiesDb } from '@/lib/properties/data';
 import { parsePropertyInput, parseUnitInput, type FieldErrors } from '@/lib/properties/validation';
 import { parseRoiInputs } from '@/lib/properties/roi-inputs';
 import { roiReturnPath } from '@/lib/analysis/return-path';
+import { unitName } from '@/lib/properties/format';
 
 export type FormState = {
   ok?: boolean;
@@ -131,7 +132,7 @@ export async function createUnitAction(_prev: FormState, formData: FormData): Pr
   const result = await propertiesDb(session.organizationId).createUnit(propertyId, parsed.data);
   if (!result.ok) return failed(result.errors);
   revalidatePath(`/properties/${propertyId}`);
-  return { ok: true, message: `Unit ${parsed.data.number} added.` };
+  return { ok: true, message: `${unitName(parsed.data.number)} added.` };
 }
 
 export async function updateUnitAction(_prev: FormState, formData: FormData): Promise<FormState> {

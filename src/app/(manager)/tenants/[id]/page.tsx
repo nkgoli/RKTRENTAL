@@ -16,6 +16,7 @@ import { TenantPager } from '../Pager';
 import { PaymentHistory } from '../PaymentHistory';
 import { NoticeToast } from '@/components/ui/Toast';
 import styles from '../tenants.module.css';
+import { unitName } from '@/lib/properties/format';
 
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -41,7 +42,7 @@ const LEASE_LABEL = {
 
 function unitLabel(lease: TenantDetail['leases'][number]) {
   const { unit } = lease;
-  return unit.isImplicit ? unit.property.name : `${unit.property.name} · Unit ${unit.number}`;
+  return unit.isImplicit ? unit.property.name : `${unit.property.name} · ${unitName(unit.number)}`;
 }
 
 function history(detail: TenantDetail) {
@@ -262,7 +263,7 @@ export default async function TenantDetailPage({
                     <Link
                       href={`/properties/${currentLease.unit.property.id}?unit=${encodeURIComponent(currentLease.unitId)}`}
                     >
-                      Unit {currentLease.unit.number}
+                      {unitName(currentLease.unit.number)}
                     </Link>
                   </>
                 )}
@@ -350,7 +351,7 @@ export default async function TenantDetailPage({
                         <Link
                           href={`/properties/${currentLease.unit.property.id}?unit=${encodeURIComponent(currentLease.unitId)}`}
                         >
-                          Unit {currentLease.unit.number}
+                          {unitName(currentLease.unit.number)}
                         </Link>
                       </dd>
                     </>

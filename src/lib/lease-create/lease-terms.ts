@@ -34,11 +34,12 @@ export const storedDraft = (lease: Stored): unknown =>
 /** Written as one document, so its wording can be worked out again at any time. */
 export const isOneDocument = (lease: Stored): boolean => record(storedDraft(lease)).flow === 2;
 
+/** A lease with no end. Its end date is only how far its rent is charged. */
+export const isMonthToMonth = (lease: Stored): boolean =>
+  isOneDocument(lease) && record(storedDraft(lease)).endOption === 'month-to-month';
+
 /** The home and the tenants as their records have them now. */
-export function recordFields(
-  draft: WizardDraft,
-  lease: Pick<LeaseRecords, 'unit' | 'tenants'>,
-): Partial<WizardDraft> {
+export function recordFields(draft: WizardDraft, lease: Pick<LeaseRecords, 'unit' | 'tenants'>) {
   const ids = lease.tenants.map((entry) => entry.tenantId);
   const tenantIds = [
     ...draft.tenantIds.filter((entry) => ids.includes(entry)),

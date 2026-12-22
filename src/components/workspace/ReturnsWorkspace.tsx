@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Card, CardHeader } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { RangePicker, YearOverYear } from '@/components/returns/RangePicker';
-import { formatMoney } from '@/lib/properties/format';
+import { formatMoney, unitName } from '@/lib/properties/format';
 import type { ScopedReturns } from '@/lib/metrics/scoped';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
 import { periodParams } from '@/lib/returns/period';
@@ -22,7 +22,7 @@ export function ReturnsWorkspace({
   propertyName: string;
   now?: Date;
 }) {
-  const title = returns.unitNumber ? `Unit ${returns.unitNumber}` : propertyName;
+  const title = returns.unitNumber ? unitName(returns.unitNumber) : propertyName;
   return (
     <div className={styles.page}>
       <RangePicker

@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import styles from './invitations.module.css';
+import { unitName } from '@/lib/properties/format';
 
 async function post(url: string, body: unknown) {
   const response = await fetch(url, {
@@ -57,7 +58,7 @@ export function CreateInvitationForm({
         selectedUnit
           ? selectedUnit.isImplicit
             ? 'Whole property'
-            : `Unit ${selectedUnit.number}`
+            : unitName(selectedUnit.number)
           : 'choose a unit'
       }`
     : 'Choose a property and unit';
@@ -158,7 +159,7 @@ export function CreateInvitationForm({
                 <option value="">Choose a unit</option>
                 {units.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.isImplicit ? 'Whole property' : `Unit ${u.number}`}
+                    {u.isImplicit ? 'Whole property' : unitName(u.number)}
                   </option>
                 ))}
               </select>

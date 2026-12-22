@@ -538,10 +538,12 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
+              aria-label="Save and exit"
               disabled={busy !== null || deleting}
               onClick={() => void leave(props.exitHref, true)}
             >
-              Save and exit
+              <span className={styles.wide}>Save and exit</span>
+              <span className={styles.short}>Exit</span>
             </button>
           </div>
         )}

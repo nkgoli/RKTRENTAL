@@ -350,6 +350,8 @@ describe('portal rules', () => {
     expect(
       leaseNotice({ ...base, endDate: new Date('2027-06-30T00:00:00Z') }, 'Jordan', now),
     ).toBeNull();
+    // Nothing ends, so nothing needs renewing.
+    expect(leaseNotice({ ...base, monthToMonth: true }, 'Jordan', now)).toBeNull();
   });
 
   it('classifies files', () => {

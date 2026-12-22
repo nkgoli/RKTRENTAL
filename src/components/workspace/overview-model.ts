@@ -3,7 +3,7 @@
  * payments band, inset stats, lease terms and the unit list order. Every figure comes from
  * live records; nothing here is sample data.
  */
-import { formatDate, formatMoney } from '@/lib/properties/format';
+import { formatDate, formatMoney, unitName as nameOf } from '@/lib/properties/format';
 import { daysBetween } from '@/lib/workspace/timeline';
 import type { PaymentsMonth } from '@/lib/workspace/timeline-data';
 
@@ -35,7 +35,7 @@ export function monthLabel(today: Date) {
 }
 
 export function unitName(unit: Pick<OverviewUnit, 'number' | 'isImplicit'>) {
-  return unit.isImplicit ? 'Whole property' : `Unit ${unit.number}`;
+  return unit.isImplicit ? 'Whole property' : nameOf(unit.number);
 }
 
 /** "Jan 1 – Dec 31, 2026" within one year, otherwise both years. */

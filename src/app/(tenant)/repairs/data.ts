@@ -2,6 +2,7 @@ import { currentRepairLease } from '@/lib/maintenance/service';
 import { db } from '@/lib/db/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { findTenantLeaseForPortal } from '@/lib/tenant-portal';
+import { unitName } from '@/lib/properties/format';
 
 /**
  * Requests for the signed-in tenant's own unit only: the unit comes from their active lease on
@@ -40,7 +41,7 @@ export async function loadTenantRepairs(session: AuthSession) {
     leaseId: lease.id,
     unitId: lease.unitId,
     // A single-family home has one implicit unit; it is named by the property alone.
-    unitLabel: lease.unit.isImplicit ? null : `Unit ${lease.unit.number}`,
+    unitLabel: lease.unit.isImplicit ? null : unitName(lease.unit.number),
     propertyName: lease.unit.property.name,
     tenantName: lease.tenants.find((t) => t.tenantId === session.tenantId)?.tenant.name ?? '',
     requests,

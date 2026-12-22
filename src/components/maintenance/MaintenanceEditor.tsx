@@ -24,6 +24,7 @@ import {
   statusTones,
 } from './editor-view';
 import styles from './editor.module.css';
+import { unitName } from '@/lib/properties/format';
 
 type Vendor = {
   id: string;
@@ -352,7 +353,7 @@ export function MaintenanceEditor({
           )}
           <div className={styles.location}>
             <strong>
-              {record.property.name} · Unit {record.unit.number}
+              {record.property.name} · {unitName(record.unit.number)}
             </strong>
           </div>
           <form

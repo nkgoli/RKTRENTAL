@@ -7,6 +7,7 @@ import {
   type LeaseDocumentGroup,
   type LibraryDocument,
 } from '@/lib/documents/library';
+import { unitName } from '@/lib/properties/format';
 
 /** File type filters, in tab order. */
 export const KIND_FILTERS = [
@@ -42,7 +43,7 @@ export function primaryTenant(group: Pick<LeaseDocumentGroup, 'lease'>) {
 
 export function unitLabel(unit: { number: string; isImplicit: boolean } | null | undefined) {
   if (!unit) return '';
-  return unit.isImplicit ? 'Whole property' : `Unit ${unit.number}`;
+  return unit.isImplicit ? 'Whole property' : unitName(unit.number);
 }
 
 /** "Maple Court · Unit 4B" for a lease group, from its lease or its first file. */

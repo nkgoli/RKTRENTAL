@@ -13,6 +13,7 @@ import { initials } from '@/lib/tenants/format';
 import type { organizationTenants } from '@/lib/tenants/queries';
 import { TenantPager } from './Pager';
 import styles from './tenants.module.css';
+import { unitName } from '@/lib/properties/format';
 
 type SetupRow = Awaited<ReturnType<ReturnType<typeof organizationTenants>['setupRows']>>[number];
 function href(
@@ -148,7 +149,7 @@ export function StatusView({
                     <strong>{row.tenant.name}</strong>
                     <small>
                       {row.property.name} ·{' '}
-                      {row.unit.isImplicit ? 'Single-unit' : `Unit ${row.unit.number}`}
+                      {row.unit.isImplicit ? 'Single-unit' : unitName(row.unit.number)}
                     </small>
                   </span>
                 </Link>

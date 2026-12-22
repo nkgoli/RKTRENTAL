@@ -7,7 +7,7 @@ import {
 } from '@/lib/leases/core';
 import { agreementOf } from './agreement';
 import { fieldLabel } from './fields';
-import { listText, longDate } from './format';
+import { listedTwice, listText, longDate } from './format';
 import { STEP, type EndDateOption, type WizardDraft, type WizardErrors } from './types';
 
 export { nextLeaseStart, renewalEnd };
@@ -119,6 +119,9 @@ export function validatePeople(
     errors.primaryTenantId = 'Choose a primary tenant from the selected tenants.';
   if (new Set(draft.tenantIds).size !== draft.tenantIds.length)
     errors.tenantIds = 'Each tenant can be added only once.';
+  const twice = listedTwice(draft.occupants, draft.tenantNames);
+  if (twice.length)
+    errors.occupants = `${listText(twice)} ${twice.length > 1 ? 'are already tenants' : 'is already a tenant'}.`;
   if (draft.occupants.trim().length > 200) errors.occupants = 'Keep this to 200 characters.';
   if (!draft.lessorName.trim()) errors.lessorName = 'Enter the landlord’s name.';
   if (!draft.lessorAddress.trim()) errors.lessorAddress = 'Enter the landlord’s address.';

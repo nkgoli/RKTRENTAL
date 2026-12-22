@@ -3,6 +3,7 @@ import { db } from '@/lib/db/client';
 import { dateInput, nextLeaseStart, parseLeaseDate } from '@/lib/leases/core';
 import { coerceDraft, fieldsFromTerms, homeFields, settle, snapshotTerms } from './draft-model';
 import { startingFees } from './fees';
+import { onlyOccupants } from './format';
 import { leaseRecords, recordFields, storedDraft } from './lease-terms';
 import { defaultTemplate, listTemplates } from './template-service';
 import { emptyDraft, type WizardDraft } from './types';
@@ -184,12 +185,14 @@ export async function renewalDraft(
   if (!source) return null;
   const draft = renewalDefaults(source);
   const home = features(source.unit);
+  const records = recordFields(draft, source);
   return {
     ...draft,
+    occupants: onlyOccupants(draft.occupants, records.tenantNames),
     ...(draft.lessorName && draft.lessorAddress
       ? {}
       : await habits(client, organizationId, source.unit)),
-    ...recordFields(draft, source),
+    ...records,
     balconyPatio: draft.balconyPatio || home.balconyPatio,
     sharedLaundry: draft.sharedLaundry || home.sharedLaundry,
     floodZone: draft.floodZone || home.floodZone,

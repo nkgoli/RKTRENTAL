@@ -147,6 +147,21 @@
   .scroll td[data-cell='status'] {
     margin-right: 30px;
   }
+  /* A draft has its bin beside the dates, clear of the status and the rent. */
+  .scroll :global(.table[data-mobile='cards'] tr:has(.action-danger) td[data-cell='sub']) {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .scroll :global(.table[data-mobile='cards'] tr:has(.action-danger) td[data-cell='actions']) {
+    position: relative;
+    top: auto;
+    right: auto;
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .scroll tr:has(:global(.action-danger)) td[data-cell='status'] {
+    margin-right: 0;
+  }
   /* Phone cards only flag leases that still need a signature. */
   .scroll td[data-cell='status']:has(.signed) {
     display: none;

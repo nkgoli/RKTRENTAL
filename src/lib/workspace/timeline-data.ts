@@ -3,6 +3,7 @@ import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import { ensureRentCharges, loadPropertyLedger } from '@/lib/ledger';
 import { buildTimeline, type Timeline } from './timeline';
 import { reminderContent } from '@/lib/notifications/reminder-content';
+import { unitName } from '@/lib/properties/format';
 
 /** Timeline for a property (one row per unit) or, with a unit in scope, for that unit alone. */
 export async function loadWorkspaceTimeline(organizationId: string, scope: ScopeFilter, now = new Date()): Promise<Timeline> {
@@ -18,7 +19,7 @@ export async function loadWorkspaceTimeline(organizationId: string, scope: Scope
     }),
   ]);
   return buildTimeline(
-    units.map((unit) => ({ id: unit.id, label: unit.isImplicit ? 'Whole property' : `Unit ${unit.number}` })),
+    units.map((unit) => ({ id: unit.id, label: unit.isImplicit ? 'Whole property' : unitName(unit.number) })),
     leases.map((lease) => ({
       id: lease.id,
       unitId: lease.unitId,

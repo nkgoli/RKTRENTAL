@@ -3,7 +3,8 @@ import ws from '@/components/lease-document/workspace.module.css';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
-import { formatDate, unitLabel } from '@/lib/properties/format';
+import { isMonthToMonth } from '@/lib/lease-create/lease-terms';
+import { term, unitLabel } from '@/lib/leases/format';
 import { FileLinks } from './FileLinks';
 import styles from './signing.module.css';
 
@@ -64,6 +65,7 @@ export async function LeaseAgreementList({
           },
         },
       },
+      draft: { select: { data: true } },
       agreements: { orderBy: { version: 'desc' }, take: 1, include: { parties: true } },
       documents: { where: { agreementFiles: { some: {} } }, orderBy: { createdAt: 'desc' } },
     },
@@ -87,9 +89,7 @@ export async function LeaseAgreementList({
           </span>
           <div className={styles.lease}>
             <strong>{unitLabel(lease.unit.property, lease.unit)}</strong>
-            <span>
-              {formatDate(lease.startDate)} – {formatDate(lease.endDate)}
-            </span>
+            <span>{term(lease.startDate, lease.endDate, isMonthToMonth(lease))}</span>
           </div>
           <div className={styles.leaseActions}>
             {state && <Badge tone={state.tone}>{state.label}</Badge>}

@@ -97,7 +97,7 @@ export const managerNav: ManagerNavGroup[] = [
         label: 'Leases',
         href: '/leases',
         icon: 'leases',
-        actions: [{ label: 'Create lease', href: '/leases/new', primary: true, icon: 'plus' }],
+        actions: [{ label: 'New lease', href: '/leases/new', primary: true, icon: 'plus' }],
       },
     ],
   },

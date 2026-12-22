@@ -115,7 +115,7 @@ export const GENERIC_FEES: TemplateFees = {
   graceDays: 5,
   moveInFee: '',
   petDeposit: '',
-  returnedPaymentFee: '35',
+  returnedPaymentFee: '25',
   keyFee: '',
 };
 

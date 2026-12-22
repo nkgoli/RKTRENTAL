@@ -3,8 +3,8 @@ import { db } from '@/lib/db/client';
 import { agreementDocument, type AgreementDocument } from '@/lib/esign/agreement-document';
 import { sentCopyIsCurrent } from '@/lib/esign/service';
 import { agreementOf, type Agreement } from '@/lib/lease-create/agreement';
-import { coerceDraft, fieldsFromTerms } from '@/lib/lease-create/draft-model';
-import { isOneDocument, storedDraft } from '@/lib/lease-create/lease-terms';
+import { fieldsFromTerms } from '@/lib/lease-create/draft-model';
+import { isMonthToMonth, isOneDocument, storedDraft } from '@/lib/lease-create/lease-terms';
 import type { WizardDraft } from '@/lib/lease-create/types';
 import { renewedLeaseId } from '@/lib/leases/core';
 import type { LeaseDetail } from '@/lib/leases/queries';
@@ -59,12 +59,11 @@ export async function leaseWriting(lease: LeaseDetail): Promise<LeaseWriting> {
   ]);
   const stored = { draft, termsSnapshot: lease.termsSnapshot };
   const raw = storedDraft(stored);
-  const written = isOneDocument(stored);
   const name = record(record(lease.termsSnapshot).template).name;
   return {
     raw,
-    written,
-    monthToMonth: written && coerceDraft(raw).endOption === 'month-to-month',
+    written: isOneDocument(stored),
+    monthToMonth: isMonthToMonth(stored),
     renewId: renewedLeaseId(stored),
     template: template ?? (typeof name === 'string' && name ? { id: null, name } : null),
   };

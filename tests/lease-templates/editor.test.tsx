@@ -32,7 +32,13 @@ import { ToastProvider } from '@/components/ui';
 const content = (patch: Partial<TemplateContent> = {}): TemplateContent => {
   const texas = stateLease('TX');
   const items = texas.items.filter((item) => ['rent', 'deposit', 'pets', 'quiet-hours'].includes(item.id));
-  return finishContent({ ...texas, items: items.map((item, order) => ({ ...item, order })), ...patch });
+  return finishContent({
+    ...texas,
+    items: items.map((item, order) => ({ ...item, order })),
+    // These four clauses state no fees.
+    defaultFees: { ...texas.defaultFees, lateFee: '', returnedPaymentFee: '' },
+    ...patch,
+  });
 };
 const template = (patch: Partial<EditableTemplate> = {}): EditableTemplate => ({
   id: 't1', version: 3, published: content(), content: content(), hasDraft: false,
@@ -169,6 +175,59 @@ describe('the template editor', () => {
     expect(period.value).toBe('30 days');
     await user.selectOptions(screen.getByLabelText('State'), '');
     expect(clause('Security deposit').textContent).toContain('within the time the law requires after');
+  });
+
+  it('shows clauses that contradict each other, and what fixes them', async () => {
+    const user = userEvent.setup();
+    const base = content();
+    const own = (id: string, title: string, body: string, order: number) =>
+      ({ id, section: 'CLAUSE' as const, title, body, order, required: false, includeWhen: 'ALWAYS' as const });
+    show(template({
+      hasDraft: true,
+      content: content({
+        items: [
+          ...base.items.filter((item) => item.section === 'CLAUSE'),
+          own('extra', 'Move-out deposit', 'Landlord will return the deposit within 14 days after move-out.', 90),
+          own('typed', 'Paying rent', 'The monthly rent is $1,500.', 91),
+        ],
+      }),
+    }));
+    // Each clause says what it disagrees with.
+    const deposit = clause('Move-out deposit');
+    const note = within(deposit).getByRole('note', { name: 'Conflict: Deposit return' });
+    expect(note.textContent).toBe('Deposit return 14 days here 30 days Security depositIgnore');
+
+    // Publishing stops at the list.
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(mocks.publish).not.toHaveBeenCalled();
+    const list = screen.getByRole('dialog', { name: 'Conflicts' });
+    expect(within(list).getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Rent', 'Deposit return']);
+
+    // A typed amount can become the lease's own field.
+    await user.click(within(list).getByRole('button', { name: 'Use field' }));
+    expect(clause('Paying rent').textContent).toContain('The monthly rent is Monthly rent.');
+    expect(screen.getByRole('button', { name: '1 conflict' })).toBeTruthy();
+
+    // One a manager has looked at can be set aside, and stays that way.
+    await user.click(within(deposit).getByRole('button', { name: 'Ignore' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /conflict/ })).toBeNull());
+    await waitFor(() => expect(status()).toBe('Draft saved'), { timeout: 3000 });
+    expect(mocks.save.mock.calls.at(-1)![1].ignored).toHaveLength(1);
+
+    mocks.publish.mockResolvedValueOnce({ template: template({ version: 4, revision: 9 }) });
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalledOnce());
+  });
+
+  it('offers the clause for a fee the lease never mentions', async () => {
+    const user = userEvent.setup();
+    show(template({ hasDraft: true, content: content({ defaultFees: { ...content().defaultFees, lateFee: '75' } }) }));
+    await user.click(screen.getByRole('button', { name: '1 conflict' }));
+    const list = screen.getByRole('dialog', { name: 'Conflicts' });
+    expect(within(list).getByRole('heading').textContent).toBe('Late fee');
+    await user.click(within(list).getByRole('button', { name: 'Add clause' }));
+    expect(clause('Late fee')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /conflict/ })).toBeNull());
   });
 
   it('previews the lease a tenant would read', async () => {

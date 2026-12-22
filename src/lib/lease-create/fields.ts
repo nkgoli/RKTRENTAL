@@ -37,6 +37,7 @@ export const LEASE_FIELDS: LeaseField[] = [
   lease('rent_due_day', 'Rent due day', 'Rent & fees', '1st'),
   lease('first_period', 'First rent period', 'Rent & fees', 'March 15, 2027 through March 31, 2027'),
   lease('prorated_rent', 'Prorated rent', 'Rent & fees', '$973.39'),
+  lease('first_rent_date', 'First rent date', 'Rent & fees', 'April 1, 2027'),
   lease('security_deposit', 'Security deposit', 'Rent & fees', '$1,775.00'),
   lease('move_in_fee', 'Move-in fee', 'Rent & fees', '$150.00'),
   lease('pet_deposit', 'Pet deposit', 'Rent & fees', '$250.00'),
@@ -56,8 +57,8 @@ export const LEASE_FIELDS: LeaseField[] = [
   shared('entry_notice', 'Notice before entry', 'Local rules', 'at least 24 hours’ notice'),
   shared('landlord_notice_period', 'Landlord’s notice to end', 'Local rules', '30 days'),
   shared('tenant_notice_period', 'Tenant’s notice to end', 'Local rules', '30 days'),
+  shared('move_in_report_days', 'Days to report damage', 'Local rules', '7'),
 
-  shared('move_in_report_days', 'Days to report damage', 'House rules', '7'),
   shared('possession_grace_days', 'Possession delay limit (days)', 'House rules', '14'),
   shared('guest_max_days', 'Guest stay limit (days)', 'House rules', '14'),
   shared('liability_coverage', 'Insurance coverage', 'House rules', '$100,000'),

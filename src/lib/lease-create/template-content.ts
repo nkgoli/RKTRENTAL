@@ -89,6 +89,9 @@ export function cleanContent(raw: unknown): TemplateContent {
     defaultFees: cleanFees(content.defaultFees),
     values: textMap(content.values, LIMITS.value),
     labels: textMap(content.labels, LIMITS.label),
+    ignored: (Array.isArray(content.ignored) ? content.ignored : [])
+      .filter((entry): entry is string => typeof entry === 'string' && entry.length <= 1000)
+      .slice(0, 200),
   };
 }
 
@@ -157,6 +160,7 @@ export function finishContent(content: TemplateContent): TemplateContent {
     defaultFees: cleanFees(content.defaultFees),
     values: filled(content.values),
     labels: filled(content.labels),
+    ignored: [...new Set(content.ignored)].sort(),
   };
 }
 

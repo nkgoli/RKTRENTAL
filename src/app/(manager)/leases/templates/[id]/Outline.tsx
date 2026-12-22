@@ -20,8 +20,8 @@ export function Outline({
 }: {
   items: TemplateItem[];
   current: string | null;
-  /** Clauses with something to fix. */
-  flagged: ReadonlySet<string>;
+  /** Clauses with something to fix, or that conflict with another one. */
+  flagged: ReadonlyMap<string, 'bad' | 'warn'>;
   /** Only finds and jumps to clauses. */
   readOnly?: boolean;
   onGo: (id: string) => void;
@@ -125,7 +125,7 @@ export function Outline({
                       <span className={styles.outlineNumber}>{index + 1}</span>
                       <span className={styles.outlineTitle}>{item.title.trim() || 'Untitled'}</span>
                       {flagged.has(item.id) && (
-                        <span className={styles.outlineFlag}>
+                        <span className={styles.outlineFlag} data-tone={flagged.get(item.id)}>
                           <span className={styles.srOnly}>, needs attention</span>
                         </span>
                       )}

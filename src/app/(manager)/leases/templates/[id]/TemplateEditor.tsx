@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -14,6 +15,7 @@ import {
 import { ConfirmDialog, Dialog, cx, useToast } from '@/components/ui';
 import { Glyph } from '@/components/lease-builder/icons';
 import { useBuilderShell } from '@/components/lease-builder/useBuilderShell';
+import { ConflictList, type ConflictActions } from '@/components/lease-document/Conflicts';
 import { PickList, type PickOption } from '@/components/lease-document/PickList';
 import { Popover, type Anchor } from '@/components/lease-document/Popover';
 import { SECTION_TITLES, Sheet, SheetSection } from '@/components/lease-document/Sheet';
@@ -21,6 +23,7 @@ import { TemplateSheet, chipLook } from '@/components/lease-document/TemplateShe
 import { useAutosave, type SaveOutcome } from '@/components/lease-document/useAutosave';
 import { useHistory } from '@/components/lease-document/useHistory';
 import { useMedia } from '@/components/lease-document/useMedia';
+import { templateConflicts, withLeaseField, type Conflict } from '@/lib/lease-create/conflicts';
 import {
   LEASE_FIELDS,
   LOCAL_RULE_KEYS,
@@ -41,6 +44,7 @@ import {
 import {
   changedItem,
   clauseSuggestions,
+  clauseWithField,
   duplicateItem,
   editRun,
   fieldFor,
@@ -49,6 +53,7 @@ import {
   moveItem,
   placeItem,
   removeItem,
+  setAside,
   setValue,
   sharedFields,
   updateItem,
@@ -115,6 +120,8 @@ export function TemplateEditor({
   const [picking, setPicking] = useState<Picking | null>(null);
   const [chip, setChip] = useState<{ id: string; key: string; element: HTMLElement } | null>(null);
   const [checked, setChecked] = useState(false);
+  /** Where the list of conflicts is open, and whether Publish opened it. */
+  const [listing, setListing] = useState<{ anchor: Element; publish: boolean } | null>(null);
   const [conditions, setConditions] = useState<ReadonlySet<IncludeWhen>>(
     () => new Set(SAMPLE_CONDITIONS),
   );
@@ -158,7 +165,20 @@ export function TemplateEditor({
 
   const found = useMemo(() => contentProblems(content), [content]);
   const problems = checked ? found : [];
-  const flagged = new Set(problems.flatMap((problem) => problem.itemId ?? []));
+  // Reading every clause again can wait until typing pauses.
+  const settled = useDeferredValue(content);
+  const conflicts = useMemo(() => templateConflicts(settled), [settled]);
+  const conflictsOf = useMemo(() => {
+    const byItem = new Map<string, Conflict[]>();
+    for (const conflict of conflicts)
+      for (const { itemId } of conflict.sides)
+        if (itemId) byItem.set(itemId, [...(byItem.get(itemId) ?? []), conflict]);
+    return byItem;
+  }, [conflicts]);
+  const flagged = new Map<string, 'bad' | 'warn'>([
+    ...[...conflictsOf.keys()].map((id) => [id, 'warn'] as const),
+    ...problems.flatMap(({ itemId }) => (itemId ? [[itemId, 'bad'] as const] : [])),
+  ]);
 
   function showProblem(problem: ContentProblem) {
     setMode('edit');
@@ -169,10 +189,12 @@ export function TemplateEditor({
     if (narrow) setSheet('panel');
   }
 
-  async function publish() {
+  async function publish(button?: Element) {
     if (busy) return;
     setChecked(true);
     if (found.length) return showProblem(found[0]);
+    if (button && templateConflicts(content).length) return setListing({ anchor: button, publish: true });
+    setListing(null);
     setBusy(true);
     try {
       if (!(await flush())) return;
@@ -345,6 +367,33 @@ export function TemplateEditor({
     redo();
   }, [redo]);
 
+  const conflictActions = useMemo<ConflictActions>(
+    () => ({
+      onGo: (id) => {
+        setListing(null);
+        setMode('edit');
+        focusClause(id, 'end');
+      },
+      onIgnore: (conflict) => change((current) => setAside(current, conflict.id)),
+      onUseField: (conflict, id) => {
+        const item = newest.current.items.find((entry) => entry.id === id);
+        const body = item && withLeaseField(item.title, item.body, conflict.subject);
+        if (body) change((current) => updateItem(current, id, { body }));
+        // Not a plain swap, so show where to make it.
+        else focusClause(id, 'end');
+      },
+      onAddClause: (conflict) => {
+        const ready = conflict.field && clauseWithField(conflict.field);
+        if (!ready) return;
+        const item = { ...ready, id: freshId(ready.id) };
+        setListing(null);
+        focusClause(item.id, 'end');
+        change((current) => insertItem(current, item));
+      },
+    }),
+    [change, focusClause, freshId],
+  );
+
   const on = useMemo<ClauseEvents>(
     () => ({
       activate: (id) => {
@@ -383,8 +432,9 @@ export function TemplateEditor({
       },
       undo: back,
       redo: forward,
+      conflict: conflictActions,
     }),
-    [back, change, focusClause, forward, freshId, handles, place, remove],
+    [back, change, conflictActions, focusClause, forward, freshId, handles, place, remove],
   );
 
   const { values, labels } = content;
@@ -493,6 +543,7 @@ export function TemplateEditor({
     mode === 'preview' ? preview.terms : mode === 'history' ? (versions.content?.items ?? []) : content.items;
 
   function show(next: Mode) {
+    setListing(null);
     setPicking(null);
     setChip(null);
     setSheet(null);
@@ -640,6 +691,20 @@ export function TemplateEditor({
             </button>
           )}
         </div>
+        {conflicts.length > 0 && mode !== 'history' && (
+          <button
+            type="button"
+            className={styles.conflictCount}
+            aria-expanded={listing !== null}
+            onClick={(event) => {
+              const anchor = event.currentTarget;
+              setListing((open) => (open ? null : { anchor, publish: false }));
+            }}
+          >
+            <Glyph name="alert" />
+            {conflicts.length === 1 ? '1 conflict' : `${conflicts.length} conflicts`}
+          </button>
+        )}
         <div className={styles.history}>
           <button
             type="button"
@@ -684,7 +749,7 @@ export function TemplateEditor({
             className={cx('btn btn-primary', styles.primary)}
             disabled={busy || (!hasDraft && autosave.status === 'saved')}
             aria-busy={busy || undefined}
-            onClick={() => void publish()}
+            onClick={(event) => void publish(event.currentTarget)}
           >
             {busy ? 'Publishing…' : 'Publish'}
           </button>
@@ -792,6 +857,7 @@ export function TemplateEditor({
                           last={index === list.length - 1}
                           titleProblem={problemFor(problems, item.id, 'title')}
                           bodyProblem={problemFor(problems, item.id, 'body')}
+                          conflicts={conflictsOf.get(item.id)}
                           chip={look}
                           on={on}
                         />
@@ -853,6 +919,26 @@ export function TemplateEditor({
         </Dialog>
       )}
 
+      {listing && conflicts.length > 0 && (
+        <Popover
+          anchor={listing.anchor}
+          label="Conflicts"
+          className={styles.conflictCard}
+          onClose={(escaped) => {
+            const { anchor } = listing;
+            setListing(null);
+            if (escaped && anchor instanceof HTMLElement) anchor.focus();
+          }}
+        >
+          <ConflictList conflicts={conflicts} look={look} {...conflictActions}>
+            {listing.publish && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void publish()}>
+                Publish anyway
+              </button>
+            )}
+          </ConflictList>
+        </Popover>
+      )}
       {picking?.kind === 'field' && (
         <PickList
           key="field"

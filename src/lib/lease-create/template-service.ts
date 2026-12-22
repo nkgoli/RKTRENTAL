@@ -27,7 +27,7 @@ const json = (value: unknown) => value as Prisma.InputJsonValue;
 
 /** The published wording of a stored template. */
 function rowContent(row: Row): TemplateContent {
-  const { values, labels } = cleanContent(row.fieldValues);
+  const { values, labels, ignored } = cleanContent(row.fieldValues);
   return {
     ...cleanContent({
       name: row.name,
@@ -37,6 +37,7 @@ function rowContent(row: Row): TemplateContent {
     }),
     values,
     labels,
+    ignored,
   };
 }
 
@@ -50,7 +51,7 @@ const columns = (content: TemplateContent) => ({
   name: content.name,
   state: content.state,
   defaultFees: json(content.defaultFees),
-  fieldValues: json({ values: content.values, labels: content.labels }),
+  fieldValues: json({ values: content.values, labels: content.labels, ignored: content.ignored }),
 });
 const itemRows = (items: TemplateItem[]) =>
   items.map(({ order, ...item }) => ({ ...item, sortOrder: order }));

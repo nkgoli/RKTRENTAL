@@ -119,6 +119,15 @@ export function changedItem(before: TemplateContent, after: TemplateContent): st
   return index < 0 ? null : (after.items[Math.min(index, after.items.length - 1)]?.id ?? null);
 }
 
+/** The ready-made clause that states a field, such as the late fee. */
+export const clauseWithField = (field: string): NewItem | undefined =>
+  [...GENERIC_ITEMS, ...CLAUSE_LIBRARY].find((item) => item.body.includes(`{{${field}}}`));
+
+export const setAside = (content: TemplateContent, id: string): TemplateContent => ({
+  ...content,
+  ignored: [...content.ignored.filter((entry) => entry !== id), id],
+});
+
 /** Finds the field someone typed a name for, or makes one of their own. */
 export function fieldFor(
   content: TemplateContent,

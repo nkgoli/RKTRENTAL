@@ -21,7 +21,7 @@ export const conditionsUsed = (content: Pick<TemplateContent, 'items'>): Set<Inc
 
 export const SAMPLE_CONDITIONS: IncludeWhen[] = [
   'FIXED_TERM', 'AUTO_RENEW', 'NO_PETS', 'MULTI_UNIT',
-  ...PREVIEW_SWITCHES.filter((condition) => !['FLOOD_ZONE', 'PRE_1978', 'PRORATED', 'PET_DEPOSIT'].includes(condition)),
+  ...PREVIEW_SWITCHES.filter((condition) => !['FLOOD_ZONE', 'PRE_1978', 'PRORATED', 'RENT_STARTS_LATER', 'PET_DEPOSIT'].includes(condition)),
 ];
 
 /** A made-up lease for which exactly these conditions hold. */
@@ -42,6 +42,7 @@ export function sampleContext(on: ReadonlySet<IncludeWhen>): TermsContext {
     floodZone: has('FLOOD_ZONE'),
     securityDeposit: has('SECURITY_DEPOSIT'),
     prorated: has('PRORATED'),
+    rentStartsLater: has('RENT_STARTS_LATER') && !has('PRORATED'),
     lateFee: has('LATE_FEE'),
     returnedFee: has('RETURNED_FEE'),
     keyFee: has('KEY_FEE'),

@@ -1,5 +1,5 @@
 import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
-import { toCents } from '@/lib/ledger/core';
+import { addMonths, monthKey, rentDueDate, toCents } from '@/lib/ledger/core';
 import { prorateFirstMonth } from '@/lib/ledger/lease-setup';
 import { fieldsIn, fillWording } from './fields';
 import { amountText, dateText, listText, longDate, ordinal } from './format';
@@ -9,12 +9,25 @@ export type TemplateSection = 'CLAUSE' | 'RULE' | 'DISCLOSURE';
 export const SECTIONS: TemplateSection[] = ['CLAUSE', 'RULE', 'DISCLOSURE'];
 export const INCLUDE_WHEN = [
   'ALWAYS', 'FIXED_TERM', 'MONTH_TO_MONTH', 'AUTO_RENEW', 'NO_AUTO_RENEW',
-  'PRORATED', 'LATE_FEE', 'RETURNED_FEE', 'KEY_FEE', 'MOVE_IN_FEE', 'SECURITY_DEPOSIT',
+  'PRORATED', 'RENT_STARTS_LATER', 'LATE_FEE', 'RETURNED_FEE', 'KEY_FEE', 'MOVE_IN_FEE', 'SECURITY_DEPOSIT',
   'PETS_ALLOWED', 'NO_PETS', 'PET_DEPOSIT', 'ASSIGNED_PARKING',
   'TENANT_UTILITIES', 'LANDLORD_UTILITIES', 'APPLIANCES', 'LANDLORD_PHONE',
   'MULTI_UNIT', 'SINGLE_FAMILY', 'BALCONY_PATIO', 'SHARED_LAUNDRY', 'FLOOD_ZONE', 'PRE_1978',
 ] as const;
 export type IncludeWhen = (typeof INCLUDE_WHEN)[number];
+/** Conditions no single lease can meet at once, so their clauses never appear side by side. */
+export const NEVER_TOGETHER: readonly (readonly [IncludeWhen, IncludeWhen])[] = [
+  ['FIXED_TERM', 'MONTH_TO_MONTH'],
+  ['AUTO_RENEW', 'MONTH_TO_MONTH'],
+  ['NO_AUTO_RENEW', 'MONTH_TO_MONTH'],
+  ['AUTO_RENEW', 'NO_AUTO_RENEW'],
+  ['PRORATED', 'RENT_STARTS_LATER'],
+  ['PETS_ALLOWED', 'NO_PETS'],
+  ['PET_DEPOSIT', 'NO_PETS'],
+  ['MULTI_UNIT', 'SINGLE_FAMILY'],
+];
+export const canMeet = (a: IncludeWhen, b: IncludeWhen): boolean =>
+  !NEVER_TOGETHER.some((pair) => pair.includes(a) && pair.includes(b) && a !== b);
 export type TemplateItem = {
   id: string;
   section: TemplateSection;
@@ -43,10 +56,12 @@ export type TemplateContent = {
   values: Record<string, string>;
   /** Names a manager gave to fields of their own. */
   labels: Record<string, string>;
+  /** Conflicts a manager looked at and set aside. */
+  ignored: string[];
 };
 /** A published version. Leases made before state, values and labels existed do not have them. */
 export type TemplateDefinition = Pick<TemplateContent, 'name' | 'items' | 'defaultFees'> &
-  Partial<Pick<TemplateContent, 'state' | 'values' | 'labels'>> & { id: string; version: number };
+  Partial<Pick<TemplateContent, 'state' | 'values' | 'labels' | 'ignored'>> & { id: string; version: number };
 export type TermOverride = {
   included?: boolean;
   title?: string;
@@ -67,6 +82,7 @@ export type TermsContext = {
   securityDeposit?: boolean;
   autoRenew?: boolean;
   prorated?: boolean;
+  rentStartsLater?: boolean;
   lateFee?: boolean;
   returnedFee?: boolean;
   keyFee?: boolean;
@@ -77,6 +93,8 @@ export type TermsContext = {
   values?: Record<string, string>;
 };
 export type ResolvedTerm = TemplateItem & {
+  /** The wording with its fields still in it. */
+  source: string;
   included: boolean;
   reason: string;
   edited: boolean;
@@ -87,6 +105,12 @@ export type ResolvedTerm = TemplateItem & {
 const lower = (text: string) =>
   /^[A-Z][^A-Z]*$/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 const positive = (value?: string) => Number(parseMoney(value ?? '') ?? 0) > 0;
+
+/** The first rent due date on or after the start; the ledger charges full rent from there. */
+function firstDueDate(start: Date, dueDay = 1): Date {
+  const month = monthKey(start);
+  return rentDueDate(start.getUTCDate() <= dueDay ? month : addMonths(month, 1), dueDay);
+}
 
 /** What the lease's own steps say: which conditions hold, and the value of every lease field. */
 export function contextFromDraft(draft: {
@@ -105,9 +129,11 @@ export function contextFromDraft(draft: {
 }): TermsContext {
   const start = parseLeaseDate(draft.startDate ?? '');
   const rent = parseMoney(draft.monthlyRent ?? '');
-  const proration = draft.prorateFirstMonth && start && rent
+  // The days before the first due date: charged by the day, or free.
+  const opening = start && rent
     ? prorateFirstMonth(start, toCents(rent), parseLeaseDate(draft.endDate ?? '') ?? undefined, draft.rentDueDay)
     : null;
+  const proration = draft.prorateFirstMonth ? opening : null;
   const list = (items: string[] = []) => (items.length ? listText(items.map(lower)) : '');
   const lateFee = draft.lateFeeEnabled !== false && positive(draft.lateFee);
   const phone = draft.lessorPhone?.trim() ?? '';
@@ -118,7 +144,8 @@ export function contextFromDraft(draft: {
     monthly_rent: amountText(draft.monthlyRent),
     rent_due_day: draft.rentDueDay ? ordinal(draft.rentDueDay) : '',
     start_date: dateText(draft.startDate), end_date: dateText(draft.endDate),
-    first_period: proration ? `${longDate(proration.from)} through ${longDate(proration.to)}` : '',
+    first_period: opening ? `${longDate(opening.from)} through ${longDate(opening.to)}` : '',
+    first_rent_date: start ? longDate(firstDueDate(start, draft.rentDueDay)) : '',
     prorated_rent: proration ? amountText((proration.cents / 100).toFixed(2)) : '',
     security_deposit: amountText(draft.deposit),
     late_fee: lateFee ? amountText(draft.lateFee) : '$0.00',
@@ -138,7 +165,7 @@ export function contextFromDraft(draft: {
     propertyType: draft.propertyType, tenantUtilities: draft.tenantUtilities, yearBuilt: draft.yearBuilt,
     balconyPatio: draft.balconyPatio, sharedLaundry: draft.sharedLaundry, floodZone: draft.floodZone,
     securityDeposit: positive(draft.deposit), autoRenew: draft.options.includes('auto-renew'),
-    prorated: Boolean(proration), lateFee, returnedFee: positive(draft.returnedPaymentFee),
+    prorated: Boolean(proration), rentStartsLater: Boolean(opening && !proration), lateFee, returnedFee: positive(draft.returnedPaymentFee),
     keyFee: positive(draft.keyFee), moveInFee: Boolean(draft.moveInFeeEnabled) && positive(draft.moveInFee),
     landlordUtilities: Boolean(draft.landlordUtilities?.length),
     appliances: Boolean(draft.appliances?.length), landlordPhone: Boolean(phone),
@@ -149,7 +176,7 @@ export function contextFromDraft(draft: {
 export const CONDITION_LABELS: Record<IncludeWhen, string> = {
   ALWAYS: 'Always', FIXED_TERM: 'Fixed term', MONTH_TO_MONTH: 'Month-to-month',
   AUTO_RENEW: 'Continues monthly', NO_AUTO_RENEW: 'Ends on end date',
-  PRORATED: 'Prorated first month', LATE_FEE: 'Late fee', RETURNED_FEE: 'Returned payment fee',
+  PRORATED: 'Prorated first month', RENT_STARTS_LATER: 'Rent starts later', LATE_FEE: 'Late fee', RETURNED_FEE: 'Returned payment fee',
   KEY_FEE: 'Key fee', MOVE_IN_FEE: 'Move-in fee', SECURITY_DEPOSIT: 'Security deposit',
   PETS_ALLOWED: 'Pets allowed', NO_PETS: 'No pets', PET_DEPOSIT: 'Pet deposit',
   ASSIGNED_PARKING: 'Assigned parking', TENANT_UTILITIES: 'Tenant pays utilities',
@@ -173,6 +200,7 @@ export function conditionReason(condition: IncludeWhen, context: TermsContext): 
     case 'AUTO_RENEW': return because(fixed && context.autoRenew, 'the lease continues month to month');
     case 'NO_AUTO_RENEW': return because(fixed && !context.autoRenew, 'the lease ends on its end date');
     case 'PRORATED': return because(context.prorated, 'the first month is prorated');
+    case 'RENT_STARTS_LATER': return because(context.rentStartsLater, 'rent starts on the first due date');
     case 'LATE_FEE': return because(context.lateFee, 'a late fee is set');
     case 'RETURNED_FEE': return because(context.returnedFee, 'a returned payment fee is set');
     case 'KEY_FEE': return because(context.keyFee, 'a key fee is set');
@@ -225,7 +253,7 @@ export function resolveTerms(
       : item.body);
     const body = fillWording(sourceBody, (key) => fieldValue(key, context, definition));
     const old = previous.find((entry) => entry.id === item.id);
-    return { ...item, title, body, included,
+    return { ...item, title, body, source: sourceBody, included,
       reason: override.included !== undefined ? 'Selected manually' : reason ?? 'Condition is not met',
       edited: override.title !== undefined || override.body !== undefined || Boolean(override.section),
       changed: previous.length > 0 && (Boolean(old) !== included || (old && (old.title !== title || old.body !== body))),

@@ -146,6 +146,153 @@
   white-space: nowrap;
 }
 
+/* Two clauses that cannot both be true. */
+.conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--rr-warn-bg);
+  color: var(--design-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.conflict > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: -6px;
+  color: var(--rr-warn);
+}
+.conflict strong {
+  color: var(--rr-warn);
+  font-weight: 600;
+}
+.conflictSide {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+}
+.conflictSide > span:last-child:not(.chip) {
+  color: var(--design-muted);
+}
+.conflictSide > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--design-muted);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: #c9b697;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.conflictSide > button:hover {
+  color: var(--design-text);
+}
+.conflictActions {
+  display: inline-flex;
+  gap: 14px;
+  margin-left: auto;
+}
+.conflictActions button,
+.conflicts header button {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--design-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.conflictActions button:hover,
+.conflicts header button:hover {
+  text-decoration: underline;
+}
+.conflicts {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+.conflicts ul {
+  flex: 1;
+  max-height: 420px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.conflicts li {
+  padding: 12px 16px;
+}
+.conflicts li + li {
+  border-top: 1px solid var(--rr-border);
+}
+.conflicts header {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+.conflicts h3 {
+  flex: 1;
+  margin: 0;
+  font-family: var(--design-font);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.conflicts p {
+  margin: 4px 0 0;
+  color: var(--design-muted);
+  font-size: 13px;
+}
+.conflictRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  width: calc(100% + 16px);
+  margin: 2px -8px 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.conflictRow > span:first-child {
+  min-width: 0;
+  color: var(--design-muted);
+}
+.conflictRow > span:last-child {
+  flex: none;
+  max-width: 60%;
+  text-align: right;
+}
+button.conflictRow {
+  cursor: pointer;
+}
+button.conflictRow:hover {
+  background: var(--rr-hover);
+}
+.conflicts footer {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--rr-border);
+}
+
 /* Facts */
 .facts {
   display: grid;

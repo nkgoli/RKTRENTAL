@@ -8,7 +8,8 @@ export type LocalField =
   | 'deposit_return_period'
   | 'entry_notice'
   | 'landlord_notice_period'
-  | 'tenant_notice_period';
+  | 'tenant_notice_period'
+  | 'move_in_report_days';
 
 /** Where a rule comes from. */
 export type Source = { cite: string; url?: string };

@@ -3,10 +3,12 @@
 import { memo, useImperativeHandle, useRef, type Ref } from 'react';
 import { RowMenu, cx } from '@/components/ui';
 import { Glyph } from '@/components/lease-builder/icons';
+import { ConflictNote, type ConflictActions } from '@/components/lease-document/Conflicts';
 import { ConditionTag } from '@/components/lease-document/TemplateSheet';
 import { WordingEditor, type WordingHandle } from '@/components/lease-document/WordingEditor';
 import type { ChipLook } from '@/components/lease-document/wording-dom';
 import doc from '@/components/lease-document/document.module.css';
+import type { Conflict } from '@/lib/lease-create/conflicts';
 import type { ContentProblem } from '@/lib/lease-create/template-content';
 import {
   CONDITION_LABELS,
@@ -17,7 +19,7 @@ import styles from './template-editor.module.css';
 
 const CONDITION_GROUPS: [string, IncludeWhen[]][] = [
   ['Term', ['FIXED_TERM', 'MONTH_TO_MONTH', 'AUTO_RENEW', 'NO_AUTO_RENEW']],
-  ['Money', ['SECURITY_DEPOSIT', 'PRORATED', 'LATE_FEE', 'RETURNED_FEE', 'MOVE_IN_FEE', 'KEY_FEE']],
+  ['Money', ['SECURITY_DEPOSIT', 'PRORATED', 'RENT_STARTS_LATER', 'LATE_FEE', 'RETURNED_FEE', 'MOVE_IN_FEE', 'KEY_FEE']],
   ['Pets', ['PETS_ALLOWED', 'NO_PETS', 'PET_DEPOSIT']],
   ['Home', ['MULTI_UNIT', 'SINGLE_FAMILY', 'ASSIGNED_PARKING', 'APPLIANCES', 'BALCONY_PATIO', 'SHARED_LAUNDRY', 'FLOOD_ZONE', 'PRE_1978']],
   ['Utilities and contact', ['TENANT_UTILITIES', 'LANDLORD_UTILITIES', 'LANDLORD_PHONE']],
@@ -39,6 +41,7 @@ type Props = {
   last: boolean;
   titleProblem?: string;
   bodyProblem?: string;
+  conflicts?: Conflict[];
   chip: (key: string) => ChipLook;
   on: ClauseEvents;
 };
@@ -51,6 +54,7 @@ export type ClauseEvents = {
   action: (id: string, action: ClauseAction) => void;
   undo: () => void;
   redo: () => void;
+  conflict: ConflictActions;
 };
 
 export const problemFor = (problems: ContentProblem[], id: string, part: 'title' | 'body') =>
@@ -66,6 +70,7 @@ export const ClauseBlock = memo(function ClauseBlock({
   last,
   titleProblem,
   bodyProblem,
+  conflicts,
   chip,
   on,
 }: Props) {
@@ -199,6 +204,15 @@ export const ClauseBlock = memo(function ClauseBlock({
             {bodyProblem}
           </p>
         )}
+        {conflicts?.map((conflict) => (
+          <ConflictNote
+            key={conflict.id}
+            conflict={conflict}
+            itemId={item.id}
+            look={chip}
+            {...on.conflict}
+          />
+        ))}
       </div>
     </section>
   );

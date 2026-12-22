@@ -91,6 +91,9 @@ export async function refundPaymentAction(data: FormData) {
 export async function runPayoutsAction(data: FormData) {
   const session = await requireManagerRole();
   const month = text(data, 'month') || monthKey(new Date());
-  const result = await runOwnerPayouts(session.organizationId, month);
+  // With one property on screen, only its amount was confirmed.
+  const result = await runOwnerPayouts(session.organizationId, month, {
+    propertyId: text(data, 'propertyId') || undefined,
+  });
   back(result.sent ? 'payouts-sent' : 'payouts-none', data);
 }

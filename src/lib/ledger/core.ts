@@ -85,6 +85,13 @@ export function formatUsd(cents: Cents): string {
   return `${cents < 0 ? '-' : ''}$${dollars}${rest}`;
 }
 
+/** How much of an amount is paid, in whole percent: 100 only once nothing is left. */
+export function percentPaid(paidCents: Cents, dueCents: Cents): number {
+  if (dueCents <= 0) return 0;
+  if (paidCents >= dueCents) return 100;
+  return Math.min(99, Math.round((paidCents / dueCents) * 100));
+}
+
 export function assertCents(value: number, allowNegative = false): void {
   if (!Number.isSafeInteger(value) || (!allowNegative && value < 0))
     throw new Error('Amount must be a whole number of cents');
@@ -370,9 +377,27 @@ export function planLateFees(
 
 // ---------------------------------------------------------------------------------------- rent roll
 
+/** What makes a lease late, and by how much: rent past its grace period and late fees, unpaid. */
+export const lateRentCents = (
+  allocations: ChargeAllocation[],
+  graceDays: number,
+  asOf: Date,
+): Cents =>
+  allocations.reduce(
+    (sum, { charge, outstandingCents }) =>
+      (charge.kind === 'RENT' || charge.kind === 'LATE_FEE') && isOverdue(charge, graceDays, asOf)
+        ? sum + outstandingCents
+        : sum,
+    0,
+  );
+
 export type RentStatus = 'PAID' | 'PENDING' | 'LATE' | 'AUTOPAY';
 
-/** Status of one month's rent for a lease, as shown on the rent roll. */
+/**
+ * Status of one month's rent for a lease, as shown on the rent roll. Payments go to the oldest rent
+ * first, so while an earlier month is late this one is too. Autopay says how rent will come in; once
+ * the grace period is over and it has not, the rent is late like any other.
+ */
 export function rentStatus(input: {
   lease: LeaseTerms;
   month: string;
@@ -391,10 +416,15 @@ export function rentStatus(input: {
   // Pending payments cover what is left (e.g. an ACH debit in flight): wait for the provider.
   if (balance.pendingCents >= balance.outstandingCents && balance.pendingCents > 0)
     return { status: 'PENDING', outstandingCents, rent };
-  if (autopay) return { status: 'AUTOPAY', outstandingCents, rent };
-  if (isPastGrace(rent.dueDate, lease.graceDays, asOf))
-    return { status: 'LATE', outstandingCents, rent };
-  return { status: 'PENDING', outstandingCents, rent };
+  const late = balance.allocations.some(
+    ({ charge, outstandingCents: open }) =>
+      charge.kind === 'RENT' &&
+      open > 0 &&
+      charge.dueDate <= rent.dueDate &&
+      isPastGrace(charge.dueDate, lease.graceDays, asOf),
+  );
+  if (late) return { status: 'LATE', outstandingCents, rent };
+  return { status: autopay ? 'AUTOPAY' : 'PENDING', outstandingCents, rent };
 }
 
 // ---------------------------------------------------------------------------------------- refunds

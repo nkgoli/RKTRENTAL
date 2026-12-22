@@ -84,8 +84,6 @@ export type DashboardData = {
   unitsTotal: number;
   propertyCount: number;
   occupancyPercent: number;
-  rentDueCents: number;
-  rentCollectedCents: number;
   overdueCents: number;
   overdueLeaseCount: number;
   openApplications: number;
@@ -148,7 +146,7 @@ function collectionMonths(
 }
 
 /**
- * Rent due and collected for each of the last `length` months, summed in SQL
+ * Rent due and money received in each of the last `length` months, summed in SQL
  * so five years of payments cost one query and `length` rows. Same rules as
  * collectionMonths: leases that overlap the month, settled payments paid in it.
  */
@@ -347,7 +345,6 @@ export async function loadDashboardData(
     (lease) =>
       lease.startDate < nextMonthStart && lease.endDate >= currentMonthStart,
   );
-  const currentCollection = collectionMonths(activeMonthLeases, now).at(-1)!;
   const collection = collectionMonths(leases, now);
   // Same scope as the Payments rent roll: leases running this month, not balances left on ended leases.
   const overdue = overdueSummary(activeMonthLeases, todayEnd);
@@ -445,8 +442,6 @@ export async function loadDashboardData(
     unitsTotal: units.length,
     propertyCount: new Set(units.map((unit) => unit.propertyId)).size,
     occupancyPercent: units.length ? Math.round((unitsOccupied / units.length) * 100) : 0,
-    rentDueCents: currentCollection.dueCents,
-    rentCollectedCents: currentCollection.collectedCents,
     overdueCents: overdue.overdueCents,
     overdueLeaseCount: overdue.overdueLeaseCount,
     openApplications,

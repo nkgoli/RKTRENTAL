@@ -204,6 +204,8 @@ describe('loadDashboardView', () => {
     ]);
     expect(view.expiringSoonCount).toBe(1);
     expect(view.rentRoll).toMatchObject({
+      dueCents: 100_000,
+      paidCents: 0,
       openCount: 1,
       openCents: 100_000,
       lateTenants: ['Alex Rivera'],

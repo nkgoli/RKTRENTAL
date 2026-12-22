@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { DashboardView } from '@/components/dashboard/assemble';
 
-const { load, guard, trouble } = vi.hoisted(() => ({
+const { load, guard, trouble, post } = vi.hoisted(() => ({
+  post: vi.fn(async () => 0),
   load: vi.fn(),
   guard: vi.fn(),
   trouble: vi.fn(async (): Promise<string | null> => null),
@@ -13,6 +14,10 @@ vi.mock('@/components/dashboard/assemble', () => ({
 }));
 vi.mock('@/lib/auth/access', () => ({ requireManagerRole: guard }));
 vi.mock('@/lib/notifications/history', () => ({ emailTrouble: trouble }));
+vi.mock('@/lib/ledger', async (original) => ({
+  ...(await original<typeof import('@/lib/ledger')>()),
+  ensureRentCharges: post,
+}));
 import DashboardPage from '@/app/(manager)/dashboard/page';
 import DashboardError from '@/app/(manager)/dashboard/error';
 
@@ -22,8 +27,6 @@ const empty: DashboardView = {
   unitsTotal: 0,
   propertyCount: 0,
   occupancyPercent: 0,
-  rentDueCents: 0,
-  rentCollectedCents: 0,
   overdueCents: 0,
   overdueLeaseCount: 0,
   openApplications: 0,
@@ -37,7 +40,15 @@ const empty: DashboardView = {
   pastDueTenants: [],
   attention: [],
   properties: [],
-  rentRoll: { openCents: 0, openCount: 0, lateCents: 0, lateCount: 0, lateTenants: [] },
+  rentRoll: {
+    dueCents: 0,
+    paidCents: 0,
+    openCents: 0,
+    openCount: 0,
+    lateCents: 0,
+    lateCount: 0,
+    lateTenants: [],
+  },
   applicationStatusCounts: { SUBMITTED: 0, SCREENING: 0, REVIEW: 0 },
   urgentRequest: null,
 };
@@ -69,9 +80,9 @@ describe('dashboard presentation', () => {
     guard.mockResolvedValue({ organizationId: 'org-current', name: 'Jordan Mills' });
     load.mockResolvedValue({
       ...empty,
-      rentDueCents: 100000,
-      rentCollectedCents: 75000,
       rentRoll: {
+        dueCents: 100000,
+        paidCents: 75000,
         openCents: 30000,
         openCount: 2,
         lateCents: 25000,
@@ -105,6 +116,7 @@ describe('dashboard presentation', () => {
     });
     const html = renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve({}) }));
     expect(html).toContain('75% collected');
+    expect(html).toContain('collected of $1,000 due this month');
     expect(html).toContain('$300 open across 2 leases · 1 late');
     expect(html).toContain('1 lease late · $250');
     expect(html).toContain('Chloe Fisher');
@@ -120,14 +132,33 @@ describe('dashboard presentation', () => {
     expect(html).toContain('<span class="badge warning">Nov 30 · 42 days</span>');
   });
 
-  it('flags scheduled rent without open charges instead of claiming full collection', async () => {
+  it('says what is still to come instead of claiming that everything is paid', async () => {
     guard.mockResolvedValue({ organizationId: 'org-current', name: 'Jordan Mills' });
-    load.mockResolvedValue({ ...empty, rentDueCents: 125000 });
-    const html = renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve({}) }));
-    expect(html).toContain('Review this month’s rent');
-    expect(html).toContain('Check posted charges');
-    expect(html).not.toContain('All paid up');
-    expect(html).not.toContain('No rent is late');
+    const page = async (paidCents: number) => {
+      load.mockResolvedValue({
+        ...empty,
+        rentRoll: { ...empty.rentRoll, dueCents: 125000, paidCents },
+      });
+      return renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve({}) }));
+    };
+    const early = await page(25000);
+    expect(early).toContain('No rent is late');
+    expect(early.match(/\$1,000 due later this month/g)).toHaveLength(2);
+    expect(early).not.toContain('All paid up');
+    const done = await page(125000);
+    expect(done).toContain('100% collected');
+    expect(done).toContain('All paid up this month');
+    expect(done).not.toContain('due later this month');
+  });
+
+  it('posts the rent of a new month before it reads it', async () => {
+    guard.mockResolvedValue({ organizationId: 'org-current', name: 'Jordan Mills' });
+    load.mockResolvedValue(empty);
+    post.mockClear();
+    load.mockClear();
+    await DashboardPage({ searchParams: Promise.resolve({}) });
+    expect(post).toHaveBeenCalledWith('org-current', expect.any(Date));
+    expect(post.mock.invocationCallOrder[0]).toBeLessThan(load.mock.invocationCallOrder[0]);
   });
 
   it('points out automatic emails that don’t get out, and only then', async () => {

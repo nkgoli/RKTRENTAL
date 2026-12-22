@@ -165,12 +165,14 @@ describe('loadDashboardData', () => {
       unitsTotal: 4,
       occupancyPercent: 50,
       propertyCount: 1,
-      rentDueCents: 185_000,
-      rentCollectedCents: 185_000,
       openApplications: 2,
       openMaintenanceRequests: 2,
       urgentMaintenanceRequests: 1,
       expiringLeases: [{ id: 'seed-lease-maple-11', tenantName: 'Alex Rivera', propertyName: 'Maple Court' }],
+    });
+    expect(dashboard.collection.at(-1)).toMatchObject({
+      dueCents: 185_000,
+      collectedCents: 185_000,
     });
     expect(dashboard.activity.map((item) => item.title)).toContain('New rental application');
   });

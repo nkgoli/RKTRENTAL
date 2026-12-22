@@ -24,6 +24,7 @@ import {
   loadPaymentsOverview,
   monthKey,
   monthStart,
+  percentPaid,
   type RentRollRow,
   type RentStatus,
 } from '@/lib/ledger';
@@ -87,7 +88,7 @@ const shortDate = (date: Date) =>
 
 function filterRows(rows: RentRollRow[], filter: string) {
   if (filter === 'paid') return rows.filter((r) => r.status === 'PAID');
-  if (filter === 'open') return rows.filter((r) => r.status !== 'PAID');
+  if (filter === 'open') return rows.filter((r) => r.status !== 'PAID' || r.outstandingCents > 0);
   if (filter === 'late') return rows.filter((r) => r.status === 'LATE');
   return rows;
 }
@@ -132,10 +133,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
       {label} ({filterRows(overview.rows, value).length})
     </Link>
   );
-  const rentDueCents = overview.rows.reduce((sum, row) => sum + row.rentCents, 0);
-  const collectedPercent = rentDueCents
-    ? Math.min(100, Math.round((overview.collectedCents / rentDueCents) * 100))
-    : 0;
+  const { rentDueCents, rentPaidCents } = overview;
+  const collectedPercent = percentPaid(rentPaidCents, rentDueCents);
   const paidOut = overview.payouts.reduce((s, p) => s + p.paidOutCents, 0);
   const payoutShare = Math.round(
     (paidOut / Math.max(1, paidOut + overview.payoutReadyCents)) * 100,
@@ -178,8 +177,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
         scene="payments"
         label={`Payment totals for ${monthLabel(month)}`}
         eyebrow={`Collected · ${monthLabel(month)}`}
-        value={formatUsd(overview.collectedCents).replace(/\.00$/, '')}
-        detail={`of ${formatUsd(rentDueCents).replace(/\.00$/, '')} rent due`}
+        value={formatUsd(rentPaidCents)}
+        detail={`of ${formatUsd(rentDueCents)} rent due`}
         progress={{ label: `${collectedPercent}% collected`, value: collectedPercent }}
         stats={[
           {

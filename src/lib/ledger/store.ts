@@ -8,6 +8,7 @@ import {
   assessLateFee,
   centsToDecimal,
   computeBalance,
+  lateRentCents,
   manualPaymentRef,
   monthKey,
   monthStart,
@@ -395,13 +396,14 @@ export const ownerPayouts = (organizationId: string, month: string, client: Clie
   payoutPlans(organizationId, month, client);
 
 /**
- * Sends every property's ready amount to its owner through the PaymentsProvider. The provider call
- * carries a deterministic idempotency key, so re-running with unchanged money sends nothing twice.
+ * Sends the ready amount of every property, or of one, to its owner through the PaymentsProvider.
+ * The provider call carries a deterministic idempotency key, so re-running with unchanged money
+ * sends nothing twice.
  */
 export async function runOwnerPayouts(
   organizationId: string,
   month: string,
-  options: { client?: Client; provider?: PaymentsProvider } = {},
+  options: { client?: Client; provider?: PaymentsProvider; propertyId?: string } = {},
 ): Promise<{ sent: number; totalCents: Cents }> {
   const client = options.client ?? db;
   const provider = options.provider ?? (await paymentsProvider(organizationId));
@@ -409,6 +411,7 @@ export async function runOwnerPayouts(
   let totalCents = 0;
   for (const plan of await payoutPlans(organizationId, month, client)) {
     if (plan.readyCents <= 0) continue;
+    if (options.propertyId && plan.propertyId !== options.propertyId) continue;
     const result = await provider.payout({
       money: { amountCents: plan.readyCents, currency: 'usd' },
       idempotencyKey: plan.idempotencyKey,
@@ -460,7 +463,9 @@ export type RentRollRow = {
 export type PaymentsOverview = {
   month: string;
   rows: RentRollRow[];
-  collectedCents: Cents;
+  /** This month's rent, and how much of it is paid, whenever the money came in. */
+  rentDueCents: Cents;
+  rentPaidCents: Cents;
   outstandingCents: Cents;
   openCount: number;
   lateCents: Cents;
@@ -506,8 +511,11 @@ export async function loadPaymentsOverview(
     },
   });
 
+  // A month that is over shows what is still open from it or before, not what came due since.
+  const dueBy = end <= asOf ? new Date(end.getTime() - 1) : asOf;
   const rows: RentRollRow[] = [];
-  let collectedCents = 0;
+  let rentDueCents = 0;
+  let rentPaidCents = 0;
   let outstandingCents = 0;
   let lateCents = 0;
   let lateCount = 0;
@@ -518,7 +526,7 @@ export async function loadPaymentsOverview(
     const payments = lease.payments.map(toLedgerPayment);
     const rent = charges.find((c) => c.description === rentKey(lease.id, month));
     if (!rent) continue;
-    const { status, outstandingCents: owed } = rentStatus({
+    const { status, outstandingCents: unpaid } = rentStatus({
       lease: terms,
       month,
       charges,
@@ -533,17 +541,15 @@ export async function loadPaymentsOverview(
     const name = tenant?.name ?? 'Unassigned tenant';
     const succeeded = payments.filter((p) => p.status === 'SUCCEEDED');
     const last = succeeded.at(-1);
-    collectedCents += lease.payments
-      .filter((p) => p.status === 'SUCCEEDED' && p.paidAt && p.paidAt >= start && p.paidAt < end)
-      .reduce((sum, p) => sum + toCents(p.amount), 0);
-    // Only balances that are due by asOf count as outstanding.
-    const due = computeBalance(charges, payments, asOf);
+    rentDueCents += rent.amountCents;
+    rentPaidCents += rent.amountCents - unpaid;
+    const due = computeBalance(charges, payments, dueBy);
     if (due.outstandingCents > 0) {
       outstandingCents += due.outstandingCents;
       openCount += 1;
     }
     if (status === 'LATE') {
-      lateCents += owed + (lateFee ? lateFee.amountCents : 0);
+      lateCents += lateRentCents(due.allocations, terms.graceDays, asOf);
       lateCount += 1;
     }
     rows.push({
@@ -588,7 +594,8 @@ export async function loadPaymentsOverview(
   return {
     month,
     rows,
-    collectedCents,
+    rentDueCents,
+    rentPaidCents,
     outstandingCents,
     openCount,
     lateCents,

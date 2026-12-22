@@ -3,6 +3,7 @@
  * payments band, inset stats, lease terms and the unit list order. Every figure comes from
  * live records; nothing here is sample data.
  */
+import { percentPaid } from '@/lib/ledger/core';
 import { formatDate, formatMoney, unitName as nameOf } from '@/lib/properties/format';
 import { daysBetween } from '@/lib/workspace/timeline';
 import type { PaymentsMonth } from '@/lib/workspace/timeline-data';
@@ -127,10 +128,7 @@ export type PaymentsView = {
 
 /** Lead figure, detail and meter wording for "Payments this month". */
 export function paymentsView(payments: PaymentsMonth, today: Date): PaymentsView {
-  const percent =
-    payments.dueCents > 0
-      ? Math.min(100, Math.round((payments.paidCents / payments.dueCents) * 100))
-      : 0;
+  const percent = percentPaid(payments.paidCents, payments.dueCents);
   const overdueCents = payments.overdue?.amountCents ?? 0;
   const detail = !payments.hasCharges
     ? 'No rent charges due this month'

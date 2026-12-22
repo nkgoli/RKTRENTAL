@@ -11,7 +11,7 @@ import { SummaryBand } from '@/components/ui/SummaryBand';
 import { collectionRangeFrom, EXPIRING_WINDOW_DAYS } from '@/lib/dashboard/queries';
 import { requireManagerRole } from '@/lib/auth/access';
 import { emailTrouble } from '@/lib/notifications/history';
-import { formatUsd } from '@/lib/ledger';
+import { ensureRentCharges, formatUsd, percentPaid } from '@/lib/ledger';
 import styles from './dashboard.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -59,18 +59,20 @@ export default async function DashboardPage({
   const session = await requireManagerRole();
   const now = new Date();
   const range = collectionRangeFrom((await searchParams).range);
+  // Idempotent, as on Payments: a new month has its rent here too, whichever page is opened first.
+  await ensureRentCharges(session.organizationId, now);
   const [dashboard, trouble] = await Promise.all([
     loadDashboardView(session.organizationId, now, undefined, formatUsd, range),
     emailTrouble(session),
   ]);
-  const collectionPercent = dashboard.rentDueCents
-    ? Math.min(100, Math.round((dashboard.rentCollectedCents / dashboard.rentDueCents) * 100))
-    : 0;
   const { rentRoll, applicationStatusCounts: apps, urgentRequest } = dashboard;
-  // The forecast includes scheduled lease rent even before the ledger posts a charge.
-  const unmatched = !rentRoll.openCount && dashboard.rentDueCents > dashboard.rentCollectedCents;
+  const collectionPercent = percentPaid(rentRoll.paidCents, rentRoll.dueCents);
+  const later =
+    !rentRoll.openCount && rentRoll.dueCents > rentRoll.paidCents
+      ? `${wholeUsd(rentRoll.dueCents - rentRoll.paidCents)} due later this month`
+      : null;
   const needsCount =
-    (rentRoll.lateCount || unmatched ? 1 : 0) +
+    (rentRoll.lateCount ? 1 : 0) +
     (dashboard.openApplications ? 1 : 0) +
     (urgentRequest ? 1 : 0) +
     (trouble ? 1 : 0);
@@ -98,17 +100,17 @@ export default async function DashboardPage({
       <SummaryBand
         label="Rent collection"
         eyebrow={`${dashboard.monthLabel} · Rent collection`}
-        value={wholeUsd(dashboard.rentCollectedCents)}
+        value={wholeUsd(rentRoll.paidCents)}
         detail={
-          dashboard.rentDueCents
-            ? `collected of ${wholeUsd(dashboard.rentDueCents)} scheduled this month`
+          rentRoll.dueCents
+            ? `collected of ${wholeUsd(rentRoll.dueCents)} due this month`
             : 'No rent is due this month'
         }
         progress={{
           label: `${collectionPercent}% collected`,
           value: collectionPercent,
-          valueText: dashboard.rentDueCents
-            ? `${formatUsd(dashboard.rentCollectedCents)} of ${formatUsd(dashboard.rentDueCents)} collected`
+          valueText: rentRoll.dueCents
+            ? `${formatUsd(rentRoll.paidCents)} of ${formatUsd(rentRoll.dueCents)} collected`
             : 'No rent due this month',
         }}
         footer={
@@ -119,9 +121,7 @@ export default async function DashboardPage({
                 {rentRoll.lateCount ? ` · ${rentRoll.lateCount} late` : ''}
               </span>
             ) : (
-              <span className="muted">
-                {unmatched ? 'Check posted charges' : 'No open rent balances this month'}
-              </span>
+              <span className="muted">{later ?? 'No open rent balances this month'}</span>
             )}
             <Link className="btn btn-primary btn-sm" href="/payments">
               <Icon name="arrow-right" />
@@ -162,9 +162,7 @@ export default async function DashboardPage({
           </h2>
           <div className={styles.needItem} data-hue="mint">
             <NeedTile icon="payments" />
-            <p className={`eyebrow ${rentRoll.lateCount ? styles.danger : ''}`}>
-              {unmatched ? 'Rent collection' : 'Late rent'}
-            </p>
+            <p className={`eyebrow ${rentRoll.lateCount ? styles.danger : ''}`}>Late rent</p>
             {rentRoll.lateCount ? (
               <>
                 <h3>
@@ -175,25 +173,14 @@ export default async function DashboardPage({
                   Review late rent →
                 </Link>
               </>
-            ) : unmatched ? (
-              <>
-                <h3>Review this month’s rent</h3>
-                <p className={styles.small}>
-                  Collections are below scheduled rent, but no open charges show for this month.
-                </p>
-                <Link className={styles.itemLink} href="/payments">
-                  Check rent roll →
-                </Link>
-              </>
             ) : (
               <>
                 <h3>No rent is late</h3>
                 <p className={styles.small}>
                   {rentRoll.openCount
                     ? `${wholeUsd(rentRoll.openCents)} open, none past grace`
-                    : dashboard.rentDueCents
-                      ? 'All paid up this month'
-                      : 'No rent scheduled'}
+                    : (later ??
+                      (rentRoll.dueCents ? 'All paid up this month' : 'No rent scheduled'))}
                 </p>
                 <Link className={styles.itemLink} href="/payments">
                   Open rent roll →

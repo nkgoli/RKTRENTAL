@@ -15,7 +15,7 @@ test('manager dashboard shows live portfolio data and opens an expiring lease', 
   await expect(page.getByRole('heading', { name: /^Good \w+, Jordan$/, level: 1 })).toBeVisible();
   const board = page.getByRole('region', { name: 'Manager dashboard' });
   await expect(board.getByRole('region', { name: 'Rent collection' })).toContainText(
-    /collected of \$[\d,]+ scheduled this month/,
+    /collected of \$[\d,]+ due this month/,
   );
   await expect(board.getByRole('region', { name: 'Occupancy by property' })).toContainText(
     'Maple Court',

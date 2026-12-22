@@ -24,6 +24,7 @@ import {
   recordPaymentAction,
   refundPaymentAction,
   applyLateFeeAction,
+  runPayoutsAction,
 } from '@/app/(manager)/payments/actions';
 
 const form = (amount = '100.00') => {
@@ -67,5 +68,18 @@ describe('payment return context', () => {
     await expect(applyLateFeeAction(form())).rejects.toThrow(
       'notice=fee-in-grace&month=2026-09&propertyId=property-1&unitId=unit-1&filter=late',
     );
+  });
+  it('pays out only the property whose amount was confirmed', async () => {
+    mocks.payout.mockResolvedValue({ sent: 1, totalCents: 10000 });
+    await expect(runPayoutsAction(form())).rejects.toThrow('notice=payouts-sent');
+    expect(mocks.payout).toHaveBeenLastCalledWith('isolated-test', '2026-09', {
+      propertyId: 'property-1',
+    });
+    const all = form();
+    all.delete('propertyId');
+    await expect(runPayoutsAction(all)).rejects.toThrow('notice=payouts-sent');
+    expect(mocks.payout).toHaveBeenLastCalledWith('isolated-test', '2026-09', {
+      propertyId: undefined,
+    });
   });
 });

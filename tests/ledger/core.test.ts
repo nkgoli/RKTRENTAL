@@ -9,6 +9,8 @@ import {
   owedCharges,
   planLateFees,
   planOwnerPayout,
+  lateRentCents,
+  percentPaid,
   planRefund,
   planRentCharges,
   rentStatus,
@@ -286,6 +288,56 @@ describe('rent roll status', () => {
     expect(
       rentStatus({ ...base, payments: [pay(185000, 'FAILED')], asOf: d('2026-10-14') }).status,
     ).toBe('LATE');
+  });
+
+  it('is Late with autopay too, once the grace period went by and nothing came in', () => {
+    const late = rentStatus({ ...base, autopay: true, payments: [], asOf: d('2026-10-07') });
+    expect(late).toMatchObject({ status: 'LATE', outstandingCents: 185000 });
+  });
+
+  it('stays Late in the first days of a month while the month before is open', () => {
+    const two = planRentCharges(lease, [], [pay(1, 'SUCCEEDED', '2026-09-02')], d('2026-10-03'));
+    const both = { ...base, charges: two.map(asCharge), asOf: d('2026-10-03') };
+    expect(rentStatus({ ...both, payments: [pay(1)] }).status).toBe('LATE');
+    // September is paid, and October still has its days of grace.
+    expect(rentStatus({ ...both, payments: [pay(185000)] }).status).toBe('PENDING');
+  });
+});
+
+describe('late rent', () => {
+  it('adds up rent past its grace period and late fees, and nothing else', () => {
+    const charge = (
+      kind: 'RENT' | 'LATE_FEE' | 'DEPOSIT' | 'OTHER',
+      cents: number,
+      day: string,
+    ) => ({
+      leaseId: 'L1',
+      kind,
+      amountCents: cents,
+      dueDate: d(day),
+      description: `${kind}:${day}`,
+    });
+    const { allocations } = computeBalance(
+      [
+        charge('DEPOSIT', 100000, '2026-08-01'),
+        charge('RENT', 185000, '2026-09-01'),
+        charge('LATE_FEE', 7500, '2026-09-07'),
+        charge('OTHER', 4000, '2026-09-20'),
+        charge('RENT', 185000, '2026-10-01'),
+      ],
+      [pay(100000), pay(35000)],
+    );
+    expect(lateRentCents(allocations, 5, d('2026-10-03'))).toBe(150000 + 7500);
+    expect(lateRentCents(allocations, 5, d('2026-10-07'))).toBe(150000 + 7500 + 185000);
+  });
+});
+
+describe('percent paid', () => {
+  it('says 100 only once nothing is left', () => {
+    expect(percentPaid(0, 0)).toBe(0);
+    expect(percentPaid(75000, 100000)).toBe(75);
+    expect(percentPaid(99990, 100000)).toBe(99);
+    expect(percentPaid(100000, 100000)).toBe(100);
   });
 });
 

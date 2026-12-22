@@ -179,7 +179,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a renewed lease (Postgr
       expect(unit.status).toBe('VACANT');
       // No rent is expected in the months the signed term still had to run.
       const later = await loadDashboardData(organizationId, from(70), client, async () => []);
-      expect(later.rentDueCents).toBe(0);
+      expect(later.collection.at(-1)?.dueCents).toBe(0);
     });
   });
 

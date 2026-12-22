@@ -38,8 +38,10 @@ export type DashboardProperty = {
   occupancyPercent: number;
 };
 
-/** This month's rent roll, with the same open and late definitions as the Payments page. */
+/** This month's rent roll, with the same numbers as the Payments page. */
 export type RentRollSummary = {
+  dueCents: number;
+  paidCents: number;
   openCents: number;
   openCount: number;
   lateCents: number;
@@ -204,6 +206,8 @@ export async function loadDashboardView(
     expiringSoonCount,
     endingWithin60Count,
     rentRoll: {
+      dueCents: overview.rentDueCents,
+      paidCents: overview.rentPaidCents,
       openCents: overview.outstandingCents,
       openCount: overview.openCount,
       lateCents: overview.lateCents,

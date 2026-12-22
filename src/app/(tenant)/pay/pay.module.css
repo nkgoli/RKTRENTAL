@@ -165,53 +165,12 @@
   border: 1px solid var(--rr-border);
   border-radius: var(--design-radius);
 }
-.autopay {
-  margin-top: 24px;
-}
-.autopay small {
-  display: block;
-  margin-top: 4px;
-}
-.switch {
-  position: relative;
-  width: 56px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  flex: none;
-  cursor: pointer;
-}
-.switch::after {
-  content: '';
-  position: absolute;
-  inset: 6px 0;
-  border: 1px solid var(--rr-border-strong);
-  border-radius: 999px;
-  background: var(--design-surface);
-}
-.switch::before {
-  content: '';
-  position: absolute;
-  left: 4px;
-  top: 10px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--design-muted);
-  z-index: 1;
-}
-.switch[aria-checked='true']::after {
-  background: var(--design-primary);
-  border-color: var(--design-primary);
-}
-.switch[aria-checked='true']::before {
-  left: 28px;
-  background: var(--design-surface);
-}
-.switch:disabled {
-  cursor: wait;
-  opacity: 0.65;
+.autopayGone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
 }
 .receipts a {
   display: inline-flex;
@@ -265,7 +224,6 @@
     min-height: 66px;
   }
   /* Same 16px phone padding as the Lease and Repairs cards. */
-  .autopay,
   .receipts {
     padding: 16px;
   }

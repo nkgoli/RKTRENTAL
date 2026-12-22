@@ -83,9 +83,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a renewed lease (Postgr
       expect(before.leaseId).toBe(last);
       expect(before.amountDue.totalDueCents).toBe(185_000);
       expect(before.alsoDueCents).toBe(195_000);
-      // Autopay is for the rent from now on.
-      expect(before.autopay?.leaseId).toBe(current);
-      expect(before.monthlyRentCents).toBe(195_000);
 
       const provider = new MockPaymentsProvider();
       await payRent(

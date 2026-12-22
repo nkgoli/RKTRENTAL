@@ -8,7 +8,7 @@ import {
   toLedgerPayment,
 } from '../../src/lib/ledger';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';
-import { loadTenantPayView, payRent, setAutopay } from '../../src/lib/tenant-pay';
+import { dropAutopay, loadTenantPayView, payRent } from '../../src/lib/tenant-pay';
 
 /**
  * Database-backed flow, mirroring tests/ledger/store.test.ts. Runs only with
@@ -221,29 +221,26 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
     expect(settled.paidAt).not.toBeNull();
   });
 
-  it('turns autopay on and off with a saved method', async () => {
+  it('says that autopay is gone until a tenant who had it on has read it', async () => {
     const method = await prisma.paymentMethod.findFirstOrThrow({
       where: { organizationId: org, tenantId },
     });
-    await expect(
-      setAutopay(
-        { organizationId: org, tenantId, leaseId, enabled: true, paymentMethodId: 'missing' },
-        { client: prisma },
-      ),
-    ).rejects.toThrow(/not found/);
-    expect(
-      await setAutopay(
-        { organizationId: org, tenantId, leaseId, enabled: true, paymentMethodId: method.id },
-        { client: prisma },
-      ),
-    ).toEqual({ enabled: true });
-    const view = await loadTenantPayView(org, tenantId, now, prisma);
-    expect(view?.autopay?.enabled).toBe(true);
-    expect(
-      await setAutopay(
-        { organizationId: org, tenantId, leaseId, enabled: false },
-        { client: prisma },
-      ),
-    ).toEqual({ enabled: false });
+    const hadAutopay = async () =>
+      (await loadTenantPayView(org, tenantId, now, prisma))?.hadAutopay;
+    expect(await hadAutopay()).toBe(false);
+    await prisma.autopaySetting.create({
+      data: {
+        organizationId: org,
+        tenantId,
+        leaseId,
+        paymentMethodId: method.id,
+        enabled: true,
+      },
+    });
+    expect(await hadAutopay()).toBe(true);
+    await dropAutopay(org, 'somebody-else', prisma);
+    expect(await hadAutopay()).toBe(true);
+    await dropAutopay(org, tenantId, prisma);
+    expect(await hadAutopay()).toBe(false);
   });
 });

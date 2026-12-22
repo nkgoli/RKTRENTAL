@@ -74,8 +74,6 @@ export type TenantPayView = {
   tenantName: string;
   propertyName: string;
   unitLabel: string;
-  monthlyRentCents: number;
-  rentDueDay: number;
   graceDays: number;
   amountDue: AmountDue;
   /** The lease being paid is over: this is what is left of it. */
@@ -84,8 +82,8 @@ export type TenantPayView = {
   alsoDueCents: number;
   receipts: Receipt[];
   methods: SavedMethod[];
-  /** Follows the lease that runs today, whichever one is being paid. Null when none does. */
-  autopay: { leaseId: string; enabled: boolean; paymentMethodId: string | null } | null;
+  /** They had switched autopay on and have yet to read that it is gone. It never took a payment. */
+  hadAutopay: boolean;
   passFees: boolean;
   providerName: string;
 };
@@ -283,17 +281,13 @@ export async function loadTenantPayView(
     accounts.at(-1)!;
   const { lease, due } = account;
   const others = accounts.filter((other) => other.lease.id !== lease.id);
-  const [methodRows, autopayRow] = await Promise.all([
+  const [methodRows, autopay] = await Promise.all([
     client.paymentMethod.findMany({
       where: { organizationId, tenantId },
       orderBy: { createdAt: 'asc' },
     }),
-    current &&
-      client.autopaySetting.findUnique({
-        where: { leaseId_tenantId: { leaseId: current.id, tenantId } },
-      }),
+    client.autopaySetting.count({ where: { organizationId, tenantId, enabled: true } }),
   ]);
-  const terms = leaseTerms(current ?? lease);
   const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
   return {
     leaseId: lease.id,
@@ -301,8 +295,6 @@ export async function loadTenantPayView(
     tenantName: tenant?.name ?? 'Tenant',
     propertyName: lease.unit.property.name,
     unitLabel: lease.unit.isImplicit ? '' : lease.unit.number,
-    monthlyRentCents: terms.monthlyRentCents,
-    rentDueDay: terms.rentDueDay ?? 1,
     graceDays: leaseTerms(lease).graceDays,
     amountDue: due,
     over: isOver(account),
@@ -315,11 +307,7 @@ export async function loadTenantPayView(
       last4: m.last4,
       provider: m.provider,
     })),
-    autopay: current && {
-      leaseId: current.id,
-      enabled: autopayRow?.enabled ?? false,
-      paymentMethodId: autopayRow?.paymentMethodId ?? null,
-    },
+    hadAutopay: autopay > 0,
     passFees: await passProcessingFees(organizationId, client),
     providerName: 'mock',
   };
@@ -576,54 +564,10 @@ export async function addPaymentMethod(
   return { methodId };
 }
 
-/** Turns autopay on or off for the tenant's lease. Enabling needs one of their saved methods. */
-export async function setAutopay(
-  input: {
-    organizationId: string;
-    tenantId: string;
-    leaseId: string;
-    enabled: boolean;
-    paymentMethodId?: string | null;
-  },
-  options: { client?: Client } = {},
-): Promise<{ enabled: boolean }> {
-  const client = options.client ?? db;
-  const lease = await findTenantLeaseById(
-    client,
-    input.organizationId,
-    input.tenantId,
-    input.leaseId,
-    'ACTIVE',
-  );
-  if (!lease) throw new TenantPayError('Lease not found');
-  const existing = await client.autopaySetting.findUnique({
-    where: { leaseId_tenantId: { leaseId: input.leaseId, tenantId: input.tenantId } },
+/** Switches off what a tenant had switched on, once they have read that autopay is gone. */
+export async function dropAutopay(organizationId: string, tenantId: string, client: Client = db) {
+  await client.autopaySetting.updateMany({
+    where: { organizationId, tenantId, enabled: true },
+    data: { enabled: false },
   });
-  if (!input.enabled) {
-    if (existing)
-      await client.autopaySetting.update({
-        where: { id: existing.id },
-        data: { enabled: false },
-      });
-    return { enabled: false };
-  }
-  const paymentMethodId = input.paymentMethodId ?? existing?.paymentMethodId ?? null;
-  if (!paymentMethodId) throw new TenantPayError('Add a payment method before turning on autopay');
-  const method = await client.paymentMethod.findFirst({
-    where: { id: paymentMethodId, organizationId: input.organizationId, tenantId: input.tenantId },
-  });
-  if (!method) throw new TenantPayError('Payment method not found');
-  await client.autopaySetting.upsert({
-    where: { leaseId_tenantId: { leaseId: input.leaseId, tenantId: input.tenantId } },
-    create: {
-      organizationId: input.organizationId,
-      leaseId: input.leaseId,
-      tenantId: input.tenantId,
-      paymentMethodId,
-      enabled: true,
-      dayOfMonth: 1,
-    },
-    update: { paymentMethodId, enabled: true },
-  });
-  return { enabled: true };
 }

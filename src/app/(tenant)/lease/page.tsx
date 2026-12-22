@@ -125,11 +125,6 @@ export default async function TenantLeasePage({
           <Fact label="Deposit" icon="lock" hue="aqua">
             {formatUsd(view.depositCents)} {!over && <small>held</small>}
           </Fact>
-          {!over && (
-            <Fact label="Autopay" icon="bolt" hue="blue">
-              {view.autopayOn ? 'On' : <Link href="/pay">Set up in Pay</Link>}
-            </Fact>
-          )}
           {household.length > 0 && (
             <Fact label="Occupants" icon="people" hue="pink">
               {[view.tenantName, ...household].join(', ')}

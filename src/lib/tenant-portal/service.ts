@@ -298,7 +298,6 @@ export type TenantLeaseView = {
   monthlyRentCents: number;
   depositCents: number;
   rentDueDay: number;
-  autopayOn: boolean;
   occupants: string[];
   coTenants: string[];
   notice: LeaseNotice;
@@ -370,12 +369,9 @@ export async function loadTenantLease(
   const over = lease.status === 'ENDED' || lease.status === 'TERMINATED';
   const files =
     options.files ?? (await (await import('@/lib/storage/service')).createPrismaFileService());
-  const [{ followed, monthToMonth }, manager, autopay, documents, photoRows] = await Promise.all([
+  const [{ followed, monthToMonth }, manager, documents, photoRows] = await Promise.all([
     standing(client, lease, now),
     managerContact(client, organizationId),
-    client.autopaySetting.findUnique({
-      where: { leaseId_tenantId: { leaseId: lease.id, tenantId } },
-    }),
     listTenantLeaseDocuments(scope, lease.id, files),
     over
       ? []
@@ -403,7 +399,6 @@ export async function loadTenantLease(
     monthlyRentCents: cents(lease.monthlyRent),
     depositCents: cents(lease.deposit),
     rentDueDay: lease.rentDueDay,
-    autopayOn: autopay?.enabled ?? false,
     occupants: parseOccupants(lease.occupants),
     coTenants: lease.tenants.filter((t) => t.tenantId !== tenantId).map((t) => t.tenant.name),
     notice: over ? null : leaseNotice({ ...lease, monthToMonth, followed }, manager.name, now),

@@ -68,7 +68,7 @@ describe('ui components', () => {
     const steps = html(<Steps steps={['A', 'B', 'C']} current={1} />);
     expect(steps).toContain('class="done"');
     expect(steps).toContain('class="current"');
-    expect(html(<Switch on label="Autopay" />)).toContain('aria-checked="true"');
+    expect(html(<Switch on label="Email receipts" />)).toContain('aria-checked="true"');
   });
 });
 

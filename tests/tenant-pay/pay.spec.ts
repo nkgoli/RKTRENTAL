@@ -70,22 +70,32 @@ test('Alex Rivera pays $1,850 by card with the mock provider', async ({ page }) 
   await page.screenshot({ path: 'test-results/tenant-pay-receipt.png', fullPage: true });
 });
 
-test('autopay turns on with a saved method and back off', async ({ page }) => {
+test('somebody who had autopay on is told once that it is gone', async ({ page }) => {
   await signIn(page);
   await page.goto('/pay');
   await page.getByRole('button', { name: 'Add a payment method' }).click();
   await page.getByRole('button', { name: /Add bank account/ }).click();
   await expect(page.getByText('Payment method added.')).toBeVisible();
 
-  const toggle = page.getByRole('switch', { name: 'Autopay' });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByText('Currently on')).toBeVisible();
+  const { id, organizationId } = await prisma.paymentMethod.findFirstOrThrow({
+    where: { tenantId: alexTenant },
+  });
+  await prisma.autopaySetting.create({
+    data: {
+      organizationId,
+      leaseId: alexLease,
+      tenantId: alexTenant,
+      paymentMethodId: id,
+      enabled: true,
+    },
+  });
+  await page.goto('/pay');
+  await expect(page.getByRole('switch')).toHaveCount(0);
+  await expect(page.getByText('Autopay isn’t available.')).toBeVisible();
   await page.screenshot({ path: 'test-results/tenant-pay-autopay.png', fullPage: true });
-
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByText('Currently off')).toBeVisible();
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await expect(page.getByText('Autopay isn’t available.')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Amount due' })).toBeVisible();
 });
 
 test('one native payment reaches its receipt and a retry cannot charge again', async ({ page }) => {

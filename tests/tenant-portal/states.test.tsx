@@ -18,7 +18,7 @@ vi.mock('@/app/(tenant)/repairs/data', () => ({ loadTenantRepairs: async () => n
 vi.mock('@/app/(tenant)/pay/actions', () => ({
   addPaymentMethodAction: vi.fn(),
   payRentAction: vi.fn(),
-  setAutopayAction: vi.fn(),
+  dismissAutopayAction: vi.fn(),
 }));
 vi.mock('@/app/(tenant)/repairs/actions', () => ({ commentRepairAction: vi.fn() }));
 import Home from '@/app/(tenant)/home/page';

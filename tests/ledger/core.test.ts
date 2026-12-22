@@ -252,7 +252,7 @@ describe('grace period and late fees', () => {
 
 describe('rent roll status', () => {
   const charges = [asCharge(planRentCharges(lease, [], [], d('2026-10-14'))[0])];
-  const base = { lease, month: '2026-10', charges, autopay: false };
+  const base = { lease, month: '2026-10', charges };
 
   it('is Paid when settled payments cover rent', () => {
     expect(rentStatus({ ...base, payments: [pay(185000)], asOf: d('2026-10-14') }).status).toBe(
@@ -273,15 +273,11 @@ describe('rent roll status', () => {
     });
   });
 
-  it('is Pending inside the grace period and Autopay when enrolled', () => {
+  it('is Pending inside the grace period and before the month begins', () => {
     expect(rentStatus({ ...base, payments: [], asOf: d('2026-10-04') }).status).toBe('PENDING');
-    expect(rentStatus({ ...base, autopay: true, payments: [], asOf: d('2026-10-04') }).status).toBe(
-      'AUTOPAY',
-    );
     expect(
-      rentStatus({ ...base, month: '2026-11', payments: [], autopay: true, asOf: d('2026-10-14') })
-        .status,
-    ).toBe('AUTOPAY');
+      rentStatus({ ...base, month: '2026-11', payments: [], asOf: d('2026-10-14') }).status,
+    ).toBe('PENDING');
   });
 
   it('a failed payment leaves rent Late', () => {
@@ -290,8 +286,8 @@ describe('rent roll status', () => {
     ).toBe('LATE');
   });
 
-  it('is Late with autopay too, once the grace period went by and nothing came in', () => {
-    const late = rentStatus({ ...base, autopay: true, payments: [], asOf: d('2026-10-07') });
+  it('is Late once the grace period went by and nothing came in', () => {
+    const late = rentStatus({ ...base, payments: [], asOf: d('2026-10-07') });
     expect(late).toMatchObject({ status: 'LATE', outstandingCents: 185000 });
   });
 

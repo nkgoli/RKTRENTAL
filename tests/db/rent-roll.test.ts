@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadPaymentsOverview, runOwnerPayouts, setupKey } from '@/lib/ledger';
@@ -137,41 +136,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('rent roll (PostgreSQL)'
         outstandingCents: 185000,
         openCount: 1,
         lateCount: 1,
-      });
-    });
-  });
-
-  it('counts late rent with autopay on, because nothing came in', async () => {
-    await rolledBack(prisma, async (client) => {
-      const { organizationId, leases, read } = await roll(client);
-      const user = await client.user.create({
-        data: { organizationId, role: 'TENANT', name: 'Sam', email: 'sam.roll@example.com' },
-      });
-      const tenant = await client.tenant.create({
-        data: { organizationId, name: 'Sam', email: 'sam.roll@example.com', userId: user.id },
-      });
-      const method = await client.paymentMethod.create({
-        data: {
-          organizationId,
-          tenantId: tenant.id,
-          provider: 'mock',
-          providerToken: randomUUID(),
-          type: 'ach',
-        },
-      });
-      await client.autopaySetting.create({
-        data: {
-          organizationId,
-          leaseId: leases[0].leaseId,
-          tenantId: tenant.id,
-          paymentMethodId: method.id,
-          enabled: true,
-        },
-      });
-      expect(await read('2026-12', '2026-12-22')).toMatchObject({
-        rows: [{ status: 'LATE' }],
-        lateCount: 1,
-        lateCents: 370000,
       });
     });
   });

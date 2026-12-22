@@ -21,7 +21,6 @@ const home = () => ({
   term,
   pay: {
     amountDue: { totalDueCents: 231047, pendingCents: 12345, dueDate: new Date('2026-11-01') },
-    autopay: { enabled: false },
   },
   openRepair: {
     title: 'Live repair',
@@ -42,7 +41,6 @@ const lease = () => ({
   status: 'ACTIVE',
   monthlyRentCents: 231047,
   depositCents: 120000,
-  autopayOn: false,
   coTenants: [],
   occupants: [],
   notice: null,
@@ -102,7 +100,7 @@ it('renders settled balance and omits absent repair and renewal content', async 
     pay: {
       ...view.pay,
       amountDue: { totalDueCents: 0, pendingCents: 0 },
-      autopay: { enabled: true },
+      hadAutopay: true,
     },
   });
   const html = renderToStaticMarkup(await Home());
@@ -111,7 +109,7 @@ it('renders settled balance and omits absent repair and renewal content', async 
   expect(html).toContain('data-art="apartment"');
   expect(html).toContain('All paid up');
   expect(html).toContain('View receipts');
-  expect(html).toContain('Autopay is on.');
+  expect(html).toContain('Autopay isn’t available.');
   expect(html).toContain('No announcements yet.');
   expect(html).not.toContain('Open repair request');
   expect(html).not.toContain('Pay now');
@@ -128,12 +126,11 @@ it('preserves MIME-gated authenticated document links and conditional photo/occu
   expect(html).toContain('$2,310.47');
   expect(html).toContain('Your lease');
 });
-it('retains move-out dates, enabled autopay, empty documents and authenticated photos', async () => {
+it('retains move-out dates, empty documents and authenticated photos', async () => {
   loaders.lease.mockResolvedValue({
     ...lease(),
     documents: [],
     occupants: ['Live Tenant', 'Other Occupant'],
-    autopayOn: true,
     notice: {
       kind: 'move-out',
       title: 'Move-out soon',
@@ -155,7 +152,7 @@ it('retains move-out dates, enabled autopay, empty documents and authenticated p
     'id="photos"',
   ])
     expect(html).toContain(text);
-  expect(html).not.toContain('set up in Pay');
+  expect(html).not.toContain('Autopay');
 });
 it('offers route-specific retry for an unassigned tenant', async () => {
   loaders.home.mockResolvedValue(null);
@@ -181,14 +178,13 @@ it('shows somebody who moved out what is left to pay and their papers, not the h
       over: true,
       amountDue: { totalDueCents: 64_200, pendingCents: 0, dueDate: new Date('2026-09-01') },
       alsoDueCents: 0,
-      autopay: null,
     },
   };
   loaders.former.mockResolvedValue(left);
   const owing = renderToStaticMarkup(await Home());
   for (const text of ['Balance', '$642', 'Pay now', 'href="/lease?lease=left#documents"'])
     expect(owing).toContain(text);
-  for (const text of ['Welcome home', 'Rent due', 'Autopay', 'Request repair', 'No active lease'])
+  for (const text of ['Welcome home', 'Rent due', 'Request repair', 'No active lease'])
     expect(owing).not.toContain(text);
 
   left.pay.amountDue = { totalDueCents: 0, pendingCents: 0, dueDate: null as never };
@@ -199,5 +195,5 @@ it('shows somebody who moved out what is left to pay and their papers, not the h
   loaders.lease.mockResolvedValue({ ...lease(), over: true, status: 'ENDED' });
   const past = renderToStaticMarkup(await Lease({}));
   for (const text of ['Past lease', 'Ended', 'Signed live lease.pdf']) expect(past).toContain(text);
-  for (const text of ['Autopay', 'held', 'Record status']) expect(past).not.toContain(text);
+  for (const text of ['held', 'Record status']) expect(past).not.toContain(text);
 });

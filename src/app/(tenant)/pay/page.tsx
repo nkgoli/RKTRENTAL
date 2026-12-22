@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { Scene } from '@/components/art/Scene';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Alert } from '@/components/ui/Feedback';
 import { PaymentNotice } from './PaymentNotice';
 import { EmptyState } from '@/components/RouteStates';
 import { requireTenantRole } from '@/lib/auth/access';
 import { graceEnd, isPastGrace } from '@/lib/ledger/core';
 import { dayLabel, formatUsd, loadTenantPayView, monthLabel } from '@/lib/tenant-pay';
-import { AutopayToggle } from './AutopayToggle';
+import { dismissAutopayAction } from './actions';
 import { AddPaymentMethods, PayForm } from './PayForm';
 import { PortalTitle } from '../_components/PortalTitle';
 import portal from '../portal.module.css';
@@ -68,8 +70,6 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
   const dueDate = amountDue.dueDate;
   const headingMonth = monthLabel(dueDate ?? now);
   const grace = dueDate && !view.over ? graceEnd(dueDate, view.graceDays) : null;
-  const { autopay } = view;
-  const autopayMethodId = autopay?.paymentMethodId ?? view.methods[0]?.id ?? null;
   // A lone, unpaid "{Month} rent" line just repeats the heading and the total, so it is listed
   // only when there are several lines, a partial payment, or another kind of charge. What is left
   // of a lease that is over has no month in its heading.
@@ -105,6 +105,17 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
               : undefined
           }
         />
+      )}
+
+      {view.hadAutopay && (
+        <Alert tone="warning">
+          <form action={dismissAutopayAction} className={styles.autopayGone}>
+            <p>Autopay isn&rsquo;t available. Please pay here each month.</p>
+            <Button type="submit" variant="ghost" size="sm">
+              Got it
+            </Button>
+          </form>
+        </Alert>
       )}
 
       <section className={styles.hero} aria-labelledby="amount-due-title" data-hue="mint">
@@ -169,18 +180,9 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
           totalDueCents={amountDue.totalDueCents}
           passFees={view.passFees}
           methods={view.methods}
-          autopay={
-            autopay
-              ? {
-                  ...autopay,
-                  monthlyRentCents: view.monthlyRentCents,
-                  rentDueDay: view.rentDueDay,
-                }
-              : undefined
-          }
         />
       ) : (
-        autopay && (
+        !view.over && (
           <section aria-labelledby="payment-method-title">
             <h2 id="payment-method-title" style={{ fontSize: 16 }}>
               Payment method
@@ -188,17 +190,6 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
             <AddPaymentMethods />
           </section>
         )
-      )}
-
-      {amountDue.totalDueCents === 0 && autopay && (
-        <AutopayToggle
-          leaseId={autopay.leaseId}
-          enabled={autopay.enabled}
-          paymentMethodId={autopayMethodId}
-          paymentMethodLabel={view.methods.find((method) => method.id === autopayMethodId)?.label}
-          monthlyRentCents={view.monthlyRentCents}
-          rentDueDay={view.rentDueDay}
-        />
       )}
 
       <section className={`card ${styles.receipts}`} aria-labelledby="receipts-title">

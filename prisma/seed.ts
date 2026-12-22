@@ -573,7 +573,7 @@ async function main() {
     });
   }
   // Keep the rent roll useful on first load: prior months are settled, three
-  // current tenants are late, and five have an upcoming automatic collection.
+  // current tenants are late, and five have yet to pay October.
   const leases = await prisma.lease.findMany({
     where: { organizationId, status: LeaseStatus.ACTIVE },
     include: { tenants: { orderBy: { isPrimary: 'desc' } } },
@@ -585,7 +585,7 @@ async function main() {
       .slice(0, 3)
       .map((lease) => lease.id),
   );
-  const autopay = new Set(
+  const unpaid = new Set(
     leases
       .filter((lease) => lease.id !== 'seed-lease-maple-11' && !late.has(lease.id))
       .slice(0, 5)
@@ -609,7 +609,7 @@ async function main() {
       });
       if (
         lease.id === 'seed-lease-maple-11' ||
-        (month === '2026-10' && (late.has(lease.id) || autopay.has(lease.id)))
+        (month === '2026-10' && (late.has(lease.id) || unpaid.has(lease.id)))
       )
         continue;
       await prisma.payment.upsert({
@@ -626,7 +626,7 @@ async function main() {
         },
       });
     }
-    if (autopay.has(lease.id) && lease.tenants[0]) {
+    if (unpaid.has(lease.id) && lease.tenants[0]) {
       const tenantId = lease.tenants[0].tenantId;
       const methodId = `seed-method-${lease.id}`;
       await prisma.paymentMethod.upsert({
@@ -640,17 +640,6 @@ async function main() {
           providerToken: `pm_seed_${lease.id}`,
           type: 'ach',
           last4: '4082',
-        },
-      });
-      await prisma.autopaySetting.upsert({
-        where: { leaseId_tenantId: { leaseId: lease.id, tenantId } },
-        update: {},
-        create: {
-          organizationId,
-          leaseId: lease.id,
-          tenantId,
-          paymentMethodId: methodId,
-          enabled: true,
         },
       });
     }
@@ -681,7 +670,7 @@ async function main() {
   await seedReturnsData();
   await seedMaintenance();
   console.log(
-    'Seeded 4 properties, 45 units, 41 occupied leases, 4 applications, charges, payments, autopay and property payouts.',
+    'Seeded 4 properties, 45 units, 41 occupied leases, 4 applications, charges, payments and property payouts.',
   );
 }
 

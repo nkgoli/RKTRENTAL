@@ -172,7 +172,6 @@ describe('loadDashboardView', () => {
       ],
       payments: [],
       events: [],
-      autopaySettings: [],
     };
     const client = {
       unit: {

@@ -401,7 +401,7 @@ export const lateRentCents = (
     0,
   );
 
-export type RentStatus = 'PAID' | 'PENDING' | 'LATE' | 'AUTOPAY';
+export type RentStatus = 'PAID' | 'PENDING' | 'LATE';
 
 /** A month's rent. In the month a lease starts, that can be the days before the first due day. */
 export const monthRent = (leaseId: string, month: string, charges: LedgerCharge[]) =>
@@ -413,18 +413,16 @@ export const monthRent = (leaseId: string, month: string, charges: LedgerCharge[
 
 /**
  * Status of one month's rent for a lease, as shown on the rent roll. Payments go to the oldest rent
- * first, so while an earlier month is late this one is too. Autopay says how rent will come in; once
- * the grace period is over and it has not, the rent is late like any other.
+ * first, so while an earlier month is late this one is too.
  */
 export function rentStatus(input: {
   lease: LeaseTerms;
   month: string;
   charges: LedgerCharge[];
   payments: LedgerPayment[];
-  autopay: boolean;
   asOf: Date;
 }): { status: RentStatus; outstandingCents: Cents } {
-  const { lease, month, charges, payments, autopay, asOf } = input;
+  const { lease, month, charges, payments, asOf } = input;
   const rent = monthRent(lease.id, month, charges);
   const balance = computeBalance(charges, payments);
   const open = balance.allocations.filter((a) => a.outstandingCents > 0);
@@ -443,7 +441,7 @@ export function rentStatus(input: {
         charge.dueDate < monthStart(addMonths(month, 1)) &&
         isPastGrace(charge.dueDate, lease.graceDays, asOf),
     );
-  return { status: late ? 'LATE' : autopay ? 'AUTOPAY' : 'PENDING', outstandingCents };
+  return { status: late ? 'LATE' : 'PENDING', outstandingCents };
 }
 
 // ---------------------------------------------------------------------------------------- refunds

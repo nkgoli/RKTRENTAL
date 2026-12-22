@@ -32,11 +32,7 @@ function href(
   return `/tenants?${params}`;
 }
 export function needsPaymentSetup(row: SetupRow) {
-  return (
-    row.checklist.autopayOn !== 'complete' &&
-    row.checklist.bankAdded !== 'complete' &&
-    row.checklist.cardOnFile !== 'complete'
-  );
+  return row.checklist.bankAdded !== 'complete' && row.checklist.cardOnFile !== 'complete';
 }
 export function StatusView({
   rows,
@@ -158,7 +154,6 @@ export function StatusView({
                 ) : (
                   <span className={styles.setupSummary}>
                     {[
-                      row.checklist.autopayOn === 'complete' && 'Autopay on',
                       row.checklist.bankAdded === 'complete' && 'Bank added',
                       row.checklist.cardOnFile === 'complete' && 'Card on file',
                     ]

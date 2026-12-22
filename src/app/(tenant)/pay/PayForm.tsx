@@ -11,7 +11,6 @@ import { addPaymentMethodAction } from './actions';
 import portal from '../portal.module.css';
 import styles from './pay.module.css';
 import { PayIcon } from './PayIcon';
-import { AutopayToggle } from './AutopayToggle';
 
 function ConfirmButton({ pending, total }: { pending: boolean; total: number }) {
   return (
@@ -58,19 +57,11 @@ export function PayForm({
   totalDueCents,
   passFees,
   methods,
-  autopay,
 }: {
   leaseId: string;
   totalDueCents: number;
   passFees: boolean;
   methods: SavedMethod[];
-  autopay?: {
-    leaseId: string;
-    enabled: boolean;
-    paymentMethodId: string | null;
-    monthlyRentCents: number;
-    rentDueDay: number;
-  };
 }) {
   const options = useMemo<Option[]>(() => {
     const saved: Option[] = methods.map((m) => ({
@@ -279,22 +270,6 @@ export function PayForm({
       </form>
 
       <AddPaymentMethods />
-      {autopay && (
-        <AutopayToggle
-          leaseId={autopay.leaseId}
-          enabled={autopay.enabled}
-          paymentMethodId={autopay.enabled ? autopay.paymentMethodId : (selected?.methodId ?? null)}
-          paymentMethodLabel={
-            autopay.enabled
-              ? methods.find((method) => method.id === autopay.paymentMethodId)?.label
-              : selected?.methodId
-                ? methods.find((method) => method.id === selected.methodId)?.label
-                : selected?.detail.split(' · ')[0]
-          }
-          monthlyRentCents={autopay.monthlyRentCents}
-          rentDueDay={autopay.rentDueDay}
-        />
-      )}
     </section>
   );
 }

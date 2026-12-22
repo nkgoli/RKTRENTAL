@@ -17,13 +17,11 @@ new one. That link works for 15 minutes.
   secure fields — never email card or bank numbers to your manager.
 - Pay in full or in part; a card payment confirms immediately, an ACH
   payment shows as pending until the bank settles it (a few business days).
-- Turn on autopay to charge your saved method automatically on the due date;
-  you can turn it off at any time before that day's charge runs.
 - A failed payment keeps your balance unchanged and tells you why (for
   example an expired card). Update the method and pay again; late fees
   follow the terms on your lease page.
-- After you move out, anything still owed stays here to be paid. Autopay stops
-  with the lease and no further rent is added.
+- After you move out, anything still owed stays here to be paid. No further
+  rent is added.
 
 ## Your lease (`/lease`)
 

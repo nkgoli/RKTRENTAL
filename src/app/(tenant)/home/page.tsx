@@ -42,11 +42,7 @@ function RentHero({ pay }: { pay: TenantPayView }) {
           </Link>
         )}
       </div>
-      {pay.autopay && (
-        <p className={styles.heroNote}>
-          {pay.autopay.enabled ? 'Autopay is on.' : 'Autopay is off.'}
-        </p>
-      )}
+      {pay.hadAutopay && <p className={styles.heroNote}>Autopay isn&rsquo;t available.</p>}
       {due.pendingCents > 0 && <p>{formatUsd(due.pendingCents)} bank payment pending.</p>}
       {pay.alsoDueCents > 0 && <p>Another {formatUsd(pay.alsoDueCents)} is due after this.</p>}
       {/* Nothing owed is worth a fly-past. */}

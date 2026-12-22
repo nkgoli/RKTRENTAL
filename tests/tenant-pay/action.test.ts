@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-const payment = vi.hoisted(() => vi.fn());
+const { payment, autopay } = vi.hoisted(() => ({ payment: vi.fn(), autopay: vi.fn() }));
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => {
     throw new Error(`redirect:${url}`);
@@ -11,10 +11,10 @@ vi.mock('@/lib/auth/access', () => ({
 vi.mock('@/lib/tenant-pay', () => ({
   payRent: payment,
   addPaymentMethod: vi.fn(),
-  setAutopay: vi.fn(),
+  dropAutopay: autopay,
   TenantPayError: class extends Error {},
 }));
-import { payRentAction } from '@/app/(tenant)/pay/actions';
+import { dismissAutopayAction, payRentAction } from '@/app/(tenant)/pay/actions';
 
 beforeEach(() => payment.mockReset());
 function data() {
@@ -52,4 +52,8 @@ it.each([
   const form = data();
   form.set('confirmPayment', 'yes');
   await expect(payRentAction(form)).rejects.toThrow(`redirect:/pay?notice=${notice}`);
+});
+it('switches off only what the signed-in tenant had switched on', async () => {
+  await expect(dismissAutopayAction()).rejects.toThrow('redirect:/pay');
+  expect(autopay).toHaveBeenCalledWith('demo-org', 'demo-tenant');
 });

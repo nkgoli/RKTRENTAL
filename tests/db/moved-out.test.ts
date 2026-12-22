@@ -6,7 +6,7 @@ import { ensureLeaseSetupCharges } from '../../src/lib/ledger/lease-setup';
 import { loadPropertyLedger, refundPayment, rentKey } from '../../src/lib/ledger';
 import { terminateLease } from '../../src/lib/leases/service';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';
-import { loadTenantPayView, payRent, setAutopay } from '../../src/lib/tenant-pay';
+import { loadTenantPayView, payRent } from '../../src/lib/tenant-pay';
 import {
   findTenantLeaseForPortal,
   loadFormerHome,
@@ -364,7 +364,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           pay: {
             leaseId: zoe.id,
             over: true,
-            autopay: null,
             amountDue: { totalDueCents: 100_000 },
           },
         });
@@ -407,17 +406,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         expect(after?.receipts).toHaveLength(1);
         // No next month is made up on a lease that is over.
         expect(await client.charge.count({ where: { leaseId: zoe.id } })).toBe(1);
-        await expect(
-          setAutopay(
-            {
-              organizationId: h.organizationId,
-              tenantId: zoe.tenantId,
-              leaseId: zoe.id,
-              enabled: true,
-            },
-            { client },
-          ),
-        ).rejects.toThrow('Lease not found');
       });
     });
 
@@ -439,7 +427,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           over: false,
           amountDue: { totalDueCents: 100_000 },
           alsoDueCents: 7_000,
-          autopay: { leaseId: nora.id },
         });
 
         // With the rent paid the old balance is next, and not next month's rent.
@@ -448,8 +435,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           leaseId: old.id,
           over: true,
           amountDue: { totalDueCents: 7_000 },
-          autopay: { leaseId: nora.id },
-          monthlyRentCents: 100_000,
         });
 
         await h.pay(old.id, '70.00', '2026-10-03');

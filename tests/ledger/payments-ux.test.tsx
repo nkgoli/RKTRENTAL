@@ -29,7 +29,7 @@ beforeEach(() => {
     this.removeAttribute('open');
   };
   mocks.overview.mockResolvedValue({
-    rows: ['PAID', 'LATE', 'AUTOPAY', 'PENDING'].map((status) => ({
+    rows: ['PAID', 'LATE', 'PENDING'].map((status) => ({
       leaseId: status,
       tenantName: `${status} Tenant`,
       initials: 'AT',
@@ -46,11 +46,11 @@ beforeEach(() => {
       lateFeeApplied: false,
       lastPaymentId: status === 'PAID' ? 'payment-paid' : null,
     })),
-    rentDueCents: 600000,
+    rentDueCents: 450000,
     rentPaidCents: 150000,
-    outstandingCents: 450000,
+    outstandingCents: 300000,
     lateCents: 150000,
-    openCount: 3,
+    openCount: 2,
     lateCount: 1,
     payouts: [],
     payoutReadyCents: 0,
@@ -68,14 +68,14 @@ describe('payment rent roll actions', () => {
     );
     const paid = container.querySelector('tr[data-lease="PAID"]') as HTMLElement;
     const late = container.querySelector('tr[data-lease="LATE"]') as HTMLElement;
-    const autopay = container.querySelector('tr[data-lease="AUTOPAY"]') as HTMLElement;
+    const pending = container.querySelector('tr[data-lease="PENDING"]') as HTMLElement;
     expect(within(paid).getByRole('link', { name: 'PAID Tenant' }).getAttribute('href')).toBe(
       '/leases/PAID?tab=payments',
     );
     expect(within(paid).queryByRole('link', { name: '$1,500' })).toBeNull();
     expect(within(late).getByRole('link', { name: 'Record payment' })).toBeTruthy();
-    expect(within(autopay).queryByRole('link', { name: 'Record payment' })).toBeNull();
-    expect(within(autopay).getByText('Autopay scheduled')).toBeTruthy();
+    expect(within(pending).getByRole('link', { name: 'Record payment' })).toBeTruthy();
+    expect(within(paid).queryByRole('link', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Due' })).toBeNull();
   });
   it('requires a refund confirmation and submits the original payment and scope', async () => {

@@ -5,7 +5,6 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Alert, Badge, Button, Card, cx, pageFrom, paginate } from '@/components/ui';
 import { requireManagerRole } from '@/lib/auth/access';
 import { tenantLogin } from '@/lib/auth/accounts';
-import { db } from '@/lib/db/client';
 import { describePaymentReference } from '@/lib/ledger';
 import { termLabel } from '@/lib/ledger/statement';
 import { lastDay, neverStarted, stayOf } from '@/lib/leases/current';
@@ -192,21 +191,10 @@ export default async function TenantDetailPage({
   const stay = stayOf(leases);
   const docLeases = leases.filter((l) => l.documents.length > 0);
   const documentCount = docLeases.reduce((count, lease) => count + lease.documents.length, 0);
-  const [autopay, login, channel] = await Promise.all([
-    currentLease
-      ? db.autopaySetting.count({
-          where: {
-            organizationId: session.organizationId,
-            leaseId: currentLease.id,
-            tenantId: tenant.id,
-            enabled: true,
-          },
-        })
-      : 0,
+  const [login, channel] = await Promise.all([
     tenantLogin(session.organizationId, tenant.id),
     sessionChannel(session),
   ]);
-  const autopayOn = autopay > 0;
   const events = history(detail);
 
   return (
@@ -273,7 +261,6 @@ export default async function TenantDetailPage({
           <div className={styles.actions}>
             <Badge tone={STATUS_TONE[detail.status]}>{STATUS_LABEL[detail.status]}</Badge>
             {activeLease?.noticeGivenAt && <Badge tone="warning">Notice given</Badge>}
-            {autopayOn && <Badge tone="info">Autopay on</Badge>}
           </div>
           <p>
             {currentLease ? (

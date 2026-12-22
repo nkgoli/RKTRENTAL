@@ -4,6 +4,11 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ## [Unreleased] — 2026-12-22
 
+### Autopay
+
+- The autopay switch is gone from the tenant pages, and so is every mention of it for managers. It saved a choice, but nothing ever collected the rent.
+- Tenants who had it on are told on their home and Pay pages that it isn't available, until they press **Got it**. Their rent reads Pending or Late like any other and has **Record payment**.
+
 ### Automatic emails
 
 - Rent due, rent late, repair updates and a lease that is ending can be emailed to tenants. Each is turned on under **Reminders → Automatic**, where **Preview** shows it and **History** says what became of every email. All start off.
@@ -31,7 +36,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 ### Balances after moving out
 
 - A tenant who moved out still owing money no longer shows $0.00. The directory totals what past tenants owe and lists who owes most first; the tenant's page links to each lease that is not settled.
-- **Record payment** works on a lease that is over while it still owes something, and the tenant can pay it in the portal. Autopay and new rent stay off.
+- **Record payment** works on a lease that is over while it still owes something, and the tenant can pay it in the portal. No new rent is added.
 - One rule for what a lease owes once it is over: no rent after the last day, and a deposit that was given back reads **Returned** instead of owed. Money given back more than 30 days before the last day was no deposit, and hides no open rent.
 - Ending a lease records the day it ended as the move-out, whatever day had been planned. Before its first day, **Record move-out** calls the lease off.
 - A lease that was called off no longer asks anyone to sign it, and no longer counts as time lived in a home. The tenant's lease page shows the current lease first and earlier ones under **Other leases**.
@@ -39,7 +44,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ### Rent, late tenants and payouts
 
-- A tenant is late once any rent is unpaid past its grace period, also with autopay. Last month's debt used to look current again when the new month began.
+- A tenant is late once any rent is unpaid past its grace period. Last month's debt used to look current again when the new month began.
 - Home and Payments show how much of this month's rent is paid, whenever the money came in. Rent paid early was missing, and money for an older month was counted.
 - Somebody who moves in partway through a month is on Home and Payments right away, with the rent for the first days and the deposit. They were missing until the next month, and so was open rent in the month a lease ends.
 - Running payouts for one property pays that property only.

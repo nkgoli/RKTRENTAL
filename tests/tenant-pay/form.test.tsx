@@ -1,18 +1,16 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const actions = vi.hoisted(() => ({
   payRentAction: vi.fn(),
   addPaymentMethodAction: vi.fn(),
-  setAutopayAction: vi.fn(),
   refresh: vi.fn(),
 }));
 vi.mock('@/app/(tenant)/pay/actions', () => actions);
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: actions.refresh }) }));
 import { AddPaymentMethods, PayForm } from '@/app/(tenant)/pay/PayForm';
-import { AutopayToggle } from '@/app/(tenant)/pay/AutopayToggle';
 import { PaymentNotice } from '@/app/(tenant)/pay/PaymentNotice';
 import { ToastProvider } from '@/components/ui/Toast';
 
@@ -189,54 +187,5 @@ describe('payment review and validation', () => {
     expect(submitted.get('amount')).toBe('1850.00');
     expect(submitted.get('confirmPayment')).toBe('yes');
     expect(actions.payRentAction).not.toHaveBeenCalled();
-  });
-});
-
-describe('autopay feedback', () => {
-  const props = {
-    leaseId: 'isolated-demo-lease',
-    enabled: false,
-    monthlyRentCents: 185000,
-    rentDueDay: 1,
-  };
-  it('explains whether the selected method is saved and updates its label when selection changes', async () => {
-    render(
-      <PayForm
-        leaseId="isolated-demo-lease"
-        totalDueCents={185000}
-        passFees
-        methods={[
-          { id: 'bank', type: 'ach', label: 'Bank ••••6789', last4: '6789', provider: 'mock' },
-        ]}
-        autopay={{ ...props, paymentMethodId: null }}
-      />,
-    );
-    expect(screen.getByText(/Will pay from Bank ••••6789/)).toBeTruthy();
-    await userEvent.click(screen.getByRole('radio', { name: /^Card/ }));
-    expect(screen.getByText(/Save Mock card ••••4242 to use it for autopay/)).toBeTruthy();
-  });
-  it('explains the missing method without submitting', async () => {
-    render(<AutopayToggle {...props} paymentMethodId={null} />);
-    await userEvent.click(screen.getByRole('switch', { name: 'Autopay' }));
-    expect(screen.getByRole('alert').textContent).toContain('Add a payment method');
-    expect(actions.setAutopayAction).not.toHaveBeenCalled();
-  });
-  it('blocks duplicate toggles while saving and restores state on failure', async () => {
-    let finish!: (value: { ok: boolean; error: string }) => void;
-    actions.setAutopayAction.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    render(<AutopayToggle {...props} paymentMethodId="demo-bank" />);
-    const toggle = screen.getByRole('switch', { name: 'Autopay' });
-    await userEvent.click(toggle);
-    expect((toggle as HTMLButtonElement).disabled).toBe(true);
-    await userEvent.click(toggle);
-    expect(actions.setAutopayAction).toHaveBeenCalledTimes(1);
-    await act(async () => finish({ ok: false, error: 'Please try again.' }));
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByRole('alert').textContent).toBe('Please try again.');
   });
 });

@@ -78,10 +78,10 @@ for (const width of [390, 768]) {
 
 test('shared UI switches and route recovery examples work', async ({ page }) => {
   await page.goto('/ui');
-  const autopay = page.getByRole('switch', { name: 'Autopay' });
-  await expect(autopay).toHaveAttribute('aria-checked', 'true');
-  await autopay.click();
-  await expect(autopay).toHaveAttribute('aria-checked', 'false');
+  const receipts = page.getByRole('switch', { name: 'Email receipts' });
+  await expect(receipts).toHaveAttribute('aria-checked', 'true');
+  await receipts.click();
+  await expect(receipts).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByRole('status', { name: 'Loading page' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No results yet' })).toBeVisible();
 });

@@ -74,7 +74,6 @@ const badge: Record<RentStatus, { tone: BadgeTone; label: string }> = {
   PAID: { tone: 'success', label: 'Paid' },
   PENDING: { tone: 'warning', label: 'Pending' },
   LATE: { tone: 'danger', label: 'Late' },
-  AUTOPAY: { tone: 'info', label: 'Autopay' },
 };
 
 const monthLabel = (month: string) =>
@@ -362,10 +361,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                     </td>
                     <td data-cell="actions">
                       <div className="row" style={{ gap: 8 }}>
-                        {row.status === 'AUTOPAY' && (
-                          <small className="muted">Autopay scheduled</small>
-                        )}
-                        {row.status !== 'PAID' && row.status !== 'AUTOPAY' && (
+                        {row.status !== 'PAID' && (
                           <Button
                             size="sm"
                             variant="secondary"

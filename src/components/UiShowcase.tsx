@@ -22,7 +22,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export function UiShowcase() {
-  const [autopay, setAutopay] = useState(true);
+  const [receipts, setReceipts] = useState(true);
   const [reminders, setReminders] = useState(false);
   return (
     <div className="stack" style={{ gap: 32 }}>
@@ -117,11 +117,7 @@ export function UiShowcase() {
             <tbody>
               <tr>
                 <td>
-                  <CellMain
-                    initials="AR"
-                    title="Alex Rivera paid rent"
-                    subtitle="$1,850 · autopay"
-                  />
+                  <CellMain initials="AR" title="Alex Rivera paid rent" subtitle="$1,850 · check" />
                 </td>
                 <td>Maple Court · 4B</td>
                 <td>Today, 9:12</td>
@@ -171,8 +167,8 @@ export function UiShowcase() {
             </Field>
             <Check label="Send the lease for e-signature" defaultChecked />
             <div className="row">
-              <Switch on={autopay} label="Autopay" onChange={setAutopay} />
-              <span>Autopay {autopay ? 'on' : 'off'}</span>
+              <Switch on={receipts} label="Email receipts" onChange={setReceipts} />
+              <span>Receipts {receipts ? 'on' : 'off'}</span>
               <Switch on={reminders} label="Late fee reminders" onChange={setReminders} />
               <span>Reminders {reminders ? 'on' : 'off'}</span>
             </div>

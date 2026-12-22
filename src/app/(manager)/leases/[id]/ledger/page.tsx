@@ -54,11 +54,8 @@ export default async function LeaseLedgerPage({
   if (query.term && query.term !== lease.id && terms.some((t) => t.id === query.term))
     redirect(`/leases/${encodeURIComponent(query.term)}/ledger`);
 
-  const [{ connection }, autopayCount, choices, channels] = await Promise.all([
+  const [{ connection }, choices, channels] = await Promise.all([
     activeIntegration(session.organizationId, 'payments', ['stripe', 'mock']),
-    db.autopaySetting.count({
-      where: { organizationId: session.organizationId, leaseId: lease.id, enabled: true },
-    }),
     loadReminderChoices(session.organizationId, { unitId: lease.unitId }),
     loadReminderChannels(session.organizationId),
   ]);
@@ -164,24 +161,15 @@ export default async function LeaseLedgerPage({
             </>
           }
           footer={
-            <>
-              {lease.status === 'ACTIVE' && (
-                <span>
-                  {autopayCount > 0
-                    ? `Autopay on for ${autopayCount} ${autopayCount === 1 ? 'tenant' : 'tenants'}`
-                    : 'Autopay off'}
-                </span>
-              )}
-              {takesPayment(lease.status, ledger.balanceCents) && (
-                <a
-                  className="btn btn-secondary btn-sm"
-                  // Carries this lease so Payments records against it, never a sibling term.
-                  href={`${unitPayments}${unitPayments.includes('?') ? '&' : '?'}record=1&lease=${encodeURIComponent(lease.id)}`}
-                >
-                  Record payment
-                </a>
-              )}
-            </>
+            takesPayment(lease.status, ledger.balanceCents) && (
+              <a
+                className="btn btn-secondary btn-sm"
+                // Carries this lease so Payments records against it, never a sibling term.
+                href={`${unitPayments}${unitPayments.includes('?') ? '&' : '?'}record=1&lease=${encodeURIComponent(lease.id)}`}
+              >
+                Record payment
+              </a>
+            )
           }
           stats={[
             {

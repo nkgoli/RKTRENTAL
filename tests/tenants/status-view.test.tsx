@@ -24,15 +24,14 @@ describe('tenant status view', () => {
               accepted: 'not-applicable',
               bankAdded: 'complete',
               bankVerified: 'not-applicable',
-              autopayOn: 'complete',
-              cardOnFile: 'not-applicable',
+              cardOnFile: 'incomplete',
             },
           },
         ]}
       />,
     );
     expect(html).toContain('Bank added');
-    expect(html).toContain('Autopay on');
+    expect(html).not.toContain('Autopay');
     expect(html).toContain('Needs payment method · 0');
     for (const label of [
       'Invited',

@@ -220,7 +220,6 @@ export function organizationTenants(
               tenant: { include: { paymentMethods: { where: { organizationId } } } },
             },
           },
-          autopaySettings: { where: { organizationId, enabled: true } },
         },
         orderBy: [
           { unit: { property: { name: 'asc' } } },
@@ -239,10 +238,7 @@ export function organizationTenants(
           property: { id: lease.unit.property.id, name: lease.unit.property.name },
           unit: { id: lease.unit.id, number: lease.unit.number, isImplicit: lease.unit.isImplicit },
           tenant: { id: tenant.id, name: tenant.name, email: tenant.email, phone: tenant.phone },
-          checklist: deriveSetupChecklist(
-            tenant.paymentMethods,
-            lease.autopaySettings.some((setting) => setting.tenantId === tenant.id),
-          ),
+          checklist: deriveSetupChecklist(tenant.paymentMethods),
         }));
       });
     },

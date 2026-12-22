@@ -13,19 +13,17 @@ vi.mock('@/app/(tenant)/pay/PayForm', () => ({
   PayForm: ({ totalDueCents }: { totalDueCents: number }) => <p>Source amount {totalDueCents}</p>,
   AddPaymentMethods: () => <p>Add methods</p>,
 }));
-vi.mock('@/app/(tenant)/pay/AutopayToggle', () => ({ AutopayToggle: () => <p>Autopay</p> }));
 import Pay from '@/app/(tenant)/pay/page';
 
 const fixture = () => ({
   leaseId: 'fixture',
   propertyName: 'Source property',
   unitLabel: '7',
-  monthlyRentCents: 231047,
-  rentDueDay: 1,
   graceDays: 5,
   passFees: false,
   methods: [],
-  autopay: { enabled: false },
+  over: false,
+  hadAutopay: false,
   amountDue: {
     dueDate: new Date('2026-11-01'),
     totalDueCents: 181047,
@@ -62,6 +60,7 @@ it('renders source amounts, partial balance, pending funds and readable receipt 
   ])
     expect(html).toContain(value);
   expect(html).not.toContain('$1,850');
+  expect(html).not.toContain('Autopay');
   expect(html).not.toContain('Design reference');
 });
 
@@ -82,13 +81,13 @@ it('keeps no-active-lease recovery and all-paid method setup', async () => {
 });
 
 it('takes what is left from somebody who moved out, without the things of a running lease', async () => {
-  const view = { ...fixture(), over: true, autopay: null };
+  const view = { ...fixture(), over: true };
   view.amountDue.lines.push({ label: 'Late fee', paidCents: 0, outstandingCents: 7500 });
   load.mockResolvedValue(view);
   const owing = renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({}) }));
   for (const text of ['Pay your balance', 'Late fee', 'Source amount 181047', 'Recent receipts'])
     expect(owing).toContain(text);
-  for (const text of ['Pay November rent', 'Autopay', 'race period', 'No late fee'])
+  for (const text of ['Pay November rent', 'race period', 'No late fee'])
     expect(owing).not.toContain(text);
 
   // The heading has no month, so a single rent says which one it is.
@@ -104,5 +103,12 @@ it('takes what is left from somebody who moved out, without the things of a runn
   expect(settled).toContain('all paid up');
   expect(settled).toContain('Payment received.');
   expect(settled).not.toContain('Add methods');
-  expect(settled).not.toContain('Autopay');
+});
+
+it('tells a tenant who had switched autopay on that nobody pays for them', async () => {
+  load.mockResolvedValue({ ...fixture(), hadAutopay: true });
+  const html = renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({}) }));
+  expect(html).toContain('Autopay isn’t available. Please pay here each month.');
+  expect(html).toContain('Got it');
+  expect(html).not.toContain('role="switch"');
 });

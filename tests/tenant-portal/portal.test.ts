@@ -134,7 +134,6 @@ function fakeClient(documents: Array<Record<string, unknown>> = [], rows = lease
       count: async ({ where }: { where: Where }) => rows.filter((l) => matches(l, where)).length,
     },
     user: { findFirst: async () => ({ name: 'Jordan Mills' }) },
-    autopaySetting: { findUnique: async () => null },
     document: {
       findFirst: async ({ where }: { where: { id: string; organizationId: string } }) =>
         documents.find((d) => d.id === where.id && d.organizationId === where.organizationId) ??

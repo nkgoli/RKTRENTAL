@@ -37,27 +37,19 @@ export function matchesStatusFilter(status: TenantStatus, filter: StatusFilter):
 
 export type SetupState = 'complete' | 'incomplete' | 'not-applicable';
 export type SetupChecklist = Record<
-  'invited' | 'accepted' | 'bankAdded' | 'bankVerified' | 'autopayOn' | 'cardOnFile',
+  'invited' | 'accepted' | 'bankAdded' | 'bankVerified' | 'cardOnFile',
   SetupState
 >;
 
 /** These values describe persisted setup only. Invitation and bank verification are not stored. */
-export function deriveSetupChecklist(
-  methods: ReadonlyArray<{ type: string }>,
-  autopayEnabled: boolean,
-): SetupChecklist {
-  const bankAdded = methods.some((method) => method.type.toLowerCase() === 'ach');
-  const cardAdded = methods.some((method) => method.type.toLowerCase() === 'card');
+export function deriveSetupChecklist(methods: ReadonlyArray<{ type: string }>): SetupChecklist {
+  const saved = (type: string) =>
+    methods.some((method) => method.type.toLowerCase() === type) ? 'complete' : 'incomplete';
   return {
     invited: 'not-applicable',
     accepted: 'not-applicable',
-    bankAdded: bankAdded ? 'complete' : 'incomplete',
+    bankAdded: saved('ach'),
     bankVerified: 'not-applicable',
-    autopayOn: autopayEnabled ? 'complete' : 'incomplete',
-    cardOnFile: cardAdded
-      ? 'complete'
-      : bankAdded && autopayEnabled
-        ? 'not-applicable'
-        : 'incomplete',
+    cardOnFile: saved('card'),
   };
 }

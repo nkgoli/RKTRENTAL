@@ -4,23 +4,20 @@ import { deriveSetupChecklist } from '@/lib/tenants/status';
 import { organizationTenants } from '@/lib/tenants/queries';
 
 describe('tenant setup checklist', () => {
-  it('derives bank, autopay and card from persisted methods and lease settings', () => {
-    expect(deriveSetupChecklist([{ type: 'ach' }], true)).toEqual({
+  it('derives bank and card from the saved payment methods', () => {
+    expect(deriveSetupChecklist([{ type: 'ach' }])).toEqual({
       invited: 'not-applicable',
       accepted: 'not-applicable',
       bankAdded: 'complete',
       bankVerified: 'not-applicable',
-      autopayOn: 'complete',
-      cardOnFile: 'not-applicable',
+      cardOnFile: 'incomplete',
     });
-    expect(deriveSetupChecklist([{ type: 'card' }], false)).toMatchObject({
+    expect(deriveSetupChecklist([{ type: 'card' }])).toMatchObject({
       bankAdded: 'incomplete',
-      autopayOn: 'incomplete',
       cardOnFile: 'complete',
     });
-    expect(deriveSetupChecklist([], false)).toMatchObject({
+    expect(deriveSetupChecklist([])).toMatchObject({
       bankAdded: 'incomplete',
-      autopayOn: 'incomplete',
       cardOnFile: 'incomplete',
     });
   });
@@ -58,7 +55,6 @@ describe('tenant setup checklist', () => {
             },
           },
         ],
-        autopaySettings: [{ tenantId: 'alex' }],
       },
     ]);
     const client = { lease: { findMany } } as unknown as PrismaClient;
@@ -72,8 +68,7 @@ describe('tenant setup checklist', () => {
         .organizationId,
     ).toBe('org-1');
     expect(rows).toHaveLength(2);
-    expect(rows[0].checklist.autopayOn).toBe('complete');
-    expect(rows[1].checklist.autopayOn).toBe('incomplete');
-    expect(rows[1].checklist.cardOnFile).toBe('complete');
+    expect(rows[0].checklist).toMatchObject({ bankAdded: 'complete', cardOnFile: 'incomplete' });
+    expect(rows[1].checklist).toMatchObject({ bankAdded: 'incomplete', cardOnFile: 'complete' });
   });
 });

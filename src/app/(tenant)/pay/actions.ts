@@ -3,7 +3,12 @@
 import { redirect } from 'next/navigation';
 import { requireTenantRole } from '@/lib/auth/access';
 import { submitRent } from './submission';
-import { addPaymentMethod, setAutopay, TenantPayError, type PayMethodType } from '@/lib/tenant-pay';
+import {
+  addPaymentMethod,
+  dropAutopay,
+  TenantPayError,
+  type PayMethodType,
+} from '@/lib/tenant-pay';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
@@ -38,26 +43,9 @@ export async function addPaymentMethodAction(data: FormData) {
   }
 }
 
-/** Called from the autopay switch; the page re-reads the setting on refresh. */
-export async function setAutopayAction(input: {
-  leaseId: string;
-  enabled: boolean;
-  paymentMethodId?: string | null;
-}): Promise<{ ok: boolean; enabled: boolean; error?: string }> {
+/** The tenant has read that autopay is gone. */
+export async function dismissAutopayAction() {
   const session = await requireTenantRole();
-  if (!session.tenantId) return { ok: false, enabled: false, error: 'Tenant session required' };
-  try {
-    const result = await setAutopay({
-      organizationId: session.organizationId,
-      tenantId: session.tenantId,
-      leaseId: input.leaseId,
-      enabled: input.enabled,
-      paymentMethodId: input.paymentMethodId,
-    });
-    return { ok: true, enabled: result.enabled };
-  } catch (error) {
-    if (error instanceof TenantPayError)
-      return { ok: false, enabled: !input.enabled, error: error.message };
-    throw error;
-  }
+  if (session.tenantId) await dropAutopay(session.organizationId, session.tenantId);
+  redirect('/pay');
 }

@@ -512,7 +512,6 @@ export async function loadPaymentsOverview(
       tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },
       charges: true,
       payments: { orderBy: { createdAt: 'asc' } },
-      autopaySettings: { where: { enabled: true } },
     },
   });
 
@@ -543,8 +542,6 @@ export async function loadPaymentsOverview(
       month,
       charges,
       payments,
-      // Autopay brings in rent, not a deposit.
-      autopay: rent.length > 0 && lease.autopaySettings.length > 0,
       asOf,
     });
     const rentCents = rent.reduce((sum, charge) => sum + charge.amountCents, 0);
@@ -585,7 +582,7 @@ export async function loadPaymentsOverview(
       creditCents: balance.creditCents,
     });
   }
-  const order: Record<RentStatus, number> = { LATE: 0, PENDING: 1, AUTOPAY: 2, PAID: 3 };
+  const order: Record<RentStatus, number> = { LATE: 0, PENDING: 1, PAID: 2 };
   rows.sort(
     (a, b) => order[a.status] - order[b.status] || a.tenantName.localeCompare(b.tenantName),
   );

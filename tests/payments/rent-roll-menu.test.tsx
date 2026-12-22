@@ -106,7 +106,7 @@ describe('rent-roll row menu targeting', () => {
       ...(await mocks.overview()),
       rows: rows.map((row: object, i: number) => ({
         ...row,
-        status: ['PAID', 'AUTOPAY', 'PENDING'][i],
+        status: ['PAID', 'PENDING', 'PENDING'][i],
         lastPaymentId: 'payment',
       })),
     });

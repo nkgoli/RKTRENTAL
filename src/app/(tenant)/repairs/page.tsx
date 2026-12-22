@@ -54,10 +54,10 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
     );
   }
 
-  // Only photos this tenant can open: their lease's uploads, or unit photos without a lease.
+  // Only photos this tenant can open: their leases' uploads, or unit photos without a lease.
   const visiblePhotos = <T extends { document: { leaseId: string | null } | null }>(photos: T[]) =>
     photos.filter(
-      ({ document }) => document && (!document.leaseId || document.leaseId === view.leaseId),
+      ({ document }) => document && (!document.leaseId || view.leaseIds.includes(document.leaseId)),
     );
 
   return (

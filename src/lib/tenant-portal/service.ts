@@ -2,7 +2,8 @@ import type { PrismaClient } from '@prisma/client';
 import { buildLeaseAccessWhere } from '@/lib/auth/policy';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
-import { isMonthToMonth } from '@/lib/lease-create/lease-terms';
+import { continuesAfterEnd, isMonthToMonth } from '@/lib/lease-create/lease-terms';
+import { currentLease, hasEnded } from '@/lib/leases/current';
 import { unitLabel } from '@/lib/properties/format';
 import type { FileService } from '@/lib/storage/service';
 import {
@@ -53,28 +54,61 @@ const leaseInclude = {
  * The tenant's lease. With a `leaseId` the lookup uses the shared access policy, so a lease
  * of another tenant (or another organization) resolves to null exactly like a missing one.
  * Without one, the tenant's own current lease is chosen first and then re-read through the
- * same policy, so there is a single place that decides who can see a lease.
+ * same policy, so there is a single place that decides who can see a lease. A renewed lease has
+ * its renewal beside it: the one that runs today is the current one.
  */
 export async function findTenantLeaseForPortal(
   scope: TenantScope,
-  options: { leaseId?: string; client?: Client } = {},
+  options: { leaseId?: string; client?: Client; now?: Date } = {},
 ) {
   const { organizationId, tenantId } = requireTenantScope(scope);
   const client = options.client ?? db;
   let leaseId = options.leaseId;
   if (!leaseId) {
-    const own = await client.lease.findFirst({
+    const own = await client.lease.findMany({
       where: { organizationId, status: 'ACTIVE', tenants: { some: { tenantId, organizationId } } },
-      orderBy: { startDate: 'asc' },
-      select: { id: true },
+      select: { id: true, startDate: true, endDate: true },
     });
-    if (!own) return null;
-    leaseId = own.id;
+    leaseId = currentLease(own, options.now)?.id;
   }
   if (!leaseId) return null;
   const where = buildLeaseAccessWhere(scope, leaseId);
   if (!where) return null;
   return client.lease.findFirst({ where, include: leaseInclude });
+}
+
+type PortalLease = NonNullable<Awaited<ReturnType<typeof findTenantLeaseForPortal>>>;
+
+/** How the lease stands today: renewed or let again, and whether it runs month to month by now. */
+async function standing(client: Client, lease: PortalLease, now: Date) {
+  const followed =
+    (await client.lease.count({
+      where: {
+        organizationId: lease.organizationId,
+        unitId: lease.unitId,
+        status: 'ACTIVE',
+        startDate: { gt: lease.startDate },
+      },
+    })) > 0;
+  return {
+    followed,
+    monthToMonth:
+      isMonthToMonth(lease) || (continuesAfterEnd(lease) && !followed && hasEnded(lease, now)),
+  };
+}
+
+/** The tenant's leases of one home. Files from before a renewal are still theirs to open. */
+export async function tenantLeaseIds(
+  scope: TenantScope,
+  unitId: string,
+  client: Client = db,
+): Promise<string[]> {
+  const { organizationId, tenantId } = requireTenantScope(scope);
+  const leases = await client.lease.findMany({
+    where: { organizationId, unitId, tenants: { some: { tenantId, organizationId } } },
+    select: { id: true },
+  });
+  return leases.map(({ id }) => id);
 }
 
 async function managerContact(client: Client, organizationId: string) {
@@ -116,9 +150,11 @@ export async function loadTenantHome(
   client: Client = db,
 ): Promise<TenantHomeView | null> {
   const { organizationId, tenantId } = requireTenantScope(scope);
-  const lease = await findTenantLeaseForPortal(scope, { client });
+  const lease = await findTenantLeaseForPortal(scope, { client, now });
   if (!lease) return null;
-  const [pay, manager, repair] = await Promise.all([
+  const [{ followed, monthToMonth }, leaseIds, pay, manager, repair] = await Promise.all([
+    standing(client, lease, now),
+    tenantLeaseIds(scope, lease.unitId, client),
     loadTenantPayView(organizationId, tenantId, now, client),
     managerContact(client, organizationId),
     client.maintenanceRequest.findFirst({
@@ -136,10 +172,8 @@ export async function loadTenantHome(
       },
     }),
   ]);
-  // loadTenantPayView resolves the tenant's own active lease the same way; they must agree.
-  if (!pay || pay.leaseId !== lease.id) return null;
+  if (!pay) return null;
   const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
-  const monthToMonth = isMonthToMonth(lease);
   return {
     tenantName: tenant?.name ?? pay.tenantName,
     leaseId: lease.id,
@@ -150,7 +184,7 @@ export async function loadTenantHome(
     term: { start: lease.startDate, end: lease.endDate, monthToMonth },
     pay,
     activity: buildActivity(pay.receipts),
-    notice: leaseNotice({ ...lease, monthToMonth }, manager.name, now),
+    notice: leaseNotice({ ...lease, monthToMonth, followed }, manager.name, now),
     openRepair: repair
       ? {
           id: repair.id,
@@ -160,7 +194,7 @@ export async function loadTenantHome(
           vendorName: repair.vendorName,
           createdAt: repair.createdAt,
           photos: repair.photos.flatMap(({ id, document }) =>
-            document && (!document.leaseId || document.leaseId === lease.id)
+            document && (!document.leaseId || leaseIds.includes(document.leaseId))
               ? [
                   {
                     id,
@@ -262,11 +296,12 @@ export async function loadTenantLease(
   const { organizationId, tenantId } = requireTenantScope(scope);
   const client = options.client ?? db;
   const now = options.now ?? new Date();
-  const lease = await findTenantLeaseForPortal(scope, { client, leaseId: options.leaseId });
+  const lease = await findTenantLeaseForPortal(scope, { client, now, leaseId: options.leaseId });
   if (!lease) return null;
   const files =
     options.files ?? (await (await import('@/lib/storage/service')).createPrismaFileService());
-  const [manager, autopay, documents, photoRows] = await Promise.all([
+  const [{ followed, monthToMonth }, manager, autopay, documents, photoRows] = await Promise.all([
+    standing(client, lease, now),
     managerContact(client, organizationId),
     client.autopaySetting.findUnique({
       where: { leaseId_tenantId: { leaseId: lease.id, tenantId } },
@@ -282,7 +317,6 @@ export async function loadTenantLease(
     }),
   ]);
   const me = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
-  const monthToMonth = isMonthToMonth(lease);
   return {
     leaseId: lease.id,
     tenantName: me?.name ?? 'Tenant',
@@ -297,7 +331,7 @@ export async function loadTenantLease(
     autopayOn: autopay?.enabled ?? false,
     occupants: parseOccupants(lease.occupants),
     coTenants: lease.tenants.filter((t) => t.tenantId !== tenantId).map((t) => t.tenant.name),
-    notice: leaseNotice({ ...lease, monthToMonth }, manager.name, now),
+    notice: leaseNotice({ ...lease, monthToMonth, followed }, manager.name, now),
     documents,
     photos: photoRows.map((p) => ({
       id: p.id,

@@ -106,3 +106,32 @@ it('scoped current, draft and past sections keep setup, resume and renewal conte
   expect(empty).toContain('No leases yet');
   expect(empty).toContain('unit=unit-1');
 });
+it('treats a renewed lease as handled, then as past once the renewal starts', async () => {
+  const [lease] = fixture.leases;
+  const renewal = {
+    ...lease,
+    id: 'renewal',
+    startDate: new Date('2026-12-01'),
+    endDate: new Date('2027-11-30'),
+  } as LeaseListItem;
+  fixture.leases = [lease, renewal];
+  const expiring = await list({ tab: 'expiring' });
+  expect(expiring).toContain('No leases match this view');
+  const active = await list();
+  expect(active).toContain('>Next lease</a>');
+  expect(active).toContain('/leases/renewal?propertyId=property-1&amp;unitId=unit-1');
+  expect(active).not.toContain('renew=lease-0');
+  expect(active).toContain('renew=renewal');
+
+  const panel = async (now: string) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+    const html = renderToStaticMarkup(await LeasesPanel({ organizationId: 'org', scope }));
+    vi.useRealTimers();
+    return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  };
+  const before = await panel('2026-11-30T12:00:00Z');
+  expect(before).toMatch(/Current 1 .*Nov 30, 2026.*Upcoming 1 .*Nov 30, 2027.*Drafts 0.*Past 0/);
+  const after = await panel('2026-12-01T12:00:00Z');
+  expect(after).toMatch(/Current 1 .*Nov 30, 2027.*Drafts 0.*Past 1 .*Nov 30, 2026.*Ended/);
+  expect(after).not.toContain('Upcoming');
+});

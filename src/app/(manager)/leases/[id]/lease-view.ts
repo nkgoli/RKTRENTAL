@@ -1,6 +1,7 @@
 import type { SignerRow } from '@/components/lease-signing/Signers';
 import type { BadgeTone } from '@/components/ui/Badge';
 import { signingAs } from '@/lib/esign/signers';
+import { lastDay } from '@/lib/leases/current';
 
 const DAY = 86_400_000;
 
@@ -24,11 +25,15 @@ const STATUS_TEXT: Record<string, string> = {
 export function leaseStatusBadge(
   lease: { status: string; endDate: Date; monthToMonth?: boolean },
   now: Date,
+  /** The lease that takes over this home: this one no longer needs renewing. */
+  next?: { startDate: Date } | null,
 ): { tone: BadgeTone; label: string } {
   const label = STATUS_TEXT[lease.status] ?? lease.status;
   if (lease.status === 'ACTIVE') {
+    if (next && daysUntil(next.startDate, now) <= 0)
+      return { tone: 'neutral', label: STATUS_TEXT.ENDED };
     const days = daysUntil(lease.endDate, now);
-    if (days >= 0 && days < 60 && !lease.monthToMonth)
+    if (days >= 0 && days < 60 && !lease.monthToMonth && !next)
       return {
         tone: 'warning',
         label:
@@ -268,10 +273,8 @@ export function termProgress(
       months,
     };
   if (lease.status === 'ENDED' || lease.status === 'TERMINATED' || today >= end) {
-    const moveOut = lease.status === 'TERMINATED' ? lease.moveOutDate : null;
-    const ended = moveOut && moveOut < lease.endDate ? moveOut : lease.endDate;
     return {
-      label: `Ended ${formatDate(ended)}`,
+      label: `Ended ${formatDate(lastDay(lease))}`,
       detail: term,
       percent: null,
       months,

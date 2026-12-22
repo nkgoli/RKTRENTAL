@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { db } from '@/lib/db/client';
 import { activeIntegration } from '@/lib/integrations/active';
+import { currentLease } from '@/lib/leases/current';
 import {
   centsToDecimal,
   ensureRentCharges,
@@ -73,9 +74,12 @@ export type TenantPayView = {
   rentDueDay: number;
   graceDays: number;
   amountDue: AmountDue;
+  /** Already due on the tenant's other lease, which is paid after this one. */
+  alsoDueCents: number;
   receipts: Receipt[];
   methods: SavedMethod[];
-  autopay: { enabled: boolean; paymentMethodId: string | null };
+  /** Follows the lease that runs today, whichever one is being paid. */
+  autopay: { leaseId: string; enabled: boolean; paymentMethodId: string | null };
   passFees: boolean;
   providerName: string;
 };
@@ -94,9 +98,9 @@ async function passProcessingFees(organizationId: string, client: Client): Promi
   }
 }
 
-/** The tenant's own active lease. Returns null when the tenant has none. */
-async function findTenantLease(client: Client, organizationId: string, tenantId: string) {
-  return client.lease.findFirst({
+/** The tenant's own active leases. There are two once a lease has been renewed. */
+async function findTenantLeases(client: Client, organizationId: string, tenantId: string) {
+  return client.lease.findMany({
     where: {
       organizationId,
       status: 'ACTIVE',
@@ -177,31 +181,52 @@ async function ensureUpcomingCharge(
   });
 }
 
+type TenantLease = Awaited<ReturnType<typeof findTenantLeases>>[number];
+
+async function openAccount(client: Client, lease: TenantLease) {
+  const ledger = await loadLedger(client, lease.organizationId, lease.id);
+  return { lease, ledger, due: buildAmountDue(ledger.charges, ledger.payments) };
+}
+
+/** What should have been paid by now, less what is on its way. */
+function overdueCents(due: AmountDue, now: Date): number {
+  const owed = due.lines
+    .filter((line) => line.dueDate.getTime() <= now.getTime())
+    .reduce((sum, line) => sum + line.outstandingCents, 0);
+  return Math.max(0, owed - due.pendingCents);
+}
+
 export async function loadTenantPayView(
   organizationId: string,
   tenantId: string,
   now: Date,
   client: Client = db,
 ): Promise<TenantPayView | null> {
-  const lease = await findTenantLease(client, organizationId, tenantId);
-  if (!lease) return null;
+  const leases = await findTenantLeases(client, organizationId, tenantId);
+  const current = currentLease(leases, now);
+  if (!current) return null;
   await ensureRentCharges(organizationId, now, client);
-  let ledger = await loadLedger(client, organizationId, lease.id);
-  let due = buildAmountDue(ledger.charges, ledger.payments);
-  if (await ensureUpcomingCharge(client, organizationId, lease, due, now)) {
-    ledger = await loadLedger(client, organizationId, lease.id);
-    due = buildAmountDue(ledger.charges, ledger.payments);
-  }
+  const accounts = await Promise.all(leases.map((lease) => openAccount(client, lease)));
+  // What has been owed longest comes first, so a balance from before a renewal is still payable.
+  let account =
+    accounts
+      .filter(({ due }) => due.dueDate && due.totalDueCents > due.pendingCents)
+      .sort((a, b) => a.due.dueDate!.getTime() - b.due.dueDate!.getTime())[0] ??
+    accounts.find(({ lease }) => lease.id === current.id)!;
+  if (await ensureUpcomingCharge(client, organizationId, account.lease, account.due, now))
+    account = await openAccount(client, account.lease);
+  const { lease, due } = account;
+  const others = accounts.filter((other) => other.lease.id !== lease.id);
   const [methodRows, autopayRow] = await Promise.all([
     client.paymentMethod.findMany({
       where: { organizationId, tenantId },
       orderBy: { createdAt: 'asc' },
     }),
     client.autopaySetting.findUnique({
-      where: { leaseId_tenantId: { leaseId: lease.id, tenantId } },
+      where: { leaseId_tenantId: { leaseId: current.id, tenantId } },
     }),
   ]);
-  const terms = leaseTerms(lease);
+  const terms = leaseTerms(current);
   const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
   return {
     leaseId: lease.id,
@@ -211,9 +236,10 @@ export async function loadTenantPayView(
     unitLabel: lease.unit.isImplicit ? '' : lease.unit.number,
     monthlyRentCents: terms.monthlyRentCents,
     rentDueDay: terms.rentDueDay ?? 1,
-    graceDays: terms.graceDays,
+    graceDays: leaseTerms(lease).graceDays,
     amountDue: due,
-    receipts: buildReceipts(ledger.payments),
+    alsoDueCents: others.reduce((sum, other) => sum + overdueCents(other.due, now), 0),
+    receipts: buildReceipts([...others, account].flatMap(({ ledger }) => ledger.payments)),
     methods: methodRows.map((m) => ({
       id: m.id,
       type: m.type === 'card' ? 'card' : 'ach',
@@ -222,6 +248,7 @@ export async function loadTenantPayView(
       provider: m.provider,
     })),
     autopay: {
+      leaseId: current.id,
       enabled: autopayRow?.enabled ?? false,
       paymentMethodId: autopayRow?.paymentMethodId ?? null,
     },
@@ -456,7 +483,7 @@ export async function addPaymentMethod(
 ): Promise<{ methodId: string }> {
   const client = options.client ?? db;
   const { token, last4 } = validateProviderTokenSafe(input.providerToken, input.method);
-  const lease = await findTenantLease(client, input.organizationId, input.tenantId);
+  const [lease] = await findTenantLeases(client, input.organizationId, input.tenantId);
   if (!lease) throw new TenantPayError('Lease not found');
   const provider = options.provider ?? (await paymentsProvider(input.organizationId));
   const tenant = lease.tenants.find((t) => t.tenantId === input.tenantId)?.tenant;

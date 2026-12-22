@@ -48,6 +48,9 @@ function RentHero({ view }: { view: TenantHomeView }) {
       {due.pendingCents > 0 && (
         <p className={styles.pending}>{formatUsd(due.pendingCents)} bank payment pending.</p>
       )}
+      {pay.alsoDueCents > 0 && (
+        <p className={styles.pending}>Another {formatUsd(pay.alsoDueCents)} is due after this.</p>
+      )}
       {/* Nothing owed is worth a fly-past. */}
       {settled && <HouseRocket flying className={styles.flyPast} />}
     </section>

@@ -36,6 +36,8 @@ export function leaseNotice(
     noticeGivenAt: Date | null;
     moveOutDate: Date | null;
     monthToMonth?: boolean;
+    /** The next lease for this home is already set up, so there is nothing to renew. */
+    followed?: boolean;
   },
   managerName: string,
   now: Date,
@@ -57,7 +59,7 @@ export function leaseNotice(
       moveOutDate: lease.moveOutDate,
     };
   }
-  if (lease.monthToMonth) return null;
+  if (lease.monthToMonth || lease.followed) return null;
   const left = daysBetween(now, lease.endDate);
   if (left >= 0 && left <= RENEWAL_WINDOW_DAYS) {
     return {

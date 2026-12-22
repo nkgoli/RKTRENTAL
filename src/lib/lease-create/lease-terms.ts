@@ -41,6 +41,15 @@ export const isOneDocument = (lease: Stored): boolean => record(storedDraft(leas
 export const isMonthToMonth = (lease: Stored): boolean =>
   isOneDocument(lease) && record(storedDraft(lease)).endOption === 'month-to-month';
 
+/** Whether the lease goes on after its end date: it has no end, or says it turns month to month. */
+export const continuesAfterEnd = (lease: Stored): boolean => {
+  const { options } = record(storedDraft(lease));
+  return (
+    isMonthToMonth(lease) ||
+    (isOneDocument(lease) && Array.isArray(options) && options.includes('auto-renew'))
+  );
+};
+
 /** The home and the tenants as their records have them now. */
 export function recordFields(draft: WizardDraft, lease: Pick<LeaseRecords, 'unit' | 'tenants'>) {
   const ids = lease.tenants.map((entry) => entry.tenantId);

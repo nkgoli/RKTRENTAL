@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { currentLease, nextLeases } from '@/lib/leases/current';
 import {
   demoValues,
   demoValuesAfterPatch,
@@ -41,9 +42,7 @@ export function propertyFilterFrom(value: string | undefined): PropertyFilter {
 
 const activeLeaseInclude = {
   where: { status: 'ACTIVE' as const },
-  orderBy: { endDate: 'asc' as const },
   include: { tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' as const } } },
-  take: 1,
 };
 
 /**
@@ -94,7 +93,12 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
       },
       include: {
         units: {
-          include: { leases: { where: { status: 'ACTIVE' }, select: { monthlyRent: true } } },
+          include: {
+            leases: {
+              where: { status: 'ACTIVE' },
+              select: { monthlyRent: true, startDate: true, endDate: true },
+            },
+          },
         },
       },
       orderBy: { name: 'asc' },
@@ -121,7 +125,7 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
         const units = p.units.filter((u) => u.status !== 'ARCHIVED');
         const occupied = units.filter((u) => u.status === 'OCCUPIED').length;
         const monthlyRent = units.reduce(
-          (sum, u) => sum + u.leases.reduce((s, l) => s + Number(l.monthlyRent), 0),
+          (sum, u) => sum + Number(currentLease(u.leases)?.monthlyRent ?? 0),
           0,
         );
         return {
@@ -177,7 +181,7 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
     });
     if (!property) return null;
 
-    const [documents, leaseDocuments, repairs, expiring] = await Promise.all([
+    const [documents, leaseDocuments, repairs] = await Promise.all([
       client.document.findMany({
         where: { organizationId, propertyId: id },
         orderBy: [
@@ -194,20 +198,13 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
       client.maintenanceRequest.count({
         where: { organizationId, propertyId: id, status: { notIn: ['DONE', 'CANCELLED'] } },
       }),
-      client.lease.count({
-        where: {
-          organizationId,
-          status: 'ACTIVE',
-          unit: { propertyId: id },
-          endDate: { lte: new Date(Date.now() + 90 * 24 * 3600 * 1000) },
-        },
-      }),
     ]);
 
     const live = property.units.filter((u) => u.status !== 'ARCHIVED');
     const occupied = live.filter((u) => u.status === 'OCCUPIED').length;
+    const next = nextLeases(property.units.flatMap((u) => u.leases));
     const units = property.units.map((u) => {
-      const lease = u.leases[0] ?? null;
+      const lease = currentLease(u.leases);
       const tenant = lease?.tenants[0]?.tenant ?? null;
       return {
         id: u.id,
@@ -223,9 +220,15 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
         /** Term of the active lease shown on the overview's units table (read-only). */
         leaseStart: lease?.startDate ?? null,
         leaseEnd: lease?.endDate ?? null,
+        /** Another lease already starts when this one ends. */
+        followed: lease ? next.has(lease.id) : false,
         tenant: tenant ? { id: tenant.id, name: tenant.name } : null,
       };
     });
+    const in90 = Date.now() + 90 * 24 * 3600 * 1000;
+    const expiring = property.units.flatMap((u) =>
+      u.leases.filter((lease) => !next.has(lease.id) && lease.endDate.getTime() <= in90),
+    ).length;
     const monthlyRent = units.reduce(
       (s, u) => s + (u.status === 'ARCHIVED' ? 0 : (u.rent ?? 0)),
       0,
@@ -285,7 +288,7 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
         { createdAt: 'desc' },
       ],
     });
-    const current = unit.leases.find((l) => l.status === 'ACTIVE') ?? null;
+    const current = currentLease(unit.leases.filter((l) => l.status === 'ACTIVE'));
     const primary = (l: (typeof unit.leases)[number]) => l.tenants[0]?.tenant ?? null;
 
     return {
@@ -314,6 +317,8 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
             monthlyRent: Number(current.monthlyRent),
             deposit: Number(current.deposit),
             status: current.status,
+            /** Another lease already starts when this one ends. */
+            followed: nextLeases(unit.leases).has(current.id),
             tenant: primary(current)
               ? {
                   id: primary(current)!.id,

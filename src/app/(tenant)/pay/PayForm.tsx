@@ -65,6 +65,7 @@ export function PayForm({
   passFees: boolean;
   methods: SavedMethod[];
   autopay?: {
+    leaseId: string;
     enabled: boolean;
     paymentMethodId: string | null;
     monthlyRentCents: number;
@@ -280,7 +281,7 @@ export function PayForm({
       <AddPaymentMethods />
       {autopay && (
         <AutopayToggle
-          leaseId={leaseId}
+          leaseId={autopay.leaseId}
           enabled={autopay.enabled}
           paymentMethodId={autopay.enabled ? autopay.paymentMethodId : (selected?.methodId ?? null)}
           paymentMethodLabel={

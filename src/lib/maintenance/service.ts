@@ -6,6 +6,8 @@ import {
   type MaintenanceListQuery,
 } from './query';
 import { db } from '@/lib/db/client';
+import { continuesAfterEnd } from '@/lib/lease-create/lease-terms';
+import { currentLease, hasEnded, hasStarted } from '@/lib/leases/current';
 import { directScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import type { AuthSession } from '@/lib/auth/session';
 import { actorFromSession } from '@/lib/storage/http';
@@ -211,22 +213,31 @@ export type CreateMaintenanceInput = {
   priority?: MaintenancePriority;
 };
 
-/** A portal can show historical records. New requests require a current term on this unit. */
+/** A portal can show historical records. New requests need a lease on this unit that runs today. */
 export async function currentRepairLease(session: AuthSession, unitId: string) {
   if (session.role !== 'TENANT' || !session.tenantId)
     throw new MaintenanceError('Tenant access required');
-  const today = new Date();
-  return db.lease.findFirst({
-    where: {
-      organizationId: session.organizationId,
-      unitId,
-      status: 'ACTIVE',
-      startDate: { lte: today },
-      endDate: { gte: today },
-      tenants: { some: { tenantId: session.tenantId, organizationId: session.organizationId } },
-    },
-    select: { unit: { select: { propertyId: true } } },
-  });
+  const now = new Date();
+  const lease = currentLease(
+    await db.lease.findMany({
+      where: {
+        organizationId: session.organizationId,
+        unitId,
+        status: 'ACTIVE',
+        tenants: { some: { tenantId: session.tenantId, organizationId: session.organizationId } },
+      },
+      select: {
+        startDate: true,
+        endDate: true,
+        termsSnapshot: true,
+        draft: { select: { data: true } },
+        unit: { select: { propertyId: true } },
+      },
+    }),
+    now,
+  );
+  if (!lease || !hasStarted(lease, now)) return null;
+  return !hasEnded(lease, now) || continuesAfterEnd(lease) ? { unit: lease.unit } : null;
 }
 
 /** Always recheck eligibility on submit, even if the form was available when rendered. */
@@ -412,15 +423,17 @@ export async function addRequestPhoto(session: AuthSession, requestId: string, f
   if (file.size > MAX_FILE_BYTES) throw new MaintenanceError('Photo exceeds the 25 MB limit');
   let target: { kind: 'lease' | 'unit'; id: string } = { kind: 'unit', id: request.unitId };
   if (session.role === 'TENANT') {
-    const lease = await db.lease.findFirst({
-      where: {
-        organizationId: session.organizationId,
-        unitId: request.unitId,
-        status: 'ACTIVE',
-        tenants: { some: { tenantId: session.tenantId, organizationId: session.organizationId } },
-      },
-      select: { id: true },
-    });
+    const lease = currentLease(
+      await db.lease.findMany({
+        where: {
+          organizationId: session.organizationId,
+          unitId: request.unitId,
+          status: 'ACTIVE',
+          tenants: { some: { tenantId: session.tenantId, organizationId: session.organizationId } },
+        },
+        select: { id: true, startDate: true, endDate: true },
+      }),
+    );
     if (!lease) throw new MaintenanceError('No active lease for this request');
     target = { kind: 'lease', id: lease.id };
   }

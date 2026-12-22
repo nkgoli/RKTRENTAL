@@ -6,6 +6,7 @@ import { Alert, Badge, Button, Card, cx, pageFrom, paginate } from '@/components
 import { requireManagerRole } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { describePaymentReference } from '@/lib/ledger';
+import { lastDay } from '@/lib/leases/current';
 import { formatBytes, formatDate, formatMoney, initials } from '@/lib/tenants/format';
 import { organizationTenants, type TenantDetail } from '@/lib/tenants/queries';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/tenants/status';
@@ -61,17 +62,25 @@ function history(detail: TenantDetail) {
   }
   for (const lease of detail.leases) {
     const label = unitLabel(lease);
+    // Renewing is neither a move-out nor a move-in.
+    const sameHome = detail.leases.filter((l) => l.unitId === lease.unitId && l.status !== 'DRAFT');
+    const renewal = sameHome.some((l) => l.startDate < lease.startDate);
+    const renewed = sameHome.some((l) => l.startDate > lease.startDate);
     events.push({
       at: lease.createdAt,
       title: `Lease drafted: ${label}`,
       meta: LEASE_LABEL[lease.status],
     });
     if (lease.status !== 'DRAFT') {
-      events.push({ at: lease.startDate, title: `Move-in: ${label}`, meta: 'Lease start date' });
-    }
-    if (lease.status === 'ENDED' || lease.status === 'TERMINATED') {
       events.push({
-        at: lease.endDate,
+        at: lease.startDate,
+        title: `${renewal ? 'Renewal' : 'Move-in'}: ${label}`,
+        meta: 'Lease start date',
+      });
+    }
+    if (!renewed && (lease.status === 'ENDED' || lease.status === 'TERMINATED')) {
+      events.push({
+        at: lastDay(lease),
         title: `Move-out: ${label}`,
         meta: LEASE_LABEL[lease.status],
       });
@@ -148,7 +157,7 @@ export default async function TenantDetailPage({
   const detail = await organizationTenants(session.organizationId).detail(id);
   if (!detail) notFound();
 
-  const { tenant, leases, currentLease } = detail;
+  const { tenant, leases, currentLease, nextLease } = detail;
   const editing = raw.edit === '1';
   const returnTo = tenantReturnHref(raw.returnTo);
   const profileHref = `/tenants/${tenant.id}?${new URLSearchParams({ returnTo })}`;
@@ -167,7 +176,11 @@ export default async function TenantDetailPage({
   );
   const payments = paginate(allPayments, payPage);
   const draftLease = leases.find((l) => l.status === 'DRAFT');
-  const activeLease = leases.find((l) => l.status === 'ACTIVE');
+  const activeLease = currentLease?.status === 'ACTIVE' ? currentLease : undefined;
+  // A renewal is a new lease, so the move-in is the first of this home's leases.
+  const movedIn = leases
+    .filter((l) => l.status === 'ACTIVE' && l.unitId === activeLease?.unitId)
+    .reduce((first, l) => (l.startDate < first ? l.startDate : first), new Date(8.64e15));
   const firstMoveIn = leases
     .filter((l) => l.status === 'ACTIVE' || l.status === 'ENDED' || l.status === 'TERMINATED')
     .map((l) => l.startDate)
@@ -194,11 +207,13 @@ export default async function TenantDetailPage({
         actions={[
           { label: 'Edit profile', href: `${profileHref}&edit=1#edit-profile` },
           ...(currentLease ? [{ label: 'View lease', href: `/leases/${currentLease.id}` }] : []),
-          activeLease
-            ? { label: 'Renew lease', href: `/leases/new?renew=${activeLease.id}`, primary: true }
-            : !draftLease
-              ? { label: 'Create lease', href: `/leases/new?tenant=${tenant.id}`, primary: true }
-              : { label: 'View draft lease', href: `/leases/${draftLease.id}`, primary: true },
+          nextLease
+            ? { label: 'Next lease', href: `/leases/${nextLease.id}`, primary: true }
+            : activeLease
+              ? { label: 'Renew lease', href: `/leases/new?renew=${activeLease.id}`, primary: true }
+              : !draftLease
+                ? { label: 'Create lease', href: `/leases/new?tenant=${tenant.id}`, primary: true }
+                : { label: 'View draft lease', href: `/leases/${draftLease.id}`, primary: true },
         ]}
       />
 
@@ -574,7 +589,7 @@ export default async function TenantDetailPage({
             {activeLease && (
               <>
                 <p className={styles.muted}>
-                  Moved in {formatDate(activeLease.startDate)} · {unitLabel(activeLease)}.
+                  Moved in {formatDate(movedIn)} · {unitLabel(activeLease)}.
                 </p>
                 <MoveOutDialog
                   tenantName={tenant.name}

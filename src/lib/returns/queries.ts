@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses';
 import { toCents } from '@/lib/ledger/core';
+import { currentPerHome } from '@/lib/leases/current';
 import { computeReturns, type ReturnsMetrics } from './core';
 import {
   bucketSeries,
@@ -155,6 +156,9 @@ export async function loadReturnsOverview(
     where: { organizationId, status: 'ACTIVE' },
     select: {
       monthlyRent: true,
+      startDate: true,
+      endDate: true,
+      unitId: true,
       unit: { select: { propertyId: true } },
     },
   });
@@ -176,7 +180,7 @@ export async function loadReturnsOverview(
   }
 
   const scheduledByProperty = new Map<string, number>();
-  for (const lease of leases) {
+  for (const lease of currentPerHome(leases)) {
     const propertyId = lease.unit.propertyId;
     scheduledByProperty.set(
       propertyId,

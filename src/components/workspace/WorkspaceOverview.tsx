@@ -20,13 +20,13 @@ import { PropertyFactsCard, UnitFactsCard } from './InlineFacts';
 import { LeaseTimeline } from './LeaseTimeline';
 import { AddUnitDialog } from '@/app/(manager)/properties/_components/AddUnitDialog';
 import {
-  RENEWAL_DUE_DAYS,
   activeUnits,
   expiringDetail,
   firstExpiring,
   leaseTerm,
   occupancyDetail,
   paymentsView,
+  renewalDue,
   splitUnitsForPhone,
   timeLeft,
   unitName,
@@ -652,7 +652,7 @@ export function unitNextSteps(
       linkLabel: 'Create lease',
       href: `/leases/new?unit=${unit.id}`,
     });
-  } else if (daysBetween(today, lease.endDate) < RENEWAL_DUE_DAYS) {
+  } else if (renewalDue({ leaseEnd: lease.endDate, followed: lease.followed }, today)) {
     // Time left is the band's "Lease ends" figure; the step only names the date.
     steps.push({
       eyebrow: 'Renewal',

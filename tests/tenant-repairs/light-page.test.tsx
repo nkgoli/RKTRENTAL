@@ -35,7 +35,7 @@ const request = (id: string, tenantId: string, status: string) => ({
 beforeEach(() =>
   mocks.load.mockResolvedValue({
     canSubmit: true,
-    leaseId: 'own-lease',
+    leaseIds: ['own-lease'],
     propertyName: 'Live House',
     unitLabel: 'Unit 7',
     requests: [request('one', 'own', 'IN_PROGRESS'), request('two', 'other', 'CANCELLED')],
@@ -44,7 +44,7 @@ beforeEach(() =>
 it('explains an unavailable repair form while retaining request history outside the term', async () => {
   mocks.load.mockResolvedValueOnce({
     canSubmit: false,
-    leaseId: 'own-lease',
+    leaseIds: ['own-lease'],
     propertyName: 'Test property',
     unitLabel: null,
     requests: [request('one', 'own', 'IN_PROGRESS')],
@@ -82,7 +82,7 @@ it('renders no-lease and empty history recovery', async () => {
   expect(html).toContain('Check again');
   expect(html).not.toContain('multipart/form-data');
   mocks.load.mockResolvedValue({
-    leaseId: 'own',
+    leaseIds: ['own'],
     propertyName: 'House',
     unitLabel: null,
     requests: [],

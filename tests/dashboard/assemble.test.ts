@@ -132,7 +132,13 @@ describe('loadDashboardView', () => {
       postalCode: '78701',
       archivedAt: null,
       units: [
-        { id: 'unit-1', status: 'OCCUPIED', leases: [{ monthlyRent: '1000.00' }] },
+        {
+          id: 'unit-1',
+          status: 'OCCUPIED',
+          leases: [
+            { monthlyRent: '1000.00', startDate: day('2026-01-01'), endDate: day('2026-12-31') },
+          ],
+        },
         { id: 'unit-2', status: 'VACANT', leases: [] },
       ],
     };

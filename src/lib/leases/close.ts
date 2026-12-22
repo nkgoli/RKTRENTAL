@@ -1,0 +1,41 @@
+import type { Prisma } from '@prisma/client';
+import { terminationEnd } from './core';
+import { hasStarted } from './current';
+
+/**
+ * Ends a lease today and frees its home unless someone else still has a lease on it. A signed lease
+ * keeps the dates that were signed and records the move-out instead. The leases it renewed are over
+ * by now as well: a renewal leaves them active, so they close with it.
+ */
+export async function closeLease(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  lease: { id: string; unitId: string; startDate: Date; endDate: Date; eSignStatus: string },
+  status: 'ENDED' | 'TERMINATED',
+  today: Date,
+): Promise<void> {
+  const last = terminationEnd(lease, today);
+  const signed = lease.eSignStatus === 'SIGNED' || lease.eSignStatus === 'PARTIALLY_SIGNED';
+  await tx.lease.updateMany({
+    where: { id: lease.id, organizationId },
+    data: { status, ...(signed ? { moveOutDate: last } : { endDate: last }) },
+  });
+  if (hasStarted(lease, today))
+    await tx.lease.updateMany({
+      where: {
+        organizationId,
+        unitId: lease.unitId,
+        status: 'ACTIVE',
+        startDate: { lt: lease.startDate },
+      },
+      data: { status: 'ENDED' },
+    });
+  const remaining = await tx.lease.count({
+    where: { organizationId, unitId: lease.unitId, status: 'ACTIVE' },
+  });
+  if (!remaining)
+    await tx.unit.updateMany({
+      where: { id: lease.unitId, organizationId },
+      data: { status: 'VACANT' },
+    });
+}

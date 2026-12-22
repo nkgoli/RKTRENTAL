@@ -7,6 +7,7 @@ import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
 import { draftNotice } from '@/components/lease-create/draft-notice';
 import { draftRenewalSources } from '@/lib/lease-create/delete-draft';
 import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
+import { hasEnded, hasStarted, isPastLease, nextLeases } from '@/lib/leases/current';
 import { leaseName, signLabel, statusLabel, term } from '@/lib/leases/format';
 import { leasesDb, type LeaseListItem } from '@/lib/leases/queries';
 import { formatMoney, initials, unitName } from '@/lib/properties/format';
@@ -16,7 +17,7 @@ import styles from './leasing.module.css';
 import ux from './leases-ux.module.css';
 
 type Section = {
-  key: 'current' | 'drafts' | 'past';
+  key: 'current' | 'upcoming' | 'drafts' | 'past';
   title: string;
   leases: LeaseListItem[];
   empty: string;
@@ -24,15 +25,21 @@ type Section = {
 
 function LeaseCard({
   lease,
+  section,
+  followed,
   showUnit,
   scope,
   renewal = false,
 }: {
   lease: LeaseListItem;
+  section: Section['key'];
+  /** The next lease for this home is already set up. */
+  followed: boolean;
   showUnit: boolean;
   scope: ScopeFilter;
   renewal?: boolean;
 }) {
+  const now = new Date();
   const name = leaseName(lease);
   const unit = lease.unit.isImplicit ? 'Whole property' : unitName(lease.unit.number);
   const context = new URLSearchParams({ propertyId: lease.unit.property.id });
@@ -63,10 +70,14 @@ function LeaseCard({
         </small>
       </div>
       <div className={styles.leaseStatus}>
-        <Badge tone={lease.status === 'ACTIVE' ? 'success' : 'neutral'}>
-          {statusLabel(lease.status)}
+        <Badge
+          tone={section === 'current' ? 'success' : section === 'upcoming' ? 'info' : 'neutral'}
+        >
+          {section === 'upcoming'
+            ? 'Upcoming'
+            : statusLabel(section === 'past' && lease.status === 'ACTIVE' ? 'ENDED' : lease.status)}
         </Badge>
-        {lease.status === 'ACTIVE' && lease.eSignStatus !== 'SIGNED' && (
+        {lease.status === 'ACTIVE' && section !== 'past' && lease.eSignStatus !== 'SIGNED' && (
           <small className="muted">{signLabel(lease.eSignStatus)}</small>
         )}
       </div>
@@ -91,7 +102,8 @@ function LeaseCard({
           />
         )}
         {lease.status === 'ACTIVE' &&
-          (lease.endDate >= new Date() && lease.endDate.getTime() - Date.now() <= 90 * 86400000 ? (
+          !followed &&
+          (!hasEnded(lease, now) && lease.endDate.getTime() - now.getTime() <= 90 * 86400000 ? (
             <Button
               href={`/leases/new?${setupContext}&renew=${encodeURIComponent(lease.id)}`}
               size="sm"
@@ -111,7 +123,7 @@ function LeaseCard({
   );
 }
 
-/** Leases for one property (and optionally one unit) as Current, Drafts and Past; cards open the lease detail page. */
+/** Leases for one property or unit as Current, Upcoming, Drafts and Past; cards open the lease. */
 export async function LeasesPanel({
   organizationId,
   scope,
@@ -136,13 +148,22 @@ export async function LeasesPanel({
   const newLease = `/leases/new?${setupContext}`;
   const byStart = (a: LeaseListItem, b: LeaseListItem) =>
     b.startDate.getTime() - a.startDate.getTime();
+  const now = new Date();
+  const next = nextLeases(leases);
+  const isPast = (l: LeaseListItem) => isPastLease(l, next.get(l.id), now);
+  const active = leases.filter((l) => l.status === 'ACTIVE' && !isPast(l)).sort(byStart);
+  const upcoming = active.filter((l) => !hasStarted(l, now));
+  const past = leases.filter(isPast).sort(byStart);
   const sections: Section[] = [
     {
       key: 'current',
       title: 'Current',
-      leases: leases.filter((l) => l.status === 'ACTIVE').sort(byStart),
+      leases: active.filter((l) => hasStarted(l, now)),
       empty: 'No current lease.',
     },
+    ...(upcoming.length
+      ? [{ key: 'upcoming' as const, title: 'Upcoming', leases: upcoming, empty: '' }]
+      : []),
     {
       key: 'drafts',
       title: 'Drafts',
@@ -152,13 +173,12 @@ export async function LeasesPanel({
     {
       key: 'past',
       title: 'Past',
-      leases: leases.filter((l) => l.status === 'ENDED' || l.status === 'TERMINATED').sort(byStart),
+      leases: past,
       empty: 'No past leases.',
     },
   ];
   const showUnit = !scope.unitId;
   // Past leases pile up over the years; page them like every other long list.
-  const past = sections[2].leases;
   const pastPage = pageFrom(page, past.length);
   const pastHref = (n: number) =>
     withUnit(
@@ -207,6 +227,8 @@ export async function LeasesPanel({
                       <LeaseCard
                         key={lease.id}
                         lease={lease}
+                        section={section.key}
+                        followed={next.has(lease.id)}
                         showUnit={showUnit}
                         scope={scope}
                         renewal={renewals.has(lease.id)}

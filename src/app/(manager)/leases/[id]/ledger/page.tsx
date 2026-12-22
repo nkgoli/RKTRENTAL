@@ -64,7 +64,9 @@ export default async function LeaseLedgerPage({
   const lastPayment = toLastPayment(ledger.lastPayment);
   const summary = ledgerSummary(ledger, now);
   const { monthToMonth } = await leaseWriting(lease);
-  const status = leaseStatusBadge({ ...lease, monthToMonth }, now);
+  const next =
+    lease.status === 'ACTIVE' ? await leasesDb(session.organizationId).next(lease) : null;
+  const status = leaseStatusBadge({ ...lease, monthToMonth }, now, next);
   const sandbox = connection?.provider === 'mock';
   const providerName = connection
     ? (findProvider(connection.kind, connection.provider)?.name ?? connection.provider)

@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { finishTerms } from '@/lib/lease-create/lease-terms';
+import { closeLease } from '@/lib/leases/close';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { defaultLeaseEnd, todayUtc } from './format';
 import { lockTenantContacts, matchingTenantContacts } from './identity';
@@ -158,7 +159,14 @@ async function findTenantLease(
 ) {
   return tx.lease.findFirst({
     where: { id: leaseId, organizationId, tenants: { some: { tenantId, organizationId } } },
-    select: { id: true, unitId: true, status: true, startDate: true, endDate: true },
+    select: {
+      id: true,
+      unitId: true,
+      status: true,
+      startDate: true,
+      endDate: true,
+      eSignStatus: true,
+    },
   });
 }
 
@@ -208,19 +216,6 @@ export async function moveOutTenant(
     if (lease.status !== 'ACTIVE') {
       throw new TenantServiceError('Only an active lease can be moved out.');
     }
-    const endDate = new Date(
-      Math.max(lease.startDate.getTime(), Math.min(lease.endDate.getTime(), today.getTime())),
-    );
-    await tx.lease.update({ where: { id: lease.id }, data: { status: 'ENDED', endDate } });
-
-    const remaining = await tx.lease.count({
-      where: { organizationId, unitId: lease.unitId, status: 'ACTIVE' },
-    });
-    if (remaining === 0) {
-      await tx.unit.updateMany({
-        where: { id: lease.unitId, organizationId },
-        data: { status: 'VACANT' },
-      });
-    }
+    await closeLease(tx, organizationId, lease, 'ENDED', today);
   });
 }

@@ -13,6 +13,7 @@ import {
   readTenantUnitPhoto,
   TenantPortalAccessError,
   findTenantLeaseForPortal,
+  tenantLeaseIds,
   type TenantScope,
 } from '../../src/lib/tenant-portal';
 import { memoryRepo, PDF, PNG } from '../storage/helpers';
@@ -89,16 +90,20 @@ const names: Record<string, string> = { 't-alex': 'Alex Rivera', 't-blake': 'Bla
 type Where = {
   id?: string;
   organizationId?: string;
+  unitId?: string;
   status?: string;
+  startDate?: { gt: Date };
   tenants?: { some: { tenantId: string; organizationId: string } };
 };
 
 /** Just enough Prisma to evaluate the lease where-clauses the portal builds. */
-function fakeClient(documents: Array<Record<string, unknown>> = []) {
+function fakeClient(documents: Array<Record<string, unknown>> = [], rows = leases) {
   const matches = (lease: LeaseRow, where: Where) =>
     (where.id === undefined || lease.id === where.id) &&
     (where.organizationId === undefined || lease.organizationId === where.organizationId) &&
+    (where.unitId === undefined || lease.unitId === where.unitId) &&
     (where.status === undefined || lease.status === where.status) &&
+    (where.startDate === undefined || lease.startDate > where.startDate.gt) &&
     (where.tenants === undefined || lease.tenantIds.includes(where.tenants.some.tenantId));
   const hydrate = (lease: LeaseRow) => ({
     ...lease,
@@ -117,9 +122,12 @@ function fakeClient(documents: Array<Record<string, unknown>> = []) {
   return {
     lease: {
       findFirst: async ({ where }: { where: Where }) => {
-        const found = leases.find((l) => matches(l, where));
+        const found = rows.find((l) => matches(l, where));
         return found ? hydrate(found) : null;
       },
+      findMany: async ({ where }: { where: Where }) =>
+        rows.filter((l) => matches(l, where)).map(hydrate),
+      count: async ({ where }: { where: Where }) => rows.filter((l) => matches(l, where)).length,
     },
     user: { findFirst: async () => ({ name: 'Jordan Mills' }) },
     autopaySetting: { findUnique: async () => null },
@@ -162,6 +170,24 @@ describe('tenant lease lookup', () => {
   it("returns the tenant's own lease", async () => {
     const lease = await findTenantLeaseForPortal(alex, { client: fakeClient() });
     expect(lease?.id).toBe('lease-alex');
+  });
+
+  it('moves to the renewal on the day it starts', async () => {
+    const renewal = {
+      ...leases[0],
+      id: 'renewal',
+      startDate: new Date('2026-12-01T00:00:00Z'),
+      endDate: new Date('2027-11-30T00:00:00Z'),
+    };
+    const client = fakeClient([], [renewal, ...leases]);
+    const on = async (date: string) =>
+      (await findTenantLeaseForPortal(alex, { client, now: new Date(date) }))?.id;
+    expect(await on('2026-11-30T18:00:00Z')).toBe('lease-alex');
+    expect(await on('2026-12-01T06:00:00Z')).toBe('renewal');
+    // The lease before it is still theirs to read.
+    const before = await findTenantLeaseForPortal(alex, { client, leaseId: 'lease-alex' });
+    expect(before?.id).toBe('lease-alex');
+    expect(await tenantLeaseIds(alex, 'unit-4b', client)).toEqual(['renewal', 'lease-alex']);
   });
 
   it("refuses another tenant's lease by id", async () => {
@@ -350,6 +376,8 @@ describe('portal rules', () => {
     expect(
       leaseNotice({ ...base, endDate: new Date('2027-06-30T00:00:00Z') }, 'Jordan', now),
     ).toBeNull();
+    // The next lease is already set up.
+    expect(leaseNotice({ ...base, followed: true }, 'Jordan', now)).toBeNull();
     // Nothing ends, so nothing needs renewing.
     expect(leaseNotice({ ...base, monthToMonth: true }, 'Jordan', now)).toBeNull();
   });

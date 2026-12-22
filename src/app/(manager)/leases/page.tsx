@@ -7,6 +7,7 @@ import { Avatar, Badge, Card, Tabs } from '@/components/ui';
 import { Pagination } from '@/components/ui/Pagination';
 import { requireManagerRole } from '@/lib/auth/access';
 import { formatMoney, initials, unitName } from '@/lib/properties/format';
+import { isPastLease, nextLeases } from '@/lib/leases/current';
 import { signLabel, term } from '@/lib/leases/format';
 import { leasesDb, type LeaseListItem } from '@/lib/leases/queries';
 import { EmptyState } from '@/components/RouteStates';
@@ -24,12 +25,18 @@ const PAGE_SIZE = 10;
 type Tab = 'active' | 'expiring' | 'drafts' | 'ended';
 const tabs: Tab[] = ['active', 'expiring', 'drafts', 'ended'];
 
-function visible(lease: LeaseListItem, tab: Tab, today: Date, in60: Date) {
-  if (tab === 'expiring')
-    return lease.status === 'ACTIVE' && lease.endDate >= today && lease.endDate <= in60;
+function visible(
+  lease: LeaseListItem,
+  next: LeaseListItem | undefined,
+  tab: Tab,
+  today: Date,
+  in60: Date,
+) {
   if (tab === 'drafts') return lease.status === 'DRAFT';
-  if (tab === 'ended') return lease.status === 'ENDED' || lease.status === 'TERMINATED';
-  return lease.status === 'ACTIVE';
+  const past = isPastLease(lease, next, today);
+  if (tab === 'ended') return past;
+  if (lease.status !== 'ACTIVE' || past) return false;
+  return tab !== 'expiring' || (!next && lease.endDate >= today && lease.endDate <= in60);
 }
 
 function tabHref(tab: Tab, q: string, page = 1, scope: ScopeFilter = {}) {
@@ -72,8 +79,9 @@ export default async function LeasesPage({
   const q = (params.q ?? '').trim();
   const scope = scopeFilterFrom(params);
   const { leases, counts, today, in60 } = await leasesDb(session.organizationId).list(scope);
+  const next = nextLeases(leases);
   const rows = leases.filter((lease) => {
-    if (!visible(lease, tab, today, in60)) return false;
+    if (!visible(lease, next.get(lease.id), tab, today, in60)) return false;
     if (!q) return true;
     const words = [
       lease.unit.property.name,
@@ -270,22 +278,28 @@ export default async function LeasesPage({
                             text="Delete"
                           />
                         )}
-                        {lease.status === 'ACTIVE' &&
-                        lease.endDate >= today &&
-                        lease.endDate.getTime() - today.getTime() <= 90 * 86400000 ? (
+                        {lease.status !== 'ACTIVE' ? null : next.has(lease.id) ? (
+                          <Link
+                            className="btn btn-ghost btn-sm"
+                            href={leaseHref(next.get(lease.id)!.id, scope)}
+                          >
+                            Next lease
+                          </Link>
+                        ) : lease.endDate >= today &&
+                          lease.endDate.getTime() - today.getTime() <= 90 * 86400000 ? (
                           <Link
                             className="btn btn-ghost btn-sm"
                             href={setupHref(scope, { renew: lease.id })}
                           >
                             Renew
                           </Link>
-                        ) : lease.status === 'ACTIVE' ? (
+                        ) : (
                           <RowMenu label={`More actions for ${tenant?.name ?? property.name}`}>
                             <Link href={setupHref(scope, { renew: lease.id })}>
                               Prepare renewal
                             </Link>
                           </RowMenu>
-                        ) : null}
+                        )}
                       </div>
                     </td>
                   </tr>

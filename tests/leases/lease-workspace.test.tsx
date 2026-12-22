@@ -11,6 +11,8 @@ const fixture = vi.hoisted(() => ({
   /** The builder's draft while the lease is one. */
   open: null as Record<string, unknown> | null,
   reopenable: false,
+  /** The lease that takes over the home. */
+  next: null as { id: string; startDate: Date } | null,
 }));
 const rowProps = vi.hoisted(() => [] as Record<string, unknown>[]);
 // Records what the server page hands the client ledger rows (it must stay serializable).
@@ -51,7 +53,7 @@ vi.mock('next/navigation', async (original) => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock('@/lib/leases/queries', () => ({
-  leasesDb: () => ({ detail: async () => fixture.lease }),
+  leasesDb: () => ({ detail: async () => fixture.lease, next: async () => fixture.next }),
 }));
 vi.mock('@/lib/ledger', async (original) => ({
   ...(await original<typeof import('@/lib/ledger')>()),
@@ -389,6 +391,25 @@ describe('lease workspace', () => {
     expect(html).toContain('Active · ends in 39 days');
     expect(html).toContain('Month 11 of 12');
     expect(html).toContain('href="/tenants/tenant-1"');
+  });
+
+  it('leads to the lease that follows instead of asking to renew again', async () => {
+    fixture.next = { id: 'lease-2', startDate: new Date('2026-12-01T00:00:00Z') };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-10-22T12:00:00Z'));
+      let html = await render();
+      expect(html).toContain('href="/leases/lease-2"');
+      expect(html).toContain('Next lease');
+      expect(html).not.toContain('Renew lease');
+      expect(html).not.toContain('ends in 39 days');
+      vi.setSystemTime(new Date('2026-12-22T12:00:00Z'));
+      html = await render();
+      expect(html).toContain('>Ended</span>');
+    } finally {
+      vi.useRealTimers();
+      fixture.next = null;
+    }
   });
 
   it('shows a signature banner only when signing needs action', async () => {

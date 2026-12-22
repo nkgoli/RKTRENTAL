@@ -137,6 +137,11 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
                 {formatUsd(amountDue.pendingCents)} is on its way from your bank.
               </p>
             )}
+            {view.alsoDueCents > 0 && (
+              <p className={`muted ${styles.note}`}>
+                Another {formatUsd(view.alsoDueCents)} is due after this.
+              </p>
+            )}
             {grace && view.graceDays > 0 && (
               <p className={`muted ${styles.note}`}>
                 {dueDate && isPastGrace(dueDate, view.graceDays, new Date())
@@ -174,7 +179,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
 
       {amountDue.totalDueCents === 0 && (
         <AutopayToggle
-          leaseId={view.leaseId}
+          leaseId={view.autopay.leaseId}
           enabled={view.autopay.enabled}
           paymentMethodId={autopayMethodId}
           paymentMethodLabel={view.methods.find((method) => method.id === autopayMethodId)?.label}

@@ -4,7 +4,8 @@ import { finishTerms, refreshLeaseTerms } from '@/lib/lease-create/lease-terms';
 import { toCents } from '@/lib/ledger/core';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { recordLeaseEvents } from './events';
-import { nextLeaseStart, overlaps, renewalEnd, terminationEnd, type LeaseWindow } from './core';
+import { closeLease } from './close';
+import { nextLeaseStart, overlaps, renewalEnd, type LeaseWindow } from './core';
 
 export class LeaseServiceError extends Error {
   constructor(
@@ -276,23 +277,6 @@ export async function terminateLease(
     if (lease.status !== 'ACTIVE')
       throw new LeaseServiceError('Only an active lease can be terminated.');
     await lockUnit(tx, organizationId, lease.unitId);
-    await tx.lease.updateMany({
-      where: { id: leaseId, organizationId },
-      // A termination records move-out without rewriting an already signed agreement's term.
-      data: {
-        status: 'TERMINATED',
-        ...(lease.eSignStatus === 'SIGNED' || lease.eSignStatus === 'PARTIALLY_SIGNED'
-          ? { moveOutDate: terminationEnd(lease, today) }
-          : { endDate: terminationEnd(lease, today) }),
-      },
-    });
-    const remaining = await tx.lease.count({
-      where: { organizationId, unitId: lease.unitId, status: 'ACTIVE' },
-    });
-    if (!remaining)
-      await tx.unit.updateMany({
-        where: { id: lease.unitId, organizationId },
-        data: { status: 'VACANT' },
-      });
+    await closeLease(tx, organizationId, lease, 'TERMINATED', today);
   });
 }

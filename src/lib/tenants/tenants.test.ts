@@ -139,6 +139,7 @@ function fakeTx(overrides: Record<string, unknown>) {
       findFirst: vi.fn(),
       create: vi.fn().mockResolvedValue({ id: 'l-new' }),
       update: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       count: vi.fn().mockResolvedValue(0),
     },
     ...overrides,
@@ -281,11 +282,31 @@ describe('move-in and move-out', () => {
     const { tx, client } = fakeTx({});
     tx.lease.findFirst.mockResolvedValue(lease('ACTIVE'));
     await moveOutTenant('org-1', 't1', 'l1', client, new Date('2026-06-15T00:00:00Z'));
-    expect(tx.lease.update.mock.calls[0][0].data).toEqual({
+    expect(tx.lease.updateMany.mock.calls[0][0].data).toEqual({
       status: 'ENDED',
       endDate: new Date('2026-06-15T00:00:00Z'),
     });
+    // The lease this one renewed is over as well.
+    expect(tx.lease.updateMany.mock.calls[1][0]).toEqual({
+      where: {
+        organizationId: 'org-1',
+        unitId: 'u1',
+        status: 'ACTIVE',
+        startDate: { lt: lease('ACTIVE').startDate },
+      },
+      data: { status: 'ENDED' },
+    });
     expect(tx.unit.updateMany.mock.calls[0][0].data).toEqual({ status: 'VACANT' });
+  });
+
+  it('keeps the dates of a signed lease and records the move-out beside them', async () => {
+    const { tx, client } = fakeTx({});
+    tx.lease.findFirst.mockResolvedValue({ ...lease('ACTIVE'), eSignStatus: 'SIGNED' });
+    await moveOutTenant('org-1', 't1', 'l1', client, new Date('2026-06-15T00:00:00Z'));
+    expect(tx.lease.updateMany.mock.calls[0][0].data).toEqual({
+      status: 'ENDED',
+      moveOutDate: new Date('2026-06-15T00:00:00Z'),
+    });
   });
 
   it('keeps the unit occupied when another lease is active, and rejects other orgs', async () => {

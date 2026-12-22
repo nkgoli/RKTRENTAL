@@ -26,6 +26,7 @@ import { loadLeaseDraft } from '@/lib/lease-create/drafts';
 import { moveInCharges } from '@/lib/lease-create/lease-summary';
 import { ensureRentCharges, formatMoney, leaseLedger, periodLabel } from '@/lib/ledger';
 import { dateInput } from '@/lib/leases/core';
+import { hasEnded } from '@/lib/leases/current';
 import { eventText } from '@/lib/leases/events';
 import { money, term } from '@/lib/leases/format';
 import { leasesDb } from '@/lib/leases/queries';
@@ -113,7 +114,7 @@ export default async function LeaseDetailPage({
   const property = lease.unit.property;
   const title = property.name + (lease.unit.isImplicit ? '' : ` · ${unitName(lease.unit.number)}`);
   const { organizationId } = session;
-  const [sent, writing, unitCount, draft] = await Promise.all([
+  const [sent, writing, unitCount, draft, next] = await Promise.all([
     latestSentCopy(organizationId, lease.id),
     leaseWriting(lease),
     db.unit.count({ where: { propertyId: property.id, status: { not: 'ARCHIVED' } } }),
@@ -121,6 +122,7 @@ export default async function LeaseDetailPage({
     lease.status === 'DRAFT'
       ? loadLeaseDraft(organizationId, lease.id).then((open) => open?.draft ?? null)
       : null,
+    lease.status === 'ACTIVE' ? leasesDb(organizationId).next(lease) : null,
   ]);
   const home = { seed: property.id, kind: homeKind(unitCount) };
   // The same statement the property and unit Payments tabs show for this lease.
@@ -205,8 +207,10 @@ export default async function LeaseDetailPage({
     writing.written &&
     (await canReopen(organizationId, lease.id));
   const { monthToMonth } = writing;
-  const status = leaseStatusBadge({ ...lease, monthToMonth }, now);
-  const progress = termProgress({ ...lease, monthToMonth }, now, formatDate);
+  // Past its end date with nothing after it, a lease that says so runs on month to month.
+  const openEnded = monthToMonth || (writing.continues && !next && hasEnded(lease, now));
+  const status = leaseStatusBadge({ ...lease, monthToMonth: openEnded }, now, next);
+  const progress = termProgress({ ...lease, monthToMonth: openEnded }, now, formatDate);
   const dueDay = ordinal(lease.rentDueDay);
   const active = lease.status === 'ACTIVE';
   const lateFee = toCents(lease.lateFee)
@@ -459,7 +463,9 @@ export default async function LeaseDetailPage({
                   // Carries this lease so Payments records against it, never a sibling term.
                   href: `${paymentsHref}${paymentsHref.includes('?') ? '&' : '?'}record=1&lease=${encodeURIComponent(lease.id)}`,
                 },
-                { label: 'Renew lease', href: `/leases/new?renew=${lease.id}`, primary: true },
+                next
+                  ? { label: 'Next lease', href: `/leases/${next.id}`, primary: true }
+                  : { label: 'Renew lease', href: `/leases/new?renew=${lease.id}`, primary: true },
               ]
             : []),
           ...(lease.status === 'DRAFT'

@@ -1,7 +1,7 @@
 import { currentRepairLease } from '@/lib/maintenance/service';
 import { db } from '@/lib/db/client';
 import type { AuthSession } from '@/lib/auth/session';
-import { findTenantLeaseForPortal } from '@/lib/tenant-portal';
+import { findTenantLeaseForPortal, tenantLeaseIds } from '@/lib/tenant-portal';
 import { unitName } from '@/lib/properties/format';
 
 /**
@@ -12,8 +12,9 @@ import { unitName } from '@/lib/properties/format';
 export async function loadTenantRepairs(session: AuthSession) {
   const lease = await findTenantLeaseForPortal(session);
   if (!lease) return null;
-  const [current, requests] = await Promise.all([
+  const [current, leaseIds, requests] = await Promise.all([
     currentRepairLease(session, lease.unitId),
+    tenantLeaseIds(session, lease.unitId),
     db.maintenanceRequest.findMany({
       where: {
         organizationId: session.organizationId,
@@ -38,7 +39,7 @@ export async function loadTenantRepairs(session: AuthSession) {
   ]);
   return {
     canSubmit: Boolean(current),
-    leaseId: lease.id,
+    leaseIds,
     unitId: lease.unitId,
     // A single-family home has one implicit unit; it is named by the property alone.
     unitLabel: lease.unit.isImplicit ? null : unitName(lease.unit.number),

@@ -23,6 +23,8 @@ export type OverviewUnit = {
   listedRent: number | null;
   leaseStart?: Date | null;
   leaseEnd?: Date | null;
+  /** Another lease already starts when this one ends, so there is nothing to renew. */
+  followed?: boolean;
   tenant: { id: string; name: string } | null;
 };
 
@@ -57,6 +59,10 @@ export function timeLeft(end: Date, today: Date) {
   return `${months} month${months === 1 ? '' : 's'}`;
 }
 
+/** The active lease ends inside the renewal window and nothing follows it yet. */
+export const renewalDue = (unit: Pick<OverviewUnit, 'leaseEnd' | 'followed'>, today: Date) =>
+  !!unit.leaseEnd && !unit.followed && daysBetween(today, unit.leaseEnd) < RENEWAL_DUE_DAYS;
+
 export type UnitStatusView = {
   label: string;
   tone: 'success' | 'warning' | 'info' | 'neutral';
@@ -65,9 +71,7 @@ export type UnitStatusView = {
 /** Occupied units whose active lease ends inside the renewal window read "Renewal due". */
 export function unitStatusView(unit: OverviewUnit, today: Date): UnitStatusView {
   if (unit.status === 'OCCUPIED') {
-    if (unit.leaseEnd && daysBetween(today, unit.leaseEnd) < RENEWAL_DUE_DAYS) {
-      return { label: 'Renewal due', tone: 'warning' };
-    }
+    if (renewalDue(unit, today)) return { label: 'Renewal due', tone: 'warning' };
     return { label: 'Occupied', tone: 'success' };
   }
   if (unit.status === 'VACANT') return { label: 'Vacant', tone: 'warning' };
@@ -98,7 +102,9 @@ export function firstExpiring(units: OverviewUnit[], today: Date) {
     activeUnits(units)
       .filter(
         (unit): unit is OverviewUnit & { leaseEnd: Date } =>
-          !!unit.leaseEnd && daysBetween(today, unit.leaseEnd) <= EXPIRING_SOON_DAYS,
+          !!unit.leaseEnd &&
+          !unit.followed &&
+          daysBetween(today, unit.leaseEnd) <= EXPIRING_SOON_DAYS,
       )
       .sort((a, b) => a.leaseEnd.getTime() - b.leaseEnd.getTime())[0] ?? null
   );
@@ -150,10 +156,7 @@ export function splitUnitsForPhone(units: OverviewUnit[], today: Date) {
   const live = activeUnits(units);
   const urgency = (unit: OverviewUnit) => {
     if (unit.status !== 'OCCUPIED') return -1;
-    if (unit.leaseEnd && daysBetween(today, unit.leaseEnd) < RENEWAL_DUE_DAYS) {
-      return unit.leaseEnd.getTime();
-    }
-    return null;
+    return renewalDue(unit, today) ? unit.leaseEnd!.getTime() : null;
   };
   const priority = live
     .filter((unit) => urgency(unit) != null)

@@ -29,7 +29,7 @@ export async function publishRepairStatusEvent(organizationId: string, eventId: 
 export async function runNotificationSweep(organizationId: string, now = new Date()) {
   await ensureRentCharges(organizationId, now);
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const [leases, repairEvents] = await Promise.all([
+  const [leases, following, repairEvents] = await Promise.all([
     db.lease.findMany({
       where: {
         organizationId,
@@ -44,12 +44,17 @@ export async function runNotificationSweep(organizationId: string, now = new Dat
         payments: true,
       },
     }),
+    db.lease.findMany({
+      where: { organizationId, status: 'ACTIVE', startDate: { gt: today } },
+      select: { unitId: true },
+    }),
     db.maintenanceEvent.findMany({
       where: { organizationId, kind: 'STATUS_CHANGED', toStatus: { not: null } },
       include: { maintenanceRequest: { include: { tenant: { include: { user: true } } } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }),
   ]);
+  const taken = new Set(following.map(({ unitId }) => unitId));
   const messages: EmailMessage[] = [];
   for (const lease of leases) {
     const common = {
@@ -67,7 +72,8 @@ export async function runNotificationSweep(organizationId: string, now = new Dat
         charges: lease.charges.map(toLedgerCharge),
         payments: lease.payments.map(toLedgerPayment),
       }),
-      ...renewalMessages({ ...common, endDate: lease.endDate }),
+      // The next lease for this home is already set up, so there is nothing to renew.
+      ...(taken.has(lease.unitId) ? [] : renewalMessages({ ...common, endDate: lease.endDate })),
     );
   }
   for (const event of repairEvents) {

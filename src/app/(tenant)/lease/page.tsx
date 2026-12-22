@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/RouteStates';
 import { requireTenantRole } from '@/lib/auth/access';
 import { formatUsd } from '@/lib/ledger/core';
 import { formatBytes, formatDate } from '@/lib/properties/format';
+import { hasEnded, hasStarted } from '@/lib/leases/current';
 import { statusLabel } from '@/lib/leases/format';
 import { canPreview, fileBadge, loadTenantLease } from '@/lib/tenant-portal';
 import { TenantPhoto } from '../TenantPhoto';
@@ -68,7 +69,9 @@ export default async function TenantLeasePage({
 
   const today = new Date();
   const { term } = view;
-  const outsideTerm = today < term.start || (!term.monthToMonth && today > term.end);
+  const outsideTerm =
+    !hasStarted({ startDate: term.start }, today) ||
+    (!term.monthToMonth && hasEnded({ endDate: term.end }, today));
   const others = [...view.coTenants, ...view.occupants.filter((n) => n !== view.tenantName)];
 
   return (

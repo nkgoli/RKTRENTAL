@@ -4,7 +4,12 @@ import { agreementDocument, type AgreementDocument } from '@/lib/esign/agreement
 import { sentCopyIsCurrent } from '@/lib/esign/service';
 import { agreementOf, type Agreement } from '@/lib/lease-create/agreement';
 import { fieldsFromTerms } from '@/lib/lease-create/draft-model';
-import { isMonthToMonth, isOneDocument, storedDraft } from '@/lib/lease-create/lease-terms';
+import {
+  continuesAfterEnd,
+  isMonthToMonth,
+  isOneDocument,
+  storedDraft,
+} from '@/lib/lease-create/lease-terms';
 import type { WizardDraft } from '@/lib/lease-create/types';
 import { renewedLeaseId } from '@/lib/leases/core';
 import type { LeaseDetail } from '@/lib/leases/queries';
@@ -35,6 +40,8 @@ export type LeaseWriting = {
   /** Written in the builder as one document, so it can be opened there again. */
   written: boolean;
   monthToMonth: boolean;
+  /** Runs on month to month once its term is over. */
+  continues: boolean;
   /** The lease it renews. */
   renewId: string | null;
   /** The template it was written from. Without an id, that template is gone. */
@@ -64,6 +71,7 @@ export async function leaseWriting(lease: LeaseDetail): Promise<LeaseWriting> {
     raw,
     written: isOneDocument(stored),
     monthToMonth: isMonthToMonth(stored),
+    continues: continuesAfterEnd(stored),
     renewId: renewedLeaseId(stored),
     template: template ?? (typeof name === 'string' && name ? { id: null, name } : null),
   };

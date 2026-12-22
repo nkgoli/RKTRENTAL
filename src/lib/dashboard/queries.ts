@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { lastDay, nextLeases } from '@/lib/leases/current';
 import { EVENT_LABEL, eventNote } from '@/lib/leases/events';
 import { listMaintenanceBoard } from '@/lib/maintenance';
 import {
@@ -165,7 +166,9 @@ async function loadCollectionSeries(
       SELECT generate_series(${startIso}::date, ${endIso}::date - 1, interval '1 month')::date AS m
     ),
     live AS (
-      SELECT l.id, l."startDate", l."endDate", l."monthlyRent"
+      SELECT l.id, l."startDate", l."monthlyRent",
+             CASE WHEN l.status = 'ENDED' THEN LEAST(l."endDate", l."moveOutDate")
+                  ELSE l."endDate" END AS "endDate"
       FROM "Lease" l
       JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
       JOIN "Property" pr ON pr.id = u."propertyId" AND pr."organizationId" = u."organizationId"
@@ -285,7 +288,7 @@ export async function loadDashboardData(
   const nextMonthStart = monthStart(addMonths(month, 1));
   const activitySince = new Date(today.getTime() - 30 * DAY_MS);
 
-  const [units, leases, openApplications, recentApplications, maintenanceRequests] = await Promise.all([
+  const [units, stored, openApplications, recentApplications, maintenanceRequests] = await Promise.all([
     client.unit.findMany({
       where: {
         organizationId,
@@ -333,6 +336,7 @@ export async function loadDashboardData(
     maintenanceBoard(organizationId),
   ]);
 
+  const leases = stored.map((lease) => ({ ...lease, endDate: lastDay(lease) }));
   const activeLeases = leases.filter(
     (lease) =>
       lease.status === 'ACTIVE' && lease.startDate <= todayEnd && lease.endDate >= today,
@@ -346,8 +350,9 @@ export async function loadDashboardData(
   const collection = collectionMonths(leases, now);
   // Same scope as the Payments rent roll: leases running this month, not balances left on ended leases.
   const overdue = overdueSummary(activeMonthLeases, todayEnd);
+  const next = nextLeases(leases);
   const expiryLeases: ExpiringLease[] = activeLeases
-    .filter((lease) => lease.endDate >= today && lease.endDate <= expiresBy)
+    .filter((lease) => lease.endDate <= expiresBy && !next.has(lease.id))
     .map((lease) => ({
       id: lease.id,
       propertyId: lease.unit.property.id,

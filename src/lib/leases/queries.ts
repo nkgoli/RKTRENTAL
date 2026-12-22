@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { isPastLease, nextLeases } from './current';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 
 export const leaseInclude = {
@@ -19,21 +20,35 @@ export function leasesDb(organizationId: string, client: PrismaClient = db, now 
         include: leaseInclude,
         orderBy: [{ endDate: 'asc' }, { createdAt: 'desc' }],
       });
+      const next = nextLeases(leases);
+      const past = leases.filter((l) => isPastLease(l, next.get(l.id), today));
+      const active = leases.filter((l) => l.status === 'ACTIVE' && !past.includes(l));
       return {
         leases,
         counts: {
-          active: leases.filter((l) => l.status === 'ACTIVE').length,
-          expiring: leases.filter(
-            (l) => l.status === 'ACTIVE' && l.endDate >= today && l.endDate <= in60,
-          ).length,
-          drafts: leases.filter((l) => l.status === 'DRAFT').length,
-          ended: leases.filter((l) => l.status === 'ENDED' || l.status === 'TERMINATED').length,
-          awaiting: leases.filter((l) => l.status === 'ACTIVE' && l.eSignStatus !== 'SIGNED')
+          active: active.length,
+          expiring: active.filter((l) => l.endDate >= today && l.endDate <= in60 && !next.has(l.id))
             .length,
+          drafts: leases.filter((l) => l.status === 'DRAFT').length,
+          ended: past.length,
+          awaiting: active.filter((l) => l.eSignStatus !== 'SIGNED').length,
         },
         today,
         in60,
       };
+    },
+    /** The active lease that takes over this one's home: its renewal, or the next tenant's. */
+    next(lease: { unitId: string; startDate: Date }) {
+      return client.lease.findFirst({
+        where: {
+          organizationId,
+          unitId: lease.unitId,
+          status: 'ACTIVE',
+          startDate: { gt: lease.startDate },
+        },
+        orderBy: { startDate: 'asc' },
+        select: { id: true, startDate: true },
+      });
     },
     detail(id: string) {
       return client.lease.findFirst({

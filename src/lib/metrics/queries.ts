@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses';
 import { toCents } from '@/lib/ledger/core';
+import { currentLease } from '@/lib/leases/current';
 import { type ResolvedPeriod } from '@/lib/returns/period';
 import { computeScopedReturns, type ScopedReturns } from './scoped';
 
@@ -95,11 +96,12 @@ export async function loadPropertyWorkspaceReturns(
       GROUP BY 1, 2`,
   ]);
 
+  const leases = new Map(property.units.map((unit) => [unit.id, currentLease(unit.leases)]));
   const units = property.units.map((unit) => ({
     id: unit.id,
     number: unit.number,
     status: unit.status,
-    monthlyRentCents: unit.leases.reduce((sum, lease) => sum + toCents(lease.monthlyRent), 0),
+    monthlyRentCents: toCents(leases.get(unit.id)?.monthlyRent ?? 0),
     listedRentCents: unit.listedRent == null ? null : toCents(unit.listedRent),
   }));
   const unitFacts = property.units.map((unit) => ({
@@ -109,12 +111,12 @@ export async function loadPropertyWorkspaceReturns(
     bedrooms: unit.bedrooms,
     bathrooms: unit.bathrooms == null ? null : Number(unit.bathrooms),
     squareFeet: unit.squareFeet,
-    currentRent: unit.leases.reduce((sum, lease) => sum + Number(lease.monthlyRent), 0) || null,
+    currentRent: Number(leases.get(unit.id)?.monthlyRent ?? 0) || null,
     listedRent: unit.listedRent == null ? null : Number(unit.listedRent),
     marketRent: unit.marketRent == null ? null : Number(unit.marketRent),
-    leaseStartDate: unit.leases[0]?.startDate ?? null,
-    leaseEndDate: unit.leases[0]?.endDate ?? null,
-    tenantName: unit.leases[0]?.tenants[0]?.tenant.name ?? null,
+    leaseStartDate: leases.get(unit.id)?.startDate ?? null,
+    leaseEndDate: leases.get(unit.id)?.endDate ?? null,
+    tenantName: leases.get(unit.id)?.tenants[0]?.tenant.name ?? null,
   }));
   const input = {
     property: {

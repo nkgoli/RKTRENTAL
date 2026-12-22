@@ -1,5 +1,6 @@
 import type { LeaseStatus, Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { currentLease, nextLeases } from '@/lib/leases/current';
 import { todayUtc, toCents } from './format';
 import {
   balanceCents,
@@ -226,19 +227,21 @@ export function organizationTenants(
       const rows = await loadRows();
       const in60 = new Date(today.getTime() + 60 * 86_400_000);
       const ago30 = new Date(today.getTime() - 30 * 86_400_000);
-      const [moveIns30, endingSoon] = await Promise.all([
-        client.lease.count({
-          where: { organizationId, status: 'ACTIVE', startDate: { gte: ago30, lte: today } },
-        }),
-        client.lease.count({
-          where: { organizationId, status: 'ACTIVE', endDate: { gte: today, lte: in60 } },
-        }),
-      ]);
+      const active = await client.lease.findMany({
+        where: { organizationId, status: 'ACTIVE' },
+        select: { id: true, unitId: true, status: true, startDate: true, endDate: true },
+      });
+      const next = nextLeases(active);
+      const renewals = new Set([...next.values()].map((lease) => lease.id));
       const owing = rows.filter((r) => r.balanceCents > 0);
       return {
         activeTenants: rows.filter((r) => r.status === 'CURRENT' || r.status === 'LATE').length,
-        moveIns30,
-        endingSoon,
+        moveIns30: active.filter(
+          ({ id, startDate }) => startDate >= ago30 && startDate <= today && !renewals.has(id),
+        ).length,
+        endingSoon: active.filter(
+          ({ id, endDate }) => endDate >= today && endDate <= in60 && !next.has(id),
+        ).length,
         outstandingCents: owing.reduce((sum, r) => sum + r.balanceCents, 0),
         lateTenants: owing.length,
       };
@@ -299,6 +302,7 @@ export function organizationTenants(
             b.endDate.getTime() - a.endDate.getTime(),
         );
       const active = leases.filter((l) => l.status === 'ACTIVE');
+      const current = currentLease(active, now);
       const balance = active.reduce(
         (sum, lease) =>
           sum +
@@ -311,7 +315,9 @@ export function organizationTenants(
       return {
         tenant,
         leases,
-        currentLease: leases[0] ?? null,
+        currentLease: current ?? leases[0] ?? null,
+        /** The renewal that already follows it. */
+        nextLease: (current && nextLeases(active).get(current.id)) ?? null,
         balanceCents: balance,
         status: deriveStatus(
           leases.map((l) => l.status),

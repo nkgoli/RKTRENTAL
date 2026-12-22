@@ -20,6 +20,17 @@ ROCKETRENTAL_AUTH_SECRET="local-dev-only-secret-not-for-production-0123456789"
 ROCKETRENTAL_SANDBOX=true
 # Allows session cookies over local HTTP; use true when serving over HTTPS.
 ROCKETRENTAL_AUTH_COOKIE_SECURE=false
+# Address people open the app at (https, no path). Links in emails start with it.
+# Empty in a sandbox: the address in use.
+ROCKETRENTAL_APP_URL=
+# Set true, with ROCKETRENTAL_SANDBOX=false, to really send email and texts.
+REMINDERS_LIVE_ENABLED=
+# Mail server: port 587 or 465, encrypted. FROM is one address it may send from.
+ROCKETRENTAL_SMTP_HOST=
+ROCKETRENTAL_SMTP_PORT=587
+ROCKETRENTAL_SMTP_USER=
+ROCKETRENTAL_SMTP_PASSWORD=
+ROCKETRENTAL_SMTP_FROM=
 # Set to 1 only when intentionally seeding demo passwords outside development.
 SEED_DEMO_PASSWORDS=
 # Optional Stripe test key; leave empty to use mock payments.
@@ -59,6 +70,9 @@ PHOTO_LIMIT_PER_PROPERTY=20
 # Maximum PHOTO files per unit (default 10); documents are not limited.
 PHOTO_LIMIT_PER_UNIT=10
 ```
+
+For the email settings, a test email and what to check when one fails, see
+[Email](notifications/email.md).
 
 Photo uploads (`PHOTO` kind) are limited to `PHOTO_LIMIT_PER_PROPERTY` photos
 per property (default 20) and `PHOTO_LIMIT_PER_UNIT` photos per unit

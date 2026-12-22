@@ -10,11 +10,15 @@ summarises occupancy, rent due and open work across the portfolio.
   market rent, archive units you no longer manage. Each property page shows
   its units, documents and maintenance history.
 - **Tenants** (`/tenants`) — keep tenant contact and emergency-contact
-  details, notes, and move-in/move-out status in one place.
+  details, notes, and move-in/move-out status in one place. **Login** on a
+  tenant's page shows whether they can sign in and emails them an invite. When
+  their email changes, move the login there too.
 - **Leases** (`/leases`) — create a lease with the wizard (unit, tenants,
-  dates, rent, deposit, clauses), send it for e-signature, and follow signing
-  events on the lease page. Tenants sign through the mock e-sign flow in
-  sandbox mode.
+  dates, rent, deposit, clauses), send it for e-signature, and follow who has
+  signed on the lease page. Everyone who has to sign is emailed a link; a
+  tenant without a login chooses a password first. **Send reminder** emails
+  whoever has not signed yet. In a sandbox nothing is sent: **View email**
+  shows each email, link included.
 - **Applications** (`/applications`) — review applications, confirm the
   applicant's screening consent, then run screening. A current FCRA consent
   is required before the screening provider can be contacted.
@@ -34,7 +38,9 @@ summarises occupancy, rent due and open work across the portfolio.
 - **Integrations** (`/integrations`) — connect or disconnect payment,
   screening and comps providers, check their health, and review webhook
   failures. Until you connect live credentials, everything runs in sandbox
-  mode and no real money or applicant data moves.
+  mode and no real money or applicant data moves. **Email and texts** shows
+  whether email is live and sends you a test; [Email](notifications/email.md)
+  explains the setup.
 
 ## Tips
 

@@ -33,6 +33,9 @@ is set deliberately — leave it unset in production.
 | `DATABASE_URL` | yes | Postgres connection string, e.g. `postgresql://user:pass@host:5432/rocketrental?schema=public` |
 | `ROCKETRENTAL_AUTH_SECRET` | yes | Long random secret that signs session cookies |
 | `PORT` | no | HTTP port (default 3000) |
+| `ROCKETRENTAL_APP_URL` | for email | Public `https` address of the app; links in emails start with it |
+| `REMINDERS_LIVE_ENABLED` | for email | `true` to really send email and texts |
+| `ROCKETRENTAL_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM` | for email | Mail server; see [Email](notifications/email.md) |
 | `STRIPE_SECRET_KEY` | no | Stripe **test** key (`sk_test_...`); live keys are refused by design |
 | `STRIPE_WEBHOOK_SECRET` | with Stripe | Verifies `POST /api/webhooks/stripe` |
 | `MOCK_WEBHOOK_SECRET` | dev/e2e only | Verifies `POST /api/webhooks/mock`; that endpoint is disabled in production |
@@ -84,8 +87,10 @@ the default everywhere is **sandbox**:
   **rent comps** (RentRange, Rentometer) — mock adapters return deterministic
   sandbox results; the API keys above are recorded as credential references
   in Settings > Integrations until live adapters are wired in.
-- **Email** — the mock provider records each message in the notification
-  outbox (`EmailDelivery`); no mail leaves the system.
+- **Email** — a sandbox keeps each message in the notification outbox
+  (`EmailDelivery`) and sends nothing. With a mail server set up, login
+  invites, leases to sign, signed leases and password resets are really
+  sent; see [Email](notifications/email.md).
 
 Before enabling any live provider, review its adapter, move the real keys
 into your secret store (never into committed documentation or an image layer), and

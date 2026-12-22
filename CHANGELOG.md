@@ -2,7 +2,15 @@
 
 All notable changes to RocketRental. This project uses semantic versioning.
 
-## [Unreleased] — 2026-11-27
+## [Unreleased] — 2026-12-22
+
+### Tenant logins and signing emails
+
+- Tenants get a login: **Send invite** on the tenant's page, or automatically with their first lease. The emailed link lets them choose a password and works once, for 7 days.
+- Everyone who has to sign is emailed when a lease is sent, can be reminded from the lease page, and is told when it is complete. Owners without a password can sign the same way.
+- Each signer shows what became of their email. One that failed says why and can be sent again, only to whoever it did not reach.
+- One mail server for the whole app (`ROCKETRENTAL_SMTP_*`), a test email in Integrations, and password resets that are really emailed. A sandbox still sends nothing: **View email** shows each email instead. See `docs/notifications/email.md`.
+- New migration `20261222120000_account_and_lease_emails`.
 
 ### UX cleanup and modern charts
 

@@ -140,12 +140,13 @@ is irreconcilable, run `npm run db:reset` and start the preview again.
 
 ## Documentation
 
-- [Environment configuration](docs/environment.md) â€” local template and variable explanations.
-- [Deployment guide](docs/deployment.md) â€” environment variables, Postgres,
+- [Environment configuration](docs/environment.md) — local template and variable explanations.
+- [Deployment guide](docs/deployment.md) — environment variables, Postgres,
   S3-compatible storage, sandbox vs live providers, webhooks, Docker.
-- [Manager help](docs/managers.md) â€” day-to-day work for property managers.
-- [Tenant help](docs/tenants.md) â€” paying rent and requesting repairs.
-- [Changelog](CHANGELOG.md) â€” release notes, including v1.0.0.
+- [Email](docs/notifications/email.md) — what is emailed, the mail server, and what to check when it fails.
+- [Manager help](docs/managers.md) — day-to-day work for property managers.
+- [Tenant help](docs/tenants.md) — paying rent and requesting repairs.
+- [Changelog](CHANGELOG.md) — release notes, including v1.0.0.
 
 ## Folder layout
 

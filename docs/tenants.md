@@ -1,8 +1,13 @@
 # Tenant help
 
-Sign in at `/sign-in` with the email your manager invited (in the demo seed:
+Your manager emails you a link to choose a password, on its own or with your
+first lease. It works once, for 7 days; ask for another if it has run out.
+After that, sign in at `/sign-in` with that email (in the demo seed:
 `alex.rivera@email.com`). Tenants land on `/home` with their lease, balance
 and open requests at a glance. The tenant pages are designed for phones.
+
+Forgot your password? Use the link on the sign-in page to get an email with a
+new one. That link works for 15 minutes.
 
 ## Paying rent (`/pay`)
 
@@ -32,9 +37,9 @@ and notice/move-out dates your manager records also appear here.
 - Mark an issue urgent only for safety or habitability problems (no water,
   no heat, security) so managers can triage correctly.
 
-## Notifications
+## Emails
 
-Rent-due, late-rent, repair-update and lease-renewal notices are recorded in
-the notification outbox; in sandbox/demo deployments they are not emailed.
-You can switch email notifications off on your account if your deployment
-has them enabled.
+You are emailed when a lease is ready to sign and when everyone has signed it.
+Your manager can also email or text you about overdue rent. Rent-due,
+late-rent, repair-update and lease-renewal notices are recorded in the app
+and not emailed. In sandbox/demo deployments nothing is emailed.

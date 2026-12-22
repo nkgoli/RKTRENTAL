@@ -27,8 +27,8 @@ The applicant explicitly confirms their details before submitting. This confirma
 | `APPLICATIONS_INVITATION_SECRET` | Dedicated, high-entropy server secret of at least 32 characters, stable across server instances and restarts. Used for AES-256-GCM encryption of copyable tokens at rest. Back up and restrict this key. |
 | `ROCKETRENTAL_SANDBOX=true`      | Records a sandbox email attempt and makes no network send. A connected non-mock email provider blocks dispatch in sandbox.                                                                               |
 | `REMINDERS_LIVE_ENABLED=true`    | Required for live SMTP through the existing reminder transport. This switch is shared with payment reminders; coordinate deployment accordingly.                                                         |
-| Organization email connection    | Exactly one connected non-settings `EMAIL` connection with provider `smtp`. `settings.credentialPrefix` must match `RR_REMINDER_[A-Z0-9_]+`.                                                             |
-| SMTP credentials                 | Under that prefix, configure `_SMTP_HOST`, `_SMTP_PORT` (465 or 587), `_SMTP_FROM` (one email address), `_SMTP_USER`, `_SMTP_PASSWORD`. Secrets stay in server configuration. TLS is required.           |
+| Mail server                      | `ROCKETRENTAL_SMTP_HOST`, `_PORT` (465 or 587), `_FROM` (one email address), `_USER`, `_PASSWORD`; see [Email](../notifications/email.md). Secrets stay in server configuration. TLS is required.        |
+| Organization email connection    | Optional, for a mail server of its own: one connected non-settings `EMAIL` connection with provider `smtp`, whose `settings.credentialPrefix` (`RR_REMINDER_[A-Z0-9_]+`) starts the same five settings.  |
 
 Apply the migration and generate the Prisma client before starting the updated server. The new migration is `20261026000000_application_invitations`; existing migrations are unchanged.
 

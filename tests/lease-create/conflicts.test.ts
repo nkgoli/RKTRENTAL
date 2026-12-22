@@ -129,3 +129,52 @@ describe('wording that goes together', () => {
     expect(subjects(b, a)).toEqual([]);
   });
 });
+
+describe('one clause that says two things', () => {
+  const lease = [{ subject: 'Late fee', says: '$75.00', charged: true }];
+  const values = { late_fee: '$75.00', monthly_rent: '$1,650.00' };
+  const fee = (body: string) => findConflicts([item(body)], { values, settings: lease, together: true });
+
+  it('finds an amount beside the lease’s own', () => {
+    const [conflict, ...rest] = fee(
+      'If rent is late, Tenant will pay one late fee of {{late_fee}}. The late fee is $90.00.',
+    );
+    expect(rest).toEqual([]);
+    expect(conflict).toMatchObject({
+      subject: 'Late fee',
+      typed: ['c0'],
+      sides: [
+        { itemId: 'c0', says: '$75.00 and $90.00' },
+        { itemId: null, says: '$75.00' },
+      ],
+    });
+  });
+
+  it.each([
+    ['the value typed out as well', 'The late fee is {{late_fee}}. Tenant will pay a late fee of $75.'],
+    ['a limit', 'The late fee is {{late_fee}}. The late fee will never be more than 5% of the rent.'],
+    ['another amount in the sentence', 'Tenant will pay a late fee of {{late_fee}} when rent of {{monthly_rent}} is late.'],
+  ])('leaves %s alone', (_, body) => {
+    expect(fee(body)).toEqual([]);
+  });
+
+  it.each<[string, string]>([
+    ['Guest stays', 'A guest may stay up to 14 days in any six-month period. Guests may stay for 7 days.'],
+    ['Deposit return', 'Landlord will return the deposit within 30 days after the tenancy ends. Landlord will refund the deposit within 14 days.'],
+    ['Quiet hours', 'Quiet hours are 10 pm – 7 am. Quiet hours are 11 pm – 8 am.'],
+    ['Notice before entry', 'Landlord may enter after 24 hours’ notice. Landlord will give two days’ notice before entering.'],
+  ])('finds two answers about %s', (subject, body) => {
+    const found = findConflicts([item(body)]);
+    expect(found.map((conflict) => conflict.subject)).toEqual([subject]);
+    expect(found[0].sides).toHaveLength(1);
+  });
+
+  it.each([
+    'Quiet hours are 10 pm – 7 am. On weekends, quiet hours are 11 pm – 9 am.',
+    'Landlord will return the deposit within 15 days after the tenancy ends. If Landlord keeps any of the deposit, Landlord will send the list within 30 days.',
+    'No one may smoke inside the Premises. Smoking is allowed on the balcony.',
+    'Landlord may enter after 24 hours’ notice. In an emergency, Landlord may enter without notice.',
+  ])('leaves a special case alone: %s', (body) => {
+    expect(findConflicts([item(body)])).toEqual([]);
+  });
+});

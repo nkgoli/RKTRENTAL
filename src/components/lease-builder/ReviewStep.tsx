@@ -1,0 +1,139 @@
+'use client';
+
+import type { Ref } from 'react';
+import ws from '@/components/lease-document/workspace.module.css';
+import { leaseLimits } from '@/lib/lease-create/fees';
+import { STEP, WIZARD_STEPS, type WizardDraft } from '@/lib/lease-create/types';
+import type { StepProps } from './controls';
+import { Files, type LeaseFile } from './Files';
+import { initials } from './PeopleStep';
+import { MoveInCharges } from './RentStep';
+import { Glyph } from './icons';
+import styles from './lease-builder.module.css';
+
+export type Signer = {
+  id: string;
+  name: string;
+  role: 'Tenant' | 'Landlord';
+  /** What keeps them from signing online. */
+  problem: string | null;
+};
+export type Unfinished = { message: string; step: number };
+
+export function ReviewStep({
+  draft,
+  update,
+  unfinished,
+  refused,
+  attention,
+  signers,
+  ownerEmail,
+  propertyId,
+  charges,
+  leaseId,
+  files,
+  onFiles,
+  onGo,
+}: Pick<StepProps, 'update'> & {
+  draft: WizardDraft;
+  unfinished: Unfinished[];
+  /** Why the server would not start the lease. */
+  refused: string;
+  /** What to look at when the lease cannot start yet. */
+  attention: Ref<HTMLElement>;
+  signers: Signer[];
+  ownerEmail?: string;
+  propertyId: string;
+  /** Today's date, when what is due has to be listed here. */
+  charges: string | null;
+  leaseId: string | null;
+  files: LeaseFile[];
+  onFiles: (recipe: (files: LeaseFile[]) => LeaseFile[]) => void;
+  onGo: (step: number) => void;
+}) {
+  const checks: Unfinished[] = [
+    ...leaseLimits(draft).map(({ message }) => ({ message, step: STEP.rent })),
+    ...(draft.tenantUtilities.length || draft.landlordUtilities.length
+      ? []
+      : [{ message: 'No utilities assigned', step: STEP.details }]),
+  ];
+  const open = unfinished.length > 0 || Boolean(refused);
+  return (
+    <>
+      {(open || checks.length > 0) && (
+        <section
+          ref={attention}
+          className={styles.todo}
+          tabIndex={-1}
+          aria-label={open ? 'To finish' : 'To check'}
+        >
+          <h3 className={styles.groupTitle}>{open ? 'To finish' : 'To check'}</h3>
+          <ul>
+            {refused && (
+              <li>
+                <p role="alert">{refused}</p>
+              </li>
+            )}
+            {[...unfinished, ...checks].map(({ message, step }) => (
+              <li key={message}>
+                <button type="button" onClick={() => onGo(step)}>
+                  <span>{message}</span>
+                  <small>{WIZARD_STEPS[step]}</small>
+                  <Glyph name="next" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className={styles.group}>
+        <h3 className={styles.groupTitle}>Signers</h3>
+        <ul className={styles.people} aria-label="Signers">
+          {signers.map((signer) => (
+            <li key={signer.id}>
+              <span className={styles.avatar} aria-hidden="true">
+                {initials(signer.name)}
+              </span>
+              <span className={styles.personText}>
+                <strong>{signer.name}</strong>
+                <span>{signer.role}</span>
+              </span>
+              <span className={styles.signerState}>
+                {signer.problem ? (
+                  <span className="badge warning">{signer.problem}</span>
+                ) : (
+                  <span className="badge success">Ready</span>
+                )}
+                {signer.role === 'Landlord' &&
+                  signer.problem &&
+                  (ownerEmail ? (
+                    <button
+                      type="button"
+                      className={ws.textButton}
+                      onClick={() => update({ lessorEmail: ownerEmail })}
+                    >
+                      Use {ownerEmail}
+                    </button>
+                  ) : (
+                    <a className={ws.textButton} href={`/properties/${propertyId}/edit`}>
+                      Choose an owner
+                    </a>
+                  ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {charges && <MoveInCharges draft={draft} today={charges} />}
+
+      {leaseId && (
+        <section className={styles.group}>
+          <h3 className={styles.groupTitle}>Files</h3>
+          <Files leaseId={leaseId} files={files} onChange={onFiles} />
+        </section>
+      )}
+    </>
+  );
+}

@@ -39,21 +39,28 @@ export type LeaseSetting = { subject: string; says: string; charged: boolean };
 const sentences = (text: string): string[] =>
   text.split(/(?<=[.!?][”"]?)\s+(?=[A-Z“"{])|\n+/).map((part) => part.trim()).filter(Boolean);
 
-const known = new Map<string, Map<string, Said>>();
+/** What a clause says about one subject, and what each of its sentences says. */
+type Stated = { said: Said; parts: { sentence: string; said: Said }[] };
+const known = new Map<string, Map<string, Stated>>();
 /** Everything a clause says, by subject. */
-export function statementsOf(title: string, body: string): Map<string, Said> {
+export function statementsOf(title: string, body: string): Map<string, Stated> {
   const text = `${title}\n${body}`;
   const cached = known.get(text);
   if (cached) return cached;
-  const all = new Map<string, Said>();
+  const all = new Map<string, Stated>();
   const parts = sentences(body);
   parts.forEach((sentence, index) => {
     const nearby = `${title}. ${parts[index - 1] ?? ''} ${sentence}`;
     for (const { name, about, not, near, read } of SUBJECTS) {
       if (!about.every((pattern) => pattern.test(sentence)) || not?.test(sentence)) continue;
       if (near && !near.test(nearby)) continue;
-      const says = read(sentence);
-      if (says.size) all.set(name, new Map([...(all.get(name) ?? []), ...says]));
+      const said = read(sentence);
+      if (!said.size) continue;
+      const before = all.get(name);
+      all.set(name, {
+        said: new Map([...(before?.said ?? []), ...said]),
+        parts: [...(before?.parts ?? []), { sentence, said }],
+      });
     }
   });
   if (known.size > 2000) known.clear();
@@ -61,12 +68,30 @@ export function statementsOf(title: string, body: string): Map<string, Said> {
   return all;
 }
 
-type Entry = ConflictSide & { said: Said; includeWhen: IncludeWhen };
+type Entry = ConflictSide & {
+  said: Said;
+  includeWhen: IncludeWhen;
+  /** One of its sentences disagrees with what the lease is set to. */
+  off?: boolean;
+  /** Two of its sentences disagree with each other. */
+  torn?: boolean;
+};
 
+const shares = (a: Said, b: Said) => [...a.keys()].some((key) => b.has(key));
 function agree(subject: Subject | undefined, a: Said, b: Said): boolean {
-  if ([...a.keys()].some((key) => b.has(key))) return true;
+  if (shares(a, b)) return true;
   // "Not allowed" and "only with consent" can stand together; "allowed" cannot stand with either.
   return Boolean(subject?.permission) && !a.has('yes') && !b.has('yes');
+}
+
+/** A sentence about a special case can differ from the rule beside it. */
+const SPECIAL =
+  /\b(?:if|when|unless|except|until|once|otherwise|instead|other|another|also|more|longer|shorter|earlier|later|sooner|weekends?|weekdays?|holidays?|emergenc\w+)\b/i;
+/** One clause that says two things: "up to 14 days. Guests may stay 7 days." */
+function isTorn(subject: Subject | undefined, { parts }: Stated): boolean {
+  if (subject?.permission || parts.length < 2) return false;
+  const rules = parts.filter(({ sentence }) => !SPECIAL.test(sentence));
+  return rules.some((a, index) => rules.slice(index + 1).some((b) => !shares(a.said, b.said)));
 }
 
 const plain = (title: string) => title.trim().toLowerCase().replace(/\W+$/, '');
@@ -98,13 +123,17 @@ export function findConflicts(
     subjects.set(subject, [...(subjects.get(subject) ?? []), entry]);
   for (const item of items) {
     const body = values ? fillWording(item.body, (key) => values[key]) : item.body;
-    for (const [subject, said] of statementsOf(item.title, body))
-      add(subject, {
+    for (const [name, stated] of statementsOf(item.title, body))
+      add(name, {
         itemId: item.id,
         title: item.title.trim(),
-        says: listText([...new Set(said.values())]),
-        said,
+        says: listText([...new Set(stated.said.values())]),
+        said: stated.said,
         includeWhen: item.includeWhen,
+        torn: isTorn(
+          SUBJECTS.find((entry) => entry.name === name),
+          stated,
+        ),
       });
   }
 
@@ -112,7 +141,9 @@ export function findConflicts(
   const found = (subject: string, entries: Entry[], missing = false) => {
     const field = SUBJECTS.find((entry) => entry.name === subject)?.field;
     const set = entries.find((entry) => entry.itemId === null);
-    const typed = set ? entries.filter((entry) => entry !== set && !agree(undefined, entry.said, set.said)) : [];
+    const typed = set
+      ? entries.filter((entry) => entry !== set && (entry.off || !agree(undefined, entry.said, set.said)))
+      : [];
     // A clause that already has the lease's own value speaks for it.
     const sides = entries.length > typed.length + 1 ? entries.filter((entry) => entry !== set) : entries;
     conflicts.push({
@@ -135,20 +166,34 @@ export function findConflicts(
       said: said.size ? said : new Map([[says, says]]),
       includeWhen: 'ALWAYS',
     };
-    if (subjects.has(subject)) add(subject, entry);
-    else if (charged && !items.some((item) => item.body.includes(`{{${field}}}`)))
+    const stating = subjects.get(subject);
+    if (stating) {
+      // Read without the values, so the rent named in a late fee clause is not taken for the fee.
+      const own = field ? `{{${field}}}` : says;
+      const right: Said = new Map([...entry.said, ...(definition?.read(definition.phrase?.(own) ?? own) ?? [])]);
+      for (const side of stating) {
+        const item = items.find(({ id }) => id === side.itemId);
+        const stated = item && statementsOf(item.title, item.body).get(subject);
+        side.off = stated?.parts.some(({ said: one }) => !shares(one, right));
+      }
+      add(subject, entry);
+    } else if (charged && !items.some((item) => item.body.includes(`{{${field}}}`)))
       found(subject, [entry], true);
   }
 
   for (const [name, entries] of subjects) {
     const subject = SUBJECTS.find((entry) => entry.name === name);
-    const sides = entries.filter((entry) =>
-      entries.some(
-        (other) =>
-          other !== entry &&
-          (together || canMeet(entry.includeWhen, other.includeWhen)) &&
-          !agree(subject, entry.said, other.said),
-      ),
+    const clash = (a: Entry, b: Entry) =>
+      !agree(subject, a.said, b.said) || Boolean(a.itemId === null ? b.off : b.itemId === null && a.off);
+    const sides = entries.filter(
+      (entry) =>
+        entry.torn ||
+        entries.some(
+          (other) =>
+            other !== entry &&
+            (together || canMeet(entry.includeWhen, other.includeWhen)) &&
+            clash(entry, other),
+        ),
     );
     if (sides.length) found(name, sides);
   }
@@ -231,7 +276,7 @@ export function leaseConflicts(
 /** The wording with a typed amount swapped for the lease's own field, or null when it is not that simple. */
 export function withLeaseField(title: string, body: string, subject: string): string | null {
   const field = SUBJECTS.find((entry) => entry.name === subject)?.field;
-  const said = statementsOf(title, body).get(subject);
+  const said = statementsOf(title, body).get(subject)?.said;
   if (!field || !said) return null;
   let next = body;
   for (const text of said.values()) {

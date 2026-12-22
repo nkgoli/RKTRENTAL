@@ -1,9 +1,8 @@
-.scope :global(a:focus-visible),
-.scope :global(button:focus-visible),
-.scope :global(input:focus-visible),
-.scope :global(select:focus-visible),
-.scope :global(textarea:focus-visible),
-.scope :global(summary:focus-visible) {
+/* The lease workspace has a quieter ring of its own: most of that page can be focused. */
+.scope
+  :is(a, button, input, select, textarea, summary):focus-visible:not(
+    :where([data-focus='own'] *)
+  ) {
   outline: 3px solid var(--design-primary);
   outline-offset: 3px;
   border-radius: 3px;

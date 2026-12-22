@@ -93,7 +93,11 @@ export async function saveLeaseDraftAction(input: {
 
 export type StartLeaseResult =
   | { ok: true; leaseId: string; sent: boolean; message?: string }
-  | { ok: false; message: string; errors: Record<string, string> };
+  | { ok: false; message: string; errors: Record<string, string> }
+  | { conflict: DraftSnapshot };
+
+const first = (errors: Record<string, string>) =>
+  Object.values(errors)[0] ?? 'The lease could not be started.';
 
 /**
  * Starts the lease: it becomes active, its move-in charges are added and, unless `send` is false,
@@ -103,6 +107,7 @@ export async function startLeaseAction(input: {
   leaseId: string;
   draft: unknown;
   send: boolean;
+  basedOn?: string | null;
 }): Promise<StartLeaseResult> {
   const session = await requireManagerRole();
   const { organizationId } = session;
@@ -111,15 +116,20 @@ export async function startLeaseAction(input: {
     ({ ok: false, message, errors }) as const;
   try {
     const draft = coerceDraft(input.draft);
-    const saved = await saveLeaseDraft(organizationId, { leaseId, step: STEP.review, draft });
-    if (!saved.ok && 'errors' in saved)
-      return refuse('Please fix the highlighted fields.', saved.errors);
+    const saved = await saveLeaseDraft(organizationId, {
+      leaseId,
+      step: STEP.review,
+      draft,
+      basedOn: input.basedOn || undefined,
+    });
+    if ('theirs' in saved) return { conflict: saved.theirs };
+    if (!saved.ok) return refuse(first(saved.errors), saved.errors);
     if (input.send) {
       const problem = await signingProblem(organizationId, leaseId);
       if (problem) return refuse(problem.message, { signers: problem.message });
     }
     const started = await activateDraftLease(organizationId, leaseId, draft);
-    if (!started.ok) return refuse('Please fix the highlighted fields.', started.errors);
+    if (!started.ok) return refuse(first(started.errors), started.errors);
     if (!input.send) return { ok: true, leaseId, sent: false };
     await sendLeaseForSignature(organizationId, leaseId);
     return { ok: true, leaseId, sent: true };

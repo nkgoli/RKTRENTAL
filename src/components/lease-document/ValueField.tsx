@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, type ChangeEvent, type KeyboardEvent } from 'react';
 import { cx } from '@/components/ui/cx';
 import type { LocalRule } from '@/lib/lease-create/state-leases';
 import { LIMITS } from '@/lib/lease-create/template-content';
@@ -36,24 +36,28 @@ export function ValueField({
 }) {
   const id = useId();
   const differs = rule && ![rule.value, rule.start].includes(value.trim());
+  // Some values are a sentence long, so the box grows with them.
+  const Control = money ? 'input' : 'textarea';
   return (
     <div className={styles.value}>
       <label htmlFor={id}>{label}</label>
       <span className={cx(money && styles.money)}>
-        <input
+        <Control
           id={id}
           className={cx(styles.control, !value.trim() && styles.asks)}
           value={value}
           maxLength={LIMITS.value}
-          inputMode={money ? 'decimal' : undefined}
+          {...(money ? { inputMode: 'decimal' } : { rows: 1 })}
           placeholder={placeholder}
           autoFocus={autoFocus}
           data-field-value={name}
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || !onDone) return;
+          onChange={(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+            onChange(event.target.value.replace(/\s*\n\s*/g, ' '))
+          }
+          onKeyDown={(event: KeyboardEvent) => {
+            if (event.key !== 'Enter') return;
             event.preventDefault();
-            onDone();
+            onDone?.();
           }}
         />
       </span>

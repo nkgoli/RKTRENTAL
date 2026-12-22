@@ -218,7 +218,7 @@ describe('what a lease opens with', () => {
       'Due at move-in | March 1, 2027 | $3,150.00',
       'Late fee | After 5 days | $75.00',
       'Returned payment | Each | $35.00',
-      'Lost or unreturned key | Each | $50.00',
+      'Key replacement | Each | $50.00',
     ]);
     expect(leaseSummary(draft).facts.map(({ value }) => value)).toEqual([
       'Harbor Homes LLC',

@@ -88,7 +88,10 @@ export function useAutosave<T, C = never>(
   const unsaved = status !== 'saved';
   useEffect(() => {
     if (!unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    const warn = (event: BeforeUnloadEvent) => {
+      // Everything may have been stored a moment before the page says so.
+      if (!Object.is(newest.current, stored.current)) event.preventDefault();
+    };
     const retry = () => void flush();
     window.addEventListener('beforeunload', warn);
     window.addEventListener('online', retry);
@@ -116,5 +119,12 @@ export function useAutosave<T, C = never>(
     return flush();
   }, [flush]);
 
-  return { status, error, conflict, flush, adopt, overwrite };
+  /** Another request found a newer copy on the server. */
+  const dispute = useCallback((theirs: C) => {
+    held.current = true;
+    setConflict(theirs);
+    setStatus('conflict');
+  }, []);
+
+  return { status, error, conflict, flush, adopt, overwrite, dispute };
 }

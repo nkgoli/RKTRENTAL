@@ -1,0 +1,106 @@
+'use client';
+
+import { useState } from 'react';
+import { FileUploader, type UploadedDocument } from '@/components/upload';
+import ws from '@/components/lease-document/workspace.module.css';
+import styles from './lease-builder.module.css';
+
+export type LeaseFileKind = 'LEASE' | 'ADDENDUM' | 'DISCLOSURE' | 'OTHER';
+export type LeaseFile = { id: string; name: string; sizeBytes: number; kind: LeaseFileKind };
+
+const KINDS: [LeaseFileKind, string][] = [
+  ['ADDENDUM', 'Addendum, signed with the lease'],
+  ['LEASE', 'Lease'],
+  ['DISCLOSURE', 'Disclosure'],
+  ['OTHER', 'Other'],
+];
+
+/** Files kept with the lease. Addenda become part of what everyone signs. */
+export function Files({
+  leaseId,
+  files,
+  onChange,
+}: {
+  leaseId: string;
+  files: LeaseFile[];
+  onChange: (recipe: (files: LeaseFile[]) => LeaseFile[]) => void;
+}) {
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState<string | null>(null);
+
+  async function setKind(id: string, name: string, kind: LeaseFileKind) {
+    setError('');
+    setSaving(id);
+    const saved = await fetch(`/api/files/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind }),
+    }).then(
+      (response) => response.ok,
+      () => false,
+    );
+    setSaving(null);
+    if (saved)
+      onChange((list) => list.map((file) => (file.id === id ? { ...file, kind } : file)));
+    else setError(`${name} could not be changed. Try again.`);
+  }
+
+  return (
+    <>
+      {error && (
+        <p className={ws.problem} role="alert">
+          {error}
+        </p>
+      )}
+      <FileUploader
+        key={leaseId}
+        kind="document"
+        documentKind="LEASE"
+        target={{ kind: 'lease', id: leaseId }}
+        initialFiles={files}
+        accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.heic,.heif"
+        label="Add files"
+        renderItemAction={(item) => {
+          const id = item.document?.id;
+          if (typeof id !== 'string') return null;
+          return (
+            <select
+              className={styles.fileKind}
+              aria-label={`Type for ${item.name}`}
+              value={files.find((file) => file.id === id)?.kind ?? 'LEASE'}
+              disabled={saving !== null}
+              onChange={(event) =>
+                void setKind(id, item.name, event.target.value as LeaseFileKind)
+              }
+            >
+              {KINDS.map(([kind, label]) => (
+                <option key={kind} value={kind}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          );
+        }}
+        onUploaded={({ id, name, sizeBytes }: UploadedDocument) => {
+          if (typeof id !== 'string') return;
+          const file: LeaseFile = {
+            id,
+            name: typeof name === 'string' ? name : 'Document',
+            sizeBytes: typeof sizeBytes === 'number' ? sizeBytes : 0,
+            kind: 'LEASE',
+          };
+          onChange((list) => [...list.filter((entry) => entry.id !== id), file]);
+        }}
+        onRemove={async (item) => {
+          const id = item.document?.id;
+          if (!id) return;
+          const response = await fetch(`/api/files/${id}`, { method: 'DELETE' });
+          // Already gone is as good as removed.
+          if (!response.ok && response.status !== 404)
+            throw new Error('The file could not be removed.');
+          onChange((list) => list.filter((file) => file.id !== id));
+        }}
+      />
+    </>
+  );
+}

@@ -101,6 +101,22 @@ export function addTerm(draft: WizardDraft, ready: Omit<ReadyClause, 'required' 
   return gone ? removeTerm(next, gone) : next;
 }
 
+/** Takes back one change to the clauses and keeps everything done since. */
+export function revertTerms(
+  draft: WizardDraft,
+  before: Pick<WizardDraft, 'termOverrides'>,
+  after: Pick<WizardDraft, 'termOverrides'>,
+): WizardDraft {
+  const termOverrides = { ...draft.termOverrides };
+  for (const id of Object.keys({ ...before.termOverrides, ...after.termOverrides })) {
+    const was = before.termOverrides[id];
+    if (was === after.termOverrides[id]) continue;
+    if (was) termOverrides[id] = was;
+    else delete termOverrides[id];
+  }
+  return { ...draft, termOverrides };
+}
+
 /** An id no clause of this lease has yet. */
 export function freshTermId(draft: WizardDraft, slug = 'added'): string {
   const taken = new Set(termIds(draft));

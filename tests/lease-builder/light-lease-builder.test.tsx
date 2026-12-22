@@ -1,164 +1,218 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { emptyDraft } from '@/lib/lease-create/types';
-import { withResolvedEnd } from '@/lib/lease-create/validation';
-import { STANDARD_FEES, STANDARD_ITEMS } from '@/lib/lease-create/templates';
+import { useState } from 'react';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/app/(manager)/leases/new/actions', () => ({
-  saveWizardStepAction: vi.fn().mockResolvedValue({ ok: true, leaseId: 'd1', furthestStep: 1 }),
-  sendWizardLeaseAction: vi.fn(),
-  completeSigningAction: vi.fn(),
+  saveLeaseDraftAction: vi.fn(),
+  startLeaseAction: vi.fn(),
 }));
+vi.mock('@/app/(manager)/leases/actions', () => ({ deleteDraftLeaseAction: vi.fn() }));
 vi.mock('@/components/upload', () => ({ FileUploader: () => <div>Upload files</div> }));
 
+import { DetailsStep } from '@/components/lease-builder/DetailsStep';
 import { LeaseBuilder } from '@/components/lease-builder/LeaseBuilder';
-import { RentStep, TermStep } from '@/components/lease-builder/steps';
+import { RentStep } from '@/components/lease-builder/RentStep';
+import { TermStep } from '@/components/lease-builder/TermStep';
+import type { StepProps } from '@/components/lease-builder/controls';
+import { settle } from '@/lib/lease-create/draft-model';
+import type { WizardDraft } from '@/lib/lease-create/types';
+import { browserParts, builderProps, leaseDraft } from './fixture';
 
-const template = {
-  id: 't1',
-  name: 'Standard',
-  version: 1,
-  items: STANDARD_ITEMS,
-  defaultFees: STANDARD_FEES,
-};
-const draft = withResolvedEnd(
-  emptyDraft({
-    unitId: 'u1',
-    startDate: '2035-01-15',
-    monthlyRent: '1600',
-    deposit: '1600',
-    template,
-  }),
-);
+const draft = leaseDraft({ startDate: '2035-01-15' });
+const today = '2034-12-01';
+
+/** A step with a working draft behind it. */
+function Live({
+  Step,
+  start = draft,
+  onDraft,
+}: {
+  Step: (props: StepProps) => React.ReactNode;
+  start?: WizardDraft;
+  onDraft?: (draft: WizardDraft) => void;
+}) {
+  const [value, setValue] = useState(start);
+  return (
+    <Step
+      draft={value}
+      errors={{}}
+      update={(patch) => {
+        const next = settle({ ...value, ...patch });
+        setValue(next);
+        onDraft?.(next);
+      }}
+    />
+  );
+}
+const pick = (group: string, option: string) =>
+  fireEvent.click(
+    within(screen.getByRole('group', { name: group })).getByRole('radio', { name: option }),
+  );
 
 beforeEach(() => {
-  Element.prototype.scrollIntoView = vi.fn();
+  browserParts();
 });
 afterEach(cleanup);
 
-describe('light Term and Rent steps', () => {
-  it('renders term choices with computed end dates and no hard-coded specimen dates', () => {
-    render(<TermStep draft={draft} update={vi.fn()} errors={{}} />);
-    expect(screen.getByText('Full year')).toBeTruthy();
-    expect(screen.getByText(/Ends January 14, 2036/)).toBeTruthy();
-    expect(screen.getByText(/First period ends January 31, 2035/)).toBeTruthy();
-    expect(screen.queryByText(/May 14, 2028/)).toBeNull();
-    expect(screen.getByLabelText(/^Start date/)).toBeTruthy();
+describe('term', () => {
+  it('works out the end date for each length and asks for one only when it is custom', () => {
+    render(<Live Step={TermStep} />);
+    expect(screen.getByLabelText('Start date')).toHaveProperty('value', '2035-01-15');
+    expect(screen.getByText('January 14, 2036')).toBeTruthy();
+    expect(screen.queryByLabelText('End date')).toBeNull();
+    pick('Length', 'Custom');
+    // Starts from the date that was worked out.
+    expect(screen.getByLabelText('End date')).toHaveProperty('value', '2036-01-14');
+    pick('Length', 'Month to month');
+    expect(screen.queryByLabelText('End date')).toBeNull();
+    // A month-to-month lease has no end to plan for.
+    expect(screen.queryByRole('group', { name: 'After the end date' })).toBeNull();
   });
 
-  it('shows rent, due-day options, proration and charge preview from the draft', () => {
-    render(<RentStep draft={draft} update={vi.fn()} errors={{}} />);
-    expect(screen.getByLabelText(/Monthly rent/)).toBeTruthy();
-    expect(screen.getByLabelText(/Security deposit/)).toBeTruthy();
+  it('asks for the notice only when the lease goes on after its end date', () => {
+    render(<Live Step={TermStep} />);
+    expect(screen.queryByRole('group', { name: 'Notice to end' })).toBeNull();
+    pick('After the end date', 'Continue month to month');
+    expect(
+      within(screen.getByRole('group', { name: 'Notice to end' })).getByRole('radio', {
+        name: '60 days',
+      }),
+    ).toHaveProperty('checked', true);
+  });
+
+  it('links an error to its control', () => {
+    const errors = { endDate: 'End date must be on or after start date.' };
+    const custom = settle({ ...draft, endOption: 'custom', customEndDate: '2034-12-01' });
+    render(<TermStep draft={custom} update={vi.fn()} errors={errors} />);
+    const field = screen.getByLabelText('End date');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toBe(
+      errors.endDate,
+    );
+  });
+});
+
+describe('rent', () => {
+  const show = (value = draft, errors = {}) => {
+    const update = vi.fn();
+    render(<RentStep draft={value} update={update} errors={errors} today={today} />);
+    return update;
+  };
+
+  it('offers every due day the ledger can bill', () => {
+    show();
     expect(screen.getAllByRole('option')).toHaveLength(28);
-    expect(screen.getByText('Scheduled charges preview')).toBeTruthy();
   });
 
   it('totals everything due at move-in, including a first rent that falls on the start date', () => {
-    const { unmount } = render(<RentStep draft={draft} update={vi.fn()} errors={{}} />);
+    show();
     const prorated = screen.getByTestId('charges-preview');
     expect(prorated.textContent).toContain('Prorated rent · January');
     expect(within(prorated).getByText('Due at move-in').parentElement?.textContent).toContain(
       '$2,477.42',
     );
-    unmount();
-    const onDueDay = withResolvedEnd({ ...draft, startDate: '2035-02-01' });
-    render(<RentStep draft={onDueDay} update={vi.fn()} errors={{}} />);
+    cleanup();
+    show(settle({ ...draft, startDate: '2035-02-01' }));
     const receipt = screen.getByTestId('charges-preview');
     expect(receipt.textContent).toContain('February rent');
     expect(within(receipt).getByText('Due at move-in').parentElement?.textContent).toContain(
       '$3,200.00',
     );
-    expect(receipt.textContent).toContain('repeats on the 1st through Jan 2036');
+    expect(within(receipt).getByText('Next rent').parentElement?.textContent).toContain(
+      'March 1, 2035',
+    );
+    // There is nothing to prorate when the lease starts on the due day.
+    expect(screen.queryByRole('switch', { name: /Prorate/ })).toBeNull();
   });
 
-  it('links the custom end-date error to its control and shows the preview disclosure', () => {
-    const errors = { endDate: 'End date must be on or after start date.' };
-    // The custom date field appears inside the Custom end date card once that card is chosen.
-    const { unmount: unmountFullYear } = render(
-      <TermStep draft={draft} update={vi.fn()} errors={errors} />,
-    );
-    expect(document.getElementById('custom-end-date')).toBeNull();
-    unmountFullYear();
-    const custom = { ...draft, endOption: 'custom' as const, customEndDate: '2034-12-01' };
-    const { unmount } = render(<TermStep draft={custom} update={vi.fn()} errors={errors} />);
-    const field = document.getElementById('custom-end-date') as HTMLInputElement;
-    expect(field).toBeTruthy();
-    expect(field.getAttribute('aria-invalid')).toBe('true');
-    const describedBy = field.getAttribute('aria-describedby');
-    expect(describedBy).toBeTruthy();
-    expect(document.getElementById(describedBy as string)?.textContent).toContain(
-      'End date must be on or after start date.',
-    );
-    unmount();
-    render(<RentStep draft={draft} update={vi.fn()} errors={{}} />);
-    expect(
-      screen.getByText('Preview only. Charges are created when the lease is sent or activated.'),
-    ).toBeTruthy();
+  it('turns a fee on with its amount and off without one', () => {
+    const update = show();
+    fireEvent.change(screen.getByLabelText('Move-in fee'), { target: { value: '150' } });
+    expect(update).toHaveBeenLastCalledWith({ moveInFee: '150', moveInFeeEnabled: true });
+    fireEvent.change(screen.getByLabelText('Late fee'), { target: { value: '' } });
+    expect(update).toHaveBeenLastCalledWith({ lateFee: '', lateFeeEnabled: false });
   });
 
-  it('toggles optional fees and associates enabled amount errors with labelled fields', () => {
-    const update = vi.fn();
-    const enabled = {
-      ...draft,
-      moveInFeeEnabled: true,
-      moveInFee: '',
-      petDepositEnabled: true,
-      petDeposit: '0',
-      lateFeeEnabled: true,
-      graceDays: 40,
-    };
+  it('links every amount error to its field', () => {
     const errors = {
       moveInFee: 'Enter a move-in fee greater than zero.',
-      petDeposit: 'Enter a pet deposit greater than zero.',
       graceDays: 'Enter 0 to 31 days.',
       lateFee: 'Enter a valid late fee.',
+      monthlyRent: 'Enter a monthly rent greater than zero.',
     };
-    render(<RentStep draft={enabled} update={update} errors={errors} />);
+    show(draft, errors);
     for (const [label, message] of [
-      ['Move-in fee amount', errors.moveInFee],
-      ['Pet deposit amount', errors.petDeposit],
-      ['Late fee grace period (days)', errors.graceDays],
-      ['Late fee amount', errors.lateFee],
-    ] as const) {
-      const field = screen.getByLabelText((text) => text.startsWith(label));
+      ['Move-in fee', errors.moveInFee],
+      ['Grace days', errors.graceDays],
+      ['Late fee', errors.lateFee],
+      ['Monthly rent', errors.monthlyRent],
+    ]) {
+      const field = screen.getByLabelText(label);
       expect(field.getAttribute('aria-invalid')).toBe('true');
-      const id = field.getAttribute('aria-describedby');
-      expect(id).toBeTruthy();
-      expect(document.getElementById(id as string)?.textContent).toContain(message);
-      fireEvent.click(field);
-      expect(update).not.toHaveBeenCalled();
+      expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toBe(
+        message,
+      );
     }
-    fireEvent.click(screen.getByRole('switch', { name: /Move-in fee/ }));
-    expect(update).toHaveBeenCalledWith({ moveInFeeEnabled: false });
   });
 
-  it('exposes the accessible step list, draft status and next destination', () => {
-    render(
-      <LeaseBuilder
-        placeLabel="Maple Court · Unit 3A"
-        tenants={[]}
-        leaseId={null}
-        renewId={null}
-        draft={draft}
-        templates={[template]}
-        step={0}
-        furthestStep={0}
-        attachments={[]}
-        backHref="/properties/maple/leases"
-        exitHref="/leases?tab=drafts"
-      />,
-    );
-    expect(screen.getByRole('list', { name: 'All 10 lease creation steps' })).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe('Not saved yet');
-    const summary = screen.getByRole('complementary', { name: 'Lease summary' });
-    expect(summary.textContent).toContain('Maple Court · Unit 3A');
-    expect(summary.textContent).toContain('Jan 15, 2035 – Jan 14, 2036');
-    expect(summary.textContent).toContain('$2,477.42');
-    const next = screen.getByRole('button', { name: /Next/ });
-    expect(next.getAttribute('data-next-step')).toBe('1');
-    expect(screen.getByRole('button', { name: 'Back' }).hasAttribute('disabled')).toBe(true);
+  it('says when an amount is past the state’s limit and brings it back in one click', () => {
+    // California limits most deposits to one month’s rent.
+    const update = show(leaseDraft({ propertyState: 'CA', deposit: '5000' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use $1,600.00' }));
+    expect(update).toHaveBeenCalledWith({ deposit: '1600.00' });
+    expect(screen.getByRole('link', { name: /Cal\. Civ\. Code/ })).toBeTruthy();
   });
+});
+
+describe('details', () => {
+  it('asks about pets and parking only when the home has them', () => {
+    let latest = draft;
+    render(<Live Step={DetailsStep} onDraft={(next) => (latest = next)} />);
+    expect(screen.queryByLabelText('Approved pets')).toBeNull();
+    pick('Pets', 'Allowed');
+    fireEvent.change(screen.getByLabelText('Approved pets'), { target: { value: 'one cat' } });
+    fireEvent.change(screen.getByLabelText('Pet deposit'), { target: { value: '250' } });
+    expect(latest).toMatchObject({ petDeposit: '250', petDepositEnabled: true });
+    pick('Pets', 'Not allowed');
+    // The deposit goes with the pets.
+    expect(latest.petDepositEnabled).toBe(false);
+    expect(screen.queryByLabelText('Spaces')).toBeNull();
+    pick('Parking', 'Assigned');
+    expect(screen.getByLabelText('Spaces')).toBeTruthy();
+  });
+
+  it('gives each utility one payer', () => {
+    let latest = draft;
+    render(<Live Step={DetailsStep} onDraft={(next) => (latest = next)} />);
+    pick('Electricity', 'Landlord');
+    expect(latest).toMatchObject({ tenantUtilities: [], landlordUtilities: ['Electricity'] });
+    pick('Water', 'Tenant');
+    expect(latest).toMatchObject({
+      tenantUtilities: ['Water'],
+      landlordUtilities: ['Electricity'],
+    });
+    pick('Water', 'None');
+    expect(latest.tenantUtilities).toEqual([]);
+  });
+});
+
+it('shows the steps, the save status and the lease beside the form', () => {
+  render(<LeaseBuilder {...builderProps({ leaseId: null, savedAt: null, draft })} />);
+  const steps = within(screen.getByRole('navigation', { name: 'Lease steps' }));
+  expect(steps.getAllByRole('button').map((step) => step.textContent)).toEqual([
+    'Term',
+    'Rent',
+    'People',
+    'Details',
+    'Agreement',
+    'Review',
+  ]);
+  expect(steps.getByRole('button', { name: 'Term' }).getAttribute('aria-current')).toBe('step');
+  expect(screen.getByRole('status').textContent).toBe('Not saved yet');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Synthetic Court · Unit 2');
+  const lease = screen.getByRole('region', { name: 'Lease preview' });
+  expect(lease.textContent).toContain('January 15, 2035 to January 14, 2036');
+  expect(lease.textContent).toContain('$2,477.42');
+  expect(screen.getByRole('button', { name: 'Back' })).toHaveProperty('disabled', true);
 });

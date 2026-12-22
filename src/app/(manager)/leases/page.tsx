@@ -6,7 +6,7 @@ import { scopeFilterFrom, scopeQuery, type ScopeFilter } from '@/lib/workspace/s
 import { Avatar, Badge, Card, Tabs } from '@/components/ui';
 import { Pagination } from '@/components/ui/Pagination';
 import { requireManagerRole } from '@/lib/auth/access';
-import { formatMoney, initials } from '@/lib/properties/format';
+import { formatMoney, initials, unitName } from '@/lib/properties/format';
 import { signLabel, term } from '@/lib/leases/format';
 import { leasesDb, type LeaseListItem } from '@/lib/leases/queries';
 import { EmptyState } from '@/components/RouteStates';
@@ -232,7 +232,7 @@ export default async function LeasesPage({
                     <td data-cell="meta">
                       <span>
                         {property.name}
-                        {!lease.unit.isImplicit && ` · Unit ${lease.unit.number}`}
+                        {!lease.unit.isImplicit && ` · ${unitName(lease.unit.number)}`}
                       </span>
                     </td>
                     <td data-cell="sub">{term(lease.startDate, lease.endDate)}</td>
@@ -266,7 +266,7 @@ export default async function LeasesPage({
                             leaseId={lease.id}
                             placeLabel={
                               property.name +
-                              (lease.unit.isImplicit ? '' : ` · Unit ${lease.unit.number}`)
+                              (lease.unit.isImplicit ? '' : ` · ${unitName(lease.unit.number)}`)
                             }
                             tenantName={tenant?.name}
                             renewal={renewals.has(lease.id)}

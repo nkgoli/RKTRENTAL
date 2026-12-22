@@ -606,7 +606,7 @@ export function TemplateEditor({
 
   return (
     <div
-      className={ws.page}
+      className={ws.page} data-focus="own"
       role="region"
       aria-label="Lease template"
       inert={!hydrated}

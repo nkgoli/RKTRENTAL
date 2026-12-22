@@ -129,7 +129,7 @@ function charges(draft: WizardDraft): LeaseCharge[] {
       amount: amountText(draft.returnedPaymentFee),
     });
   if (isCharged(draft.keyFee))
-    rows.push({ label: 'Lost or unreturned key', when: 'Each', amount: amountText(draft.keyFee) });
+    rows.push({ label: 'Key replacement', when: 'Each', amount: amountText(draft.keyFee) });
   return rows;
 }
 

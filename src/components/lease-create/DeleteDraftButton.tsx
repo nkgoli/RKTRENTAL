@@ -54,7 +54,7 @@ export function DeleteDraftButton({
   const error = state.message && state !== dismissed ? state.message : null;
   const subject = `draft lease for ${placeLabel}`;
   const files =
-    fileCount > 0 ? ` and ${fileCount} uploaded ${fileCount === 1 ? 'file' : 'files'}` : '';
+    fileCount > 0 ? ` and its ${fileCount === 1 ? 'uploaded file' : `${fileCount} files`}` : '';
   return (
     <>
       <Action
@@ -77,9 +77,9 @@ export function DeleteDraftButton({
         title={`Delete ${subject}?`}
         description={
           <>
-            Removes this unsent draft{tenantName ? ` for ${tenantName}` : ''} with its saved wizard
-            progress{files}. {renewal && 'The lease it renews stays active and unchanged. '}
-            Tenants, the property and other leases aren’t changed. This can’t be undone.
+            {(tenantName || files) &&
+              `Deletes the draft${tenantName ? ` for ${tenantName}` : ''}${files}. `}
+            {renewal && 'The current lease stays active. '}This can’t be undone.
           </>
         }
         confirmLabel={busy ? 'Deleting…' : 'Delete draft'}

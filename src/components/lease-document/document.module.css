@@ -315,7 +315,7 @@ button.conflictRow:hover {
 /* Facts */
 .facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px 32px;
   margin: 28px 0 0;
   padding: 22px 0;
@@ -442,6 +442,10 @@ button.conflictRow:hover {
   font: inherit;
   outline: none;
 }
+/* The caret shows where typing goes; the list around it is what has focus. */
+.pickSearch input:focus-visible {
+  outline: none;
+}
 .pickSearch input::placeholder {
   color: #75839a;
 }
@@ -501,7 +505,6 @@ button.conflictRow:hover {
     padding: 14px 10px;
   }
   .facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px 16px;
   }
   .charges {

@@ -9,7 +9,7 @@ import { draftRenewalSources } from '@/lib/lease-create/delete-draft';
 import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
 import { leaseName, signLabel, statusLabel, term } from '@/lib/leases/format';
 import { leasesDb, type LeaseListItem } from '@/lib/leases/queries';
-import { formatMoney, initials } from '@/lib/properties/format';
+import { formatMoney, initials, unitName } from '@/lib/properties/format';
 import { scopeQuery, type ScopeFilter } from '@/lib/workspace/scope';
 import { withUnit } from './scope';
 import styles from './leasing.module.css';
@@ -34,7 +34,7 @@ function LeaseCard({
   renewal?: boolean;
 }) {
   const name = leaseName(lease);
-  const unit = lease.unit.isImplicit ? 'Whole property' : `Unit ${lease.unit.number}`;
+  const unit = lease.unit.isImplicit ? 'Whole property' : unitName(lease.unit.number);
   const context = new URLSearchParams({ propertyId: lease.unit.property.id });
   if (scope.unitId) context.set('unitId', scope.unitId);
   const href = `/leases/${lease.id}?${context}`;
@@ -83,7 +83,7 @@ function LeaseCard({
         {lease.status === 'DRAFT' && lease.eSignStatus === 'NOT_SENT' && (
           <DeleteDraftButton
             leaseId={lease.id}
-            placeLabel={`${lease.unit.property.name}${lease.unit.isImplicit ? '' : ` · Unit ${lease.unit.number}`}`}
+            placeLabel={`${lease.unit.property.name}${lease.unit.isImplicit ? '' : ` · ${unitName(lease.unit.number)}`}`}
             tenantName={lease.tenants.length ? name : undefined}
             renewal={renewal}
             returnTo={scope.unitId ? 'unit' : 'property'}

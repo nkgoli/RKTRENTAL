@@ -2,30 +2,34 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { cx } from '@/components/ui';
+import ws from '@/components/lease-document/workspace.module.css';
 import { Glyph } from './icons';
-import { StatusTag, type StatusTone } from './StatusTag';
-import { useBuilderShell } from './useBuilderShell';
-import { cx } from './summary';
 import styles from './lease-builder.module.css';
+import { useBuilderShell } from './useBuilderShell';
 
-type PickerUnit = {
+export type PickerUnit = {
   id: string;
-  /** Property and unit, e.g. "Maple Court · Unit 3A". */
-  label: string;
+  property: string;
+  /** "Unit 3A", or "Entire home". */
+  name: string;
   status: string;
-  /** Property name and unit name for grouping; read from the label when omitted. */
-  property?: string;
-  name?: string;
-  draft?: { id: string; saved: string; step: number };
+  /** When its current lease ends, "Jun 30, 2027". */
+  until?: string;
+  /** A lease already started for it. */
+  draft?: { id: string; saved: string };
 };
 
-const STATUS: Record<string, [string, StatusTone]> = {
-  VACANT: ['Vacant', 'ok'],
-  OCCUPIED: ['Occupied', 'neutral'],
-  TURNOVER: ['Turnover', 'warn'],
+const STATUS: Record<string, [string, string]> = {
+  VACANT: ['Vacant', 'success'],
+  OCCUPIED: ['Occupied', ''],
+  TURNOVER: ['Turnover', 'warning'],
 };
 
-/** First stop when /leases/new is opened without a unit: pick where the lease is for. */
+const labelOf = (unit: PickerUnit) => `${unit.property} · ${unit.name}`;
+const isOpen = (unit: PickerUnit) => unit.status !== 'OCCUPIED';
+
+/** Where the lease is for, when it was opened without a unit or one is already started there. */
 export function UnitPicker({
   units,
   backHref,
@@ -40,21 +44,20 @@ export function UnitPicker({
   const hydrated = useBuilderShell();
   const [selectedId, setSelectedId] = useState(initialUnit);
   const [query, setQuery] = useState('');
+  // Most new leases are for a home without one.
+  const open = units.filter(isOpen);
+  const mixed = open.length > 0 && open.length < units.length;
+  const [all, setAll] = useState(
+    () => !mixed || units.some((unit) => unit.id === initialUnit && !isOpen(unit)),
+  );
   const list = useRef<HTMLFieldSetElement>(null);
   const selected = units.find((unit) => unit.id === selectedId);
   const groups = useMemo(() => {
-    const byProperty = new Map<string, (PickerUnit & { property: string; name: string })[]>();
-    for (const unit of units) {
-      const [property, ...rest] = unit.label.split(' · ');
-      const entry = {
-        ...unit,
-        property: unit.property ?? property,
-        name: unit.name ?? (rest.join(' · ') || 'Entire home'),
-      };
-      byProperty.set(entry.property, [...(byProperty.get(entry.property) ?? []), entry]);
-    }
-    // Unit 2 before Unit 10: numbers in names sort by value.
-    return [...byProperty.entries()].map(
+    const byProperty = new Map<string, PickerUnit[]>();
+    for (const unit of units)
+      byProperty.set(unit.property, [...(byProperty.get(unit.property) ?? []), unit]);
+    // Unit 2 before Unit 10.
+    return [...byProperty].map(
       ([property, group]) =>
         [
           property,
@@ -62,136 +65,127 @@ export function UnitPicker({
         ] as const,
     );
   }, [units]);
-  const q = query.trim().toLowerCase();
-  const matches = (unit: PickerUnit) => !q || unit.label.toLowerCase().includes(q);
-  const anyMatch = units.some(matches);
+  const words = query.trim().toLowerCase();
+  // A search looks everywhere.
+  const matches = (unit: PickerUnit) =>
+    words ? labelOf(unit).toLowerCase().includes(words) : all || isOpen(unit);
 
-  // A preselected unit (a saved draft's) is brought into view inside the scrolling list.
   useEffect(() => {
     if (hydrated && initialUnit)
-      list.current?.querySelector('input:checked')?.scrollIntoView({ block: 'center' });
+      list.current?.querySelector('input:checked')?.scrollIntoView?.({ block: 'center' });
   }, [hydrated, initialUnit]);
 
   return (
-    <div className={styles.page} role="region" aria-label="Create lease" inert={!hydrated}>
-      <header className={cx(styles.topbar, styles.topbarSimple)}>
-        <Link className={styles.back} href={backHref} aria-label="Back to leases">
-          <Glyph name="back" />
-        </Link>
-        <p className={styles.place}>New lease</p>
-      </header>
-      <div className={styles.pickerWrap}>
-        <form className={styles.picker} method="get" action="/leases/new">
+    <div className={ws.page} data-focus="own" role="region" aria-label="New lease" inert={!hydrated}>
+      <div className={cx(ws.canvas, styles.picker)}>
+        <form method="get" action="/leases/new" className={styles.pickerCard}>
           {context.applicant && <input type="hidden" name="applicant" value={context.applicant} />}
           {context.tenant && <input type="hidden" name="tenant" value={context.tenant} />}
           {context.renew && <input type="hidden" name="renew" value={context.renew} />}
-          <div className={styles.pickerHead}>
-            <h1 id="pick-title" className={styles.stepTitle}>
-              Which unit?
-            </h1>
-            <p className={styles.sub}>Choose the unit or home this lease is for.</p>
-          </div>
-          {units.length ? (
+          {selected?.draft && <input type="hidden" name="fresh" value="1" />}
+          <h1>Which unit?</h1>
+          {units.length > 0 ? (
             <>
-              <span className={styles.searchBox}>
-                <Glyph name="search" className={styles.searchIcon} />
+              <div className={styles.searchField}>
+                <Glyph name="search" />
                 <input
-                  className={styles.input}
+                  className={ws.control}
                   type="search"
                   aria-label="Search units"
                   placeholder="Search properties and units"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
-              </span>
-              <fieldset className={styles.unitList} ref={list}>
-                <legend className={styles.srOnly}>Property / unit</legend>
+              </div>
+              {mixed && (
+                <div className={ws.choice} role="group" aria-label="Show">
+                  {(
+                    [
+                      [false, 'Available', open.length],
+                      [true, 'All', units.length],
+                    ] as const
+                  ).map(([value, label, count]) => (
+                    <label key={label}>
+                      <input
+                        type="radio"
+                        name="show"
+                        form=""
+                        checked={all === value}
+                        aria-label={`${label} units`}
+                        onChange={() => setAll(value)}
+                      />
+                      {label} {count}
+                    </label>
+                  ))}
+                </div>
+              )}
+              <fieldset className={styles.units} ref={list}>
+                <legend className={ws.srOnly}>Property / unit</legend>
                 {groups.map(([property, group]) => (
                   <div
                     key={property}
-                    className={styles.unitGroup}
                     role="group"
                     aria-label={property}
                     hidden={!group.some(matches)}
                   >
-                    <p className={styles.unitGroupLabel} aria-hidden="true">
-                      {property}
-                      <span>{group.length}</span>
-                    </p>
+                    <p aria-hidden="true">{property}</p>
                     {group.map((unit) => {
-                      const [status, tone] = STATUS[unit.status] ?? [unit.status, 'neutral'];
+                      const [status, tone] = STATUS[unit.status] ?? [unit.status, ''];
                       return (
-                        <label
-                          key={unit.id}
-                          className={cx(styles.unitRow, unit.id === selectedId && styles.unitRowOn)}
-                          hidden={!matches(unit)}
-                        >
+                        <label key={unit.id} hidden={!matches(unit)}>
                           <input
                             type="radio"
                             name="unit"
                             value={unit.id}
                             required
                             checked={unit.id === selectedId}
+                            aria-label={labelOf(unit)}
+                            aria-describedby={`unit-${unit.id}`}
                             onChange={() => setSelectedId(unit.id)}
-                            aria-label={unit.label}
-                            aria-describedby={`unit-${unit.id}-meta`}
                           />
-                          <span className={styles.unitName}>{unit.name}</span>
-                          <span className={styles.unitMeta} id={`unit-${unit.id}-meta`}>
-                            {unit.draft && (
-                              <span className={styles.draftMark}>
-                                Draft saved {unit.draft.saved}
-                              </span>
+                          <span>{unit.name}</span>
+                          <small id={`unit-${unit.id}`}>
+                            {unit.draft ? (
+                              <span>Draft saved {unit.draft.saved}</span>
+                            ) : (
+                              unit.until && <span>Until {unit.until}</span>
                             )}
-                            <StatusTag tone={tone}>{status}</StatusTag>
-                          </span>
+                            <span className={cx('badge', tone)}>{status}</span>
+                          </small>
                         </label>
                       );
                     })}
                   </div>
                 ))}
-                {!anyMatch && <p className={styles.emptyRow}>No units match “{query.trim()}”</p>}
+                {!units.some(matches) && (
+                  <p className={styles.empty}>No units match “{query.trim()}”</p>
+                )}
               </fieldset>
             </>
           ) : (
-            <p className={styles.emptyRow} role="status">
+            <p className={styles.empty} role="status">
               No units yet. Add a property and unit first.
             </p>
           )}
-          {selected?.draft && (
-            <div className={styles.draftChoice} role="status">
-              <Glyph name="doc" className={styles.draftIcon} />
-              <span className={styles.personText}>
-                <span className={styles.personName}>Draft in progress</span>
-                <span className={styles.personMeta}>
-                  Saved {selected.draft.saved} · Step {selected.draft.step} of 10
-                </span>
-              </span>
-              <input type="hidden" name="fresh" value="1" />
-            </div>
-          )}
-          <footer className={styles.pickerFooter}>
-            <Link className={cx(styles.btn, styles.btnGhost, styles.pickerCancel)} href={backHref}>
+          <footer>
+            <Link className="btn btn-ghost" href={backHref}>
               Cancel
             </Link>
+            <span className={styles.gap} />
             {selected?.draft ? (
-              <span className={styles.pickerActions}>
-                <button type="submit" className={cx(styles.btn, styles.btnOutline)}>
+              <>
+                <button type="submit" className="btn btn-secondary">
                   Start a separate lease
                 </button>
                 <Link
-                  className={cx(styles.btn, styles.btnPrimary)}
+                  className="btn btn-primary"
                   href={`/leases/new?draft=${encodeURIComponent(selected.draft.id)}`}
                 >
                   Resume draft
                 </Link>
-              </span>
+              </>
             ) : (
-              <button
-                type="submit"
-                className={cx(styles.btn, styles.btnPrimary)}
-                disabled={!units.length}
-              >
+              <button type="submit" className="btn btn-primary" disabled={!units.length}>
                 Start lease
               </button>
             )}

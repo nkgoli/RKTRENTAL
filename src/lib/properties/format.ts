@@ -45,11 +45,15 @@ export function initials(name: string): string {
     .join('');
 }
 
+/** "Unit 3A", but "Townhome 1" and "Suite B" already say what they are. */
+export const unitName = (number: string): string =>
+  /^[a-z]{3,}/i.test(number.trim()) ? number.trim() : `Unit ${number.trim()}`;
+
 export function unitLabel(
   property: { name: string },
   unit: { number: string; isImplicit: boolean },
 ) {
-  return unit.isImplicit ? property.name : `${property.name} · Unit ${unit.number}`;
+  return unit.isImplicit ? property.name : `${property.name} · ${unitName(unit.number)}`;
 }
 
 export function bedBath(u: { bedrooms: number | null; bathrooms: number | null }): string {

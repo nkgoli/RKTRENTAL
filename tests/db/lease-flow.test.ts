@@ -182,7 +182,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
       activateDraftLease(h.organizationId, leaseId, change, client);
     expect(await start(broken('Pay at {{payment_place}}.'))).toEqual({
       ok: false,
-      errors: { blanks: 'Fill in Payment place.' },
+      errors: { blanks: 'Missing: Payment place.' },
     });
     const conflict = await start(broken('Rent is $1,400 per month.'));
     expect(conflict).toMatchObject({

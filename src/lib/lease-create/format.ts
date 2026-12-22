@@ -1,3 +1,4 @@
+import { unitName } from '@/lib/properties/format';
 import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
 
 /** How values read inside a lease: $1,775.00, March 1, 2027, 1st, "Ana, Ben, and Cy". */
@@ -56,7 +57,7 @@ export const addressText = (
 ): string =>
   [
     property.street,
-    unitNumber ? `Unit ${unitNumber}` : '',
+    unitNumber ? unitName(unitNumber) : '',
     property.city,
     `${property.state} ${property.postalCode}`.trim(),
   ]

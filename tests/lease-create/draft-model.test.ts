@@ -163,7 +163,7 @@ describe('what each step needs', () => {
 
   it('names what is missing in the wording', () => {
     const blank = (body: string) => validateAgreement(ready({ termOverrides: { rent: { body } } }));
-    expect(blank('Pay at {{payment_place}}.').blanks).toBe('Fill in Payment place.');
+    expect(blank('Pay at {{payment_place}}.').blanks).toBe('Missing: Payment place.');
     expect(blank('{{a_a}} {{b_b}} {{c_c}} {{d_d}}').blanks).toBe('4 blanks to fill.');
   });
 });

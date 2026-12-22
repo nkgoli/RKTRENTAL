@@ -1,7 +1,7 @@
 import { parseMoney } from '@/lib/leases/core';
 import { toCents } from '@/lib/ledger/core';
 import type { SetupFees } from '@/lib/ledger/lease-setup';
-import { lateFeeLimit } from './state-leases';
+import { lateFeeLimit, limitProblems, type LimitProblem } from './state-leases';
 import type { TemplateDefinition } from './templates';
 import type { WizardDraft } from './types';
 
@@ -45,3 +45,20 @@ export function startingFees(
     keyFee: defaultFees.keyFee ?? '',
   };
 }
+
+/** Where this lease's amounts go past a limit its state sets. */
+export function leaseLimits(draft: WizardDraft): LimitProblem[] {
+  const amount = (value: string, charged = true) =>
+    charged ? Number(parseMoney(value) ?? 0) : 0;
+  return limitProblems(draft.propertyState, {
+    rent: amount(draft.monthlyRent),
+    deposit: amount(draft.deposit),
+    petDeposit: amount(draft.petDeposit, draft.petDepositEnabled),
+    lateFee: amount(draft.lateFee, draft.lateFeeEnabled),
+    graceDays: draft.graceDays,
+  });
+}
+
+/** The amount that keeps to the limit. */
+export const withinLimit = ({ part, fix }: LimitProblem): Partial<WizardDraft> =>
+  part === 'graceDays' ? { graceDays: Number(fix) } : { [part]: fix };

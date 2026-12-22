@@ -7,7 +7,7 @@ import {
 } from '@/lib/leases/core';
 import { agreementOf } from './agreement';
 import { fieldLabel } from './fields';
-import { listText } from './format';
+import { listText, longDate } from './format';
 import { STEP, type EndDateOption, type WizardDraft, type WizardErrors } from './types';
 
 export { nextLeaseStart, renewalEnd };
@@ -64,7 +64,7 @@ export function withResolvedEnd(draft: WizardDraft): WizardDraft {
 
 export function validateTerms(
   draft: WizardDraft,
-  opts: { renewalSourceEnd?: Date | null } = {},
+  opts: Pick<ReviewOptions, 'renewalSourceEnd' | 'taken'> = {},
 ): WizardErrors {
   const errors: WizardErrors = {};
   const start = parseLeaseDate(draft.startDate);
@@ -73,6 +73,11 @@ export function validateTerms(
   // The other end dates are worked out from the start.
   if (!end && (start || draft.endOption === 'custom')) errors.endDate = 'Enter a valid end date.';
   if (start && end && end < start) errors.endDate = 'End date must be on or after start date.';
+  if (start && end && end >= start) {
+    const other = opts.taken?.find((lease) => overlaps(lease, { startDate: start, endDate: end }));
+    if (other)
+      errors.startDate = `Already leased ${longDate(other.startDate)} to ${longDate(other.endDate)}.`;
+  }
   if (start && opts.renewalSourceEnd) {
     const earliest = nextLeaseStart(opts.renewalSourceEnd);
     if (start < earliest) errors.startDate = 'Renewal must begin after the current lease ends.';
@@ -144,7 +149,7 @@ export function validateAgreement(draft: WizardDraft): WizardErrors {
     ...(blanks.length
       ? {
           blanks:
-            names.length > 3 ? `${names.length} blanks to fill.` : `Fill in ${listText(names)}.`,
+            names.length > 3 ? `${names.length} blanks to fill.` : `Missing: ${names.join(', ')}.`,
         }
       : {}),
     ...(conflicts.length
@@ -158,6 +163,8 @@ export function validateAgreement(draft: WizardDraft): WizardErrors {
 export type ReviewOptions = {
   renewalSourceEnd?: Date | null;
   isRenewal?: boolean;
+  /** Active leases of the same home. */
+  taken?: { startDate: Date; endDate: Date }[];
 };
 
 export function validateStep(

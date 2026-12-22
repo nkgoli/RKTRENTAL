@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { dateInput } from '@/lib/leases/core';
+import { dateInput, nextLeaseStart, parseLeaseDate } from '@/lib/leases/core';
 import { coerceDraft, fieldsFromTerms, homeFields, settle, snapshotTerms } from './draft-model';
 import { startingFees } from './fees';
 import { leaseRecords, recordFields, storedDraft } from './lease-terms';
@@ -77,11 +77,17 @@ export async function newLeaseDraft(
   });
   const template = await usualTemplate(client, organizationId, unit);
   const rent = unit.listedRent?.toString() ?? '';
+  const today = parseLeaseDate(dateInput(new Date()))!;
+  const current = await client.lease.findFirst({
+    where: { unitId, organizationId, status: 'ACTIVE', endDate: { gte: today } },
+    orderBy: { endDate: 'desc' },
+    select: { endDate: true },
+  });
   return settle(
     emptyDraft({
       ...features(unit),
       ...(await habits(client, organizationId, unit)),
-      startDate: dateInput(new Date()),
+      startDate: dateInput(current ? nextLeaseStart(current.endDate) : today),
       options: ['auto-renew'],
       monthlyRent: rent,
       deposit: rent,

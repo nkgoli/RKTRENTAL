@@ -90,7 +90,7 @@ describe('Delete draft in the resumed lease wizard', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('Delete draft lease for Synthetic Court · Unit 2?');
     expect(dialog.textContent).toContain('for Synthetic Tenant');
-    expect(dialog.textContent).toContain('and 1 uploaded file.');
+    expect(dialog.textContent).toContain('and its uploaded file.');
     expect(dialog.textContent).toContain('The lease it renews stays active and unchanged.');
     const cancel = screen.getByRole('button', { name: 'Cancel' });
     await waitFor(() => expect(document.activeElement).toBe(cancel));

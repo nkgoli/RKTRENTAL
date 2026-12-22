@@ -17,9 +17,15 @@
 .page *::after {
   box-sizing: border-box;
 }
-.page :where(a, button, input, select):focus-visible {
+.page :where(a, button, input, select, textarea):focus-visible {
   outline: 2px solid var(--design-primary);
   outline-offset: 2px;
+}
+/* Clear of the panels on both sides. */
+:global(body):has(.page) :global(.toaster) {
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
 }
 .srOnly {
   position: absolute !important;
@@ -260,6 +266,10 @@
 }
 .outlineSearch:focus-within {
   border-color: var(--design-primary);
+  outline: 3px solid color-mix(in srgb, var(--design-primary) 24%, transparent);
+}
+.outlineSearch input:focus-visible {
+  outline: none;
 }
 .outlineSearch svg {
   flex: none;
@@ -564,8 +574,19 @@
 }
 .control:focus {
   border-color: var(--design-primary);
-  outline: 2px solid color-mix(in srgb, var(--design-primary) 22%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--design-primary) 24%, transparent);
   outline-offset: 0;
+}
+/* As tall as what is in it. */
+textarea.control {
+  display: block;
+  height: auto;
+  min-height: 38px;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+  line-height: 20px;
+  resize: none;
+  field-sizing: content;
 }
 .control[aria-invalid] {
   border-color: var(--rr-bad);

@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { addMonths, monthKey, monthStart, rentKey } from '@/lib/ledger/core';
 
 // Synthetic rent-roll fixtures for the payments browser suites. Everything lives on one
 // property ("Synthetic Reminder Court") in the seeded organization, with `e2e-reminder-` IDs and
@@ -54,7 +55,10 @@ export async function removeFixtures() {
   await prisma.property.deleteMany({ where: { id: fixture.propertyId } });
 }
 
-/** Rebuilds the property with three active, unpaid leases. Rent is due on the 1st, no grace. */
+/**
+ * Rebuilds the property with three active leases that each owe one month. It is last month's rent,
+ * and this month's is waived: rent that is due on the 1st isn't late yet on the 1st.
+ */
 export async function resetFixtures() {
   await removeFixtures();
   const now = new Date();
@@ -124,6 +128,17 @@ export async function resetFixtures() {
         tenantId: t.id,
         organizationId,
         isPrimary: i === 0,
+      })),
+    });
+    const thisMonth = monthKey(now);
+    await prisma.charge.createMany({
+      data: [addMonths(thisMonth, -1), thisMonth].map((month) => ({
+        organizationId,
+        leaseId: lease.id,
+        kind: 'RENT' as const,
+        amount: month === thisMonth ? 0 : lease.rent,
+        dueDate: monthStart(month),
+        description: rentKey(lease.id, month),
       })),
     });
   }

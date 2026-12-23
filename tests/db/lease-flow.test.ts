@@ -325,6 +325,47 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
     expect(await charges(renewal)).toEqual([['DEPOSIT', '100']]);
   });
 
+  check('a renewal takes the rent over from a lease that has gone on month to month', async () => {
+    const h = await home();
+    const now = new Date();
+    const month = (months: number) =>
+      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + months, 1))
+        .toISOString()
+        .slice(0, 10);
+    const { leaseId } = await saved(h, { startDate: month(-15) });
+    await activateLease(h.organizationId, leaseId, client);
+    expect(await client.lease.findUniqueOrThrow({ where: { id: leaseId } })).toMatchObject({
+      term: 'FIXED_THEN_MONTHLY',
+    });
+    const rent = async (id: string) => {
+      await ensureRentCharges(h.organizationId, now, client);
+      const rows = await client.charge.findMany({ where: { leaseId: id, kind: 'RENT' } });
+      return rows.map(({ dueDate }) => dueDate.toISOString().slice(0, 10));
+    };
+    expect(await rent(leaseId)).toEqual([month(0)]);
+
+    // It would start with the next rent, but it can be this month's as long as nobody has paid it.
+    const renewal = (await renewalDraft(h.organizationId, leaseId, client))!;
+    expect(renewal.startDate).toBe(month(now.getUTCDate() === 1 ? 0 : 1));
+    const draft = settle({ ...renewal, startDate: month(0) });
+    const result = await saveLeaseDraft(
+      h.organizationId,
+      { renewId: leaseId, step: 5, draft },
+      client,
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(await activateDraftLease(h.organizationId, result.leaseId, draft, client)).toMatchObject(
+      { ok: true },
+    );
+    expect(await rent(leaseId)).toEqual([]);
+    expect(await rent(result.leaseId)).toEqual([month(0)]);
+
+    // Without it, the old one goes on.
+    await reopenLease(h.organizationId, result.leaseId, 'Olive Owner', client);
+    expect(await rent(result.leaseId)).toEqual([]);
+    expect(await rent(leaseId)).toEqual([month(0)]);
+  });
+
   /** A lease that has started and, unless told otherwise, is out for signature. */
   async function started(h: Home, change: Partial<WizardDraft> = {}, send = true) {
     const { leaseId, draft } = await saved(h, change);
@@ -342,11 +383,14 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
       const { leaseId, draft } = await started(h);
       expect(await unitStatus(h)).toBe('OCCUPIED');
       expect(await canReopen(h.organizationId, leaseId, client)).toBe(true);
+      const from = new Date('2072-01-01');
+      await client.lease.update({ where: { id: leaseId }, data: { monthlyFrom: from } });
 
       await reopenLease(h.organizationId, leaseId, 'Olive Owner', client);
       expect(await client.lease.findUniqueOrThrow({ where: { id: leaseId } })).toMatchObject({
         status: 'DRAFT',
         eSignStatus: 'NOT_SENT',
+        monthlyFrom: null,
       });
       expect(await unitStatus(h)).toBe('VACANT');
       expect(await charges(leaseId)).toEqual([]);

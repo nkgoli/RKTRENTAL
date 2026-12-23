@@ -271,6 +271,24 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         });
       }));
 
+    it('goes on although a lease was entered on its home by mistake', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const { unitId } = await h.lease({
+          status: 'TERMINATED',
+          startDate: d('2026-03-01'),
+          endDate: d('2027-02-28'),
+          moveOutDate: d('2026-03-10'),
+        });
+        const on = await h.lease({ unitId });
+        await h.post();
+        expect(await h.rent(on.id)).toEqual(['2026-12-01']);
+        const months = await loadCollectionSeries(h.organizationId, now, 4, client);
+        expect(months.map(({ dueCents }) => dueCents)).toEqual([
+          185_000, 185_000, 185_000, 185_000,
+        ]);
+      }));
+
     it('is kept after its end date from the month a manager chooses', () =>
       rolledBack(prisma, async (client) => {
         const h = await landlord(client);
@@ -331,14 +349,20 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         let seed = 7;
         const pick = (count: number) => (seed = (seed * 16807) % 2147483647) % count;
         const day = (from: Date, days: number) => new Date(from.getTime() + days * 86_400_000);
-        for (let home = 0; home < 40; home += 1) {
+        const tenantId = await h.tenant();
+        for (let home = 0; home < 120; home += 1) {
           const unitId = await h.home();
           let start = day(d('2025-06-01'), pick(200));
+          let taken = d('2025-06-01');
           for (let index = 0; index < 3; index += 1) {
-            const end = day(start, 20 + pick(200));
             const status = (['ACTIVE', 'ENDED', 'TERMINATED'] as const)[pick(3)];
+            // Only active leases keep out of each other's way. The others can be a mistake.
+            if (status === 'ACTIVE' && start <= taken) start = day(taken, 1 + pick(60));
+            const end = day(start, 20 + pick(200));
+            if (status === 'ACTIVE') taken = end;
             const term = (['FIXED', 'FIXED_THEN_MONTHLY', 'MONTHLY'] as const)[pick(3)];
             await h.lease({
+              tenantId,
               unitId,
               startDate: start,
               endDate: end,
@@ -349,7 +373,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
               moveOutDate: [null, day(start, pick(300)), start, day(start, -3)][pick(4)],
               monthlyFrom: term !== 'FIXED' && pick(2) ? day(end, 1 + pick(90)) : null,
             });
-            start = day(end, 1 + pick(100));
+            start = pick(3) ? day(end, 1 + pick(100)) : day(start, pick(150));
           }
         }
         const series = await loadCollectionSeries(h.organizationId, now, 6, client);

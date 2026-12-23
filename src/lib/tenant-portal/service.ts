@@ -140,7 +140,7 @@ export function repairsOf(
       ...leases
         .filter((own) => own.status !== 'DRAFT' && !neverStarted(own))
         .map((own) => {
-          const last = runsThrough(own, nextStart({ startDate: own.startDate, unit: lease.unit }));
+          const last = runsThrough(own, nextStart({ endDate: own.endDate, unit: lease.unit }));
           if (!last) return { createdAt: { gte: own.startDate } };
           const after = new Date(last);
           after.setUTCDate(after.getUTCDate() + 1);

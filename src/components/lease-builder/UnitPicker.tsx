@@ -18,8 +18,7 @@ export type PickerUnit = {
   /** "Unit 3A", or "Entire home". */
   name: string;
   status: string;
-  /** When its current lease ends, "Jun 30, 2027". */
-  /** Its lease: until when, or month to month. */
+  /** Its lease: "Until Jun 30, 2027", or month to month. */
   lease?: string;
   /** A lease already started for it. */
   draft?: { id: string; saved: string };

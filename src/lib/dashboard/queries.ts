@@ -213,7 +213,7 @@ async function loadCollectionSeries(
       CROSS JOIN LATERAL (
         SELECT MIN(n."startDate") AS start
         FROM lease n
-        WHERE n."unitId" = l."unitId" AND n."startDate" > l."startDate" AND NOT n.off
+        WHERE n."unitId" = l."unitId" AND n."startDate" > l."endDate" AND NOT n.off
       ) next
       WHERE l.term <> 'FIXED' AND NOT l.off
     ),

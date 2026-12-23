@@ -119,8 +119,9 @@ export async function reopenLease(
       select: { unitId: true },
     });
     if (!before) throw new LeaseServiceError('Only an active lease can go back to a draft.');
-    await lockLedger(tx, organizationId, leaseId);
+    // The home first and the ledger after it, as starting a lease does.
     await tx.$queryRaw`SELECT "id" FROM "Unit" WHERE "id" = ${before.unitId} AND "organizationId" = ${organizationId} FOR UPDATE`;
+    await lockLedger(tx, organizationId, leaseId);
     await tx.$queryRaw`SELECT "id" FROM "Lease" WHERE "id" = ${leaseId} AND "organizationId" = ${organizationId} FOR UPDATE`;
     const problem = await reason(tx, organizationId, leaseId, now);
     if (problem) throw new LeaseServiceError(`${problem} It can’t go back to a draft.`);
@@ -132,7 +133,7 @@ export async function reopenLease(
     });
     await tx.lease.update({
       where: { id: leaseId },
-      data: { status: 'DRAFT', eSignStatus: 'NOT_SENT', signedAt: null },
+      data: { status: 'DRAFT', eSignStatus: 'NOT_SENT', signedAt: null, monthlyFrom: null },
     });
     const others = await tx.lease.count({
       where: { organizationId, unitId: before.unitId, status: 'ACTIVE' },

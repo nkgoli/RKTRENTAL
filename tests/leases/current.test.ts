@@ -254,7 +254,7 @@ describe('a lease that goes on from month to month', () => {
 describe('when the next lease on a home starts', () => {
   const on = goingOn('on', '2025-12-01', '2026-11-30');
   const start = (...leases: ReturnType<typeof lease>[]) =>
-    nextStart({ startDate: on.startDate, unit: { leases: [on, ...leases] } });
+    nextStart({ endDate: on.endDate, unit: { leases: [on, ...leases] } });
 
   it('counts whatever has become of that lease since', () => {
     expect(start()).toBeNull();
@@ -282,6 +282,15 @@ describe('when the next lease on a home starts', () => {
         lease('before', '2024-12-01', '2025-11-30', 'home', 'ENDED'),
       ),
     ).toBeNull();
+  });
+
+  it('is not one from within the term, which was entered by mistake', () => {
+    const mistake = {
+      ...lease('mistake', '2026-06-01', '2027-05-31', 'home', 'TERMINATED'),
+      moveOutDate: day('2026-06-20'),
+    };
+    expect(start(mistake)).toBeNull();
+    expect(start(mistake, lease('b', '2027-02-01', '2028-01-31'))).toEqual(day('2027-02-01'));
   });
 
   it('is found for each of many leases', () => {

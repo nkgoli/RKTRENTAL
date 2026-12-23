@@ -30,7 +30,7 @@ All of them are off until a manager turns them on, one by one, under **Reminders
 - Turning one on doesn't bring up the past: rent that was late already, and repairs that changed before, are not emailed about.
 - Money on its way counts as paid. A tenant whom the manager has reminded by email since the rent became late gets no second one.
 - Rent is announced as late within a week or not at all. Rent that was paid in time and is open again because that payment was refunded is not announced.
-- No rent is asked for under a lease that still waits for its first signatures, or for after a planned move-out. A lease that was renewed, goes month to month or has a move-out date is not announced as ending.
+- No rent is asked for under a lease that still waits for its first signatures, or for after a planned move-out. A lease that was renewed, has no end or has a move-out date is not announced as ending; one that continues month to month says so.
 - A repair's email waits a minute, so a wrong status can be put right first. It goes only to a tenant who still lives there.
 - One email per person and event, however often the server looks. Tenants without a login get it without the button.
 - A tenant turns all of them off with **Email notices** in their account menu. That also turns off payment reminders by email. Without a login there is no such choice yet, so the payment reminders setting of an [applicant who became a tenant](../applications/promotion.md) only counts once they have one.

@@ -26,6 +26,12 @@ summarises occupancy, rent due and open work across the portfolio.
   tenant without a login chooses a password first. **Send reminder** emails
   whoever has not signed yet. In a sandbox nothing is sent: **View email**
   shows each email, link included.
+  A lease that continues month to month, or has no end, is charged until
+  somebody moves out or the next lease on the home starts. One that stops at
+  its end date says so on its page, where **Keep month to month** goes on with
+  it. **Add rent** adds months after the end date that nobody was charged for.
+  **Record move-out** (on the tenant) and **Terminate lease** ask for the day
+  they left, and no rent is owed for after it.
 - **Applications** (`/applications`) — review applications, confirm the
   applicant's screening consent, then run screening. A current FCRA consent
   is required before the screening provider can be contacted.

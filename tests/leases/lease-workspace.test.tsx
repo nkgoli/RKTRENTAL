@@ -510,6 +510,53 @@ describe('lease workspace', () => {
     }
   });
 
+  it('says that rent has stopped with the end date, until another lease takes over', async () => {
+    const at = async (now: string, query = {}) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+      return text(await render(query).finally(() => vi.useRealTimers()));
+    };
+    const stopped = 'No rent is charged after Nov 30, 2026 Keep month to month';
+    expect(await at('2026-11-30T12:00:00Z')).not.toContain('Keep month to month');
+    const html = await at('2026-12-22T12:00:00Z');
+    expect(html).toContain(stopped);
+    expect(html).toContain('Adds $1,850.00 for December 2026');
+    // The home is somebody else's since the start of the month.
+    const { unit } = fixture.lease as { unit: { leases: unknown[] } };
+    unit.leases = [
+      {
+        status: 'ACTIVE',
+        startDate: day('2026-12-01'),
+        endDate: day('2027-11-30'),
+        term: 'FIXED',
+        moveOutDate: null,
+      },
+    ];
+    expect(await at('2026-12-22T12:00:00Z')).not.toContain('Keep month to month');
+  });
+
+  it('goes on from month to month, and offers to add the months nobody was charged for', async () => {
+    Object.assign(fixture.lease, {
+      term: 'FIXED_THEN_MONTHLY',
+      endDate: day('2026-08-31'),
+      monthlyFrom: day('2026-12-01'),
+    });
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-22T12:00:00Z') });
+    try {
+      for (const tab of ['overview', 'payments']) {
+        const html = text(await render({ tab }));
+        expect(html, tab).toContain('September – November 2026 not charged Add rent');
+        expect(html, tab).not.toContain('Keep month to month');
+      }
+      const overview = text(await render());
+      expect(overview).toContain('Month to month since Sep 1, 2026');
+      expect(overview).toContain('Dec 1, 2025 – Aug 31, 2026');
+      expect(overview).toContain('Next charge $1,850 .00 Due Jan 1, 2027');
+      expect(overview).not.toContain('No rent is charged');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows a signature banner only when signing needs action', async () => {
     // Marked signed without a stored PDF or signing record: the banner offers the upload path.
     let html = await render();

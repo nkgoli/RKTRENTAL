@@ -4,6 +4,16 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ## [Unreleased] — 2026-12-22
 
+### Month-to-month leases
+
+- Rent goes on after the end date of a lease that continues month to month, and for one without an end, until somebody moves out or the next lease on the home starts. It used to stop without a word.
+- A lease that was past its end date before this update is charged again from the month of the update, or from the first later month somebody has paid for already. Nobody is billed for the months in between: the lease page names them, and **Add rent** adds those that are owed.
+- A lease that stops at its end date says on its page that no more rent is charged. **Keep month to month** goes on with it from the month you choose.
+- The next lease on a home takes over the rent from its first day. Rent the old one was charged for that time goes, late fees included, unless it is paid: then the new lease has to start after it. A renewal opens with the day the next rent is due.
+- **Record move-out** and **Terminate lease** ask for the day they left. No rent is owed for after it.
+- Leases read **Month to month since** in every list, on Home, the property pages, Returns and the tenant's pages, and no longer count as expiring or over. Terms without an end have no end date to edit.
+- New migration `20261223000000_month_to_month_rent`.
+
 ### Payments and repairs from outside the app
 
 - **Record payment** asks how the money came in (check, cash, Zelle, money order, bank transfer or other), the day you received it, and a check number or note. It opens on the page you are on: the rent roll, a tenant, a lease, its ledger or a property.
@@ -68,6 +78,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ### Small corrections
 
+- On a phone, **Review reminder** next to a late charge no longer runs into **Details**.
 - Home counts occupied homes the way the property pages do, so the total and the list below it agree.
 - A tenant's lease page says how long the lease still runs. It said "Renewal pending" although nobody had started one.
 - Somebody who moved out sees which month's rent is still open.

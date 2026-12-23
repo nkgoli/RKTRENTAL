@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  chargeFrom: vi.fn(),
+  edit: vi.fn(),
+  terminate: vi.fn(),
+  refresh: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
+vi.mock('@/app/(manager)/leases/actions', () => ({
+  chargeFromAction: mocks.chargeFrom,
+  saveLeaseAction: vi.fn(),
+}));
+vi.mock('@/app/(manager)/leases/[id]/actions', () => ({
+  activateDetailLeaseAction: vi.fn(),
+  editDetailTermsAction: mocks.edit,
+  recordDetailNoticeAction: vi.fn(),
+  terminateDetailLeaseAction: mocks.terminate,
+}));
+
+import { EditTermsForm, LeaseStatusActions } from '@/app/(manager)/leases/LeaseForms';
+import { RentStartButton, UnchargedRent } from '@/app/(manager)/leases/[id]/RentStart';
+import { ToastProvider } from '@/components/ui';
+import type { RentStart } from '@/lib/leases/monthly';
+
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.chargeFrom.mockResolvedValue({});
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 22, 19) });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const start = (month: string, until: string | null, cents = 0): RentStart => ({
+  month,
+  due: day(`${month}-01`),
+  adds: until ? { from: month, until, cents } : null,
+});
+const lease = { leaseId: 'l1', placeLabel: 'Maple Court · Unit 4B' };
+
+describe('rent after the end date', () => {
+  const starts = [
+    start('2026-11', '2026-12', 370_000),
+    start('2026-12', '2026-12', 185_000),
+    start('2027-01', null),
+  ];
+  const open = async (name: string, months: RentStart[] = starts, goesOn = false) => {
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <RentStartButton {...lease} starts={months} goesOn={goesOn} />
+      </ToastProvider>,
+    );
+    await user.click(screen.getByRole('button', { name }));
+    return { user, dialog: within(screen.getByRole('dialog')) };
+  };
+
+  it('starts again with this month, or with another one, and says what that adds', async () => {
+    const { user, dialog } = await open('Keep month to month');
+    const from = dialog.getByRole('combobox', { name: 'Rent from' }) as HTMLSelectElement;
+    expect([...from.options].map(({ text }) => text)).toEqual([
+      'November 2026',
+      'December 2026',
+      'January 2027',
+    ]);
+    expect(from.value).toBe('2026-12');
+    expect(dialog.getByText('Adds $1,850.00 for December 2026')).toBeTruthy();
+    await user.selectOptions(from, '2026-11');
+    expect(dialog.getByText('Adds $3,700.00 for November – December 2026')).toBeTruthy();
+    await user.selectOptions(from, '2027-01');
+    expect(dialog.getByText('First rent due Jan 1, 2027')).toBeTruthy();
+    await user.click(dialog.getByRole('button', { name: 'Keep month to month' }));
+    await screen.findByText('Kept month to month');
+    expect(mocks.chargeFrom).toHaveBeenCalledWith('l1', '2027-01');
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('starts from the beginning again after it was closed, and keeps a refusal in view', async () => {
+    mocks.chargeFrom.mockResolvedValue({ message: 'This has changed. Reload the page.' });
+    const { user, dialog } = await open('Keep month to month');
+    await user.selectOptions(dialog.getByRole('combobox'), '2026-11');
+    await user.click(dialog.getByRole('button', { name: 'Keep month to month' }));
+    expect((await dialog.findByRole('alert')).textContent).toContain('Reload the page.');
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Keep month to month' }));
+    const again = within(screen.getByRole('dialog'));
+    expect(again.getByRole('combobox')).toHaveProperty('value', '2026-12');
+    expect(again.queryByRole('alert')).toBeNull();
+  });
+
+  it('asks for nothing where there is one month to choose', async () => {
+    const { dialog } = await open('Keep month to month', starts.slice(2));
+    expect(dialog.queryByRole('combobox')).toBeNull();
+    expect(dialog.getByText('First rent due Jan 1, 2027')).toBeTruthy();
+  });
+
+  it('adds all of what a lease was not charged for, unless a later month is chosen', async () => {
+    const user = userEvent.setup();
+    const missing = [
+      start('2026-09', '2026-11', 555_000),
+      start('2026-10', '2026-11', 370_000),
+      start('2026-11', '2026-11', 185_000),
+    ];
+    render(
+      <ToastProvider>
+        <UnchargedRent {...lease} starts={missing} />
+      </ToastProvider>,
+    );
+    expect(screen.getByText('September – November 2026').parentElement?.textContent).toBe(
+      'September – November 2026 not charged',
+    );
+    await user.click(screen.getByRole('button', { name: 'Add rent' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Add missing rent?' }));
+    expect(dialog.getByRole('combobox')).toHaveProperty('value', '2026-09');
+    expect(dialog.getByText('Adds $5,550.00 for September – November 2026')).toBeTruthy();
+    await user.click(dialog.getByRole('button', { name: 'Add rent' }));
+    await screen.findByText('Rent added');
+    expect(mocks.chargeFrom).toHaveBeenCalledWith('l1', '2026-09');
+  });
+});
+
+describe('ending a lease', () => {
+  const left = { value: '2026-11-30', min: '2025-12-01', max: '2026-12-23' };
+
+  it('asks for the last day, and says what is wrong with it beside the field', async () => {
+    mocks.terminate.mockResolvedValue({ errors: { left: 'This is before the lease started.' } });
+    const user = userEvent.setup();
+    render(<LeaseStatusActions {...lease} does="terminate" left={left} />);
+    await user.click(screen.getByRole('button', { name: 'Terminate lease' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Terminate this lease?' }));
+    const field = dialog.getByLabelText('Last day') as HTMLInputElement;
+    // It is tomorrow already on the server.
+    expect([field.value, field.min, field.max]).toEqual(['2026-11-30', '2025-12-01', '2026-12-22']);
+    fireEvent.change(field, { target: { value: '2026-12-15' } });
+    await user.click(dialog.getByRole('button', { name: 'Terminate lease' }));
+    await dialog.findByText('This is before the lease started.');
+    const sent = mocks.terminate.mock.calls[0][1] as FormData;
+    expect([sent.get('leaseId'), sent.get('left')]).toEqual(['l1', '2026-12-15']);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('asks for none before the lease began, or for a draft', async () => {
+    const user = userEvent.setup();
+    render(<LeaseStatusActions {...lease} does="terminate" left={null} />);
+    await user.click(screen.getByRole('button', { name: 'Terminate lease' }));
+    expect(screen.queryByLabelText('Last day')).toBeNull();
+    cleanup();
+    render(<LeaseStatusActions {...lease} does="discard" />);
+    await user.click(screen.getByRole('button', { name: 'Discard draft' }));
+    expect(screen.queryByLabelText('Last day')).toBeNull();
+  });
+});
+
+describe('the terms of a lease without an end', () => {
+  const values = {
+    startDate: '2026-10-15',
+    endDate: '2026-10-31',
+    monthlyRent: '1850',
+    deposit: '1850',
+    lateFee: '75',
+    graceDays: 5,
+  };
+  const end = () => document.querySelector<HTMLInputElement>('input[name="endDate"]')!;
+
+  it('have no end date to fill in, and keep the first month closed where it starts', () => {
+    render(<EditTermsForm leaseId="l1" values={values} monthlyDueDay={5} />);
+    expect(screen.queryByLabelText('End date')).toBeNull();
+    // Saving anything else leaves the dates that were signed.
+    expect([end().type, end().value]).toEqual(['hidden', '2026-10-31']);
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-11-10' } });
+    expect(end().value).toBe('2026-12-04');
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-10-15' } });
+    expect(end().value).toBe('2026-10-31');
+  });
+
+  it('have one like before where it says something', () => {
+    render(<EditTermsForm leaseId="l1" values={values} />);
+    expect(screen.getByLabelText('End date')).toHaveProperty('value', '2026-10-31');
+    expect(end().type).toBe('date');
+  });
+});

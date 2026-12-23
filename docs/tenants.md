@@ -32,6 +32,9 @@ documents sent for e-signature, and download your lease documents. Occupants
 and notice/move-out dates your manager records also appear here. Earlier
 leases stay under **Other leases** with their documents.
 
+If your lease continues month to month after its end date, this page says since
+when, and the rent goes on until you move out or your next lease starts.
+
 ## Repairs (`/repairs`)
 
 - Report a problem with a title, a description and a priority; add a photo

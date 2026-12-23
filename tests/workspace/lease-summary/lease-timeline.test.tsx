@@ -44,6 +44,31 @@ describe('lease summary rendering', () => {
     expect(html).not.toContain('View lease');
   });
 
+  it('shows since when a lease goes from month to month, and no end for it', () => {
+    const monthly = lease({ id: 'l1', startDate: day('2025-06-01'), endDate: day('2026-05-31'), monthly: true, goesOn: true });
+    const html = render([monthly], { linkUnits: true });
+
+    expect(html).toContain('Current');
+    expect(html).toContain('Month to month');
+    expect(html).toContain('Jun 1, 2025');
+    expect(html).not.toContain('End</dt>');
+    expect(html).not.toContain('May 31, 2026');
+    // Another lease has started on the home since: it is history then, with the day before that one.
+    const over = render([{ ...monthly, monthly: false, endDate: day('2026-09-30') }], { linkUnits: true });
+    expect(over).toContain('Vacant');
+    expect(over).toContain('Ended 21 days ago');
+  });
+
+  it('says when a lease that went on has really ended', () => {
+    const html = render([
+      lease({ id: 'l1', status: 'ENDED', startDate: day('2025-06-01'), endDate: day('2026-08-15'), goesOn: true }),
+    ], { linkUnits: true });
+
+    expect(html).toContain('through Aug 15, 2026');
+    expect(html).not.toContain('scheduled');
+    expect(html).not.toContain('Scheduled');
+  });
+
   it('shows an upcoming renewal with starts-in wording and a lease link', () => {
     const html = render([lease({ id: 'l2', startDate: day('2027-01-01'), endDate: day('2027-12-31') })], { linkUnits: true });
 

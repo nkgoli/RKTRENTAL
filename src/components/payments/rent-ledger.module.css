@@ -429,11 +429,12 @@
       'check main amount'
       '. status view';
   }
+  /* The link goes below the badge where it would run into "Details". */
   .status {
-    grid-auto-flow: column;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: start;
-    gap: 8px;
+    gap: 4px 8px;
   }
   .view {
     justify-self: end;

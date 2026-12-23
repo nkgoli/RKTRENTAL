@@ -136,6 +136,8 @@
   z-index: 5;
   display: grid;
   gap: 4px;
+  /* As wide as its longest line. The column it hangs from is narrower than that. */
+  width: max-content;
   min-width: 168px;
   padding: 10px 12px;
   border: 1px solid var(--rr-border);

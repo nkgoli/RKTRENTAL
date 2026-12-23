@@ -45,6 +45,23 @@ test('manager reviews returns, adds an expense and exports CSV', async ({ page }
   ).toHaveAttribute('href', '/roi-analysis?property=seed-property-maple&view=actual&period=12M');
   await page.screenshot({ path: 'test-results/returns-overview.png', fullPage: true });
 
+  // What the chart says about a month has room: no amount on top of the word before it.
+  const gaps = await page
+    .getByRole('img', { name: /^Portfolio: / })
+    .first()
+    .locator('b')
+    .evaluateAll((amounts) =>
+      amounts.flatMap((amount) => {
+        const name = amount.previousElementSibling;
+        if (!name) return [];
+        const text = document.createRange();
+        text.selectNodeContents(name);
+        return amount.getBoundingClientRect().left - text.getBoundingClientRect().right;
+      }),
+    );
+  expect(gaps).toHaveLength(24);
+  expect(Math.min(...gaps)).toBeGreaterThan(4);
+
   const noiBefore = await stat(page, 'Net operating income').innerText();
 
   // Add an expense dated inside the trailing 12 months and see NOI move.

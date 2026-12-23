@@ -123,7 +123,11 @@ export default async function TenantLeasePage({
                 <time>{formatDate(term.start)} –</time> <time>{formatDate(term.end)}</time>
               </>
             )}
-            {view.notice?.kind === 'renewal' && <small>{daysToGo(today, term.end)}</small>}
+            {view.notice?.kind === 'renewal' && (
+              <div>
+                <small>{daysToGo(today, term.end)}</small>
+              </div>
+            )}
           </Fact>
           <Fact label="Deposit" icon="lock" hue="aqua">
             {formatUsd(view.depositCents)} {!over && <small>held</small>}

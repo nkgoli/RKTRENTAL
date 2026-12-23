@@ -146,6 +146,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - Cap rate, cash-on-cash, ROI and yield on Returns are per year for every range, and say so. A single month's figures looked twelve times too low.
 - Returns says when it knows of no loan payments, and what is missing for a comparison with the estimate.
+- Pointing at a month in the Returns chart shows its amounts next to their names. They were printed on top of each other.
 - The arrows on the cards in Returns compare whole months. On the first of a month they said "▼ 65%", because one day was compared with the month before. The one next to the expense ratio is about the ratio now, not the dollars.
 - Chart axes no longer round $1.5K to $2K. Labels, signs and legends match the numbers they stand for.
 

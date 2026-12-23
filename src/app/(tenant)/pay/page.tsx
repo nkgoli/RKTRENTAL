@@ -207,7 +207,10 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
               <li className={styles.receipt} key={receipt.paymentId ?? receipt.label}>
                 <span style={{ flex: 1 }}>
                   <strong style={{ display: 'block', fontSize: 14 }}>{receipt.label}</strong>
-                  <small className="muted">{dayLabel(receipt.date, now)}</small>
+                  <small className="muted">
+                    {dayLabel(receipt.date, now)}
+                    {receipt.method && ` · ${receipt.method}`}
+                  </small>
                 </span>
                 <span style={{ textAlign: 'right' }}>
                   <strong style={{ display: 'block', fontSize: 14 }}>

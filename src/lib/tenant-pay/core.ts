@@ -11,6 +11,7 @@ import {
   type LedgerPayment,
   type PaymentStatusName,
 } from '@/lib/ledger/core';
+import { paymentMethod } from '@/lib/ledger/statement';
 
 export { formatUsd };
 
@@ -161,6 +162,8 @@ export type Receipt = {
   status: PaymentStatusName;
   statusLabel: 'Paid' | 'Pending' | 'Failed' | 'Refunded';
   date: Date;
+  /** "Check 1042", where the manager said so. What they noted about it stays with them. */
+  method?: string;
 };
 
 const STATUS_LABEL: Record<PaymentStatusName, Receipt['statusLabel']> = {
@@ -189,6 +192,7 @@ export function buildReceipts(payments: LedgerPayment[], limit = 6): Receipt[] {
         status: p.status,
         statusLabel: STATUS_LABEL[p.status],
         date,
+        ...(p.paidWith && p.paidWith !== 'OTHER' ? { method: paymentMethod(p) } : {}),
       };
     });
 }

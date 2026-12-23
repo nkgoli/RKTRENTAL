@@ -1,6 +1,6 @@
 ﻿import { notFound } from 'next/navigation';
 import { requireManagerRole } from '@/lib/auth/access';
-import { listMaintenanceOptions } from '@/lib/maintenance';
+import { listVendors } from '@/lib/maintenance';
 import { getMaintenanceEditor } from '@/lib/maintenance/service';
 import { serializeMaintenanceEditor } from '@/lib/maintenance/editor';
 import { maintenanceReturn } from '@/lib/maintenance/navigation';
@@ -19,7 +19,7 @@ export default async function EditRequestPage({
     unitId: query.unitId,
   });
   if (!request) notFound();
-  const { vendors } = await listMaintenanceOptions(session.organizationId);
+  const vendors = await listVendors(session.organizationId);
   return (
     <MaintenanceEditor
       initial={serializeMaintenanceEditor(request)}

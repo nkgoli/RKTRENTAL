@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
+import type { PaymentEntry } from '@/lib/ledger';
 import { formatMoney } from '@/lib/ledger/statement';
 import {
   foldSettledRows,
@@ -14,6 +15,7 @@ import {
   type LedgerRowView,
   type PaymentView,
 } from './ledger-view';
+import { PaymentDialog } from './PaymentDialog';
 import styles from './rent-ledger.module.css';
 
 export type RentLedgerGroup = {
@@ -114,6 +116,7 @@ function PaymentHistory({
   group: Pick<RentLedgerGroup, 'id' | 'heading' | 'payments'>;
   open: boolean;
 }) {
+  const [editing, setEditing] = useState<PaymentEntry | null>(null);
   const payments = group.payments ?? [];
   if (!payments.length) return null;
   return (
@@ -121,15 +124,22 @@ function PaymentHistory({
       <summary>
         Payment history ({payments.length} {payments.length === 1 ? 'payment' : 'payments'})
       </summary>
-      <ul className={styles.historyList} aria-label={`Payments on ${group.heading}`}>
+      <ul
+        className={styles.historyList}
+        data-editable={payments.some((p) => p.entry) || undefined}
+        aria-label={`Payments on ${group.heading}`}
+      >
         {payments.map((p) => {
           const pill = PAYMENT_PILL[p.status];
+          const { entry } = p;
           return (
             <li key={p.id} data-status={p.status}>
               <span className={styles.main}>
                 <strong>{p.reference}</strong>
                 <small>
-                  {p.dateLabel} · {p.method}
+                  {[p.dateLabel, p.method === p.reference ? '' : p.method, p.note]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </small>
               </span>
               <span className={styles.status}>
@@ -139,10 +149,21 @@ function PaymentHistory({
                 <strong>{formatMoney(p.amountCents)}</strong>
                 {p.creditCents > 0 && <small>{formatMoney(p.creditCents)} credit</small>}
               </span>
+              {entry && (
+                <button
+                  type="button"
+                  className={styles.view}
+                  aria-label={`Edit ${p.reference}, ${p.dateLabel}`}
+                  onClick={() => setEditing(entry)}
+                >
+                  Edit
+                </button>
+              )}
             </li>
           );
         })}
       </ul>
+      {editing && <PaymentDialog entry={editing} onClose={() => setEditing(null)} />}
     </details>
   );
 }

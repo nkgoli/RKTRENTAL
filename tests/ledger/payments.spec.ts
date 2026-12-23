@@ -46,8 +46,9 @@ test('manager reviews the rent roll, records a payment and applies a late fee', 
   await late.getByRole('link', { name: 'Record payment' }).click();
   await expect(page.getByRole('heading', { name: 'Record payment' })).toBeVisible();
   await page.getByLabel('Amount').fill('100.00');
+  await page.getByRole('radio', { name: 'Cash' }).check();
   await page.getByRole('button', { name: 'Save payment' }).click();
-  await expect(page.getByText('Payment recorded and applied to the ledger.')).toBeVisible();
+  await expect(page.getByText('Payment recorded', { exact: true })).toBeVisible();
   await expect(page.locator('tbody tr', { hasText: tenant }).getByText('owed')).toBeVisible();
   await page.screenshot({ path: 'test-results/payments-recorded.png', fullPage: true });
 

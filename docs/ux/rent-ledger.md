@@ -55,14 +55,32 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
 
 - Property/unit: Create a charge (primary), Record payment, Reminders & history, Settings, row
   selection with "Record payment for selected" and per-row Details (applied payments).
-- Lease: Record payment (opens the unit/property Payments with the dialog) and a trailing-arrow
-  link to the unit/property Payments for charges and reminders. The link carries lease=<id>; the
-  dialog preselects exactly that lease when it can take a payment in the scope: every ACTIVE lease,
-  and an ended one while it still owes something (listed apart as **Ended leases**). A stale, settled
-  or foreign id shows a warning and an empty, required lease choice; it never falls back to another
-  lease. With several active terms and no target nothing is preselected, and options read
-  "Unit · Tenant · Period". The server action accepts any lease in the scope but a draft. New charges
-  are for ACTIVE leases only.
+- Lease: Record payment and a trailing-arrow link to the unit/property Payments for charges and
+  reminders. New charges are for ACTIVE leases only.
+
+## Record payment
+
+One form, `src/components/payments/PaymentDialog.tsx`, for money that came in outside the app. It
+opens over the page it was asked for on: the rent roll (`/payments?record=<lease>`), a lease and its
+ledger (`?record=1`), a tenant (`?record=1`) and the property/unit Payments
+(`?record=1&lease=<id>`). Closing or saving takes `record` off the address.
+
+- It asks for the amount (what is owed to begin with), the day it was received and how it was paid
+  (`Payment.paidWith`), and optionally for a check or order number and a note. The note is for
+  managers; tenants see the day, the amount and how it was paid.
+- It can be for every ACTIVE lease, and for an ended one while it still owes something (listed apart
+  as **Ended leases**). A stale, settled or foreign id shows a warning and an empty, required lease
+  choice; it never falls back to another lease.
+- The ledger starts with the month of the earliest payment. A payment dated before that would add the
+  rent of the months since, so the form says which months and how much first ("Also adds rent for
+  September – October 2026: $3,700.00") and saves on the second press. A day before the ledger can
+  reach is refused.
+- Payments entered by hand have **Edit** in Payment history until they are refunded: everything but
+  the lease can be corrected, or the payment removed. Either writes a note to the lease's activity
+  with the name of whoever did it. Online payments are changed by their provider only.
+- Rules on the server: `src/lib/ledger/received.ts` (tests `tests/ledger/received.test.ts`,
+  `tests/db/received-payments.test.ts`), what is typed: `src/lib/ledger/payment-input.ts`. The form
+  itself: `tests/payments/payment-dialog.test.tsx` and `tests/payments/record-payment.spec.ts`.
 
 Equivalent-scope regressions: `tests/ledger/rent-ledger-scope.test.ts`. Component behaviour:
 `tests/payments/rent-ledger.test.tsx`. Browser proof (1280px and 390px, isolated database on port 55434):

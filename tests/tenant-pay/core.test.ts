@@ -111,4 +111,26 @@ describe('receipts', () => {
     expect(receipts[1]).toMatchObject({ label: 'October rent', statusLabel: 'Paid' });
     expect(receipts[0].statusLabel).toBe('Pending');
   });
+
+  it('say how the money was handed over, where that is known, and never what was noted', () => {
+    const receipts = buildReceipts([
+      payment({
+        id: 'check',
+        paidAt: d('2026-10-05'),
+        paidWith: 'CHECK',
+        checkNumber: '1042',
+        note: 'Bounced once before',
+      }),
+      payment({ id: 'cash', paidAt: d('2026-10-04'), paidWith: 'CASH' }),
+      payment({ id: 'other', paidAt: d('2026-10-03'), paidWith: 'OTHER', note: 'Traded for work' }),
+      payment({ id: 'before', paidAt: d('2026-10-02') }),
+    ]);
+    expect(receipts.map(({ method }) => method)).toEqual([
+      'Check 1042',
+      'Cash',
+      undefined,
+      undefined,
+    ]);
+    expect(JSON.stringify(receipts)).not.toMatch(/Bounced|Traded/);
+  });
 });

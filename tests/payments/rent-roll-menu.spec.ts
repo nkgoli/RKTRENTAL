@@ -305,11 +305,12 @@ test.describe('rent-roll row menu', () => {
     const record = neighbour.getByRole('link', { name: 'Record payment' });
     if (await record.count()) {
       await record.click();
-      await expect(page.getByRole('heading', { name: 'Record payment' })).toBeVisible();
-      await expect(page.locator('#record-payment select[name="leaseId"]')).toHaveValue(nextLease!);
-      await page.getByLabel('Amount').fill('1.00');
-      await page.getByRole('button', { name: 'Save payment' }).click();
-      await expect(page.getByText('Payment recorded and applied to the ledger.')).toBeVisible();
+      const form = page.getByRole('dialog', { name: 'Record payment' });
+      await expect(form.getByRole('combobox', { name: 'Lease' })).toHaveValue(nextLease!);
+      await form.getByLabel('Amount').fill('1.00');
+      await form.getByRole('radio', { name: 'Cash' }).check();
+      await form.getByRole('button', { name: 'Save payment' }).click();
+      await expect(page.getByText('Payment recorded', { exact: true })).toBeVisible();
       await expect(
         page.locator(`tbody tr[data-lease="${nextLease}"]`).getByText('owed'),
       ).toBeVisible();

@@ -17,6 +17,7 @@ import {
   toLedgerRows,
   toPaymentViews,
 } from '@/components/payments/ledger-view';
+import { RecordPayment } from '@/components/payments/RecordPayment';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ActionGlyph, Alert, Avatar, Badge, cx } from '@/components/ui';
 import { workspaceTabHref } from '@/components/workspace/routes';
@@ -35,6 +36,7 @@ import {
 } from '@/lib/ledger';
 import { dateInput } from '@/lib/leases/core';
 import { hasEnded, neverStarted } from '@/lib/leases/current';
+import { payableLeases } from '@/lib/ledger/received';
 import { eventText } from '@/lib/leases/events';
 import { money, term } from '@/lib/leases/format';
 import { leasesDb } from '@/lib/leases/queries';
@@ -111,12 +113,19 @@ export default async function LeaseDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ propertyId?: string; unitId?: string; tab?: string; saved?: string }>;
+  searchParams: Promise<{
+    propertyId?: string;
+    unitId?: string;
+    tab?: string;
+    saved?: string;
+    record?: string;
+  }>;
 }) {
   const session = await requireManagerRole();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   // The property Payments tab runs the same catch-up, so both read identical stored rent charges.
-  if (!query.tab || query.tab === 'overview' || query.tab === 'payments')
+  const recording = query.record !== undefined;
+  if (!query.tab || query.tab === 'overview' || query.tab === 'payments' || recording)
     await ensureRentCharges(session.organizationId, new Date());
   const lease = await leasesDb(session.organizationId).detail(id);
   if (!lease) notFound();
@@ -147,7 +156,7 @@ export default async function LeaseDetailPage({
     lateFee: lease.lateFee.toString(),
     graceDays: lease.graceDays,
   };
-  const activities = [
+  const activities: { date: Date; text: string; look: Look; by?: string | null }[] = [
     ...lease.documents.map((d) => ({
       date: d.createdAt,
       text: `${d.name} uploaded`,
@@ -156,9 +165,11 @@ export default async function LeaseDetailPage({
     ...lease.events.map((e) => ({
       date: e.createdAt,
       text: eventText(e),
+      by: e.kind === 'NOTE' ? e.actorName : null,
       look: EVENT_LOOKS[e.kind],
     })),
-    ...(lease.events.length
+    // A lease from before its steps were kept has at most notes.
+    ...(lease.events.some(({ kind }) => kind !== 'NOTE')
       ? []
       : [
           ...(lease.signedAt
@@ -200,6 +211,10 @@ export default async function LeaseDetailPage({
     if (tab !== 'overview') search.set('tab', tab);
     return `/leases/${lease.id}${search.size ? `?${search}` : ''}`;
   };
+  const recordHref = `${tabHref(activeTab)}${tabHref(activeTab).includes('?') ? '&' : '?'}record=1`;
+  const recordable = recording
+    ? await payableLeases(organizationId, { id: lease.id }, { now })
+    : [];
   const leaseFile = lease.documents.find((d) => d.kind === 'LEASE');
   const [mails, channel] =
     activeTab === 'agreement' && sent && !sent.signedAt
@@ -350,7 +365,10 @@ export default async function LeaseDetailPage({
           </span>
           <span className={styles.eventText}>
             <strong>{item.text}</strong>
-            <small>{formatDate(item.date)}</small>
+            <small>
+              {formatDate(item.date)}
+              {item.by && ` · ${item.by}`}
+            </small>
           </span>
         </li>
       ))}
@@ -488,13 +506,7 @@ export default async function LeaseDetailPage({
         meta={`${tenantLine} · ${termLine} · ${money(lease.monthlyRent)}/mo`}
         actions={[
           ...(takesPayment(lease.status, ledger.balanceCents)
-            ? [
-                {
-                  label: 'Record payment',
-                  // Carries this lease so Payments records against it, never a sibling term.
-                  href: `${paymentsHref}${paymentsHref.includes('?') ? '&' : '?'}record=1&lease=${encodeURIComponent(lease.id)}`,
-                },
-              ]
+            ? [{ label: 'Record payment', href: recordHref }]
             : []),
           ...(active
             ? [
@@ -508,6 +520,8 @@ export default async function LeaseDetailPage({
             : []),
         ]}
       />
+
+      {recordable.length > 0 && <RecordPayment key={now.getTime()} leases={recordable} />}
 
       <div className={styles.workspace}>
         <section className={styles.strip} aria-label="Lease summary">

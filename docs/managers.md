@@ -32,15 +32,22 @@ summarises occupancy, rent due and open work across the portfolio.
 - **Payments** (`/payments`) — review charges and payments, refunds and
   payouts. Charges, late fees and balances live on the lease ledger; provider
   webhooks update payment status automatically (see the deployment guide).
-  What is left on a lease that is over can still be recorded with
-  **Record payment** on the lease, its ledger or the property.
+  **Record payment** enters money that came in outside the app: cash, a
+  check, Zelle, a money order or a bank transfer, with the day you received
+  it, a check number and a note only managers see. It is also on the tenant,
+  the lease, its ledger and the property, and works for what is left on a
+  lease that is over. **Edit** under Payment history corrects or removes what
+  was entered by hand; the lease's activity keeps what changed and who did it.
 - **Reminders** (`/notifications`) — **Overdue rent** writes to the tenants of
   one lease after you have seen the text. **Automatic** turns on emails that
   go out by themselves: rent due, rent late, repair updates and a lease that
   is ending. Each has a preview, and **History** shows what was sent.
 - **Maintenance** (`/maintenance`) — triage requests by priority, assign a
   vendor, move them New -> Assigned -> In progress -> Done, and attach
-  photos. Tenants see status updates on their repairs page.
+  photos. Tenants see status updates on their repairs page. For a repair a
+  tenant phoned in, choose them under **Reported by** and the day they called:
+  it becomes their request, so they can follow and comment on it. The tenant's
+  own page lists their repairs and has **New request** too.
 - **Documents** (`/documents`) — upload lease documents, notices, inspection
   reports and photos (PDF/JPG/PNG/HEIC/DOC/DOCX, up to 25 MB) against a
   lease, property or unit.

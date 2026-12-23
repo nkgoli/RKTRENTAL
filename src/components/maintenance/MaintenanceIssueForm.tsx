@@ -1,20 +1,31 @@
 'use client';
-import { useActionState, useEffect, useRef, useState, startTransition } from 'react';
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { RequestActionResult, RequestAction } from './RequestActionForm';
 import styles from './issue-form.module.css';
 import { restoreIssueDraft } from './issue-draft';
 import { useToast } from '@/components/ui/Toast';
+import { localToday } from '@/lib/local-day';
+import { returnText } from '@/lib/maintenance/navigation';
+import type { Resident } from '@/lib/maintenance/reported';
 
 export type IssuePropertyOption = {
   id: string;
   name: string;
-  units: { id: string; number: string }[];
+  units: { id: string; number: string; tenants?: Resident[] }[];
 };
 export type IssueVendorOption = { id: string; name: string };
 
 const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
 const PHOTO_PATTERN = /\.(jpe?g|png|hei[cf])$/i;
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
+const never = () => () => {};
 
 /** The property that owns the scoped unit, else the scoped property, else the only property. */
 export function initialPropertyId(
@@ -37,6 +48,7 @@ export function MaintenanceIssueForm({
   properties = [],
   vendors = [],
   selectedUnitId,
+  reportedBy,
   request,
 }: {
   action?: RequestAction;
@@ -45,6 +57,8 @@ export function MaintenanceIssueForm({
   properties?: IssuePropertyOption[];
   vendors?: IssueVendorOption[];
   selectedUnitId?: string;
+  /** The tenant it was opened for. */
+  reportedBy?: string;
   request?: { title: string; description: string | null; priority: string; location: string };
 }) {
   const toast = useToast();
@@ -96,8 +110,24 @@ export function MaintenanceIssueForm({
   );
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoError, setPhotoError] = useState('');
-  const property = properties.find((p) => p.id === propertyId);
-  const units = (property?.units ?? []).filter((u) => !selectedUnitId || u.id === selectedUnitId);
+  const unitsOf = (id: string) =>
+    (properties.find((p) => p.id === id)?.units ?? []).filter(
+      (u) => !selectedUnitId || u.id === selectedUnitId,
+    );
+  const onlyUnit = (id: string) => {
+    const units = unitsOf(id);
+    return units.length === 1 ? units[0].id : '';
+  };
+  const [unitId, setUnitId] = useState(() => onlyUnit(propertyId));
+  const units = unitsOf(propertyId);
+  const tenants = units.find((u) => u.id === unitId)?.tenants ?? [];
+  // The server cannot know which day it is for whoever fills this in.
+  const today = useSyncExternalStore(
+    never,
+    () => localToday(),
+    () => '',
+  );
+  const [reportedOn, setReportedOn] = useState<string | null>(null);
   const scopedProperties = scope?.propertyId
     ? properties.filter((p) => p.id === scope.propertyId)
     : properties;
@@ -146,7 +176,7 @@ export function MaintenanceIssueForm({
       )}
       {result.message && (
         <p ref={feedback} tabIndex={-1} role="status" className={styles.success}>
-          {result.message} <a href={result.requestHref ?? returnTo}>Back to repair requests</a>
+          {result.message} <a href={result.requestHref ?? returnTo}>{returnText(returnTo)}</a>
         </p>
       )}
       {!result.requestId && (
@@ -159,7 +189,10 @@ export function MaintenanceIssueForm({
                 Property
                 <select
                   value={propertyId}
-                  onChange={(event) => setPropertyId(event.target.value)}
+                  onChange={(event) => {
+                    setPropertyId(event.target.value);
+                    setUnitId(onlyUnit(event.target.value));
+                  }}
                   disabled={Boolean(scope?.propertyId && scopedProperties.length === 1)}
                 >
                   <option value="" disabled>
@@ -175,14 +208,14 @@ export function MaintenanceIssueForm({
               <label className="field">
                 Unit
                 <select
-                  key={propertyId}
                   name="unitId"
                   required
-                  disabled={!property || !units.length}
-                  defaultValue={selectedUnitId ?? (units.length === 1 ? units[0].id : '')}
+                  disabled={!units.length}
+                  value={unitId}
+                  onChange={(event) => setUnitId(event.target.value)}
                 >
                   <option value="" disabled>
-                    {property ? 'Choose a unit' : 'Choose a property first'}
+                    {propertyId ? 'Choose a unit' : 'Choose a property first'}
                   </option>
                   {units.map((u) => (
                     <option key={u.id} value={u.id}>
@@ -190,6 +223,33 @@ export function MaintenanceIssueForm({
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="field">
+                Reported by
+                <select
+                  key={unitId}
+                  name="tenantId"
+                  disabled={!tenants.length}
+                  defaultValue={tenants.some(({ id }) => id === reportedBy) ? reportedBy : ''}
+                >
+                  <option value="">Manager</option>
+                  {tenants.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                Date reported
+                <input
+                  type="date"
+                  name="reportedOn"
+                  required
+                  max={today || undefined}
+                  value={reportedOn ?? today}
+                  onChange={(event) => setReportedOn(event.target.value)}
+                />
               </label>
             </div>
           )}

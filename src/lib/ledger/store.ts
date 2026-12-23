@@ -26,6 +26,7 @@ import {
   type LeaseTerms,
   type LedgerCharge,
   type LedgerPayment,
+  type PaidWithName,
   type PayoutPlan,
   type RentStatus,
 } from './core';
@@ -84,6 +85,9 @@ export const toLedgerPayment = (row: {
   refundedAt: Date | null;
   createdAt: Date;
   providerReference: string | null;
+  paidWith?: LedgerPayment['paidWith'];
+  checkNumber?: string | null;
+  note?: string | null;
 }): LedgerPayment => ({
   id: row.id,
   leaseId: row.leaseId,
@@ -93,6 +97,9 @@ export const toLedgerPayment = (row: {
   refundedAt: row.refundedAt,
   createdAt: row.createdAt,
   providerReference: row.providerReference,
+  paidWith: row.paidWith,
+  checkNumber: row.checkNumber,
+  note: row.note,
 });
 
 /** Serialises writers for one key for the rest of the transaction (Postgres advisory lock). */
@@ -235,7 +242,7 @@ export async function applyAllLateFees(
 // ---------------------------------------------------------------------------------------- payments
 
 /**
- * Records an offline (cash/check) payment. The idempotency key makes a double submit return the
+ * Records money that came in outside the app. The idempotency key makes a double submit return the
  * original payment instead of recording it twice.
  */
 export async function recordPayment(
@@ -245,6 +252,9 @@ export async function recordPayment(
     amountCents: Cents;
     idempotencyKey: string;
     paidAt?: Date;
+    paidWith?: PaidWithName;
+    checkNumber?: string | null;
+    note?: string | null;
   },
   client: Client = db,
 ): Promise<{ paymentId: string; duplicate: boolean }> {
@@ -264,6 +274,9 @@ export async function recordPayment(
         status: 'SUCCEEDED',
         providerReference,
         paidAt: input.paidAt ?? new Date(),
+        paidWith: input.paidWith,
+        checkNumber: input.checkNumber,
+        note: input.note,
       },
     });
     return { paymentId: payment.id, duplicate: false };
@@ -402,6 +415,63 @@ export const ownerPayouts = (organizationId: string, month: string, client: Clie
   payoutPlans(organizationId, month, client);
 
 /**
+ * What the last twelve months still have for owners who were paid before, newest first. Money that is
+ * recorded for a month already paid out would sit there unseen.
+ */
+export async function unsentPayouts(
+  organizationId: string,
+  asOf: Date,
+  scope: Pick<ScopeFilter, 'propertyId'> = {},
+  client: Client = db,
+): Promise<{ month: string; readyCents: Cents }[]> {
+  const rows = await client.payout.findMany({
+    where: {
+      organizationId,
+      status: { not: 'failed' },
+      month: { not: null },
+      property: { archivedAt: null, ...(scope.propertyId ? { id: scope.propertyId } : {}) },
+    },
+    select: { propertyId: true, month: true, amount: true },
+  });
+  const payouts = rows.flatMap(({ propertyId, month, amount }) =>
+    propertyId && month ? { propertyId, month, cents: toCents(amount) } : [],
+  );
+  if (!payouts.length) return [];
+  const now = monthKey(asOf);
+  const first = new Map<string, string>();
+  for (const { propertyId, month } of payouts)
+    first.set(propertyId, [first.get(propertyId) ?? month, month].sort()[0]);
+  const payments = await client.payment.findMany({
+    where: {
+      organizationId,
+      status: 'SUCCEEDED',
+      paidAt: { gte: monthStart(addMonths(now, -12)), lt: monthStart(addMonths(now, 1)) },
+      lease: { unit: { propertyId: { in: [...first.keys()] } } },
+    },
+    select: {
+      amount: true,
+      paidAt: true,
+      lease: { select: { unit: { select: { propertyId: true } } } },
+    },
+  });
+  const left = new Map<string, { month: string; cents: Cents }>();
+  const add = (propertyId: string, month: string, cents: Cents) => {
+    if (month < first.get(propertyId)!) return;
+    const key = `${month} ${propertyId}`;
+    left.set(key, { month, cents: (left.get(key)?.cents ?? 0) + cents });
+  };
+  for (const { amount, paidAt, lease } of payments)
+    add(lease.unit.propertyId, monthKey(paidAt!), toCents(amount));
+  for (const { propertyId, month, cents } of payouts) add(propertyId, month, -cents);
+  const months = new Map<string, Cents>();
+  for (const { month, cents } of left.values())
+    if (cents > 0) months.set(month, (months.get(month) ?? 0) + cents);
+  return [...months]
+    .map(([month, readyCents]) => ({ month, readyCents }))
+    .sort((a, b) => b.month.localeCompare(a.month));
+}
+
+/**
  * Sends the ready amount of every property, or of one, to its owner through the PaymentsProvider.
  * The provider call carries a deterministic idempotency key, so re-running with unchanged money
  * sends nothing twice.
@@ -477,6 +547,8 @@ export type PaymentsOverview = {
   lateCount: number;
   payouts: OwnerPayoutRow[];
   payoutReadyCents: Cents;
+  /** Other months with money still to send. */
+  unsent: { month: string; readyCents: Cents }[];
   recentPayouts: { id: string; amountCents: Cents; status: string; createdAt: Date }[];
 };
 
@@ -593,6 +665,7 @@ export async function loadPaymentsOverview(
         (plan) => !scope.propertyId || plan.propertyId === scope.propertyId,
       )
     : [];
+  const unsent = withPayouts ? await unsentPayouts(organizationId, asOf, scope, client) : [];
   const recent = withPayouts
     ? await client.payout.findMany({
         where: { organizationId },
@@ -611,6 +684,7 @@ export async function loadPaymentsOverview(
     lateCount,
     payouts,
     payoutReadyCents: payouts.reduce((sum, p) => sum + p.readyCents, 0),
+    unsent: unsent.filter((open) => open.month !== month),
     recentPayouts: recent.map((p) => ({
       id: p.id,
       amountCents: toCents(p.amount),

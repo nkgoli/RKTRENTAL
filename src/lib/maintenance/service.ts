@@ -8,6 +8,7 @@ import {
 import { db } from '@/lib/db/client';
 import { continuesAfterEnd } from '@/lib/lease-create/lease-terms';
 import { currentLease, hasEnded, hasStarted } from '@/lib/leases/current';
+import { enteredByManager, reportedAt, residentsOf, type Reported } from './reported';
 import { directScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import type { AuthSession } from '@/lib/auth/session';
 import { actorFromSession } from '@/lib/storage/http';
@@ -168,6 +169,22 @@ export async function listMaintenancePage(
   };
 }
 
+/** What a tenant has reported, in the app or to the manager; the latest first. */
+export const listTenantRequests = (organizationId: string, tenantId: string, take: number) =>
+  db.maintenanceRequest.findMany({
+    where: { organizationId, tenantId },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      createdAt: true,
+      propertyId: true,
+      unitId: true,
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take,
+  });
+
 /** Lean status/priority rows for counting (dashboard); the board itself pages via listMaintenancePage. */
 export async function listMaintenanceBoard(organizationId: string, scope: ScopeFilter = {}) {
   return db.maintenanceRequest.findMany({
@@ -175,6 +192,21 @@ export async function listMaintenanceBoard(organizationId: string, scope: ScopeF
     select: { status: true, priority: true },
   });
 }
+
+/** Who lives in a unit, for a request that reaches the manager by phone or in person. */
+const residents = {
+  where: { status: 'ACTIVE' },
+  select: {
+    tenants: {
+      select: { tenant: { select: { id: true, name: true } } },
+      orderBy: { isPrimary: 'desc' },
+    },
+  },
+  orderBy: { startDate: 'asc' },
+} satisfies Prisma.Unit$leasesArgs;
+
+export const listVendors = (organizationId: string) =>
+  db.vendor.findMany({ where: { organizationId }, orderBy: { name: 'asc' } });
 
 export async function listMaintenanceOptions(organizationId: string) {
   const [properties, vendors] = await Promise.all([
@@ -185,15 +217,21 @@ export async function listMaintenanceOptions(organizationId: string) {
         name: true,
         units: {
           where: { status: { not: 'ARCHIVED' } },
-          select: { id: true, number: true },
+          select: { id: true, number: true, leases: residents },
           orderBy: { number: 'asc' },
         },
       },
       orderBy: { name: 'asc' },
     }),
-    db.vendor.findMany({ where: { organizationId }, orderBy: { name: 'asc' } }),
+    listVendors(organizationId),
   ]);
-  return { properties, vendors };
+  return {
+    properties: properties.map(({ units, ...property }) => ({
+      ...property,
+      units: units.map(({ leases, ...unit }) => ({ ...unit, tenants: residentsOf(leases) })),
+    })),
+    vendors,
+  };
 }
 
 export type CreateMaintenanceInput = {
@@ -202,6 +240,25 @@ export type CreateMaintenanceInput = {
   description?: string;
   priority?: MaintenancePriority;
 };
+
+function openedOn(day: string): Date {
+  const at = reportedAt(day, new Date());
+  if (typeof at === 'string') throw new MaintenanceError(at);
+  return at;
+}
+
+async function assertResident(
+  client: Pick<Prisma.TransactionClient, 'leaseTenant'>,
+  organizationId: string,
+  unitId: string,
+  tenantId: string,
+) {
+  const lives = await client.leaseTenant.findFirst({
+    where: { tenantId, organizationId, lease: { unitId, status: 'ACTIVE' } },
+    select: { tenantId: true },
+  });
+  if (!lives) throw new MaintenanceError('Choose a tenant who lives in this unit.');
+}
 
 /** A portal can show historical records. New requests need a lease on this unit that runs today. */
 export async function currentRepairLease(session: AuthSession, unitId: string, client = db) {
@@ -237,7 +294,10 @@ export async function createRequestAsTenant(session: AuthSession, input: CreateM
   return createRequestRecord(session, input, lease.unit.propertyId, session.tenantId);
 }
 
-export async function createRequestAsManager(session: AuthSession, input: CreateMaintenanceInput) {
+export async function createRequestAsManager(
+  session: AuthSession,
+  input: CreateMaintenanceInput & Reported,
+) {
   manager(session);
   const unit = await db.unit.findFirst({
     where: {
@@ -249,7 +309,15 @@ export async function createRequestAsManager(session: AuthSession, input: Create
     select: { propertyId: true },
   });
   if (!unit) throw new MaintenanceError('Unit not found in your portfolio');
-  return createRequestRecord(session, input, unit.propertyId, null);
+  const { tenantId, reportedOn } = input;
+  if (tenantId) await assertResident(db, session.organizationId, input.unitId, tenantId);
+  return createRequestRecord(
+    session,
+    input,
+    unit.propertyId,
+    tenantId || null,
+    reportedOn === undefined ? undefined : openedOn(reportedOn),
+  );
 }
 
 async function createRequestRecord(
@@ -257,6 +325,7 @@ async function createRequestRecord(
   input: CreateMaintenanceInput,
   propertyId: string,
   tenantId: string | null,
+  createdAt?: Date,
 ) {
   const title = required(input.title, 'Title', 160);
   const description = input.description?.trim() || null;
@@ -275,8 +344,10 @@ async function createRequestRecord(
         title,
         description,
         priority,
+        createdAt,
       },
     });
+    // Says when and by whom it was entered, whatever day it was reported.
     await tx.maintenanceEvent.create({
       data: {
         organizationId: session.organizationId,
@@ -474,6 +545,9 @@ export async function getMaintenanceEditor(
     select: {
       ...boardSelect,
       updatedAt: true,
+      tenantId: true,
+      tenant: { select: { id: true, name: true } },
+      unit: { select: { ...boardSelect.unit.select, leases: residents } },
       photos: {
         where: { documentId: { not: null } },
         select: { documentId: true, createdAt: true, document: { select: { name: true } } },
@@ -487,7 +561,7 @@ export async function getMaintenanceEditor(
           fromStatus: true,
           toStatus: true,
           createdAt: true,
-          actor: { select: { name: true } },
+          actor: { select: { name: true, role: true } },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       },
@@ -499,11 +573,12 @@ export async function getMaintenanceEditor(
 export async function saveMaintenanceEditor(
   session: AuthSession,
   requestId: string,
-  input: Pick<CreateMaintenanceInput, 'title' | 'description' | 'priority'> & {
-    vendorId: string | null;
-    status: MaintenanceStatus;
-    updatedAt: string;
-  },
+  input: Pick<CreateMaintenanceInput, 'title' | 'description' | 'priority'> &
+    Reported & {
+      vendorId: string | null;
+      status: MaintenanceStatus;
+      updatedAt: string;
+    },
   scope: ScopeFilter,
 ) {
   manager(session);
@@ -525,8 +600,27 @@ export async function saveMaintenanceEditor(
       organizationId: session.organizationId,
       ...directScopeWhere(scope),
     };
-    const request = await tx.maintenanceRequest.findFirst({ where });
+    const request = await tx.maintenanceRequest.findFirst({
+      where,
+      include: {
+        events: {
+          where: { kind: 'CREATED' },
+          select: { kind: true, actor: { select: { role: true } } },
+        },
+      },
+    });
     if (!request) throw new MaintenanceError('Request not found in this scope');
+    const reported: { tenantId?: string | null; createdAt?: Date } = {};
+    if (enteredByManager(request)) {
+      const { tenantId, reportedOn } = input;
+      if (tenantId !== undefined && (tenantId || null) !== request.tenantId) {
+        if (tenantId) await assertResident(tx, session.organizationId, request.unitId, tenantId);
+        reported.tenantId = tenantId || null;
+      }
+      // The same day keeps its time.
+      if (reportedOn !== undefined && reportedOn !== request.createdAt.toISOString().slice(0, 10))
+        reported.createdAt = openedOn(reportedOn);
+    }
     const vendorChanged = input.vendorId !== request.vendorId;
     if (vendorChanged && !input.vendorId)
       throw new MaintenanceError('Choose a vendor from your portfolio');
@@ -544,7 +638,8 @@ export async function saveMaintenanceEditor(
     const detailsChanged =
       title !== request.title ||
       description !== request.description ||
-      priority !== request.priority;
+      priority !== request.priority ||
+      Object.keys(reported).length > 0;
     if (!detailsChanged && !vendorChanged && status === request.status) return;
     // Compare-and-set is inside the transaction: concurrent saves cannot create duplicate events.
     const result = await tx.maintenanceRequest.updateMany({
@@ -554,6 +649,7 @@ export async function saveMaintenanceEditor(
         description,
         priority,
         status,
+        ...reported,
         ...(vendor ? { vendorId: vendor.id, vendorName: vendor.name } : {}),
         ...(status !== request.status
           ? { completedAt: status === 'DONE' ? new Date() : null }

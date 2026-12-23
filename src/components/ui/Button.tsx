@@ -19,7 +19,11 @@ type ButtonProps = Common & { href?: undefined } & Omit<
     ButtonHTMLAttributes<HTMLButtonElement>,
     keyof Common
   >;
-type LinkButtonProps = Common & { href: string };
+type LinkButtonProps = Common & {
+  href: string;
+  /** False keeps the page where it is, for a link that opens something over it. */
+  scroll?: boolean;
+};
 
 export function Button(props: ButtonProps | LinkButtonProps) {
   const { variant = 'secondary', size = 'md', block, className, children, icon } = props;
@@ -38,7 +42,7 @@ export function Button(props: ButtonProps | LinkButtonProps) {
   );
   if (props.href !== undefined) {
     return (
-      <Link className={classes} href={props.href}>
+      <Link className={classes} href={props.href} scroll={props.scroll}>
         {content}
       </Link>
     );

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   vendor: vi.fn(),
   event: vi.fn(),
+  resident: vi.fn(),
 }));
 vi.mock('@/lib/db/client', () => ({
   db: {
@@ -27,12 +28,14 @@ const tx = {
   maintenanceRequest: { findFirst: mocks.request, updateMany: mocks.update },
   vendor: { findFirst: mocks.vendor },
   maintenanceEvent: { create: mocks.event },
+  leaseTenant: { findFirst: mocks.resident },
 };
 const request = () => ({
   id: 'request',
   organizationId: 'org',
   ...scope,
-  tenantId: null,
+  tenantId: null as string | null,
+  events: [] as { kind: string; actor: { role: string } | null }[],
   title: 'Kitchen sink leak',
   description: 'Water beneath the sink.',
   priority: 'NORMAL' as MaintenancePriority,
@@ -43,7 +46,7 @@ const request = () => ({
   updatedAt: new Date(timestamp),
   completedAt: null as Date | null,
 });
-const input = () => ({
+const input = (): Parameters<typeof saveMaintenanceEditor>[2] => ({
   title: 'Kitchen sink leak',
   description: 'Water beneath the sink.',
   priority: 'NORMAL' as MaintenancePriority,
@@ -230,6 +233,61 @@ describe('atomic maintenance editor save', () => {
       if ('completedAt' in args.data) expect(args.data.completedAt).toEqual(new Date(timestamp));
     }
     expect(mocks.event).not.toHaveBeenCalled();
+  });
+
+  describe('who reported it, and when', () => {
+    const reported = { tenantId: 'alex', reportedOn: '2026-10-18' };
+
+    it('can be put right on what a manager entered', async () => {
+      mocks.resident.mockResolvedValue({ tenantId: 'alex' });
+      await save(reported);
+      expect(mocks.resident.mock.calls[0][0].where).toEqual({
+        tenantId: 'alex',
+        organizationId: 'org',
+        lease: { unitId: 'unit', status: 'ACTIVE' },
+      });
+      expect(mocks.update.mock.calls[0][0].data).toMatchObject({
+        tenantId: 'alex',
+        createdAt: new Date('2026-10-18T12:00:00.000Z'),
+      });
+      expect(mocks.event.mock.calls.map(([{ data }]) => data.kind)).toEqual(['DETAILS_UPDATED']);
+    });
+
+    it('has to be somebody who lives there, on a day that has been', async () => {
+      mocks.resident.mockResolvedValue(null);
+      await expect(save(reported)).rejects.toThrow('Choose a tenant who lives in this unit.');
+      await expect(save({ reportedOn: '2099-01-01' })).rejects.toThrow('in the future');
+      await expect(save({ reportedOn: '' })).rejects.toThrow('Enter the date it was reported.');
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it('stays as it is when nothing about it changes, also for somebody who has moved out', async () => {
+      mocks.request.mockResolvedValue({
+        ...request(),
+        tenantId: 'alex',
+        events: [{ kind: 'CREATED', actor: { role: 'MANAGER' } }],
+      });
+      await save({ tenantId: 'alex', reportedOn: '2026-10-20' });
+      expect(mocks.resident).not.toHaveBeenCalled();
+      expect(mocks.update).not.toHaveBeenCalled();
+      // Taking them off needs no lease either.
+      await save({ tenantId: '', reportedOn: '2026-10-20' });
+      expect(mocks.update.mock.calls[0][0].data).toMatchObject({ tenantId: null });
+      expect(mocks.update.mock.calls[0][0].data).not.toHaveProperty('createdAt');
+    });
+
+    it('is not for a manager to change on what a tenant sent', async () => {
+      mocks.request.mockResolvedValue({
+        ...request(),
+        tenantId: 'sam',
+        events: [{ kind: 'CREATED', actor: { role: 'TENANT' } }],
+      });
+      await save({ ...reported, title: 'Sink' });
+      const { data } = mocks.update.mock.calls[0][0];
+      expect(data.title).toBe('Sink');
+      expect(data).not.toHaveProperty('tenantId');
+      expect(data).not.toHaveProperty('createdAt');
+    });
   });
 
   it('rejects a concurrent write without creating events', async () => {

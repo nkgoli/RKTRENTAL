@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ overview: vi.fn(), refund: vi.fn() }));
+const mocks = vi.hoisted(() => ({ overview: vi.fn(), refund: vi.fn(), payable: vi.fn() }));
 vi.mock('@/lib/auth/access', () => ({
   requireManagerRole: async () => ({ organizationId: 'org' }),
 }));
@@ -12,9 +12,15 @@ vi.mock('@/lib/ledger', async (original) => ({
   ensureRentCharges: vi.fn(),
   loadPaymentsOverview: mocks.overview,
 }));
+vi.mock('@/lib/ledger/received', () => ({ payableLeases: mocks.payable }));
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof import('next/navigation')>()),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock('@/app/(manager)/payments/actions', () => ({
   applyLateFeeAction: vi.fn(),
-  recordPaymentAction: vi.fn(),
+  savePaymentAction: vi.fn(),
+  removePaymentAction: vi.fn(),
   refundPaymentAction: mocks.refund,
   runPayoutsAction: vi.fn(),
 }));
@@ -55,6 +61,7 @@ beforeEach(() => {
     payouts: [],
     payoutReadyCents: 0,
     recentPayouts: [],
+    unsent: [],
   });
 });
 afterEach(cleanup);
@@ -77,6 +84,57 @@ describe('payment rent roll actions', () => {
     expect(within(pending).getByRole('link', { name: 'Record payment' })).toBeTruthy();
     expect(within(paid).queryByRole('link', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Due' })).toBeNull();
+  });
+  it('opens the payment form over the list for the row it was asked for', async () => {
+    mocks.payable.mockResolvedValue([
+      { id: 'LATE', label: 'LATE Tenant · Unit 1', active: true, owesCents: 150000 },
+      { id: 'PENDING', label: 'PENDING Tenant · Unit 1', active: true, owesCents: 150000 },
+    ]);
+    const page = async (params: Record<string, string>) =>
+      render(await PaymentsPage({ searchParams: Promise.resolve(params) }));
+    const { container, unmount } = await page({
+      month: '2026-10',
+      filter: 'open',
+      propertyId: 'property',
+      size: '50',
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocks.payable).not.toHaveBeenCalled();
+    const late = container.querySelector('tr[data-lease="LATE"]') as HTMLElement;
+    const href = within(late).getByRole('link', { name: 'Record payment' }).getAttribute('href')!;
+    const asked = Object.fromEntries(new URL(href, 'http://app.test').searchParams);
+    expect(asked).toEqual({
+      month: '2026-10',
+      filter: 'open',
+      propertyId: 'property',
+      size: '50',
+      page: '1',
+      record: 'LATE',
+    });
+    unmount();
+    await page(asked);
+    const dialog = within(screen.getByRole('dialog', { name: 'Record payment' }));
+    expect((dialog.getByLabelText('Lease') as HTMLSelectElement).value).toBe('LATE');
+    expect((dialog.getByLabelText('Amount') as HTMLInputElement).value).toBe('1,500.00');
+    expect(screen.getByRole('table', { name: 'Rent roll' })).toBeTruthy();
+  });
+  it('names the other months whose owner payouts are still to be sent', async () => {
+    mocks.overview.mockResolvedValue({
+      ...(await mocks.overview()),
+      unsent: [
+        { month: '2026-09', readyCents: 185000 },
+        { month: '2026-07', readyCents: 40000 },
+      ],
+    });
+    render(await PaymentsPage({ searchParams: Promise.resolve({ propertyId: 'property' }) }));
+    const others = within(screen.getByRole('list', { name: 'Other months' }));
+    expect(others.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/^September 2026.*\$1,850/),
+      expect.stringMatching(/^July 2026.*\$400/),
+    ]);
+    expect(others.getAllByRole('link')[0].getAttribute('href')).toBe(
+      '/payments?month=2026-09&propertyId=property',
+    );
   });
   it('requires a refund confirmation and submits the original payment and scope', async () => {
     const user = userEvent.setup();

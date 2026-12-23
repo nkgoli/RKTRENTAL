@@ -16,7 +16,10 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/components/workspace/panels/leasing/actions', () => ({
   createPropertyChargeAction: mocks.charge,
-  recordPropertyPaymentAction: mocks.payment,
+}));
+vi.mock('@/app/(manager)/payments/actions', () => ({
+  savePaymentAction: mocks.payment,
+  removePaymentAction: vi.fn(),
 }));
 
 const row = (over: Partial<LedgerRowView>): LedgerRowView => ({
@@ -53,7 +56,7 @@ const rows = [
         id: 'p1',
         amountCents: 100_000,
         dateLabel: 'Sep 3, 2026',
-        method: 'Cash or check (recorded manually)',
+        method: 'Cash or check',
       },
     ],
   }),
@@ -99,6 +102,7 @@ const groups: BoardGroup[] = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.payment.mockResolvedValue({ saved: true });
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '');
   };
@@ -107,6 +111,8 @@ beforeEach(() => {
   };
 });
 afterEach(cleanup);
+/** What the last Save sent. */
+const saved = (field: string) => (mocks.payment.mock.lastCall![1] as FormData).get(field);
 
 describe('shared Rent ledger', () => {
   it('reads the lease view: balance, last payment and every row with status', async () => {
@@ -158,7 +164,7 @@ describe('shared Rent ledger', () => {
       .focus();
     await user.keyboard('{Enter}');
     const dialog = screen.getByRole('dialog', { name: 'September rent' });
-    expect(within(dialog).getByText('Cash or check (recorded manually)')).toBeTruthy();
+    expect(within(dialog).getByText('Cash or check')).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -310,10 +316,13 @@ describe('property Payments board in the Rent ledger language', () => {
     const dialog = screen.getByRole('dialog', { name: 'Record payment' });
     expect(
       (within(dialog).getByRole('textbox', { name: /^Amount/ }) as HTMLInputElement).value,
-    ).toBe('2380.00');
+    ).toBe('2,380.00');
     await user.click(within(dialog).getByRole('button', { name: 'Save payment' }));
-    await waitFor(() => expect(mocks.payment).toHaveBeenCalledOnce());
-    expect(mocks.payment.mock.calls[0][0].get('leaseId')).toBe('A');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(mocks.payment).toHaveBeenCalledExactlyOnceWith(null, expect.any(FormData));
+    expect(saved('leaseId')).toBe('A');
+    // What was just paid is no longer picked.
+    expect(screen.queryByRole('status')).toBeNull();
     await user.click(screen.getByRole('checkbox', { name: 'Select all charges' }));
     expect(screen.getByRole('status').textContent).toContain('5 selected');
   });
@@ -354,6 +363,8 @@ describe('Record payment keeps the lease it was started for', () => {
     summary: null,
     today: '2026-10-21',
   };
+  const amountOf = (dialog: HTMLElement) =>
+    within(dialog).getByRole('textbox', { name: /^Amount/ }) as HTMLInputElement;
   const leaseSelect = (dialog: HTMLElement) =>
     within(dialog).getByRole('combobox', { name: 'Lease' }) as HTMLSelectElement;
 
@@ -365,18 +376,18 @@ describe('Record payment keeps the lease it was started for', () => {
     expect(leaseSelect(dialog).selectedOptions[0].textContent).toBe(
       'Townhome 1 · Sam Wilson · Jan 2026 – Dec 2026',
     );
-    expect(within(dialog).queryByRole('alert')).toBeNull();
-    await user.type(within(dialog).getByRole('textbox', { name: /^Amount/ }), '100');
+    expect(within(dialog).queryByRole('status')).toBeNull();
+    expect(amountOf(dialog).value).toBe('1,690.00');
     await user.click(within(dialog).getByRole('button', { name: 'Save payment' }));
     await waitFor(() => expect(mocks.payment).toHaveBeenCalledOnce());
-    expect(mocks.payment.mock.calls[0][0].get('leaseId')).toBe('NOW');
+    expect(saved('leaseId')).toBe('NOW');
   });
 
   it('never substitutes another term for a stale or foreign target', async () => {
     const user = userEvent.setup();
     render(<PaymentsBoard {...base} openRecord recordLeaseId="ENDED-OR-FOREIGN" />);
     const dialog = screen.getByRole('dialog', { name: 'Record payment' });
-    expect(within(dialog).getByRole('alert').textContent).toContain(
+    expect(within(dialog).getByRole('status').textContent).toContain(
       'owes nothing or is not in this unit',
     );
     const select = leaseSelect(dialog);
@@ -390,7 +401,7 @@ describe('Record payment keeps the lease it was started for', () => {
     render(<PaymentsBoard {...base} groups={[terms[1]]} openRecord recordLeaseId="OLD-TERM" />);
     const dialog = screen.getByRole('dialog', { name: 'Record payment' });
     expect(leaseSelect(dialog).value).toBe('');
-    expect(within(dialog).getByRole('alert')).toBeTruthy();
+    expect(within(dialog).getByRole('status')).toBeTruthy();
   });
 
   it('explains a stale target when nothing in scope can take payments', () => {
@@ -414,12 +425,12 @@ describe('Record payment keeps the lease it was started for', () => {
       <PaymentsBoard {...base} groups={[left]} openRecord recordLeaseId="LEFT" />,
     );
     const dialog = screen.getByRole('dialog', { name: 'Record payment' });
-    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(within(dialog).queryByRole('status')).toBeNull();
     expect(within(dialog).getByTestId('dialog-lease').textContent).toContain('Sam Wilson');
-    await user.type(within(dialog).getByRole('textbox', { name: /^Amount/ }), '642');
+    expect(amountOf(dialog).value).toBe('642.00');
     await user.click(within(dialog).getByRole('button', { name: 'Save payment' }));
     await waitFor(() => expect(mocks.payment).toHaveBeenCalledOnce());
-    expect(mocks.payment.mock.calls[0][0].get('leaseId')).toBe('LEFT');
+    expect(saved('leaseId')).toBe('LEFT');
     expect(screen.getByRole('button', { name: 'Create a charge' })).toHaveProperty(
       'disabled',
       true,
@@ -475,7 +486,7 @@ describe('payment-only and ended-only history stays discoverable', () => {
         dateLabel: 'Jun 1, 2025',
         amountCents: 10_000,
         status: 'SUCCEEDED',
-        method: 'Cash or check (recorded manually)',
+        method: 'Cash or check',
         reference: 'Recorded manually',
         creditCents: 10_000,
       },

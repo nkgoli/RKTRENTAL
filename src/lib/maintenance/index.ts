@@ -10,6 +10,8 @@ export {
   listMaintenanceBoard,
   listMaintenancePage,
   listMaintenanceOptions,
+  listTenantRequests,
+  listVendors,
   MaintenanceError,
 } from './service';
 export type { CreateMaintenanceInput, MaintenanceBoardRequest } from './service';

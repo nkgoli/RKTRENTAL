@@ -18,6 +18,7 @@ import {
   type LeaseTerms,
   type LedgerCharge,
   type LedgerPayment,
+  type PaidWithName,
 } from './core';
 
 export type StatementStatus = 'PAID' | 'PARTIAL' | 'LATE' | 'DUE' | 'SCHEDULED' | 'RETURNED';
@@ -99,11 +100,34 @@ export function describeCharge(charge: Pick<LedgerCharge, 'kind' | 'description'
   return text || KIND_LABEL[charge.kind];
 }
 
-export function paymentMethod(providerReference?: string | null): string {
-  if (!providerReference || providerReference.startsWith('manual:'))
-    return 'Cash or check (recorded manually)';
-  return 'Online payment';
+/** In the order they are offered. */
+export const PAID_WITH: Record<PaidWithName, string> = {
+  CHECK: 'Check',
+  CASH: 'Cash',
+  ZELLE: 'Zelle',
+  MONEY_ORDER: 'Money order',
+  BANK_TRANSFER: 'Bank transfer',
+  OTHER: 'Other',
+};
+
+/** What carries a number of its own. */
+export const isNumbered = (paidWith: PaidWithName | null | undefined) =>
+  paidWith === 'CHECK' || paidWith === 'MONEY_ORDER';
+
+type PaymentSource = Pick<LedgerPayment, 'providerReference' | 'paidWith' | 'checkNumber'>;
+
+/** "Check 1042", "Zelle", "Online payment"; recorded before the app asked, "Cash or check". */
+export function paymentMethod(payment: PaymentSource): string {
+  const { paidWith, checkNumber, providerReference } = payment;
+  if (paidWith) return [PAID_WITH[paidWith], checkNumber].filter(Boolean).join(' ');
+  return !providerReference || providerReference.startsWith('manual:')
+    ? 'Cash or check'
+    : 'Online payment';
 }
+
+/** One payment's name in a list. */
+export const describePayment = (payment: PaymentSource): string =>
+  payment.paidWith ? paymentMethod(payment) : describePaymentReference(payment.providerReference);
 
 /**
  * Human-readable payment reference for tables: "Rent · Oct 2026", "Move-in payment", "Online payment".
@@ -192,7 +216,7 @@ export function applyPayments(
           paymentId: entry.payment.id ?? '',
           amountCents: take,
           date: entry.payment.paidAt ?? entry.payment.createdAt ?? null,
-          method: paymentMethod(entry.payment.providerReference),
+          method: paymentMethod(entry.payment),
         });
         entry.left -= take;
         need -= take;

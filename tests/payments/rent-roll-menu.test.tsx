@@ -60,6 +60,7 @@ beforeEach(() => {
     payouts: [],
     payoutReadyCents: 0,
     recentPayouts: [],
+    unsent: [],
   });
 });
 afterEach(cleanup);
@@ -83,7 +84,7 @@ describe('rent-roll row menu targeting', () => {
       const href = within(row(i))
         .getByRole('link', { name: 'Record payment' })
         .getAttribute('href');
-      expect(href).toBe(`/payments?month=2026-10&record=lease-${i}#record-payment`);
+      expect(href).toBe(`/payments?month=2026-10&size=25&page=1&record=lease-${i}`);
     });
   });
 

@@ -57,6 +57,14 @@ describe('maintenance actions in the current scope', () => {
     );
     expect(mocks.create).not.toHaveBeenCalled();
   });
+  it('passes on who reported it and when, and nobody unless a tenant is chosen', async () => {
+    await createRequest(form({ unitId: 'u', tenantId: 'alex', reportedOn: '2026-12-01' }));
+    await createRequest(form({ unitId: 'u', tenantId: '' }));
+    expect(mocks.create.mock.calls.map(([, input]) => input)).toEqual([
+      expect.objectContaining({ tenantId: 'alex', reportedOn: '2026-12-01' }),
+      expect.objectContaining({ tenantId: null, reportedOn: undefined }),
+    ]);
+  });
   it('reports partial photo failure as a created request to prevent duplicate retries', async () => {
     const data = form({ unitId: 'u', title: 'Leak', priority: 'HIGH' });
     data.set('photo', new File(['photo'], 'repair.png', { type: 'image/png' }));

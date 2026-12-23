@@ -644,6 +644,23 @@ describe('lease workspace', () => {
     expect(activity).toContain('<strong>Signed · Morgan Owner</strong>');
     expect(activity).toContain('<strong>Back to a draft for changes</strong>');
     expect(activity).toContain('Signed lease agreement.pdf uploaded');
+    expect(activity).not.toContain('Lease created');
+
+    // A lease from before its steps were kept still says so once a payment of it was put right.
+    fixture.lease.events = [
+      {
+        kind: 'NOTE',
+        tenant: null,
+        actorName: 'Jordan Mills',
+        message: 'Payment removed: $22.00 · Zelle · Dec 3, 2025',
+        createdAt: day('2025-12-05'),
+      },
+    ];
+    const noted = await render({ tab: 'activity' });
+    expect(noted).toMatch(
+      /<strong>Payment removed: \$22\.00 · Zelle · Dec 3, 2025<\/strong>(?:(?!<strong>).)*Jordan Mills/s,
+    );
+    expect(noted).toContain('<strong>Lease created</strong>');
   });
 
   it('derives tab, return and payment scope from the lease instead of supplied IDs', async () => {
@@ -722,10 +739,8 @@ describe('lease workspace', () => {
     expect(html).toContain('Late · past grace');
     // Late charges open the lease's reminder review; nothing is sent from the ledger.
     expect(html).toContain('href="/leases/lease-1/ledger#reminder-review"');
-    // Record payment names this lease so a sibling term on the unit is never chosen instead.
-    expect(html).toContain(
-      '/properties/property-1/payments?unit=unit-1&amp;record=1&amp;lease=lease-1',
-    );
+    // Record payment opens on this lease, so a sibling term on the unit is never chosen instead.
+    expect(html).toContain('/leases/lease-1?tab=payments&amp;record=1');
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-15T12:00:00Z'));
     const overview = await render().finally(() => vi.useRealTimers());
@@ -754,7 +769,7 @@ describe('lease workspace', () => {
     expect(html).toContain('No charges on this lease · $100.00 credit.');
     expect(html).toContain('Payment history (1 payment)');
     expect(html).toMatch(/<details[^>]* open=""/);
-    expect(html).toContain('Jun 1, 2025 · Cash or check (recorded manually)');
+    expect(html).toContain('Jun 1, 2025 · Cash or check');
     expect(html).toContain('$100.00 credit');
     expect(html).not.toContain('No charges due yet.');
     // An ended lease cannot take a new payment from here.

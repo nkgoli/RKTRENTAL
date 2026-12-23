@@ -47,11 +47,16 @@ describe('issue details editing', () => {
       '//evil',
       '/maintenance-evil',
       '/properties/p',
+      '/tenants',
+      '/tenants/t/evil',
       '/maintenance\\evil',
     ])
       expect(maintenanceReturn(url)).toBe('/maintenance');
     expect(maintenanceReturn('/properties/p/maintenance?unit=u')).toBe(
       '/properties/p/maintenance?unit=u',
+    );
+    expect(maintenanceReturn('/tenants/t?returnTo=%2Ftenants')).toBe(
+      '/tenants/t?returnTo=%2Ftenants',
     );
     expect(maintenanceFormHref('p', 'u', '/properties/p/maintenance?unit=u', 'r')).toContain(
       '/maintenance/r/edit?',

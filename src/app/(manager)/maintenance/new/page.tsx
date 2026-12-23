@@ -2,14 +2,19 @@ import styles from '@/components/maintenance/issue-form.module.css';
 import { notFound } from 'next/navigation';
 import { requireManagerRole } from '@/lib/auth/access';
 import { listMaintenanceOptions } from '@/lib/maintenance';
-import { maintenanceReturn } from '@/lib/maintenance/navigation';
+import { maintenanceReturn, returnLabel } from '@/lib/maintenance/navigation';
 import { MaintenanceIssueForm } from '@/components/maintenance/MaintenanceIssueForm';
 import { PageHeader } from '@/components/shell/PageHeader';
 
 export default async function NewRequestPage({
   searchParams,
 }: {
-  searchParams: Promise<{ propertyId?: string; unitId?: string; returnTo?: string }>;
+  searchParams: Promise<{
+    propertyId?: string;
+    unitId?: string;
+    tenantId?: string;
+    returnTo?: string;
+  }>;
 }) {
   const [session, params] = await Promise.all([requireManagerRole(), searchParams]);
   const { properties, vendors } = await listMaintenanceOptions(session.organizationId);
@@ -22,7 +27,10 @@ export default async function NewRequestPage({
   const returnTo = maintenanceReturn(params.returnTo);
   return (
     <>
-      <PageHeader title="New repair request" back={{ href: returnTo, label: 'Maintenance' }} />
+      <PageHeader
+        title="New repair request"
+        back={{ href: returnTo, label: returnLabel(returnTo) }}
+      />
       <div className={styles.layout}>
         <MaintenanceIssueForm
           scope={{ propertyId: params.propertyId, unitId: params.unitId }}
@@ -30,6 +38,7 @@ export default async function NewRequestPage({
           properties={scoped}
           vendors={vendors.map(({ id, name }) => ({ id, name }))}
           selectedUnitId={params.unitId}
+          reportedBy={params.tenantId}
         />
       </div>
     </>

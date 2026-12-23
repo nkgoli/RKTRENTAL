@@ -16,6 +16,8 @@ import { lastDay } from '@/lib/leases/current';
 export type Cents = number;
 export type ChargeKindName = 'RENT' | 'LATE_FEE' | 'DEPOSIT' | 'OTHER';
 export type PaymentStatusName = 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED';
+/** How money that a manager got outside the app was paid. */
+export type PaidWithName = 'CHECK' | 'CASH' | 'ZELLE' | 'MONEY_ORDER' | 'BANK_TRANSFER' | 'OTHER';
 
 export type LeaseTerms = {
   id: string;
@@ -50,6 +52,11 @@ export type LedgerPayment = {
   refundedAt?: Date | null;
   createdAt?: Date;
   providerReference?: string | null;
+  paidWith?: PaidWithName | null;
+  /** Of a check or a money order. */
+  checkNumber?: string | null;
+  /** For managers: a tenant never sees it. */
+  note?: string | null;
 };
 
 export type NewCharge = {
@@ -210,6 +217,37 @@ export function planRentCharges(
     });
   }
   return out;
+}
+
+/** Longer than any lease runs. */
+const EVERY_MONTH = 1200;
+
+/**
+ * What a payment made on that day does to where a running lease's ledger starts, which is the month
+ * of its first payment: the rent it adds, and whether it is too early for that. Rent only goes so far
+ * back, and money from before then would find no rent to pay, and be credit.
+ */
+export function ledgerReach(
+  lease: LeaseTerms,
+  existing: LedgerCharge[],
+  payments: LedgerPayment[],
+  paidAt: Date,
+  asOf: Date,
+): { added: NewCharge[]; tooEarly: boolean; from: string | null } {
+  const paid: LedgerPayment = { leaseId: lease.id, amountCents: 0, status: 'SUCCEEDED', paidAt };
+  const plan = (all: LedgerPayment[], monthsBack?: number) =>
+    planRentCharges(lease, existing, all, asOf, monthsBack);
+  const missing = (all: LedgerPayment[]) => plan(all, EVERY_MONTH).length - plan(all).length;
+  const anyway = new Set(plan(payments).map(({ description }) => description));
+  const planned = plan([...payments, paid]);
+  const months = [...existing.filter(({ kind }) => kind === 'RENT'), ...planned].map(
+    ({ dueDate }) => monthKey(dueDate),
+  );
+  return {
+    added: planned.filter(({ description }) => !anyway.has(description)),
+    tooEarly: missing([...payments, paid]) > missing(payments),
+    from: months.sort()[0] ?? null,
+  };
 }
 
 // ---------------------------------------------------------------------------------------- balances

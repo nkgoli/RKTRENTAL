@@ -5,7 +5,7 @@ import { maintenanceFormHref } from '@/lib/maintenance/navigation';
 import { requireManagerRole } from '@/lib/auth/access';
 import {
   listMaintenancePage,
-  listMaintenanceOptions,
+  listVendors,
   parseMaintenanceQuery,
   maintenanceQueryString,
 } from '@/lib/maintenance';
@@ -43,8 +43,8 @@ export default async function PropertyMaintenancePage({
     { propertyId, ...(unitId ? { unitId } : {}) },
     query,
   );
-  const [{ vendors }, requests] = await Promise.all([
-    listMaintenanceOptions(session.organizationId),
+  const [vendors, requests] = await Promise.all([
+    listVendors(session.organizationId),
     withRequestPhotos(session.organizationId, list.requests),
   ]);
 

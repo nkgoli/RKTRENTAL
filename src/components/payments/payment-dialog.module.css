@@ -1,0 +1,77 @@
+/* The form for money that came in outside the app. */
+.lease {
+  margin: 0;
+  color: var(--design-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.wide {
+  grid-column: 1 / -1;
+}
+.remove {
+  margin-right: auto;
+}
+
+/* One of a few ways to pay */
+.methods {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.methods legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 500;
+}
+.methods > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.methods label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid var(--rr-border);
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+.methods label:hover {
+  background: var(--rr-hover);
+}
+.methods input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.methods label:has(input:checked) {
+  border-color: var(--design-primary);
+  background: var(--rr-primary-tint);
+  box-shadow: inset 0 0 0 1px var(--design-primary);
+  color: var(--design-primary);
+  font-weight: 600;
+}
+.methods label:has(input:focus-visible) {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
+}
+.methods[aria-invalid='true'] label {
+  border-color: var(--rr-bad);
+}
+.methods :global(.field-error) {
+  display: block;
+  margin-top: 6px;
+}
+@media (pointer: coarse) {
+  .methods label {
+    min-height: 44px;
+  }
+}

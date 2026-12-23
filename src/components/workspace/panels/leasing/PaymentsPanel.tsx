@@ -20,9 +20,6 @@ import { PaymentsBoard, type BoardGroup } from './PaymentsBoard';
 import styles from './leasing.module.css';
 
 const notices: Record<string, { tone: 'success' | 'warning'; text: string }> = {
-  'payment-recorded': { tone: 'success', text: 'Payment recorded and applied to the ledger.' },
-  'payment-duplicate': { tone: 'success', text: 'That payment was already recorded.' },
-  'payment-failed': { tone: 'warning', text: 'The payment could not be recorded.' },
   'invalid-amount': { tone: 'warning', text: 'Enter an amount greater than zero, like 1,850.00.' },
   'charge-created': { tone: 'success', text: 'Charge created.' },
   'charge-invalid': {

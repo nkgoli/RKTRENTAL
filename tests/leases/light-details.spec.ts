@@ -63,7 +63,7 @@ for (const width of [1280, 390]) {
       );
       await expect(page.getByRole('link', { name: 'Record payment' })).toHaveAttribute(
         'href',
-        `/properties/${propertyId}/payments?unit=light-detail-active-unit&record=1&lease=light-detail-active`,
+        `/leases/light-detail-active?propertyId=${propertyId}&unitId=light-detail-active-unit&tab=payments&record=1`,
       );
     });
 

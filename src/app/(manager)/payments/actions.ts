@@ -3,14 +3,15 @@
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { requireManagerRole } from '@/lib/auth/access';
+import { applyLateFee, monthKey, refundPayment, runOwnerPayouts } from '@/lib/ledger';
+import { parsePaymentInput, type PaymentProblems } from '@/lib/ledger/payment-input';
 import {
-  applyLateFee,
-  monthKey,
-  recordPayment,
-  refundPayment,
-  runOwnerPayouts,
-  toCents,
-} from '@/lib/ledger';
+  changeReceived,
+  PaymentInputError,
+  recordReceived,
+  removeReceived,
+  type AddedRent,
+} from '@/lib/ledger/received';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
@@ -24,34 +25,51 @@ function back(notice: string, data: FormData): never {
   }
   const filter = text(data, 'filter');
   if (['paid', 'open', 'late'].includes(filter)) params.set('filter', filter);
-  if (['invalid-amount', 'payment-failed'].includes(notice))
-    params.set('record', text(data, 'leaseId') || '1');
   redirect(`/payments?${params}`);
 }
 
-/** Parses "1,850.50" style input into cents; returns null when it is not a positive amount. */
-function parseDollars(value: string): number | null {
-  const cleaned = value.replace(/[$,\s]/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
-  const cents = toCents(cleaned);
-  return cents > 0 ? cents : null;
+export type SavePaymentResult =
+  { saved: true } | { adds: AddedRent } | { problems: PaymentProblems; message?: string };
+
+/** Keeps what a manager entered about money that came in outside the app. */
+export async function savePaymentAction(
+  paymentId: string | null,
+  data: FormData,
+): Promise<SavePaymentResult> {
+  const session = await requireManagerRole();
+  const now = new Date();
+  const leaseId = text(data, 'leaseId');
+  const parsed = parsePaymentInput(data, now);
+  const noLease = !paymentId && !leaseId ? { leaseId: 'Choose a lease.' } : {};
+  if (!parsed.ok || noLease.leaseId)
+    return { problems: { ...noLease, ...(parsed.ok ? {} : parsed.problems) } };
+  const input = { ...parsed.data, addsFrom: text(data, 'addsFrom') || undefined };
+  const key = text(data, 'key');
+  try {
+    const result = paymentId
+      ? await changeReceived(session, paymentId, input, { now })
+      : await recordReceived(
+          session.organizationId,
+          { leaseId, key: /^[0-9a-f]{24}$/.test(key) ? key : randomUUID() },
+          input,
+          { now },
+        );
+    return 'adds' in result ? result : { saved: true };
+  } catch (error) {
+    if (!(error instanceof PaymentInputError)) throw error;
+    return error.field
+      ? { problems: { [error.field]: error.message } }
+      : { problems: {}, message: error.message };
+  }
 }
 
-export async function recordPaymentAction(data: FormData) {
+export async function removePaymentAction(paymentId: string): Promise<{ message?: string }> {
   const session = await requireManagerRole();
-  const cents = parseDollars(text(data, 'amount'));
-  if (!cents) back('invalid-amount', data);
   try {
-    const result = await recordPayment({
-      organizationId: session.organizationId,
-      leaseId: text(data, 'leaseId'),
-      amountCents: cents,
-      idempotencyKey: randomUUID(),
-    });
-    back(result.duplicate ? 'payment-duplicate' : 'payment-recorded', data);
+    await removeReceived(session, paymentId);
+    return {};
   } catch (error) {
-    if (error instanceof Error && /^(Lease not found|Idempotency)/.test(error.message))
-      back('payment-failed', data);
+    if (error instanceof PaymentInputError) return { message: error.message };
     throw error;
   }
 }
@@ -68,7 +86,7 @@ export async function applyLateFeeAction(data: FormData) {
     if (error instanceof Error && error.message === 'Lease not found') return null;
     throw error;
   });
-  if (!decision) back('payment-failed', data);
+  if (!decision) back('fee-failed', data);
   back(decision.eligible ? 'fee-applied' : `fee-${decision.reason}`, data);
 }
 

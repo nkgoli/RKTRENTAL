@@ -107,7 +107,9 @@ export function buildActivity(receipts: Receipt[], limit = 4): ActivityItem[] {
     const base = {
       id: receipt.paymentId ?? `receipt-${index}`,
       date: receipt.date,
-      detail: `${formatUsd(receipt.amountCents)} · ${shortDate(receipt.date)}`,
+      detail: [formatUsd(receipt.amountCents), shortDate(receipt.date), receipt.method]
+        .filter(Boolean)
+        .join(' · '),
     };
     if (receipt.status === 'SUCCEEDED')
       return { ...base, title: `${receipt.label} received`, tone: 'success' as const };

@@ -13,6 +13,8 @@ new one. That link works for 15 minutes.
 
 - See your current balance, what is due and when, and your payment history.
   Once you are paid up, the next rent can be paid early.
+- Cash, checks and other money you gave your manager directly show up in the
+  history once they are entered, with how you paid.
 - Add a card or bank account (ACH) payment method using the provider's
   secure fields — never email card or bank numbers to your manager.
 - Pay in full or in part; a card payment confirms immediately, an ACH
@@ -36,6 +38,8 @@ leases stay under **Other leases** with their documents.
   when it helps (for example a leak or a damaged fitting).
 - Follow the status as your manager assigns a vendor and completes the work:
   New -> Assigned -> In progress -> Done.
+- A repair you phoned in is listed here as well once your manager has entered
+  it in your name.
 - Mark an issue urgent only for safety or habitability problems (no water,
   no heat, security) so managers can triage correctly.
 

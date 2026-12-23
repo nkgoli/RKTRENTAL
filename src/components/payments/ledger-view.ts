@@ -1,5 +1,11 @@
 import type { BadgeTone } from '@/components/ui/Badge';
-import type { LastPayment, PaymentHistoryEntry, StatementRow, StatementStatus } from '@/lib/ledger';
+import type {
+  LastPayment,
+  PaymentEntry,
+  PaymentHistoryEntry,
+  StatementRow,
+  StatementStatus,
+} from '@/lib/ledger';
 
 /** Serializable Rent ledger row shared by the lease, unit and property Payments views. */
 export type LedgerRowView = {
@@ -29,6 +35,9 @@ export type PaymentView = {
   status: PaymentHistoryEntry['status'];
   method: string;
   reference: string;
+  note?: string | null;
+  /** Set for one that a manager entered and can still change. */
+  entry?: PaymentEntry | null;
   /** Settled amount not applied to any listed charge: credit on the lease. */
   creditCents: number;
 };
@@ -163,6 +172,8 @@ export const toPaymentViews = (payments: PaymentHistoryEntry[]): PaymentView[] =
     status: p.status,
     method: p.method,
     reference: p.reference,
+    note: p.note,
+    entry: p.entry,
     creditCents: p.status === 'SUCCEEDED' && p.amountCents > 0 ? p.amountCents - p.appliedCents : 0,
   }));
 

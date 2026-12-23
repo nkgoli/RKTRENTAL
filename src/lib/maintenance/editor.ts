@@ -1,11 +1,23 @@
+import { enteredByManager, residentsOf } from './reported';
 import type { getMaintenanceEditor } from './service';
 
 type EditorRecord = NonNullable<Awaited<ReturnType<typeof getMaintenanceEditor>>>;
 
 /** Explicit JSON boundary shared by the initial page and immediate-action responses. */
 export function serializeMaintenanceEditor(request: EditorRecord) {
+  const { tenant, tenantId, unit, ...rest } = request;
+  const { leases, ...home } = unit;
+  const residents = residentsOf(leases);
   return {
-    ...request,
+    ...rest,
+    unit: home,
+    /** The tenant it came from; nobody when the manager found it. */
+    reporter: tenant,
+    /** Whether a manager wrote it down, and can put right who it came from and when. */
+    entered: enteredByManager({ tenantId, events: request.events }),
+    /** Who it can have come from, also when they have moved out since. */
+    residents:
+      tenant && !residents.some(({ id }) => id === tenant.id) ? [...residents, tenant] : residents,
     createdAt: request.createdAt.toISOString(),
     updatedAt: request.updatedAt.toISOString(),
     completedAt: request.completedAt?.toISOString() ?? null,
@@ -18,6 +30,9 @@ export type MaintenanceEditorData = ReturnType<typeof serializeMaintenanceEditor
 export type EditorValues = Pick<MaintenanceEditorData, 'title' | 'priority' | 'status'> & {
   description: string;
   vendorId: string;
+  tenantId: string;
+  /** "2026-12-03". */
+  reportedOn: string;
 };
 export const editorValues = (request: MaintenanceEditorData): EditorValues => ({
   title: request.title,
@@ -25,6 +40,8 @@ export const editorValues = (request: MaintenanceEditorData): EditorValues => ({
   priority: request.priority,
   status: request.status,
   vendorId: request.vendorId ?? '',
+  tenantId: request.reporter?.id ?? '',
+  reportedOn: request.createdAt.slice(0, 10),
 });
 
 export const statusLabels = {

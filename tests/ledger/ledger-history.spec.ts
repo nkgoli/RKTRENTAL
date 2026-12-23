@@ -42,11 +42,13 @@ for (const width of [1280, 390]) {
       for (const id of [lease.now, lease.next]) {
         await page.goto(`/leases/${id}?tab=payments`);
         const record = page.getByRole('link', { name: 'Record payment', exact: true });
-        await expect(record).toHaveAttribute('href', payments(unit.terms, `&record=1&lease=${id}`));
+        await expect(record).toHaveAttribute('href', `/leases/${id}?tab=payments&record=1`);
         await record.click();
         const dialog = page.getByRole('dialog', { name: 'Record payment' });
         await expect(dialog).toBeVisible();
-        await expect(dialog.getByRole('combobox', { name: 'Lease' })).toHaveValue(id);
+        // This lease only: there is nothing to choose.
+        await expect(dialog.getByTestId('dialog-lease')).toContainText('Sam Review');
+        await expect(dialog.locator('input[name="leaseId"]')).toHaveValue(id);
         await expect(dialog.getByRole('alert')).toHaveCount(0);
         await capture(page, `record-${id === lease.now ? 'current' : 'renewal'}-${width}`);
       }
@@ -55,8 +57,9 @@ for (const width of [1280, 390]) {
       await page.getByRole('link', { name: 'Record payment', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: 'Record payment' });
       await dialog.getByRole('textbox', { name: /^Amount/ }).fill(width === 390 ? '12.34' : '43.21');
+      await dialog.getByRole('radio', { name: 'Zelle' }).check();
       await dialog.getByRole('button', { name: 'Save payment' }).click();
-      await expect(page.getByText('Payment recorded and applied to the ledger.')).toBeVisible();
+      await expect(page.getByText('Payment recorded', { exact: true })).toBeVisible();
       const recorded = await db.payment.findMany({
         where: { leaseId: { in: [lease.now, lease.next] } },
       });
@@ -71,16 +74,15 @@ for (const width of [1280, 390]) {
       for (const target of [lease.ended, 'seed-lease-maple-1', 'not-a-lease']) {
         await page.goto(payments(unit.terms, `&record=1&lease=${target}`));
         const dialog = page.getByRole('dialog', { name: 'Record payment' });
-        await expect(dialog.getByRole('alert')).toContainText('is not in this unit');
+        await expect(dialog.getByRole('status')).toContainText('is not in this unit');
         const select = dialog.getByRole('combobox', { name: 'Lease' });
         await expect(select).toHaveValue('');
         await dialog.getByRole('textbox', { name: /^Amount/ }).fill('5.00');
+        await dialog.getByRole('radio', { name: 'Cash' }).check();
         await dialog.getByRole('button', { name: 'Save payment' }).click();
-        // The required lease choice blocks submission; nothing is recorded silently.
-        await expect(dialog).toBeVisible();
-        expect(await select.evaluate((el: HTMLSelectElement) => el.validity.valueMissing)).toBe(
-          true,
-        );
+        // A lease has to be chosen; nothing is recorded silently.
+        await expect(dialog.getByText('Choose a lease.', { exact: true })).toBeVisible();
+        await expect(select).toBeFocused();
       }
       await capture(page, `stale-target-${width}`);
       expect(await db.payment.count({ where: { amount: '5.00', leaseId: { in: Object.values(lease) } } })).toBe(0);

@@ -285,7 +285,7 @@ describe('Rent ledger scopes read the same data the same way', () => {
         id: expect.any(String),
         amountCents: 60_000,
         dateLabel: 'Sep 3, 2026',
-        method: 'Cash or check (recorded manually)',
+        method: 'Cash or check',
       },
     ]);
   });
@@ -302,7 +302,7 @@ describe('Rent ledger scopes read the same data the same way', () => {
       expect.objectContaining({
         dateLabel: 'Jun 1, 2025',
         creditCents: 10_000,
-        method: 'Cash or check (recorded manually)',
+        method: 'Cash or check',
       }),
     ]);
     // Failed attempts stay in history but never count as applied or credit.

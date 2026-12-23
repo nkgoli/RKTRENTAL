@@ -1,8 +1,9 @@
 import { notFound, redirect } from 'next/navigation';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { AutoSubmitSelect, Badge } from '@/components/ui';
+import { AutoSubmitSelect, Badge, Button } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { workspaceTabHref } from '@/components/workspace/routes';
+import { RecordPayment } from '@/components/payments/RecordPayment';
 import { RentLedgerRows } from '@/components/payments/RentLedger';
 import { toLastPayment, toLedgerRows, toPaymentViews } from '@/components/payments/ledger-view';
 import { ReminderWorkspace } from '@/components/notifications/ReminderWorkspace';
@@ -18,6 +19,7 @@ import {
   periodLabel,
   takesPayment,
 } from '@/lib/ledger';
+import { payableLeases } from '@/lib/ledger/received';
 import { formatMoney, termLabel } from '@/lib/ledger/statement';
 import { leasesDb } from '@/lib/leases/queries';
 import { leaseWriting } from '../agreement';
@@ -37,7 +39,7 @@ export default async function LeaseLedgerPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ term?: string }>;
+  searchParams: Promise<{ term?: string; record?: string }>;
 }) {
   const session = await requireManagerRole();
   const [{ id }, query] = await Promise.all([params, searchParams]);
@@ -81,9 +83,14 @@ export default async function LeaseLedgerPage({
   const tenantNames = lease.tenants.map(({ tenant }) => tenant.name).join(', ');
   const reminderChoices = choices.filter((c) => c.id === lease.id);
   const period = periodLabel({ start: lease.startDate, end: lease.endDate }, ledger.rows);
+  const recordable =
+    query.record === undefined
+      ? []
+      : await payableLeases(session.organizationId, { id: lease.id }, { now });
 
   return (
     <>
+      {recordable.length > 0 && <RecordPayment key={now.getTime()} leases={recordable} />}
       <PageHeader
         title={tenantNames ? `${title} · ${tenantNames}` : title}
         back={{ href: unitPayments, label: 'Payments' }}
@@ -162,13 +169,9 @@ export default async function LeaseLedgerPage({
           }
           footer={
             takesPayment(lease.status, ledger.balanceCents) && (
-              <a
-                className="btn btn-secondary btn-sm"
-                // Carries this lease so Payments records against it, never a sibling term.
-                href={`${unitPayments}${unitPayments.includes('?') ? '&' : '?'}record=1&lease=${encodeURIComponent(lease.id)}`}
-              >
+              <Button size="sm" href={`${leaseHref}/ledger?record=1`} scroll={false}>
                 Record payment
-              </a>
+              </Button>
             )
           }
           stats={[

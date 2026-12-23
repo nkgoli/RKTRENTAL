@@ -59,6 +59,8 @@ export async function createRequest(
       title: formValue(form, 'title'),
       description: formValue(form, 'description'),
       priority: formValue(form, 'priority') as MaintenancePriority,
+      tenantId: formValue(form, 'tenantId') || null,
+      reportedOn: form.has('reportedOn') ? formValue(form, 'reportedOn') : undefined,
     });
     const photo = form.get('photo');
     let message = 'Repair request created.';

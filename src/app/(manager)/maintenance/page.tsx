@@ -66,7 +66,11 @@ function RequestTicket({
             {request.priority[0] + request.priority.slice(1).toLowerCase()}
           </Badge>
           <span>
-            {request.createdAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+            {request.createdAt.toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              timeZone: 'UTC',
+            })}
           </span>
         </div>
         <div className={styles.vendor}>

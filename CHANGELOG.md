@@ -4,6 +4,16 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ## [Unreleased] — 2026-12-22
 
+### Payments and repairs from outside the app
+
+- **Record payment** asks how the money came in (check, cash, Zelle, money order, bank transfer or other), the day you received it, and a check number or note. It opens on the page you are on: the rent roll, a tenant, a lease, its ledger or a property.
+- A payment entered by hand can be corrected or removed under **Payment history**. The lease's activity keeps what changed and who did it.
+- A payment from before the ledger starts says which months of rent it would add, and how much, before it is saved. It used to add them without a word.
+- Tenants see how each payment was made on their Pay page. The note stays with managers.
+- A repair somebody phoned in can be entered for them, with the day they called: they see it on their repairs page and hear about it like one they sent themselves. A tenant's page lists their repairs.
+- The other months in which money came in but no payout was sent are listed under Payouts, so a payment dated last month isn't forgotten.
+- New migration `20261222210000_payments_outside_the_app`.
+
 ### Autopay
 
 - The autopay switch is gone from the tenant pages, and so is every mention of it for managers. It saved a choice, but nothing ever collected the rent.

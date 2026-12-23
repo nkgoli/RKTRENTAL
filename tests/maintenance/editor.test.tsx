@@ -24,6 +24,9 @@ const initial: MaintenanceEditorData = {
   vendor: null,
   photos: [],
   events: [],
+  reporter: null,
+  entered: true,
+  residents: [{ id: 'alex', name: 'Alex Rivera' }],
 };
 const vendor = {
   id: 'vendor',
@@ -61,14 +64,15 @@ const commentForm = () => screen.getByRole('form', { name: 'Add request comment'
 const getValue = (label: string) =>
   (screen.getByLabelText(label) as HTMLInputElement | HTMLSelectElement).value;
 const posted = (index = 0) => fetchMock.mock.calls[index][1].body as FormData;
-const renderEditor = () =>
+const renderEditor = (record: Partial<MaintenanceEditorData> = {}) =>
   render(
     <MaintenanceEditor
-      initial={initial}
+      initial={{ ...initial, ...record }}
       vendors={[vendor]}
       returnTo="/properties/property/maintenance?unit=unit"
     />,
   );
+const requestRecord = () => within(screen.getByRole('region', { name: 'Request record' }));
 function stage(values = draft) {
   for (const [key, value] of Object.entries(values)) {
     fireEvent.change(screen.getByLabelText(labels[key as keyof typeof labels]), {
@@ -140,6 +144,8 @@ describe('dedicated maintenance editor workflow', () => {
     expect(fetchMock.mock.calls[0][1].method).toBe('POST');
     expect(Object.fromEntries(posted())).toEqual({
       ...draft,
+      tenantId: '',
+      reportedOn: '2026-10-20',
       operation: 'save',
       propertyId: 'property',
       scopeUnitId: 'unit',
@@ -147,6 +153,43 @@ describe('dedicated maintenance editor workflow', () => {
     });
     expect(screen.getByText('All changes saved')).toBeTruthy();
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Repair request saved.');
+  });
+
+  it('puts right who reported a request a manager entered, and when', async () => {
+    renderEditor();
+    expect(requestRecord().queryByText('Reported by')).toBeNull();
+    expect(requestRecord().getByText('Oct 20, 2026')).toBeTruthy();
+    expect(getValue('Reported by')).toBe('');
+    fireEvent.change(screen.getByLabelText('Reported by'), { target: { value: 'alex' } });
+    fireEvent.change(screen.getByLabelText('Date reported'), { target: { value: '2026-10-18' } });
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+    fetchMock.mockResolvedValue(
+      response({
+        message: 'Request saved.',
+        request: {
+          ...initial,
+          createdAt: '2026-10-18T12:00:00.000Z',
+          reporter: { id: 'alex', name: 'Alex Rivera' },
+        },
+      }),
+    );
+    fireEvent.submit(editForm());
+    await screen.findByText('Request saved.');
+    expect(posted().get('tenantId')).toBe('alex');
+    expect(posted().get('reportedOn')).toBe('2026-10-18');
+    expect(requestRecord().getByRole('link', { name: 'Alex Rivera' }).getAttribute('href')).toBe(
+      '/tenants/alex',
+    );
+    expect(requestRecord().getByText('Oct 18, 2026')).toBeTruthy();
+    expect(screen.getByText('All changes saved')).toBeTruthy();
+  });
+
+  it('leaves what a tenant sent as the tenant sent it', () => {
+    renderEditor({ entered: false, reporter: { id: 'alex', name: 'Alex Rivera' } });
+    expect(screen.queryByLabelText('Reported by')).toBeNull();
+    expect(screen.queryByLabelText('Date reported')).toBeNull();
+    expect(requestRecord().getByRole('link', { name: 'Alex Rivera' })).toBeTruthy();
+    expect(requestRecord().getByText('Oct 20, 2026, 12:00 PM UTC')).toBeTruthy();
   });
 
   it('retains staged fields across a posted comment and uses the original edit revision', async () => {

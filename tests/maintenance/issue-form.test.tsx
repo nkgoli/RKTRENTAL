@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 vi.mock('@/components/upload', () => ({
   FileUploader: () => <input type="file" name="photo" aria-label="Request photo" />,
 }));
 import { MaintenanceIssueForm } from '@/components/maintenance/MaintenanceIssueForm';
+import { localToday } from '@/lib/local-day';
 afterEach(cleanup);
 it('retains all editable values and focuses feedback after a rejected save', async () => {
   const action = vi.fn(async () => ({ error: 'Title is required' }));
@@ -41,12 +42,30 @@ const properties = [
     id: 'maple',
     name: 'Maple Court',
     units: [
-      { id: 'u4b', number: '4B' },
-      { id: 'u2a', number: '2A' },
+      {
+        id: 'u4b',
+        number: '4B',
+        tenants: [
+          { id: 'alex', name: 'Alex Rivera' },
+          { id: 'sam', name: 'Sam Rivera' },
+        ],
+      },
+      { id: 'u2a', number: '2A', tenants: [] },
     ],
   },
-  { id: 'elm', name: '18 Elm Street', units: [{ id: 'home', number: 'Home' }] },
+  {
+    id: 'elm',
+    name: '18 Elm Street',
+    units: [{ id: 'home', number: 'Home', tenants: [{ id: 'kim', name: 'Kim Park' }] }],
+  },
 ];
+const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+const choose = (label: string, value: string) =>
+  fireEvent.change(field(label), { target: { value } });
+const names = () =>
+  within(field('Reported by'))
+    .getAllByRole('option')
+    .map((o) => o.textContent);
 
 it('chooses the unit from the selected property and starts with none chosen', () => {
   render(<MaintenanceIssueForm returnTo="/maintenance" properties={properties} />);
@@ -59,6 +78,55 @@ it('chooses the unit from the selected property and starts with none chosen', ()
   expect(elmUnit.value).toBe('home');
   expect(screen.queryByRole('option', { name: '4B' })).toBeNull();
   expect(screen.getByText('Photos · none added')).toBeTruthy();
+});
+
+it('asks who in the chosen unit reported it, and starts with the manager and today', () => {
+  render(<MaintenanceIssueForm returnTo="/maintenance" properties={properties} />);
+  expect(field('Reported by').disabled).toBe(true);
+  expect(field('Date reported').value).toBe(localToday());
+  expect(field('Date reported').max).toBe(localToday());
+  choose('Property', 'maple');
+  choose('Unit', 'u4b');
+  expect(names()).toEqual(['Manager', 'Alex Rivera', 'Sam Rivera']);
+  expect(field('Reported by').value).toBe('');
+  choose('Reported by', 'sam');
+  // Nobody lives in the next one.
+  choose('Unit', 'u2a');
+  expect(field('Reported by').disabled).toBe(true);
+  expect(names()).toEqual(['Manager']);
+  choose('Property', 'elm');
+  expect(names()).toEqual(['Manager', 'Kim Park']);
+  expect(field('Reported by').value).toBe('');
+});
+
+it('saves the tenant it was opened for with the day they called, and leads back to them', async () => {
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      message: 'Repair request created.',
+      requestId: 'r1',
+      requestHref: '/tenants/alex#request-r1',
+    }),
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  render(
+    <MaintenanceIssueForm
+      returnTo="/tenants/alex"
+      properties={properties}
+      selectedUnitId="u4b"
+      reportedBy="alex"
+    />,
+  );
+  expect(field('Reported by').value).toBe('alex');
+  choose('Title', 'Leak');
+  choose('Date reported', '2026-12-01');
+  fireEvent.submit(screen.getByRole('form'));
+  const back = await screen.findByRole('link', { name: 'Back to tenant' });
+  expect(back.getAttribute('href')).toBe('/tenants/alex#request-r1');
+  const created = fetchMock.mock.calls[0][1].body as FormData;
+  expect(created.get('tenantId')).toBe('alex');
+  expect(created.get('reportedOn')).toBe('2026-12-01');
+  vi.unstubAllGlobals();
 });
 
 it('preselects the scoped unit and assigns the optional vendor after creating', async () => {

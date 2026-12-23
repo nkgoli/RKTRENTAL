@@ -7,6 +7,12 @@ export const password = 'MaintenanceTest#2026';
 export const propertyId = 'maintenance-pages-property';
 export const unitId = 'maintenance-pages-unit';
 export const vendorId = 'maintenance-pages-vendor';
+/** Lives in the unit, and signs in with the same password. */
+export const tenant = {
+  id: 'maintenance-pages-tenant',
+  name: 'Quinn Tenant',
+  email: 'maintenance-pages-tenant@example.test',
+};
 
 /** An organization of its own, so these tests can add and cancel requests without side effects. */
 export function withMaintenanceAccount() {
@@ -53,6 +59,39 @@ export function withMaintenanceAccount() {
       where: { id: vendorId },
       update: {},
       create: { id: vendorId, organizationId, name: 'QA Repairs' },
+    });
+    const { id, name, email: address } = tenant;
+    await prisma.user.upsert({
+      where: { id },
+      update: {},
+      create: {
+        id,
+        organizationId,
+        name,
+        email: address,
+        role: 'TENANT',
+        passwordHash: await hashPassword(password),
+      },
+    });
+    await prisma.tenant.upsert({
+      where: { id },
+      update: {},
+      create: { id, organizationId, name, email: address, userId: id },
+    });
+    const term = { startDate: new Date('2026-01-01'), endDate: new Date('2099-12-31') };
+    await prisma.lease.upsert({
+      where: { id: 'maintenance-pages-lease' },
+      update: {},
+      create: {
+        id: 'maintenance-pages-lease',
+        organizationId,
+        unitId,
+        ...term,
+        monthlyRent: '1500',
+        deposit: '0',
+        status: 'ACTIVE',
+        tenants: { create: { tenantId: id, isPrimary: true } },
+      },
     });
     await prisma.$disconnect();
   });

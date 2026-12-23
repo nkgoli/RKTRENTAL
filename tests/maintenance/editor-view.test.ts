@@ -63,7 +63,7 @@ describe('maintenance editor view helpers', () => {
           id: 'c',
           kind: 'COMMENT',
           body: 'Visit at 2 PM',
-          actor: { name: 'Pat Manager' },
+          actor: { name: 'Pat Manager', role: 'MANAGER' },
           createdAt: '2026-10-21T09:00:00.000Z',
         }),
         event({

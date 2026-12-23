@@ -22,7 +22,10 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/components/workspace/panels/leasing/actions', () => ({
   createPropertyChargeAction: mocks.charge,
-  recordPropertyPaymentAction: mocks.payment,
+}));
+vi.mock('@/app/(manager)/payments/actions', () => ({
+  savePaymentAction: mocks.payment,
+  removePaymentAction: vi.fn(),
 }));
 vi.mock('@/lib/integrations/active', () => ({
   activeIntegration: async () => ({ connection: null }),
@@ -97,42 +100,50 @@ describe('workspace action dialogs', () => {
       dueDate: '2026-10-21',
     });
   });
-  it('keeps record-payment scope and supports cancelling without submitting', async () => {
+  it('records a payment for the lease on screen, and starts over after a cancel', async () => {
+    mocks.payment.mockResolvedValue({ saved: true });
+    window.history.replaceState(null, '', '/properties/property/payments?unit=unit&record=1');
     const user = userEvent.setup();
-    render(<PaymentsBoard {...boardProps} openRecord />);
-    const dialog = screen.getByRole('dialog', { name: 'Record payment' });
-    await user.type(within(dialog).getByRole('textbox', { name: /^Amount/ }), '200.00');
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    const { container } = render(
+      <ToastProvider>
+        <PaymentsBoard {...boardProps} openRecord />
+      </ToastProvider>,
+    );
+    const dialog = () => screen.getByRole('dialog', { name: 'Record payment' });
+    const amount = () =>
+      within(dialog()).getByRole('textbox', { name: /^Amount/ }) as HTMLInputElement;
+    await user.type(amount(), '200.00');
+    await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(mocks.payment).not.toHaveBeenCalled();
+    // Reloading the page does not open it again.
+    expect(window.location.search).toBe('?unit=unit');
     await user.click(screen.getByRole('button', { name: 'Record payment' }));
-    await user.type(within(dialog).getByRole('textbox', { name: /^Amount/ }), '250.00');
-    await user.click(within(dialog).getByRole('button', { name: 'Save payment' }));
+    expect(amount().value).toBe('');
+    await user.type(amount(), '250.00');
+    await user.click(within(dialog()).getByRole('button', { name: 'Save payment' }));
     await waitFor(() => expect(mocks.payment).toHaveBeenCalledOnce());
-    expect(mocks.payment.mock.calls[0][0].get('leaseId')).toBe('lease');
-    expect(mocks.payment.mock.calls[0][0].get('unitId')).toBe('unit');
+    const [paymentId, data] = mocks.payment.mock.calls[0] as [null, FormData];
+    expect(paymentId).toBeNull();
+    expect(Object.fromEntries(data)).toMatchObject({ leaseId: 'lease', amount: '250.00' });
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce());
+    expect(container.querySelector('.toast')?.textContent).toContain('Payment recorded');
   });
-  it.each(['charge-created', 'payment-recorded'])(
-    'shows a confirmed %s notice as a toast',
-    async (notice) => {
-      const { container } = render(
-        <ToastProvider>
-          {await PaymentsPanel({
-            organizationId: 'org',
-            scope: { propertyId: 'property', unitId: 'unit' },
-            recording: false,
-            notice,
-          })}
-        </ToastProvider>,
-      );
-      await waitFor(() =>
-        expect(container.querySelector('.toast')?.textContent).toContain(
-          notice === 'charge-created'
-            ? 'Charge created.'
-            : 'Payment recorded and applied to the ledger.',
-        ),
-      );
-    },
-  );
+  it('shows a confirmed charge as a toast', async () => {
+    const { container } = render(
+      <ToastProvider>
+        {await PaymentsPanel({
+          organizationId: 'org',
+          scope: { propertyId: 'property', unitId: 'unit' },
+          recording: false,
+          notice: 'charge-created',
+        })}
+      </ToastProvider>,
+    );
+    await waitFor(() =>
+      expect(container.querySelector('.toast')?.textContent).toContain('Charge created.'),
+    );
+  });
   it('creates a request in the selected unit and announces successful creation by toast', async () => {
     const action = vi
       .fn()

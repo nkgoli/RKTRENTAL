@@ -9,14 +9,13 @@ import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
 import { Badge, Avatar } from '@/components/ui/Badge';
 import type { BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Card, CardHeader } from '@/components/ui/Card';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
-import { Field, FormRow, Input, Select } from '@/components/ui/Forms';
 import { Progress } from '@/components/ui/Feedback';
 import { requireManagerRole } from '@/lib/auth/access';
+import { RecordPayment } from '@/components/payments/RecordPayment';
 import { ScopedWorkspace } from '@/components/workspace/ScopedWorkspace';
-import { scopeFilterFrom, scopeQuery } from '@/lib/workspace/scope';
+import { scopeFilterFrom, scopeQuery, unitScopeWhere } from '@/lib/workspace/scope';
 import {
   addMonths,
   ensureRentCharges,
@@ -28,12 +27,8 @@ import {
   type RentRollRow,
   type RentStatus,
 } from '@/lib/ledger';
-import {
-  applyLateFeeAction,
-  recordPaymentAction,
-  refundPaymentAction,
-  runPayoutsAction,
-} from './actions';
+import { payableLeases } from '@/lib/ledger/received';
+import { applyLateFeeAction, refundPaymentAction, runPayoutsAction } from './actions';
 
 import { parseMonthInput } from '@/lib/returns/period';
 import { unitName } from '@/lib/properties/format';
@@ -53,16 +48,13 @@ type SearchParams = Promise<{
 }>;
 
 const notices: Record<string, { tone: 'success' | 'warning'; text: string }> = {
-  'payment-recorded': { tone: 'success', text: 'Payment recorded and applied to the ledger.' },
-  'payment-duplicate': { tone: 'success', text: 'That payment was already recorded.' },
-  'payment-failed': { tone: 'warning', text: 'The payment could not be recorded.' },
-  'invalid-amount': { tone: 'warning', text: 'Enter an amount greater than zero, like 1,850.00.' },
   'fee-applied': { tone: 'success', text: 'Late fee added to the tenant ledger.' },
   'fee-already-applied': { tone: 'warning', text: 'A late fee was already applied this month.' },
   'fee-in-grace': { tone: 'warning', text: 'Rent is still inside its grace period.' },
   'fee-paid': { tone: 'warning', text: 'Rent is paid, so no late fee applies.' },
   'fee-no-fee': { tone: 'warning', text: 'This lease does not charge a late fee.' },
   'fee-no-rent-charge': { tone: 'warning', text: 'There is no rent charge for that month.' },
+  'fee-failed': { tone: 'warning', text: 'The late fee could not be added.' },
   refunded: { tone: 'success', text: 'Payment refunded.' },
   'refund-duplicate': { tone: 'success', text: 'That refund was already processed.' },
   'refund-failed': { tone: 'warning', text: 'The refund could not be processed.' },
@@ -114,6 +106,12 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
   const filterQuery = filter === 'all' ? '' : `&filter=${filter}`;
   const notice = params.notice ? notices[params.notice] : undefined;
   const recording = params.record !== undefined;
+  const recordable = recording
+    ? await payableLeases(session.organizationId, unitScopeWhere(scope), { now })
+    : [];
+  // The form opens over the list as it is.
+  const recordHref = (leaseId: string) =>
+    `/payments?month=${month}${filterQuery}${scopeSuffix}&size=${size}&page=${page}&record=${leaseId}`;
   const returnFields = (
     <>
       <input type="hidden" name="month" value={month} />
@@ -163,7 +161,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
           {
             label: 'Record payment',
             icon: 'plus',
-            href: `/payments?month=${month}&record=1${scopeSuffix}`,
+            href: recordHref('1'),
             primary: true,
           },
         ]}
@@ -195,53 +193,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
         ]}
       />
       {recording && (
-        <Card id="record-payment">
-          <CardHeader
-            title="Record payment"
-            action={
-              <Button
-                href={`/payments?month=${month}${filterQuery}${scopeSuffix}`}
-                size="sm"
-                variant="ghost"
-              >
-                Cancel
-              </Button>
-            }
-          />
-          {overview.rows.length === 0 && <p className="muted">No active leases in this view.</p>}
-          <form action={recordPaymentAction} className="form">
-            {returnFields}
-            <FormRow>
-              <Field label="Lease">
-                <Select
-                  name="leaseId"
-                  defaultValue={
-                    overview.rows.some((row) => row.leaseId === params.record) ? params.record : ''
-                  }
-                  required
-                >
-                  <option value="" disabled>
-                    Choose a lease
-                  </option>
-                  {overview.rows.map((row) => (
-                    <option key={row.leaseId} value={row.leaseId}>
-                      {row.tenantName} · {row.propertyName}
-                      {row.singleUnit ? '' : ` · ${unitName(row.unitLabel)}`}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Amount" hint="Cash, check or money order">
-                <Input name="amount" inputMode="decimal" placeholder="1,850.00" required />
-              </Field>
-            </FormRow>
-            <div className="row">
-              <Button type="submit" variant="primary" disabled={overview.rows.length === 0}>
-                Save payment
-              </Button>
-            </div>
-          </form>
-        </Card>
+        <RecordPayment key={now.getTime()} leases={recordable} leaseId={params.record} />
       )}
 
       <section className="card flush">
@@ -365,7 +317,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                           <Button
                             size="sm"
                             variant="secondary"
-                            href={`/payments?month=${month}&record=${row.leaseId}${scopeSuffix}#record-payment`}
+                            href={recordHref(row.leaseId)}
+                            scroll={false}
                           >
                             Record payment
                           </Button>
@@ -460,6 +413,18 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
           {soleOwner && ` · ${soleOwner}`}
         </p>
         {paidOut > 0 && <Progress value={payoutShare} label="Owner payout share" />}
+        {overview.unsent.length > 0 && (
+          <ul className={styles.unsent} aria-label="Other months">
+            {overview.unsent.map((open) => (
+              <li key={open.month}>
+                <Link href={`/payments?month=${open.month}${scopeSuffix}`}>
+                  {monthLabel(open.month)}
+                </Link>
+                <span>{formatUsd(open.readyCents)} to send</span>
+              </li>
+            ))}
+          </ul>
+        )}
         {payoutRows.length > 0 && (
           <ul className={styles.payouts} aria-label="Ready by property">
             {payoutRows.map((payout) => {

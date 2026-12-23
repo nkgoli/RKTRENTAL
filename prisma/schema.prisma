@@ -77,6 +77,16 @@ enum PaymentStatus {
   REFUNDED
 }
 
+/// How money that a manager got outside the app was paid.
+enum PaidWith {
+  CHECK
+  CASH
+  ZELLE
+  MONEY_ORDER
+  BANK_TRANSFER
+  OTHER
+}
+
 enum ProviderKind {
   PAYMENTS
   BANKING
@@ -673,6 +683,12 @@ model Payment {
   paidAt            DateTime?
   /// Kept since December 2026: a payment refunded in full before then has none.
   refundedAt        DateTime?
+  /// Only money a manager got outside the app has these three.
+  paidWith          PaidWith?
+  /// Of a check or a money order.
+  checkNumber       String?
+  /// For managers. The tenant never sees it.
+  note              String?
   createdAt         DateTime      @default(now())
 
   @@index([organizationId, leaseId, createdAt])
@@ -693,8 +709,10 @@ model MaintenanceRequest {
   vendorName     String?
   vendorId       String?
   vendor         Vendor?             @relation(fields: [vendorId, organizationId], references: [id, organizationId])
+  /// Who reported it, in the app or by telling the manager; nobody when the manager found it.
   tenantId       String?
   tenant         Tenant?             @relation(fields: [tenantId, organizationId], references: [id, organizationId])
+  /// The day it was reported. When and by whom it was entered is on its CREATED event.
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
   completedAt    DateTime?

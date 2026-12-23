@@ -17,6 +17,7 @@ import { EditorPhoto, editorDate } from './EditorPhoto';
 import {
   STATUS_STEPS,
   activityEntries,
+  openedDate,
   photoLine,
   priorityTones,
   requestMeta,
@@ -24,6 +25,7 @@ import {
   statusTones,
 } from './editor-view';
 import styles from './editor.module.css';
+import { returnLabel } from '@/lib/maintenance/navigation';
 import { unitName } from '@/lib/properties/format';
 
 type Vendor = {
@@ -314,7 +316,7 @@ export function MaintenanceEditor({
       <PageHeader
         title="Edit request"
         meta={requestMeta(record)}
-        back={{ href: returnTo, label: 'Maintenance' }}
+        back={{ href: returnTo, label: returnLabel(returnTo) }}
         actions={[]}
       />
       <div className={styles.toolbar}>
@@ -393,6 +395,34 @@ export function MaintenanceEditor({
                   placeholder="Symptoms, when it started and access instructions for the vendor"
                 />
               </label>
+              {record.entered && (
+                <div className={styles.pair}>
+                  <label className="field">
+                    Reported by
+                    <select
+                      name="tenantId"
+                      value={values.tenantId}
+                      onChange={(event) => change('tenantId', event.target.value)}
+                    >
+                      <option value="">Manager</option>
+                      {record.residents.map(({ id, name }) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    Date reported
+                    <input
+                      name="reportedOn"
+                      type="date"
+                      value={values.reportedOn}
+                      onChange={(event) => change('reportedOn', event.target.value)}
+                    />
+                  </label>
+                </div>
+              )}
               <div className={styles.selects}>
                 <label className="field">
                   Status
@@ -648,10 +678,21 @@ export function MaintenanceEditor({
           <section className={styles.requestContext} aria-labelledby="record-heading">
             <h2 id="record-heading">Request record</h2>
             <dl>
+              {record.reporter && (
+                <div>
+                  <dt>Reported by</dt>
+                  <dd>
+                    <a href={`/tenants/${record.reporter.id}`}>{record.reporter.name}</a>
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>Opened</dt>
                 <dd>
-                  <time dateTime={record.createdAt}>{editorDate(record.createdAt)}</time>
+                  {/* Only the day is known of what a manager wrote down. */}
+                  <time dateTime={record.createdAt}>
+                    {record.entered ? openedDate(record.createdAt) : editorDate(record.createdAt)}
+                  </time>
                 </dd>
               </div>
               {record.completedAt && (

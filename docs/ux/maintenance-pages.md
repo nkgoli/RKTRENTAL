@@ -12,6 +12,17 @@ Unsaved title, description and priority now survive the edit page's activity ref
 
 Add requests opens `/maintenance/new`; issue editing opens `/maintenance/[id]/edit`. Both use a responsive page column capped at 880px. The form explicitly fills the column, and the edit activity section shares its width and left edge. Location is read-only on edit.
 
+## Who reported it, and when
+
+A manager can enter a repair for a tenant who called: **Reported by** offers the tenants living in the
+chosen unit and starts with Manager, so nothing reaches a tenant without a choice, and **Date
+reported** starts with today. The request then is the tenant's own: they see it, can comment, and get
+the automatic repair emails that are turned on. Both can be corrected on requests a manager entered,
+never on one a tenant sent. A tenant's page lists their repairs and starts a request in their name
+(`/maintenance/new?…&tenantId=<id>`). Rules: `src/lib/maintenance/reported.ts`; tests:
+`tests/maintenance/reported.test.ts`, `tests/db/reported-repairs.test.ts`,
+`tests/maintenance/reported.spec.ts`.
+
 ## Entry points and return context
 
 | Entry                                                 | Destination                                                                      |
@@ -20,6 +31,7 @@ Add requests opens `/maintenance/new`; issue editing opens `/maintenance/[id]/ed
 | Property/unit Maintenance Add or first-request action | New page with validated preselection and scoped/filter return context            |
 | Global Manage request > Edit request                  | Edit page with request scope and list query                                      |
 | Property/unit Manage request > Edit request           | Edit page with request scope and scoped/filter return context                    |
+| Tenant > Repairs > New request, or one of the list    | New page with the tenant's unit and name, or edit page; Back returns to them     |
 | Back / Cancel                                         | Validated maintenance-only origin, document navigation, no write                 |
 | Created confirmation                                  | Origin plus created-request anchor; partial photo failure retains retry guidance |
 

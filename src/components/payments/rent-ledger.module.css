@@ -349,6 +349,11 @@
   padding: 10px 0;
   border-top: 1px dashed var(--rr-border, #e5e7eb);
 }
+/* Edit keeps its column on the rows without one, so that the amounts stay in line. */
+.historyList[data-editable] li {
+  grid-template-columns: minmax(0, 1fr) auto minmax(110px, auto) 62px;
+  grid-template-areas: 'main status amount view';
+}
 .historyList :global(.badge) {
   font-size: 12px;
   white-space: nowrap;
@@ -438,6 +443,16 @@
     grid-template-areas:
       'main amount'
       'status .';
+  }
+  .historyList[data-editable] li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'main amount'
+      'status view';
+  }
+  .historyList .view {
+    justify-self: end;
+    margin-right: -12px;
   }
   .groupMeta {
     margin-left: 20px;

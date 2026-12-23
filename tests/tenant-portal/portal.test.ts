@@ -397,17 +397,18 @@ describe('portal rules', () => {
   });
 
   it('turns receipts into activity', () => {
-    const items = buildActivity([
-      {
-        paymentId: 'p1',
-        label: 'October rent',
-        amountCents: 185000,
-        status: 'SUCCEEDED',
-        statusLabel: 'Paid',
-        date: new Date('2026-10-01T00:00:00Z'),
-      },
-    ]);
+    const receipt = {
+      paymentId: 'p1',
+      label: 'October rent',
+      amountCents: 185000,
+      status: 'SUCCEEDED' as const,
+      statusLabel: 'Paid' as const,
+      date: new Date('2026-10-01T00:00:00Z'),
+    };
+    const items = buildActivity([receipt]);
     expect(items[0]).toMatchObject({ title: 'October rent received', tone: 'success' });
     expect(items[0]!.detail).toContain('$1,850');
+    const check = { ...receipt, method: 'Check 1042' };
+    expect(buildActivity([check])[0]!.detail).toBe('$1,850 · Oct 1 · Check 1042');
   });
 });

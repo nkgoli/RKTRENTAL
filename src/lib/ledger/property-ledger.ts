@@ -1,11 +1,11 @@
 import type { ChargeKind, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
-import { centsToDecimal, type Cents, type LedgerPayment } from './core';
+import { centsToDecimal, type Cents, type LedgerPayment, type PaidWithName } from './core';
 import { leaseTerms, toLedgerCharge, toLedgerPayment } from './store';
 import {
   buildLeaseStatement,
-  describePaymentReference,
+  describePayment,
   isReservedDescription,
   paymentMethod,
   periodLabel,
@@ -27,9 +27,38 @@ export type PaymentHistoryEntry = {
   status: LedgerPayment['status'];
   method: string;
   reference: string;
+  note: string | null;
+  /** What a manager can put right: entered by hand, and the money is still there. */
+  entry: PaymentEntry | null;
   /** Portion of a settled payment applied to listed charges; the rest is credit on the lease. */
   appliedCents: Cents;
 };
+
+/** A payment as it was entered. */
+export type PaymentEntry = {
+  id: string;
+  amountCents: Cents;
+  /** "2026-12-03". */
+  date: string;
+  paidWith: PaidWithName | null;
+  checkNumber: string;
+  note: string;
+};
+
+/** What the form for a recorded payment opens with; null for one that cannot be changed. */
+export function paymentEntry(payment: LedgerPayment): PaymentEntry | null {
+  const date = payment.paidAt ?? payment.createdAt;
+  const manual = payment.providerReference?.startsWith('manual:');
+  if (!payment.id || !date || payment.status !== 'SUCCEEDED' || !manual) return null;
+  return {
+    id: payment.id,
+    amountCents: payment.amountCents,
+    date: date.toISOString().slice(0, 10),
+    paidWith: payment.paidWith ?? null,
+    checkNumber: payment.checkNumber ?? '',
+    note: payment.note ?? '',
+  };
+}
 
 export type LedgerGroup = {
   leaseId: string;
@@ -112,8 +141,10 @@ export function paymentHistory(
       date: p.paidAt ?? p.createdAt ?? null,
       amountCents: p.amountCents,
       status: p.status,
-      method: paymentMethod(p.providerReference),
-      reference: describePaymentReference(p.providerReference),
+      method: paymentMethod(p),
+      reference: describePayment(p),
+      note: p.note ?? null,
+      entry: paymentEntry(p),
       appliedCents: (p.id && applied.get(p.id)) || 0,
     }))
     .sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));

@@ -35,6 +35,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           vendorId: value('vendorId') || null,
           status: value('status') as MaintenanceStatus,
           updatedAt: value('updatedAt'),
+          tenantId: form.has('tenantId') ? value('tenantId') : undefined,
+          reportedOn: form.has('reportedOn') ? value('reportedOn') : undefined,
         },
         scope,
       );

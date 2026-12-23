@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { enteredByManager, reportedAt, residentsOf } from '@/lib/maintenance/reported';
+
+/** Repairs a manager hears about by phone or in person. */
+const now = new Date('2026-12-22T18:30:00.000Z');
+const at = (day: string) => {
+  const result = reportedAt(day, now);
+  return typeof result === 'string' ? result : result.toISOString();
+};
+
+describe('the day a repair was reported', () => {
+  it('is kept at noon, so that it is the same day everywhere, and today is now', () => {
+    expect(at('2026-12-19')).toBe('2026-12-19T12:00:00.000Z');
+    expect(at('2026-12-22')).toBe('2026-12-22T18:30:00.000Z');
+  });
+  it('can already be tomorrow further east, but not later', () => {
+    expect(at('2026-12-23')).toBe('2026-12-22T18:30:00.000Z');
+    expect(at('2026-12-24')).toBe('The date it was reported is in the future.');
+  });
+  it('has to be a real day', () => {
+    for (const day of ['', '2026-02-30', '12/19/2026', '0026-12-19'])
+      expect(at(day)).toBe('Enter the date it was reported.');
+  });
+});
+
+it('names everybody in a unit once, also with a renewal that has been signed', () => {
+  const alex = { tenant: { id: 'alex', name: 'Alex' } };
+  const sam = { tenant: { id: 'sam', name: 'Sam' } };
+  expect(residentsOf([{ tenants: [alex, sam] }, { tenants: [alex] }])).toEqual([
+    alex.tenant,
+    sam.tenant,
+  ]);
+  expect(residentsOf([])).toEqual([]);
+});
+
+it('knows what a manager entered from what a tenant sent', () => {
+  const opened = (role?: string) => ({ kind: 'CREATED', actor: role ? { role } : null });
+  const by = (tenantId: string | null, ...events: ReturnType<typeof opened>[]) =>
+    enteredByManager({ tenantId, events });
+  expect(by(null)).toBe(true);
+  expect(by('alex', opened('MANAGER'))).toBe(true);
+  expect(by('alex', opened('OWNER'))).toBe(true);
+  expect(by('alex', opened('TENANT'))).toBe(false);
+  // Older requests may have lost their account, and a manager's comment changes nothing.
+  expect(by('alex', opened())).toBe(false);
+  expect(by('alex', { kind: 'COMMENT', actor: { role: 'MANAGER' } })).toBe(false);
+});

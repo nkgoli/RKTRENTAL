@@ -84,6 +84,23 @@
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+/* Months that were paid out before the last of their money was recorded. */
+.unsent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 10px 0 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+}
+.unsent a {
+  margin-right: 6px;
+  font-weight: 600;
+}
+.unsent span {
+  color: var(--design-muted);
+}
 .payouts {
   margin: 0;
   padding: 0;

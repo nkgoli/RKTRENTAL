@@ -238,6 +238,13 @@ test('nobody is asked again for money that is on its way', async ({ page, contex
   await expect(due.getByText('Pending', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Pay November rent' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveCount(0);
+  // The sentence stays clear of the picture on a phone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [line, picture] = await Promise.all([
+    due.getByText('is on its way').boundingBox(),
+    due.locator('svg').boundingBox(),
+  ]);
+  expect(line!.x + line!.width).toBeLessThanOrEqual(picture!.x);
   await page.goto('/home');
   await expect(card).toContainText('On its way');
   await expect(card).toContainText('$1,850 bank payment pending.');

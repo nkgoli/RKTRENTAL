@@ -14,6 +14,8 @@
   right: 18px;
   bottom: -2px;
   width: 190px;
+  /* With one line of text the card is lower than the picture. */
+  max-height: calc(100% - 8px);
 }
 .hero > :not(svg) {
   position: relative;
@@ -219,6 +221,7 @@
     margin-right: 0;
   }
   .hero > .heroHead,
+  .hero > .allPaid,
   .hero > .totalRow:nth-child(3) {
     margin-right: 116px;
   }

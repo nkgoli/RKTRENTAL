@@ -32,6 +32,14 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Stripe's messages about payments are accepted. They were all refused, because the payments didn't say which company they belong to.
 - A partial refund made at Stripe takes off only what went back. It used to mark the whole payment as refunded, which made the full rent due again.
 
+### Expenses
+
+- Every expense can be looked up, put right and removed. **Expenses** on Returns, and on the Returns tab of each property, lists them one by one below the categories. One that was entered wrongly used to stay that way.
+- Click a category to see only its expenses, or search by vendor, description, property or amount.
+- An expense can move to another property. When what you saved isn't on the list you are looking at, **Show** takes you to it.
+- An expense dated after this month is listed as **Upcoming**. It counts once its month begins.
+- The form asks for the category instead of assuming property taxes, and says next to each field what is missing.
+
 ### Mortgages
 
 - **Mortgages** is new under Returns, and on the Returns tab of each property: the monthly payment, its first day and, if you like, the last one and the lender. Cash flow, cash-on-cash and ROI now count these payments. There was no place to enter a loan before, so they left it out.
@@ -144,6 +152,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ### Returns and ROI
 
+- Archived properties are out of the portfolio's chart, years and expense categories too. The figures at the top left them out already, so the two didn't match.
 - Cap rate, cash-on-cash, ROI and yield on Returns are per year for every range, and say so. A single month's figures looked twelve times too low.
 - Returns says when it knows of no loan payments, and what is missing for a comparison with the estimate.
 - Pointing at a month in the Returns chart shows its amounts next to their names. They were printed on top of each other.
@@ -153,6 +162,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ### Slow connections
 
+- What you type into a search field stays there. The last letters used to disappear when the answer to the first ones arrived.
 - The page you clicked last opens, even when the one before it was still loading. The earlier page sometimes stayed in its place: **Edit property** showed the overview, choosing a unit showed the whole building, and a unit that was just saved was missing from the list.
 - A page stays as it is once it is there. Now and then it was drawn a second time while it was still loading, and anything typed by then was lost.
 
@@ -171,6 +181,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Saving a property says so when it changed the saved ROI analysis as well.
 - Messages like "Your card was declined" no longer have a hard blue frame around them.
 - Late months next to each other are one block on the ledger.
+- Choosing something further down a page leaves the page where it is. It could jump to the top.
 
 ### Tenant logins and signing emails
 

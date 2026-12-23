@@ -59,12 +59,3 @@
     grid-template: 'loan edit' 'amount edit' / minmax(0, 1fr) auto;
   }
 }
-.property {
-  margin: 0;
-  color: var(--design-muted);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-.remove {
-  margin-right: auto;
-}

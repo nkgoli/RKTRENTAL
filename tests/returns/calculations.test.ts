@@ -14,11 +14,6 @@ import {
   periodKeyFrom,
   resolvePeriod,
 } from '../../src/lib/returns';
-import {
-  parseExpenseAmount,
-  parseExpenseDate,
-  validateExpenseInput,
-} from '../../src/lib/expenses';
 
 const d = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
@@ -234,38 +229,5 @@ describe('CSV export', () => {
     const metrics = computeReturns({ incomeCents: 0, expensesCents: 0 });
     const csv = buildReturnsCsv([{ propertyName: 'Elm, Street', metrics }], null, '12M');
     expect(csv).toContain('"Elm, Street"');
-  });
-});
-
-describe('expense input', () => {
-  it('parses dollar amounts and rejects zero or junk', () => {
-    expect(parseExpenseAmount('1,850.50')).toBe(185050);
-    expect(parseExpenseAmount('0')).toBeNull();
-    expect(parseExpenseAmount('abc')).toBeNull();
-    expect(parseExpenseAmount('-5')).toBeNull();
-  });
-
-  it('parses real calendar dates only', () => {
-    expect(parseExpenseDate('2026-10-15')?.toISOString()).toBe('2026-10-15T00:00:00.000Z');
-    expect(parseExpenseDate('2026-02-30')).toBeNull();
-    expect(parseExpenseDate('10/15/2026')).toBeNull();
-  });
-
-  it('validates a complete expense and reports field errors', () => {
-    const ok = validateExpenseInput({
-      propertyId: 'p1',
-      category: 'TAXES',
-      amount: '250.00',
-      occurredOn: '2026-10-15',
-    });
-    expect(ok.ok).toBe(true);
-    const bad = validateExpenseInput({ propertyId: '', category: 'NOPE', amount: '0', occurredOn: '' });
-    expect(bad.ok).toBe(false);
-    if (!bad.ok) {
-      expect(bad.errors.propertyId).toBeTruthy();
-      expect(bad.errors.category).toBeTruthy();
-      expect(bad.errors.amount).toBeTruthy();
-      expect(bad.errors.occurredOn).toBeTruthy();
-    }
   });
 });

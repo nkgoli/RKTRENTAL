@@ -5,6 +5,9 @@ import { RangePicker, YearOverYear } from '@/components/returns/RangePicker';
 import { formatMoney, unitName } from '@/lib/properties/format';
 import type { ScopedReturns } from '@/lib/metrics/scoped';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
+import type { EntryProperty } from '@/components/returns/EntryDialog';
+import type { ExpenseList } from '@/components/returns/expense-view';
+import { Expenses } from '@/components/returns/Expenses';
 import type { MortgageView } from '@/components/returns/mortgage-view';
 import { Mortgages } from '@/components/returns/Mortgages';
 import { periodParams } from '@/lib/returns/period';
@@ -18,21 +21,28 @@ export function ReturnsWorkspace({
   propertyId,
   propertyName,
   mortgages,
+  expenses = null,
+  properties = [],
   now,
 }: {
   returns: ScopedReturns;
   propertyId: string;
   propertyName: string;
   mortgages: MortgageView[];
+  /** Only of a whole property. */
+  expenses?: ExpenseList | null;
+  /** What an expense can be for instead. */
+  properties?: EntryProperty[];
   now?: Date;
 }) {
   const title = returns.unitNumber ? unitName(returns.unitNumber) : propertyName;
+  const path = `/properties/${propertyId}/returns`;
   return (
     <div className={styles.page}>
       <RangePicker
         period={returns.period}
-        basePath={`/properties/${propertyId}/returns`}
-        extra={returns.unitId ? { unit: returns.unitId } : {}}
+        basePath={path}
+        extra={returns.unitId ? { unit: returns.unitId } : expenses?.asked}
         now={now}
       />
       <SummaryBand
@@ -123,6 +133,16 @@ export function ReturnsWorkspace({
           )}
         </div>
       </div>
+      {expenses && (
+        <Expenses
+          list={expenses}
+          byCategory={returns.expenseBreakdown}
+          properties={properties}
+          propertyId={propertyId}
+          path={path}
+          params={periodParams(returns.period)}
+        />
+      )}
       {returns.yearly.length > 1 && (
         <Card>
           <CardHeader title="Year over year" />

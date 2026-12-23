@@ -1,8 +1,8 @@
 /**
  * Build step for the router inside Next 15.5: a page that was left before it had loaded still
  * arrives, and takes the place of the page that is open by then. Here an answer only counts for the
- * page that asked for it, and a page that is opened again asks again. Next 16 no longer mixes them
- * up: delete this with the move to it.
+ * page that asked for it, and a page that is opened again asks again. The router also forgets to
+ * leave the page where it is. Next 16 does neither: delete this with the move to it.
  */
 const CHANGES = [
   // layout-router.js: a page without content asks for it.
@@ -15,6 +15,13 @@ const CHANGES = [
     [
       'navigatedAt } = action;\n    const mutable = {};',
       'navigatedAt } = action;\n    if (action.previousTree !== state.tree) return state;\n    const mutable = {};',
+    ],
+  ],
+  // navigate-reducer.js: `scroll={false}` counts too when the menu has loaded the same page ahead.
+  [
+    [
+      'const mutable = {};\n    const { hash } = url;',
+      'const mutable = { shouldScroll };\n    const { hash } = url;',
     ],
   ],
 ];

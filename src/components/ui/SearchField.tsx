@@ -29,6 +29,8 @@ export function SearchField({
   const applied = useRef(defaultValue);
 
   useEffect(() => {
+    // The answer to what was typed here, and there may be more in the field by now.
+    if (defaultValue === applied.current.trim()) return;
     setValue(defaultValue);
     applied.current = defaultValue;
   }, [defaultValue]);

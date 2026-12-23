@@ -108,6 +108,10 @@
   color: var(--design-muted);
   line-height: 1.6;
 }
+/* A card that a link can lead to. */
+.anchor {
+  scroll-margin-top: 16px;
+}
 .barList {
   display: grid;
   gap: 14px;
@@ -175,9 +179,6 @@
 }
 .headTitle :global(.muted) {
   font-size: 13px;
-}
-.expenseHead {
-  flex-wrap: wrap;
 }
 .footnote {
   margin: 0;

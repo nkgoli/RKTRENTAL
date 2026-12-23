@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses';
+import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
 import { toCents } from '@/lib/ledger/core';
 import { currentPerHome } from '@/lib/leases/current';
 import { loanPayments } from '@/lib/mortgages/service';
@@ -46,6 +46,7 @@ async function aggregateIncome(
     FROM "Payment" p
     JOIN "Lease" l ON l.id = p."leaseId" AND l."organizationId" = p."organizationId"
     JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
+    JOIN "Property" home ON home.id = u."propertyId" AND home."archivedAt" IS NULL
     WHERE p."organizationId" = ${organizationId}
       AND p.status = 'SUCCEEDED'
       AND p."paidAt" >= ${isoDay(period.start)}::timestamp
@@ -67,6 +68,7 @@ async function aggregateExpenses(
            to_char(date_trunc('month', e."occurredOn"), 'YYYY-MM') AS month,
            (SUM(e.amount) * 100)::bigint AS cents
     FROM "Expense" e
+    JOIN "Property" home ON home.id = e."propertyId" AND home."archivedAt" IS NULL
     WHERE e."organizationId" = ${organizationId}
       AND e."occurredOn" >= ${isoDay(period.start)}::date
       AND e."occurredOn" < ${isoDay(period.end)}::date
@@ -75,26 +77,23 @@ async function aggregateExpenses(
 }
 
 /**
- * Month of the oldest settled payment or expense, for the "All" range.
- * Scoped to one property when given. Two index-backed MIN aggregates.
+ * Month of the oldest settled payment or expense, for the "All" range: of one
+ * property when given, or of all that aren't archived. Two index-backed MIN aggregates.
  */
 export async function loadEarliestActivity(
   organizationId: string,
   propertyId?: string,
   client: PrismaClient = db,
 ): Promise<Date | null> {
+  const property = propertyId ? undefined : { archivedAt: null };
   const [payment, expense] = await Promise.all([
     client.payment.aggregate({
       _min: { paidAt: true },
-      where: {
-        organizationId,
-        status: 'SUCCEEDED',
-        ...(propertyId ? { lease: { unit: { propertyId } } } : {}),
-      },
+      where: { organizationId, status: 'SUCCEEDED', lease: { unit: { propertyId, property } } },
     }),
     client.expense.aggregate({
       _min: { occurredOn: true },
-      where: { organizationId, ...(propertyId ? { propertyId } : {}) },
+      where: { organizationId, propertyId, property },
     }),
   ]);
   const dates = [payment._min.paidAt, expense._min.occurredOn].filter((d): d is Date => !!d);
@@ -131,7 +130,8 @@ export type ReturnsOverview = {
 };
 
 /**
- * Loads the returns overview for one organization and period. Income is the
+ * Loads the returns overview for one organization and period. Archived
+ * properties are in none of its figures. Income is the
  * rent ledger: SUCCEEDED payments whose paidAt falls in the period, attributed
  * to a property through lease -> unit. Costs are the Expense rows in the
  * period, and debt service is what fell due on the property's mortgages in it.

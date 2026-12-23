@@ -1,0 +1,167 @@
+.head {
+  flex-wrap: wrap;
+}
+.head > :global(.search) {
+  flex: 0 1 240px;
+  min-width: 0;
+  margin-left: auto;
+}
+:global(.card.flush) > .head:has(+ .categories) {
+  padding-bottom: 14px;
+  border-bottom: 0;
+}
+ul.categories {
+  margin: 0;
+  padding: 0 var(--rr-card-pad) 6px;
+}
+/* The whole entry chooses its category. */
+.categories li {
+  position: relative;
+}
+.categories a::after {
+  content: '';
+  position: absolute;
+  inset: -6px -10px 6px;
+  border-radius: 8px;
+}
+.categories a:hover {
+  color: var(--design-primary);
+}
+.categories a:focus-visible {
+  outline: none;
+}
+.categories a:focus-visible::after {
+  outline: 3px solid var(--design-primary);
+}
+.categories [data-chosen] a {
+  color: var(--design-primary);
+}
+/* In the margin, so that choosing a category moves nothing. */
+.categories [data-chosen] svg {
+  width: 14px;
+  height: 14px;
+  margin: 0 4px 0 -18px;
+  vertical-align: -2px;
+}
+.categories:has([data-chosen]) li:not([data-chosen]) [aria-hidden] {
+  opacity: 0.3;
+}
+.none {
+  margin: 0;
+  padding: 16px var(--rr-card-pad) 20px;
+}
+.categories + .none,
+.categories + .table {
+  border-top: 1px solid var(--rr-border);
+}
+.table th,
+.table td {
+  padding-block: 8px;
+}
+.table th:first-child,
+.table td:first-child {
+  padding-left: var(--rr-card-pad);
+}
+/* The word ends where the card's other contents do. */
+.table [data-cell='edit'] {
+  padding-right: calc(var(--rr-card-pad) - 14px);
+  text-align: right;
+}
+.table [data-cell='date'] {
+  white-space: nowrap;
+}
+.table [data-cell='date'] :global(.badge) {
+  margin-left: 8px;
+}
+/* On a tablet the shared table scrolls sideways, which would put "Edit" out of sight. */
+.table [data-cell='category'],
+.table [data-cell='details'],
+.table [data-cell='property'] {
+  white-space: normal;
+}
+.table [data-cell='details'] span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--design-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 641px) and (max-width: 1365px) {
+  .table [data-cell='date'] :global(.badge) {
+    display: flex;
+    width: fit-content;
+    margin: 2px 0 0;
+  }
+}
+@media (min-width: 641px) and (max-width: 767px) {
+  .table th,
+  .table td {
+    padding-inline: 8px;
+  }
+}
+@media (min-width: 1200px) {
+  .table [data-cell='category'] {
+    white-space: nowrap;
+  }
+  /* Only a long name takes a second line. */
+  .table [data-cell='property'] span {
+    display: block;
+    width: max-content;
+    max-width: 180px;
+  }
+}
+@media (max-width: 640px) {
+  .head > :first-child {
+    flex: 1;
+  }
+  .head > :global(.search) {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .table[data-mobile] > tbody > tr {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'category category sum sum'
+      'date property property edit'
+      'details details details edit';
+    gap: 2px 0;
+  }
+  .table[data-mobile] > tbody > tr > td {
+    color: var(--design-muted);
+    font-size: 13px;
+  }
+  .table[data-mobile] > tbody > tr > [data-cell='category'],
+  .table[data-mobile] > tbody > tr > [data-cell='sum'] {
+    color: var(--design-text);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .table [data-cell='category'] {
+    grid-area: category;
+  }
+  .table [data-cell='sum'] {
+    grid-area: sum;
+    justify-self: end;
+    margin-left: 12px;
+  }
+  .table [data-cell='date'] {
+    grid-area: date;
+  }
+  .table [data-cell='property'] {
+    grid-area: property;
+  }
+  .table [data-cell='property']::before {
+    content: '·';
+    margin: 0 5px;
+  }
+  .table [data-cell='details'] {
+    grid-area: details;
+  }
+  .table [data-cell='edit'] {
+    grid-area: edit;
+    justify-self: end;
+    margin-right: -14px;
+  }
+}

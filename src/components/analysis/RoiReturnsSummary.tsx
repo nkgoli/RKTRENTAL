@@ -8,6 +8,7 @@ import {
   type PeriodChoice,
   type ProjectionYear,
 } from '@/lib/analysis/actuals';
+import { addExpenseHref } from '@/lib/expenses/core';
 import { mortgagesHref } from '@/lib/mortgages/core';
 import type { Coverage } from '@/lib/returns/actual';
 import type { PeriodKey } from '@/lib/returns/period';
@@ -99,7 +100,7 @@ export function ActualsToComplete({
         label: 'Expenses',
         status: expenses.status,
         value: `${expenses.observedDays} of ${expenses.periodDays} days`,
-        href: `/returns?${new URLSearchParams({ property: propertyId, add: '1' })}#add-expense`,
+        href: addExpenseHref(propertyId),
         link: 'Add expense →',
       },
       {

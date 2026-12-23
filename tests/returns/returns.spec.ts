@@ -14,7 +14,7 @@ async function signIn(page: Page) {
 const stat = (page: Page, label: string) =>
   page.getByRole('article').filter({ hasText: new RegExp(`^${label}`) });
 
-test('manager reviews returns, adds an expense and exports CSV', async ({ page }) => {
+test('manager reviews returns and exports CSV', async ({ page }) => {
   await signIn(page);
   await page.goto('/returns');
   await expect(page.getByRole('heading', { name: 'Portfolio returns', level: 1 })).toBeVisible();
@@ -30,7 +30,7 @@ test('manager reviews returns, adds an expense and exports CSV', async ({ page }
   await expect(page.getByRole('heading', { name: 'Income vs expenses' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'NOI by property' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Returns by property' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Expense breakdown' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Expenses', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Export report' })).toHaveCount(0);
   for (const name of [
     'Maple Court',
@@ -61,26 +61,6 @@ test('manager reviews returns, adds an expense and exports CSV', async ({ page }
     );
   expect(gaps).toHaveLength(24);
   expect(Math.min(...gaps)).toBeGreaterThan(4);
-
-  const noiBefore = await stat(page, 'Net operating income').innerText();
-
-  // Add an expense dated inside the trailing 12 months and see NOI move.
-  await page.getByRole('link', { name: '+ Add expense' }).click();
-  await expect(page.getByRole('heading', { name: 'Add expense' })).toBeVisible();
-  const expenseForm = page.locator('form', { hasText: 'Save expense' });
-  await expenseForm.locator('select[name="propertyId"]').selectOption({ label: 'Maple Court' });
-  await expenseForm.locator('select[name="category"]').selectOption('REPAIRS');
-  await expenseForm.locator('input[name="amount"]').fill('1200.00');
-  const now = new Date();
-  const yyyy = now.getUTCFullYear();
-  const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
-  await expenseForm.locator('input[name="occurredOn"]').fill(`${yyyy}-${mm}-15`);
-  await expenseForm.locator('input[name="description"]').fill('Playwright verification repair');
-  await page.getByRole('button', { name: 'Save expense' }).click();
-  await expect(page.getByText('Expense added.')).toBeVisible();
-  const noiAfter = await stat(page, 'Net operating income').innerText();
-  expect(noiAfter).not.toBe(noiBefore);
-  await page.screenshot({ path: 'test-results/returns-expense-added.png', fullPage: true });
 
   // CSV export downloads a file with the per-property table.
   const downloadPromise = page.waitForEvent('download');

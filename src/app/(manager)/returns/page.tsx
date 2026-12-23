@@ -5,13 +5,14 @@ import { KpiCard } from '@/components/dashboard/KpiCard';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Alert } from '@/components/ui/Feedback';
-import { Field, FormRow, Input, Select } from '@/components/ui/Forms';
+import { Field } from '@/components/ui/Forms';
 import { requireManagerRole } from '@/lib/auth/access';
-import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS } from '@/lib/expenses';
 import { listMortgages } from '@/lib/mortgages/service';
 import { formatMoney } from '@/lib/properties/format';
 import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
 import { cardSeries } from '@/components/returns/card-series';
+import { loadExpenseList } from '@/components/returns/expense-view';
+import { Expenses } from '@/components/returns/Expenses';
 import { propertyReportActivity } from '@/components/returns/report-activity';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
@@ -36,18 +37,14 @@ type SearchParams = Promise<{
   from?: string;
   to?: string;
   property?: string;
-  notice?: string;
+  /** What to list of the expenses. */
+  category?: string;
+  q?: string;
+  page?: string;
+  /** Opens the form for a new expense or mortgage. */
   add?: string;
   mortgage?: string;
 }>;
-
-const notices: Record<string, { tone: 'success' | 'warning'; text: string }> = {
-  'expense-added': { tone: 'success', text: 'Expense added.' },
-  'expense-invalid': {
-    tone: 'warning',
-    text: 'Check the expense details: choose a property and category, enter an amount above zero and a valid date.',
-  },
-};
 
 export default async function ReturnsPage({ searchParams }: { searchParams: SearchParams }) {
   const session = await requireManagerRole();
@@ -60,32 +57,25 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
     listMortgages(session.organizationId),
   ]);
   const selected = overview.properties.find((p) => p.propertyId === params.property) ?? null;
-  const scoped = selected
-    ? await loadPropertyWorkspaceReturns(session.organizationId, selected.propertyId, period)
-    : null;
+  const propertyId = selected?.propertyId;
+  const [scoped, expenses] = await Promise.all([
+    propertyId ? loadPropertyWorkspaceReturns(session.organizationId, propertyId, period) : null,
+    loadExpenseList(session.organizationId, period, params, { propertyId, now }),
+  ]);
   const activity = scoped ? propertyReportActivity(scoped) : overview;
   const { monthly, yearly, expenseBreakdown } = activity;
   const shownProperties = selected ? [selected] : overview.properties;
-  const homes = shownProperties.map((p) => ({ id: p.propertyId, name: p.propertyName }));
+  const choices = overview.properties.map((p) => ({ id: p.propertyId, name: p.propertyName }));
+  const homes = selected ? choices.filter(({ id }) => id === propertyId) : choices;
   const mortgages = mortgageViews(everyMortgage, homes, now);
   const scope = selected ?? overview.portfolio;
   // A property's returns open in the combined Returns & ROI workspace, beside its projection.
   const returnsHref = (propertyId: string) =>
     `/roi-analysis?${new URLSearchParams({ property: propertyId, view: 'actual', ...range })}`;
-  const notice = params.notice ? notices[params.notice] : undefined;
-  const adding = params.add !== undefined || params.notice === 'expense-invalid';
-  const query = (extra: Record<string, string> = {}) =>
-    new URLSearchParams({
-      ...range,
-      ...(selected ? { property: selected.propertyId } : {}),
-      ...extra,
-    }).toString();
-  const exportHref = `/returns/export?${query()}`;
-  // Opening, cancelling and submitting Add expense reload the report as a document, like the
-  // range chips: a same-route client transition here can stall in production builds and leave
-  // the form open (docs/verification/expense-cancel.md).
-  const addHref = `/returns?${query({ add: '1' })}#add-expense`;
-  const mortgageHref = `/returns?${query({ mortgage: 'new' })}#mortgages`;
+  const scopeParams: Record<string, string> = propertyId ? { property: propertyId } : {};
+  const kept = { ...range, ...scopeParams };
+  const exportHref = `/returns/export?${new URLSearchParams(kept)}`;
+  const mortgageHref = `/returns?${new URLSearchParams({ ...kept, mortgage: 'new' })}#mortgages`;
   const metrics = scope?.metrics;
   const occupancy =
     (scope?.units ?? 0) > 0 ? Math.round(((scope?.occupied ?? 0) / (scope?.units ?? 1)) * 100) : 0;
@@ -96,7 +86,6 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
     .sort((a, b) => b.metrics.noiCents - a.metrics.noiCents);
   const zeroNoi = shownProperties.length - noiRanking.length;
   const cards = selected ? null : cardSeries(monthly, period, now);
-  const totalExpenses = expenseBreakdown.reduce((s, e) => s + e.amountCents, 0);
 
   return (
     <>
@@ -116,11 +105,6 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           <p>The selected property is unavailable. Showing the portfolio report.</p>
         </Alert>
       )}
-      {notice && (
-        <Alert tone={notice.tone}>
-          <div>{notice.text}</div>
-        </Alert>
-      )}
 
       {params.period === 'CUSTOM' &&
         (period.key !== 'CUSTOM' || params.from !== range.from || params.to !== range.to) && (
@@ -132,11 +116,12 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
         <RangePicker
           period={period}
           basePath="/returns"
-          extra={selected ? { property: selected.propertyId } : {}}
+          // What is looked for among the expenses goes along to another range or property.
+          extra={{ ...scopeParams, ...expenses.asked }}
           now={now}
         />
         <form method="get" className="row">
-          {Object.entries(range).map(([name, value]) => (
+          {Object.entries({ ...range, ...expenses.asked }).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
           <Field label="Property">
@@ -386,45 +371,17 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
         </p>
       </section>
 
-      <Card>
-        <div className={`card-header ${styles.expenseHead}`}>
-          <div className={styles.headTitle}>
-            <h3>Expense breakdown</h3>
-            <span className="muted">{formatUsd(totalExpenses)} total</span>
-          </div>
-          <a className="btn btn-secondary btn-sm" href={addHref}>
-            + Add expense
-          </a>
-        </div>
-        {expenseBreakdown.length === 0 ? (
-          <p className="muted">No expenses this period.</p>
-        ) : (
-          <ul
-            className={`${styles.barList} ${styles.twoColumns}`}
-            aria-label="Expenses by category"
-          >
-            {expenseBreakdown.map((entry) => {
-              const share = totalExpenses > 0 ? (entry.amountCents / totalExpenses) * 100 : 0;
-              return (
-                <li key={entry.category}>
-                  <span>{entry.label}</span>
-                  <strong>
-                    {formatUsd(entry.amountCents)}{' '}
-                    <span className="muted">· {share.toFixed(1)}%</span>
-                  </strong>
-                  {share > 0 && (
-                    <span
-                      className={`${styles.bar} ${styles.expenseBar}`}
-                      style={{ width: `${share}%` }}
-                      aria-hidden="true"
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
+      {choices.length > 0 && (
+        <Expenses
+          list={expenses}
+          byCategory={expenseBreakdown}
+          properties={choices}
+          propertyId={selected?.propertyId}
+          path="/returns"
+          params={kept}
+          adding={params.add !== undefined}
+        />
+      )}
 
       {homes.length > 0 && (
         <Mortgages
@@ -433,67 +390,6 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           properties={homes}
           adding={params.mortgage === 'new'}
         />
-      )}
-
-      {adding && (
-        <Card id="add-expense">
-          <CardHeader
-            title="Add expense"
-            action={
-              <a className="btn btn-ghost btn-sm" href={`/returns?${query()}`}>
-                Cancel
-              </a>
-            }
-          />
-          <form method="post" action="/returns/expense" className="form">
-            {Object.entries(range).map(([name, value]) => (
-              <input key={name} type="hidden" name={name} value={value} />
-            ))}
-            <input type="hidden" name="returnProperty" value={selected?.propertyId ?? 'all'} />
-            <FormRow columns={3}>
-              <Field label="Property">
-                <Select name="propertyId" required defaultValue={selected?.propertyId ?? ''}>
-                  <option value="" disabled>
-                    Choose a property
-                  </option>
-                  {overview.properties.map((p) => (
-                    <option key={p.propertyId} value={p.propertyId}>
-                      {p.propertyName}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Category">
-                <Select name="category" required>
-                  {EXPENSE_CATEGORIES.map((category) => (
-                    <option key={category} value={category}>
-                      {EXPENSE_CATEGORY_LABELS[category]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Amount">
-                <Input name="amount" inputMode="decimal" placeholder="250.00" required />
-              </Field>
-            </FormRow>
-            <FormRow columns={3}>
-              <Field label="Date">
-                <Input name="occurredOn" type="date" required />
-              </Field>
-              <Field label="Vendor">
-                <Input name="vendor" placeholder="Optional" />
-              </Field>
-              <Field label="Description">
-                <Input name="description" placeholder="Optional" />
-              </Field>
-            </FormRow>
-            <div className="row">
-              <Button type="submit" variant="primary">
-                Save expense
-              </Button>
-            </div>
-          </form>
-        </Card>
       )}
     </>
   );

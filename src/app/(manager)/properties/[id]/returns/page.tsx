@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { loadExpenseList } from '@/components/returns/expense-view';
 import { mortgageViews } from '@/components/returns/mortgage-view';
 import { ReturnsWorkspace } from '@/components/workspace/ReturnsWorkspace';
 import { requireManagerRole } from '@/lib/auth/access';
@@ -8,7 +9,10 @@ import { propertiesDb } from '@/lib/properties/data';
 import { resolveReturnsPeriod } from '@/lib/returns/queries';
 import { first, type WorkspaceSearch } from '../routing';
 
-export default async function PropertyReturnsPage({ params, searchParams }: {
+export default async function PropertyReturnsPage({
+  params,
+  searchParams,
+}: {
   params: Promise<{ id: string }>;
   searchParams: Promise<WorkspaceSearch>;
 }) {
@@ -23,14 +27,21 @@ export default async function PropertyReturnsPage({ params, searchParams }: {
     now,
     id,
   );
-  const [property, workspaceReturns, unit, mortgages] = await Promise.all([
-    propertiesDb(session.organizationId).getProperty(id),
+  const properties = propertiesDb(session.organizationId);
+  const asked = { category: first(query.category), q: first(query.q), page: first(query.page) };
+  const [property, workspaceReturns, unit, mortgages, expenses, names] = await Promise.all([
+    properties.getProperty(id),
     loadPropertyWorkspaceReturns(session.organizationId, id, period),
-    unitId ? propertiesDb(session.organizationId).getUnit(id, unitId) : Promise.resolve(null),
+    unitId ? properties.getUnit(id, unitId) : null,
     listMortgages(session.organizationId, id),
+    // They are entered for a property, not for a home.
+    unitId ? null : loadExpenseList(session.organizationId, period, asked, { propertyId: id, now }),
+    unitId ? [] : properties.listPropertyNames(),
   ]);
   if (!property || !workspaceReturns || (unitId && !unit)) notFound();
-  const returns = unit ? workspaceReturns.units.find((row) => row.unitId === unit.id) : workspaceReturns.property;
+  const returns = unit
+    ? workspaceReturns.units.find((row) => row.unitId === unit.id)
+    : workspaceReturns.property;
   if (!returns) notFound();
   return (
     <ReturnsWorkspace
@@ -38,6 +49,11 @@ export default async function PropertyReturnsPage({ params, searchParams }: {
       propertyId={id}
       propertyName={property.name}
       mortgages={mortgageViews(mortgages, [property], now)}
+      expenses={expenses}
+      // An archived one is not among the others, and still has expenses to put right.
+      properties={
+        names.some((other) => other.id === id) ? names : [{ id, name: property.name }, ...names]
+      }
       now={now}
     />
   );

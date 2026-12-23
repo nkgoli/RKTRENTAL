@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
           loader: path.join(dir, 'scripts/react-streaming-fix.mjs'),
         },
         {
-          test: /[\\/]next[\\/]dist[\\/]client[\\/]components[\\/](layout-router|router-reducer[\\/]reducers[\\/]server-patch-reducer)\.js$/,
+          test: /[\\/]next[\\/]dist[\\/]client[\\/]components[\\/](layout-router|router-reducer[\\/]reducers[\\/](server-patch|navigate)-reducer)\.js$/,
           loader: path.join(dir, 'scripts/next-router-fix.mjs'),
         },
       );

@@ -33,3 +33,4 @@ export type { ToastInput, ToastTone } from './Toast';
 export { SearchField } from './SearchField';
 export { FilterBar } from './FilterBar';
 export { RowMenu } from './RowMenu';
+export { useAnchor } from './useAnchor';

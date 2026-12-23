@@ -7,6 +7,7 @@
  * as a projection.
  */
 
+import { addExpenseHref } from '@/lib/expenses/core';
 import { mortgagesHref } from '@/lib/mortgages/core';
 import type { ActualAmount, ActualReturns, DerivedMetric } from '@/lib/returns/actual';
 import {
@@ -298,7 +299,7 @@ export function neededInputs(
       linkLabel: actual.income.excluded.undatedCount ? 'Review payments' : 'Review leases',
     });
   const expenses = actual.expenses.total;
-  const addExpense = `/returns?${new URLSearchParams({ property: propertyId, add: '1' })}#add-expense`;
+  const addExpense = addExpenseHref(propertyId);
   if (expenses.status === 'unavailable')
     out.push({
       id: 'expenses',

@@ -162,7 +162,7 @@ describe('actual versus projected in the ROI workspace', () => {
     expect(within(expenses).getByText('Not recorded')).toBeTruthy();
     expect(within(expenses).queryByText('$0')).toBeNull();
     expect(panel().getByRole('link', { name: 'Add expense' }).getAttribute('href')).toBe(
-      '/returns?property=a&add=1#add-expense',
+      '/returns?property=a&add=1#expenses',
     );
 
     fireEvent.click(panel().getByRole('button', { name: 'YTD' }));
@@ -306,7 +306,7 @@ describe('actual versus projected in the ROI workspace', () => {
     expect(summary.getByText('Expenses · not recorded')).toBeTruthy();
     expect(summary.getByText('Loan payments · not recorded')).toBeTruthy();
     expect(summary.getByRole('link', { name: 'Add expense →' }).getAttribute('href')).toBe(
-      '/returns?property=a&add=1#add-expense',
+      '/returns?property=a&add=1#expenses',
     );
     const table = within(
       summary.getByRole('region', { name: 'Actual and projected amounts, summary' }),

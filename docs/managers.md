@@ -74,11 +74,15 @@ summarises occupancy, rent due and open work across the portfolio.
   lease, property or unit.
 - **Expenses and returns** (`/returns`) — record expenses per property and
   review NOI, cash flow, cap rate, cash-on-cash return, ROI and yield. The
-  rates are per year, whatever range you look at. Enter each loan under
-  **Mortgages** with its monthly payment (without escrow) and the day of its
-  first payment: cash flow then counts every payment that has come due since
-  the property's records in RocketRental begin. For a refinanced loan, enter
-  the last payment of the old one and add the new one.
+  rates are per year, whatever range you look at. **Expenses** lists what was
+  spent, here and on each property's **Returns & ROI** tab. Click a category
+  or search to find one, then **Edit** to put it right, move it to another
+  property or remove it. An expense dated after this month is **Upcoming**:
+  it counts once its month begins. Enter each loan under **Mortgages** with
+  its monthly payment (without escrow) and the day of its first payment: cash
+  flow then counts every payment that has come due since the property's
+  records in RocketRental begin. For a refinanced loan, enter the last
+  payment of the old one and add the new one.
 - **Rent comps** (`/rent-comps`) — compare a unit's rent with nearby comps
   before setting market rent.
 - **Integrations** (`/integrations`) — connect or disconnect payment,

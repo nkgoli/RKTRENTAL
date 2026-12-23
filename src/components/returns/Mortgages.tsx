@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Card } from '@/components/ui';
+import { Button, Card, useAnchor } from '@/components/ui';
 import { formatMoney } from '@/lib/ledger/statement';
-import type { MortgageProperty, MortgageView } from './mortgage-view';
+import type { EntryProperty } from './EntryDialog';
+import type { MortgageView } from './mortgage-view';
 import { MortgageDialog } from './MortgageDialog';
 import styles from './mortgages.module.css';
+import returns from './returns.module.css';
 
 /** What is paid on the loans of one property, or of all of them. */
 export function Mortgages({
@@ -15,16 +17,17 @@ export function Mortgages({
 }: {
   mortgages: MortgageView[];
   /** What a mortgage can be for; with a single property there is nothing to choose. */
-  properties: MortgageProperty[];
+  properties: EntryProperty[];
   /** Opens the form right away. */
   adding?: boolean;
 }) {
   const [open, setOpen] = useState<MortgageView | 'new' | null>(adding ? 'new' : null);
+  useAnchor('mortgages');
   const several = properties.length > 1;
   const running = mortgages.filter((mortgage) => mortgage.running);
   const cost = running.reduce((sum, { monthlyCents }) => sum + monthlyCents, 0);
   return (
-    <Card id="mortgages">
+    <Card id="mortgages" className={returns.anchor}>
       <div className="card-header">
         <div className={styles.head}>
           <h3>{several ? 'Mortgages' : 'Mortgage'}</h3>

@@ -103,7 +103,8 @@ describe('property and unit workspace render', () => {
     expect(html).toContain('<span>Expenses</span><b>$3,000.00</b>');
     expect(html).toContain('<th scope="row">Oct ’26</th><td class="num">$18,000.00</td><td class="num">$3,000.00</td><td class="num">$15,000.00</td>');
     expect(html).toContain('Income statement');
-    expect(html).not.toContain('Expense breakdown');
+    // They are entered for the whole property.
+    expect(html).not.toContain('Add expense');
   });
 
   it('renders the property overview grid from its supplied record', () => {

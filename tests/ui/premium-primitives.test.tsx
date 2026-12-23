@@ -281,6 +281,33 @@ describe('SearchField and FilterBar', () => {
     vi.useRealTimers();
   });
 
+  it('keeps what is typed while an earlier search is still being answered', () => {
+    vi.useFakeTimers();
+    window.history.replaceState({}, '', '/tenants');
+    const view = render(<SearchField placeholder="Search tenants" />);
+    const input = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search tenants' });
+    const type = (value: string, wait: number) => {
+      fireEvent.change(input, { target: { value } });
+      act(() => {
+        vi.advanceTimersByTime(wait);
+      });
+    };
+    type('ali', 300);
+    type('alice', 100);
+    // The page for "ali" arrives.
+    view.rerender(<SearchField placeholder="Search tenants" defaultValue="ali" />);
+    expect(input.value).toBe('alice');
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(replace).toHaveBeenLastCalledWith('/tenants?q=alice', { scroll: false });
+    view.rerender(<SearchField placeholder="Search tenants" defaultValue="alice" />);
+    // Something else on the page, or going back, still changes it.
+    view.rerender(<SearchField placeholder="Search tenants" defaultValue="" />);
+    expect(input.value).toBe('');
+    vi.useRealTimers();
+  });
+
   it('FilterBar is a GET form with hidden params, count and clear link, never an Apply button', () => {
     const out = html(
       <FilterBar

@@ -135,7 +135,7 @@ describe('actual versus projected comparison', () => {
       text: expect.stringContaining('3 ROI assumptions'),
     });
     expect(needed[1].href).toBe('/properties/P%201/leases');
-    expect(needed[2].href).toBe('/returns?property=P+1&add=1#add-expense');
+    expect(needed[2].href).toBe('/returns?property=P+1&add=1#expenses');
   });
 
   it('treats an explicit zero loan as recorded zero debt service', () => {

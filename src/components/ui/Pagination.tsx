@@ -19,12 +19,15 @@ export function Pagination({
   total,
   size = PAGE_SIZE,
   noun = 'rows',
+  scroll,
   href,
 }: {
   page: number;
   total: number;
   size?: number;
   noun?: string;
+  /** False keeps the page where it is, for a list further down on it. */
+  scroll?: boolean;
   href: (page: number) => string;
 }) {
   const pages = Math.max(1, Math.ceil(total / size));
@@ -38,7 +41,7 @@ export function Pagination({
       </span>
       <span className="pager-links">
         {page > 1 ? (
-          <Link className="chip" href={href(page - 1)} rel="prev">
+          <Link className="chip" href={href(page - 1)} rel="prev" scroll={scroll}>
             ‹ Prev
           </Link>
         ) : (
@@ -50,7 +53,7 @@ export function Pagination({
           {page} / {pages}
         </span>
         {page < pages ? (
-          <Link className="chip" href={href(page + 1)} rel="next">
+          <Link className="chip" href={href(page + 1)} rel="next" scroll={scroll}>
             Next ›
           </Link>
         ) : (

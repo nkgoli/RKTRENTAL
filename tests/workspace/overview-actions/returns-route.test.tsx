@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   returns: vi.fn(),
   period: vi.fn(),
   mortgages: vi.fn(),
+  names: vi.fn(),
+  expenses: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error('not found');
   }),
@@ -18,6 +20,10 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock('@/lib/mortgages/service', () => ({ listMortgages: mocks.mortgages }));
+vi.mock('@/lib/expenses/service', () => ({
+  countExpenses: async () => 1,
+  listExpenses: mocks.expenses,
+}));
 vi.mock('@/app/(manager)/returns/actions', () => ({}));
 vi.mock('@/lib/auth/access', () => ({
   requireManagerRole: async () => ({ organizationId: 'org' }),
@@ -25,7 +31,11 @@ vi.mock('@/lib/auth/access', () => ({
 vi.mock('@/lib/properties/data', () => ({
   propertiesDb: (org: string) => {
     expect(org).toBe('org');
-    return { getProperty: mocks.property, getUnit: mocks.unit };
+    return {
+      getProperty: mocks.property,
+      getUnit: mocks.unit,
+      listPropertyNames: mocks.names,
+    };
   },
 }));
 vi.mock('@/lib/metrics', () => ({ loadPropertyWorkspaceReturns: mocks.returns }));
@@ -57,6 +67,19 @@ beforeEach(() => {
   mocks.property.mockResolvedValue({ id: 'p1', name: 'Cedar Row' });
   mocks.unit.mockImplementation(async (_property, id) => (id === 'u1' ? { id: 'u1' } : null));
   mocks.period.mockResolvedValue(period);
+  mocks.names.mockResolvedValue([{ id: 'p2', name: 'Maple Court' }]);
+  mocks.expenses.mockResolvedValue([
+    {
+      id: 'e1',
+      propertyId: 'p1',
+      propertyName: 'Cedar Row',
+      category: 'REPAIRS',
+      amountCents: 12550,
+      occurredOn: new Date('2026-05-04'),
+      vendor: 'Lone Star Roofing',
+      description: null,
+    },
+  ]);
   mocks.mortgages.mockResolvedValue([
     {
       id: 'm1',
@@ -88,6 +111,9 @@ describe('scoped report and analysis access', () => {
     );
     expect(html).toContain('<strong>Lone Oak Bank</strong><small>Since Mar 2022</small>');
     expect(html).toContain('$1,850.00 <small>a month</small>');
+    expect(html).toContain(
+      'aria-label="Edit Repairs and maintenance, $125.50, May 4, 2026">Edit</button>',
+    );
     expect(mocks.unit).not.toHaveBeenCalled();
     expect(mocks.returns).toHaveBeenCalledWith('org', 'p1', period);
     expect(mocks.mortgages).toHaveBeenCalledWith('org', 'p1');
@@ -102,8 +128,9 @@ describe('scoped report and analysis access', () => {
     );
     expect(html).toContain('Unit income follows settled payments');
     expect(html).toContain('Projections cover the whole property.');
-    // A loan is on the whole property.
+    // A loan is on the whole property, and so is an expense.
     expect(html).not.toContain('Lone Oak Bank');
+    expect(html).not.toContain('Lone Star Roofing');
     expect(html).toContain('unit=u1&amp;period=YTD');
     expect(html).toContain('name="unit" value="u1"');
     expect(mocks.unit).toHaveBeenCalledWith('p1', 'u1');

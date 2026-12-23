@@ -15,6 +15,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 ### Sample data
 
 - The sample portfolio is dated around the day it is added: leases end over the coming year, and twelve months of rent, expenses and repairs lead up to today. Nearly all of its leases used to end on December 31, 2026, which would have emptied it on January 1.
+- The large demo (`npm run demo:seed`) has nothing dated later than today. Upcoming leases were entered on days still to come, and early in a month its expenses were paid already.
 - `npm run db:seed` leaves sample data that is there already alone. It used to put back whatever had been changed. To start over, run `npm run db:reset` first, or `scripts\start.ps1 -ResetDatabase` on Windows.
 - **Renewals ahead** on Home reads **1 day** for a lease that ends tomorrow and **Ends today** on its last day. It used to say "1 days" and "0 days".
 

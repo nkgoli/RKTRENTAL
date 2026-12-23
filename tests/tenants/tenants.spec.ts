@@ -96,7 +96,7 @@ for (const width of [1280, 390]) {
         chargeCount: 0,
         paymentCount: 0,
         autopayCount: 0,
-        tenant: { emailRemindersEnabled: false, smsRemindersEnabled: false },
+        tenant: { emailRemindersEnabled: true, smsRemindersEnabled: false },
       });
       const tenantId = promoted.tenantId!;
       await promotion.getByRole('link', { name: 'View tenant', exact: true }).click();

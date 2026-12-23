@@ -122,6 +122,11 @@ async function seedDatabase() {
   const membershipRows: Prisma.LeaseTenantCreateManyInput[] = [];
   const draftRows: Prisma.LeaseDraftCreateManyInput[] = [];
   const setupFees = new Map<string, SetupFees>();
+  // Leases are written twelve days before they start. Those that start later were in the last days.
+  const writtenAt = new Map(plan.leases.map(({ id, startDate }, index) => {
+    const planned = day(startDate, -12);
+    return [id, planned < now ? planned : day(now, -1 - index % 9)];
+  }));
   // The lease before this one in the same home: its deposits stay held through a renewal.
   const before = new Map<string, { leaseId: string; held: Held }>();
   for (const lease of plan.leases) {
@@ -145,7 +150,7 @@ async function seedDatabase() {
       signedAt: lease.status === 'DRAFT' ? null : day(lease.startDate, -7),
       templateId: template.id, templateVersion: template.version,
       termsSnapshot: asJson(storedTerms(draft)),
-      createdAt: day(lease.startDate, -12),
+      createdAt: writtenAt.get(lease.id),
     });
     membershipRows.push({ organizationId, leaseId: lease.id, tenantId: lease.tenantId, isPrimary: true });
     if (lease.status !== 'ENDED')
@@ -159,8 +164,8 @@ async function seedDatabase() {
   await createManyInChunks(plan.leases.flatMap((lease): Prisma.LeaseEventCreateManyInput[] => [
     { id: `demo-event-${lease.id}-created`, organizationId, leaseId: lease.id,
       kind: 'CREATED', message: lease.status === 'DRAFT' ? 'Saved as draft' : 'Drafted from the lease template',
-      actorName: 'Jordan Mills', createdAt: day(lease.startDate, -12) },
-    ...(lease.renewal ? [{ id: `demo-event-${lease.id}-renewed`, organizationId,
+      actorName: 'Jordan Mills', createdAt: writtenAt.get(lease.id) },
+    ...(lease.renewal && lease.status !== 'DRAFT' ? [{ id: `demo-event-${lease.id}-renewed`, organizationId,
       leaseId: lease.id, kind: 'RENEWED' as const, message: 'Renewal signed with a rent increase',
       actorName: 'Jordan Mills', createdAt: day(lease.startDate, -7) }] : []),
   ]), (data) => prisma.leaseEvent.createMany({ data }));
@@ -329,6 +334,7 @@ async function seedDatabase() {
   for (const property of properties) {
     for (let month = addMonths(plan.currentMonth, -60); month <= plan.currentMonth; month = addMonths(month, 1)) {
       const date = new Date(`${month}-15T00:00:00.000Z`);
+      if (date > now) continue;
       for (const [category, factor] of [['TAXES', 0.22], ['INSURANCE', 0.09], ['REPAIRS', 0.12], ['MANAGEMENT', 0.08]] as const) {
         expenses.push({ id: `demo-expense-${property.slug}-${month}-${category}`, organizationId,
           propertyId: propertyId(property.slug), category, amount: Math.round(property.baseRent * property.count * factor),

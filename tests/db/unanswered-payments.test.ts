@@ -180,6 +180,19 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('bank payments (PostgreS
     expect((await theirs.stored()).status).toBe('SUCCEEDED');
   });
 
+  it('without a number at the bank are only settled by a manager', async () => {
+    const { id, organizationId, stored } = await sent(8);
+    await client.payment.update({ where: { id }, data: { providerReference: null } });
+    const bank = new Bank();
+    await askAboutPayments({ client, now, provider: bank });
+    expect(await settle({ id, organizationId }, true, bank)).toEqual({
+      received: true,
+      byBank: false,
+    });
+    expect(bank.asked).not.toContain(null);
+    expect((await stored()).status).toBe('SUCCEEDED');
+  });
+
   it('keep the answer that arrives while a manager decides', async () => {
     const paid = await sent(8);
     const bank = new Bank();

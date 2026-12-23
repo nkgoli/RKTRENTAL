@@ -93,6 +93,8 @@ The S3 adapter also accepts `AWS_S3_BUCKET`, `AWS_REGION`,
 `S3_*` settings. For test runs, `RUN_DB_INTEGRATION=1` opts the PostgreSQL
 integration tests into `npm test` after `npm run db:migrate` and `npm run
 db:seed`; use a database that can be thrown away. `.github/workflows/ci.yml`
-shows every switch there is.
+shows the other switches. Only the loan examples have one more, `RUN_ROI_DEMO_DB`:
+see `docs/analysis/fictional-roi-examples.md`.
+
 `ROCKETRENTAL_DEMO_MANAGER_PASSWORD` and `ROCKETRENTAL_DEMO_TENANT_PASSWORD`
 override the passwords used by browser tests when testing a custom seed.

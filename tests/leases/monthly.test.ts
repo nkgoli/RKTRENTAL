@@ -198,6 +198,11 @@ describe('the months from before a ledger began', () => {
     expect(list(lease(), charged('2026-09', '2026-10', '2026-11', '2026-12'))).toEqual([]);
   });
 
+  it('are there while the lease runs, not before it is signed or once it is over', () => {
+    for (const status of ['DRAFT', 'ENDED', 'TERMINATED'] as const)
+      expect(list(lease({ status, startDate: day('2026-10-16') }), [])).toEqual([]);
+  });
+
   it('go back twelve months at most', () => {
     const old = lease({ startDate: day('2024-03-01') });
     expect(list(old)).toHaveLength(12);

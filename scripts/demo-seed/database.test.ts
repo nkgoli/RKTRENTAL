@@ -36,6 +36,17 @@ describe('seeded database audit', () => {
       expect(refunds).toBeGreaterThan(0);
       expect(new Set(reports.map((report) => report.status))).toEqual(new Set(['invited', 'in_progress', 'completed', 'archived']));
       for (const unit of units) expect(maintenance.filter((request) => request.unitId === unit.id).length).toBeGreaterThanOrEqual(10);
+      // Nothing has happened yet that is still to come, whichever day the data is made on.
+      const later = { gt: new Date() };
+      expect(await Promise.all([
+        db.lease.count({ where: { organizationId, createdAt: later } }),
+        db.leaseEvent.count({ where: { organizationId, createdAt: later } }),
+        db.leaseEvent.count({ where: { organizationId, kind: 'RENEWED', lease: { status: 'DRAFT' } } }),
+        db.payment.count({ where: { organizationId, OR: [{ createdAt: later }, { paidAt: later }] } }),
+        db.expense.count({ where: { organizationId, occurredOn: later } }),
+        db.maintenanceRequest.count({ where: { organizationId, OR: [{ createdAt: later }, { completedAt: later }] } }),
+        db.application.count({ where: { organizationId, appliedAt: later } }),
+      ])).toEqual([0, 0, 0, 0, 0, 0, 0]);
       const byUnit = new Map<string, typeof leases>();
       for (const lease of leases) {
         byUnit.set(lease.unitId, [...(byUnit.get(lease.unitId) ?? []), lease]);

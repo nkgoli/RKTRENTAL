@@ -2,6 +2,7 @@
  * Pure tenant-portal rules: occupant parsing, notice and renewal wording, file badges and the
  * recent-activity feed. No database, clock or storage access, so it is unit-testable as is.
  */
+import { goesOn, type LeaseTermName } from '@/lib/leases/current';
 import { formatUsd } from '@/lib/ledger/core';
 import { formatDate } from '@/lib/properties/format';
 import type { Receipt } from '@/lib/tenant-pay/core';
@@ -39,9 +40,9 @@ export type LeaseNotice =
 export function leaseNotice(
   lease: {
     endDate: Date;
+    term: LeaseTermName;
     noticeGivenAt: Date | null;
     moveOutDate: Date | null;
-    monthToMonth?: boolean;
     /** The next lease for this home is already set up, so there is nothing to renew. */
     followed?: boolean;
   },
@@ -65,13 +66,13 @@ export function leaseNotice(
       moveOutDate: lease.moveOutDate,
     };
   }
-  if (lease.monthToMonth || lease.followed) return null;
+  if (lease.term === 'MONTHLY' || lease.followed) return null;
   const left = daysBetween(now, lease.endDate);
   if (left >= 0 && left <= RENEWAL_WINDOW_DAYS) {
     return {
       kind: 'renewal',
       title: 'Renewal coming up',
-      body: `Your lease ends ${formatDate(lease.endDate)}. Tell ${managerName} if you want to renew.`,
+      body: `Your lease ${goesOn(lease) ? 'goes month to month after' : 'ends'} ${formatDate(lease.endDate)}. Tell ${managerName} if you want to renew.`,
     };
   }
   return null;

@@ -3,7 +3,7 @@ import { agreementOf } from '@/lib/lease-create/agreement';
 import { coerceDraft, savedSteps, settle } from '@/lib/lease-create/draft-model';
 import { feesFromDraft, startingFees } from '@/lib/lease-create/fees';
 import { onlyOccupants } from '@/lib/lease-create/format';
-import { isMonthToMonth, withColumns } from '@/lib/lease-create/lease-terms';
+import { withColumns } from '@/lib/lease-create/lease-terms';
 import { renewalDefaults } from '@/lib/lease-create/start';
 import { LEASE_FIELDS } from '@/lib/lease-create/fields';
 import { STEP, emptyDraft, type WizardDraft } from '@/lib/lease-create/types';
@@ -11,7 +11,7 @@ import {
   endDateFor,
   endOptionDates,
   hasOverlap,
-  renewalWindow,
+  parseWizardTerms,
   suggestedEndDate,
   validateAgreement,
   validatePeople,
@@ -52,13 +52,13 @@ const wording = (draft: WizardDraft) =>
     .join('\n');
 
 describe('lease term dates', () => {
-  it('knows which stored leases have no end', () => {
-    const monthly = ready({ endOption: 'month-to-month' });
-    expect(isMonthToMonth({ draft: { data: { draft: monthly } } })).toBe(true);
-    expect(isMonthToMonth({ draft: { data: { draft: ready() } } })).toBe(false);
-    // Older leases keep the dates they were made with.
-    expect(isMonthToMonth({ termsSnapshot: { wizard: { ...monthly, flow: 1 } } })).toBe(false);
-    expect(isMonthToMonth({})).toBe(false);
+  it('says what happens at the end date', () => {
+    const term = (overrides: Partial<WizardDraft>) => parseWizardTerms(ready(overrides))?.term;
+    expect(term({ options: ['auto-renew'] })).toBe('FIXED_THEN_MONTHLY');
+    expect(term({ options: [] })).toBe('FIXED');
+    // There is no end date then for anything to happen at.
+    expect(term({ endOption: 'month-to-month', options: [] })).toBe('MONTHLY');
+    expect(term({ endOption: 'month-to-month', options: ['auto-renew'] })).toBe('MONTHLY');
   });
 
   it.each([
@@ -72,6 +72,20 @@ describe('lease term dates', () => {
   ] as const)('%s %s ends %s', (start, option, end) => {
     expect(iso(endDateFor(day(start), option, null))).toBe(end);
   });
+
+  it.each([
+    ['2027-05-01', 5, '2027-05-31'],
+    ['2027-05-15', 20, '2027-05-31'],
+    // What the first payment covers is never cut short.
+    ['2027-05-05', 5, '2027-06-04'],
+    ['2027-05-15', 5, '2027-06-04'],
+  ])(
+    'month to month from %s with rent on day %s closes its first month on %s',
+    (from, due, end) => {
+      expect(iso(endDateFor(day(from), 'month-to-month', null, due))).toBe(end);
+      expect(endOptionDates(from, due).monthToMonth).toBe(end);
+    },
+  );
 
   it('uses the date typed for a custom end, and nothing until one is typed', () => {
     expect(iso(endDateFor(day('2027-05-01'), 'custom', day('2027-09-30')))).toBe('2027-09-30');
@@ -94,11 +108,6 @@ describe('lease term dates', () => {
       endDate: '2027-11-30',
       leaseType: 'fixed',
     });
-  });
-
-  it('starts a renewal the day after the source ends', () => {
-    const window = renewalWindow(day('2026-11-30'));
-    expect([iso(window.startDate), iso(window.endDate)]).toEqual(['2026-12-01', '2027-11-30']);
   });
 
   it('treats adjacent terms as free and shared days as taken', () => {
@@ -395,6 +404,7 @@ describe('starting a lease', () => {
   const source = {
     unitId: 'unit',
     endDate: day('2028-02-29'),
+    term: 'FIXED' as const,
     monthlyRent: '1500',
     deposit: '1500',
     petDeposit: '250',

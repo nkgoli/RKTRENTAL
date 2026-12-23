@@ -282,7 +282,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
       [`setup:move-in-fee:${leaseId}`, '150'],
     ]);
     const { rows } = buildLeaseStatement({
-      lease: leaseTerms(lease),
+      lease: { ...leaseTerms(lease), nextStart: null },
       charges: lease.charges.map(toLedgerCharge),
       payments: [],
       asOf: today,

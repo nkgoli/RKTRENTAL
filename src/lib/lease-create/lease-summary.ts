@@ -4,9 +4,11 @@ import {
   type ChargesPreview,
   type PreviewRow,
 } from '@/lib/ledger/lease-setup';
+import { goesOn } from '@/lib/leases/current';
 import { feesFromDraft } from './fees';
 import { amountText, longDate, ordinal } from './format';
 import type { WizardDraft } from './types';
+import { termOf } from './validation';
 
 /** The facts and charges a lease opens with, the same wherever it is written, read or signed. */
 
@@ -27,7 +29,7 @@ const isCharged = (value: string) => Number(parseMoney(value) ?? 0) > 0;
 export type MoveIn = {
   rows: PreviewRow[];
   totalCents: number;
-  /** The rent that follows, one row for each month up to the end date. */
+  /** The rent that follows, one row for each month up to the end date, or further if it goes on. */
   recurring: PreviewRow[];
 };
 
@@ -61,6 +63,7 @@ export function moveInCharges(draft: WizardDraft, asOf?: Date): MoveIn | null {
   const preview = previewScheduledCharges({
     startDate,
     endDate,
+    goesOn: goesOn({ term: termOf(draft) }),
     fees: feesFromDraft(draft),
     asOf: asOf ?? startDate,
   });

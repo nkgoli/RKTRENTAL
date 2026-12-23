@@ -3,6 +3,7 @@
  * upcoming rent derived from the lease schedule), which payments settled each, and a display status.
  * Nothing here reads the database or the clock.
  */
+import { goesOn, type LeaseSpan } from '@/lib/leases/current';
 import {
   addMonths,
   computeBalance,
@@ -12,13 +13,14 @@ import {
   monthStart,
   rentKey,
   rentDueDate,
+  rentRunsOn,
   startOfUtcDay,
   type Cents,
   type ChargeKindName,
-  type LeaseTerms,
   type LedgerCharge,
   type LedgerPayment,
   type PaidWithName,
+  type RentSchedule,
 } from './core';
 
 export type StatementStatus = 'PAID' | 'PARTIAL' | 'LATE' | 'DUE' | 'SCHEDULED' | 'RETURNED';
@@ -162,18 +164,20 @@ const compareCharges = (a: LedgerCharge, b: LedgerCharge) =>
   (a.description ?? '').localeCompare(b.description ?? '');
 
 /**
- * Rent charges the lease schedule implies for months after asOf (through the lease end) that have
- * no stored row. Stored rent charges are never duplicated and past months are never invented.
+ * Rent charges the lease schedule implies for months after asOf that have no stored row: through the
+ * lease end, and the next one where it goes on from month to month. Stored rent charges are never
+ * duplicated and past months are never invented.
  */
 export function scheduledRent(
-  lease: LeaseTerms,
+  lease: RentSchedule,
   charges: LedgerCharge[],
   asOf: Date,
 ): LedgerCharge[] {
   if (lease.status !== 'ACTIVE' || lease.monthlyRentCents <= 0) return [];
   const have = new Set(charges.map((c) => c.description));
   const today = startOfUtcDay(asOf).getTime();
-  const last = monthKey(lease.endDate);
+  const next = addMonths(monthKey(asOf), 1);
+  const last = goesOn(lease) && monthKey(lease.endDate) < next ? next : monthKey(lease.endDate);
   const out: LedgerCharge[] = [];
   for (
     let month = [monthKey(lease.startDate), monthKey(asOf)].sort().at(-1) as string;
@@ -182,7 +186,7 @@ export function scheduledRent(
   ) {
     const description = rentKey(lease.id, month);
     const dueDate = rentDueDate(month, lease.rentDueDay);
-    if (have.has(description) || dueDate.getTime() <= today || dueDate < startOfUtcDay(lease.startDate) || dueDate > startOfUtcDay(lease.endDate)) continue;
+    if (have.has(description) || dueDate.getTime() <= today || !rentRunsOn(lease, dueDate)) continue;
     out.push({
       leaseId: lease.id,
       kind: 'RENT',
@@ -244,7 +248,7 @@ export function statementStatus(input: {
 
 /** Builds one lease's statement rows, oldest first, including scheduled upcoming rent. */
 export function buildLeaseStatement(input: {
-  lease: LeaseTerms;
+  lease: RentSchedule;
   charges: LedgerCharge[];
   payments: LedgerPayment[];
   asOf: Date;
@@ -307,20 +311,27 @@ export function termLabel(start: Date, end: Date): string {
   return fmt(start) === fmt(end) ? fmt(start) : `${fmt(start)} – ${fmt(end)}`;
 }
 
+/** The same for a lease: "Since May 2026" while it goes from month to month. */
+export const spanLabel = ({ start, end, monthly }: LeaseSpan): string =>
+  monthly ? `Since ${termLabel(start, start)}` : termLabel(start, end);
+
 /**
  * Period heading for a group of listed charges. The lease term is used only when the listed charges
- * reach both ends of it; otherwise the heading spans the charges actually shown.
+ * reach both ends of it, and don't go on beyond; otherwise the heading spans the charges shown.
  */
 export function periodLabel(
-  term: { start: Date; end: Date },
+  lease: Pick<RentSchedule, 'startDate' | 'endDate' | 'term'>,
   rows: Pick<StatementRow, 'dueDate'>[],
 ): string {
-  if (rows.length === 0) return termLabel(term.start, term.end);
+  const { startDate: start, endDate: end } = lease;
+  if (rows.length === 0) return termLabel(start, end);
   const times = rows.map((r) => r.dueDate.getTime());
   const first = new Date(Math.min(...times));
   const last = new Date(Math.max(...times));
-  const covers = monthKey(first) <= monthKey(term.start) && monthKey(last) >= monthKey(term.end);
-  return covers ? termLabel(term.start, term.end) : termLabel(first, last);
+  const covers =
+    monthKey(first) <= monthKey(start) &&
+    (goesOn(lease) ? monthKey(last) === monthKey(end) : monthKey(last) >= monthKey(end));
+  return covers ? termLabel(start, end) : termLabel(first, last);
 }
 
 /** Always two decimal places: $3,395.00, -$12.50. */

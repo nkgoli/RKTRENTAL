@@ -3,6 +3,7 @@ import { requireManagerRole } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 
 import { resolveRentSelection, rentGap, loadRentProperties } from '@/lib/analysis/rent';
+import { runningLease } from '@/lib/leases/current';
 import { RentAnalysisComps } from './RentAnalysisComps';
 import { HomeCard, homeCards } from '@/components/properties/HomeCard';
 import { PageHeader } from '@/components/shell/PageHeader';
@@ -112,20 +113,17 @@ export default async function RentAnalysisPage({
   const implicit = facts.type === 'SINGLE_UNIT' ? facts.units.find((u) => u.isImplicit) : undefined;
   const subject =
     resolved.unit ?? (implicit ? property.units.find((u) => u.id === implicit.id) : undefined);
-  const today = new Date(new Date().toISOString().slice(0, 10));
   const leases = await db.lease.findMany({
     where: {
       organizationId: session.organizationId,
       unitId: { in: property.units.map((u) => u.id) },
       status: 'ACTIVE',
-      startDate: { lte: today },
-      endDate: { gte: today },
     },
-    select: { id: true, unitId: true, monthlyRent: true },
+    select: { unitId: true, startDate: true, endDate: true, term: true, monthlyRent: true },
   });
   const currentRent = (id: string) => {
-    const matches = leases.filter((l) => l.unitId === id);
-    return matches.length === 1 ? Number(matches[0].monthlyRent) : null;
+    const lease = runningLease(leases.filter((l) => l.unitId === id));
+    return lease && Number(lease.monthlyRent);
   };
   const baselineOf = (u: (typeof property.units)[number]) => currentRent(u.id) ?? u.listedRent;
   const gaps = property.units.map((u) => rentGap(u.marketRent, baselineOf(u)));

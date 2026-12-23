@@ -3,7 +3,8 @@
  * database and never reads the clock, so every result is reproducible from its inputs.
  *
  * Conventions:
- * - Rent is due on the lease's selected day (1–28) for each billing cycle it covers.
+ * - Rent is due on the lease's selected day (1–28) for each billing cycle it covers. A lease that goes
+ *   on after its end date covers every month until they move out or the next lease on its home starts.
  * - A charge is identified by a deterministic key (`rent:<lease>:<YYYY-MM>`, `late-fee:<lease>:<YYYY-MM>`)
  *   stored in Charge.description, so planning is idempotent.
  * - Only SUCCEEDED payments settle charges. PENDING payments are tracked separately; FAILED and
@@ -11,7 +12,7 @@
  * - Payments settle the oldest charge first (rent before late fee within the same due date).
  */
 
-import { lastDay } from '@/lib/leases/current';
+import { goesOn, lastDay, type LeaseTermName } from '@/lib/leases/current';
 
 export type Cents = number;
 export type ChargeKindName = 'RENT' | 'LATE_FEE' | 'DEPOSIT' | 'OTHER';
@@ -29,7 +30,14 @@ export type LeaseTerms = {
   rentDueDay?: number;
   status: 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';
   moveOutDate?: Date | null;
+  /** What happens at the end date. */
+  term: LeaseTermName;
+  /** The first day that rent is charged for after the end date, when that isn't the next day. */
+  monthlyFrom?: Date | null;
 };
+
+/** What rent is planned from. The next lease on the home takes over with its first day. */
+export type RentSchedule = LeaseTerms & { nextStart: Date | null };
 
 export type LedgerCharge = {
   id?: string;
@@ -182,12 +190,25 @@ function firstLedgerMonth(
   return start;
 }
 
+/** Whether rent comes due on a lease on that day. */
+export function rentRunsOn(lease: RentSchedule, day: Date): boolean {
+  if (day < startOfUtcDay(lease.startDate)) return false;
+  if (day <= startOfUtcDay(lease.endDate)) return true;
+  const { monthlyFrom, nextStart, moveOutDate } = lease;
+  return (
+    goesOn(lease) &&
+    (!monthlyFrom || day >= monthlyFrom) &&
+    (!nextStart || day < nextStart) &&
+    (!moveOutDate || day <= moveOutDate)
+  );
+}
+
 /**
  * Monthly rent charges that should exist for a lease up to asOf but do not yet. Calling it again
  * with the created charges included returns an empty list.
  */
 export function planRentCharges(
-  lease: LeaseTerms,
+  lease: RentSchedule,
   existing: LedgerCharge[],
   payments: LedgerPayment[],
   asOf: Date,
@@ -196,16 +217,15 @@ export function planRentCharges(
   if (lease.status !== 'ACTIVE' || lease.monthlyRentCents <= 0) return [];
   assertCents(lease.monthlyRentCents);
   const asOfMonth = monthKey(asOf);
-  const last = [asOfMonth, monthKey(lease.endDate)].sort()[0];
   const have = new Set(existing.map((c) => c.description));
   const out: NewCharge[] = [];
   for (
     let month = firstLedgerMonth(lease, payments, asOfMonth, monthsBack);
-    month <= last;
+    month <= asOfMonth;
     month = addMonths(month, 1)
   ) {
     const dueDate = rentDueDate(month, lease.rentDueDay);
-    if (dueDate < startOfUtcDay(lease.startDate) || dueDate > startOfUtcDay(lease.endDate)) continue;
+    if (!rentRunsOn(lease, dueDate)) continue;
     const description = rentKey(lease.id, month);
     if (have.has(description)) continue;
     out.push({
@@ -228,7 +248,7 @@ const EVERY_MONTH = 1200;
  * back, and money from before then would find no rent to pay, and be credit.
  */
 export function ledgerReach(
-  lease: LeaseTerms,
+  lease: RentSchedule,
   existing: LedgerCharge[],
   payments: LedgerPayment[],
   paidAt: Date,
@@ -259,7 +279,8 @@ const DEPOSIT_BACK_DAYS = 30;
  * The charges a lease still answers for: all of them while it runs. Once it is over, a balance on it
  * is a debt someone is asked to pay, so what nobody owes is left out:
  * - everything, if it was over before it began or on the day it did;
- * - rent for after its last day, which may already have been charged;
+ * - rent for after its last day, which may already have been charged. One that went on from month to
+ *   month until the next lease has no such rent: that lease has been charged for it;
  * - the part of its deposit that was given back. A refund leaves its charge unpaid, and money given
  *   back at the end is the deposit. What went back while the lease ran was a payment, like one that
  *   was made twice, and the deposit is still there.
@@ -267,7 +288,7 @@ const DEPOSIT_BACK_DAYS = 30;
 export function owedCharges<
   T extends Pick<LedgerCharge, 'kind' | 'dueDate' | 'amountCents'>,
 >(
-  lease: Pick<LeaseTerms, 'status' | 'startDate' | 'endDate' | 'moveOutDate'>,
+  lease: Pick<LeaseTerms, 'status' | 'startDate' | 'endDate' | 'moveOutDate' | 'term'>,
   charges: T[],
   payments: Pick<LedgerPayment, 'status' | 'amountCents' | 'refundedAt'>[],
 ): (T & Pick<LedgerCharge, 'returnedCents'>)[] {
@@ -279,8 +300,9 @@ export function owedCharges<
   let givenBack = payments
     .filter((p) => p.status === 'REFUNDED' && (p.refundedAt?.getTime() ?? since) >= since)
     .reduce((sum, p) => sum + p.amountCents, 0);
+  const taken = goesOn(lease) && !lease.moveOutDate;
   return charges
-    .filter((charge) => charge.kind !== 'RENT' || startOfUtcDay(charge.dueDate) <= last)
+    .filter((charge) => charge.kind !== 'RENT' || taken || startOfUtcDay(charge.dueDate) <= last)
     .map((charge) => {
       const returnedCents =
         charge.kind === 'DEPOSIT' ? Math.min(givenBack, charge.amountCents) : 0;

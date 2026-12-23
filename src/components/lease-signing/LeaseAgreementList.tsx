@@ -4,7 +4,6 @@ import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import type { PrismaClient } from '@prisma/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
-import { isMonthToMonth } from '@/lib/lease-create/lease-terms';
 import { statusLabel, term, unitLabel } from '@/lib/leases/format';
 import { FileLinks } from './FileLinks';
 import styles from './signing.module.css';
@@ -73,7 +72,6 @@ export async function leaseAgreements(session: AuthSession, client: PrismaClient
           },
         },
       },
-      draft: { select: { data: true } },
       agreements: { orderBy: { version: 'desc' }, take: 1, include: { parties: true } },
       documents: { where: { agreementFiles: { some: {} } }, orderBy: { createdAt: 'desc' } },
     },
@@ -109,7 +107,7 @@ export function LeaseAgreementList({
           </span>
           <div className={styles.lease}>
             <strong>{unitLabel(lease.unit.property, lease.unit)}</strong>
-            <span>{term(lease.startDate, lease.endDate, isMonthToMonth(lease))}</span>
+            <span>{term(lease.startDate, lease.endDate, lease.term === 'MONTHLY')}</span>
           </div>
           <div className={styles.leaseActions}>
             {state && <Badge tone={state.tone}>{state.label}</Badge>}

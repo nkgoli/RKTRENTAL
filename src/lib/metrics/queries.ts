@@ -56,9 +56,11 @@ export async function loadPropertyWorkspaceReturns(
           leases: {
             where: { status: 'ACTIVE' },
             select: {
+              unitId: true,
               monthlyRent: true,
               startDate: true,
               endDate: true,
+              term: true,
               tenants: { orderBy: { isPrimary: 'desc' }, select: { tenant: { select: { name: true } } } },
             },
           },

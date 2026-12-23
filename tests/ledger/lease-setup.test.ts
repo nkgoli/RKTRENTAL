@@ -12,7 +12,7 @@ import {
   prorateFirstMonth,
   scheduledRent,
   setupKey,
-  type LeaseTerms,
+  type RentSchedule,
   type LedgerCharge,
   type SetupFees,
 } from '../../src/lib/ledger';
@@ -111,7 +111,7 @@ describe('ledger rows after sending', () => {
     const preview = previewScheduledCharges({ startDate, endDate, fees: fifthFees, asOf: d('2027-05-01') });
     expect(preview.proration?.cents).toBe(125_323);
     expect(preview.monthly.map((row) => iso(row.date))).toEqual(['2027-06-05', '2027-07-05', '2027-08-05']);
-    const fifthLease: LeaseTerms = { id: 'five', startDate, endDate, monthlyRentCents: 185_000, lateFeeCents: 0, graceDays: 5, rentDueDay: 5, status: 'ACTIVE' };
+    const fifthLease: RentSchedule = { id: 'five', startDate, endDate, monthlyRentCents: 185_000, lateFeeCents: 0, graceDays: 5, rentDueDay: 5, status: 'ACTIVE', term: 'FIXED', nextStart: null };
     const setup = planSetupCharges({ leaseId: fifthLease.id, startDate, endDate, fees: fifthFees }).map((charge) => ({ leaseId: fifthLease.id, ...charge }));
     const june = planRentCharges(fifthLease, setup, [], d('2027-06-10'));
     const stored = [...june, ...planRentCharges(fifthLease, [...setup, ...june], [], d('2027-07-10'))];
@@ -119,7 +119,7 @@ describe('ledger rows after sending', () => {
     expect(statement.rows.filter((row) => row.kind === 'RENT').map((row) => iso(row.dueDate))).toEqual(['2027-05-15', '2027-06-05', '2027-07-05', '2027-08-05']);
     expect(new Set(statement.rows.map((row) => row.description)).size).toBe(statement.rows.length);
   });
-  const lease: LeaseTerms = {
+  const lease: RentSchedule = {
     id: 'L9',
     startDate: d('2027-05-15'),
     endDate: d('2027-09-14'),
@@ -127,6 +127,8 @@ describe('ledger rows after sending', () => {
     lateFeeCents: 5_000,
     graceDays: 5,
     status: 'ACTIVE',
+    term: 'FIXED',
+    nextStart: null,
   };
   const stored = (asOf: Date) => {
     const setup = planSetupCharges({ leaseId: lease.id, startDate: lease.startDate, endDate: lease.endDate, fees }).map(
@@ -157,6 +159,28 @@ describe('ledger rows after sending', () => {
       // The prorated May charge is the only rent row for May.
       expect(rentRows.find((r) => r.dueDate.toISOString().startsWith('2027-05'))?.amountCents).toBe(101_452);
     }
+  });
+
+  it('previews the first rent of a lease without an end, on whatever day it starts', () => {
+    const rent = (start: string, end: string, rentDueDay = 1, asOf = d('2027-05-01')) =>
+      previewScheduledCharges({
+        startDate: d(start),
+        endDate: d(end),
+        goesOn: true,
+        fees: { ...fees, rentDueDay },
+        asOf,
+      }).monthly.map((row) => iso(row.date));
+    expect(rent('2027-05-15', '2027-05-31')).toEqual(['2027-06-01']);
+    expect(rent('2027-05-01', '2027-05-31')).toEqual(['2027-05-01', '2027-06-01']);
+    expect(rent('2027-05-15', '2027-06-04', 5)).toEqual(['2027-06-05']);
+    expect(rent('2027-05-15', '2027-05-31', 20)).toEqual(['2027-05-20', '2027-06-20']);
+    // One that began months ago starts in the ledger with this month.
+    expect(rent('2027-01-15', '2027-01-31', 1, d('2027-05-10'))).toEqual([
+      '2027-05-01',
+      '2027-06-01',
+    ]);
+    // With a term, every month of it is shown.
+    expect(rent('2027-05-01', '2027-07-31')).toEqual(['2027-05-01', '2027-06-01', '2027-07-01']);
   });
 
   it('adds no stored duplicates when the planner runs again', () => {

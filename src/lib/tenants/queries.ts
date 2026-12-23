@@ -1,8 +1,9 @@
 import type { LeaseStatus, Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { owedCents } from '@/lib/ledger/core';
-import { toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
-import { currentLease, nextLeases } from '@/lib/leases/current';
+import { homeLeases, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
+import { currentLease, endsWithin, nextLeases, nextStart, spanOf } from '@/lib/leases/current';
+import { EXPIRING_DAYS } from '@/lib/leases/queries';
 import { todayUtc, toCents } from './format';
 import {
   deriveSetupChecklist,
@@ -34,7 +35,8 @@ export type TenantRow = {
   owes: { leaseId: string; cents: number }[];
   property: { id: string; name: string; isImplicit: boolean } | null;
   unit: { id: string; number: string } | null;
-  lease: { id: string; endDate: Date } | null;
+  /** `monthly`: it goes from month to month, so there is no end date to show. */
+  lease: { id: string; endDate: Date; monthly: boolean } | null;
 };
 
 export type TenantStats = {
@@ -159,7 +161,9 @@ export function organizationTenants(
       include: {
         leases: {
           where: { organizationId },
-          include: { lease: { include: { unit: { include: { property: true } } } } },
+          include: {
+            lease: { include: { unit: { include: { property: true, leases: homeLeases } } } },
+          },
         },
       },
     });
@@ -179,6 +183,7 @@ export function organizationTenants(
             b.endDate.getTime() - a.endDate.getTime(),
         );
       const current = leases[0] ?? null;
+      const span = current && spanOf(current, now, nextStart(current));
       const owes = leases.flatMap(({ id }) =>
         balances.has(id) ? [{ leaseId: id, cents: balances.get(id)! }] : [],
       );
@@ -202,7 +207,7 @@ export function organizationTenants(
             }
           : null,
         unit: current ? { id: current.unit.id, number: current.unit.number } : null,
-        lease: current ? { id: current.id, endDate: current.endDate } : null,
+        lease: span && { id: current.id, endDate: span.end, monthly: Boolean(span.monthly) },
       };
     });
   }
@@ -262,11 +267,17 @@ export function organizationTenants(
 
     async stats(): Promise<TenantStats> {
       const rows = await loadRows();
-      const in60 = new Date(today.getTime() + 60 * 86_400_000);
       const ago30 = new Date(today.getTime() - 30 * 86_400_000);
       const active = await client.lease.findMany({
         where: { organizationId, status: 'ACTIVE' },
-        select: { id: true, unitId: true, status: true, startDate: true, endDate: true },
+        select: {
+          id: true,
+          unitId: true,
+          status: true,
+          startDate: true,
+          endDate: true,
+          term: true,
+        },
       });
       const next = nextLeases(active);
       const renewals = new Set([...next.values()].map((lease) => lease.id));
@@ -279,7 +290,7 @@ export function organizationTenants(
           ({ id, startDate }) => startDate >= ago30 && startDate <= today && !renewals.has(id),
         ).length,
         endingSoon: active.filter(
-          ({ id, endDate }) => endDate >= today && endDate <= in60 && !next.has(id),
+          (lease) => endsWithin(lease, EXPIRING_DAYS, today) && !next.has(lease.id),
         ).length,
         outstandingCents,
         lateTenants: renting.filter((r) => r.balanceCents > 0).length,
@@ -321,7 +332,7 @@ export function organizationTenants(
             include: {
               lease: {
                 include: {
-                  unit: { include: { property: true } },
+                  unit: { include: { property: true, leases: homeLeases } },
                   // Repair photos stay on their maintenance request, not in the lease's documents.
                   documents: {
                     where: { maintenancePhoto: { is: null } },

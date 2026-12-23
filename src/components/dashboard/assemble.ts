@@ -10,6 +10,8 @@ import {
   type DashboardData,
   type LedgerLease,
 } from '@/lib/dashboard/queries';
+import { endsWithin, nextLeases, type LeaseTermName } from '@/lib/leases/current';
+import { EXPIRING_DAYS } from '@/lib/leases/queries';
 import { propertiesDb } from '@/lib/properties/data';
 import { unitName } from '@/lib/properties/format';
 import { loadPaymentsOverview, monthKey } from '@/lib/ledger';
@@ -124,7 +126,11 @@ export function attentionStrip(
 }
 
 type TenantLease = LedgerLease & {
+  unitId: string;
+  status: string;
+  startDate: Date;
   endDate: Date;
+  term: LeaseTermName;
   tenants: { isPrimary: boolean; tenant: { name: string } }[];
 };
 
@@ -133,18 +139,20 @@ export function assembleLeaseSignals(leases: readonly TenantLease[], now: Date) 
   const day = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const asOf = new Date(day + DAY_MS - 1);
   const pastDueTenants: PastDueTenant[] = [];
-  let expiringSoonCount = 0;
-  let endingWithin60Count = 0;
+  const next = nextLeases(leases);
+  const ending = (days: number) =>
+    leases.filter((lease) => !next.has(lease.id) && endsWithin(lease, days, now)).length;
   for (const lease of leases) {
-    const end = lease.endDate.getTime();
-    if (end >= day && end <= day + EXPIRING_STRIP_DAYS * DAY_MS) expiringSoonCount += 1;
-    if (end >= day && end <= day + 60 * DAY_MS) endingWithin60Count += 1;
     if (overdueSummary([lease], asOf).overdueLeaseCount > 0) {
       const name = lease.tenants[0]?.tenant.name ?? 'Tenant';
       pastDueTenants.push({ leaseId: lease.id, name, initials: initialsOf(name) });
     }
   }
-  return { pastDueTenants, expiringSoonCount, endingWithin60Count };
+  return {
+    pastDueTenants,
+    expiringSoonCount: ending(EXPIRING_STRIP_DAYS),
+    endingWithin60Count: ending(EXPIRING_DAYS),
+  };
 }
 
 export async function loadDashboardView(

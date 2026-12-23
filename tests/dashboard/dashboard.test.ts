@@ -9,6 +9,8 @@ describe('dashboard ledger summaries', () => {
     const series = collectionMonths(
       [
         {
+          status: 'ACTIVE',
+          term: 'FIXED',
           startDate: new Date('2026-09-15T00:00:00.000Z'),
           endDate: new Date('2027-01-31T00:00:00.000Z'),
           monthlyRent: '1000.00',
@@ -33,13 +35,30 @@ describe('dashboard ledger summaries', () => {
   it('counts what somebody pays after leaving, and no rent for a lease that was called off', () => {
     const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
     const paid = (on: string) => [{ status: 'SUCCEEDED', amount: '1000.00', paidAt: day(on) }];
-    const lease = { monthlyRent: '1000.00', startDate: day('2026-01-01') };
+    const lease = {
+      status: 'ENDED',
+      term: 'FIXED' as const,
+      monthlyRent: '1000.00',
+      startDate: day('2026-01-01'),
+    };
     const series = collectionMonths(
       [
         { ...lease, endDate: day('2026-08-31'), payments: paid('2026-10-05') },
-        { ...lease, startDate: day('2026-09-10'), endDate: day('2026-09-10'), payments: [] },
+        {
+          ...lease,
+          status: 'TERMINATED',
+          startDate: day('2026-09-10'),
+          endDate: day('2026-09-10'),
+          payments: [],
+        },
         // It begins in November, and its deposit came in with the signature.
-        { ...lease, startDate: day('2026-11-01'), endDate: day('2027-10-31'), payments: paid('2026-10-20') },
+        {
+          ...lease,
+          status: 'ACTIVE',
+          startDate: day('2026-11-01'),
+          endDate: day('2027-10-31'),
+          payments: paid('2026-10-20'),
+        },
       ],
       now,
     );
@@ -99,6 +118,7 @@ describe('loadDashboardData', () => {
       organizationId: 'org-1',
       unitId: 'unit-1',
       status: 'ACTIVE',
+      term: 'FIXED',
       startDate: new Date('2025-12-01T00:00:00Z'),
       endDate: new Date('2026-11-30T00:00:00Z'),
       monthlyRent: '1850.00',

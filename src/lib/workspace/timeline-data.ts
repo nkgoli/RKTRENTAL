@@ -1,6 +1,7 @@
 import { db } from '@/lib/db/client';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import { ensureRentCharges, loadPropertyLedger } from '@/lib/ledger';
+import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
 import { buildTimeline, type Timeline } from './timeline';
 import { reminderContent } from '@/lib/notifications/reminder-content';
 import { unitName } from '@/lib/properties/format';
@@ -18,17 +19,23 @@ export async function loadWorkspaceTimeline(organizationId: string, scope: Scope
       include: { tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } } },
     }),
   ]);
+  const starts = nextStarts(leases);
   return buildTimeline(
     units.map((unit) => ({ id: unit.id, label: unit.isImplicit ? 'Whole property' : unitName(unit.number) })),
-    leases.map((lease) => ({
-      id: lease.id,
-      unitId: lease.unitId,
-      status: lease.status,
-      startDate: lease.startDate,
-      endDate: lease.endDate,
-      monthlyRent: Number(lease.monthlyRent),
-      tenantName: lease.tenants[0]?.tenant.name ?? null,
-    })),
+    leases.map((lease) => {
+      const { end, monthly } = spanOf(lease, now, starts.get(lease.id));
+      return {
+        id: lease.id,
+        unitId: lease.unitId,
+        status: lease.status,
+        startDate: lease.startDate,
+        endDate: goesOn(lease) ? end : lease.endDate,
+        monthly: Boolean(monthly),
+        goesOn: goesOn(lease),
+        monthlyRent: Number(lease.monthlyRent),
+        tenantName: lease.tenants[0]?.tenant.name ?? null,
+      };
+    }),
     now,
   );
 }

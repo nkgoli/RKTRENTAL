@@ -9,8 +9,10 @@ import { requireManagerRole } from '@/lib/auth/access';
 import { tenantLogin } from '@/lib/auth/accounts';
 import { ensureRentCharges } from '@/lib/ledger';
 import { payableLeases } from '@/lib/ledger/received';
-import { describePayment, termLabel } from '@/lib/ledger/statement';
-import { lastDay, neverStarted, stayOf } from '@/lib/leases/current';
+import { describePayment, spanLabel } from '@/lib/ledger/statement';
+import { leavingDates } from '@/lib/leases/close';
+import { lastDay, neverStarted, nextStart, spanOf, stayOf } from '@/lib/leases/current';
+import { listedTerm } from '@/lib/leases/format';
 import { sessionChannel } from '@/lib/mail/channel';
 import { listTenantRequests } from '@/lib/maintenance';
 import { statusLabels } from '@/lib/maintenance/editor';
@@ -331,7 +333,7 @@ export default async function TenantDetailPage({
               {owes.length > 1
                 ? [
                     homesOwed > 1 && unitLabel(lease),
-                    homesOwed < owes.length && termLabel(lease.startDate, lastDay(lease)),
+                    homesOwed < owes.length && spanLabel(spanOf(lease, now, nextStart(lease))),
                     formatMoney(cents / 100),
                   ]
                     .filter(Boolean)
@@ -417,7 +419,7 @@ export default async function TenantDetailPage({
                   <dt>Term</dt>
                   <dd>
                     <Link href={`/leases/${currentLease.id}`}>
-                      {formatDate(currentLease.startDate)} – {formatDate(currentLease.endDate)}
+                      {listedTerm(currentLease, now, nextStart(currentLease))}
                     </Link>
                   </dd>
                   <dt>Occupants</dt>
@@ -596,8 +598,7 @@ export default async function TenantDetailPage({
             {docLeases.map((lease) => (
               <section key={lease.id} aria-label={`Documents for ${unitLabel(lease)}`}>
                 <Link className={styles.meta} href={`/leases/${lease.id}`}>
-                  Lease: {unitLabel(lease)} ({formatDate(lease.startDate)} –{' '}
-                  {formatDate(lease.endDate)})
+                  Lease: {unitLabel(lease)} ({spanLabel(spanOf(lease, now, nextStart(lease)))})
                 </Link>
                 {lease.documents.map((doc) => (
                   <div className={styles.file} key={doc.id}>
@@ -708,6 +709,7 @@ export default async function TenantDetailPage({
                   tenantName={tenant.name}
                   unitLabel={unitLabel(activeLease)}
                   leaseId={activeLease.id}
+                  left={leavingDates(activeLease, now)}
                   returnTo={returnTo}
                   action={moveOutAction.bind(null, tenant.id)}
                 />

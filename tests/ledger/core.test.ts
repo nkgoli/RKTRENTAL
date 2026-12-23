@@ -16,14 +16,14 @@ import {
   rentStatus,
   takesPayment,
   toCents,
-  type LeaseTerms,
+  type RentSchedule,
   type LedgerCharge,
   type LedgerPayment,
   type NewCharge,
 } from '../../src/lib/ledger/core';
 
 const d = (value: string) => new Date(`${value}T00:00:00.000Z`);
-const lease: LeaseTerms = {
+const lease: RentSchedule = {
   id: 'L1',
   startDate: d('2026-01-01'),
   endDate: d('2026-12-31'),
@@ -31,6 +31,8 @@ const lease: LeaseTerms = {
   lateFeeCents: 7500,
   graceDays: 5,
   status: 'ACTIVE',
+  term: 'FIXED',
+  nextStart: null,
 };
 const asCharge = (c: NewCharge): LedgerCharge => ({ ...c, amountCents: c.amountCents });
 const pay = (
@@ -383,8 +385,62 @@ describe('refunds', () => {
   });
 });
 
+describe('rent after the end date', () => {
+  const over: RentSchedule = { ...lease, startDate: d('2025-07-01'), endDate: d('2026-06-30') };
+  const on: RentSchedule = { ...over, term: 'FIXED_THEN_MONTHLY' };
+  const asOf = d('2026-10-20');
+  /** Every month since the first payment, which is what the ledger starts with. */
+  const months = (over: Partial<RentSchedule>, now = asOf, base = on) =>
+    planRentCharges({ ...base, ...over }, [], [pay(1000, 'SUCCEEDED', '2026-05-02')], now).map(
+      ({ description }) => description.slice(-7),
+    );
+
+  it('goes on for as long as the lease does', () => {
+    expect(months({ term: 'FIXED' })).toEqual(['2026-05', '2026-06']);
+    expect(months({})).toEqual(['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10']);
+    // The end date of a lease without one only closes its first month.
+    const monthly = {
+      term: 'MONTHLY',
+      startDate: d('2026-05-15'),
+      endDate: d('2026-05-31'),
+    } as const;
+    expect(months(monthly)).toEqual(['2026-06', '2026-07', '2026-08', '2026-09', '2026-10']);
+    expect(months({ ...monthly, rentDueDay: 20 })[0]).toBe('2026-05');
+  });
+
+  it('stops with a move-out, or with the next lease on the home', () => {
+    expect(months({ moveOutDate: d('2026-09-14') }).at(-1)).toBe('2026-09');
+    // They still live there on the day it is due.
+    expect(months({ moveOutDate: d('2026-10-01') }).at(-1)).toBe('2026-10');
+    expect(months({ nextStart: d('2026-09-15') }).at(-1)).toBe('2026-09');
+    expect(months({ nextStart: d('2026-09-01') }).at(-1)).toBe('2026-08');
+    // Neither takes anything off the term itself.
+    expect(months({ moveOutDate: d('2026-05-20'), nextStart: d('2026-06-01') })).toEqual([
+      '2026-05',
+      '2026-06',
+    ]);
+    expect(months({ status: 'ENDED', moveOutDate: d('2026-09-14') })).toEqual([]);
+  });
+
+  it('leaves out the months that nobody is asked to pay', () => {
+    expect(months({ monthlyFrom: d('2026-09-01') })).toEqual([
+      '2026-05',
+      '2026-06',
+      '2026-09',
+      '2026-10',
+    ]);
+    // The day that rent is due on decides, whatever day the month starts to count from.
+    expect(months({ monthlyFrom: d('2026-09-01'), rentDueDay: 15 })).toEqual([
+      '2026-05',
+      '2026-06',
+      '2026-09',
+      '2026-10',
+    ]);
+  });
+});
+
 describe('what is left of a lease that is over', () => {
-  const over: LeaseTerms = { ...lease, status: 'ENDED', moveOutDate: d('2026-09-12') };
+  const over: RentSchedule = { ...lease, status: 'ENDED', moveOutDate: d('2026-09-12') };
   const charge = (kind: LedgerCharge['kind'], cents: number, due: string): LedgerCharge => ({
     leaseId: 'L1',
     kind,
@@ -409,6 +465,23 @@ describe('what is left of a lease that is over', () => {
     expect(owedCents(sameDay, [october], [], asOf)).toBe(185000);
     // A lease that still runs owes it, notice or not.
     expect(owedCents({ ...over, status: 'ACTIVE' }, [october], [], asOf)).toBe(185000);
+  });
+
+  it('has the rent for as long as it went on', () => {
+    const on: RentSchedule = {
+      ...over,
+      term: 'FIXED_THEN_MONTHLY',
+      endDate: d('2026-06-30'),
+      moveOutDate: d('2026-09-12'),
+    };
+    const rents = ['2026-06-01', '2026-09-01', '2026-10-01'].map((due) =>
+      charge('RENT', 185000, due),
+    );
+    expect(owedCents(on, rents, [], asOf)).toBe(370000);
+    // One that stopped with its end date is over then, whenever they handed in the keys.
+    expect(owedCents({ ...on, term: 'FIXED' }, rents, [], asOf)).toBe(185000);
+    // Nobody moved out of one that was renewed, and what it charged was before the renewal began.
+    expect(owedCents({ ...on, moveOutDate: null }, rents, [], asOf)).toBe(555000);
   });
 
   it('does not ask for a deposit again that was given back', () => {

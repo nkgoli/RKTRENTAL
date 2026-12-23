@@ -7,11 +7,13 @@ import {
   addMonths,
   centsToDecimal,
   ensureRentCharges,
+  homeLeases,
   leaseTerms,
   monthKey,
   owedCharges,
   planRentCharges,
   rentDueDate,
+  rentSchedule,
   toCents,
   toLedgerCharge,
   toLedgerPayment,
@@ -102,6 +104,11 @@ async function passProcessingFees(organizationId: string, client: Client): Promi
   }
 }
 
+const withHome = {
+  unit: { include: { property: true, leases: homeLeases } },
+  tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },
+} satisfies Prisma.LeaseInclude;
+
 /** The tenant's own leases: two active ones once a lease has been renewed, and the ones they left. */
 async function findTenantLeases(
   client: Client,
@@ -116,10 +123,7 @@ async function findTenantLeases(
       tenants: { some: { tenantId, organizationId } },
     },
     orderBy: { startDate: 'asc' },
-    include: {
-      unit: { include: { property: true } },
-      tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },
-    },
+    include: withHome,
   });
   return leases.filter((lease) => lease.status === 'ACTIVE' || isFormerLease(lease, now));
 }
@@ -139,10 +143,7 @@ async function findTenantLeaseById(
       status,
       tenants: { some: { tenantId, organizationId } },
     },
-    include: {
-      unit: { include: { property: true } },
-      tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },
-    },
+    include: withHome,
   });
 }
 
@@ -176,7 +177,7 @@ const isOpen = ({ due }: Pick<Account, 'due'>) => due.totalDueCents > due.pendin
  * after the day on which the tenant wants to leave.
  */
 function nextRent({ lease, ledger }: Pick<Account, 'lease' | 'ledger'>, now: Date) {
-  const terms = leaseTerms(lease);
+  const terms = rentSchedule(lease);
   const month = monthKey(now);
   return [month, addMonths(month, 1)]
     .flatMap((key) =>

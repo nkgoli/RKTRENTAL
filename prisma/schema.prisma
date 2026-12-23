@@ -33,6 +33,13 @@ enum LeaseStatus {
   TERMINATED
 }
 
+/// What happens at a lease's end date. Month to month has none: there it only closes the first month.
+enum LeaseTerm {
+  FIXED
+  FIXED_THEN_MONTHLY
+  MONTHLY
+}
+
 enum ESignStatus {
   NOT_SENT
   SENT
@@ -402,6 +409,9 @@ model Lease {
   unit              Unit             @relation(fields: [unitId, organizationId], references: [id, organizationId])
   startDate         DateTime         @db.Date
   endDate           DateTime         @db.Date
+  term              LeaseTerm        @default(FIXED)
+  /// The first day that rent is charged for after the end date. Empty: right after it.
+  monthlyFrom       DateTime?        @db.Date
   monthlyRent       Decimal          @db.Decimal(12, 2)
   deposit           Decimal          @db.Decimal(12, 2)
   lateFee           Decimal          @default(0) @db.Decimal(12, 2)

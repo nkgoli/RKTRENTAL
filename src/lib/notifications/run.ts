@@ -1,9 +1,14 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { continuesAfterEnd, isMonthToMonth } from '@/lib/lease-create/lease-terms';
-import { nextLeases } from '@/lib/leases/current';
+import { goesOn, nextStart } from '@/lib/leases/current';
 import { formatUsd } from '@/lib/ledger/core';
-import { ensureRentCharges, leaseTerms, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
+import {
+  homeLeases,
+  ensureRentCharges,
+  rentSchedule,
+  toLedgerCharge,
+  toLedgerPayment,
+} from '@/lib/ledger/store';
 import type { OpenChannel } from '@/lib/mail/channel';
 import type { MailContent } from '@/lib/mail/layout';
 import { leaseEndMail, rentDueMail, rentLateMail, repairMail } from '@/lib/mail/messages';
@@ -190,17 +195,18 @@ async function leaseNotices(
     },
     select: {
       id: true,
-      unitId: true,
       status: true,
       startDate: true,
       endDate: true,
+      term: true,
+      monthlyFrom: true,
       monthlyRent: true,
       lateFee: true,
       graceDays: true,
       rentDueDay: true,
       noticeGivenAt: true,
       moveOutDate: true,
-      unit: home,
+      unit: { select: { ...home.select, leases: homeLeases } },
       tenants: { orderBy: [{ isPrimary: 'desc' }, { tenantId: 'asc' }], select: { tenant } },
       charges: true,
       payments: true,
@@ -214,7 +220,7 @@ async function leaseNotices(
   const ledgers = leases.map((lease) => ({
     lease,
     ledger: {
-      terms: leaseTerms(lease),
+      terms: rentSchedule(lease),
       charges: lease.charges.map((row) => ({
         ...toLedgerCharge(row),
         id: row.id,
@@ -275,35 +281,13 @@ async function leaseNotices(
     }
   }
 
-  if (on.LEASE_RENEWAL) {
-    const ending = leases.filter((lease) => endsSoon(lease, now));
-    // What a lease says about its end is in its wording, which is too much to read for all of them.
-    const homes = ending.length
-      ? await client.lease.findMany({
-          where: {
-            organizationId,
-            status: 'ACTIVE',
-            unitId: { in: ending.map(({ unitId }) => unitId) },
-          },
-          select: {
-            id: true,
-            unitId: true,
-            status: true,
-            startDate: true,
-            endDate: true,
-            termsSnapshot: true,
-            draft: { select: { data: true } },
-          },
-        })
-      : [];
-    const next = nextLeases(homes);
-    for (const lease of ending) {
-      const wording = homes.find(({ id }) => id === lease.id) ?? {};
-      // Renewed, let to somebody else, or without an end.
-      if (next.has(lease.id) || isMonthToMonth(wording)) continue;
+  if (on.LEASE_RENEWAL)
+    for (const lease of leases) {
+      // Renewed or let to somebody else.
+      if (!endsSoon(lease, now) || nextStart(lease)) continue;
       const { tenants, place } = about(lease);
       const { endDate: ends } = lease;
-      const continues = continuesAfterEnd(wording);
+      const continues = goesOn(lease);
       notices.push({
         kind: 'LEASE_RENEWAL',
         eventKey: `lease-renewal:${lease.id}:${ends.toISOString().slice(0, 10)}`,
@@ -312,7 +296,6 @@ async function leaseNotices(
         content: (reader) => leaseEndMail({ ...reader, place, ends, continues }),
       });
     }
-  }
   return notices;
 }
 

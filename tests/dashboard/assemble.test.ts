@@ -15,8 +15,12 @@ const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
 const lease = (id: string, tenant: string, endDate: Date, unpaidDue: string | null) => ({
   id,
+  unitId: `home-${id}`,
+  status: 'ACTIVE',
+  term: 'FIXED' as const,
   lateFee: '0.00',
   graceDays: 5,
+  startDate: day('2025-12-01'),
   endDate,
   tenants: [{ isPrimary: true, tenant: { name: tenant } }],
   charges: unpaidDue

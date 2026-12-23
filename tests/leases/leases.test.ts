@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
-import {
-  dateInput,
-  nextLeaseStart,
-  overlaps,
-  parseLeaseDate,
-  renewalEnd,
-  terminationEnd,
-} from '@/lib/leases/core';
+import { dateInput, nextLeaseStart, overlaps, parseLeaseDate, renewalEnd } from '@/lib/leases/core';
 import {
   activateLease,
   createLease,
@@ -33,6 +26,7 @@ function fakeDb() {
     unitId: string;
     startDate: Date;
     endDate: Date;
+    term: string;
     status: 'ACTIVE' | 'DRAFT' | 'TERMINATED';
     monthlyRent: string;
     deposit: string;
@@ -47,6 +41,7 @@ function fakeDb() {
       findMany: async () => [],
       createMany: async () => ({ count: 1 }),
     },
+    payment: { findMany: async () => [] },
     unit: {
       updateMany: async ({
         where,
@@ -68,7 +63,13 @@ function fakeDb() {
       findMany: async ({
         where,
       }: {
-        where: { organizationId: string; unitId: string; status: string; id?: { not: string } };
+        where: {
+          organizationId: string;
+          unitId: string;
+          status: string;
+          term?: { not: string };
+          id?: { not: string };
+        };
       }) =>
         leases
           .filter(
@@ -76,6 +77,7 @@ function fakeDb() {
               l.organizationId === where.organizationId &&
               l.unitId === where.unitId &&
               l.status === where.status &&
+              l.term !== where.term?.not &&
               l.id !== where.id?.not,
           )
           .map(({ startDate, endDate }) => ({ startDate, endDate })),
@@ -97,6 +99,7 @@ function fakeDb() {
           unitId: String(data.unitId),
           startDate: data.startDate as Date,
           endDate: data.endDate as Date,
+          term: String(data.term ?? 'FIXED'),
           status: data.status as 'ACTIVE' | 'DRAFT',
           monthlyRent: String(data.monthlyRent),
           deposit: String(data.deposit),
@@ -170,11 +173,6 @@ describe('lease dates', () => {
     );
     expect(dateInput(nextLeaseStart(terms.endDate))).toBe('2027-01-01');
     expect(dateInput(renewalEnd(day('2027-01-01')))).toBe('2027-12-31');
-  });
-
-  it('clamps termination to the lease term', () => {
-    expect(dateInput(terminationEnd(terms, day('2026-06-15')))).toBe('2026-06-15');
-    expect(dateInput(terminationEnd(terms, day('2025-12-01')))).toBe('2026-01-01');
   });
 });
 

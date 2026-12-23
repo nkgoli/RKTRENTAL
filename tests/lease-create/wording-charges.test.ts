@@ -124,6 +124,7 @@ describe('the lease says what the ledger charges', () => {
       lateFeeCents: 6000,
       graceDays: 6,
       rentDueDay: 1,
+      term: 'FIXED',
     };
     const rent: LedgerCharge = {
       id: 'rent',

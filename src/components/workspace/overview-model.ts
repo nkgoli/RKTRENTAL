@@ -24,6 +24,8 @@ export type OverviewUnit = {
   listedRent: number | null;
   leaseStart?: Date | null;
   leaseEnd?: Date | null;
+  /** Since when its lease goes from month to month. It has no end then. */
+  monthly?: Date | null;
   /** Another lease already starts when this one ends, so there is nothing to renew. */
   followed?: boolean;
   tenant: { id: string; name: string } | null;

@@ -27,6 +27,7 @@ function fakeDb() {
       unitId: 'unit-1',
       startDate: day('2026-01-01'),
       endDate: day('2026-11-30'),
+      term: 'FIXED',
       status: 'ACTIVE',
       monthlyRent: '1850.00',
       deposit: '1850.00',
@@ -58,9 +59,9 @@ function fakeDb() {
         where.id.in.filter((id) => id.startsWith('tenant-')).map((id) => ({ id })),
     },
     lease: {
-      findMany: async () =>
+      findMany: async ({ where }: { where: { term?: { not: string } } }) =>
         leases
-          .filter((l) => l.status === 'ACTIVE')
+          .filter((l) => l.status === 'ACTIVE' && l.term !== where.term?.not)
           .map((l) => ({ startDate: l.startDate as Date, endDate: l.endDate as Date })),
       findFirst: async ({ where }: { where: { id: string } }) =>
         leases.find((l) => l.id === where.id) ?? null,
@@ -122,6 +123,7 @@ describe('wizard lease creation service', () => {
       'lease-source',
       renewalDefaults({
         endDate: day('2026-11-30'),
+        term: 'FIXED',
         monthlyRent: '1900.00',
         deposit: '1850.00',
         lateFee: '75.00',

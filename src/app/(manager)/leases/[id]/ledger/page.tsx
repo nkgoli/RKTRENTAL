@@ -20,10 +20,13 @@ import {
   takesPayment,
 } from '@/lib/ledger';
 import { payableLeases } from '@/lib/ledger/received';
-import { formatMoney, termLabel } from '@/lib/ledger/statement';
+import { formatMoney, spanLabel } from '@/lib/ledger/statement';
+import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
+import { rentStarts } from '@/lib/leases/monthly';
 import { leasesDb } from '@/lib/leases/queries';
-import { leaseWriting } from '../agreement';
+import { rentSchedule } from '@/lib/ledger/store';
 import { leaseStatusBadge } from '../lease-view';
+import { UnchargedRent } from '../RentStart';
 import { ledgerSummary } from './ledger-summary';
 import styles from './ledger.module.css';
 import { unitName } from '@/lib/properties/format';
@@ -49,9 +52,19 @@ export default async function LeaseLedgerPage({
   if (!lease) notFound();
   const terms = await db.lease.findMany({
     where: { organizationId: session.organizationId, unitId: lease.unitId },
-    select: { id: true, startDate: true, endDate: true, status: true },
+    select: {
+      id: true,
+      unitId: true,
+      startDate: true,
+      endDate: true,
+      term: true,
+      moveOutDate: true,
+      status: true,
+    },
     orderBy: { startDate: 'desc' },
   });
+  const starts = nextStarts(terms);
+  const spanOn = (term: (typeof terms)[number]) => spanOf(term, now, starts.get(term.id));
   // The term picker only moves between leases on this unit in this organization.
   if (query.term && query.term !== lease.id && terms.some((t) => t.id === query.term))
     redirect(`/leases/${encodeURIComponent(query.term)}/ledger`);
@@ -68,10 +81,10 @@ export default async function LeaseLedgerPage({
   const payments = toPaymentViews(ledger.payments);
   const lastPayment = toLastPayment(ledger.lastPayment);
   const summary = ledgerSummary(ledger);
-  const { monthToMonth } = await leaseWriting(lease);
+  const span = spanOn(lease);
   const next =
     lease.status === 'ACTIVE' ? await leasesDb(session.organizationId).next(lease) : null;
-  const status = leaseStatusBadge({ ...lease, monthToMonth }, now, next);
+  const status = leaseStatusBadge(lease, now, next);
   const sandbox = connection?.provider === 'mock';
   const providerName = connection
     ? (findProvider(connection.kind, connection.provider)?.name ?? connection.provider)
@@ -82,7 +95,8 @@ export default async function LeaseLedgerPage({
   const unitPayments = workspaceTabHref(property.id, 'payments', lease.unitId);
   const tenantNames = lease.tenants.map(({ tenant }) => tenant.name).join(', ');
   const reminderChoices = choices.filter((c) => c.id === lease.id);
-  const period = periodLabel({ start: lease.startDate, end: lease.endDate }, ledger.rows);
+  const period = periodLabel(lease, ledger.rows);
+  const uncharged = goesOn(lease) ? rentStarts(rentSchedule(lease), lease.charges, now) : [];
   const recordable =
     query.record === undefined
       ? []
@@ -98,7 +112,7 @@ export default async function LeaseLedgerPage({
         actions={[]}
         meta={[
           lease.eSignStatus === 'SIGNED' ? 'Signed lease' : 'Lease not fully signed',
-          monthToMonth ? 'Month to month' : termLabel(lease.startDate, lease.endDate),
+          span.monthly ? 'Month to month' : spanLabel(span),
           `${lease.graceDays}-day grace period`,
         ].join(' · ')}
       />
@@ -120,7 +134,7 @@ export default async function LeaseLedgerPage({
               <AutoSubmitSelect name="term" defaultValue={lease.id}>
                 {terms.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {termLabel(t.startDate, t.endDate)} · {t.status.toLowerCase()}
+                    {spanLabel(spanOn(t))} · {t.status.toLowerCase()}
                   </option>
                 ))}
               </AutoSubmitSelect>
@@ -193,6 +207,9 @@ export default async function LeaseLedgerPage({
               </a>
             </span>
           </div>
+          {uncharged.length > 0 && (
+            <UnchargedRent leaseId={lease.id} placeLabel={title} starts={uncharged} />
+          )}
           <RentLedgerRows
             groups={[
               {

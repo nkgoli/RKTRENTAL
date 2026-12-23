@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { AuthSession } from '../auth/session';
 import { z } from 'zod';
+import { runningLease } from '../leases/current';
 import { clearRoiPath, demoProvenance, parseRoiInputs } from '../properties/roi-inputs';
 import {
   ENGINE_ID,
@@ -115,7 +116,6 @@ export function analysisService(session: Manager, db: PrismaClient) {
   > {
     if (!allowed) return fail('FORBIDDEN');
     if (!IdSchema.safeParse(propertyId).success) return fail('INVALID');
-    const observedDay = new Date(observedAt.toISOString().slice(0, 10));
     const p = await db.property.findFirst({
       where: propertyWhere(propertyId),
       include: {
@@ -123,13 +123,15 @@ export function analysisService(session: Manager, db: PrismaClient) {
           where: { organizationId, status: { not: 'ARCHIVED' } },
           include: {
             leases: {
-              where: {
-                organizationId,
-                status: 'ACTIVE',
-                startDate: { lte: observedDay },
-                endDate: { gte: observedDay },
+              where: { organizationId, status: 'ACTIVE' },
+              select: {
+                id: true,
+                unitId: true,
+                startDate: true,
+                endDate: true,
+                term: true,
+                monthlyRent: true,
               },
-              select: { id: true, monthlyRent: true },
             },
           },
         },
@@ -177,15 +179,16 @@ export function analysisService(session: Manager, db: PrismaClient) {
         'Recorded loan amount; confirm modeled acquisition debt. No terms inferred.',
       );
     // Only a complete current lease schedule maps to rent. Vacancies/list prices need manager confirmation.
-    const completeRent = p.units.length > 0 && p.units.every((u) => u.leases.length === 1);
+    const running = p.units.flatMap((u) => runningLease(u.leases, observedAt) ?? []);
+    const completeRent = p.units.length > 0 && running.length === p.units.length;
     const scheduledMonthlyRent = completeRent
-      ? p.units.reduce((sum, u) => sum + Number(u.leases[0].monthlyRent.toString()), 0)
+      ? running.reduce((sum, lease) => sum + Number(lease.monthlyRent.toString()), 0)
       : null;
     if (completeRent)
-      for (const u of p.units)
+      for (const lease of running)
         note(
           'input.income.monthlyRent',
-          u.leases[0].id,
+          lease.id,
           'lease',
           'Current ACTIVE scheduled monthly rent contribution; not collected payments.',
         );

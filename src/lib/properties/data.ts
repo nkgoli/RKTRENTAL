@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient, type UserRole } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { currentLease, nextLeases } from '@/lib/leases/current';
+import { currentLease, monthlySince, nextLeases, nextStart } from '@/lib/leases/current';
 import {
   demoValues,
   demoValuesAfterPatch,
@@ -99,7 +99,13 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
           include: {
             leases: {
               where: { status: 'ACTIVE' },
-              select: { monthlyRent: true, startDate: true, endDate: true },
+              select: {
+                unitId: true,
+                monthlyRent: true,
+                startDate: true,
+                endDate: true,
+                term: true,
+              },
             },
           },
         },
@@ -205,10 +211,14 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
 
     const live = property.units.filter((u) => u.status !== 'ARCHIVED');
     const occupied = live.filter((u) => u.status === 'OCCUPIED').length;
+    const now = new Date();
     const next = nextLeases(property.units.flatMap((u) => u.leases));
+    const monthlyFrom = (lease: Parameters<typeof monthlySince>[0] & { id: string }) =>
+      monthlySince(lease, now, next.get(lease.id)?.startDate);
     const units = property.units.map((u) => {
-      const lease = currentLease(u.leases);
+      const lease = currentLease(u.leases, now);
       const tenant = lease?.tenants[0]?.tenant ?? null;
+      const monthly = lease && monthlyFrom(lease);
       return {
         id: u.id,
         number: u.number,
@@ -222,15 +232,19 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
         rent: lease ? Number(lease.monthlyRent) : null,
         /** Term of the active lease shown on the overview's units table (read-only). */
         leaseStart: lease?.startDate ?? null,
-        leaseEnd: lease?.endDate ?? null,
+        leaseEnd: lease && !monthly ? lease.endDate : null,
+        /** Since when it goes from month to month. It has no end then. */
+        monthly,
         /** Another lease already starts when this one ends. */
         followed: lease ? next.has(lease.id) : false,
         tenant: tenant ? { id: tenant.id, name: tenant.name } : null,
       };
     });
-    const in90 = Date.now() + 90 * 24 * 3600 * 1000;
+    const in90 = now.getTime() + 90 * 24 * 3600 * 1000;
     const expiring = property.units.flatMap((u) =>
-      u.leases.filter((lease) => !next.has(lease.id) && lease.endDate.getTime() <= in90),
+      u.leases.filter(
+        (lease) => !next.has(lease.id) && !monthlyFrom(lease) && lease.endDate.getTime() <= in90,
+      ),
     ).length;
     const monthlyRent = units.reduce(
       (s, u) => s + (u.status === 'ARCHIVED' ? 0 : (u.rent ?? 0)),
@@ -291,7 +305,11 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
         { createdAt: 'desc' },
       ],
     });
-    const current = currentLease(unit.leases.filter((l) => l.status === 'ACTIVE'));
+    const now = new Date();
+    const current = currentLease(
+      unit.leases.filter((l) => l.status === 'ACTIVE'),
+      now,
+    );
     const primary = (l: (typeof unit.leases)[number]) => l.tenants[0]?.tenant ?? null;
 
     return {
@@ -317,6 +335,8 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
             id: current.id,
             startDate: current.startDate,
             endDate: current.endDate,
+            /** Since when it goes from month to month. The end date then says nothing. */
+            monthly: monthlySince(current, now, nextStart({ ...current, unit })),
             monthlyRent: Number(current.monthlyRent),
             deposit: Number(current.deposit),
             status: current.status,

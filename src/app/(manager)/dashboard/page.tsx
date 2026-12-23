@@ -329,13 +329,17 @@ export default async function DashboardPage({
                       · {formatUsd(lease.rentCents).replace(/\.00$/, '')}
                     </small>
                   </span>
-                  <span
-                    aria-label={`Lease ends ${fullDate(lease.endDate)}, in ${lease.daysUntil} days`}
-                  >
-                    <Badge tone={lease.daysUntil < 60 ? 'warning' : 'info'}>
-                      {shortDate(lease.endDate)} · {lease.daysUntil} days
-                    </Badge>
-                  </span>
+                  {lease.daysUntil < 0 ? (
+                    <Badge tone="danger">Ended {shortDate(lease.endDate)}</Badge>
+                  ) : (
+                    <span
+                      aria-label={`Lease ends ${fullDate(lease.endDate)}, in ${lease.daysUntil} days`}
+                    >
+                      <Badge tone={lease.daysUntil < 60 ? 'warning' : 'info'}>
+                        {shortDate(lease.endDate)} · {lease.daysUntil} days
+                      </Badge>
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

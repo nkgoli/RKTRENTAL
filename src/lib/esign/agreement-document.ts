@@ -159,7 +159,12 @@ export function agreementDocument(snapshot: unknown): AgreementDocument {
       body: readable(text(item.body)),
       ...(item.bold === true ? { bold: true } : {}),
     }));
-  const summary = one ? leaseSummary(coerceDraft(wizard)) : earlierSummary(s);
+  // Its own end date: how far a month-to-month lease's first rent goes has been worked out otherwise.
+  const end = text(s.endDate).slice(0, 10);
+  const draft = one ? coerceDraft(wizard) : null;
+  const summary = draft
+    ? leaseSummary({ ...draft, endDate: end || draft.endDate })
+    : earlierSummary(s);
   return {
     landlord: summary.facts.find((fact) => fact.label === 'Landlord')?.value ?? '',
     summary,

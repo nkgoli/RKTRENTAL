@@ -52,6 +52,7 @@ vi.mock('@/lib/esign/service', () => ({
 vi.mock('@/lib/lease-create/drafts', () => ({ loadLeaseDraft: async () => fixture.open }));
 vi.mock('@/lib/leases/reopen', () => ({ canReopen: async () => fixture.reopenable }));
 vi.mock('@/app/(manager)/leases/actions', () => ({
+  chargeFromAction: vi.fn(),
   editLeaseAction: vi.fn(),
   deleteDraftLeaseAction: vi.fn(),
 }));
@@ -201,9 +202,12 @@ beforeEach(() => {
         state: 'TX',
         postalCode: '78704',
       },
+      leases: [],
     },
     startDate: day('2025-12-01'),
     endDate: day('2026-11-30'),
+    term: 'FIXED',
+    monthlyFrom: null,
     createdAt: day('2025-11-10'),
     signedAt: day('2025-11-18'),
     monthlyRent: '1850',

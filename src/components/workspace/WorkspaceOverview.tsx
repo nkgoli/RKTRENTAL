@@ -162,7 +162,7 @@ function termOf(unit: OverviewUnit, timeline?: Timeline) {
     .find((row) => row.unitId === unit.id)
     ?.segments.find((segment) => segment.kind === 'current');
   const start = unit.leaseStart ?? current?.start ?? null;
-  const end = unit.leaseEnd ?? current?.end ?? null;
+  const end = unit.monthly ? null : (unit.leaseEnd ?? current?.end ?? null);
   return { start, end };
 }
 
@@ -207,11 +207,13 @@ function PhoneUnitRow({ row, today }: { row: UnitRowView; today: Date }) {
         </p>
         <p className={styles.caption}>
           {row.rent}
-          {unit.tenant && unit.leaseEnd
-            ? ` · ends ${formatDate(unit.leaseEnd)}`
-            : row.applicants
-              ? ` · ${row.applicants}`
-              : ''}
+          {unit.tenant && unit.monthly
+            ? ' · month to month'
+            : unit.tenant && unit.leaseEnd
+              ? ` · ends ${formatDate(unit.leaseEnd)}`
+              : row.applicants
+                ? ` · ${row.applicants}`
+                : ''}
         </p>
       </div>
       <Badge tone={row.status.tone}>
@@ -252,8 +254,9 @@ function PropertyUnits({
             ? `${formatMoney(unit.listedRent)} asking`
             : 'No asking rent'
           : formatMoney(unit.rent ?? unit.listedRent),
-      term:
-        term.start && term.end
+      term: unit.monthly
+        ? 'Month to month'
+        : term.start && term.end
           ? leaseTerm(term.start, term.end)
           : vacant
             ? (applicants ?? 'No active lease')
@@ -600,7 +603,11 @@ function UnitLeaseSummary({ unit }: { unit: UnitDetail }) {
         </div>
         <div>
           <dt>Term</dt>
-          <dd>{leaseTerm(current.startDate, current.endDate)}</dd>
+          <dd>
+            {current.monthly
+              ? `Month to month since ${formatDate(current.monthly)}`
+              : leaseTerm(current.startDate, current.endDate)}
+          </dd>
         </div>
         <div>
           <dt>Rent</dt>
@@ -653,7 +660,10 @@ export function unitNextSteps(
       linkLabel: 'Create lease',
       href: `/leases/new?unit=${unit.id}`,
     });
-  } else if (renewalDue({ leaseEnd: lease.endDate, followed: lease.followed }, today)) {
+  } else if (
+    !lease.monthly &&
+    renewalDue({ leaseEnd: lease.endDate, followed: lease.followed }, today)
+  ) {
     // Time left is the band's "Lease ends" figure; the step only names the date.
     steps.push({
       eyebrow: 'Renewal',
@@ -714,9 +724,17 @@ export function UnitOverview({
   const stats: SummaryStat[] = currentLease
     ? [
         {
-          label: 'Lease ends',
-          value: timeLeft(currentLease.endDate, today),
-          detail: formatDate(currentLease.endDate),
+          ...(currentLease.monthly
+            ? {
+                label: 'Lease',
+                value: 'Month to month',
+                detail: `Since ${formatDate(currentLease.monthly)}`,
+              }
+            : {
+                label: 'Lease ends',
+                value: timeLeft(currentLease.endDate, today),
+                detail: formatDate(currentLease.endDate),
+              }),
           href: `${base}/leases?unit=${unit.id}`,
         },
         repairs,

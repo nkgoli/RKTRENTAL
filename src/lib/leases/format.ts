@@ -1,5 +1,6 @@
 import type { ESignStatus, LeaseStatus } from '@prisma/client';
 import { formatDate, formatMoney, unitLabel } from '@/lib/properties/format';
+import { spanOf, type ClosedLease } from './current';
 import type { LeaseListItem } from './queries';
 
 export { formatDate, formatMoney, unitLabel };
@@ -18,14 +19,12 @@ export function term(start: Date, end: Date, monthToMonth = false) {
     : `${formatDate(start)} – ${formatDate(end)}`;
 }
 
-/** The term in a list of leases. Without an end, the end date is only how far rent is charged. */
-export function listedTerm(
-  lease: Pick<LeaseListItem, 'status' | 'startDate' | 'endDate'>,
-  openEnded: boolean,
-) {
-  return openEnded && lease.status === 'ACTIVE'
-    ? `Month to month · charged through ${formatDate(lease.endDate)}`
-    : term(lease.startDate, lease.endDate, openEnded && lease.status === 'DRAFT');
+/** How a lease stands: "Month to month since Dec 1, 2026", or when it runs. */
+export function listedTerm(lease: ClosedLease, now: Date, nextStart?: Date | null) {
+  const { start, end, monthly } = spanOf(lease, now, nextStart);
+  return monthly && lease.status === 'ACTIVE' && monthly <= now
+    ? `Month to month since ${formatDate(monthly)}`
+    : term(monthly ?? start, end, Boolean(monthly));
 }
 
 export function money(value: { toString(): string }) {

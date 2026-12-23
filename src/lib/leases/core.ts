@@ -17,13 +17,6 @@ export function renewalEnd(startDate: Date): Date {
   );
 }
 
-export function terminationEnd(lease: LeaseWindow, today: Date): Date {
-  const day = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
-  return new Date(
-    Math.max(lease.startDate.getTime(), Math.min(lease.endDate.getTime(), day.getTime())),
-  );
-}
-
 export function parseLeaseDate(value: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const date = new Date(`${value}T00:00:00.000Z`);

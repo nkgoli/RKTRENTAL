@@ -8,6 +8,10 @@ export type TimelineLease = {
   status: 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';
   startDate: Date;
   endDate: Date;
+  /** It goes from month to month today, so its end date says nothing. */
+  monthly?: boolean;
+  /** Not held to the end it was written with: once it is over, its end date is the day it was. */
+  goesOn?: boolean;
   monthlyRent: number;
   tenantName: string | null;
 };
@@ -28,6 +32,8 @@ export type TimelineSegment = {
   monthlyRent?: number;
   /** Original lease status, retained so terminal leases can say Ended/Terminated. */
   status?: TimelineLease['status'];
+  monthly?: boolean;
+  goesOn?: boolean;
 };
 
 export type TimelineRow = { unitId: string; label: string; segments: TimelineSegment[] };
@@ -50,11 +56,14 @@ export function daysBetween(from: Date, to: Date): number {
   return Math.round((utcDay(to) - utcDay(from)) / DAY);
 }
 
-export function leaseKind(lease: Pick<TimelineLease, 'status' | 'startDate' | 'endDate'>, today: number): SegmentKind {
+export function leaseKind(
+  lease: Pick<TimelineLease, 'status' | 'startDate' | 'endDate' | 'monthly'>,
+  today: number,
+): SegmentKind {
   if (lease.status === 'DRAFT') return 'draft';
   if (lease.status === 'ENDED' || lease.status === 'TERMINATED') return 'past';
-  if (lease.endDate.getTime() < today) return 'past';
   if (lease.startDate.getTime() > today) return 'next';
+  if (lease.endDate.getTime() < today && !lease.monthly) return 'past';
   return 'current';
 }
 
@@ -95,11 +104,13 @@ export function leaseTiming(
   end: Date,
   today: Date,
   status?: TimelineLease['status'],
+  monthly = false,
 ): string {
   const startDays = daysBetween(today, start);
   const endDays = daysBetween(today, end);
   switch (kind) {
     case 'current':
+      if (monthly) return 'Month to month';
       if (endDays <= 0) return 'Ends today';
       if (endDays === 1) return 'Ends tomorrow';
       if (endDays < 60) return `Ends in ${endDays} days`;
@@ -149,15 +160,28 @@ export function buildTimeline(units: TimelineUnit[], leases: TimelineLease[], no
     end: new Date(end),
     left: pct(clamp(start)),
     width: Math.max(pct(clamp(end)) - pct(clamp(start)), 0.8),
-    ...(lease ? { leaseId: lease.id, tenantName: lease.tenantName, monthlyRent: lease.monthlyRent, status: lease.status } : {}),
+    ...(lease
+      ? {
+          leaseId: lease.id,
+          tenantName: lease.tenantName,
+          monthlyRent: lease.monthlyRent,
+          status: lease.status,
+          monthly: lease.monthly,
+          goesOn: lease.goesOn,
+        }
+      : {}),
   });
+
+  /** One from month to month runs at least until today. */
+  const endOf = (lease: TimelineLease) =>
+    lease.monthly ? Math.max(today, lease.endDate.getTime()) : lease.endDate.getTime();
 
   const rows = units.map((unit): TimelineRow => {
     const own = leases
       .filter((l) => l.unitId === unit.id)
       .sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
     const segments = own.map((lease) =>
-      segment(leaseKind(lease, today), lease.startDate.getTime(), lease.endDate.getTime(), lease));
+      segment(leaseKind(lease, today), lease.startDate.getTime(), endOf(lease), lease));
     // Vacant gaps are measured against signed leases only; a draft does not occupy the unit.
     const held = own.filter((l) => l.status !== 'DRAFT');
     let cursor = held.length && held[0].startDate.getTime() <= today ? held[0].startDate.getTime() : axisStart;
@@ -166,7 +190,7 @@ export function buildTimeline(units: TimelineUnit[], leases: TimelineLease[], no
     } else {
       for (const lease of held) {
         if (lease.startDate.getTime() > cursor + DAY) segments.push(segment('vacant', cursor, lease.startDate.getTime()));
-        cursor = Math.max(cursor, lease.endDate.getTime());
+        cursor = Math.max(cursor, endOf(lease));
       }
       if (cursor < today) segments.push(segment('vacant', cursor, today));
     }

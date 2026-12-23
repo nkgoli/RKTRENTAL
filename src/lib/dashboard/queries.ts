@@ -1,6 +1,16 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { lastDay, nextLeases } from '@/lib/leases/current';
+import {
+  endsWithin,
+  goesOn,
+  hasEnded,
+  hasStarted,
+  neverStarted,
+  nextLeases,
+  nextStarts,
+  rentPeriods,
+  type ClosedLease,
+} from '@/lib/leases/current';
 import { EVENT_LABEL, eventNote } from '@/lib/leases/events';
 import { listMaintenanceBoard } from '@/lib/maintenance';
 import {
@@ -16,9 +26,10 @@ import { unitName } from '@/lib/properties/format';
 
 type MoneyValue = { toString(): string } | string | number;
 
-export type CollectionLease = {
-  startDate: Date;
-  endDate: Date;
+export type CollectionLease = ClosedLease & {
+  monthlyFrom?: Date | null;
+  /** When the next lease on its home starts. */
+  nextStart?: Date | null;
   monthlyRent: MoneyValue;
   payments: { status: string; amount: MoneyValue; paidAt: Date | null }[];
 };
@@ -61,6 +72,7 @@ export type ExpiringLease = {
   unitLabel: string;
   rentCents: number;
   endDate: Date;
+  /** Below zero once it has ended. */
   daysUntil: number;
 };
 
@@ -120,13 +132,15 @@ function collectionMonths(
   length = 6,
 ): CollectionMonth[] {
   const currentMonth = monthKey(now);
+  const charged = leases
+    .filter((lease) => !neverStarted(lease))
+    .map((lease) => ({ ...lease, periods: rentPeriods(lease, lease.nextStart) }));
   return Array.from({ length }, (_, index) => {
     const key = addMonths(currentMonth, index - (length - 1));
     const start = monthStart(key);
     const end = monthStart(addMonths(key, 1));
-    const inMonth = leases.filter(
-      // A lease that was called off ends on its first day.
-      ({ startDate, endDate }) => startDate < end && endDate >= start && endDate > startDate,
+    const inMonth = charged.filter(({ periods }) =>
+      periods.some(({ from, until }) => from < end && (!until || until >= start)),
     );
     const dueCents = inMonth.reduce((total, lease) => total + toCents(lease.monthlyRent), 0);
     const collectedCents = leases.reduce(
@@ -170,9 +184,11 @@ async function loadCollectionSeries(
       SELECT generate_series(${startIso}::date, ${endIso}::date - 1, interval '1 month')::date AS m
     ),
     lease AS (
-      SELECT l.id, l."startDate", l."monthlyRent",
-             CASE WHEN l.status = 'ACTIVE' THEN l."endDate"
-                  ELSE LEAST(l."endDate", l."moveOutDate") END AS "endDate"
+      SELECT l.id, l."unitId", l."startDate", l."endDate", l."moveOutDate", l."monthlyFrom",
+             l."monthlyRent", l.term, l.status <> 'ACTIVE' AS closed,
+             -- Never started, as neverStarted has it.
+             l.status <> 'ACTIVE' AND COALESCE(l."moveOutDate", l."endDate")
+               < l."startDate" + CASE WHEN l.status = 'TERMINATED' THEN 1 ELSE 0 END AS off
       FROM "Lease" l
       JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
       JOIN "Property" pr ON pr.id = u."propertyId" AND pr."organizationId" = u."organizationId"
@@ -180,12 +196,36 @@ async function loadCollectionSeries(
         AND l.status <> 'DRAFT'
         AND pr."archivedAt" IS NULL
     ),
+    -- The days rent is for, as rentPeriods has them.
+    period AS (
+      SELECT id, "monthlyRent", "startDate" AS first,
+             CASE WHEN closed THEN LEAST("endDate", "moveOutDate") ELSE "endDate" END AS last
+      FROM lease
+      WHERE NOT off
+      UNION ALL
+      SELECT l.id, l."monthlyRent", COALESCE(l."monthlyFrom", l."endDate" + 1),
+             COALESCE(
+               CASE WHEN l.closed THEN l."moveOutDate" END,
+               LEAST(l."moveOutDate", next.start - 1),
+               CASE WHEN l.closed THEN l."endDate" ELSE 'infinity' END
+             )
+      FROM lease l
+      CROSS JOIN LATERAL (
+        SELECT MIN(n."startDate") AS start
+        FROM lease n
+        WHERE n."unitId" = l."unitId" AND n."startDate" > l."startDate" AND NOT n.off
+      ) next
+      WHERE l.term <> 'FIXED' AND NOT l.off
+    ),
     due AS (
-      SELECT m.m, (SUM(lease."monthlyRent") * 100)::bigint AS cents
-      FROM months m
-      JOIN lease ON lease."startDate" < (m.m + interval '1 month') AND lease."endDate" >= m.m
-        AND lease."endDate" > lease."startDate"
-      GROUP BY m.m
+      SELECT m, (SUM("monthlyRent") * 100)::bigint AS cents
+      FROM (
+        SELECT DISTINCT m.m, period.id, period."monthlyRent"
+        FROM months m
+        JOIN period ON period.first < (m.m + interval '1 month') AND period.last >= m.m
+          AND period.first <= period.last
+      ) ran
+      GROUP BY m
     ),
     paid AS (
       SELECT date_trunc('month', p."paidAt")::date AS m, (SUM(p.amount) * 100)::bigint AS cents
@@ -285,7 +325,6 @@ export async function loadDashboardData(
 
   const today = utcDay(now);
   const todayEnd = new Date(today.getTime() + DAY_MS - 1);
-  const expiresBy = new Date(today.getTime() + EXPIRING_WINDOW_DAYS * DAY_MS);
   const month = monthKey(now);
   const currentMonthStart = monthStart(month);
   const nextMonthStart = monthStart(addMonths(month, 1));
@@ -339,25 +378,29 @@ export async function loadDashboardData(
     maintenanceBoard(organizationId),
   ]);
 
-  const leases = stored.map((lease) => ({ ...lease, endDate: lastDay(lease) }));
-  const activeLeases = leases.filter(
-    (lease) =>
-      lease.status === 'ACTIVE' && lease.startDate <= todayEnd && lease.endDate >= today,
-  );
+  const starts = nextStarts(stored);
+  const leases = stored.map((lease) => ({ ...lease, nextStart: starts.get(lease.id) }));
   // As on the property pages: a home is taken from the day its lease is sent until it is ended.
   const unitsOccupied = units.filter((unit) => unit.status === 'OCCUPIED').length;
   const activeMonthLeases = leases.filter(
     (lease) =>
       lease.status === 'ACTIVE' &&
       lease.startDate < nextMonthStart &&
-      lease.endDate >= currentMonthStart,
+      (goesOn(lease) || lease.endDate >= currentMonthStart),
   );
   const collection = collectionMonths(leases, now);
   // Same scope as the Payments rent roll: leases running this month, not balances left on ended leases.
   const overdue = overdueSummary(activeMonthLeases, todayEnd);
   const next = nextLeases(leases);
-  const expiryLeases: ExpiringLease[] = activeLeases
-    .filter((lease) => lease.endDate <= expiresBy && !next.has(lease.id))
+  const expiryLeases: ExpiringLease[] = leases
+    // One that is past its end date, and doesn't go on, waits for somebody to decide.
+    .filter(
+      (lease) =>
+        lease.status === 'ACTIVE' &&
+        hasStarted(lease, now) &&
+        !next.has(lease.id) &&
+        (hasEnded(lease, now) || endsWithin(lease, EXPIRING_WINDOW_DAYS, now)),
+    )
     .map((lease) => ({
       id: lease.id,
       propertyId: lease.unit.property.id,
@@ -367,7 +410,7 @@ export async function loadDashboardData(
       unitLabel: lease.unit.isImplicit ? 'Single-unit' : unitName(lease.unit.number),
       rentCents: toCents(lease.monthlyRent),
       endDate: lease.endDate,
-      daysUntil: Math.max(0, Math.ceil((utcDay(lease.endDate).getTime() - today.getTime()) / DAY_MS)),
+      daysUntil: Math.round((utcDay(lease.endDate).getTime() - today.getTime()) / DAY_MS),
     }));
 
   const activity: DashboardActivity[] = [];

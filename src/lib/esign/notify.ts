@@ -2,7 +2,6 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { canBeInvited, inviteUrl } from '@/lib/auth/accounts';
 import { db } from '@/lib/db/client';
 import { listText } from '@/lib/lease-create/format';
-import { isMonthToMonth } from '@/lib/lease-create/lease-terms';
 import { term } from '@/lib/leases/format';
 import type { OpenChannel, Sender } from '@/lib/mail/channel';
 import { signMail, signedMail } from '@/lib/mail/messages';
@@ -53,12 +52,12 @@ export async function signerMails(
 
 const include = {
   parties: { orderBy: { id: 'asc' as const } },
-  lease: { include: { unit: { include: { property: true } }, draft: true } },
+  lease: { include: { unit: { include: { property: true } } } },
 };
 type Sent = Prisma.LeaseAgreementGetPayload<{ include: typeof include }>;
 const factsOf = ({ lease, parties }: Sent) => ({
   place: unitLabel(lease.unit.property, lease.unit),
-  term: term(lease.startDate, lease.endDate, isMonthToMonth(lease)),
+  term: term(lease.startDate, lease.endDate, lease.term === 'MONTHLY'),
   tenants: listText(
     parties.filter(({ role }) => role === 'TENANT').map(({ expectedName }) => expectedName),
   ),

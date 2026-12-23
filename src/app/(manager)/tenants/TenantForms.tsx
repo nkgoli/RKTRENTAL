@@ -2,6 +2,8 @@
 
 import { useActionState, useEffect, useRef } from 'react';
 import { Button, Card, Field, FormRow, Input, ConfirmButton, cx } from '@/components/ui';
+import type { LeavingDates } from '@/lib/leases/close';
+import { LeavingDate } from '../leases/LeavingDate';
 import type { FormState } from './actions';
 import styles from './tenants.module.css';
 
@@ -205,12 +207,15 @@ export function MoveOutDialog({
   tenantName,
   unitLabel,
   leaseId,
+  left,
   returnTo,
   action,
 }: {
   tenantName: string;
   unitLabel: string;
   leaseId: string;
+  /** The days they can have left on; none before the lease has started. */
+  left: LeavingDates | null;
   returnTo: string;
   action: (formData: FormData) => Promise<void>;
 }) {
@@ -219,10 +224,12 @@ export function MoveOutDialog({
       label="Record move-out"
       title={`Move ${tenantName} out?`}
       eyebrow={unitLabel}
-      description={`This ends the active lease today for everyone on it and marks ${unitLabel} vacant unless another active lease holds it. Tenant details, notes and payments are kept.`}
+      description={`This ends the lease for everyone on it and marks ${unitLabel} vacant unless another active lease holds it. Tenant details, notes and payments are kept.`}
       confirmLabel="Record move-out"
       action={action}
       fields={{ leaseId, returnTo }}
-    />
+    >
+      {left && <LeavingDate label="Moved out" dates={left} />}
+    </ConfirmButton>
   );
 }

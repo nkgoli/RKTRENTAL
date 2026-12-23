@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LeaseTerms, LedgerPayment } from '@/lib/ledger/core';
+import type { LedgerPayment, RentSchedule } from '@/lib/ledger/core';
 import {
   endsSoon,
   noticeRecipients,
@@ -14,7 +14,7 @@ const day = (value: string) => new Date(`${value}T00:00:00Z`);
 const at = (value: string) => new Date(`${value}T16:00:00Z`);
 
 /** Rent of $1,850 on the 1st, with five days of grace. */
-const terms: LeaseTerms = {
+const terms: RentSchedule = {
   id: 'lease',
   startDate: day('2026-01-01'),
   endDate: day('2027-12-31'),
@@ -23,6 +23,8 @@ const terms: LeaseTerms = {
   graceDays: 5,
   rentDueDay: 1,
   status: 'ACTIVE',
+  term: 'FIXED',
+  nextStart: null,
 };
 const charge = (
   due: string,
@@ -68,7 +70,7 @@ describe('rent that is due soon', () => {
   });
 
   it('follows the day of the lease, its first day and its last', () => {
-    const on = (over: Partial<LeaseTerms>, now: string) =>
+    const on = (over: Partial<RentSchedule>, now: string) =>
       soon(now, { terms: { ...terms, ...over }, charges: [], payments: [] });
     expect(on({ rentDueDay: 15 }, '2027-01-12')?.due).toEqual(day('2027-01-15'));
     expect(on({ rentDueDay: 15 }, '2026-12-29')).toBeNull();
@@ -211,6 +213,7 @@ it('announces the end of a lease for its last thirty days, unless somebody has g
   const lease = {
     startDate: day('2026-01-01'),
     endDate: day('2027-01-31'),
+    term: 'FIXED' as const,
     noticeGivenAt: null,
     moveOutDate: null,
   };

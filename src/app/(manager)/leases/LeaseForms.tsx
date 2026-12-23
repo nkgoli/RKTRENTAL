@@ -20,7 +20,10 @@ import {
   recordDetailNoticeAction,
   terminateDetailLeaseAction,
 } from './[id]/actions';
+import { endOptionDates } from '@/lib/lease-create/validation';
+import type { LeavingDates } from '@/lib/leases/close';
 import { leaseResultMessages, type LeaseReturnScope } from './[id]/feedback';
+import { LeavingDate } from './LeavingDate';
 import styles from './[id]/lease-detail.module.css';
 
 const initial: LeaseFormState = {};
@@ -139,14 +142,22 @@ export type TermValues = {
 export function TermFields({
   values,
   errors = {},
+  monthlyDueDay,
 }: {
   values: TermValues;
   errors?: Record<string, string>;
+  /** Of a lease without an end, which goes from month to month: the day its rent is due. */
+  monthlyDueDay?: number;
 }) {
   const fieldId = useId();
   const [draft, setDraft] = useState(values);
   const valuesKey = JSON.stringify(values);
   useEffect(() => setDraft(JSON.parse(valuesKey)), [valuesKey]);
+  // The end date it is stored with only closes its first month.
+  const firstMonthEnd =
+    draft.startDate === values.startDate
+      ? values.endDate
+      : endOptionDates(draft.startDate, monthlyDueDay).monthToMonth;
   return (
     <>
       <div className="form-row">
@@ -167,23 +178,27 @@ export function TermFields({
             </small>
           )}
         </label>
-        <label className="field">
-          End date
-          <input
-            name="endDate"
-            type="date"
-            value={draft.endDate}
-            onChange={(event) => setDraft({ ...draft, endDate: event.target.value })}
-            required
-            aria-invalid={!!errors.endDate}
-            aria-describedby={errors.endDate ? fieldId + '-endDate-error' : undefined}
-          />
-          {errors.endDate && (
-            <small id={fieldId + '-endDate-error'} role="alert">
-              {errors.endDate}
-            </small>
-          )}
-        </label>
+        {monthlyDueDay ? (
+          <input type="hidden" name="endDate" value={firstMonthEnd} />
+        ) : (
+          <label className="field">
+            End date
+            <input
+              name="endDate"
+              type="date"
+              value={draft.endDate}
+              onChange={(event) => setDraft({ ...draft, endDate: event.target.value })}
+              required
+              aria-invalid={!!errors.endDate}
+              aria-describedby={errors.endDate ? fieldId + '-endDate-error' : undefined}
+            />
+            {errors.endDate && (
+              <small id={fieldId + '-endDate-error'} role="alert">
+                {errors.endDate}
+              </small>
+            )}
+          </label>
+        )}
       </div>
       <div className="form-row">
         <label className="field">
@@ -331,12 +346,14 @@ export function NewLeaseForm({
 export function EditTermsForm({
   leaseId,
   values,
+  monthlyDueDay,
   returnScope,
   saved = false,
   signed = false,
 }: {
   leaseId: string;
   values: TermValues;
+  monthlyDueDay?: number;
   returnScope?: LeaseReturnScope;
   saved?: boolean;
   /** Somebody has signed the lease as it is. */
@@ -355,7 +372,7 @@ export function EditTermsForm({
       <input type="hidden" name="leaseId" value={leaseId} />
       <input type="hidden" name="returnScope" value={returnScope ?? ''} />
       <FormFeedback state={shown} />
-      <TermFields key={round} values={values} errors={shown.errors} />
+      <TermFields key={round} values={values} errors={shown.errors} monthlyDueDay={monthlyDueDay} />
       {signed && <p className={styles.formNote}>A change has to be signed by everyone again.</p>}
       <div className={styles.formActions}>
         <CloseButton
@@ -386,7 +403,7 @@ const STATUS_ACTIONS = {
     pending: 'Terminating…',
     title: 'Terminate this lease?',
     description:
-      'The lease ends today and the unit is marked vacant if no other lease holds it. Charges, payments and documents are kept.',
+      'The unit is marked vacant if no other lease holds it. Charges, payments and documents are kept.',
   },
   discard: {
     label: 'Discard draft',
@@ -400,11 +417,14 @@ const STATUS_ACTIONS = {
 export function LeaseStatusActions({
   leaseId,
   does,
+  left,
   returnScope,
   placeLabel,
 }: {
   leaseId: string;
   does: keyof typeof STATUS_ACTIONS;
+  /** The days a lease that has started can have ended on. */
+  left?: LeavingDates | null;
   returnScope?: LeaseReturnScope;
   placeLabel: string;
 }) {
@@ -415,7 +435,8 @@ export function LeaseStatusActions({
   const [confirming, setConfirming] = useState(false);
   const [dismissed, setDismissed] = useState(initial);
   const { label, title, description, pending: doing } = STATUS_ACTIONS[does];
-  const problem = state !== dismissed && !state.ok ? state.message : undefined;
+  const shown = state === dismissed ? initial : state;
+  const problem = !shown.ok && !shown.errors?.left ? shown.message : undefined;
   return (
     <>
       <Button
@@ -449,6 +470,7 @@ export function LeaseStatusActions({
         fields={{ leaseId, returnScope: returnScope ?? '' }}
       >
         {problem && <Alert tone="error">{problem}</Alert>}
+        {left && <LeavingDate label="Last day" dates={left} error={shown.errors?.left} />}
       </ConfirmDialog>
     </>
   );

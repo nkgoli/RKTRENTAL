@@ -2,8 +2,18 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { buildLeaseAccessWhere } from '@/lib/auth/policy';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
-import { continuesAfterEnd, isMonthToMonth } from '@/lib/lease-create/lease-terms';
-import { currentLease, hasEnded, isFormerLease, lastDay } from '@/lib/leases/current';
+import {
+  currentLease,
+  isFormerLease,
+  lastDay,
+  neverStarted,
+  nextStart,
+  runsThrough,
+  spanOf,
+  type ClosedLease,
+  type LeaseSpan,
+} from '@/lib/leases/current';
+import { homeLeases } from '@/lib/ledger/store';
 import { unitLabel } from '@/lib/properties/format';
 import type { FileService } from '@/lib/storage/service';
 import {
@@ -44,11 +54,22 @@ const leaseInclude = {
           _count: { select: { units: { where: { status: { not: 'ARCHIVED' as const } } } } },
         },
       },
+      leases: homeLeases,
     },
   },
   tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' as const } },
-  draft: { select: { data: true } },
 };
+
+/** What decides how long a lease of the tenant's runs. */
+const ownLease = {
+  id: true,
+  unitId: true,
+  status: true,
+  startDate: true,
+  endDate: true,
+  term: true,
+  moveOutDate: true,
+} satisfies Prisma.LeaseSelect;
 
 /**
  * The tenant's lease. With a `leaseId` the lookup uses the shared access policy, so a lease
@@ -73,7 +94,7 @@ export async function findTenantLeaseForPortal(
         status: options.orLast ? { not: 'DRAFT' } : 'ACTIVE',
         tenants: { some: { tenantId, organizationId } },
       },
-      select: { id: true, status: true, startDate: true, endDate: true, moveOutDate: true },
+      select: ownLease,
     });
     const [last] = own
       .filter((lease) => isFormerLease(lease, now))
@@ -91,32 +112,12 @@ export async function findTenantLeaseForPortal(
   return client.lease.findFirst({ where, include: leaseInclude });
 }
 
-type PortalLease = NonNullable<Awaited<ReturnType<typeof findTenantLeaseForPortal>>>;
-
-/** How the lease stands today: renewed or let again, and whether it runs month to month by now. */
-async function standing(client: Client, lease: PortalLease, now: Date) {
-  const followed =
-    (await client.lease.count({
-      where: {
-        organizationId: lease.organizationId,
-        unitId: lease.unitId,
-        status: 'ACTIVE',
-        startDate: { gt: lease.startDate },
-      },
-    })) > 0;
-  return {
-    followed,
-    monthToMonth:
-      isMonthToMonth(lease) || (continuesAfterEnd(lease) && !followed && hasEnded(lease, now)),
-  };
-}
-
 /** The tenant's leases of one home. What came before a renewal is still theirs to see. */
 export async function tenantLeases(scope: TenantScope, unitId: string, client: Client = db) {
   const { organizationId, tenantId } = requireTenantScope(scope);
   return client.lease.findMany({
     where: { organizationId, unitId, tenants: { some: { tenantId, organizationId } } },
-    select: { id: true, status: true, startDate: true, endDate: true, moveOutDate: true },
+    select: ownLease,
   });
 }
 
@@ -126,7 +127,7 @@ export async function tenantLeases(scope: TenantScope, unitId: string, client: C
  */
 export function repairsOf(
   scope: TenantScope,
-  lease: { unitId: string; startDate: Date },
+  lease: { unitId: string; startDate: Date; unit: { leases: readonly ClosedLease[] } },
   leases: Awaited<ReturnType<typeof tenantLeases>>,
 ): Prisma.MaintenanceRequestWhereInput {
   const { organizationId, tenantId } = requireTenantScope(scope);
@@ -136,11 +137,15 @@ export function repairsOf(
     OR: [
       { tenantId },
       { createdAt: { gte: lease.startDate } },
-      ...leases.map((own) => {
-        const after = new Date(lastDay(own));
-        after.setUTCDate(after.getUTCDate() + 1);
-        return { createdAt: { gte: own.startDate, lt: after } };
-      }),
+      ...leases
+        .filter((own) => own.status !== 'DRAFT' && !neverStarted(own))
+        .map((own) => {
+          const last = runsThrough(own, nextStart({ startDate: own.startDate, unit: lease.unit }));
+          if (!last) return { createdAt: { gte: own.startDate } };
+          const after = new Date(last);
+          after.setUTCDate(after.getUTCDate() + 1);
+          return { createdAt: { gte: own.startDate, lt: after } };
+        }),
     ],
   };
 }
@@ -171,7 +176,7 @@ export type TenantHomeView = {
   property: { id: string; units: number };
   managerName: string;
   managerEmail?: string | null;
-  term: { start: Date; end: Date; monthToMonth: boolean };
+  term: LeaseSpan;
   pay: TenantPayView;
   activity: ActivityItem[];
   notice: LeaseNotice;
@@ -187,8 +192,8 @@ export async function loadTenantHome(
   const lease = await findTenantLeaseForPortal(scope, { client, now });
   if (!lease) return null;
   const leases = await tenantLeases(scope, lease.unitId, client);
-  const [{ followed, monthToMonth }, pay, manager, repair] = await Promise.all([
-    standing(client, lease, now),
+  const next = nextStart(lease);
+  const [pay, manager, repair] = await Promise.all([
     loadTenantPayView(organizationId, tenantId, now, client),
     managerContact(client, organizationId),
     client.maintenanceRequest.findFirst({
@@ -214,10 +219,10 @@ export async function loadTenantHome(
     property: { id: lease.unit.property.id, units: lease.unit.property._count.units },
     managerName: manager.name,
     managerEmail: manager.email,
-    term: { start: lease.startDate, end: lease.endDate, monthToMonth },
+    term: spanOf(lease, now, next),
     pay,
     activity: buildActivity(pay.receipts),
-    notice: leaseNotice({ ...lease, monthToMonth, followed }, manager.name, now),
+    notice: leaseNotice({ ...lease, followed: Boolean(next) }, manager.name, now),
     openRepair: repair
       ? {
           id: repair.id,
@@ -294,7 +299,7 @@ export type TenantLeaseView = {
   status: 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';
   /** They moved out; the term is then how long they stayed. */
   over: boolean;
-  term: { start: Date; end: Date; monthToMonth: boolean };
+  term: LeaseSpan;
   monthlyRentCents: number;
   depositCents: number;
   rentDueDay: number;
@@ -367,10 +372,10 @@ export async function loadTenantLease(
   if (!lease) return null;
   // The home belongs to whoever lives there now; the lease and its papers stay theirs.
   const over = lease.status === 'ENDED' || lease.status === 'TERMINATED';
+  const next = nextStart(lease);
   const files =
     options.files ?? (await (await import('@/lib/storage/service')).createPrismaFileService());
-  const [{ followed, monthToMonth }, manager, documents, photoRows] = await Promise.all([
-    standing(client, lease, now),
+  const [manager, documents, photoRows] = await Promise.all([
     managerContact(client, organizationId),
     listTenantLeaseDocuments(scope, lease.id, files),
     over
@@ -393,15 +398,13 @@ export async function loadTenantLease(
     managerName: manager.name,
     status: lease.status,
     over,
-    term: over
-      ? { start: lease.startDate, end: lastDay(lease), monthToMonth: false }
-      : { start: lease.startDate, end: lease.endDate, monthToMonth },
+    term: spanOf(lease, now, next),
     monthlyRentCents: cents(lease.monthlyRent),
     depositCents: cents(lease.deposit),
     rentDueDay: lease.rentDueDay,
     occupants: parseOccupants(lease.occupants),
     coTenants: lease.tenants.filter((t) => t.tenantId !== tenantId).map((t) => t.tenant.name),
-    notice: over ? null : leaseNotice({ ...lease, monthToMonth, followed }, manager.name, now),
+    notice: over ? null : leaseNotice({ ...lease, followed: Boolean(next) }, manager.name, now),
     documents,
     photos: photoRows.map((p) => ({
       id: p.id,

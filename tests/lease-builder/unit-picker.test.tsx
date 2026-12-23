@@ -14,7 +14,7 @@ const unit = (id: string, property: string, name: string, rest: Partial<PickerUn
   ...rest,
 });
 const units = [
-  unit('m10', 'Maple Court', 'Unit 10', { status: 'OCCUPIED', until: 'Jun 30, 2035' }),
+  unit('m10', 'Maple Court', 'Unit 10', { status: 'OCCUPIED', lease: 'Until Jun 30, 2035' }),
   unit('m2', 'Maple Court', 'Unit 2', { draft: { id: 'draft', saved: 'Oct 21' } }),
   unit('e1', '18 Elm Street', 'Entire home', { status: 'OCCUPIED' }),
 ];

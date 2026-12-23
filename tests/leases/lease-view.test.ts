@@ -52,22 +52,20 @@ const waiting = agreement({
 
 describe('lease header status', () => {
   const now = new Date('2026-10-22T15:00:00Z');
+  const badge = (status: string, endDate: string) =>
+    leaseStatusBadge({ status, endDate: day(endDate), term: 'FIXED' }, now);
   it('warns when an active lease ends within 60 days', () => {
     expect(daysUntil(day('2026-11-30'), now)).toBe(39);
-    expect(leaseStatusBadge({ status: 'ACTIVE', endDate: day('2026-11-30') }, now)).toEqual({
+    expect(badge('ACTIVE', '2026-11-30')).toEqual({
       tone: 'warning',
       label: 'Active · ends in 39 days',
     });
-    expect(leaseStatusBadge({ status: 'ACTIVE', endDate: day('2026-10-23') }, now).label).toBe(
-      'Active · ends in 1 day',
-    );
-    expect(leaseStatusBadge({ status: 'ACTIVE', endDate: day('2027-06-30') }, now)).toEqual({
+    expect(badge('ACTIVE', '2026-10-23').label).toBe('Active · ends in 1 day');
+    expect(badge('ACTIVE', '2027-06-30')).toEqual({
       tone: 'success',
       label: 'Active',
     });
-    expect(leaseStatusBadge({ status: 'ENDED', endDate: day('2026-01-01') }, now).tone).toBe(
-      'neutral',
-    );
+    expect(badge('ENDED', '2026-01-01').tone).toBe('neutral');
   });
 
   it('never says that a month-to-month lease ends', () => {
@@ -75,18 +73,20 @@ describe('lease header status', () => {
       status: 'ACTIVE',
       startDate: day('2026-10-22'),
       endDate: day('2026-10-31'),
-      monthToMonth: true,
+      term: 'MONTHLY' as const,
     };
     expect(leaseStatusBadge(lease, now)).toEqual({ tone: 'success', label: 'Active' });
-    expect(termProgress(lease, now, fmt)).toMatchObject({
-      label: `Rent charged through ${fmt(lease.endDate)}`,
-      detail: '',
+    expect(termProgress(lease, now, fmt)).toEqual({
+      label: 'Month 1',
+      detail: 'month to month',
       percent: null,
     });
+    expect(termProgress(lease, day('2027-11-21'), fmt).label).toBe('Month 13');
     // Before it starts, and once it has ended, it still has no length of its own.
     expect(termProgress({ ...lease, status: 'DRAFT' }, now, fmt).detail).toBe('month to month');
-    expect(termProgress({ ...lease, status: 'ENDED' }, day('2026-11-05'), fmt)).toMatchObject({
-      label: `Ended ${fmt(lease.endDate)}`,
+    const ended = { ...lease, status: 'ENDED', moveOutDate: day('2027-03-15') };
+    expect(termProgress(ended, day('2027-04-01'), fmt)).toMatchObject({
+      label: 'Ended 2027-03-15',
       detail: 'month to month',
     });
   });
@@ -94,7 +94,11 @@ describe('lease header status', () => {
 
 describe('where a lease stands in its term', () => {
   const now = new Date('2026-12-22T15:00:00Z');
-  const lease = { startDate: day('2025-11-01'), endDate: day('2026-10-31') };
+  const lease = {
+    startDate: day('2025-11-01'),
+    endDate: day('2026-10-31'),
+    term: 'FIXED' as const,
+  };
   const label = (rest: Partial<Parameters<typeof termProgress>[0]> & { status: string }) =>
     termProgress({ ...lease, ...rest }, now, fmt).label;
 
@@ -104,6 +108,21 @@ describe('where a lease stands in its term', () => {
     expect(label({ status: 'TERMINATED', moveOutDate: day('2026-08-15') })).toBe(
       'Ended 2026-08-15',
     );
+  });
+
+  it('counts on where it goes on from month to month, until the next lease starts', () => {
+    const going = { ...lease, status: 'ACTIVE', term: 'FIXED_THEN_MONTHLY' as const };
+    expect(termProgress(going, now, fmt)).toEqual({
+      label: 'Month 14',
+      detail: 'month to month',
+      percent: null,
+    });
+    expect(termProgress(going, now, fmt, day('2027-01-01')).label).toBe('Month 14');
+    expect(termProgress(going, now, fmt, day('2026-12-01')).label).toBe('Term ended 2026-11-30');
+    expect(termProgress(going, day('2026-10-31'), fmt)).toMatchObject({
+      label: 'Month 12 of 12',
+      detail: 'ends 2026-10-31',
+    });
   });
 
   it('never says that a closed lease starts, or ended on a day still to come', () => {

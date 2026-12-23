@@ -19,7 +19,8 @@ export type PickerUnit = {
   name: string;
   status: string;
   /** When its current lease ends, "Jun 30, 2027". */
-  until?: string;
+  /** Its lease: until when, or month to month. */
+  lease?: string;
   /** A lease already started for it. */
   draft?: { id: string; saved: string };
 };
@@ -170,7 +171,7 @@ export function UnitPicker({
                             {unit.draft ? (
                               <span>Draft saved {unit.draft.saved}</span>
                             ) : (
-                              unit.until && <span>Until {unit.until}</span>
+                              unit.lease && <span>{unit.lease}</span>
                             )}
                             <span className={cx('badge', tone)}>{status}</span>
                           </small>

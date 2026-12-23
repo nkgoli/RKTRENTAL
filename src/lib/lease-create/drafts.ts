@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { recordLeaseEvents } from '@/lib/leases/events';
-import { LeaseServiceError } from '@/lib/leases/service';
+import { LeaseServiceError, takeOver } from '@/lib/leases/service';
 import { parseLeaseDate, parseMoney, renewedLeaseId } from '@/lib/leases/core';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { clampStep, coerceDraft, homeFields, savedSteps, settle } from './draft-model';
@@ -17,7 +17,13 @@ import {
 } from './lease-terms';
 import { newLeaseDraft } from './start';
 import { STEP, type WizardDraft, type WizardErrors } from './types';
-import { endOptionDates, hasOverlap, parseWizardTerms, validateReview } from './validation';
+import {
+  endOptionDates,
+  hasOverlap,
+  parseWizardTerms,
+  termOf,
+  validateReview,
+} from './validation';
 
 export { coerceDraft };
 
@@ -67,7 +73,8 @@ export async function loadLeaseDraft(
   else {
     // Made without the builder: it has dates and amounts, and the rest starts like a new lease.
     const usual = await newLeaseDraft(organizationId, { unitId: lease.unitId }, client);
-    const { monthToMonth } = endOptionDates(lease.startDate.toISOString().slice(0, 10));
+    const start = lease.startDate.toISOString().slice(0, 10);
+    const { monthToMonth } = endOptionDates(start, lease.rentDueDay);
     const monthly = lease.endDate.toISOString().slice(0, 10) === monthToMonth;
     draft = withColumns({ ...usual, endOption: monthly ? 'month-to-month' : 'full-year' }, lease);
   }
@@ -130,7 +137,8 @@ function draftColumns(draft: WizardDraft) {
     Number.isInteger(value) && value >= from && value <= to;
   return {
     dates,
-    amounts: {
+    terms: {
+      term: termOf(draft),
       ...(monthlyRent ? { monthlyRent } : {}),
       ...(deposit ? { deposit } : {}),
       ...(lateFee ? { lateFee } : {}),
@@ -209,13 +217,13 @@ async function writeDraft(
     tenantNames: namesInOrder(known, tenantIds, primaryTenantId),
   });
 
-  const { dates, amounts } = draftColumns(draft);
+  const { dates, terms } = draftColumns(draft);
   let leaseId = existing?.id ?? '';
   if (existing) {
     // A draft deleted, sent or activated meanwhile is not rewritten.
     const { count } = await tx.lease.updateMany({
       where: { id: leaseId, organizationId, status: 'DRAFT' },
-      data: { ...dates, ...amounts },
+      data: { ...dates, ...terms },
     });
     if (!count) throw gone();
   } else {
@@ -231,7 +239,7 @@ async function writeDraft(
         monthlyRent: '0.00',
         deposit: '0.00',
         ...dates,
-        ...amounts,
+        ...terms,
         organizationId,
         unitId,
         status: 'DRAFT',
@@ -362,6 +370,11 @@ export async function activateDraftLease(
         where: { id: draft.unitId, organizationId },
         data: { status: 'OCCUPIED' },
       });
+    await takeOver(tx, organizationId, {
+      id: leaseId,
+      unitId: draft.unitId,
+      startDate: terms.startDate,
+    });
     await ensureLeaseSetupCharges(tx, organizationId, leaseId);
     if (source) {
       await recordLeaseEvents(tx, organizationId, leaseId, [

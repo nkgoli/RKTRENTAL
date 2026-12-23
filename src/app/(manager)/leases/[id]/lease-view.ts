@@ -1,7 +1,7 @@
 import type { SignerRow } from '@/components/lease-signing/Signers';
 import type { BadgeTone } from '@/components/ui/Badge';
 import { signingAs } from '@/lib/esign/signers';
-import { lastDay, neverStarted } from '@/lib/leases/current';
+import { neverStarted, spanOf, type ClosedLease, type LeaseTermName } from '@/lib/leases/current';
 import type { MailStatus } from '@/lib/mail/status';
 
 const DAY = 86_400_000;
@@ -19,12 +19,9 @@ const STATUS_TEXT: Record<string, string> = {
   TERMINATED: 'Terminated',
 };
 
-/**
- * Header status pill: an active lease ending within 60 days reads "Active · ends in N days". A
- * month-to-month lease has no end; its stored end date is only how far its rent is charged.
- */
+/** Header status pill: an active lease ending within 60 days reads "Active · ends in N days". */
 export function leaseStatusBadge(
-  lease: { status: string; endDate: Date; monthToMonth?: boolean },
+  lease: { status: string; endDate: Date; term: LeaseTermName },
   now: Date,
   /** The lease that takes over this home: this one no longer needs renewing. */
   next?: { startDate: Date } | null,
@@ -34,7 +31,7 @@ export function leaseStatusBadge(
     if (next && daysUntil(next.startDate, now) <= 0)
       return { tone: 'neutral', label: STATUS_TEXT.ENDED };
     const days = daysUntil(lease.endDate, now);
-    if (days >= 0 && days < 60 && !lease.monthToMonth && !next)
+    if (days >= 0 && days < 60 && lease.term !== 'MONTHLY' && !next)
       return {
         tone: 'warning',
         label:
@@ -243,79 +240,56 @@ const MONTH_DAYS = 30.44;
 const utcDay = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 
 export type TermProgress = {
-  /** "Month 3 of 12", "Starts Dec 1, 2026", "Term ended Oct 31, 2027" or "Ended Oct 31, 2027". */
+  /** "Month 3 of 12", "Month 14", "Starts Dec 1, 2026", "Term ended Oct 31, 2027" or "Ended …". */
   label: string;
   /** "ends Oct 31, 2027", "11-month term" or "month to month". */
   detail: string;
   /** Elapsed share of a term with an end, while it runs. */
   percent: number | null;
-  /** Length of the term in (rounded) months. */
-  months: number;
 };
 
 /** Where today falls in the lease term, from the stored start and end dates. */
 export function termProgress(
-  lease: {
-    status: string;
-    startDate: Date;
-    endDate: Date;
-    moveOutDate?: Date | null;
-    monthToMonth?: boolean;
-  },
+  lease: ClosedLease,
   now: Date,
   formatDate: (date: Date) => string,
+  /** When the next lease on this home starts. */
+  nextStart?: Date | null,
 ): TermProgress {
   const start = utcDay(lease.startDate);
   const end = utcDay(lease.endDate) + DAY;
   const months = Math.max(1, Math.round((end - start) / DAY / MONTH_DAYS));
   const today = utcDay(now);
-  const term = lease.monthToMonth ? 'month to month' : `${months}-month term`;
-  if (lease.status === 'ENDED' || lease.status === 'TERMINATED') {
-    const last = lastDay(lease);
+  const term = lease.term === 'MONTHLY' ? 'month to month' : `${months}-month term`;
+  const span = spanOf(lease, now, nextStart);
+  if (lease.status === 'ENDED' || lease.status === 'TERMINATED')
     return {
       label: neverStarted(lease)
         ? 'Never started'
         : // Closed ahead of the date it was written for.
-          utcDay(last) > today
+          utcDay(span.end) > today
           ? 'Ended'
-          : `Ended ${formatDate(last)}`,
+          : `Ended ${formatDate(span.end)}`,
       detail: term,
       percent: null,
-      months,
     };
-  }
   if (lease.status === 'DRAFT' || today < start)
-    return {
-      label: `Starts ${formatDate(lease.startDate)}`,
-      detail: term,
-      percent: null,
-      months,
-    };
-  if (lease.monthToMonth && lease.status === 'ACTIVE')
-    return {
-      label: `Rent charged through ${formatDate(lease.endDate)}`,
-      detail: '',
-      percent: null,
-      months,
-    };
+    return { label: `Starts ${formatDate(lease.startDate)}`, detail: term, percent: null };
+  const s = lease.startDate;
+  const month = Math.max(
+    1,
+    (now.getUTCFullYear() - s.getUTCFullYear()) * 12 +
+      (now.getUTCMonth() - s.getUTCMonth()) +
+      (now.getUTCDate() >= s.getUTCDate() ? 1 : 0),
+  );
+  if (span.monthly) return { label: `Month ${month}`, detail: 'month to month', percent: null };
   // Only a move-out or a termination ends a lease, so the tenants may still live there.
   if (today >= end)
-    return {
-      label: `Term ended ${formatDate(lease.endDate)}`,
-      detail: term,
-      percent: null,
-      months,
-    };
-  const s = lease.startDate;
-  const month =
-    (now.getUTCFullYear() - s.getUTCFullYear()) * 12 +
-    (now.getUTCMonth() - s.getUTCMonth()) +
-    (now.getUTCDate() >= s.getUTCDate() ? 1 : 0);
+    return { label: `Term ended ${formatDate(span.end)}`, detail: term, percent: null };
   return {
-    label: `Month ${Math.min(Math.max(month, 1), months)} of ${months}`,
+    label: `Month ${Math.min(month, months)} of ${months}`,
     detail: `ends ${formatDate(lease.endDate)}`,
     percent: Math.min(100, Math.max(0, Math.round(((today - start) / (end - start)) * 100))),
-    months,
   };
 }
 

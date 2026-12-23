@@ -55,6 +55,13 @@ const DAY_MS = 86_400_000;
 const monthLabel = (date: Date) =>
   date.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
 
+/** The first day that rent is due on after the lease starts. */
+export function firstDueAfter(startDate: Date, dueDay = 1): Date {
+  const start = startOfUtcDay(startDate);
+  const month = monthKey(start);
+  return rentDueDate(start.getUTCDate() < dueDay ? month : addMonths(month, 1), dueDay);
+}
+
 /**
  * Rent from lease start through the day before its first regular due date, or null when the
  * lease starts on the due day. The lease end caps the partial billing period.
@@ -68,10 +75,8 @@ export function prorateFirstMonth(
   assertCents(monthlyRentCents);
   const start = startOfUtcDay(startDate);
   if (start.getUTCDate() === dueDay || monthlyRentCents <= 0) return null;
-  const firstDueMonth =
-    start.getUTCDate() < dueDay ? monthKey(start) : addMonths(monthKey(start), 1);
-  const nextDue = rentDueDate(firstDueMonth, dueDay);
-  const previousDue = rentDueDate(addMonths(firstDueMonth, -1), dueDay);
+  const nextDue = firstDueAfter(start, dueDay);
+  const previousDue = rentDueDate(addMonths(monthKey(nextDue), -1), dueDay);
   const cycleEnd = new Date(nextDue.getTime() - DAY_MS);
   const daysInMonth = Math.round((nextDue.getTime() - previousDue.getTime()) / DAY_MS);
   const to = endDate && startOfUtcDay(endDate) < cycleEnd ? startOfUtcDay(endDate) : cycleEnd;
@@ -141,16 +146,17 @@ export type ChargesPreview = {
 
 /**
  * What the Payments ledger will hold after the lease is sent: the move-in charges, then one rent
- * row per month the lease covers. Months before `asOf`'s month are left out because the ledger
- * never backfills rent for them.
+ * row per month the lease covers, and the next one if it goes on after its end date. Months before
+ * `asOf`'s month are left out because the ledger never backfills rent for them.
  */
 export function previewScheduledCharges(input: {
   startDate: Date;
   endDate: Date;
+  goesOn?: boolean;
   fees: SetupFees;
   asOf: Date;
 }): ChargesPreview {
-  const { startDate, endDate, fees, asOf } = input;
+  const { startDate, endDate, goesOn = false, fees, asOf } = input;
   const setup = planSetupCharges({ leaseId: 'preview', startDate, endDate, fees });
   const proration = fees.prorateFirstMonth
     ? prorateFirstMonth(startDate, fees.monthlyRentCents, endDate, fees.rentDueDay)
@@ -163,13 +169,12 @@ export function previewScheduledCharges(input: {
   }));
   const monthly: PreviewRow[] = [];
   if (fees.monthlyRentCents > 0) {
-    const first = monthKey(startDate);
-    const asOfMonth = monthKey(asOf);
-    const last = monthKey(endDate);
+    const first = [monthKey(startDate), monthKey(asOf)].sort()[1];
+    const last = [monthKey(endDate), goesOn ? addMonths(first, 1) : ''].sort()[1];
     for (let month = first; month <= last; month = addMonths(month, 1)) {
-      if (month < asOfMonth) continue;
       const date = rentDueDate(month, fees.rentDueDay);
-      if (date < startOfUtcDay(startDate) || date > startOfUtcDay(endDate)) continue;
+      if (date < startOfUtcDay(startDate)) continue;
+      if (!goesOn && date > startOfUtcDay(endDate)) continue;
       monthly.push({
         date,
         label: 'Monthly rent',

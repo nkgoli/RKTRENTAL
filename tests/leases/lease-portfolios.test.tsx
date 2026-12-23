@@ -1,7 +1,7 @@
 ﻿import { beforeEach, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { LeaseListItem } from '@/lib/leases/queries';
-const fixture = vi.hoisted(() => ({ leases: [] as LeaseListItem[], openEnded: [] as string[] }));
+const fixture = vi.hoisted(() => ({ leases: [] as LeaseListItem[] }));
 vi.mock('@/lib/auth/access', () => ({
   requireManagerRole: async () => ({ organizationId: 'org' }),
 }));
@@ -10,15 +10,14 @@ vi.mock('@/lib/db/client', () => ({
 }));
 vi.mock('@/components/workspace/ScopedWorkspace', () => ({ ScopedWorkspace: () => null }));
 vi.mock('@/components/shell/PageHeader', () => ({ PageHeader: () => null }));
-vi.mock('@/lib/leases/queries', () => ({
+vi.mock('@/lib/leases/queries', async (original) => ({
+  ...(await original<typeof import('@/lib/leases/queries')>()),
   leasesDb: () => ({
     list: async () => ({
       leases: fixture.leases,
       counts: { active: 22, expiring: 22, drafts: 1, ended: 1, awaiting: 0 },
       today: new Date('2026-10-19'),
-      in60: new Date('2026-12-18'),
     }),
-    openEnded: async (ids: string[]) => new Set(ids.filter((id) => fixture.openEnded.includes(id))),
   }),
 }));
 import LeasesPage from '@/app/(manager)/leases/page';
@@ -26,7 +25,6 @@ import { LeasesPanel } from '@/components/workspace/panels/leasing/LeasesPanel';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 const scope = { propertyId: 'property-1', unitId: 'unit-1' };
 beforeEach(() => {
-  fixture.openEnded = [];
   fixture.leases = Array.from(
     { length: 24 },
     (_, i) =>
@@ -37,6 +35,7 @@ beforeEach(() => {
         unitId: 'unit-1',
         startDate: new Date('2026-01-01'),
         endDate: new Date('2026-11-30'),
+        term: 'FIXED',
         monthlyRent: '1850',
         unit: {
           number: '4B',
@@ -110,13 +109,19 @@ it('scoped current, draft and past sections keep setup, resume and renewal conte
   expect(empty).toContain('No leases yet');
   expect(empty).toContain('unit=unit-1');
 });
-it('gives a month-to-month lease no end of its own, only how far its rent is charged', async () => {
-  fixture.openEnded = ['lease-0'];
+it('says since when a lease goes from month to month, and never that it expires', async () => {
+  const [lease] = fixture.leases;
+  Object.assign(lease, { term: 'MONTHLY', endDate: new Date('2026-01-31') });
   const text = async (html: Promise<string>) => (await html).replace(/<[^>]+>/g, ' ');
-  const charged = /Month to month · charged through Nov 30, 2026/g;
-  expect((await text(list())).match(charged)).toHaveLength(1);
+  const since = /Month to month since Jan 1, 2026/g;
+  expect((await text(list())).match(since)).toHaveLength(1);
   const panel = LeasesPanel({ organizationId: 'org', scope }).then(renderToStaticMarkup);
-  expect((await text(panel)).match(charged)).toHaveLength(1);
+  expect((await text(panel)).match(since)).toHaveLength(1);
+  // There is no end to renew it for, so its row only holds the renewal ready.
+  expect(await list({ tab: 'expiring', q: 'Tenant 0' })).toContain('No leases match this view');
+  const row = await list({ q: 'Tenant 0' });
+  expect(row).toContain('Prepare renewal');
+  expect(row).not.toContain('>Renew</a>');
 });
 it('treats a renewed lease as handled, then as past once the renewal starts', async () => {
   const [lease] = fixture.leases;

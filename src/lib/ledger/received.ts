@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { nextStart, spanOf } from '@/lib/leases/current';
 import { recordLeaseEvents } from '@/lib/leases/events';
 import { formatDate, unitLabel } from '@/lib/properties/format';
 import {
@@ -14,8 +15,15 @@ import {
 } from './core';
 import type { PaymentField, PaymentInput } from './payment-input';
 import { leaseLedger } from './property-ledger';
-import { describePayment, formatMoney, termLabel } from './statement';
-import { leaseTerms, recordPayment, toLedgerCharge, toLedgerPayment } from './store';
+import { describePayment, formatMoney, spanLabel, termLabel } from './statement';
+import {
+  homeLeases,
+  leaseTerms,
+  recordPayment,
+  rentSchedule,
+  toLedgerCharge,
+  toLedgerPayment,
+} from './store';
 
 /** Money a manager got outside the app: recorded, put right, or taken off again. */
 
@@ -39,7 +47,11 @@ type Input = PaymentInput & {
   addsFrom?: string;
 };
 
-const withLedger = { charges: true, payments: true } satisfies Prisma.LeaseInclude;
+const withLedger = {
+  charges: true,
+  payments: true,
+  unit: { select: { leases: homeLeases } },
+} satisfies Prisma.LeaseInclude;
 type LedgerLease = Prisma.LeaseGetPayload<{ include: typeof withLedger }>;
 
 const YEAR_MS = 366 * 86_400_000;
@@ -54,7 +66,7 @@ function rentAdded(
   if (paidAt.getTime() < lease.startDate.getTime() - YEAR_MS)
     throw new PaymentInputError('This is more than a year before the lease starts.', 'date');
   const { added, tooEarly, from } = ledgerReach(
-    leaseTerms(lease),
+    rentSchedule(lease),
     lease.charges.map(toLedgerCharge),
     others,
     paidAt,
@@ -209,7 +221,7 @@ export async function payableLeases(
     where: { AND: [where, { organizationId, status: { not: 'DRAFT' } }] },
     include: {
       ...withLedger,
-      unit: { include: { property: true } },
+      unit: { include: { property: true, leases: homeLeases } },
       tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },
     },
     orderBy: { startDate: 'desc' },
@@ -221,7 +233,7 @@ export async function payableLeases(
     return {
       id: lease.id,
       name: [names, unitLabel(lease.unit.property, lease.unit)].filter(Boolean).join(' · '),
-      term: termLabel(lease.startDate, lease.endDate),
+      term: spanLabel(spanOf(lease, now, nextStart(lease))),
       active: lease.status === 'ACTIVE',
       owesCents: balanceCents,
     };

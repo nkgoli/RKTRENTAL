@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import type { AuthSession } from '@/lib/auth/session';
+import { goesOn, nextStarts, runsThrough } from '@/lib/leases/current';
 import { toCents } from '@/lib/ledger/core';
 import { actualPeriod, computeActualReturns, type ActualReturns, type PeriodError } from './actual';
 
@@ -56,12 +57,29 @@ export function actualReturnsService(
     if (!property) return { ok: false, code: 'NOT_FOUND' };
 
     const leaseScope = { organizationId, unit: { propertyId, organizationId } };
-    const leases = await client.lease.findMany({
-      where: { ...leaseScope, status: { not: 'DRAFT' } },
-      select: { id: true, startDate: true, endDate: true },
-    });
-    const leaseIds = leases.map((l) => l.id);
     const inPeriod = { gte: period.start, lt: period.endExclusive };
+    const held = await client.lease.findMany({
+      where: { ...leaseScope, status: { not: 'DRAFT' } },
+      select: {
+        id: true,
+        unitId: true,
+        status: true,
+        startDate: true,
+        endDate: true,
+        term: true,
+        moveOutDate: true,
+      },
+    });
+    const starts = nextStarts(held);
+    // A lease that went on after its end date still ran in the months it was charged for.
+    const leases = held.map((lease) => ({
+      id: lease.id,
+      startDate: lease.startDate,
+      endDate: goesOn(lease)
+        ? (runsThrough(lease, starts.get(lease.id)) ?? period.endExclusive)
+        : lease.endDate,
+    }));
+    const leaseIds = leases.map((l) => l.id);
 
     const [charges, payments, excludedPayments, expenseGroups, expenseDays, earliestExpense] =
       await Promise.all([

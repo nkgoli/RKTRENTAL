@@ -1,13 +1,14 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { dateInput, nextLeaseStart, parseLeaseDate } from '@/lib/leases/core';
+import { dateInput, parseLeaseDate } from '@/lib/leases/core';
+import type { LeaseTermName } from '@/lib/leases/current';
+import { freeAfter, startAfter } from '@/lib/leases/next';
 import { coerceDraft, fieldsFromTerms, homeFields, settle, snapshotTerms } from './draft-model';
 import { startingFees } from './fees';
 import { onlyOccupants } from './format';
 import { leaseRecords, recordFields, storedDraft } from './lease-terms';
 import { defaultTemplate, listTemplates } from './template-service';
 import { emptyDraft, type WizardDraft } from './types';
-import { renewalWindow } from './validation';
 
 /** What a new lease starts with, so there is as little as possible left to type. */
 
@@ -82,16 +83,22 @@ export async function newLeaseDraft(
   const template = await usualTemplate(client, organizationId, unit);
   const rent = unit.listedRent?.toString() ?? '';
   const today = parseLeaseDate(dateInput(new Date()))!;
-  const current = await client.lease.findFirst({
-    where: { unitId, organizationId, status: 'ACTIVE', endDate: { gte: today } },
-    orderBy: { endDate: 'desc' },
-    select: { endDate: true },
+  // The last lease there is on this home, if somebody still lives there then.
+  const last = await client.lease.findFirst({
+    where: {
+      unitId,
+      organizationId,
+      status: 'ACTIVE',
+      OR: [{ endDate: { gte: today } }, { term: { not: 'FIXED' } }],
+    },
+    orderBy: { startDate: 'desc' },
+    select: { endDate: true, term: true, rentDueDay: true, moveOutDate: true },
   });
   return settle(
     emptyDraft({
       ...features(unit),
       ...(await habits(client, organizationId, unit)),
-      startDate: dateInput(current ? nextLeaseStart(current.endDate) : today),
+      startDate: dateInput(last ? freeAfter(last, today) : today),
       options: ['auto-renew'],
       monthlyRent: rent,
       deposit: rent,
@@ -106,6 +113,7 @@ export async function newLeaseDraft(
 export type RenewalSource = {
   unitId: string;
   endDate: Date;
+  term: LeaseTermName;
   monthlyRent: Money;
   deposit: Money;
   petDeposit?: Money;
@@ -120,7 +128,7 @@ export type RenewalSource = {
 };
 
 /** The next year of a lease: the same terms and wording, and the deposits already held. */
-export function renewalDefaults(source: RenewalSource): WizardDraft {
+export function renewalDefaults(source: RenewalSource, now = new Date()): WizardDraft {
   const stored = storedDraft(source);
   const before = coerceDraft(stored ?? { flow: 2, ...fieldsFromTerms(source.termsSnapshot) });
   const terms = source.termsSnapshot as
@@ -132,7 +140,7 @@ export function renewalDefaults(source: RenewalSource): WizardDraft {
     | undefined;
   const charged = (value: Money | undefined) => Number(value?.toString() ?? 0) > 0;
   const petDeposit = source.petDeposit?.toString() ?? '';
-  const start = renewalWindow(source.endDate).startDate;
+  const start = startAfter(source, now);
   return settle({
     ...before,
     // The wording that was agreed to, not the template as it reads today.

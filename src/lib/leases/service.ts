@@ -1,11 +1,23 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { finishTerms, refreshLeaseTerms } from '@/lib/lease-create/lease-terms';
-import { toCents } from '@/lib/ledger/core';
+import {
+  addMonths,
+  computeBalance,
+  lateFeeKey,
+  monthKey,
+  rentDueDate,
+  rentKey,
+  toCents,
+} from '@/lib/ledger/core';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
+import { termLabel } from '@/lib/ledger/statement';
+import { lockLedger, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
+import { formatDate } from '@/lib/properties/format';
 import { recordLeaseEvents } from './events';
-import { closeLease } from './close';
+import { closeLease, leavingProblem } from './close';
 import { nextLeaseStart, overlaps, renewalEnd, type LeaseWindow } from './core';
+import { startAfter } from './next';
 
 export class LeaseServiceError extends Error {
   constructor(
@@ -74,6 +86,85 @@ async function assertAvailable(
   }
 }
 
+/**
+ * Takes the monthly rent off a lease that another one charges, with the late fees for it. Once some of
+ * it is paid nothing is taken, and what is paid comes back.
+ */
+async function giveUpRent(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  leaseId: string,
+  theirs: (due: Date) => boolean,
+): Promise<Date[]> {
+  await lockLedger(tx, organizationId, leaseId);
+  const [charges, payments] = await Promise.all([
+    tx.charge.findMany({ where: { organizationId, leaseId } }),
+    tx.payment.findMany({ where: { organizationId, leaseId } }),
+  ]);
+  const { allocations } = computeBalance(
+    charges.map(toLedgerCharge),
+    // Money on its way counts: it pays for this rent when it arrives.
+    payments
+      .map(toLedgerPayment)
+      .map((payment) =>
+        payment.status === 'PENDING' ? { ...payment, status: 'SUCCEEDED' as const } : payment,
+      ),
+  );
+  const rent = allocations.filter(
+    ({ charge }) =>
+      charge.description === rentKey(leaseId, monthKey(charge.dueDate)) && theirs(charge.dueDate),
+  );
+  const paid = rent.filter(({ paidCents }) => paidCents > 0);
+  if (paid.length) return paid.map(({ charge }) => charge.dueDate);
+  const gone = rent.flatMap(({ charge }) => [
+    charge.description!,
+    lateFeeKey(leaseId, monthKey(charge.dueDate)),
+  ]);
+  if (gone.length)
+    await tx.charge.deleteMany({ where: { organizationId, leaseId, description: { in: gone } } });
+  return [];
+}
+
+/**
+ * A lease takes its home over on its first day. The one before it may go on from month to month, and
+ * be charged for that day or later by now: from then on rent is the new lease's to charge, and before
+ * it is not. Rent that somebody has paid stays where it is, so the start has to fit it.
+ */
+export async function takeOver(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  { id, unitId, startDate }: { id: string; unitId: string; startDate: Date },
+): Promise<void> {
+  const before = await tx.lease.findMany({
+    where: {
+      organizationId,
+      unitId,
+      status: 'ACTIVE',
+      term: { not: 'FIXED' },
+      id: { not: id },
+      startDate: { lt: startDate },
+    },
+    select: { id: true, rentDueDay: true },
+  });
+  if (!before.length) return;
+  const refuse = (paid: Date, which: string, start: string): never => {
+    throw new LeaseServiceError(
+      `Rent for ${termLabel(paid, paid)} is paid on ${which} lease. ${start}.`,
+      'startDate',
+    );
+  };
+  for (const lease of before) {
+    const paid = await giveUpRent(tx, organizationId, lease.id, (due) => due >= startDate);
+    const last = paid.at(-1);
+    if (last) {
+      const next = rentDueDate(addMonths(monthKey(last), 1), lease.rentDueDay);
+      refuse(last, 'the current', `Start on ${formatDate(next)} or later`);
+    }
+  }
+  const [first] = await giveUpRent(tx, organizationId, id, (due) => due < startDate);
+  if (first) refuse(first, 'this', `Start on ${formatDate(first)} or earlier`);
+}
+
 export async function createLease(
   organizationId: string,
   unitId: string,
@@ -108,7 +199,10 @@ export async function createLease(
           where: { id: unitId, organizationId },
           data: { status: 'OCCUPIED' },
         });
-      if (status === 'ACTIVE') await ensureLeaseSetupCharges(tx, organizationId, lease.id);
+      if (status === 'ACTIVE') {
+        await takeOver(tx, organizationId, { id: lease.id, unitId, startDate: terms.startDate });
+        await ensureLeaseSetupCharges(tx, organizationId, lease.id);
+      }
       await recordLeaseEvents(tx, organizationId, lease.id, [{ kind: 'CREATED' }]);
       return lease;
     })
@@ -120,6 +214,7 @@ export async function renewLease(
   leaseId: string,
   terms?: Terms,
   client: PrismaClient = db,
+  now = new Date(),
 ) {
   return client.$transaction(async (tx) => {
     const source = await tx.lease.findFirst({
@@ -128,10 +223,10 @@ export async function renewLease(
     });
     if (!source) throw new LeaseServiceError('Only an active lease can be renewed.');
     await lockUnit(tx, organizationId, source.unitId);
-    const startDate = nextLeaseStart(source.endDate);
-    if (terms && terms.startDate < startDate) {
+    if (terms && terms.startDate < nextLeaseStart(source.endDate)) {
       throw new LeaseServiceError('Renewal must begin after the current lease ends.', 'startDate');
     }
+    const startDate = startAfter(source, now);
     const created = await tx.lease.create({
       data: {
         organizationId,
@@ -200,8 +295,11 @@ export async function updateLeaseTerms(
       if (termsLocked(lease))
         throw new LeaseServiceError('This lease is signed. Renew it to change its terms.');
       await lockUnit(tx, organizationId, lease.unitId);
-      if (lease.status === 'ACTIVE')
+      if (lease.status === 'ACTIVE') {
         await assertAvailable(tx, organizationId, lease.unitId, terms, lease.id);
+        if (terms.startDate.getTime() !== lease.startDate.getTime())
+          await takeOver(tx, organizationId, { ...lease, startDate: terms.startDate });
+      }
       const { count } = await tx.lease.updateMany({
         where: { id: leaseId, organizationId, status: { in: ['DRAFT', 'ACTIVE'] } },
         data: terms,
@@ -241,6 +339,7 @@ export async function activateLease(
         where: { id: lease.unitId, organizationId },
         data: { status: 'OCCUPIED' },
       });
+      await takeOver(tx, organizationId, lease);
       await ensureLeaseSetupCharges(tx, organizationId, leaseId);
     })
     .catch(overlapError);
@@ -251,6 +350,7 @@ export async function terminateLease(
   leaseId: string,
   client: PrismaClient = db,
   today = new Date(),
+  left?: Date,
 ) {
   return client.$transaction(async (tx) => {
     const lease = await tx.lease.findFirst({
@@ -260,6 +360,7 @@ export async function terminateLease(
         unitId: true,
         startDate: true,
         endDate: true,
+        term: true,
         status: true,
         eSignStatus: true,
         agreements: { select: { id: true }, take: 1 },
@@ -277,7 +378,9 @@ export async function terminateLease(
     }
     if (lease.status !== 'ACTIVE')
       throw new LeaseServiceError('Only an active lease can be terminated.');
+    const problem = left && leavingProblem(lease, left, today);
+    if (problem) throw new LeaseServiceError(problem, 'left');
     await lockUnit(tx, organizationId, lease.unitId);
-    await closeLease(tx, organizationId, lease, 'TERMINATED', today);
+    await closeLease(tx, organizationId, lease, 'TERMINATED', today, left);
   });
 }

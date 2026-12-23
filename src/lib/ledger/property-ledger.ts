@@ -2,7 +2,7 @@ import type { ChargeKind, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import { centsToDecimal, type Cents, type LedgerPayment, type PaidWithName } from './core';
-import { leaseTerms, toLedgerCharge, toLedgerPayment } from './store';
+import { homeLeases, rentSchedule, toLedgerCharge, toLedgerPayment } from './store';
 import {
   buildLeaseStatement,
   describePayment,
@@ -99,7 +99,7 @@ export function lastSettledPayment(payments: LedgerPayment[]): LastPayment | nul
   return last;
 }
 
-type LedgerLeaseRow = Parameters<typeof leaseTerms>[0] & {
+type LedgerLeaseRow = Parameters<typeof rentSchedule>[0] & {
   charges: Parameters<typeof toLedgerCharge>[0][];
   payments: Parameters<typeof toLedgerPayment>[0][];
 };
@@ -114,7 +114,7 @@ export function leaseLedger(
 ): LeaseStatement & { lastPayment: LastPayment | null; payments: PaymentHistoryEntry[] } {
   const payments = lease.payments.map(toLedgerPayment);
   const statement = buildLeaseStatement({
-    lease: leaseTerms(lease),
+    lease: rentSchedule(lease),
     charges: lease.charges.map(toLedgerCharge),
     payments,
     asOf,
@@ -172,7 +172,7 @@ export async function loadPropertyLedger(
       ...unitScopeWhere(scope),
     },
     include: {
-      unit: { include: { property: true } },
+      unit: { include: { property: true, leases: homeLeases } },
       tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },
       charges: true,
       payments: true,
@@ -195,7 +195,7 @@ export async function loadPropertyLedger(
     } else endedBalanceCents += statement.balanceCents;
     groups.push({
       leaseId: lease.id,
-      label: periodLabel({ start: lease.startDate, end: lease.endDate }, statement.rows),
+      label: periodLabel(lease, statement.rows),
       unitId: lease.unitId,
       balanceCents: statement.balanceCents,
       lastPayment: statement.lastPayment,

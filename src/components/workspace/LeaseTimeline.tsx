@@ -22,11 +22,13 @@ function leaseHref(segment: TimelineSegment, propertyId: string, unitId: string)
 
 function LeaseDates({ segment }: { segment: TimelineSegment }) {
   // A terminal lease's endDate is the scheduled term end, not necessarily the actual ending date.
-  const terminal = segment.kind === 'past' && isTerminalStatus(segment.status);
+  const terminal = segment.kind === 'past' && isTerminalStatus(segment.status) && !segment.goesOn;
   return (
     <dl className={styles.dates}>
       <div><dt>Start</dt><dd>{formatDate(segment.start)}</dd></div>
-      <div><dt>{terminal ? 'Scheduled end' : 'End'}</dt><dd>{formatDate(segment.end)}</dd></div>
+      {!segment.monthly && (
+        <div><dt>{terminal ? 'Scheduled end' : 'End'}</dt><dd>{formatDate(segment.end)}</dd></div>
+      )}
     </dl>
   );
 }
@@ -46,7 +48,7 @@ function LeaseSummary({ segment, today, propertyId, unitId, showTenant, showDate
       <div className={styles.leaseTop}>
         <Badge tone={statusTone[segment.kind]}>{leaseStatusLabel(segment.kind, segment.status)}</Badge>
         {showTenant && <span className={styles.tenant}>{segment.tenantName ?? 'No tenant'}</span>}
-        <span className={styles.timing}>{leaseTiming(segment.kind, segment.start, segment.end, today, segment.status)}</span>
+        <span className={styles.timing}>{leaseTiming(segment.kind, segment.start, segment.end, today, segment.status, segment.monthly)}</span>
         {showLink && href && <Link className={styles.viewLease} href={href}>View lease</Link>}
       </div>
       {showDates && <LeaseDates segment={segment} />}
@@ -103,7 +105,9 @@ function LeaseRow({ row, timeline, propertyId, linkUnits, compact }: {
           {latestPast && (
             <span>
               {leaseTiming('past', latestPast.start, latestPast.end, timeline.today, latestPast.status)}
-              {isTerminalStatus(latestPast.status) && <> · scheduled through {formatDate(latestPast.end)}</>}
+              {isTerminalStatus(latestPast.status) && (
+                <> · {latestPast.goesOn ? '' : 'scheduled '}through {formatDate(latestPast.end)}</>
+              )}
             </span>
           )}
           {!compact && <Link className={styles.createLease} href={createHref}>Create lease</Link>}

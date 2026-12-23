@@ -255,7 +255,9 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                       </td>
                       <td data-cell="hide" className={styles.muted}>
                         {row.lease ? (
-                          <>{formatDate(row.lease.endDate)}</>
+                          <>
+                            {row.lease.monthly ? 'Month to month' : formatDate(row.lease.endDate)}
+                          </>
                         ) : (
                           <span className={styles.muted}>—</span>
                         )}

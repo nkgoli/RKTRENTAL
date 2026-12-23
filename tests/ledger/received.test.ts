@@ -6,7 +6,7 @@ import {
   paymentHistory,
   paymentMethod,
   planRentCharges,
-  type LeaseTerms,
+  type RentSchedule,
   type LedgerCharge,
   type LedgerPayment,
 } from '@/lib/ledger';
@@ -14,7 +14,7 @@ import { parseDollars, parsePaymentInput } from '@/lib/ledger/payment-input';
 
 const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const now = new Date('2026-12-22T15:00:00.000Z');
-const lease: LeaseTerms = {
+const lease: RentSchedule = {
   id: 'L1',
   startDate: d('2024-03-01'),
   endDate: d('2027-02-28'),
@@ -22,6 +22,8 @@ const lease: LeaseTerms = {
   lateFeeCents: 0,
   graceDays: 5,
   status: 'ACTIVE',
+  term: 'FIXED',
+  nextStart: null,
 };
 const rent = (month: string): LedgerCharge => ({
   leaseId: 'L1',

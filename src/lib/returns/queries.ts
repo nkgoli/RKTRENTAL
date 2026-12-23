@@ -158,6 +158,7 @@ export async function loadReturnsOverview(
       monthlyRent: true,
       startDate: true,
       endDate: true,
+      term: true,
       unitId: true,
       unit: { select: { propertyId: true } },
     },

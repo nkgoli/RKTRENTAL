@@ -75,6 +75,8 @@ export type LeaseBuilderProps = {
   files: LeaseFile[];
   /** The day the lease being renewed ends. */
   sourceEnd?: string;
+  /** The lease being renewed goes from month to month. */
+  sourceMonthly?: boolean;
   /** Active leases of this home, as dates. */
   taken?: { startDate: string; endDate: string }[];
   /** About an applicant this lease was started for. */
@@ -406,7 +408,12 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
   };
   const shared = { draft, update, errors };
   const content = [
-    <TermStep key="term" {...shared} sourceEnd={props.sourceEnd} />,
+    <TermStep
+      key="term"
+      {...shared}
+      sourceEnd={props.sourceEnd}
+      sourceMonthly={props.sourceMonthly}
+    />,
     <RentStep key="rent" {...shared} today={props.today} />,
     <PeopleStep
       key="people"

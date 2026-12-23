@@ -47,6 +47,7 @@ type LeaseRow = {
   status: 'ACTIVE';
   startDate: Date;
   endDate: Date;
+  term: 'FIXED';
   monthlyRent: string;
   deposit: string;
   occupants: string | null;
@@ -63,6 +64,7 @@ const leases: LeaseRow[] = [
     status: 'ACTIVE',
     startDate: new Date('2025-12-01T00:00:00Z'),
     endDate: new Date('2026-11-30T00:00:00Z'),
+    term: 'FIXED',
     monthlyRent: '1850.00',
     deposit: '1850.00',
     occupants: 'Alex Rivera, Casey Rivera',
@@ -77,6 +79,7 @@ const leases: LeaseRow[] = [
     status: 'ACTIVE',
     startDate: new Date('2026-01-01T00:00:00Z'),
     endDate: new Date('2026-12-31T00:00:00Z'),
+    term: 'FIXED',
     monthlyRent: '1500.00',
     deposit: '1500.00',
     occupants: null,
@@ -116,6 +119,7 @@ function fakeClient(documents: Array<Record<string, unknown>> = [], rows = lease
       number: lease.unitId === 'unit-4b' ? '4B' : '2A',
       isImplicit: false,
       property: { name: 'Maple Court' },
+      leases: rows.filter((l) => l.unitId === lease.unitId),
     },
     tenants: lease.tenantIds.map((tenantId) => ({
       tenantId,
@@ -366,10 +370,17 @@ describe('portal rules', () => {
   it('shows a move-out notice, then a renewal reminder near lease end', () => {
     const base = {
       endDate: new Date('2026-11-30T00:00:00Z'),
+      term: 'FIXED' as const,
       noticeGivenAt: null,
       moveOutDate: null,
     };
-    expect(leaseNotice(base, 'Jordan', now)).toMatchObject({ kind: 'renewal' });
+    expect(leaseNotice(base, 'Jordan', now)).toMatchObject({
+      kind: 'renewal',
+      body: 'Your lease ends Nov 30, 2026. Tell Jordan if you want to renew.',
+    });
+    expect(leaseNotice({ ...base, term: 'FIXED_THEN_MONTHLY' }, 'Jordan', now)).toMatchObject({
+      body: 'Your lease goes month to month after Nov 30, 2026. Tell Jordan if you want to renew.',
+    });
     expect(
       leaseNotice(
         { ...base, noticeGivenAt: new Date('2026-10-01'), moveOutDate: new Date('2026-11-30') },
@@ -383,7 +394,7 @@ describe('portal rules', () => {
     // The next lease is already set up.
     expect(leaseNotice({ ...base, followed: true }, 'Jordan', now)).toBeNull();
     // Nothing ends, so nothing needs renewing.
-    expect(leaseNotice({ ...base, monthToMonth: true }, 'Jordan', now)).toBeNull();
+    expect(leaseNotice({ ...base, term: 'MONTHLY' }, 'Jordan', now)).toBeNull();
     const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
     expect(daysToGo(new Date('2026-12-22T21:00:00Z'), day('2027-01-16'))).toBe('25 days to go');
     expect(daysToGo(day('2027-01-15'), day('2027-01-16'))).toBe('1 day to go');

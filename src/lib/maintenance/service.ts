@@ -6,8 +6,7 @@ import {
   type MaintenanceListQuery,
 } from './query';
 import { db } from '@/lib/db/client';
-import { continuesAfterEnd } from '@/lib/lease-create/lease-terms';
-import { currentLease, hasEnded, hasStarted } from '@/lib/leases/current';
+import { currentLease, runningLease } from '@/lib/leases/current';
 import { enteredByManager, reportedAt, residentsOf, type Reported } from './reported';
 import { directScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import type { AuthSession } from '@/lib/auth/session';
@@ -264,27 +263,21 @@ async function assertResident(
 export async function currentRepairLease(session: AuthSession, unitId: string, client = db) {
   if (session.role !== 'TENANT' || !session.tenantId)
     throw new MaintenanceError('Tenant access required');
-  const now = new Date();
-  const lease = currentLease(
+  const { organizationId, tenantId } = session;
+  const lease = runningLease(
     await client.lease.findMany({
-      where: {
-        organizationId: session.organizationId,
-        unitId,
-        status: 'ACTIVE',
-        tenants: { some: { tenantId: session.tenantId, organizationId: session.organizationId } },
-      },
+      where: { organizationId, unitId, status: 'ACTIVE' },
       select: {
+        unitId: true,
         startDate: true,
         endDate: true,
-        termsSnapshot: true,
-        draft: { select: { data: true } },
+        term: true,
         unit: { select: { propertyId: true } },
+        tenants: { where: { tenantId, organizationId }, select: { tenantId: true } },
       },
     }),
-    now,
   );
-  if (!lease || !hasStarted(lease, now)) return null;
-  return !hasEnded(lease, now) || continuesAfterEnd(lease) ? { unit: lease.unit } : null;
+  return lease?.tenants.length ? { unit: lease.unit } : null;
 }
 
 /** Always recheck eligibility on submit, even if the form was available when rendered. */
@@ -471,7 +464,7 @@ export async function addRequestPhoto(session: AuthSession, requestId: string, f
           status: 'ACTIVE',
           tenants: { some: { tenantId: session.tenantId, organizationId: session.organizationId } },
         },
-        select: { id: true, startDate: true, endDate: true },
+        select: { id: true, unitId: true, startDate: true, endDate: true, term: true },
       }),
     );
     if (!lease) throw new MaintenanceError('No active lease for this request');

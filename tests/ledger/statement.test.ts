@@ -14,7 +14,7 @@ import {
   loadPropertyLedger,
   scheduledRent,
   statementStatus,
-  type LeaseTerms,
+  type RentSchedule,
   type LedgerCharge,
   type LedgerPayment,
 } from '../../src/lib/ledger';
@@ -22,7 +22,7 @@ import {
 const d = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const asOf = d('2026-10-15');
 
-const lease: LeaseTerms = {
+const lease: RentSchedule = {
   id: 'L1',
   startDate: d('2026-05-01'),
   endDate: d('2027-04-30'),
@@ -30,6 +30,8 @@ const lease: LeaseTerms = {
   lateFeeCents: 5_000,
   graceDays: 5,
   status: 'ACTIVE',
+  term: 'FIXED',
+  nextStart: null,
 };
 const rent = (month: string, id = `c-${month}`): LedgerCharge => ({
   id,
@@ -49,7 +51,7 @@ const pay = (id: string, cents: number, at: string, ref = `manual:${id}`): Ledge
 });
 
 describe('a deposit that was given back', () => {
-  const over: LeaseTerms = { ...lease, status: 'ENDED', moveOutDate: d('2026-06-30') };
+  const over: RentSchedule = { ...lease, status: 'ENDED', moveOutDate: d('2026-06-30') };
   const deposit: LedgerCharge = {
     id: 'dep',
     leaseId: 'L1',
@@ -117,6 +119,21 @@ describe('scheduled rent', () => {
   it('never invents past months and skips non-active leases', () => {
     expect(scheduledRent(lease, [], asOf).map((c) => c.description)[0]).toBe('rent:L1:2026-11');
     expect(scheduledRent({ ...lease, status: 'ENDED' }, stored, asOf)).toEqual([]);
+  });
+
+  it('shows the next rent of a lease that goes on from month to month, and no more', () => {
+    const on: RentSchedule = { ...lease, term: 'FIXED_THEN_MONTHLY', endDate: d('2026-08-31') };
+    const next = (over: Partial<RentSchedule> = {}, now = asOf) =>
+      scheduledRent({ ...on, ...over }, stored, now).map((c) => c.description);
+    expect(next()).toEqual(['rent:L1:2026-11']);
+    // While it is in its term, that comes first: all of it, and nothing after it.
+    expect(next({ endDate: d('2026-12-31') })).toEqual(['rent:L1:2026-11', 'rent:L1:2026-12']);
+    expect(next({ endDate: d('2026-10-31') })).toEqual(['rent:L1:2026-11']);
+    // Somebody leaves before it, or another lease begins with it.
+    expect(next({ moveOutDate: d('2026-10-31') })).toEqual([]);
+    expect(next({ moveOutDate: d('2026-11-15') })).toEqual(['rent:L1:2026-11']);
+    expect(next({ nextStart: d('2026-11-01') })).toEqual([]);
+    expect(next({ term: 'FIXED' })).toEqual([]);
   });
 });
 
@@ -202,7 +219,8 @@ type FakeLease = {
   monthlyRent: string;
   lateFee: string;
   graceDays: number;
-  unit: { number: string; isImplicit: boolean; property: { name: string } };
+  term: 'FIXED';
+  unit: { number: string; isImplicit: boolean; property: { name: string }; leases: [] };
   tenants: { tenant: { id: string; name: string } }[];
   charges: {
     id: string;
@@ -222,7 +240,8 @@ const fakeLease = (over: Partial<FakeLease>): FakeLease => ({
   monthlyRent: '3425.00',
   lateFee: '50.00',
   graceDays: 5,
-  unit: { number: '4B', isImplicit: false, property: { name: 'Maple Court' } },
+  term: 'FIXED',
+  unit: { number: '4B', isImplicit: false, property: { name: 'Maple Court' }, leases: [] },
   tenants: [{ tenant: { id: 't1', name: 'Alex Rivera' } }],
   charges: [],
   payments: [],
@@ -370,7 +389,11 @@ describe('short charge descriptions', () => {
 });
 
 describe('periodLabel', () => {
-  const term = { start: d('2026-01-01'), end: d('2026-12-31') };
+  const term = {
+    startDate: d('2026-01-01'),
+    endDate: d('2026-12-31'),
+    term: 'FIXED' as const,
+  };
   const rows = (...dates: string[]) => dates.map((x) => ({ dueDate: d(x) }));
   it('uses the lease term only when the listed charges span it', () => {
     expect(periodLabel(term, rows('2026-01-01', '2026-06-01', '2026-12-01'))).toBe('Jan 2026 – Dec 2026');
@@ -378,6 +401,13 @@ describe('periodLabel', () => {
   it('uses the range of listed charges otherwise', () => {
     expect(periodLabel(term, rows('2026-08-01', '2026-12-01'))).toBe('Aug 2026 – Dec 2026');
     expect(periodLabel(term, rows('2026-08-01'))).toBe('Aug 2026');
+  });
+  it('does not stop at an end date the charges go beyond', () => {
+    const all = rows('2026-01-01', '2026-12-01', '2027-02-01');
+    expect(periodLabel(term, all)).toBe('Jan 2026 – Dec 2026');
+    const on = { ...term, term: 'FIXED_THEN_MONTHLY' as const };
+    expect(periodLabel(on, all)).toBe('Jan 2026 – Feb 2027');
+    expect(periodLabel(on, all.slice(0, 2))).toBe('Jan 2026 – Dec 2026');
   });
   it('falls back to the term with no charges', () => {
     expect(periodLabel(term, [])).toBe('Jan 2026 – Dec 2026');

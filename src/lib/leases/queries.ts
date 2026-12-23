@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { isMonthToMonth } from '@/lib/lease-create/lease-terms';
-import { isPastLease, nextLeases } from './current';
+import { homeLeases } from '@/lib/ledger/store';
+import { endsWithin, isPastLease, monthlySince, nextLeases, nextStarts } from './current';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 
 export const leaseInclude = {
@@ -11,9 +11,13 @@ export const leaseInclude = {
   _count: { select: { agreements: true } },
 } as const;
 
+/** A lease that ends within so many days is listed as expiring. */
+export const EXPIRING_DAYS = 60;
+/** From then on, its row offers to renew it. */
+export const RENEW_DAYS = 90;
+
 export function leasesDb(organizationId: string, client: PrismaClient = db, now = new Date()) {
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const in60 = new Date(today.getTime() + 60 * 86_400_000);
   return {
     async list(scope: ScopeFilter = {}) {
       const leases = await client.lease.findMany({
@@ -21,6 +25,10 @@ export function leasesDb(organizationId: string, client: PrismaClient = db, now 
         include: leaseInclude,
         orderBy: [{ endDate: 'asc' }, { createdAt: 'desc' }],
       });
+      const starts = nextStarts(leases);
+      // Whoever goes from month to month has no end to wait for, and comes after those who do.
+      const monthly = (l: LeaseListItem) => monthlySince(l, today, starts.get(l.id)) !== null;
+      leases.sort((a, b) => Number(monthly(a)) - Number(monthly(b)));
       const next = nextLeases(leases);
       const past = leases.filter((l) => isPastLease(l, next.get(l.id), today));
       const active = leases.filter((l) => l.status === 'ACTIVE' && !past.includes(l));
@@ -28,24 +36,14 @@ export function leasesDb(organizationId: string, client: PrismaClient = db, now 
         leases,
         counts: {
           active: active.length,
-          expiring: active.filter((l) => l.endDate >= today && l.endDate <= in60 && !next.has(l.id))
+          expiring: active.filter((l) => endsWithin(l, EXPIRING_DAYS, today) && !next.has(l.id))
             .length,
           drafts: leases.filter((l) => l.status === 'DRAFT').length,
           ended: past.length,
           awaiting: active.filter((l) => l.eSignStatus !== 'SIGNED').length,
         },
         today,
-        in60,
       };
-    },
-    /** Which of these leases have no end. Their wording says so, and it is too much to list with. */
-    async openEnded(ids: string[]): Promise<Set<string>> {
-      if (!ids.length) return new Set();
-      const written = await client.lease.findMany({
-        where: { organizationId, id: { in: ids } },
-        select: { id: true, termsSnapshot: true, draft: { select: { data: true } } },
-      });
-      return new Set(written.filter(isMonthToMonth).map(({ id }) => id));
     },
     /** The active lease that takes over this one's home: its renewal, or the next tenant's. */
     next(lease: { unitId: string; startDate: Date }) {
@@ -65,6 +63,7 @@ export function leasesDb(organizationId: string, client: PrismaClient = db, now 
         where: { id, organizationId },
         include: {
           ...leaseInclude,
+          unit: { include: { property: true, leases: homeLeases } },
           documents: {
             orderBy: { createdAt: 'desc' },
             include: { _count: { select: { agreementFiles: true } } },

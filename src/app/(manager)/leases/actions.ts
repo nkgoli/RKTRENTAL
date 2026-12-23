@@ -6,6 +6,7 @@ import { requireManagerRole, requireManagerWriteRole } from '@/lib/auth/access';
 import { deleteLeaseDraft } from '@/lib/lease-create/delete-draft';
 import { parseTerms } from '@/lib/leases/core';
 import { recordNotice } from '@/lib/leases/events';
+import { chargeFrom } from '@/lib/leases/monthly';
 import { reopenLease } from '@/lib/leases/reopen';
 import { parseIsoDate } from '@/lib/tenants/validation';
 import {
@@ -102,6 +103,23 @@ export async function activateLeaseAction(
   return { ok: true, message: 'Lease activated.' };
 }
 
+/** Charges rent after the end date, from the month on that was chosen. */
+export async function chargeFromAction(
+  leaseId: string,
+  month: string,
+): Promise<{ message?: string }> {
+  const { organizationId, name } = await requireManagerWriteRole();
+  try {
+    await chargeFrom(organizationId, String(leaseId), String(month), name);
+  } catch (error) {
+    return { message: failure(error).message };
+  }
+  revalidatePath('/leases');
+  revalidatePath(`/leases/${leaseId}`);
+  revalidatePath('/payments');
+  return {};
+}
+
 export async function recordNoticeAction(
   _prev: LeaseFormState,
   form: FormData,
@@ -163,8 +181,11 @@ export async function terminateLeaseAction(
 ): Promise<LeaseFormState> {
   const session = await requireManagerRole();
   const leaseId = String(form.get('leaseId') ?? '');
+  const day = form.get('left');
+  const left = day === null ? undefined : parseIsoDate(String(day));
+  if (left === null) return { errors: { left: 'Enter a valid date.' } };
   try {
-    await terminateLease(session.organizationId, leaseId);
+    await terminateLease(session.organizationId, leaseId, undefined, undefined, left);
   } catch (error) {
     return failure(error);
   }

@@ -5,18 +5,14 @@ import {
   parseMoney,
   renewalEnd,
 } from '@/lib/leases/core';
+import type { LeaseTermName } from '@/lib/leases/current';
+import { firstDueAfter } from '@/lib/ledger/lease-setup';
 import { agreementOf } from './agreement';
 import { fieldLabel } from './fields';
 import { listedTwice, listText, longDate } from './format';
 import { STEP, type EndDateOption, type WizardDraft, type WizardErrors } from './types';
 
 export { nextLeaseStart, renewalEnd };
-
-/** Renewal window that follows an existing lease: starts the day after it ends, runs one year. */
-export function renewalWindow(sourceEnd: Date): { startDate: Date; endDate: Date } {
-  const startDate = nextLeaseStart(sourceEnd);
-  return { startDate, endDate: renewalEnd(startDate) };
-}
 
 export function addMonths(date: Date, months: number): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, date.getUTCDate()));
@@ -27,26 +23,46 @@ export function endOfMonth(start: Date): Date {
   return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
 }
 
+/** Month to month has no end, so this only closes its first month: up to its second rent, or later. */
+function firstMonthEnd(start: Date, rentDueDay: number): Date {
+  const covered = new Date(firstDueAfter(start, rentDueDay).getTime() - 86_400_000);
+  const month = endOfMonth(start);
+  return covered > month ? covered : month;
+}
+
 /** Suggested end date for a new term starting on `start`. */
-export function suggestedEndDate(start: Date, leaseType: WizardDraft['leaseType']): Date {
-  return leaseType === 'month-to-month' ? endOfMonth(start) : renewalEnd(start);
+export function suggestedEndDate(
+  start: Date,
+  leaseType: WizardDraft['leaseType'],
+  rentDueDay = 1,
+): Date {
+  return leaseType === 'month-to-month' ? firstMonthEnd(start, rentDueDay) : renewalEnd(start);
 }
 
 /** The end date an option implies: a full year is start + 1 year − 1 day; month-to-month ends the first month. */
-export function endDateFor(start: Date, option: EndDateOption, custom: Date | null): Date | null {
+export function endDateFor(
+  start: Date,
+  option: EndDateOption,
+  custom: Date | null,
+  rentDueDay = 1,
+): Date | null {
   if (option === 'custom') return custom;
-  return suggestedEndDate(start, option === 'month-to-month' ? 'month-to-month' : 'fixed');
+  const type = option === 'month-to-month' ? 'month-to-month' : 'fixed';
+  return suggestedEndDate(start, type, rentDueDay);
 }
 
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
-/** The dates the Lease term step shows next to each option; empty strings until the start date is valid. */
-export function endOptionDates(startDate: string): { fullYear: string; monthToMonth: string } {
+/** The end date each option gives; empty strings until the start date is valid. */
+export function endOptionDates(
+  startDate: string,
+  rentDueDay = 1,
+): { fullYear: string; monthToMonth: string } {
   const start = parseLeaseDate(startDate);
   if (!start) return { fullYear: '', monthToMonth: '' };
   return {
     fullYear: iso(suggestedEndDate(start, 'fixed')),
-    monthToMonth: iso(suggestedEndDate(start, 'month-to-month')),
+    monthToMonth: iso(suggestedEndDate(start, 'month-to-month', rentDueDay)),
   };
 }
 
@@ -54,13 +70,23 @@ export function endOptionDates(startDate: string): { fullYear: string; monthToMo
 export function withResolvedEnd(draft: WizardDraft): WizardDraft {
   const start = parseLeaseDate(draft.startDate);
   const custom = parseLeaseDate(draft.customEndDate);
-  const end = start ? endDateFor(start, draft.endOption, custom) : custom;
+  // A draft can hold a day that isn't one until it is put right.
+  const due = draft.rentDueDay >= 1 && draft.rentDueDay <= 28 ? draft.rentDueDay : 1;
+  const end = start ? endDateFor(start, draft.endOption, custom, due) : custom;
   return {
     ...draft,
     leaseType: draft.endOption === 'month-to-month' ? 'month-to-month' : 'fixed',
     endDate: end ? iso(end) : draft.endOption === 'custom' ? draft.customEndDate : '',
   };
 }
+
+/** What a lease says about its end: it has none, goes on from month to month, or is over then. */
+export const termOf = (draft: Pick<WizardDraft, 'endOption' | 'options'>): LeaseTermName =>
+  draft.endOption === 'month-to-month'
+    ? 'MONTHLY'
+    : draft.options.includes('auto-renew')
+      ? 'FIXED_THEN_MONTHLY'
+      : 'FIXED';
 
 export function validateTerms(
   draft: WizardDraft,
@@ -213,6 +239,7 @@ export function hasOverlap(
 export type ParsedTerms = {
   startDate: Date;
   endDate: Date;
+  term: LeaseTermName;
   monthlyRent: string;
   deposit: string;
   lateFee: string;
@@ -234,6 +261,7 @@ export function parseWizardTerms(draft: WizardDraft): ParsedTerms | null {
   return {
     startDate,
     endDate,
+    term: termOf(draft),
     monthlyRent,
     deposit,
     lateFee,

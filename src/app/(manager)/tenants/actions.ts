@@ -14,7 +14,12 @@ import {
   TenantServiceError,
   updateTenant,
 } from '@/lib/tenants/service';
-import { parseNoteInput, parseTenantInput, type FieldErrors } from '@/lib/tenants/validation';
+import {
+  parseIsoDate,
+  parseNoteInput,
+  parseTenantInput,
+  type FieldErrors,
+} from '@/lib/tenants/validation';
 
 export type FormState = { errors: FieldErrors; message?: string; values?: Record<string, string> };
 
@@ -120,5 +125,10 @@ export async function moveInAction(tenantId: string, formData: FormData): Promis
 }
 
 export async function moveOutAction(tenantId: string, formData: FormData): Promise<void> {
-  await leaseAction(tenantId, formData, (org, leaseId) => moveOutTenant(org, tenantId, leaseId));
+  await leaseAction(tenantId, formData, async (org, leaseId) => {
+    const day = formData.get('left');
+    const left = day === null ? undefined : parseIsoDate(String(day));
+    if (left === null) throw new TenantServiceError('Enter the day they moved out.');
+    await moveOutTenant(org, tenantId, leaseId, undefined, undefined, left);
+  });
 }

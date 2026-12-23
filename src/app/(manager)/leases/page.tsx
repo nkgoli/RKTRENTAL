@@ -7,9 +7,9 @@ import { Avatar, Badge, Card, Tabs } from '@/components/ui';
 import { Pagination } from '@/components/ui/Pagination';
 import { requireManagerRole } from '@/lib/auth/access';
 import { formatMoney, initials, unitName } from '@/lib/properties/format';
-import { isPastLease, nextLeases } from '@/lib/leases/current';
+import { endsWithin, isPastLease, nextLeases, nextStarts } from '@/lib/leases/current';
 import { listedTerm, signLabel } from '@/lib/leases/format';
-import { leasesDb, type LeaseListItem } from '@/lib/leases/queries';
+import { EXPIRING_DAYS, leasesDb, RENEW_DAYS, type LeaseListItem } from '@/lib/leases/queries';
 import { EmptyState } from '@/components/RouteStates';
 import styles from './leases-ux.module.css';
 import { Table } from '@/components/ui/Table';
@@ -25,18 +25,12 @@ const PAGE_SIZE = 10;
 type Tab = 'active' | 'expiring' | 'drafts' | 'ended';
 const tabs: Tab[] = ['active', 'expiring', 'drafts', 'ended'];
 
-function visible(
-  lease: LeaseListItem,
-  next: LeaseListItem | undefined,
-  tab: Tab,
-  today: Date,
-  in60: Date,
-) {
+function visible(lease: LeaseListItem, next: LeaseListItem | undefined, tab: Tab, today: Date) {
   if (tab === 'drafts') return lease.status === 'DRAFT';
   const past = isPastLease(lease, next, today);
   if (tab === 'ended') return past;
   if (lease.status !== 'ACTIVE' || past) return false;
-  return tab !== 'expiring' || (!next && lease.endDate >= today && lease.endDate <= in60);
+  return tab !== 'expiring' || (!next && endsWithin(lease, EXPIRING_DAYS, today));
 }
 
 function tabHref(tab: Tab, q: string, page = 1, scope: ScopeFilter = {}) {
@@ -79,10 +73,11 @@ export default async function LeasesPage({
   const q = (params.q ?? '').trim();
   const scope = scopeFilterFrom(params);
   const portfolio = leasesDb(session.organizationId);
-  const { leases, counts, today, in60 } = await portfolio.list(scope);
+  const { leases, counts, today } = await portfolio.list(scope);
   const next = nextLeases(leases);
+  const starts = nextStarts(leases);
   const rows = leases.filter((lease) => {
-    if (!visible(lease, next.get(lease.id), tab, today, in60)) return false;
+    if (!visible(lease, next.get(lease.id), tab, today)) return false;
     if (!q) return true;
     const words = [
       lease.unit.property.name,
@@ -98,13 +93,10 @@ export default async function LeasesPage({
     Math.max(1, Math.ceil(rows.length / PAGE_SIZE)),
   );
   const shown = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const [renewals, openEnded] = await Promise.all([
-    draftRenewalSources(
-      session.organizationId,
-      shown.filter((lease) => lease.status === 'DRAFT').map((lease) => lease.id),
-    ),
-    portfolio.openEnded(shown.map((lease) => lease.id)),
-  ]);
+  const renewals = await draftRenewalSources(
+    session.organizationId,
+    shown.filter((lease) => lease.status === 'DRAFT').map((lease) => lease.id),
+  );
   const notice = draftNotice(params.notice);
   const leaseStatusLabel = tab === 'drafts' ? 'draft' : tab;
   const values = {
@@ -244,7 +236,7 @@ export default async function LeasesPage({
                         {!lease.unit.isImplicit && ` · ${unitName(lease.unit.number)}`}
                       </span>
                     </td>
-                    <td data-cell="sub">{listedTerm(lease, openEnded.has(lease.id))}</td>
+                    <td data-cell="sub">{listedTerm(lease, today, starts.get(lease.id))}</td>
                     <td className="num" data-cell="amount">
                       <strong>{formatMoney(Number(lease.monthlyRent))}</strong>
                       <small className="muted">/mo</small>
@@ -287,8 +279,7 @@ export default async function LeasesPage({
                           >
                             Next lease
                           </Link>
-                        ) : lease.endDate >= today &&
-                          lease.endDate.getTime() - today.getTime() <= 90 * 86400000 ? (
+                        ) : endsWithin(lease, RENEW_DAYS, today) ? (
                           <Link
                             className="btn btn-ghost btn-sm"
                             href={setupHref(scope, { renew: lease.id })}

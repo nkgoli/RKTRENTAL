@@ -9,6 +9,7 @@ import { findOpenDraft, loadLeaseDraft } from '@/lib/lease-create/drafts';
 import { newLeaseDraft, renewalDraft } from '@/lib/lease-create/start';
 import { listTemplates } from '@/lib/lease-create/template-service';
 import { dateInput } from '@/lib/leases/core';
+import { monthlySince } from '@/lib/leases/current';
 import { leasesDb } from '@/lib/leases/queries';
 import { sessionChannel } from '@/lib/mail/channel';
 import { propertiesDb } from '@/lib/properties/data';
@@ -45,10 +46,11 @@ async function pickerUnits(
     }),
     db.lease.findMany({
       where: { organizationId, status: 'ACTIVE' },
-      select: { unitId: true, endDate: true },
+      select: { unitId: true, startDate: true, endDate: true, term: true },
       orderBy: { endDate: 'desc' },
     }),
   ]);
+  const now = new Date();
   return units.map((unit) => {
     const current = active.find(({ unitId }) => unitId === unit.id);
     const own = drafts.filter((draft) => draft.unitId === unit.id);
@@ -59,7 +61,11 @@ async function pickerUnits(
       propertyId: unit.propertyId,
       name: unit.isImplicit ? 'Entire home' : unitName(unit.number),
       status: unit.status,
-      until: current && shortDate(current.endDate, { year: 'numeric' }),
+      lease:
+        current &&
+        (monthlySince(current, now)
+          ? 'Month to month'
+          : `Until ${shortDate(current.endDate, { year: 'numeric' })}`),
       draft: draft && { id: draft.id, saved: shortDate(draft.updatedAt) },
     };
   });
@@ -87,7 +93,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
     renewId
       ? db.lease.findFirst({
           where: { id: renewId, organizationId },
-          select: { unitId: true, status: true, endDate: true },
+          select: { unitId: true, status: true, startDate: true, endDate: true, term: true },
         })
       : null,
     search.applicant
@@ -241,6 +247,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
         kind: FILE_KINDS.find((kind) => kind === file.kind) ?? 'OTHER',
       }))}
       sourceEnd={source ? dateInput(source.endDate) : undefined}
+      sourceMonthly={Boolean(source && monthlySince(source, new Date()))}
       taken={taken.map(({ startDate, endDate }) => ({
         startDate: dateInput(startDate),
         endDate: dateInput(endDate),

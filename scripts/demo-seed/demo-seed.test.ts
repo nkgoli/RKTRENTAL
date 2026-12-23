@@ -57,7 +57,7 @@ describe('demo seed', () => {
       description: rentKey(leaseId, '2026-09') };
     const decision = assessLateFee({ id: leaseId, startDate: due,
       endDate: new Date('2027-08-31T00:00:00.000Z'), monthlyRentCents: 180000,
-      lateFeeCents: 7500, graceDays: 5, rentDueDay: 3, status: 'ACTIVE' },
+      lateFeeCents: 7500, graceDays: 5, rentDueDay: 3, status: 'ACTIVE', term: 'FIXED' },
     '2026-09', [charge], [], new Date('2026-09-10T00:00:00.000Z'));
     expect(decision.eligible).toBe(true);
     if (!decision.eligible) return;

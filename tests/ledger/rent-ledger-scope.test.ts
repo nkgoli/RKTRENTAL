@@ -67,10 +67,11 @@ const lease = (
   id,
   organizationId: 'org',
   unitId,
-  unit: { ...units[unitId], property: { id: 'P', name: 'Cedar Row' } },
+  unit: { ...units[unitId], property: { id: 'P', name: 'Cedar Row' }, leases: [] as unknown[] },
   status,
   startDate: d(start),
   endDate: d(end),
+  term: 'FIXED',
   monthlyRent: rent,
   lateFee: '50.00',
   graceDays: 5,
@@ -167,7 +168,16 @@ const clientFor = (leases: (typeof A)[]) =>
               (!where.unit?.id || l.unit.id === where.unit.id) &&
               (!where.unit?.propertyId || l.unit.propertyId === where.unit.propertyId),
           )
-          .sort((a, b) => b.startDate.getTime() - a.startDate.getTime()),
+          .sort((a, b) => b.startDate.getTime() - a.startDate.getTime())
+          .map((l) => ({
+            ...l,
+            unit: {
+              ...l.unit,
+              leases: leases.filter(
+                (other) => other.unitId === l.unitId && other.status !== 'DRAFT',
+              ),
+            },
+          })),
     },
   }) as unknown as PrismaClient;
 const client = clientFor(all);

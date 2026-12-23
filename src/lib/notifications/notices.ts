@@ -1,3 +1,4 @@
+import { endsWithin, type LeaseTermName } from '@/lib/leases/current';
 import {
   computeBalance,
   graceEnd,
@@ -8,6 +9,7 @@ import {
   type LeaseTerms,
   type LedgerCharge,
   type LedgerPayment,
+  type RentSchedule,
 } from '@/lib/ledger/core';
 import { LATE_NEWS_DAYS, LEASE_END_DAYS, RENT_DUE_DAYS } from './kinds';
 import { validEmail } from './reminder-content';
@@ -63,7 +65,7 @@ export function noticeRecipients(
 
 type StoredCharge = LedgerCharge & { id: string; createdAt: Date };
 export type NoticeLedger = {
-  terms: LeaseTerms;
+  terms: RentSchedule;
   charges: StoredCharge[];
   payments: LedgerPayment[];
 };
@@ -152,14 +154,14 @@ export const endsSoon = (
   lease: {
     startDate: Date;
     endDate: Date;
+    term: LeaseTermName;
     noticeGivenAt: Date | null;
     moveOutDate: Date | null;
   },
   now: Date,
 ): boolean =>
   lease.startDate <= now &&
-  lease.endDate >= startOfUtcDay(now) &&
-  lease.endDate <= daysAfter(now, LEASE_END_DAYS) &&
+  endsWithin(lease, LEASE_END_DAYS, now) &&
   !lease.noticeGivenAt &&
   !lease.moveOutDate;
 

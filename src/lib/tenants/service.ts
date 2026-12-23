@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { followContactEmail } from '@/lib/auth/accounts';
 import { db } from '@/lib/db/client';
 import { finishTerms } from '@/lib/lease-create/lease-terms';
-import { closeLease } from '@/lib/leases/close';
+import { closeLease, leavingProblem } from '@/lib/leases/close';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { defaultLeaseEnd, todayUtc } from './format';
 import { lockTenantContacts, matchingTenantContacts } from './identity';
@@ -167,6 +167,7 @@ async function findTenantLease(
       status: true,
       startDate: true,
       endDate: true,
+      term: true,
       eSignStatus: true,
     },
   });
@@ -203,13 +204,14 @@ export async function moveInTenant(
   });
 }
 
-/** Ends an active lease today and frees the unit unless another lease holds it. */
+/** Ends an active lease, today or on the day they left, and frees the unit unless another holds it. */
 export async function moveOutTenant(
   organizationId: string,
   tenantId: string,
   leaseId: string,
   client: PrismaClient = db,
   today: Date = todayUtc(),
+  left?: Date,
 ): Promise<void> {
   requireOrg(organizationId);
   await client.$transaction(async (tx) => {
@@ -218,6 +220,8 @@ export async function moveOutTenant(
     if (lease.status !== 'ACTIVE') {
       throw new TenantServiceError('Only an active lease can be moved out.');
     }
-    await closeLease(tx, organizationId, lease, 'ENDED', today);
+    const problem = left && leavingProblem(lease, left, today);
+    if (problem) throw new TenantServiceError(problem);
+    await closeLease(tx, organizationId, lease, 'ENDED', today, left);
   });
 }

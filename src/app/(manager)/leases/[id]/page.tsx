@@ -35,10 +35,13 @@ import {
   takesPayment,
 } from '@/lib/ledger';
 import { dateInput } from '@/lib/leases/core';
-import { hasEnded, neverStarted } from '@/lib/leases/current';
+import { leavingDates } from '@/lib/leases/close';
+import { goesOn, neverStarted, nextStart, spanOf } from '@/lib/leases/current';
 import { payableLeases } from '@/lib/ledger/received';
+import { rentSchedule } from '@/lib/ledger/store';
 import { eventText } from '@/lib/leases/events';
-import { money, term } from '@/lib/leases/format';
+import { listedTerm, money, term } from '@/lib/leases/format';
+import { rentStarts } from '@/lib/leases/monthly';
 import { leasesDb } from '@/lib/leases/queries';
 import { canReopen } from '@/lib/leases/reopen';
 import { termsLocked } from '@/lib/leases/service';
@@ -50,6 +53,7 @@ import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
 import { EditLeaseButton } from './EditLeaseButton';
 import { LeaseDocumentGrid } from './LeaseDocumentGrid';
 import { LeaseSectionNavigation } from './LeaseSectionNavigation';
+import { RentStartButton, UnchargedRent } from './RentStart';
 import { latestSentCopy, leasePaper, leaseWriting, paperSigners } from './agreement';
 import { leaseResult, leaseResultMessages } from './feedback';
 import styles from './lease-detail.module.css';
@@ -242,11 +246,8 @@ export default async function LeaseDetailPage({
     activeTab === 'agreement' && lease.status === 'ACTIVE' && !property.ownerId
       ? await propertiesDb(organizationId).listOwners()
       : null;
-  const { monthToMonth } = writing;
-  // Past its end date with nothing after it, a lease that says so runs on month to month.
-  const openEnded = monthToMonth || (writing.continues && !next && hasEnded(lease, now));
-  const status = leaseStatusBadge({ ...lease, monthToMonth: openEnded }, now, next);
-  const progress = termProgress({ ...lease, monthToMonth: openEnded }, now, formatDate);
+  const status = leaseStatusBadge(lease, now, next);
+  const progress = termProgress(lease, now, formatDate, nextStart(lease));
   const dueDay = ordinal(lease.rentDueDay);
   const active = lease.status === 'ACTIVE';
   // Nobody moves out of a lease that was called off.
@@ -259,7 +260,18 @@ export default async function LeaseDetailPage({
   const lateFee = toCents(lease.lateFee)
     ? `${money(lease.lateFee)} after ${lease.graceDays} ${lease.graceDays === 1 ? 'day' : 'days'}`
     : 'None';
-  const termLine = term(lease.startDate, lease.endDate, monthToMonth);
+  const termLine = listedTerm(lease, now, nextStart(lease));
+  const { monthly } = spanOf(lease, now, nextStart(lease));
+  // A term that goes on from month to month says so beside its dates.
+  const termFact =
+    lease.term === 'FIXED_THEN_MONTHLY' && (active || lease.status === 'DRAFT') ? (
+      <>
+        {term(lease.startDate, lease.endDate)}
+        <small>{monthly ? termLine : 'Then month to month'}</small>
+      </>
+    ) : (
+      termLine
+    );
   // Primary tenant first: the header names them, the Tenants card marks them.
   const people = [...lease.tenants].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   const names = people.map(({ tenant }) => tenant.name);
@@ -268,17 +280,22 @@ export default async function LeaseDetailPage({
     : names.length <= 2
       ? names.join(', ')
       : `${names[0]} +${names.length - 1}`;
-  const ledgerScope = [
-    periodLabel({ start: lease.startDate, end: lease.endDate }, ledger.rows),
-    active ? '' : status.label,
-  ]
+  const ledgerScope = [periodLabel(lease, ledger.rows), active ? '' : status.label]
     .filter(Boolean)
     .join(' · ');
   // Late rows open this lease's reminder review; a reminder is never sent from the ledger.
   // A plain object: this server page cannot hand functions to the client ledger rows.
   const reminderHrefs = { [lease.id]: `${ledgerHref}#reminder-review` };
   const late = lateLine(ledgerRows, lease.graceDays);
-  const ledgerNotes = late ? <p className={styles.lateLine}>{late}</p> : null;
+  // The rent nobody is charged for: after an end date where it stopped, or in between.
+  const starts = rentStarts(rentSchedule(lease), lease.charges, now);
+  const uncharged = goesOn(lease) && starts.length > 0;
+  const ledgerNotes = (
+    <>
+      {late && <p className={styles.lateLine}>{late}</p>}
+      {uncharged && <UnchargedRent leaseId={lease.id} placeLabel={title} starts={starts} />}
+    </>
+  );
   const signedDocument = lease.documents.find((d) => d.id === signature.signedFileId);
   const signedFile = signature.signedFileId
     ? {
@@ -385,7 +402,7 @@ export default async function LeaseDetailPage({
         <dl className={styles.facts}>
           <div>
             <dt>Term</dt>
-            <dd>{termLine}</dd>
+            <dd>{termFact}</dd>
           </div>
           <div>
             <dt>Late fee</dt>
@@ -491,7 +508,7 @@ export default async function LeaseDetailPage({
         </div>
         <div>
           <dt>Term</dt>
-          <dd>{termLine}</dd>
+          <dd>{termFact}</dd>
         </div>
       </dl>
     </section>
@@ -580,6 +597,18 @@ export default async function LeaseDetailPage({
             >
               {banner.action.label}
             </a>
+          </section>
+        )}
+
+        {starts.length > 0 && !uncharged && (
+          <section className={styles.banner} data-hue="sun" aria-label="Rent after the end date">
+            <span className={styles.bannerIcon} aria-hidden="true">
+              <ActionGlyph name="payments" />
+            </span>
+            <p className={styles.bannerText}>
+              <strong>No rent is charged after {formatDate(lease.endDate)}</strong>
+            </p>
+            <RentStartButton leaseId={lease.id} placeLabel={title} starts={starts} goesOn={false} />
           </section>
         )}
 
@@ -721,6 +750,7 @@ export default async function LeaseDetailPage({
                           <EditTermsForm
                             leaseId={lease.id}
                             values={terms}
+                            monthlyDueDay={lease.term === 'MONTHLY' ? lease.rentDueDay : undefined}
                             returnScope={returnScope}
                             saved={saved === 'terms'}
                             signed={signature.signers.some((signer) => signer.signedAt)}
@@ -732,12 +762,7 @@ export default async function LeaseDetailPage({
                   <dl className={styles.facts}>
                     <div>
                       <dt>Term</dt>
-                      <dd>
-                        {termLine}
-                        {monthToMonth && active && (
-                          <small>Rent is charged through {formatDate(lease.endDate)}</small>
-                        )}
-                      </dd>
+                      <dd>{termFact}</dd>
                     </div>
                     <div>
                       <dt>Rent</dt>
@@ -830,6 +855,7 @@ export default async function LeaseDetailPage({
                         placeLabel={title}
                         leaseId={lease.id}
                         does={active ? 'terminate' : sent ? 'discard' : 'activate'}
+                        left={active ? leavingDates(lease, now) : null}
                         returnScope={returnScope}
                       />
                     )}

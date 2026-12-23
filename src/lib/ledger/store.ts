@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { nextStart } from '@/lib/leases/current';
 import { paymentsProvider } from '@/lib/providers';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import type { PaymentsProvider } from '@/lib/providers/types';
@@ -28,6 +29,7 @@ import {
   type LedgerPayment,
   type PaidWithName,
   type PayoutPlan,
+  type RentSchedule,
   type RentStatus,
 } from './core';
 
@@ -36,16 +38,20 @@ type Client = PrismaClient;
 
 // ---------------------------------------------------------------------------------------- mapping
 
-type LeaseRow = {
-  id: string;
-  startDate: Date;
-  endDate: Date;
+type LeaseRow = Pick<
+  LeaseTerms,
+  | 'id'
+  | 'startDate'
+  | 'endDate'
+  | 'term'
+  | 'monthlyFrom'
+  | 'graceDays'
+  | 'rentDueDay'
+  | 'status'
+  | 'moveOutDate'
+> & {
   monthlyRent: { toString(): string };
   lateFee: { toString(): string };
-  graceDays: number;
-  rentDueDay?: number;
-  status: LeaseTerms['status'];
-  moveOutDate?: Date | null;
 };
 
 export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
@@ -58,6 +64,20 @@ export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
   rentDueDay: lease.rentDueDay ?? 1,
   status: lease.status,
   moveOutDate: lease.moveOutDate,
+  term: lease.term,
+  monthlyFrom: lease.monthlyFrom,
+});
+
+/** The leases of a home, for `nextStart` to find the one that comes after another. */
+export const homeLeases = {
+  where: { status: { not: 'DRAFT' } },
+  select: { status: true, startDate: true, endDate: true, term: true, moveOutDate: true },
+} satisfies Prisma.Unit$leasesArgs;
+
+/** What rent is planned from: a lease with those of its home. */
+export const rentSchedule = (lease: LeaseRow & Parameters<typeof nextStart>[0]): RentSchedule => ({
+  ...leaseTerms(lease),
+  nextStart: nextStart(lease),
 });
 
 export const toLedgerCharge = (row: {
@@ -131,6 +151,7 @@ export async function ensureRentCharges(
     await lock(tx, `ledger:${organizationId}`);
     const leases = await tx.lease.findMany({
       where: { organizationId, status: 'ACTIVE', startDate: { lte: asOf } },
+      include: { unit: { select: { leases: homeLeases } } },
     });
     if (!leases.length) return 0;
     const ids = leases.map((l) => l.id);
@@ -141,7 +162,7 @@ export async function ensureRentCharges(
     const data: Prisma.ChargeCreateManyInput[] = [];
     for (const lease of leases) {
       const planned = planRentCharges(
-        leaseTerms(lease),
+        rentSchedule(lease),
         charges.filter((c) => c.leaseId === lease.id).map(toLedgerCharge),
         payments.filter((p) => p.leaseId === lease.id).map(toLedgerPayment),
         asOf,
@@ -576,7 +597,7 @@ export async function loadPaymentsOverview(
       organizationId,
       status: 'ACTIVE',
       startDate: { lt: end },
-      endDate: { gte: start },
+      OR: [{ endDate: { gte: start } }, { term: { not: 'FIXED' } }],
       ...unitScopeWhere(scope),
     },
     include: {

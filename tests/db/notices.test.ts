@@ -89,10 +89,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
     };
     type Tenant = Awaited<ReturnType<typeof tenant>>;
     /** A lease from January 2026 to the end of 2027 with rent of $1,850 on the 1st. */
-    const lease = async (
-      tenants: Tenant[],
-      { unitId, wording, ...over }: Record<string, unknown> = {},
-    ) => {
+    const lease = async (tenants: Tenant[], { unitId, ...over }: Record<string, unknown> = {}) => {
       const home =
         unitId ??
         (
@@ -100,7 +97,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
             data: { organizationId, propertyId: property.id, number: randomUUID().slice(0, 4) },
           })
         ).id;
-      const row = await client.lease.create({
+      return client.lease.create({
         data: {
           organizationId,
           unitId: home as string,
@@ -116,15 +113,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
           ...over,
         },
       });
-      if (wording)
-        await client.leaseDraft.create({
-          data: {
-            organizationId,
-            leaseId: row.id,
-            data: { draft: { flow: 2, options: [], ...wording } },
-          },
-        });
-      return row;
     };
     const run = (now: Date, channel: OpenChannel = sandbox) =>
       sendNotices(organizationId, channel, { client, now });
@@ -299,8 +287,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
     const h = await landlord(['LEASE_RENEWAL']);
     const ends = { endDate: day('2027-01-31') };
     const plain = await h.lease([await h.tenant('Plain')], ends);
-    await h.lease([await h.tenant('Goes')], { ...ends, wording: { options: ['auto-renew'] } });
-    await h.lease([await h.tenant('Open')], { ...ends, wording: { endOption: 'month-to-month' } });
+    await h.lease([await h.tenant('Goes')], { ...ends, term: 'FIXED_THEN_MONTHLY' });
+    await h.lease([await h.tenant('Open')], { ...ends, term: 'MONTHLY' });
     await h.lease([await h.tenant('Moves')], { ...ends, noticeGivenAt: day('2026-12-30') });
     const old = await h.lease([await h.tenant('Renewed')], ends);
     await h.lease([], { unitId: old.unitId, startDate: day('2027-02-01') });

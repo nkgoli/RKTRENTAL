@@ -7,9 +7,9 @@ import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
 import { draftNotice } from '@/components/lease-create/draft-notice';
 import { draftRenewalSources } from '@/lib/lease-create/delete-draft';
 import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
-import { hasEnded, hasStarted, isPastLease, nextLeases } from '@/lib/leases/current';
+import { endsWithin, hasStarted, isPastLease, nextLeases, nextStarts } from '@/lib/leases/current';
 import { leaseName, listedTerm, signLabel, statusLabel } from '@/lib/leases/format';
-import { leasesDb, type LeaseListItem } from '@/lib/leases/queries';
+import { leasesDb, RENEW_DAYS, type LeaseListItem } from '@/lib/leases/queries';
 import { formatMoney, initials, unitName } from '@/lib/properties/format';
 import { scopeQuery, type ScopeFilter } from '@/lib/workspace/scope';
 import { withUnit } from './scope';
@@ -30,7 +30,7 @@ function LeaseCard({
   showUnit,
   scope,
   renewal = false,
-  openEnded,
+  nextStart,
 }: {
   lease: LeaseListItem;
   section: Section['key'];
@@ -39,8 +39,8 @@ function LeaseCard({
   showUnit: boolean;
   scope: ScopeFilter;
   renewal?: boolean;
-  /** Month to month: its end date is only how far rent is charged. */
-  openEnded: boolean;
+  /** When the next lease on its home starts. */
+  nextStart?: Date;
 }) {
   const now = new Date();
   const name = leaseName(lease);
@@ -69,7 +69,7 @@ function LeaseCard({
         </strong>
         <small>
           {showUnit && `${unit} · `}
-          {listedTerm(lease, openEnded)} · {formatMoney(Number(lease.monthlyRent))}/mo
+          {listedTerm(lease, now, nextStart)} · {formatMoney(Number(lease.monthlyRent))}/mo
         </small>
       </div>
       <div className={styles.leaseStatus}>
@@ -106,7 +106,7 @@ function LeaseCard({
         )}
         {lease.status === 'ACTIVE' &&
           !followed &&
-          (!hasEnded(lease, now) && lease.endDate.getTime() - now.getTime() <= 90 * 86400000 ? (
+          (endsWithin(lease, RENEW_DAYS, now) ? (
             <Button
               href={`/leases/new?${setupContext}&renew=${encodeURIComponent(lease.id)}`}
               size="sm"
@@ -139,15 +139,11 @@ export async function LeasesPanel({
   /** `?notice=` from the URL; draft deletion leaves one here. */
   notice?: string;
 }) {
-  const portfolio = leasesDb(organizationId);
-  const { leases } = await portfolio.list(scope);
-  const [renewals, openEnded] = await Promise.all([
-    draftRenewalSources(
-      organizationId,
-      leases.filter((l) => l.status === 'DRAFT').map((l) => l.id),
-    ),
-    portfolio.openEnded(leases.map((l) => l.id)),
-  ]);
+  const { leases } = await leasesDb(organizationId).list(scope);
+  const renewals = await draftRenewalSources(
+    organizationId,
+    leases.filter((l) => l.status === 'DRAFT').map((l) => l.id),
+  );
   const toast = draftNotice(notice);
   const setupContext = scopeQuery(scope);
   if (scope.propertyId) setupContext.set('property', scope.propertyId);
@@ -157,6 +153,7 @@ export async function LeasesPanel({
     b.startDate.getTime() - a.startDate.getTime();
   const now = new Date();
   const next = nextLeases(leases);
+  const starts = nextStarts(leases);
   const isPast = (l: LeaseListItem) => isPastLease(l, next.get(l.id), now);
   const active = leases.filter((l) => l.status === 'ACTIVE' && !isPast(l)).sort(byStart);
   const upcoming = active.filter((l) => !hasStarted(l, now));
@@ -239,7 +236,7 @@ export async function LeasesPanel({
                         showUnit={showUnit}
                         scope={scope}
                         renewal={renewals.has(lease.id)}
-                        openEnded={openEnded.has(lease.id)}
+                        nextStart={starts.get(lease.id)}
                       />
                     ),
                   )}

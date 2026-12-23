@@ -17,9 +17,12 @@ export function TermStep({
   update,
   errors,
   sourceEnd,
+  sourceMonthly,
 }: StepProps & {
   /** The day the lease being renewed ends. */
   sourceEnd?: string;
+  /** It goes from month to month instead. */
+  sourceMonthly?: boolean;
 }) {
   const { endOption, options, renewalNoticeDays } = draft;
   const renews = options.includes('auto-renew');
@@ -28,8 +31,8 @@ export function TermStep({
     <>
       {sourceEnd && (
         <p className={styles.fact}>
-          <span>Current lease ends</span>{' '}
-          {dateText(sourceEnd)}
+          <span>{sourceMonthly ? 'Current lease' : 'Current lease ends'}</span>{' '}
+          {sourceMonthly ? 'Month to month' : dateText(sourceEnd)}
         </p>
       )}
       <TextField

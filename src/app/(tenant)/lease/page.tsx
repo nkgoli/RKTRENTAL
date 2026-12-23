@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/RouteStates';
 import { requireTenantRole } from '@/lib/auth/access';
 import { formatUsd } from '@/lib/ledger/core';
 import { formatBytes, formatDate } from '@/lib/properties/format';
-import { hasEnded, hasStarted } from '@/lib/leases/current';
+import { hasStarted, pastEndDate } from '@/lib/leases/current';
 import { statusLabel } from '@/lib/leases/format';
 import { canPreview, daysToGo, fileBadge, loadTenantLease } from '@/lib/tenant-portal';
 import { TenantPhoto } from '../TenantPhoto';
@@ -74,7 +74,7 @@ export default async function TenantLeasePage({
   const outsideTerm =
     !over &&
     (!hasStarted({ startDate: term.start }, today) ||
-      (!term.monthToMonth && hasEnded({ endDate: term.end }, today)));
+      (!term.monthly && pastEndDate({ endDate: term.end }, today)));
   const signed = leases.some(({ lease, state }) => {
     return lease.id === view.leaseId && !state?.open && state?.action;
   });
@@ -111,9 +111,12 @@ export default async function TenantLeasePage({
             {formatUsd(view.monthlyRentCents)} <small>/ month</small>
           </Fact>
           <Fact label="Term" icon="calendar" hue="grape">
-            {term.monthToMonth ? (
+            {term.monthly ? (
               <>
-                Month to month <small>from {formatDate(term.start)}</small>
+                Month to month{' '}
+                <small>
+                  {term.monthly <= today ? 'since' : 'from'} {formatDate(term.monthly)}
+                </small>
               </>
             ) : (
               <>

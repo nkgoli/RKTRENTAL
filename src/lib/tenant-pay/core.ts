@@ -7,6 +7,7 @@ import {
   computeBalance,
   formatUsd,
   monthKey,
+  onItsWay,
   type LedgerCharge,
   type LedgerPayment,
   type PaymentStatusName,
@@ -119,20 +120,24 @@ export type DueLine = {
 };
 
 export type AmountDue = {
+  /** What isn't paid yet, also where the money for it is on its way. */
   lines: DueLine[];
+  /** What is left to pay besides what is on its way: nobody is asked for that again. */
   totalDueCents: number;
   chargedCents: number;
   paidCents: number;
+  /** On its way from a bank. */
   pendingCents: number;
   creditCents: number;
-  /** Earliest unpaid charge; the date the pay page headlines. */
+  /** When the first of what is left was due; the date the pay page headlines. */
   dueDate: Date | null;
   billingMonth: string | null;
 };
 
-/** Amount-due breakdown straight from the ledger: settled payments apply oldest first. */
+/** Amount-due breakdown straight from the ledger: payments apply oldest first. */
 export function buildAmountDue(charges: LedgerCharge[], payments: LedgerPayment[]): AmountDue {
   const balance = computeBalance(charges, payments);
+  const left = computeBalance(charges, onItsWay(payments));
   const lines = balance.allocations
     .filter((a) => a.outstandingCents > 0)
     .map((a) => ({
@@ -143,10 +148,10 @@ export function buildAmountDue(charges: LedgerCharge[], payments: LedgerPayment[
       paidCents: a.paidCents,
       outstandingCents: a.outstandingCents,
     }));
-  const first = lines[0];
+  const first = left.allocations.find((a) => a.outstandingCents > 0)?.charge;
   return {
     lines,
-    totalDueCents: balance.outstandingCents,
+    totalDueCents: left.outstandingCents,
     chargedCents: balance.chargedCents,
     paidCents: balance.paidCents,
     pendingCents: balance.pendingCents,

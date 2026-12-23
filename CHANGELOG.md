@@ -8,6 +8,14 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - The Docker image builds again. Installing the packages needs the database schema, which was copied in too late.
 
+### Bank payments that are still clearing
+
+- Tenants aren't asked again for money that is on its way from their bank. The Pay page and their home page used to show the full rent until the transfer cleared, days later, and would have taken it a second time.
+- If a transfer covers only part of what is due, the rest can be paid. If the bank sends it back, all of it is due again.
+- A lease takes one payment at a time. Roommates who press **Pay** at the same moment no longer both pay the full rent.
+- A payment the provider turns down says so, and that nothing was charged. It used to ask for another payment method.
+- If a payment goes through but the card can't be saved, the Pay page says just that. It used to say the payment had failed.
+
 ### Rent for part of a month
 
 - A lease that ends partway through a month charges its last rent by the day. It used to charge the whole month: $1,500 for a January that ended on the 15th, and $774.19 again for the renewal from the 16th.

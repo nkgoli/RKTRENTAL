@@ -166,7 +166,7 @@ export const toLedgerPayment = (row: {
 });
 
 /** Serialises writers for one key for the rest of the transaction (Postgres advisory lock). */
-async function lock(tx: Tx, key: string) {
+export async function lock(tx: Tx, key: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 }
 

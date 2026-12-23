@@ -74,6 +74,25 @@ it.each([
   expect((await post()).headers.get('Location')).toContain(`notice=${notice}`);
   expect(mocks.pay).toHaveBeenCalledTimes(1);
 });
+it.each([
+  ['SUCCEEDED', null, 'paid-not-saved'],
+  ['PENDING', null, 'pending-not-saved'],
+  ['SUCCEEDED', 'saved', 'paid'],
+])('says when a method was not saved: %s, %s', async (status, savedMethodId, notice) => {
+  mocks.pay.mockResolvedValue({ status, duplicate: false, savedMethodId });
+  const response = await post({ saveMethod: 'on' });
+  expect(response.headers.get('Location')).toBe(`/pay?notice=${notice}#payment-result`);
+  expect(mocks.pay).toHaveBeenCalledWith(expect.objectContaining({ saveMethod: true }));
+});
+it.each([
+  ['Nothing is due right now', 'nothing-due'],
+  ['Amount is more than the amount due', 'invalid-amount'],
+  ['Provider-issued payment token required', 'invalid-method'],
+  ['This payment could not be completed', 'payment-failed'],
+])('says why nothing was paid: %s', async (message, notice) => {
+  mocks.pay.mockRejectedValue(new TenantPayError(message));
+  expect((await post()).headers.get('Location')).toBe(`/pay?notice=${notice}#payment-result`);
+});
 it('shows known failure and preserves uncertainty after an unexpected error without retrying', async () => {
   mocks.pay.mockRejectedValue(new TenantPayError('Payment declined'));
   expect((await post()).headers.get('Location')).toContain('notice=payment-failed');

@@ -206,8 +206,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the next rent (PostgreS
     const id = await alex.lease({ startDate: '2026-01-01' });
     await alex.asked('2026-12-20T15:00:00Z');
     await alex.pay(id, '1850.00', '2026-12-20', 'PENDING');
-    expect(await alex.asked('2026-12-29T16:00:00Z')).toMatchObject({ due: '2026-12-01' });
+    expect(await alex.asked('2026-12-29T16:00:00Z')).toMatchObject({ due: null, cents: 0 });
     expect(await client.charge.count({ where: { leaseId: id } })).toBe(1);
+    // By then it is due, whatever has become of the transfer.
+    const january = { due: '2027-01-01', cents: 185_000 };
+    expect(await alex.asked('2027-01-02T16:00:00Z')).toMatchObject(january);
   });
 
   it('is not paid by the second of two submits', async () => {

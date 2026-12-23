@@ -20,6 +20,11 @@ describe('mock adapters', () => {
       providerToken: 'pm_test_123',
       type: 'card',
     });
+    // The same card saved by somebody else is another method.
+    const attach = (customerId: string) =>
+      provider.attachPaymentMethod({ customerId, providerToken: 'pm_test_123', type: 'card' });
+    expect(await attach(customer.id)).toEqual(method);
+    expect((await attach('cus_sam')).id).not.toBe(method.id);
     const input = {
       customerId: customer.id,
       paymentMethodToken: method.id,

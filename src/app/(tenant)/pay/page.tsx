@@ -27,7 +27,19 @@ const notices: Record<string, { tone: 'success' | 'warning' | 'error'; text: str
     tone: 'success',
     text: 'Bank payment started. It shows as Paid once it clears.',
   },
-  'payment-duplicate': { tone: 'success', text: 'That payment was already recorded.' },
+  'paid-not-saved': {
+    tone: 'warning',
+    text: 'Payment received. The payment method could not be saved.',
+  },
+  'pending-not-saved': {
+    tone: 'warning',
+    text: 'Bank payment started. The payment method could not be saved.',
+  },
+  'payment-duplicate': {
+    tone: 'success',
+    text: 'That payment was already recorded. You weren’t charged again.',
+  },
+  'nothing-due': { tone: 'warning', text: 'Nothing is left to pay. You weren’t charged.' },
   'payment-failed': {
     tone: 'error',
     text: 'The payment could not be completed. Nothing was charged.',
@@ -67,16 +79,17 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
   }
 
   const { amountDue } = view;
-  const dueDate = amountDue.dueDate;
-  const headingMonth = monthLabel(dueDate ?? now);
+  const { dueDate, pendingCents } = amountDue;
+  const [onlyLine] = amountDue.lines;
+  const headingMonth = monthLabel(dueDate ?? onlyLine?.dueDate ?? now);
   const grace = dueDate && !view.over ? graceEnd(dueDate, view.graceDays) : null;
   // A lone, unpaid "{Month} rent" line just repeats the heading and the total, so it is listed
   // only when there are several lines, a partial payment, or another kind of charge. What is left
   // of a lease that is over has no month in its heading.
-  const [onlyLine] = amountDue.lines;
   const itemized =
     view.over ||
     amountDue.lines.length > 1 ||
+    pendingCents > 0 ||
     (onlyLine !== undefined &&
       (onlyLine.paidCents > 0 || onlyLine.label !== `${headingMonth} rent`));
 
@@ -124,11 +137,13 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
           <h2 id="amount-due-title">Amount due</h2>
           {dueDate ? (
             <Badge tone="info">Due {dayLabel(dueDate, now)}</Badge>
+          ) : pendingCents > 0 ? (
+            <Badge tone="warning">Pending</Badge>
           ) : (
             <Badge tone="success">Paid</Badge>
           )}
         </div>
-        {amountDue.lines.length > 0 ? (
+        {amountDue.totalDueCents > 0 ? (
           <>
             {itemized && (
               <dl className={styles.breakdown}>
@@ -141,6 +156,12 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
                     <dd>{formatUsd(line.outstandingCents)}</dd>
                   </div>
                 ))}
+                {pendingCents > 0 && (
+                  <div style={{ display: 'contents' }}>
+                    <dt>On its way from the bank</dt>
+                    <dd>−{formatUsd(pendingCents)}</dd>
+                  </div>
+                )}
               </dl>
             )}
 
@@ -150,11 +171,6 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
                 {formatUsd(amountDue.totalDueCents)}
               </strong>
             </div>
-            {amountDue.pendingCents > 0 && (
-              <p className={`muted ${styles.note}`}>
-                {formatUsd(amountDue.pendingCents)} is on its way from your bank.
-              </p>
-            )}
             {view.alsoDueCents > 0 && (
               <p className={`muted ${styles.note}`}>
                 Another {formatUsd(view.alsoDueCents)} is due after this.
@@ -170,7 +186,11 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
             )}
           </>
         ) : (
-          <p className={styles.allPaid}>You&rsquo;re all paid up.</p>
+          <p className={styles.allPaid}>
+            {pendingCents > 0
+              ? `${formatUsd(pendingCents)} is on its way from the bank.`
+              : 'You’re all paid up.'}
+          </p>
         )}
       </section>
 

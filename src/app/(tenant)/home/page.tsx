@@ -18,6 +18,7 @@ export const dynamic = 'force-dynamic';
 function RentHero({ pay }: { pay: TenantPayView }) {
   const due = pay.amountDue;
   const settled = due.totalDueCents <= 0;
+  const arriving = due.pendingCents > 0;
   return (
     <section className={styles.rentHero} aria-labelledby="rent-due">
       <p id="rent-due" className="eyebrow">
@@ -29,7 +30,7 @@ function RentHero({ pay }: { pay: TenantPayView }) {
       </p>
       <div className={styles.paymentRow}>
         <div className={`amount ${settled ? styles.settled : ''}`}>
-          {settled ? 'All paid up' : formatUsd(due.totalDueCents)}
+          {!settled ? formatUsd(due.totalDueCents) : arriving ? 'On its way' : 'All paid up'}
         </div>
         {!settled && (
           <Link className="btn btn-primary btn-block" href="/pay">
@@ -43,10 +44,10 @@ function RentHero({ pay }: { pay: TenantPayView }) {
         )}
       </div>
       {pay.hadAutopay && <p className={styles.heroNote}>Autopay isn&rsquo;t available.</p>}
-      {due.pendingCents > 0 && <p>{formatUsd(due.pendingCents)} bank payment pending.</p>}
+      {arriving && <p>{formatUsd(due.pendingCents)} bank payment pending.</p>}
       {pay.alsoDueCents > 0 && <p>Another {formatUsd(pay.alsoDueCents)} is due after this.</p>}
       {/* Nothing owed is worth a fly-past. */}
-      {settled && <HouseRocket flying className={styles.flyPast} />}
+      {settled && !arriving && <HouseRocket flying className={styles.flyPast} />}
     </section>
   );
 }

@@ -108,11 +108,27 @@ it('renders settled balance and omits absent repair and renewal content', async 
   expect(html).toContain('Welcome home, Live</h1>');
   expect(html).toContain('data-art="apartment"');
   expect(html).toContain('All paid up');
+  expect(html).toContain('data-flying');
   expect(html).toContain('View receipts');
   expect(html).toContain('Autopay isn’t available.');
   expect(html).toContain('No announcements yet.');
   expect(html).not.toContain('Open repair request');
   expect(html).not.toContain('Pay now');
+});
+it('asks for the rest while a bank transfer clears, and for nothing when it is for all of it', async () => {
+  const part = renderToStaticMarkup(await Home());
+  for (const text of ['$2,310.47', 'Pay now', '$123.45 bank payment pending.'])
+    expect(part).toContain(text);
+  const view = home();
+  loaders.home.mockResolvedValue({
+    ...view,
+    pay: { ...view.pay, amountDue: { totalDueCents: 0, pendingCents: 231047, dueDate: null } },
+  });
+  const all = renderToStaticMarkup(await Home());
+  for (const text of ['On its way', '$2,310.47 bank payment pending.', 'View receipts'])
+    expect(all).toContain(text);
+  // The rocket is for what is paid.
+  for (const text of ['Pay now', 'All paid up', 'data-flying']) expect(all).not.toContain(text);
 });
 it('preserves MIME-gated authenticated document links and conditional photo/occupant sections', async () => {
   const html = renderToStaticMarkup(await Lease({}));

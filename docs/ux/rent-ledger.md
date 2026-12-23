@@ -52,6 +52,10 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
   for every ledger, list, reminder and the tenant portal: rent due after the last day is not owed, a
   deposit that was given back is not asked for again (its row reads **Returned**), and a lease that
   was called off before it began owes nothing.
+- Money that is on its way from a bank (`PENDING`) is not deducted from a balance until it arrives.
+  Nobody is asked for it again: the tenant's pages and the automatic emails ask for what it leaves
+  over (`onItsWay`), and `payRent` in `src/lib/tenant-pay/service.ts` takes one payment at a time for
+  a lease, and never more than that.
 - Rows are newest first and nothing is truncated. The lease tab shows the full statement, including
   scheduled rent and assessed fees, not a three-row excerpt.
 - A multi-unit property without a unit filter keeps the per-unit balance table (stacked cards

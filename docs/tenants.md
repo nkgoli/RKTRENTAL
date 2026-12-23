@@ -19,6 +19,8 @@ new one. That link works for 15 minutes.
   secure fields — never email card or bank numbers to your manager.
 - Pay in full or in part; a card payment confirms immediately, an ACH
   payment shows as pending until the bank settles it (a few business days).
+  You aren't asked for that money again in the meantime. If the bank sends it
+  back, it is due again.
 - A failed payment keeps your balance unchanged and tells you why (for
   example an expired card). Update the method and pay again; late fees
   follow the terms on your lease page.

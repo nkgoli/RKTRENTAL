@@ -8,8 +8,8 @@ const prisma = new PrismaClient();
 const alexLease = 'seed-lease-maple-11';
 const alexTenant = 'seed-tenant-maple-11';
 test.use({ viewport: { width: 390, height: 844 } });
-test.beforeEach(async () => {
-  // Keep the test independent of a prior successful run, without reseeding the portfolio.
+/** Undoes what was paid here, so that every test, and whatever runs next, finds the seeded rent. */
+async function unpaid() {
   await prisma.autopaySetting.deleteMany({ where: { leaseId: alexLease, tenantId: alexTenant } });
   await prisma.paymentMethod.deleteMany({ where: { tenantId: alexTenant } });
   await prisma.payment.deleteMany({
@@ -21,8 +21,12 @@ test.beforeEach(async () => {
   await prisma.charge.deleteMany({
     where: { leaseId: alexLease, description: `rent:${alexLease}:2026-11` },
   });
+}
+test.beforeEach(unpaid);
+test.afterAll(async () => {
+  await unpaid();
+  await prisma.$disconnect();
 });
-test.afterAll(async () => prisma.$disconnect());
 const tenantEmail = 'alex.rivera@email.com';
 const tenantPassword = process.env.ROCKETRENTAL_DEMO_TENANT_PASSWORD ?? 'AlexDemo#2026';
 
@@ -178,15 +182,20 @@ test('native failure returns visible focused feedback without charging or auto r
   });
 });
 
-test('partial ACH payment navigates directly to pending receipt feedback', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/pay');
-  await page.getByRole('textbox', { name: 'Amount' }).fill('500.00');
-  await page.getByRole('button', { name: 'Pay $500' }).click();
+/** Pays by bank, which is what the page starts with. */
+async function sendFromBank(page: Page, amount: string) {
+  await page.getByRole('textbox', { name: 'Amount' }).fill(amount);
+  await page.getByRole('button', { name: /^Pay \$/ }).click();
   await page
     .getByRole('dialog', { name: 'Confirm payment' })
     .getByRole('button', { name: /^Pay \$/ })
     .click();
+}
+
+test('partial ACH payment navigates directly to pending receipt feedback', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/pay');
+  await sendFromBank(page, '500.00');
   await expect(page).toHaveURL(/notice=pending#payment-result$/);
   await expect(page.getByText('Bank payment started.')).toBeVisible();
   await expect(page.locator('.badge', { hasText: 'Pending' })).toBeVisible();
@@ -200,4 +209,52 @@ test('partial ACH payment navigates directly to pending receipt feedback', async
     path: 'tests/tenant-pay/evidence/payment-pending-after.png',
     fullPage: true,
   });
+});
+
+test('nobody is asked again for money that is on its way', async ({ page, context }) => {
+  await signIn(page);
+  await page.goto('/pay');
+  // Another window that was opened before anything was paid.
+  const old = await context.newPage();
+  await old.goto('/pay');
+  await expect(old.getByRole('button', { name: 'Pay $1,850' })).toBeVisible();
+  await page.bringToFront();
+
+  await sendFromBank(page, '500.00');
+  await expect(page.getByText('Bank payment started.')).toBeVisible();
+  const due = page.getByRole('region', { name: 'Amount due' });
+  await expect(due.getByRole('term')).toHaveText(['November rent', 'On its way from the bank']);
+  await expect(due.getByRole('definition')).toHaveText(['$1,850', '−$500']);
+  await expect(due).toContainText('Total due$1,350');
+  await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveValue('1350.00');
+  await page.goto('/home');
+  const card = page.getByRole('region', { name: /Rent|Balance/ }).first();
+  await expect(card).toContainText('$1,350');
+  await expect(card).toContainText('$500 bank payment pending.');
+  await card.getByRole('link', { name: 'Pay now' }).click();
+
+  await sendFromBank(page, '1350.00');
+  await expect(due).toContainText('$1,850 is on its way from the bank.');
+  await expect(due.getByText('Pending', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pay November rent' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveCount(0);
+  await page.goto('/home');
+  await expect(card).toContainText('On its way');
+  await expect(card).toContainText('$1,850 bank payment pending.');
+  await expect(card.getByRole('link', { name: 'Pay now' })).toHaveCount(0);
+
+  await old.bringToFront();
+  await sendFromBank(old, '1850.00');
+  await expect(old.locator('#payment-result')).toContainText(
+    'Nothing is left to pay. You weren’t charged.',
+  );
+  await expect(old.getByRole('textbox', { name: 'Amount' })).toHaveCount(0);
+  const paid = await prisma.payment.findMany({
+    where: { leaseId: alexLease, NOT: { id: { startsWith: 'seed-payment-alex-' } } },
+    orderBy: { createdAt: 'asc' },
+  });
+  expect(paid.map(({ amount, status }) => [Number(amount), status])).toEqual([
+    [500, 'PENDING'],
+    [1350, 'PENDING'],
+  ]);
 });

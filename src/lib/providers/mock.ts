@@ -33,7 +33,8 @@ export class MockPaymentsProvider implements PaymentsProvider {
   }) {
     if (!input.customerId || !/^tok_|^pm_/.test(input.providerToken))
       throw new Error('Provider-issued payment token required');
-    return { id: mockId('pm', input.providerToken), type: input.type };
+    // Everybody has the same practice card, and saves one of their own.
+    return { id: mockId('pm', `${input.customerId}:${input.providerToken}`), type: input.type };
   }
 
   async charge(input: {

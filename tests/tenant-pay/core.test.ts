@@ -63,25 +63,45 @@ describe('amount due from the ledger', () => {
     expect(due.billingMonth).toBe('2026-11');
   });
 
+  const charges = [
+    charge({}),
+    charge({
+      kind: 'LATE_FEE',
+      amountCents: 7_500,
+      dueDate: d('2026-11-06'),
+      description: 'late-fee:lease-1:2026-11',
+    }),
+  ];
+
   it('applies settled payments oldest first and keeps pending separate', () => {
-    const charges = [
-      charge({}),
-      charge({
-        kind: 'LATE_FEE',
-        amountCents: 7_500,
-        dueDate: d('2026-11-06'),
-        description: 'late-fee:lease-1:2026-11',
-      }),
-    ];
     const due = buildAmountDue(charges, [
       payment({ amountCents: 100_000 }),
       payment({ amountCents: 50_000, status: 'PENDING' }),
     ]);
     expect(due.paidCents).toBe(100_000);
     expect(due.pendingCents).toBe(50_000);
-    expect(due.totalDueCents).toBe(92_500);
-    expect(due.lines.map((l) => l.label)).toEqual(['November rent', 'Late fee']);
+    expect(due.totalDueCents).toBe(42_500);
+    expect(due.dueDate).toEqual(d('2026-11-01'));
+    expect(due.lines.map((l) => [l.label, l.outstandingCents])).toEqual([
+      ['November rent', 85_000],
+      ['Late fee', 7_500],
+    ]);
     expect(chargeLabel(charges[1])).toBe('Late fee');
+  });
+
+  it('never asks again for what is on its way', () => {
+    const sent = (amountCents: number, status: LedgerPayment['status'] = 'PENDING') => {
+      const due = buildAmountDue(charges, [payment({ amountCents, status })]);
+      return [due.totalDueCents, due.dueDate, due.billingMonth, due.pendingCents, due.lines.length];
+    };
+    // The rent is covered, so the fee is the first that is left.
+    expect(sent(185_000)).toEqual([7_500, d('2026-11-06'), '2026-11', 185_000, 2]);
+    expect(sent(192_500)).toEqual([0, null, null, 192_500, 2]);
+    // More than is owed is no reason to ask for less than nothing.
+    expect(sent(200_000)).toEqual([0, null, null, 200_000, 2]);
+    // It came back, or was given back.
+    for (const status of ['FAILED', 'REFUNDED'] as const)
+      expect(sent(192_500, status)).toEqual([192_500, d('2026-11-01'), '2026-11', 0, 2]);
   });
 
   it('is zero when rent is settled', () => {

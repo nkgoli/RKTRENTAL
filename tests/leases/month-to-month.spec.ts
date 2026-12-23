@@ -81,7 +81,7 @@ for (const width of [1440, 390])
     await page.getByRole('button', { name: 'Keep month to month' }).click();
     const keep = dialog(page, 'Keep this lease month to month?');
     const from = keep.getByLabel('Rent from');
-    await expect(from).toHaveValue(input(day(0)).slice(0, 7));
+    await expect(from).toHaveValue(input(day(0)));
     await expect(from.getByRole('option')).toHaveText([month(-2), month(-1), month(0), month(1)]);
     await expect(keep).toContainText(`Adds $1,850.00 for ${month(0)}`);
     await fits(page);
@@ -114,7 +114,7 @@ for (const width of [1440, 390])
     await expect(portal.getByRole('button', { name: 'Pay $5,550' })).toBeVisible();
     await portal.close();
 
-    // They left last month, and nobody said so until now: this month is not theirs any more.
+    // They left on the 10th of last month, and nobody said so until now: they pay for those days.
     await page.goto(`/tenants/${h.tenant.id}`);
     await page.getByRole('button', { name: 'Record move-out' }).click();
     const out = dialog(page, 'Move Tom Tenant out?');
@@ -125,7 +125,11 @@ for (const width of [1440, 390])
     await out.getByRole('button', { name: 'Record move-out' }).click();
     await expect(page.getByRole('button', { name: 'Record move-out' })).toHaveCount(0);
     await page.goto(`${h.page}?tab=payments`);
-    await expect(page.getByTestId('balance')).toHaveText('$3,700.00');
+    const days = day(0, 0).getUTCDate();
+    const owed = (1850 + Math.round((185_000 * 10) / days) / 100).toFixed(2);
+    await expect(page.getByTestId('balance')).toHaveText(
+      `$${owed.replace(/^(\d)(\d{3})/, '$1,$2')}`,
+    );
     await page.goto(`${h.page}?tab=activity`);
     for (const line of ['Kept month to month, rent from', 'Rent added for'])
       await expect(page.getByRole('listitem').filter({ hasText: line })).toContainText(

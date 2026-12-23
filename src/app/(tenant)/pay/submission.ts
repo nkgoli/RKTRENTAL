@@ -22,6 +22,7 @@ export async function submitRent(data: FormData, session: AuthSession): Promise<
   if (!cents) return 'invalid-amount';
   const method = methodOf(text(data, 'method'));
   if (!method) return 'invalid-method';
+  const saveMethod = text(data, 'saveMethod') === 'on';
   try {
     const result = await payRent({
       organizationId: session.organizationId,
@@ -31,15 +32,14 @@ export async function submitRent(data: FormData, session: AuthSession): Promise<
       method,
       providerToken: text(data, 'providerToken') || undefined,
       paymentMethodId: text(data, 'paymentMethodId') || undefined,
-      saveMethod: text(data, 'saveMethod') === 'on',
+      saveMethod,
     });
-    return result.duplicate
-      ? 'payment-duplicate'
-      : result.status === 'SUCCEEDED'
-        ? 'paid'
-        : 'pending';
+    if (result.duplicate) return 'payment-duplicate';
+    const notice = result.status === 'SUCCEEDED' ? 'paid' : 'pending';
+    return saveMethod && !result.savedMethodId ? `${notice}-not-saved` : notice;
   } catch (error) {
     if (error instanceof TenantPayError) {
+      if (/nothing is due/i.test(error.message)) return 'nothing-due';
       if (/amount/i.test(error.message)) return 'invalid-amount';
       if (/token|provider|card or bank/i.test(error.message)) return 'invalid-method';
       return 'payment-failed';

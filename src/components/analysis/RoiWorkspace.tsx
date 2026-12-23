@@ -515,6 +515,18 @@ export function RoiWorkspace({
     return () => document.removeEventListener('focusin', contain);
   }, [pending, saving]);
 
+  /** Where to go next: the first of these IDs that is there, once the view that has it is drawn. */
+  const [goTo, setGoTo] = useState<string[]>([]);
+  useEffect(() => {
+    const field = goTo.map((id) => document.getElementById(id)).find(Boolean);
+    let ancestor = field?.parentElement;
+    while (ancestor) {
+      if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+      ancestor = ancestor.parentElement;
+    }
+    field?.focus();
+  }, [goTo]);
+
   function propertyUrl(id: string) {
     if (!id) return '/roi-analysis';
     const query = new URLSearchParams({ property: id });
@@ -592,8 +604,7 @@ export function RoiWorkspace({
   }
   /** After a failed validation: local editors take focus; baseline gaps point to the editor link. */
   function reviewIssue(path: string | undefined) {
-    if (path && isBaselinePath(path))
-      setTimeout(() => document.getElementById('roi-complete-assumptions')?.focus(), 0);
+    if (path && isBaselinePath(path)) setGoTo(['roi-complete-assumptions']);
     else focusField(path ?? '');
   }
   function openWhatIf() {
@@ -622,19 +633,8 @@ export function RoiWorkspace({
       if (narrow) setWhatIfOpen(false);
       changeView('compare');
     } else changeView('summary');
-    setTimeout(() => {
-      const scenario = path.match(/^scenarios\.\d+/)?.[0];
-      const field =
-        document.getElementById(path) ??
-        document.getElementById(scenario ?? 'input.purchase.purchasePrice') ??
-        document.getElementById(TRIGGER_ID);
-      let ancestor = field?.parentElement;
-      while (ancestor) {
-        if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
-        ancestor = ancestor.parentElement;
-      }
-      field?.focus();
-    }, 0);
+    const scenario = path.match(/^scenarios\.\d+/)?.[0];
+    setGoTo([path, scenario ?? 'input.purchase.purchasePrice', TRIGGER_ID]);
   }
   /** `fromAddress`: the view, chart and period already come from the address being opened. */
   function switchProperty(id: string, writeHistory = true, fromAddress = false) {

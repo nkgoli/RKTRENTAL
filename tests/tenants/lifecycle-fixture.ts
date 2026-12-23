@@ -1,19 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
+import { needsThrowawayDatabase } from '../throwaway-database';
 
 /** A fresh applicant and vacant unit; never reuse or modify the seeded tenant contacts. */
 export async function tenantLifecycleFixture(width: number) {
-  const url = new URL(process.env.DATABASE_URL ?? '');
-  if (
-    process.env.APPLICATION_PROMOTION_TEST_FIXTURES !== '1' ||
-    process.env.ROCKETRENTAL_SANDBOX !== 'true' ||
-    !['localhost', '127.0.0.1'].includes(url.hostname) ||
-    url.port !== '5498'
-  ) {
-    throw new Error(
-      'Tenant lifecycle checks require the dedicated local promotion sandbox on 5498.',
-    );
-  }
+  needsThrowawayDatabase();
 
   const client = new PrismaClient();
   const organizationId = 'seed-rocket-rental';

@@ -1,4 +1,5 @@
 import { PrismaClient, type LeaseStatus, type ESignStatus } from '@prisma/client';
+import { needsThrowawayDatabase } from '../throwaway-database';
 
 export const db = new PrismaClient();
 export const organizationId = 'seed-rocket-rental';
@@ -6,12 +7,8 @@ export const propertyId = 'seed-property-maple';
 export const fixtureId = (state: string) => `light-detail-${state}`;
 export const day = (value: string) => new Date(`${value}T00:00:00Z`);
 
-/** This fixture may only mutate the task's isolated review database. */
 export async function prepareLightFixtures() {
-  const url = new URL(process.env.DATABASE_URL ?? '');
-  if (!['localhost', '127.0.0.1'].includes(url.hostname) || url.port !== '55434') {
-    throw new Error('Light lease fixtures require the isolated database on port 55434.');
-  }
+  needsThrowawayDatabase();
   for (const [key, status, signature] of [
     ['active', 'ACTIVE', 'SIGNED'],
     ['draft', 'DRAFT', 'NOT_SENT'],
@@ -136,7 +133,6 @@ export async function prepareLightFixtures() {
     },
     update: { status: 'DRAFT' },
   });
-  console.log('Prepared six lease review fixtures in the isolated database.');
 }
 
 if (process.argv[1]?.endsWith('light-fixtures.ts')) {

@@ -25,6 +25,8 @@ const iso = (date: Date) => date.toISOString().slice(0, 10);
 const later = (date: Date, days: number) => new Date(date.getTime() + days * 86_400_000);
 const cents = (charges: { amountCents: number }[]) =>
   charges.reduce((sum, { amountCents }) => sum + amountCents, 0);
+const without = <T extends object, K extends keyof T>(value: T, key: K) =>
+  Object.fromEntries(Object.entries(value).filter(([name]) => name !== key)) as Omit<T, K>;
 
 const RENT = 150_000;
 /** One year at $1,500 that ends in the middle of January. */
@@ -63,7 +65,7 @@ function rentOf(terms: RentSchedule, first: string, last: string, have: LedgerCh
       prorateFirstMonth: terms.prorateFirstMonth ?? true,
       rentDueDay,
     },
-  }).map(({ label: _label, ...charge }): LedgerCharge => ({ leaseId, ...charge }));
+  }).map((charge): LedgerCharge => ({ leaseId, ...without(charge, 'label') }));
   const own = [...have, ...opening.filter(({ dueDate }) => monthKey(dueDate) >= first)];
   return [...own, ...missingRent(terms, own, first, last)];
 }
@@ -191,7 +193,7 @@ describe('the last month of a lease', () => {
     const full = { ...half, amountCents: RENT - 100 };
     expect(cents([full, ...planRentCharges(kept, [full], [], day('2027-01-20'))])).toBe(RENT);
     // Rent that was charged for all of it, as it used to be, stays as it is.
-    const { coversThrough: _through, ...old } = { ...half, amountCents: RENT };
+    const old = { ...without(half, 'coversThrough'), amountCents: RENT };
     expect(planRentCharges(kept, [old], [], day('2027-01-20'))).toEqual([]);
     // What begins on a due day is a month of its own, also when that is another day by now.
     const tenth = { ...lease, endDate: day('2027-01-04'), rentDueDay: 10 };
@@ -312,9 +314,8 @@ describe('two leases that share a month', () => {
             const kept = posted
               .filter((charge) => !change.gone.includes(charge))
               .map((charge) => {
-                const { charge: _cut, ...now } =
-                  change.cut.find((cut) => cut.charge === charge) ?? {};
-                return { ...charge, ...now };
+                const cut = change.cut.find((candidate) => candidate.charge === charge);
+                return { ...charge, ...(cut && without(cut, 'charge')) };
               });
             const all = [...kept, ...missingRent(before, kept, '2026-12', '2027-02')];
             expect(cents(all)).toBe(cents(known));

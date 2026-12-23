@@ -1,4 +1,5 @@
 import { PrismaClient, type LeaseStatus } from '@prisma/client';
+import { needsThrowawayDatabase } from '../throwaway-database';
 
 /**
  * Synthetic Rent ledger history for the browser review: one property with two back-to-back ACTIVE
@@ -17,11 +18,8 @@ export const lease = {
 };
 const day = (value: string) => new Date(`${value}T00:00:00Z`);
 
-/** Only the reserved, disposable review database on port 55434 may be written. */
 export async function prepareLedgerFixtures() {
-  const url = new URL(process.env.DATABASE_URL ?? '');
-  if (!['localhost', '127.0.0.1'].includes(url.hostname) || url.port !== '55434')
-    throw new Error('Ledger review fixtures require the isolated database on port 55434.');
+  needsThrowawayDatabase();
   const ids = Object.values(lease);
   await db.payment.deleteMany({ where: { organizationId, leaseId: { in: ids } } });
   await db.charge.deleteMany({ where: { organizationId, leaseId: { in: ids } } });

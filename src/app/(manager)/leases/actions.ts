@@ -103,14 +103,14 @@ export async function activateLeaseAction(
   return { ok: true, message: 'Lease activated.' };
 }
 
-/** Charges rent after the end date, from the month on that was chosen. */
+/** Charges rent after the end date, from the day on that was chosen. */
 export async function chargeFromAction(
   leaseId: string,
-  month: string,
+  from: string,
 ): Promise<{ message?: string }> {
   const { organizationId, name } = await requireManagerWriteRole();
   try {
-    await chargeFrom(organizationId, String(leaseId), String(month), name);
+    await chargeFrom(organizationId, String(leaseId), String(from), name);
   } catch (error) {
     return { message: failure(error).message };
   }

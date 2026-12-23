@@ -5,14 +5,17 @@
  * Conventions:
  * - Rent is due on the lease's selected day (1–28) for each billing cycle it covers. A lease that goes
  *   on after its end date covers every month until they move out or the next lease on its home starts.
- * - A charge is identified by a deterministic key (`rent:<lease>:<YYYY-MM>`, `late-fee:<lease>:<YYYY-MM>`)
- *   stored in Charge.description, so planning is idempotent.
+ * - The first and the last cycle are charged by the day where they aren't whole, unless the lease says
+ *   otherwise. The parts of a cycle add up to one month's rent, also when two leases share it.
+ * - A charge is identified by a deterministic key (`rent:<lease>:<YYYY-MM>`, `late-fee:<lease>:<YYYY-MM>`,
+ *   `prorated:<lease>:<YYYY-MM-DD>` for rent from another day than the due day) stored in
+ *   Charge.description, so planning is idempotent.
  * - Only SUCCEEDED payments settle charges. PENDING payments are tracked separately; FAILED and
  *   REFUNDED payments never count.
  * - Payments settle the oldest charge first (rent before late fee within the same due date).
  */
 
-import { goesOn, lastDay, type LeaseTermName } from '@/lib/leases/current';
+import { goesOn, lastDay, rentPeriods, type LeaseTermName } from '@/lib/leases/current';
 
 export type Cents = number;
 export type ChargeKindName = 'RENT' | 'LATE_FEE' | 'DEPOSIT' | 'OTHER';
@@ -34,10 +37,18 @@ export type LeaseTerms = {
   term: LeaseTermName;
   /** The first day that rent is charged for after the end date, when that isn't the next day. */
   monthlyFrom?: Date | null;
+  /** The days before rent is first due are charged by the day. They are by default, else they are free. */
+  prorateFirstMonth?: boolean;
+  /** The last month is, where the lease ends partway through it. It is by default, else due in full. */
+  prorateLastMonth?: boolean;
 };
 
 /** What rent is planned from. The next lease on the home takes over with its first day. */
-export type RentSchedule = LeaseTerms & { nextStart: Date | null };
+export type RentSchedule = LeaseTerms & {
+  nextStart: Date | null;
+  /** The first day that one charges rent for, when it is for the same tenants. */
+  nextRent?: Date | null;
+};
 
 export type LedgerCharge = {
   id?: string;
@@ -45,8 +56,10 @@ export type LedgerCharge = {
   kind: ChargeKindName;
   amountCents: Cents;
   dueDate: Date;
+  /** The last day that rent is for, when it is not for the whole month. */
+  coversThrough?: Date | null;
   description?: string | null;
-  /** What `owedCharges` took off a deposit because it was given back. */
+  /** What `owedCharges` took off it because it was given back. */
   returnedCents?: Cents;
 };
 
@@ -72,6 +85,7 @@ export type NewCharge = {
   kind: 'RENT' | 'LATE_FEE';
   amountCents: Cents;
   dueDate: Date;
+  coversThrough?: Date;
   description: string;
 };
 
@@ -143,6 +157,35 @@ export function startOfUtcDay(date: Date): Date {
 }
 
 const DAY_MS = 86_400_000;
+const daysAfter = (date: Date, days: number) => new Date(date.getTime() + days * DAY_MS);
+export const dayBefore = (date: Date) => daysAfter(date, -1);
+/** Counting both of them. */
+export const countDays = (from: Date, until: Date) =>
+  Math.round((until.getTime() - from.getTime()) / DAY_MS) + 1;
+
+/** The month of rent that a day is in: from one due day to the day before the next. */
+export function rentMonth(day: Date, dueDay = 1): { from: Date; until: Date; days: number } {
+  const month = monthKey(day);
+  const first = day.getUTCDate() < dueDay ? addMonths(month, -1) : month;
+  const from = rentDueDate(first, dueDay);
+  const until = dayBefore(rentDueDate(addMonths(first, 1), dueDay));
+  return { from, until, days: countDays(from, until) };
+}
+
+/** The first of so many days' share of an amount. Half a cent goes to the days after them. */
+const shareOf = (cents: Cents, days: number, all: number): Cents =>
+  Math.ceil((2 * cents * days - all) / (2 * all));
+
+/**
+ * Rent for some days in a row of one month of rent. However that month is divided, also between two
+ * leases, the parts add up to its rent.
+ */
+export function rentForDays(monthlyRentCents: Cents, from: Date, until: Date, dueDay = 1): Cents {
+  const month = rentMonth(from, dueDay);
+  const through = (days: number) => shareOf(monthlyRentCents, days, month.days);
+  const before = countDays(month.from, from) - 1;
+  return through(countDays(month.from, until)) - through(before);
+}
 
 /** Last day on which rent can be paid without a late fee. */
 export function graceEnd(dueDate: Date, graceDays: number): Date {
@@ -167,11 +210,30 @@ export function isOverdue(
 // ---------------------------------------------------------------------------------------- keys
 
 export const rentKey = (leaseId: string, month: string) => `rent:${leaseId}:${month}`;
+/** Rent from another day on than the one it is due on every month. */
+export const partKey = (leaseId: string, from: Date) =>
+  `prorated:${leaseId}:${from.toISOString().slice(0, 10)}`;
 export const lateFeeKey = (leaseId: string, month: string) => `late-fee:${leaseId}:${month}`;
 export const manualPaymentRef = (key: string) => `manual:${key}`;
 export const refundRef = (paymentId: string, key: string) => `refund:${paymentId}:${key}`;
 
 // ---------------------------------------------------------------------------------------- charges
+
+/** A charge as it is stored. */
+export const chargeData = (
+  organizationId: string,
+  charge: Pick<LedgerCharge, 'leaseId' | 'kind' | 'amountCents' | 'dueDate' | 'coversThrough'> & {
+    description: string;
+  },
+) => ({
+  organizationId,
+  leaseId: charge.leaseId,
+  kind: charge.kind,
+  amount: centsToDecimal(charge.amountCents),
+  dueDate: charge.dueDate,
+  coversThrough: charge.coversThrough,
+  description: charge.description,
+});
 
 /** The month a lease first appears in the ledger: its first payment's month or the current month. */
 function firstLedgerMonth(
@@ -190,17 +252,112 @@ function firstLedgerMonth(
   return start;
 }
 
-/** Whether rent comes due on a lease on that day. */
-export function rentRunsOn(lease: RentSchedule, day: Date): boolean {
-  if (day < startOfUtcDay(lease.startDate)) return false;
-  if (day <= startOfUtcDay(lease.endDate)) return true;
-  const { monthlyFrom, nextStart, moveOutDate } = lease;
-  return (
-    goesOn(lease) &&
-    (!monthlyFrom || day >= monthlyFrom) &&
-    (!nextStart || day < nextStart) &&
-    (!moveOutDate || day <= moveOutDate)
-  );
+/** Rent that comes from the lease, unlike what a manager entered by hand. */
+const isLeaseRent = ({ kind, description }: LedgerCharge) =>
+  kind === 'RENT' && /^(rent|prorated):/.test(description ?? '');
+
+/** The first day a lease charges rent for: not the days before it is first due, where those are free. */
+export function rentStartsOn({
+  startDate,
+  rentDueDay = 1,
+  prorateFirstMonth = true,
+}: Pick<LeaseTerms, 'startDate' | 'rentDueDay' | 'prorateFirstMonth'>): Date {
+  if (prorateFirstMonth || startDate.getUTCDate() === rentDueDay) return startDate;
+  return daysAfter(rentMonth(startDate, rentDueDay).until, 1);
+}
+
+/**
+ * The last day of rent for a lease that is over after `last`. Tenants who go on with the next lease pay
+ * for each day once, so rent stays on this one until that one charges it, up to the next due day.
+ */
+function rentEnds({ nextStart, nextRent, rentDueDay }: RentSchedule, last: Date): Date {
+  if (!nextStart || !nextRent || daysAfter(last, 1) < nextStart) return last;
+  const { until } = rentMonth(last, rentDueDay);
+  return nextRent > until ? until : dayBefore(nextRent);
+}
+
+/**
+ * The last day that rent goes on for without a break from this day on: null while nothing ends it,
+ * and undefined when no rent is for this day.
+ */
+function rentRunsThrough(lease: RentSchedule, day: Date): Date | null | undefined {
+  const periods = rentPeriods(lease, lease.nextStart).map(({ from, until }, index, all) => ({
+    from,
+    until: until && index === all.length - 1 ? rentEnds(lease, until) : until,
+  }));
+  const index = periods.findIndex(({ from, until }) => from <= day && (!until || day <= until));
+  if (index < 0) return undefined;
+  const { until } = periods[index];
+  const after = periods[index + 1];
+  return until && after && after.from <= daysAfter(until, 1) ? after.until : until;
+}
+
+/**
+ * Rent from a day on, up to the next due day. Where the lease ends before that it is by the day,
+ * unless the lease says otherwise and nobody pays for the days after it on their next one. Whoever
+ * left before the end date owes all of that month.
+ */
+export function rentFrom(
+  lease: RentSchedule,
+  day: Date,
+): Pick<NewCharge, 'amountCents' | 'coversThrough'> | null {
+  const { status, endDate, monthlyRentCents, rentDueDay, prorateLastMonth = true } = lease;
+  const through = rentRunsThrough(lease, day);
+  if (through === undefined) return null;
+  const { until } = rentMonth(day, rentDueDay);
+  const byTheDay = prorateLastMonth || Boolean(lease.nextRent && lease.nextRent <= until);
+  const leftEarly = status !== 'ACTIVE' && lastDay(lease) < endDate;
+  const inPart = byTheDay && !leftEarly && through && through < until;
+  return inPart
+    ? {
+        amountCents: rentForDays(monthlyRentCents, day, through, rentDueDay),
+        coversThrough: through,
+      }
+    : { amountCents: rentForDays(monthlyRentCents, day, until, rentDueDay) };
+}
+
+/** Rent that comes due in a month, whether it was charged or not. The first days of a lease are part of it. */
+export function rentDueIn(lease: RentSchedule, month: string): Cents {
+  const first = rentStartsOn(lease);
+  if (month < monthKey(first)) return 0;
+  const due = rentDueDate(month, lease.rentDueDay);
+  const days = month === monthKey(first) && first.getTime() !== due.getTime() ? [first, due] : [due];
+  return days.reduce((sum, day) => sum + (rentFrom(lease, day)?.amountCents ?? 0), 0);
+}
+
+/** Rent of the months from one to another that a running lease has not been charged for yet. */
+export function missingRent(
+  lease: RentSchedule,
+  existing: LedgerCharge[],
+  first: string,
+  last: string,
+): NewCharge[] {
+  const { id: leaseId, monthlyRentCents, rentDueDay } = lease;
+  if (lease.status !== 'ACTIVE' || monthlyRentCents <= 0) return [];
+  assertCents(monthlyRentCents);
+  const have = new Set(existing.map((c) => c.description));
+  const out: NewCharge[] = [];
+  const add = (description: string, dueDate: Date, atMost = monthlyRentCents) => {
+    const rent = have.has(description) ? null : rentFrom(lease, dueDate);
+    const amountCents = Math.min(rent?.amountCents ?? 0, atMost);
+    if (amountCents > 0)
+      out.push({ leaseId, kind: 'RENT', ...rent, amountCents, dueDate, description });
+  };
+  for (let month = first; month <= last; month = addMonths(month, 1))
+    add(rentKey(leaseId, month), rentDueDate(month, rentDueDay));
+  // The rest of a month that was charged only in part, where the lease goes on after all.
+  const charged = existing.filter(isLeaseRent);
+  for (const { coversThrough } of charged) {
+    if (!coversThrough) continue;
+    const next = daysAfter(coversThrough, 1);
+    const month = rentMonth(next, rentDueDay);
+    if (next <= month.from || monthKey(next) > last) continue;
+    const already = charged
+      .filter(({ dueDate }) => dueDate >= month.from && dueDate <= month.until)
+      .reduce((sum, { amountCents }) => sum + amountCents, 0);
+    add(partKey(leaseId, next), next, monthlyRentCents - already);
+  }
+  return out.sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
 }
 
 /**
@@ -214,29 +371,52 @@ export function planRentCharges(
   asOf: Date,
   monthsBack = 12,
 ): NewCharge[] {
-  if (lease.status !== 'ACTIVE' || lease.monthlyRentCents <= 0) return [];
-  assertCents(lease.monthlyRentCents);
-  const asOfMonth = monthKey(asOf);
-  const have = new Set(existing.map((c) => c.description));
-  const out: NewCharge[] = [];
-  for (
-    let month = firstLedgerMonth(lease, payments, asOfMonth, monthsBack);
-    month <= asOfMonth;
-    month = addMonths(month, 1)
-  ) {
-    const dueDate = rentDueDate(month, lease.rentDueDay);
-    if (!rentRunsOn(lease, dueDate)) continue;
-    const description = rentKey(lease.id, month);
-    if (have.has(description)) continue;
-    out.push({
-      leaseId: lease.id,
-      kind: 'RENT',
-      amountCents: lease.monthlyRentCents,
-      dueDate,
-      description,
-    });
+  const last = monthKey(asOf);
+  return missingRent(lease, existing, firstLedgerMonth(lease, payments, last, monthsBack), last);
+}
+
+/** Money on its way counts as paid: nobody is asked twice for what they have just sent. */
+export const onItsWay = <T extends Pick<LedgerPayment, 'status'>>(payments: T[]): T[] =>
+  payments.map((payment) =>
+    payment.status === 'PENDING' ? { ...payment, status: 'SUCCEEDED' } : payment,
+  );
+
+export type RentToChange = {
+  /** Unpaid, and for after the last day. */
+  gone: LedgerCharge[];
+  /** For a month that the lease runs through only in part by now. */
+  cut: { charge: LedgerCharge; amountCents: Cents; coversThrough: Date }[];
+  /** Paid, also in part, for days after the last one. It stays. */
+  paid: LedgerCharge[];
+};
+
+/**
+ * What to change about rent that a lease has been charged already, once it is known when it ends. What
+ * somebody has paid stays on it. With `from`, only rent for that day or later is looked at.
+ */
+export function rentToChange(
+  lease: RentSchedule,
+  charges: LedgerCharge[],
+  payments: LedgerPayment[],
+  from?: Date,
+): RentToChange {
+  const change: RentToChange = { gone: [], cut: [], paid: [] };
+  for (const { charge, paidCents } of computeBalance(charges, onItsWay(payments)).allocations) {
+    if (!isLeaseRent(charge)) continue;
+    const until = charge.coversThrough ?? rentMonth(charge.dueDate, lease.rentDueDay).until;
+    if (from && until < from) continue;
+    const rent = rentFrom(lease, charge.dueDate);
+    if (!rent) {
+      (paidCents > 0 ? change.paid : change.gone).push(charge);
+      continue;
+    }
+    const { coversThrough } = rent;
+    if (!coversThrough || coversThrough >= until) continue;
+    if (paidCents > rent.amountCents) change.paid.push(charge);
+    const amountCents = Math.max(rent.amountCents, paidCents);
+    if (amountCents < charge.amountCents) change.cut.push({ charge, amountCents, coversThrough });
   }
-  return out;
+  return change;
 }
 
 /** Longer than any lease runs. */
@@ -275,20 +455,37 @@ export function ledgerReach(
 /** A deposit can go back this many days before the last day, or before the move-out is recorded. */
 const DEPOSIT_BACK_DAYS = 30;
 
+type EndedLease = Pick<
+  LeaseTerms,
+  'status' | 'startDate' | 'endDate' | 'moveOutDate' | 'term' | 'rentDueDay' | 'prorateLastMonth'
+>;
+
+/** What a charge has for the days after they left. Before the end date that month is owed in full. */
+function rentAfterLeaving(
+  lease: EndedLease,
+  { dueDate, coversThrough, amountCents }: Pick<LedgerCharge, 'dueDate' | 'coversThrough' | 'amountCents'>,
+): Cents {
+  const last = lastDay(lease);
+  if (last < lease.endDate || lease.prorateLastMonth === false) return 0;
+  const until = coversThrough ?? rentMonth(dueDate, lease.rentDueDay).until;
+  if (last >= until) return 0;
+  return amountCents - shareOf(amountCents, countDays(dueDate, last), countDays(dueDate, until));
+}
+
 /**
  * The charges a lease still answers for: all of them while it runs. Once it is over, a balance on it
  * is a debt someone is asked to pay, so what nobody owes is left out:
  * - everything, if it was over before it began or on the day it did;
  * - rent for after its last day, which may already have been charged. One that went on from month to
  *   month until the next lease has no such rent: that lease has been charged for it;
- * - the part of its deposit that was given back. A refund leaves its charge unpaid, and money given
- *   back at the end is the deposit. What went back while the lease ran was a payment, like one that
- *   was made twice, and the deposit is still there.
+ * - what was given back at the end. A refund leaves its charge unpaid. It is the deposit first, and
+ *   then rent for the rest of the month in which they left. What went back while the lease ran was a
+ *   payment, like one that was made twice, and the deposit is still there.
  */
 export function owedCharges<
-  T extends Pick<LedgerCharge, 'kind' | 'dueDate' | 'amountCents'>,
+  T extends Pick<LedgerCharge, 'kind' | 'dueDate' | 'coversThrough' | 'amountCents'>,
 >(
-  lease: Pick<LeaseTerms, 'status' | 'startDate' | 'endDate' | 'moveOutDate' | 'term'>,
+  lease: EndedLease,
   charges: T[],
   payments: Pick<LedgerPayment, 'status' | 'amountCents' | 'refundedAt'>[],
 ): (T & Pick<LedgerCharge, 'returnedCents'>)[] {
@@ -301,16 +498,26 @@ export function owedCharges<
     .filter((p) => p.status === 'REFUNDED' && (p.refundedAt?.getTime() ?? since) >= since)
     .reduce((sum, p) => sum + p.amountCents, 0);
   const taken = goesOn(lease) && !lease.moveOutDate;
-  return charges
-    .filter((charge) => charge.kind !== 'RENT' || taken || startOfUtcDay(charge.dueDate) <= last)
-    .map((charge) => {
-      const returnedCents =
-        charge.kind === 'DEPOSIT' ? Math.min(givenBack, charge.amountCents) : 0;
-      givenBack -= returnedCents;
-      return returnedCents
-        ? { ...charge, amountCents: charge.amountCents - returnedCents, returnedCents }
-        : charge;
-    });
+  const owed = charges.filter(
+    (charge) => charge.kind !== 'RENT' || taken || startOfUtcDay(charge.dueDate) <= last,
+  );
+  const returned = new Map<T, Cents>();
+  const giveBack = (kind: ChargeKindName, upTo: (charge: T) => Cents) => {
+    for (const charge of owed) {
+      if (charge.kind !== kind) continue;
+      const cents = Math.min(givenBack, upTo(charge));
+      if (cents > 0) returned.set(charge, cents);
+      givenBack -= cents;
+    }
+  };
+  giveBack('DEPOSIT', ({ amountCents }) => amountCents);
+  giveBack('RENT', (charge) => rentAfterLeaving(lease, charge));
+  return owed.map((charge) => {
+    const returnedCents = returned.get(charge);
+    return returnedCents
+      ? { ...charge, amountCents: charge.amountCents - returnedCents, returnedCents }
+      : charge;
+  });
 }
 
 /** What is owed on a lease by now. */

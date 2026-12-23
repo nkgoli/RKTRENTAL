@@ -191,7 +191,7 @@ describe('loadDashboardView', () => {
       document: {
         findMany: vi.fn().mockResolvedValue([{ id: 'photo-1', propertyId: 'property-1' }]),
       },
-      $queryRaw: vi.fn().mockResolvedValue([{ month: '2026-10', due: 100000n, collected: 85000n }]),
+      $queryRaw: vi.fn().mockResolvedValue([{ month: '2026-10', cents: 85_000n }]),
     } as unknown as PrismaClient;
     // loadDashboardData reads the maintenance board through the default loader, which needs a database.
     vi.doMock('@/lib/maintenance', () => ({
@@ -215,9 +215,13 @@ describe('loadDashboardView', () => {
     });
     expect(view.applicationStatusCounts).toEqual({ SUBMITTED: 0, SCREENING: 0, REVIEW: 0 });
     expect(view.urgentRequest).toBeNull();
-    expect(view.collection).toEqual([
-      { key: '2026-10', label: 'Oct', dueCents: 100_000, collectedCents: 85_000 },
-    ]);
+    expect(view.collection).toHaveLength(6);
+    expect(view.collection.at(-1)).toEqual({
+      key: '2026-10',
+      label: 'Oct',
+      dueCents: 100_000,
+      collectedCents: 85_000,
+    });
     expect(view.attention.map((item) => item.count)).toEqual([1, 1, 1]);
     expect(view.properties).toEqual([
       expect.objectContaining({

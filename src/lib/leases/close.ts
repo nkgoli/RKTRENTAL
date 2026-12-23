@@ -1,15 +1,10 @@
 import type { Prisma } from '@prisma/client';
+import { leaseTerms } from '@/lib/ledger/store';
 import { dateInput } from './core';
-import { hasEnded, hasStarted, type LeaseTermName } from './current';
+import { hasEnded, hasStarted } from './current';
+import { fitRent } from './rent';
 
-type Closing = {
-  id: string;
-  unitId: string;
-  startDate: Date;
-  endDate: Date;
-  term: LeaseTermName;
-  eSignStatus: string;
-};
+type Closing = Parameters<typeof leaseTerms>[0] & { unitId: string; eSignStatus: string };
 
 const utcDay = (date: Date) =>
   new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
@@ -55,6 +50,7 @@ export function leavingProblem(
  * The leases it renewed are over by now as well: a renewal leaves them active, so they close with it.
  * Nobody moved out at the end of those. Before its first day nobody can move out either: the lease is
  * called off, however it was asked for.
+ * Rent that was charged for after the day they left, and isn't paid, comes off with it.
  */
 export async function closeLease(
   tx: Prisma.TransactionClient,
@@ -67,6 +63,15 @@ export async function closeLease(
   const began = hasStarted(lease, today);
   const last = began ? left : lease.startDate;
   const signed = lease.eSignStatus === 'SIGNED' || lease.eSignStatus === 'PARTIALLY_SIGNED';
+  // The home first and the ledger after it, as starting a lease does.
+  await tx.$executeRaw`SELECT 1 FROM "Unit" WHERE "id" = ${lease.unitId} AND "organizationId" = ${organizationId} FOR UPDATE`;
+  if (began)
+    await fitRent(tx, organizationId, {
+      ...leaseTerms(lease),
+      status,
+      moveOutDate: last,
+      nextStart: null,
+    });
   await tx.lease.updateMany({
     where: { id: lease.id, organizationId },
     data: {

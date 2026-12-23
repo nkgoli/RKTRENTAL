@@ -19,8 +19,9 @@ const base = () =>
     deposit: '1600',
   });
 
+type OnLease = { tenantId: string; isPrimary: boolean };
 function fakeDb() {
-  const leases: Array<Record<string, unknown> & { tenants: string[] }> = [
+  const leases: Array<Record<string, unknown> & { tenants: OnLease[] }> = [
     {
       id: 'lease-source',
       organizationId: 'org-1',
@@ -33,22 +34,24 @@ function fakeDb() {
       deposit: '1850.00',
       lateFee: '75.00',
       graceDays: 5,
-      tenants: ['tenant-1'],
+      tenants: [{ tenantId: 'tenant-1', isPrimary: true }],
     },
   ];
   const charges: { leaseId: string; kind: string; amount: string; description: string }[] = [];
   const tx = {
     $executeRaw: async () => 0,
     charge: {
-      findMany: async ({ where }: { where: { leaseId: string; description: { in: string[] } } }) =>
+      findMany: async ({ where }: { where: { leaseId: string; description?: { in: string[] } } }) =>
         charges.filter(
-          (c) => c.leaseId === where.leaseId && where.description.in.includes(c.description),
+          (c) =>
+            c.leaseId === where.leaseId && (where.description?.in.includes(c.description) ?? true),
         ),
       createMany: async ({ data }: { data: (typeof charges)[number][] }) => {
         charges.push(...data);
         return { count: data.length };
       },
     },
+    payment: { findMany: async () => [] },
     unit: {
       updateMany: async ({ where }: { where: { id: string } }) => ({
         count: where.id === 'unit-1' ? 1 : 0,
@@ -59,17 +62,20 @@ function fakeDb() {
         where.id.in.filter((id) => id.startsWith('tenant-')).map((id) => ({ id })),
     },
     lease: {
-      findMany: async ({ where }: { where: { term?: { not: string } } }) =>
-        leases
-          .filter((l) => l.status === 'ACTIVE' && l.term !== where.term?.not)
-          .map((l) => ({ startDate: l.startDate as Date, endDate: l.endDate as Date })),
+      findMany: async ({ where }: { where: { id?: { not: string }; startDate?: { lt: Date } } }) =>
+        leases.filter(
+          (l) =>
+            l.status === 'ACTIVE' &&
+            l.id !== where.id?.not &&
+            (!where.startDate || (l.startDate as Date) < where.startDate.lt),
+        ),
       findFirst: async ({ where }: { where: { id: string } }) =>
         leases.find((l) => l.id === where.id) ?? null,
       create: async ({ data }: { data: Record<string, unknown> }) => {
         const row = {
           ...data,
           id: `lease-${leases.length + 1}`,
-          tenants: [] as string[],
+          tenants: [] as OnLease[],
         } as (typeof leases)[number];
         leases.push(row);
         return { id: row.id as string };
@@ -77,16 +83,12 @@ function fakeDb() {
     },
     leaseEvent: { createMany: async () => ({ count: 0 }) },
     leaseTenant: {
-      createMany: async ({ data }: { data: { leaseId: string; tenantId: string }[] }) => {
-        for (const d of data) leases.find((l) => l.id === d.leaseId)?.tenants.push(d.tenantId);
+      createMany: async ({ data }: { data: (OnLease & { leaseId: string })[] }) => {
+        for (const d of data) leases.find((l) => l.id === d.leaseId)?.tenants.push(d);
         return { count: data.length };
       },
     },
   };
-  // Source lease tenants shape used by renewLease lookup.
-  (leases[0] as unknown as { tenants: unknown }).tenants = [
-    { tenantId: 'tenant-1', isPrimary: true },
-  ];
   return {
     leases,
     charges,
@@ -106,7 +108,10 @@ describe('wizard lease creation service', () => {
       endDate: '2027-12-31',
     };
     const { id } = await createLeaseFromWizard('org-1', draft, 'ACTIVE', db.client);
-    expect(db.leases.find((l) => l.id === id)?.tenants).toEqual(['tenant-1', 'tenant-2']);
+    expect(db.leases.find((l) => l.id === id)?.tenants).toMatchObject([
+      { tenantId: 'tenant-1' },
+      { tenantId: 'tenant-2' },
+    ]);
     // Creating an active lease puts its security deposit in the ledger, once.
     expect(db.charges.map((c) => [c.kind, c.amount, c.description])).toEqual([
       ['DEPOSIT', '1600.00', `setup:deposit:${id}`],

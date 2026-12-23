@@ -5,8 +5,12 @@ import { leaseLimits } from '@/lib/lease-create/fees';
 import { amountText, longDate, ordinal } from '@/lib/lease-create/format';
 import { money, moveInCharges } from '@/lib/lease-create/lease-summary';
 import type { WizardDraft } from '@/lib/lease-create/types';
+import { termOf } from '@/lib/lease-create/validation';
 import { amountOf, withAmount } from '@/lib/lease-create/value-sources';
+import { toCents } from '@/lib/ledger/core';
+import { endsMidMonth, prorateLastMonth } from '@/lib/ledger/lease-setup';
 import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
+import { goesOn } from '@/lib/leases/current';
 import { LimitNote, SelectField, TextField, Toggle, type StepProps } from './controls';
 import styles from './lease-builder.module.css';
 
@@ -44,6 +48,17 @@ export function MoveInCharges({ draft, today }: { draft: WizardDraft; today: str
   );
 }
 
+/** What the last month comes to. A lease that goes on has no last day yet, so nobody can say. */
+function lastRent(draft: WizardDraft): { cents: number } | null {
+  if (goesOn({ term: termOf(draft) })) return { cents: 0 };
+  const start = parseLeaseDate(draft.startDate);
+  const end = parseLeaseDate(draft.endDate);
+  if (!start || !end || !endsMidMonth(start, end, draft.rentDueDay)) return null;
+  const rent = toCents(parseMoney(draft.monthlyRent) ?? '0');
+  const part = draft.prorateLastMonth && prorateLastMonth(start, rent, end, draft.rentDueDay);
+  return { cents: part ? part.cents : rent };
+}
+
 export function RentStep({ draft, update, errors, today }: StepProps & { today: string }) {
   const start = parseLeaseDate(draft.startDate);
   const midMonth = start !== null && start.getUTCDate() !== draft.rentDueDay;
@@ -61,6 +76,7 @@ export function RentStep({ draft, update, errors, today }: StepProps & { today: 
   const firstRent = midMonth
     ? moveInCharges({ ...draft, prorateFirstMonth: false })?.recurring[0]
     : undefined;
+  const last = lastRent(draft);
   return (
     <>
       <div className={styles.row}>
@@ -96,6 +112,16 @@ export function RentStep({ draft, update, errors, today }: StepProps & { today: 
           {draft.prorateFirstMonth
             ? prorated && money(prorated.amountCents)
             : firstRent && `First rent ${longDate(firstRent.date)}`}
+        </Toggle>
+      )}
+      {last && (
+        <Toggle
+          label="Prorate last month"
+          on={draft.prorateLastMonth}
+          shows="PRORATED_END PRORATED_MOVE_OUT"
+          onChange={(prorateLastMonth) => update({ prorateLastMonth })}
+        >
+          {last.cents > 0 && money(last.cents)}
         </Toggle>
       )}
       <TextField

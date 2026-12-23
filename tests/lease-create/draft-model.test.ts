@@ -347,6 +347,7 @@ describe('the lease follows its own columns', () => {
     graceDays: 5,
     rentDueDay: 1,
     prorateFirstMonth: true,
+    prorateLastMonth: true,
     moveInFee: '0.00',
     petDeposit: '0.00',
     occupants: null,

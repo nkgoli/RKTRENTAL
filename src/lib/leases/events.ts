@@ -1,5 +1,8 @@
 import type { LeaseEventKind, Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { homeLeases, lockLedger, rentSchedule } from '@/lib/ledger/store';
+import { goesOn } from './current';
+import { fitRent } from './rent';
 import { LeaseServiceError } from './service';
 
 type EventClient = Pick<PrismaClient, 'leaseEvent'> | Prisma.TransactionClient;
@@ -64,7 +67,10 @@ export function eventText(event: {
 
 export type NoticeInput = { noticeGivenAt: Date; moveOutDate: Date | null };
 
-/** Records a tenant's notice to vacate (and the planned move-out date) on an active lease. */
+/**
+ * Records a tenant's notice to vacate (and the planned move-out date) on an active lease. One that goes
+ * on from month to month ends with it, and its rent too.
+ */
 export async function recordNotice(
   organizationId: string,
   leaseId: string,
@@ -73,9 +79,10 @@ export async function recordNotice(
   client: PrismaClient = db,
 ) {
   await client.$transaction(async (tx) => {
+    await lockLedger(tx, organizationId, leaseId);
     const lease = await tx.lease.findFirst({
       where: { id: leaseId, organizationId },
-      select: { id: true, status: true, startDate: true },
+      include: { unit: { select: { leases: homeLeases } } },
     });
     if (!lease) throw new LeaseServiceError('Lease not found.');
     if (lease.status !== 'ACTIVE')
@@ -85,9 +92,11 @@ export async function recordNotice(
         'The move-out date cannot be before the notice date.',
         'moveOutDate',
       );
+    const { noticeGivenAt, moveOutDate } = input;
+    if (goesOn(lease)) await fitRent(tx, organizationId, { ...rentSchedule(lease), moveOutDate });
     await tx.lease.updateMany({
       where: { id: leaseId, organizationId },
-      data: { noticeGivenAt: input.noticeGivenAt, moveOutDate: input.moveOutDate },
+      data: { noticeGivenAt, moveOutDate },
     });
     await recordLeaseEvents(tx, organizationId, leaseId, [
       {

@@ -34,12 +34,20 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
 - Balance due and Last payment cover the active leases in scope. Ended and terminated leases stay
   listed as collapsed groups with their own balance. If they still carry a balance, a note
   states the amount instead of hiding it.
-- Which months a lease is charged for is decided in one place, `rentRunsOn` in
-  `src/lib/ledger/core.ts`: up to its end date, and past it where `Lease.term` says that it goes on,
-  from `Lease.monthlyFrom` if that is set, until a planned move-out or the next lease on the home.
-  `src/lib/leases/monthly.ts` finds the months after the end date that were not charged, for
-  **Keep month to month** and **Add rent**; `takeOver` in `src/lib/leases/service.ts` hands the
-  unpaid rent on when the next lease starts.
+- Which rent a lease is charged is decided in one place, `rentFrom` in `src/lib/ledger/core.ts`: up
+  to its end date, and past it where `Lease.term` says that it goes on, from `Lease.monthlyFrom` if
+  that is set, until a planned move-out or the next lease on the home. `src/lib/leases/monthly.ts`
+  finds the rent after the end date that was not charged, for **Keep month to month** and **Add
+  rent**.
+- A month of rent runs from one due day to the day before the next. Where a lease covers part of one,
+  its rent is by the day (`rentForDays`), and `Charge.coversThrough` is the last day it is for. The
+  parts of a month add up to one month's rent. `Lease.prorateFirstMonth` and
+  `Lease.prorateLastMonth` turn it off for the first and the last month. When the same tenants go on
+  with another lease, nobody pays for a day twice, whatever the two leases say.
+- `fitRent` in `src/lib/leases/rent.ts` brings the rent that isn't paid in line when a lease ends,
+  gets another start or end date or a planned move-out, or when the next one takes over (`takeOver` in
+  `src/lib/leases/service.ts`). Rent that is paid, or on its way, never changes: a new lease has to
+  start after it.
 - What a lease owes once it is over is decided in one place, `owedCharges` in `src/lib/ledger/core.ts`,
   for every ledger, list, reminder and the tenant portal: rent due after the last day is not owed, a
   deposit that was given back is not asked for again (its row reads **Returned**), and a lease that

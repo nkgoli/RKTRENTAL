@@ -1,19 +1,27 @@
 import type { PrismaClient } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { collectionMonths, loadDashboardData, overdueSummary } from '@/lib/dashboard/queries';
+import type { RentSchedule } from '@/lib/ledger/core';
 
 const now = new Date('2026-10-14T12:00:00.000Z');
+const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+const schedule = (dates: Pick<RentSchedule, 'startDate' | 'endDate'> & Partial<RentSchedule>) => ({
+  id: 'L',
+  status: 'ACTIVE' as const,
+  term: 'FIXED' as const,
+  monthlyRentCents: 100_000,
+  lateFeeCents: 0,
+  graceDays: 5,
+  nextStart: null,
+  ...dates,
+});
 
 describe('dashboard ledger summaries', () => {
   it('plots expected rent and only settled payments for each of the last six months', () => {
     const series = collectionMonths(
       [
         {
-          status: 'ACTIVE',
-          term: 'FIXED',
-          startDate: new Date('2026-09-15T00:00:00.000Z'),
-          endDate: new Date('2027-01-31T00:00:00.000Z'),
-          monthlyRent: '1000.00',
+          schedule: schedule({ startDate: day('2026-09-16'), endDate: day('2027-01-31') }),
           payments: [
             { status: 'SUCCEEDED', amount: '1000.00', paidAt: new Date('2026-09-03T00:00:00Z') },
             { status: 'SUCCEEDED', amount: '850.00', paidAt: new Date('2026-10-03T00:00:00Z') },
@@ -28,43 +36,54 @@ describe('dashboard ledger summaries', () => {
     expect(series.map((month) => month.key)).toEqual([
       '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10',
     ]);
-    expect(series.at(-2)).toMatchObject({ dueCents: 100_000, collectedCents: 100_000 });
+    // It began in the middle of September.
+    expect(series.at(-2)).toMatchObject({ dueCents: 50_000, collectedCents: 100_000 });
     expect(series.at(-1)).toMatchObject({ dueCents: 100_000, collectedCents: 85_000 });
   });
 
   it('counts what somebody pays after leaving, and no rent for a lease that was called off', () => {
-    const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
     const paid = (on: string) => [{ status: 'SUCCEEDED', amount: '1000.00', paidAt: day(on) }];
-    const lease = {
-      status: 'ENDED',
-      term: 'FIXED' as const,
-      monthlyRent: '1000.00',
-      startDate: day('2026-01-01'),
-    };
+    const lease = (
+      status: RentSchedule['status'],
+      startDate: string,
+      endDate: string,
+      payments: ReturnType<typeof paid> = [],
+    ) => ({
+      schedule: schedule({ status, startDate: day(startDate), endDate: day(endDate) }),
+      payments,
+    });
     const series = collectionMonths(
       [
-        { ...lease, endDate: day('2026-08-31'), payments: paid('2026-10-05') },
-        {
-          ...lease,
-          status: 'TERMINATED',
-          startDate: day('2026-09-10'),
-          endDate: day('2026-09-10'),
-          payments: [],
-        },
+        lease('ENDED', '2026-01-01', '2026-08-31', paid('2026-10-05')),
+        lease('TERMINATED', '2026-09-10', '2026-09-10'),
         // It begins in November, and its deposit came in with the signature.
-        {
-          ...lease,
-          status: 'ACTIVE',
-          startDate: day('2026-11-01'),
-          endDate: day('2027-10-31'),
-          payments: paid('2026-10-20'),
-        },
+        lease('ACTIVE', '2026-11-01', '2027-10-31', paid('2026-10-20')),
       ],
       now,
     );
     expect(series.map(({ dueCents, collectedCents }) => [dueCents, collectedCents])).toEqual([
       [100_000, 0], [100_000, 0], [100_000, 0], [100_000, 0], [0, 0], [0, 200_000],
     ]);
+  });
+
+  it('counts a month once when a lease was renewed partway through it', () => {
+    const [startDate, endDate] = [day('2026-08-16'), day('2027-08-15')];
+    const series = collectionMonths(
+      [
+        {
+          schedule: schedule({
+            startDate: day('2025-08-16'),
+            endDate: day('2026-08-15'),
+            nextStart: startDate,
+            nextRent: startDate,
+          }),
+          payments: [],
+        },
+        { schedule: schedule({ startDate, endDate }), payments: [] },
+      ],
+      now,
+    );
+    expect(new Set(series.map(({ dueCents }) => dueCents))).toEqual(new Set([100_000]));
   });
 
   it('counts unpaid rent after grace and ledger late fees as overdue', () => {

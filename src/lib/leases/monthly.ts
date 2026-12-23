@@ -2,78 +2,88 @@ import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import {
   addMonths,
-  centsToDecimal,
+  chargeData,
+  dayBefore,
+  missingRent,
   monthKey,
-  monthStart,
-  rentDueDate,
-  rentKey,
-  rentRunsOn,
+  rentMonth,
   startOfUtcDay,
   type Cents,
   type LedgerCharge,
+  type NewCharge,
   type RentSchedule,
 } from '@/lib/ledger/core';
-import { termLabel } from '@/lib/ledger/statement';
+import { isPartRent, termLabel } from '@/lib/ledger/statement';
 import { homeLeases, lockLedger, rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
+import { formatDate } from '@/lib/properties/format';
+import { dateInput } from './core';
 import { goesOn, hasStarted, pastEndDate } from './current';
 import { recordLeaseEvents } from './events';
 import { LeaseServiceError } from './service';
 
-/** A month the rent of a lease can start again with after its end date. */
+/** Rent that a lease can start again with after its end date. */
 export type RentStart = {
   month: string;
   due: Date;
-  /** What choosing it adds to the ledger today; nothing where it is the next month. */
-  adds: { from: string; until: string; cents: Cents } | null;
+  /** Its last day, where it is for the rest of a month that was charged only up to the end date. */
+  until: Date | null;
+  /** What choosing it adds to the ledger today, up to the last due day; nothing where it is the next month. */
+  adds: { last: Date; cents: Cents } | null;
 };
 
 /**
- * Where rent stopped with the end date, every month since, and the next one. Where it goes on, only
- * the months that nobody was charged for in between. Once another lease runs on the home, none.
+ * Where rent stopped with the end date, all of it since, and the next month's. Where it goes on, only
+ * what nobody was charged for in between. Once another lease runs on the home, none.
  */
-export function rentStarts(
-  lease: RentSchedule,
-  charges: Pick<LedgerCharge, 'description'>[],
-  now: Date,
-): RentStart[] {
-  const { status, monthlyRentCents, monthlyFrom, nextStart, endDate, rentDueDay } = lease;
-  if (status !== 'ACTIVE' || monthlyRentCents <= 0 || !pastEndDate(lease, now)) return [];
+function openRent(lease: RentSchedule, charges: LedgerCharge[], now: Date): NewCharge[] {
+  const { monthlyFrom, nextStart } = lease;
+  if (!pastEndDate(lease, now)) return [];
   if (nextStart && hasStarted({ startDate: nextStart }, now)) return [];
-  const current = monthKey(now);
-  const last = goesOn(lease)
-    ? monthlyFrom && addMonths(monthKey(monthlyFrom), -1)
-    : addMonths(current, 1);
-  if (!last) return [];
+  const before = goesOn(lease) ? monthlyFrom && dayBefore(monthlyFrom) : null;
+  if (goesOn(lease) && !before) return [];
+  const last = before ? monthKey(before) : addMonths(monthKey(now), 1);
   const going: RentSchedule = { ...lease, term: 'FIXED_THEN_MONTHLY', monthlyFrom: null };
-  const charged = new Set(charges.map(({ description }) => description));
-  const open: { month: string; due: Date }[] = [];
-  for (let month = monthKey(endDate); month <= last; month = addMonths(month, 1)) {
-    const due = rentDueDate(month, rentDueDay);
-    if (due <= startOfUtcDay(endDate) || charged.has(rentKey(lease.id, month))) continue;
-    if (rentRunsOn(going, due)) open.push({ month, due });
-  }
-  return open.map(({ month, due }) => {
-    const added = open.filter((other) => other.month >= month && other.month <= current);
+  return missingRent(going, charges, monthKey(lease.endDate), last).filter(
+    ({ dueDate }) => dueDate > startOfUtcDay(lease.endDate) && (!before || dueDate <= before),
+  );
+}
+
+/** What there is to add by now of the rent from a day on. */
+const addedFrom = (open: NewCharge[], due: Date, now: Date) =>
+  open.filter(({ dueDate }) => dueDate >= due && monthKey(dueDate) <= monthKey(now));
+
+const lastDayOf = ({ dueDate, coversThrough }: NewCharge, dueDay?: number) =>
+  coversThrough ?? rentMonth(dueDate, dueDay).until;
+
+export function rentStarts(lease: RentSchedule, charges: LedgerCharge[], now: Date): RentStart[] {
+  const open = openRent(lease, charges, now);
+  return open.map((charge) => {
+    const added = addedFrom(open, charge.dueDate, now);
+    const last = added.at(-1);
     return {
-      month,
-      due,
-      adds: added.length
-        ? { from: month, until: added.at(-1)!.month, cents: added.length * monthlyRentCents }
+      month: monthKey(charge.dueDate),
+      due: charge.dueDate,
+      until: isPartRent(charge) ? lastDayOf(charge, lease.rentDueDay) : null,
+      adds: last
+        ? {
+            last: last.dueDate,
+            cents: added.reduce((sum, { amountCents }) => sum + amountCents, 0),
+          }
         : null,
     };
   });
 }
 
-const monthLabel = (from: string, until = from) => termLabel(monthStart(from), monthStart(until));
+const monthLabel = ({ dueDate }: NewCharge) => termLabel(dueDate, dueDate);
 
 /**
- * Charges rent after the end date from a month on: a lease that stopped there is kept from month to
- * month, and one that goes on gets the months nobody was charged for.
+ * Charges rent after the end date from one of its days on: a lease that stopped there is kept from
+ * month to month, and one that goes on gets what nobody was charged for.
  */
 export async function chargeFrom(
   organizationId: string,
   leaseId: string,
-  month: string,
+  from: string,
   actorName: string,
   { client = db, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
 ): Promise<void> {
@@ -84,37 +94,30 @@ export async function chargeFrom(
       include: { charges: { where: { kind: 'RENT' } }, unit: { select: { leases: homeLeases } } },
     });
     if (!lease) throw new LeaseServiceError('Lease not found.');
-    const schedule = rentSchedule(lease);
-    const starts = rentStarts(schedule, lease.charges.map(toLedgerCharge), now);
-    const chosen = starts.find((start) => start.month === month);
+    const open = openRent(rentSchedule(lease), lease.charges.map(toLedgerCharge), now);
+    const chosen = open.find(({ dueDate }) => dateInput(dueDate) === from);
     // Somebody else was faster, or it is a day later by now.
     if (!chosen) throw new LeaseServiceError('This has changed. Reload the page.', 'month');
     const kept = !goesOn(lease);
     await tx.lease.updateMany({
       where: { id: leaseId, organizationId },
-      data: { monthlyFrom: monthStart(month), ...(kept ? { term: 'FIXED_THEN_MONTHLY' } : {}) },
+      data: { monthlyFrom: chosen.dueDate, ...(kept ? { term: 'FIXED_THEN_MONTHLY' } : {}) },
     });
-    const { adds } = chosen;
-    if (adds)
-      await tx.charge.createMany({
-        data: starts
-          .filter((start) => start.month >= adds.from && start.month <= adds.until)
-          .map((start) => ({
-            organizationId,
-            leaseId,
-            kind: 'RENT' as const,
-            amount: centsToDecimal(schedule.monthlyRentCents),
-            dueDate: start.due,
-            description: rentKey(leaseId, start.month),
-          })),
-      });
+    const added = addedFrom(open, chosen.dueDate, now);
+    if (added.length)
+      await tx.charge.createMany({ data: added.map((rent) => chargeData(organizationId, rent)) });
+    const [first, last] = [chosen, added.at(-1) ?? chosen];
+    const starts = isPartRent(first) ? formatDate(first.dueDate) : monthLabel(first);
+    const ends = isPartRent(last)
+      ? formatDate(lastDayOf(last, lease.rentDueDay))
+      : monthLabel(last);
     await recordLeaseEvents(tx, organizationId, leaseId, [
       {
         kind: 'NOTE',
         actorName,
         message: kept
-          ? `Kept month to month, rent from ${monthLabel(month)}`
-          : `Rent added for ${monthLabel(month, adds?.until)}`,
+          ? `Kept month to month, rent from ${starts}`
+          : `Rent added for ${[...new Set([starts, ends])].join(' – ')}`,
       },
     ]);
   });

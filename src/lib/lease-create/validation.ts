@@ -246,6 +246,7 @@ export type ParsedTerms = {
   graceDays: number;
   rentDueDay: number;
   prorateFirstMonth: boolean;
+  prorateLastMonth: boolean;
   moveInFee: string;
   petDeposit: string;
   occupants: string | null;
@@ -268,6 +269,7 @@ export function parseWizardTerms(draft: WizardDraft): ParsedTerms | null {
     graceDays: draft.graceDays,
     rentDueDay: draft.rentDueDay,
     prorateFirstMonth: draft.prorateFirstMonth,
+    prorateLastMonth: draft.prorateLastMonth,
     moveInFee: draft.moveInFeeEnabled ? (parseMoney(draft.moveInFee) ?? '0.00') : '0.00',
     petDeposit: draft.petDepositEnabled ? (parseMoney(draft.petDeposit) ?? '0.00') : '0.00',
     occupants: draft.occupants.trim() || null,

@@ -42,6 +42,7 @@ export type WizardDraft = {
   monthlyRent: string;
   rentDueDay: number;
   prorateFirstMonth: boolean;
+  prorateLastMonth: boolean;
   deposit: string;
   /** What the landlord already holds from the lease being renewed, so it is not charged again. */
   heldDeposit: string;
@@ -109,6 +110,7 @@ export const emptyDraft = (overrides: Partial<WizardDraft> = {}): WizardDraft =>
   monthlyRent: '',
   rentDueDay: 1,
   prorateFirstMonth: true,
+  prorateLastMonth: true,
   deposit: '',
   heldDeposit: '',
   heldPetDeposit: '',

@@ -19,6 +19,7 @@ export function feesFromDraft(draft: WizardDraft): SetupFees {
     moveInFeeCents: draft.moveInFeeEnabled ? cents(draft.moveInFee) : 0,
     petDepositCents: Math.max(0, petDeposit - cents(draft.heldPetDeposit)),
     prorateFirstMonth: draft.prorateFirstMonth,
+    prorateLastMonth: draft.prorateLastMonth,
     rentDueDay: draft.rentDueDay,
   };
 }

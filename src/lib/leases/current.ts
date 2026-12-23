@@ -154,20 +154,20 @@ export const currentPerHome = <T extends Term & { unitId: string }>(
 ): T[] => byHome(active).flatMap((home) => currentLease(home, now) ?? []);
 
 /**
- * When the next lease on its home starts, whatever has become of that one since: with its first day,
- * nobody lives there under this one any more. No lease can take over before the end date, so one from
- * before it was a mistake that has been put right.
+ * The next lease on its home, whatever has become of that one since: with its first day, nobody lives
+ * there under this one any more. No lease can take over before the end date, so one from before it was
+ * a mistake that has been put right.
  */
-export function nextStart(lease: {
+export const leaseAfter = <T extends ClosedLease>(lease: {
   endDate: Date;
-  unit: { leases: readonly ClosedLease[] };
-}): Date | null {
-  const later = lease.unit.leases
+  unit: { leases: readonly T[] };
+}): T | null =>
+  newestFirst(lease.unit.leases)
     .filter((other) => other.status !== 'DRAFT' && !neverStarted(other))
-    .map(({ startDate }) => startDate.getTime())
-    .filter((start) => start > lease.endDate.getTime());
-  return later.length ? new Date(Math.min(...later)) : null;
-}
+    .findLast(({ startDate }) => startDate > lease.endDate) ?? null;
+
+export const nextStart = (lease: Parameters<typeof leaseAfter>[0]): Date | null =>
+  leaseAfter(lease)?.startDate ?? null;
 
 /** The same for each of many leases. */
 export const nextStarts = (

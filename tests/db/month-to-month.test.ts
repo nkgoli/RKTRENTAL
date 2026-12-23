@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { PrismaClient, type Prisma } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadCollectionSeries, loadDashboardData } from '@/lib/dashboard/queries';
-import { applyLateFee, ensureRentCharges } from '@/lib/ledger';
+import { applyLateFee } from '@/lib/ledger';
 import { chargeFrom } from '@/lib/leases/monthly';
 import {
   activateLease,
@@ -16,9 +16,9 @@ import { loadTenantPayView } from '@/lib/tenant-pay';
 import { loadTenantLease } from '@/lib/tenant-portal';
 import { organizationTenants } from '@/lib/tenants/queries';
 import { moveOutTenant } from '@/lib/tenants/service';
+import { createLandlord, d } from './landlord';
 import { rolledBack } from './rolled-back';
 
-const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const now = new Date('2026-12-22T15:00:00.000Z');
 
 /** What the ledger is for: a lease that goes on is charged until they leave or another one begins. */
@@ -28,81 +28,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
     const prisma = new PrismaClient();
     afterAll(() => prisma.$disconnect());
 
-    async function landlord(client: PrismaClient) {
-      const organizationId = `monthly-${randomUUID()}`;
-      await client.organization.create({ data: { id: organizationId, name: 'Monthly' } });
-      const property = await client.property.create({
-        data: {
-          organizationId,
-          name: 'Maple Court',
-          type: 'MULTI_UNIT',
-          street: '1 Maple St',
-          city: 'Austin',
-          state: 'TX',
-          postalCode: '78701',
-        },
-      });
-      const home = async () =>
-        (
-          await client.unit.create({
-            data: {
-              organizationId,
-              propertyId: property.id,
-              number: randomUUID().slice(0, 6),
-              status: 'OCCUPIED',
-            },
-          })
-        ).id;
-      const tenant = async (name = 'Alex Rivera') =>
-        (await client.tenant.create({ data: { organizationId, name } })).id;
-      /** One year at $1,850 that was over at the end of August, and goes on. */
-      const lease = async (
-        data: Partial<Prisma.LeaseUncheckedCreateInput> & { tenantId?: string } = {},
-      ) => {
-        const { tenantId = await tenant(), ...over } = data;
-        const unitId = over.unitId ?? (await home());
-        const row = await client.lease.create({
-          data: {
-            organizationId,
-            startDate: d('2025-09-01'),
-            endDate: d('2026-08-31'),
-            term: 'FIXED_THEN_MONTHLY',
-            monthlyRent: '1850.00',
-            deposit: '0',
-            lateFee: '75.00',
-            graceDays: 5,
-            status: 'ACTIVE',
-            eSignStatus: 'SIGNED',
-            ...over,
-            unitId,
-          },
-        });
-        await client.leaseTenant.create({
-          data: { organizationId, leaseId: row.id, tenantId, isPrimary: true },
-        });
-        return { id: row.id, unitId, tenantId };
-      };
-      const pay = (leaseId: string, amount: string, at: string, status = 'SUCCEEDED') =>
-        client.payment.create({
-          data: {
-            organizationId,
-            leaseId,
-            amount,
-            status: status as 'SUCCEEDED' | 'PENDING',
-            paidAt: d(at),
-            createdAt: d(at),
-          },
-        });
-      const rent = async (leaseId: string) =>
-        (
-          await client.charge.findMany({
-            where: { leaseId, kind: 'RENT' },
-            orderBy: { dueDate: 'asc' },
-          })
-        ).map(({ dueDate }) => dueDate.toISOString().slice(0, 10));
-      const post = (at = now) => ensureRentCharges(organizationId, at, client);
-      return { organizationId, home, tenant, lease, pay, rent, post };
-    }
+    const landlord = (client: PrismaClient) => createLandlord(client, now);
 
     it('is charged every month, once, until the day somebody moves out', () =>
       rolledBack(prisma, async (client) => {
@@ -181,9 +107,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           endDate: d('2026-08-31'),
           moveOutDate: d('2026-10-12'),
         });
-        // August is paid. September and October are owed, November and December are not.
+        // August is paid. September is owed, and the first 12 days of October.
         const page = await organizationTenants(h.organizationId, client, now).detail(on.tenantId);
-        expect(page).toMatchObject({ status: 'PAST', balanceCents: 370_000 });
+        expect(page).toMatchObject({ status: 'PAST', balanceCents: 185_000 + 71_613 });
+        expect(await h.rent(on.id)).toEqual(['2026-08-01', '2026-09-01', '2026-10-01']);
 
         const other = await h.lease({ term: 'FIXED', eSignStatus: 'NOT_SENT' });
         const end = (left?: Date) => terminateLease(h.organizationId, other.id, client, now, left);
@@ -295,12 +222,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         const stopped = await h.lease({ term: 'FIXED' });
         await h.pay(stopped.id, '1850.00', '2026-08-02');
         await h.post();
-        const from = (month: string) =>
-          chargeFrom(h.organizationId, stopped.id, month, 'Jordan Mills', { client, now });
+        const from = (day: string) =>
+          chargeFrom(h.organizationId, stopped.id, day, 'Jordan Mills', { client, now });
         // Neither a month of the term, nor one that is further ahead than the next.
-        await expect(from('2026-08')).rejects.toThrow('This has changed. Reload the page.');
-        await expect(from('2027-02')).rejects.toThrow('This has changed. Reload the page.');
-        await from('2026-12');
+        await expect(from('2026-08-01')).rejects.toThrow('This has changed. Reload the page.');
+        await expect(from('2027-02-01')).rejects.toThrow('This has changed. Reload the page.');
+        await from('2026-12-01');
         expect(await h.rent(stopped.id)).toEqual(['2026-08-01', '2026-12-01']);
         const saved = () =>
           client.lease.findUniqueOrThrow({
@@ -317,7 +244,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         expect(await h.rent(stopped.id)).toEqual(['2026-08-01', '2026-12-01', '2027-01-01']);
 
         // The months in between can still be added, up to where rent started again.
-        await from('2026-10');
+        await from('2026-10-01');
         expect(await h.rent(stopped.id)).toEqual([
           '2026-08-01',
           '2026-10-01',
@@ -325,7 +252,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           '2026-12-01',
           '2027-01-01',
         ]);
-        await expect(from('2026-10')).rejects.toThrow('This has changed.');
+        await expect(from('2026-10-01')).rejects.toThrow('This has changed.');
         const { events, monthlyFrom } = await saved();
         expect(monthlyFrom).toEqual(d('2026-10-01'));
         expect(events.map(({ message }) => message)).toEqual([
@@ -335,7 +262,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
 
         // Rent from the next month on adds nothing today.
         const later = await h.lease({ term: 'FIXED' });
-        await chargeFrom(h.organizationId, later.id, '2027-01', 'Jordan Mills', { client, now });
+        await chargeFrom(h.organizationId, later.id, '2027-01-01', 'Jordan Mills', { client, now });
         await h.post();
         expect(await h.rent(later.id)).toEqual([]);
         await h.post(new Date('2027-01-05T15:00:00Z'));

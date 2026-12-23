@@ -145,6 +145,7 @@ function draftColumns(draft: WizardDraft) {
       ...(within(draft.graceDays, 0, 31) ? { graceDays: draft.graceDays } : {}),
       ...(within(draft.rentDueDay, 1, 28) ? { rentDueDay: draft.rentDueDay } : {}),
       prorateFirstMonth: draft.prorateFirstMonth,
+      prorateLastMonth: draft.prorateLastMonth,
       moveInFee: draft.moveInFeeEnabled ? (parseMoney(draft.moveInFee) ?? '0.00') : '0.00',
       petDeposit: draft.petDepositEnabled ? (parseMoney(draft.petDeposit) ?? '0.00') : '0.00',
       occupants: draft.occupants.trim() || null,

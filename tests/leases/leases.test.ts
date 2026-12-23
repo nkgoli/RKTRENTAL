@@ -80,7 +80,7 @@ function fakeDb() {
               l.term !== where.term?.not &&
               l.id !== where.id?.not,
           )
-          .map(({ startDate, endDate }) => ({ startDate, endDate })),
+          .map((lease) => ({ ...lease })),
       findFirst: async ({
         where,
       }: {

@@ -23,8 +23,11 @@ const read = (conflicts: Conflict[]) =>
 /** Every kind of lease: each pick from the groups below, with all of the rest on or off. */
 const SITUATIONS: IncludeWhen[][] = [
   ['FIXED_TERM', 'AUTO_RENEW'],
+  ['FIXED_TERM', 'AUTO_RENEW', 'PRORATED_MOVE_OUT'],
   ['FIXED_TERM', 'NO_AUTO_RENEW'],
+  ['FIXED_TERM', 'NO_AUTO_RENEW', 'PRORATED_END'],
   ['MONTH_TO_MONTH'],
+  ['MONTH_TO_MONTH', 'PRORATED_MOVE_OUT'],
 ].flatMap((term) =>
   [['NO_PETS'], ['PETS_ALLOWED'], ['PETS_ALLOWED', 'PET_DEPOSIT']].flatMap((pets) =>
     ['MULTI_UNIT', 'SINGLE_FAMILY'].flatMap((home) =>
@@ -32,7 +35,7 @@ const SITUATIONS: IncludeWhen[][] = [
         [
           [],
           PREVIEW_SWITCHES.filter(
-            (one) => !['PRORATED', 'RENT_STARTS_LATER', 'PET_DEPOSIT'].includes(one),
+            (one) => !/^(PRORATED|RENT_STARTS_LATER|PET_DEPOSIT)/.test(one),
           ),
         ].map((rest) => [...term, ...pets, home, ...start, ...rest] as IncludeWhen[]),
       ),
@@ -61,10 +64,17 @@ describe('ready-made leases never contradict themselves', () => {
         .filter((term) => term.included);
       const lease = terms.map((term) => term.body).join('\n');
       // The first rent period starts when the lease does.
-      const period = /(?:Rent for|due for) (\w+ \d+, \d{4}) through/.exec(lease);
+      const period = /(?:Rent for|no rent for) (\w+ \d+, \d{4}) through/.exec(lease);
       const start = /begins on (\w+ \d+, \d{4})/.exec(lease)![1];
       if (period) expect(period[1], on.join(' ')).toBe(start);
       else expect(start).toMatch(/ 1, /);
+      // The last one ends with it. Where nobody knows yet when that is, there is a rule instead.
+      const last = /end date, rent for \w+ \d+, \d{4} through (\w+ \d+, \d{4})/.exec(lease);
+      expect(Boolean(last), on.join(' ')).toBe(on.includes('PRORATED_END'));
+      if (last) expect(lease).toContain(`and ends on ${last[1]}.`);
+      expect(lease.includes('If notice ends this lease partway'), on.join(' ')).toBe(
+        on.includes('PRORATED_MOVE_OUT'),
+      );
       // The ledger charges deposits and the move-in fee on the start date.
       for (const { title, body } of terms)
         if (['Security deposit', 'Pet deposit', 'Move-in fee'].includes(title))

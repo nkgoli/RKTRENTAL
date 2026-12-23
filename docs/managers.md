@@ -32,6 +32,10 @@ summarises occupancy, rent due and open work across the portfolio.
   it. **Add rent** adds months after the end date that nobody was charged for.
   **Record move-out** (on the tenant) and **Terminate lease** ask for the day
   they left, and no rent is owed for after it.
+  A lease that starts or ends partway through a month charges rent for those
+  days only, and a renewal shares the month with the lease before it. **Prorate
+  first month** and **Prorate last month** on the Rent step turn that off: then
+  the first days are free, and the last month is due in full.
 - **Applications** (`/applications`) — review applications, confirm the
   applicant's screening consent, then run screening. A current FCRA consent
   is required before the screening provider can be contacted.

@@ -38,7 +38,7 @@ import { dateInput } from '@/lib/leases/core';
 import { leavingDates } from '@/lib/leases/close';
 import { goesOn, neverStarted, nextStart, spanOf } from '@/lib/leases/current';
 import { payableLeases } from '@/lib/ledger/received';
-import { rentSchedule } from '@/lib/ledger/store';
+import { rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
 import { eventText } from '@/lib/leases/events';
 import { listedTerm, money, term } from '@/lib/leases/format';
 import { rentStarts } from '@/lib/leases/monthly';
@@ -288,7 +288,7 @@ export default async function LeaseDetailPage({
   const reminderHrefs = { [lease.id]: `${ledgerHref}#reminder-review` };
   const late = lateLine(ledgerRows, lease.graceDays);
   // The rent nobody is charged for: after an end date where it stopped, or in between.
-  const starts = rentStarts(rentSchedule(lease), lease.charges, now);
+  const starts = rentStarts(rentSchedule(lease), lease.charges.map(toLedgerCharge), now);
   const uncharged = goesOn(lease) && starts.length > 0;
   const ledgerNotes = (
     <>

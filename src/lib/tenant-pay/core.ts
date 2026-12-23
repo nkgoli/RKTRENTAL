@@ -11,7 +11,7 @@ import {
   type LedgerPayment,
   type PaymentStatusName,
 } from '@/lib/ledger/core';
-import { paymentMethod } from '@/lib/ledger/statement';
+import { isPartRent, paymentMethod } from '@/lib/ledger/statement';
 
 export { formatUsd };
 
@@ -102,7 +102,8 @@ export function monthYearLabel(date: Date): string {
 }
 
 export function chargeLabel(charge: LedgerCharge): string {
-  if (charge.kind === 'RENT') return `${monthLabel(charge.dueDate)} rent`;
+  if (charge.kind === 'RENT')
+    return `${isPartRent(charge) ? 'Prorated ' : ''}${monthLabel(charge.dueDate)} rent`;
   if (charge.kind === 'LATE_FEE') return 'Late fee';
   if (charge.kind === 'DEPOSIT') return 'Deposit';
   return charge.description?.trim() || 'Charge';

@@ -68,6 +68,7 @@ type Columns = Pick<
   | 'graceDays'
   | 'rentDueDay'
   | 'prorateFirstMonth'
+  | 'prorateLastMonth'
   | 'moveInFee'
   | 'petDeposit'
   | 'occupants'
@@ -93,6 +94,7 @@ export function withColumns(draft: WizardDraft, lease: Columns): WizardDraft {
     graceDays: lease.graceDays,
     rentDueDay: lease.rentDueDay,
     prorateFirstMonth: lease.prorateFirstMonth,
+    prorateLastMonth: lease.prorateLastMonth,
     moveInFeeEnabled: charged(lease.moveInFee),
     moveInFee: charged(lease.moveInFee) ? amount(lease.moveInFee) : draft.moveInFee,
     petDepositEnabled: charged(lease.petDeposit),

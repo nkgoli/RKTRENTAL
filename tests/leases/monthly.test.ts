@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { rentKey, type RentSchedule } from '@/lib/ledger/core';
-import { rentStarts } from '@/lib/leases/monthly';
+import { partKey, rentKey, type LedgerCharge, type RentSchedule } from '@/lib/ledger/core';
+import { rentStarts, type RentStart } from '@/lib/leases/monthly';
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const now = new Date('2026-12-22T15:00:00Z');
@@ -17,8 +17,22 @@ const over: RentSchedule = {
   term: 'FIXED',
   nextStart: null,
 };
-const charged = (...months: string[]) =>
-  months.map((month) => ({ description: rentKey('L', month) }));
+const rent = (month: string, change: Partial<LedgerCharge> = {}): LedgerCharge => ({
+  leaseId: 'L',
+  kind: 'RENT',
+  amountCents: 185_000,
+  dueDate: day(`${month}-01`),
+  description: rentKey('L', month),
+  ...change,
+});
+const charged = (...months: string[]) => months.map((month) => rent(month));
+/** Rent from a month on, with what choosing it adds. */
+const start = (month: string, last?: string, cents = 0): RentStart => ({
+  month,
+  due: day(`${month}-01`),
+  until: null,
+  adds: last ? { last: day(`${last}-01`), cents } : null,
+});
 const starts = (change: Partial<RentSchedule> = {}, charges = charged('2026-08')) =>
   rentStarts({ ...over, ...change }, charges, now);
 const months = (...args: Parameters<typeof starts>) => starts(...args).map(({ month }) => month);
@@ -26,28 +40,12 @@ const months = (...args: Parameters<typeof starts>) => starts(...args).map(({ mo
 describe('the months rent can start again with', () => {
   it('are those since the end date, and the next one', () => {
     expect(starts()).toEqual([
-      {
-        month: '2026-09',
-        due: day('2026-09-01'),
-        adds: { from: '2026-09', until: '2026-12', cents: 740_000 },
-      },
-      {
-        month: '2026-10',
-        due: day('2026-10-01'),
-        adds: { from: '2026-10', until: '2026-12', cents: 555_000 },
-      },
-      {
-        month: '2026-11',
-        due: day('2026-11-01'),
-        adds: { from: '2026-11', until: '2026-12', cents: 370_000 },
-      },
-      {
-        month: '2026-12',
-        due: day('2026-12-01'),
-        adds: { from: '2026-12', until: '2026-12', cents: 185_000 },
-      },
+      start('2026-09', '2026-12', 740_000),
+      start('2026-10', '2026-12', 555_000),
+      start('2026-11', '2026-12', 370_000),
+      start('2026-12', '2026-12', 185_000),
       // Nothing to add yet: it comes by itself.
-      { month: '2027-01', due: day('2027-01-01'), adds: null },
+      start('2027-01'),
     ]);
   });
 
@@ -75,6 +73,27 @@ describe('the months rent can start again with', () => {
     ]);
   });
 
+  it('begin with the rest of a month that was charged up to the end date', () => {
+    const mid = { endDate: day('2026-11-15') };
+    const half = rent('2026-11', { amountCents: 92_500, coversThrough: day('2026-11-15') });
+    expect(starts(mid, [half])).toEqual([
+      {
+        month: '2026-11',
+        due: day('2026-11-16'),
+        until: day('2026-11-30'),
+        adds: { last: day('2026-12-01'), cents: 92_500 + 185_000 },
+      },
+      start('2026-12', '2026-12', 185_000),
+      start('2027-01'),
+    ]);
+    // All of it was charged, as it used to be.
+    expect(months(mid, charged('2026-11'))).toEqual(['2026-12', '2027-01']);
+    // They leave before the month is over, or the next lease begins in it.
+    const [rest] = starts({ ...mid, moveOutDate: day('2026-11-20') }, [half]);
+    expect(rest).toMatchObject({ until: day('2026-11-20'), adds: { cents: 30_833 } });
+    expect(starts({ ...mid, nextStart: day('2026-11-21') }, [half])).toEqual([]);
+  });
+
   it('are none while there is nothing to decide', () => {
     expect(starts({ endDate: day('2026-12-22') })).toEqual([]);
     expect(starts({ nextStart: day('2026-12-22') })).toEqual([]);
@@ -90,23 +109,30 @@ describe('the months a lease went on without being charged', () => {
   it('are those between its end date and when rent started again', () => {
     const resumed = { ...on, monthlyFrom: day('2026-12-01') };
     expect(starts(resumed, charged('2026-08', '2026-12'))).toEqual([
-      {
-        month: '2026-09',
-        due: day('2026-09-01'),
-        adds: { from: '2026-09', until: '2026-11', cents: 555_000 },
-      },
-      {
-        month: '2026-10',
-        due: day('2026-10-01'),
-        adds: { from: '2026-10', until: '2026-11', cents: 370_000 },
-      },
-      {
-        month: '2026-11',
-        due: day('2026-11-01'),
-        adds: { from: '2026-11', until: '2026-11', cents: 185_000 },
-      },
+      start('2026-09', '2026-11', 555_000),
+      start('2026-10', '2026-11', 370_000),
+      start('2026-11', '2026-11', 185_000),
     ]);
     expect(months(resumed, charged('2026-09', '2026-10', '2026-11'))).toEqual([]);
+  });
+
+  it('are only the days before it, where it started again within a month', () => {
+    const half = rent('2026-11', { amountCents: 92_500, coversThrough: day('2026-11-15') });
+    const resumed = { ...on, endDate: day('2026-11-15'), monthlyFrom: day('2026-12-01') };
+    expect(starts(resumed, [half, rent('2026-12')])).toEqual([
+      {
+        month: '2026-11',
+        due: day('2026-11-16'),
+        until: day('2026-11-30'),
+        adds: { last: day('2026-11-16'), cents: 92_500 },
+      },
+    ]);
+    const added = rent('2026-11', {
+      amountCents: 92_500,
+      dueDate: day('2026-11-16'),
+      description: partKey('L', day('2026-11-16')),
+    });
+    expect(starts(resumed, [half, added, rent('2026-12')])).toEqual([]);
   });
 
   it('are none where rent never stopped', () => {

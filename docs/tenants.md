@@ -33,7 +33,8 @@ and notice/move-out dates your manager records also appear here. Earlier
 leases stay under **Other leases** with their documents.
 
 If your lease continues month to month after its end date, this page says since
-when, and the rent goes on until you move out or your next lease starts.
+when, and the rent goes on until you move out or your next lease starts. For a
+month in which your lease starts or ends, you usually pay for those days only.
 
 ## Repairs (`/repairs`)
 

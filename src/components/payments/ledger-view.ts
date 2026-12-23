@@ -112,6 +112,17 @@ export function monthRangeLabel(first: string, last: string): string {
   return `${monthName(first, !sameYear)} – ${monthName(last, true)}`;
 }
 
+/** "January 16 – 31, 2027", or "January 26 – February 19, 2027" from one month to the next. */
+export function dayRangeLabel(first: Date, last: Date): string {
+  const day = (date: Date, options: Intl.DateTimeFormatOptions) =>
+    date.toLocaleDateString('en-US', { day: 'numeric', timeZone: 'UTC', ...options });
+  const sameYear = first.getUTCFullYear() === last.getUTCFullYear();
+  const sameMonth = sameYear && first.getUTCMonth() === last.getUTCMonth();
+  const from = day(first, { month: 'long', ...(sameYear ? {} : { year: 'numeric' }) });
+  if (first.getTime() === last.getTime()) return `${from}, ${last.getUTCFullYear()}`;
+  return `${from} – ${sameMonth ? day(last, {}) : day(last, { month: 'long' })}, ${last.getUTCFullYear()}`;
+}
+
 export type SettledRun = {
   rows: LedgerRowView[];
   /** "January – August 2026 · 8 rent charges · all paid", or "all settled" with a returned deposit. */

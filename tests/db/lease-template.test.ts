@@ -123,6 +123,36 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('lease template persiste
     expect((await ensureStandardTemplate(organizationId, prisma)).version).toBe(3);
   });
 
+  it('moves wording of ours that nobody has published a change to, and only that', async () => {
+    const { organizationId } = await organization();
+    const { id } = await ensureStandardTemplate(organizationId, prisma);
+    // As a release from before these clauses left it.
+    const older = () =>
+      prisma.leaseTemplateItem.deleteMany({
+        where: { templateId: id, title: { in: ['Last month', 'Move-out month'] } },
+      });
+    await older();
+    const standard = await ensureStandardTemplate(organizationId, prisma);
+    expect(standard).toMatchObject({ id, version: 2 });
+    expect(standard.items.map((item) => item.title)).toEqual(GENERIC_ITEMS.map((item) => item.title));
+    expect(await templateVersions(organizationId, id, prisma)).toMatchObject([
+      { version: 2, publishedBy: null },
+      { version: 1, publishedBy: null },
+    ]);
+    const version = async () => (await ensureStandardTemplate(organizationId, prisma)).version;
+    expect(await version()).toBe(2);
+
+    // Somebody is changing it, and then has.
+    await older();
+    const opened = await openTemplate(organizationId, id);
+    const content = edit(opened.content, opened.content.items[0].id, 'Our own wording.');
+    await saveTemplateDraft(organizationId, id, { content, revision: opened.revision, by }, prisma);
+    expect(await version()).toBe(2);
+    await publishTemplate(organizationId, id, { revision: opened.revision + 1, by }, prisma);
+    expect(await version()).toBe(3);
+    expect((await getTemplate(organizationId, id, prisma))?.items[0].body).toBe('Our own wording.');
+  });
+
   it('leaves wording a manager changed alone', async () => {
     const { organizationId } = await organization();
     const edited = STANDARD_V2_ITEMS.map((item, index) =>

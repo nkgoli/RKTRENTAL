@@ -131,6 +131,8 @@ export function coerceDraft(raw: unknown): WizardDraft {
     monthlyRent: text('monthlyRent'),
     rentDueDay: int(r.rentDueDay, d.rentDueDay),
     prorateFirstMonth: flag('prorateFirstMonth'),
+    // One switch was for both ends before.
+    prorateLastMonth: bool(r.prorateLastMonth, flag('prorateFirstMonth')),
     deposit: text('deposit'),
     heldDeposit: text('heldDeposit'),
     heldPetDeposit: text('heldPetDeposit'),

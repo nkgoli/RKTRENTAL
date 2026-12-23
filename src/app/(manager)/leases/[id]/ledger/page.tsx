@@ -24,7 +24,7 @@ import { formatMoney, spanLabel } from '@/lib/ledger/statement';
 import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
 import { rentStarts } from '@/lib/leases/monthly';
 import { leasesDb } from '@/lib/leases/queries';
-import { rentSchedule } from '@/lib/ledger/store';
+import { rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
 import { leaseStatusBadge } from '../lease-view';
 import { UnchargedRent } from '../RentStart';
 import { ledgerSummary } from './ledger-summary';
@@ -96,7 +96,9 @@ export default async function LeaseLedgerPage({
   const tenantNames = lease.tenants.map(({ tenant }) => tenant.name).join(', ');
   const reminderChoices = choices.filter((c) => c.id === lease.id);
   const period = periodLabel(lease, ledger.rows);
-  const uncharged = goesOn(lease) ? rentStarts(rentSchedule(lease), lease.charges, now) : [];
+  const uncharged = goesOn(lease)
+    ? rentStarts(rentSchedule(lease), lease.charges.map(toLedgerCharge), now)
+    : [];
   const recordable =
     query.record === undefined
       ? []

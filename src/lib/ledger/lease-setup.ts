@@ -2,20 +2,29 @@
  * Move-in charges a lease creates when it is sent or activated: the prorated first billing period, the
  * security deposit and the optional move-in fee and pet deposit. Everything here is idempotent:
  * each charge carries a deterministic key in Charge.description. Proration has its own key, while
- * regular rent begins at the first due day on or after the lease starts.
+ * regular rent begins at the first due day on or after the lease starts, and is by the day as well in
+ * a last month that the lease doesn't run through.
  */
 import type { Prisma } from '@prisma/client';
 import { renewedLeaseId } from '@/lib/leases/core';
 import {
   addMonths,
   assertCents,
-  centsToDecimal,
+  chargeData,
+  countDays,
+  dayBefore,
+  missingRent,
   monthKey,
+  monthStart,
+  partKey,
   rentDueDate,
+  rentForDays,
+  rentMonth,
   startOfUtcDay,
   toCents,
   type Cents,
   type ChargeKindName,
+  type RentSchedule,
 } from './core';
 
 export type SetupChargeKind = 'deposit' | 'move-in-fee' | 'pet-deposit';
@@ -27,12 +36,15 @@ export type SetupFees = {
   depositCents: Cents;
   moveInFeeCents: Cents;
   petDepositCents: Cents;
-  /** Charge only the days before the first selected rent due day. */
+  /** Charge the days before the first rent due day. */
   prorateFirstMonth: boolean;
+  /** Charge only the days of a last month that isn't whole. */
+  prorateLastMonth?: boolean;
   rentDueDay?: number;
 };
 
-export type FirstMonthProration = {
+/** Rent for the days of a month that isn't whole: the first or the last one of a lease. */
+export type Proration = {
   month: string;
   cents: Cents;
   days: number;
@@ -45,12 +57,11 @@ export type SetupCharge = {
   kind: ChargeKindName;
   amountCents: Cents;
   dueDate: Date;
+  coversThrough?: Date;
   description: string;
   /** Wizard wording, e.g. "Prorated May rent". */
   label: string;
 };
-
-const DAY_MS = 86_400_000;
 
 const monthLabel = (date: Date) =>
   date.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
@@ -62,6 +73,15 @@ export function firstDueAfter(startDate: Date, dueDay = 1): Date {
   return rentDueDate(start.getUTCDate() < dueDay ? month : addMonths(month, 1), dueDay);
 }
 
+const prorate = (from: Date, to: Date, monthlyRentCents: Cents, dueDay: number): Proration => ({
+  month: monthKey(from),
+  cents: rentForDays(monthlyRentCents, from, to, dueDay),
+  days: countDays(from, to),
+  daysInMonth: rentMonth(from, dueDay).days,
+  from,
+  to,
+});
+
 /**
  * Rent from lease start through the day before its first regular due date, or null when the
  * lease starts on the due day. The lease end caps the partial billing period.
@@ -71,25 +91,32 @@ export function prorateFirstMonth(
   monthlyRentCents: Cents,
   endDate?: Date,
   dueDay = 1,
-): FirstMonthProration | null {
+): Proration | null {
   assertCents(monthlyRentCents);
   const start = startOfUtcDay(startDate);
   if (start.getUTCDate() === dueDay || monthlyRentCents <= 0) return null;
-  const nextDue = firstDueAfter(start, dueDay);
-  const previousDue = rentDueDate(addMonths(monthKey(nextDue), -1), dueDay);
-  const cycleEnd = new Date(nextDue.getTime() - DAY_MS);
-  const daysInMonth = Math.round((nextDue.getTime() - previousDue.getTime()) / DAY_MS);
-  const to = endDate && startOfUtcDay(endDate) < cycleEnd ? startOfUtcDay(endDate) : cycleEnd;
-  if (to < start) return null;
-  const days = Math.round((to.getTime() - start.getTime()) / DAY_MS) + 1;
-  return {
-    month: monthKey(start),
-    cents: Math.round((monthlyRentCents * days) / daysInMonth),
-    days,
-    daysInMonth,
-    from: start,
-    to,
-  };
+  const { until } = rentMonth(start, dueDay);
+  const to = endDate && startOfUtcDay(endDate) < until ? startOfUtcDay(endDate) : until;
+  return to < start ? null : prorate(start, to, monthlyRentCents, dueDay);
+}
+
+/** Whether a lease ends partway through a month of rent. The one it starts in is its first month. */
+export function endsMidMonth(startDate: Date, endDate: Date, dueDay = 1): boolean {
+  const { from, until } = rentMonth(endDate, dueDay);
+  return startOfUtcDay(endDate) < until && from >= startOfUtcDay(startDate);
+}
+
+/** Rent from the last due day through the lease end, or null when that is a whole month. */
+export function prorateLastMonth(
+  startDate: Date,
+  monthlyRentCents: Cents,
+  endDate: Date,
+  dueDay = 1,
+): Proration | null {
+  assertCents(monthlyRentCents);
+  if (monthlyRentCents <= 0 || !endsMidMonth(startDate, endDate, dueDay)) return null;
+  const end = startOfUtcDay(endDate);
+  return prorate(rentMonth(end, dueDay).from, end, monthlyRentCents, dueDay);
 }
 
 /** The one-time charges created for a lease, in the order they appear on a statement. */
@@ -105,14 +132,17 @@ export function planSetupCharges(input: {
   const proration = fees.prorateFirstMonth
     ? prorateFirstMonth(startDate, fees.monthlyRentCents, endDate, fees.rentDueDay)
     : null;
-  if (proration)
+  if (proration) {
+    const { cents, from, to } = proration;
     out.push({
       kind: 'RENT',
-      amountCents: proration.cents,
+      amountCents: cents,
       dueDate,
-      description: `prorated:${leaseId}:${proration.from.toISOString().slice(0, 10)}`,
-      label: `Prorated rent · ${monthLabel(proration.from)}`,
+      ...(to < rentMonth(from, fees.rentDueDay).until ? { coversThrough: to } : {}),
+      description: partKey(leaseId, from),
+      label: `Prorated rent · ${monthLabel(from)}`,
     });
+  }
   const one = (kind: ChargeKindName, key: SetupChargeKind, cents: Cents, label: string) => {
     assertCents(cents);
     if (cents > 0)
@@ -141,7 +171,7 @@ export type ChargesPreview = {
   moveIn: PreviewRow[];
   moveInTotalCents: Cents;
   monthly: PreviewRow[];
-  proration: FirstMonthProration | null;
+  proration: Proration | null;
 };
 
 /**
@@ -167,22 +197,27 @@ export function previewScheduledCharges(input: {
     amountCents: c.amountCents,
     group: 'move-in',
   }));
-  const monthly: PreviewRow[] = [];
-  if (fees.monthlyRentCents > 0) {
-    const first = [monthKey(startDate), monthKey(asOf)].sort()[1];
-    const last = [monthKey(endDate), goesOn ? addMonths(first, 1) : ''].sort()[1];
-    for (let month = first; month <= last; month = addMonths(month, 1)) {
-      const date = rentDueDate(month, fees.rentDueDay);
-      if (date < startOfUtcDay(startDate)) continue;
-      if (!goesOn && date > startOfUtcDay(endDate)) continue;
-      monthly.push({
-        date,
-        label: 'Monthly rent',
-        amountCents: fees.monthlyRentCents,
-        group: 'monthly',
-      });
-    }
-  }
+  const first = [monthKey(startDate), monthKey(asOf)].sort()[1];
+  const last = [monthKey(endDate), goesOn ? addMonths(first, 1) : ''].sort()[1];
+  const schedule: RentSchedule = {
+    id: 'preview',
+    status: 'ACTIVE',
+    startDate,
+    endDate,
+    term: goesOn ? 'FIXED_THEN_MONTHLY' : 'FIXED',
+    nextStart: null,
+    lateFeeCents: 0,
+    graceDays: 0,
+    ...fees,
+  };
+  const monthly = missingRent(schedule, [], first, last).map(
+    ({ dueDate, amountCents, coversThrough }): PreviewRow => ({
+      date: dueDate,
+      label: coversThrough ? `Prorated rent · ${monthLabel(dueDate)}` : 'Monthly rent',
+      amountCents,
+      group: 'monthly',
+    }),
+  );
   return {
     moveIn,
     moveInTotalCents: moveIn.reduce((sum, row) => sum + row.amountCents, 0),
@@ -216,14 +251,7 @@ export async function ensureSetupCharges(
   const have = new Set(existing.map((c) => c.description));
   const data = planned
     .filter((c) => !have.has(c.description))
-    .map((c) => ({
-      organizationId,
-      leaseId,
-      kind: c.kind,
-      amount: centsToDecimal(c.amountCents),
-      dueDate: c.dueDate,
-      description: c.description,
-    }));
+    .map((c) => chargeData(organizationId, { leaseId, ...c }));
   if (data.length) await tx.charge.createMany({ data });
   return data.length;
 }
@@ -244,6 +272,43 @@ async function heldDeposits(
     deposit: source ? toCents(source.deposit) : 0,
     petDeposit: source ? toCents(source.petDeposit ?? '0') : 0,
   };
+}
+
+/** Nobody is charged for months that have gone by because a date was put right. */
+export const chargesAgain = (startDate: Date, now: Date) => startDate >= monthStart(monthKey(now));
+
+/**
+ * The days before the first regular rent of a lease that begins on another day now. Where some of them
+ * are charged already, it is for those before them.
+ */
+export async function ensureFirstRent(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  leaseId: string,
+  now: Date,
+): Promise<void> {
+  const lease = await tx.lease.findFirst({ where: { id: leaseId, organizationId } });
+  if (!lease?.prorateFirstMonth || !chargesAgain(lease.startDate, now)) return;
+  const cents = toCents(lease.monthlyRent);
+  const first = prorateFirstMonth(lease.startDate, cents, lease.endDate, lease.rentDueDay);
+  if (!first) return;
+  const { from, to } = first;
+  const charged = await tx.charge.findFirst({
+    where: { organizationId, leaseId, kind: 'RENT', dueDate: { gte: from, lte: to } },
+    orderBy: { dueDate: 'asc' },
+  });
+  const until = charged ? dayBefore(charged.dueDate) : to;
+  if (until < from) return;
+  await tx.charge.create({
+    data: chargeData(organizationId, {
+      leaseId,
+      kind: 'RENT',
+      amountCents: rentForDays(cents, from, until, lease.rentDueDay),
+      dueDate: from,
+      coversThrough: until < rentMonth(from, lease.rentDueDay).until ? until : null,
+      description: partKey(leaseId, from),
+    }),
+  });
 }
 
 /** Persisted lease terms are the source for every activation path, including non-wizard drafts. */

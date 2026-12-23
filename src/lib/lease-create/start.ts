@@ -3,6 +3,8 @@ import { db } from '@/lib/db/client';
 import { dateInput, parseLeaseDate } from '@/lib/leases/core';
 import type { LeaseTermName } from '@/lib/leases/current';
 import { freeAfter, startAfter } from '@/lib/leases/next';
+import { rentStartsOn, rentToChange } from '@/lib/ledger/core';
+import { leaseTerms, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
 import { coerceDraft, fieldsFromTerms, homeFields, settle, snapshotTerms } from './draft-model';
 import { startingFees } from './fees';
 import { onlyOccupants } from './format';
@@ -121,6 +123,7 @@ export type RenewalSource = {
   graceDays: number;
   rentDueDay?: number;
   prorateFirstMonth?: boolean;
+  prorateLastMonth?: boolean;
   occupants?: string | null;
   tenants: { tenantId: string; isPrimary: boolean }[];
   draft?: { data: unknown } | null;
@@ -169,6 +172,7 @@ export function renewalDefaults(source: RenewalSource, now = new Date()): Wizard
     graceDays: source.graceDays,
     rentDueDay: source.rentDueDay ?? 1,
     prorateFirstMonth: source.prorateFirstMonth ?? true,
+    prorateLastMonth: source.prorateLastMonth ?? true,
     moveInFeeEnabled: false,
     petDepositEnabled: charged(source.petDeposit),
     petDeposit,
@@ -180,6 +184,20 @@ export function renewalDefaults(source: RenewalSource, now = new Date()): Wizard
   });
 }
 
+type PaidSource = Prisma.LeaseGetPayload<{ include: { charges: true; payments: true } }>;
+
+/** Whether a renewal's days before its first due date are paid with the current lease's rent already. */
+function firstDaysPaid(source: PaidSource, startDate: Date): boolean {
+  const charges = source.charges.map(toLedgerCharge);
+  const payments = source.payments.map(toLedgerPayment);
+  const paidTwice = (prorateFirstMonth: boolean) => {
+    const nextRent = rentStartsOn({ startDate, rentDueDay: source.rentDueDay, prorateFirstMonth });
+    const schedule = { ...leaseTerms(source), nextStart: startDate, nextRent };
+    return rentToChange(schedule, charges, payments, startDate).paid.length > 0;
+  };
+  return paidTwice(true) && !paidTwice(false);
+}
+
 /** A renewal of an active lease, with today's records for the home and the tenants. */
 export async function renewalDraft(
   organizationId: string,
@@ -188,14 +206,16 @@ export async function renewalDraft(
 ): Promise<WizardDraft | null> {
   const source = await client.lease.findFirst({
     where: { id: leaseId, organizationId, status: 'ACTIVE' },
-    include: { ...leaseRecords, unit: { include: withHome } },
+    include: { ...leaseRecords, charges: true, payments: true, unit: { include: withHome } },
   });
   if (!source) return null;
   const draft = renewalDefaults(source);
+  const start = parseLeaseDate(draft.startDate);
   const home = features(source.unit);
   const records = recordFields(draft, source);
   return {
     ...draft,
+    prorateFirstMonth: draft.prorateFirstMonth && !(start && firstDaysPaid(source, start)),
     occupants: onlyOccupants(draft.occupants, records.tenantNames),
     ...(draft.lessorName && draft.lessorAddress
       ? {}

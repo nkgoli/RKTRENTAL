@@ -8,6 +8,16 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - The Docker image builds again. Installing the packages needs the database schema, which was copied in too late.
 
+### Rent for part of a month
+
+- A lease that ends partway through a month charges its last rent by the day. It used to charge the whole month: $1,500 for a January that ended on the 15th, and $774.19 again for the renewal from the 16th.
+- Tenants who renew pay for each day once. The two leases share the month, and their parts add up to one month's rent. If that month is paid already, the renewal opens with **Prorate first month** off and asks for rent from the next one.
+- **Prorate last month** is a new switch on the Rent step, below **Prorate first month**. Leases that had the first one off keep a full last month.
+- Rent that isn't paid yet follows a planned move-out, the day somebody left and a changed start or end date. Rent that is paid stays as it is.
+- The standard lease has two new clauses for it, **Last month** and **Move-out month**. One that nobody has edited gets them by itself, as a new version. Everywhere else they are under **Add clause**.
+- Rent that is on a ledger already isn't changed by this update.
+- New migration `20261223120000_rent_by_the_day`.
+
 ### Month-to-month leases
 
 - Rent goes on after the end date of a lease that continues month to month, and for one without an end, until somebody moves out or the next lease on the home starts. It used to stop without a word.

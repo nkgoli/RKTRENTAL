@@ -161,15 +161,6 @@ async function findTenantLease(
 ) {
   return tx.lease.findFirst({
     where: { id: leaseId, organizationId, tenants: { some: { tenantId, organizationId } } },
-    select: {
-      id: true,
-      unitId: true,
-      status: true,
-      startDate: true,
-      endDate: true,
-      term: true,
-      eSignStatus: true,
-    },
   });
 }
 

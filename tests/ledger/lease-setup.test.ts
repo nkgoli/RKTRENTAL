@@ -10,6 +10,7 @@ import {
   ensureLeaseSetupCharges,
   previewScheduledCharges,
   prorateFirstMonth,
+  prorateLastMonth,
   scheduledRent,
   setupKey,
   type RentSchedule,
@@ -61,6 +62,29 @@ describe('first-month proration', () => {
   });
 });
 
+describe('last-month proration', () => {
+  it('charges the days from the last due day through the end', () => {
+    const p = prorateLastMonth(d('2026-01-16'), 150_000, d('2027-01-15'))!;
+    expect(p).toMatchObject({ month: '2027-01', days: 15, daysInMonth: 31, cents: 72_581 });
+    expect([iso(p.from), iso(p.to)]).toEqual(['2027-01-01', '2027-01-15']);
+    // What the first month left out, so twelve months are twelve rents.
+    expect(p.cents + prorateFirstMonth(d('2026-01-16'), 150_000)!.cents).toBe(150_000);
+  });
+
+  it('counts from the day rent is due, also across two months', () => {
+    const p = prorateLastMonth(d('2026-01-05'), 185_000, d('2027-01-01'), 5)!;
+    expect(p).toMatchObject({ month: '2026-12', days: 28, daysInMonth: 31 });
+    expect([iso(p.from), iso(p.to)]).toEqual(['2026-12-05', '2027-01-01']);
+  });
+
+  it('is not needed for a whole month, or where the lease only starts in it', () => {
+    expect(prorateLastMonth(d('2026-01-16'), 150_000, d('2027-01-31'))).toBeNull();
+    expect(prorateLastMonth(d('2026-01-05'), 150_000, d('2027-01-04'), 5)).toBeNull();
+    expect(prorateLastMonth(d('2027-05-10'), 310_000, d('2027-05-19'))).toBeNull();
+    expect(prorateLastMonth(d('2026-01-16'), 0, d('2027-01-15'))).toBeNull();
+  });
+});
+
 const fees: SetupFees = {
   monthlyRentCents: 185_000,
   depositCents: 185_000,
@@ -90,6 +114,17 @@ describe('setup charges', () => {
       fees: { ...fees, moveInFeeCents: 0, petDepositCents: 0 },
     });
     expect(none.map((c) => c.description)).toEqual([setupKey('deposit', 'L9')]);
+  });
+
+  it('says where the first month ends with the lease', () => {
+    const [short] = planSetupCharges({
+      leaseId: 'L9',
+      startDate: d('2027-05-10'),
+      endDate: d('2027-05-19'),
+      fees,
+    });
+    expect(short).toMatchObject({ amountCents: 59_677, coversThrough: d('2027-05-19') });
+    expect(plan[0]).not.toHaveProperty('coversThrough');
   });
 
   it('leaves the first month to the monthly rent when proration is off', () => {
@@ -196,11 +231,20 @@ describe('ledger rows after sending', () => {
     expect(preview.moveInTotalCents).toBe(101_452 + 185_000 + 15_000 + 25_000);
     const statement = buildLeaseStatement({ lease, charges: stored(asOf), payments: [], asOf });
     const ledgerMonthly = statement.rows
-      .filter((r) => r.kind === 'RENT' && / rent$/.test(r.description))
-      .filter((r) => r.amountCents === 185_000)
-      .map((r) => iso(r.dueDate));
-    expect(preview.monthly.map((r) => iso(r.date))).toEqual(ledgerMonthly);
-    expect(preview.monthly.map((r) => iso(r.date))).toEqual(['2027-06-01', '2027-07-01', '2027-08-01', '2027-09-01']);
+      .filter((r) => r.kind === 'RENT' && iso(r.dueDate) !== '2027-05-15')
+      .map((r) => [iso(r.dueDate), r.amountCents, r.description]);
+    expect(ledgerMonthly).toEqual([
+      ['2027-06-01', 185_000, 'June rent'],
+      ['2027-07-01', 185_000, 'July rent'],
+      ['2027-08-01', 185_000, 'August rent'],
+      ['2027-09-01', 86_333, 'Prorated September rent'],
+    ]);
+    expect(preview.monthly.map((r) => [iso(r.date), r.amountCents, r.label])).toEqual([
+      ['2027-06-01', 185_000, 'Monthly rent'],
+      ['2027-07-01', 185_000, 'Monthly rent'],
+      ['2027-08-01', 185_000, 'Monthly rent'],
+      ['2027-09-01', 86_333, 'Prorated rent · September'],
+    ]);
   });
 });
 

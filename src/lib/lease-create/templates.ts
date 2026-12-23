@@ -1,6 +1,6 @@
 import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
 import { addMonths, monthKey, rentDueDate, toCents } from '@/lib/ledger/core';
-import { prorateFirstMonth } from '@/lib/ledger/lease-setup';
+import { prorateFirstMonth, prorateLastMonth, type Proration } from '@/lib/ledger/lease-setup';
 import { fieldsIn, fillWording, isLeaseField } from './fields';
 import { amountText, dateText, listText, longDate, ordinal } from './format';
 import { VALUE_SOURCES } from './value-sources';
@@ -15,7 +15,7 @@ export const SECTION_TITLES: Record<TemplateSection, string> = {
 };
 export const INCLUDE_WHEN = [
   'ALWAYS', 'FIXED_TERM', 'MONTH_TO_MONTH', 'AUTO_RENEW', 'NO_AUTO_RENEW',
-  'PRORATED', 'RENT_STARTS_LATER', 'LATE_FEE', 'RETURNED_FEE', 'KEY_FEE', 'MOVE_IN_FEE', 'SECURITY_DEPOSIT',
+  'PRORATED', 'RENT_STARTS_LATER', 'PRORATED_END', 'PRORATED_MOVE_OUT', 'LATE_FEE', 'RETURNED_FEE', 'KEY_FEE', 'MOVE_IN_FEE', 'SECURITY_DEPOSIT',
   'PETS_ALLOWED', 'NO_PETS', 'PET_DEPOSIT', 'ASSIGNED_PARKING',
   'TENANT_UTILITIES', 'LANDLORD_UTILITIES', 'APPLIANCES', 'LANDLORD_PHONE',
   'MULTI_UNIT', 'SINGLE_FAMILY', 'BALCONY_PATIO', 'SHARED_LAUNDRY', 'FLOOD_ZONE', 'PRE_1978',
@@ -28,6 +28,10 @@ export const NEVER_TOGETHER: readonly (readonly [IncludeWhen, IncludeWhen])[] = 
   ['NO_AUTO_RENEW', 'MONTH_TO_MONTH'],
   ['AUTO_RENEW', 'NO_AUTO_RENEW'],
   ['PRORATED', 'RENT_STARTS_LATER'],
+  ['PRORATED_END', 'MONTH_TO_MONTH'],
+  ['PRORATED_END', 'AUTO_RENEW'],
+  ['PRORATED_END', 'PRORATED_MOVE_OUT'],
+  ['PRORATED_MOVE_OUT', 'NO_AUTO_RENEW'],
   ['PETS_ALLOWED', 'NO_PETS'],
   ['PET_DEPOSIT', 'NO_PETS'],
   ['MULTI_UNIT', 'SINGLE_FAMILY'],
@@ -93,6 +97,9 @@ export type TermsContext = {
   autoRenew?: boolean;
   prorated?: boolean;
   rentStartsLater?: boolean;
+  /** Left out where it doesn't apply, so a lease that was sent before these reads the same. */
+  proratedEnd?: boolean;
+  proratedMoveOut?: boolean;
   lateFee?: boolean;
   returnedFee?: boolean;
   keyFee?: boolean;
@@ -122,6 +129,9 @@ function firstDueDate(start: Date, dueDay = 1): Date {
   return rentDueDate(start.getUTCDate() <= dueDay ? month : addMonths(month, 1), dueDay);
 }
 
+const periodText = ({ from, to }: Proration) => `${longDate(from)} through ${longDate(to)}`;
+const centsText = ({ cents }: Proration) => amountText((cents / 100).toFixed(2));
+
 /** What the lease's own steps say: which conditions hold, and the value of every lease field. */
 export function contextFromDraft(draft: {
   leaseType: TermsContext['leaseType']; options: string[]; petDepositEnabled: boolean;
@@ -129,7 +139,7 @@ export function contextFromDraft(draft: {
   tenantUtilities: string[]; yearBuilt: number | null;
   balconyPatio?: boolean; sharedLaundry?: boolean; floodZone?: boolean;
   deposit?: string; monthlyRent?: string; rentDueDay?: number; startDate?: string; endDate?: string;
-  prorateFirstMonth?: boolean; lateFee?: string; lateFeeEnabled?: boolean; graceDays?: number;
+  prorateFirstMonth?: boolean; prorateLastMonth?: boolean; lateFee?: string; lateFeeEnabled?: boolean; graceDays?: number;
   moveInFeeEnabled?: boolean; moveInFee?: string; occupants?: string; petDeposit?: string;
   returnedPaymentFee?: string; keyFee?: string;
   landlordUtilities?: string[]; appliances?: string[];
@@ -138,12 +148,18 @@ export function contextFromDraft(draft: {
   renewalNoticeDays?: number; placeholderValues?: Record<string, string>;
 }): TermsContext {
   const start = parseLeaseDate(draft.startDate ?? '');
+  const end = parseLeaseDate(draft.endDate ?? '');
   const rent = parseMoney(draft.monthlyRent ?? '');
   // The days before the first due date: charged by the day, or free.
   const opening = start && rent
-    ? prorateFirstMonth(start, toCents(rent), parseLeaseDate(draft.endDate ?? '') ?? undefined, draft.rentDueDay)
+    ? prorateFirstMonth(start, toCents(rent), end ?? undefined, draft.rentDueDay)
     : null;
   const proration = draft.prorateFirstMonth ? opening : null;
+  // Where the lease goes on, nobody knows its last day yet.
+  const ends = draft.leaseType === 'fixed' && !draft.options.includes('auto-renew');
+  const closing = start && end && rent && ends && draft.prorateLastMonth
+    ? prorateLastMonth(start, toCents(rent), end, draft.rentDueDay)
+    : null;
   const list = (items: string[] = []) => (items.length ? listText(items.map(lower)) : '');
   const lateFee = draft.lateFeeEnabled !== false && positive(draft.lateFee);
   const phone = draft.lessorPhone?.trim() ?? '';
@@ -154,9 +170,10 @@ export function contextFromDraft(draft: {
     monthly_rent: amountText(draft.monthlyRent),
     rent_due_day: draft.rentDueDay ? ordinal(draft.rentDueDay) : '',
     start_date: dateText(draft.startDate), end_date: dateText(draft.endDate),
-    first_period: opening ? `${longDate(opening.from)} through ${longDate(opening.to)}` : '',
+    first_period: opening ? periodText(opening) : '',
     first_rent_date: start ? longDate(firstDueDate(start, draft.rentDueDay)) : '',
-    prorated_rent: proration ? amountText((proration.cents / 100).toFixed(2)) : '',
+    prorated_rent: proration ? centsText(proration) : '',
+    ...(closing ? { last_period: periodText(closing), last_rent: centsText(closing) } : {}),
     security_deposit: amountText(draft.deposit),
     late_fee: lateFee ? amountText(draft.lateFee) : '$0.00',
     grace_period_days: String(draft.graceDays ?? ''), occupants: draft.occupants?.trim() || 'none',
@@ -181,7 +198,9 @@ export function contextFromDraft(draft: {
     propertyType: draft.propertyType, tenantUtilities: draft.tenantUtilities, yearBuilt: draft.yearBuilt,
     balconyPatio: draft.balconyPatio, sharedLaundry: draft.sharedLaundry, floodZone: draft.floodZone,
     securityDeposit: positive(draft.deposit), autoRenew: draft.options.includes('auto-renew'),
-    prorated: Boolean(proration), rentStartsLater: Boolean(opening && !proration), lateFee, returnedFee: positive(draft.returnedPaymentFee),
+    prorated: Boolean(proration), rentStartsLater: Boolean(opening && !proration),
+    ...(closing ? { proratedEnd: true } : {}),
+    ...(!ends && draft.prorateLastMonth ? { proratedMoveOut: true } : {}), lateFee, returnedFee: positive(draft.returnedPaymentFee),
     keyFee: positive(draft.keyFee), moveInFee: Boolean(draft.moveInFeeEnabled) && positive(draft.moveInFee),
     landlordUtilities: Boolean(draft.landlordUtilities?.length),
     appliances: Boolean(draft.appliances?.length), landlordPhone: Boolean(phone),
@@ -192,7 +211,8 @@ export function contextFromDraft(draft: {
 export const CONDITION_LABELS: Record<IncludeWhen, string> = {
   ALWAYS: 'Always', FIXED_TERM: 'Fixed term', MONTH_TO_MONTH: 'Month-to-month',
   AUTO_RENEW: 'Continues monthly', NO_AUTO_RENEW: 'Ends on end date',
-  PRORATED: 'Prorated first month', RENT_STARTS_LATER: 'Rent starts later', LATE_FEE: 'Late fee', RETURNED_FEE: 'Returned payment fee',
+  PRORATED: 'Prorated first month', RENT_STARTS_LATER: 'Rent starts later',
+  PRORATED_END: 'Prorated last month', PRORATED_MOVE_OUT: 'Prorated move-out month', LATE_FEE: 'Late fee', RETURNED_FEE: 'Returned payment fee',
   KEY_FEE: 'Key fee', MOVE_IN_FEE: 'Move-in fee', SECURITY_DEPOSIT: 'Security deposit',
   PETS_ALLOWED: 'Pets allowed', NO_PETS: 'No pets', PET_DEPOSIT: 'Pet deposit',
   ASSIGNED_PARKING: 'Assigned parking', TENANT_UTILITIES: 'Tenant pays utilities',
@@ -217,6 +237,8 @@ export function conditionReason(condition: IncludeWhen, context: TermsContext): 
     case 'NO_AUTO_RENEW': return because(fixed && !context.autoRenew, 'the lease ends on its end date');
     case 'PRORATED': return because(context.prorated, 'the first month is prorated');
     case 'RENT_STARTS_LATER': return because(context.rentStartsLater, 'rent starts on the first due date');
+    case 'PRORATED_END': return because(context.proratedEnd, 'the last month is prorated');
+    case 'PRORATED_MOVE_OUT': return because(context.proratedMoveOut, 'the month they move out is prorated');
     case 'LATE_FEE': return because(context.lateFee, 'a late fee is set');
     case 'RETURNED_FEE': return because(context.returnedFee, 'a returned payment fee is set');
     case 'KEY_FEE': return because(context.keyFee, 'a key fee is set');

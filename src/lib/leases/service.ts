@@ -2,22 +2,22 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { finishTerms, refreshLeaseTerms } from '@/lib/lease-create/lease-terms';
 import {
-  addMonths,
-  computeBalance,
-  lateFeeKey,
-  monthKey,
-  rentDueDate,
-  rentKey,
+  rentMonth,
+  rentStartsOn,
   toCents,
+  type LedgerCharge,
+  type RentSchedule,
 } from '@/lib/ledger/core';
-import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
+import { chargesAgain, ensureFirstRent, ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { termLabel } from '@/lib/ledger/statement';
-import { lockLedger, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
+import { homeLeases, leaseTerms, rentSchedule, shareTenants } from '@/lib/ledger/store';
 import { formatDate } from '@/lib/properties/format';
 import { recordLeaseEvents } from './events';
 import { closeLease, leavingProblem } from './close';
 import { nextLeaseStart, overlaps, renewalEnd, type LeaseWindow } from './core';
+import { goesOn } from './current';
 import { startAfter } from './next';
+import { fitRent } from './rent';
 
 export class LeaseServiceError extends Error {
   constructor(
@@ -36,6 +36,7 @@ export type Terms = LeaseWindow & {
   graceDays: number;
   rentDueDay?: number;
   prorateFirstMonth?: boolean;
+  prorateLastMonth?: boolean;
   moveInFee?: string;
   petDeposit?: string;
 };
@@ -87,83 +88,61 @@ async function assertAvailable(
 }
 
 /**
- * Takes the monthly rent off a lease that another one charges, with the late fees for it. Once some of
- * it is paid nothing is taken, and what is paid comes back.
- */
-async function giveUpRent(
-  tx: Prisma.TransactionClient,
-  organizationId: string,
-  leaseId: string,
-  theirs: (due: Date) => boolean,
-): Promise<Date[]> {
-  await lockLedger(tx, organizationId, leaseId);
-  const [charges, payments] = await Promise.all([
-    tx.charge.findMany({ where: { organizationId, leaseId } }),
-    tx.payment.findMany({ where: { organizationId, leaseId } }),
-  ]);
-  const { allocations } = computeBalance(
-    charges.map(toLedgerCharge),
-    // Money on its way counts: it pays for this rent when it arrives.
-    payments
-      .map(toLedgerPayment)
-      .map((payment) =>
-        payment.status === 'PENDING' ? { ...payment, status: 'SUCCEEDED' as const } : payment,
-      ),
-  );
-  const rent = allocations.filter(
-    ({ charge }) =>
-      charge.description === rentKey(leaseId, monthKey(charge.dueDate)) && theirs(charge.dueDate),
-  );
-  const paid = rent.filter(({ paidCents }) => paidCents > 0);
-  if (paid.length) return paid.map(({ charge }) => charge.dueDate);
-  const gone = rent.flatMap(({ charge }) => [
-    charge.description!,
-    lateFeeKey(leaseId, monthKey(charge.dueDate)),
-  ]);
-  if (gone.length)
-    await tx.charge.deleteMany({ where: { organizationId, leaseId, description: { in: gone } } });
-  return [];
-}
-
-/**
- * A lease takes its home over on its first day. The one before it may go on from month to month, and
- * be charged for that day or later by now: from then on rent is the new lease's to charge, and before
- * it is not. Rent that somebody has paid stays where it is, so the start has to fit it.
+ * A lease takes its home over on its first day. From then on rent is its own to charge, also where the
+ * lease before it has been charged for that day or later by now: one that goes on from month to month
+ * can be. The same people pay for each day once, so what they pay for the first days of the new lease
+ * comes off the old one. Rent that somebody has paid stays where it is, and the start has to fit it.
  */
 export async function takeOver(
   tx: Prisma.TransactionClient,
   organizationId: string,
   { id, unitId, startDate }: { id: string; unitId: string; startDate: Date },
+  { moved = false, now = new Date() }: { moved?: boolean; now?: Date } = {},
 ): Promise<void> {
+  const tenants = { select: { tenantId: true } };
   const before = await tx.lease.findMany({
     where: {
       organizationId,
       unitId,
       status: 'ACTIVE',
-      term: { not: 'FIXED' },
       id: { not: id },
       startDate: { lt: startDate },
     },
-    select: { id: true, rentDueDay: true },
+    include: { tenants },
   });
   if (!before.length) return;
-  const refuse = (paid: Date, which: string, start: string): never => {
-    throw new LeaseServiceError(
-      `Rent for ${termLabel(paid, paid)} is paid on ${which} lease. ${start}.`,
-      'startDate',
-    );
-  };
+  const next = await tx.lease.findFirst({ where: { id, organizationId }, include: { tenants } });
+  if (!next) throw new LeaseServiceError('Lease not found.');
+  const rentFromNext = (prorateFirstMonth: boolean) =>
+    rentStartsOn({ startDate, rentDueDay: next.rentDueDay, prorateFirstMonth });
+  const nextRent = rentFromNext(next.prorateFirstMonth && (!moved || chargesAgain(startDate, now)));
   for (const lease of before) {
-    const paid = await giveUpRent(tx, organizationId, lease.id, (due) => due >= startDate);
-    const last = paid.at(-1);
-    if (last) {
-      const next = rentDueDate(addMonths(monthKey(last), 1), lease.rentDueDay);
-      refuse(last, 'the current', `Start on ${formatDate(next)} or later`);
-    }
+    const same = shareTenants(lease, next);
+    if (!goesOn(lease) && !same) continue;
+    const terms: RentSchedule = {
+      ...leaseTerms(lease),
+      nextStart: startDate,
+      nextRent: same ? nextRent : null,
+    };
+    const paid = await fitRent(tx, organizationId, terms, startDate);
+    const last = paid.filter(({ dueDate }) => same || dueDate >= startDate).at(-1);
+    if (!last) continue;
+    const until = last.coversThrough ?? rentMonth(last.dueDate, lease.rentDueDay).until;
+    const orLater = `Start on ${formatDate(nextLeaseStart(until))} or later`;
+    const orFree = !moved && nextRent <= until && rentFromNext(false) > until;
+    throw paidRent(
+      last,
+      'the current',
+      orFree ? `${orLater}, or turn off Prorate first month` : orLater,
+    );
   }
-  const [first] = await giveUpRent(tx, organizationId, id, (due) => due < startDate);
-  if (first) refuse(first, 'this', `Start on ${formatDate(first)} or earlier`);
 }
+
+const paidRent = ({ dueDate }: LedgerCharge, which: string, way: string) =>
+  new LeaseServiceError(
+    `Rent for ${termLabel(dueDate, dueDate)} is paid on ${which} lease. ${way}.`,
+    'startDate',
+  );
 
 export async function createLease(
   organizationId: string,
@@ -239,6 +218,7 @@ export async function renewLease(
         graceDays: terms?.graceDays ?? source.graceDays,
         rentDueDay: terms?.rentDueDay ?? source.rentDueDay,
         prorateFirstMonth: terms?.prorateFirstMonth ?? source.prorateFirstMonth,
+        prorateLastMonth: terms?.prorateLastMonth ?? source.prorateLastMonth,
         moveInFee: terms?.moveInFee ?? '0.00',
         petDeposit: terms?.petDeposit ?? '0.00',
         status: 'DRAFT',
@@ -281,12 +261,16 @@ export async function updateLeaseTerms(
   leaseId: string,
   terms: Terms,
   client: PrismaClient = db,
+  now = new Date(),
 ) {
   return client
     .$transaction(async (tx) => {
       const lease = await tx.lease.findFirst({
         where: { id: leaseId, organizationId },
-        include: { agreements: { select: { id: true }, take: 1 } },
+        include: {
+          agreements: { select: { id: true }, take: 1 },
+          unit: { select: { leases: homeLeases } },
+        },
       });
       if (!lease) throw new LeaseServiceError('Lease not found.');
       if (lease.status !== 'DRAFT' && lease.status !== 'ACTIVE')
@@ -295,16 +279,23 @@ export async function updateLeaseTerms(
       if (termsLocked(lease))
         throw new LeaseServiceError('This lease is signed. Renew it to change its terms.');
       await lockUnit(tx, organizationId, lease.unitId);
-      if (lease.status === 'ACTIVE') {
-        await assertAvailable(tx, organizationId, lease.unitId, terms, lease.id);
-        if (terms.startDate.getTime() !== lease.startDate.getTime())
-          await takeOver(tx, organizationId, { ...lease, startDate: terms.startDate });
+      const { startDate, endDate } = terms;
+      const active = lease.status === 'ACTIVE';
+      const moved = active && startDate.getTime() !== lease.startDate.getTime();
+      if (active) await assertAvailable(tx, organizationId, lease.unitId, terms, lease.id);
+      if (moved) await takeOver(tx, organizationId, { ...lease, startDate }, { moved, now });
+      if (moved || (active && endDate.getTime() !== lease.endDate.getTime())) {
+        const paid = await fitRent(tx, organizationId, rentSchedule({ ...lease, ...terms }));
+        const early = paid.find(({ dueDate }) => dueDate < startDate);
+        if (early)
+          throw paidRent(early, 'this', `Start on ${formatDate(early.dueDate)} or earlier`);
       }
       const { count } = await tx.lease.updateMany({
         where: { id: leaseId, organizationId, status: { in: ['DRAFT', 'ACTIVE'] } },
         data: terms,
       });
       if (!count) throw new LeaseServiceError('Lease not found.');
+      if (moved) await ensureFirstRent(tx, organizationId, leaseId, now);
       // The wording quotes these numbers, so it changes with them.
       await refreshLeaseTerms(tx, organizationId, leaseId);
     })
@@ -355,16 +346,7 @@ export async function terminateLease(
   return client.$transaction(async (tx) => {
     const lease = await tx.lease.findFirst({
       where: { id: leaseId, organizationId },
-      select: {
-        id: true,
-        unitId: true,
-        startDate: true,
-        endDate: true,
-        term: true,
-        status: true,
-        eSignStatus: true,
-        agreements: { select: { id: true }, take: 1 },
-      },
+      include: { agreements: { select: { id: true }, take: 1 } },
     });
     if (!lease) throw new LeaseServiceError('Lease not found.');
     // A draft that was sent before keeps that record, so it is closed instead of deleted. Leaving on

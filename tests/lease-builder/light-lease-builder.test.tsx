@@ -126,6 +126,24 @@ describe('rent', () => {
     expect(screen.queryByRole('switch', { name: /Prorate/ })).toBeNull();
   });
 
+  it('prorates a last month that isn’t whole, and any where the lease goes on', () => {
+    const last = () => screen.getByRole('switch', { name: /Prorate last month/ });
+    // Two weeks of January 2036.
+    const update = show();
+    expect(last().textContent).toBe('Prorate last month$722.58');
+    fireEvent.click(last());
+    expect(update).toHaveBeenCalledWith({ prorateLastMonth: false });
+    cleanup();
+    show({ ...draft, prorateLastMonth: false });
+    expect(last().getAttribute('aria-checked')).toBe('false');
+    expect(last().textContent).toBe('Prorate last month$1,600.00');
+    cleanup();
+    // Nobody knows yet when they will leave.
+    show(settle({ ...draft, startDate: '2035-02-01', options: ['auto-renew'] }));
+    expect(last().textContent).toBe('Prorate last month');
+    expect(screen.queryByRole('switch', { name: /Prorate first month/ })).toBeNull();
+  });
+
   it('turns a fee on with its amount and off without one', () => {
     const update = show();
     fireEvent.change(screen.getByLabelText('Move-in fee'), { target: { value: '150' } });

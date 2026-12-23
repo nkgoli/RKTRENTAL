@@ -3,6 +3,7 @@ import {
   computeBalance,
   graceEnd,
   isOverdue,
+  onItsWay,
   planRentCharges,
   startOfUtcDay,
   type ChargeAllocation,
@@ -78,11 +79,6 @@ export type RentNotice = {
   more: boolean;
 };
 
-/** Money on its way counts as paid: nobody is asked for what they have just sent. */
-const onItsWay = (payments: LedgerPayment[]) =>
-  payments.map((payment) =>
-    payment.status === 'PENDING' ? { ...payment, status: 'SUCCEEDED' as const } : payment,
-  );
 const unpaid = (charges: LedgerCharge[], payments: LedgerPayment[], asOf: Date) =>
   computeBalance(charges, onItsWay(payments), asOf).allocations.filter(
     ({ outstandingCents }) => outstandingCents > 0,

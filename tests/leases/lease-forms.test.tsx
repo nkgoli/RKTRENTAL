@@ -43,10 +43,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const start = (month: string, until: string | null, cents = 0): RentStart => ({
+const start = (month: string, last: string | null, cents = 0): RentStart => ({
   month,
   due: day(`${month}-01`),
-  adds: until ? { from: month, until, cents } : null,
+  until: null,
+  adds: last ? { last: day(`${last}-01`), cents } : null,
 });
 const lease = { leaseId: 'l1', placeLabel: 'Maple Court · Unit 4B' };
 
@@ -75,15 +76,15 @@ describe('rent after the end date', () => {
       'December 2026',
       'January 2027',
     ]);
-    expect(from.value).toBe('2026-12');
+    expect(from.value).toBe('2026-12-01');
     expect(dialog.getByText('Adds $1,850.00 for December 2026')).toBeTruthy();
-    await user.selectOptions(from, '2026-11');
+    await user.selectOptions(from, '2026-11-01');
     expect(dialog.getByText('Adds $3,700.00 for November – December 2026')).toBeTruthy();
-    await user.selectOptions(from, '2027-01');
+    await user.selectOptions(from, '2027-01-01');
     expect(dialog.getByText('First rent due Jan 1, 2027')).toBeTruthy();
     await user.click(dialog.getByRole('button', { name: 'Keep month to month' }));
     await screen.findByText('Kept month to month');
-    expect(mocks.chargeFrom).toHaveBeenCalledWith('l1', '2027-01');
+    expect(mocks.chargeFrom).toHaveBeenCalledWith('l1', '2027-01-01');
     expect(mocks.refresh).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
@@ -91,14 +92,14 @@ describe('rent after the end date', () => {
   it('starts from the beginning again after it was closed, and keeps a refusal in view', async () => {
     mocks.chargeFrom.mockResolvedValue({ message: 'This has changed. Reload the page.' });
     const { user, dialog } = await open('Keep month to month');
-    await user.selectOptions(dialog.getByRole('combobox'), '2026-11');
+    await user.selectOptions(dialog.getByRole('combobox'), '2026-11-01');
     await user.click(dialog.getByRole('button', { name: 'Keep month to month' }));
     expect((await dialog.findByRole('alert')).textContent).toContain('Reload the page.');
     expect(mocks.refresh).not.toHaveBeenCalled();
     await user.click(dialog.getByRole('button', { name: 'Cancel' }));
     await user.click(screen.getByRole('button', { name: 'Keep month to month' }));
     const again = within(screen.getByRole('dialog'));
-    expect(again.getByRole('combobox')).toHaveProperty('value', '2026-12');
+    expect(again.getByRole('combobox')).toHaveProperty('value', '2026-12-01');
     expect(again.queryByRole('alert')).toBeNull();
   });
 
@@ -125,11 +126,35 @@ describe('rent after the end date', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Add rent' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Add missing rent?' }));
-    expect(dialog.getByRole('combobox')).toHaveProperty('value', '2026-09');
+    expect(dialog.getByRole('combobox')).toHaveProperty('value', '2026-09-01');
     expect(dialog.getByText('Adds $5,550.00 for September – November 2026')).toBeTruthy();
     await user.click(dialog.getByRole('button', { name: 'Add rent' }));
     await screen.findByText('Rent added');
-    expect(mocks.chargeFrom).toHaveBeenCalledWith('l1', '2026-09');
+    expect(mocks.chargeFrom).toHaveBeenCalledWith('l1', '2026-09-01');
+  });
+
+  it('names the days where it is for the rest of a month', async () => {
+    const rest = { month: '2026-11', due: day('2026-11-16'), until: day('2026-11-30') };
+    const november: RentStart = { ...rest, adds: { last: rest.due, cents: 92_500 } };
+    render(<UnchargedRent {...lease} starts={[november]} />);
+    expect(screen.getByText('November 16 – 30, 2026').parentElement?.textContent).toBe(
+      'November 16 – 30, 2026 not charged',
+    );
+    cleanup();
+    const both = [
+      { ...rest, adds: { last: day('2026-12-01'), cents: 277_500 } },
+      start('2026-12', '2026-12', 185_000),
+    ];
+    const { user, dialog } = await open('Keep month to month', both);
+    const from = dialog.getByRole('combobox', { name: 'Rent from' }) as HTMLSelectElement;
+    expect([...from.options].map(({ text }) => text)).toEqual([
+      'November 16 – 30, 2026',
+      'December 2026',
+    ]);
+    await user.selectOptions(from, '2026-11-16');
+    expect(dialog.getByText('Adds $2,775.00 for November – December 2026')).toBeTruthy();
+    await user.click(dialog.getByRole('button', { name: 'Keep month to month' }));
+    await waitFor(() => expect(mocks.chargeFrom).toHaveBeenCalledWith('l1', '2026-11-16'));
   });
 });
 

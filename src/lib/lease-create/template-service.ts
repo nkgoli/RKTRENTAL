@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { genericContent } from './generic-lease';
+import { GENERIC_ITEMS, genericContent } from './generic-lease';
 import { stateLease } from './state-leases';
 import {
   LIMITS,
@@ -137,23 +137,29 @@ async function insertTemplate(
   return row;
 }
 
-/** Untouched wording from an earlier release, so it can move to the current lease. */
-function isStock(row: Row): boolean {
-  if (row.version === 1) return true;
-  return (
-    row.version === 2 &&
-    row.items.length === STANDARD_V2_ITEMS.length &&
-    row.items.every((item, index) => {
-      const stock = STANDARD_V2_ITEMS[index];
-      return (
-        item.title === stock.title &&
-        item.body === stock.body &&
-        item.section === stock.section &&
-        item.includeWhen === stock.includeWhen &&
-        item.required === stock.required
-      );
-    })
-  );
+const sameWording = (items: Row['items'], stock: TemplateItem[]): boolean =>
+  items.length === stock.length &&
+  items.every((item, index) => {
+    const { title, body, section, includeWhen, required, bold = false } = stock[index];
+    return (
+      item.title === title &&
+      item.body === body &&
+      item.section === section &&
+      item.includeWhen === includeWhen &&
+      item.required === required &&
+      item.bold === bold
+    );
+  });
+
+/**
+ * The standard lease from an earlier release, untouched, so it can move to the current one. A version
+ * that somebody published has their name on it. The first releases kept no versions.
+ */
+function isOutdated(row: Row & { versions: { publishedBy: string | null }[] }): boolean {
+  if (row.name !== STANDARD_NAME || row.draft) return false;
+  const [latest] = row.versions;
+  if (latest) return latest.publishedBy === null && !sameWording(row.items, GENERIC_ITEMS);
+  return row.version === 1 || (row.version === 2 && sameWording(row.items, STANDARD_V2_ITEMS));
 }
 
 /**
@@ -168,21 +174,22 @@ export async function ensureStandardTemplate(
   const find = (tx: Tx | PrismaClient) =>
     tx.leaseTemplate.findMany({
       where: { organizationId, version: { gt: 0 } },
-      include: { ...include, _count: { select: { versions: true } } },
+      include: {
+        ...include,
+        versions: { select: { publishedBy: true }, orderBy: { version: 'desc' }, take: 1 },
+      },
       orderBy: { createdAt: 'asc' },
     });
   type Found = Awaited<ReturnType<typeof find>>[number];
   const pick = (rows: Found[]) => rows.find((row) => row.name === STANDARD_NAME) ?? rows[0];
-  const stale = (row: Found) =>
-    row.name === STANDARD_NAME && row._count.versions === 0 && !row.draft && isStock(row);
 
   const first = pick(await find(client));
-  if (first && !stale(first)) return toDefinition(first);
+  if (first && !isOutdated(first)) return toDefinition(first);
   return client.$transaction(async (tx) => {
     // One request at a time per organization, so two first visits cannot create two leases.
     await tx.$queryRaw`SELECT "id" FROM "Organization" WHERE "id" = ${organizationId} FOR UPDATE`;
     const current = pick(await find(tx));
-    if (current && !stale(current)) return toDefinition(current);
+    if (current && !isOutdated(current)) return toDefinition(current);
     const { defaultFees, ...general } = genericContent(STANDARD_NAME);
     const row = current
       ? await writeVersion(tx, current, { ...general, defaultFees: rowContent(current).defaultFees }, null)

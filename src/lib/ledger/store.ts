@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { nextStart } from '@/lib/leases/current';
+import { leaseAfter } from '@/lib/leases/current';
 import { paymentsProvider } from '@/lib/providers';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import type { PaymentsProvider } from '@/lib/providers/types';
@@ -8,6 +8,7 @@ import {
   assertCents,
   assessLateFee,
   centsToDecimal,
+  chargeData,
   computeBalance,
   lateRentCents,
   manualPaymentRef,
@@ -20,6 +21,7 @@ import {
   planRefund,
   planRentCharges,
   refundRef,
+  rentStartsOn,
   rentStatus,
   toCents,
   type Cents,
@@ -52,6 +54,8 @@ type LeaseRow = Pick<
 > & {
   monthlyRent: { toString(): string };
   lateFee: { toString(): string };
+  prorateFirstMonth: boolean;
+  prorateLastMonth: boolean;
 };
 
 export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
@@ -66,19 +70,56 @@ export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
   moveOutDate: lease.moveOutDate,
   term: lease.term,
   monthlyFrom: lease.monthlyFrom,
+  prorateFirstMonth: lease.prorateFirstMonth,
+  prorateLastMonth: lease.prorateLastMonth,
 });
 
-/** The leases of a home, for `nextStart` to find the one that comes after another. */
+/** The leases of a home, to find the one that comes after another, and whether it is for the same tenants. */
 export const homeLeases = {
   where: { status: { not: 'DRAFT' } },
-  select: { status: true, startDate: true, endDate: true, term: true, moveOutDate: true },
+  select: {
+    id: true,
+    status: true,
+    startDate: true,
+    endDate: true,
+    term: true,
+    moveOutDate: true,
+    rentDueDay: true,
+    prorateFirstMonth: true,
+    tenants: { select: { tenantId: true } },
+  },
 } satisfies Prisma.Unit$leasesArgs;
+export type HomeLease = Prisma.LeaseGetPayload<{ select: (typeof homeLeases)['select'] }>;
+
+/** Whether somebody from one lease is on the other one too. */
+export const shareTenants = (...[one, other]: Pick<HomeLease, 'tenants'>[]) =>
+  one.tenants.some(({ tenantId }) => other.tenants.some((tenant) => tenant.tenantId === tenantId));
 
 /** What rent is planned from: a lease with those of its home. */
-export const rentSchedule = (lease: LeaseRow & Parameters<typeof nextStart>[0]): RentSchedule => ({
-  ...leaseTerms(lease),
-  nextStart: nextStart(lease),
-});
+export function rentSchedule(
+  lease: LeaseRow & { unit: { leases: readonly HomeLease[] } },
+): RentSchedule {
+  const next = leaseAfter(lease);
+  const own = lease.unit.leases.find(({ id }) => id === lease.id);
+  return {
+    ...leaseTerms(lease),
+    nextStart: next?.startDate ?? null,
+    nextRent: next && own && shareTenants(own, next) ? rentStartsOn(next) : null,
+  };
+}
+
+/** The same for all the leases of some homes. */
+export function rentSchedules<T extends LeaseRow & HomeLease & { unitId: string }>(
+  leases: readonly T[],
+): Map<string, RentSchedule> {
+  const homes = Map.groupBy(leases, ({ unitId }) => unitId);
+  return new Map(
+    leases.map((lease) => [
+      lease.id,
+      rentSchedule({ ...lease, unit: { leases: homes.get(lease.unitId)! } }),
+    ]),
+  );
+}
 
 export const toLedgerCharge = (row: {
   id: string;
@@ -86,6 +127,7 @@ export const toLedgerCharge = (row: {
   kind: LedgerCharge['kind'];
   amount: { toString(): string };
   dueDate: Date;
+  coversThrough: Date | null;
   description: string | null;
 }): LedgerCharge => ({
   id: row.id,
@@ -93,6 +135,7 @@ export const toLedgerCharge = (row: {
   kind: row.kind,
   amountCents: toCents(row.amount),
   dueDate: row.dueDate,
+  coversThrough: row.coversThrough,
   description: row.description,
 });
 
@@ -159,24 +202,14 @@ export async function ensureRentCharges(
       tx.charge.findMany({ where: { organizationId, leaseId: { in: ids }, kind: 'RENT' } }),
       tx.payment.findMany({ where: { organizationId, leaseId: { in: ids } } }),
     ]);
-    const data: Prisma.ChargeCreateManyInput[] = [];
-    for (const lease of leases) {
-      const planned = planRentCharges(
+    const data = leases.flatMap((lease) =>
+      planRentCharges(
         rentSchedule(lease),
         charges.filter((c) => c.leaseId === lease.id).map(toLedgerCharge),
         payments.filter((p) => p.leaseId === lease.id).map(toLedgerPayment),
         asOf,
-      );
-      for (const charge of planned)
-        data.push({
-          organizationId,
-          leaseId: charge.leaseId,
-          kind: charge.kind,
-          amount: centsToDecimal(charge.amountCents),
-          dueDate: charge.dueDate,
-          description: charge.description,
-        });
-    }
+      ).map((charge) => chargeData(organizationId, charge)),
+    );
     if (data.length) await tx.charge.createMany({ data });
     return data.length;
   });
@@ -207,16 +240,7 @@ export async function applyLateFee(
     const { lease, charges, payments } = await loadLeaseLedger(tx, organizationId, leaseId);
     const decision = assessLateFee(lease, month, charges, payments, asOf);
     if (decision.eligible)
-      await tx.charge.create({
-        data: {
-          organizationId,
-          leaseId,
-          kind: decision.fee.kind,
-          amount: centsToDecimal(decision.fee.amountCents),
-          dueDate: decision.fee.dueDate,
-          description: decision.fee.description,
-        },
-      });
+      await tx.charge.create({ data: chargeData(organizationId, decision.fee) });
     return decision;
   });
 }
@@ -243,16 +267,7 @@ export async function applyAllLateFees(
         asOf,
       );
       for (const fee of fees) {
-        await tx.charge.create({
-          data: {
-            organizationId,
-            leaseId: fee.leaseId,
-            kind: fee.kind,
-            amount: centsToDecimal(fee.amountCents),
-            dueDate: fee.dueDate,
-            description: fee.description,
-          },
-        });
+        await tx.charge.create({ data: chargeData(organizationId, fee) });
         created += 1;
       }
     }

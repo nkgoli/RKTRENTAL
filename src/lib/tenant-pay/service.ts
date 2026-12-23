@@ -6,6 +6,7 @@ import { currentLease, isFormerLease } from '@/lib/leases/current';
 import {
   addMonths,
   centsToDecimal,
+  chargeData,
   ensureRentCharges,
   homeLeases,
   leaseTerms,
@@ -224,16 +225,7 @@ async function chargeNextRent(
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lease:${lease.id}`}))`;
     const ledger = await loadLedger(tx, organizationId, lease.id);
     if (nextRent({ lease, ledger }, now)?.description !== rent.description) return;
-    await tx.charge.create({
-      data: {
-        organizationId,
-        leaseId: lease.id,
-        kind: rent.kind,
-        amount: centsToDecimal(rent.amountCents),
-        dueDate: rent.dueDate,
-        description: rent.description,
-      },
-    });
+    await tx.charge.create({ data: chargeData(organizationId, rent) });
   });
   return lease.id;
 }

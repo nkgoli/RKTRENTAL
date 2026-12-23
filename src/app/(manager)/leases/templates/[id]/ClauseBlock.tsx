@@ -27,6 +27,8 @@ const CONDITION_GROUPS: [string, IncludeWhen[]][] = [
       'SECURITY_DEPOSIT',
       'PRORATED',
       'RENT_STARTS_LATER',
+      'PRORATED_END',
+      'PRORATED_MOVE_OUT',
       'LATE_FEE',
       'RETURNED_FEE',
       'MOVE_IN_FEE',

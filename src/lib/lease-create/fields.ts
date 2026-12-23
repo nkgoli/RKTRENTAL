@@ -38,6 +38,8 @@ export const LEASE_FIELDS: LeaseField[] = [
   lease('first_period', 'First rent period', 'Rent & fees', 'March 15, 2027 through March 31, 2027'),
   lease('prorated_rent', 'Prorated rent', 'Rent & fees', '$973.39'),
   lease('first_rent_date', 'First rent date', 'Rent & fees', 'April 1, 2027'),
+  lease('last_period', 'Last rent period', 'Rent & fees', 'March 1, 2028 through March 14, 2028'),
+  lease('last_rent', 'Last rent', 'Rent & fees', '$801.61'),
   lease('security_deposit', 'Security deposit', 'Rent & fees', '$1,775.00'),
   lease('move_in_fee', 'Move-in fee', 'Rent & fees', '$150.00'),
   lease('pet_deposit', 'Pet deposit', 'Rent & fees', '$250.00'),

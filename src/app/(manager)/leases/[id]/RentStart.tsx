@@ -2,11 +2,21 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { ledgerDate, monthRangeLabel } from '@/components/payments/ledger-view';
+import { dayRangeLabel, ledgerDate, monthRangeLabel } from '@/components/payments/ledger-view';
 import { Alert, Button, ConfirmDialog, Field, Select, useToast } from '@/components/ui';
 import type { RentStart } from '@/lib/leases/monthly';
 import { formatMoney } from '@/lib/ledger/statement';
 import { chargeFromAction } from '../actions';
+
+const dayOf = (date: Date) => date.toISOString().slice(0, 10);
+/** "October 2026", or the days of a month that was charged in part before. */
+const startLabel = ({ due, until, month }: RentStart) =>
+  until ? dayRangeLabel(due, until) : monthRangeLabel(month, month);
+/** The same for all of it, up to the rent that is due last. */
+const spanLabel = (first: RentStart, last: Date) =>
+  dayOf(first.due) === dayOf(last)
+    ? startLabel(first)
+    : monthRangeLabel(first.month, dayOf(last).slice(0, 7));
 
 /** The months a lease went on without being charged for them. */
 export function UnchargedRent({
@@ -20,8 +30,7 @@ export function UnchargedRent({
   return (
     <div className="row" style={{ flexWrap: 'wrap', gap: '6px 12px', marginBottom: 12 }}>
       <span>
-        <strong>{monthRangeLabel(starts[0].month, starts[starts.length - 1].month)}</strong> not
-        charged
+        <strong>{spanLabel(starts[0], starts[starts.length - 1].due)}</strong> not charged
       </span>
       <RentStartButton {...lease} starts={starts} goesOn />
     </div>
@@ -37,7 +46,7 @@ export function RentStartButton({
 }: {
   leaseId: string;
   placeLabel: string;
-  /** The months to choose from, the earliest first. */
+  /** What to choose from, the earliest first. */
   starts: RentStart[];
   /** It goes from month to month already. */
   goesOn: boolean;
@@ -47,23 +56,23 @@ export function RentStartButton({
   const [open, setOpen] = useState(false);
   // What is there to charge now, or for a lease that was charged late, all of it.
   const usual = goesOn ? starts[0] : (starts.filter(({ adds }) => adds).at(-1) ?? starts[0]);
-  const [month, setMonth] = useState<string | null>(null);
+  const [day, setDay] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
   const [pending, start] = useTransition();
-  const chosen = starts.find((option) => option.month === month) ?? usual;
+  const chosen = starts.find(({ due }) => dayOf(due) === day) ?? usual;
   const label = goesOn ? 'Add rent' : 'Keep month to month';
 
   const close = () => {
     if (pending) return;
     setProblem('');
-    setMonth(null);
+    setDay(null);
     setOpen(false);
   };
   const confirm = () =>
     start(async () => {
       setProblem('');
       try {
-        const { message } = await chargeFromAction(leaseId, chosen.month);
+        const { message } = await chargeFromAction(leaseId, dayOf(chosen.due));
         if (message) return setProblem(message);
       } catch {
         return setProblem('This could not be saved. Try again.');
@@ -92,10 +101,10 @@ export function RentStartButton({
           {problem && <Alert tone="error">{problem}</Alert>}
           {starts.length > 1 && (
             <Field label="Rent from">
-              <Select value={chosen.month} onChange={(event) => setMonth(event.target.value)}>
+              <Select value={dayOf(chosen.due)} onChange={(event) => setDay(event.target.value)}>
                 {starts.map((option) => (
-                  <option key={option.month} value={option.month}>
-                    {monthRangeLabel(option.month, option.month)}
+                  <option key={dayOf(option.due)} value={dayOf(option.due)}>
+                    {startLabel(option)}
                   </option>
                 ))}
               </Select>
@@ -103,7 +112,7 @@ export function RentStartButton({
           )}
           <p aria-live="polite" style={{ margin: 0 }}>
             {chosen.adds
-              ? `Adds ${formatMoney(chosen.adds.cents)} for ${monthRangeLabel(chosen.adds.from, chosen.adds.until)}`
+              ? `Adds ${formatMoney(chosen.adds.cents)} for ${spanLabel(chosen, chosen.adds.last)}`
               : `First rent due ${ledgerDate(chosen.due)}`}
           </p>
         </div>

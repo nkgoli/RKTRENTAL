@@ -122,7 +122,12 @@ function fakeTx(overrides: Record<string, unknown>) {
       strings.join('').includes('FROM "Tenant"') ? contactMatches : [],
     ),
     $executeRaw: vi.fn().mockResolvedValue(0),
-    charge: { findMany: vi.fn().mockResolvedValue([]), createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    charge: {
+      findMany: vi.fn().mockResolvedValue([]),
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
+      update: vi.fn(),
+    },
+    payment: { findMany: vi.fn().mockResolvedValue([]) },
     tenant: {
       findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockResolvedValue({ id: 't-new' }),
@@ -233,6 +238,11 @@ describe('move-in and move-out', () => {
     status,
     startDate: new Date('2025-12-01T00:00:00Z'),
     endDate: new Date('2026-11-30T00:00:00Z'),
+    term: 'FIXED',
+    monthlyRent: '1850.00',
+    lateFee: '75.00',
+    rentDueDay: 1,
+    prorateFirstMonth: true,
   });
 
   it('activates a draft lease and occupies the unit', async () => {

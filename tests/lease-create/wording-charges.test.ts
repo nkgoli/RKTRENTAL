@@ -11,7 +11,7 @@ import {
 } from '@/lib/ledger/core';
 import { previewScheduledCharges } from '@/lib/ledger/lease-setup';
 import { feesFromDraft } from '@/lib/lease-create/fees';
-import { longDate, ordinal } from '@/lib/lease-create/format';
+import { amountText, longDate, ordinal } from '@/lib/lease-create/format';
 import { genericContent } from '@/lib/lease-create/generic-lease';
 import { contextFromDraft, resolveTerms } from '@/lib/lease-create/templates';
 import { emptyDraft, type WizardDraft } from '@/lib/lease-create/types';
@@ -36,6 +36,7 @@ const wording = (draft: WizardDraft) =>
       .filter((term) => term.included)
       .map((term) => [term.id, term.body]),
   );
+const amount = (cents: number) => amountText((cents / 100).toFixed(2));
 const charges = (draft: WizardDraft) => {
   const startDate = parseLeaseDate(draft.startDate)!;
   return previewScheduledCharges({
@@ -82,6 +83,46 @@ describe('the lease says what the ledger charges', () => {
             expect(says.get('rent'), about).toContain(
               `$1,777.00 per month, due in advance on the ${ordinal(rentDueDay)} day`,
             );
+          }
+  });
+
+  it('for the last month, whatever the end and due days are', () => {
+    const lastDays = Array.from(
+      { length: 31 },
+      (_, day) => `2028-01-${String(day + 1).padStart(2, '0')}`,
+    );
+    for (const customEndDate of ['2027-03-31', '2027-04-02', '2028-02-29', ...lastDays])
+      for (const rentDueDay of [1, 5, 15, 28])
+        for (const prorateLastMonth of [true, false])
+          for (const term of ['stops', 'goes on', 'month-to-month'] as const) {
+            const draft = lease({
+              rentDueDay,
+              prorateLastMonth,
+              ...(term === 'month-to-month'
+                ? { endOption: 'month-to-month' }
+                : { endOption: 'custom', customEndDate }),
+              options: term === 'goes on' ? ['auto-renew'] : [],
+            });
+            const about = `${customEndDate} due ${rentDueDay} ${prorateLastMonth} ${term}`;
+            const says = wording(draft);
+            // Nobody knows the last day of a lease that goes on, so it says how it will be worked out.
+            expect(says.has('move-out-month'), about).toBe(prorateLastMonth && term !== 'stops');
+            if (term !== 'stops') {
+              expect(says.has('last-month'), about).toBe(false);
+              continue;
+            }
+            const last = charges(draft).monthly.at(-1);
+            const part = last?.label.startsWith('Prorated') ? last : undefined;
+            expect(says.has('last-month'), about).toBe(Boolean(part));
+            const end = parseLeaseDate(customEndDate)!;
+            if (part) {
+              expect(says.get('last-month'), about).toContain(
+                `rent for ${longDate(part.date)} through ${longDate(end)} is ${amount(part.amountCents)} instead`,
+              );
+              expect(part.amountCents, about).toBeLessThan(177700);
+            }
+            // In full where the switch is off, or where the month is whole.
+            else if (last) expect(last.amountCents, about).toBe(177700);
           }
   });
 

@@ -135,7 +135,7 @@ async function seedDatabase() {
       id: lease.id, organizationId, unitId: lease.unitId, startDate: lease.startDate, endDate: lease.endDate,
       monthlyRent: cents(lease.rentCents), deposit: cents(depositCents), lateFee: '75.00', graceDays: 5,
       rentDueDay: draft.rentDueDay, moveInFee: draft.moveInFeeEnabled ? '150.00' : '0.00',
-      petDeposit: cents(petDepositCents), prorateFirstMonth: false, status: lease.status,
+      petDeposit: cents(petDepositCents), prorateFirstMonth: false, prorateLastMonth: false, status: lease.status,
       eSignStatus: lease.status === 'DRAFT' ? 'NOT_SENT' : 'SIGNED',
       signedAt: lease.status === 'DRAFT' ? null : day(lease.startDate, -7),
       templateId: template.id, templateVersion: template.version,

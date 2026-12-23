@@ -62,6 +62,8 @@ export const VALUE_SOURCES: Record<string, ValueSource> = {
   first_period: worked(STEP.rent),
   prorated_rent: worked(STEP.rent),
   first_rent_date: worked(STEP.rent),
+  last_period: worked(STEP.rent),
+  last_rent: worked(STEP.rent),
   grace_period_days: worked(STEP.rent),
 
   pet_deposit: { ...money('petDeposit'), step: STEP.details },

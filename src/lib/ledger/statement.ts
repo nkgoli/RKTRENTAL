@@ -8,12 +8,10 @@ import {
   addMonths,
   computeBalance,
   isPastGrace,
+  missingRent,
   monthKey,
   owedCharges,
   monthStart,
-  rentKey,
-  rentDueDate,
-  rentRunsOn,
   startOfUtcDay,
   type Cents,
   type ChargeKindName,
@@ -87,19 +85,22 @@ const monthName = (key: string) =>
 export const isReservedDescription = (value: string) =>
   /^(rent|prorated|late-fee|setup):/i.test(value.trim());
 
+/** Rent for some days of a month: its first, its last or the rest of it. */
+export const isPartRent = (charge: Pick<LedgerCharge, 'description' | 'coversThrough'>) =>
+  Boolean(charge.coversThrough) || /^prorated:/.test(charge.description ?? '');
+
 /** Human wording for a charge: generated keys become "October rent"; the unit lives in the group heading. */
-export function describeCharge(charge: Pick<LedgerCharge, 'kind' | 'description'>): string {
+export function describeCharge(
+  charge: Pick<LedgerCharge, 'kind' | 'description' | 'coversThrough'>,
+): string {
   const text = charge.description?.trim() ?? '';
   const setup = /^setup:(deposit|move-in-fee|pet-deposit):[^:]+$/.exec(text);
   if (setup) return SETUP_LABEL[setup[1]];
-  const prorated = /^prorated:[^:]+:(\d{4})-(\d{2})-\d{2}$/.exec(text);
-  if (prorated) return `Prorated ${monthName(`${prorated[1]}-${prorated[2]}`)} rent`;
-  const generated = /^(rent|late-fee):[^:]+:(\d{4}-\d{2})$/.exec(text);
-  if (generated)
-    return generated[1] === 'rent'
-      ? `${monthName(generated[2])} rent`
-      : `${monthName(generated[2])} late fee`;
-  return text || KIND_LABEL[charge.kind];
+  const generated = /^(rent|late-fee|prorated):[^:]+:(\d{4}-\d{2})(?:-\d{2})?$/.exec(text);
+  if (!generated) return text || KIND_LABEL[charge.kind];
+  const month = monthName(generated[2]);
+  if (generated[1] === 'late-fee') return `${month} late fee`;
+  return isPartRent(charge) ? `Prorated ${month} rent` : `${month} rent`;
 }
 
 /** In the order they are offered. */
@@ -173,29 +174,11 @@ export function scheduledRent(
   charges: LedgerCharge[],
   asOf: Date,
 ): LedgerCharge[] {
-  if (lease.status !== 'ACTIVE' || lease.monthlyRentCents <= 0) return [];
-  const have = new Set(charges.map((c) => c.description));
-  const today = startOfUtcDay(asOf).getTime();
-  const next = addMonths(monthKey(asOf), 1);
+  const today = startOfUtcDay(asOf);
+  const month = monthKey(asOf);
+  const next = addMonths(month, 1);
   const last = goesOn(lease) && monthKey(lease.endDate) < next ? next : monthKey(lease.endDate);
-  const out: LedgerCharge[] = [];
-  for (
-    let month = [monthKey(lease.startDate), monthKey(asOf)].sort().at(-1) as string;
-    month <= last;
-    month = addMonths(month, 1)
-  ) {
-    const description = rentKey(lease.id, month);
-    const dueDate = rentDueDate(month, lease.rentDueDay);
-    if (have.has(description) || dueDate.getTime() <= today || !rentRunsOn(lease, dueDate)) continue;
-    out.push({
-      leaseId: lease.id,
-      kind: 'RENT',
-      amountCents: lease.monthlyRentCents,
-      dueDate,
-      description,
-    });
-  }
-  return out;
+  return missingRent(lease, charges, month, last).filter(({ dueDate }) => dueDate > today);
 }
 
 /** Applies settled payments to charges oldest-first, remembering which payment paid which charge. */

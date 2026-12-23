@@ -204,6 +204,8 @@ async function leaseNotices(
       lateFee: true,
       graceDays: true,
       rentDueDay: true,
+      prorateFirstMonth: true,
+      prorateLastMonth: true,
       noticeGivenAt: true,
       moveOutDate: true,
       unit: { select: { ...home.select, leases: homeLeases } },

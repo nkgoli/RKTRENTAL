@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { EmptyState } from '@/components/RouteStates';
 import { KpiCard } from '@/components/dashboard/KpiCard';
-import { trendOf } from '@/components/dashboard/trend';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Alert } from '@/components/ui/Feedback';
@@ -12,6 +11,7 @@ import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS } from '@/lib/expenses';
 import { listMortgages } from '@/lib/mortgages/service';
 import { formatMoney } from '@/lib/properties/format';
 import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
+import { cardSeries } from '@/components/returns/card-series';
 import { propertyReportActivity } from '@/components/returns/report-activity';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
@@ -95,10 +95,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
     .filter((p) => p.metrics.noiCents !== 0)
     .sort((a, b) => b.metrics.noiCents - a.metrics.noiCents);
   const zeroNoi = shownProperties.length - noiRanking.length;
-  const noiSeries = monthly.map((m) => m.incomeCents - m.expensesCents);
-  const expenseSeries = monthly.map((m) => m.expensesCents);
-  const noiTrend = selected ? null : trendOf(noiSeries);
-  const expenseTrend = selected ? null : trendOf(expenseSeries, false);
+  const cards = selected ? null : cardSeries(monthly, period, now);
   const totalExpenses = expenseBreakdown.reduce((s, e) => s + e.amountCents, 0);
 
   return (
@@ -173,13 +170,9 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           <KpiCard
             label="Net operating income"
             value={formatUsd(metrics.noiCents)}
-            trend={noiTrend?.label}
-            trendWarm={noiTrend?.warm}
-            spark={
-              selected || noiSeries.length < 6 || new Set(noiSeries).size < 2
-                ? undefined
-                : noiSeries
-            }
+            trend={cards?.noi.trend?.label}
+            trendWarm={cards?.noi.trend?.warm}
+            spark={cards?.noi.spark}
             sparkTone="ok"
             sparkLabel="Monthly NOI"
           />
@@ -230,15 +223,11 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           <KpiCard
             label="Expense ratio"
             value={formatPercent(metrics.expenseRatio)}
-            trend={expenseTrend?.label}
-            trendWarm={expenseTrend?.warm}
-            spark={
-              selected || expenseSeries.length < 6 || new Set(expenseSeries).size < 2
-                ? undefined
-                : expenseSeries
-            }
+            trend={cards?.expenseRatio.trend?.label}
+            trendWarm={cards?.expenseRatio.trend?.warm}
+            spark={cards?.expenseRatio.spark}
             sparkTone="warm"
-            sparkLabel="Monthly expenses"
+            sparkLabel="Monthly expense ratio"
           />
         </section>
       )}

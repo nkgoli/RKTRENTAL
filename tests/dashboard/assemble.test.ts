@@ -120,6 +120,8 @@ describe('dashboard helpers', () => {
     expect(trendOf([100, 80])).toEqual({ label: '▼ 20%', warm: true });
     expect(trendOf([100, 120], false)).toEqual({ label: '▲ 20%', warm: true });
     expect(trendOf([0, 50])).toBeNull();
+    expect(trendOf([NaN, 50])).toBeNull();
+    expect(trendOf([50, NaN])).toBeNull();
     expect(trendOf([5])).toBeNull();
   });
 });

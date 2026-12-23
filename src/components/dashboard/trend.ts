@@ -1,11 +1,11 @@
-﻿export type Trend = { label: string; warm: boolean };
+export type Trend = { label: string; warm: boolean };
 
-/** Month-over-month change of the last two points; null when it cannot be computed. */
+/** The change between the last two points; null when there is none or it can't be worked out. */
 export function trendOf(values: readonly number[], goodWhenUp = true): Trend | null {
   if (values.length < 2) return null;
   const prev = values[values.length - 2]!;
   const last = values[values.length - 1]!;
-  if (prev === 0) return null;
+  if (!prev || Number.isNaN(last)) return null;
   const pct = Math.round(((last - prev) / Math.abs(prev)) * 100);
   if (pct === 0) return null;
   return {

@@ -1,6 +1,13 @@
 import type { LeaseStatus, Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { owedCents } from '@/lib/ledger/core';
+import {
+  computeBalance,
+  monthKey,
+  owedCharges,
+  rentStatus,
+  type LedgerCharge,
+  type LedgerPayment,
+} from '@/lib/ledger/core';
 import { homeLeases, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
 import { currentLease, endsWithin, nextLeases, nextStart, spanOf } from '@/lib/leases/current';
 import { EXPIRING_DAYS } from '@/lib/leases/queries';
@@ -23,6 +30,8 @@ export type TenantFilters = {
   pageSize?: number;
 };
 
+type Owed = { cents: number; late: boolean };
+
 export type TenantRow = {
   id: string;
   name: string;
@@ -32,7 +41,7 @@ export type TenantRow = {
   /** Owed on every lease they are on, the ones that are over included. */
   balanceCents: number;
   /** The leases it is owed on. Everyone on a lease owes all of it, so it is counted once in totals. */
-  owes: { leaseId: string; cents: number }[];
+  owes: ({ leaseId: string } & Owed)[];
   property: { id: string; name: string; isImplicit: boolean } | null;
   unit: { id: string; number: string } | null;
   /** `monthly`: it goes from month to month, so there is no end date to show. */
@@ -45,7 +54,7 @@ export type TenantStats = {
   endingSoon: number;
   /** Owed by the people who rent today. */
   outstandingCents: number;
-  lateTenants: number;
+  owingTenants: number;
   /** Owed by the people who moved out. */
   pastOwedCents: number;
 };
@@ -88,7 +97,22 @@ export function buildTenantWhere(
   return where;
 }
 
-type BalanceLease = Parameters<typeof owedCents>[0] & { id: string };
+type BalanceLease = Parameters<typeof owedCharges>[0] & { id: string; graceDays: number };
+
+/** What is owed on a lease by now, and whether rent of it is late, by the rule that Payments has. */
+function owedOn(
+  lease: BalanceLease,
+  charges: LedgerCharge[],
+  payments: LedgerPayment[],
+  today: Date,
+): Owed {
+  const owed = owedCharges(lease, charges, payments);
+  const month = monthKey(today);
+  return {
+    cents: computeBalance(owed, payments, today).outstandingCents,
+    late: rentStatus({ lease, month, charges: owed, payments, asOf: today }).status === 'LATE',
+  };
+}
 
 /** What is owed on each lease; settled ones are left out. Adding up finds the few to look at. */
 async function balancesFor(
@@ -96,8 +120,8 @@ async function balancesFor(
   organizationId: string,
   leases: BalanceLease[],
   today: Date,
-): Promise<Map<string, number>> {
-  const result = new Map<string, number>();
+): Promise<Map<string, Owed>> {
+  const result = new Map<string, Owed>();
   const byId = new Map(leases.map((lease) => [lease.id, lease]));
   if (!byId.size) return result;
   const leaseIds = [...byId.keys()];
@@ -124,13 +148,13 @@ async function balancesFor(
     client.payment.findMany({ where }),
   ]);
   for (const id of open) {
-    const cents = owedCents(
+    const owed = owedOn(
       byId.get(id)!,
       charges.filter((c) => c.leaseId === id).map(toLedgerCharge),
       payments.filter((p) => p.leaseId === id).map(toLedgerPayment),
       today,
     );
-    if (cents > 0) result.set(id, cents);
+    if (owed.cents > 0) result.set(id, owed);
   }
   return result;
 }
@@ -185,7 +209,7 @@ export function organizationTenants(
       const current = leases[0] ?? null;
       const span = current && spanOf(current, now, nextStart(current));
       const owes = leases.flatMap(({ id }) =>
-        balances.has(id) ? [{ leaseId: id, cents: balances.get(id)! }] : [],
+        balances.has(id) ? [{ leaseId: id, ...balances.get(id)! }] : [],
       );
       const balance = owes.reduce((sum, { cents }) => sum + cents, 0);
       return {
@@ -195,7 +219,7 @@ export function organizationTenants(
         phone: tenant.phone,
         status: deriveStatus(
           leases.map((l) => l.status),
-          balance,
+          owes.some(({ late }) => late),
         ),
         balanceCents: balance,
         owes,
@@ -293,7 +317,7 @@ export function organizationTenants(
           (lease) => endsWithin(lease, EXPIRING_DAYS, today) && !next.has(lease.id),
         ).length,
         outstandingCents,
-        lateTenants: renting.filter((r) => r.balanceCents > 0).length,
+        owingTenants: renting.filter((r) => r.balanceCents > 0).length,
         pastOwedCents: owedOnce(
           rows.filter((r) => r.status === 'PAST'),
           counted,
@@ -361,7 +385,7 @@ export function organizationTenants(
         .filter((lease) => lease.status !== 'DRAFT')
         .map((lease) => ({
           lease,
-          cents: owedCents(
+          ...owedOn(
             lease,
             lease.charges.map(toLedgerCharge),
             lease.payments.map(toLedgerPayment),
@@ -381,7 +405,7 @@ export function organizationTenants(
         balanceCents: balance,
         status: deriveStatus(
           leases.map((l) => l.status),
-          balance,
+          owes.some(({ late }) => late),
         ),
       };
     },

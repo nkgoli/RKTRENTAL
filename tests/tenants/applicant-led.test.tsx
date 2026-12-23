@@ -31,7 +31,7 @@ vi.mock('@/lib/tenants/queries', () => ({
       moveIns30: 0,
       endingSoon: 0,
       outstandingCents: 0,
-      lateTenants: 0,
+      owingTenants: 0,
     }),
     formOptions: async () => [{ id: 'maple', name: 'Maple Court', units: [] }],
     setupRows: async () => [],

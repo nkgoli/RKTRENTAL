@@ -282,6 +282,30 @@ describe('rent roll status', () => {
     ).toBe('PENDING');
   });
 
+  it('is not Late with rent that is on its way, whatever else is open', () => {
+    const [september, october] = planRentCharges(
+      lease,
+      [],
+      [pay(1, 'SUCCEEDED', '2026-09-02')],
+      d('2026-10-14'),
+    ).map(asCharge);
+    const status = (open: LedgerCharge[], cents: number, asOf: string) =>
+      rentStatus({
+        ...base,
+        charges: open,
+        payments: [pay(cents, 'PENDING')],
+        asOf: d(asOf),
+      }).status;
+    const fee = { ...october, kind: 'LATE_FEE' as const, amountCents: 7500, description: 'fee' };
+    expect(status([october, { ...fee, dueDate: d('2026-10-10') }], 185000, '2026-10-14')).toBe(
+      'PENDING',
+    );
+    // October still has its days of grace. After that, only September is on its way.
+    expect(status([september, october], 185000, '2026-10-05')).toBe('PENDING');
+    expect(status([september, october], 185000, '2026-10-07')).toBe('LATE');
+    expect(status([october], 184999, '2026-10-14')).toBe('LATE');
+  });
+
   it('a failed payment leaves rent Late', () => {
     expect(
       rentStatus({ ...base, payments: [pay(185000, 'FAILED')], asOf: d('2026-10-14') }).status,

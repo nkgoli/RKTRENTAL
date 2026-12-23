@@ -152,7 +152,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         });
         expect(await directory.stats()).toMatchObject({
           activeTenants: 1,
-          lateTenants: 1,
+          owingTenants: 1,
           outstandingCents: 32_000,
           // Kim and Lee owe the same $500, and the $70 is counted with Nora.
           pastOwedCents: 114_200,
@@ -169,6 +169,24 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           client,
         );
         expect(endedBalanceCents).toBe(121_200);
+      });
+    });
+
+    it('is not late with rent that nobody owes on an earlier home', async () => {
+      await rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        // October was charged before they moved in September. What they owe there is the deposit.
+        const before = await h.lease(['Max Moved'], {});
+        await h.charge(before.id, '900.00', '2025-10-01', 'DEPOSIT');
+        await h.charge(before.id, '1000.00', '2026-10-01');
+        const home = await h.lease([], { status: 'ACTIVE', endDate: d('2027-09-30') });
+        await client.leaseTenant.create({
+          data: { organizationId: h.organizationId, leaseId: home.id, tenantId: before.tenantId },
+        });
+        const directory = organizationTenants(h.organizationId, client, now);
+        const max = { status: 'CURRENT', balanceCents: 90_000 };
+        expect(await directory.detail(before.tenantId)).toMatchObject(max);
+        expect((await directory.list()).rows).toMatchObject([max]);
       });
     });
 

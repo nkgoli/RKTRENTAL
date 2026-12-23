@@ -123,7 +123,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
             label="Tenant balances"
             eyebrow="Tenant balances"
             value={formatMoney(stats.outstandingCents / 100)}
-            detail={`open across ${stats.lateTenants} ${stats.lateTenants === 1 ? 'tenant' : 'tenants'}`}
+            detail={`open across ${stats.owingTenants} ${stats.owingTenants === 1 ? 'tenant' : 'tenants'}`}
             footer={
               <Link className="btn btn-secondary btn-sm" href="/payments?filter=open">
                 Review open balances →

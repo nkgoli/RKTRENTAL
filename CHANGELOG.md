@@ -135,6 +135,8 @@ All notable changes to RocketRental. This project uses semantic versioning.
 ### Rent, late tenants and payouts
 
 - A tenant is late once any rent is unpaid past its grace period. Last month's debt used to look current again when the new month began.
+- **People** goes by the same rule. It called everybody late who owed anything, so on the first of a month that was nearly everybody.
+- Nobody is late with rent that is on its way from their bank, also when a fee or the next rent is open.
 - Home and Payments show how much of this month's rent is paid, whenever the money came in. Rent paid early was missing, and money for an older month was counted.
 - Somebody who moves in partway through a month is on Home and Payments right away, with the rent for the first days and the deposit. They were missing until the next month, and so was open rent in the month a lease ends.
 - Running payouts for one property pays that property only.

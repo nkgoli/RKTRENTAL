@@ -59,12 +59,13 @@ describe('parseNewTenantInput', () => {
 });
 
 describe('status helpers', () => {
-  it('derives status from lease states and balance', () => {
-    expect(deriveStatus(['ACTIVE'], 0)).toBe('CURRENT');
-    expect(deriveStatus(['ACTIVE', 'ENDED'], 100)).toBe('LATE');
-    expect(deriveStatus(['ENDED'], 0)).toBe('PAST');
-    expect(deriveStatus(['DRAFT'], 0)).toBe('PROSPECT');
-    expect(deriveStatus([], 0)).toBe('PROSPECT');
+  it('derives status from lease states and late rent', () => {
+    expect(deriveStatus(['ACTIVE'], false)).toBe('CURRENT');
+    expect(deriveStatus(['ACTIVE', 'ENDED'], true)).toBe('LATE');
+    expect(deriveStatus(['ENDED'], false)).toBe('PAST');
+    expect(deriveStatus(['ENDED'], true)).toBe('PAST');
+    expect(deriveStatus(['DRAFT'], false)).toBe('PROSPECT');
+    expect(deriveStatus([], false)).toBe('PROSPECT');
   });
 
   it('parses and matches filters', () => {

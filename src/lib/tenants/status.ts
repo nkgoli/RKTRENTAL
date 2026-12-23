@@ -19,8 +19,8 @@ export const STATUS_TONE: Record<TenantStatus, 'success' | 'danger' | 'neutral' 
 
 type LeaseStatusLike = 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';
 
-export function deriveStatus(leaseStatuses: LeaseStatusLike[], balance: number): TenantStatus {
-  if (leaseStatuses.includes('ACTIVE')) return balance > 0 ? 'LATE' : 'CURRENT';
+export function deriveStatus(leaseStatuses: LeaseStatusLike[], late: boolean): TenantStatus {
+  if (leaseStatuses.includes('ACTIVE')) return late ? 'LATE' : 'CURRENT';
   if (leaseStatuses.some((s) => s === 'ENDED' || s === 'TERMINATED')) return 'PAST';
   return 'PROSPECT';
 }

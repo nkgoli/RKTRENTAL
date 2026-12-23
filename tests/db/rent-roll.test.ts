@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadPaymentsOverview, runOwnerPayouts, setupKey } from '@/lib/ledger';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
+import { organizationTenants } from '@/lib/tenants/queries';
 import { rolledBack } from './rolled-back';
 
 /** A month's rent roll: what is paid, what is open and who is late, seen on different days. */
@@ -92,6 +93,41 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('rent roll (PostgreSQL)'
         lateCents: 0,
         outstandingCents: 185000,
       });
+    });
+  });
+
+  it('calls somebody late on the same day as People does', async () => {
+    await rolledBack(prisma, async (client) => {
+      const { organizationId, leases, pay, read } = await roll(client);
+      const { id } = await client.tenant.create({ data: { organizationId, name: 'Alex Rivera' } });
+      await client.leaseTenant.create({
+        data: { organizationId, leaseId: leases[0].leaseId, tenantId: id, isPrimary: true },
+      });
+      const said = async (day: string) => {
+        const { rows } = await read('2026-12', day);
+        const people = organizationTenants(organizationId, client, d(day));
+        const [person] = (await people.list()).rows;
+        const late = await people.list({ status: 'late' });
+        expect((await people.detail(id))!.status).toBe(person.status);
+        expect(late.total).toBe(person.status === 'LATE' ? 1 : 0);
+        return [rows[0].status, person.status, person.balanceCents];
+      };
+      expect(await said('2026-12-01')).toEqual(['LATE', 'LATE', 370000]);
+      await pay(0, '1850', '2026-12-01');
+      // December is owed, and has until the 6th.
+      expect(await said('2026-12-02')).toEqual(['PENDING', 'CURRENT', 185000]);
+      expect(await said('2026-12-06')).toEqual(['PENDING', 'CURRENT', 185000]);
+      expect(await organizationTenants(organizationId, client, d('2026-12-06')).stats()).toEqual(
+        expect.objectContaining({ outstandingCents: 185000, owingTenants: 1 }),
+      );
+      expect(await said('2026-12-07')).toEqual(['LATE', 'LATE', 185000]);
+      const { id: transfer } = await pay(0, '1850', '2026-12-08');
+      const settle = (status: 'PENDING' | 'SUCCEEDED') =>
+        client.payment.update({ where: { id: transfer }, data: { status } });
+      await settle('PENDING');
+      expect(await said('2026-12-08')).toEqual(['PENDING', 'CURRENT', 185000]);
+      await settle('SUCCEEDED');
+      expect(await said('2026-12-10')).toEqual(['PAID', 'CURRENT', 0]);
     });
   });
 

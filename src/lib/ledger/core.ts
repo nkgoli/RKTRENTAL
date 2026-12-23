@@ -704,32 +704,34 @@ export const monthRent = (leaseId: string, month: string, charges: LedgerCharge[
 
 /**
  * Status of one month's rent for a lease, as shown on the rent roll. While an earlier month is late,
- * this one is too: also where a manager let go of its own rent.
+ * this one is too: also where a manager let go of its own rent. Nobody is late with rent that is on
+ * its way from their bank.
  */
 export function rentStatus(input: {
-  lease: LeaseTerms;
+  lease: Pick<LeaseTerms, 'id' | 'graceDays'>;
   month: string;
   charges: LedgerCharge[];
   payments: LedgerPayment[];
   asOf: Date;
 }): { status: RentStatus; outstandingCents: Cents } {
   const { lease, month, charges, payments, asOf } = input;
+  const end = monthStart(addMonths(month, 1));
+  const openRent = (counted: LedgerPayment[]) =>
+    computeBalance(charges, counted).allocations.filter(
+      ({ charge, outstandingCents: cents }) =>
+        cents > 0 && charge.kind === 'RENT' && charge.dueDate < end,
+    );
   const rent = monthRent(lease.id, month, charges);
-  const balance = computeBalance(charges, payments);
-  const open = balance.allocations.filter(
-    ({ charge, outstandingCents: cents }) =>
-      cents > 0 && charge.kind === 'RENT' && charge.dueDate < monthStart(addMonths(month, 1)),
-  );
+  const open = openRent(payments);
   const outstandingCents = open
     .filter((a) => rent.includes(a.charge))
     .reduce((sum, a) => sum + a.outstandingCents, 0);
   if (rent.length && !open.length) return { status: 'PAID', outstandingCents };
-  // Pending payments cover what is left (e.g. an ACH debit in flight): wait for the provider.
-  if (balance.pendingCents >= balance.outstandingCents && balance.pendingCents > 0)
-    return { status: 'PENDING', outstandingCents };
   const late =
     monthStart(month) <= asOf &&
-    open.some(({ charge }) => isPastGrace(charge.dueDate, lease.graceDays, asOf));
+    openRent(onItsWay(payments)).some(({ charge }) =>
+      isPastGrace(charge.dueDate, lease.graceDays, asOf),
+    );
   return { status: late ? 'LATE' : 'PENDING', outstandingCents };
 }
 

@@ -130,7 +130,7 @@ describe('payment reminder composer (synthetic recipients only)', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Preview reminder' }));
     const heading = await screen.findByRole('heading', { name: /^Confirm (sandbox )?reminder$/ });
-    expect(document.activeElement).toBe(heading);
+    await waitFor(() => expect(document.activeElement).toBe(heading));
     const review = heading.closest('section')!;
     expect(within(review).getByText('Edited synthetic message')).toBeTruthy();
     let finish!: (value: unknown) => void;

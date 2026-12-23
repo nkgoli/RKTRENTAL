@@ -51,7 +51,7 @@ it('keeps the email, clears and focuses the password after rejected credentials'
   await waitFor(() => expect(password.value).toBe(''));
   expect(email.value).toBe('alex@example.com');
   expect(password.getAttribute('aria-invalid')).toBe('true');
-  expect(document.activeElement).toBe(password);
+  await waitFor(() => expect(document.activeElement).toBe(password));
   expect(screen.getByRole('link', { name: 'Forgot password?' }).getAttribute('href')).toBe(
     '/recover',
   );

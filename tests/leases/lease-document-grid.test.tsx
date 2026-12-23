@@ -145,6 +145,6 @@ describe('lease documents', () => {
     expect(fetch).toHaveBeenLastCalledWith('/api/files/file-1', { method: 'DELETE' });
     expect(toast()).toContain('Original.pdf deleted');
     expect(screen.getByText('No lease documents yet.')).toBeTruthy();
-    expect(document.activeElement).not.toBe(document.body);
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 });

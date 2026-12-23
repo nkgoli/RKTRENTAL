@@ -94,7 +94,7 @@ describe('the page an invite opens', () => {
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toContain('This link no longer works.'),
     );
-    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
     expect(screen.getByRole('link', { name: 'Get a new link' }).getAttribute('href')).toBe(
       '/recover',
     );

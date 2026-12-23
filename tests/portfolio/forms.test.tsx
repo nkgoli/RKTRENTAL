@@ -93,7 +93,7 @@ describe('property and unit form validation', () => {
     expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
       'Enter a property name.',
     );
-    expect(document.activeElement).toBe(input);
+    await waitFor(() => expect(document.activeElement).toBe(input));
     expect((screen.getByRole('textbox', { name: 'City' }) as HTMLInputElement).value).toBe(
       'Retained city',
     );

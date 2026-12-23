@@ -1059,7 +1059,7 @@ describe('scenario examples and merged failure recovery', () => {
         const correct = await screen.findByRole('button', {
           name: 'Correct highlighted assumption',
         });
-        expect(screen.getByRole('alertdialog').contains(document.activeElement)).toBe(true);
+        await waitFor(() => expect(screen.getByRole('alertdialog').contains(document.activeElement)).toBe(true));
         fireEvent.click(correct);
       }
       await waitFor(() =>

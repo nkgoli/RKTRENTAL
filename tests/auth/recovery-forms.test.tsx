@@ -35,7 +35,7 @@ it('announces the same conditional inbox confirmation without exposing a reset l
   await waitFor(() =>
     expect(screen.getByRole('status').textContent).toContain('If an account uses'),
   );
-  expect(document.activeElement).toBe(screen.getByRole('status'));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('status')));
   expect(screen.queryByRole('link', { name: 'Change password' })).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Try another email' }));
   expect(document.activeElement).toBe(screen.getByLabelText('Email address'));
@@ -68,5 +68,5 @@ it('clears entered passwords and focuses the server error when a token has been 
   await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('already been used'));
   expect(password.value).toBe('');
   expect(confirmation.value).toBe('');
-  expect(document.activeElement).toBe(screen.getByRole('alert'));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')));
 });

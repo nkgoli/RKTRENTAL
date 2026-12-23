@@ -106,7 +106,7 @@ describe('the template editor', () => {
     await user.click(screen.getByRole('button', { name: 'Publish' }));
     expect(mocks.publish).not.toHaveBeenCalled();
     expect(await screen.findByText('Add a title.')).toBeTruthy();
-    expect(document.activeElement).toBe(title);
+    await waitFor(() => expect(document.activeElement).toBe(title));
     expect(title.getAttribute('aria-describedby')).toBe('title-problem-deposit');
     await user.type(title, 'Deposit');
     expect(screen.queryByText('Add a title.')).toBeNull();

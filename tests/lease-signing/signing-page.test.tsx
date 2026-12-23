@@ -169,7 +169,7 @@ describe('signing a lease', () => {
     fireEvent.submit(form());
 
     const done = await screen.findByText('You signed this lease.');
-    expect(document.activeElement).toBe(done);
+    await waitFor(() => expect(document.activeElement).toBe(done));
     expect(server).toHaveBeenCalledTimes(1);
     const [url, request] = server.mock.calls[0];
     expect([url, request?.method]).toEqual(['/api/leases/lease-one/signing', 'POST']);
@@ -211,7 +211,7 @@ describe('signing a lease', () => {
     fireEvent.submit(form());
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Review the current lease before signing.');
-    expect(document.activeElement).toBe(alert);
+    await waitFor(() => expect(document.activeElement).toBe(alert));
     expect([submit().disabled, consent().disabled, name().disabled]).toEqual([true, true, true]);
     expect(consent().checked).toBe(false);
 

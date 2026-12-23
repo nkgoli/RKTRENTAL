@@ -7,7 +7,8 @@ FROM node:22-alpine AS deps
 WORKDIR /app
 RUN apk add --no-cache openssl libc6-compat
 COPY package.json package-lock.json ./
-COPY prisma/package.json prisma/package-lock.json ./prisma/
+# The schema too: installing also generates the Prisma client from it.
+COPY prisma/package.json prisma/package-lock.json prisma/schema.prisma ./prisma/
 RUN npm ci
 
 FROM node:22-alpine AS builder

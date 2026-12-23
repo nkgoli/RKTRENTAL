@@ -4,6 +4,10 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ## [Unreleased] — 2026-12-22
 
+### Deployment
+
+- The Docker image builds again. Installing the packages needs the database schema, which was copied in too late.
+
 ### Month-to-month leases
 
 - Rent goes on after the end date of a lease that continues month to month, and for one without an end, until somebody moves out or the next lease on the home starts. It used to stop without a word.

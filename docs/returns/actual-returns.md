@@ -1,10 +1,11 @@
-# Actual returns contract (v1)
+# Actual returns contract (v3)
 
 Recorded, period-scoped returns for **one property**, for comparison with ROI projections.
 It reads the rent ledger and expense records only, never writes, and never fills a gap with
-an assumption. The existing returns screen (`computeReturns` / `loadReturnsOverview` in
-`src/lib/returns/core.ts` and `queries.ts`) is unchanged; it still defaults debt service to 0
-and appreciation to 3%/yr, and those defaults must not be presented as actual results.
+an assumption. The returns screen (`computeReturns` / `loadReturnsOverview` in
+`src/lib/returns/core.ts` and `queries.ts`) counts the same loan payments, but takes a property
+without a mortgage for one without a loan and assumes 3% appreciation a year. Those two must not be
+presented as actual results.
 
 ## Entry points
 
@@ -60,9 +61,9 @@ propagate; they are never disguised as missing data. DTOs are plain JSON (ISO st
 | `Payment` PENDING / FAILED / REFUNDED | Excluded from income; summarized in `income.excluded`. Partial refunds already shrink the SUCCEEDED row (ledger rule), so receipts are net of refunds. Settled rows without `paidAt` belong to no period (`undatedCount`).                                                                                                                                                 |
 | `Charge` RENT due in period           | `scheduled.billedRent`: billed, not collected.                                                                                                                                                                                                                                                                                                                             |
 | `Expense`                             | Summed per category in SQL over the **full** period (no 1000-row cap, unlike the analysis draft facts). Manually entered; completeness is not verified.                                                                                                                                                                                                                    |
-| `Property.loanAmount`                 | Explicit `0` is the only recorded statement of no debt → actual debt service `zero`.                                                                                                                                                                                                                                                                                       |
-| `Property.annualDebtService`          | A schedule, not a payment record: only `scheduled.debtService` (prorated months÷12 or days÷365). Its column default `0` is **not** treated as no debt unless the loan amount is explicitly 0.                                                                                                                                                                              |
-| `purchasePrice`, `downPayment`        | Denominators only. Cash invested = down payment, or the price when the loan amount is explicitly 0.                                                                                                                                                                                                                                                                        |
+| `Property.loanAmount`                 | Explicit `0` states that there is no debt → actual debt service `zero`, unless a mortgage is entered. Missing or positive without a mortgage → `unavailable`.                                                                                                                                                                                                              |
+| `Mortgage`                            | Entered by a manager under Returns: one payment a month from the first to the last. Counted once due, from the month the records of the property begin (added, first settled rent or first expense), also on the returns screen.                                                                                                                                           |
+| `purchasePrice`, `downPayment`        | Denominators only. Cash invested = down payment, else the price less a known loan amount; unknown while nobody said how much was borrowed.                                                                                                                                                                                                                                 |
 | Never used                            | Appreciation, projected/forecast rent (`roiInputs`), listed/market rent, vacancy, assumed debt, zero-filled expenses (`excludedAssumptions`).                                                                                                                                                                                                                              |
 
 ## Observations and coverage
@@ -72,12 +73,13 @@ propagate; they are never disguised as missing data. DTOs are plain JSON (ISO st
 - `recorded`: rows exist; `cents` is their sum.
 - `zero`: `cents: 0` from an explicit observation: the ledger evidences **every** day of the
   period and shows no receipts of that class (rent billed, nothing collected), a zero-sum expense
-  row, or an explicit zero loan amount. Partial evidence without rows is never `zero`.
+  row, an explicit zero loan amount, or mortgages with nothing due. Partial evidence without rows is
+  never `zero`.
 - `unavailable`: `cents: null` plus `reason`. Render "—"/"Not recorded", **never 0**. Absence of
   expense rows is always `unavailable`.
 
 `coverage` = `{ status: complete | partial | none, observedDays, periodDays, recordedFrom,
-recordedTo, gaps[], hasHistory }` (contract version 2). Coverage comes only from evidence for the
+recordedTo, gaps[], hasHistory }` (since contract version 2). Coverage comes only from evidence for the
 period itself; the earliest record never vouches for later days:
 
 - **Ledger (rent and receipts)**: a day is evidenced when it is inside a non-draft lease term and
@@ -89,6 +91,8 @@ period itself; the earliest record never vouches for later days:
   every metric derived from them are `partial`, and a `zero` cannot be inferred.
 - **Expenses**: only calendar months with at least one recorded expense are evidenced; other
   months are listed as gaps ("No expense recorded in …").
+- **Loan payments**: with a mortgage, every day from the month the records of the property begin.
+  Earlier days are a gap: no rent is known for them either.
 - Days after as-of are a gap. `recordedFrom`/`recordedTo` are the first and last evidenced days.
   `hasHistory` says whether the source has any record for the property at all.
 
@@ -102,23 +106,23 @@ period is mixed or unapplied.
 A missing input makes the value `null` and is listed; incomplete coverage keeps the value with
 `status: 'partial'` and lists why.
 
-| Metric (period, not annualized) | Formula / requirement                                                           |
-| ------------------------------- | ------------------------------------------------------------------------------- |
-| `actual.operatingIncome`        | confirmed rent + other income (needs rent not unavailable)                      |
-| `actual.noi`                    | operating income − recorded expenses (needs expenses recorded or zero)          |
-| `actual.cashFlow`               | NOI − actual debt service (only with explicit zero loan; otherwise unavailable) |
-| `actual.expenseRatio`           | expenses ÷ operating income (needs positive income)                             |
-| `actual.periodCapRate`          | NOI ÷ purchase price                                                            |
-| `actual.periodCashOnCash`       | cash flow ÷ cash invested                                                       |
+| Metric (period, not annualized) | Formula / requirement                                                  |
+| ------------------------------- | ---------------------------------------------------------------------- |
+| `actual.operatingIncome`        | confirmed rent + other income (needs rent not unavailable)             |
+| `actual.noi`                    | operating income − recorded expenses (needs expenses recorded or zero) |
+| `actual.cashFlow`               | NOI − actual debt service (needs a mortgage or an explicit zero loan)  |
+| `actual.expenseRatio`           | expenses ÷ operating income (needs positive income)                    |
+| `actual.periodCapRate`          | NOI ÷ purchase price                                                   |
+| `actual.periodCashOnCash`       | cash flow ÷ cash invested                                              |
 
-Separately labelled, never mixed into `actual`: `scheduled.billedRent`, `scheduled.debtService`
-(`basis: 'scheduled'`), `estimates.cashFlowAfterScheduledDebt` (`scheduled`),
-`estimates.annualizedNoi` and `estimates.annualizedCapRate` (`basis: 'annualized'`, ×12÷months
-or ×365÷days, no seasonality adjustment).
+Separately labelled, never mixed into `actual`: `scheduled.billedRent`, `estimates.annualizedNoi`
+and `estimates.annualizedCapRate` (`basis: 'annualized'`, ×12÷months or ×365÷days, no seasonality
+adjustment). `debtService.financed` says whether there is a loan at all; `null` when nobody said.
 
 ## Examples (abridged)
 
-Complete (Jan–Mar 2026, three on-time rents, two expense categories, financed):
+Complete (Jan–Mar 2026, three on-time rents, two expense categories, a loan without a mortgage
+entered):
 
 ```json
 {
@@ -139,14 +143,14 @@ Complete (Jan–Mar 2026, three on-time rents, two expense categories, financed)
     "actual": {
       "status": "unavailable",
       "cents": null,
-      "reason": "Loan payments are not recorded; see scheduled debt service."
-    }
+      "reason": "No mortgage is entered for this property."
+    },
+    "financed": true
   },
   "actual": {
     "noi": { "status": "derived", "value": 299950, "unit": "cents", "missing": [] },
     "cashFlow": { "status": "unavailable", "value": null, "missing": ["actualDebtService"] }
   },
-  "scheduled": { "debtService": { "basis": "scheduled", "value": 450000 } },
   "estimates": { "annualizedNoi": { "basis": "annualized", "status": "derived", "value": 1199800 } }
 }
 ```
@@ -210,7 +214,7 @@ Zero (rent billed but nothing collected; explicit zero loan):
     "confirmedRent": { "status": "zero", "cents": 0, "coverage": { "status": "complete" } }
   },
   "scheduled": { "billedRent": { "status": "recorded", "cents": 450000 } },
-  "debtService": { "actual": { "status": "zero", "cents": 0 } }
+  "debtService": { "actual": { "status": "zero", "cents": 0 }, "financed": false }
 }
 ```
 
@@ -234,8 +238,8 @@ Zero (rent billed but nothing collected; explicit zero loan):
   rent charges are generated for a month, its receipts are `unapplied`.
 - Allocation is recomputed from current rows: later refunds or backdated charges can reclassify
   earlier receipts.
-- Expense completeness, capital expenditure, owner contributions and actual loan payments are not
-  recorded. Single currency, no FX. Day boundaries are UTC.
+- Expense completeness, capital expenditure and owner contributions are not recorded. A loan payment
+  counts as paid on the day it is due. Single currency, no FX. Day boundaries are UTC.
 
 ## Verification
 

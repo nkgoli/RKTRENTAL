@@ -7,7 +7,7 @@ const base = {
   property: {
     purchasePriceCents: 30_000_000,
     downPaymentCents: 6_000_000,
-    annualDebtServiceCents: 900_000,
+    debtServiceCents: 900_000,
   },
   units: [
     { id: 'unit-a', number: 'A', status: 'OCCUPIED', monthlyRentCents: 200_000, listedRentCents: 220_000 },

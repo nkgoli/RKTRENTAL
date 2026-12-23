@@ -31,7 +31,7 @@ const properties = ['a', 'b'].map((id) => ({
 }));
 const facts = {
   downPayment: null,
-  annualDebtService: 0,
+  monthlyMortgage: null,
   scheduledMonthlyRent: null,
   expenses: [],
   expenseHistoryTruncated: false,
@@ -58,8 +58,8 @@ function recorded(request: { propertyId: string; from: string; to: string }, emp
       purchasePriceCents: 30_000_000,
       downPaymentCents: 6_000_000,
       loanAmountCents: 24_000_000,
-      annualDebtServiceCents: 1_800_000,
     },
+    loans: null,
     period: p.period,
     asOf: new Date(`${request.to}T23:00:00Z`),
     leases: empty ? [] : [{ id: 'L1', startDate: d('2020-01-01'), endDate: d('2030-12-31') }],

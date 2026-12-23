@@ -58,8 +58,9 @@ Existing properties retain null and continue using their recorded source facts.
 `purchasePrice` and `loanAmount` are written to the existing Decimal columns in
 the same transaction as the property and optional JSON. They are removed from
 the JSON so there is no second price/debt value to become stale. No loan terms,
-down payment amount or annual debt service are inferred or written. Existing
-`downPayment` and `annualDebtService` remain historical facts, not forecast terms.
+down payment amount or mortgage payments are inferred or written. An existing
+`downPayment` and the mortgages under Returns remain historical facts, not
+forecast terms.
 
 `propertiesDb(...).getProperty(id).roiInputs` returns the editable envelope with
 canonical price/debt restored as numbers and all supplied assumptions available.
@@ -98,8 +99,8 @@ one transaction; property updates and ROI patches also share one transaction.
    provenance. The schedule remains separately available in `facts` even when
    overridden. Forecast rent is never written back to leases.
 4. Unknown inputs remain absent. Listed/market rents, collected payments,
-   historical expenses, historical down payment, and historical annual debt
-   service never become inferred forecast assumptions. No market rates, growth,
+   historical expenses, historical down payment, and entered mortgage
+   payments never become inferred forecast assumptions. No market rates, growth,
    vacancies, fees, dates or projection defaults are invented.
 
 Fixed maintenance/capex/management amounts take precedence over their percentages,

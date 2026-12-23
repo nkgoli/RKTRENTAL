@@ -94,7 +94,7 @@ describe('returns presentation', () => {
       property: {
         purchasePriceCents: 10000000,
         downPaymentCents: 2000000,
-        annualDebtServiceCents: 0,
+        debtServiceCents: 0,
       },
       units: [
         {

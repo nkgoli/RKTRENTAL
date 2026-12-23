@@ -48,13 +48,15 @@ function draftFor(roiInputs: unknown, roiProvenance: unknown) {
     purchasePrice: 2830000,
     loanAmount: 1980000,
     downPayment: 850000,
-    annualDebtService: 36000,
     roiInputs,
     roiProvenance,
     units: [],
     expenses: [],
   };
-  const db = { property: { findFirst: async () => row } } as unknown as PrismaClient;
+  const db = {
+    property: { findFirst: async () => row },
+    mortgage: { findMany: async () => [] },
+  } as unknown as PrismaClient;
   return analysisService({ organizationId: 'seed-rocket-rental', role: 'MANAGER' }, db).loadDraft(
     maple.id,
     new Date('2026-10-20T00:00:00Z'),

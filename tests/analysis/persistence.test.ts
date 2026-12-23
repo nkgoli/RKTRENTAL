@@ -38,12 +38,23 @@ describe.skipIf(process.env.RUN_ANALYSIS_DB !== '1')(
                   purchasePrice: '123456.78',
                   loanAmount: '60000.25',
                   downPayment: '63456.53',
-                  annualDebtService: '7200.12',
                 }
               : {}),
           },
         });
       }
+      await db.mortgage.createMany({
+        data: [
+          { firstPaymentOn: '2020-01-01', lastPaymentOn: '2025-12-01', monthlyPayment: '999' },
+          { firstPaymentOn: '2026-01-01', lastPaymentOn: null, monthlyPayment: '600.01' },
+        ].map((loan) => ({
+          organizationId: 'analysis-a',
+          propertyId: 'property-a',
+          monthlyPayment: loan.monthlyPayment,
+          firstPaymentOn: new Date(loan.firstPaymentOn),
+          lastPaymentOn: loan.lastPaymentOn && new Date(loan.lastPaymentOn),
+        })),
+      });
       await db.unit.create({
         data: {
           id: 'unit-a',
@@ -101,6 +112,8 @@ describe.skipIf(process.env.RUN_ANALYSIS_DB !== '1')(
       expect(draft.data.payload.input.income).toEqual({ monthlyRent: 1850.25 });
       expect(draft.data.payload.input.expenses).toBeUndefined();
       expect(draft.data.facts.expenses[0].amount).toBe(123.45);
+      // Only the loan that goes on.
+      expect(draft.data.facts.monthlyMortgage).toBe(600.01);
       expect(draft.data.payload.evidence.some((e) => e.sourceId === 'lease-a')).toBe(true);
       expect(draft.data.missing.length).toBeGreaterThan(0);
       // No recorded property price/debt/lease fact mutation occurred.

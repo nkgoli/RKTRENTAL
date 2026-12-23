@@ -102,7 +102,7 @@ Use four distinct categories in the product:
 
 Minimum ROI persistence needs an organization/property association, schema version, named base, editable input snapshot, source/as-of metadata, save version and actor/time. Scenarios should store explicit overrides against a known base. Reopen the saved snapshot rather than silently replacing reviewed assumptions with fresh defaults. Retain unsaved edits on save failure, expose saving/saved/error feedback and protect against stale concurrent saves. Reload is an explicit discard action.
 
-The current Property model has purchasePrice, downPayment, loanAmount and annualDebtService, but not the full rate/term/growth/expense/tax assumption set. Current Unit/Lease data can seed rent; an aggregate full-occupancy baseline must identify how vacant units are treated. Do not infer loan rate/term from annualDebtService or silently import generic RealROI example values.
+The current Property model has purchasePrice, downPayment, loanAmount and the payments of its mortgages, but not the full rate/term/growth/expense/tax assumption set. Current Unit/Lease data can seed rent; an aggregate full-occupancy baseline must identify how vacant units are treated. Do not infer loan rate/term from mortgage payments or silently import generic RealROI example values.
 
 Keep currency conversions at an explicit adapter boundary: existing returns helpers use cents, public DealInput uses dollar amounts, and displayed percentages may originate as ratio fractions. The public and internal revalidation schemas both accept RocketRental CUIDs and other nonempty IDs up to 200 characters. Pass the authorized property ID directly; no omission workaround is needed. The engine does not perform organization authorization.
 

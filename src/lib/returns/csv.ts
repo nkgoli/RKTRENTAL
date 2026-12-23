@@ -17,9 +17,9 @@ function cell(value: string, untrustedText = false): string {
 
 /**
  * Builds the owner-ready CSV export: one row per property plus a Portfolio
- * total row. Debt service is the scheduled annual figure, ROI adds assumed appreciation and
- * yield uses scheduled rent; their headers say so, keeping them apart from recorded results. Money is plain dollars with two places and ratios are percents,
- * so the file opens cleanly in a spreadsheet.
+ * total row. ROI adds assumed appreciation and yield uses scheduled rent; their headers say so,
+ * keeping them apart from recorded results. Money is plain dollars with two places and ratios are
+ * percents, so the file opens cleanly in a spreadsheet.
  */
 export function buildReturnsCsv(
   rows: ReturnsCsvRow[],
@@ -32,10 +32,10 @@ export function buildReturnsCsv(
     'Income',
     'Expenses',
     'NOI',
-    'Debt service (scheduled, not recorded)',
-    'Cash flow (estimate: scheduled debt)',
+    'Loan payments',
+    'Cash flow',
     'Cap rate (per year)',
-    'Cash-on-cash (per year, estimate: scheduled debt)',
+    'Cash-on-cash (per year)',
     'ROI (per year, estimate: incl. 3%/yr assumed appreciation)',
     'Yield (per year, scheduled rent)',
     'Expense ratio',

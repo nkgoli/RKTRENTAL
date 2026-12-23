@@ -1,4 +1,4 @@
-import { computeReturns, type ReturnsMetrics } from '@/lib/returns/core';
+import { computeReturns, type Purchase, type ReturnsMetrics } from '@/lib/returns/core';
 import {
   bucketLabel,
   bucketSeries,
@@ -33,11 +33,8 @@ export type ScopedExpenseInput = {
 };
 
 export type ScopedReturnsInput = {
-  property: {
-    purchasePriceCents: number | null;
-    downPaymentCents: number | null;
-    annualDebtServiceCents: number;
-  };
+  /** What was paid for the property, and on its loans in the period. */
+  property: Purchase & { debtServiceCents: number };
   units: ScopedUnitInput[];
   payments: ScopedPaymentInput[];
   expenses: ScopedExpenseInput[];
@@ -106,15 +103,8 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
   const expensesCents = selected
     ? Math.round(expenses.reduce((sum, expense) => sum + expense.amountCents, 0) * shareOfProperty)
     : expenses.reduce((sum, expense) => sum + expense.amountCents, 0);
-  const debtServiceCents = Math.round(
-    (input.property.annualDebtServiceCents * input.period.months * shareOfProperty) / 12,
-  );
-  const purchasePriceCents = input.property.purchasePriceCents
-    ? Math.round(input.property.purchasePriceCents * shareOfProperty)
-    : null;
-  const downPaymentCents = input.property.downPaymentCents
-    ? Math.round(input.property.downPaymentCents * shareOfProperty)
-    : null;
+  const share = (cents: number | null | undefined) =>
+    cents == null ? null : Math.round(cents * shareOfProperty);
 
   const monthlyIncome = new Map<string, number>();
   for (const payment of payments) {
@@ -142,9 +132,11 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
     metrics: computeReturns({
       incomeCents,
       expensesCents,
-      debtServiceCents,
-      purchasePriceCents,
-      downPaymentCents,
+      debtServiceCents: Math.round(input.property.debtServiceCents * shareOfProperty),
+      purchasePriceCents: share(input.property.purchasePriceCents),
+      downPaymentCents: share(input.property.downPaymentCents),
+      loanAmountCents: share(input.property.loanAmountCents),
+      mortgaged: input.property.mortgaged,
       scheduledRentCents: dueCents,
       periodMonths: input.period.months,
     }),

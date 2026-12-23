@@ -5,6 +5,8 @@ import { RangePicker, YearOverYear } from '@/components/returns/RangePicker';
 import { formatMoney, unitName } from '@/lib/properties/format';
 import type { ScopedReturns } from '@/lib/metrics/scoped';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
+import type { MortgageView } from '@/components/returns/mortgage-view';
+import { Mortgages } from '@/components/returns/Mortgages';
 import { periodParams } from '@/lib/returns/period';
 import styles from './ReturnsWorkspace.module.css';
 
@@ -15,11 +17,13 @@ export function ReturnsWorkspace({
   returns,
   propertyId,
   propertyName,
+  mortgages,
   now,
 }: {
   returns: ScopedReturns;
   propertyId: string;
   propertyName: string;
+  mortgages: MortgageView[];
   now?: Date;
 }) {
   const title = returns.unitNumber ? unitName(returns.unitNumber) : propertyName;
@@ -72,44 +76,52 @@ export function ReturnsWorkspace({
           <CardHeader title="Income vs expenses" />
           <IncomeExpenseChart rows={returns.monthly} label={`${title}: ${returns.period.label}`} />
         </Card>
-        <Card>
-          <CardHeader title="Income statement" />
-          <dl className={styles.statement}>
-            <dt>Rent collected</dt>
-            <dd>{moneyCents(returns.metrics.incomeCents)}</dd>
-            <dt>Operating expenses</dt>
-            <dd>−{moneyCents(returns.metrics.expensesCents)}</dd>
-            <dt>
-              <strong>Net operating income</strong>
-            </dt>
-            <dd>
-              <strong>{moneyCents(returns.metrics.noiCents)}</strong>
-            </dd>
-            <dt>Debt service</dt>
-            <dd>−{moneyCents(returns.metrics.debtServiceCents)}</dd>
-            <dt>
-              <strong>Cash flow</strong>
-            </dt>
-            <dd>
-              <strong>{moneyCents(returns.metrics.cashFlowCents)}</strong>
-            </dd>
-          </dl>
-          {returns.unitId && (
-            <p className={styles.rollup}>
-              Rolls up into{' '}
-              <Link
-                href={`/properties/${propertyId}/returns?${new URLSearchParams(periodParams(returns.period))}`}
-              >
-                {propertyName} returns
-              </Link>{' '}
-              and{' '}
-              <Link href={`/returns?${new URLSearchParams(periodParams(returns.period))}`}>
-                portfolio returns
-              </Link>
-              .
-            </p>
+        <div className={styles.side}>
+          <Card>
+            <CardHeader title="Income statement" />
+            <dl className={styles.statement}>
+              <dt>Rent collected</dt>
+              <dd>{moneyCents(returns.metrics.incomeCents)}</dd>
+              <dt>Operating expenses</dt>
+              <dd>−{moneyCents(returns.metrics.expensesCents)}</dd>
+              <dt>
+                <strong>Net operating income</strong>
+              </dt>
+              <dd>
+                <strong>{moneyCents(returns.metrics.noiCents)}</strong>
+              </dd>
+              <dt>Loan payments</dt>
+              <dd>−{moneyCents(returns.metrics.debtServiceCents)}</dd>
+              <dt>
+                <strong>Cash flow</strong>
+              </dt>
+              <dd>
+                <strong>{moneyCents(returns.metrics.cashFlowCents)}</strong>
+              </dd>
+            </dl>
+            {returns.unitId && (
+              <p className={styles.rollup}>
+                Rolls up into{' '}
+                <Link
+                  href={`/properties/${propertyId}/returns?${new URLSearchParams(periodParams(returns.period))}`}
+                >
+                  {propertyName} returns
+                </Link>{' '}
+                and{' '}
+                <Link href={`/returns?${new URLSearchParams(periodParams(returns.period))}`}>
+                  portfolio returns
+                </Link>
+                .
+              </p>
+            )}
+          </Card>
+          {!returns.unitId && (
+            <Mortgages
+              mortgages={mortgages}
+              properties={[{ id: propertyId, name: propertyName }]}
+            />
           )}
-        </Card>
+        </div>
       </div>
       {returns.yearly.length > 1 && (
         <Card>

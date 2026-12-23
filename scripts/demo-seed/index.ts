@@ -75,9 +75,14 @@ async function seedDatabase() {
     purchasePrice: 400_000 + property.count * 190_000 + index * 35_000,
     downPayment: 120_000 + property.count * 55_000,
     loanAmount: 280_000 + property.count * 135_000,
-    annualDebtService: 9_600 + property.count * 2_800,
   }));
   await prisma.property.createMany({ data: propertyRows });
+  await prisma.mortgage.createMany({ data: properties.map((property, index) => ({
+    id: `seed-mortgage-${property.slug}`, organizationId, propertyId: propertyId(property.slug),
+    lender: ['Lone Oak Bank', 'Harbor Mutual', 'Bluebonnet Credit Union'][index % 3],
+    monthlyPayment: 800 + property.count * 235,
+    firstPaymentOn: new Date(Date.UTC(now.getUTCFullYear() - 5 - index % 4, index % 12, 1)),
+  })) });
   // The general lease, and one written for the demo homes' own state that every lease uses.
   await ensureStandardTemplate(organizationId, prisma);
   const { id: templateId } = await createTemplate(organizationId, { kind: 'state', state: 'TX' }, 'Jordan Mills', prisma);

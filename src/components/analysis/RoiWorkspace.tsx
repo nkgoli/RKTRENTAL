@@ -1365,8 +1365,8 @@ export function RoiWorkspace({
                               <div className="disclosure-body">
                                 <dl className={styles.statement}>
                                   <div>
-                                    <dt>Annual debt service</dt>
-                                    <dd>{money(facts.annualDebtService)}</dd>
+                                    <dt>Mortgage / month</dt>
+                                    <dd>{money(facts.monthlyMortgage)}</dd>
                                   </div>
                                   <div>
                                     <dt>Down payment</dt>

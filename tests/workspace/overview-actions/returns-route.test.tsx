@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   unit: vi.fn(),
   returns: vi.fn(),
   period: vi.fn(),
+  mortgages: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error('not found');
   }),
@@ -16,6 +17,8 @@ vi.mock('next/navigation', () => ({
   notFound: mocks.notFound,
   useRouter: () => ({ replace: vi.fn() }),
 }));
+vi.mock('@/lib/mortgages/service', () => ({ listMortgages: mocks.mortgages }));
+vi.mock('@/app/(manager)/returns/actions', () => ({}));
 vi.mock('@/lib/auth/access', () => ({
   requireManagerRole: async () => ({ organizationId: 'org' }),
 }));
@@ -34,7 +37,7 @@ const period = resolvePeriod('CUSTOM', new Date('2026-10-21T00:00:00Z'), {
   to: '2026-06',
 });
 const base = {
-  property: { purchasePriceCents: 30000000, downPaymentCents: 6000000, annualDebtServiceCents: 0 },
+  property: { purchasePriceCents: 30000000, downPaymentCents: 6000000, debtServiceCents: 0 },
   units: [
     {
       id: 'u1',
@@ -54,6 +57,16 @@ beforeEach(() => {
   mocks.property.mockResolvedValue({ id: 'p1', name: 'Cedar Row' });
   mocks.unit.mockImplementation(async (_property, id) => (id === 'u1' ? { id: 'u1' } : null));
   mocks.period.mockResolvedValue(period);
+  mocks.mortgages.mockResolvedValue([
+    {
+      id: 'm1',
+      propertyId: 'p1',
+      lender: 'Lone Oak Bank',
+      monthlyCents: 185000,
+      firstPaymentOn: new Date('2022-03-01'),
+      lastPaymentOn: null,
+    },
+  ]);
   mocks.returns.mockResolvedValue({
     property: computeScopedReturns(base),
     units: [computeScopedReturns({ ...base, unitId: 'u1' })],
@@ -73,8 +86,11 @@ describe('scoped report and analysis access', () => {
     expect(html).toContain(
       '/roi-analysis?property=p1&amp;view=actual&amp;period=CUSTOM&amp;from=2026-01&amp;to=2026-06',
     );
+    expect(html).toContain('<strong>Lone Oak Bank</strong><small>Since Mar 2022</small>');
+    expect(html).toContain('$1,850.00 <small>a month</small>');
     expect(mocks.unit).not.toHaveBeenCalled();
     expect(mocks.returns).toHaveBeenCalledWith('org', 'p1', period);
+    expect(mocks.mortgages).toHaveBeenCalledWith('org', 'p1');
   });
 
   it('retains unit reporting and explains that projections use the whole property', async () => {
@@ -86,6 +102,8 @@ describe('scoped report and analysis access', () => {
     );
     expect(html).toContain('Unit income follows settled payments');
     expect(html).toContain('Projections cover the whole property.');
+    // A loan is on the whole property.
+    expect(html).not.toContain('Lone Oak Bank');
     expect(html).toContain('unit=u1&amp;period=YTD');
     expect(html).toContain('name="unit" value="u1"');
     expect(mocks.unit).toHaveBeenCalledWith('p1', 'u1');

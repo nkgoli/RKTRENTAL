@@ -2,6 +2,8 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import type { AuthSession } from '../auth/session';
 import { z } from 'zod';
 import { runningLease } from '../leases/current';
+import { monthlyCost } from '../mortgages/core';
+import { listMortgages } from '../mortgages/service';
 import { clearRoiPath, demoProvenance, parseRoiInputs } from '../properties/roi-inputs';
 import {
   ENGINE_ID,
@@ -107,7 +109,8 @@ export function analysisService(session: Manager, db: PrismaClient) {
       missing: ValidationIssue[];
       facts: {
         downPayment: number | null;
-        annualDebtService: number;
+        /** What its mortgages cost a month today; null when none is entered. */
+        monthlyMortgage: number | null;
         scheduledMonthlyRent: number | null;
         expenses: { id: string; category: string; amount: number; occurredOn: string }[];
         expenseHistoryTruncated: boolean;
@@ -144,6 +147,7 @@ export function analysisService(session: Manager, db: PrismaClient) {
       },
     });
     if (!p) return fail('NOT_FOUND');
+    const mortgages = await listMortgages(organizationId, propertyId, db);
     const evidence: AssumptionEvidence[] = [];
     const note = (
       path: string,
@@ -264,7 +268,7 @@ export function analysisService(session: Manager, db: PrismaClient) {
         missing: missingData(payload),
         facts: {
           downPayment: money(p.downPayment) ?? null,
-          annualDebtService: Number(p.annualDebtService.toString()),
+          monthlyMortgage: mortgages.length ? monthlyCost(mortgages, observedAt) / 100 : null,
           scheduledMonthlyRent,
           expenseHistoryTruncated: p.expenses.length > 1000,
           expenses: p.expenses.slice(0, 1000).map((e) => ({

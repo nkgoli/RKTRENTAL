@@ -199,12 +199,20 @@ const properties = [
   },
 ] as const;
 
-/** What each property cost, and what its loan costs a year. */
+/** What each property cost. */
 const financing = {
-  maple: { purchasePrice: 2830000, downPayment: 850000, loanAmount: 1980000, annualDebtService: 36000 },
-  harbor: { purchasePrice: 4790000, downPayment: 1440000, loanAmount: 3350000, annualDebtService: 60000 },
-  cedar: { purchasePrice: 1470000, downPayment: 440000, loanAmount: 1030000, annualDebtService: 18000 },
-  elm: { purchasePrice: 413000, downPayment: 124000, loanAmount: 289000, annualDebtService: 4800 },
+  maple: { purchasePrice: 2830000, downPayment: 850000, loanAmount: 1980000 },
+  harbor: { purchasePrice: 4790000, downPayment: 1440000, loanAmount: 3350000 },
+  cedar: { purchasePrice: 1470000, downPayment: 440000, loanAmount: 1030000 },
+  elm: { purchasePrice: 413000, downPayment: 124000, loanAmount: 289000 },
+};
+
+/** What the loan of each property costs a month, and how many months ago that began. */
+const mortgages = {
+  maple: { lender: 'Lone Oak Bank', monthlyPayment: 3000, began: 57 },
+  harbor: { lender: 'Harbor Mutual', monthlyPayment: 5000, began: 40 },
+  cedar: { lender: 'Lone Oak Bank', monthlyPayment: 1500, began: 28 },
+  elm: { lender: 'Bluebonnet Credit Union', monthlyPayment: 400, began: 81 },
 };
 
 /** What each property costs a month. */
@@ -489,6 +497,16 @@ async function createSample(tx: Prisma.TransactionClient, days: SampleDays, file
         state: 'TX',
         ...property,
         ...financing[slug],
+      },
+    });
+    const { began, ...mortgage } = mortgages[slug];
+    await tx.mortgage.create({
+      data: {
+        id: `seed-mortgage-${slug}`,
+        organizationId,
+        propertyId,
+        ...mortgage,
+        firstPaymentOn: days.first(-began),
       },
     });
     for (const [index, item] of homes.entries()) {

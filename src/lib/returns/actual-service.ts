@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { goesOn, nextStarts, runsThrough } from '@/lib/leases/current';
 import { toCents } from '@/lib/ledger/core';
+import { loanPayments } from '@/lib/mortgages/service';
 import { actualPeriod, computeActualReturns, type ActualReturns, type PeriodError } from './actual';
 
 type Manager = Pick<AuthSession, 'organizationId' | 'role'>;
@@ -51,7 +52,6 @@ export function actualReturnsService(
         purchasePrice: true,
         downPayment: true,
         loanAmount: true,
-        annualDebtService: true,
       },
     });
     if (!property) return { ok: false, code: 'NOT_FOUND' };
@@ -81,57 +81,70 @@ export function actualReturnsService(
     }));
     const leaseIds = leases.map((l) => l.id);
 
-    const [charges, payments, excludedPayments, expenseGroups, expenseDays, earliestExpense] =
-      await Promise.all([
-        client.charge.findMany({
-          where: { organizationId, leaseId: { in: leaseIds } },
-          select: {
-            id: true,
-            leaseId: true,
-            kind: true,
-            amount: true,
-            dueDate: true,
-            description: true,
-          },
-        }),
-        // Settlement order only depends on earlier receipts, so later ones are not loaded.
-        client.payment.findMany({
-          where: {
-            organizationId,
-            leaseId: { in: leaseIds },
-            status: 'SUCCEEDED',
-            OR: [{ paidAt: { lt: period.endExclusive } }, { paidAt: null }],
-          },
-          select: { id: true, leaseId: true, amount: true, paidAt: true, createdAt: true },
-        }),
-        client.payment.findMany({
-          where: {
-            organizationId,
-            leaseId: { in: leaseIds },
-            status: { in: ['PENDING', 'FAILED', 'REFUNDED'] },
-            OR: [{ paidAt: inPeriod }, { paidAt: null, createdAt: inPeriod }],
-          },
-          select: { status: true, amount: true },
-        }),
-        client.expense.groupBy({
-          by: ['category'],
-          where: { organizationId, propertyId, occurredOn: inPeriod },
-          _sum: { amount: true },
-          _count: { _all: true },
-          _min: { occurredOn: true },
-          _max: { occurredOn: true },
-        }),
-        // Distinct days are bounded by the period length (at most 50 years of days).
-        client.expense.findMany({
-          where: { organizationId, propertyId, occurredOn: inPeriod },
-          select: { occurredOn: true },
-          distinct: ['occurredOn'],
-        }),
-        client.expense.aggregate({
-          where: { organizationId, propertyId },
-          _min: { occurredOn: true },
-        }),
-      ]);
+    const today = now();
+    const [
+      charges,
+      payments,
+      excludedPayments,
+      expenseGroups,
+      expenseDays,
+      earliestExpense,
+      loans,
+    ] = await Promise.all([
+      client.charge.findMany({
+        where: { organizationId, leaseId: { in: leaseIds } },
+        select: {
+          id: true,
+          leaseId: true,
+          kind: true,
+          amount: true,
+          dueDate: true,
+          description: true,
+        },
+      }),
+      // Settlement order only depends on earlier receipts, so later ones are not loaded.
+      client.payment.findMany({
+        where: {
+          organizationId,
+          leaseId: { in: leaseIds },
+          status: 'SUCCEEDED',
+          OR: [{ paidAt: { lt: period.endExclusive } }, { paidAt: null }],
+        },
+        select: { id: true, leaseId: true, amount: true, paidAt: true, createdAt: true },
+      }),
+      client.payment.findMany({
+        where: {
+          organizationId,
+          leaseId: { in: leaseIds },
+          status: { in: ['PENDING', 'FAILED', 'REFUNDED'] },
+          OR: [{ paidAt: inPeriod }, { paidAt: null, createdAt: inPeriod }],
+        },
+        select: { status: true, amount: true },
+      }),
+      client.expense.groupBy({
+        by: ['category'],
+        where: { organizationId, propertyId, occurredOn: inPeriod },
+        _sum: { amount: true },
+        _count: { _all: true },
+        _min: { occurredOn: true },
+        _max: { occurredOn: true },
+      }),
+      // Distinct days are bounded by the period length (at most 50 years of days).
+      client.expense.findMany({
+        where: { organizationId, propertyId, occurredOn: inPeriod },
+        select: { occurredOn: true },
+        distinct: ['occurredOn'],
+      }),
+      client.expense.aggregate({
+        where: { organizationId, propertyId },
+        _min: { occurredOn: true },
+      }),
+      loanPayments(
+        organizationId,
+        { start: period.start, end: period.endExclusive },
+        { propertyId, now: today, client },
+      ),
+    ]);
 
     return {
       ok: true,
@@ -142,10 +155,10 @@ export function actualReturnsService(
           purchasePriceCents: cents(property.purchasePrice),
           downPaymentCents: cents(property.downPayment),
           loanAmountCents: cents(property.loanAmount),
-          annualDebtServiceCents: toCents(property.annualDebtService),
         },
+        loans: loans.get(propertyId) ?? null,
         period,
-        asOf: now(),
+        asOf: today,
         leases,
         charges: charges.map((c) => ({ ...c, amountCents: toCents(c.amount) })),
         payments: payments.map((p) => ({ ...p, amountCents: toCents(p.amount) })),

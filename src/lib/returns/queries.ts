@@ -3,7 +3,9 @@ import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses';
 import { toCents } from '@/lib/ledger/core';
 import { currentPerHome } from '@/lib/leases/current';
-import { computeReturns, type ReturnsMetrics } from './core';
+import { loanPayments } from '@/lib/mortgages/service';
+import { purchaseOf } from './purchase';
+import { computeReturns, portfolioReturns, type ReturnsMetrics } from './core';
 import {
   bucketSeries,
   periodKeyFrom,
@@ -132,14 +134,14 @@ export type ReturnsOverview = {
  * Loads the returns overview for one organization and period. Income is the
  * rent ledger: SUCCEEDED payments whose paidAt falls in the period, attributed
  * to a property through lease -> unit. Costs are the Expense rows in the
- * period. Debt service prorates each property's annual figure by the period
- * length, and scheduled rent annualizes active leases the same way, so every
- * metric on the screen describes the same window.
+ * period, and debt service is what fell due on the property's mortgages in it.
+ * Scheduled rent takes the active leases for the length of the period.
  */
 export async function loadReturnsOverview(
   organizationId: string,
   period: ResolvedPeriod,
   client: PrismaClient = db,
+  now = new Date(),
 ): Promise<ReturnsOverview> {
   const properties = await client.property.findMany({
     where: { organizationId, archivedAt: null },
@@ -147,9 +149,10 @@ export async function loadReturnsOverview(
     orderBy: { name: 'asc' },
   });
 
-  const [incomeRows, expenseRows] = await Promise.all([
+  const [incomeRows, expenseRows, loans] = await Promise.all([
     aggregateIncome(client, organizationId, period),
     aggregateExpenses(client, organizationId, period),
+    loanPayments(organizationId, period, { now, client }),
   ]);
 
   const leases = await client.lease.findMany({
@@ -191,13 +194,13 @@ export async function loadReturnsOverview(
 
   const rows: PropertyReturns[] = properties.map((property) => {
     const occupied = property.units.filter((u) => u.status === 'OCCUPIED').length;
-    const annualDebt = property.annualDebtService ? toCents(property.annualDebtService) : 0;
+    const loan = loans.get(property.id);
     const metrics = computeReturns({
       incomeCents: incomeByProperty.get(property.id) ?? 0,
       expensesCents: expensesByProperty.get(property.id) ?? 0,
-      debtServiceCents: Math.round((annualDebt * period.months) / 12),
-      purchasePriceCents: property.purchasePrice ? toCents(property.purchasePrice) : null,
-      downPaymentCents: property.downPayment ? toCents(property.downPayment) : null,
+      debtServiceCents: loan?.payments.reduce((sum, cents) => sum + cents, 0),
+      ...purchaseOf(property),
+      mortgaged: !!loan,
       scheduledRentCents: scheduledByProperty.get(property.id) ?? 0,
       periodMonths: period.months,
     });
@@ -208,34 +211,6 @@ export async function loadReturnsOverview(
       occupied,
       metrics,
     };
-  });
-
-  const sum = (pick: (m: ReturnsMetrics) => number) =>
-    rows.reduce((total, row) => total + pick(row.metrics), 0);
-  const totalValue = properties.reduce(
-    (total, p) => total + (p.purchasePrice ? toCents(p.purchasePrice) : 0),
-    0,
-  );
-  const totalDown = properties.reduce(
-    (total, p) =>
-      total +
-      (p.downPayment
-        ? toCents(p.downPayment)
-        : p.purchasePrice
-          ? toCents(p.purchasePrice)
-          : 0),
-    0,
-  );
-  const portfolioMetrics = computeReturns({
-    incomeCents: sum((m) => m.incomeCents),
-    expensesCents: sum((m) => m.expensesCents),
-    debtServiceCents: sum((m) => m.debtServiceCents),
-    purchasePriceCents: totalValue > 0 ? totalValue : null,
-    downPaymentCents: totalDown > 0 ? totalDown : null,
-    scheduledRentCents: sum((m) => m.incomeCents) >= 0
-      ? [...scheduledByProperty.values()].reduce((a, b) => a + b, 0)
-      : 0,
-    periodMonths: period.months,
   });
 
   const totalUnits = rows.reduce((t, r) => t + r.units, 0);
@@ -249,7 +224,7 @@ export async function loadReturnsOverview(
       propertyName: 'Portfolio',
       units: totalUnits,
       occupied: occupiedUnits,
-      metrics: portfolioMetrics,
+      metrics: portfolioReturns(rows.map((row) => row.metrics)),
     },
     monthly: bucketSeries(period, monthlyIncome, monthlyExpenses),
     yearly: yearlyTotals(monthlyIncome, monthlyExpenses, period),

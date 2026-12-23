@@ -5,6 +5,7 @@ import { isAllowedRequestOrigin, isSameOrigin, middleware } from '../../src/midd
 import { buildReturnsCsv, type ReturnsCsvRow } from '../../src/lib/returns/csv';
 
 const metrics = {
+  purchasePriceCents: 1_000_000,
   incomeCents: 100_000,
   expensesCents: 25_000,
   debtServiceCents: 10_000,

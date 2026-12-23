@@ -7,6 +7,7 @@
  * as a projection.
  */
 
+import { mortgagesHref } from '@/lib/mortgages/core';
 import type { ActualAmount, ActualReturns, DerivedMetric } from '@/lib/returns/actual';
 import {
   PERIOD_KEYS,
@@ -129,7 +130,7 @@ export type Comparison = {
 const readable: Record<string, string> = {
   confirmedRent: 'no confirmed rent is recorded',
   expenses: 'no expenses are recorded',
-  actualDebtService: 'loan payments are not recorded',
+  actualDebtService: 'loan payments are not known',
   purchasePrice: 'purchase price is missing',
   cashInvested: 'cash invested is unknown',
 };
@@ -314,22 +315,21 @@ export function neededInputs(
       href: addExpense,
       linkLabel: 'Add expense',
     });
-  if (actual.debtService.actual.status === 'unavailable')
-    out.push(
-      actual.scheduled.debtService.missing.includes('loanAmount')
-        ? {
-            id: 'financing',
-            text: 'Financing is unknown. Enter the loan amount, or 0 for a cash purchase.',
-            href: `${base}/edit`,
-            linkLabel: 'Edit property',
-          }
-        : {
-            id: 'loan-payments',
-            text: 'Loan payments are not recorded, so actual cash flow is unavailable.',
-            href: `${base}/edit`,
-            linkLabel: 'Review financing',
-          },
-    );
+  const { actual: debt, financed } = actual.debtService;
+  if (debt.status === 'unavailable' && !debt.coverage.hasHistory)
+    out.push({
+      id: 'mortgage',
+      text: 'No mortgage is entered, so actual cash flow is unavailable.',
+      href: mortgagesHref(propertyId, true),
+      linkLabel: 'Add mortgage',
+    });
+  if (financed === null)
+    out.push({
+      id: 'financing',
+      text: 'Bought without a loan? Enter 0 as the loan amount.',
+      href: `${base}/edit`,
+      linkLabel: 'Edit property',
+    });
   if (actual.actual.periodCapRate.missing.includes('purchasePrice'))
     out.push({
       id: 'price',
@@ -423,19 +423,13 @@ export function comparisonCsv(
       'scheduled',
       actual.scheduled.billedRent.reason ?? '',
     ],
-    ...(
-      [
-        ['Debt service (scheduled)', actual.scheduled.debtService],
-        ['Cash flow after scheduled debt (estimate)', actual.estimates.cashFlowAfterScheduledDebt],
-        ['NOI annualized from actuals (estimate)', actual.estimates.annualizedNoi],
-      ] as const
-    ).map(([label, e]) => [
-      label,
-      e.status,
-      csvMoney(e.value),
-      e.basis,
-      [e.note, ...e.missing].join(' | '),
-    ]),
+    [
+      'NOI annualized from actuals (estimate)',
+      actual.estimates.annualizedNoi.status,
+      csvMoney(actual.estimates.annualizedNoi.value),
+      actual.estimates.annualizedNoi.basis,
+      [actual.estimates.annualizedNoi.note, ...actual.estimates.annualizedNoi.missing].join(' | '),
+    ],
     [
       'Actual cap rate for the period',
       actual.actual.periodCapRate.status,

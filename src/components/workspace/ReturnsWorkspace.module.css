@@ -11,6 +11,10 @@
 .contentGrid > * {
   min-width: 0;
 }
+.side {
+  display: grid;
+  gap: var(--rr-gap);
+}
 .statement {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

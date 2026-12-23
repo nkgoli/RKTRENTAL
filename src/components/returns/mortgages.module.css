@@ -1,0 +1,70 @@
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.head :global(.muted) {
+  font-size: 13px;
+}
+.list {
+  container-type: inline-size;
+  margin: -8px 0 -10px;
+  padding: 0;
+  list-style: none;
+}
+.list li {
+  display: grid;
+  grid-template: 'loan amount edit' / minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.list li > :first-child {
+  grid-area: loan;
+}
+.list li > :last-child {
+  grid-area: edit;
+}
+.list li + li {
+  border-top: 1px solid var(--rr-border);
+}
+.list strong {
+  display: block;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.list small {
+  color: var(--design-muted);
+  font-size: 13px;
+}
+.amount {
+  grid-area: amount;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.amount small {
+  font-weight: 400;
+}
+/* Paid off */
+.list li[data-over] :is(strong, .amount) {
+  color: var(--design-muted);
+  font-weight: 400;
+}
+/* Beside a chart, and on a phone */
+@container (max-width: 420px) {
+  .list li {
+    grid-template: 'loan edit' 'amount edit' / minmax(0, 1fr) auto;
+  }
+}
+.property {
+  margin: 0;
+  color: var(--design-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.remove {
+  margin-right: auto;
+}

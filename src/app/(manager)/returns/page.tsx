@@ -9,11 +9,14 @@ import { Alert } from '@/components/ui/Feedback';
 import { Field, FormRow, Input, Select } from '@/components/ui/Forms';
 import { requireManagerRole } from '@/lib/auth/access';
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS } from '@/lib/expenses';
+import { listMortgages } from '@/lib/mortgages/service';
 import { formatMoney } from '@/lib/properties/format';
 import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
 import { propertyReportActivity } from '@/components/returns/report-activity';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
+import { mortgageViews } from '@/components/returns/mortgage-view';
+import { Mortgages } from '@/components/returns/Mortgages';
 import styles from '@/components/returns/returns.module.css';
 import {
   formatPercent,
@@ -35,6 +38,7 @@ type SearchParams = Promise<{
   property?: string;
   notice?: string;
   add?: string;
+  mortgage?: string;
 }>;
 
 const notices: Record<string, { tone: 'success' | 'warning'; text: string }> = {
@@ -51,7 +55,10 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
   const now = new Date();
   const period = await resolveReturnsPeriod(session.organizationId, params, now);
   const range = periodParams(period);
-  const overview = await loadReturnsOverview(session.organizationId, period);
+  const [overview, everyMortgage] = await Promise.all([
+    loadReturnsOverview(session.organizationId, period),
+    listMortgages(session.organizationId),
+  ]);
   const selected = overview.properties.find((p) => p.propertyId === params.property) ?? null;
   const scoped = selected
     ? await loadPropertyWorkspaceReturns(session.organizationId, selected.propertyId, period)
@@ -59,6 +66,8 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
   const activity = scoped ? propertyReportActivity(scoped) : overview;
   const { monthly, yearly, expenseBreakdown } = activity;
   const shownProperties = selected ? [selected] : overview.properties;
+  const homes = shownProperties.map((p) => ({ id: p.propertyId, name: p.propertyName }));
+  const mortgages = mortgageViews(everyMortgage, homes, now);
   const scope = selected ?? overview.portfolio;
   // A property's returns open in the combined Returns & ROI workspace, beside its projection.
   const returnsHref = (propertyId: string) =>
@@ -76,6 +85,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
   // range chips: a same-route client transition here can stall in production builds and leave
   // the form open (docs/verification/expense-cancel.md).
   const addHref = `/returns?${query({ add: '1' })}#add-expense`;
+  const mortgageHref = `/returns?${query({ mortgage: 'new' })}#mortgages`;
   const metrics = scope?.metrics;
   const occupancy =
     (scope?.units ?? 0) > 0 ? Math.round(((scope?.occupied ?? 0) / (scope?.units ?? 1)) * 100) : 0;
@@ -177,9 +187,15 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
             label="Cash flow"
             value={formatUsd(metrics.cashFlowCents)}
             note={
-              metrics.debtServiceCents
-                ? `After ${formatUsd(metrics.debtServiceCents)} scheduled debt`
-                : 'Before any loan payments'
+              metrics.debtServiceCents ? (
+                `After ${formatUsd(metrics.debtServiceCents)} in loan payments`
+              ) : mortgages.length ? (
+                'No loan payments due'
+              ) : (
+                <>
+                  Before loan payments · <a href={mortgageHref}>Add mortgage</a>
+                </>
+              )
             }
           />
           <KpiCard
@@ -199,7 +215,9 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
             note={
               metrics.cashInvestedCents
                 ? `On ${formatUsd(metrics.cashInvestedCents)} invested${period.months === 12 ? '' : ' · per year'}`
-                : undefined
+                : metrics.purchasePriceCents
+                  ? 'Add loan amount to calculate'
+                  : undefined
             }
           />
           <KpiCard
@@ -294,7 +312,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
                 <th scope="col" className="num">
                   Cap rate
                 </th>
-                <th scope="col" className="num" title="Estimate: uses scheduled debt service">
+                <th scope="col" className="num">
                   Cash-on-cash
                 </th>
                 <th scope="col" className="num" title="Estimate: includes 3% yearly appreciation">
@@ -375,8 +393,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           </table>
         </div>
         <p className={styles.footnote}>
-          Rates are per year. Estimates: cash-on-cash and ROI use scheduled debt service, ROI adds
-          3% yearly appreciation and yield uses scheduled rent.
+          Rates are per year. ROI adds 3% yearly appreciation, and yield uses scheduled rent.
         </p>
       </section>
 
@@ -419,6 +436,15 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           </ul>
         )}
       </Card>
+
+      {homes.length > 0 && (
+        <Mortgages
+          key={params.mortgage}
+          mortgages={mortgages}
+          properties={homes}
+          adding={params.mortgage === 'new'}
+        />
+      )}
 
       {adding && (
         <Card id="add-expense">

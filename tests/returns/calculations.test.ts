@@ -61,17 +61,23 @@ describe('cap rate', () => {
 });
 
 describe('cash invested and cash-on-cash', () => {
-  it('uses the down payment when financed', () => {
-    expect(
-      cashInvestedCents({ incomeCents: 0, expensesCents: 0, purchasePriceCents: 1000000, downPaymentCents: 200000 }),
-    ).toBe(200000);
+  it('uses the down payment, or what the loan left to pay', () => {
+    const price = { purchasePriceCents: 1000000 };
+    expect(cashInvestedCents({ ...price, downPaymentCents: 200000 })).toBe(200000);
+    expect(cashInvestedCents({ ...price, downPaymentCents: null, loanAmountCents: 750000 })).toBe(250000);
+    // Nothing of their own went in, so there is nothing to measure against.
+    expect(cashInvestedCents({ ...price, downPaymentCents: 0, loanAmountCents: 1000000 })).toBeNull();
   });
 
   it('falls back to the full price with no financing', () => {
-    expect(
-      cashInvestedCents({ incomeCents: 0, expensesCents: 0, purchasePriceCents: 1000000, downPaymentCents: null }),
-    ).toBe(1000000);
-    expect(cashInvestedCents({ incomeCents: 0, expensesCents: 0 })).toBeNull();
+    expect(cashInvestedCents({ purchasePriceCents: 1000000, downPaymentCents: null })).toBe(1000000);
+    expect(cashInvestedCents({ purchasePriceCents: 1000000, loanAmountCents: 0, mortgaged: true })).toBe(1000000);
+    expect(cashInvestedCents({})).toBeNull();
+  });
+
+  it('is unknown for a mortgage of unknown size', () => {
+    expect(cashInvestedCents({ purchasePriceCents: 1000000, mortgaged: true })).toBeNull();
+    expect(cashInvestedCents({ purchasePriceCents: 1000000, downPaymentCents: 200000, mortgaged: true })).toBe(200000);
   });
 
   it('divides cash flow by cash invested and handles negatives', () => {

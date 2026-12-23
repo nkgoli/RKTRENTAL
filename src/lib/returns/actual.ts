@@ -6,7 +6,8 @@
  * debt service, no 3% appreciation, no projected or listed rent and no zero standing in for
  * an empty expense history. Every amount is an {@link ActualAmount} whose `status` keeps
  * recorded, explicitly zero and unavailable observations distinct, with coverage and
- * provenance. Scheduled, estimated and annualized figures live only under `scheduled` and
+ * provenance. Loan payments are those of the mortgages a manager entered for the property.
+ * Scheduled, estimated and annualized figures live only under `scheduled` and
  * `estimates`, each labelled with its basis, and never feed the `actual` metrics.
  *
  * Accounting basis: cash receipts. Income is SUCCEEDED Payment rows dated (paidAt) inside
@@ -19,9 +20,10 @@
  */
 
 import type { ChargeKindName } from '@/lib/ledger/core';
-import type { Cents } from './core';
+import type { PaidLoans } from '@/lib/mortgages/core';
+import { cashInvestedCents, type Cents } from './core';
 
-export const ACTUAL_RETURNS_VERSION = 2;
+export const ACTUAL_RETURNS_VERSION = 3;
 export const ACTUAL_CURRENCY = 'USD';
 
 /** Assumptions that the actual result never contains; shown so the UI can say so. */
@@ -142,8 +144,9 @@ export type ActualReturnsInput = {
     purchasePriceCents: Cents | null;
     downPaymentCents: Cents | null;
     loanAmountCents: Cents | null;
-    annualDebtServiceCents: Cents;
   };
+  /** What fell due on its mortgages in the period; null when none is entered. */
+  loans: PaidLoans | null;
   period: ActualPeriod;
   /** Clock reading supplied by the caller: days after it are not yet observable. */
   asOf: Date;
@@ -186,7 +189,7 @@ export type Coverage = {
 };
 
 export type SourceRef = {
-  source: 'payment' | 'charge' | 'expense' | 'property' | 'lease';
+  source: 'payment' | 'charge' | 'expense' | 'property' | 'lease' | 'mortgage';
   /** Record IDs (capped at {@link MAX_SOURCE_IDS}); `idsTruncated` says when more exist. */
   ids: string[];
   idsTruncated: boolean;
@@ -231,7 +234,7 @@ export type DerivedMetric = {
 };
 
 export type Estimate = DerivedMetric & {
-  basis: 'scheduled' | 'annualized';
+  basis: 'annualized';
   note: string;
 };
 
@@ -271,8 +274,10 @@ export type ActualReturns = {
     byCategory: { category: string; cents: Cents; count: number }[];
   };
   debtService: {
-    /** Actual loan payments are not recorded; only an explicit no-loan fact yields zero. */
+    /** Unavailable without a mortgage, unless a loan amount of 0 says that there is no loan. */
     actual: ActualAmount;
+    /** Whether there is a loan at all; null when nobody said. */
+    financed: boolean | null;
   };
   /** Period actuals derived only from the observations above. */
   actual: {
@@ -288,11 +293,9 @@ export type ActualReturns = {
   /** Billed or scheduled amounts: what was due, not what happened. */
   scheduled: {
     billedRent: ActualAmount;
-    debtService: Estimate;
   };
-  /** Figures that combine actuals with a schedule or scale them to a year. */
+  /** Actuals scaled to a year. */
   estimates: {
-    cashFlowAfterScheduledDebt: Estimate;
     annualizedNoi: Estimate;
     annualizedCapRate: Estimate;
   };
@@ -719,88 +722,72 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
       : 'No expense is recorded in this period; absence of records is not a zero.',
   );
 
-  // Debt: payments to lenders are not recorded. An explicit zero loan amount is the only
-  // recorded statement that there is no debt service.
+  // Debt: the payments of the mortgages that were entered. Without one, an explicit loan amount of
+  // zero is the only recorded statement that there is no debt service.
   const noLoan = property.loanAmountCents === 0;
-  const propertyRef = sourceRef(
-    'property',
-    [property.id],
-    'Property.loanAmount / annualDebtService.',
-  );
-  const debtActual: ActualAmount = noLoan
-    ? {
-        status: 'zero',
-        cents: 0,
-        basis: 'recorded',
-        coverage: {
-          status: 'complete',
-          observedDays: period.days,
-          periodDays: period.days,
-          recordedFrom: null,
-          recordedTo: null,
-          gaps: [],
-          hasHistory: true,
-        },
-        sources: [
-          { ...propertyRef, note: 'Property.loanAmount is explicitly 0: no financing recorded.' },
+  const { loans } = input;
+  const debtActual: ActualAmount = loans
+    ? observed(
+        loans.payments.reduce((sum, cents) => sum + cents, 0),
+        loans.payments.length,
+        coverage(
+          period,
+          asOf,
+          [{ start: loans.since.getTime(), end: period.endExclusive.getTime() }],
+          true,
+          'The records of this property begin later.',
+          'Not counted before the records of this property begin:',
+        ),
+        [
+          {
+            source: 'mortgage',
+            ids: [],
+            idsTruncated: false,
+            count: loans.payments.length,
+            note: 'Monthly payments of the mortgages entered for the property.',
+          },
         ],
-      }
-    : {
-        status: 'unavailable',
-        cents: null,
-        basis: 'recorded',
-        coverage: {
-          status: 'none',
-          observedDays: 0,
-          periodDays: period.days,
-          recordedFrom: null,
-          recordedTo: null,
-          gaps: ['Loan payments are not recorded in RocketRental.'],
-          hasHistory: false,
-        },
-        sources: [propertyRef],
-        reason:
-          property.loanAmountCents == null
-            ? 'Financing is unknown and loan payments are not recorded.'
-            : 'Loan payments are not recorded; see scheduled debt service.',
-      };
-
-  const prorate = (annual: Cents) =>
-    Math.round(
-      period.wholeMonths != null
-        ? (annual * period.wholeMonths) / 12
-        : (annual * period.days) / 365,
-    );
-  const scheduledDebt: Estimate =
-    property.annualDebtServiceCents > 0
+        true,
+        'The records of this property begin later.',
+      )
+    : noLoan
       ? {
-          status: 'derived',
-          value: prorate(property.annualDebtServiceCents),
-          unit: 'cents',
-          missing: [],
-          basis: 'scheduled',
-          note: 'Property.annualDebtService prorated to the period (months ÷ 12, or days ÷ 365).',
+          status: 'zero',
+          cents: 0,
+          basis: 'recorded',
+          coverage: {
+            status: 'complete',
+            observedDays: period.days,
+            periodDays: period.days,
+            recordedFrom: null,
+            recordedTo: null,
+            gaps: [],
+            hasHistory: true,
+          },
+          sources: [
+            sourceRef(
+              'property',
+              [property.id],
+              'Property.loanAmount is explicitly 0: no financing recorded.',
+            ),
+          ],
         }
-      : noLoan
-        ? {
-            status: 'derived',
-            value: 0,
-            unit: 'cents',
-            missing: [],
-            basis: 'scheduled',
-            note: 'No financing recorded (loan amount 0).',
-          }
-        : {
-            status: 'unavailable',
-            value: null,
-            unit: 'cents',
-            missing: [
-              ...(property.loanAmountCents == null ? ['loanAmount'] : []),
-              'annualDebtService',
-            ],
-            basis: 'scheduled',
-            note: 'annualDebtService is 0 by default and no zero loan amount confirms it; not treated as no debt.',
-          };
+      : {
+          status: 'unavailable',
+          cents: null,
+          basis: 'recorded',
+          coverage: {
+            status: 'none',
+            observedDays: 0,
+            periodDays: period.days,
+            recordedFrom: null,
+            recordedTo: null,
+            gaps: ['No mortgage is entered for this property.'],
+            hasHistory: false,
+          },
+          sources: [sourceRef('property', [property.id], 'Property.loanAmount.')],
+          reason: 'No mortgage is entered for this property.',
+        };
 
   const billedRows = input.charges.filter((c) => c.kind === 'RENT' && inPeriod(c.dueDate, period));
   const billedRent = observed(
@@ -852,19 +839,20 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
     cashFlowCents,
     'cents',
     [...(noi.status === 'unavailable' ? noi.missing : []), ...debtMissing],
-    noi.status === 'partial' ? noi.missing : [],
+    [
+      ...(noi.status === 'partial' ? noi.missing : []),
+      ...incompleteness('Loan payment', debtActual),
+    ],
   );
 
   const price =
     property.purchasePriceCents && property.purchasePriceCents > 0
       ? property.purchasePriceCents
       : null;
-  const invested =
-    property.downPaymentCents && property.downPaymentCents > 0
-      ? property.downPaymentCents
-      : noLoan
-        ? price
-        : null;
+  const invested = cashInvestedCents({
+    ...property,
+    mortgaged: property.loanAmountCents === null || !!loans,
+  });
 
   const ratioOf = (
     base: DerivedMetric,
@@ -897,19 +885,6 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
         ]);
 
   // ------------------------------------------------------------------------- estimates
-  const cashFlowAfterScheduledDebt: Estimate = {
-    ...metric(
-      noiCents !== null && scheduledDebt.value !== null ? noiCents - scheduledDebt.value : null,
-      'cents',
-      [
-        ...(noi.status === 'unavailable' ? noi.missing : []),
-        ...(scheduledDebt.value === null ? ['scheduledDebtService'] : []),
-      ],
-      noi.status === 'partial' ? noi.missing : [],
-    ),
-    basis: 'scheduled',
-    note: 'Recorded NOI minus scheduled (not paid) debt service.',
-  };
   const factor = period.wholeMonths != null ? 12 / period.wholeMonths : 365 / period.days;
   const annualizedNoi: Estimate = {
     ...metric(
@@ -931,7 +906,8 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
     'Cash basis: income is dated by Payment.paidAt and expenses by Expense.occurredOn (UTC days).',
     'Payments carry no category; rent is inferred only by the ledger settlement rule and only for receipts applied wholly to RENT charges.',
     'Expenses are manually entered; categories and completeness are not verified against bank records.',
-    'Loan payments, capital expenditure and owner contributions are not recorded; appreciation is never included.',
+    'Loan payments are the monthly payments of the mortgages entered for the property, on the days they were due.',
+    'Capital expenditure and owner contributions are not recorded; appreciation is never included.',
   ];
   if (excluded.undatedCount)
     limitations.push(
@@ -969,7 +945,11 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
         .map((e) => ({ category: e.category, cents: e.amountCents, count: e.count }))
         .sort((a, b) => b.cents - a.cents || a.category.localeCompare(b.category)),
     },
-    debtService: { actual: debtActual },
+    debtService: {
+      actual: debtActual,
+      financed:
+        !!loans || (property.loanAmountCents === null ? null : property.loanAmountCents > 0),
+    },
     actual: {
       operatingIncome,
       noi,
@@ -978,8 +958,8 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
       periodCapRate: ratioOf(noi, price, 'purchasePrice'),
       periodCashOnCash: ratioOf(cashFlow, invested, 'cashInvested'),
     },
-    scheduled: { billedRent, debtService: scheduledDebt },
-    estimates: { cashFlowAfterScheduledDebt, annualizedNoi, annualizedCapRate },
+    scheduled: { billedRent },
+    estimates: { annualizedNoi, annualizedCapRate },
     limitations,
   };
 }

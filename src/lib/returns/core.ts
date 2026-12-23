@@ -12,8 +12,8 @@
  * - Cash flow = NOI − debt service for the period.
  * - Cap rate = NOI ÷ property value (purchase price). It prices the unlevered
  *   return of the property itself, independent of how it was financed.
- * - Cash-on-cash = cash flow ÷ cash invested (the down payment; when there is
- *   no financing the full purchase price is the cash invested).
+ * - Cash-on-cash = cash flow ÷ cash invested (the down payment, or what the loan
+ *   left to pay; when there is no financing, the full purchase price).
  * - ROI = (cash flow + appreciation) ÷ cash invested. Appreciation defaults to
  *   3% of the property value per year, prorated by the period length, matching
  *   the assumption labelled on the returns screen. Pass `appreciationCents`
@@ -26,17 +26,23 @@
 
 export type Cents = number;
 
-export type ReturnsInput = {
+export type Purchase = {
+  /** Property value used as the cap-rate / yield denominator (purchase price). */
+  purchasePriceCents?: Cents | null;
+  downPaymentCents?: Cents | null;
+  /** What was borrowed to buy it: 0 for a cash purchase, null when nobody said. */
+  loanAmountCents?: Cents | null;
+  /** A mortgage is entered, so the full price was not paid in cash. */
+  mortgaged?: boolean;
+};
+
+export type ReturnsInput = Purchase & {
   /** Collected income for the period (succeeded rent payments), in cents. */
   incomeCents: Cents;
   /** Operating expenses for the period, in cents. */
   expensesCents: Cents;
   /** Debt service (mortgage payments) for the period, in cents. Defaults to 0. */
   debtServiceCents?: Cents;
-  /** Property value used as the cap-rate / yield denominator (purchase price). */
-  purchasePriceCents?: Cents | null;
-  /** Cash actually put in (down payment). Falls back to the purchase price. */
-  downPaymentCents?: Cents | null;
   /** Scheduled (full-occupancy) rent for the period, in cents. */
   scheduledRentCents?: Cents | null;
   /** Appreciation for the period, in cents. Defaults to 3%/yr of the value. */
@@ -57,6 +63,7 @@ export type ReturnsMetrics = {
   cashOnCash: number | null;
   roi: number | null;
   yieldRate: number | null;
+  purchasePriceCents: Cents | null;
   cashInvestedCents: Cents | null;
   appreciationCents: Cents;
 };
@@ -70,12 +77,16 @@ function ratio(numerator: Cents, denominator: Cents | null | undefined): number 
   return numerator / denominator;
 }
 
-/** Cash the owner put in: the down payment, or the full price when unfinanced. */
-export function cashInvestedCents(input: ReturnsInput): Cents | null {
-  if (input.downPaymentCents != null && input.downPaymentCents > 0) return input.downPaymentCents;
-  if (input.purchasePriceCents != null && input.purchasePriceCents > 0)
-    return input.purchasePriceCents;
-  return null;
+/** Cash the owner put in. Null when it can't be told, as with a loan nobody gave the size of. */
+export function cashInvestedCents({
+  purchasePriceCents: price,
+  downPaymentCents: down,
+  loanAmountCents: loan,
+  mortgaged,
+}: Purchase): Cents | null {
+  if (down != null && down > 0) return down;
+  if (price == null || price <= 0 || (loan == null && mortgaged)) return null;
+  return price > (loan ?? 0) ? price - (loan ?? 0) : null;
 }
 
 /** Net operating income: collected income minus operating expenses. */
@@ -157,8 +168,42 @@ export function computeReturns(input: ReturnsInput): ReturnsMetrics {
     cashOnCash: yearly(computeCashOnCash(cashFlowCents, invested)),
     roi: yearly(computeRoi(cashFlowCents, appreciationCents, invested)),
     yieldRate: yearly(computeYield(input.scheduledRentCents, input.purchasePriceCents)),
+    purchasePriceCents: input.purchasePriceCents || null,
     cashInvestedCents: invested,
     appreciationCents,
+  };
+}
+
+/**
+ * The properties of a portfolio together. A rate leaves out the properties that have none: the
+ * income of one without a price would otherwise count against the price of the others.
+ */
+export function portfolioReturns(properties: ReturnsMetrics[]): ReturnsMetrics {
+  const sum = (pick: (of: ReturnsMetrics) => Cents | null) =>
+    properties.reduce((total, property) => total + (pick(property) ?? 0), 0);
+  const rate = (
+    name: 'capRate' | 'cashOnCash' | 'roi' | 'yieldRate',
+    base: 'purchasePriceCents' | 'cashInvestedCents',
+  ) => {
+    const known = properties.filter((property) => property[name] !== null);
+    const parts = known.reduce((total, property) => total + property[name]! * property[base]!, 0);
+    return ratio(parts, known.reduce((total, property) => total + property[base]!, 0));
+  };
+  const [incomeCents, expensesCents] = [sum((p) => p.incomeCents), sum((p) => p.expensesCents)];
+  return {
+    incomeCents,
+    expensesCents,
+    debtServiceCents: sum((p) => p.debtServiceCents),
+    noiCents: sum((p) => p.noiCents),
+    cashFlowCents: sum((p) => p.cashFlowCents),
+    expenseRatio: ratio(expensesCents, incomeCents),
+    capRate: rate('capRate', 'purchasePriceCents'),
+    cashOnCash: rate('cashOnCash', 'cashInvestedCents'),
+    roi: rate('roi', 'cashInvestedCents'),
+    yieldRate: rate('yieldRate', 'purchasePriceCents'),
+    purchasePriceCents: sum((p) => p.purchasePriceCents) || null,
+    cashInvestedCents: sum((p) => p.cashInvestedCents) || null,
+    appreciationCents: sum((p) => p.appreciationCents),
   };
 }
 

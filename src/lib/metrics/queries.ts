@@ -3,7 +3,9 @@ import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses';
 import { toCents } from '@/lib/ledger/core';
 import { currentLease } from '@/lib/leases/current';
+import { loanPayments } from '@/lib/mortgages/service';
 import { type ResolvedPeriod } from '@/lib/returns/period';
+import { purchaseOf } from '@/lib/returns/purchase';
 import { computeScopedReturns, type ScopedReturns } from './scoped';
 
 export type PropertyWorkspaceReturns = {
@@ -35,13 +37,15 @@ export async function loadPropertyWorkspaceReturns(
   propertyId: string,
   period: ResolvedPeriod,
   client: PrismaClient = db,
+  now = new Date(),
 ): Promise<PropertyWorkspaceReturns | null> {
   const property = await client.property.findFirst({
     where: { id: propertyId, organizationId },
     select: {
       purchasePrice: true,
       downPayment: true,
-      annualDebtService: true,
+      loanAmount: true,
+      roiInputs: true,
       units: {
         orderBy: { number: 'asc' },
         select: {
@@ -72,7 +76,7 @@ export async function loadPropertyWorkspaceReturns(
 
   // Settled rent per unit and month, and expenses per category and month,
   // summed in SQL so the row count is bounded by units x months.
-  const [payments, expenses] = await Promise.all([
+  const [payments, expenses, loans] = await Promise.all([
     client.$queryRaw<{ unitId: string; month: string; cents: bigint }[]>`
       SELECT l."unitId" AS "unitId",
              to_char(date_trunc('month', p."paidAt"), 'YYYY-MM') AS month,
@@ -96,6 +100,7 @@ export async function loadPropertyWorkspaceReturns(
         AND e."occurredOn" >= ${isoDay(period.start)}::date
         AND e."occurredOn" < ${isoDay(period.end)}::date
       GROUP BY 1, 2`,
+    loanPayments(organizationId, period, { propertyId, now, client }),
   ]);
 
   const leases = new Map(property.units.map((unit) => [unit.id, currentLease(unit.leases)]));
@@ -122,9 +127,10 @@ export async function loadPropertyWorkspaceReturns(
   }));
   const input = {
     property: {
-      purchasePriceCents: property.purchasePrice == null ? null : toCents(property.purchasePrice),
-      downPaymentCents: property.downPayment == null ? null : toCents(property.downPayment),
-      annualDebtServiceCents: toCents(property.annualDebtService),
+      ...purchaseOf(property),
+      mortgaged: loans.has(propertyId),
+      debtServiceCents:
+        loans.get(propertyId)?.payments.reduce((sum, cents) => sum + cents, 0) ?? 0,
     },
     units,
     payments: payments.map((row) => ({

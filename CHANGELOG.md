@@ -31,6 +31,15 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Stripe's messages about payments are accepted. They were all refused, because the payments didn't say which company they belong to.
 - A partial refund made at Stripe takes off only what went back. It used to mark the whole payment as refunded, which made the full rent due again.
 
+### Mortgages
+
+- **Mortgages** is new under Returns, and on the Returns tab of each property: the monthly payment, its first day and, if you like, the last one and the lender. Cash flow, cash-on-cash and ROI now count these payments. There was no place to enter a loan before, so they left it out.
+- A payment counts from the day it is due, and from the month in which the property's records begin. A loan that was refinanced has a last payment, and the new one is added next to it.
+- The comparison with projections has actual loan payments and an actual cash flow. It used to say that loan payments aren't recorded.
+- Cash-on-cash and ROI measure against what you paid yourself: the down payment, or the price less the loan. With a mortgage and neither of them entered, they ask for the loan amount.
+- The portfolio's rates leave out a property without a purchase price. Its income used to count against the price of the others.
+- New migration `20261223150000_mortgages`.
+
 ### Bank payments that are still clearing
 
 - Tenants aren't asked again for money that is on its way from their bank. The Pay page and their home page used to show the full rent until the transfer cleared, days later, and would have taken it a second time.

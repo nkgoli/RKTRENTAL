@@ -43,8 +43,8 @@ function input(overrides: Partial<ActualReturnsInput> = {}): ActualReturnsInput 
       purchasePriceCents: 30_000_000,
       downPaymentCents: 6_000_000,
       loanAmountCents: 24_000_000,
-      annualDebtServiceCents: 1_800_000,
     },
+    loans: null,
     period: period('2026-01-01', '2026-03-31'),
     asOf: t('2026-10-20T12:00:00Z'),
     leases: [{ id: 'L1', startDate: d('2025-06-01'), endDate: d('2027-05-31') }],
@@ -155,7 +155,7 @@ describe('recorded rent and expenses', () => {
     const r = computeActualReturns(input());
     expect(r.excludedAssumptions).toContain('appreciation');
     expect(JSON.stringify(r.actual)).not.toMatch(/apprec/i);
-    // Debt is financed but loan payments are not recorded: cash flow is unavailable.
+    // There is a loan, but nobody entered what it costs: cash flow is unavailable.
     expect(r.debtService.actual).toMatchObject({ status: 'unavailable', cents: null });
     expect(r.actual.cashFlow).toMatchObject({
       status: 'unavailable',
@@ -163,41 +163,76 @@ describe('recorded rent and expenses', () => {
       missing: ['actualDebtService'],
     });
     expect(r.actual.periodCashOnCash).toMatchObject({ status: 'unavailable', value: null });
-    // The schedule is reported separately with its basis.
-    expect(r.scheduled.debtService).toMatchObject({ basis: 'scheduled', value: 450_000 });
-    expect(r.estimates.cashFlowAfterScheduledDebt).toMatchObject({
-      basis: 'scheduled',
-      value: 299_950 - 450_000,
-    });
     expect(r.estimates.annualizedNoi).toMatchObject({ basis: 'annualized', value: 299_950 * 4 });
     expect(r.estimates.annualizedCapRate.unit).toBe('ratio');
     expect(r.estimates.annualizedCapRate.value).toBeCloseTo((299_950 * 4) / 30_000_000);
   });
 
-  it('does not treat the default zero annual debt service as no debt', () => {
-    const p = { ...input().property, annualDebtServiceCents: 0, loanAmountCents: null };
+  it('takes a missing mortgage for unknown, not for no loan', () => {
+    const p = { ...input().property, downPaymentCents: null, loanAmountCents: null };
     const r = computeActualReturns(input({ property: p }));
-    expect(r.scheduled.debtService).toMatchObject({
-      status: 'unavailable',
-      value: null,
-      missing: ['loanAmount', 'annualDebtService'],
-    });
-    expect(r.debtService.actual.status).toBe('unavailable');
+    expect(r.debtService).toMatchObject({ actual: { status: 'unavailable' }, financed: null });
+    // Nobody said how much of the price was borrowed either.
+    expect(r.actual.periodCashOnCash.missing).toContain('cashInvested');
     const financed = computeActualReturns(
       input({ property: { ...p, loanAmountCents: 20_000_000 } }),
     );
-    expect(financed.scheduled.debtService.missing).toEqual(['annualDebtService']);
+    expect(financed.debtService).toMatchObject({
+      actual: { status: 'unavailable' },
+      financed: true,
+    });
+  });
+
+  it('counts what fell due on the mortgages', () => {
+    const loans = { payments: [150_000, 150_000, 150_000], since: d('2025-06-01') };
+    const r = computeActualReturns(input({ loans }));
+    expect(r.debtService).toMatchObject({
+      actual: { status: 'recorded', cents: 450_000, coverage: { status: 'complete' } },
+      financed: true,
+    });
+    expect(r.debtService.actual.sources).toEqual([
+      expect.objectContaining({ source: 'mortgage', count: 3 }),
+    ]);
+    expect(r.actual.cashFlow).toEqual({
+      status: 'derived',
+      value: 299_950 - 450_000,
+      unit: 'cents',
+      missing: [],
+    });
+    expect(r.actual.periodCashOnCash.value).toBeCloseTo((299_950 - 450_000) / 6_000_000);
+
+    // Paid off before the period: known to be nothing.
+    const paidOff = computeActualReturns(input({ loans: { payments: [], since: loans.since } }));
+    expect(paidOff.debtService.actual).toMatchObject({ status: 'zero', cents: 0 });
+    expect(paidOff.actual.cashFlow).toMatchObject({ status: 'derived', value: 299_950 });
+  });
+
+  it('says when the period starts before the records of the property', () => {
+    const later = (month: string, payments: number[]) =>
+      computeActualReturns(input({ loans: { payments, since: d(`${month}-01`) } }));
+    const partly = later('2026-03', [150_000]);
+    expect(partly.debtService.actual).toMatchObject({
+      status: 'recorded',
+      cents: 150_000,
+      coverage: { status: 'partial', observedDays: 31, recordedFrom: '2026-03-01' },
+    });
+    expect(partly.actual.cashFlow).toMatchObject({
+      status: 'partial',
+      missing: ['Loan payment coverage is partial'],
+    });
+    const unknown = later('2026-04', []);
+    expect(unknown.debtService.actual).toMatchObject({
+      status: 'unavailable',
+      cents: null,
+      reason: 'The records of this property begin later.',
+      coverage: { status: 'none', hasHistory: true },
+    });
   });
 
   it('uses an explicit zero loan as recorded zero debt service', () => {
-    const p = {
-      ...input().property,
-      annualDebtServiceCents: 0,
-      loanAmountCents: 0,
-      downPaymentCents: null,
-    };
+    const p = { ...input().property, loanAmountCents: 0, downPaymentCents: null };
     const r = computeActualReturns(input({ property: p }));
-    expect(r.debtService.actual).toMatchObject({ status: 'zero', cents: 0 });
+    expect(r.debtService).toMatchObject({ actual: { status: 'zero', cents: 0 }, financed: false });
     expect(r.actual.cashFlow).toMatchObject({ status: 'derived', value: 299_950 });
     // Unfinanced: cash invested is the purchase price.
     expect(r.actual.periodCashOnCash.value).toBeCloseTo(299_950 / 30_000_000);

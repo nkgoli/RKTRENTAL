@@ -241,6 +241,7 @@ model Organization {
   tenantNotes         TenantNote[]
   leaseEvents         LeaseEvent[]
   expenses            Expense[]
+  mortgages           Mortgage[]
 }
 
 model User {
@@ -289,7 +290,6 @@ model Property {
   roiProvenance          PropertyRoiProvenance?
   downPayment           Decimal?             @db.Decimal(12, 2)
   loanAmount             Decimal?             @db.Decimal(12, 2)
-  annualDebtService      Decimal              @default(0) @db.Decimal(12, 2)
   archivedAt             DateTime?
   createdAt              DateTime             @default(now())
   updatedAt              DateTime             @updatedAt
@@ -298,6 +298,7 @@ model Property {
   maintenanceRequests    MaintenanceRequest[]
   payouts                Payout[]
   expenses               Expense[]
+  mortgages              Mortgage[]
 
   @@unique([id, organizationId])
   @@index([organizationId, archivedAt])
@@ -1046,4 +1047,22 @@ model Expense {
   @@unique([id, organizationId])
   @@index([organizationId, propertyId, occurredOn])
   @@index([organizationId, category, occurredOn])
+}
+
+/// A loan on a property, paid once a month on the day of its first payment.
+model Mortgage {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String
+  property       Property     @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  lender         String?
+  monthlyPayment Decimal      @db.Decimal(12, 2)
+  /// Null only for one from before mortgages could be entered.
+  firstPaymentOn DateTime?    @db.Date
+  lastPaymentOn  DateTime?    @db.Date
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId, propertyId])
 }

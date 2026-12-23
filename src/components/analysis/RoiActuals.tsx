@@ -365,14 +365,6 @@ export function RoiActuals({
                 <dd>{estimateValue(data.scheduled.billedRent)}</dd>
               </div>
               <div>
-                <dt>Debt service</dt>
-                <dd>{estimateValue(data.scheduled.debtService)}</dd>
-              </div>
-              <div>
-                <dt>Cash flow after debt</dt>
-                <dd>{estimateValue(data.estimates.cashFlowAfterScheduledDebt)}</dd>
-              </div>
-              <div>
                 <dt>Annualized NOI</dt>
                 <dd>{estimateValue(data.estimates.annualizedNoi)}</dd>
               </div>

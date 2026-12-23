@@ -8,6 +8,7 @@ import {
   type PeriodChoice,
   type ProjectionYear,
 } from '@/lib/analysis/actuals';
+import { mortgagesHref } from '@/lib/mortgages/core';
 import type { Coverage } from '@/lib/returns/actual';
 import type { PeriodKey } from '@/lib/returns/period';
 import { estimateValue, signed, usd, type ActualsState } from './RoiActuals';
@@ -101,23 +102,17 @@ export function ActualsToComplete({
         href: `/returns?${new URLSearchParams({ property: propertyId, add: '1' })}#add-expense`,
         link: 'Add expense →',
       },
-      debt.status === 'unavailable'
-        ? {
-            key: 'loan',
-            label: 'Loan payments',
-            status: 'none',
-            value: 'Cash flow unavailable',
-            href: `${base}/edit`,
-            link: 'Review financing →',
-          }
-        : {
-            key: 'loan',
-            label: 'Loan payments',
-            status: debt.coverage.status,
-            value: debt.status === 'zero' ? 'Recorded $0' : `${usd(debt.cents)} recorded`,
-            href: `${base}/edit`,
-            link: 'Review financing →',
-          },
+      {
+        key: 'loan',
+        label: 'Loan payments',
+        status: debt.coverage.status,
+        value: debt.status === 'unavailable' ? 'Cash flow unavailable' : usd(debt.cents),
+        ...(debt.sources.some(({ source }) => source === 'mortgage')
+          ? { href: mortgagesHref(propertyId), link: 'Review mortgages →' }
+          : debt.status === 'unavailable'
+            ? { href: mortgagesHref(propertyId, true), link: 'Add mortgage →' }
+            : { href: `${base}/edit`, link: 'Review financing →' }),
+      },
     );
   }
   const incomplete = items.some((item) => item.status !== 'complete');
@@ -324,11 +319,6 @@ export function EstimatesPanel({ state }: { state: ActualsState }) {
               {(
                 [
                   ['Rent billed', estimateValue(data.scheduled.billedRent)],
-                  ['Debt service', estimateValue(data.scheduled.debtService)],
-                  [
-                    'Cash flow after debt',
-                    estimateValue(data.estimates.cashFlowAfterScheduledDebt),
-                  ],
                   ['Annualized NOI', estimateValue(data.estimates.annualizedNoi)],
                   ['Annualized cap rate', estimateValue(data.estimates.annualizedCapRate)],
                 ] as const

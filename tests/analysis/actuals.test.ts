@@ -41,8 +41,8 @@ function input(overrides: Partial<ActualReturnsInput> = {}): ActualReturnsInput 
       purchasePriceCents: 30_000_000,
       downPaymentCents: 6_000_000,
       loanAmountCents: 24_000_000,
-      annualDebtServiceCents: 1_800_000,
     },
+    loans: null,
     period: quarter(),
     asOf: t('2026-10-20T12:00:00Z'),
     leases: [{ id: 'L1', startDate: d('2025-06-01'), endDate: d('2027-05-31') }],
@@ -102,7 +102,7 @@ describe('actual versus projected comparison', () => {
       difference: { cents: null, reason: 'Actual not recorded' },
     });
     expect(row(c, 'cashFlow').actual).toMatchObject({ status: 'unavailable', cents: null });
-    expect(row(c, 'cashFlow').actual.notes).toContain('loan payments are not recorded');
+    expect(row(c, 'cashFlow').actual.notes).toContain('loan payments are not known');
   });
 
   it('keeps partial actuals visible but never differences them', () => {
@@ -129,7 +129,7 @@ describe('actual versus projected comparison', () => {
     for (const key of ['income', 'expenses', 'noi', 'cashFlow'])
       expect(row(c, key).actual).toMatchObject({ status: 'unavailable', cents: null });
     const needed = neededInputs('P 1', actual, 3);
-    expect(needed.map((n) => n.id)).toEqual(['assumptions', 'rent', 'expenses', 'loan-payments']);
+    expect(needed.map((n) => n.id)).toEqual(['assumptions', 'rent', 'expenses', 'mortgage']);
     expect(needed[0]).toMatchObject({
       action: 'assumptions',
       text: expect.stringContaining('3 ROI assumptions'),
@@ -141,7 +141,7 @@ describe('actual versus projected comparison', () => {
   it('treats an explicit zero loan as recorded zero debt service', () => {
     const actual = computeActualReturns(
       input({
-        property: { ...input().property, loanAmountCents: 0, annualDebtServiceCents: 0 },
+        property: { ...input().property, loanAmountCents: 0 },
       }),
     );
     const c = compareActualToProjection(actual, projection);
@@ -150,26 +150,31 @@ describe('actual versus projected comparison', () => {
     expect(neededInputs('P1', actual, 0)).toEqual([]);
   });
 
-  it('does not ask for a loan amount that is already there', () => {
-    const actual = computeActualReturns(
-      input({
-        property: { ...input().property, loanAmountCents: 20_000_000, annualDebtServiceCents: 0 },
-      }),
-    );
-    const ids = neededInputs('P1', actual, 0).map((n) => n.id);
-    expect(ids).toContain('loan-payments');
-    expect(ids).not.toContain('financing');
+  it('counts the payments of an entered mortgage and asks for nothing more', () => {
+    const loans = { payments: [75_000, 75_000, 75_000], since: d('2025-06-01') };
+    const actual = computeActualReturns(input({ loans }));
+    const c = compareActualToProjection(actual, projection);
+    expect(row(c, 'debtService')).toMatchObject({
+      actual: { status: 'recorded', cents: 225_000 },
+      difference: { cents: 0 },
+    });
+    expect(row(c, 'cashFlow').actual).toMatchObject({
+      status: 'recorded',
+      cents: 299_950 - 225_000,
+    });
+    expect(neededInputs('P1', actual, 0)).toEqual([]);
   });
 
-  it('asks for financing when it is unknown', () => {
-    const actual = computeActualReturns(
-      input({
-        property: { ...input().property, loanAmountCents: null, annualDebtServiceCents: 0 },
-      }),
-    );
-    expect(neededInputs('P1', actual, 0).find((n) => n.id === 'financing')?.href).toBe(
-      '/properties/P1/edit',
-    );
+  it('asks for the mortgage, and for the loan amount only while nobody said', () => {
+    const asked = (loanAmountCents: number | null) =>
+      neededInputs(
+        'P1',
+        computeActualReturns(input({ property: { ...input().property, loanAmountCents } })),
+        0,
+      ).map(({ id, href }) => [id, href]);
+    const mortgage = ['mortgage', '/returns?property=P1&mortgage=new#mortgages'];
+    expect(asked(20_000_000)).toEqual([mortgage]);
+    expect(asked(null)).toEqual([mortgage, ['financing', '/properties/P1/edit']]);
   });
 });
 
@@ -202,9 +207,8 @@ describe('comparison export', () => {
     expect(csv).toMatch(/^Operating income,partial,3000\.00,projected,5000\.00,,/m);
     expect(csv).toMatch(/^Debt service,unavailable,,projected,2250\.00,,/m);
     expect(csv).toMatch(/^Rent records,partial,59,90,/m);
-    expect(csv).toMatch(
-      /^Cash flow after scheduled debt \(estimate\),partial,-3000\.50,scheduled,/m,
-    );
+    expect(csv).toMatch(/^NOI annualized from actuals \(estimate\),partial,/m);
+    expect(csv).not.toMatch(/debt service \(scheduled\)|scheduled debt/i);
     expect(comparisonFileName(actual)).toBe('actual-vs-projected-elm-2026-01-01-to-2026-03-31.csv');
   });
 });

@@ -33,7 +33,7 @@ const properties = ['a', 'b'].map((id) => ({
 }));
 const facts = {
   downPayment: null,
-  annualDebtService: 0,
+  monthlyMortgage: null,
   scheduledMonthlyRent: null,
   expenses: [],
   expenseHistoryTruncated: false,

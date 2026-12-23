@@ -22,7 +22,7 @@ import { PropertyOverview, UnitOverview, propertyNextSteps } from '@/components/
 
 const period = resolvePeriod('12M', new Date('2026-10-15T00:00:00.000Z'));
 const metrics = computeScopedReturns({
-  property: { purchasePriceCents: 30_000_000, downPaymentCents: 6_000_000, annualDebtServiceCents: 900_000 },
+  property: { purchasePriceCents: 30_000_000, downPaymentCents: 6_000_000, debtServiceCents: 900_000 },
   units: [{ id: 'unit-1', number: '4B', status: 'OCCUPIED', monthlyRentCents: 200_000, listedRentCents: 210_000 }],
   payments: [{ unitId: 'unit-1', amountCents: 1_800_000, paidAt: new Date('2026-10-01T00:00:00.000Z') }],
   expenses: [{ category: 'TAX', label: 'Property taxes', amountCents: 300_000, occurredOn: new Date('2026-10-01T00:00:00.000Z') }],
@@ -87,7 +87,7 @@ describe('property and unit workspace render', () => {
       scope={{ propertyId: 'property-1', propertyName: 'Maple Court', propertyType: 'MULTI_UNIT', activeUnitCount: 4, unitId: 'unit-1', unitNumber: '4B', unitStatus: 'OCCUPIED' }}
       activeTab="returns"
     />);
-    const returns = renderToStaticMarkup(<ReturnsWorkspace returns={metrics} propertyId="property-1" propertyName="Maple Court" />);
+    const returns = renderToStaticMarkup(<ReturnsWorkspace returns={metrics} propertyId="property-1" propertyName="Maple Court" mortgages={[]} />);
     const html = `${header}${returns}`;
 
     expect(html).toContain('<h1>Maple Court · Unit 4B</h1>');

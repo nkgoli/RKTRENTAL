@@ -158,6 +158,8 @@ test('account recovery is readable and keyboard accessible at phone width', asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/sign-in?error=invalid&next=%2Flease');
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Check your details');
+  // The title arrives after the page itself.
+  await expect(page).toHaveTitle(/\S/);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('button', { name: 'Show characters' }).focus();
   await page.keyboard.press('Enter');
@@ -168,6 +170,7 @@ test('account recovery is readable and keyboard accessible at phone width', asyn
   await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send reset link' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await expect(page).toHaveTitle(/\S/);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('link', { name: 'Back to sign in' }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

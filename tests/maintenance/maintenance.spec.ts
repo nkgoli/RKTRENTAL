@@ -117,10 +117,11 @@ for (const width of [1440, 390])
     });
     await preview.getByRole('button', { name: 'Close', exact: true }).click();
 
-    await page
-      .getByRole('textbox', { name: 'Add a comment', exact: true })
-      .fill('Retained activity');
+    const comment = page.getByRole('textbox', { name: 'Add a comment', exact: true });
+    await comment.fill('Retained activity');
     await page.getByRole('button', { name: 'Post comment', exact: true }).click();
+    // The box has the same words in it until the comment is saved.
+    await expect(comment).toHaveValue('');
     await expect(page.getByText('Retained activity', { exact: true })).toBeVisible();
     await page.reload();
     await expect(status).toHaveValue('IN_PROGRESS');

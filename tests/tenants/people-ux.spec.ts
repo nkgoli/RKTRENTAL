@@ -105,6 +105,8 @@ for (const width of [1280, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    // The title arrives after the page itself.
+    await expect(page).toHaveTitle(/\S/);
     const reviewAccessibility = (await new AxeBuilder({ page }).analyze()).violations;
     const applicantSearch = page.getByRole('searchbox', { name: 'Search applicants or units' });
     await applicantSearch.pressSequentially('zz-no-match-ux', { delay: 30 });

@@ -60,6 +60,51 @@ async function navigate(source: string) {
   return shown;
 }
 
+/** Takes over a page that was sent whole. A piece of it only arrives once React asks for it. */
+async function takeOver(source: string) {
+  const { hydrateRoot } = load(source);
+  const React: typeof import('react') = require('next/dist/compiled/react');
+  const piece = {
+    status: 'pending',
+    then: (resolve: () => void) => queueMicrotask(resolve),
+  };
+  const title = {
+    $$typeof: Symbol.for('react.lazy'),
+    _payload: piece,
+    _init: () => {
+      if (piece.status === 'fulfilled') return React.createElement('h1', null, 'Repairs');
+      piece.then(() => {
+        piece.status = 'fulfilled';
+      });
+      throw piece;
+    },
+  } as unknown as React.ReactNode;
+  const page = document.createElement('div');
+  page.innerHTML = '<main><h1>Repairs</h1></main>';
+  const sent = page.querySelector('h1');
+  const faults: string[] = [];
+  let shown = () => {};
+  const done = new Promise<void>((resolve) => {
+    shown = resolve;
+  });
+  function App() {
+    React.useEffect(() => shown(), []);
+    return React.createElement('main', null, title);
+  }
+  let leave = () => {};
+  // In the background, like Next does it.
+  React.startTransition(() => {
+    const root = hydrateRoot(page, React.createElement(App), {
+      onRecoverableError: (error) => faults.push(String(error)),
+    });
+    leave = () => root.unmount();
+  });
+  await done;
+  const kept = page.querySelector('h1') === sent;
+  leave();
+  return { kept, faults: faults.length };
+}
+
 describe('the React the browser gets', () => {
   beforeAll(() => vi.stubEnv('NODE_ENV', 'production'));
   afterAll(() => vi.unstubAllEnvs());
@@ -70,6 +115,14 @@ describe('the React the browser gets', () => {
 
   it('would stay on the first page without the fix', async () => {
     expect(await navigate(shipped)).toBe('first page');
+  });
+
+  it('keeps the page that was sent when a piece of it comes later', async () => {
+    expect(await takeOver(reactStreamingFix(shipped))).toEqual({ kept: true, faults: 0 });
+  });
+
+  it('would draw that page again without the fix', async () => {
+    expect(await takeOver(shipped)).toEqual({ kept: false, faults: 1 });
   });
 
   it('stops the build when React changes, so the fix is looked at again', () => {

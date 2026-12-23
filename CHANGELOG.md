@@ -154,6 +154,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 ### Slow connections
 
 - The page you clicked last opens, even when the one before it was still loading. The earlier page sometimes stayed in its place: **Edit property** showed the overview, choosing a unit showed the whole building, and a unit that was just saved was missing from the list.
+- A page stays as it is once it is there. Now and then it was drawn a second time while it was still loading, and anything typed by then was lost.
 
 ### Small corrections
 

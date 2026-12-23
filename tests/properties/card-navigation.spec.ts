@@ -245,6 +245,15 @@ test('opens what was clicked last, also when the page before it arrives late', a
     'The dev server shows a page only once it has loaded.',
   );
   const [card] = await readCards(page);
+  // A page loads its links ahead once it reacts to clicks. Before that, the browser itself would
+  // open the property, in full.
+  const ready = page.waitForEvent(
+    'requestfinished',
+    (request) =>
+      new URL(request.url()).pathname === card.href && 'next-router-prefetch' in request.headers(),
+  );
+  await page.reload();
+  await ready;
   const property = await holdBack(page, card.href);
   const form = await holdBack(page, `${card.href}/edit`);
   await cardFor(page, card).click();

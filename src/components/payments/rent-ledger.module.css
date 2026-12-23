@@ -225,6 +225,16 @@
 .row[data-status='LATE'] + .row {
   border-top-color: transparent;
 }
+/* Late months in a row are one inset. */
+.row[data-status='LATE'] + .row[data-status='LATE'] {
+  border-top-color: var(--rr-border, #e5e7eb);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.row[data-status='LATE']:has(+ .row[data-status='LATE']) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
 .check {
   grid-area: check;
   width: 16px;

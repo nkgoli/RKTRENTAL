@@ -160,6 +160,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - An invitation to apply says what can still be done with it when its property is archived or its email has no known outcome.
 - Saving a property says so when it changed the saved ROI analysis as well.
 - Messages like "Your card was declined" no longer have a hard blue frame around them.
+- Late months next to each other are one block on the ledger.
 
 ### Tenant logins and signing emails
 

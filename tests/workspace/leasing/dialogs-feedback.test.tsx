@@ -127,7 +127,9 @@ describe('workspace action dialogs', () => {
     expect(paymentId).toBeNull();
     expect(Object.fromEntries(data)).toMatchObject({ leaseId: 'lease', amount: '250.00' });
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce());
-    expect(container.querySelector('.toast')?.textContent).toContain('Payment recorded');
+    await waitFor(() =>
+      expect(container.querySelector('.toast')?.textContent).toContain('Payment recorded'),
+    );
   });
   it('shows a confirmed charge as a toast', async () => {
     const { container } = render(

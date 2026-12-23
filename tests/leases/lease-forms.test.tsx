@@ -25,6 +25,7 @@ import { EditTermsForm, LeaseStatusActions } from '@/app/(manager)/leases/LeaseF
 import { RentStartButton, UnchargedRent } from '@/app/(manager)/leases/[id]/RentStart';
 import { ToastProvider } from '@/components/ui';
 import type { RentStart } from '@/lib/leases/monthly';
+import { pressButton } from '../press';
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 beforeEach(() => {
@@ -96,7 +97,7 @@ describe('rent after the end date', () => {
     await user.click(dialog.getByRole('button', { name: 'Keep month to month' }));
     expect((await dialog.findByRole('alert')).textContent).toContain('Reload the page.');
     expect(mocks.refresh).not.toHaveBeenCalled();
-    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await pressButton('Cancel', screen.getByRole('dialog'));
     await user.click(screen.getByRole('button', { name: 'Keep month to month' }));
     const again = within(screen.getByRole('dialog'));
     expect(again.getByRole('combobox')).toHaveProperty('value', '2026-12-01');

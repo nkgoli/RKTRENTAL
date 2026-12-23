@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -87,7 +87,7 @@ describe('the emails that go out by themselves', () => {
     mocks.set.mockRejectedValueOnce(new Error('offline'));
     await userEvent.click(screen.getByRole('switch', { name: 'Rent late' }));
     expect(mocks.toast.error).toHaveBeenLastCalledWith('That was not saved. Try again.');
-    expect(checked()).toEqual([true, false, false, false]);
+    await waitFor(() => expect(checked()).toEqual([true, false, false, false]));
     expect(mocks.toast.success).not.toHaveBeenCalled();
   });
 

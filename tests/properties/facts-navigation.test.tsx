@@ -84,5 +84,5 @@ it('keeps unit facts editing inline and uses the unchanged unit action', async (
   const data = vi.mocked(updateUnitAction).mock.calls[0][1];
   expect(data.get('unitId')).toBe('unit-a');
   expect(data.get('bedrooms')).toBe('2');
-  expect(screen.getByRole('button', { name: 'Edit unit' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Edit unit' })).toBeTruthy();
 });

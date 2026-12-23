@@ -130,6 +130,7 @@ describe('changing a charge', () => {
     await userEvent.click(form.getByRole('button', { name: 'Save' }));
     await form.findByText('Enter an amount, like 1,850.00.');
     await waitFor(() => expect(document.activeElement).toBe(amount));
+    await form.findByRole('button', { name: 'Save' });
 
     // The question closes again, so that the answer can be read.
     mocks.save.mockResolvedValueOnce({
@@ -143,9 +144,11 @@ describe('changing a charge', () => {
       }),
     );
     await form.findByText('This charge has changed. Reload the page.');
-    expect(screen.queryByRole('dialog', { name: 'Waive this charge?' })).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Waive this charge?' })).toBeNull(),
+    );
     mocks.save.mockRejectedValueOnce(new Error('offline'));
-    await userEvent.click(form.getByRole('button', { name: 'Save' }));
+    await userEvent.click(await form.findByRole('button', { name: 'Save' }));
     await form.findByText('The charge could not be saved. Try again.');
     expect(mocks.refresh).not.toHaveBeenCalled();
   });

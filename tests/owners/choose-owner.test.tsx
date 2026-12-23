@@ -12,6 +12,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }
 
 import { ChooseOwner } from '@/components/owners/ChooseOwner';
 import { browserParts } from '../lease-builder/fixture';
+import { pressButton } from '../press';
 
 const person = (name: string) => ({
   id: name.toLowerCase(),
@@ -30,7 +31,7 @@ const show = (names: string[], onChosen?: () => void) =>
       onChosen={onChosen}
     />,
   );
-const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+const press = (name: string | RegExp) => pressButton(name);
 
 beforeEach(() => {
   browserParts();
@@ -49,7 +50,7 @@ describe('choosing who owns a property', () => {
     await press(/^Olive/);
     expect(mocks.choose).toHaveBeenCalledWith('maple', 'olive');
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('hands the choice to whoever asked, instead of loading the page again', async () => {

@@ -329,7 +329,7 @@ describe('review', () => {
     fireEvent.click(button('Send for signature'));
     expect((await screen.findByRole('alert')).textContent).toBe('The owner has no account.');
     mocks.prepare.mockResolvedValueOnce({ ok: true });
-    fireEvent.click(button('Send for signature'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send for signature' }));
     expect(await screen.findByRole('heading', { name: 'Lease sent' })).toBeTruthy();
     // Whoever signs for the landlord and is sitting here can do it now.
     expect(screen.getByRole('link', { name: 'Sign now' }).getAttribute('href')).toBe(

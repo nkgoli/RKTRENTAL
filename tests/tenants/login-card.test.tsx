@@ -10,6 +10,7 @@ import { LoginCard } from '@/app/(manager)/tenants/[id]/LoginCard';
 import { ToastProvider } from '@/components/ui';
 import type { TenantLogin } from '@/lib/auth/accounts';
 import { browserParts } from '../lease-builder/fixture';
+import { pressButton } from '../press';
 
 const mail = (state: 'sent' | 'kept' | 'failed' | 'unsure') => ({
   state,
@@ -37,7 +38,7 @@ const show = (login: Partial<TenantLogin> = {}, mode: 'live' | 'sandbox' | 'off'
       />
     </ToastProvider>,
   ).container.querySelector<HTMLElement>('#login')!;
-const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+const press = (name: string) => pressButton(name);
 
 beforeEach(() => {
   browserParts();

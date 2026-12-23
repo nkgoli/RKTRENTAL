@@ -21,6 +21,7 @@ import { mortgageViews } from '@/components/returns/mortgage-view';
 import { Mortgages } from '@/components/returns/Mortgages';
 import { ToastProvider } from '@/components/ui';
 import type { MortgageRow } from '@/lib/mortgages/service';
+import { pressButton } from '../press';
 
 const elm = { id: 'elm', name: '18 Elm Street' };
 const maple = { id: 'maple', name: 'Maple Court' };
@@ -62,7 +63,7 @@ afterEach(cleanup);
 
 const dialog = () => screen.getByRole('dialog', { name: /mortgage$/ });
 const field = (name: RegExp | string) => within(dialog()).getByLabelText(name) as HTMLInputElement;
-const press = (name: string) => userEvent.click(within(dialog()).getByRole('button', { name }));
+const press = (name: string) => pressButton(name, dialog());
 const sent = () => Object.fromEntries(mocks.save.mock.lastCall![1] as FormData);
 const rows = () => screen.queryAllByRole('listitem').map((row) => row.textContent);
 
@@ -211,8 +212,8 @@ describe('an entered mortgage', () => {
     await userEvent.click(within(confirm()).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledExactlyOnceWith('m1'));
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce());
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText('Mortgage removed')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('Mortgage removed')).toBeTruthy();
   });
 
   it('stays when removing it fails', async () => {

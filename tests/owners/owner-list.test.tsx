@@ -23,6 +23,7 @@ import { OwnerList } from '@/app/(manager)/owners/OwnerList';
 import { ToastProvider } from '@/components/ui';
 import type { OwnerRow } from '@/lib/owners/service';
 import { browserParts } from '../lease-builder/fixture';
+import { pressButton } from '../press';
 
 const mail = { state: 'kept', at: '2026-12-22T12:00:00.000Z', id: 'mail-1' } as const;
 const owner = (name: string, over: Partial<OwnerRow> = {}): OwnerRow => ({
@@ -47,7 +48,7 @@ const show = (
     </ToastProvider>,
   );
 const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^\\W*${name}`) });
-const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+const press = (name: string | RegExp) => pressButton(name);
 const field = (name: string | RegExp) => screen.getByRole('textbox', { name });
 
 beforeEach(() => {

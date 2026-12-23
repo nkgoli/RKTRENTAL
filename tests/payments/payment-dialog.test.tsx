@@ -25,6 +25,7 @@ import { PaymentDialog } from '@/components/payments/PaymentDialog';
 import { RecordPayment } from '@/components/payments/RecordPayment';
 import { RentLedgerRows } from '@/components/payments/RentLedger';
 import { ToastProvider } from '@/components/ui';
+import { pressButton } from '../press';
 
 const dana = { id: 'dana', label: 'Dana Ortiz · Unit 4B', active: true, owesCents: 185_000 };
 const abel = { id: 'abel', label: 'Abel Young · Unit 6', active: true, owesCents: -500 };
@@ -70,9 +71,7 @@ const amount = () => within(dialog()).getByRole('textbox', { name: 'Amount' }) a
 const day = () => within(dialog()).getByLabelText('Date received') as HTMLInputElement;
 const lease = () => within(dialog()).getByRole('combobox', { name: 'Lease' }) as HTMLSelectElement;
 const method = (name: string) => within(dialog()).getByRole('radio', { name });
-/** Waits for the button: it says "Saving…" until the answer to the last press is in. */
-const press = async (name: string) =>
-  userEvent.click(await within(dialog()).findByRole('button', { name, hidden: true }));
+const press = (name: string) => pressButton(name, dialog());
 const sent = () => Object.fromEntries(mocks.save.mock.lastCall![1] as FormData);
 const hint = () => within(dialog()).queryByText(/^Leaves /)?.textContent ?? null;
 
@@ -121,7 +120,7 @@ describe('recording a payment', () => {
       note: 'Half now',
     });
     expect(mocks.refresh).toHaveBeenCalledOnce();
-    expect(screen.getByText('Payment recorded')).toBeTruthy();
+    expect(await screen.findByText('Payment recorded')).toBeTruthy();
   });
 
   it('follows the lease until an amount is typed, and says what that leaves', async () => {
@@ -163,7 +162,7 @@ describe('recording a payment', () => {
       return group;
     });
     expect(within(methods).getByRole('alert').textContent).toBe('Choose how it was paid.');
-    expect(document.activeElement).toBe(method('Check'));
+    await waitFor(() => expect(document.activeElement).toBe(method('Check')));
 
     mocks.save.mockResolvedValueOnce({ problems: { date: 'This date is in the future.' } });
     await press('Save payment');
@@ -286,11 +285,7 @@ describe('a bank payment without an answer', () => {
       screen.getByRole('button', { name: 'Settle Online payment, Dec 3, 2026', hidden: true }),
     );
   const answer = (name: string) =>
-    userEvent.click(
-      within(screen.getByRole('dialog', { name: 'Did this payment arrive?' })).getByRole('button', {
-        name,
-      }),
-    );
+    pressButton(name, screen.getByRole('dialog', { name: 'Did this payment arrive?' }));
 
   it('is pointed out among the charges, and only once the bank is late', async () => {
     const { container, unmount } = history([waiting], [december]);
@@ -377,7 +372,9 @@ describe('a recorded payment', () => {
     mocks.remove.mockResolvedValueOnce({ message: 'This payment was refunded or removed.' });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Remove' }));
     await screen.findByText('This payment was refunded or removed.');
-    expect(screen.queryByRole('dialog', { name: 'Remove this payment?' })).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Remove this payment?' })).toBeNull(),
+    );
 
     await press('Remove');
     await userEvent.click(

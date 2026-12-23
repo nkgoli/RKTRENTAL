@@ -109,7 +109,7 @@ describe('lease documents', () => {
     );
     await user.click(dialog.getByRole('button', { name: 'Save' }));
     await screen.findByText('Confirmed.pdf', { selector: 'strong' });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(toast()).toContain('File renamed');
     await waitFor(() =>
       expect(document.activeElement).toBe(

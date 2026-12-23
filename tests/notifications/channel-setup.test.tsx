@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const test = vi.hoisted(() => vi.fn());
@@ -8,6 +7,7 @@ vi.mock('@/app/(manager)/integrations/actions', () => ({ testEmailAction: test }
 import { ChannelSetup } from '@/components/notifications/ChannelSetup';
 import { errorMessage, type ChannelState } from '@/components/notifications/model';
 import type { MailChannel } from '@/lib/mail/channel';
+import { pressButton } from '../press';
 
 const state = (mode: ChannelState['mode'], code?: string): ChannelState => ({
   mode,
@@ -25,7 +25,7 @@ const show = (EMAIL: ChannelState, mail: MailChannel, SMS = missing, automatic =
   render(<ChannelSetup channels={{ EMAIL, SMS }} mail={mail} automatic={automatic} />);
   return screen.getAllByRole('listitem').map((item) => item.textContent);
 };
-const press = () => userEvent.click(screen.getByRole('button', { name: 'Send test email' }));
+const press = () => pressButton('Send test email');
 const mail = { state: 'sent', at: '2026-12-22T12:00:00.000Z', id: 'mail-1' };
 
 beforeEach(() => void vi.clearAllMocks());

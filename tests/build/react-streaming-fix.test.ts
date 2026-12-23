@@ -8,7 +8,11 @@ import reactStreamingFix from '../../scripts/react-streaming-fix.mjs';
 const require = createRequire(import.meta.url);
 const file = require.resolve('next/dist/compiled/react-dom/cjs/react-dom-client.production.js');
 const shipped = readFileSync(file, 'utf8');
-const wait = () => new Promise((done) => setTimeout(done, 50));
+/** Waits for the page to say something, or long enough to know that it never will. */
+async function says(page: HTMLElement, text: string) {
+  for (let i = 0; i < 25 && page.textContent !== text; i++)
+    await new Promise((done) => setTimeout(done, 20));
+}
 
 type Compiled = Module & { _compile(source: string, filename: string): void };
 function load(source: string): typeof import('react-dom/client') {
@@ -47,10 +51,10 @@ async function navigate(source: string) {
   const page = document.createElement('main');
   const root = createRoot(page);
   root.render(React.createElement(App));
-  await wait();
+  await says(page, 'first page');
   expect(page.textContent).toBe('first page');
   go();
-  await wait();
+  await says(page, 'next page');
   const shown = page.textContent;
   root.unmount();
   return shown;

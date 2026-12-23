@@ -30,6 +30,12 @@ type MoneyValue = { toString(): string } | string | number;
 export type CollectionLease = {
   schedule: RentSchedule;
   payments: { status: string; amount: MoneyValue; paidAt: Date | null }[];
+  charges?: ChangedCharge[];
+};
+type ChangedCharge = {
+  description: string | null;
+  amount: MoneyValue;
+  originalAmount: MoneyValue | null;
 };
 
 export type LedgerLease = {
@@ -126,15 +132,24 @@ const monthsBack = (now: Date, length: number) =>
 const collectionMonth = (
   key: string,
   schedules: readonly RentSchedule[],
+  changed: ReadonlyMap<string, number>,
   collectedCents: number,
 ): CollectionMonth => ({
   key,
   label: monthStart(key).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }),
   dueCents: schedules
     .filter((lease) => !neverStarted(lease))
-    .reduce((sum, lease) => sum + rentDueIn(lease, key), 0),
+    .reduce((sum, lease) => sum + rentDueIn(lease, key, changed), 0),
   collectedCents,
 });
+
+/** What managers made of charges, by their keys. */
+const changedCharges = (charges: readonly ChangedCharge[]) =>
+  new Map(
+    charges.flatMap(({ description, amount, originalAmount }) =>
+      description && originalAmount !== null ? [[description, toCents(amount)] as const] : [],
+    ),
+  );
 
 /**
  * Rent that came due and money received in each of the last `length` months, whatever became of the
@@ -150,8 +165,9 @@ function collectionMonths(
     if (status === 'SUCCEEDED' && paidAt)
       received.set(monthKey(paidAt), (received.get(monthKey(paidAt)) ?? 0) + toCents(amount));
   const schedules = leases.map(({ schedule }) => schedule);
+  const changed = changedCharges(leases.flatMap(({ charges = [] }) => charges));
   return monthsBack(now, length).map((key) =>
-    collectionMonth(key, schedules, received.get(key) ?? 0),
+    collectionMonth(key, schedules, changed, received.get(key) ?? 0),
   );
 }
 
@@ -163,7 +179,7 @@ async function loadCollectionSeries(
   client: PrismaClient = db,
 ): Promise<CollectionMonth[]> {
   const months = monthsBack(now, length);
-  const [leases, received] = await Promise.all([
+  const [leases, received, charges] = await Promise.all([
     client.lease.findMany({
       where: {
         organizationId,
@@ -193,10 +209,20 @@ async function loadCollectionSeries(
         AND l.status <> 'DRAFT'
         AND pr."archivedAt" IS NULL
       GROUP BY 1`,
+    client.charge.findMany({
+      where: {
+        organizationId,
+        kind: 'RENT',
+        originalAmount: { not: null },
+        dueDate: { gte: monthStart(months[0]) },
+      },
+      select: { description: true, amount: true, originalAmount: true },
+    }),
   ]);
   const schedules = [...rentSchedules(leases).values()];
   const cents = new Map(received.map((row) => [row.month, Number(row.cents)]));
-  return months.map((key) => collectionMonth(key, schedules, cents.get(key) ?? 0));
+  const changed = changedCharges(charges);
+  return months.map((key) => collectionMonth(key, schedules, changed, cents.get(key) ?? 0));
 }
 
 function overdueSummary(leases: readonly LedgerLease[], asOf: Date) {
@@ -335,7 +361,11 @@ export async function loadDashboardData(
   );
   const schedules = rentSchedules(leases);
   const collection = collectionMonths(
-    leases.map(({ id, payments }) => ({ schedule: schedules.get(id)!, payments })),
+    leases.map(({ id, payments, charges }) => ({
+      schedule: schedules.get(id)!,
+      payments,
+      charges,
+    })),
     now,
   );
   // Same scope as the Payments rent roll: leases running this month, not balances left on ended leases.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { partKey, rentKey, type LedgerCharge, type RentSchedule } from '@/lib/ledger/core';
-import { rentStarts, type RentStart } from '@/lib/leases/monthly';
+import { earlierStarts, rentStarts, type RentStart } from '@/lib/leases/monthly';
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const now = new Date('2026-12-22T15:00:00Z');
@@ -155,5 +155,94 @@ describe('the months a lease went on without being charged', () => {
     const monthly = { term: 'MONTHLY' as const, startDate: day('2026-08-01') };
     expect(starts(monthly)).toEqual([]);
     expect(months({ ...monthly, monthlyFrom: day('2026-11-01') })).toEqual(['2026-09', '2026-10']);
+  });
+});
+
+describe('the months from before a ledger began', () => {
+  type Home = Parameters<typeof earlierStarts>[0];
+  const lease = (
+    change: Partial<Home> = {},
+    others: Partial<Home['unit']['leases'][number]>[] = [],
+  ) => {
+    const own = {
+      id: 'L',
+      startDate: day('2026-09-01'),
+      endDate: day('2027-08-31'),
+      monthlyRent: '1850.00',
+      lateFee: '0',
+      graceDays: 5,
+      rentDueDay: 1,
+      status: 'ACTIVE' as const,
+      moveOutDate: null,
+      term: 'FIXED' as const,
+      monthlyFrom: null,
+      prorateFirstMonth: true,
+      prorateLastMonth: true,
+      tenants: [{ tenantId: 'alex' }],
+      ...change,
+    };
+    return { ...own, unit: { leases: [own, ...others.map((other) => ({ ...own, ...other }))] } };
+  };
+  const earlier = (home = lease(), charges = charged('2026-12')) =>
+    earlierStarts(home, charges, now);
+  const list = (...args: Parameters<typeof earlier>) => earlier(...args).map(({ month }) => month);
+
+  it('are those since the lease began that nobody was charged for', () => {
+    expect(earlier()).toEqual([
+      start('2026-09', '2026-11', 555_000),
+      start('2026-10', '2026-11', 370_000),
+      start('2026-11', '2026-11', 185_000),
+    ]);
+    // Also in between, where the first payment was for a later month.
+    expect(list(lease(), charged('2026-09', '2026-11', '2026-12'))).toEqual(['2026-10']);
+    expect(list(lease(), charged('2026-09', '2026-10', '2026-11', '2026-12'))).toEqual([]);
+  });
+
+  it('go back twelve months at most', () => {
+    const old = lease({ startDate: day('2024-03-01') });
+    expect(list(old)).toHaveLength(12);
+    expect(list(old)[0]).toBe('2025-12');
+  });
+
+  it('have the first days of the lease, by the day', () => {
+    const mid = lease({ startDate: day('2026-10-16') });
+    const [first, ...rest] = earlier(mid);
+    expect(first).toEqual({
+      month: '2026-10',
+      due: day('2026-10-16'),
+      until: day('2026-10-31'),
+      adds: { last: day('2026-11-01'), cents: 95_484 + 185_000 },
+    });
+    expect(rest.map(({ month }) => month)).toEqual(['2026-11']);
+    // They are free, charged already, or on the lease that this one renews.
+    expect(list({ ...mid, prorateFirstMonth: false })).toEqual(['2026-11']);
+    const days = rent('2026-10', {
+      dueDate: day('2026-10-16'),
+      description: partKey('L', day('2026-10-16')),
+    });
+    expect(list(mid, [days, rent('2026-12')])).toEqual(['2026-11']);
+    const before = { id: 'K', startDate: day('2025-10-16'), endDate: day('2026-10-15') };
+    const renewal = lease({ startDate: day('2026-10-16') }, [before]);
+    expect(list(renewal)).toEqual(['2026-11']);
+    // Somebody else had the home before.
+    const other = lease({ startDate: day('2026-10-16') }, [
+      { ...before, tenants: [{ tenantId: 'sam' }] },
+    ]);
+    expect(list(other)).toEqual(['2026-10', '2026-11']);
+  });
+
+  it('leave out what is offered as missing, and leases that don’t run', () => {
+    const resumed = lease({
+      startDate: day('2025-09-01'),
+      endDate: day('2026-08-31'),
+      term: 'FIXED_THEN_MONTHLY',
+      monthlyFrom: day('2026-12-01'),
+    });
+    expect(list(resumed).at(-1)).toBe('2026-08');
+    expect(list(lease({ startDate: day('2026-12-05') }), [])).toEqual([]);
+    expect(list(lease({ startDate: day('2027-01-01') }), [])).toEqual([]);
+    expect(list(lease({ status: 'ENDED' }))).toEqual([]);
+    expect(list(lease({ status: 'DRAFT' }))).toEqual([]);
+    expect(list(lease({ monthlyRent: '0' }))).toEqual([]);
   });
 });

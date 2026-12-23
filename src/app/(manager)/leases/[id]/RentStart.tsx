@@ -32,35 +32,59 @@ export function UnchargedRent({
       <span>
         <strong>{spanLabel(starts[0], starts[starts.length - 1].due)}</strong> not charged
       </span>
-      <RentStartButton {...lease} starts={starts} goesOn />
+      <RentStartButton {...lease} starts={starts} kind="missing" />
     </div>
   );
 }
+
+const WORDS = {
+  /** A lease that stopped with its end date. */
+  keep: {
+    button: 'Keep month to month',
+    title: 'Keep this lease month to month?',
+    confirm: 'Keep month to month',
+    done: 'Kept month to month',
+  },
+  /** One that went on, and nobody was charged. */
+  missing: {
+    button: 'Add rent',
+    title: 'Add missing rent?',
+    confirm: 'Add rent',
+    done: 'Rent added',
+  },
+  /** Months from before the ledger begins. */
+  earlier: {
+    button: 'Add earlier rent',
+    title: 'Add earlier rent?',
+    confirm: 'Add rent',
+    done: 'Rent added',
+  },
+};
 
 /** Keeps a lease that has ended from month to month, or adds the rent nobody was charged for. */
 export function RentStartButton({
   leaseId,
   placeLabel,
   starts,
-  goesOn,
+  kind,
 }: {
   leaseId: string;
   placeLabel: string;
   /** What to choose from, the earliest first. */
   starts: RentStart[];
-  /** It goes from month to month already. */
-  goesOn: boolean;
+  kind: keyof typeof WORDS;
 }) {
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   // What is there to charge now, or for a lease that was charged late, all of it.
-  const usual = goesOn ? starts[0] : (starts.filter(({ adds }) => adds).at(-1) ?? starts[0]);
+  const usual =
+    kind === 'keep' ? (starts.filter(({ adds }) => adds).at(-1) ?? starts[0]) : starts[0];
   const [day, setDay] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
   const [pending, start] = useTransition();
   const chosen = starts.find(({ due }) => dayOf(due) === day) ?? usual;
-  const label = goesOn ? 'Add rent' : 'Keep month to month';
+  const words = WORDS[kind];
 
   const close = () => {
     if (pending) return;
@@ -78,21 +102,25 @@ export function RentStartButton({
         return setProblem('This could not be saved. Try again.');
       }
       setOpen(false);
-      toast.success(goesOn ? 'Rent added' : 'Kept month to month');
+      toast.success(words.done);
       router.refresh();
     });
 
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
-        {label}
+      <Button
+        size="sm"
+        variant={kind === 'earlier' ? 'ghost' : 'secondary'}
+        onClick={() => setOpen(true)}
+      >
+        {words.button}
       </Button>
       <ConfirmDialog
         open={open}
         onClose={close}
-        title={goesOn ? 'Add missing rent?' : 'Keep this lease month to month?'}
+        title={words.title}
         description={placeLabel}
-        confirmLabel={pending ? 'Saving…' : label}
+        confirmLabel={pending ? 'Saving…' : words.confirm}
         tone="primary"
         pending={pending}
         onConfirm={confirm}

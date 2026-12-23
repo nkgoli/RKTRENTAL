@@ -375,6 +375,12 @@
   margin: 2px 0 0;
   font-weight: 600;
 }
+.detailFacts dd small {
+  display: block;
+  color: var(--design-muted, #64748b);
+  font-size: 13px;
+  font-weight: 400;
+}
 .appliedTitle {
   margin: 0 0 8px;
   font-size: 15px;
@@ -397,6 +403,10 @@
   color: var(--design-muted, #64748b);
 }
 @media (max-width: 640px) {
+  /* Below the link, their words start at the same edge. */
+  .footer :global(.btn-ghost) {
+    margin-left: -15px;
+  }
   .facts {
     gap: 8px;
     padding: 14px 16px;

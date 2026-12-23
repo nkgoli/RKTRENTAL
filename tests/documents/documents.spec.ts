@@ -63,3 +63,47 @@ test('manager uploads a lease file, finds it, previews and downloads it', async 
   });
   expect(deleted.status()).toBe(204);
 });
+
+test('a file is listed when the dialog is closed before the page has caught up', async ({
+  page,
+}) => {
+  await page.goto('/sign-in');
+  await page.getByLabel('Email address').fill(managerEmail);
+  await page.getByLabel('Password').fill(managerPassword);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto('/documents?kind=NOTICE');
+  await page.getByRole('link', { name: 'Upload files' }).first().click();
+  const upload = page.getByRole('dialog', { name: 'Upload files' });
+  await upload.getByLabel('Upload destination').selectOption('seed-lease-maple-11');
+  await upload.getByLabel('File type').selectOption('NOTICE');
+
+  // The refreshed list takes its time.
+  let asked = 0;
+  await page.route(/\/documents\?/, async (route) => {
+    const headers = route.request().headers();
+    if (headers.rsc && !headers['next-router-prefetch'] && ++asked === 1)
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  const name = `Closed early ${Date.now()}.pdf`;
+  await upload.getByLabel('Choose files').setInputFiles({
+    name,
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF\n'),
+  });
+  await expect.poll(() => asked).toBe(1);
+  await upload.getByRole('button', { name: 'Close', exact: true }).click();
+  const row = page.locator('[data-document-row]', { hasText: name });
+  await expect(row).toBeVisible();
+  await expect(page).toHaveURL(/\/documents\?kind=NOTICE$/);
+
+  // The address doesn't ask for the dialog any more, and the link still opens it.
+  await page.getByRole('link', { name: 'Upload files' }).first().click();
+  await expect(upload).toBeVisible();
+  const href = await row.getByRole('link', { name: /^Download / }).getAttribute('href');
+  const deleted = await page.request.delete(href!.replace(/\/download$/, ''), {
+    headers: { Origin: new URL(page.url()).origin },
+  });
+  expect(deleted.status()).toBe(204);
+});

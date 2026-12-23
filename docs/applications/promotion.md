@@ -4,7 +4,7 @@ After the existing screening/review decision records an application as **Approve
 
 Promotion carries the applicant's saved name and normalized email into a tenant. These are the contact fields currently collected by applications; no phone or emergency contact is invented. It records `Application.promotedTenantId`, `promotedAt` and `promotedBy`, retaining the original application, decision, screening records and invitation. The tenant appears in the existing tenant directory/profile and lease selector. **View tenant** uses the saved association, and **Create lease** passes the exact tenant ID and unit to the existing lease workflow, even if the tenant's email later changes.
 
-Promotion creates no lease, occupancy, charge, document, screening consent or notification. New tenants have email/SMS reminders disabled; promotion is not consent. Email reminders turn on when they choose the password of their login, where **Email notices** in the account menu turns them off again. [Automatic emails](../notifications/email.md) that a manager has turned on reach them before that. Existing tenant preferences remain unchanged. Lease setup and move-in remain separate intentional actions.
+Promotion creates no lease, occupancy, charge, document, screening consent or notification. New tenants start like any other: payment reminders by email are on, until they turn off **Email notices** in the account menu of their login, and texts are off. Existing tenant preferences remain unchanged. Lease setup and move-in remain separate intentional actions.
 
 ## Matching and retries
 

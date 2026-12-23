@@ -41,7 +41,7 @@ import { payableLeases } from '@/lib/ledger/received';
 import { rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
 import { eventText } from '@/lib/leases/events';
 import { listedTerm, money, term } from '@/lib/leases/format';
-import { rentStarts } from '@/lib/leases/monthly';
+import { earlierStarts, rentStarts } from '@/lib/leases/monthly';
 import { leasesDb } from '@/lib/leases/queries';
 import { canReopen } from '@/lib/leases/reopen';
 import { termsLocked } from '@/lib/leases/service';
@@ -288,7 +288,9 @@ export default async function LeaseDetailPage({
   const reminderHrefs = { [lease.id]: `${ledgerHref}#reminder-review` };
   const late = lateLine(ledgerRows, lease.graceDays);
   // The rent nobody is charged for: after an end date where it stopped, or in between.
-  const starts = rentStarts(rentSchedule(lease), lease.charges.map(toLedgerCharge), now);
+  const charges = lease.charges.map(toLedgerCharge);
+  const starts = rentStarts(rentSchedule(lease), charges, now);
+  const earlier = earlierStarts(lease, charges, now);
   const uncharged = goesOn(lease) && starts.length > 0;
   const ledgerNotes = (
     <>
@@ -608,7 +610,7 @@ export default async function LeaseDetailPage({
             <p className={styles.bannerText}>
               <strong>No rent is charged after {formatDate(lease.endDate)}</strong>
             </p>
-            <RentStartButton leaseId={lease.id} placeLabel={title} starts={starts} goesOn={false} />
+            <RentStartButton leaseId={lease.id} placeLabel={title} starts={starts} kind="keep" />
           </section>
         )}
 
@@ -912,7 +914,19 @@ export default async function LeaseDetailPage({
                     </GoLink>
                   }
                   notes={ledgerNotes}
-                  footer={<GoLink href={ledgerHref}>Full ledger &amp; reminder review</GoLink>}
+                  footer={
+                    <>
+                      <GoLink href={ledgerHref}>Full ledger &amp; reminder review</GoLink>
+                      {earlier.length > 0 && (
+                        <RentStartButton
+                          leaseId={lease.id}
+                          placeLabel={title}
+                          starts={earlier}
+                          kind="earlier"
+                        />
+                      )}
+                    </>
+                  }
                 >
                   <RentLedgerRows
                     groups={[

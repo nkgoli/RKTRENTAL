@@ -41,6 +41,28 @@ describe('dashboard ledger summaries', () => {
     expect(series.at(-1)).toMatchObject({ dueCents: 100_000, collectedCents: 85_000 });
   });
 
+  it('expects what a manager made of the rent, for its first days as well', () => {
+    const lease = schedule({ startDate: day('2026-08-16'), endDate: day('2027-07-31') });
+    const change = (key: string, amount: string, originalAmount: string | null) => ({
+      description: `${key.split('-').length === 3 ? 'prorated' : 'rent'}:${lease.id}:${key}`,
+      amount,
+      originalAmount,
+    });
+    const charges = [
+      change('2026-08-16', '100.00', '516.13'),
+      change('2026-09', '0.00', '1000.00'),
+      // Charged at another rent, and nobody has changed that since.
+      change('2026-10', '900.00', null),
+      { description: 'Lost key', amount: '10.00', originalAmount: '20.00' },
+    ];
+    const due = (rows: typeof charges) =>
+      collectionMonths([{ schedule: lease, payments: [], charges: rows }], now)
+        .slice(-3)
+        .map(({ dueCents }) => dueCents);
+    expect(due([])).toEqual([51_613, 100_000, 100_000]);
+    expect(due(charges)).toEqual([10_000, 0, 100_000]);
+  });
+
   it('counts what somebody pays after leaving, and no rent for a lease that was called off', () => {
     const paid = (on: string) => [{ status: 'SUCCEEDED', amount: '1000.00', paidAt: day(on) }];
     const lease = (

@@ -191,6 +191,7 @@ describe('loadDashboardView', () => {
       document: {
         findMany: vi.fn().mockResolvedValue([{ id: 'photo-1', propertyId: 'property-1' }]),
       },
+      charge: { findMany: vi.fn().mockResolvedValue([]) },
       $queryRaw: vi.fn().mockResolvedValue([{ month: '2026-10', cents: 85_000n }]),
     } as unknown as PrismaClient;
     // loadDashboardData reads the maintenance board through the default loader, which needs a database.

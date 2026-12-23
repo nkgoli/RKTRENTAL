@@ -10,7 +10,7 @@ import {
   type LedgerCharge,
   type LedgerPayment,
 } from '@/lib/ledger';
-import { parseDollars, parsePaymentInput } from '@/lib/ledger/payment-input';
+import { parseChargeInput, parseDollars, parsePaymentInput } from '@/lib/ledger/payment-input';
 
 const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const now = new Date('2026-12-22T15:00:00.000Z');
@@ -219,5 +219,35 @@ describe('a payment in a list', () => {
       { reference: 'Check 1042', method: 'Check 1042', note: 'Half now', entry: { id: 'p1' } },
       { reference: 'Recorded manually', method: 'Cash or check', note: null, entry: null },
     ]);
+  });
+});
+
+describe('what a manager makes of a charge', () => {
+  const read = (amount: string, reason = '') => {
+    const form = new FormData();
+    form.set('amount', amount);
+    form.set('reason', reason);
+    return parseChargeInput(form);
+  };
+
+  it('can be nothing at all', () => {
+    expect(read('0')).toEqual({ ok: true, data: { amountCents: 0, reason: null } });
+    expect(read(' $1,700.50 ', ' Heating was out ')).toEqual({
+      ok: true,
+      data: { amountCents: 170_050, reason: 'Heating was out' },
+    });
+  });
+
+  it('has to be an amount, with a reason that is not too long', () => {
+    for (const amount of ['', '-5', '1.234', 'free', '100000000'])
+      expect(read(amount)).toEqual({
+        ok: false,
+        problems: { amount: 'Enter an amount, like 1,850.00.' },
+      });
+    expect(read('5', 'r'.repeat(501))).toEqual({
+      ok: false,
+      problems: { reason: 'Use up to 500 characters.' },
+    });
+    expect(parseChargeInput(new FormData())).toHaveProperty('problems.amount');
   });
 });

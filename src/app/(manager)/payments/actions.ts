@@ -4,7 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { requireManagerRole } from '@/lib/auth/access';
 import { applyLateFee, monthKey, refundPayment, runOwnerPayouts } from '@/lib/ledger';
-import { parsePaymentInput, type PaymentProblems } from '@/lib/ledger/payment-input';
+import { ChargeChangeError, changeCharge, removeCharge } from '@/lib/ledger/charges';
+import {
+  parseChargeInput,
+  parsePaymentInput,
+  type ChargeProblems,
+  type PaymentProblems,
+} from '@/lib/ledger/payment-input';
 import {
   changeReceived,
   PaymentInputError,
@@ -90,6 +96,44 @@ export async function settlePaymentAction(
     if (error instanceof PaymentInputError) return { problem: error.message };
     throw error;
   }
+}
+
+export type SaveChargeResult = { saved: true } | { problems: ChargeProblems; message?: string };
+
+async function changing(change: () => Promise<void>): Promise<SaveChargeResult> {
+  try {
+    await change();
+    return { saved: true };
+  } catch (error) {
+    if (error instanceof ChargeChangeError) return { problems: {}, message: error.message };
+    throw error;
+  }
+}
+
+/** Keeps what a manager made of a charge. An amount of nothing waives it. */
+export async function saveChargeAction(
+  chargeId: string,
+  data: FormData,
+): Promise<SaveChargeResult> {
+  const session = await requireManagerRole();
+  const parsed = parseChargeInput(data);
+  if (!parsed.ok) return { problems: parsed.problems };
+  const was = Number(text(data, 'was'));
+  return changing(() => changeCharge(session, chargeId, { ...parsed.data, was }));
+}
+
+/** Takes a charge off that was added by hand. */
+export async function removeChargeAction(
+  chargeId: string,
+  data: FormData,
+): Promise<SaveChargeResult> {
+  const session = await requireManagerRole();
+  const parsed = parseChargeInput(data);
+  if (!parsed.ok) return { problems: parsed.problems };
+  const { reason } = parsed.data;
+  return changing(() =>
+    removeCharge(session, chargeId, { was: Number(text(data, 'was')), reason }),
+  );
 }
 
 export async function applyLateFeeAction(data: FormData) {

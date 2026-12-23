@@ -36,6 +36,10 @@ summarises occupancy, rent due and open work across the portfolio.
   days only, and a renewal shares the month with the lease before it. **Prorate
   first month** and **Prorate last month** on the Rent step turn that off: then
   the first days are free, and the last month is due in full.
+  A ledger begins with the first payment, or with the month you entered the
+  lease in. **Add earlier rent** below it charges months from before that, up to
+  a year back. Move the start of a running lease, and its deposit and fees are
+  due on the new day, unless they are paid.
 - **Applications** (`/applications`) — review applications, confirm the
   applicant's screening consent, then run screening. A current FCRA consent
   is required before the screening provider can be contacted.
@@ -51,6 +55,10 @@ summarises occupancy, rent due and open work across the portfolio.
   A bank payment nobody has heard of for a week has **Settle** there: look at
   your bank account and say whether it arrived. If it did not, the tenant can
   pay that rent again.
+  To lower a charge or let it go, open its **Details** on the ledger and choose
+  **Edit**. **Waive** takes it down to nothing and keeps it on the ledger, so it
+  isn't charged again; **Remove** is there for what you added yourself. What it
+  was and your reason are in the lease's activity, which tenants don't see.
 - **Reminders** (`/notifications`) — **Overdue rent** writes to the tenants of
   one lease after you have seen the text. **Automatic** turns on emails that
   go out by themselves: rent due, rent late, repair updates and a lease that

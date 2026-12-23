@@ -14,7 +14,7 @@ class Bank extends MockPaymentsProvider {
   constructor(private readonly outcomes: Record<string, PaymentOutcome | Error> = {}) {
     super();
   }
-  async paymentStatus({ id }: { id: string }) {
+  async paymentStatus({ id }: { id: string }): Promise<PaymentOutcome | null> {
     this.asked.push(id);
     const outcome = this.outcomes[id] ?? null;
     if (outcome instanceof Error) throw outcome;
@@ -168,12 +168,31 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('bank payments (PostgreS
     await expect(settle(unreachable, true, bank)).rejects.toThrow('The bank can’t be reached');
     await expect(settle(early, true, bank)).rejects.toThrow('settled already');
     const { organizationId } = await newLandlord();
-    await expect(settle({ ...theirs, organizationId }, true)).rejects.toThrow('settled already');
+    await expect(settle({ ...theirs, organizationId }, true, bank)).rejects.toThrow(
+      'settled already',
+    );
+    expect(bank.asked).not.toContain(theirs.reference);
     for (const payment of [waits, unreachable, early, theirs])
       expect((await payment.stored()).status).toBe('PENDING');
     // Nor is one decided twice.
     await settle(theirs, true);
     await expect(settle(theirs, false)).rejects.toThrow('settled already');
     expect((await theirs.stored()).status).toBe('SUCCEEDED');
+  });
+
+  it('keep the answer that arrives while a manager decides', async () => {
+    const paid = await sent(8);
+    const bank = new Bank();
+    bank.paymentStatus = async () => {
+      await applyPaymentWebhook(
+        { provider: 'mock', organizationId: paid.organizationId, eventType: 'payment.succeeded' },
+        JSON.stringify({ data: { providerReference: paid.reference } }),
+        client,
+      );
+      return null;
+    };
+    await expect(settle(paid, false, bank)).rejects.toThrow('settled already');
+    expect((await paid.stored()).status).toBe('SUCCEEDED');
+    expect(await paid.notes()).toEqual([]);
   });
 });

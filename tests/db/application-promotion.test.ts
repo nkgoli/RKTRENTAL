@@ -78,7 +78,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       expect(saved.promotedTenant).toMatchObject({
         name: application.applicantName,
         email: application.applicantEmail.trim().toLowerCase(),
-        emailRemindersEnabled: false,
+        // Like any other tenant: they can be written to about rent, and nobody texts them unasked.
+        emailRemindersEnabled: true,
         smsRemindersEnabled: false,
       });
       expect(saved.promotedBy).toBe(actor.subjectId);

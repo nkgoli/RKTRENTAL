@@ -22,11 +22,11 @@ import {
 import { payableLeases } from '@/lib/ledger/received';
 import { formatMoney, spanLabel } from '@/lib/ledger/statement';
 import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
-import { rentStarts } from '@/lib/leases/monthly';
+import { earlierStarts, rentStarts } from '@/lib/leases/monthly';
 import { leasesDb } from '@/lib/leases/queries';
 import { rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
 import { leaseStatusBadge } from '../lease-view';
-import { UnchargedRent } from '../RentStart';
+import { RentStartButton, UnchargedRent } from '../RentStart';
 import { ledgerSummary } from './ledger-summary';
 import styles from './ledger.module.css';
 import { unitName } from '@/lib/properties/format';
@@ -96,9 +96,9 @@ export default async function LeaseLedgerPage({
   const tenantNames = lease.tenants.map(({ tenant }) => tenant.name).join(', ');
   const reminderChoices = choices.filter((c) => c.id === lease.id);
   const period = periodLabel(lease, ledger.rows);
-  const uncharged = goesOn(lease)
-    ? rentStarts(rentSchedule(lease), lease.charges.map(toLedgerCharge), now)
-    : [];
+  const charges = lease.charges.map(toLedgerCharge);
+  const uncharged = goesOn(lease) ? rentStarts(rentSchedule(lease), charges, now) : [];
+  const earlier = earlierStarts(lease, charges, now);
   const recordable =
     query.record === undefined
       ? []
@@ -227,10 +227,20 @@ export default async function LeaseLedgerPage({
             groupHeadings={false}
             reminderHrefs={{ [lease.id]: '#reminder-review' }}
           />
-          <p className={styles.caption}>
-            Term to date · {formatMoney(ledger.chargedCents)} charged ·{' '}
-            {formatMoney(ledger.paidCents)} paid
-          </p>
+          <div className={styles.caption}>
+            <p>
+              Term to date · {formatMoney(ledger.chargedCents)} charged ·{' '}
+              {formatMoney(ledger.paidCents)} paid
+            </p>
+            {earlier.length > 0 && (
+              <RentStartButton
+                leaseId={lease.id}
+                placeLabel={title}
+                starts={earlier}
+                kind="earlier"
+              />
+            )}
+          </div>
         </section>
 
         <section

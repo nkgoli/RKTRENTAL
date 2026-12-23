@@ -103,6 +103,41 @@ describe('a deposit that was given back', () => {
   });
 });
 
+describe('a charge that a manager changed', () => {
+  const changed = (amountCents: number, over: Partial<LedgerCharge> = {}): LedgerCharge => ({
+    ...rent('2026-09'),
+    amountCents,
+    originalCents: 342_500,
+    ...over,
+  });
+  const september = (charge: LedgerCharge, payments: LedgerPayment[] = []) =>
+    buildLeaseStatement({ lease, charges: [charge, rent('2026-10')], payments, asOf }).rows[0];
+
+  it('is waived once nothing is left of it, whoever has paid', () => {
+    expect(september(changed(0))).toMatchObject({
+      status: 'WAIVED',
+      amountCents: 0,
+      originalCents: 342_500,
+      balanceCents: 0,
+    });
+    const { status, applied } = september(changed(0), [pay('p', 342_500, '2026-09-02')]);
+    // The money is there for October.
+    expect([status, applied]).toEqual(['WAIVED', []]);
+  });
+
+  it('is judged by what is left of it', () => {
+    expect(september(changed(100_000))).toMatchObject({ status: 'LATE', balanceCents: 100_000 });
+    expect(september(changed(100_000), [pay('p', 100_000, '2026-09-02')]).status).toBe('PAID');
+    expect(september(rent('2026-09')).originalCents).toBeNull();
+  });
+
+  it('knows what was added by hand', () => {
+    expect(september(changed(5_000, { kind: 'OTHER', description: 'Lost key' })).byHand).toBe(true);
+    for (const description of ['rent:L1:2026-09', 'late-fee:L1:2026-08', 'setup:deposit:L1'])
+      expect(september(changed(5_000, { description })).byHand).toBe(false);
+  });
+});
+
 describe('scheduled rent', () => {
   const stored = ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'].map((m) =>
     rent(m),
@@ -204,9 +239,7 @@ describe('payment application and balance', () => {
   it('formats money with two places and describes generated charges', () => {
     expect(formatMoney(339_500)).toBe('$3,395.00');
     expect(formatMoney(-1_250)).toBe('-$12.50');
-    expect(describeCharge({ kind: 'RENT', description: 'rent:L1:2026-10' })).toBe(
-      'October rent',
-    );
+    expect(describeCharge({ kind: 'RENT', description: 'rent:L1:2026-10' })).toBe('October rent');
     expect(describeCharge({ kind: 'OTHER', description: 'Pet fee' })).toBe('Pet fee');
   });
 });
@@ -369,22 +402,53 @@ describe('createCharge', () => {
 describe('short charge descriptions', () => {
   it('names the charge without the property or unit', () => {
     expect(describeCharge({ kind: 'RENT', description: 'rent:L1:2026-08' })).toBe('August rent');
-    expect(describeCharge({ kind: 'RENT', description: 'prorated:L1:2026-05-10' })).toBe('Prorated May rent');
-    expect(describeCharge({ kind: 'LATE_FEE', description: 'late-fee:L1:2026-08' })).toBe('August late fee');
-    expect(describeCharge({ kind: 'DEPOSIT', description: 'setup:deposit:L1' })).toBe('Security deposit');
-    expect(describeCharge({ kind: 'OTHER', description: 'setup:move-in-fee:L1' })).toBe('Move-in fee');
+    expect(describeCharge({ kind: 'RENT', description: 'prorated:L1:2026-05-10' })).toBe(
+      'Prorated May rent',
+    );
+    expect(describeCharge({ kind: 'LATE_FEE', description: 'late-fee:L1:2026-08' })).toBe(
+      'August late fee',
+    );
+    expect(describeCharge({ kind: 'DEPOSIT', description: 'setup:deposit:L1' })).toBe(
+      'Security deposit',
+    );
+    expect(describeCharge({ kind: 'OTHER', description: 'setup:move-in-fee:L1' })).toBe(
+      'Move-in fee',
+    );
     expect(describeCharge({ kind: 'OTHER', description: null })).toBe('Fee');
   });
 
   it('keeps the stored de-duplication key untouched', () => {
     const [row] = buildLeaseStatement({
       lease,
-      charges: [{ id: 'c1', leaseId: 'L1', kind: 'RENT', amountCents: 100, dueDate: d('2026-10-01'), description: 'rent:L1:2026-10' }],
+      charges: [
+        {
+          id: 'c1',
+          leaseId: 'L1',
+          kind: 'RENT',
+          amountCents: 100,
+          dueDate: d('2026-10-01'),
+          description: 'rent:L1:2026-10',
+        },
+      ],
       payments: [],
       asOf,
     }).rows;
     expect(row.description).toBe('October rent');
-    expect(scheduledRent(lease, [{ leaseId: 'L1', kind: 'RENT', amountCents: 100, dueDate: d('2026-11-01'), description: 'rent:L1:2026-11' }], asOf).map((c) => c.description)).not.toContain('rent:L1:2026-11');
+    expect(
+      scheduledRent(
+        lease,
+        [
+          {
+            leaseId: 'L1',
+            kind: 'RENT',
+            amountCents: 100,
+            dueDate: d('2026-11-01'),
+            description: 'rent:L1:2026-11',
+          },
+        ],
+        asOf,
+      ).map((c) => c.description),
+    ).not.toContain('rent:L1:2026-11');
   });
 });
 
@@ -396,7 +460,9 @@ describe('periodLabel', () => {
   };
   const rows = (...dates: string[]) => dates.map((x) => ({ dueDate: d(x) }));
   it('uses the lease term only when the listed charges span it', () => {
-    expect(periodLabel(term, rows('2026-01-01', '2026-06-01', '2026-12-01'))).toBe('Jan 2026 – Dec 2026');
+    expect(periodLabel(term, rows('2026-01-01', '2026-06-01', '2026-12-01'))).toBe(
+      'Jan 2026 – Dec 2026',
+    );
   });
   it('uses the range of listed charges otherwise', () => {
     expect(periodLabel(term, rows('2026-08-01', '2026-12-01'))).toBe('Aug 2026 – Dec 2026');
@@ -418,33 +484,87 @@ describe('summarizeUnits', () => {
   const row = (status: 'PAID' | 'LATE' | 'DUE' | 'SCHEDULED', due: string, balance: number) =>
     ({ status, dueDate: d(due), balanceCents: balance }) as LedgerGroup['rows'][number];
   const group = (over: Partial<LedgerGroup>): LedgerGroup => ({
-    leaseId: 'L', label: '', unitId: 'U', unitLabel: '1', balanceCents: 0, lastPayment: null, singleUnit: false,
-    active: true, tenants: [{ id: 't', name: 'T', initials: 'T' }], rows: [], payments: [], ...over,
+    leaseId: 'L',
+    label: '',
+    unitId: 'U',
+    unitLabel: '1',
+    balanceCents: 0,
+    lastPayment: null,
+    singleUnit: false,
+    active: true,
+    tenants: [{ id: 't', name: 'T', initials: 'T' }],
+    rows: [],
+    payments: [],
+    ...over,
   });
   it('sorts late units first, picks the next unpaid charge and totals balances', () => {
     const { units, totalBalanceCents, endedBalanceCents } = summarizeUnits([
-      group({ leaseId: 'A', unitId: 'UA', unitLabel: '1', balanceCents: 0, rows: [row('PAID', '2026-10-01', 0), row('SCHEDULED', '2026-11-01', 100)] }),
-      group({ leaseId: 'B', unitId: 'UB', unitLabel: '2', balanceCents: 100, rows: [row('LATE', '2026-10-01', 100), row('SCHEDULED', '2026-11-01', 100)] }),
-      group({ leaseId: 'C', unitId: 'UC', unitLabel: '10', balanceCents: 50, rows: [row('DUE', '2026-10-15', 50)] }),
+      group({
+        leaseId: 'A',
+        unitId: 'UA',
+        unitLabel: '1',
+        balanceCents: 0,
+        rows: [row('PAID', '2026-10-01', 0), row('SCHEDULED', '2026-11-01', 100)],
+      }),
+      group({
+        leaseId: 'B',
+        unitId: 'UB',
+        unitLabel: '2',
+        balanceCents: 100,
+        rows: [row('LATE', '2026-10-01', 100), row('SCHEDULED', '2026-11-01', 100)],
+      }),
+      group({
+        leaseId: 'C',
+        unitId: 'UC',
+        unitLabel: '10',
+        balanceCents: 50,
+        rows: [row('DUE', '2026-10-15', 50)],
+      }),
       group({ leaseId: 'OLD', unitId: 'UD', unitLabel: '3', active: false, balanceCents: 999 }),
     ]);
     // The ended-only unit stays listed (last) but its balance never joins the active total.
-    expect(units.map((u) => [u.unitLabel, u.status])).toEqual([['2', 'LATE'], ['10', 'DUE'], ['1', 'CURRENT'], ['3', 'ENDED']]);
+    expect(units.map((u) => [u.unitLabel, u.status])).toEqual([
+      ['2', 'LATE'],
+      ['10', 'DUE'],
+      ['1', 'CURRENT'],
+      ['3', 'ENDED'],
+    ]);
     expect(units[0].nextDue).toEqual({ dueDate: d('2026-11-01'), amountCents: 100 });
     expect(units[1].nextDue?.amountCents).toBe(50);
-    expect(units[3]).toMatchObject({ leaseId: 'OLD', balanceCents: 0, endedBalanceCents: 999, nextDue: null });
+    expect(units[3]).toMatchObject({
+      leaseId: 'OLD',
+      balanceCents: 0,
+      endedBalanceCents: 999,
+      nextDue: null,
+    });
     expect(totalBalanceCents).toBe(150);
     expect(endedBalanceCents).toBe(999);
   });
 
   it('keeps one row per unit when two active terms share it', () => {
     const { units, totalBalanceCents } = summarizeUnits([
-      group({ leaseId: 'NEXT', unitId: 'U1', balanceCents: 0, rows: [row('SCHEDULED', '2027-01-01', 100)] }),
-      group({ leaseId: 'NOW', unitId: 'U1', balanceCents: 100, rows: [row('LATE', '2026-10-01', 100)] }),
+      group({
+        leaseId: 'NEXT',
+        unitId: 'U1',
+        balanceCents: 0,
+        rows: [row('SCHEDULED', '2027-01-01', 100)],
+      }),
+      group({
+        leaseId: 'NOW',
+        unitId: 'U1',
+        balanceCents: 100,
+        rows: [row('LATE', '2026-10-01', 100)],
+      }),
       group({ leaseId: 'PAST', unitId: 'U1', active: false, balanceCents: -20 }),
     ]);
     expect(units).toHaveLength(1);
-    expect(units[0]).toMatchObject({ status: 'LATE', balanceCents: 100, endedBalanceCents: -20, activeLeaseCount: 2, endedLeaseCount: 1 });
+    expect(units[0]).toMatchObject({
+      status: 'LATE',
+      balanceCents: 100,
+      endedBalanceCents: -20,
+      activeLeaseCount: 2,
+      endedLeaseCount: 1,
+    });
     expect(units[0].nextDue).toEqual({ dueDate: d('2027-01-01'), amountCents: 100 });
     expect(totalBalanceCents).toBe(100);
   });

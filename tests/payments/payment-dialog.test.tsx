@@ -70,8 +70,9 @@ const amount = () => within(dialog()).getByRole('textbox', { name: 'Amount' }) a
 const day = () => within(dialog()).getByLabelText('Date received') as HTMLInputElement;
 const lease = () => within(dialog()).getByRole('combobox', { name: 'Lease' }) as HTMLSelectElement;
 const method = (name: string) => within(dialog()).getByRole('radio', { name });
-const press = (name: string) =>
-  userEvent.click(within(dialog()).getByRole('button', { name, hidden: true }));
+/** Waits for the button: it says "Saving…" until the answer to the last press is in. */
+const press = async (name: string) =>
+  userEvent.click(await within(dialog()).findByRole('button', { name, hidden: true }));
 const sent = () => Object.fromEntries(mocks.save.mock.lastCall![1] as FormData);
 const hint = () => within(dialog()).queryByText(/^Leaves /)?.textContent ?? null;
 

@@ -61,7 +61,7 @@ describe('rent after the end date', () => {
     const user = userEvent.setup();
     render(
       <ToastProvider>
-        <RentStartButton {...lease} starts={months} goesOn={goesOn} />
+        <RentStartButton {...lease} starts={months} kind={goesOn ? 'missing' : 'keep'} />
       </ToastProvider>,
     );
     await user.click(screen.getByRole('button', { name }));
@@ -131,6 +131,23 @@ describe('rent after the end date', () => {
     await user.click(dialog.getByRole('button', { name: 'Add rent' }));
     await screen.findByText('Rent added');
     expect(mocks.chargeFrom).toHaveBeenCalledWith('l1', '2026-09-01');
+  });
+
+  it('adds months from before the ledger began', async () => {
+    const user = userEvent.setup();
+    const before = [start('2026-10', '2026-11', 370_000), start('2026-11', '2026-11', 185_000)];
+    render(
+      <ToastProvider>
+        <RentStartButton {...lease} starts={before} kind="earlier" />
+      </ToastProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Add earlier rent' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Add earlier rent?' }));
+    expect(dialog.getByText('Adds $3,700.00 for October – November 2026')).toBeTruthy();
+    await user.selectOptions(dialog.getByRole('combobox', { name: 'Rent from' }), '2026-11-01');
+    await user.click(dialog.getByRole('button', { name: 'Add rent' }));
+    await screen.findByText('Rent added');
+    expect(mocks.chargeFrom).toHaveBeenCalledWith('l1', '2026-11-01');
   });
 
   it('names the days where it is for the rest of a month', async () => {

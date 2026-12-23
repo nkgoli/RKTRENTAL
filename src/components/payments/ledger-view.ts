@@ -14,6 +14,12 @@ export type LedgerRowView = {
   description: string;
   dateLabel: string;
   amountCents: number;
+  /** What it was before a manager changed it. */
+  originalCents?: number;
+  /** Set for a charge that is on the ledger, so that it can be changed. */
+  chargeId?: string;
+  /** Added by a manager, not by the lease. */
+  byHand?: boolean;
   paidCents: number;
   /** Given back of a deposit once the lease was over. */
   returnedCents?: number;
@@ -58,10 +64,11 @@ export const STATUS_PILL: Record<StatementStatus, { tone: BadgeTone; label: stri
   DUE: { tone: 'info', label: 'Due' },
   SCHEDULED: { tone: 'neutral', label: 'Scheduled' },
   RETURNED: { tone: 'neutral', label: 'Returned' },
+  WAIVED: { tone: 'neutral', label: 'Waived' },
 };
 
 const isSettled = (row: Pick<LedgerRowView, 'status'>) =>
-  row.status === 'PAID' || row.status === 'RETURNED';
+  row.status === 'PAID' || row.status === 'RETURNED' || row.status === 'WAIVED';
 
 export const ledgerDate = (date: Date) =>
   date.toLocaleDateString('en-US', {
@@ -80,6 +87,8 @@ export const toLedgerRows = (rows: StatementRow[]): LedgerRowView[] =>
       description: row.description,
       dateLabel: ledgerDate(row.dueDate),
       amountCents: row.amountCents,
+      ...(row.originalCents === null ? {} : { originalCents: row.originalCents }),
+      ...(row.chargeId ? { chargeId: row.chargeId, byHand: row.byHand } : {}),
       paidCents: row.paidCents,
       ...(row.returnedCents ? { returnedCents: row.returnedCents } : {}),
       balanceCents: row.balanceCents,
@@ -126,7 +135,7 @@ export function dayRangeLabel(first: Date, last: Date): string {
 
 export type SettledRun = {
   rows: LedgerRowView[];
-  /** "January – August 2026 · 8 rent charges · all paid", or "all settled" with a returned deposit. */
+  /** "January – August 2026 · 8 rent charges · all paid", or "all settled" where one was waived or returned. */
   label: string;
 };
 

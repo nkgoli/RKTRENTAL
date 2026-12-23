@@ -307,20 +307,16 @@ describe('who gets them', () => {
     ).toEqual(['Ana']);
   });
 
-  it('is nobody without payment reminders when it is about rent, once they could choose', () => {
+  it('is nobody without payment reminders when it is about rent', () => {
     const off = { emailRemindersEnabled: false };
     const people = [
       tenant('Alex', 'alex@example.test', { user: user('alex@example.test'), ...off }),
-      // An applicant who became a tenant starts without them, and nobody has asked these two.
       tenant('Sam', 'sam@example.test', off),
-      tenant('Ana', 'ana@example.test', {
-        user: user('ana@example.test', { passwordHash: null }),
-        ...off,
-      }),
+      tenant('Ana', 'ana@example.test'),
     ];
     const names = (options?: { rent: boolean }) =>
       noticeRecipients(people, options).map(({ name }) => name);
-    expect(names({ rent: true })).toEqual(['Sam', 'Ana']);
+    expect(names({ rent: true })).toEqual(['Ana']);
     expect(names()).toEqual(['Alex', 'Sam', 'Ana']);
   });
 });

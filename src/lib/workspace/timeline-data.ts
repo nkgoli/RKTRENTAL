@@ -79,7 +79,7 @@ export async function loadPaymentsMonth(organizationId: string, scope: ScopeFilt
     paidCents,
     outstandingCents: Math.max(dueCents - paidCents, 0),
     lateCount: rows.filter((row) => row.status === 'LATE').length,
-    hasCharges: rows.length > 0,
+    hasCharges: dueCents > 0,
     overdue: {
       amountCents: reminders.reduce((sum, row) => sum + row.EMAIL.amountCents, 0),
       leaseCount: reminders.filter((row) => row.EMAIL.amountCents > 0).length,

@@ -17,7 +17,7 @@ import { closeLease, leavingProblem } from './close';
 import { nextLeaseStart, overlaps, renewalEnd, type LeaseWindow } from './core';
 import { goesOn } from './current';
 import { startAfter } from './next';
-import { fitRent } from './rent';
+import { fitRent, moveSetupCharges } from './rent';
 
 export class LeaseServiceError extends Error {
   constructor(
@@ -295,7 +295,10 @@ export async function updateLeaseTerms(
         data: terms,
       });
       if (!count) throw new LeaseServiceError('Lease not found.');
-      if (moved) await ensureFirstRent(tx, organizationId, leaseId, now);
+      if (moved) {
+        await moveSetupCharges(tx, organizationId, leaseId, startDate);
+        await ensureFirstRent(tx, organizationId, leaseId, now);
+      }
       // The wording quotes these numbers, so it changes with them.
       await refreshLeaseTerms(tx, organizationId, leaseId);
     })

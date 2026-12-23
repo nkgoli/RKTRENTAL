@@ -328,25 +328,17 @@ export async function acceptInvite(
     return null;
   const updatedAt = new Date(Math.max(now, user.updatedAt.getTime() + 1));
   const name = user.tenant?.name ?? user.name;
-  const accepted = await client.$transaction(async (tx) => {
-    // One of two people with the same link wins; the other finds an account that has a password.
-    const { count } = await tx.user.updateMany({
-      where: {
-        id: user.id,
-        organizationId: user.organizationId,
-        passwordHash: null,
-        updatedAt: user.updatedAt,
-      },
-      data: { passwordHash, updatedAt, name },
-    });
-    if (count === 1)
-      await tx.tenant.updateMany({
-        where: { userId: user.id, organizationId: user.organizationId },
-        data: { emailRemindersEnabled: true },
-      });
-    return count === 1;
+  // One of two people with the same link wins; the other finds an account that has a password.
+  const { count } = await client.user.updateMany({
+    where: {
+      id: user.id,
+      organizationId: user.organizationId,
+      passwordHash: null,
+      updatedAt: user.updatedAt,
+    },
+    data: { passwordHash, updatedAt, name },
   });
-  if (!accepted) return null;
+  if (count !== 1) return null;
   return {
     subjectId: user.id,
     organizationId: user.organizationId,

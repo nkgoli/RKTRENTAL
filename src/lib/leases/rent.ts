@@ -1,8 +1,10 @@
 import type { Prisma } from '@prisma/client';
 import {
   centsToDecimal,
+  computeBalance,
   lateFeeKey,
   monthKey,
+  onItsWay,
   rentKey,
   rentToChange,
   type LedgerCharge,
@@ -49,4 +51,33 @@ export async function fitRent(
       data: { amount: centsToDecimal(amountCents), coversThrough },
     });
   return paid;
+}
+
+/**
+ * The deposit and the fees of a lease are due on its first day. If that is another one now, so are
+ * they, except for what is paid.
+ */
+export async function moveSetupCharges(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  leaseId: string,
+  startDate: Date,
+): Promise<void> {
+  const where = { organizationId, leaseId };
+  const [charges, payments] = await Promise.all([
+    tx.charge.findMany({ where }),
+    tx.payment.findMany({ where }),
+  ]);
+  const { allocations } = computeBalance(
+    charges.map(toLedgerCharge),
+    onItsWay(payments.map(toLedgerPayment)),
+  );
+  const open = allocations.flatMap(({ charge: { id, description, amountCents }, paidCents }) =>
+    description?.startsWith('setup:') && (paidCents < amountCents || !amountCents) ? [id!] : [],
+  );
+  if (open.length)
+    await tx.charge.updateMany({
+      where: { ...where, id: { in: open } },
+      data: { dueDate: startDate },
+    });
 }

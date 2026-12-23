@@ -21,7 +21,8 @@ import {
   type RentSchedule,
 } from './core';
 
-export type StatementStatus = 'PAID' | 'PARTIAL' | 'LATE' | 'DUE' | 'SCHEDULED' | 'RETURNED';
+export type StatementStatus =
+  'PAID' | 'PARTIAL' | 'LATE' | 'DUE' | 'SCHEDULED' | 'RETURNED' | 'WAIVED';
 
 export type AppliedPayment = {
   paymentId: string;
@@ -41,6 +42,10 @@ export type StatementRow = {
   description: string;
   dueDate: Date;
   amountCents: Cents;
+  /** What it was before a manager changed it. */
+  originalCents: Cents | null;
+  /** A manager added it, so it can go again. What a lease charges stays on its ledger. */
+  byHand: boolean;
   paidCents: Cents;
   /** Given back of a deposit once the lease was over. */
   returnedCents: Cents;
@@ -255,19 +260,22 @@ export function buildLeaseStatement(input: {
       dueDate: charge.dueDate,
       // A deposit that was given back had been paid first.
       amountCents: charge.amountCents + returnedCents,
+      originalCents: charge.originalCents ?? null,
+      byHand: !isReservedDescription(charge.description ?? ''),
       paidCents: paidCents + returnedCents,
       returnedCents,
       balanceCents: charge.amountCents - paidCents,
-      status:
-        returnedCents > 0 && charge.amountCents === 0
+      status: charge.amountCents
+        ? statementStatus({
+            amountCents: charge.amountCents,
+            paidCents,
+            dueDate: charge.dueDate,
+            graceDays: lease.graceDays,
+            asOf,
+          })
+        : returnedCents > 0
           ? 'RETURNED'
-          : statementStatus({
-              amountCents: charge.amountCents,
-              paidCents,
-              dueDate: charge.dueDate,
-              graceDays: lease.graceDays,
-              asOf,
-            }),
+          : 'WAIVED',
       applied: list,
     };
   });

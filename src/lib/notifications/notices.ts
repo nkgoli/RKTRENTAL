@@ -55,8 +55,7 @@ export function noticeRecipients(
     if (!validEmail(email)) continue;
     // Of two people with one address, it is for the one who can sign in with it.
     const login = Boolean(user?.passwordHash);
-    // Without a login, nobody has had the choice about payment reminders.
-    if (user?.emailNotificationsEnabled === false || (rent && login && !emailRemindersEnabled))
+    if (user?.emailNotificationsEnabled === false || (rent && !emailRemindersEnabled))
       off.add(email);
     if (!found.has(email) || (login && !found.get(email)!.login))
       found.set(email, { name, email, login });

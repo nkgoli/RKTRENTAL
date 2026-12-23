@@ -17,13 +17,16 @@ export type PaymentProblems = Partial<Record<PaymentField, string>>;
 const MAX_CENTS = 99_999_999_99;
 const DAY_MS = 86_400_000;
 
-/** "$1,850.50" in cents, or null when it is no positive amount. */
-export function parseDollars(value: string): Cents | null {
+/** "$1,850.50" in cents, or null when it is no amount. */
+function parseAmount(value: string): Cents | null {
   const cleaned = value.replace(/[$,\s]/g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
   const cents = toCents(cleaned);
-  return cents > 0 && cents <= MAX_CENTS ? cents : null;
+  return cents <= MAX_CENTS ? cents : null;
 }
+
+/** The same for one that has to be more than nothing. */
+export const parseDollars = (value: string): Cents | null => parseAmount(value) || null;
 
 export function parsePaymentInput(
   form: FormLike,
@@ -49,4 +52,20 @@ export function parsePaymentInput(
     ok: true,
     data: { amountCents, paidAt, paidWith, checkNumber: checkNumber || null, note: note || null },
   };
+}
+
+/** What a manager makes of a charge. Nothing at all waives it. */
+export type ChargeInput = { amountCents: Cents; reason: string | null };
+export type ChargeProblems = Partial<Record<'amount' | 'reason', string>>;
+
+export function parseChargeInput(
+  form: FormLike,
+): { ok: true; data: ChargeInput } | { ok: false; problems: ChargeProblems } {
+  const problems: ChargeProblems = {};
+  const amountCents = parseAmount(String(form.get('amount') ?? ''));
+  if (amountCents === null) problems.amount = 'Enter an amount, like 1,850.00.';
+  const reason = String(form.get('reason') ?? '').trim();
+  if (reason.length > 500) problems.reason = 'Use up to 500 characters.';
+  if (amountCents === null || problems.reason) return { ok: false, problems };
+  return { ok: true, data: { amountCents, reason: reason || null } };
 }

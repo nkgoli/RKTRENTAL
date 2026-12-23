@@ -24,6 +24,9 @@ import {
   toCents,
   type Cents,
   type ChargeKindName,
+  type LeaseTerms,
+  type LedgerCharge,
+  type NewCharge,
   type RentSchedule,
 } from './core';
 
@@ -278,37 +281,51 @@ async function heldDeposits(
 export const chargesAgain = (startDate: Date, now: Date) => startDate >= monthStart(monthKey(now));
 
 /**
- * The days before the first regular rent of a lease that begins on another day now. Where some of them
- * are charged already, it is for those before them.
+ * Rent for the days before the first regular one, where it was never charged. If some of them are
+ * charged already, it is for those before them.
  */
+export function missingFirstRent(
+  lease: Pick<
+    LeaseTerms,
+    'id' | 'startDate' | 'endDate' | 'monthlyRentCents' | 'rentDueDay' | 'prorateFirstMonth'
+  >,
+  charges: Pick<LedgerCharge, 'kind' | 'dueDate'>[],
+): NewCharge | null {
+  const { id: leaseId, monthlyRentCents, rentDueDay } = lease;
+  if (lease.prorateFirstMonth === false) return null;
+  const first = prorateFirstMonth(lease.startDate, monthlyRentCents, lease.endDate, rentDueDay);
+  if (!first) return null;
+  const { from, to } = first;
+  const charged = charges
+    .filter(({ kind, dueDate }) => kind === 'RENT' && dueDate >= from && dueDate <= to)
+    .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())[0];
+  const until = charged ? dayBefore(charged.dueDate) : to;
+  if (until < from) return null;
+  return {
+    leaseId,
+    kind: 'RENT',
+    amountCents: rentForDays(monthlyRentCents, from, until, rentDueDay),
+    dueDate: from,
+    ...(until < rentMonth(from, rentDueDay).until ? { coversThrough: until } : {}),
+    description: partKey(leaseId, from),
+  };
+}
+
+/** The same for a lease that begins on another day now. */
 export async function ensureFirstRent(
   tx: Prisma.TransactionClient,
   organizationId: string,
   leaseId: string,
   now: Date,
 ): Promise<void> {
-  const lease = await tx.lease.findFirst({ where: { id: leaseId, organizationId } });
-  if (!lease?.prorateFirstMonth || !chargesAgain(lease.startDate, now)) return;
-  const cents = toCents(lease.monthlyRent);
-  const first = prorateFirstMonth(lease.startDate, cents, lease.endDate, lease.rentDueDay);
-  if (!first) return;
-  const { from, to } = first;
-  const charged = await tx.charge.findFirst({
-    where: { organizationId, leaseId, kind: 'RENT', dueDate: { gte: from, lte: to } },
-    orderBy: { dueDate: 'asc' },
+  const lease = await tx.lease.findFirst({
+    where: { id: leaseId, organizationId },
+    include: { charges: { where: { kind: 'RENT' } } },
   });
-  const until = charged ? dayBefore(charged.dueDate) : to;
-  if (until < from) return;
-  await tx.charge.create({
-    data: chargeData(organizationId, {
-      leaseId,
-      kind: 'RENT',
-      amountCents: rentForDays(cents, from, until, lease.rentDueDay),
-      dueDate: from,
-      coversThrough: until < rentMonth(from, lease.rentDueDay).until ? until : null,
-      description: partKey(leaseId, from),
-    }),
-  });
+  if (!lease || !chargesAgain(lease.startDate, now)) return;
+  const terms = { ...lease, monthlyRentCents: toCents(lease.monthlyRent) };
+  const first = missingFirstRent(terms, lease.charges);
+  if (first) await tx.charge.create({ data: chargeData(organizationId, first) });
 }
 
 /** Persisted lease terms are the source for every activation path, including non-wizard drafts. */

@@ -55,6 +55,8 @@ export type LedgerCharge = {
   leaseId: string;
   kind: ChargeKindName;
   amountCents: Cents;
+  /** What it was before a manager changed it. */
+  originalCents?: Cents | null;
   dueDate: Date;
   /** The last day that rent is for, when it is not for the whole month. */
   coversThrough?: Date | null;
@@ -316,13 +318,27 @@ export function rentFrom(
     : { amountCents: rentForDays(monthlyRentCents, day, until, rentDueDay) };
 }
 
-/** Rent that comes due in a month, whether it was charged or not. The first days of a lease are part of it. */
-export function rentDueIn(lease: RentSchedule, month: string): Cents {
+/**
+ * Rent that comes due in a month, whether it was charged or not. The first days of a lease are part of
+ * it. `changed` has what a manager made of a charge, by its key.
+ */
+export function rentDueIn(
+  lease: RentSchedule,
+  month: string,
+  changed?: ReadonlyMap<string, Cents>,
+): Cents {
   const first = rentStartsOn(lease);
   if (month < monthKey(first)) return 0;
   const due = rentDueDate(month, lease.rentDueDay);
-  const days = month === monthKey(first) && first.getTime() !== due.getTime() ? [first, due] : [due];
-  return days.reduce((sum, day) => sum + (rentFrom(lease, day)?.amountCents ?? 0), 0);
+  const days = new Map([[rentKey(lease.id, month), due]]);
+  if (month === monthKey(first) && first.getTime() !== due.getTime())
+    days.set(partKey(lease.id, first), first);
+  let cents = 0;
+  for (const [key, day] of days) {
+    const rent = rentFrom(lease, day);
+    if (rent) cents += changed?.get(key) ?? rent.amountCents;
+  }
+  return cents;
 }
 
 /** Rent of the months from one to another that a running lease has not been charged for yet. */
@@ -409,7 +425,8 @@ export function rentToChange(
 ): RentToChange {
   const change: RentToChange = { gone: [], cut: [], paid: [] };
   for (const { charge, paidCents } of computeBalance(charges, onItsWay(payments)).allocations) {
-    if (!isLeaseRent(charge)) continue;
+    // Waived rent asks nobody for anything, and has to be known if the lease goes on after all.
+    if (!isLeaseRent(charge) || !charge.amountCents) continue;
     const until = charge.coversThrough ?? rentMonth(charge.dueDate, lease.rentDueDay).until;
     if (from && until < from) continue;
     const rent = rentFrom(lease, charge.dueDate);

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { OpenChannel } from '@/lib/mail/channel';
@@ -539,18 +540,62 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
     expect((await h.run(at('2026-12-30'), mail.channel)).considered).toBe(0);
   });
 
-  it('reach a tenant who came with an application, until they turn them off', async () => {
+  it('reach a tenant without a login, and stop once they have one and turn them off', async () => {
     const h = await landlord(['RENT_DUE']);
-    // Becoming a tenant is no consent, and they had no switch to choose with.
-    const alex = await h.tenant('Alex', { login: false, emailRemindersEnabled: false });
+    const alex = await h.tenant('Alex', { login: false });
     await h.lease([alex]);
     expect((await h.run(at('2026-12-29'))).sent).toBe(1);
     const { id: userId } = await h.user('Login', 'TENANT');
     await database.tenant.update({ where: { id: alex.id }, data: { userId } });
+    const choose = (on: boolean) =>
+      setEmailNotices({ organizationId: h.organizationId, subjectId: userId }, on, database);
+    await choose(false);
     expect((await h.run(at('2027-01-29'))).considered).toBe(0);
-    await setEmailNotices({ organizationId: h.organizationId, subjectId: userId }, true, database);
+    await choose(true);
     expect((await h.run(at('2027-01-29'))).sent).toBe(1);
+    // What they chose stays when the login they chose it with is gone.
+    await choose(false);
+    await database.tenant.update({ where: { id: alex.id }, data: { userId: null } });
+    expect((await h.run(at('2027-02-26'))).considered).toBe(0);
   });
+
+  it('are on again for applicants who became tenants and were never asked', () =>
+    rolledBack(database, async (client) => {
+      const h = await landlord([], client);
+      const { unitId } = await h.lease([await h.tenant('Sam')]);
+      const promoted = async (name: string, login: boolean) => {
+        const tenant = await h.tenant(name, { login, emailRemindersEnabled: false });
+        await client.application.create({
+          data: {
+            organizationId: h.organizationId,
+            unitId,
+            applicantName: name,
+            applicantEmail: tenant.email!,
+            status: 'APPROVED',
+            promotedTenantId: tenant.id,
+            promotedAt: new Date(),
+            promotedBy: h.jordan.id,
+          },
+        });
+        return tenant.id;
+      };
+      const neverAsked = await promoted('Alex', false);
+      await promoted('Ana', true);
+      await h.tenant('Omar', { login: false, emailRemindersEnabled: false });
+      const off = () =>
+        client.tenant.findMany({
+          where: { organizationId: h.organizationId, emailRemindersEnabled: false },
+          select: { name: true },
+          orderBy: { name: 'asc' },
+        });
+      expect(await off()).toHaveLength(3);
+      const file = 'prisma/migrations/20261223172000_applicant_reminders/migration.sql';
+      await client.$executeRawUnsafe(readFileSync(file, 'utf8'));
+      expect(await off()).toEqual([{ name: 'Ana' }, { name: 'Omar' }]);
+      expect(
+        (await client.tenant.findUniqueOrThrow({ where: { id: neverAsked } })).smsRemindersEnabled,
+      ).toBe(false);
+    }));
 
   it('point out trouble only while it lasts', async () => {
     const h = await landlord(['RENT_DUE']);

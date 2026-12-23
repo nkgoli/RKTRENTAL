@@ -15,6 +15,7 @@ import {
   type LedgerRowView,
   type PaymentView,
 } from './ledger-view';
+import { ChargeDialog } from './ChargeDialog';
 import { PaymentDialog } from './PaymentDialog';
 import { SettlePayment } from './SettlePayment';
 import styles from './rent-ledger.module.css';
@@ -218,6 +219,7 @@ export function RentLedgerRows({
   reminderHrefs?: Record<string, string>;
 }) {
   const [detail, setDetail] = useState<{ row: LedgerRowView; group: RentLedgerGroup } | null>(null);
+  const [editing, setEditing] = useState<(LedgerRowView & { chargeId: string }) | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(
     () => new Set(groupHeadings ? groups.filter((g) => !g.active).map((g) => g.id) : []),
   );
@@ -273,8 +275,10 @@ export function RentLedgerRows({
         </span>
         <span className={styles.amount}>
           <strong>{formatMoney(row.amountCents)}</strong>
-          {row.balanceCents !== 0 && row.status !== 'SCHEDULED' && (
+          {row.balanceCents !== 0 && row.status !== 'SCHEDULED' ? (
             <small>Balance {formatMoney(row.balanceCents)}</small>
+          ) : (
+            row.originalCents !== undefined && <small>Was {formatMoney(row.originalCents)}</small>
           )}
         </span>
         <button
@@ -396,13 +400,26 @@ export function RentLedgerRows({
         title={detail?.row.description ?? 'Charge details'}
         onClose={() => setDetail(null)}
         footer={
-          <Button variant="secondary" onClick={() => setDetail(null)}>
-            Done
-          </Button>
+          <>
+            {detail?.row.chargeId && detail.row.status !== 'RETURNED' && (
+              <Button
+                onClick={() => {
+                  setEditing({ ...detail.row, chargeId: detail.row.chargeId! });
+                  setDetail(null);
+                }}
+              >
+                Edit
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => setDetail(null)}>
+              Done
+            </Button>
+          </>
         }
       >
         {detail && <ChargeDetail row={detail.row} group={detail.group} />}
       </Dialog>
+      {editing && <ChargeDialog charge={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }
@@ -432,7 +449,10 @@ function ChargeDetail({ row, group }: { row: LedgerRowView; group: RentLedgerGro
         </div>
         <div>
           <dt>Charge</dt>
-          <dd>{formatMoney(row.amountCents)}</dd>
+          <dd>
+            {formatMoney(row.amountCents)}
+            {row.originalCents !== undefined && <small>Was {formatMoney(row.originalCents)}</small>}
+          </dd>
         </div>
         <div>
           <dt>Paid</dt>
@@ -452,7 +472,7 @@ function ChargeDetail({ row, group }: { row: LedgerRowView; group: RentLedgerGro
       {row.derived && (
         <p className={styles.note}>Scheduled from the lease; it becomes a charge when due.</p>
       )}
-      {row.status !== 'RETURNED' && (
+      {row.status !== 'RETURNED' && row.status !== 'WAIVED' && (
         <>
           <h3 className={styles.appliedTitle}>Payments applied</h3>
           {row.applied.length === 0 ? (

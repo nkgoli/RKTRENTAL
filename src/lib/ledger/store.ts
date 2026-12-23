@@ -126,6 +126,7 @@ export const toLedgerCharge = (row: {
   leaseId: string;
   kind: LedgerCharge['kind'];
   amount: { toString(): string };
+  originalAmount?: { toString(): string } | null;
   dueDate: Date;
   coversThrough: Date | null;
   description: string | null;
@@ -134,6 +135,7 @@ export const toLedgerCharge = (row: {
   leaseId: row.leaseId,
   kind: row.kind,
   amountCents: toCents(row.amount),
+  originalCents: row.originalAmount ? toCents(row.originalAmount) : null,
   dueDate: row.dueDate,
   coversThrough: row.coversThrough,
   description: row.description,
@@ -684,7 +686,7 @@ export async function loadPaymentsOverview(
       outstandingCents: due.outstandingCents,
       lateFeeCents: terms.lateFeeCents,
       lateFeeEligible: decision.eligible,
-      lateFeeApplied: Boolean(lateFee),
+      lateFeeApplied: Boolean(lateFee?.amountCents),
       lastPaymentId: last?.id ?? null,
       lastPaymentCents: last?.amountCents ?? 0,
       creditCents: balance.creditCents,

@@ -64,6 +64,19 @@ describe('ledger view helpers', () => {
     expect(recentLedgerRows([row('2026-06', 'RETURNED')])).toEqual([]);
   });
 
+  it('folds a waived charge as well, which nobody is asked for', () => {
+    const waived = row('2026-07', 'WAIVED', { amountCents: 0, balanceCents: 0 });
+    const { visible, settled } = foldSettledRows([
+      row('2026-09', 'PAID'),
+      row('2026-08', 'PAID'),
+      waived,
+    ]);
+    expect(visible.map((r) => r.key)).toEqual(['2026-09']);
+    expect(settled?.label).toBe('July – August 2026 · 2 rent charges · all settled');
+    expect(paidDateLabel(waived)).toBeUndefined();
+    expect(recentLedgerRows([waived])).toEqual([]);
+  });
+
   it('never folds a single paid row or a paid row newer than an open one', () => {
     expect(
       foldSettledRows([row('2026-10', 'LATE'), row('2026-09', 'PAID'), row('2026-08', 'PAID')])

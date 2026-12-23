@@ -68,6 +68,10 @@ const badge: Record<RentStatus, { tone: BadgeTone; label: string }> = {
   LATE: { tone: 'danger', label: 'Late' },
 };
 
+/** Rent that a manager let go is settled, and nobody paid it. */
+const badgeOf = ({ status, rentCents }: RentRollRow) =>
+  status === 'PAID' && !rentCents ? ({ tone: 'neutral', label: 'Waived' } as const) : badge[status];
+
 const monthLabel = (month: string) =>
   monthStart(month).toLocaleDateString('en-US', {
     month: 'long',
@@ -273,7 +277,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                 </tr>
               )}
               {rows.map((row) => {
-                const b = badge[row.status];
+                const b = badgeOf(row);
                 return (
                   <tr key={row.leaseId} data-lease={row.leaseId} className="row-link">
                     <td data-cell="title">

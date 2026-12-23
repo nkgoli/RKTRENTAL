@@ -372,6 +372,12 @@ describe('rent that was charged before the end was known', () => {
     const byHand = { ...months[2], description: 'Rent for the garage' };
     expect(rentToChange(leaving, [byHand], [])).toEqual({ gone: [], cut: [], paid: [] });
   });
+
+  it('stays where a manager waived it: it is not charged again if they stay after all', () => {
+    const waived = months.map((rent) => ({ ...rent, amountCents: 0, originalCents: RENT }));
+    expect(rentToChange(leaving, waived, [])).toEqual({ gone: [], cut: [], paid: [] });
+    expect(missingRent(on, waived, '2026-12', '2027-02')).toEqual([]);
+  });
 });
 
 describe('money that was given back at the end', () => {

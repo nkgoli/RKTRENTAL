@@ -85,6 +85,17 @@ describe('payment rent roll actions', () => {
     expect(within(paid).queryByRole('link', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Due' })).toBeNull();
   });
+  it('does not call waived rent paid', async () => {
+    const overview = await mocks.overview();
+    mocks.overview.mockResolvedValue({
+      ...overview,
+      rows: [{ ...overview.rows[0], rentCents: 0 }, overview.rows[1]],
+    });
+    const { container } = render(await PaymentsPage({ searchParams: Promise.resolve({}) }));
+    const status = (lease: string) =>
+      container.querySelector(`tr[data-lease="${lease}"] [data-cell="status"]`)!.textContent;
+    expect([status('PAID'), status('LATE')]).toEqual(['Waived', 'Late']);
+  });
   it('opens the payment form over the list for the row it was asked for', async () => {
     mocks.payable.mockResolvedValue([
       { id: 'LATE', label: 'LATE Tenant · Unit 1', active: true, owesCents: 150000 },

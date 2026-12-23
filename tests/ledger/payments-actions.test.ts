@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   change: vi.fn(),
   remove: vi.fn(),
   settle: vi.fn(),
+  changeCharge: vi.fn(),
+  removeCharge: vi.fn(),
   refund: vi.fn(),
   fee: vi.fn(),
   payout: vi.fn(),
@@ -28,14 +30,22 @@ vi.mock('@/lib/ledger/received', async (importOriginal) => ({
   removeReceived: mocks.remove,
 }));
 vi.mock('@/lib/ledger/unanswered', () => ({ settleUnanswered: mocks.settle }));
+vi.mock('@/lib/ledger/charges', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ledger/charges')>()),
+  changeCharge: mocks.changeCharge,
+  removeCharge: mocks.removeCharge,
+}));
 import {
   applyLateFeeAction,
   refundPaymentAction,
+  removeChargeAction,
   removePaymentAction,
   runPayoutsAction,
+  saveChargeAction,
   savePaymentAction,
   settlePaymentAction,
 } from '@/app/(manager)/payments/actions';
+import { ChargeChangeError } from '@/lib/ledger/charges';
 import { PaymentInputError } from '@/lib/ledger/received';
 
 const session = { organizationId: 'isolated-test', name: 'Jordan Mills', role: 'MANAGER' };
@@ -54,6 +64,47 @@ const form = () => {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.session.mockResolvedValue(session);
+});
+
+describe('a charge that is changed', () => {
+  const entered = (amount: string) => {
+    const data = new FormData();
+    for (const [name, value] of Object.entries({ amount, reason: 'Late start', was: '185000' }))
+      data.set(name, value);
+    return data;
+  };
+
+  it('is saved with what the manager saw, for their own organization', async () => {
+    expect(await saveChargeAction('charge-1', entered('1,700'))).toEqual({ saved: true });
+    expect(mocks.changeCharge).toHaveBeenCalledExactlyOnceWith(session, 'charge-1', {
+      amountCents: 170_000,
+      reason: 'Late start',
+      was: 185_000,
+    });
+    expect(await removeChargeAction('charge-1', entered('0'))).toEqual({ saved: true });
+    expect(mocks.removeCharge).toHaveBeenCalledExactlyOnceWith(session, 'charge-1', {
+      reason: 'Late start',
+      was: 185_000,
+    });
+  });
+
+  it('says what is wrong, and hides nothing else', async () => {
+    expect(await saveChargeAction('charge-1', entered('free'))).toEqual({
+      problems: { amount: 'Enter an amount, like 1,850.00.' },
+    });
+    expect(mocks.changeCharge).not.toHaveBeenCalled();
+    mocks.changeCharge.mockRejectedValueOnce(new ChargeChangeError('It has changed.'));
+    expect(await saveChargeAction('charge-1', entered('0'))).toEqual({
+      problems: {},
+      message: 'It has changed.',
+    });
+    mocks.changeCharge.mockRejectedValueOnce(new Error('Connection lost'));
+    await expect(saveChargeAction('charge-1', entered('0'))).rejects.toThrow('Connection lost');
+    mocks.session.mockRejectedValue(new Error('Sign in'));
+    await expect(saveChargeAction('charge-1', entered('0'))).rejects.toThrow('Sign in');
+    await expect(removeChargeAction('charge-1', entered('0'))).rejects.toThrow('Sign in');
+    expect(mocks.removeCharge).not.toHaveBeenCalled();
+  });
 });
 
 describe('a bank payment without an answer', () => {

@@ -13,15 +13,22 @@ import {
   type NewCharge,
   type RentSchedule,
 } from '@/lib/ledger/core';
+import { missingFirstRent } from '@/lib/ledger/lease-setup';
 import { isPartRent, termLabel } from '@/lib/ledger/statement';
-import { homeLeases, lockLedger, rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
+import {
+  homeLeases,
+  lockLedger,
+  rentSchedule,
+  shareTenants,
+  toLedgerCharge,
+} from '@/lib/ledger/store';
 import { formatDate } from '@/lib/properties/format';
 import { dateInput } from './core';
 import { goesOn, hasStarted, pastEndDate } from './current';
 import { recordLeaseEvents } from './events';
 import { LeaseServiceError } from './service';
 
-/** Rent that a lease can start again with after its end date. */
+/** Rent that can be charged from this one on. */
 export type RentStart = {
   month: string;
   due: Date;
@@ -48,6 +55,33 @@ function openRent(lease: RentSchedule, charges: LedgerCharge[], now: Date): NewC
   );
 }
 
+type HomeLease = Parameters<typeof rentSchedule>[0];
+
+/** How far back a ledger goes. */
+const MONTHS_BACK = 12;
+
+/**
+ * Rent of months gone by that nobody was charged for: a ledger begins with the first payment, or with
+ * the month in which the lease was entered. The first days of a renewal can be on the lease before it.
+ */
+function earlierRent(lease: HomeLease, charges: LedgerCharge[], now: Date): NewCharge[] {
+  const month = monthKey(now);
+  const start = monthKey(lease.startDate);
+  const first = [addMonths(month, -MONTHS_BACK), start].sort()[1];
+  const last = addMonths(month, -1);
+  if (lease.status !== 'ACTIVE' || first > last) return [];
+  const { leases } = lease.unit;
+  const own = leases.find(({ id }) => id === lease.id);
+  const renews = leases.some(
+    (other) => own && other.startDate < lease.startDate && shareTenants(own, other),
+  );
+  const schedule = rentSchedule(lease);
+  const days = first === start && !renews ? missingFirstRent(schedule, charges) : null;
+  return [...(days ? [days] : []), ...missingRent(schedule, charges, first, last)].sort(
+    (a, b) => a.dueDate.getTime() - b.dueDate.getTime(),
+  );
+}
+
 /** What there is to add by now of the rent from a day on. */
 const addedFrom = (open: NewCharge[], due: Date, now: Date) =>
   open.filter(({ dueDate }) => dueDate >= due && monthKey(dueDate) <= monthKey(now));
@@ -55,15 +89,14 @@ const addedFrom = (open: NewCharge[], due: Date, now: Date) =>
 const lastDayOf = ({ dueDate, coversThrough }: NewCharge, dueDay?: number) =>
   coversThrough ?? rentMonth(dueDate, dueDay).until;
 
-export function rentStarts(lease: RentSchedule, charges: LedgerCharge[], now: Date): RentStart[] {
-  const open = openRent(lease, charges, now);
-  return open.map((charge) => {
+const startsOf = (open: NewCharge[], { rentDueDay }: { rentDueDay?: number }, now: Date) =>
+  open.map((charge): RentStart => {
     const added = addedFrom(open, charge.dueDate, now);
     const last = added.at(-1);
     return {
       month: monthKey(charge.dueDate),
       due: charge.dueDate,
-      until: isPartRent(charge) ? lastDayOf(charge, lease.rentDueDay) : null,
+      until: isPartRent(charge) ? lastDayOf(charge, rentDueDay) : null,
       adds: last
         ? {
             last: last.dueDate,
@@ -72,13 +105,20 @@ export function rentStarts(lease: RentSchedule, charges: LedgerCharge[], now: Da
         : null,
     };
   });
-}
+
+/** After its end date, where rent stopped or was left out. */
+export const rentStarts = (lease: RentSchedule, charges: LedgerCharge[], now: Date) =>
+  startsOf(openRent(lease, charges, now), lease, now);
+
+/** Before the ledger begins. */
+export const earlierStarts = (lease: HomeLease, charges: LedgerCharge[], now: Date) =>
+  startsOf(earlierRent(lease, charges, now), lease, now);
 
 const monthLabel = ({ dueDate }: NewCharge) => termLabel(dueDate, dueDate);
 
 /**
- * Charges rent after the end date from one of its days on: a lease that stopped there is kept from
- * month to month, and one that goes on gets what nobody was charged for.
+ * Charges rent from one of those days on. A lease that stopped with its end date is kept from month to
+ * month by it. Any other one gets what nobody was charged for.
  */
 export async function chargeFrom(
   organizationId: string,
@@ -94,15 +134,19 @@ export async function chargeFrom(
       include: { charges: { where: { kind: 'RENT' } }, unit: { select: { leases: homeLeases } } },
     });
     if (!lease) throw new LeaseServiceError('Lease not found.');
-    const open = openRent(rentSchedule(lease), lease.charges.map(toLedgerCharge), now);
-    const chosen = open.find(({ dueDate }) => dateInput(dueDate) === from);
+    const charges = lease.charges.map(toLedgerCharge);
+    const isChosen = ({ dueDate }: NewCharge) => dateInput(dueDate) === from;
+    const after = openRent(rentSchedule(lease), charges, now);
+    const open = after.some(isChosen) ? after : earlierRent(lease, charges, now);
+    const chosen = open.find(isChosen);
     // Somebody else was faster, or it is a day later by now.
     if (!chosen) throw new LeaseServiceError('This has changed. Reload the page.', 'month');
-    const kept = !goesOn(lease);
-    await tx.lease.updateMany({
-      where: { id: leaseId, organizationId },
-      data: { monthlyFrom: chosen.dueDate, ...(kept ? { term: 'FIXED_THEN_MONTHLY' } : {}) },
-    });
+    const kept = open === after && !goesOn(lease);
+    if (open === after)
+      await tx.lease.updateMany({
+        where: { id: leaseId, organizationId },
+        data: { monthlyFrom: chosen.dueDate, ...(kept ? { term: 'FIXED_THEN_MONTHLY' } : {}) },
+      });
     const added = addedFrom(open, chosen.dueDate, now);
     if (added.length)
       await tx.charge.createMany({ data: added.map((rent) => chargeData(organizationId, rent)) });

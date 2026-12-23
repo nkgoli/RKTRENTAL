@@ -121,22 +121,16 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in Postgr
     expect(await signIn('')).toBeNull();
     expect(await signIn('long enough secret')).toBeNull();
 
-    // An applicant who became a tenant has them off, and gets the choice with the login.
-    const reminders = async () =>
-      (await client.tenant.findUniqueOrThrow({ where: { id: alex.id } })).emailRemindersEnabled;
-    await client.tenant.update({ where: { id: alex.id }, data: { emailRemindersEnabled: false } });
     const token = await o.link(o.at('alex'));
     expect(await readInvite(token, { client })).toMatchObject({
       used: false,
       user: { email: o.at('alex'), tenant: { id: alex.id } },
     });
     expect(await acceptInvite(token, 'too short', { client })).toBeNull();
-    expect(await reminders()).toBe(false);
     const identity = await acceptInvite(token, 'long enough secret', { client });
     expect(identity).toMatchObject({ role: 'TENANT', tenantId: alex.id, email: o.at('alex') });
     expect(await signIn('long enough secret')).toMatchObject({ subjectId: identity!.subjectId });
     expect(await o.login(alex.id)).toMatchObject({ state: 'active', mail: null });
-    expect(await reminders()).toBe(true);
 
     // Used up: it still says whose it was, and sets nothing.
     expect(await acceptInvite(token, 'another long secret', { client })).toBeNull();

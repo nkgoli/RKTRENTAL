@@ -135,11 +135,19 @@
   text-underline-offset: 3px;
 }
 .caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
   margin: 12px 0 0;
   padding-top: 12px;
   border-top: 1px solid var(--rr-border);
   color: var(--design-muted);
   font-size: 13px;
+}
+.caption p {
+  margin: 0;
 }
 .reminders {
   display: grid;
@@ -153,6 +161,9 @@
   }
 }
 @media (max-width: 640px) {
+  .caption :global(.btn-ghost) {
+    margin-left: -15px;
+  }
   .scopeBar {
     align-items: flex-start;
     flex-direction: column;

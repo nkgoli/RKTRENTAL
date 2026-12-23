@@ -40,6 +40,21 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The portfolio's rates leave out a property without a purchase price. Its income used to count against the price of the others.
 - New migration `20261223150000_mortgages`.
 
+### Charges and earlier rent
+
+- A charge can be changed: lower the rent of a month, waive a fee or put an amount right with **Edit** in its details on the ledger. The lease's activity keeps what it was, who changed it and why. There was no way to do that before.
+- A waived charge stays on the ledger as **Waived** and isn't charged again. Charges you added yourself can be removed.
+- **Add earlier rent** below a lease's ledger charges months from before the ledger began. A lease that was entered without a payment only had the current month's rent.
+- When the start of a running lease moves, its unpaid deposit and fees are due on the new day. They used to stay on the old one.
+- New migrations `20261223170000_changed_charges` and `20261223171000_template_item_index`. The second only renames an index, so that the database matches the schema.
+
+### Applicants and documents
+
+- An applicant who became a tenant can be reminded of overdue rent by email, like everybody else. They used to be left out as "opted out", though nobody had asked them. Those who are tenants already are included, unless they chose otherwise in their login.
+- Turning off **Email notices** lasts. A new login used to turn payment reminders on again.
+- A file is listed in **Documents** also when the upload window is closed right away. It used to appear only after reloading the page.
+- New migration `20261223172000_applicant_reminders`.
+
 ### Bank payments that are still clearing
 
 - Tenants aren't asked again for money that is on its way from their bank. The Pay page and their home page used to show the full rent until the transfer cleared, days later, and would have taken it a second time.

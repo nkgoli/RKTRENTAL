@@ -174,14 +174,15 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           [{ prorateLastMonth: false }, JANUARY],
           [onward, FIRST_HALF],
           [{ ...onward, prorateLastMonth: false }, JANUARY],
-        ] as const) {
-          const lease = await h.lease(change);
-          await h.post();
-          const next = await lease.next('2027-01-16', {}, sam);
-          await h.post();
-          expect(await h.rent(lease.id)).toEqual([expected]);
-          expect(await h.rent(next)).toEqual([SECOND_HALF]);
-        }
+        ] as const)
+          for (const charged of [true, false]) {
+            const lease = await h.lease(change);
+            if (charged) await h.post();
+            const next = await lease.next('2027-01-16', {}, sam);
+            await h.post();
+            expect(await h.rent(lease.id)).toEqual([expected]);
+            expect(await h.rent(next)).toEqual([SECOND_HALF]);
+          }
         // Paid is paid: what is too much for them is not the next tenant's rent.
         const lease = await h.lease(onward);
         await h.pay(lease.id, '1500.00', '2027-01-02');
@@ -386,6 +387,33 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         await add('2027-01-16');
         expect(await h.rent(other.id)).toEqual([FIRST_HALF, SECOND_HALF, FEBRUARY]);
         await expect(add('2027-01-16')).rejects.toThrow('This has changed. Reload the page.');
+      }));
+
+    it('stays in full on a fixed lease that was charged for it before, but nobody pays twice', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        /** Charged for all of January, as it used to be. */
+        const old = async () => {
+          const lease = await h.lease({ prorateLastMonth: false });
+          await h.post();
+          await client.lease.update({ where: { id: lease.id }, data: { prorateLastMonth: true } });
+          return lease;
+        };
+        const moving = await old();
+        await moving.next('2027-01-16', {}, await h.tenant('Sam Chen'));
+        expect(await h.rent(moving.id)).toEqual([JANUARY]);
+        const leaving = await old();
+        await recordNotice(
+          h.organizationId,
+          leaving.id,
+          { noticeGivenAt: d('2026-12-20'), moveOutDate: d('2027-01-10') },
+          'Jordan Mills',
+          client,
+        );
+        expect(await h.rent(leaving.id)).toEqual([JANUARY]);
+        const renewed = await old();
+        await renewed.next('2027-01-16');
+        expect(await h.rent(renewed.id)).toEqual([FIRST_HALF]);
       }));
 
     it('keeps leases whose first days were free on a full last month', () =>

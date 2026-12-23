@@ -135,6 +135,20 @@ describe('the months a lease went on without being charged', () => {
     expect(starts(resumed, [half, added, rent('2026-12')])).toEqual([]);
   });
 
+  it('are not what it goes on with, where that is due later in the same month', () => {
+    const resumed = {
+      ...on,
+      endDate: day('2026-10-15'),
+      rentDueDay: 16,
+      monthlyFrom: day('2027-01-16'),
+    };
+    expect(starts(resumed, []).map(({ due }) => due)).toEqual([
+      day('2026-10-16'),
+      day('2026-11-16'),
+      day('2026-12-16'),
+    ]);
+  });
+
   it('are none where rent never stopped', () => {
     expect(starts(on)).toEqual([]);
     expect(starts({ ...on, monthlyFrom: day('2026-09-01') })).toEqual([]);

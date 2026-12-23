@@ -193,6 +193,14 @@ describe('the last month of a lease', () => {
     // Rent that was charged for all of it, as it used to be, stays as it is.
     const { coversThrough: _through, ...old } = { ...half, amountCents: RENT };
     expect(planRentCharges(kept, [old], [], day('2027-01-20'))).toEqual([]);
+    // What begins on a due day is a month of its own, also when that is another day by now.
+    const tenth = { ...lease, endDate: day('2027-01-04'), rentDueDay: 10 };
+    const [last] = planRentCharges(tenth, [], [], day('2026-12-20'));
+    expect(last).toMatchObject({ dueDate: day('2026-12-10'), coversThrough: day('2027-01-04') });
+    const fifth = { ...tenth, term: 'FIXED_THEN_MONTHLY' as const, rentDueDay: 5 };
+    expect(planRentCharges(fifth, [last], [], day('2027-01-20'))).toMatchObject([
+      { description: 'rent:L:2027-01', dueDate: day('2027-01-05'), amountCents: RENT },
+    ]);
   });
 });
 

@@ -44,7 +44,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 ### Charges and earlier rent
 
 - A charge can be changed: lower the rent of a month, waive a fee or put an amount right with **Edit** in its details on the ledger. The lease's activity keeps what it was, who changed it and why. There was no way to do that before.
-- A waived charge stays on the ledger as **Waived** and isn't charged again. Charges you added yourself can be removed.
+- A waived charge stays on the ledger as **Waived** and isn't charged again. Somebody who owes older rent is still late. Charges you added yourself can be removed.
 - **Add earlier rent** below a lease's ledger charges months from before the ledger began. A lease that was entered without a payment only had the current month's rent.
 - When the start of a running lease moves, its unpaid deposit and fees are due on the new day. They used to stay on the old one.
 - New migrations `20261223170000_changed_charges` and `20261223171000_template_item_index`. The second only renames an index, so that the database matches the schema.
@@ -159,6 +159,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - A lease that was uploaded shows up on the lease's overview.
 - An invitation to apply says what can still be done with it when its property is archived or its email has no known outcome.
 - Saving a property says so when it changed the saved ROI analysis as well.
+- Messages like "Your card was declined" no longer have a hard blue frame around them.
 
 ### Tenant logins and signing emails
 

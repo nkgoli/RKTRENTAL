@@ -104,6 +104,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('ledger store (PostgreSQ
     const charges = await prisma.charge.findMany({ where: { organizationId: org } });
     expect(charges).toHaveLength(2);
     expect(charges.map((c) => c.amount.toString()).sort()).toEqual(['1200', '1850']);
+    expect(charges.map((c) => c.createdAt)).toEqual([asOf, asOf]);
     expect((await rows(L1))?.status).toBe('LATE');
   });
 

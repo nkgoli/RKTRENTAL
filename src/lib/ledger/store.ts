@@ -204,13 +204,14 @@ export async function ensureRentCharges(
       tx.charge.findMany({ where: { organizationId, leaseId: { in: ids }, kind: 'RENT' } }),
       tx.payment.findMany({ where: { organizationId, leaseId: { in: ids } } }),
     ]);
+    // With the time it is posted: only rent that was on the ledger in time gets a late email.
     const data = leases.flatMap((lease) =>
       planRentCharges(
         rentSchedule(lease),
         charges.filter((c) => c.leaseId === lease.id).map(toLedgerCharge),
         payments.filter((p) => p.leaseId === lease.id).map(toLedgerPayment),
         asOf,
-      ).map((charge) => chargeData(organizationId, charge)),
+      ).map((charge) => ({ ...chargeData(organizationId, charge), createdAt: asOf })),
     );
     if (data.length) await tx.charge.createMany({ data });
     return data.length;

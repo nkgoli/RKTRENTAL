@@ -71,7 +71,11 @@ async function holdBack(page: Page, path: string) {
     await route.fallback();
   });
   return async function arrive() {
-    const arrived = page.waitForEvent('requestfinished', loads);
+    // Some versions of Chrome report an answer as aborted although it arrived in full.
+    const arrived = Promise.race([
+      page.waitForEvent('requestfinished', loads),
+      page.waitForEvent('requestfailed', loads),
+    ]);
     letGo();
     await arrived;
   };
@@ -245,15 +249,13 @@ test('opens what was clicked last, also when the page before it arrives late', a
     'The dev server shows a page only once it has loaded.',
   );
   const [card] = await readCards(page);
-  // A page loads its links ahead once it reacts to clicks. Before that, the browser itself would
+  // The page loads its links ahead once it reacts to clicks. Before that, the browser itself would
   // open the property, in full.
-  const ready = page.waitForEvent(
-    'requestfinished',
-    (request) =>
-      new URL(request.url()).pathname === card.href && 'next-router-prefetch' in request.headers(),
+  await page.waitForFunction(
+    (href) =>
+      performance.getEntriesByType('resource').some(({ name }) => new URL(name).pathname === href),
+    card.href,
   );
-  await page.reload();
-  await ready;
   const property = await holdBack(page, card.href);
   const form = await holdBack(page, `${card.href}/edit`);
   await cardFor(page, card).click();

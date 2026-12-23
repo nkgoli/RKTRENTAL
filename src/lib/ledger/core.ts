@@ -703,8 +703,8 @@ export const monthRent = (leaseId: string, month: string, charges: LedgerCharge[
   );
 
 /**
- * Status of one month's rent for a lease, as shown on the rent roll. Payments go to the oldest rent
- * first, so while an earlier month is late this one is too.
+ * Status of one month's rent for a lease, as shown on the rent roll. While an earlier month is late,
+ * this one is too: also where a manager let go of its own rent.
  */
 export function rentStatus(input: {
   lease: LeaseTerms;
@@ -716,22 +716,20 @@ export function rentStatus(input: {
   const { lease, month, charges, payments, asOf } = input;
   const rent = monthRent(lease.id, month, charges);
   const balance = computeBalance(charges, payments);
-  const open = balance.allocations.filter((a) => a.outstandingCents > 0);
+  const open = balance.allocations.filter(
+    ({ charge, outstandingCents: cents }) =>
+      cents > 0 && charge.kind === 'RENT' && charge.dueDate < monthStart(addMonths(month, 1)),
+  );
   const outstandingCents = open
     .filter((a) => rent.includes(a.charge))
     .reduce((sum, a) => sum + a.outstandingCents, 0);
-  if (rent.length && !outstandingCents) return { status: 'PAID', outstandingCents };
+  if (rent.length && !open.length) return { status: 'PAID', outstandingCents };
   // Pending payments cover what is left (e.g. an ACH debit in flight): wait for the provider.
   if (balance.pendingCents >= balance.outstandingCents && balance.pendingCents > 0)
     return { status: 'PENDING', outstandingCents };
   const late =
     monthStart(month) <= asOf &&
-    open.some(
-      ({ charge }) =>
-        charge.kind === 'RENT' &&
-        charge.dueDate < monthStart(addMonths(month, 1)) &&
-        isPastGrace(charge.dueDate, lease.graceDays, asOf),
-    );
+    open.some(({ charge }) => isPastGrace(charge.dueDate, lease.graceDays, asOf));
   return { status: late ? 'LATE' : 'PENDING', outstandingCents };
 }
 

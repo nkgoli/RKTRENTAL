@@ -300,6 +300,39 @@ describe('rent roll status', () => {
     // September is paid, and October still has its days of grace.
     expect(rentStatus({ ...both, payments: [pay(185000)] }).status).toBe('PENDING');
   });
+
+  it('stays Paid while the next month’s rent is on the ledger already', () => {
+    const next = { ...charges[0], dueDate: d('2026-11-01'), description: 'rent:L1:2026-11' };
+    const ahead = { ...base, charges: [...charges, next], payments: [pay(185000)] };
+    expect(rentStatus({ ...ahead, asOf: d('2026-10-14') }).status).toBe('PAID');
+    expect(rentStatus({ ...ahead, asOf: d('2026-11-20') }).status).toBe('PAID');
+    expect(rentStatus({ ...ahead, month: '2026-11', asOf: d('2026-11-20') }).status).toBe('LATE');
+  });
+
+  it('is as late as the month before where this month’s rent was let go', () => {
+    const [september, october] = planRentCharges(
+      lease,
+      [],
+      [pay(1, 'SUCCEEDED', '2026-09-02')],
+      d('2026-10-14'),
+    ).map(asCharge);
+    const waived = {
+      ...base,
+      charges: [september, { ...october, amountCents: 0 }],
+      asOf: d('2026-10-14'),
+    };
+    expect(rentStatus({ ...waived, payments: [] })).toEqual({
+      status: 'LATE',
+      outstandingCents: 0,
+    });
+    expect(rentStatus({ ...waived, payments: [pay(185000, 'PENDING')] }).status).toBe('PENDING');
+    expect(rentStatus({ ...waived, payments: [pay(185000)] }).status).toBe('PAID');
+    // A fee that is still open doesn't make the rent late.
+    const fee = { ...september, kind: 'LATE_FEE' as const, description: 'late-fee:L1:2026-09' };
+    expect(rentStatus({ ...waived, charges: [waived.charges[1], fee], payments: [] }).status).toBe(
+      'PAID',
+    );
+  });
 });
 
 describe('late rent', () => {

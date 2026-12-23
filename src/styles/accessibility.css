@@ -3,6 +3,10 @@
   outline: 3px solid var(--design-primary);
   outline-offset: 3px;
 }
+/* Messages and headings that focus is moved to, so that they are read out. No key works on them. */
+:where([tabindex='-1']:not(a, button, input, select, textarea, summary)):focus-visible {
+  outline: none;
+}
 .search:focus-within {
   outline: 3px solid var(--design-primary);
   outline-offset: 3px;

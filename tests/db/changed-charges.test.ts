@@ -5,6 +5,7 @@ import { changeCharge, removeCharge } from '@/lib/ledger/charges';
 import { applyLateFee, createCharge, leaseLedger, loadPaymentsOverview } from '@/lib/ledger';
 import { lateFeeKey, rentKey } from '@/lib/ledger/core';
 import { homeLeases } from '@/lib/ledger/store';
+import { chargeFrom } from '@/lib/leases/monthly';
 import { fitRent } from '@/lib/leases/rent';
 import { createLandlord, d } from './landlord';
 import { rolledBack } from './rolled-back';
@@ -123,6 +124,25 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('charges a manager chang
       expect(await december()).toEqual([100_000, 100_000, 'LATE']);
       await h.change(h.december.id, 100_000, 0);
       expect(await december()).toEqual([0, 0, 'PAID']);
+    }));
+
+  it('still counts somebody as late who owes older months', () =>
+    rolledBack(prisma, async (client) => {
+      const h = await unpaid(client);
+      await chargeFrom(h.organizationId, h.leaseId, '2026-10-01', 'Jordan Mills', { client, now });
+      await h.change(h.december.id, 185_000, 0);
+      const { rows, lateCount, lateCents, openCount } = await loadPaymentsOverview(
+        h.organizationId,
+        '2026-12',
+        now,
+        client,
+      );
+      expect(rows).toMatchObject([{ status: 'LATE', rentCents: 0, outstandingCents: 370_000 }]);
+      expect([lateCount, lateCents, openCount]).toEqual([1, 370_000, 1]);
+      await h.pay(h.leaseId, '3700.00', '2026-12-20');
+      const paid = await loadPaymentsOverview(h.organizationId, '2026-12', now, client);
+      expect(paid.rows).toMatchObject([{ status: 'PAID', rentCents: 0, outstandingCents: 0 }]);
+      expect(paid.lateCount).toBe(0);
     }));
 
   it('waives a late fee, which can’t be added a second time', () =>

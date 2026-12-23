@@ -114,9 +114,15 @@ for (const width of [1440, 390])
     await expect(row(rent)).toContainText('Waived');
     await expect(row(rent)).toContainText('Was $1,200.00');
 
-    // The list of this month's rent says the same, and doesn't charge it again.
-    await page.goto('/payments');
+    // The months before are still owed, so they are late on the list of this month's rent.
     const listed = page.locator(`tr[data-lease="${leaseId}"]`);
+    await page.goto('/payments?filter=late');
+    await expect(listed).toContainText('$4,800 owed');
+    await expect(listed).toContainText('Late');
+    // Without them nothing is, and it isn't called paid.
+    const before = { leaseId, dueDate: { lt: month(0) } };
+    await db.charge.updateMany({ where: before, data: { amount: 0, originalAmount: 1200 } });
+    await page.goto('/payments?filter=paid&size=100');
     await expect(listed).toContainText('Waived');
 
     // On the full ledger it can come back.

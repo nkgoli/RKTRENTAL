@@ -61,12 +61,15 @@ SET "monthlyFrom" = r."from"
 FROM "resumes" r
 WHERE r."id" = l."id" AND r."from" > r."after";
 
--- One that is over was never charged for the time after its end date either.
+-- One that is over was never charged for the time after its end date either, up to the next lease
+-- that wasn't called off before it began.
 UPDATE "Lease" l
 SET "monthlyFrom" = COALESCE(l."moveOutDate" + 1, (
   SELECT MIN(n."startDate")
   FROM "Lease" n
   WHERE n."unitId" = l."unitId" AND n."startDate" > l."endDate" AND n."status" <> 'DRAFT'
+    AND (n."status" = 'ACTIVE' OR COALESCE(n."moveOutDate", n."endDate")
+      >= n."startDate" + CASE WHEN n."status" = 'TERMINATED' THEN 1 ELSE 0 END)
 ))
 WHERE l."status" IN ('ENDED', 'TERMINATED')
   AND l."term" <> 'FIXED'

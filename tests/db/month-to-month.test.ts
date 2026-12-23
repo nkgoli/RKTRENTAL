@@ -491,6 +491,19 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
             out: month(-1, 4),
             draft: goes,
           });
+          // A renewal that was called off before it began, and the one that came instead.
+          for (const [id, start, status] of [
+            ['called off', month(-3), 'TERMINATED'],
+            ['instead', month(-1), 'ACTIVE'],
+          ] as const)
+            await add(id, {
+              status,
+              unit: 'again',
+              start,
+              end: month(9, -1),
+              ...(status === 'TERMINATED' ? { out: start } : {}),
+            });
+          await add('renewed later', { status: 'ENDED', unit: 'again', end: over, draft: goes });
           await add('left, stopped', { status: 'ENDED', end: over, out: month(-2, 9) });
 
           for (const statement of updates) await tx.$executeRawUnsafe(statement);
@@ -512,6 +525,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
             'left early': ['FIXED_THEN_MONTHLY', null],
             renewed: ['FIXED_THEN_MONTHLY', month(-2)],
             renewal: ['FIXED_THEN_MONTHLY', null],
+            'called off': ['FIXED', null],
+            instead: ['FIXED', null],
+            'renewed later': ['FIXED_THEN_MONTHLY', month(-1)],
             'left, stopped': ['FIXED', null],
           });
           throw undo;

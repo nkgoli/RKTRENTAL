@@ -71,8 +71,11 @@ for (const width of [1440, 390])
     }
 
     const comment = `Draft preservation activity ${width} ${Date.now()}`;
-    await page.getByRole('textbox', { name: 'Add a comment', exact: true }).fill(comment);
+    const box = page.getByRole('textbox', { name: 'Add a comment', exact: true });
+    await box.fill(comment);
     await page.getByRole('button', { name: 'Post comment', exact: true }).click();
+    // The box has the same words in it until the comment is saved.
+    await expect(box).toHaveValue('');
     await expect(page.getByText(comment, { exact: true })).toBeVisible();
     await retained();
     await page.getByLabel('Choose request photo', { exact: true }).setInputFiles({

@@ -155,6 +155,7 @@ test('a template is written on a phone', async ({ page }) => {
   await fits(page);
   await seen(page);
   await page.getByRole('link', { name: 'New template' }).click();
+  await expect(page.getByRole('dialog', { name: 'New template' })).toBeVisible();
   await fits(page);
   await seen(page);
   await create(page, 'texas');

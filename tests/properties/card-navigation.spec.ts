@@ -1,10 +1,13 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
 
 // Every property card must open its own workspace. Multi-unit cards used to stay on the
 // directory in production builds: the detail segment suspended inside the already-visible
 // manager loading boundary, and React dropped a ping that arrived mid-render. `next dev` does
 // not reproduce it, so run this against a production server too:
 //   PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npx playwright test --project=properties card-navigation
+
+// They open every property several times, which takes a while on a slow machine.
+test.setTimeout(90_000);
 
 const managerEmail = 'jordan.mills@rocketrental.example';
 const managerPassword = process.env.ROCKETRENTAL_DEMO_MANAGER_PASSWORD ?? 'JordanDemo#2026';
@@ -55,6 +58,23 @@ async function returnToDirectory(page: Page, query = '') {
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/properties${query.replace('?', '\\?')}$`));
   await expect(cardsIn(page).first()).toBeVisible();
+}
+
+/** Holds back everything the app asks for about a page until it may arrive. */
+async function holdBack(page: Page, path: string) {
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  const loads = (request: Request) =>
+    new URL(request.url()).pathname === path && 'rsc' in request.headers();
+  await page.route('**/*', async (route, request) => {
+    if (loads(request)) await held;
+    await route.fallback();
+  });
+  return async function arrive() {
+    const arrived = page.waitForEvent('requestfinished', loads);
+    letGo();
+    await arrived;
+  };
 }
 
 /** Tabs through the page until the card has keyboard focus. */
@@ -215,4 +235,26 @@ test.describe('property cards on a phone', () => {
       await returnToDirectory(page);
     }
   });
+});
+
+test('opens what was clicked last, also when the page before it arrives late', async ({ page }) => {
+  await signIn(page);
+  await openDirectory(page);
+  test.skip(
+    (await page.locator('script[src*="/chunks/main-app.js"]').count()) > 0,
+    'The dev server shows a page only once it has loaded.',
+  );
+  const [card] = await readCards(page);
+  const property = await holdBack(page, card.href);
+  const form = await holdBack(page, `${card.href}/edit`);
+  await cardFor(page, card).click();
+  await page.getByRole('link', { name: 'Edit property' }).click();
+  await property();
+  await form();
+  await expect(page.getByRole('heading', { name: 'Edit property', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${card.href}/edit$`));
+
+  // The property was left before it had loaded, so it loads now.
+  await page.goBack();
+  await expectWorkspace(page, card);
 });

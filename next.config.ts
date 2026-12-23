@@ -10,10 +10,16 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   webpack(config, { dir, isServer }) {
     if (!isServer)
-      config.module.rules.push({
-        test: /[\\/]next[\\/]dist[\\/]compiled[\\/]react-dom[\\/]cjs[\\/]react-dom-client\.production\.js$/,
-        loader: path.join(dir, 'scripts/react-streaming-fix.mjs'),
-      });
+      config.module.rules.push(
+        {
+          test: /[\\/]next[\\/]dist[\\/]compiled[\\/]react-dom[\\/]cjs[\\/]react-dom-client\.production\.js$/,
+          loader: path.join(dir, 'scripts/react-streaming-fix.mjs'),
+        },
+        {
+          test: /[\\/]next[\\/]dist[\\/]client[\\/]components[\\/](layout-router|router-reducer[\\/]reducers[\\/]server-patch-reducer)\.js$/,
+          loader: path.join(dir, 'scripts/next-router-fix.mjs'),
+        },
+      );
     return config;
   },
   async headers() {

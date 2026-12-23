@@ -151,6 +151,10 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The arrows on the cards in Returns compare whole months. On the first of a month they said "▼ 65%", because one day was compared with the month before. The one next to the expense ratio is about the ratio now, not the dollars.
 - Chart axes no longer round $1.5K to $2K. Labels, signs and legends match the numbers they stand for.
 
+### Slow connections
+
+- The page you clicked last opens, even when the one before it was still loading. The earlier page sometimes stayed in its place: **Edit property** showed the overview, choosing a unit showed the whole building, and a unit that was just saved was missing from the list.
+
 ### Small corrections
 
 - On a phone, **Review reminder** next to a late charge no longer runs into **Details**.

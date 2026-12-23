@@ -98,10 +98,11 @@ test('Alex submits a repair with a photo, then follows the manager status change
   await expect(
     manager.getByRole('status').filter({ hasText: 'Request saved.' }).first(),
   ).toBeVisible();
-  await manager
-    .getByRole('textbox', { name: 'Add a comment', exact: true })
-    .fill('Vendor visit confirmed.');
+  const comment = manager.getByRole('textbox', { name: 'Add a comment', exact: true });
+  await comment.fill('Vendor visit confirmed.');
   await manager.getByRole('button', { name: 'Post comment', exact: true }).click();
+  // The box has the same words in it until the comment is saved.
+  await expect(comment).toHaveValue('');
   await expect(manager.getByText('Vendor visit confirmed.', { exact: true })).toBeVisible();
   await manager.goto('/maintenance');
   const column = manager.getByRole('region', { name: 'In progress' });

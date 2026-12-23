@@ -12,6 +12,7 @@ import {
   removeReceived,
   type AddedRent,
 } from '@/lib/ledger/received';
+import { settleUnanswered } from '@/lib/ledger/unanswered';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
@@ -70,6 +71,23 @@ export async function removePaymentAction(paymentId: string): Promise<{ message?
     return {};
   } catch (error) {
     if (error instanceof PaymentInputError) return { message: error.message };
+    throw error;
+  }
+}
+
+/** Whether a bank payment without an answer has arrived. The bank is asked once more before that. */
+export async function settlePaymentAction(
+  paymentId: string,
+  received: boolean,
+): Promise<{ result: string } | { problem: string }> {
+  const session = await requireManagerRole();
+  try {
+    const settled = await settleUnanswered(session, paymentId, received);
+    if (!settled.byBank)
+      return { result: `Payment marked as ${settled.received ? 'received' : 'not received'}` };
+    return { result: settled.received ? 'The bank says it was paid' : 'The bank sent it back' };
+  } catch (error) {
+    if (error instanceof PaymentInputError) return { problem: error.message };
     throw error;
   }
 }

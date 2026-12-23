@@ -54,11 +54,13 @@ function parseAmountCents(value: string): number {
 
 export function PayForm({
   leaseId,
+  asked,
   totalDueCents,
   passFees,
   methods,
 }: {
   leaseId: string;
+  asked: string;
   totalDueCents: number;
   passFees: boolean;
   methods: SavedMethod[];
@@ -139,6 +141,7 @@ export function PayForm({
         }}
       >
         <input type="hidden" name="leaseId" value={leaseId} />
+        <input type="hidden" name="asked" value={asked} />
         {confirming && <input type="hidden" name="confirmPayment" value="yes" />}
         <input type="hidden" name="method" value={selected?.type ?? 'ach'} />
         <input type="hidden" name="providerToken" value={selected?.token ?? ''} />

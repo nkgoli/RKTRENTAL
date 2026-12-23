@@ -138,7 +138,7 @@ const changeable = (organizationId: string, id: string) =>
 const GONE = 'This payment was refunded or removed.';
 
 /** "$1,850.00 · Check 1042 · Dec 3, 2026" */
-const summary = (payment: LedgerPayment) =>
+export const paymentSummary = (payment: LedgerPayment) =>
   [
     formatMoney(payment.amountCents),
     describePayment(payment),
@@ -171,8 +171,8 @@ export async function changeReceived(
     });
     if (!count) throw new PaymentInputError(GONE);
     const [was, is] = [
-      summary(before),
-      summary({ ...before, amountCents, paidAt, paidWith, checkNumber }),
+      paymentSummary(before),
+      paymentSummary({ ...before, amountCents, paidAt, paidWith, checkNumber }),
     ];
     if (was !== is)
       await recordLeaseEvents(tx, organizationId, row.leaseId, [
@@ -197,7 +197,7 @@ export async function removeReceived(
       {
         kind: 'NOTE',
         actorName: name,
-        message: `Payment removed: ${summary(toLedgerPayment(row))}`,
+        message: `Payment removed: ${paymentSummary(toLedgerPayment(row))}`,
       },
     ]);
   });

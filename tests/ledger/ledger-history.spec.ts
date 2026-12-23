@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { db, lease, prepareLedgerFixtures, propertyId, unit } from './ledger-review-fixtures';
+import { termLabel } from '../../src/lib/ledger/statement';
+import { days, monthName, shortDate } from '../support/sample-lease';
+import { db, lastMonth, lastPaid, lease, prepareLedgerFixtures, propertyId, unit } from './ledger-review-fixtures';
 
 /**
  * Rent ledger targeting and history in a real browser against the isolated review database:
@@ -114,10 +116,12 @@ for (const width of [1280, 390]) {
       await expect(group).toHaveAttribute('aria-expanded', 'false');
       await group.focus();
       await page.keyboard.press('Enter');
-      await expect(page.getByRole('list', { name: 'Gale Ended' })).toContainText('December rent');
+      await expect(page.getByRole('list', { name: 'Gale Ended' })).toContainText(
+        `${monthName(days.first(-12))} rent`,
+      );
       await page.getByText('Payment history (1 payment)').click();
       await expect(page.getByRole('list', { name: 'Payments on Ended 2 · Gale Ended' })).toContainText(
-        'Rent · Dec 2025',
+        `Rent · ${monthName(days.first(-12)).slice(0, 3)} ${lastMonth.slice(0, 4)}`,
       );
       await capture(page, `unit-ended-history-${width}`);
     });
@@ -130,7 +134,7 @@ for (const width of [1280, 390]) {
       await page.keyboard.press('Enter');
       await expect(page.getByText('No charges on this lease · $100.00 credit.')).toBeVisible();
       const history = page.getByRole('list', { name: 'Payments on Credit 3 · Pat Credit' });
-      await expect(history).toContainText('Jun 1, 2025');
+      await expect(history).toContainText(shortDate(lastPaid));
       await expect(history).toContainText('$100.00 credit');
       await capture(page, `unit-credit-history-${width}`);
       await page.goto(`/leases/${lease.credit}?tab=payments`);
@@ -145,7 +149,9 @@ for (const width of [1280, 390]) {
       await page.goto(`/leases/${lease.now}?tab=payments`);
       const leaseBalance = await page.getByTestId('balance').textContent();
       await page.goto(payments(unit.terms));
-      const group = page.getByRole('button', { name: /Sam Review .*2026 \(/ });
+      // The lease that is running now is charged from this month on.
+      const thisMonth = termLabel(days.first(0), days.first(0));
+      const group = page.getByRole('button', { name: `Sam Review ${thisMonth}` });
       await expect(group).toContainText(`Balance ${leaseBalance}`);
       await capture(page, `unit-two-terms-${width}`);
     });

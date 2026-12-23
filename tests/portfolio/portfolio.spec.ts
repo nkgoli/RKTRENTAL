@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { builder, next, openBuilder } from '../lease-create/builder';
+import { sampleLease, shortDate } from '../support/sample-lease';
 
 const managerEmail = 'jordan.mills@rocketrental.example';
 const managerPassword = process.env.ROCKETRENTAL_DEMO_MANAGER_PASSWORD ?? 'JordanDemo#2026';
@@ -82,7 +83,8 @@ test('lease detail lists per-signer e-sign events and notice', async ({ page }) 
   await page.goto('/leases/seed-lease-maple-11?tab=agreement');
   const signatures = page.getByRole('region', { name: 'Signatures' });
   await expect(signatures.getByText('Signed', { exact: true })).toBeVisible();
-  await expect(signatures.getByText('Signed Nov 24, 2025')).toBeVisible();
+  const { signedOn } = await sampleLease();
+  await expect(signatures.getByText(`Signed ${shortDate(signedOn)}`)).toBeVisible();
   await page.goto('/leases/seed-lease-maple-11?tab=activity');
   await expect(page.getByText('Signed · Alex Rivera')).toBeVisible();
   await expect(page.getByText('Sent for signature · Alex Rivera')).toBeVisible();

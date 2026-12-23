@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   record: vi.fn(),
   change: vi.fn(),
   remove: vi.fn(),
+  settle: vi.fn(),
   refund: vi.fn(),
   fee: vi.fn(),
   payout: vi.fn(),
@@ -26,12 +27,14 @@ vi.mock('@/lib/ledger/received', async (importOriginal) => ({
   changeReceived: mocks.change,
   removeReceived: mocks.remove,
 }));
+vi.mock('@/lib/ledger/unanswered', () => ({ settleUnanswered: mocks.settle }));
 import {
   applyLateFeeAction,
   refundPaymentAction,
   removePaymentAction,
   runPayoutsAction,
   savePaymentAction,
+  settlePaymentAction,
 } from '@/app/(manager)/payments/actions';
 import { PaymentInputError } from '@/lib/ledger/received';
 
@@ -51,6 +54,26 @@ const form = () => {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.session.mockResolvedValue(session);
+});
+
+describe('a bank payment without an answer', () => {
+  it.each([
+    [{ received: true, byBank: false }, 'Payment marked as received'],
+    [{ received: false, byBank: false }, 'Payment marked as not received'],
+    [{ received: true, byBank: true }, 'The bank says it was paid'],
+    [{ received: false, byBank: true }, 'The bank sent it back'],
+  ])('is settled, and by whom: %j', async (settled, result) => {
+    mocks.settle.mockResolvedValue(settled);
+    expect(await settlePaymentAction('payment-1', true)).toEqual({ result });
+    expect(mocks.settle).toHaveBeenCalledExactlyOnceWith(session, 'payment-1', true);
+  });
+
+  it('says why it is not', async () => {
+    mocks.settle.mockRejectedValueOnce(new PaymentInputError('Settled already.'));
+    expect(await settlePaymentAction('payment-1', false)).toEqual({ problem: 'Settled already.' });
+    mocks.settle.mockRejectedValueOnce(new Error('Connection lost'));
+    await expect(settlePaymentAction('payment-1', false)).rejects.toThrow('Connection lost');
+  });
 });
 
 describe('money that came in outside the app', () => {

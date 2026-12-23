@@ -27,7 +27,15 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 const renderPay = () =>
-  render(<PayForm leaseId="isolated-demo-lease" totalDueCents={185000} passFees methods={[]} />);
+  render(
+    <PayForm
+      leaseId="isolated-demo-lease"
+      asked="what-was-due"
+      totalDueCents={185000}
+      passFees
+      methods={[]}
+    />,
+  );
 
 describe('payment review and validation', () => {
   it('shows one payment-method entry point until its chooser is opened', async () => {
@@ -109,7 +117,15 @@ describe('payment review and validation', () => {
   });
 
   it('keeps partial rent and provider total distinct with fees disabled', async () => {
-    render(<PayForm leaseId="fixture" totalDueCents={97325} passFees={false} methods={[]} />);
+    render(
+      <PayForm
+        leaseId="fixture"
+        asked="what-was-due"
+        totalDueCents={97325}
+        passFees={false}
+        methods={[]}
+      />,
+    );
     const user = userEvent.setup();
     await user.click(screen.getByRole('radio', { name: /^Card/ }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), {

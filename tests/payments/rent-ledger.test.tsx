@@ -20,6 +20,7 @@ vi.mock('@/components/workspace/panels/leasing/actions', () => ({
 vi.mock('@/app/(manager)/payments/actions', () => ({
   savePaymentAction: mocks.payment,
   removePaymentAction: vi.fn(),
+  settlePaymentAction: vi.fn(),
 }));
 
 const row = (over: Partial<LedgerRowView>): LedgerRowView => ({

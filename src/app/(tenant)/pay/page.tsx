@@ -40,6 +40,11 @@ const notices: Record<string, { tone: 'success' | 'warning' | 'error'; text: str
     text: 'That payment was already recorded. You weren’t charged again.',
   },
   'nothing-due': { tone: 'warning', text: 'Nothing is left to pay. You weren’t charged.' },
+  'amount-changed': {
+    tone: 'warning',
+    text: 'The amount due has changed since you opened the page. You weren’t charged.',
+  },
+  'card-declined': { tone: 'error', text: 'Your card was declined. Nothing was charged.' },
   'payment-failed': {
     tone: 'error',
     text: 'The payment could not be completed. Nothing was charged.',
@@ -197,6 +202,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
       {amountDue.totalDueCents > 0 ? (
         <PayForm
           leaseId={view.leaseId}
+          asked={view.asked}
           totalDueCents={amountDue.totalDueCents}
           passFees={view.passFees}
           methods={view.methods}

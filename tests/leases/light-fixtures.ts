@@ -1,11 +1,14 @@
 import { PrismaClient, type LeaseStatus, type ESignStatus } from '@prisma/client';
+import { days } from '../support/sample-lease';
 import { needsThrowawayDatabase } from '../throwaway-database';
 
 export const db = new PrismaClient();
 export const organizationId = 'seed-rocket-rental';
 export const propertyId = 'seed-property-maple';
 export const fixtureId = (state: string) => `light-detail-${state}`;
-export const day = (value: string) => new Date(`${value}T00:00:00Z`);
+/** Leases that have run for a year and go on for almost another. */
+export const term = { startDate: days.first(-12), endDate: days.last(11) };
+const signedAt = days.before(term.startDate, 13);
 
 export async function prepareLightFixtures() {
   needsThrowawayDatabase();
@@ -32,15 +35,14 @@ export async function prepareLightFixtures() {
     const values = {
       status,
       eSignStatus: signature,
-      startDate: day('2025-12-01'),
-      endDate: day('2027-11-30'),
+      ...term,
       monthlyRent: '1850',
       deposit: '1850',
       lateFee: '75',
       graceDays: 5,
       noticeGivenAt: null,
       moveOutDate: null,
-      signedAt: signature === 'SIGNED' ? day('2025-11-18') : null,
+      signedAt: signature === 'SIGNED' ? signedAt : null,
     };
     await db.lease.upsert({
       where: { id },
@@ -85,7 +87,7 @@ export async function prepareLightFixtures() {
             tenantId,
             organizationId,
             kind: index === 0 ? 'SIGNED' : index === 1 ? 'SENT' : 'DECLINED',
-            createdAt: day('2025-11-18'),
+            createdAt: signedAt,
           },
         });
       }
@@ -116,7 +118,7 @@ export async function prepareLightFixtures() {
     if (key === 'active')
       await db.lease.update({
         where: { id },
-        data: { eSignStatus: 'SIGNED', signedAt: day('2025-11-18') },
+        data: { eSignStatus: 'SIGNED', signedAt },
       });
   }
   await db.lease.upsert({
@@ -126,8 +128,7 @@ export async function prepareLightFixtures() {
       organizationId,
       unitId: `${fixtureId('active')}-unit`,
       status: 'DRAFT',
-      startDate: day('2025-12-01'),
-      endDate: day('2027-11-30'),
+      ...term,
       monthlyRent: '1850',
       deposit: '1850',
     },

@@ -14,6 +14,7 @@ const data = (patch: Record<string, string> = {}) => {
   const form = new FormData();
   for (const [key, value] of Object.entries({
     leaseId: 'fixture',
+    asked: 'what-was-due',
     amount: '200.25',
     method: 'card',
     providerToken: 'tok_mock_card_4242',
@@ -43,6 +44,7 @@ it('uses same-host 303 result navigation and the existing authenticated service 
       tenantId: 'own',
       organizationId: 'org',
       leaseId: 'fixture',
+      asked: 'what-was-due',
       amountCents: 20025,
       method: 'card',
     }),
@@ -87,6 +89,8 @@ it.each([
 it.each([
   ['Nothing is due right now', 'nothing-due'],
   ['Amount is more than the amount due', 'invalid-amount'],
+  ['The amount due has changed', 'amount-changed'],
+  ['The card was declined', 'card-declined'],
   ['Provider-issued payment token required', 'invalid-method'],
   ['This payment could not be completed', 'payment-failed'],
 ])('says why nothing was paid: %s', async (message, notice) => {
@@ -94,7 +98,7 @@ it.each([
   expect((await post()).headers.get('Location')).toBe(`/pay?notice=${notice}#payment-result`);
 });
 it('shows known failure and preserves uncertainty after an unexpected error without retrying', async () => {
-  mocks.pay.mockRejectedValue(new TenantPayError('Payment declined'));
+  mocks.pay.mockRejectedValue(new TenantPayError('This payment could not be completed'));
   expect((await post()).headers.get('Location')).toContain('notice=payment-failed');
   mocks.pay.mockRejectedValue(new Error('Connection lost after submission'));
   expect((await post()).headers.get('Location')).toContain('notice=payment-unconfirmed');

@@ -3,6 +3,7 @@ import type {
   Comparable,
   CompsProvider,
   CompsSearch,
+  PaymentOutcome,
   PaymentsProvider,
   PaymentResult,
   ScreeningProvider,
@@ -15,6 +16,9 @@ const mockId = (prefix: string, value: string) =>
 const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
 // Plausible neighbourhood streets for sandbox comps, so the demo does not read "Sample St".
 const MOCK_STREETS = ['Oltorf St', 'Lamar Blvd', 'Barton Hills Dr', 'Congress Ave', 'Riverside Dr', 'Cesar Chavez St'];
+
+/** How long a practice bank takes. */
+const CLEARS_AFTER_MS = 2 * 86_400_000;
 
 export class MockPaymentsProvider implements PaymentsProvider {
   readonly name = 'mock';
@@ -38,6 +42,7 @@ export class MockPaymentsProvider implements PaymentsProvider {
   }
 
   async charge(input: {
+    organizationId: string;
     customerId: string;
     paymentMethodToken: string;
     type: 'card' | 'ach';
@@ -50,11 +55,18 @@ export class MockPaymentsProvider implements PaymentsProvider {
       !positive(input.money.amountCents)
     )
       throw new Error('Valid customer, token and amount required');
+    if (input.paymentMethodToken.includes('declined'))
+      return this.once('charge', input.idempotencyKey, 'failed');
     return this.once(
       'charge',
       input.idempotencyKey,
       input.type === 'ach' ? 'pending' : 'succeeded',
     );
+  }
+
+  async paymentStatus({ id, takenAt, now }: { id: string; takenAt: Date; now: Date }): Promise<PaymentOutcome | null> {
+    if (!id.startsWith('charge_')) return null;
+    return now.getTime() - takenAt.getTime() < CLEARS_AFTER_MS ? 'pending' : 'succeeded';
   }
 
   async refund(input: { chargeId: string; amountCents?: number; idempotencyKey: string }) {

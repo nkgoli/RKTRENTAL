@@ -55,7 +55,11 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
 - Money that is on its way from a bank (`PENDING`) is not deducted from a balance until it arrives.
   Nobody is asked for it again: the tenant's pages and the automatic emails ask for what it leaves
   over (`onItsWay`), and `payRent` in `src/lib/tenant-pay/service.ts` takes one payment at a time for
-  a lease, and never more than that.
+  a lease, and never more than that. A form pays only for what it showed: once that has changed, it
+  takes nothing.
+- A bank payment has an end even if the provider's message about it got lost. The hourly round asks
+  the provider about payments older than two days, and after a week without an answer the manager can
+  settle them (`src/lib/ledger/unanswered.ts`, `tests/db/unanswered-payments.test.ts`).
 - Rows are newest first and nothing is truncated. The lease tab shows the full statement, including
   scheduled rent and assessed fees, not a three-row excerpt.
 - A multi-unit property without a unit filter keeps the per-unit balance table (stacked cards
@@ -66,7 +70,8 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
 - Every lease term lists its **Payment history** (date, method, reference, Received/Pending/Failed/
   Refunded, and any credit not applied to a listed charge). It is folded under the charges, and open
   when the term has no charges, so payment-only history reads "No charges on this lease · $x credit."
-  instead of disappearing. Group headings say "Credit $x" when payments exceed charges.
+  instead of disappearing. It is also open when the bank owes an answer (**No answer from the bank**).
+  Group headings say "Credit $x" when payments exceed charges.
 - Charge Details name the lease term (heading and period) so the term stays identifiable.
 
 ## Actions
@@ -95,11 +100,15 @@ ledger (`?record=1`), a tenant (`?record=1`) and the property/unit Payments
   reach is refused.
 - Payments entered by hand have **Edit** in Payment history until they are refunded: everything but
   the lease can be corrected, or the payment removed. Either writes a note to the lease's activity
-  with the name of whoever did it. Online payments are changed by their provider only.
+  with the name of whoever did it. Online payments are changed by their provider only, except for
+  **Settle** on a bank payment that has had no answer for a week: the bank is asked once more, and if
+  it knows nothing either, the manager says whether the money arrived.
+- A refund the provider reports takes off only what went back: the payment keeps the rest, and the
+  returned part gets its own line (`postRefund` in `src/lib/ledger/webhooks.ts`).
 - Rules on the server: `src/lib/ledger/received.ts` (tests `tests/ledger/received.test.ts`,
   `tests/db/received-payments.test.ts`), what is typed: `src/lib/ledger/payment-input.ts`. The form
   itself: `tests/payments/payment-dialog.test.tsx` and `tests/payments/record-payment.spec.ts`.
 
 Equivalent-scope regressions: `tests/ledger/rent-ledger-scope.test.ts`. Component behaviour:
-`tests/payments/rent-ledger.test.tsx`. Browser proof (1280px and 390px, isolated database on port 55434):
+`tests/payments/rent-ledger.test.tsx`. In the browser, at 1280px and 390px:
 `tests/ledger/ledger-history.spec.ts` with `tests/ledger/ledger-review-fixtures.ts`.

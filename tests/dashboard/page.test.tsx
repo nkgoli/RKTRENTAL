@@ -132,6 +132,35 @@ describe('dashboard presentation', () => {
     expect(html).toContain('<span class="badge warning">Nov 30 · 42 days</span>');
   });
 
+  it('counts the last days of a lease', async () => {
+    guard.mockResolvedValue({ organizationId: 'org-current', name: 'Jordan Mills' });
+    const badge = async (daysUntil: number) => {
+      load.mockResolvedValue({
+        ...empty,
+        expiringLeases: [
+          {
+            id: 'lease-a',
+            propertyId: 'property-a',
+            unitId: 'unit-a',
+            tenantName: 'Alex Rivera',
+            propertyName: 'Maple Court',
+            unitLabel: '4B',
+            rentCents: 100000,
+            endDate: new Date('2026-11-30'),
+            daysUntil,
+          },
+        ],
+      });
+      const html = renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve({}) }));
+      return /aria-label="(Lease ends [^"]*)"[^>]*><span class="badge \w+">([^<]*)</
+        .exec(html)
+        ?.slice(1);
+    };
+    expect(await badge(2)).toEqual(['Lease ends Nov 30, 2026, in 2 days', 'Nov 30 · 2 days']);
+    expect(await badge(1)).toEqual(['Lease ends Nov 30, 2026, in 1 day', 'Nov 30 · 1 day']);
+    expect(await badge(0)).toEqual(['Lease ends Nov 30, 2026, today', 'Ends today']);
+  });
+
   it('says what is still to come instead of claiming that everything is paid', async () => {
     guard.mockResolvedValue({ organizationId: 'org-current', name: 'Jordan Mills' });
     const page = async (paidCents: number) => {

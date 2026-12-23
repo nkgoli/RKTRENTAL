@@ -8,6 +8,29 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - The Docker image builds again. Installing the packages needs the database schema, which was copied in too late.
 
+### Signing in
+
+- A link to one view of a page, like only the late rents, opens that view after signing in. It used to open the page without it.
+
+### Sample data
+
+- The sample portfolio is dated around the day it is added: leases end over the coming year, and twelve months of rent, expenses and repairs lead up to today. Nearly all of its leases used to end on December 31, 2026, which would have emptied it on January 1.
+- `npm run db:seed` leaves sample data that is there already alone. It used to put back whatever had been changed. To start over, run `npm run db:reset` first, or `scripts\start.ps1 -ResetDatabase` on Windows.
+- **Renewals ahead** on Home reads **1 day** for a lease that ends tomorrow and **Ends today** on its last day. It used to say "1 days" and "0 days".
+
+### Tests
+
+- GitHub runs all tests again, on every push: the unit and database tests in one go, and the browser tests on a finished build. They used to fail on every push, for reasons that had nothing to do with the app.
+- `npm run test:e2e` refuses a database of your own unless `E2E_THROWAWAY_DATABASE=1` says it can be filled with test data.
+
+### Declined cards, lost answers and refunds
+
+- After a declined card the tenant can pay again right away, with the same card or another one. For about a day, the same amount used to get the first answer again without reaching the card.
+- The Pay page takes money only for what it showed. If the amount has changed since, it says so and charges nothing.
+- A bank payment whose outcome never arrived no longer blocks the rent. The server asks the payment provider about it once an hour, and after a week a manager can **Settle** it under **Payment history**: received or not. If it wasn't, the tenant can pay again.
+- Stripe's messages about payments are accepted. They were all refused, because the payments didn't say which company they belong to.
+- A partial refund made at Stripe takes off only what went back. It used to mark the whole payment as refunded, which made the full rent due again.
+
 ### Bank payments that are still clearing
 
 - Tenants aren't asked again for money that is on its way from their bank. The Pay page and their home page used to show the full rent until the transfer cleared, days later, and would have taken it a second time.

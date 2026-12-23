@@ -1,12 +1,11 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
-import { keepSampleLeaseRunning } from '../support/sample-lease';
+import { sampleLease, shortDate } from '../support/sample-lease';
 
 /**
  * Tenant home and lease at phone width (390px) against the seeded demo database (Alex Rivera).
  */
 const prisma = new PrismaClient();
-const lease = keepSampleLeaseRunning();
 test.use({ viewport: { width: 390, height: 844 } });
 test.afterAll(async () => prisma.$disconnect());
 
@@ -29,7 +28,7 @@ async function signIn(page: Page) {
 /** A second tenant's lease and document, so the refusal is against real data. */
 async function seedOtherTenant() {
   const alexLease = await prisma.lease.findUniqueOrThrow({ where: { id: 'seed-lease-maple-11' } });
-  const organizationId = alexLease.organizationId;
+  const { organizationId, startDate, endDate } = alexLease;
   const unit = await prisma.unit.findFirstOrThrow({
     where: { organizationId, id: { not: alexLease.unitId }, leases: { none: {} } },
   });
@@ -45,8 +44,8 @@ async function seedOtherTenant() {
       id: otherLease,
       organizationId,
       unitId: unit.id,
-      startDate: new Date('2026-01-01T00:00:00Z'),
-      endDate: new Date('2026-12-31T00:00:00Z'),
+      startDate,
+      endDate,
       monthlyRent: '1200.00',
       deposit: '1200.00',
       status: 'ACTIVE',
@@ -118,7 +117,8 @@ test('Alex opens the lease, previews and downloads a document, and is refused an
   await expect(page.getByRole('heading', { name: 'Your lease', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Current lease' })).toBeVisible();
   const current = page.getByRole('region', { name: 'Current lease' });
-  await expect(current.getByText(lease.term)).toBeVisible();
+  const { startDate, endDate } = await sampleLease();
+  await expect(current.getByText(`${shortDate(startDate)} – ${shortDate(endDate)}`)).toBeVisible();
   await expect(page.getByText('Alex Rivera, Casey Rivera')).toBeVisible();
   // The reminder itself is on Home; the lease only says how long it still runs.
   await expect(current.getByText(/^(\d+ days? to go|Ends today)$/)).toBeVisible();

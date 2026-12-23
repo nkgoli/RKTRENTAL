@@ -69,7 +69,8 @@ export function safeRedirectTarget(candidate: string | null | undefined, role: A
       /^\/sign(?:\/leases\/[A-Za-z0-9_-]+)?$/.test(candidate))
   )
     return candidate;
-  const requiredRole = requiredRoleForRoute(candidate);
+  const [pathname] = candidate.split(/[?#]/);
+  const requiredRole = requiredRoleForRoute(pathname);
   return requiredRole && canAccessRole(role, requiredRole) ? candidate : roleHome(role);
 }
 

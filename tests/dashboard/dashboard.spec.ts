@@ -35,7 +35,7 @@ test('manager dashboard shows live portfolio data and opens an expiring lease', 
   // Leases that are past their end first, then those with days left, soonest first.
   const renewals = board.getByRole('region', { name: 'Renewals ahead' }).getByRole('listitem');
   const days = (await renewals.allTextContents()).map((row) =>
-    /Ended \w+ \d+/.test(row) ? -1 : Number(/(\d+) days?/.exec(row)![1]),
+    /Ended \w+ \d+/.test(row) ? -1 : row.includes('Ends today') ? 0 : parseInt(/\d+ days?/.exec(row)![0]),
   );
   expect(days.length).toBeGreaterThan(0);
   expect(days).toEqual([...days].sort((a, b) => a - b));

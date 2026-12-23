@@ -37,8 +37,13 @@ export async function middleware(request: NextRequest) {
     response.cookies.delete(SESSION_COOKIE);
     return response;
   }
-  if (!session) redirectUrl.searchParams.set('next', request.nextUrl.pathname);
-  else {
+  if (!session) {
+    const { pathname, searchParams } = request.nextUrl;
+    const query = new URLSearchParams(searchParams);
+    // Next.js adds this one to its own requests.
+    query.delete('_rsc');
+    redirectUrl.searchParams.set('next', query.size ? `${pathname}?${query}` : pathname);
+  } else {
     redirectUrl.searchParams.set('notice', 'role');
     console.info('Role access denied', {
       pathname: request.nextUrl.pathname,

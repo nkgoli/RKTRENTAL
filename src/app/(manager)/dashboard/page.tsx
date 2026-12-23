@@ -333,10 +333,14 @@ export default async function DashboardPage({
                     <Badge tone="danger">Ended {shortDate(lease.endDate)}</Badge>
                   ) : (
                     <span
-                      aria-label={`Lease ends ${fullDate(lease.endDate)}, in ${lease.daysUntil} days`}
+                      aria-label={`Lease ends ${fullDate(lease.endDate)}, ${
+                        lease.daysUntil ? `in ${plural(lease.daysUntil, 'day')}` : 'today'
+                      }`}
                     >
                       <Badge tone={lease.daysUntil < 60 ? 'warning' : 'info'}>
-                        {shortDate(lease.endDate)} · {lease.daysUntil} days
+                        {lease.daysUntil
+                          ? `${shortDate(lease.endDate)} · ${plural(lease.daysUntil, 'day')}`
+                          : 'Ends today'}
                       </Badge>
                     </span>
                   )}

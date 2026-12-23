@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { builder, clause, fits, goTo, next, openBuilder, signInTo } from '../lease-create/builder';
+import { inputDate, sampleLease } from '../support/sample-lease';
 
 const signed = '/leases/seed-lease-maple-11';
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Lease sections' });
@@ -123,7 +124,8 @@ test('a signed lease is renewed, not edited, and the renewal keeps its people', 
 
   await openBuilder(page, 'renew=seed-lease-maple-11&fresh=1');
   await expect(builder(page)).toContainText('Renewal');
-  await expect(page.getByLabel('Start date')).toHaveValue('2026-12-01');
+  const { nextStart } = await sampleLease();
+  await expect(page.getByLabel('Start date')).toHaveValue(inputDate(nextStart));
   await next(page, 'Rent');
   await page.getByLabel('Monthly rent').fill('1900.00');
   // The deposit Alex paid is carried over, so it is not charged a second time.

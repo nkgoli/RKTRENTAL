@@ -29,7 +29,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('provider persistence', 
     expect(await prisma.webhookEvent.count({ where: { organizationId } })).toBe(1);
   });
 
-  it('keeps the established portfolio counts while seeding four applications and payments', async () => {
+  it('finds the sample portfolio with a year of rent behind it', async () => {
     const demo = 'seed-rocket-rental';
     expect(
       await prisma.property.count({
@@ -51,15 +51,22 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('provider persistence', 
         where: { organizationId: demo, id: { startsWith: 'seed-application-' } },
       }),
     ).toBe(4);
-    expect(
-      await prisma.charge.count({
-        where: { organizationId: demo, id: { startsWith: 'seed-charge-' }, kind: 'RENT' },
-      }),
-    ).toBe(410); // 41 active leases across January–October 2026
+    // Twelve months of 41 leases, of which Alex's began a month later.
+    const charges = await prisma.charge.findMany({
+      where: { organizationId: demo, id: { startsWith: 'seed-charge-' }, kind: 'RENT' },
+      select: { dueDate: true },
+      orderBy: { dueDate: 'desc' },
+    });
+    expect(charges).toHaveLength(12 * 41 - 1);
+    // Of the months before this one, three tenants still owe the last.
     expect(
       await prisma.payment.count({
-        where: { organizationId: demo, id: { startsWith: 'seed-payment-' } },
+        where: {
+          organizationId: demo,
+          id: { startsWith: 'seed-payment-' },
+          paidAt: { lt: charges[0].dueDate },
+        },
       }),
-    ).toBe(403); // Current full ledger seed, including Alex's earlier move-in history.
+    ).toBe(11 * 41 - 1 - 3);
   });
 });

@@ -214,7 +214,8 @@ describe('a payment in a list', () => {
   });
 
   it('keeps the note beside it', () => {
-    expect(paymentHistory([manual, { ...paid('2026-11-02'), id: 'p0' }], [])).toMatchObject([
+    const now = new Date('2026-12-20');
+    expect(paymentHistory([manual, { ...paid('2026-11-02'), id: 'p0' }], [], now)).toMatchObject([
       { reference: 'Check 1042', method: 'Check 1042', note: 'Half now', entry: { id: 'p1' } },
       { reference: 'Recorded manually', method: 'Cash or check', note: null, entry: null },
     ]);

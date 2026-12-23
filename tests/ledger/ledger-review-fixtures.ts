@@ -1,4 +1,5 @@
 import { PrismaClient, type LeaseStatus } from '@prisma/client';
+import { days } from '../support/sample-lease';
 import { needsThrowawayDatabase } from '../throwaway-database';
 
 /**
@@ -16,7 +17,9 @@ export const lease = {
   ended: 'ledger-review-ended',
   credit: 'ledger-review-credit',
 };
-const day = (value: string) => new Date(`${value}T00:00:00Z`);
+/** Gale paid part of the last month. Pat left halfway through, with money still to get back. */
+export const lastMonth = days.month(-12);
+export const lastPaid = days.first(-18);
 
 export async function prepareLedgerFixtures() {
   needsThrowawayDatabase();
@@ -58,8 +61,8 @@ export async function prepareLedgerFixtures() {
     id: string,
     unitId: string,
     status: LeaseStatus,
-    start: string,
-    end: string,
+    startDate: Date,
+    endDate: Date,
     rent: string,
     tenantId: string,
   ) => {
@@ -70,9 +73,9 @@ export async function prepareLedgerFixtures() {
         unitId,
         status,
         eSignStatus: 'SIGNED',
-        signedAt: day(start),
-        startDate: day(start),
-        endDate: day(end),
+        signedAt: startDate,
+        startDate,
+        endDate,
         monthlyRent: rent,
         deposit: '0',
         lateFee: '50',
@@ -82,18 +85,19 @@ export async function prepareLedgerFixtures() {
     await db.leaseTenant.create({ data: { leaseId: id, tenantId, organizationId, isPrimary: true } });
   };
   // The current term and its already ACTIVE renewal; the renewal is newer, so it sorts first.
-  await make(lease.now, unit.terms, 'ACTIVE', '2026-01-01', '2026-12-31', '1000.00', 'ledger-review-tenant-sam');
-  await make(lease.next, unit.terms, 'ACTIVE', '2027-01-01', '2027-12-31', '1050.00', 'ledger-review-tenant-sam');
-  await make(lease.ended, unit.ended, 'ENDED', '2025-01-01', '2025-12-31', '800.00', 'ledger-review-tenant-gale');
-  await make(lease.credit, unit.credit, 'TERMINATED', '2025-01-01', '2025-06-30', '700.00', 'ledger-review-tenant-pat');
+  const { first, last } = days;
+  await make(lease.now, unit.terms, 'ACTIVE', first(-9), last(2), '1000.00', 'ledger-review-tenant-sam');
+  await make(lease.next, unit.terms, 'ACTIVE', first(3), last(14), '1050.00', 'ledger-review-tenant-sam');
+  await make(lease.ended, unit.ended, 'ENDED', first(-23), last(-12), '800.00', 'ledger-review-tenant-gale');
+  await make(lease.credit, unit.credit, 'TERMINATED', first(-23), last(-18), '700.00', 'ledger-review-tenant-pat');
   await db.charge.create({
     data: {
       organizationId,
       leaseId: lease.ended,
       kind: 'RENT',
       amount: '800.00',
-      dueDate: day('2025-12-01'),
-      description: `rent:${lease.ended}:2025-12`,
+      dueDate: first(-12),
+      description: `rent:${lease.ended}:${lastMonth}`,
     },
   });
   await db.payment.createMany({
@@ -103,16 +107,16 @@ export async function prepareLedgerFixtures() {
         leaseId: lease.ended,
         amount: '300.00',
         status: 'SUCCEEDED',
-        paidAt: day('2025-12-03'),
-        providerReference: 'manual:ledger-review-ended:2025-12',
+        paidAt: days.past(lastMonth, 3),
+        providerReference: `manual:${lease.ended}:${lastMonth}`,
       },
       {
         organizationId,
         leaseId: lease.credit,
         amount: '100.00',
         status: 'SUCCEEDED',
-        paidAt: day('2025-06-01'),
-        providerReference: 'manual:ledger-review-credit:2025-06-01-credit',
+        paidAt: lastPaid,
+        providerReference: `manual:${lease.credit}:credit`,
       },
     ],
   });

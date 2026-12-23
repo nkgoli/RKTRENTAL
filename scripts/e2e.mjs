@@ -1,14 +1,14 @@
-// Runs every Playwright suite against one seeded local database and one Next.js server.
-// Without DATABASE_URL it starts the embedded Postgres (ROCKETRENTAL_DB_PORT, default 5432).
-// The embedded database lives in a throwaway directory, so every run starts from a fresh seed.
-// With DATABASE_URL the database is used as-is: seed it fresh first (`npm run db:seed`), because
-// some suites (rent payments, move-in/out) change the seeded data.
+// Runs the Playwright suites against one database with the sample data and one Next.js server.
+// Without DATABASE_URL it starts the embedded Postgres (ROCKETRENTAL_DB_PORT, default 5432) in a
+// throwaway directory, so every run starts from fresh sample data.
+// The tests add, change and leave data behind. A database named by DATABASE_URL is therefore only
+// used when E2E_THROWAWAY_DATABASE=1 says that nothing in it is needed; start with an empty one.
+// E2E_SERVER=built tests the finished build (`npm run build` first) instead of the dev server.
 // Extra arguments are passed to `playwright test` (e.g. `npm run test:e2e -- --project=leases`).
 //
-// The dev server is started here, not via Playwright's `webServer` block: the
-// Next dev process spawns a `next-server` child that Playwright does not reap,
-// which used to leave a listener behind after the run. This script owns the
-// server and kills its whole process tree on every exit path.
+// The server is started here, not via Playwright's `webServer` block: Next spawns a `next-server`
+// child that Playwright does not reap, which used to leave a listener behind after the run. This
+// script owns the server and kills its whole process tree on every exit path.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -19,11 +19,20 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dbPort = process.env.ROCKETRENTAL_DB_PORT ?? '5432';
 const port = process.env.PORT ?? '3000';
 const baseURL = `http://127.0.0.1:${port}`;
+const command = process.env.E2E_SERVER === 'built' ? 'start' : 'dev';
+if (process.env.DATABASE_URL && process.env.E2E_THROWAWAY_DATABASE !== '1') {
+  console.error(
+    '[e2e] These tests change the database in DATABASE_URL and leave test data in it. ' +
+      'Unset DATABASE_URL to use a temporary one, or set E2E_THROWAWAY_DATABASE=1 if nothing in it is needed.',
+  );
+  process.exit(1);
+}
 const env = {
   ...process.env,
   DATABASE_URL:
     process.env.DATABASE_URL ??
     `postgresql://rocketrental:rocketrental@localhost:${dbPort}/rocketrental?schema=public`,
+  E2E_THROWAWAY_DATABASE: '1',
   ROCKETRENTAL_DB_PORT: dbPort,
   ROCKETRENTAL_AUTH_SECRET:
     process.env.ROCKETRENTAL_AUTH_SECRET ?? 'e2e-only-secret-not-for-production-use-0123456789',
@@ -55,7 +64,7 @@ function killTree(child) {
 async function waitForServer(server) {
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
-    if (server.exitCode !== null) throw new Error(`Next dev server exited (${server.exitCode})`);
+    if (server.exitCode !== null) throw new Error(`Next server exited (${server.exitCode})`);
     try {
       const res = await fetch(`${baseURL}/sign-in`);
       if (res.status < 500) return;
@@ -64,7 +73,7 @@ async function waitForServer(server) {
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error('Timed out waiting for the Next dev server');
+  throw new Error('Timed out waiting for the Next server');
 }
 
 function run(label, args, extraEnv = {}) {
@@ -115,8 +124,8 @@ try {
     ['--import', './prisma/os-userinfo.mjs', '--import', 'tsx', 'prisma/seed.ts'],
     { NODE_ENV: 'development' },
   );
-  console.log(`[e2e] starting Next dev server on ${baseURL}`);
-  server = spawn(node, [bin('next', 'dist', 'bin', 'next'), 'dev', '-p', String(port)], {
+  console.log(`[e2e] starting next ${command} on ${baseURL}`);
+  server = spawn(node, [bin('next', 'dist', 'bin', 'next'), command, '-p', String(port)], {
     cwd: root,
     env: {
       ...env,

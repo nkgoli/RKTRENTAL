@@ -114,6 +114,10 @@ without a connected provider are rejected. Point the provider's sandbox
 webhook endpoint at your deployment's public URL and confirm deliveries show
 as healthy under Settings > Integrations after a test event.
 
+If a message about a bank payment never arrives, the server asks the provider
+for it: once an hour, about every payment that is still open after two days. The
+practice bank in a sandbox has the money after two days.
+
 ## Operations checklist
 
 1. Set `DATABASE_URL` and a unique `ROCKETRENTAL_AUTH_SECRET`; keep all

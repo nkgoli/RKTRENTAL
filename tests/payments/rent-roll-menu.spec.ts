@@ -1,13 +1,17 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { days, undoSamplePayments } from '../support/sample-lease';
 
 // Rent-roll row menus (RowMenu): stacking above neighbouring rows, anchoring, edge placement,
 // dismissal, keyboard and action targeting. Run against a throwaway seeded database only: the
-// last test adds a late fee and records a $1.00 payment. Screenshots go to the ignored
-// tests/evidence/rent-roll-menu/ directory.
+// last test adds a late fee and records a $1.00 payment, which are removed again. Screenshots go
+// to the ignored tests/evidence/rent-roll-menu/ directory.
 
 const managerEmail = 'jordan.mills@rocketrental.example';
 const managerPassword = process.env.ROCKETRENTAL_DEMO_MANAGER_PASSWORD ?? 'JordanDemo#2026';
 const shots = 'tests/evidence/rent-roll-menu/';
+/** Nobody is late in the first days of a month; what is still open from last month always is. */
+const lastMonth = `/payments?month=${days.month(-1)}`;
+test.afterAll(undoSamplePayments);
 
 async function openPayments(page: Page, path = '/payments') {
   await page.goto('/sign-in');
@@ -177,8 +181,8 @@ test.describe('rent-roll row menu', () => {
   test('keyboard: arrows, Home/End, Escape and Tab with focus restored to the trigger', async ({
     page,
   }) => {
-    // The sample payments end in October 2026.
-    await openPayments(page, '/payments?month=2026-10');
+    // Last month: most of the rent has come in.
+    await openPayments(page, lastMonth);
     const row = rows(page)
       .filter({ has: page.locator('.badge', { hasText: 'Paid' }) })
       .first();
@@ -227,7 +231,7 @@ test.describe('rent-roll row menu', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await openPayments(page);
+    await openPayments(page, lastMonth);
     const feeRow = rows(page)
       .filter({ has: page.getByRole('button', { name: 'Add late fee', includeHidden: true }) })
       .first();

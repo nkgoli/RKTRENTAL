@@ -1,6 +1,7 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import type { PaymentStatusName } from './core';
+import { centsToDecimal, refundRef, toCents, type Cents, type PaymentStatusName } from './core';
+import { lock } from './store';
 
 export type LedgerWebhookEvent = {
   provider: 'mock' | 'stripe';
@@ -28,13 +29,91 @@ const payoutEvents: Record<string, string> = {
   'payout.failed': 'failed',
 };
 
-/** Which statuses a payment may move from; settled states never move backwards. */
+/**
+ * Which statuses a payment may move from; settled states never move backwards. One that failed can
+ * still arrive: a manager may have given it up before the bank answered.
+ */
 const allowedFrom: Record<PaymentStatusName, PaymentStatusName[]> = {
-  SUCCEEDED: ['PENDING'],
+  SUCCEEDED: ['PENDING', 'FAILED'],
   FAILED: ['PENDING'],
   REFUNDED: ['PENDING', 'SUCCEEDED'],
   PENDING: [],
 };
+
+/** Puts the provider's word about a payment on the ledger; says how many payments that changed. */
+export async function settlePayment(
+  client: PrismaClient | Prisma.TransactionClient,
+  { organizationId, providerReference }: { organizationId: string; providerReference: string },
+  status: PaymentStatusName,
+  now = new Date(),
+): Promise<number> {
+  const { count } = await client.payment.updateMany({
+    where: { organizationId, providerReference, status: { in: allowedFrom[status] } },
+    data: {
+      status,
+      ...(status === 'SUCCEEDED' ? { paidAt: now } : {}),
+      ...(status === 'REFUNDED' ? { refundedAt: now } : {}),
+    },
+  });
+  return count;
+}
+
+/** What has gone back of a payment so far, when that wasn't all of it. */
+export function refundedSoFar(event: LedgerWebhookEvent, body: string): Cents | null {
+  if (event.provider !== 'stripe') return null;
+  const { object } = (JSON.parse(body) as { data?: { object?: StripeCharge } }).data ?? {};
+  const cents = object?.amount_refunded;
+  return object?.refunded || !Number.isSafeInteger(cents) || !cents ? null : cents;
+}
+type StripeCharge = { refunded?: boolean; amount_refunded?: number };
+
+/**
+ * Takes what has gone back in all off a payment, the way `refundPayment` does. A refund the app made
+ * itself is on the ledger already and changes nothing, nor does hearing of the same one twice.
+ */
+async function postRefund(
+  client: PrismaClient,
+  where: { organizationId: string; providerReference: string },
+  totalCents: Cents,
+  now: Date,
+): Promise<number> {
+  return client.$transaction(async (tx) => {
+    const found = await tx.payment.findFirst({ where, select: { id: true } });
+    if (!found) return 0;
+    const { id } = found;
+    await lock(tx, `payment:${id}`);
+    const payment = await tx.payment.findUniqueOrThrow({ where: { id } });
+    // Fees come on top of what is on the ledger, so all of a payment can be back before all is.
+    const earlier = await tx.payment.findMany({
+      where: { providerReference: { startsWith: refundRef(id, '') } },
+    });
+    const leftCents = toCents(payment.amount);
+    const more = totalCents - earlier.reduce((sum, { amount }) => sum + toCents(amount), 0);
+    if (more <= 0 || payment.status === 'REFUNDED') return 0;
+    if (more >= leftCents) return settlePayment(tx, where, 'REFUNDED', now);
+    await tx.payment.update({
+      where: { id },
+      // Nothing goes back that hasn't arrived, even if that news is still under way.
+      data: {
+        amount: centsToDecimal(leftCents - more),
+        status: 'SUCCEEDED',
+        paidAt: payment.paidAt ?? now,
+      },
+    });
+    await tx.payment.create({
+      data: {
+        organizationId: payment.organizationId,
+        leaseId: payment.leaseId,
+        amount: centsToDecimal(more),
+        status: 'REFUNDED',
+        providerReference: refundRef(id, `provider-${totalCents}`),
+        paidAt: now,
+        refundedAt: now,
+      },
+    });
+    return 1;
+  });
+}
 
 /** The provider object id the event refers to (the stored Payment/Payout providerReference). */
 export function referenceFromPayload(
@@ -78,19 +157,12 @@ export async function applyPaymentWebhook(
 
   const paymentStatus = paymentEvents[event.eventType];
   if (paymentStatus) {
-    const result = await client.payment.updateMany({
-      where: {
-        organizationId,
-        providerReference: reference,
-        status: { in: allowedFrom[paymentStatus] },
-      },
-      data: {
-        status: paymentStatus,
-        ...(paymentStatus === 'SUCCEEDED' ? { paidAt: new Date() } : {}),
-        ...(paymentStatus === 'REFUNDED' ? { refundedAt: new Date() } : {}),
-      },
-    });
-    return { kind: 'payment', status: paymentStatus, updated: result.count };
+    const payment = { organizationId, providerReference: reference };
+    const part = paymentStatus === 'REFUNDED' ? refundedSoFar(event, body) : null;
+    const updated = part
+      ? await postRefund(client, payment, part, new Date())
+      : await settlePayment(client, payment, paymentStatus);
+    return { kind: 'payment', status: paymentStatus, updated };
   }
 
   const payoutStatus = payoutEvents[event.eventType];

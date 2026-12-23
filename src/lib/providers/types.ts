@@ -3,6 +3,7 @@ export type PaymentResult = {
   id: string;
   status: 'pending' | 'succeeded' | 'failed' | 'requires_action';
 };
+export type PaymentOutcome = 'pending' | 'succeeded' | 'failed';
 export type PaymentMethodType = 'card' | 'ach';
 
 export interface PaymentsProvider {
@@ -18,13 +19,17 @@ export interface PaymentsProvider {
     providerToken: string;
     type: PaymentMethodType;
   }): Promise<{ id: string; type: PaymentMethodType; last4?: string }>;
+  /** A declined card is a `failed` result, perhaps without an id. It only throws without an answer. */
   charge(input: {
+    organizationId: string;
     customerId: string;
     paymentMethodToken: string;
     type: PaymentMethodType;
     money: Money;
     idempotencyKey: string;
   }): Promise<PaymentResult>;
+  /** How a payment ended, for one that was `pending`. Null when the provider doesn't know it. */
+  paymentStatus(input: { id: string; takenAt: Date; now: Date }): Promise<PaymentOutcome | null>;
   refund(input: {
     chargeId: string;
     amountCents?: number;

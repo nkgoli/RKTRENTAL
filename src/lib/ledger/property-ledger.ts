@@ -1,7 +1,13 @@
 import type { ChargeKind, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
-import { centsToDecimal, type Cents, type LedgerPayment, type PaidWithName } from './core';
+import {
+  centsToDecimal,
+  isUnanswered,
+  type Cents,
+  type LedgerPayment,
+  type PaidWithName,
+} from './core';
 import { homeLeases, rentSchedule, toLedgerCharge, toLedgerPayment } from './store';
 import {
   buildLeaseStatement,
@@ -30,6 +36,8 @@ export type PaymentHistoryEntry = {
   note: string | null;
   /** What a manager can put right: entered by hand, and the money is still there. */
   entry: PaymentEntry | null;
+  /** The bank never said how it ended, so a manager has to. */
+  unanswered: boolean;
   /** Portion of a settled payment applied to listed charges; the rest is credit on the lease. */
   appliedCents: Cents;
 };
@@ -122,7 +130,7 @@ export function leaseLedger(
   return {
     ...statement,
     lastPayment: lastSettledPayment(payments),
-    payments: paymentHistory(payments, statement.rows),
+    payments: paymentHistory(payments, statement.rows, asOf),
   };
 }
 
@@ -130,6 +138,7 @@ export function leaseLedger(
 export function paymentHistory(
   payments: LedgerPayment[],
   rows: Pick<StatementRow, 'applied'>[],
+  asOf: Date,
 ): PaymentHistoryEntry[] {
   const applied = new Map<string, Cents>();
   for (const row of rows)
@@ -145,6 +154,7 @@ export function paymentHistory(
       reference: describePayment(p),
       note: p.note ?? null,
       entry: paymentEntry(p),
+      unanswered: isUnanswered(p, asOf),
       appliedCents: (p.id && applied.get(p.id)) || 0,
     }))
     .sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));

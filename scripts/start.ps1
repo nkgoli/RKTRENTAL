@@ -37,8 +37,9 @@ listener that is a RocketRental node/postgres process. Unrelated processes are
 never killed; the script reports them and exits.
 
 .PARAMETER Seed
-Run the demo seed (`npm run db:seed`). Also done automatically when the
-embedded database is created for the first time.
+Run the demo seed (`npm run db:seed`), which leaves existing demo data alone.
+Done automatically when the embedded database is created for the first time;
+use -ResetDatabase for fresh demo data there.
 
 .PARAMETER SkipInstall
 Do not run npm install/ci even if node_modules is missing or stale.
@@ -65,8 +66,8 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 Production build on http://localhost:3000.
 
 .EXAMPLE
-powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Dev -Seed
-Dev server, re-seeding the demo data.
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Dev -ResetDatabase
+Dev server with fresh demo data; all local data is lost.
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -StopExisting

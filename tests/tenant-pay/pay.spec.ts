@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { days, monthName, undoSamplePayments } from '../support/sample-lease';
 
 /**
  * Tenant pay flow at phone width (390px) against the demo database.
@@ -7,20 +8,17 @@ import { expect, test, type Page } from '@playwright/test';
 const prisma = new PrismaClient();
 const alexLease = 'seed-lease-maple-11';
 const alexTenant = 'seed-tenant-maple-11';
+/** The sample tenant has paid every month but this one. */
+const paidHere = { leaseId: alexLease, NOT: { id: { startsWith: 'seed-payment-' } } };
+const rent = `${monthName(days.first(0))} rent`;
+const lastRent = `${monthName(days.first(-1))} rent`;
+const nextRent = `${monthName(days.first(1))} rent`;
 test.use({ viewport: { width: 390, height: 844 } });
 /** Undoes what was paid here, so that every test, and whatever runs next, finds the seeded rent. */
 async function unpaid() {
   await prisma.autopaySetting.deleteMany({ where: { leaseId: alexLease, tenantId: alexTenant } });
   await prisma.paymentMethod.deleteMany({ where: { tenantId: alexTenant } });
-  await prisma.payment.deleteMany({
-    where: {
-      leaseId: alexLease,
-      NOT: { id: { startsWith: 'seed-payment-alex-' } },
-    },
-  });
-  await prisma.charge.deleteMany({
-    where: { leaseId: alexLease, description: `rent:${alexLease}:2026-11` },
-  });
+  await undoSamplePayments();
 }
 test.beforeEach(unpaid);
 test.afterAll(async () => {
@@ -53,7 +51,7 @@ test('Alex Rivera pays $1,850 by card with the mock provider', async ({ page }) 
   // Exactly one month is billed: the amount defaults to a single $1,850, never $3,700.
   await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveValue('1850.00');
   await expect(page.getByRole('heading', { name: 'Recent receipts' })).toBeVisible();
-  await expect(page.getByText('October rent')).toBeVisible();
+  await expect(page.getByText(lastRent)).toBeVisible();
   await page.screenshot({ path: 'test-results/tenant-pay-screen.png', fullPage: true });
 
   // Card through the provider hosted field; the passed-on fee is shown before paying.
@@ -69,7 +67,8 @@ test('Alex Rivera pays $1,850 by card with the mock provider', async ({ page }) 
     .click();
 
   await expect(page.getByText('Payment received.')).toBeVisible();
-  await expect(page.getByText(/all paid up/)).toBeVisible();
+  // Nothing older is due, so the next rent can be paid early.
+  await expect(page.getByRole('heading', { name: `Pay ${nextRent}` })).toBeVisible();
   await expect(page.locator('.badge', { hasText: 'Paid' }).first()).toBeVisible();
   await page.screenshot({ path: 'test-results/tenant-pay-receipt.png', fullPage: true });
 });
@@ -108,8 +107,11 @@ test('one native payment reaches its receipt and a retry cannot charge again', a
   await page.getByRole('radio', { name: /^Card/ }).check();
   await page.getByRole('button', { name: /^Pay \$/ }).click();
   let posts = 0;
+  let sent = '';
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname === '/pay/submit') posts++;
+    if (new URL(request.url()).pathname !== '/pay/submit') return;
+    posts++;
+    sent = request.postData() ?? '';
   });
   const prevented = await page
     .locator('form[action="/pay/submit"]')
@@ -124,23 +126,17 @@ test('one native payment reaches its receipt and a retry cannot charge again', a
   expect(prevented).toEqual([false, true]);
   await expect(page).toHaveURL(/notice=paid#payment-result$/);
   await expect(page.getByText('Payment received.')).toBeVisible();
-  const payments = { leaseId: alexLease, NOT: { id: { startsWith: 'seed-payment-alex-' } } };
-  expect(await prisma.payment.count({ where: payments })).toBe(1);
+  expect(await prisma.payment.count({ where: paidHere })).toBe(1);
   expect(posts).toBe(1);
-  // Same authenticated request against an updated ledger returns duplicate, never a second charge.
+  // The page asks for the next rent by now, which the same request once more must not pay.
+  await expect(page.getByRole('heading', { name: `Pay ${nextRent}` })).toBeVisible();
   const retry = await page.request.post('/pay/submit', {
     headers: { Origin: new URL(page.url()).origin },
-    form: {
-      leaseId: alexLease,
-      amount: '1850.00',
-      method: 'card',
-      providerToken: 'tok_mock_card_4242',
-      confirmPayment: 'yes',
-    },
+    form: Object.fromEntries(new URLSearchParams(sent)),
     maxRedirects: 0,
   });
-  expect(retry.headers().location).toContain('notice=payment-duplicate');
-  expect(await prisma.payment.count({ where: payments })).toBe(1);
+  expect(retry.headers().location).toContain('notice=amount-changed');
+  expect(await prisma.payment.count({ where: paidHere })).toBe(1);
   await page.screenshot({
     path: 'tests/tenant-pay/evidence/payment-receipt-after.png',
     fullPage: true,
@@ -170,11 +166,7 @@ test('native failure returns visible focused feedback without charging or auto r
   );
   await expect(page.locator('#payment-result')).toBeFocused();
   expect(posts).toBe(1);
-  expect(
-    await prisma.payment.count({
-      where: { leaseId: alexLease, NOT: { id: { startsWith: 'seed-payment-alex-' } } },
-    }),
-  ).toBe(0);
+  expect(await prisma.payment.count({ where: paidHere })).toBe(0);
   await expect(page.getByRole('button', { name: /^Pay \$/ })).toBeEnabled();
   await page.screenshot({
     path: 'tests/tenant-pay/evidence/payment-failure-after.png',
@@ -182,15 +174,54 @@ test('native failure returns visible focused feedback without charging or auto r
   });
 });
 
-/** Pays by bank, which is what the page starts with. */
-async function sendFromBank(page: Page, amount: string) {
-  await page.getByRole('textbox', { name: 'Amount' }).fill(amount);
+async function confirmPayment(page: Page) {
   await page.getByRole('button', { name: /^Pay \$/ }).click();
   await page
     .getByRole('dialog', { name: 'Confirm payment' })
     .getByRole('button', { name: /^Pay \$/ })
     .click();
 }
+
+/** Pays by bank, which is what the page starts with. */
+async function sendFromBank(page: Page, amount: string) {
+  await page.getByRole('textbox', { name: 'Amount' }).fill(amount);
+  await confirmPayment(page);
+}
+
+test('a declined card can be followed by another one', async ({ page }) => {
+  const { organizationId } = await prisma.lease.findUniqueOrThrow({ where: { id: alexLease } });
+  await prisma.paymentMethod.create({
+    data: {
+      organizationId,
+      tenantId: alexTenant,
+      provider: 'mock',
+      providerToken: 'tok_mock_declined_0002',
+      type: 'card',
+      last4: '0002',
+    },
+  });
+  await signIn(page);
+  await page.goto('/pay');
+  await page.getByRole('radio', { name: /••••0002/ }).check();
+  await confirmPayment(page);
+  await expect(page).toHaveURL(/notice=card-declined#payment-result$/);
+  await expect(page.locator('#payment-result').getByRole('alert')).toContainText(
+    'Your card was declined. Nothing was charged.',
+  );
+  await expect(page.locator('#payment-result')).toBeFocused();
+  await expect(page.getByRole('heading', { name: `Pay ${rent}` })).toBeVisible();
+  await expect(page.locator('.badge', { hasText: 'Failed' })).toHaveCount(1);
+  await page.screenshot({ path: 'test-results/tenant-pay-declined.png', fullPage: true });
+
+  await page.getByRole('radio', { name: /••••4242/ }).check();
+  await confirmPayment(page);
+  await expect(page.getByText('Payment received.')).toBeVisible();
+  const tries = await prisma.payment.findMany({ where: paidHere, orderBy: { createdAt: 'asc' } });
+  expect(tries.map(({ amount, status }) => [Number(amount), status])).toEqual([
+    [1850, 'FAILED'],
+    [1850, 'SUCCEEDED'],
+  ]);
+});
 
 test('partial ACH payment navigates directly to pending receipt feedback', async ({ page }) => {
   await signIn(page);
@@ -199,9 +230,7 @@ test('partial ACH payment navigates directly to pending receipt feedback', async
   await expect(page).toHaveURL(/notice=pending#payment-result$/);
   await expect(page.getByText('Bank payment started.')).toBeVisible();
   await expect(page.locator('.badge', { hasText: 'Pending' })).toBeVisible();
-  const payments = await prisma.payment.findMany({
-    where: { leaseId: alexLease, NOT: { id: { startsWith: 'seed-payment-alex-' } } },
-  });
+  const payments = await prisma.payment.findMany({ where: paidHere });
   expect(payments).toHaveLength(1);
   expect(payments[0].status).toBe('PENDING');
   expect(Number(payments[0].amount)).toBe(500);
@@ -223,7 +252,7 @@ test('nobody is asked again for money that is on its way', async ({ page, contex
   await sendFromBank(page, '500.00');
   await expect(page.getByText('Bank payment started.')).toBeVisible();
   const due = page.getByRole('region', { name: 'Amount due' });
-  await expect(due.getByRole('term')).toHaveText(['November rent', 'On its way from the bank']);
+  await expect(due.getByRole('term')).toHaveText([rent, 'On its way from the bank']);
   await expect(due.getByRole('definition')).toHaveText(['$1,850', '−$500']);
   await expect(due).toContainText('Total due$1,350');
   await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveValue('1350.00');
@@ -236,7 +265,7 @@ test('nobody is asked again for money that is on its way', async ({ page, contex
   await sendFromBank(page, '1350.00');
   await expect(due).toContainText('$1,850 is on its way from the bank.');
   await expect(due.getByText('Pending', { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Pay November rent' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `Pay ${rent}` })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveCount(0);
   // The sentence stays clear of the picture on a phone.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -256,10 +285,7 @@ test('nobody is asked again for money that is on its way', async ({ page, contex
     'Nothing is left to pay. You weren’t charged.',
   );
   await expect(old.getByRole('textbox', { name: 'Amount' })).toHaveCount(0);
-  const paid = await prisma.payment.findMany({
-    where: { leaseId: alexLease, NOT: { id: { startsWith: 'seed-payment-alex-' } } },
-    orderBy: { createdAt: 'asc' },
-  });
+  const paid = await prisma.payment.findMany({ where: paidHere, orderBy: { createdAt: 'asc' } });
   expect(paid.map(({ amount, status }) => [Number(amount), status])).toEqual([
     [500, 'PENDING'],
     [1350, 'PENDING'],

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fits, signInTo } from '../lease-create/builder';
-import { db, fixtureId, prepareLightFixtures, propertyId } from './light-fixtures';
+import { days, inputDate, shortDate } from '../support/sample-lease';
+import { db, fixtureId, prepareLightFixtures, propertyId, term } from './light-fixtures';
 
 test.describe.configure({ timeout: 60_000 });
 const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF\n');
@@ -73,7 +74,8 @@ for (const width of [1280, 390]) {
       await terms.getByText('Edit terms', { exact: true }).click();
       const form = page.getByRole('form', { name: 'Edit lease terms' });
       const end = form.getByLabel('End date');
-      await end.fill('2025-01-01');
+      const tooEarly = inputDate(days.before(term.startDate, 1));
+      await end.fill(tooEarly);
       await page.route('**/leases/light-detail-terminate?**', async (request) => {
         if (request.request().method() === 'POST')
           await new Promise((resolve) => setTimeout(resolve, 400));
@@ -85,13 +87,13 @@ for (const width of [1280, 390]) {
       await expect(saving).toHaveAttribute('aria-busy', 'true');
       await expect(form.getByText('End date must be on or after start date.')).toBeVisible();
       await page.unroute('**/leases/light-detail-terminate?**');
-      await expect(end).toHaveValue('2025-01-01');
+      await expect(end).toHaveValue(tooEarly);
       await expect(end).toHaveAttribute('aria-invalid', 'true');
       await expect(end).toHaveAttribute('aria-describedby', /endDate-error/);
       await fits(page);
 
       const rent = width === 390 ? 1925 : 1900;
-      await end.fill('2027-11-30');
+      await end.fill(inputDate(term.endDate));
       await form.getByLabel('Monthly rent').fill(String(rent));
       await submits(page, form.getByRole('button', { name: 'Save terms' }), 'terms');
       await expect(form.getByRole('status')).toHaveText('Lease terms saved.');
@@ -118,20 +120,20 @@ for (const width of [1280, 390]) {
       await save.click();
       await expect(form.getByText('Enter the date notice was given.')).toBeVisible();
       await expect(given).toHaveAttribute('aria-invalid', 'true');
-      await given.fill('2026-10-19');
-      await leaving.fill('2026-10-18');
+      await given.fill(inputDate(days.ago(1)));
+      await leaving.fill(inputDate(days.ago(2)));
       await save.click();
       await expect(
         form.getByText('The move-out date cannot be before the notice date.').first(),
       ).toBeVisible();
       await expect(leaving).toHaveAttribute('aria-invalid', 'true');
       await fits(page);
-      await leaving.fill('2027-11-30');
+      await leaving.fill(inputDate(term.endDate));
       await submits(page, save, 'notice');
       await expect(form.getByRole('status')).toHaveText('Notice recorded.');
-      expect((await lease('active')).moveOutDate?.toISOString()).toContain('2027-11-30');
+      expect((await lease('active')).moveOutDate).toEqual(term.endDate);
       await form.getByRole('button', { name: 'Done' }).click();
-      await expect(notice).toContainText('Nov 30, 2027');
+      await expect(notice).toContainText(shortDate(term.endDate));
       await expect(card(page, 'Lease agreement')).toContainText('The signed deposit is $1,850.');
     });
 

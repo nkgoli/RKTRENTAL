@@ -16,7 +16,7 @@ npm install
 # create .env from the block in docs/environment.md (sandbox providers, no live keys)
 npm run db:local       # terminal 1: embedded Postgres 16 on :5432, leave it running
 npm run db:migrate     # terminal 2: apply Prisma migrations (prisma migrate deploy)
-npm run db:seed        # seed the demo portfolio and accounts
+npm run db:seed        # add the demo portfolio and accounts (once per database)
 npm run dev            # http://localhost:3000, sign in at /sign-in
 ```
 
@@ -27,6 +27,11 @@ Embedded data persists in `prisma/.local-postgres/` (git-ignored); if that
 database ever falls out of sync with the migrations, stop the database and
 run `npm run db:reset`, then start again. `db:migrate` is non-interactive;
 use `npm run db:migrate:dev` when authoring a new migration.
+
+The demo portfolio is dated around the day it is added: leases that end over
+the coming year, twelve months of rent, this month's still coming in. Adding it
+again leaves existing demo data alone, so run `npm run db:reset` first for a
+fresh one.
 
 ## Start on Windows
 
@@ -50,7 +55,7 @@ lists everything.
 | `-Port 3100`    | App port (default 3000)                                                       |
 | `-DbPort 5433`  | Postgres port (default 5432); also updates the local `DATABASE_URL` port       |
 | `-StopExisting` | Stop an old copy holding the ports (the `RocketRentalPreview` scheduled task) |
-| `-Seed`         | Re-run the demo seed (otherwise once per embedded database)                    |
+| `-Seed`         | Run the demo seed, for `-Docker` and `-SkipDatabase` (embedded: runs once)     |
 | `-SkipInstall`  | Skip `npm ci`; `-Rebuild` forces a rebuild                                    |
 | `-Docker`       | Postgres from `docker compose` instead of embedded Postgres                   |
 | `-ResetDatabase`| Delete and re-create this checkout's embedded data dir for `-DbPort` (opt-in)  |
@@ -111,7 +116,10 @@ npm run test:e2e       # Playwright suites on PORT (default 3000); server is kil
 
 `test:e2e` starts its own embedded Postgres on a throwaway directory, migrates,
 seeds, starts one Next dev server and kills the whole server process tree when
-it finishes, so no listener is left behind. `preview` applies any pending
+it finishes, so no listener is left behind. `E2E_SERVER=built` tests the
+production build instead (run `npm run build` first). The tests leave data
+behind, so a database of your own is only used with
+`E2E_THROWAWAY_DATABASE=1`. `preview` applies any pending
 migrations to the persistent local database before seeding; if that database
 is irreconcilable, run `npm run db:reset` and start the preview again.
 
@@ -128,7 +136,7 @@ is irreconcilable, run `npm run db:reset` and start the preview again.
 | `npm run db:migrate`     | `prisma migrate deploy`                             |
 | `npm run db:deploy`      | Alias for `db:migrate`                              |
 | `npm run db:migrate:dev` | Author a new migration                              |
-| `npm run db:seed`        | Run `prisma/seed.ts`                                |
+| `npm run db:seed`        | Add the demo portfolio, once per database           |
 | `npm run db:reset`       | Delete the embedded local database (never external) |
 | `npm run typecheck`      | `tsc --noEmit`                                      |
 | `npm run lint`           | ESLint (zero warnings allowed)                      |
@@ -166,7 +174,9 @@ Import alias: `@/*` maps to `src/*`.
 
 ## CI
 
-`.github/workflows/ci.yml` runs typecheck, lint, unit tests (including the
-database integration tests against a Postgres service), build and e2e on every
-push to `main` and every pull request, plus a separate job that builds the
-production Docker image.
+`.github/workflows/ci.yml` runs on every push and on pull requests from forks:
+
+- `check`: typecheck, lint, unit tests and the database tests
+- `browser`: the e2e suites on a production build, in three parts with a
+  database each; a part that fails keeps its screenshots as an artifact
+- `docker`: the production image

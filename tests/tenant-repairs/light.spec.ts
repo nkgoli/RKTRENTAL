@@ -1,7 +1,5 @@
 ﻿import { expect, test } from '@playwright/test';
-import { keepSampleLeaseRunning } from '../support/sample-lease';
 
-keepSampleLeaseRunning();
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',

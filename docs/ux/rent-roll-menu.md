@@ -80,11 +80,10 @@ roll's property or unit scope. Following it never previews or sends anything.
 ## Verification
 
 The `payments` Playwright project in `playwright.config.ts` runs `tests/payments/*.spec.ts`
-through the normal runner (`npm run test:e2e`, or `-- --project=payments`). It runs last because
-`rent-roll-menu.spec.ts` changes the seed. The reminder and consumer specs build a synthetic
-property ("Synthetic Reminder Court", `e2e-reminder-` IDs, `example.invalid` contacts) before
-each test from `tests/payments/fixtures.ts`, and remove it afterwards. They run in sandbox mode,
-so nothing is delivered.
+through the normal runner (`npm run test:e2e`, or `-- --project=payments`). The reminder and
+consumer specs build a synthetic property ("Synthetic Reminder Court", `e2e-reminder-` IDs,
+`example.invalid` contacts) before each test from `tests/payments/fixtures.ts`, and remove it
+afterwards. They run in sandbox mode, so nothing is delivered.
 
 - `tests/payments/rent-roll-reminder.spec.ts`, at 1440px and 390px:
   - two rows open the review for their own lease and tenant, without creating a preview
@@ -104,7 +103,7 @@ so nothing is delivered.
   Record payment and reminder hrefs and the posted late-fee `leaseId` belong to the selected row.
 - `tests/payments/rent-roll-menu.spec.ts` runs on the seeded demo rent roll, so use the
   throwaway database `npm run test:e2e` provisions: it adds one late fee and records a $1.00
-  payment. It covers:
+  payment, and removes both. It covers:
   - hit tests over neighbouring rows
   - anchoring at 1440px and 390px
   - the first and last rows, and flipping at the viewport edge

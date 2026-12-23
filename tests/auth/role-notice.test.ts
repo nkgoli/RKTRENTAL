@@ -9,6 +9,18 @@ import { middleware } from '@/middleware';
 afterEach(() => vi.restoreAllMocks());
 
 it.each([
+  ['/leases/lease-1', '/leases/lease-1'],
+  ['/payments?month=2026-12&filter=late&_rsc=1x2y', '/payments?month=2026-12&filter=late'],
+  ['/pay?_rsc=1x2y', '/pay'],
+])('asks to sign in and then goes on to %s', async (from, next) => {
+  verify.mockResolvedValue(null);
+  const response = await middleware(new NextRequest(`https://rentals.example${from}`));
+  const { pathname, searchParams } = new URL(response.headers.get('location')!);
+  expect(pathname).toBe('/sign-in');
+  expect(searchParams.get('next')).toBe(next);
+});
+
+it.each([
   ['TENANT', '/dashboard', '/home'],
   ['MANAGER', '/lease', '/dashboard'],
 ])(

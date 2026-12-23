@@ -19,10 +19,11 @@ import {
   toCents,
   toLedgerCharge,
   toLedgerPayment,
+  type PaymentStatusName,
 } from '@/lib/ledger';
 import { RENT_DUE_DAYS } from '@/lib/notifications/kinds';
 import { paymentsProvider } from '@/lib/providers';
-import type { PaymentsProvider } from '@/lib/providers/types';
+import type { PaymentResult, PaymentsProvider } from '@/lib/providers/types';
 import {
   buildAmountDue,
   buildReceipts,
@@ -65,6 +66,12 @@ export function serverPaymentIdempotencyKey(input: {
   return `tenant-pay-${createHash('sha256').update(snapshot).digest('hex')}`;
 }
 
+/** What a Pay page asks for. A payment is only taken while that is still what is due. */
+const askedFor = ({ lines, pendingCents }: AmountDue) =>
+  createHash('sha256')
+    .update(JSON.stringify([pendingCents, lines.map((l) => [l.chargeId, l.outstandingCents])]))
+    .digest('hex');
+
 export type SavedMethod = {
   id: string;
   type: PayMethodType;
@@ -81,6 +88,8 @@ export type TenantPayView = {
   unitLabel: string;
   graceDays: number;
   amountDue: AmountDue;
+  /** Goes back with the payment, see `payRent`. */
+  asked: string;
   /** The lease being paid is over: this is what is left of it. */
   over: boolean;
   /** Already due on the tenant's other leases, which are paid after this one. */
@@ -286,6 +295,7 @@ export async function loadTenantPayView(
     unitLabel: lease.unit.isImplicit ? '' : lease.unit.number,
     graceDays: leaseTerms(lease).graceDays,
     amountDue: due,
+    asked: askedFor(due),
     over: isOver(account),
     alsoDueCents: others.reduce((sum, other) => sum + overdueCents(other.due, now), 0),
     receipts: buildReceipts([...others, account].flatMap(({ ledger }) => ledger.payments)),
@@ -314,9 +324,17 @@ export type PayRentResult = {
 /** How long the other payments for a lease wait for one, with the provider's answer to it. */
 const ONE_AT_A_TIME = { maxWait: 10_000, timeout: 60_000 };
 
-type Paid = { id: string; status: 'SUCCEEDED' | 'PENDING'; duplicate: boolean };
+/** `requires_action` is a bank that wants its customer to confirm, and there is no page for that. */
+const POSTED_AS: Record<PaymentResult['status'], PaymentStatusName> = {
+  succeeded: 'SUCCEEDED',
+  pending: 'PENDING',
+  failed: 'FAILED',
+  requires_action: 'FAILED',
+};
 
-/** Puts money that the provider has taken on the ledger. The same payment is there only once. */
+type Paid = { id: string; status: PaymentStatusName; duplicate: boolean };
+
+/** Puts the provider's answer on the ledger. The same payment is there only once. */
 async function postPayment(
   client: Reader,
   data: Prisma.PaymentCreateManyInput & { providerReference: string },
@@ -329,8 +347,7 @@ async function postPayment(
     toCents(payment.amount) !== toCents(String(data.amount))
   )
     throw new TenantPayError('Idempotency key already used for a different payment');
-  const status = payment.status === 'SUCCEEDED' ? 'SUCCEEDED' : 'PENDING';
-  return { id: payment.id, status, duplicate: count === 0 };
+  return { id: payment.id, status: payment.status, duplicate: count === 0 };
 }
 
 /**
@@ -339,7 +356,7 @@ async function postPayment(
  * of the provider charge only. Card payments settle immediately; bank debits stay PENDING
  * until the provider webhook flips them (see ledger/webhooks applyPaymentWebhook). Until then
  * they count as paid. A lease is paid for by one payment at a time, so that two tenants, or
- * two windows, can't both pay for the same rent.
+ * two windows, can't both pay for the same rent. What was declined is on the ledger as FAILED.
  * Only the provider token crosses this boundary - never a card or account number.
  */
 export async function payRent(
@@ -348,6 +365,11 @@ export async function payRent(
     tenantId: string;
     leaseId: string;
     amountCents: number;
+    /**
+     * What the page asked for that this comes from. Sending it once more, or from a window that was
+     * left open, must not pay for the next rent instead.
+     */
+    asked?: string;
     method: PayMethodType;
     /** Provider token from hosted fields, or omit and pass paymentMethodId for a saved method. */
     providerToken?: string;
@@ -384,26 +406,34 @@ export async function payRent(
   await ensureRentCharges(organizationId, now, client);
   // The Pay page has already added the next rent if it can be paid. Adding it here would let the
   // second of two submits pay for it.
-  const asked = await openAccount(client, lease);
-  const before = checkAmount(asked, amountCents);
+  const account = await openAccount(client, lease);
+  const before = checkAmount(account, input);
   const passFees = await passProcessingFees(organizationId, client);
   const feeCents = method === 'card' ? cardFeeCents(amountCents, passFees) : 0;
   const chargedCents = amountCents + feeCents;
   const answer = (
     { id: paymentId, status, duplicate }: Paid,
     savedMethodId = input.paymentMethodId ?? null,
-  ) => ({ paymentId, status, duplicate, feeCents, chargedCents, savedMethodId });
+  ): PayRentResult => ({
+    paymentId,
+    status: status === 'SUCCEEDED' ? status : 'PENDING',
+    duplicate,
+    feeCents,
+    chargedCents,
+    savedMethodId,
+  });
   if (before) return answer(before);
 
   const provider = options.provider ?? (await paymentsProvider(organizationId));
-  // Two submits at the same moment have the same key, and the provider takes the money once.
+  // Two submits at the same moment have the same key, and the provider takes the money once. A try
+  // after a declined one has another key, or the provider would only repeat its answer.
   const idempotencyKey = serverPaymentIdempotencyKey({
     organizationId,
     tenantId,
     leaseId,
     amountCents,
     method,
-    ...asked.ledger,
+    ...account.ledger,
   });
   const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
   const customer = await provider.createCustomer({
@@ -412,26 +442,30 @@ export async function payRent(
     name: tenant?.name ?? 'Tenant',
   });
   let taken = null as Parameters<typeof postPayment>[1] | null;
+  const seen = new Set(account.ledger.charges.map(({ id }) => id));
   const pay = async (tx: Prisma.TransactionClient): Promise<Paid> => {
     await lock(tx, `pay:${leaseId}`);
-    // Somebody else on this lease can have been faster, or the same tenant in another window.
-    const paid = checkAmount(await openAccount(tx, lease), amountCents);
+    // Somebody else on this lease can have been faster, or the same tenant in another window. What
+    // was charged since then, like the next rent, isn't what this one pays for.
+    const { ledger } = await openAccount(tx, lease);
+    const charges = ledger.charges.filter(({ id }) => seen.has(id));
+    const due = buildAmountDue(charges, ledger.payments);
+    const paid = checkAmount({ ledger, due }, { amountCents });
     if (paid) return paid;
     const { id, status } = await provider.charge({
+      organizationId,
       customerId: customer.id,
       paymentMethodToken: token,
       type: method,
       money: { amountCents: chargedCents, currency: 'usd' },
       idempotencyKey,
     });
-    if (status === 'failed' || status === 'requires_action')
-      throw new TenantPayError('This payment could not be completed');
     taken = {
       organizationId,
       leaseId,
       amount: centsToDecimal(amountCents),
-      status: status === 'succeeded' ? 'SUCCEEDED' : 'PENDING',
-      providerReference: id,
+      status: POSTED_AS[status],
+      providerReference: id || `declined:${idempotencyKey}`,
       paidAt: status === 'succeeded' ? now : null,
     };
     return postPayment(tx, taken);
@@ -444,6 +478,10 @@ export async function payRent(
     if (!taken) throw error;
     paid = await postPayment(client, taken);
   }
+  if (paid.status === 'FAILED')
+    throw new TenantPayError(
+      method === 'card' ? 'The card was declined' : 'This payment could not be completed',
+    );
   if (input.paymentMethodId || !input.saveMethod || paid.duplicate) return answer(paid);
   // The money is taken by now, whether the method can be saved or not.
   const saved = await savePaymentMethod(client, provider, {
@@ -458,19 +496,20 @@ export async function payRent(
 }
 
 /**
- * Throws when that much can't be paid. Once nothing is left, a second submit gets the payment that
- * the first one made instead of hearing that nothing is due.
+ * Throws when that much can't be paid, or something else is due by now. Once nothing is left, a
+ * second submit gets the payment that the first one made instead of hearing that nothing is due.
  */
-function checkAmount({ ledger, due }: Account, amountCents: number): Paid | null {
+function checkAmount(
+  { ledger, due }: Pick<Account, 'ledger' | 'due'>,
+  { amountCents, asked }: { amountCents: number; asked?: string },
+): Paid | null {
   const [last] = ledger.payments
     .filter(({ status }) => status === 'SUCCEEDED' || status === 'PENDING')
     .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
   if (due.totalDueCents <= 0 && last?.id && last.amountCents === amountCents)
-    return {
-      id: last.id,
-      status: last.status === 'SUCCEEDED' ? 'SUCCEEDED' : 'PENDING',
-      duplicate: true,
-    };
+    return { id: last.id, status: last.status, duplicate: true };
+  if (due.totalDueCents > 0 && asked !== undefined && asked !== askedFor(due))
+    throw new TenantPayError('The amount due has changed');
   validatePayAmountSafe(amountCents, due.totalDueCents);
   return null;
 }

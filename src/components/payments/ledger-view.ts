@@ -38,6 +38,7 @@ export type PaymentView = {
   note?: string | null;
   /** Set for one that a manager entered and can still change. */
   entry?: PaymentEntry | null;
+  unanswered?: boolean;
   /** Settled amount not applied to any listed charge: credit on the lease. */
   creditCents: number;
 };
@@ -185,6 +186,7 @@ export const toPaymentViews = (payments: PaymentHistoryEntry[]): PaymentView[] =
     reference: p.reference,
     note: p.note,
     entry: p.entry,
+    unanswered: p.unanswered,
     creditCents: p.status === 'SUCCEEDED' && p.amountCents > 0 ? p.amountCents - p.appliedCents : 0,
   }));
 

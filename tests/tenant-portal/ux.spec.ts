@@ -1,8 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { keepSampleLeaseRunning } from '../support/sample-lease';
-
-keepSampleLeaseRunning();
 
 async function signIn(page: Page) {
   await page.goto('/sign-in');

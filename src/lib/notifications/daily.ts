@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { askAboutPayments } from '@/lib/ledger/unanswered';
 import { mailChannel } from '@/lib/mail/channel';
 import { sendNotices } from './run';
 import { organizationsWithNotices } from './settings';
@@ -37,6 +38,12 @@ async function round() {
   if (busy) return;
   busy = true;
   try {
+    // First, so that nobody is reminded of rent that has arrived.
+    await askAboutPayments();
+  } catch (error) {
+    console.error('Bank payments could not be checked', error);
+  }
+  try {
     await sendDueNotices();
   } catch (error) {
     console.error('Automatic emails failed', error);
@@ -45,7 +52,7 @@ async function round() {
   }
 }
 
-/** Looks every hour for as long as the server runs: what fails is tried again, and never twice. */
+/** Looks every hour for as long as the server runs: what fails is tried again, and sent only once. */
 export function startDailyNotices(): void {
   setTimeout(round, MINUTE).unref();
   setInterval(round, HOUR).unref();

@@ -83,11 +83,16 @@ photos attached to a lease.
 `npm run preview` and `npm run test:e2e` supply their own local sandbox and
 HTTP cookie settings, so those commands can run without creating `.env`.
 When `DATABASE_URL` is unset, `npm run test:e2e` starts a fresh database in a
-throwaway directory. With `DATABASE_URL` set, it uses that database as-is.
+throwaway directory. With `DATABASE_URL` set, it refuses to start unless
+`E2E_THROWAWAY_DATABASE=1` says that nothing in that database is needed: the
+tests add, change and leave data in it. `E2E_SERVER=built` runs them against the
+finished production build instead of the dev server.
 
 The S3 adapter also accepts `AWS_S3_BUCKET`, `AWS_REGION`,
 `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` as fallbacks for the matching
 `S3_*` settings. For test runs, `RUN_DB_INTEGRATION=1` opts the PostgreSQL
-integration tests into `npm test` after migrations have been applied.
+integration tests into `npm test` after `npm run db:migrate` and `npm run
+db:seed`; use a database that can be thrown away. `.github/workflows/ci.yml`
+shows every switch there is.
 `ROCKETRENTAL_DEMO_MANAGER_PASSWORD` and `ROCKETRENTAL_DEMO_TENANT_PASSWORD`
 override the passwords used by browser tests when testing a custom seed.

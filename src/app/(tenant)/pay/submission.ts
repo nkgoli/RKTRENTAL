@@ -29,6 +29,7 @@ export async function submitRent(data: FormData, session: AuthSession): Promise<
       tenantId: session.tenantId,
       leaseId: text(data, 'leaseId'),
       amountCents: cents,
+      asked: text(data, 'asked'),
       method,
       providerToken: text(data, 'providerToken') || undefined,
       paymentMethodId: text(data, 'paymentMethodId') || undefined,
@@ -40,6 +41,8 @@ export async function submitRent(data: FormData, session: AuthSession): Promise<
   } catch (error) {
     if (error instanceof TenantPayError) {
       if (/nothing is due/i.test(error.message)) return 'nothing-due';
+      if (/has changed/i.test(error.message)) return 'amount-changed';
+      if (/declined/i.test(error.message)) return 'card-declined';
       if (/amount/i.test(error.message)) return 'invalid-amount';
       if (/token|provider|card or bank/i.test(error.message)) return 'invalid-method';
       return 'payment-failed';

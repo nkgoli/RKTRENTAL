@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   remove: vi.fn(),
+  settle: vi.fn(),
   refresh: vi.fn(),
   replace: vi.fn(),
 }));
@@ -16,9 +17,10 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/app/(manager)/payments/actions', () => ({
   savePaymentAction: mocks.save,
   removePaymentAction: mocks.remove,
+  settlePaymentAction: mocks.settle,
 }));
 
-import type { PaymentView } from '@/components/payments/ledger-view';
+import type { LedgerRowView, PaymentView } from '@/components/payments/ledger-view';
 import { PaymentDialog } from '@/components/payments/PaymentDialog';
 import { RecordPayment } from '@/components/payments/RecordPayment';
 import { RentLedgerRows } from '@/components/payments/RentLedger';
@@ -237,27 +239,99 @@ describe('recording a payment', () => {
   });
 });
 
-describe('a recorded payment', () => {
-  const history = (payments: PaymentView[]) =>
-    render(
-      <ToastProvider>
-        <RentLedgerRows
-          groups={[
-            {
-              id: 'dana',
-              heading: 'Dana',
-              meta: '',
-              balanceCents: 0,
-              active: true,
-              rows: [],
-              payments,
-            },
-          ]}
-          groupHeadings={false}
-        />
-      </ToastProvider>,
+const history = (payments: PaymentView[], rows: LedgerRowView[] = []) =>
+  render(
+    <ToastProvider>
+      <RentLedgerRows
+        groups={[
+          {
+            id: 'dana',
+            heading: 'Dana',
+            meta: '',
+            balanceCents: 0,
+            active: true,
+            rows,
+            payments,
+          },
+        ]}
+        groupHeadings={false}
+      />
+    </ToastProvider>,
+  );
+
+describe('a bank payment without an answer', () => {
+  const waiting: PaymentView = {
+    ...check,
+    status: 'PENDING',
+    reference: 'Online payment',
+    method: 'Online payment',
+    note: null,
+    entry: null,
+  };
+  const december: LedgerRowView = {
+    key: 'dec',
+    type: 'Rent',
+    description: 'December rent',
+    dateLabel: 'Dec 1, 2026',
+    amountCents: 185_000,
+    paidCents: 0,
+    balanceCents: 185_000,
+    status: 'LATE',
+    derived: false,
+    applied: [],
+  };
+  const open = () =>
+    userEvent.click(
+      screen.getByRole('button', { name: 'Settle Online payment, Dec 3, 2026', hidden: true }),
+    );
+  const answer = (name: string) =>
+    userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Did this payment arrive?' })).getByRole('button', {
+        name,
+      }),
     );
 
+  it('is pointed out among the charges, and only once the bank is late', async () => {
+    const { container, unmount } = history([waiting], [december]);
+    expect(container.querySelector('details')?.open).toBe(false);
+    expect(screen.queryByRole('button', { name: /^Settle/, hidden: true })).toBeNull();
+    unmount();
+    const late = history([{ ...waiting, unanswered: true }], [december]);
+    expect(late.container.querySelector('details')?.open).toBe(true);
+    expect(screen.getByText('Dec 3, 2026 · No answer from the bank')).toBeTruthy();
+  });
+
+  it.each([
+    ['Received', true],
+    ['Not received', false],
+  ])('is settled by a manager: %s', async (name, received) => {
+    mocks.settle.mockResolvedValue({ result: 'Payment settled' });
+    history([{ ...waiting, unanswered: true }]);
+    await open();
+    expect(screen.getByText('$1,850.00 · Online payment · Dec 3, 2026')).toBeTruthy();
+    await answer(name);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(mocks.settle).toHaveBeenCalledExactlyOnceWith('p1', received);
+    expect(screen.getByText('Payment settled')).toBeTruthy();
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('stays open and says why it can’t be settled', async () => {
+    history([{ ...waiting, unanswered: true }]);
+    await open();
+    mocks.settle.mockResolvedValueOnce({ problem: 'The bank is still working on this payment.' });
+    await answer('Not received');
+    await screen.findByText('The bank is still working on this payment.');
+    mocks.settle.mockRejectedValueOnce(new Error('Connection lost'));
+    await answer('Received');
+    await screen.findByText('The payment could not be saved. Try again.');
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    await answer('Cancel');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('a recorded payment', () => {
   it('shows how it was paid and the note, and can be put right', async () => {
     const online = {
       ...check,

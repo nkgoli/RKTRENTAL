@@ -16,6 +16,7 @@ import {
   type PaymentView,
 } from './ledger-view';
 import { PaymentDialog } from './PaymentDialog';
+import { SettlePayment } from './SettlePayment';
 import styles from './rent-ledger.module.css';
 
 export type RentLedgerGroup = {
@@ -117,6 +118,7 @@ function PaymentHistory({
   open: boolean;
 }) {
   const [editing, setEditing] = useState<PaymentEntry | null>(null);
+  const [settling, setSettling] = useState<PaymentView | null>(null);
   const payments = group.payments ?? [];
   if (!payments.length) return null;
   return (
@@ -126,7 +128,7 @@ function PaymentHistory({
       </summary>
       <ul
         className={styles.historyList}
-        data-editable={payments.some((p) => p.entry) || undefined}
+        data-editable={payments.some((p) => p.entry || p.unanswered) || undefined}
         aria-label={`Payments on ${group.heading}`}
       >
         {payments.map((p) => {
@@ -137,7 +139,12 @@ function PaymentHistory({
               <span className={styles.main}>
                 <strong>{p.reference}</strong>
                 <small>
-                  {[p.dateLabel, p.method === p.reference ? '' : p.method, p.note]
+                  {[
+                    p.dateLabel,
+                    p.method === p.reference ? '' : p.method,
+                    p.unanswered && 'No answer from the bank',
+                    p.note,
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </small>
@@ -159,11 +166,22 @@ function PaymentHistory({
                   Edit
                 </button>
               )}
+              {p.unanswered && (
+                <button
+                  type="button"
+                  className={styles.view}
+                  aria-label={`Settle ${p.reference}, ${p.dateLabel}`}
+                  onClick={() => setSettling(p)}
+                >
+                  Settle
+                </button>
+              )}
             </li>
           );
         })}
       </ul>
       {editing && <PaymentDialog entry={editing} onClose={() => setEditing(null)} />}
+      {settling && <SettlePayment payment={settling} onClose={() => setSettling(null)} />}
     </details>
   );
 }
@@ -360,7 +378,11 @@ export function RentLedgerRows({
                 {!compact && (
                   <PaymentHistory
                     group={group}
-                    open={current !== 'charges' || group.rows.length === 0}
+                    open={
+                      current !== 'charges' ||
+                      group.rows.length === 0 ||
+                      Boolean(group.payments?.some((p) => p.unanswered))
+                    }
                   />
                 )}
               </div>

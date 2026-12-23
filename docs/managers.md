@@ -48,6 +48,9 @@ summarises occupancy, rent due and open work across the portfolio.
   the lease, its ledger and the property, and works for what is left on a
   lease that is over. **Edit** under Payment history corrects or removes what
   was entered by hand; the lease's activity keeps what changed and who did it.
+  A bank payment nobody has heard of for a week has **Settle** there: look at
+  your bank account and say whether it arrived. If it did not, the tenant can
+  pay that rent again.
 - **Reminders** (`/notifications`) — **Overdue rent** writes to the tenants of
   one lease after you have seen the text. **Automatic** turns on emails that
   go out by themselves: rent due, rent late, repair updates and a lease that

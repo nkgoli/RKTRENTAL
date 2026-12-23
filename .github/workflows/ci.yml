@@ -2,11 +2,17 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
+
+# A newer push to a branch replaces the run that is still going for it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
+    # A branch of this repository was already checked when it was pushed.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgresql://rocketrental:rocketrental@localhost:5432/rocketrental?schema=public
@@ -33,14 +39,65 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test
       - run: npm run db:migrate
-      - run: RUN_DB_INTEGRATION=1 npm test
+      # This one makes and removes the sample company itself, so it goes before the sample data.
+      - run: npm test -- tests/roi/demo-provenance-db.test.ts
+        env:
+          RUN_ANALYSIS_DB: 1
+      - run: npm run db:seed
+      - run: npm test -- --exclude tests/roi/demo-provenance-db.test.ts
+        env:
+          RUN_DB_INTEGRATION: 1
+          RUN_ANALYSIS_DB: 1
+          RUN_ACTUAL_RETURNS_DB: 1
+          AUTH_RECOVERY_DATABASE_URL: ${{ env.DATABASE_URL }}
+          # The signing tests only write to the database server that keeps its files here.
+          ESIGN_TEST_DB_DIR: /var/lib/postgresql/data
+
+  # The browser tests in three parts, each with its own database and server.
+  browser:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    env:
+      DATABASE_URL: postgresql://rocketrental:rocketrental@localhost:5432/rocketrental?schema=public
+      E2E_THROWAWAY_DATABASE: 1
+      E2E_SERVER: built
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: rocketrental
+          POSTGRES_PASSWORD: rocketrental
+          POSTGRES_DB: rocketrental
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rocketrental"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --shard=${{ matrix.part }}/3
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-tests-${{ matrix.part }}
+          path: test-results
 
   docker:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

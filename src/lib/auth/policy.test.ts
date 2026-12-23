@@ -41,6 +41,12 @@ describe('authentication access policy', () => {
 
   it('rejects cross-role and external post-login destinations', () => {
     expect(safeRedirectTarget('/dashboard/properties', 'MANAGER')).toBe('/dashboard/properties');
+    expect(safeRedirectTarget('/payments?month=2026-12&filter=late', 'MANAGER')).toBe(
+      '/payments?month=2026-12&filter=late',
+    );
+    expect(safeRedirectTarget('/pay#payment-result', 'TENANT')).toBe('/pay#payment-result');
+    expect(safeRedirectTarget('/payments?month=2026-12', 'TENANT')).toBe('/home');
+    expect(safeRedirectTarget('/elsewhere?to=/dashboard', 'MANAGER')).toBe('/dashboard');
     expect(safeRedirectTarget('/dashboard', 'TENANT')).toBe('/home');
     expect(safeRedirectTarget('/dashboard', 'OWNER')).toBe('/sign');
     expect(safeRedirectTarget('//attacker.example', 'TENANT')).toBe('/home');

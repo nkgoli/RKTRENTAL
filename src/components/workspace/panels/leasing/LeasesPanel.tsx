@@ -213,7 +213,7 @@ export async function LeasesPanel({
       )}
       {leases.length > 0 &&
         sections.map((section) => (
-          <div
+          <section
             key={section.key}
             className={styles.leaseSection}
             aria-label={`${section.title} leases`}
@@ -251,7 +251,7 @@ export async function LeasesPanel({
                 )}
               </div>
             )}
-          </div>
+          </section>
         ))}
     </section>
   );

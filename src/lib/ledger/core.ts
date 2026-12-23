@@ -381,6 +381,13 @@ export const onItsWay = <T extends Pick<LedgerPayment, 'status'>>(payments: T[])
     payment.status === 'PENDING' ? { ...payment, status: 'SUCCEEDED' } : payment,
   );
 
+/** How long a bank can take. After that, no answer is going to come by itself. */
+const BANK_DAYS = 7;
+export const isUnanswered = (
+  { status, createdAt }: Pick<LedgerPayment, 'status' | 'createdAt'>,
+  now: Date,
+): boolean => status === 'PENDING' && !!createdAt && daysAfter(createdAt, BANK_DAYS) <= now;
+
 export type RentToChange = {
   /** Unpaid, and for after the last day. */
   gone: LedgerCharge[];

@@ -1,7 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { days, undoSamplePayments } from '../support/sample-lease';
 
 const managerEmail = 'jordan.mills@rocketrental.example';
 const managerPassword = process.env.ROCKETRENTAL_DEMO_MANAGER_PASSWORD ?? 'JordanDemo#2026';
+
+test.afterAll(undoSamplePayments);
 
 async function signIn(page: Page) {
   await page.goto('/sign-in');
@@ -28,17 +31,16 @@ test('manager reviews the rent roll, records a payment and applies a late fee', 
   await expect(page.locator('tbody tr').first()).toBeVisible();
   await page.screenshot({ path: 'test-results/payments-overview.png', fullPage: true });
 
-  // The sample tenant has paid October in full; the row leads to the payments of that lease.
-  await page.goto('/payments?month=2026-10');
+  // The sample tenant has paid last month in full; the row leads to the payments of that lease.
+  await page.goto(`/payments?month=${days.month(-1)}`);
   const alex = page.locator('tbody tr', { hasText: 'Alex Rivera' });
   await expect(alex.locator('.badge', { hasText: 'Paid' })).toBeVisible();
   await expect(alex.getByRole('link', { name: 'Alex Rivera' })).toHaveAttribute(
     'href',
     '/leases/seed-lease-maple-11?tab=payments',
   );
-  await page.goto('/payments');
 
-  // Record a partial offline payment against a late lease.
+  // Record a partial offline payment against a lease that is late with that month.
   const late = page
     .locator('tbody tr', { has: page.locator('.badge', { hasText: 'Late' }) })
     .first();

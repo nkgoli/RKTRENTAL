@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
+import { inputDate, longDate, sampleLease } from '../support/sample-lease';
 import {
   addTenant,
   builder,
@@ -305,10 +306,15 @@ test('leaving while a save fails asks first, keeps what was typed, and works on 
 
 test('a renewal opens with the following term', async ({ page }) => {
   await signInTo(page, '/leases');
+  const { endDate, nextStart } = await sampleLease();
   await openBuilder(page, 'renew=seed-lease-maple-11&fresh=1');
-  await expect(builder(page)).toContainText('Current lease ends November 30, 2026');
-  await expect(page.getByLabel('Start date')).toHaveValue('2026-12-01');
-  await expect(page.getByText('Ends November 30, 2027')).toBeVisible();
+  await expect(builder(page)).toContainText(`Current lease ends ${longDate(endDate)}`);
+  await expect(page.getByLabel('Start date')).toHaveValue(inputDate(nextStart));
+  // A year, up to the day before the next one.
+  const nextEnd = new Date(
+    Date.UTC(nextStart.getUTCFullYear() + 1, nextStart.getUTCMonth(), nextStart.getUTCDate() - 1),
+  );
+  await expect(page.getByText(`Ends ${longDate(nextEnd)}`)).toBeVisible();
 });
 
 test('every step fits a phone', async ({ page }) => {

@@ -59,11 +59,13 @@ describe('the change on the cards', () => {
 
   it('leaves out a quarter that is still running', () => {
     const quarters = [
-      { month: '2026-Q3', incomeCents: 300_000, expensesCents: 100_000 },
-      { month: '2026-Q4', incomeCents: 300_000, expensesCents: 80_000 },
-      { month: '2027-Q1', incomeCents: 200_000, expensesCents: 80_000 },
+      { month: '2027-Q1', incomeCents: 300_000, expensesCents: 100_000 },
+      { month: '2027-Q2', incomeCents: 300_000, expensesCents: 80_000 },
+      { month: '2027-Q3', incomeCents: 200_000, expensesCents: 80_000 },
     ];
-    expect(cardSeries(quarters, { granularity: 'quarter' }, day).noi.trend?.label).toBe('▲ 10%');
+    const september = new Date('2027-09-01T09:00:00Z');
+    const { noi } = cardSeries(quarters, { granularity: 'quarter' }, september);
+    expect(noi.trend?.label).toBe('▲ 10%');
   });
 });
 

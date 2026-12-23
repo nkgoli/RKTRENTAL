@@ -8,7 +8,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - Rent goes on after the end date of a lease that continues month to month, and for one without an end, until somebody moves out or the next lease on the home starts. It used to stop without a word.
 - A lease that was past its end date before this update is charged again from the month of the update, or from the first later month somebody has paid for already. Nobody is billed for the months in between: the lease page names them, and **Add rent** adds those that are owed.
-- A lease that stops at its end date says on its page that no more rent is charged. **Keep month to month** goes on with it from the month you choose.
+- A lease that stops at its end date says on its page that no more rent is charged, and stays under **Renewals ahead** on Home until it is dealt with. **Keep month to month** goes on with it from the month you choose.
 - The next lease on a home takes over the rent from its first day. Rent the old one was charged for that time goes, late fees included, unless it is paid: then the new lease has to start after it. A renewal opens with the day the next rent is due.
 - **Record move-out** and **Terminate lease** ask for the day they left. No rent is owed for after it.
 - Leases read **Month to month since** in every list, on Home, the property pages, Returns and the tenant's pages, and no longer count as expiring or over. Terms without an end have no end date to edit.

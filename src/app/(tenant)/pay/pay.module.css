@@ -166,11 +166,14 @@
   border-radius: var(--design-radius);
 }
 .autopayGone {
+  flex: 1;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 16px;
+  gap: 16px;
+}
+.autopayGone button {
+  flex: none;
 }
 .receipts a {
   display: inline-flex;

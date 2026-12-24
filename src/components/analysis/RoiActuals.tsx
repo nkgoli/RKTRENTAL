@@ -387,60 +387,62 @@ export function RoiActuals({
               </div>
             </dl>
           </section>
-          <details className={styles.card}>
+          <details className="disclosure">
             <summary id="actuals-sources">Sources and coverage</summary>
-            <dl className={styles.list}>
-              <CoverageLine label="Rent records" coverage={data.income.confirmedRent.coverage} />
-              <CoverageLine label="Expense records" coverage={data.expenses.total.coverage} />
-              <div>
-                <dt>Receipts in period</dt>
-                <dd>
-                  {data.income.receipts.length} settled payment(s) ·{' '}
-                  {data.income.receipts.filter((r) => r.classification === 'rent').length} confirmed
-                  rent
-                  {data.income.excluded.pendingCents
-                    ? ` · ${usd(data.income.excluded.pendingCents)} pending, not counted`
-                    : ''}
-                  {data.income.securityDeposits.cents
-                    ? ` · ${usd(data.income.securityDeposits.cents)} deposits held, not income`
-                    : ''}
-                </dd>
-              </div>
-              <div>
-                <dt>Expenses by category</dt>
-                <dd>
-                  {data.expenses.byCategory.length ? (
-                    <ul className={styles.categories}>
-                      {data.expenses.byCategory.map((e) => (
-                        <li key={e.category}>
-                          <span>{e.category.replaceAll('_', ' ').toLowerCase()}</span>
-                          <span>
-                            {usd(e.cents)} <small>({e.count})</small>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    'None recorded'
-                  )}
-                </dd>
-              </div>
-            </dl>
-            <p className={styles.links}>
-              <button type="button" onClick={exportComparison}>
-                Export CSV
-              </button>
-              <a
-                href={`/returns?${new URLSearchParams({ property: propertyId, ...periodChoiceParams(choice) })}`}
-              >
-                Portfolio returns (estimates)
-              </a>
-            </p>
-            {exported && (
-              <p role="status" className={styles.fine}>
-                {exported}
+            <div className="disclosure-body">
+              <dl className={styles.list}>
+                <CoverageLine label="Rent records" coverage={data.income.confirmedRent.coverage} />
+                <CoverageLine label="Expense records" coverage={data.expenses.total.coverage} />
+                <div>
+                  <dt>Receipts in period</dt>
+                  <dd>
+                    {data.income.receipts.length} settled payment(s) ·{' '}
+                    {data.income.receipts.filter((r) => r.classification === 'rent').length}{' '}
+                    confirmed rent
+                    {data.income.excluded.pendingCents
+                      ? ` · ${usd(data.income.excluded.pendingCents)} pending, not counted`
+                      : ''}
+                    {data.income.securityDeposits.cents
+                      ? ` · ${usd(data.income.securityDeposits.cents)} deposits held, not income`
+                      : ''}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Expenses by category</dt>
+                  <dd>
+                    {data.expenses.byCategory.length ? (
+                      <ul className={styles.categories}>
+                        {data.expenses.byCategory.map((e) => (
+                          <li key={e.category}>
+                            <span>{e.category.replaceAll('_', ' ').toLowerCase()}</span>
+                            <span>
+                              {usd(e.cents)} <small>({e.count})</small>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      'None recorded'
+                    )}
+                  </dd>
+                </div>
+              </dl>
+              <p className={styles.links}>
+                <button type="button" onClick={exportComparison}>
+                  Export CSV
+                </button>
+                <a
+                  href={`/returns?${new URLSearchParams({ property: propertyId, ...periodChoiceParams(choice) })}`}
+                >
+                  Portfolio returns (estimates)
+                </a>
               </p>
-            )}
+              {exported && (
+                <p role="status" className={styles.fine}>
+                  {exported}
+                </p>
+              )}
+            </div>
           </details>
         </div>
       )}

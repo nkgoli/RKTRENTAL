@@ -9,7 +9,7 @@
   align-items: center;
   gap: 6px;
 }
-/* "Custom dates" sits in the preset row; open, it takes a full row for its From/To fields. */
+/* "Custom dates" stays in the row of presets; open, its From/To fields take the row below. */
 .customRange > summary {
   display: inline-flex;
   align-items: center;
@@ -20,18 +20,17 @@
   display: none;
 }
 .customRange[open] {
-  display: grid;
-  flex-basis: 100%;
-  gap: 12px;
+  display: contents;
 }
-.customRange[open] > summary {
-  width: fit-content;
+.customRange[open]::details-content {
+  flex-basis: 100%;
 }
 .custom {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 10px;
+  margin-top: 6px;
 }
 .custom label {
   flex: 1 1 180px;
@@ -83,9 +82,6 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
-.tableScroll {
-  border-radius: 8px;
-}
 .tableScroll th,
 .tableScroll td {
   font-variant-numeric: tabular-nums;
@@ -99,9 +95,11 @@
 }
 .exact {
   margin-top: 14px;
-  margin-bottom: -4px;
   border-top: 1px solid var(--rr-border);
   padding-top: 10px;
+}
+.exact:not([open]) {
+  margin-bottom: -4px;
 }
 .exact summary {
   width: fit-content;
@@ -211,6 +209,11 @@
     white-space: normal;
   }
 }
+@media (min-width: 641px) and (max-width: 819px) {
+  .tableScroll .mobileReturns :is(th, td) {
+    font-size: 13px;
+  }
+}
 @media (max-width: 1160px) {
   .charts {
     grid-template-columns: minmax(0, 1fr);
@@ -225,10 +228,15 @@
   }
 }
 @media (pointer: coarse) {
+  .exact {
+    padding-top: 0;
+  }
+  .exact:not([open]) {
+    margin-bottom: -14px;
+  }
   .exact summary {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
+    padding: 0;
+    line-height: 44px;
   }
 }
 
@@ -264,8 +272,20 @@
     padding: 16px;
     border-bottom: 1px solid var(--rr-border);
   }
+  /* Straight in the card, the years stand on its lines. */
+  .mobileYearly tr {
+    padding-inline: 0;
+  }
+  .mobileYearly tbody > tr:first-child {
+    padding-top: 0;
+  }
+  .mobileYearly tr:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
   .tableScroll :is(.mobileReturns, .mobileYearly) tbody > tr > td {
     display: block;
+    height: auto;
     padding: 0;
     border: 0;
     text-align: left;

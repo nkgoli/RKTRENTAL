@@ -51,6 +51,11 @@
 .setting + form {
   padding-top: 8px;
 }
+/* On the line of the name above it. */
+.panel form > :global(.btn) {
+  justify-content: flex-start;
+  padding-inline: 9px;
+}
 @media (prefers-reduced-motion: no-preference) {
   .panel {
     animation: appear 120ms ease-out;

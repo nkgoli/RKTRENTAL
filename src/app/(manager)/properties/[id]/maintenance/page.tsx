@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { PropertyMaintenanceList } from '@/components/workspace/panels/operations/PropertyMaintenanceList';
-import Link from 'next/link';
+import { Button } from '@/components/ui/Button';
 import { maintenanceFormHref } from '@/lib/maintenance/navigation';
 import { requireManagerRole } from '@/lib/auth/access';
 import {
@@ -63,16 +63,18 @@ export default async function PropertyMaintenancePage({
         query={query}
         unitId={unitId}
         createRequestControl={
-          <Link
-            className={`btn btn-primary${list.isEmpty ? '' : ' btn-sm'}`}
+          <Button
+            variant="primary"
+            size={list.isEmpty ? 'md' : 'sm'}
+            icon={list.isEmpty ? undefined : 'plus'}
             href={maintenanceFormHref(
               propertyId,
               unitId,
               `/properties/${propertyId}/maintenance${maintenanceQueryString(query, { unit: unitId })}`,
             )}
           >
-            {list.isEmpty ? 'Create your first request' : '+ New request'}
-          </Link>
+            {list.isEmpty ? 'Create your first request' : 'New request'}
+          </Button>
         }
       />
     </div>

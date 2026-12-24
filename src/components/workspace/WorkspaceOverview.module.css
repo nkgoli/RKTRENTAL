@@ -17,10 +17,28 @@
 .unitsArea:empty {
   display: none;
 }
+.bandActions {
+  gap: 8px;
+}
+/* The icon has no edge of its own, so it may stand closer. */
+.bandActions > :global(.action-icon) {
+  margin-left: -4px;
+}
 /* On a phone the words of the buttons do, and all three fit on the line. */
 @media (max-width: 640px) {
   .bandActions > :not(:global(.action-icon)) svg {
     display: none;
+  }
+}
+@media (max-width: 380px) {
+  .bandActions {
+    gap: 4px;
+  }
+  .bandActions > :not(:global(.action-icon)) {
+    padding-inline: 10px;
+  }
+  .bandActions > :global(.action-icon) {
+    margin-left: -8px;
   }
 }
 /* Phones follow property-mobile: units before the details panel. */
@@ -362,8 +380,11 @@
   border-radius: 8px;
 }
 .timelineDisclosure {
-  padding: 4px var(--rr-card-pad) 16px;
+  padding: 4px var(--rr-card-pad);
   border-top: 1px solid var(--rr-border);
+}
+.timelineDisclosure[open] {
+  padding-bottom: 16px;
 }
 .timelineDisclosure[open] > summary {
   margin-bottom: 8px;
@@ -400,6 +421,7 @@
 .facts {
   display: grid;
   grid-template-columns: 108px minmax(0, 1fr);
+  align-items: baseline;
   gap: 12px 16px;
   margin: 0;
   font-size: 14px;
@@ -412,7 +434,6 @@
   }
 }
 .facts dt {
-  align-self: center;
   color: var(--design-muted);
 }
 .facts dd {
@@ -447,7 +468,7 @@
 }
 .facts dd input:read-only,
 .facts dd select:disabled {
-  background: var(--design-background);
+  background-color: var(--design-background);
   color: var(--design-muted);
   opacity: 1;
 }

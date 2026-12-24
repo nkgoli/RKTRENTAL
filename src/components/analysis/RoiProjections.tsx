@@ -18,7 +18,7 @@ import {
   ComboChart,
   ExactTable,
   Figure,
-  InfoTip,
+  InfoLabel,
   Insight,
   MoreDetail,
   Segmented,
@@ -258,8 +258,9 @@ function CashFlowCumulative({ rows, result }: { rows: Row[]; result: ProjectionR
       <Insight>
         {be != null ? (
           <>
-            <span>Breakeven: Year {be}</span>
-            <InfoTip label="breakeven">First year cumulative cash flow turns positive</InfoTip>
+            <InfoLabel text={`Breakeven: Year ${be}`} label="breakeven">
+              First year cumulative cash flow turns positive
+            </InfoLabel>
           </>
         ) : (
           <span>No breakeven by Year {at.year}</span>

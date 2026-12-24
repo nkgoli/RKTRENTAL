@@ -14,6 +14,7 @@ import { saveLeaseDraftAction, startLeaseAction } from '@/app/(manager)/leases/n
 import type { OwnerChoice } from '@/app/(manager)/owners/actions';
 import { HomeArt, type HomeKind } from '@/components/art/HomeArt';
 import { ConfirmDialog, Dialog, cx } from '@/components/ui';
+import { Dots } from '@/components/ui/Dots';
 import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
 import { leaseLook } from '@/components/lease-document/LeaseSheet';
 import { useAutosave, type SaveOutcome } from '@/components/lease-document/useAutosave';
@@ -506,7 +507,9 @@ export function LeaseBuilder(props: LeaseBuilderProps) {
           <HomeArt seed={props.property.id} kind={props.homeKind} />
         </span>
         <div className={styles.identity}>
-          <h1>{props.placeLabel}</h1>
+          <h1>
+            <Dots items={props.placeLabel} />
+          </h1>
           <p>
             <span className={styles.kind}>{renewId ? 'Renewal' : 'New lease'}</span>
             <span className={cx(ws.status, styles.status)} data-tone={tone} role="status">

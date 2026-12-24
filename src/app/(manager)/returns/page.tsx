@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/RouteStates';
 import { KpiCard } from '@/components/dashboard/KpiCard';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
+import { Dots } from '@/components/ui/Dots';
 import { Alert } from '@/components/ui/Feedback';
 import { requireManagerRole } from '@/lib/auth/access';
 import { listMortgages } from '@/lib/mortgages/service';
@@ -30,6 +31,8 @@ export const dynamic = 'force-dynamic';
 
 /** Returns are summaries: whole dollars, like the rest of the reports. */
 const formatUsd = (cents: number) => formatMoney(Math.round(cents) / 100);
+const unitsLine = ({ units, occupied }: { units: number; occupied: number }) =>
+  `${units} ${units === 1 ? 'unit' : 'units'} · ${occupied} occupied`;
 
 type SearchParams = Promise<{
   period?: string;
@@ -312,8 +315,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
                       <span>
                         <strong>{property.propertyName}</strong>
                         <small>
-                          {property.units} {property.units === 1 ? 'unit' : 'units'} ·{' '}
-                          {property.occupied} occupied
+                          <Dots items={unitsLine(property)} />
                         </small>
                       </span>
                     </Link>
@@ -336,9 +338,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
                       <span>
                         <strong>Portfolio</strong>
                         <small>
-                          {overview.portfolio.units}{' '}
-                          {overview.portfolio.units === 1 ? 'unit' : 'units'} ·{' '}
-                          {overview.portfolio.occupied} occupied
+                          <Dots items={unitsLine(overview.portfolio)} />
                         </small>
                       </span>
                     </div>

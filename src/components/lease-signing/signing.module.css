@@ -294,7 +294,7 @@
   align-items: center;
   justify-content: space-between;
   min-height: 64px;
-  padding: 0 max(24px, calc(50% - 416px));
+  padding: 0 max(24px, calc(50% - 456px));
   border-bottom: 1px solid var(--rr-border);
   background: var(--design-surface);
 }
@@ -307,8 +307,9 @@
   font-weight: 600;
   text-decoration: none;
 }
+/* As wide as the tenant's other pages. */
 .listBody {
-  max-width: 880px;
+  max-width: 960px;
   margin: 0 auto;
   padding: 40px 24px 64px;
 }
@@ -452,7 +453,7 @@
     grid-template-columns: auto minmax(0, 1fr);
   }
   .leaseActions {
-    grid-column: 1 / -1;
+    grid-column: 2;
     justify-content: flex-start;
   }
   .listBody > header {

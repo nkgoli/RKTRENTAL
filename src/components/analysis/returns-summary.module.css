@@ -129,6 +129,28 @@ p.caption {
 .table td {
   position: relative;
 }
+.partial i {
+  font-style: normal;
+}
+/* On a phone the labels wrap and "partial" stands under its amount: four columns fit. */
+@media (max-width: 640px) {
+  .table {
+    font-size: 13px;
+  }
+  .table :is(th, td) {
+    padding-inline: 4px;
+  }
+  .table th[scope='row'] {
+    white-space: normal;
+  }
+  .partial {
+    display: block;
+    font-size: 12px;
+  }
+  .partial i {
+    display: none;
+  }
+}
 /* On desktop the explanatory last column wraps so every column stays in view. */
 @media (min-width: 1024px) {
   .table td:last-child {
@@ -159,8 +181,10 @@ p.caption {
   gap: 8px 24px;
   margin: 0;
 }
+/* The values of a row stand on one line, also beside a label of two lines. */
 .inputGroup dl > div {
   display: grid;
+  grid-template-rows: 1fr auto;
   gap: 2px;
   min-width: 0;
   padding: 8px 0;

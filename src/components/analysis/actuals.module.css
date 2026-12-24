@@ -98,6 +98,7 @@
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: -1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
@@ -215,7 +216,7 @@
   font-variant-numeric: tabular-nums;
 }
 .list {
-  margin: 12px 0 0;
+  margin: 0;
 }
 .list > div {
   display: flex;
@@ -262,7 +263,7 @@
   }
   .custom {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(154px, 1fr));
     width: 100%;
   }
   .custom > span {
@@ -274,7 +275,12 @@
   .custom input {
     width: 100%;
     min-width: 0;
-    padding-inline: 8px;
+    padding-inline: 8px 6px;
+    letter-spacing: -0.02em;
+  }
+  .custom input::-webkit-calendar-picker-indicator {
+    margin-left: 0;
+    padding: 0;
   }
   .chips button {
     min-height: 44px;
@@ -334,9 +340,21 @@
     min-width: 0;
     text-align: right;
   }
+  .needed ul {
+    gap: 16px;
+  }
   .needed li {
     flex-direction: column;
     align-items: flex-start;
+    gap: 4px;
+  }
+  /* The room for a finger lies over the gaps. */
+  .needed li a,
+  .needed li .linkButton {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -12px;
   }
   .links button {
     min-height: 44px;

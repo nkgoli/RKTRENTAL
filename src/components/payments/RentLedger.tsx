@@ -8,6 +8,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Dots } from '@/components/ui/Dots';
 import type { PaymentEntry } from '@/lib/ledger';
 import { formatMoney } from '@/lib/ledger/statement';
+import { wholeDays } from '@/lib/properties/format';
 import {
   foldSettledRows,
   paidDateLabel,
@@ -324,7 +325,12 @@ export function RentLedgerRows({
           ? { visible: group.rows, settled: null }
           : foldSettledRows(group.rows);
         return (
-          <div key={group.id} className={styles.group} data-active={group.active}>
+          <div
+            key={group.id}
+            className={styles.group}
+            data-active={group.active}
+            data-checks={selection && current !== 'payments' ? true : undefined}
+          >
             {groupHeadings && (
               <button
                 type="button"
@@ -430,7 +436,7 @@ function ChargeDetail({ row, group }: { row: LedgerRowView; group: RentLedgerGro
       <dl className={styles.detailFacts}>
         <div className={styles.detailLease}>
           <dt>Lease</dt>
-          <dd>{[group.heading, group.meta].filter(Boolean).join(' · ')}</dd>
+          <dd>{wholeDays([group.heading, group.meta].filter(Boolean).join(' · '))}</dd>
         </div>
         <div>
           <dt>Type</dt>

@@ -129,7 +129,7 @@
   position: relative;
   border-radius: 20px;
   background: var(--rr-hero) url('/neighborhood.svg') right bottom / min(48%, 224px) auto no-repeat;
-  padding: 20px;
+  padding: var(--rr-card-pad);
   color: white;
   display: grid;
   grid-template-columns: minmax(0, 65%);
@@ -288,7 +288,7 @@
 .activity {
   list-style: none;
   margin: 0;
-  padding: 0 16px;
+  padding: 0 var(--rr-card-pad);
   background: var(--design-surface);
   border: 1px solid var(--rr-border);
   border-radius: var(--design-radius);
@@ -412,9 +412,6 @@
   min-height: 44px;
   margin-block: -12px;
 }
-.homeLease .documents {
-  padding: 18px 20px;
-}
 .documents .document {
   border-top: 1px solid var(--rr-border);
   border-bottom: 0;
@@ -507,9 +504,6 @@
   }
   .homeLease .rentHero :global(.amount) {
     font-size: 36px;
-  }
-  .homeLease .documents {
-    padding: 16px;
   }
 }
 

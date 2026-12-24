@@ -58,6 +58,8 @@
   align-items: center;
   gap: 4px;
   min-height: 28px;
+  /* The arrow ends on the card's line. */
+  margin-right: -6px;
   padding: 2px 4px;
   border: 0;
   background: none;
@@ -122,7 +124,7 @@
 .name {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   font-size: 13px;
   color: var(--design-text);
 }
@@ -219,7 +221,7 @@
 .toggle button[type] {
   border: 1px solid var(--rr-border);
   border-radius: 999px;
-  min-height: 28px;
+  min-height: 30px;
   padding: 2px 10px;
   font-size: 13px;
   font-weight: 500;
@@ -325,6 +327,13 @@
 .exitTable td {
   padding: 8px 12px;
 }
+.exitTable tr > :first-child {
+  padding-left: 16px;
+}
+/* The eye, not its button, stands as far from the edge as the first column. */
+.exitTable tr > :last-child {
+  padding-right: 8px;
+}
 .exitTable td[data-tone='red'] {
   color: var(--design-danger);
 }
@@ -406,7 +415,7 @@
 .insightCard header > span {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 .insightCard select {
   min-height: 28px;
@@ -452,7 +461,7 @@
   gap: 4px;
 }
 .years button[type] {
-  min-height: 28px;
+  min-height: 30px;
   min-width: 40px;
   padding: 2px 10px;
   border: 1px solid var(--rr-border);
@@ -472,6 +481,7 @@
 }
 .years .clear[type] {
   min-width: 0;
+  margin-right: -7px;
   padding: 2px 6px;
   border-color: transparent;
   background: none;
@@ -518,6 +528,10 @@
 }
 
 /* Exit probe: saved vs probe line, fields in a row on wide screens, actions together. */
+.probe > section {
+  border: 0;
+  box-shadow: none;
+}
 .probeState {
   display: grid;
   gap: 4px;
@@ -567,6 +581,7 @@
   align-items: center;
   gap: 12px 20px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 .span {
   margin: 0;
@@ -596,6 +611,8 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
   font-size: 13px;
   color: var(--design-muted);
 }
@@ -603,6 +620,8 @@
   white-space: nowrap;
 }
 .metric select {
+  flex: 0 1 auto;
+  min-width: 0;
   min-height: 30px;
   padding: 2px 10px;
   border: 1px solid var(--rr-border);
@@ -615,7 +634,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 28px;
+  min-height: 30px;
   padding: 2px 12px;
   border: 1px solid var(--rr-border);
   border-radius: 999px;
@@ -657,6 +676,7 @@
   align-items: center;
   gap: 4px;
   min-height: 28px;
+  margin-right: -4px;
   padding: 4px;
   border: 0;
   background: none;

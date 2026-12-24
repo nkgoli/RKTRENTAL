@@ -6,6 +6,7 @@ import { firstPositiveAfterNegative, wholeDollars } from '@/lib/analysis/chart-d
 import { riskFactors, riskLevel, riskScore, sortFactors } from '@/lib/analysis/deal-insights';
 import { DeltaNote } from './RoiWhatIf';
 import d from './deal-panels.module.css';
+import c from './roi-chart.module.css';
 const pct = (v: number | null | undefined) =>
   v == null || !Number.isFinite(v) ? 'Unavailable' : `${(v * 100).toFixed(2)}%`;
 const ratio = (v: number | null | undefined) =>
@@ -190,7 +191,7 @@ export function DealSnapshot({
             </span>
           </div>
         )}
-        <details className={d.riskDisclosure}>
+        <details className={`${c.more} ${d.riskDisclosure}`}>
           <summary>
             What drives the risk score
             {score == null ? ' · unavailable' : ''}

@@ -13,7 +13,6 @@ import { AddPaymentMethods, PayForm } from './PayForm';
 import { PortalTitle } from '../_components/PortalTitle';
 import portal from '../portal.module.css';
 import styles from './pay.module.css';
-import { PayIcon } from './PayIcon';
 import { unitName } from '@/lib/properties/format';
 
 export const dynamic = 'force-dynamic';
@@ -223,9 +222,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
           <h2 id="receipts-title" style={{ fontSize: 16 }}>
             Recent receipts
           </h2>
-          <Link href="/lease" style={{ fontSize: 13, fontWeight: 600 }}>
-            Documents <PayIcon name="arrow" />
-          </Link>
+          <Link href="/lease">Documents →</Link>
         </div>
         {view.receipts.length > 0 ? (
           <ul className={styles.receiptList}>

@@ -27,6 +27,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* On one line a long property name gives way, so the unit after it stays readable. */
+@media (min-width: 561px) {
+  .identity h1 > span > span {
+    display: flex;
+  }
+  .identity h1 > span > span > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .identity h1 > span > span > span + span {
+    flex: none;
+    margin-left: 0.25em;
+  }
+}
 .identity p {
   display: flex;
   align-items: center;
@@ -496,7 +510,8 @@
 }
 .receipt {
   margin-top: 8px;
-  padding: 4px 18px;
+  /* Its words stand under those of the bordered rows above. */
+  padding: 4px 15px;
   border-radius: 14px;
   background: var(--hue-tint);
 }
@@ -792,9 +807,12 @@
   border-radius: 0;
   box-shadow: none;
 }
+/* The clause in colour reaches past the text on both sides. */
 .previewDialog [role='region'] {
-  padding: 0;
+  margin-inline: -16px;
+  padding: 0 16px;
   outline: none;
+  background: none;
 }
 
 /* ------------------------------------------------------------------------------- Started */
@@ -1014,7 +1032,7 @@
 }
 @media (max-width: 820px) {
   .bar {
-    padding: 10px 12px 0;
+    padding: 10px 16px 0;
   }
   .identity {
     /* The page's own sheet gives this row more room. */
@@ -1036,6 +1054,10 @@
     width: 22px;
     height: 30px;
   }
+  /* Clear of the last step's name. */
+  .rider[data-ready] {
+    margin-left: -8px;
+  }
   .stepHead h2 {
     font-size: 24px;
   }
@@ -1049,7 +1071,7 @@
   }
   .foot {
     min-height: 64px;
-    padding: 0 12px;
+    padding: 0 16px;
   }
   .main {
     min-width: 0;
@@ -1058,7 +1080,7 @@
     width: 204px;
   }
   .picker {
-    padding: 16px 12px;
+    padding: 16px;
   }
   .pickerCard {
     padding: 20px;
@@ -1075,7 +1097,7 @@
     flex-wrap: wrap;
   }
   .strip {
-    padding: 8px 12px;
+    padding: 8px 16px;
   }
 }
 @media (max-width: 560px) {
@@ -1112,6 +1134,14 @@
   .foot[data-last] .main {
     flex: 1 1 100%;
     order: -1;
+  }
+}
+@media (max-width: 380px) {
+  .step {
+    font-size: 10.5px;
+  }
+  .foot[data-last] :global(.btn) {
+    padding-inline: 8px;
   }
 }
 @media (max-width: 480px) {

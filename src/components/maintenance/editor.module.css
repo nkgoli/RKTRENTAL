@@ -17,6 +17,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
+  margin-bottom: calc(var(--rr-gap) - 16px);
 }
 
 .badges {
@@ -42,11 +43,17 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
-    'alert'
     'details'
     'side';
   gap: var(--rr-gap);
   min-width: 0;
+}
+
+.withAlert {
+  grid-template-areas:
+    'alert'
+    'details'
+    'side';
 }
 
 .alertArea {
@@ -498,6 +505,7 @@
     position: sticky;
     bottom: calc(72px + env(safe-area-inset-bottom));
     z-index: 5;
+    margin-bottom: -12px;
     padding: 12px 0;
     background: var(--design-surface);
   }

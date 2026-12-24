@@ -160,7 +160,15 @@ export function ActualsToComplete({
 function actualText(row: ComparisonRow) {
   const { actual } = row;
   if (actual.status === 'unavailable') return 'Not recorded';
-  if (actual.status === 'partial') return `${usd(actual.cents)} · partial`;
+  if (actual.status === 'partial')
+    return (
+      <>
+        {usd(actual.cents)}
+        <span className={styles.partial}>
+          <i> · </i>partial
+        </span>
+      </>
+    );
   if (actual.status === 'zero') return usd(0);
   return usd(actual.cents);
 }
@@ -374,7 +382,7 @@ export function OptionalInputs({
                 <div key={field.path}>
                   <dt>
                     {field.label}
-                    {field.optional ? ' · optional' : ''}
+                    {field.optional ? '\u00a0·\u00a0optional' : ''}
                   </dt>
                   <dd>
                     {shownValue(field.label, values[field.path])}

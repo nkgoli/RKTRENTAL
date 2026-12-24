@@ -47,7 +47,7 @@ import { canReopen } from '@/lib/leases/reopen';
 import { termsLocked } from '@/lib/leases/service';
 import { sessionChannel } from '@/lib/mail/channel';
 import { propertiesDb } from '@/lib/properties/data';
-import { formatAddress, formatDate, initials, unitName } from '@/lib/properties/format';
+import { formatAddress, formatDate, initials, unitName, wholeDays } from '@/lib/properties/format';
 import { EditTermsForm, FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
 import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
 import { EditLeaseButton } from './EditLeaseButton';
@@ -260,13 +260,13 @@ export default async function LeaseDetailPage({
   const lateFee = toCents(lease.lateFee)
     ? `${money(lease.lateFee)} after ${lease.graceDays} ${lease.graceDays === 1 ? 'day' : 'days'}`
     : 'None';
-  const termLine = listedTerm(lease, now, nextStart(lease));
+  const termLine = wholeDays(listedTerm(lease, now, nextStart(lease)));
   const { monthly } = spanOf(lease, now, nextStart(lease));
   // A term that goes on from month to month says so beside its dates.
   const termFact =
     lease.term === 'FIXED_THEN_MONTHLY' && (active || lease.status === 'DRAFT') ? (
       <>
-        {term(lease.startDate, lease.endDate)}
+        {wholeDays(term(lease.startDate, lease.endDate))}
         <small>{monthly ? termLine : 'Then month to month'}</small>
       </>
     ) : (
@@ -394,6 +394,27 @@ export default async function LeaseDetailPage({
     </ol>
   );
 
+  /** Below the unit. A draft has no charges yet, so there they stand under the empty list. */
+  const isDraft = lease.status === 'DRAFT';
+  const documents = (
+    <section className={isDraft ? 'card' : undefined} aria-labelledby="lease-documents-card">
+      <CardHead title="Documents" id="lease-documents-card">
+        <GoLink href={tabHref('documents')}>All documents</GoLink>
+      </CardHead>
+      {papers.length ? (
+        <ul className={signingStyles.files}>
+          {papers.map(({ id, name, mimeType }) => (
+            <li key={id}>
+              <span>{name}</span>
+              <FileLinks id={id} name={name} mimeType={mimeType} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No lease or addendums on file.</p>
+      )}
+    </section>
+  );
   /** Terms, tenants, unit and documents: one quiet column beside the overview's charges. */
   const detailsCard = (
     <aside className={cx('card', styles.details)} aria-label="Lease details">
@@ -469,23 +490,7 @@ export default async function LeaseDetailPage({
           </div>
         </div>
       </section>
-      <section aria-labelledby="lease-documents-card">
-        <CardHead title="Documents" id="lease-documents-card">
-          <GoLink href={tabHref('documents')}>All documents</GoLink>
-        </CardHead>
-        {papers.length ? (
-          <ul className={signingStyles.files}>
-            {papers.map(({ id, name, mimeType }) => (
-              <li key={id}>
-                <span>{name}</span>
-                <FileLinks id={id} name={name} mimeType={mimeType} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">No lease or addendums on file.</p>
-        )}
-      </section>
+      {!isDraft && documents}
     </aside>
   );
 
@@ -689,6 +694,7 @@ export default async function LeaseDetailPage({
                       reminderHrefs={reminderHrefs}
                     />
                   </section>
+                  {isDraft && documents}
                   <section className="card" aria-labelledby="lease-activity-card">
                     <CardHead title="Activity" id="lease-activity-card">
                       {activities.length > 5 && (

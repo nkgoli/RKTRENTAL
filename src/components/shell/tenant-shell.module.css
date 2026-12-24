@@ -172,10 +172,20 @@
   .header :global(.title) {
     display: none;
   }
+  /* The mark and the name as large and as close as on every other page. */
+  .header :global(.brand-mark) {
+    margin-left: -6px;
+  }
+  .header :global(.brand-mark svg) {
+    width: 32px;
+    height: 32px;
+  }
   .wordmark {
     display: block;
+    margin-left: -10px;
     color: var(--rr-hero);
     font: 600 22px var(--design-heading-font);
+    letter-spacing: -0.035em;
   }
   .topTabs {
     display: flex;

@@ -15,7 +15,7 @@ import {
   ComboChart,
   Donut,
   ExactTable,
-  InfoTip,
+  InfoLabel,
   MiniBar,
   MoreDetail,
   Segmented,
@@ -134,14 +134,10 @@ export function OutcomeCard({ result }: { result: ProjectionResult }) {
     <ChartCard
       title="Wealth created"
       subtitle={
-        <>
-          By year {w.year}{' '}
-          <InfoTip label="wealth created">
-            Included: cumulative operating cash flow, loan principal repaid and property value
-            change (appreciation and after-repair value). Excluded: selling costs, taxes and sale
-            proceeds.
-          </InfoTip>
-        </>
+        <InfoLabel text={`By year ${w.year}`} label="wealth created">
+          Included: cumulative operating cash flow, loan principal repaid and property value change
+          (appreciation and after-repair value). Excluded: selling costs, taxes and sale proceeds.
+        </InfoLabel>
       }
       controls={horizon}
     >
@@ -365,8 +361,11 @@ export function ProjectionMilestones({ result }: { result: ProjectionResult }) {
                 section.lines.map((line) => (
                   <tr key={line.label} data-strong={line.strong || undefined}>
                     <th scope="row">
-                      {line.label}
-                      {line.info && <InfoTip label={line.label}>{line.info}</InfoTip>}
+                      {line.info ? (
+                        <InfoLabel text={line.label}>{line.info}</InfoLabel>
+                      ) : (
+                        line.label
+                      )}
                     </th>
                     {line.values.map((v, i) => (
                       <td key={years[i]} data-tone={tone(line, v)}>

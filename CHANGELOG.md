@@ -171,8 +171,20 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Pages with many leases load much faster. With the 69 sample units, Home takes the server 0.1 seconds instead of 0.8, Reminders and Documents 0.2 instead of 0.9, and a building with 24 units 0.2 instead of 1.5. They all loaded the full text of every lease without showing it, so each new lease made them slower.
 - Leases that end on the same day keep their order, on Home and on the Leases page. It could change from one visit to the next.
 
+### Layout
+
+- Cards, rows, labels, figures and buttons line up on every page, for managers and tenants, on laptops, tablets and phones. Cards that follow each other are 24 pixels apart everywhere.
+- Wide tables stay inside their card on tablets and small laptops. On a phone, the first tables of **Returns & ROI** fit the screen, and **View all 10 years** no longer makes the page twice as wide.
+- Every drop-down list has the same arrow. Dialogs share one title line, and one width on a phone.
+- In forms, **Cancel** comes first and the button that saves is the last one on the right.
+- The two columns of a tenant's page and of a draft lease end close to each other, without a large empty card. A tenant's page shows six payments at a time and the five latest entries of the history, with **Show all** for the rest.
+- A browser test measures the main pages at three widths, so that cards and tables stay in line.
+
 ### Small corrections
 
+- **Add unit** keeps what was typed when the unit number is taken. It used to empty the form.
+- **Show all** in a tenant's history really shows all notes. Only the twelve latest entries could be seen before.
+- In the lease builder, a long property name is shortened instead of the unit after it.
 - On a phone, **Review reminder** next to a late charge no longer runs into **Details**.
 - Home counts occupied homes the way the property pages do, so the total and the list below it agree.
 - Home no longer counts cancelled repairs as open or shows one as urgent, and its line about applications has the numbers of the Applications page.

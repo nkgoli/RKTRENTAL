@@ -146,8 +146,8 @@
     position: sticky;
     bottom: calc(72px + env(safe-area-inset-bottom));
     z-index: 5;
-    margin-inline: -4px;
-    padding: 12px 4px;
+    margin-bottom: -12px;
+    padding: 12px 0;
     background: var(--design-surface);
   }
 }

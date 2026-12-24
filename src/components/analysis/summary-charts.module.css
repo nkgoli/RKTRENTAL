@@ -196,6 +196,7 @@
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: -1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
@@ -231,10 +232,25 @@
     margin-right: 4px;
   }
 }
+/* A phone has room for the figures, not for their bars. */
+@container (max-width: 420px) {
+  .table tbody th[scope='row'] {
+    min-width: 0;
+    padding-right: 0;
+  }
+  .table thead th,
+  .table td {
+    padding-inline: 3px;
+  }
+  .table td > span {
+    display: none;
+  }
+}
 
 /* Summary cards in the shared Redisgn card and table look. */
 .plainCard {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-content: start;
   min-width: 0;
@@ -273,5 +289,8 @@
   }
   .plainTable :is(th, td) {
     padding-inline: 4px;
+  }
+  .plainTable th[scope='row'] {
+    white-space: normal;
   }
 }

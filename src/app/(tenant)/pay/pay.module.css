@@ -154,6 +154,7 @@
 }
 /* Text-style trigger: aligned with the form edge instead of inset by pill padding. */
 .addMethods > :global(.btn-ghost) {
+  margin-left: -1px;
   padding-inline: 0;
 }
 .methodChoices {

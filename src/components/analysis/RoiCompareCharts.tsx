@@ -82,7 +82,7 @@ export function ScatterChart({
     narrow ? 4 : 5,
   );
   const ys = niceScale([...points.map((p) => p.y), ...refLines.map((r) => r.value)], 5);
-  const m = { top: 16, right: narrow ? 8 : 16, bottom: 44, left: 52 };
+  const m = { top: 16, right: 0, bottom: 44, left: 52 };
   const iw = Math.max(1, width - m.left - m.right);
   const ih = height - m.top - m.bottom;
   const x = (v: number) => m.left + ((v - xs.min) / (xs.max - xs.min)) * iw;
@@ -166,7 +166,11 @@ export function ScatterChart({
           {xs.ticks.map((t) => (
             <g key={`x${t}`} className={c.grid}>
               <line x1={x(t)} x2={x(t)} y1={m.top} y2={m.top + ih} />
-              <text x={x(t)} y={m.top + ih + 18} textAnchor="middle">
+              <text
+                x={x(t)}
+                y={m.top + ih + 18}
+                textAnchor={t === xs.ticks.at(-1) ? 'end' : 'middle'}
+              >
                 {`${t}%`}
               </text>
             </g>
@@ -190,7 +194,7 @@ export function ScatterChart({
           </text>
           <text
             className={c.ytitle}
-            transform={`translate(12 ${m.top + ih / 2}) rotate(-90)`}
+            transform={`translate(10 ${m.top + ih / 2}) rotate(-90)`}
             textAnchor="middle"
           >
             {yTitle}

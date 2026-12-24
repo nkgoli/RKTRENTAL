@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Icon } from '@/components/shell/Icons';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EmailLink } from '@/components/ui/EmailLink';
 import { Alert, Steps } from '@/components/ui/Feedback';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
@@ -489,7 +490,7 @@ export function MaintenanceEditor({
                 <div className={styles.vendorContact}>
                   {vendor.trade && <strong>{vendor.trade}</strong>}
                   {vendor.phone && <a href={`tel:${vendor.phone}`}>{vendor.phone}</a>}
-                  {vendor.email && <a href={`mailto:${vendor.email}`}>{vendor.email}</a>}
+                  {vendor.email && <EmailLink address={vendor.email} />}
                 </div>
               )}
             </fieldset>

@@ -304,6 +304,9 @@ body {
   .page {
     padding: 0 32px 40px;
   }
+  .appbar {
+    padding-inline: 32px;
+  }
 }
 @media (min-width: 1024px) {
   .topbar {
@@ -672,6 +675,9 @@ a.summary-stat:hover {
   text-align: right;
   white-space: nowrap;
 }
+.table .end > :is(.btn, .action, .row-menu) {
+  vertical-align: middle;
+}
 .row-end {
   display: flex;
   align-items: center;
@@ -745,7 +751,6 @@ a.summary-stat:hover {
   display: flex;
   align-items: center;
   min-height: 44px;
-  margin-bottom: -1px;
   padding: 0;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -868,6 +873,23 @@ a.summary-stat:hover {
 .field textarea {
   min-height: 112px;
 }
+/* One arrow for every select. The browser's own would push the words 4px further in than those of the
+   fields around it. */
+select:not([multiple]):not([size]) {
+  padding-right: 34px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 14px;
+  text-overflow: ellipsis;
+}
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]) {
+    appearance: auto;
+    background-image: none;
+  }
+}
 
 @media (max-width: 640px) {
   .btn {
@@ -908,8 +930,13 @@ h3.eyebrow,
   border-radius: var(--design-radius);
   text-align: left;
 }
-.dialog-head h2 {
-  font-weight: 500;
+/* The same title in every dialog, also in one that stands inside a card. */
+.dialog.dialog .dialog-head h2 {
+  margin: 0;
+  padding: 0;
+  font: 500 18px/1.3 var(--design-heading-font);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 
 /* Focus must clear the sticky app header and bottom navigation on smaller screens. */
@@ -991,10 +1018,11 @@ button.appbar-icon {
   font-size: 13px;
   margin-block: 10px;
 }
+/* The icons stand on the dialog's line; the tint of a row reaches beyond it. */
 .page-finder ul {
   list-style: none;
   padding: 0;
-  margin: 0;
+  margin: 0 -10px;
 }
 .page-finder a {
   display: flex;
@@ -1015,7 +1043,6 @@ button.appbar-icon {
 }
 @media (max-width: 380px) {
   .appbar {
-    padding-inline: 10px;
     gap: 4px;
   }
   .appbar-actions {

@@ -6,6 +6,7 @@ import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
 import { statusLabel, term, unitLabel } from '@/lib/leases/format';
+import { wholeDays } from '@/lib/properties/format';
 import { FileLinks } from './FileLinks';
 import styles from './signing.module.css';
 
@@ -114,7 +115,7 @@ export function LeaseAgreementList({
           </span>
           <div className={styles.lease}>
             <strong>{unitLabel(lease.unit.property, lease.unit)}</strong>
-            <span>{term(lease.startDate, lease.endDate, lease.term === 'MONTHLY')}</span>
+            <span>{wholeDays(term(lease.startDate, lease.endDate, lease.term === 'MONTHLY'))}</span>
           </div>
           <div className={styles.leaseActions}>
             {state && <Badge tone={state.tone}>{state.label}</Badge>}

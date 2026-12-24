@@ -255,17 +255,22 @@
 /* At most four in a row, fewer where they would get narrow. */
 .occupancy {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(max(196px, (100% - 3 * var(--rr-gap)) / 4), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(207px, (100% - 3 * var(--rr-gap)) / 4), 1fr));
   gap: 20px var(--rr-gap);
   margin: 0 0 16px;
   padding: 0;
   list-style: none;
 }
+@media (max-width: 1023px) {
+  .occupancy {
+    column-gap: 16px;
+  }
+}
 .occupancy a {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: 10px;
+  column-gap: 8px;
   color: var(--design-text);
   font-size: 14px;
 }

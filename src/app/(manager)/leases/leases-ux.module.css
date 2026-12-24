@@ -51,10 +51,25 @@
     overflow: visible;
   }
 }
+@media (min-width: 1140px) {
+  .scroll td[data-cell='title'] strong {
+    white-space: nowrap;
+  }
+}
 /* With less room, the first and the last day stand below each other. */
 @media (min-width: 641px) and (max-width: 1139px) {
   .scroll td[data-cell='sub'] {
     max-width: 120px;
+  }
+}
+@media (min-width: 641px) and (max-width: 819px) {
+  .scroll td[data-cell='actions'] > :global(.btn) {
+    padding-inline: 0;
+  }
+  .scroll tr td[data-cell='actions'] > :global(.action-danger) {
+    width: 32px;
+    min-width: 0;
+    margin-right: -9px;
   }
 }
 @media (max-width: 640px) {

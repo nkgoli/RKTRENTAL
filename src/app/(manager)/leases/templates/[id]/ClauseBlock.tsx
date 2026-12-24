@@ -124,7 +124,6 @@ export const ClauseBlock = memo(function ClauseBlock({
                 </optgroup>
               ))}
             </select>
-            <Glyph name="chevron" />
           </label>
           <RowMenu
             label={`More for ${item.title.trim() || `Clause ${state.number}`}`}

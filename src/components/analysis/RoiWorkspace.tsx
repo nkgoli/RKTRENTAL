@@ -1277,7 +1277,10 @@ export function RoiWorkspace({
                             onCompare={() => changeView('actual')}
                           />
                         )}
-                        <div className={styles.twoOne}>
+                        <div
+                          className={styles.twoOne}
+                          data-stacked={(whatIfOpen && !narrow) || undefined}
+                        >
                           {shownResult ? (
                             <NetCashFlowYears key={`cash-${selected}`} result={shownResult} />
                           ) : null}
@@ -1387,7 +1390,8 @@ export function RoiWorkspace({
                                   <ul className={styles.sources} aria-label="Assumption sources">
                                     {sources.map((s) => (
                                       <li key={s.key}>
-                                        <strong>{s.label}</strong> · {s.source}
+                                        <strong>{s.label}</strong>
+                                        {`\u00a0·\u00a0${s.source}`}
                                       </li>
                                     ))}
                                   </ul>

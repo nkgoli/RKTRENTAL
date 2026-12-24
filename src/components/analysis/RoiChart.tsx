@@ -343,6 +343,29 @@ export function InfoTip({ label, children }: { label: string; children: ReactNod
   );
 }
 
+/** A label with its ⓘ: the mark stays beside the last word instead of starting a line. */
+export function InfoLabel({
+  text,
+  label = text,
+  children,
+}: {
+  text: string;
+  /** What the explanation is about, when the text itself does not say so. */
+  label?: string;
+  children: ReactNode;
+}) {
+  const last = text.lastIndexOf(' ') + 1;
+  return (
+    <>
+      {text.slice(0, last)}
+      <span className={c.infoLabel}>
+        {text.slice(last)}
+        <InfoTip label={label}>{children}</InfoTip>
+      </span>
+    </>
+  );
+}
+
 /** A row of figures above a chart: muted label over the value, no boxes. */
 export function Tiles({
   items,
@@ -737,8 +760,9 @@ export function ComboChart({
         : unit === 'Percent'
           ? `${v.toFixed(step < 1 ? 1 : 0)}%`
           : v.toFixed(step < 1 ? 1 : 0);
-  const labelW = Math.max(...scale.ticks.map((t) => axis(t).length)) * (narrow ? 6.4 : 7);
-  const m = { top: 18, right: narrow ? 4 : 8, bottom: 28, left: Math.ceil(labelW) + 10 };
+  const labelW = Math.max(...scale.ticks.map((t) => axis(t).length)) * (narrow ? 7.1 : 7.7);
+  // The axis labels start on the card's left line and the grid ends on its right line.
+  const m = { top: 18, right: 0, bottom: 28, left: Math.ceil(labelW) + 8 };
   const innerW = Math.max(1, width - m.left - m.right);
   const innerH = h - m.top - m.bottom;
   const band = innerW / Math.max(1, n);

@@ -686,7 +686,7 @@ export function TemplateEditor({
           )}
         </div>
         <div
-          className={ws.status}
+          className={cx(ws.status, styles.status)}
           data-tone={unsaved ? 'bad' : saving ? 'busy' : hasDraft ? 'draft' : 'ok'}
         >
           <span role="status">{status}</span>

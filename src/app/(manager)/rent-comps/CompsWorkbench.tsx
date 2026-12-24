@@ -292,7 +292,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
       <CardHeader
         title="Comparable rentals"
         action={
-          <span className="muted">
+          <span className={styles.aside}>
             {countComps(rows.length)} found · {included.length} included
           </span>
         }
@@ -303,7 +303,11 @@ export function CompsWorkbench(props: WorkbenchProps) {
         aria-label="Comparable rentals table"
         tabIndex={0}
       >
-        <table className="table" aria-label="Comparable rentals">
+        <table
+          className={`table ${styles.comps}`}
+          aria-label="Comparable rentals"
+          data-mobile="cards"
+        >
           <thead>
             <tr>
               <th scope="col" aria-label="Include" />
@@ -617,7 +621,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
           <Card flush>
             <CardHeader
               title="Nearest comps"
-              action={<span className="muted">Within {radiusMiles} mi</span>}
+              action={<span className={styles.aside}>Within {radiusMiles} mi</span>}
             />
             <div className={styles.nearest}>
               {nearest.length === 0 && <p className="muted">No included comps.</p>}
@@ -637,7 +641,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
           {distribution}
         </div>
 
-        <Card>
+        <Card className={styles.besideList}>
           <CardHeader
             title="Market summary"
             action={

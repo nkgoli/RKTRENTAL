@@ -33,8 +33,8 @@ export function Mortgages({
           <h3>{several ? 'Mortgages' : 'Mortgage'}</h3>
           {running.length > 1 && <span className="muted">{formatMoney(cost)} a month</span>}
         </div>
-        <Button size="sm" onClick={() => setOpen('new')}>
-          + Add mortgage
+        <Button size="sm" icon="plus" onClick={() => setOpen('new')}>
+          Add mortgage
         </Button>
       </div>
       {mortgages.length ? (

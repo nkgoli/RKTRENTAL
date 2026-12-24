@@ -3,7 +3,6 @@
 import { useId, useState } from 'react';
 import { cx } from '@/components/ui';
 import { VALUE_GROUPS } from '@/components/lease-builder/AgreementPanel';
-import { Glyph } from '@/components/lease-builder/icons';
 import { fieldLabel, knownField } from '@/lib/lease-create/fields';
 import { LAW_CHECKED, stateLaw, type LocalField } from '@/lib/lease-create/state-leases';
 import { FEE_FIELDS, type ContentProblem } from '@/lib/lease-create/template-content';
@@ -63,22 +62,19 @@ function Values({ content, fields, onState, onValue }: ValuesProps) {
         <label className={ws.fieldLabel} htmlFor={`${id}-state`}>
           State
         </label>
-        <span className={ws.selectWrap}>
-          <select
-            id={`${id}-state`}
-            className={ws.control}
-            value={content.state ?? ''}
-            onChange={(event) => onState(event.target.value || null)}
-          >
-            <option value="">Any state</option>
-            {STATE_CODES.map((code) => (
-              <option key={code} value={code}>
-                {STATE_NAMES[code]}
-              </option>
-            ))}
-          </select>
-          <Glyph name="chevron" />
-        </span>
+        <select
+          id={`${id}-state`}
+          className={ws.control}
+          value={content.state ?? ''}
+          onChange={(event) => onState(event.target.value || null)}
+        >
+          <option value="">Any state</option>
+          {STATE_CODES.map((code) => (
+            <option key={code} value={code}>
+              {STATE_NAMES[code]}
+            </option>
+          ))}
+        </select>
       </div>
       {VALUE_GROUPS.map(({ title, hue, has }) => {
         const keys = fields.filter((key) => has(knownField(key)?.group));

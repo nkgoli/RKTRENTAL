@@ -7,7 +7,7 @@
 /* Monthly/Annual uses the same chip toggles as the chart range controls. */
 .darkToggle {
   display: inline-flex;
-  gap: 6px;
+  gap: 4px;
 }
 .darkToggle.darkToggle button {
   min-height: 30px;
@@ -104,6 +104,7 @@
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: -1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
@@ -111,12 +112,6 @@
 .riskDisclosure {
   margin-top: 12px;
   font-size: 12px;
-}
-.riskDisclosure summary {
-  color: var(--design-muted);
-  cursor: pointer;
-  width: fit-content;
-  padding: 6px 0;
 }
 .riskDisclosure .factor {
   grid-template-columns: 90px minmax(40px, 1fr) 100px;

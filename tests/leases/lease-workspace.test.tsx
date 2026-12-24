@@ -464,15 +464,9 @@ describe('lease workspace', () => {
   it('defaults to a compact overview with identity, people, terms and contextual links', async () => {
     const html = await render({ tab: 'unknown' });
     expect(html).toMatch(/aria-current="page"[^>]*>Overview/);
-    for (const value of [
-      'id="lease-unit"',
-      'id="lease-tenants"',
-      'Dec 1, 2025',
-      'Nov 30, 2026',
-      '$1,850',
-      'No notice given',
-    ])
-      expect(html).toContain(value);
+    for (const id of ['lease-unit', 'lease-tenants']) expect(html).toContain(`id="${id}"`);
+    for (const words of ['Dec 1, 2025', 'Nov 30, 2026', '$1,850', 'No notice given'])
+      expect(text(html)).toContain(words);
     expect(html).toContain('/properties/property-1/units/unit-1');
     expect(html).toContain('/tenants/tenant-1');
     expect(html).not.toContain('Edit lease terms');
@@ -484,7 +478,7 @@ describe('lease workspace', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-22T12:00:00Z'));
     const html = await render().finally(() => vi.useRealTimers());
-    expect(html).toContain('Alex Rivera · Dec 1, 2025 – Nov 30, 2026 · $1,850/mo');
+    expect(text(html)).toContain('Alex Rivera · Dec 1, 2025 – Nov 30, 2026 · $1,850/mo');
     expect(html).not.toContain('Online payments');
     expect(html).toContain('href="/leases"');
     expect(html).toContain('Active · ends in 39 days');

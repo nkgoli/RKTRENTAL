@@ -26,7 +26,7 @@ for (const width of [1280, 390])
     await page.goto(report);
     const before = await dollars(page);
 
-    await page.getByRole('button', { name: '+ Add mortgage' }).click();
+    await page.getByRole('button', { name: 'Add mortgage' }).click();
     const form = page.getByRole('dialog', { name: 'Add mortgage' });
     await form.getByRole('button', { name: 'Add mortgage' }).click();
     await expect(form.getByText('Enter an amount, like 1,850.00.')).toBeVisible();

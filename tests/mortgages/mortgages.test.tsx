@@ -107,7 +107,7 @@ describe('the mortgages of a portfolio', () => {
 describe('entering a mortgage', () => {
   it('asks for the property, the payment and its first day', async () => {
     show([]);
-    await userEvent.click(screen.getByRole('button', { name: '+ Add mortgage' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add mortgage' }));
     const properties = within(field('Property')).getAllByRole('option');
     expect(properties.map((option) => option.textContent)).toEqual([
       'Choose a property',
@@ -135,7 +135,7 @@ describe('entering a mortgage', () => {
 
   it('knows the property when there is only one', async () => {
     show([], [maple]);
-    await userEvent.click(screen.getByRole('button', { name: '+ Add mortgage' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add mortgage' }));
     expect(within(dialog()).queryByLabelText('Property')).toBeNull();
     expect(within(dialog()).getByText('Maple Court')).toBeTruthy();
     await press('Add mortgage');
@@ -147,7 +147,7 @@ describe('entering a mortgage', () => {
       problems: { monthlyPayment: 'Enter an amount.', lastPaymentOn: 'Too early.' },
     });
     show([], [maple]);
-    await userEvent.click(screen.getByRole('button', { name: '+ Add mortgage' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add mortgage' }));
     await userEvent.type(field(/^Lender/), 'Lone Oak Bank');
     await press('Add mortgage');
     await waitFor(() => expect(document.activeElement).toBe(field('Monthly payment')));

@@ -26,7 +26,9 @@ export function HomeCard({
       <HomeArt seed={property.id} kind={homeKind(count)} />
       <strong>{property.name}</strong>
       <span>
-        {property.street}, {property.city}, {property.state} {property.postalCode}
+        {property.street}, {property.city}, {property.state}
+        {'\u00a0'}
+        {property.postalCode}
       </span>
       {count > 0 && (
         <small>

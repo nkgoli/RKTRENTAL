@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
+import { cx } from '@/components/ui/cx';
 import type { AnalysisPayload } from '@/lib/analysis/contract';
 import {
   calculateExits,
@@ -436,7 +437,7 @@ export function Exit({
           <p className={d.paused}>{paused}</p>
         </ChartCard>
       )}
-      <details className="disclosure">
+      <details className={cx('disclosure', d.probe)}>
         <summary>Try another exit</summary>
         <ChartCard title="Exit probe" subtitle="Temporary; not saved" label="Exit probe">
           <div className={d.probeState} data-probe={probing || undefined} role="status">

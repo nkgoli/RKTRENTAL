@@ -71,6 +71,11 @@
 .applicantRows li + li {
   border-top: 1px solid var(--rr-border);
 }
+/* The box of the chosen one stands without a line above and below it. */
+.applicantRows li:has(> .applicantActive),
+.applicantRows li:has(> .applicantActive) + li {
+  border-top-color: transparent;
+}
 /* The box of a row reaches past the card's line, so that its words stand on it. */
 .applicant,
 .applicantActive {

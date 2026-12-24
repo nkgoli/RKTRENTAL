@@ -116,12 +116,9 @@ export function SelectField({
   return (
     <Field label={label} error={error} shows={shows} className={className}>
       {(control) => (
-        <span className={ws.selectWrap}>
-          <select {...control} value={value} onChange={(event) => onChange(event.target.value)}>
-            {children}
-          </select>
-          <Glyph name="chevron" />
-        </span>
+        <select {...control} value={value} onChange={(event) => onChange(event.target.value)}>
+          {children}
+        </select>
       )}
     </Field>
   );

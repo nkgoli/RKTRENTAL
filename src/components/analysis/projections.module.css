@@ -3,7 +3,7 @@
   margin-bottom: var(--rr-gap);
 }
 .tabs {
-  margin-bottom: 16px;
+  margin-bottom: var(--rr-gap);
 }
 /* One short context line above the chart sub-tabs ("Projected · 10-year hold · before tax"). */
 .context {

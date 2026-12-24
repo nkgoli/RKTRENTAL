@@ -383,7 +383,7 @@ function PropertyUnits({
                 </td>
                 <td className="num">{row.rent}</td>
                 <td className={cx(styles.term, row.unit.status !== 'OCCUPIED' && 'muted')}>
-                  {wholeDays(row.term)}
+                  <Dots items={wholeDays(row.term)} />
                 </td>
                 <td className={styles.left}>{row.left}</td>
                 <td>

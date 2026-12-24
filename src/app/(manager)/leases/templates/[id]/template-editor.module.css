@@ -35,7 +35,6 @@
   position: relative;
 }
 .whenSelect {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -59,14 +58,16 @@
 .whenSelect select {
   max-width: 168px;
   height: 28px;
-  padding: 0 26px 0 0;
   border: 0;
-  appearance: none;
-  background: none;
+  background-color: transparent;
   color: inherit;
   font: inherit;
-  text-overflow: ellipsis;
   cursor: pointer;
+}
+.whenSelect select:not([multiple]):not([size]) {
+  padding: 0 26px 0 0;
+  background-position-x: right 8px;
+  background-size: 13px;
 }
 .whenSelect select:focus-visible {
   outline: none;
@@ -74,14 +75,6 @@
 .whenSelect:focus-within {
   outline: 2px solid var(--design-primary);
   outline-offset: 1px;
-}
-.whenSelect svg {
-  position: absolute;
-  right: 8px;
-  width: 13px;
-  height: 13px;
-  color: var(--design-muted);
-  pointer-events: none;
 }
 /* A thin target between clauses; the plus shows on hover. */
 .insert {
@@ -190,8 +183,9 @@
 }
 
 /* Versions */
+/* The rows reach past the text, so every version starts under the heading. */
 .versionList {
-  margin: 0 -8px;
+  margin: 0 -12px;
   padding: 0;
   list-style: none;
 }
@@ -237,9 +231,12 @@
     /* 16px keeps iOS from zooming in on a focused control. */
     font-size: 16px;
   }
+  /* The views and the undo buttons keep their place while the words between them change. */
   .modes {
     order: 2;
-    flex: 1;
+  }
+  .status {
+    flex: 1 0 auto;
   }
   .whenSelect {
     flex: 1;
@@ -252,5 +249,15 @@
   }
   .insert {
     display: none;
+  }
+}
+@media (max-width: 480px) {
+  .modes.modes button {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 380px) {
+  .modes.modes button {
+    padding-inline: 6px;
   }
 }

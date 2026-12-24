@@ -278,6 +278,17 @@
 .delta[data-tone='red'] {
   color: var(--design-danger);
 }
+/* On a phone Best and Worst stand under their figure. */
+@media (max-width: 640px) {
+  .cell {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 2px;
+  }
+  .cell > span {
+    min-width: 0;
+  }
+}
 @media (pointer: coarse) {
   .focus button[type] {
     min-height: 40px;

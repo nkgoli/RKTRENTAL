@@ -145,6 +145,7 @@
 }
 .body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   min-width: 0;
 }
@@ -159,7 +160,7 @@
   gap: 4px !important;
 }
 .segmented button[aria-pressed] {
-  min-height: 28px;
+  min-height: 30px;
   padding: 2px 10px;
   border: 1px solid var(--rr-border);
   border-radius: 999px;
@@ -218,6 +219,12 @@
   position: relative;
   display: inline-flex;
   vertical-align: middle;
+}
+.infoLabel {
+  white-space: nowrap;
+}
+.infoLabel > .info {
+  margin-left: 4px;
 }
 .info button {
   border: 0;

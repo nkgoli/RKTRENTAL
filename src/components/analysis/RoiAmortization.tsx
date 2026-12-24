@@ -109,11 +109,11 @@ function InsightCard({
   return (
     <div className={d.insightCard}>
       <header>
-        <span>{label}</span>
         <span>
+          {label}
           <InfoTip label={label}>{about}</InfoTip>
-          {control}
         </span>
+        {control}
       </header>
       {children}
     </div>

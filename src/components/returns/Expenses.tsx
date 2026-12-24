@@ -98,8 +98,8 @@ export function Expenses({
         {(list.long || search) && (
           <SearchField defaultValue={search} placeholder="Search expenses" />
         )}
-        <Button size="sm" onClick={() => setOpen('new')}>
-          + Add expense
+        <Button size="sm" icon="plus" onClick={() => setOpen('new')}>
+          Add expense
         </Button>
       </div>
       {bars.length > 0 && (

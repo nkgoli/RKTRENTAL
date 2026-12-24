@@ -36,6 +36,8 @@ const cellText = (v: number) => {
   const p = v * 100;
   return `${Math.abs(p) >= 10 ? p.toFixed(0) : p.toFixed(1)}%`;
 };
+/** Pixels between two cells of the map. */
+const CELL_GAP = 4;
 const rentTick = (v: number) => `$${(v / 1000).toFixed(1)}K`;
 const vacancyTick = (v: number) => `${Number(v.toFixed(2))}%`;
 
@@ -85,12 +87,12 @@ function Heatmap({
     observer.observe(wrap.current);
     return () => observer.disconnect();
   }, []);
-  const w = Math.min(650, width);
+  const w = width;
   const narrow = w < 480;
   const h = narrow ? 340 : 420;
   const m = narrow
-    ? { top: 8, right: 8, bottom: 48, left: 52 }
-    : { top: 8, right: 16, bottom: 56, left: 72 };
+    ? { top: 8, right: 0, bottom: 48, left: 50 }
+    : { top: 8, right: 0, bottom: 56, left: 64 };
   const cols = grid.rents.length;
   const rowsN = grid.vacancies.length;
   // matrix[row][col]: rows are vacancy (bottom = lowest), columns are rent.
@@ -100,14 +102,14 @@ function Heatmap({
   const max = finite.length ? Math.max(...finite) : 0;
   const innerW = Math.max(1, w - m.left - m.right);
   const innerH = h - m.top - m.bottom;
-  const stepX = innerW / cols;
-  const stepY = innerH / rowsN;
-  const cellW = stepX * 0.95;
-  const cellH = stepY * 0.95;
-  const x = (col: number) => col * stepX + stepX * 0.025;
-  const y = (row: number) => innerH - (row + 1) * stepY + stepY * 0.025;
-  const cxAt = (col: number) => col * stepX + stepX / 2;
-  const cyAt = (row: number) => innerH - row * stepY - stepY / 2;
+  const cellW = Math.max(1, (innerW - CELL_GAP * (cols - 1)) / cols);
+  const cellH = Math.max(1, (innerH - CELL_GAP * (rowsN - 1)) / rowsN);
+  const stepX = cellW + CELL_GAP;
+  const stepY = cellH + CELL_GAP;
+  const x = (col: number) => col * stepX;
+  const y = (row: number) => innerH - row * stepY - cellH;
+  const cxAt = (col: number) => x(col) + cellW / 2;
+  const cyAt = (row: number) => y(row) + cellH / 2;
   const near = (a: number, b: number | undefined) => b != null && Math.abs(a - b) < 1e-6;
   const baseCol = grid.rents.findIndex((r) => near(r, baseRent));
   const baseRow = grid.vacancies.findIndex((v) => near(v, baseVacancy));

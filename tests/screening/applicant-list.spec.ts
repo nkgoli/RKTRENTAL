@@ -17,6 +17,7 @@ test('Back to applicants leads to the list every time it is used', async ({ page
   // The second time the address stays the same, so the browser alone would not move.
   for (let activation = 0; activation < 2; activation++) {
     await back.focus();
+    await back.evaluate((link) => link.scrollIntoView());
     await expect(heading).not.toBeInViewport();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/#applicants$/);

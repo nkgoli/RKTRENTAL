@@ -91,7 +91,7 @@ describe('property and unit workspace render', () => {
     const returns = renderToStaticMarkup(<ReturnsWorkspace returns={metrics} propertyId="property-1" propertyName="Maple Court" mortgages={[]} />);
     const html = `${header}${returns}`;
 
-    expect(html).toContain('<h1>Maple Court · Unit 4B</h1>');
+    expect(wordsOf(html)).toContain('Maple Court · Unit 4B');
     expect(html).toContain('Net operating income');
     expect(html).toContain('Cash flow');
     expect(html).not.toContain('Collected vs due');

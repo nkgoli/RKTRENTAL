@@ -142,7 +142,12 @@
   gap: var(--rr-gap);
   margin: 0;
 }
+/* Two rows, shared by the tiles beside each other: a long label moves all their amounts. */
 .tile {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
   min-width: 0;
   padding: 16px 18px 18px;
   border-radius: var(--rr-card-radius);
@@ -154,6 +159,7 @@
   gap: 10px;
   color: var(--hue-ink);
   font-weight: 600;
+  text-wrap: balance;
 }
 .tileIcon {
   display: grid;

@@ -11,6 +11,7 @@ import {
   Card,
   cx,
   Dots,
+  EmailLink,
   pageFrom,
   paginate,
   Pagination,
@@ -38,8 +39,9 @@ import { PaymentHistory } from '../PaymentHistory';
 import { JumpLinks } from '@/components/ui/Tabs';
 import { NoticeToast } from '@/components/ui/Toast';
 import { LoginCard } from './LoginCard';
+import { Timeline } from './Timeline';
 import styles from '../tenants.module.css';
-import { unitName } from '@/lib/properties/format';
+import { unitName, wholeDays } from '@/lib/properties/format';
 
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -59,7 +61,7 @@ const PAYMENT_LABEL = {
 /** Repairs listed here; the home's own list has the rest. */
 const REPAIRS = 5;
 /** Payments on one page of the history. */
-const PAYMENTS = 10;
+const PAYMENTS = 6;
 const LEASE_LABEL = {
   DRAFT: 'Draft',
   ACTIVE: 'Active',
@@ -119,7 +121,7 @@ function history(detail: TenantDetail) {
     }
     // Payments are listed once, in Payment history; this feed keeps notes and lease milestones.
   }
-  return events.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 12);
+  return events.sort((a, b) => b.at.getTime() - a.at.getTime());
 }
 
 function PropertyCourtIcon() {
@@ -290,29 +292,33 @@ export default async function TenantDetailPage({
             <Badge tone={STATUS_TONE[detail.status]}>{STATUS_LABEL[detail.status]}</Badge>
             {activeLease?.noticeGivenAt && <Badge tone="warning">Notice given</Badge>}
           </div>
-          <Dots
-            items={
-              currentLease
-                ? [
-                    <Link key="home" href={`/properties/${currentLease.unit.property.id}`}>
-                      {currentLease.unit.property.name}
-                    </Link>,
-                    !currentLease.unit.isImplicit && (
-                      <Link
-                        key="unit"
-                        href={`/properties/${currentLease.unit.property.id}?unit=${encodeURIComponent(currentLease.unitId)}`}
-                      >
-                        {unitName(currentLease.unit.number)}
-                      </Link>
-                    ),
-                    stay &&
-                      (detail.status === 'PAST'
-                        ? `${formatDate(stay.from)} – ${formatDate(stay.until)}`
-                        : `Tenant since ${formatDate(stay.from)}`),
-                  ]
-                : 'Not assigned to a unit'
-            }
-          />
+          <p>
+            <Dots
+              items={
+                currentLease
+                  ? [
+                      <Link key="home" href={`/properties/${currentLease.unit.property.id}`}>
+                        {currentLease.unit.property.name}
+                      </Link>,
+                      !currentLease.unit.isImplicit && (
+                        <Link
+                          key="unit"
+                          href={`/properties/${currentLease.unit.property.id}?unit=${encodeURIComponent(currentLease.unitId)}`}
+                        >
+                          {unitName(currentLease.unit.number)}
+                        </Link>
+                      ),
+                      stay &&
+                        wholeDays(
+                          detail.status === 'PAST'
+                            ? `${formatDate(stay.from)} – ${formatDate(stay.until)}`
+                            : `Tenant since ${formatDate(stay.from)}`,
+                        ),
+                    ]
+                  : 'Not assigned to a unit'
+              }
+            />
+          </p>
         </div>
         <div className={styles.balance}>
           <p className={styles.meta}>Outstanding balance</p>
@@ -337,13 +343,13 @@ export default async function TenantDetailPage({
       </section>
 
       <JumpLinks label="Tenant profile sections">
-        <a href="#contact">Contact</a>
-        <a href="#login">Login</a>
         <a href="#lease-summary">Lease</a>
         <a href="#payment-history">Payments</a>
-        {(activeLease || repairs.length > 0) && <a href="#tenant-repairs">Repairs</a>}
         <a href="#tenant-documents">Documents</a>
         <a href="#move-dates">Move dates</a>
+        <a href="#contact">Contact</a>
+        {login && <a href="#login">Login</a>}
+        {(activeLease || repairs.length > 0) && <a href="#tenant-repairs">Repairs</a>}
         <a href="#tenant-history">History</a>
       </JumpLinks>
 
@@ -410,7 +416,7 @@ export default async function TenantDetailPage({
                   <dt>Term</dt>
                   <dd>
                     <Link href={`/leases/${currentLease.id}`}>
-                      {listedTerm(currentLease, now, nextStart(currentLease))}
+                      {wholeDays(listedTerm(currentLease, now, nextStart(currentLease)))}
                     </Link>
                   </dd>
                   <dt>Occupants</dt>
@@ -582,6 +588,47 @@ export default async function TenantDetailPage({
               </section>
             ))}
           </Card>
+
+          <Card id="move-dates" className={styles.stack}>
+            <div className="card-header">
+              <h2>Move-in / move-out</h2>
+            </div>
+            {draftLease && (
+              <>
+                <Alert>
+                  Lease for {unitLabel(draftLease)} is drafted for{' '}
+                  {formatDate(draftLease.startDate)}.
+                </Alert>
+                <form action={moveInAction.bind(null, tenant.id)}>
+                  <input type="hidden" name="leaseId" value={draftLease.id} />
+                  <input type="hidden" name="returnTo" value={returnTo} />
+                  <Button type="submit" variant="primary" block>
+                    Move in
+                  </Button>
+                </form>
+              </>
+            )}
+            {activeLease && (
+              <>
+                <p className={styles.muted}>
+                  Moved in {formatDate(movedIn)} · {unitLabel(activeLease)}.
+                </p>
+                <MoveOutDialog
+                  tenantName={tenant.name}
+                  unitLabel={unitLabel(activeLease)}
+                  leaseId={activeLease.id}
+                  left={leavingDates(activeLease, now)}
+                  returnTo={returnTo}
+                  action={moveOutAction.bind(null, tenant.id)}
+                />
+              </>
+            )}
+            {!draftLease && !activeLease && (
+              <p className={styles.muted}>
+                {stay ? 'This tenant has moved out.' : 'No move-in to record.'}
+              </p>
+            )}
+          </Card>
         </div>
 
         <div className="col">
@@ -593,7 +640,7 @@ export default async function TenantDetailPage({
               <dt>Email</dt>
               <dd>
                 {tenant.email ? (
-                  <a href={`mailto:${tenant.email}`}>{tenant.email}</a>
+                  <EmailLink address={tenant.email} />
                 ) : (
                   <span className={styles.muted}>No email on file</span>
                 )}
@@ -639,47 +686,6 @@ export default async function TenantDetailPage({
               editHref={`${profileHref}&edit=1#edit-profile`}
             />
           )}
-
-          <Card id="move-dates" className={styles.stack}>
-            <div className="card-header">
-              <h2>Move-in / move-out</h2>
-            </div>
-            {draftLease && (
-              <>
-                <Alert>
-                  Lease for {unitLabel(draftLease)} is drafted for{' '}
-                  {formatDate(draftLease.startDate)}.
-                </Alert>
-                <form action={moveInAction.bind(null, tenant.id)}>
-                  <input type="hidden" name="leaseId" value={draftLease.id} />
-                  <input type="hidden" name="returnTo" value={returnTo} />
-                  <Button type="submit" variant="primary" block>
-                    Move in
-                  </Button>
-                </form>
-              </>
-            )}
-            {activeLease && (
-              <>
-                <p className={styles.muted}>
-                  Moved in {formatDate(movedIn)} · {unitLabel(activeLease)}.
-                </p>
-                <MoveOutDialog
-                  tenantName={tenant.name}
-                  unitLabel={unitLabel(activeLease)}
-                  leaseId={activeLease.id}
-                  left={leavingDates(activeLease, now)}
-                  returnTo={returnTo}
-                  action={moveOutAction.bind(null, tenant.id)}
-                />
-              </>
-            )}
-            {!draftLease && !activeLease && (
-              <p className={styles.muted}>
-                {stay ? 'This tenant has moved out.' : 'No move-in to record.'}
-              </p>
-            )}
-          </Card>
 
           {(activeLease || repairs.length > 0) && (
             <Card id="tenant-repairs">
@@ -731,17 +737,20 @@ export default async function TenantDetailPage({
               <h2>Notes and history</h2>
             </div>
             <AddNoteForm action={addNoteAction.bind(null, tenant.id)} returnTo={returnTo} />
-            <ol className={styles.timeline}>
-              {events.map((event, i) => (
-                <li key={i}>
-                  <strong>{event.title}</strong>
-                  <small>
-                    <Dots items={[formatDate(event.at), event.meta]} />
-                  </small>
-                </li>
-              ))}
-            </ol>
-            {events.length === 0 && <p className={styles.muted}>No activity yet.</p>}
+            {events.length === 0 ? (
+              <p className={styles.muted}>No activity yet.</p>
+            ) : (
+              <Timeline
+                entries={events.map((event, i) => (
+                  <li key={i}>
+                    <strong>{event.title}</strong>
+                    <small>
+                      <Dots items={[formatDate(event.at), event.meta]} />
+                    </small>
+                  </li>
+                ))}
+              />
+            )}
           </Card>
         </div>
       </div>

@@ -107,7 +107,7 @@ export async function ApplicationsPanel({
           <div>{message.text}</div>
         </Alert>
       )}
-      <div className={`${styles.pageHeader} ${ux.pageHeader}`}>
+      <div className={styles.pageHeader}>
         <div>
           <h2>Applicants</h2>
           {visible.length > 0 && (
@@ -117,7 +117,7 @@ export async function ApplicationsPanel({
             </p>
           )}
         </div>
-        <div className={`${styles.headerActions} row-end`}>
+        <div className={`${styles.headerActions} ${ux.headerLinks}`}>
           {archivedCount > 0 && (
             <Link className="btn btn-ghost btn-sm" href={toggleHref} aria-pressed={hideArchived}>
               {hideArchived ? 'Show archived' : 'Hide archived'}
@@ -126,14 +126,14 @@ export async function ApplicationsPanel({
           <Link className="btn btn-ghost btn-sm" href="/integrations#screening-providers">
             Application settings
           </Link>
-          <Button
-            href={`/leases/new?${new URLSearchParams({ property: scope.propertyId!, ...(scope.unitId ? { unit: scope.unitId } : {}) })}`}
-            variant="primary"
-            size="sm"
-          >
-            Create lease
-          </Button>
         </div>
+        <Button
+          href={`/leases/new?${new URLSearchParams({ property: scope.propertyId!, ...(scope.unitId ? { unit: scope.unitId } : {}) })}`}
+          variant="primary"
+          size="sm"
+        >
+          Create lease
+        </Button>
       </div>
 
       {await InvitationList({ organizationId, scope })}
@@ -147,7 +147,7 @@ export async function ApplicationsPanel({
         </div>
       ) : (
         <div className="card flush">
-          <ul className={`${styles.groups} ${ux.groups}`}>
+          <ul className={styles.groups}>
             {paginate(allGroups, current).map((group) => {
               const status = group.status;
               const approved = group.items.find(
@@ -192,14 +192,12 @@ export async function ApplicationsPanel({
                           title={`${application.applicantEmail} · applied ${date(application.appliedAt)}`}
                         >
                           <span className={styles.pillDot} aria-hidden="true" />
-                          <span>
-                            {application.applicantName}
-                            <small className={ux.email}>{application.applicantEmail}</small>
-                          </span>
+                          <span className={ux.name}>{application.applicantName}</span>
                           {/* The row badge already states the household status; only a different one is shown here. */}
                           {application.status !== status && (
                             <small>{labels[application.status as ApplicationStatus]}</small>
                           )}
+                          <small className={ux.email}>{application.applicantEmail}</small>
                         </Link>
                         {application.promotedTenantId ? (
                           <Link

@@ -1,7 +1,7 @@
 .scenarios {
   min-width: 0;
   display: grid;
-  gap: 20px;
+  gap: var(--rr-gap);
 }
 .scenarios > *,
 .scenarios section {

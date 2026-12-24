@@ -323,6 +323,9 @@
   align-items: center;
   margin: 14px 0;
 }
+.check input {
+  margin: 0;
+}
 /* Notices are the app's warning alert. */
 .notice {
   padding: 12px 14px;
@@ -423,11 +426,7 @@
   color: var(--design-muted);
 }
 .crumbs a {
-  color: var(--design-muted);
-}
-.crumbs li[aria-current] {
-  color: var(--design-text);
-  font-weight: 500;
+  color: var(--design-primary);
 }
 .titleRow {
   display: flex;
@@ -491,7 +490,7 @@
   /* Without a path above it, the title is as high as on every other page. */
   .chooserHeading {
     min-height: 66px;
-    margin: -20px 0 16px;
+    margin: -10px 0 22px;
   }
 }
 .phoneOnlyText {
@@ -512,7 +511,7 @@
 }
 .viewTabs > div {
   margin-bottom: 0;
-  border-bottom: 0;
+  box-shadow: none;
 }
 .viewSelects {
   display: flex;
@@ -522,6 +521,26 @@
 }
 .viewSelect {
   min-width: 200px;
+}
+/* On a tablet the tabs come first, and the select takes what they leave. */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .viewTabs {
+    flex: none;
+    max-width: calc(100% - 184px);
+  }
+  .viewSelects {
+    flex: 1;
+    justify-content: flex-end;
+  }
+  .viewSelect {
+    min-width: 0;
+  }
+}
+/* Fields are taller on a touch screen: the tabs beside one leave it clear of the line. */
+@media (min-width: 641px) and (pointer: coarse) {
+  .viewTabs > div > button {
+    min-height: 56px;
+  }
 }
 /* Low enough to stand clear of the line, level with the tabs. */
 @media (min-width: 641px) and (pointer: fine) {
@@ -542,6 +561,10 @@
 }
 .twoOne > :only-child {
   grid-column: 1 / -1;
+}
+/* What if stands beside the page: no room for two cards next to it. */
+.twoOne[data-stacked] {
+  grid-template-columns: minmax(0, 1fr);
 }
 .pairGrid {
   display: grid;
@@ -595,7 +618,6 @@
     content: '← ';
   }
   .crumbs a {
-    color: var(--design-primary);
     font-weight: 500;
   }
   .heading {
@@ -658,7 +680,18 @@
     min-width: 0;
   }
   .viewSelect select {
-    padding-inline: 12px 28px;
+    padding-left: 12px;
+  }
+}
+/* The narrowest phones: the heading's buttons stay on one line inside the page. */
+@media (max-width: 380px) {
+  .heading > .actions > :global(.btn) {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 350px) {
+  .heading > .actions > :global(.btn) svg {
+    display: none;
   }
 }
 @media (min-width: 1024px) {

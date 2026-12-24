@@ -47,6 +47,7 @@ import {
   OutcomeCard,
   ProjectionMilestones,
 } from '@/components/analysis/RoiSummaryCharts';
+import { line } from '../support/line';
 import { cashPayload } from './cash-fixture';
 import { payload } from './fixture';
 import { realRoiSample } from './realroi-sample';
@@ -331,7 +332,7 @@ describe('RealROI cash-flow and equity charts', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Cash flow' }));
     const panel = within(container.querySelector<HTMLElement>('#roi-chart-panel-cash-flow')!);
     // One quiet landmark; best and worst years stay in the tooltip and the exact table.
-    expect(panel.getByText('Breakeven: Year 5')).toBeTruthy();
+    expect(panel.getByText(line('Breakeven: Year 5'))).toBeTruthy();
     expect(panel.queryByText(/^Worst: /)).toBeNull();
     expect(panel.queryByText(/^Best: /)).toBeNull();
     const cumulative = panel.getByText('Cumulative · year 10').closest('div')!;
@@ -604,7 +605,7 @@ describe('RealROI Summary charts', () => {
     const { container } = render(<OutcomeCard result={r} />);
     const w = wealthAt(r, 1)!;
     expect(screen.getByText(wholeDollars(w.total))).toBeTruthy();
-    expect(screen.getByText('By year 1')).toBeTruthy();
+    expect(screen.getByText(line('By year 1'))).toBeTruthy();
     expect(screen.getByText(/Cash flow -\$1,133 reduces the total/)).toBeTruthy();
     // Negative cash flow is not a slice: two segments are drawn.
     expect(container.querySelectorAll('svg[role="img"] path')).toHaveLength(2);
@@ -612,7 +613,7 @@ describe('RealROI Summary charts', () => {
     expect(within(quality).getByText('1.03')).toBeTruthy();
     expect(within(quality).getByText('0.80%')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Y30' }));
-    expect(screen.getByText('By year 30')).toBeTruthy();
+    expect(screen.getByText(line('By year 30'))).toBeTruthy();
     expect(container.querySelectorAll('svg[role="img"] path')).toHaveLength(3);
   });
 
@@ -639,9 +640,9 @@ describe('RealROI Summary charts', () => {
     ).toBe('false');
     fireEvent.click(screen.getByRole('button', { name: 'All rows' }));
     expect(within(table).getByText('Scheduled rent')).toBeTruthy();
-    expect(within(table).getByText('Annual cash flow')).toBeTruthy();
+    expect(within(table).getByText(line('Annual cash flow'))).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cash flow' }));
-    expect(within(table).queryByText('Annual cash flow')).toBeNull();
+    expect(within(table).queryByText(line('Annual cash flow'))).toBeNull();
   });
 });
 

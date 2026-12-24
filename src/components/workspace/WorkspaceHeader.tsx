@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { homeKind } from '@/components/art/HomeArt';
 import { ActionGlyph, Badge, Cover } from '@/components/ui';
+import { Dots } from '@/components/ui/Dots';
 import type { BadgeTone } from '@/components/ui';
 import type { WorkspaceScope, WorkspaceUnit } from './Workspace';
 import { UnitSwitcher } from './UnitSwitcher';
@@ -105,7 +106,9 @@ export function WorkspaceHeader({
           </div>
           <div className={styles.headerCopy}>
             <div className={styles.titleLine}>
-              <h1>{title}</h1>
+              <h1>
+                <Dots items={title} />
+              </h1>
               <Badge tone={statusTone[status] ?? 'neutral'}>{status}</Badge>
             </div>
             {/* The address lives here once; overview cards do not repeat it. */}

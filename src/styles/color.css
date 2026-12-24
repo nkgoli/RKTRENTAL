@@ -201,7 +201,7 @@
   }
 }
 /* With figures, it stands beside the headline and the figures share one row under both... */
-@media (min-width: 600px) and (max-width: 1159px) {
+@media (min-width: 600px) and (max-width: 1239px) {
   .summary-band[data-hue]:not(.single) {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
@@ -241,13 +241,13 @@
   }
 }
 /* ...until there is room for all three side by side. */
-@media (min-width: 1160px) {
+@media (min-width: 1240px) {
   .summary-band[data-hue] {
     min-height: 150px;
     padding-right: 268px;
   }
   .summary-band[data-hue]:not(.single) {
-    grid-template-columns: minmax(0, 1.2fr) minmax(250px, 1fr);
+    grid-template-columns: minmax(352px, 1.2fr) minmax(250px, 1fr);
   }
   .summary-band[data-hue] .summary-band-main > :is(.eyebrow, .summary-band-value) {
     padding-right: 0;

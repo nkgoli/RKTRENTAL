@@ -11,7 +11,7 @@ import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
 import { endsWithin, hasStarted, isPastLease, nextLeases, nextStarts } from '@/lib/leases/current';
 import { leaseName, listedTerm, signLabel, statusLabel } from '@/lib/leases/format';
 import { leasesDb, RENEW_DAYS, type LeaseListItem } from '@/lib/leases/queries';
-import { formatMoney, initials, unitName } from '@/lib/properties/format';
+import { formatMoney, initials, unitName, wholeDays } from '@/lib/properties/format';
 import { scopeQuery, type ScopeFilter } from '@/lib/workspace/scope';
 import { withUnit } from './scope';
 import styles from './leasing.module.css';
@@ -72,7 +72,7 @@ function LeaseCard({
           <Dots
             items={[
               showUnit && unit,
-              listedTerm(lease, now, nextStart),
+              wholeDays(listedTerm(lease, now, nextStart)),
               `${formatMoney(Number(lease.monthlyRent))}/mo`,
             ]}
           />

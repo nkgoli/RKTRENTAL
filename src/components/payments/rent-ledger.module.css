@@ -130,10 +130,10 @@
 .chevron[data-closed='true'] {
   transform: rotate(-45deg);
 }
-.group:has(.check) .groupToggle {
+.group[data-checks] .groupToggle {
   column-gap: 14px;
 }
-.group:has(.check) .chevron {
+.group[data-checks] .chevron {
   margin-inline: 4px;
 }
 .rows {
@@ -189,10 +189,14 @@
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
-.check {
-  grid-area: check;
+.check,
+.selectAll input {
   width: 16px;
   height: 16px;
+  margin: 0;
+}
+.check {
+  grid-area: check;
 }
 .type {
   grid-area: type;
@@ -248,6 +252,7 @@
   background: transparent;
   color: var(--design-primary, #1e3a8a);
   font: 600 14px/1.2 var(--design-font);
+  text-align: right;
   cursor: pointer;
 }
 .view:hover {
@@ -417,10 +422,10 @@
     flex-basis: 100%;
   }
   .selectAll,
-  .group:has(.check) .groupToggle {
+  .group[data-checks] .groupToggle {
     column-gap: 12px;
   }
-  .group:has(.check) .groupMeta {
+  .group[data-checks] .groupMeta {
     margin-left: 28px;
   }
 }
@@ -437,7 +442,7 @@
   .row:has(.check) {
     grid-template-columns: 22px minmax(0, 1fr) 124px minmax(124px, auto) 50px;
   }
-  .group:has(.check) .chevron {
+  .group[data-checks] .chevron {
     margin-inline: 7px;
   }
 }
@@ -445,7 +450,7 @@
   .row:has(.check) {
     grid-template-columns: 22px minmax(0, 1fr) auto;
   }
-  .group:has(.check) .groupMeta {
+  .group[data-checks] .groupMeta {
     margin-left: 34px;
   }
 }

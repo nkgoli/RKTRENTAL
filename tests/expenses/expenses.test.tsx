@@ -174,7 +174,7 @@ describe('the expenses of a range', () => {
 });
 
 describe('a new expense', () => {
-  const add = () => userEvent.click(screen.getByRole('button', { name: '+ Add expense' }));
+  const add = () => userEvent.click(screen.getByRole('button', { name: 'Add expense' }));
 
   it('is asked for in full, with nothing chosen for the manager but today', async () => {
     show([]);

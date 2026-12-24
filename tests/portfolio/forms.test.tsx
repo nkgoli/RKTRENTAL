@@ -65,13 +65,18 @@ describe('property and unit form validation', () => {
     );
   });
   it('associates the unit error with its field after a rejected submission', async () => {
-    render(<AddUnitForm propertyId="isolated-fixture" />);
-    const input = screen.getByRole('textbox', { name: 'Unit number' });
+    browserParts();
+    render(<AddUnitForm propertyId="isolated-fixture" onClose={() => {}} />);
+    const input = screen.getByRole('textbox', { name: 'Unit number' }) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '6A' } });
     fireEvent.submit(input.closest('form')!);
     await waitFor(() => expect(input.getAttribute('aria-invalid')).toBe('true'));
     expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
       'Enter a unit number.',
     );
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    // What was typed is still there to correct.
+    expect(input.value).toBe('6A');
   });
 
   it('associates property validation and retains the single-family unit explanation', async () => {

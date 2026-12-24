@@ -15,6 +15,18 @@
   text-align: center;
 }
 
+/* What the request says takes the room, the short facts beside it stay on one line. */
+@media (min-width: 641px) {
+  .tableWrap td:nth-child(n + 2) {
+    white-space: nowrap;
+  }
+  .tableWrap td:nth-child(5) {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 .requestDescription {
   display: block;
   max-width: 440px;

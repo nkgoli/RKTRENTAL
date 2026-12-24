@@ -133,26 +133,23 @@ export function AgreementPanel({
         <label className={ws.fieldLabel} htmlFor={`${id}template`}>
           Template
         </label>
-        <span className={ws.selectWrap}>
-          <select
-            id={`${id}template`}
-            className={ws.control}
-            value={current?.id ?? ''}
-            onChange={(event) => {
-              const picked = templates.find((entry) => entry.id === event.target.value);
-              if (picked) onTemplate(picked);
-            }}
-          >
-            {!current && <option value="">Choose a template</option>}
-            {current && !listed && <option value={current.id}>{current.name}</option>}
-            {templates.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-          </select>
-          <Glyph name="chevron" />
-        </span>
+        <select
+          id={`${id}template`}
+          className={ws.control}
+          value={current?.id ?? ''}
+          onChange={(event) => {
+            const picked = templates.find((entry) => entry.id === event.target.value);
+            if (picked) onTemplate(picked);
+          }}
+        >
+          {!current && <option value="">Choose a template</option>}
+          {current && !listed && <option value={current.id}>{current.name}</option>}
+          {templates.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.name}
+            </option>
+          ))}
+        </select>
         <div className={styles.panelActions}>
           {listed && current && listed.version > current.version && (
             <button type="button" className={ws.textButton} onClick={() => onTemplate(listed)}>

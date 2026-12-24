@@ -121,9 +121,7 @@
   border: 0;
   border-top: 1px solid var(--rr-border);
   border-radius: 0;
-}
-.mapDisclosure > summary {
-  padding-inline: var(--rr-card-pad);
+  box-shadow: none;
 }
 /* Low / median / high range with the listed rent marked on it. */
 .range {
@@ -203,7 +201,76 @@
 }
 .tableWrap input[type='checkbox'] {
   display: block;
+  width: 16px;
+  height: 16px;
   margin: 0;
+}
+@media (pointer: coarse) {
+  .tableWrap input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+  }
+}
+/* A few words beside a heading */
+.aside {
+  color: var(--design-muted);
+  font-size: 13px;
+}
+/* Its heading stands on one line with that of the list beside it. */
+.besideList > :global(.card-header) {
+  min-height: 24px;
+}
+/* On phones a comp is its address and rent, a line of facts, then its state and date. */
+@media (max-width: 640px) {
+  .comps.comps > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 0;
+  }
+  .comps.comps > tbody > tr > td {
+    flex: none;
+    order: 1;
+  }
+  .comps td:nth-child(1) {
+    width: 34px;
+  }
+  .comps td:nth-child(2):not([colspan]),
+  .comps td:nth-child(8) {
+    width: calc(100% - 98px);
+  }
+  .comps.comps > tbody > tr > td:nth-child(6),
+  .comps.comps > tbody > tr > td:nth-child(9) {
+    width: 64px;
+    text-align: right;
+  }
+  .comps td:nth-child(6) {
+    font-weight: 600;
+  }
+  .comps.comps > tbody > tr > td:is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(7)) {
+    order: 2;
+    color: var(--design-muted);
+    font-size: 13px;
+    white-space: pre;
+  }
+  .comps.comps > tbody > tr > td:nth-child(n + 8) {
+    order: 3;
+  }
+  .comps td:is(:nth-child(3), :nth-child(8), :nth-child(10)) {
+    margin-left: 34px;
+  }
+  .comps td:is(:nth-child(4), :nth-child(5), :nth-child(7))::before {
+    content: ' · ';
+  }
+  .comps td:nth-child(5)::after {
+    content: ' sqft';
+  }
+  .comps td:nth-child(7)::after {
+    content: '/sqft';
+  }
+  .comps.comps > tbody > tr > td[colspan] {
+    width: 100%;
+  }
 }
 .excluded {
   background: var(--rr-subtle);

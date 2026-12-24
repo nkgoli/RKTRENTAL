@@ -112,7 +112,7 @@ button.close {
 .field[data-overridden] input,
 .field[data-overridden] select {
   border-color: var(--design-primary);
-  background: var(--rr-primary-tint);
+  background-color: var(--rr-primary-tint);
 }
 .field input[aria-invalid='true'],
 .field select[aria-invalid='true'] {

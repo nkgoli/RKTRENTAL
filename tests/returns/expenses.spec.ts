@@ -54,7 +54,7 @@ for (const width of [1280, 390])
     await page.goto('/returns');
     const [spent, left] = await totals(page);
 
-    await page.getByRole('button', { name: '+ Add expense' }).click();
+    await page.getByRole('button', { name: 'Add expense' }).click();
     const add = form(page, 'Add expense');
     await add.getByRole('button', { name: 'Add expense' }).click();
     await expect(add.getByText('Choose a category.')).toBeVisible();

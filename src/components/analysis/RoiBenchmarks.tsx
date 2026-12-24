@@ -24,7 +24,7 @@ import {
   chartColors,
   ComboChart,
   ExactTable,
-  InfoTip,
+  InfoLabel,
   MoreDetail,
   Segmented,
   Tiles,
@@ -524,7 +524,7 @@ function BenchmarksView({
         subtitle={`${wholeDollars(initial)} invested for ${hold} years`}
       >
         <div className={s.tableWrap} role="region" tabIndex={0} aria-label="Investment comparison">
-          <table className={s.table}>
+          <table className={`${s.table} ${s.cards}`}>
             <thead>
               <tr>
                 <th scope="col">Investment</th>
@@ -550,15 +550,20 @@ function BenchmarksView({
                         </span>
                       )}
                     </th>
-                    <td>{wholeDollars(a.finalValue)}</td>
-                    <td data-tone={a.finalValue < initial ? 'red' : undefined}>
+                    <td data-label="Final value">{wholeDollars(a.finalValue)}</td>
+                    <td data-label="Growth" data-tone={a.finalValue < initial ? 'red' : undefined}>
                       {signedMoney(a.finalValue - initial)}
                     </td>
-                    <td data-tone={a.id !== 'property' && vs < 0 ? 'red' : undefined}>
+                    <td
+                      data-label="vs Property"
+                      data-tone={a.id !== 'property' && vs < 0 ? 'red' : undefined}
+                    >
                       {a.id === 'property' ? '—' : signedMoney(vs)}
                     </td>
-                    <td>{pct(a.annualizedReturn)}</td>
-                    <td>{a.volatility == null ? 'Not measured' : `${a.volatility}%`}</td>
+                    <td data-label="Annualized">{pct(a.annualizedReturn)}</td>
+                    <td data-label="Volatility">
+                      {a.volatility == null ? 'Not measured' : `${a.volatility}%`}
+                    </td>
                   </tr>
                 );
               })}
@@ -764,7 +769,7 @@ function CompareView({
           tabIndex={0}
           aria-label="Side-by-side comparison"
         >
-          <table className={s.table}>
+          <table className={`${s.table} ${s.metricsTable}`}>
             <thead>
               <tr>
                 <th scope="col">Metric</th>
@@ -810,7 +815,7 @@ function CompareView({
                       return (
                         <tr key={m.key}>
                           <th scope="row">
-                            {m.label} <InfoTip label={m.label}>{m.info}</InfoTip>
+                            <InfoLabel text={m.label}>{m.info}</InfoLabel>
                           </th>
                           {values.map((v, i) => {
                             const d = v != null && pv != null ? v - pv : null;

@@ -39,7 +39,7 @@ for (const width of [1440, 390])
     const scope = `/properties/${fixture}/maintenance?unit=${unit}`;
     await page.goto(scope);
     await page
-      .getByRole('link', { name: /^(\+ New request|Create your first request)$/, exact: true })
+      .getByRole('link', { name: /^(New request|Create your first request)$/, exact: true })
       .click();
     await expect(form).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Unit', exact: true })).toHaveValue(unit);

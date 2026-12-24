@@ -524,7 +524,7 @@ button.conflictRow:hover {
 
 @media (max-width: 720px) {
   .sheet {
-    padding: 28px 20px 40px;
+    padding: 28px 16px 40px;
     border-radius: 12px;
   }
   .sheetTitle {

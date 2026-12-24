@@ -46,6 +46,7 @@
 .sync {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 10px;
   margin: 0;
   padding-top: 12px;

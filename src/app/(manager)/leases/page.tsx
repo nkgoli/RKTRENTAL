@@ -174,9 +174,11 @@ export default async function LeasesPage({
                   Rent
                 </th>
                 <th scope="col">E-sign</th>
-                <th scope="col" className="end">
-                  Actions
-                </th>
+                {tab !== 'ended' && (
+                  <th scope="col" className="end">
+                    Actions
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -257,47 +259,51 @@ export default async function LeasesPage({
                         </Badge>
                       )}
                     </td>
-                    <td data-cell="actions" className="end">
-                      {lease.status === 'DRAFT' && (
-                        <Link
-                          className="btn btn-ghost btn-sm"
-                          href={setupHref(scope, { draft: lease.id })}
-                        >
-                          Continue setup
-                        </Link>
-                      )}
-                      {lease.status === 'DRAFT' && !lease._count.agreements && (
-                        <DeleteDraftButton
-                          leaseId={lease.id}
-                          placeLabel={
-                            property.name +
-                            (lease.unit.isImplicit ? '' : ` · ${unitName(lease.unit.number)}`)
-                          }
-                          tenantName={tenant?.name}
-                          renewal={renewals.has(lease.id)}
-                          text={null}
-                        />
-                      )}
-                      {lease.status !== 'ACTIVE' ? null : next.has(lease.id) ? (
-                        <Link
-                          className="btn btn-ghost btn-sm"
-                          href={leaseHref(next.get(lease.id)!.id, scope)}
-                        >
-                          Next lease
-                        </Link>
-                      ) : endsWithin(lease, RENEW_DAYS, today) ? (
-                        <Link
-                          className="btn btn-ghost btn-sm"
-                          href={setupHref(scope, { renew: lease.id })}
-                        >
-                          Renew
-                        </Link>
-                      ) : (
-                        <RowMenu label={`More actions for ${tenant?.name ?? property.name}`}>
-                          <Link href={setupHref(scope, { renew: lease.id })}>Prepare renewal</Link>
-                        </RowMenu>
-                      )}
-                    </td>
+                    {tab !== 'ended' && (
+                      <td data-cell="actions" className="end">
+                        {lease.status === 'DRAFT' && (
+                          <Link
+                            className="btn btn-ghost btn-sm"
+                            href={setupHref(scope, { draft: lease.id })}
+                          >
+                            Continue setup
+                          </Link>
+                        )}
+                        {lease.status === 'DRAFT' && !lease._count.agreements && (
+                          <DeleteDraftButton
+                            leaseId={lease.id}
+                            placeLabel={
+                              property.name +
+                              (lease.unit.isImplicit ? '' : ` · ${unitName(lease.unit.number)}`)
+                            }
+                            tenantName={tenant?.name}
+                            renewal={renewals.has(lease.id)}
+                            text={null}
+                          />
+                        )}
+                        {lease.status !== 'ACTIVE' ? null : next.has(lease.id) ? (
+                          <Link
+                            className="btn btn-ghost btn-sm"
+                            href={leaseHref(next.get(lease.id)!.id, scope)}
+                          >
+                            Next lease
+                          </Link>
+                        ) : endsWithin(lease, RENEW_DAYS, today) ? (
+                          <Link
+                            className="btn btn-ghost btn-sm"
+                            href={setupHref(scope, { renew: lease.id })}
+                          >
+                            Renew
+                          </Link>
+                        ) : (
+                          <RowMenu label={`More actions for ${tenant?.name ?? property.name}`}>
+                            <Link href={setupHref(scope, { renew: lease.id })}>
+                              Prepare renewal
+                            </Link>
+                          </RowMenu>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 );
               })}

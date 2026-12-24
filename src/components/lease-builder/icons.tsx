@@ -4,7 +4,6 @@ const paths = {
   back: <path d="M19 12H5M12 19l-7-7 7-7" />,
   next: <path d="M5 12h14M13 6l6 6-6 6" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
-  chevron: <path d="M6 9l6 6 6-6" />,
   search: (
     <>
       <circle cx="11" cy="11" r="7" />

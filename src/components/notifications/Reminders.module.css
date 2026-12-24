@@ -165,8 +165,15 @@
 .quoted[open] > summary {
   margin-bottom: 8px;
 }
+/* Beside the form the card is taller than its few words: they stand in the middle. */
+.history:has(> .emptyHistory) {
+  display: flex;
+  flex-direction: column;
+}
 .emptyHistory {
   display: grid;
+  flex: 1;
+  align-content: center;
   justify-items: center;
   gap: 8px;
   padding: 16px;

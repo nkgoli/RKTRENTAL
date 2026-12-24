@@ -233,21 +233,21 @@
 /* Keep Save clear of the manager tab bar, including on tablets. */
 @media (max-width: 1023px) {
   .formPage .propertyForm .formActions {
-    bottom: calc(66px + env(safe-area-inset-bottom));
-    border-radius: var(--design-radius) var(--design-radius) 0 0;
-    box-shadow: 0 -4px 16px rgb(19 52 129 / 6%);
+    bottom: calc(74px + env(safe-area-inset-bottom));
   }
   .propertyForm :is(input, select, summary) {
     scroll-margin-bottom: 84px;
   }
 }
+/* A low card of its own that stays above the end of the window. */
 .formPage .formActions {
   position: sticky;
-  bottom: 0;
+  bottom: 12px;
   z-index: 2;
   background: color-mix(in srgb, var(--design-surface) 92%, transparent);
   backdrop-filter: blur(6px);
-  border-top: 1px solid var(--rr-border);
+  border: 1px solid var(--rr-border);
+  border-radius: var(--rr-card-radius);
   padding: 12px var(--rr-card-pad);
   justify-content: flex-end;
 }
@@ -297,6 +297,9 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 16px;
   padding: 12px 0;
+}
+.roiGroup:last-child .roiGrid {
+  padding-bottom: 0;
 }
 .roiDetails {
   scroll-margin-top: 16px;
@@ -357,10 +360,6 @@
   .clearLink,
   .rowLink {
     min-height: 44px;
-  }
-  .propertyForm :global(.form-row),
-  .propertyForm :global(.form-row.three) {
-    grid-template-columns: minmax(0, 1fr);
   }
   .formActions button {
     flex: 1 1 auto;

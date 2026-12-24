@@ -2,7 +2,15 @@ import Link from 'next/link';
 import { EmptyState } from '@/components/RouteStates';
 import { Avatar, Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { SearchField, AutoSubmitSelect, Dots, NoticeToast, Steps, Tabs } from '@/components/ui';
+import {
+  SearchField,
+  AutoSubmitSelect,
+  Dots,
+  EmailLink,
+  NoticeToast,
+  Steps,
+  Tabs,
+} from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { applicationStatusLabels as labels, applicationStatusTone } from './status';
 import { Pagination, pageFrom } from '@/components/ui/Pagination';
@@ -289,7 +297,7 @@ export default async function ApplicationsPage({
                 maxLength={100}
                 aria-label="Search applicants or units"
                 name="q"
-                placeholder="Search applicants or units"
+                placeholder="Search applicants"
                 defaultValue={q}
               />
             </div>
@@ -448,9 +456,7 @@ export default async function ApplicationsPage({
                           : unitName(selected.unit.number)}
                       </Link>,
                       `Applied ${formatDate(selected.appliedAt)}`,
-                      <a key="email" href={`mailto:${selected.applicantEmail}`}>
-                        {selected.applicantEmail}
-                      </a>,
+                      <EmailLink key="email" address={selected.applicantEmail} />,
                     ]}
                   />
                 </div>

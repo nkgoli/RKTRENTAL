@@ -122,7 +122,7 @@ for (const width of [1280, 390]) {
       await expect(form.getByLabel('Property name')).toBeFocused();
       await expect(form.getByLabel('City', { exact: true })).toHaveValue('Kept city');
       await form.getByRole('button', { name: 'Save property', exact: true }).focus();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('Shift+Tab');
       await expect(form.getByRole('link', { name: 'Cancel', exact: true })).toBeFocused();
       await page.keyboard.press('Enter');
       await backOnList();

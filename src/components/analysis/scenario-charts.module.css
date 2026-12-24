@@ -295,14 +295,6 @@
   font-size: 13px !important;
   color: var(--design-muted) !important;
 }
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-}
 .metricsTable {
   min-width: 0;
 }
@@ -358,5 +350,58 @@
   }
   .kpis {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* Six columns are too many here: each row is a name with its labelled figures below. */
+  .cards {
+    display: block;
+    min-width: 0;
+  }
+  .cards tbody {
+    display: block;
+  }
+  .cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .cards.cards tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    gap: 4px 16px;
+    margin: 0 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--rr-border);
+  }
+  .cards.cards tbody tr:first-child {
+    padding-top: 0;
+  }
+  .cards.cards tbody tr:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .cards.cards tbody th[scope='row'] {
+    grid-column: 1 / -1;
+    padding: 0 0 4px;
+    white-space: normal;
+  }
+  .cards.cards td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0;
+  }
+  /* "Not measured" may take two lines on the narrowest phones. */
+  .cards.cards td:last-child {
+    white-space: normal;
+  }
+  .cards td::before {
+    content: attr(data-label);
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--design-muted);
   }
 }

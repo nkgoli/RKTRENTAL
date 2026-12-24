@@ -367,6 +367,7 @@ dialog.gallery {
   /* The shared footer stacks from the bottom up here. */
   .use {
     order: 1;
+    align-self: flex-start;
     margin: 0;
     padding: 4px 0;
   }

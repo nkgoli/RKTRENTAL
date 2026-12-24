@@ -5,6 +5,7 @@ import { requireManagerRole } from '@/lib/auth/access';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics';
 import { propertiesDb } from '@/lib/properties/data';
 import { resolvePeriod, periodKeyFrom } from '@/lib/returns/period';
+import { loadProperty } from '../property';
 import { first, type WorkspaceSearch } from '../routing';
 
 export default async function PropertyListingPage({ params, searchParams }: {
@@ -15,7 +16,7 @@ export default async function PropertyListingPage({ params, searchParams }: {
   const unitId = first(query.unit);
   const period = resolvePeriod(periodKeyFrom(first(query.period)), new Date());
   const [property, workspaceReturns, unit] = await Promise.all([
-    propertiesDb(session.organizationId).getProperty(id),
+    loadProperty(session.organizationId, id),
     loadPropertyWorkspaceReturns(session.organizationId, id, period),
     unitId ? propertiesDb(session.organizationId).getUnit(id, unitId) : Promise.resolve(null),
   ]);

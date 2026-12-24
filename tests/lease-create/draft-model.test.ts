@@ -415,6 +415,7 @@ describe('starting a lease', () => {
       { tenantId: 'ben', isPrimary: false },
       { tenantId: 'ana', isPrimary: true },
     ],
+    termsSnapshot: null,
   };
 
   it('renews with the same terms, and does not charge deposits again', () => {

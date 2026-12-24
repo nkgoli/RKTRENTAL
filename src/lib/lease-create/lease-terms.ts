@@ -28,7 +28,7 @@ export type LeaseRecords = Prisma.LeaseGetPayload<{ include: typeof leaseRecords
 const record = (raw: unknown): Record<string, unknown> =>
   raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 
-type Stored = { draft?: { data: unknown } | null; termsSnapshot?: unknown };
+type Stored = { draft?: { data: unknown } | null; termsSnapshot: unknown };
 
 /** The draft a lease was written with, if it was written here. */
 export const storedDraft = (lease: Stored): unknown =>

@@ -8,6 +8,7 @@ import {
   neverStarted,
   nextLeases,
 } from '@/lib/leases/current';
+import { agreementText } from '@/lib/leases/core';
 import { EVENT_LABEL, eventNote } from '@/lib/leases/events';
 import { listMaintenanceBoard } from '@/lib/maintenance';
 import {
@@ -27,11 +28,6 @@ import { unitName } from '@/lib/properties/format';
 
 type MoneyValue = { toString(): string } | string | number;
 
-export type CollectionLease = {
-  schedule: RentSchedule;
-  payments: { status: string; amount: MoneyValue; paidAt: Date | null }[];
-  charges?: ChangedCharge[];
-};
 type ChangedCharge = {
   description: string | null;
   amount: MoneyValue;
@@ -105,7 +101,6 @@ export type DashboardData = {
   openApplications: number;
   openMaintenanceRequests: number;
   urgentMaintenanceRequests: number;
-  collection: CollectionMonth[];
   expiringLeases: ExpiringLease[];
   activity: DashboardActivity[];
 };
@@ -129,20 +124,6 @@ export function collectionRangeFrom(value: string | undefined | null): Collectio
 const monthsBack = (now: Date, length: number) =>
   Array.from({ length }, (_, index) => addMonths(monthKey(now), index - (length - 1)));
 
-const collectionMonth = (
-  key: string,
-  schedules: readonly RentSchedule[],
-  changed: ReadonlyMap<string, number>,
-  collectedCents: number,
-): CollectionMonth => ({
-  key,
-  label: monthStart(key).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }),
-  dueCents: schedules
-    .filter((lease) => !neverStarted(lease))
-    .reduce((sum, lease) => sum + rentDueIn(lease, key, changed), 0),
-  collectedCents,
-});
-
 /** What managers made of charges, by their keys. */
 const changedCharges = (charges: readonly ChangedCharge[]) =>
   new Map(
@@ -151,27 +132,28 @@ const changedCharges = (charges: readonly ChangedCharge[]) =>
     ),
   );
 
-/**
- * Rent that came due and money received in each of the last `length` months, whatever became of the
- * lease: also what came in from somebody who had left by then.
- */
+/** Rent that came due in each of the last `length` months, beside the money that was `received` in it. */
 function collectionMonths(
-  leases: readonly CollectionLease[],
+  schedules: readonly RentSchedule[],
+  received: ReadonlyMap<string, number>,
   now: Date,
   length = 6,
+  charges: readonly ChangedCharge[] = [],
 ): CollectionMonth[] {
-  const received = new Map<string, number>();
-  for (const { status, amount, paidAt } of leases.flatMap(({ payments }) => payments))
-    if (status === 'SUCCEEDED' && paidAt)
-      received.set(monthKey(paidAt), (received.get(monthKey(paidAt)) ?? 0) + toCents(amount));
-  const schedules = leases.map(({ schedule }) => schedule);
-  const changed = changedCharges(leases.flatMap(({ charges = [] }) => charges));
-  return monthsBack(now, length).map((key) =>
-    collectionMonth(key, schedules, changed, received.get(key) ?? 0),
-  );
+  const started = schedules.filter((lease) => !neverStarted(lease));
+  const changed = changedCharges(charges);
+  return monthsBack(now, length).map((key) => ({
+    key,
+    label: monthStart(key).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }),
+    dueCents: started.reduce((sum, lease) => sum + rentDueIn(lease, key, changed), 0),
+    collectedCents: received.get(key) ?? 0,
+  }));
 }
 
-/** The same, with the payments summed in SQL, so that five years of them cost one query. */
+/**
+ * The months of the rent collection chart, whatever became of the leases: also with what came in from
+ * somebody who had left by then. Payments are summed in SQL, so five years of them cost one query.
+ */
 async function loadCollectionSeries(
   organizationId: string,
   now: Date,
@@ -221,8 +203,7 @@ async function loadCollectionSeries(
   ]);
   const schedules = [...rentSchedules(leases).values()];
   const cents = new Map(received.map((row) => [row.month, Number(row.cents)]));
-  const changed = changedCharges(charges);
-  return months.map((key) => collectionMonth(key, schedules, changed, cents.get(key) ?? 0));
+  return collectionMonths(schedules, cents, now, length, charges);
 }
 
 function overdueSummary(leases: readonly LedgerLease[], asOf: Date) {
@@ -302,6 +283,7 @@ export async function loadDashboardData(
   const currentMonthStart = monthStart(month);
   const nextMonthStart = monthStart(addMonths(month, 1));
   const activitySince = new Date(today.getTime() - 30 * DAY_MS);
+  const lately = { gte: activitySince };
 
   const [units, leases, openApplications, recentApplications, maintenanceRequests] = await Promise.all([
     client.unit.findMany({
@@ -317,19 +299,27 @@ export async function loadDashboardData(
         organizationId,
         status: { not: 'DRAFT' },
         unit: { property: { archivedAt: null } },
+        // One that is over is only here for its latest news.
+        OR: [
+          { status: 'ACTIVE' },
+          { events: { some: { createdAt: lately } } },
+          { payments: { some: { OR: [{ paidAt: lately }, { createdAt: lately }] } } },
+        ],
       },
+      omit: agreementText,
       include: {
         unit: { include: { property: true } },
         tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },
         charges: { where: { organizationId }, orderBy: { dueDate: 'asc' } },
         payments: { where: { organizationId }, orderBy: { createdAt: 'asc' } },
         events: {
-          where: { organizationId, createdAt: { gte: activitySince } },
+          where: { organizationId, createdAt: lately },
           include: { tenant: true },
           orderBy: { createdAt: 'desc' },
         },
       },
-      orderBy: { endDate: 'asc' },
+      // Many end on the same day. Those come in the order of the Leases page.
+      orderBy: [{ endDate: 'asc' }, { createdAt: 'desc' }, { id: 'asc' }],
     }),
     client.application.count({
       where: {
@@ -358,15 +348,6 @@ export async function loadDashboardData(
       lease.status === 'ACTIVE' &&
       lease.startDate < nextMonthStart &&
       (goesOn(lease) || lease.endDate >= currentMonthStart),
-  );
-  const schedules = rentSchedules(leases);
-  const collection = collectionMonths(
-    leases.map(({ id, payments, charges }) => ({
-      schedule: schedules.get(id)!,
-      payments,
-      charges,
-    })),
-    now,
   );
   // Same scope as the Payments rent roll: leases running this month, not balances left on ended leases.
   const overdue = overdueSummary(activeMonthLeases, todayEnd);
@@ -478,7 +459,6 @@ export async function loadDashboardData(
     urgentMaintenanceRequests: maintenanceRequests.filter(
       (request) => request.status !== 'DONE' && request.priority === 'URGENT',
     ).length,
-    collection,
     expiringLeases: expiryLeases.slice(0, 6),
     activity: activity.slice(0, 6),
   };

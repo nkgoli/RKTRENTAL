@@ -1,5 +1,6 @@
 import type { EmailDelivery, Prisma, PrismaClient, User } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { agreementText } from '@/lib/leases/core';
 import { currentLease } from '@/lib/leases/current';
 import type { OpenChannel, Sender } from '@/lib/mail/channel';
 import type { MailContent } from '@/lib/mail/layout';
@@ -267,6 +268,7 @@ export async function inviteTenant(
   );
   const leases = await client.lease.findMany({
     where: { organizationId, status: 'ACTIVE', tenants: { some: { tenantId } } },
+    omit: agreementText,
     include: { unit: { include: { property: true } } },
   });
   const lease = currentLease(leases, new Date(now));

@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { homeLeases } from '@/lib/ledger/store';
+import { agreementText } from './core';
 import { endsWithin, isPastLease, monthlySince, nextLeases, nextStarts } from './current';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 
@@ -22,8 +23,9 @@ export function leasesDb(organizationId: string, client: PrismaClient = db, now 
     async list(scope: ScopeFilter = {}) {
       const leases = await client.lease.findMany({
         where: { organizationId, ...unitScopeWhere(scope) },
+        omit: agreementText,
         include: leaseInclude,
-        orderBy: [{ endDate: 'asc' }, { createdAt: 'desc' }],
+        orderBy: [{ endDate: 'asc' }, { createdAt: 'desc' }, { id: 'asc' }],
       });
       const starts = nextStarts(leases);
       // Whoever goes from month to month has no end to wait for, and comes after those who do.

@@ -4,6 +4,7 @@ import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import type { PrismaClient } from '@prisma/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
+import { agreementText } from '@/lib/leases/core';
 import { statusLabel, term, unitLabel } from '@/lib/leases/format';
 import { FileLinks } from './FileLinks';
 import styles from './signing.module.css';
@@ -64,6 +65,7 @@ export async function leaseAgreements(session: AuthSession, client: PrismaClient
           }),
       OR: [{ status: { not: 'DRAFT' } }, { agreements: { some: {} } }],
     },
+    omit: agreementText,
     include: {
       unit: {
         include: {
@@ -72,7 +74,12 @@ export async function leaseAgreements(session: AuthSession, client: PrismaClient
           },
         },
       },
-      agreements: { orderBy: { version: 'desc' }, take: 1, include: { parties: true } },
+      agreements: {
+        orderBy: { version: 'desc' },
+        take: 1,
+        omit: { snapshot: true },
+        include: { parties: true },
+      },
       documents: { where: { agreementFiles: { some: {} } }, orderBy: { createdAt: 'desc' } },
     },
     orderBy: { startDate: 'desc' },

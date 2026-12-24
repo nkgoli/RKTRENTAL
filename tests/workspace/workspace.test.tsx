@@ -35,7 +35,7 @@ const property = {
   archived: false, owner: { id: 'owner-1', name: 'Taylor Morgan' },
   units: [{ id: 'unit-1', number: '4B', isImplicit: false, bedrooms: 2, bathrooms: 1.5, squareFeet: 900, listedRent: 2000, status: 'OCCUPIED', leaseId: 'lease-1', rent: 2000, tenant: { id: 'tenant-1', name: 'Alex Rivera' } }],
   stats: { unitCount: 1, occupied: 1, occupancy: 100, monthlyRent: 2000, openRepairs: 0, expiringLeases: 0 },
-  photos: [], files: [], leaseDocuments: [],
+  photos: [], files: [],
 } as unknown as PropertyDetail;
 
 const unit = {

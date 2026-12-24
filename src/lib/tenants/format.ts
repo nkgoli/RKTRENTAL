@@ -1,23 +1,15 @@
+import { dateFormat } from '@/lib/date-format';
+
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
 export function formatMoney(value: number | string | { toString(): string }): string {
   return money.format(Number(value.toString()));
 }
 
-export function toCents(value: number | string | { toString(): string }): number {
-  return Math.round(Number(value.toString()) * 100);
-}
+const day = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' });
 
 /** Dates are stored as UTC calendar dates; render them without timezone drift. */
-export function formatDate(value: Date | null | undefined): string {
-  if (!value) return '—';
-  return value.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
+export const formatDate = (value: Date | null | undefined): string => (value ? day(value) : '—');
 
 export function toInputDate(value: Date): string {
   return value.toISOString().slice(0, 10);

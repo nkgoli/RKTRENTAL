@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient, type UserRole } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { agreementText } from '@/lib/leases/core';
 import { currentLease, monthlySince, nextLeases, nextStart } from '@/lib/leases/current';
 import {
   demoValues,
@@ -42,6 +43,7 @@ export function propertyFilterFrom(value: string | undefined): PropertyFilter {
 
 const activeLeaseInclude = {
   where: { status: 'ACTIVE' as const },
+  omit: agreementText,
   include: { tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' as const } } },
 };
 
@@ -198,7 +200,7 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
     });
     if (!property) return null;
 
-    const [documents, leaseDocuments, repairs] = await Promise.all([
+    const [documents, repairs] = await Promise.all([
       client.document.findMany({
         where: { organizationId, propertyId: id },
         orderBy: [
@@ -206,11 +208,6 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
           { sortOrder: { sort: 'asc', nulls: 'last' } },
           { createdAt: 'desc' },
         ],
-      }),
-      client.document.findMany({
-        where: { organizationId, lease: { unit: { propertyId: id } } },
-        include: { lease: { include: { tenants: { include: { tenant: true } }, unit: true } } },
-        orderBy: { createdAt: 'desc' },
       }),
       client.maintenanceRequest.count({
         where: { organizationId, propertyId: id, status: { notIn: ['DONE', 'CANCELLED'] } },
@@ -282,12 +279,6 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
       },
       photos: documents.filter((d) => d.kind === 'PHOTO').map(fileView),
       files: documents.filter((d) => d.kind !== 'PHOTO').map(fileView),
-      leaseDocuments: leaseDocuments.map((d) => ({
-        ...fileView(d),
-        leaseId: d.leaseId!,
-        unitNumber: d.lease?.unit.number ?? '',
-        tenantName: d.lease?.tenants[0]?.tenant.name ?? null,
-      })),
     };
   }
 
@@ -298,6 +289,7 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
         property: { select: { id: true, name: true, type: true, archivedAt: true } },
         leases: {
           orderBy: { startDate: 'desc' },
+          omit: agreementText,
           include: { tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } } },
         },
         maintenanceRequests: { orderBy: { createdAt: 'desc' } },

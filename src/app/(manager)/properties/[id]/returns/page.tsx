@@ -7,6 +7,7 @@ import { loadPropertyWorkspaceReturns } from '@/lib/metrics';
 import { listMortgages } from '@/lib/mortgages/service';
 import { propertiesDb } from '@/lib/properties/data';
 import { resolveReturnsPeriod } from '@/lib/returns/queries';
+import { loadProperty } from '../property';
 import { first, type WorkspaceSearch } from '../routing';
 
 export default async function PropertyReturnsPage({
@@ -30,7 +31,7 @@ export default async function PropertyReturnsPage({
   const properties = propertiesDb(session.organizationId);
   const asked = { category: first(query.category), q: first(query.q), page: first(query.page) };
   const [property, workspaceReturns, unit, mortgages, expenses, names] = await Promise.all([
-    properties.getProperty(id),
+    loadProperty(session.organizationId, id),
     loadPropertyWorkspaceReturns(session.organizationId, id, period),
     unitId ? properties.getUnit(id, unitId) : null,
     listMortgages(session.organizationId, id),

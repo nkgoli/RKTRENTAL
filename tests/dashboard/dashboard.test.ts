@@ -17,19 +17,13 @@ const schedule = (dates: Pick<RentSchedule, 'startDate' | 'endDate'> & Partial<R
 });
 
 describe('dashboard ledger summaries', () => {
-  it('plots expected rent and only settled payments for each of the last six months', () => {
+  it('plots expected rent beside the money received in each of the last six months', () => {
     const series = collectionMonths(
-      [
-        {
-          schedule: schedule({ startDate: day('2026-09-16'), endDate: day('2027-01-31') }),
-          payments: [
-            { status: 'SUCCEEDED', amount: '1000.00', paidAt: new Date('2026-09-03T00:00:00Z') },
-            { status: 'SUCCEEDED', amount: '850.00', paidAt: new Date('2026-10-03T00:00:00Z') },
-            { status: 'FAILED', amount: '500.00', paidAt: new Date('2026-10-04T00:00:00Z') },
-            { status: 'REFUNDED', amount: '250.00', paidAt: new Date('2026-10-05T00:00:00Z') },
-          ],
-        },
-      ],
+      [schedule({ startDate: day('2026-09-16'), endDate: day('2027-01-31') })],
+      new Map([
+        ['2026-09', 100_000],
+        ['2026-10', 85_000],
+      ]),
       now,
     );
 
@@ -56,31 +50,23 @@ describe('dashboard ledger summaries', () => {
       { description: 'Lost key', amount: '10.00', originalAmount: '20.00' },
     ];
     const due = (rows: typeof charges) =>
-      collectionMonths([{ schedule: lease, payments: [], charges: rows }], now)
+      collectionMonths([lease], new Map(), now, 6, rows)
         .slice(-3)
         .map(({ dueCents }) => dueCents);
     expect(due([])).toEqual([51_613, 100_000, 100_000]);
     expect(due(charges)).toEqual([10_000, 0, 100_000]);
   });
 
-  it('counts what somebody pays after leaving, and no rent for a lease that was called off', () => {
-    const paid = (on: string) => [{ status: 'SUCCEEDED', amount: '1000.00', paidAt: day(on) }];
-    const lease = (
-      status: RentSchedule['status'],
-      startDate: string,
-      endDate: string,
-      payments: ReturnType<typeof paid> = [],
-    ) => ({
-      schedule: schedule({ status, startDate: day(startDate), endDate: day(endDate) }),
-      payments,
-    });
+  it('expects no rent after somebody left, before they come, or for a lease that was called off', () => {
+    const lease = (status: RentSchedule['status'], startDate: string, endDate: string) =>
+      schedule({ status, startDate: day(startDate), endDate: day(endDate) });
     const series = collectionMonths(
       [
-        lease('ENDED', '2026-01-01', '2026-08-31', paid('2026-10-05')),
+        lease('ENDED', '2026-01-01', '2026-08-31'),
         lease('TERMINATED', '2026-09-10', '2026-09-10'),
-        // It begins in November, and its deposit came in with the signature.
-        lease('ACTIVE', '2026-11-01', '2027-10-31', paid('2026-10-20')),
+        lease('ACTIVE', '2026-11-01', '2027-10-31'),
       ],
+      new Map([['2026-10', 200_000]]),
       now,
     );
     expect(series.map(({ dueCents, collectedCents }) => [dueCents, collectedCents])).toEqual([
@@ -92,17 +78,15 @@ describe('dashboard ledger summaries', () => {
     const [startDate, endDate] = [day('2026-08-16'), day('2027-08-15')];
     const series = collectionMonths(
       [
-        {
-          schedule: schedule({
-            startDate: day('2025-08-16'),
-            endDate: day('2026-08-15'),
-            nextStart: startDate,
-            nextRent: startDate,
-          }),
-          payments: [],
-        },
-        { schedule: schedule({ startDate, endDate }), payments: [] },
+        schedule({
+          startDate: day('2025-08-16'),
+          endDate: day('2026-08-15'),
+          nextStart: startDate,
+          nextRent: startDate,
+        }),
+        schedule({ startDate, endDate }),
       ],
+      new Map(),
       now,
     );
     expect(new Set(series.map(({ dueCents }) => dueCents))).toEqual(new Set([100_000]));
@@ -249,10 +233,8 @@ describe('loadDashboardData', () => {
       urgentMaintenanceRequests: 1,
       expiringLeases: [{ id: 'seed-lease-maple-11', tenantName: 'Alex Rivera', propertyName: 'Maple Court' }],
     });
-    expect(dashboard.collection.at(-1)).toMatchObject({
-      dueCents: 185_000,
-      collectedCents: 185_000,
-    });
-    expect(dashboard.activity.map((item) => item.title)).toContain('New rental application');
+    expect(dashboard.activity.map((item) => item.title)).toEqual([
+      'New rental application', 'Signed', 'Alex Rivera paid rent',
+    ]);
   });
 });

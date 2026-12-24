@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { agreementText } from '@/lib/leases/core';
 import { leaseAfter } from '@/lib/leases/current';
 import { paymentsProvider } from '@/lib/providers';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
@@ -167,6 +168,35 @@ export const toLedgerPayment = (row: {
   note: row.note,
 });
 
+/**
+ * Of some leases, those that can owe anything: more has come due on them than was paid. What a lease
+ * answers for is never more than that (`owedCharges`), so nobody has to go through the other ledgers.
+ */
+export async function leasesBehind(
+  organizationId: string,
+  where: Prisma.LeaseWhereInput,
+  asOf: Date,
+  client: Client = db,
+): Promise<string[]> {
+  const lease = { AND: [where, { organizationId }] };
+  const [charged, paid] = await Promise.all([
+    client.charge.groupBy({
+      by: ['leaseId'],
+      where: { organizationId, lease, dueDate: { lte: asOf } },
+      _sum: { amount: true },
+    }),
+    client.payment.groupBy({
+      by: ['leaseId'],
+      where: { organizationId, lease, status: 'SUCCEEDED' },
+      _sum: { amount: true },
+    }),
+  ]);
+  const paidCents = new Map(paid.map((row) => [row.leaseId, toCents(row._sum.amount ?? 0)]));
+  return charged
+    .filter((row) => toCents(row._sum.amount ?? 0) > (paidCents.get(row.leaseId) ?? 0))
+    .map((row) => row.leaseId);
+}
+
 /** Serialises writers for one key for the rest of the transaction (Postgres advisory lock). */
 export async function lock(tx: Tx, key: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
@@ -196,6 +226,7 @@ export async function ensureRentCharges(
     await lock(tx, `ledger:${organizationId}`);
     const leases = await tx.lease.findMany({
       where: { organizationId, status: 'ACTIVE', startDate: { lte: asOf } },
+      omit: agreementText,
       include: { unit: { select: { leases: homeLeases } } },
     });
     if (!leases.length) return 0;
@@ -256,7 +287,10 @@ export async function applyAllLateFees(
 ): Promise<number> {
   return client.$transaction(async (tx) => {
     await lock(tx, `ledger:${organizationId}`);
-    const leases = await tx.lease.findMany({ where: { organizationId, status: 'ACTIVE' } });
+    const leases = await tx.lease.findMany({
+      where: { organizationId, status: 'ACTIVE' },
+      omit: agreementText,
+    });
     let created = 0;
     for (const row of leases) {
       const [charges, payments] = await Promise.all([
@@ -417,7 +451,7 @@ async function payoutPlans(organizationId: string, month: string, client: Client
         units: {
           include: {
             leases: {
-              include: {
+              select: {
                 payments: { where: { status: 'SUCCEEDED', paidAt: { gte: start, lt: end } } },
               },
             },
@@ -618,6 +652,7 @@ export async function loadPaymentsOverview(
       OR: [{ endDate: { gte: start } }, { term: { not: 'FIXED' } }],
       ...unitScopeWhere(scope),
     },
+    omit: agreementText,
     include: {
       unit: { include: { property: true } },
       tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },

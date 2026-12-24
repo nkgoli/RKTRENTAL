@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { db } from '@/lib/db/client';
 import { activeIntegration } from '@/lib/integrations/active';
+import { agreementText } from '@/lib/leases/core';
 import { currentLease, isFormerLease } from '@/lib/leases/current';
 import {
   addMonths,
@@ -135,6 +136,7 @@ async function findTenantLeases(
       tenants: { some: { tenantId, organizationId } },
     },
     orderBy: { startDate: 'asc' },
+    omit: agreementText,
     include: withHome,
   });
   return leases.filter((lease) => lease.status === 'ACTIVE' || isFormerLease(lease, now));
@@ -155,6 +157,7 @@ async function findTenantLeaseById(
       status,
       tenants: { some: { tenantId, organizationId } },
     },
+    omit: agreementText,
     include: withHome,
   });
 }

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { EmptyState } from '@/components/RouteStates';
 import { db } from '@/lib/db/client';
 import { requireManagerRole } from '@/lib/auth/access';
+import { agreementText } from '@/lib/leases/core';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ScopedWorkspace } from '@/components/workspace/ScopedWorkspace';
 import { scopeFilterFrom } from '@/lib/workspace/scope';
@@ -217,6 +218,7 @@ export default async function DocumentsPage({
       where: { organizationId: session.organizationId },
       include: {
         lease: {
+          omit: agreementText,
           include: {
             unit: { include: { property: { select: { id: true, name: true } } } },
             tenants: {
@@ -243,6 +245,7 @@ export default async function DocumentsPage({
     }),
     db.lease.findMany({
       where: { organizationId: session.organizationId },
+      omit: agreementText,
       include: {
         unit: { include: { property: { select: { id: true, name: true } } } },
         tenants: {

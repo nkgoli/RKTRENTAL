@@ -1,4 +1,5 @@
 import type { BadgeTone } from '@/components/ui/Badge';
+import { dateFormat } from '@/lib/date-format';
 import type {
   LastPayment,
   PaymentEntry,
@@ -70,13 +71,7 @@ export const STATUS_PILL: Record<StatementStatus, { tone: BadgeTone; label: stri
 const isSettled = (row: Pick<LedgerRowView, 'status'>) =>
   row.status === 'PAID' || row.status === 'RETURNED' || row.status === 'WAIVED';
 
-export const ledgerDate = (date: Date) =>
-  date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+export const ledgerDate = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' });
 
 /** Rows newest first, the order of the preferred lease Rent ledger. */
 export const toLedgerRows = (rows: StatementRow[]): LedgerRowView[] =>
@@ -108,12 +103,10 @@ export const toLedgerRows = (rows: StatementRow[]): LedgerRowView[] =>
 export const paidDateLabel = (row: Pick<LedgerRowView, 'status' | 'applied'>) =>
   row.status === 'PAID' ? row.applied.at(-1)?.dateLabel : undefined;
 
+const monthOnly = dateFormat({ month: 'long' });
+const monthAndYear = dateFormat({ month: 'long', year: 'numeric' });
 const monthName = (month: string, withYear: boolean) =>
-  new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', {
-    month: 'long',
-    ...(withYear ? { year: 'numeric' } : {}),
-    timeZone: 'UTC',
-  });
+  (withYear ? monthAndYear : monthOnly)(new Date(`${month}-01T00:00:00Z`));
 
 /** "January – August 2026", "December 2025 – February 2026" or "March 2026". */
 export function monthRangeLabel(first: string, last: string): string {

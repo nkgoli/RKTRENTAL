@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { agreementText } from '@/lib/leases/core';
 import { nextStart, spanOf } from '@/lib/leases/current';
 import { recordLeaseEvents } from '@/lib/leases/events';
 import { formatDate, unitLabel } from '@/lib/properties/format';
@@ -52,7 +53,10 @@ const withLedger = {
   payments: true,
   unit: { select: { leases: homeLeases } },
 } satisfies Prisma.LeaseInclude;
-type LedgerLease = Prisma.LeaseGetPayload<{ include: typeof withLedger }>;
+type LedgerLease = Prisma.LeaseGetPayload<{
+  omit: typeof agreementText;
+  include: typeof withLedger;
+}>;
 
 const YEAR_MS = 366 * 86_400_000;
 
@@ -94,6 +98,7 @@ export async function recordReceived(
   const lease = leaseId
     ? await client.lease.findFirst({
         where: { id: leaseId, organizationId, status: { not: 'DRAFT' } },
+        omit: agreementText,
         include: withLedger,
       })
     : null;
@@ -154,7 +159,7 @@ export async function changeReceived(
   return client.$transaction(async (tx) => {
     const row = await tx.payment.findFirst({
       where: changeable(organizationId, paymentId),
-      include: { lease: { include: withLedger } },
+      include: { lease: { omit: agreementText, include: withLedger } },
     });
     if (!row) throw new PaymentInputError(GONE);
     const others = row.lease.payments.filter(({ id }) => id !== row.id).map(toLedgerPayment);
@@ -219,6 +224,7 @@ export async function payableLeases(
 ): Promise<PayableLease[]> {
   const leases = await client.lease.findMany({
     where: { AND: [where, { organizationId, status: { not: 'DRAFT' } }] },
+    omit: agreementText,
     include: {
       ...withLedger,
       unit: { include: { property: true, leases: homeLeases } },

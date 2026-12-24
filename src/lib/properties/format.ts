@@ -1,3 +1,5 @@
+import { dateFormat } from '@/lib/date-format';
+
 const usd = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
@@ -7,18 +9,9 @@ const usd = new Intl.NumberFormat('en-US', {
 export const formatMoney = (value: number | null | undefined) =>
   value == null ? '—' : usd.format(value);
 
-export const formatDate = (date: Date | null | undefined) =>
-  date
-    ? date.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        timeZone: 'UTC',
-      })
-    : '—';
-
-export const formatMonth = (date: Date) =>
-  date.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const day = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' });
+export const formatDate = (date: Date | null | undefined) => (date ? day(date) : '—');
+export const formatMonth = dateFormat({ month: 'short', year: 'numeric' });
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

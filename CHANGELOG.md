@@ -166,6 +166,11 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The page you clicked last opens, even when the one before it was still loading. The earlier page sometimes stayed in its place: **Edit property** showed the overview, choosing a unit showed the whole building, and a unit that was just saved was missing from the list.
 - A page stays as it is once it is there. Now and then it was drawn a second time while it was still loading, and anything typed by then was lost.
 
+### Speed
+
+- Pages with many leases load much faster. With the 69 sample units, Home takes the server 0.1 seconds instead of 0.8, Reminders and Documents 0.2 instead of 0.9, and a building with 24 units 0.2 instead of 1.5. They all loaded the full text of every lease without showing it, so each new lease made them slower.
+- Leases that end on the same day keep their order, on Home and on the Leases page. It could change from one visit to the next.
+
 ### Small corrections
 
 - On a phone, **Review reminder** next to a late charge no longer runs into **Details**.

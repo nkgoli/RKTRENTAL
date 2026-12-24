@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { agreementText } from '@/lib/leases/core';
 import type { AuthSession } from '@/lib/auth/session';
 import {
   hash,
@@ -52,6 +53,7 @@ async function authorize(actor: ReminderActor, client: PrismaClient) {
 async function loadLease(tx: Tx, organizationId: string, leaseId: string) {
   const lease = await tx.lease.findFirst({
     where: { id: leaseId, organizationId, status: { not: 'DRAFT' } },
+    omit: agreementText,
     include: {
       unit: { include: { property: true } },
       tenants: { include: { tenant: { include: { user: true } } } },
@@ -199,6 +201,7 @@ export class PaymentReminders {
             organizationId: actor.organizationId,
             status: { not: 'DRAFT' },
           },
+          omit: agreementText,
           include: {
             unit: { include: { property: true } },
             tenants: { include: { tenant: { include: { user: true } } } },

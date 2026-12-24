@@ -8,10 +8,11 @@ import {
   type LedgerCharge,
   type LedgerPayment,
 } from '@/lib/ledger/core';
-import { homeLeases, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
+import { homeLeases, leasesBehind, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
+import { agreementText } from '@/lib/leases/core';
 import { currentLease, endsWithin, nextLeases, nextStart, spanOf } from '@/lib/leases/current';
 import { EXPIRING_DAYS } from '@/lib/leases/queries';
-import { todayUtc, toCents } from './format';
+import { todayUtc } from './format';
 import {
   deriveSetupChecklist,
   deriveStatus,
@@ -114,7 +115,7 @@ function owedOn(
   };
 }
 
-/** What is owed on each lease; settled ones are left out. Adding up finds the few to look at. */
+/** What is owed on each lease; settled ones are left out. */
 async function balancesFor(
   client: PrismaClient,
   organizationId: string,
@@ -124,23 +125,7 @@ async function balancesFor(
   const result = new Map<string, Owed>();
   const byId = new Map(leases.map((lease) => [lease.id, lease]));
   if (!byId.size) return result;
-  const leaseIds = [...byId.keys()];
-  const [charged, paid] = await Promise.all([
-    client.charge.groupBy({
-      by: ['leaseId'],
-      where: { organizationId, leaseId: { in: leaseIds }, dueDate: { lte: today } },
-      _sum: { amount: true },
-    }),
-    client.payment.groupBy({
-      by: ['leaseId'],
-      where: { organizationId, leaseId: { in: leaseIds }, status: 'SUCCEEDED' },
-      _sum: { amount: true },
-    }),
-  ]);
-  const paidCents = new Map(paid.map((p) => [p.leaseId, toCents(p._sum.amount ?? 0)]));
-  const open = charged
-    .filter((c) => toCents(c._sum.amount ?? 0) > (paidCents.get(c.leaseId) ?? 0))
-    .map((c) => c.leaseId);
+  const open = await leasesBehind(organizationId, { id: { in: [...byId.keys()] } }, today, client);
   if (!open.length) return result;
   const where = { organizationId, leaseId: { in: open } };
   const [charges, payments] = await Promise.all([
@@ -186,7 +171,10 @@ export function organizationTenants(
         leases: {
           where: { organizationId },
           include: {
-            lease: { include: { unit: { include: { property: true, leases: homeLeases } } } },
+            lease: {
+              omit: agreementText,
+              include: { unit: { include: { property: true, leases: homeLeases } } },
+            },
           },
         },
       },
@@ -242,6 +230,7 @@ export function organizationTenants(
     async setupRows() {
       const leases = await client.lease.findMany({
         where: { organizationId, status: { in: ['ACTIVE', 'DRAFT'] } },
+        omit: agreementText,
         include: {
           unit: { include: { property: true } },
           tenants: {
@@ -355,6 +344,7 @@ export function organizationTenants(
             where: { organizationId },
             include: {
               lease: {
+                omit: agreementText,
                 include: {
                   unit: { include: { property: true, leases: homeLeases } },
                   // Repair photos stay on their maintenance request, not in the lease's documents.

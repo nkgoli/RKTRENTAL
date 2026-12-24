@@ -1,8 +1,8 @@
+import { dateFormat } from '@/lib/date-format';
 import { formatUsd } from '@/lib/ledger/core';
 import { unitName } from '@/lib/properties/format';
 
-const dateText = (date: Date) =>
-  date.toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+const dateText = dateFormat({ dateStyle: 'long' });
 
 /** What a manager's own payment reminder starts out as. The automatic emails are in `lib/mail`. */
 export function overdueReminderMessage(input: {

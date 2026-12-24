@@ -2,7 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadTenantRepairs } from '../../src/app/(tenant)/repairs/data';
-import { loadDashboardData } from '../../src/lib/dashboard/queries';
+import { loadCollectionSeries } from '../../src/lib/dashboard/queries';
 import { terminateLease } from '../../src/lib/leases/service';
 import { propertiesDb } from '../../src/lib/properties/data';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';
@@ -188,8 +188,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a renewed lease (Postgr
       const unit = await client.unit.findUniqueOrThrow({ where: { id: unitId } });
       expect(unit.status).toBe('VACANT');
       // No rent is expected in the months the signed term still had to run.
-      const later = await loadDashboardData(organizationId, from(70), client, async () => []);
-      expect(later.collection.at(-1)?.dueCents).toBe(0);
+      const later = await loadCollectionSeries(organizationId, from(70), 6, client);
+      expect(later.at(-1)?.dueCents).toBe(0);
     });
   });
 

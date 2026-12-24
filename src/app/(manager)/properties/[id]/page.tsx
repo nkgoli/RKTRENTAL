@@ -5,6 +5,7 @@ import { requireManagerRole } from '@/lib/auth/access';
 import { propertiesDb } from '@/lib/properties/data';
 import { listWorkspacePhotos } from '@/lib/storage/service';
 import { loadPaymentsMonth, loadWorkspaceTimeline } from '@/lib/workspace/timeline-data';
+import { loadProperty } from './property';
 import { first, legacyTabDestination, type WorkspaceSearch } from './routing';
 
 export default async function PropertyOverviewPage({
@@ -19,7 +20,7 @@ export default async function PropertyOverviewPage({
   const unitId = first(query.unit);
   const data = propertiesDb(session.organizationId);
   const [property, owners, unit] = await Promise.all([
-    data.getProperty(id),
+    loadProperty(session.organizationId, id),
     unitId ? Promise.resolve([]) : data.listOwners(),
     unitId ? data.getUnit(id, unitId) : Promise.resolve(null),
   ]);

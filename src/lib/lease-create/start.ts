@@ -127,7 +127,7 @@ export type RenewalSource = {
   occupants?: string | null;
   tenants: { tenantId: string; isPrimary: boolean }[];
   draft?: { data: unknown } | null;
-  termsSnapshot?: unknown;
+  termsSnapshot: unknown;
 };
 
 /** The next year of a lease: the same terms and wording, and the deposits already held. */

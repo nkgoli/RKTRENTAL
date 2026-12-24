@@ -3,6 +3,7 @@
  * upcoming rent derived from the lease schedule), which payments settled each, and a display status.
  * Nothing here reads the database or the clock.
  */
+import { dateFormat } from '@/lib/date-format';
 import { goesOn, type LeaseSpan } from '@/lib/leases/current';
 import {
   addMonths,
@@ -83,8 +84,9 @@ export function chargeTypeLabel(charge: Pick<LedgerCharge, 'kind' | 'description
 
 export const kindLabel = (kind: ChargeKindName) => KIND_LABEL[kind];
 
-const monthName = (key: string) =>
-  monthStart(key).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+const monthOnly = dateFormat({ month: 'long' });
+const monthAndYear = dateFormat({ month: 'short', year: 'numeric' });
+const monthName = (key: string) => monthOnly(monthStart(key));
 
 /** Deterministic keys are stored in Charge.description; manual charges must never collide with them. */
 export const isReservedDescription = (value: string) =>
@@ -145,13 +147,7 @@ export function describePaymentReference(providerReference?: string | null): str
   const ref = providerReference?.trim();
   if (!ref) return 'Recorded manually';
   const month = /(\d{4})-(\d{2})(?::catch-up)?$/.exec(ref);
-  const label = month
-    ? monthStart(`${month[1]}-${month[2]}`).toLocaleDateString('en-US', {
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'UTC',
-      })
-    : '';
+  const label = month ? monthAndYear(monthStart(`${month[1]}-${month[2]}`)) : '';
   if (/^(?:seed|manual):.+:\d{4}-\d{2}(?::catch-up)?$/.test(ref) || /^mock-payment-.+-\d{4}-\d{2}$/.test(ref))
     return `Rent · ${label}`;
   if (/:setup$/.test(ref)) return 'Move-in payment';
@@ -297,9 +293,8 @@ export type TermGroup = {
 
 /** "May 2026 – Apr 2027", or "May 2026" inside one month. */
 export function termLabel(start: Date, end: Date): string {
-  const fmt = (d: Date) =>
-    d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-  return fmt(start) === fmt(end) ? fmt(start) : `${fmt(start)} – ${fmt(end)}`;
+  const [from, to] = [monthAndYear(start), monthAndYear(end)];
+  return from === to ? from : `${from} – ${to}`;
 }
 
 /** The same for a lease: "Since May 2026" while it goes from month to month. */

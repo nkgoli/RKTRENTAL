@@ -135,6 +135,7 @@ describe('wizard lease creation service', () => {
         graceDays: 5,
         unitId: 'unit-1',
         tenants: [{ tenantId: 'tenant-1', isPrimary: true }],
+        termsSnapshot: null,
       }),
       'DRAFT',
       db.client,

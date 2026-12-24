@@ -1,4 +1,4 @@
-import { PrismaClient, type Prisma } from '@prisma/client';
+import { PrismaClient, type PaymentStatus, type Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadCollectionSeries, loadDashboardData } from '../../src/lib/dashboard/queries';
@@ -98,7 +98,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         leaseId: string,
         amount: string,
         at: string,
-        status: 'SUCCEEDED' | 'REFUNDED' = 'SUCCEEDED',
+        status: PaymentStatus = 'SUCCEEDED',
       ) =>
         client.payment.create({
           data: {
@@ -332,6 +332,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         await terminateLease(h.organizationId, ended.id, client, august);
         // Paid in October what was open since August.
         await h.pay(ended.id, '300.00', '2026-10-05');
+        await h.pay(ended.id, '55.00', '2026-10-06', 'FAILED');
+        await h.pay(ended.id, '66.00', '2026-10-07', 'PENDING');
         // Called off before it began, with its deposit returned.
         const never = await h.lease(['Finn Never'], { ...signed, startDate: d('2026-09-15') });
         await h.pay(never.id, '900.00', '2026-08-10', 'REFUNDED');
@@ -348,9 +350,25 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           ['2026-09', 0, 0],
           ['2026-10', 0, 30_000],
         ]);
-        // The two ways to add it up agree.
-        const home = await loadDashboardData(h.organizationId, now, client, async () => []);
-        expect(home.collection).toEqual(months);
+      });
+    });
+
+    it('is news on Home when they pay something afterwards', async () => {
+      await rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const over = { status: 'ENDED', endDate: d('2026-03-31') } as const;
+        for (const [name, latest] of [
+          ['Tess Terminated', '2026-10-05'],
+          ['Lou Longgone', '2026-04-05'],
+        ]) {
+          const { id } = await h.lease([name], over);
+          await h.pay(id, '1000.00', '2026-03-02');
+          await h.pay(id, '300.00', latest);
+        }
+        const { activity } = await loadDashboardData(h.organizationId, now, client, async () => []);
+        expect(activity.map(({ title, description }) => [title, description])).toEqual([
+          ['Tess Terminated paid rent', '$300'],
+        ]);
       });
     });
 

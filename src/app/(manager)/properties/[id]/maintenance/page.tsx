@@ -10,7 +10,7 @@ import {
   maintenanceQueryString,
 } from '@/lib/maintenance';
 import { withRequestPhotos } from '@/components/maintenance/request-photos';
-import { propertiesDb } from '@/lib/properties/data';
+import { loadProperty } from '../property';
 import { first, type WorkspaceSearch } from '../routing';
 import {
   assignPropertyMaintenanceAction,
@@ -31,7 +31,7 @@ export default async function PropertyMaintenancePage({
     params,
     searchParams,
   ]);
-  const property = await propertiesDb(session.organizationId).getProperty(propertyId);
+  const property = await loadProperty(session.organizationId, propertyId);
   if (!property) notFound();
 
   const unitId = first(queryParams.unit);

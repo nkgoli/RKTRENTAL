@@ -5,6 +5,7 @@ import { overdueReminderMessage } from './messages';
 import { z } from 'zod';
 
 export type ReminderLease = Prisma.LeaseGetPayload<{
+  omit: { termsSnapshot: true };
   include: {
     unit: { include: { property: true } };
     tenants: { include: { tenant: { include: { user: true } } } };
@@ -134,9 +135,9 @@ export function reminderContent(lease: ReminderLease, channel: Channel, now: Dat
     string,
     { tenantId: string; recipient: string; subject: string; body: string }
   >();
-  for (const { tenant } of [...lease.tenants].sort((a, b) =>
-    a.tenantId.localeCompare(b.tenantId),
-  )) {
+  // Nobody is written to about nothing.
+  const tenants = amountCents > 0 ? [...lease.tenants] : [];
+  for (const { tenant } of tenants.sort((a, b) => a.tenantId.localeCompare(b.tenantId))) {
     const recipient =
       channel === 'EMAIL'
         ? (tenant.email || tenant.user?.email || '').trim().toLowerCase()

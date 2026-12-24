@@ -1,6 +1,13 @@
 import { db } from '@/lib/db/client';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
-import { ensureRentCharges, loadPropertyLedger } from '@/lib/ledger';
+import {
+  ensureRentCharges,
+  homeLeases,
+  leaseLedger,
+  leasesBehind,
+  startOfUtcDay,
+} from '@/lib/ledger';
+import { agreementText } from '@/lib/leases/core';
 import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
 import { buildTimeline, type Timeline } from './timeline';
 import { reminderContent } from '@/lib/notifications/reminder-content';
@@ -16,6 +23,7 @@ export async function loadWorkspaceTimeline(organizationId: string, scope: Scope
     }),
     db.lease.findMany({
       where: { organizationId, ...unitScopeWhere(scope) },
+      omit: agreementText,
       include: { tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } } },
     }),
   ]);
@@ -44,33 +52,46 @@ export type PaymentsMonth = { dueCents: number; paidCents: number; outstandingCe
 
 /** Includes former leases with arrears. Uses the dispatch service's exact eligibility rules. */
 export async function loadReminderLeases(organizationId: string, scope: ScopeFilter, now = new Date()) {
+  const where = { organizationId, status: { not: 'DRAFT' as const }, ...unitScopeWhere(scope) };
+  const behind = { in: await leasesBehind(organizationId, where, startOfUtcDay(now)) };
   const leases = await db.lease.findMany({
-    where: { organizationId, status: { not: 'DRAFT' }, ...unitScopeWhere(scope) },
+    where,
+    omit: agreementText,
     include: {
       unit: { include: { property: true } },
       tenants: { include: { tenant: { include: { user: true } } } },
-      charges: { orderBy: { id: 'asc' } },
-      payments: { orderBy: { id: 'asc' } },
+      charges: { where: { leaseId: behind }, orderBy: { id: 'asc' } },
+      payments: {
+        where: { OR: [{ leaseId: behind }, { status: 'PENDING' }] },
+        orderBy: { id: 'asc' },
+      },
     },
     orderBy: [{ startDate: 'desc' }, { id: 'asc' }],
   });
-  return leases.map((lease) => ({
-    lease,
-    EMAIL: reminderContent(lease, 'EMAIL', now).snapshot,
-    SMS: reminderContent(lease, 'SMS', now).snapshot,
-  }));
+  // Settled leases come without their charges, so nobody else is given what looks like a ledger.
+  return leases.map(({ charges, payments, ...lease }) => {
+    const ledger = { ...lease, charges, payments };
+    return {
+      lease,
+      EMAIL: reminderContent(ledger, 'EMAIL', now).snapshot,
+      SMS: reminderContent(ledger, 'SMS', now).snapshot,
+    };
+  });
 }
 
 /** This month's charges and what was collected against them, from the same ledger the Payments tab uses. */
 export async function loadPaymentsMonth(organizationId: string, scope: ScopeFilter, now = new Date()): Promise<PaymentsMonth> {
   await ensureRentCharges(organizationId, now);
-  const [ledger, reminders] = await Promise.all([
-    loadPropertyLedger(organizationId, scope, now),
+  const [leases, reminders] = await Promise.all([
+    db.lease.findMany({
+      where: { organizationId, status: 'ACTIVE', ...unitScopeWhere(scope) },
+      omit: agreementText,
+      include: { unit: { select: { leases: homeLeases } }, charges: true, payments: true },
+    }),
     loadReminderLeases(organizationId, scope, now),
   ]);
-  const rows = ledger.groups
-    .filter((group) => group.active)
-    .flatMap((group) => group.rows)
+  const rows = leases
+    .flatMap((lease) => leaseLedger(lease, now).rows)
     .filter((row) => row.dueDate.getUTCFullYear() === now.getUTCFullYear() && row.dueDate.getUTCMonth() === now.getUTCMonth());
   const dueCents = rows.reduce((sum, row) => sum + row.amountCents, 0);
   const paidCents = rows.reduce((sum, row) => sum + Math.min(row.paidCents, row.amountCents), 0);

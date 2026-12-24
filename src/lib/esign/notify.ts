@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { canBeInvited, inviteUrl } from '@/lib/auth/accounts';
 import { db } from '@/lib/db/client';
 import { listText } from '@/lib/lease-create/format';
+import { agreementText } from '@/lib/leases/core';
 import { term } from '@/lib/leases/format';
 import type { OpenChannel, Sender } from '@/lib/mail/channel';
 import { signMail, signedMail } from '@/lib/mail/messages';
@@ -52,7 +53,7 @@ export async function signerMails(
 
 const include = {
   parties: { orderBy: { id: 'asc' as const } },
-  lease: { include: { unit: { include: { property: true } } } },
+  lease: { omit: agreementText, include: { unit: { include: { property: true } } } },
 };
 type Sent = Prisma.LeaseAgreementGetPayload<{ include: typeof include }>;
 const factsOf = ({ lease, parties }: Sent) => ({

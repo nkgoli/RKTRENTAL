@@ -1,5 +1,6 @@
 import type { ChargeKind, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { agreementText } from '@/lib/leases/core';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import {
   centsToDecimal,
@@ -181,6 +182,7 @@ export async function loadPropertyLedger(
       status: { in: ['ACTIVE', 'ENDED', 'TERMINATED'] },
       ...unitScopeWhere(scope),
     },
+    omit: agreementText,
     include: {
       unit: { include: { property: true, leases: homeLeases } },
       tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },

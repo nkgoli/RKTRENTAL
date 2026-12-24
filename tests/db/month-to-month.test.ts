@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadCollectionSeries, loadDashboardData } from '@/lib/dashboard/queries';
-import { applyLateFee } from '@/lib/ledger';
+import { collectionMonths, loadCollectionSeries } from '@/lib/dashboard/queries';
+import { applyLateFee, rentSchedules } from '@/lib/ledger';
 import { chargeFrom } from '@/lib/leases/monthly';
 import {
   activateLease,
@@ -304,8 +304,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           }
         }
         const series = await loadCollectionSeries(h.organizationId, now, 6, client);
-        const home = await loadDashboardData(h.organizationId, now, client, async () => []);
-        expect(series).toEqual(home.collection);
+        // Planned from all there is to know about a lease, not only what Home asks for.
+        const leases = await client.lease.findMany({
+          where: { organizationId: h.organizationId },
+          include: { tenants: true },
+        });
+        const planned = [...rentSchedules(leases).values()];
+        expect(series).toEqual(collectionMonths(planned, new Map(), now));
         expect(new Set(series.map(({ dueCents }) => dueCents)).size).toBeGreaterThan(3);
       }));
   },

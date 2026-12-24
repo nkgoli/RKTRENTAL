@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db } from '@/lib/db/client';
 import { loadPaymentsMonth, loadReminderLeases } from '@/lib/workspace/timeline-data';
 import { rentKey } from '@/lib/ledger/core';
+import { reminderContent } from '@/lib/notifications/reminder-content';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reminder overview ledger scoping', () => {
   const org = `reminder-overview-${randomUUID()}`;
@@ -67,8 +68,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reminder overview ledge
       });
     }
   });
+  const many = `${org}-many`;
   afterAll(async () => {
-    await db.organization.deleteMany({ where: { id: org } });
+    await db.organization.deleteMany({ where: { id: { in: [org, many] } } });
     await db.$disconnect();
   });
 
@@ -104,5 +106,101 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reminder overview ledge
     const rows = await loadReminderLeases(org, { propertyId: org, unitId: `${org}-old` }, now);
     expect(rows).toHaveLength(1);
     expect(rows[0].EMAIL.charges.map((c) => c.kind)).toEqual(['RENT', 'LATE_FEE']);
+  });
+  it('says of every lease what its whole ledger says, without going through the settled ones', async () => {
+    // The same leases every time, of all kinds.
+    let seed = 11;
+    const pick = (count: number) => (seed = (seed * 16807) % 2147483647) % count;
+    const one = <T>(of: readonly T[]) => of[pick(of.length)];
+    const day = (days: number) => new Date(Date.UTC(2026, 5, 1 + pick(days)));
+    const row = { organizationId: many };
+    await db.organization.create({ data: { id: many, name: 'Synthetic ledgers' } });
+    await db.property.create({
+      data: {
+        ...row,
+        id: many,
+        name: 'Synthetic Court',
+        type: 'MULTI_UNIT',
+        street: '1 Test St',
+        city: 'Test',
+        state: 'TX',
+        postalCode: '00000',
+      },
+    });
+    const ids = Array.from({ length: 120 }, (_, index) => `${many}-${index}`);
+    await db.unit.createMany({
+      data: ids.map((id) => ({ ...row, id, propertyId: many, number: id.slice(-6) })),
+    });
+    await db.tenant.createMany({
+      data: ids.map((id) => ({ ...row, id, name: 'Alex Rivera', email: 'alex@example.com' })),
+    });
+    await db.lease.createMany({
+      data: ids.map((id) => ({
+        ...row,
+        id,
+        unitId: id,
+        monthlyRent: '1000',
+        deposit: '500',
+        graceDays: pick(8),
+        startDate: day(30),
+        endDate: new Date(Date.UTC(2026, 7, 1 + pick(150))),
+        term: one(['FIXED', 'FIXED_THEN_MONTHLY', 'MONTHLY'] as const),
+        status: one(['ACTIVE', 'ENDED', 'TERMINATED'] as const),
+      })),
+    });
+    await db.leaseTenant.createMany({
+      data: ids.map((id) => ({ ...row, leaseId: id, tenantId: id })),
+    });
+    await db.charge.createMany({
+      data: ids.flatMap((leaseId) =>
+        Array.from({ length: pick(6) }, () => ({
+          ...row,
+          leaseId,
+          kind: one(['RENT', 'RENT', 'DEPOSIT', 'LATE_FEE', 'OTHER'] as const),
+          amount: 500 * pick(3),
+          dueDate: day(170),
+        })),
+      ),
+    });
+    await db.payment.createMany({
+      data: ids.flatMap((leaseId) =>
+        Array.from({ length: pick(6) }, () => {
+          const status = one(['SUCCEEDED', 'SUCCEEDED', 'PENDING', 'FAILED', 'REFUNDED'] as const);
+          const paidAt = day(140);
+          return {
+            ...row,
+            leaseId,
+            status,
+            amount: 500 * (1 + pick(3)),
+            paidAt,
+            refundedAt: status === 'REFUNDED' && pick(2) ? paidAt : null,
+          };
+        }),
+      ),
+    });
+
+    const listed = await loadReminderLeases(many, {}, now);
+    const whole = await db.lease.findMany({
+      where: row,
+      include: {
+        unit: { include: { property: true } },
+        tenants: { include: { tenant: { include: { user: true } } } },
+        charges: { orderBy: { id: 'asc' } },
+        payments: { orderBy: { id: 'asc' } },
+      },
+      orderBy: [{ startDate: 'desc' }, { id: 'asc' }],
+    });
+    expect(listed.map(({ lease: { id }, EMAIL, SMS }) => ({ id, EMAIL, SMS }))).toEqual(
+      whole.map((lease) => ({
+        id: lease.id,
+        EMAIL: reminderContent(lease, 'EMAIL', now).snapshot,
+        SMS: reminderContent(lease, 'SMS', now).snapshot,
+      })),
+    );
+    const owing = listed.filter(({ EMAIL }) => EMAIL.amountCents > 0);
+    expect(owing.every(({ EMAIL }) => EMAIL.recipients.length === 1)).toBe(true);
+    expect(owing.length).toBeGreaterThan(20);
+    expect(listed.length - owing.length).toBeGreaterThan(20);
+    expect(listed.some(({ EMAIL }) => !EMAIL.amountCents && EMAIL.pendingCents > 0)).toBe(true);
   });
 });

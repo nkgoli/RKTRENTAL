@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { buildLeaseAccessWhere } from '@/lib/auth/policy';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
+import { agreementText } from '@/lib/leases/core';
 import {
   currentLease,
   isFormerLease,
@@ -109,7 +110,7 @@ export async function findTenantLeaseForPortal(
   if (!leaseId) return null;
   const where = buildLeaseAccessWhere(scope, leaseId);
   if (!where) return null;
-  return client.lease.findFirst({ where, include: leaseInclude });
+  return client.lease.findFirst({ where, omit: agreementText, include: leaseInclude });
 }
 
 /** The tenant's leases of one home. What came before a renewal is still theirs to see. */

@@ -6,6 +6,7 @@ import { analysisService } from '@/lib/analysis/service';
 import { roiReturnPath } from '@/lib/analysis/return-path';
 import { propertiesDb } from '@/lib/properties/data';
 import { PropertyForm, type RoiEditContext } from '../../_components/PropertyForm';
+import { loadProperty } from '../property';
 import styles from '../../properties.module.css';
 
 export default async function EditPropertyPage({
@@ -20,8 +21,10 @@ export default async function EditPropertyPage({
     params,
     searchParams,
   ]);
-  const data = propertiesDb(session.organizationId);
-  const [property, owners] = await Promise.all([data.getProperty(id), data.listOwners()]);
+  const [property, owners] = await Promise.all([
+    loadProperty(session.organizationId, id),
+    propertiesDb(session.organizationId).listOwners(),
+  ]);
   if (!property) notFound();
   const returnTo = roiReturnPath(query.returnTo, id);
   // Opened from Returns & ROI: prefill the baseline the analysis actually uses.

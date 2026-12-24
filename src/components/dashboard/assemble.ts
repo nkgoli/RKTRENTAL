@@ -6,11 +6,13 @@ import {
   loadCollectionSeries,
   loadDashboardData,
   overdueSummary,
+  type CollectionMonth,
   type CollectionRange,
   type DashboardData,
   type LedgerLease,
 } from '@/lib/dashboard/queries';
 import { endsWithin, nextLeases, type LeaseTermName } from '@/lib/leases/current';
+import { agreementText } from '@/lib/leases/core';
 import { EXPIRING_DAYS } from '@/lib/leases/queries';
 import { propertiesDb } from '@/lib/properties/data';
 import { unitName } from '@/lib/properties/format';
@@ -62,6 +64,7 @@ export type UrgentRequest = {
 };
 
 export type DashboardView = DashboardData & {
+  collection: CollectionMonth[];
   expiringSoonCount: number;
   /** Active leases ending within 60 days: the Leases "Expiring soon" window. */
   endingWithin60Count: number;
@@ -171,6 +174,7 @@ export async function loadDashboardView(
         status: 'ACTIVE',
         unit: { property: { archivedAt: null } },
       },
+      omit: agreementText,
       include: {
         tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },
         charges: { where: { organizationId }, orderBy: { dueDate: 'asc' } },

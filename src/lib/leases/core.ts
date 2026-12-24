@@ -23,13 +23,19 @@ export function parseLeaseDate(value: string): Date | null {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? date : null;
 }
 
+/**
+ * What to leave out of a lease that is only listed or counted: its whole agreement, which is far more
+ * than all the rest of it. Whoever shows, signs, renews or reopens a lease does need it.
+ */
+export const agreementText = { termsSnapshot: true } as const;
+
 const field = (value: unknown, key: string): unknown =>
   value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined;
 
 /** The lease this one renews: kept with a draft's work in progress, or with a finished lease's terms. */
 export function renewedLeaseId(lease: {
   draft?: { data: unknown } | null;
-  termsSnapshot?: unknown;
+  termsSnapshot: unknown;
 }): string | null {
   const id = field(lease.draft?.data, 'renewId') ?? field(lease.termsSnapshot, 'renewsLeaseId');
   return typeof id === 'string' && id ? id : null;

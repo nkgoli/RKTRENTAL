@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { wordsOf } from '../support/line';
 
 const fixture = vi.hoisted(() => ({
   lease: {} as Record<string, unknown>,
@@ -820,7 +821,7 @@ describe('lease workspace', () => {
     expect(html).toContain('No charges on this lease · $100.00 credit.');
     expect(html).toContain('Payment history (1 payment)');
     expect(html).toMatch(/<details[^>]* open=""/);
-    expect(html).toContain('Jun 1, 2025 · Cash or check');
+    expect(wordsOf(html)).toContain('Jun 1, 2025 · Cash or check');
     expect(html).toContain('$100.00 credit');
     expect(html).not.toContain('No charges due yet.');
     // An ended lease cannot take a new payment from here.

@@ -3,23 +3,20 @@
   gap: var(--rr-gap);
   min-width: 0;
 }
-.jumpLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--rr-border);
-}
 .section {
   display: grid;
-  gap: 16px;
+  gap: var(--rr-gap);
+  padding-top: 12px;
   scroll-margin-top: 20px;
 }
-.section + .section {
-  padding-top: 12px;
-}
+/* A heading stays close to the cards it names. */
 .section h2 {
+  margin-bottom: -8px;
   font-size: var(--rr-h3);
+}
+.switchRow {
+  font-size: 14px;
+  font-weight: 500;
 }
 .provider {
   display: grid;
@@ -29,7 +26,6 @@
 }
 .providerHeader {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
@@ -68,7 +64,7 @@
   cursor: pointer;
 }
 .configure dl {
-  grid-template-columns: 90px minmax(0, 1fr);
+  margin: 16px 0;
 }
 .configure dd {
   overflow-wrap: anywhere;

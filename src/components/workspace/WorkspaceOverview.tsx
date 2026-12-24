@@ -5,6 +5,7 @@ import {
   Badge,
   Card,
   CardHeader,
+  Dots,
   Pagination,
   pageFrom,
   paginate,
@@ -46,7 +47,7 @@ const applicantStatus: Record<string, string> = {
 };
 
 function Arrow() {
-  return <span aria-hidden="true"> →</span>;
+  return <span aria-hidden="true">→</span>;
 }
 
 /**
@@ -82,20 +83,20 @@ export function PaymentsSummary({
       stats={stats}
       footer={
         <>
-          <Link className="btn btn-secondary btn-sm" href={href}>
-            View payments
-            <ActionGlyph name="arrow-right" />
-          </Link>
           {view && view.overdueCents > 0 && (
             <strong className={`danger ${styles.overdue}`}>
               {formatMoney(view.overdueCents / 100)} overdue to date
             </strong>
           )}
           <span className="action-group">
+            <Link className="btn btn-secondary btn-sm" href={href}>
+              View payments
+              <ActionGlyph name="arrow-right" />
+            </Link>
             {view && view.overdueCents > 0 && (
               <Action
                 icon="bell"
-                text="Send payment reminder"
+                text="Send reminder"
                 label="Send payment reminder"
                 tone="secondary"
                 href={reminderHref}
@@ -124,18 +125,26 @@ export type NextStep = {
 function NextSteps({ steps, className }: { steps: NextStep[]; className?: string }) {
   return (
     <Card className={`${styles.nextSteps} ${className ?? ''}`} aria-labelledby="next-steps-title">
-      <h3 className={styles.panelTitle} id="next-steps-title">
-        <span className={styles.bell}>
-          <ActionGlyph name="bell" />
-        </span>
-        Next steps
-      </h3>
+      <div className="card-header">
+        <h3 className={styles.panelTitle} id="next-steps-title">
+          <span className={styles.bell}>
+            <ActionGlyph name="bell" />
+          </span>
+          Next steps
+        </h3>
+      </div>
       <ul className={styles.steps}>
         {steps.map((step) => (
           <li key={step.eyebrow}>
             <p className={`eyebrow ${styles[step.tone]}`}>{step.eyebrow}</p>
-            <h4>{step.heading}</h4>
-            {step.detail && <p className={styles.stepDetail}>{step.detail}</p>}
+            <h4>
+              <Dots items={step.heading} />
+            </h4>
+            {step.detail && (
+              <p className={styles.stepDetail}>
+                <Dots items={step.detail} />
+              </p>
+            )}
             <Link className={styles.stepLink} href={step.href}>
               {step.linkLabel}
               <Arrow />
@@ -206,14 +215,16 @@ function PhoneUnitRow({ row, today }: { row: UnitRowView; today: Date }) {
           )}
         </p>
         <p className={styles.caption}>
-          {row.rent}
-          {unit.tenant && unit.monthly
-            ? ' · month to month'
-            : unit.tenant && unit.leaseEnd
-              ? ` · ends ${formatDate(unit.leaseEnd)}`
-              : row.applicants
-                ? ` · ${row.applicants}`
-                : ''}
+          <Dots
+            items={[
+              row.rent,
+              unit.tenant && unit.monthly
+                ? 'month to month'
+                : unit.tenant && unit.leaseEnd
+                  ? `ends ${formatDate(unit.leaseEnd)}`
+                  : row.applicants,
+            ]}
+          />
         </p>
       </div>
       <Badge tone={row.status.tone}>
@@ -279,7 +290,7 @@ function PropertyUnits({
 
   return (
     <Card flush id="units" className={styles.units}>
-      <div className={styles.unitsHead}>
+      <div className="card-header">
         <h3>Units</h3>
         <div className={styles.unitActions}>
           <Link className={styles.stepLink} href={`/properties/${property.id}/leases`}>

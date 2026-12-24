@@ -7,6 +7,7 @@ import {
   Badge,
   Card,
   cx,
+  Pagination,
   Table,
   RowMenu,
   SearchField,
@@ -26,7 +27,6 @@ import { redirect } from 'next/navigation';
 import { applicationsHref } from './navigation';
 import { PeopleTabs } from './PeopleTabs';
 import { StatusView } from './StatusView';
-import { TenantPager } from './Pager';
 import styles from './tenants.module.css';
 import { unitName } from '@/lib/properties/format';
 
@@ -148,8 +148,8 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                 : []),
             ]}
           />
-          <Card className={styles.pad}>
-            <div className={styles.sectionHead}>
+          <Card>
+            <div className="card-header">
               <h2>
                 {total} {total === 1 ? 'tenant' : 'tenants'}
               </h2>
@@ -168,11 +168,11 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
             >
               <input type="hidden" name="view" value="directory" />
               {status !== 'all' && <input type="hidden" name="status" value={status} />}
-              <label className={styles.filterField}>
+              <label className="field">
                 <span>Search tenants</span>
                 <SearchField name="q" defaultValue={q} placeholder="Name, email, phone or unit" />
               </label>
-              <label className={styles.filterField}>
+              <label className="field">
                 <span>Property</span>
                 <AutoSubmitSelect name="property" defaultValue={property ?? ''}>
                   <option value="">All properties</option>
@@ -184,11 +184,11 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                 </AutoSubmitSelect>
               </label>
             </form>
-            <nav className={styles.chips} aria-label="Filter by status">
+            <nav className={cx('chips', styles.chips)} aria-label="Filter by status">
               {STATUS_FILTERS.map((s) => (
                 <Link
                   key={s}
-                  className={cx(styles.chip, status === s && styles.chipActive)}
+                  className="chip"
                   aria-current={status === s ? 'true' : undefined}
                   href={href({ q, property, status: s })}
                 >
@@ -198,7 +198,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
             </nav>
           </Card>
 
-          <Card flush className={styles.tableCard}>
+          <Card flush>
             {rows.length === 0 ? (
               <div className={styles.empty}>
                 <Icon name="tenants" />
@@ -212,15 +212,19 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                 </Link>
               </div>
             ) : (
-              <Table mobile="cards" className={cx(styles.table, styles.directoryTable)}>
+              <Table mobile="cards" className={styles.directory}>
                 <thead>
                   <tr>
                     <th scope="col">Tenant</th>
                     <th scope="col">Property / unit</th>
                     <th scope="col">Lease end</th>
-                    <th scope="col">Balance</th>
+                    <th scope="col" className="num">
+                      Balance
+                    </th>
                     <th scope="col">Status</th>
-                    <th scope="col">Actions</th>
+                    <th scope="col" className="end">
+                      Actions
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -235,23 +239,17 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                           </span>
                         </Link>
                       </th>
-                      <td data-cell="meta" className={styles.muted}>
-                        <span>
-                          {row.property && row.unit ? (
-                            <>
-                              {row.property.name}
-                              <small>
-                                {row.property.isImplicit ? (
-                                  'Single-unit'
-                                ) : (
-                                  <>{unitName(row.unit.number)}</>
-                                )}
-                              </small>
-                            </>
-                          ) : (
-                            <span className={styles.muted}>Not assigned</span>
-                          )}
-                        </span>
+                      <td data-cell="meta" className={cx('two-lines', styles.muted)}>
+                        {row.property && row.unit ? (
+                          <>
+                            {row.property.name}{' '}
+                            <small>
+                              {row.property.isImplicit ? 'Single-unit' : unitName(row.unit.number)}
+                            </small>
+                          </>
+                        ) : (
+                          'Not assigned'
+                        )}
                       </td>
                       <td data-cell="hide" className={styles.muted}>
                         {row.lease ? (
@@ -262,26 +260,18 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                           <span className={styles.muted}>—</span>
                         )}
                       </td>
-                      <td data-cell="amount" className={styles.num}>
+                      <td data-cell="amount" className="num">
                         {row.balanceCents ? formatMoney(row.balanceCents / 100) : '—'}
                       </td>
                       <td data-cell="status">
                         <Badge tone={STATUS_TONE[row.status]}>{STATUS_LABEL[row.status]}</Badge>
                       </td>
-                      <td data-cell="actions" className={styles.rowActions}>
+                      <td data-cell="actions" className="end">
                         <RowMenu label={`Actions for ${row.name}`}>
-                          <Link
-                            className={styles.link}
-                            href={detailHref(row.id)}
-                            aria-label={`View ${row.name}`}
-                          >
+                          <Link href={detailHref(row.id)} aria-label={`View ${row.name}`}>
                             Open profile
                           </Link>
-                          {row.lease && (
-                            <Link className={styles.link} href={`/leases/${row.lease.id}`}>
-                              Open lease
-                            </Link>
-                          )}
+                          {row.lease && <Link href={`/leases/${row.lease.id}`}>Open lease</Link>}
                           {row.lease && (
                             <Link
                               href={`/leases/${row.owes[0]?.leaseId ?? row.lease.id}?tab=payments`}
@@ -296,7 +286,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                 </tbody>
               </Table>
             )}
-            <TenantPager
+            <Pagination
               page={Math.min(page, pages)}
               total={total}
               size={PAGE_SIZE}

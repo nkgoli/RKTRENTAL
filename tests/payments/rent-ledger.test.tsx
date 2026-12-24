@@ -8,6 +8,7 @@ import {
   PaymentsBoard,
   type BoardGroup,
 } from '@/components/workspace/panels/leasing/PaymentsBoard';
+import { line } from '../support/line';
 
 const mocks = vi.hoisted(() => ({ charge: vi.fn(), payment: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -156,7 +157,7 @@ describe('shared Rent ledger', () => {
     expect(within(items[2]).getByText('Partially paid')).toBeTruthy();
     expect(within(items[2]).getByText('Balance $690.00')).toBeTruthy();
     // Type, due date and (once settled) paid date share one meta line.
-    expect(within(items[3]).getByText(/^Late fee · Due Oct 1, 2026$/)).toBeTruthy();
+    expect(within(items[3]).getByText(line('Late fee · Due Oct 1, 2026'))).toBeTruthy();
     expect(within(items[1]).getByText('Late · past grace')).toBeTruthy();
     expect(screen.queryByRole('checkbox')).toBeNull();
     // Details open from the keyboard and list the applied payment.

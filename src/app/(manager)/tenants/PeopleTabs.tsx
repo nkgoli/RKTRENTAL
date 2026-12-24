@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import styles from './tenants.module.css';
 
 const TABS = [
   { id: 'tenants', label: 'Tenants', href: '/tenants?view=directory' },
@@ -18,13 +17,12 @@ export function PeopleTabs({
   hrefs?: Partial<Record<Tab, string>>;
 }) {
   return (
-    <nav className={styles.tabs} aria-label="People">
+    <nav className="tabs" aria-label="People">
       {TABS.map(({ id, label, href }) => (
         <Link
           key={id}
           href={hrefs[id] ?? href}
           aria-current={id === current ? 'page' : undefined}
-          className={id === current ? styles.selectedTab : undefined}
         >
           {label}
         </Link>

@@ -1,9 +1,10 @@
 .uploader {
   container-type: inline-size;
-  display: grid;
-  gap: 12px;
   font-family: var(--design-font, Inter, system-ui, sans-serif);
   color: var(--design-text, #17233a);
+}
+.uploader > :not(:first-child, :empty) {
+  margin-top: 12px;
 }
 .dropzone {
   border: 1.5px dashed #b6c2d9;
@@ -55,22 +56,21 @@
   white-space: nowrap;
 }
 .counter {
-  margin: 0;
+  margin-bottom: 0;
   font-size: 13px;
   color: var(--design-muted, #58677d);
 }
 .status {
-  min-height: 1em;
   font-size: 13px;
 }
 .error {
   color: var(--design-danger, #b4233f);
   font-size: 13px;
-  margin: 0;
+  margin-bottom: 0;
 }
 .list {
   list-style: none;
-  margin: 0;
+  margin-bottom: 0;
   padding: 0;
   display: grid;
   gap: 8px;

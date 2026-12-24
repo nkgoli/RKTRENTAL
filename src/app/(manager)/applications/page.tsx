@@ -2,10 +2,10 @@ import Link from 'next/link';
 import { EmptyState } from '@/components/RouteStates';
 import { Avatar, Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { SearchField, AutoSubmitSelect, NoticeToast, Steps, Tabs } from '@/components/ui';
+import { SearchField, AutoSubmitSelect, Dots, NoticeToast, Steps, Tabs } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { applicationStatusLabels as labels, applicationStatusTone } from './status';
-import { Pagination, PAGE_SIZE, pageFrom } from '@/components/ui/Pagination';
+import { Pagination, pageFrom } from '@/components/ui/Pagination';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ScopedWorkspace } from '@/components/workspace/ScopedWorkspace';
 import { scopeFilterFrom, unitScopeWhere } from '@/lib/workspace/scope';
@@ -40,6 +40,8 @@ type SearchParams = {
   page?: string;
 };
 const statuses: ApplicationStatus[] = ['SUBMITTED', 'SCREENING', 'REVIEW', 'APPROVED', 'DECLINED'];
+/** About as many rows as stand beside one applicant. */
+const LIST_SIZE = 7;
 const openStatuses: ApplicationStatus[] = ['SUBMITTED', 'SCREENING', 'REVIEW'];
 function initials(name: string) {
   return name
@@ -104,14 +106,14 @@ export default async function ApplicationsPage({
     reports: { orderBy: { createdAt: 'desc' as const } },
   };
   const filteredCount = await db.application.count({ where });
-  const page = pageFrom(params.page, filteredCount);
+  const page = pageFrom(params.page, filteredCount, LIST_SIZE);
   const [applications, groups, totalCount, connections, pipelineRows] = await Promise.all([
     db.application.findMany({
       where,
       include,
       orderBy: { appliedAt: 'desc' },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: (page - 1) * LIST_SIZE,
+      take: LIST_SIZE,
     }),
     db.application.groupBy({
       by: ['status'],
@@ -381,11 +383,15 @@ export default async function ApplicationsPage({
                         </Badge>
                       </span>
                       <small>
-                        {application.unit.property.name} ·{' '}
-                        {application.unit.isImplicit
-                          ? 'Whole property'
-                          : unitName(application.unit.number)}{' '}
-                        · {shortDate(application.appliedAt)}
+                        <Dots
+                          items={[
+                            application.unit.property.name,
+                            application.unit.isImplicit
+                              ? 'Whole property'
+                              : unitName(application.unit.number),
+                            shortDate(application.appliedAt),
+                          ]}
+                        />
                       </small>
                     </Link>
                   </li>
@@ -403,7 +409,8 @@ export default async function ApplicationsPage({
           <Pagination
             page={page}
             total={filteredCount}
-            noun="applications"
+            size={LIST_SIZE}
+            noun=""
             href={(p) => {
               const next = new URLSearchParams();
               if (q) next.set('q', q);
@@ -424,51 +431,57 @@ export default async function ApplicationsPage({
             aria-labelledby="selected-title"
           >
             <BackToApplicants />
-            <div className={styles.detailHeader}>
-              <div className={styles.identity}>
-                <Avatar initials={initials(selected.applicantName)} size="lg" />
-                <div>
+            <div className={styles.identity}>
+              <Avatar initials={initials(selected.applicantName)} size="lg" />
+              <div>
+                <div className={styles.name}>
                   <h2 id="selected-title">{selected.applicantName}</h2>
-                  <p className={styles.unitLine}>
-                    <Link href={'/properties/' + selected.unit.propertyId}>
-                      {selected.unit.property.name}
-                    </Link>
-                    {' · '}
-                    <Link
-                      href={
-                        '/properties/' +
-                        selected.unit.propertyId +
-                        '?unit=' +
-                        encodeURIComponent(selected.unit.id)
-                      }
-                    >
-                      {selected.unit.isImplicit ? 'Whole property' : unitName(selected.unit.number)}
-                    </Link>
-                    {' · Applied '}
-                    {formatDate(selected.appliedAt)}
-                    {' · '}
-                    <a href={`mailto:${selected.applicantEmail}`}>{selected.applicantEmail}</a>
-                  </p>
+                  <Badge tone={applicationStatusTone(selected.status)}>
+                    {selected.status === 'SUBMITTED' && consent
+                      ? 'Ready to screen'
+                      : labels[selected.status]}
+                  </Badge>
+                </div>
+                <div className={styles.unitLine}>
+                  <Dots
+                    items={[
+                      <Link key="home" href={'/properties/' + selected.unit.propertyId}>
+                        {selected.unit.property.name}
+                      </Link>,
+                      <Link
+                        key="unit"
+                        href={
+                          '/properties/' +
+                          selected.unit.propertyId +
+                          '?unit=' +
+                          encodeURIComponent(selected.unit.id)
+                        }
+                      >
+                        {selected.unit.isImplicit
+                          ? 'Whole property'
+                          : unitName(selected.unit.number)}
+                      </Link>,
+                      `Applied ${formatDate(selected.appliedAt)}`,
+                      <a key="email" href={`mailto:${selected.applicantEmail}`}>
+                        {selected.applicantEmail}
+                      </a>,
+                    ]}
+                  />
                 </div>
               </div>
-              <Badge tone={applicationStatusTone(selected.status)}>
-                {selected.status === 'SUBMITTED' && consent
-                  ? 'Ready to screen'
-                  : labels[selected.status]}
-              </Badge>
             </div>
-            {selectedSteps && (
-              <div className={styles.stepsWrap}>
-                <Steps steps={selectedSteps.steps} current={selectedSteps.current} />
-              </div>
-            )}
+            {selectedSteps && <Steps steps={selectedSteps.steps} current={selectedSteps.current} />}
             <div className={styles.provider}>
               <div className={styles.providerText}>
                 <strong>{providerStatus.label}</strong>
                 <small>
-                  {report
-                    ? `Report ${report.status} · ${report.provider.toUpperCase()} · ${formatDate(report.completedAt ?? report.createdAt)}`
-                    : 'No screening report yet'}
+                  <Dots
+                    items={
+                      report
+                        ? `Report ${report.status} · ${report.provider.toUpperCase()} · ${formatDate(report.completedAt ?? report.createdAt)}`
+                        : 'No screening report yet'
+                    }
+                  />
                 </small>
                 {screeningBlockedBy === 'screening-help' && (
                   <small id="screening-help">

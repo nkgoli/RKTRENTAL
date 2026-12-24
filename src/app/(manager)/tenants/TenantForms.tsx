@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useEffect, useRef } from 'react';
-import { Button, Card, Field, FormRow, Input, ConfirmButton, cx } from '@/components/ui';
+import { Button, Card, Field, FormRow, Input, ConfirmButton } from '@/components/ui';
 import type { LeavingDates } from '@/lib/leases/close';
 import { LeavingDate } from '../leases/LeavingDate';
 import type { FormState } from './actions';
@@ -93,7 +93,7 @@ export function EditTenantForm({
   const formRef = useErrorFocus(state);
   const v = state.values ?? {};
   return (
-    <Card id="edit-profile" className={cx(styles.tenantForm, styles.pad)}>
+    <Card id="edit-profile" className={styles.tenantForm}>
       <div className="card-header">
         <h2>Edit profile</h2>
       </div>

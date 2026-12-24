@@ -37,7 +37,8 @@ export function Pagination({
   return (
     <nav className="pager" aria-label="Pagination">
       <span>
-        {from}–{to} of {total} {noun}
+        {from}–{to} of {total}
+        {noun && ` ${noun}`}
       </span>
       <span className="pager-links">
         {page > 1 ? (

@@ -2,19 +2,6 @@
   display: grid;
   gap: var(--rr-gap);
 }
-.contentGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.8fr);
-  gap: var(--rr-gap);
-  align-items: start;
-}
-.contentGrid > * {
-  min-width: 0;
-}
-.side {
-  display: grid;
-  gap: var(--rr-gap);
-}
 .statement {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -40,17 +27,6 @@
 }
 .rollup a {
   color: var(--design-primary);
-}
-
-@media (max-width: 920px) {
-  .contentGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 560px) {
-  .page {
-    gap: 15px;
-  }
 }
 .footNote {
   color: var(--design-muted);

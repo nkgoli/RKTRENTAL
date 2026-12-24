@@ -6,6 +6,7 @@ import { Avatar, Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field, FormRow, Input, Select } from '@/components/ui/Forms';
+import { Table } from '@/components/ui/Table';
 import { PaymentDialog } from '@/components/payments/PaymentDialog';
 import { RentLedger, RentLedgerRows } from '@/components/payments/RentLedger';
 import type {
@@ -283,14 +284,17 @@ export function PaymentsBoard({
         )}
         {summary && summary.units.length > 0 && (
           <div className={styles.group} role="region" aria-label="Unit balances" tabIndex={0}>
-            <table className={styles.ledger} aria-label="Unit balances" data-testid="unit-summary">
+            <Table
+              mobile="cards"
+              className={styles.ledger}
+              aria-label="Unit balances"
+              data-testid="unit-summary"
+            >
               <thead>
                 <tr>
-                  <th scope="col" className={styles.firstCol}>
-                    Unit
-                  </th>
+                  <th scope="col">Unit</th>
                   <th scope="col">Tenant</th>
-                  <th scope="col" className={styles.num}>
+                  <th scope="col" className="num">
                     Balance due
                   </th>
                   <th scope="col">Status</th>
@@ -303,23 +307,23 @@ export function PaymentsBoard({
                   const p = unitPill[u.status];
                   const href = withUnit(`/properties/${propertyId}/payments`, u.unitId);
                   return (
-                    <tr key={u.unitId} data-status={u.status}>
-                      <td className={styles.firstCol}>
-                        <Link href={href} className={styles.unitLink}>
+                    <tr key={u.unitId} className="row-link" data-status={u.status}>
+                      <td data-cell="title">
+                        <Link href={href} className="row-anchor">
                           {u.unitLabel}
                         </Link>
                       </td>
-                      <td>
+                      <td data-cell="meta">
                         {u.tenantNames || '—'}
                         {/* Only a unit with no active lease says whose leases these were. */}
                         {u.status === 'ENDED' && u.endedLeaseCount > 0 && (
-                          <small className={styles.note}>
+                          <small>
                             Previous tenant · {u.endedLeaseCount} ended{' '}
                             {u.endedLeaseCount === 1 ? 'lease' : 'leases'}
                           </small>
                         )}
                       </td>
-                      <td className={styles.num}>
+                      <td className="num" data-cell="amount">
                         {u.status === 'ENDED' ? '—' : formatMoney(u.balanceCents)}
                         {u.endedBalanceCents !== 0 && (
                           <small>
@@ -329,22 +333,20 @@ export function PaymentsBoard({
                           </small>
                         )}
                       </td>
-                      <td>
+                      <td data-cell="status">
                         <Badge tone={p.tone}>{p.label}</Badge>
                       </td>
-                      <td>
+                      <td data-cell={u.nextDue ? 'sub' : 'hide'} className={styles.next}>
                         {u.nextDue ? (
                           <>
-                            <span className={styles.nextDate}>{u.nextDue.dateLabel}</span>
-                            <small className={styles.note}>
-                              {formatMoney(u.nextDue.amountCents)}
-                            </small>
+                            {u.nextDue.dateLabel}{' '}
+                            <small>{formatMoney(u.nextDue.amountCents)}</small>
                           </>
                         ) : (
                           '—'
                         )}
                       </td>
-                      <td className={styles.go}>
+                      <td data-cell="hide" className={styles.go}>
                         <Link
                           href={href}
                           aria-label={`Open ${u.unitLabel} Rent ledger`}
@@ -359,16 +361,16 @@ export function PaymentsBoard({
               </tbody>
               <tfoot>
                 <tr>
-                  <th scope="col" className={styles.firstCol} colSpan={2}>
+                  <th scope="col" colSpan={2}>
                     Total
                   </th>
-                  <th scope="col" className={styles.num}>
+                  <th scope="col" className="num">
                     {formatMoney(summary.totalBalanceCents)}
                   </th>
                   <td colSpan={3} />
                 </tr>
               </tfoot>
-            </table>
+            </Table>
           </div>
         )}
         {!summary && groups.length > 0 && (

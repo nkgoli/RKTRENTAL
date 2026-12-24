@@ -10,8 +10,9 @@ body {
   padding: 20px 14px 14px;
   gap: 16px;
 }
+/* Everything in the sidebar stands on two lines: pictures centred at 36px, words from 62px. */
 .sidebar-head {
-  padding: 0 8px;
+  padding: 0 6px;
 }
 .brand {
   height: auto;
@@ -34,6 +35,7 @@ body {
   display: none;
 }
 .nav-label {
+  padding-left: 7px;
   font-size: 10.5px;
   letter-spacing: 0.1em;
   font-weight: 650;
@@ -84,11 +86,11 @@ body {
 .sidebar-account {
   margin-top: 8px;
   border-top: 1px solid var(--rr-border);
-  padding: 14px 0 0 4px;
+  padding: 14px 0 0 6px;
   display: grid;
   align-items: center;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: 10px;
   font-size: 13px;
 }
 .sidebar-user strong {
@@ -315,7 +317,6 @@ body {
     font-size: 14px;
   }
   .page {
-    gap: 32px;
     padding: 0 var(--rr-gutter) 48px;
   }
 }
@@ -345,14 +346,28 @@ body {
   }
   .card.stat,
   .card.kpi {
-    padding: 16px 20px;
+    padding: 16px var(--rr-card-pad);
   }
 }
 .card.flush .card-header {
   padding: 20px var(--rr-card-pad);
 }
 .card-header {
+  min-height: 32px;
   margin-bottom: 16px;
+}
+.card.flush .card-header {
+  min-height: 73px;
+}
+.card > .card-header:only-child {
+  margin-bottom: 0;
+}
+/* A quiet button at the end of a heading ends where the text under it ends. */
+.card-header > :is(.action-quiet, .action-danger):last-child {
+  margin-right: -11px;
+}
+.card-header > .btn-ghost:last-child {
+  margin-right: -15px;
 }
 .card-header h2,
 .card h2 {
@@ -582,10 +597,12 @@ a.summary-stat:hover {
 }
 
 .badge {
+  flex: none;
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   background: #e9ebf0;
   color: #3a465c;
 }
@@ -628,6 +645,82 @@ a.summary-stat:hover {
 .table td {
   padding: 12px 16px;
 }
+/* The first and the last column stand on the lines of the card's heading. */
+.table :is(th, td):first-child {
+  padding-left: 0;
+}
+.table :is(th, td):last-child {
+  padding-right: 0;
+}
+:where(.card.flush) .table :is(th, td):first-child {
+  padding-left: var(--rr-card-pad);
+}
+:where(.card.flush) .table :is(th, td):last-child {
+  padding-right: var(--rr-card-pad);
+}
+/* What can be done with a row stands at its end: words and icons, not their boxes, meet the line. */
+.table .end {
+  text-align: right;
+  white-space: nowrap;
+}
+.row-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+}
+:is(.table .end, .row-end) .row-menu:last-child {
+  margin-right: -9px;
+}
+/* A closed dialog may follow the button that opens it. */
+:is(.table .end, .row-end) :is(.action-quiet, .action-danger):not(:has(~ :not(dialog))) {
+  margin-right: -11px;
+}
+:is(.table .end, .row-end) .action-icon:not(:has(~ :not(dialog))) {
+  margin-right: -9px;
+}
+:is(.table .end, .row-end) .btn-ghost:not(:has(~ :not(dialog))) {
+  margin-right: -15px;
+}
+/* The second line of a cell. */
+.table .two-lines small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 12px;
+}
+@media (pointer: coarse) {
+  :is(.table .end, .row-end) :is(.row-menu, .action-icon):not(:has(~ :not(dialog))) {
+    margin-right: -14px;
+  }
+}
+/* On a phone a menu stands beside all lines of its row. */
+@media (max-width: 640px) {
+  .table[data-mobile='cards'] > tbody > tr:has(> .end > .row-menu:only-child) {
+    position: relative;
+    padding-right: calc(var(--rr-card-pad) + 32px);
+  }
+  .table[data-mobile='cards'] > tbody > tr > .end:has(> .row-menu:only-child) {
+    position: absolute;
+    grid-area: auto;
+    top: calc(50% - 22px);
+    right: var(--rr-card-pad);
+    margin: 0;
+  }
+  /* The lines under a name start where the name starts, not under the picture. */
+  .table[data-mobile='cards']
+    > tbody
+    > tr:has(> [data-cell='title'] .avatar)
+    > :is([data-cell='meta'], [data-cell='sub']) {
+    padding-left: 44px;
+  }
+  .table[data-mobile='cards'] .two-lines small {
+    display: inline;
+    font-size: inherit;
+  }
+  .table[data-mobile='cards'] .two-lines small::before {
+    content: '· ';
+  }
+}
 .table .num {
   white-space: nowrap;
 }
@@ -635,16 +728,86 @@ a.summary-stat:hover {
   font-weight: 500;
 }
 
+/* Every tab strip: words start on the page's edge and keep their width when chosen. */
 .tabs {
-  gap: 8px;
+  gap: 24px;
 }
-.tabs a {
-  padding: 10px 6px;
-  font-size: 16px;
+.tabs > :is(a, button) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--design-muted);
+  font: inherit;
+  font-size: 15px;
   font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
 }
-.tabs a.active {
-  font-weight: 600;
+.tabs > :is(a, button):hover {
+  color: var(--design-text);
+}
+.tabs > :is(.active, [aria-current='page'], [aria-selected='true']) {
+  border-bottom-color: var(--design-primary);
+  color: var(--design-primary);
+}
+/* Links to the parts of one page look the same, and wrap where tabs would scroll. */
+.jump-links {
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+@media (min-width: 1024px) {
+  /* Nothing scrolls here, and the ring around a word may stand outside the strip. */
+  .tabs {
+    overflow: visible;
+  }
+}
+@media (max-width: 1023px) {
+  .tabs.tabs > :is(a, button):focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+/* A switch between a few views: as high as the fields beside it. */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 40px;
+  padding: 3px;
+  border: 1px solid var(--rr-border);
+  border-radius: 20px;
+  background: var(--design-background);
+}
+.segmented > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--design-text);
+  font: 500 14px/1 var(--design-font);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.segmented > :is(a, button):hover {
+  background: var(--rr-primary-tint);
+}
+.segmented > :is([aria-current], [aria-pressed='true']) {
+  background: var(--design-primary);
+  color: #fff;
+}
+@media (pointer: coarse) {
+  .segmented > :is(a, button) {
+    min-height: 44px;
+  }
 }
 
 .chip {
@@ -660,10 +823,20 @@ a.summary-stat:hover {
 }
 
 .search {
-  min-height: 40px;
+  height: var(--rr-control);
+  min-height: 0;
   border-radius: 999px;
   border-color: var(--rr-border-strong);
   padding: 0 16px;
+}
+/* In a card's heading it is as high as the small button beside it. */
+@media (min-width: 641px) and (pointer: fine) {
+  .card-header .search {
+    height: 32px;
+  }
+  .card-header .search input {
+    min-height: 0;
+  }
 }
 .field {
   color: var(--design-text);
@@ -680,14 +853,6 @@ a.summary-stat:hover {
 }
 .field textarea {
   min-height: 112px;
-}
-
-/* Four or five steps wrap onto further rows on phones instead of overflowing. */
-.steps {
-  flex-wrap: wrap;
-}
-.steps li {
-  border-radius: 999px;
 }
 
 @media (max-width: 640px) {
@@ -719,8 +884,8 @@ h3.eyebrow,
   border-radius: 0 !important;
   background: transparent !important;
   padding: 0 !important;
-  min-height: 38px;
-  height: 38px;
+  min-height: 0 !important;
+  height: 100% !important;
 }
 
 /* Dialogs can render inside table cells that keep figures on one line; their copy always wraps. */
@@ -785,8 +950,8 @@ button.appbar-icon {
 .find-page {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 10px;
+  gap: 17px;
+  padding: 0 12px;
   min-height: 36px;
   border: 1px solid var(--rr-border);
   color: var(--design-muted);

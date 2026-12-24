@@ -831,7 +831,7 @@ function CompareView({
                                         Worst
                                       </em>
                                     )}
-                                    {m.fmt(v)}
+                                    <span>{m.fmt(v)}</span>
                                   </span>
                                 )}
                                 {delta && i > 0 && d != null && d !== 0 && (

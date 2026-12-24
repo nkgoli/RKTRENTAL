@@ -14,6 +14,9 @@ export const STATE_NAMES = {
 export type StateCode = keyof typeof STATE_NAMES;
 export const STATE_CODES = Object.keys(STATE_NAMES) as StateCode[];
 
+/** The name under a state's plate, where there is room for one line. */
+export const plateName = (code: StateCode) => (code === 'DC' ? 'Washington, DC' : STATE_NAMES[code]);
+
 const byName = new Map(STATE_CODES.map((code) => [STATE_NAMES[code].toLowerCase(), code]));
 
 /** "TX" for "tx", " Texas " or "TX"; null for anything that is not a US state or DC. */

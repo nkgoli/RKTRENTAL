@@ -10,6 +10,7 @@ import {
   loadRoiDraftAction,
   loadSavedRoiAnalysisAction,
 } from '@/app/(manager)/roi-analysis/actions';
+import { line } from '../support/line';
 
 const routeQuery = vi.hoisted(() => ({ value: null as URLSearchParams | null }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => routeQuery.value }));
@@ -189,7 +190,7 @@ describe('actual versus projected in the ROI workspace', () => {
     ).toBe('true');
     await waitFor(() => expect(lastRequest()).toMatchObject({ propertyId: 'b', from: qtdFrom }));
     expect(await screen.findByRole('heading', { name: 'Property b', level: 1 })).toBeTruthy();
-    expect(await panel().findByText(/^Whole property · /)).toBeTruthy();
+    expect(await panel().findByText(line(/^Whole property · /))).toBeTruthy();
   });
 
   it('shows missing actuals and missing assumptions as needed inputs, each side independently', async () => {

@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { HomeArt } from '../art/HomeArt';
 import { areaHue, hueOf } from '../art/hues';
 import { cx } from '../ui/cx';
+import { Dots } from '../ui/Dots';
 import { PageFinder } from './PageFinder';
 import { AccountMenu } from './AccountMenu';
 import { Icon } from './Icons';
@@ -202,7 +203,7 @@ export function ManagerShell({
                   {/* Reserve the viewer-local date line while the greeting hydrates. */}
                   {(meta || pathname === '/dashboard') && (
                     <p className={cx('topbar-sub', pathname === '/dashboard' && focus.homeMeta)}>
-                      {meta}
+                      {meta && <Dots items={meta} />}
                     </p>
                   )}
                 </div>

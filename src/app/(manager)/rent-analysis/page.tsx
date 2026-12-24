@@ -179,7 +179,7 @@ export default async function RentAnalysisPage({
               </noscript>
             </form>
           )}
-          <Link className="btn btn-secondary btn-sm" href="/rent-analysis">
+          <Link className="btn btn-secondary" href="/rent-analysis">
             Change property
           </Link>
         </div>
@@ -198,8 +198,8 @@ export default async function RentAnalysisPage({
           />
         )}
         {!implicit && (
-          <Card>
-            <div className={styles.unitsHead}>
+          <Card flush>
+            <div className="card-header">
               <h2>Every unit vs saved market rent</h2>
               {!!unitCount && (
                 <div className={styles.badges}>
@@ -221,10 +221,10 @@ export default async function RentAnalysisPage({
                   <tr>
                     <th>Unit</th>
                     <th>Status</th>
-                    <th>Current lease</th>
-                    <th>Listed rent</th>
-                    <th>Saved market rent</th>
-                    <th>Gap / month</th>
+                    <th className="num">Current lease</th>
+                    <th className="num">Listed rent</th>
+                    <th className="num">Saved market rent</th>
+                    <th className="num">Gap / month</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -254,16 +254,18 @@ export default async function RentAnalysisPage({
                             {u.status.charAt(0) + u.status.slice(1).toLowerCase()}
                           </Badge>
                         </td>
-                        <td data-cell="meta">
+                        <td className="num" data-cell="meta">
                           <span className={styles.cellLabel}>Current </span>
                           {money(currentRent(u.id))}
                         </td>
-                        <td data-cell="hide">{money(u.listedRent)}</td>
-                        <td data-cell="amount">
+                        <td className="num" data-cell="hide">
+                          {money(u.listedRent)}
+                        </td>
+                        <td className="num" data-cell="amount">
                           <span className={styles.cellLabel}>Market </span>
                           {money(u.marketRent)}
                         </td>
-                        <td data-cell="sub">
+                        <td className="num" data-cell="sub">
                           <span className={styles.cellLabel}>Gap </span>
                           <span
                             className={
@@ -278,7 +280,7 @@ export default async function RentAnalysisPage({
                             {money(gap)}
                           </span>
                           {gap !== null && currentRent(u.id) === null && (
-                            <small className="muted"> vs listed</small>
+                            <small className={`muted ${styles.versus}`}> vs listed</small>
                           )}
                         </td>
                       </tr>
@@ -287,10 +289,12 @@ export default async function RentAnalysisPage({
                 </tbody>
               </table>
             </div>
-            {!property.units.length && <p>No units to compare.</p>}
-            <Link className={styles.textLink} href={`/properties/${property.id}/leases`}>
-              Review leases for renewals →
-            </Link>
+            <div className={styles.unitsFoot}>
+              {!property.units.length && <p>No units to compare.</p>}
+              <Link className="section-link" href={`/properties/${property.id}/leases`}>
+                Review leases for renewals →
+              </Link>
+            </div>
           </Card>
         )}
       </div>

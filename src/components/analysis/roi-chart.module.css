@@ -12,7 +12,7 @@
 .head {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: baseline;
   gap: 12px 16px;
   flex-wrap: wrap;
 }
@@ -212,6 +212,7 @@
   accent-color: var(--design-primary);
   width: 16px;
   height: 16px;
+  margin: 0;
 }
 .info {
   position: relative;

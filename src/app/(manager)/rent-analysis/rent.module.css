@@ -20,15 +20,14 @@
 .table {
   max-width: 100%;
   overflow: auto;
-  margin-top: 16px;
 }
 .table table {
   white-space: nowrap;
 }
-/* On desktop the gap explanation wraps so the whole table stays in view. */
-@media (min-width: 1024px) {
-  .table td:last-child {
-    white-space: normal;
+/* On desktop what the gap is measured against stands under it, so the figures line up. */
+@media (min-width: 641px) {
+  .versus {
+    display: block;
   }
 }
 @media (max-width: 640px) {
@@ -110,16 +109,12 @@
   flex: 1 1 auto;
   min-width: 0;
 }
-.unitsHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  margin-bottom: 8px;
+/* The button's text ends on the page's line. */
+.notice :global(.btn-ghost) {
+  margin-right: -15px;
 }
-.unitsHead h2 {
-  margin: 0;
+.unitsFoot {
+  padding: 16px var(--rr-card-pad);
 }
 .badges {
   display: flex;
@@ -128,12 +123,6 @@
 }
 .selectedRow {
   background: var(--rr-primary-tint);
-}
-.textLink {
-  display: inline-block;
-  margin-top: 16px;
-  color: var(--design-primary);
-  font-weight: 500;
 }
 @media (max-width: 640px) {
   .toolbar {
@@ -146,6 +135,9 @@
   .notice {
     flex-direction: column;
     align-items: stretch;
+  }
+  .notice :global(.btn-ghost) {
+    margin: 0 0 0 -15px;
   }
   .workspace {
     gap: 16px;

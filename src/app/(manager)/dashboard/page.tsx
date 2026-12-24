@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { HomeArt, homeKind } from '@/components/art/HomeArt';
 import { hueOf } from '@/components/art/hues';
@@ -6,7 +7,7 @@ import type { IconName } from '@/components/shell/nav';
 import { loadDashboardView, initialsOf } from '@/components/dashboard/assemble';
 import { CollectionChart, CollectionRangeChips } from '@/components/dashboard/CollectionChart';
 import { HomeHeader } from '@/components/dashboard/HomeHeader';
-import { Avatar, Badge, type BadgeTone } from '@/components/ui';
+import { Avatar, Badge, Dots, type BadgeTone } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { collectionRangeFrom, EXPIRING_WINDOW_DAYS } from '@/lib/dashboard/queries';
 import { requireManagerRole } from '@/lib/auth/access';
@@ -82,9 +83,15 @@ export default async function DashboardPage({
     apps.SCREENING && `${apps.SCREENING} screening`,
     apps.REVIEW && `${apps.REVIEW} ready`,
   ].filter(Boolean);
-  const urgentPlace = urgentRequest
-    ? [urgentRequest.propertyName, urgentRequest.unitLabel].filter(Boolean).join(' · ')
-    : '';
+  // Every count gets the width of the longest one, so that all bars end at the same place.
+  const digits = Math.max(
+    0,
+    ...dashboard.properties.map((p) => `${p.occupied}${p.unitCount}`.length),
+  );
+  // As many rows in both lists, so that they line up side by side.
+  const renewals = dashboard.expiringLeases.slice(0, 5);
+  const activity = dashboard.activity.slice(0, 5);
+  const listRows = { '--rows': Math.max(renewals.length, activity.length) } as CSSProperties;
 
   return (
     <section className={styles.dashboard} aria-label="Manager dashboard">
@@ -156,10 +163,9 @@ export default async function DashboardPage({
 
       <div className={styles.mainRow}>
         <section className={`card ${styles.needs}`} aria-labelledby="needs-heading">
-          <h2 id="needs-heading" className={styles.needsTitle}>
-            <Icon name="bell" />
-            Needs you today
-          </h2>
+          <div className={styles.cardHead}>
+            <h2 id="needs-heading">Needs you today</h2>
+          </div>
           <div className={styles.needItem} data-hue="mint">
             <NeedTile icon="payments" />
             <p className={`eyebrow ${rentRoll.lateCount ? styles.danger : ''}`}>Late rent</p>
@@ -192,7 +198,11 @@ export default async function DashboardPage({
             <NeedTile icon="applications" />
             <p className="eyebrow">Leasing</p>
             <h3>{plural(dashboard.openApplications, 'open application')}</h3>
-            {appBreakdown.length > 0 && <p className={styles.small}>{appBreakdown.join(' · ')}</p>}
+            {appBreakdown.length > 0 && (
+              <p className={styles.small}>
+                <Dots items={appBreakdown} />
+              </p>
+            )}
             <Link className={styles.itemLink} href="/applications">
               Review applicants →
             </Link>
@@ -205,11 +215,21 @@ export default async function DashboardPage({
             {urgentRequest ? (
               <>
                 <h3>
-                  {urgentRequest.title} · {urgentPlace}
+                  <Dots
+                    items={[
+                      urgentRequest.title,
+                      urgentRequest.propertyName,
+                      urgentRequest.unitLabel,
+                    ]}
+                  />
                 </h3>
                 <p className={styles.small}>
-                  Opened {shortDate(urgentRequest.createdAt)} ·{' '}
-                  {urgentRequest.assigned ? 'vendor assigned' : 'unassigned'}
+                  <Dots
+                    items={[
+                      `Opened ${shortDate(urgentRequest.createdAt)}`,
+                      urgentRequest.assigned ? 'vendor assigned' : 'unassigned',
+                    ]}
+                  />
                 </p>
                 <Link
                   className={styles.itemLink}
@@ -242,66 +262,67 @@ export default async function DashboardPage({
           )}
         </section>
 
-        <div className={styles.sideColumn}>
-          <section className="card" aria-labelledby="history-heading">
-            <div className={styles.cardHead}>
-              <h2 id="history-heading">Collection history</h2>
-              <CollectionRangeChips range={range} />
-            </div>
-            <CollectionChart months={dashboard.collection} />
-          </section>
-
-          <section className="card" aria-labelledby="occupancy-heading">
-            <div className={styles.cardHead}>
-              <h2 id="occupancy-heading">Occupancy by property</h2>
-              <Link className="section-link" href="/properties">
-                All properties →
-              </Link>
-            </div>
-            {dashboard.properties.length ? (
-              <ul className={styles.occupancy}>
-                {dashboard.properties.map((property) => (
-                  <li key={property.id} data-hue={hueOf(property.id)}>
-                    <Link href={`/properties/${property.id}`}>
-                      <HomeArt
-                        className={styles.home}
-                        seed={property.id}
-                        kind={homeKind(property.unitCount)}
-                      />
-                      <span>
-                        {property.name} · {property.occupied} of {property.unitCount} ·{' '}
-                        {property.occupancyPercent}%
-                      </span>
-                      <span
-                        className={styles.bar}
-                        role="meter"
-                        aria-label={`${property.name} occupancy`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={property.occupancyPercent}
-                      >
-                        <span style={{ width: `${property.occupancyPercent}%` }} />
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={styles.empty}>
-                No properties yet. <Link href="/properties?add=1">Add your first property</Link>.
-              </p>
-            )}
-            {dashboard.properties.length > 0 && (
-              <p className={styles.caption}>
-                {vacant ? plural(vacant, 'vacant unit') : 'All units occupied'}
-              </p>
-            )}
-          </section>
-        </div>
+        <section className={`card ${styles.history}`} aria-labelledby="history-heading">
+          <div className={styles.cardHead}>
+            <h2 id="history-heading">Collection history</h2>
+            <CollectionRangeChips range={range} />
+          </div>
+          <CollectionChart months={dashboard.collection} />
+        </section>
       </div>
 
-      <div className={styles.listRow}>
-        <section className="card" aria-labelledby="renewals-heading">
+      <section className="card" aria-labelledby="occupancy-heading">
+        <div className={styles.cardHead}>
+          <h2 id="occupancy-heading">Occupancy by property</h2>
+          <Link className="section-link" href="/properties">
+            All properties →
+          </Link>
+        </div>
+        {dashboard.properties.length ? (
+          <ul
+            className={styles.occupancy}
+            style={{ '--count-width': `${digits + 2.6}ch` } as CSSProperties}
+          >
+            {dashboard.properties.map((property) => (
+              <li key={property.id} data-hue={hueOf(property.id)}>
+                <Link href={`/properties/${property.id}`}>
+                  <HomeArt
+                    className={styles.home}
+                    seed={property.id}
+                    kind={homeKind(property.unitCount)}
+                  />
+                  <span className={styles.propertyName}>{property.name}</span>
+                  <span
+                    className={styles.bar}
+                    role="meter"
+                    aria-label={`${property.name} occupancy`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={property.occupancyPercent}
+                  >
+                    <span style={{ width: `${property.occupancyPercent}%` }} />
+                  </span>
+                  <span className={styles.count}>
+                    {property.occupied} of {property.unitCount}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.empty}>
+            No properties yet. <Link href="/properties?add=1">Add your first property</Link>.
+          </p>
+        )}
+        {dashboard.properties.length > 0 && (
+          <p className={styles.caption}>
+            {vacant ? plural(vacant, 'vacant unit') : 'All units occupied'}
+          </p>
+        )}
+      </section>
+
+      <div className={styles.listRow} style={listRows}>
+        <section className={`card ${styles.list}`} aria-labelledby="renewals-heading">
           <div className={styles.cardHead}>
             <h2 id="renewals-heading">Renewals ahead</h2>
             <Link
@@ -312,9 +333,9 @@ export default async function DashboardPage({
               All leases →
             </Link>
           </div>
-          {dashboard.expiringLeases.length ? (
+          {renewals.length ? (
             <ul className={styles.rows}>
-              {dashboard.expiringLeases.slice(0, 4).map((lease) => (
+              {renewals.map((lease) => (
                 <li key={lease.id}>
                   <Avatar initials={initialsOf(lease.tenantName)} size="sm" />
                   <span className={styles.rowBody}>
@@ -322,11 +343,20 @@ export default async function DashboardPage({
                       {lease.tenantName}
                     </Link>
                     <small>
-                      <Link href={`/properties/${lease.propertyId}`}>{lease.propertyName}</Link> ·{' '}
-                      <Link href={`/properties/${lease.propertyId}/units/${lease.unitId}`}>
-                        {lease.unitLabel}
-                      </Link>{' '}
-                      · {formatUsd(lease.rentCents).replace(/\.00$/, '')}
+                      <Dots
+                        items={[
+                          <Link key="property" href={`/properties/${lease.propertyId}`}>
+                            {lease.propertyName}
+                          </Link>,
+                          <Link
+                            key="unit"
+                            href={`/properties/${lease.propertyId}/units/${lease.unitId}`}
+                          >
+                            {lease.unitLabel}
+                          </Link>,
+                          formatUsd(lease.rentCents).replace(/\.00$/, ''),
+                        ]}
+                      />
                     </small>
                   </span>
                   {lease.daysUntil < 0 ? (
@@ -354,16 +384,16 @@ export default async function DashboardPage({
           )}
         </section>
 
-        <section className="card" aria-labelledby="activity-heading">
+        <section className={`card ${styles.list}`} aria-labelledby="activity-heading">
           <div className={styles.cardHead}>
             <h2 id="activity-heading">Recent activity</h2>
             <Link className="section-link" href="/payments">
               View payments →
             </Link>
           </div>
-          {dashboard.activity.length ? (
+          {activity.length ? (
             <ul className={styles.rows}>
-              {dashboard.activity.slice(0, 5).map((item) => {
+              {activity.map((item) => {
                 const status = activityStatus[item.status] ?? {
                   label: item.status,
                   tone: item.tone === 'success' ? 'success' : 'info',
@@ -381,14 +411,14 @@ export default async function DashboardPage({
                         {status.title ?? item.title}
                       </Link>
                       <small>
-                        {[
-                          item.description,
-                          item.propertyName,
-                          item.unitLabel,
-                          shortDate(item.happenedAt),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
+                        <Dots
+                          items={[
+                            item.description,
+                            item.propertyName,
+                            item.unitLabel,
+                            shortDate(item.happenedAt),
+                          ]}
+                        />
                       </small>
                     </span>
                     <Badge tone={status.tone}>{status.label}</Badge>

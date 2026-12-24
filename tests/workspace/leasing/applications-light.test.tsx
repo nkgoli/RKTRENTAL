@@ -4,6 +4,7 @@ import { cleanup, render, screen, fireEvent, within, waitFor } from '@testing-li
 import ApplicationsPage from '@/app/(manager)/applications/page';
 import { ApplicationsPanel } from '@/components/workspace/panels/leasing/ApplicationsPanel';
 import { ReviewDecisionForm } from '@/app/(manager)/applications/ReviewForms';
+import { line } from '../../support/line';
 
 const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
@@ -173,7 +174,7 @@ describe('light application review preserves eligibility and context', () => {
     const band = screen.getByRole('region', { name: 'Applications at a glance' });
     expect(within(band).getByText('2 to review')).toBeTruthy();
     expect(
-      within(band).getByText('1 ready for decision · 0 in screening · 1 awaiting consent'),
+      within(band).getByText(line('1 ready for decision · 0 in screening · 1 awaiting consent')),
     ).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Invitations · none open' })).toBeTruthy();
   });
@@ -280,8 +281,9 @@ describe('property applicants', () => {
     expect(
       screen.getByRole('link', { name: /Nina Parknina@example.com/ }).getAttribute('href'),
     ).toBe('/applications?propertyId=property&unitId=unit&applicant=app#selected-applicant');
-    expect(screen.getByRole('heading', { name: 'Nina Park · Unit 3A' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Olivia Reed · Unit 3A' })).toBeTruthy();
+    expect(
+      screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent),
+    ).toEqual(['Nina Park · Unit 3A', 'Olivia Reed · Unit 3A']);
     expect(screen.getByRole('link', { name: /Application settings/ }).getAttribute('href')).toBe(
       '/integrations#screening-providers',
     );

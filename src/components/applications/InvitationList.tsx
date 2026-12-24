@@ -3,7 +3,7 @@ import { db } from '@/lib/db/client';
 import { invitationStatus } from '@/lib/applications/invitation-policy';
 import { invitationDeliveryState } from '@/lib/applications/pipeline';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
-import { Alert, Badge, Button } from '@/components/ui';
+import { Alert, Badge, Button, Dots } from '@/components/ui';
 import styles from './invitations.module.css';
 import { unitName } from '@/lib/properties/format';
 
@@ -56,7 +56,7 @@ export async function InvitationList({
       aria-labelledby="invitations-title"
       id="invitations"
     >
-      <div className={styles.listHead}>
+      <div className="card-header">
         <h2 id="invitations-title">Invitations · {open ? `${open} open` : 'none open'}</h2>
         {showSend ? (
           <Button href={sendHref} variant="secondary" size="sm" icon="arrow-right">
@@ -89,14 +89,23 @@ export async function InvitationList({
                     <strong>{row.draftName ?? row.applicantName}</strong>
                   </Link>
                   <small>
-                    {row.applicantEmail} · {row.unit.property.name} ·{' '}
-                    {row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number)}
+                    <Dots
+                      items={[
+                        row.applicantEmail,
+                        row.unit.property.name,
+                        row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number),
+                      ]}
+                    />
                   </small>
                   <small>
-                    {invitationStatus(row, now)}
-                    {delivery.key === 'expired'
-                      ? ` · expired ${shortDate(row.expiresAt)}`
-                      : ` · link valid until ${shortDate(row.expiresAt)}`}
+                    <Dots
+                      items={[
+                        invitationStatus(row, now),
+                        delivery.key === 'expired'
+                          ? `expired ${shortDate(row.expiresAt)}`
+                          : `link valid until ${shortDate(row.expiresAt)}`,
+                      ]}
+                    />
                   </small>
                 </div>
                 <Badge tone={delivery.tone}>{delivery.label}</Badge>

@@ -19,6 +19,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { PropertyOverview, UnitOverview, propertyNextSteps } from '@/components/workspace/WorkspaceOverview';
+import { wordsOf } from '../support/line';
 
 const period = resolvePeriod('12M', new Date('2026-10-15T00:00:00.000Z'));
 const metrics = computeScopedReturns({
@@ -127,7 +128,7 @@ describe('property and unit workspace render', () => {
     expect(html).not.toContain(' UTC');
     expect(html).toContain('Payments this month');
     expect(html).toContain('Occupancy');
-    expect(html).toContain('1 of 1 unit · fully occupied');
+    expect(wordsOf(html)).toContain('1 of 1 unit · fully occupied');
     expect(html).toContain('Rent roll');
     expect(html).not.toContain('All caught up');
     expect(html).toContain('aria-label="Archive property"');

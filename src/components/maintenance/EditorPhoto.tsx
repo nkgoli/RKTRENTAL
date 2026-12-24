@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
 import type { MaintenanceEditorData } from '@/lib/maintenance/editor';
+import { openedDate } from './editor-view';
 import styles from './editor.module.css';
 
 export const editorDate = (value: string) =>
@@ -50,7 +51,9 @@ export function EditorPhoto({
       </button>
       <figcaption>
         <strong title={name}>{name}</strong>
-        <time dateTime={photo.createdAt}>{editorDate(photo.createdAt)}</time>
+        <time dateTime={photo.createdAt} title={editorDate(photo.createdAt)}>
+          {openedDate(photo.createdAt)}
+        </time>
       </figcaption>
       <Dialog
         open={open}

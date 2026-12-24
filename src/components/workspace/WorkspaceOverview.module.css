@@ -4,7 +4,7 @@
 .page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--rr-gap);
   min-width: 0;
 }
 .band,
@@ -36,7 +36,6 @@
 @media (min-width: 900px) {
   .page {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    gap: 24px;
   }
   .band,
   .unitsArea,
@@ -80,21 +79,21 @@
 
 /* ---------- Payments band footer ---------- */
 .overdue {
+  flex-basis: 100%;
   font-size: 14px;
 }
 
 /* ---------- Next steps ---------- */
 .nextSteps {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   min-width: 0;
 }
 .panelTitle {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 16px;
-  font-family: var(--design-heading-font);
-  font-size: var(--rr-h3);
-  font-weight: 500;
 }
 .bell {
   display: inline-flex;
@@ -104,9 +103,11 @@
   width: 20px;
   height: 20px;
 }
+/* The links stand on one line at the bottom of the card. */
 .steps {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 16px 24px;
   margin: 0;
   padding: 0;
@@ -146,9 +147,13 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+.steps .stepLink {
+  margin-top: auto;
+}
 .stepLink {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   min-height: 32px;
   color: var(--design-primary);
   font-size: 14px;
@@ -179,6 +184,8 @@
 
 /* ---------- Property details / lease terms panel ---------- */
 .detailsPanel {
+  display: flex;
+  flex-direction: column;
   height: 100%;
 }
 .detailsList {
@@ -212,7 +219,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px 24px;
-  margin-top: 12px;
+  margin-top: auto;
+  padding-top: 12px;
 }
 .emptyLease {
   display: grid;
@@ -225,20 +233,6 @@
   min-width: 0;
   overflow: hidden;
 }
-.unitsHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  padding: 20px var(--rr-card-pad);
-}
-.unitsHead h3 {
-  margin: 0;
-  font-family: var(--design-heading-font);
-  font-size: var(--rr-h3);
-  font-weight: 500;
-}
 .unitActions {
   display: flex;
   flex-wrap: wrap;
@@ -247,7 +241,6 @@
 }
 .tableWrap {
   overflow-x: auto;
-  border-top: 1px solid var(--rr-border);
 }
 .tableWrap:focus-visible {
   outline: 3px solid var(--design-primary);
@@ -285,12 +278,6 @@
   color: var(--rr-primary-hover);
   font-size: 11px;
   font-weight: 600;
-}
-.pagination:empty {
-  display: none;
-}
-.pagination {
-  padding: 0 var(--rr-card-pad);
 }
 .phoneUnits,
 .phoneEmpty {
@@ -380,6 +367,9 @@
     display: block;
     padding: 0 var(--rr-card-pad) 8px;
   }
+  .phoneList:first-child > .phoneRow:first-child {
+    border-top: 0;
+  }
   .unitActions :global(.btn) {
     min-height: 44px;
   }
@@ -427,7 +417,7 @@
   min-height: var(--rr-control);
   padding: 9px 14px;
   border: 1px solid #c3c9d4;
-  border-radius: 12px;
+  border-radius: var(--rr-control-radius);
   background: var(--design-surface);
   color: var(--design-text);
   font: inherit;
@@ -457,8 +447,10 @@
   font-weight: 400;
   line-height: 1.4;
 }
-.facts dd :global(.badge) {
-  margin: 0 4px 4px 0;
+.facts dd:has(:global(.badge)) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .editActions {
   display: flex;

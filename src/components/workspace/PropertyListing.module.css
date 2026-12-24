@@ -1,10 +1,10 @@
-.singleFamily { display: grid; gap: 16px; }
+.singleFamily { display: grid; gap: var(--rr-gap); }
 .tableWrap { overflow-x: auto; }
 .tableWrap table { min-width: 780px; }
 .tableWrap th { white-space: nowrap; }
 .count { color: var(--design-muted); font-size: 13px; }
-.intro { margin: 0; padding: 0 16px 12px; color: var(--design-muted); font-size: 13px; }
-.rentKind { display: block; margin-top: 3px; color: var(--design-muted); font-size: 11px; }
+.intro { margin: 0; padding: 0 var(--rr-card-pad) 12px; color: var(--design-muted); font-size: 13px; }
+.rentKind { display: block; margin-top: 3px; color: var(--design-muted); font-size: 12px; }
 .positive { color: var(--rr-ok); }
 .negative { color: var(--design-danger); }
 @media (max-width: 640px) {

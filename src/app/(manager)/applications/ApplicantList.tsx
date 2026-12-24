@@ -38,12 +38,12 @@ export function ApplicantList({
       tabIndex={-1}
       aria-labelledby="applicants-title"
     >
-      <div className={styles.listHeader}>
+      <div className="card-header">
         <h2 id="applicants-title">Applicants</h2>
-        <p>
+        <small className="muted">
           {count === total ? total : `${count} of ${total}`}{' '}
           {total === 1 ? 'application' : 'applications'}
-        </p>
+        </small>
       </div>
       {children}
     </section>

@@ -104,7 +104,7 @@
   min-height: var(--rr-control);
   padding: 8px 32px 8px 14px;
   border: 1px solid #c3c9d4;
-  border-radius: 12px;
+  border-radius: var(--rr-control-radius);
   background-color: var(--design-surface);
   color: var(--design-text);
   font: inherit;
@@ -116,48 +116,11 @@
   outline-offset: 2px;
 }
 
-/* Tabs: underlined row on wider screens. */
 .tabs {
-  display: flex;
-  gap: 24px;
-  overflow-x: auto;
-  margin: 0 0 24px;
-  border-bottom: 1px solid var(--rr-border);
-  max-width: 100%;
-  min-width: 0;
-  scrollbar-width: none;
-}
-.tabs::-webkit-scrollbar {
-  display: none;
+  margin-bottom: 24px;
 }
 .tabsFade {
   mask-image: linear-gradient(90deg, #000 88%, transparent);
-}
-.tab {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 8px 2px;
-  border-bottom: 2px solid transparent;
-  color: var(--design-muted);
-  font-size: 15px;
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.tab:hover {
-  color: var(--design-primary);
-}
-.tab:focus-visible {
-  outline: 3px solid var(--design-primary);
-  outline-offset: -3px;
-  border-radius: 6px;
-}
-.active {
-  color: var(--design-primary);
-  border-color: var(--design-primary);
-  font-weight: 600;
 }
 @media (max-width: 760px) {
   .titleLine h1 {
@@ -173,7 +136,6 @@
   }
   .headerActions {
     width: 100%;
-    align-items: flex-end;
   }
   .switcher {
     flex: 1 1 220px;
@@ -183,20 +145,21 @@
     width: 100%;
   }
 }
-/* Distribute each line across the available space, keeping all destinations visible. */
+/* Two full lines, four tabs over three, keeping all destinations visible. */
 @media (max-width: 640px) {
-  .tabs {
-    flex-wrap: wrap;
+  .tabs.tabs {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 8px;
     overflow: visible;
     border-bottom: 0;
     mask-image: none;
   }
-  .tab {
-    flex: 1 0 auto;
+  .tabs > .tab {
+    grid-column: span 3;
     justify-content: center;
-    min-height: 44px;
-    padding: 0 8px;
+    margin-bottom: 0;
+    padding: 0 2px;
     border: 1px solid var(--rr-border);
     border-radius: var(--rr-control-radius);
     background: var(--design-surface);
@@ -204,15 +167,15 @@
     font-size: 13px;
     font-weight: 600;
   }
-  .tab:focus-visible {
+  .tabs > .tab:nth-child(n + 5) {
+    grid-column: span 4;
+  }
+  .tabs.tabs > .tab:focus-visible {
     border-radius: var(--rr-control-radius);
     outline-offset: 2px;
   }
-  .active {
+  .tabs > .tab[aria-current] {
     background: var(--design-primary);
-    color: #fff;
-  }
-  .active:hover {
     color: #fff;
   }
   .switcher select {
@@ -227,15 +190,17 @@
   .headerActions :global(.btn) {
     min-height: 44px;
   }
-}
-@media (pointer: coarse) {
-  .switcher select,
-  .tab {
-    min-height: 44px;
+  /* Beside the unit select there is only room for the pen. */
+  .switcher + :global(.btn) {
+    width: 44px;
+    padding: 0;
+  }
+  .switcher + :global(.btn) > span {
+    display: none;
   }
 }
-@media (forced-colors: active) {
-  .active {
-    border-color: Highlight;
+@media (pointer: coarse) {
+  .switcher select {
+    min-height: 44px;
   }
 }

@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { ScopedWorkspace } from '@/components/workspace/ScopedWorkspace';
 import { scopeFilterFrom } from '@/lib/workspace/scope';
 import { EmptyState } from '@/components/RouteStates';
-import { Avatar, Badge, KanbanBoard, KanbanColumn, Ticket } from '@/components/ui';
+import { Avatar, Badge, Dots, KanbanBoard, KanbanColumn, Ticket } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 
 import { requireManagerRole } from '@/lib/auth/access';
@@ -59,7 +59,9 @@ function RequestTicket({
           <span className={styles.home}>
             <HomeArt seed={property.id} kind={homeKind(property._count.units)} />
           </span>
-          <span>{unitLabel(property, request.unit)}</span>
+          <span>
+            <Dots items={unitLabel(property, request.unit)} />
+          </span>
         </div>
         <div className="row between">
           <Badge tone={priorityTone}>

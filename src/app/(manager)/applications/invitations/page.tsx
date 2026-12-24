@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { db } from '@/lib/db/client';
 import { requireManagerRole } from '@/lib/auth/access';
 import { Pagination, PAGE_SIZE, pageFrom } from '@/components/ui/Pagination';
-import { Badge } from '@/components/ui';
+import { Badge, Dots } from '@/components/ui';
+import { EmptyState } from '@/components/RouteStates';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { scopeFilterFrom, unitScopeWhere } from '@/lib/workspace/scope';
 import { invitationStatus } from '@/lib/applications/invitation-policy';
@@ -62,8 +63,13 @@ export default async function InvitationsPage({
                       <strong>{row.draftName ?? row.applicantName}</strong>
                     </Link>
                     <small>
-                      {row.applicantEmail} · {row.unit.property.name} ·{' '}
-                      {row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number)}
+                      <Dots
+                        items={[
+                          row.applicantEmail,
+                          row.unit.property.name,
+                          row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number),
+                        ]}
+                      />
                     </small>
                     <small>{invitationStatus(row, now)}</small>
                   </div>
@@ -73,7 +79,7 @@ export default async function InvitationsPage({
             })}
           </ul>
         ) : (
-          <p className={styles.muted}>No invitations yet.</p>
+          <EmptyState scene="applications" title="No invitations yet" />
         )}
         <Pagination
           page={page}

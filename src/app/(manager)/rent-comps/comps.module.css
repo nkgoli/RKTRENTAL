@@ -1,13 +1,13 @@
 .panel {
   display: grid;
-  gap: 16px;
+  gap: var(--rr-gap);
   min-width: 0;
 }
 .subject {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
-  align-items: start;
+  align-items: baseline;
 }
 .subject h2 {
   margin: 0 0 4px;
@@ -20,7 +20,8 @@
 .subjectFacts {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
+  align-items: center;
+  gap: 8px 16px;
   margin-top: 12px;
   font-size: 13px;
 }
@@ -32,6 +33,10 @@
   gap: 8px;
   min-width: 0;
   max-width: 280px;
+}
+/* The button's text ends on the card's line. */
+.subjectActions :global(.btn-ghost) {
+  margin-right: -15px;
 }
 /* Comp filters share the subject card, under a hairline. */
 .subjectFilters {
@@ -75,12 +80,6 @@
   outline: 3px solid var(--design-primary);
   outline-offset: 3px;
 }
-.comparison {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(290px, 1fr);
-  gap: 16px;
-  align-items: start;
-}
 /* The one demo/source line above a comps result. */
 .source {
   display: flex;
@@ -96,7 +95,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  padding: 12px 16px;
+  padding: 12px var(--rr-card-pad);
   font-size: 12px;
   color: var(--design-muted);
 }
@@ -115,13 +114,16 @@
   color: var(--design-muted);
 }
 .nearest {
-  border-top: 1px solid var(--rr-border);
-  padding: 12px 16px;
+  padding: 4px var(--rr-card-pad);
 }
-.nearestTitle {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 14px;
+/* The map opens at the foot of its card. */
+.mapDisclosure {
+  border: 0;
+  border-top: 1px solid var(--rr-border);
+  border-radius: 0;
+}
+.mapDisclosure > summary {
+  padding-inline: var(--rr-card-pad);
 }
 /* Low / median / high range with the listed rent marked on it. */
 .range {
@@ -202,6 +204,10 @@
 .tableWrap th {
   white-space: nowrap;
 }
+.tableWrap input[type='checkbox'] {
+  display: block;
+  margin: 0;
+}
 .excluded {
   background: var(--rr-subtle);
 }
@@ -224,9 +230,6 @@
   .filterFields {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .comparison {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 @media (max-width: 600px) {
   .subject {
@@ -235,6 +238,9 @@
   .subjectActions {
     width: 100%;
     max-width: none;
+  }
+  .subjectActions :global(.btn-ghost) {
+    margin: 0 0 0 -15px;
   }
   .filterFields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -270,12 +276,12 @@
 .analysisGrid {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+  gap: var(--rr-gap);
 }
 .compareCard,
 .applyCard {
   display: grid;
+  align-content: start;
   gap: 12px;
   min-width: 0;
 }
@@ -302,9 +308,6 @@
 .compareTable {
   width: 100%;
   font-variant-numeric: tabular-nums;
-}
-.compareTable tbody tr:nth-child(odd) {
-  background: var(--design-background);
 }
 .compareTable th[scope='row'] {
   font-weight: 500;
@@ -349,19 +352,12 @@
   border: 0;
   border-top: 1px solid var(--rr-border);
 }
-.textLink {
-  width: fit-content;
-  color: var(--design-primary);
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .mapSection {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 24px;
   align-items: center;
-  padding: 24px;
+  padding: var(--rr-card-pad);
   background: var(--design-surface);
   border: 1px solid var(--rr-border);
   border-radius: var(--rr-card-radius);
@@ -371,6 +367,9 @@
   overflow: hidden;
   border-radius: 12px;
   border: 1px solid var(--rr-border);
+}
+.mapBox .legend {
+  padding-inline: 16px;
 }
 .nearestBox {
   display: grid;
@@ -391,14 +390,14 @@
   }
 }
 @media (max-width: 640px) {
+  .compareTable th[scope='row'] {
+    white-space: normal;
+  }
   /* Phone: Set market rent comes before the comparison, as in the design. */
   .applyCard {
     order: -1;
   }
   .compareCard .filterFields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .mapSection {
-    padding: 16px;
   }
 }

@@ -190,13 +190,6 @@ export function DealSnapshot({
             </span>
           </div>
         )}
-        {onCompare && (
-          <div className="summary-band-foot">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onCompare}>
-              Compare with actuals →
-            </button>
-          </div>
-        )}
         <details className={d.riskDisclosure}>
           <summary>
             What drives the risk score
@@ -211,6 +204,13 @@ export function DealSnapshot({
             </div>
           ))}
         </details>
+        {onCompare && (
+          <div className="summary-band-foot">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onCompare}>
+              Compare with actuals →
+            </button>
+          </div>
+        )}
       </div>
       <div className="summary-band-stats stack-details">
         <Popover
@@ -261,7 +261,9 @@ export function DealSnapshot({
           <Row label="Net operating income" value={wholeDollars(m.noi)} />
           <Row label="Annual debt service" value={wholeDollars(m.annualDebtService)} />
           <Row label="DSCR" value={m.loanAmount > 0 ? ratio(m.dscr) : 'No debt'} total />
-          {m.loanAmount > 0 && <p className={d.popNote}>Lenders typically look for 1.20× or more.</p>}
+          {m.loanAmount > 0 && (
+            <p className={d.popNote}>Lenders typically look for 1.20× or more.</p>
+          )}
         </Popover>
       </div>
     </section>

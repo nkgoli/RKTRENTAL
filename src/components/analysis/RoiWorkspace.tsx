@@ -136,7 +136,6 @@ const SlidersIcon = () =>
   glyph('M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6');
 const WhatIfIcon = () => glyph('M3 17l6-6 4 4 8-8M14 7h7v7');
 const BookmarkIcon = () => glyph('m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z');
-const MoreIcon = () => glyph('M5 12h.01M12 12h.01M19 12h.01');
 
 export function RoiWorkspace({
   selection,
@@ -873,58 +872,54 @@ export function RoiWorkspace({
             </ol>
           </nav>
         )}
-        <div className={`${styles.heading} ${shown ? styles.headingCompact : ''}`}>
-          <div className={styles.titleBlock}>
-            <div className={styles.titleRow}>
-              <span
-                className="topbar-tile"
-                data-hue={areaHue('roi-analysis')}
-                data-home={shownProperty ? '' : undefined}
-                aria-hidden="true"
-              >
-                {shownProperty ? (
-                  <HomeArt seed={shownProperty.id} kind={homeKind(shownProperty.units.length)} />
-                ) : (
-                  <Icon name="roi-analysis" />
-                )}
-              </span>
-              <h1>
-                {shown ? (shownProperty?.name ?? 'Unavailable property') : 'Choose a property'}
-              </h1>
-              {shown && payload && !loading && (
-                <span className={`badge ${dirty ? 'warning' : revision > 0 ? 'success' : ''}`}>
-                  {dirty
-                    ? 'Unsaved changes'
-                    : revision > 0
-                      ? `Saved · ${savedStatus === 'READY' ? 'ready' : savedStatus === 'DRAFT' ? 'draft' : 'analysis'}`
-                      : 'Not saved'}
-                </span>
-              )}
-            </div>
+        <div className={`${styles.heading} ${shown ? '' : styles.chooserHeading}`}>
+          <span
+            className="topbar-tile"
+            data-hue={areaHue('roi-analysis')}
+            data-home={shownProperty ? '' : undefined}
+            aria-hidden="true"
+          >
+            {shownProperty ? (
+              <HomeArt seed={shownProperty.id} kind={homeKind(shownProperty.units.length)} />
+            ) : (
+              <Icon name="roi-analysis" />
+            )}
+          </span>
+          <div className={styles.titleRow}>
+            <h1>{shown ? (shownProperty?.name ?? 'Unavailable property') : 'Choose a property'}</h1>
             {shown && payload && !loading && (
-              <AssumptionsSummary
-                missing={baselineErrors}
-                incomplete={missingData(applyValues(payload, values, tax)).some((e) =>
-                  isBaselinePath(e.path),
-                )}
-                demoCount={demoFields.length}
-                completeHref={editHref(baselineErrors[0]?.path)}
-                onEdit={(event, path) => {
-                  if (!dirty) return;
-                  event.preventDefault();
-                  editAssumptions(path);
-                }}
-                meta={[
-                  ...(shownProperty?.units.length
-                    ? [
-                        `${shownProperty.units.length} ${shownProperty.units.length === 1 ? 'unit' : 'units'}`,
-                      ]
-                    : []),
-                  ...(revision > 0 ? [`Revision ${revision}`] : []),
-                ]}
-              />
+              <span className={`badge ${dirty ? 'warning' : revision > 0 ? 'success' : ''}`}>
+                {dirty
+                  ? 'Unsaved changes'
+                  : revision > 0
+                    ? `Saved · ${savedStatus === 'READY' ? 'ready' : savedStatus === 'DRAFT' ? 'draft' : 'analysis'}`
+                    : 'Not saved'}
+              </span>
             )}
           </div>
+          {shown && payload && !loading && (
+            <AssumptionsSummary
+              missing={baselineErrors}
+              incomplete={missingData(applyValues(payload, values, tax)).some((e) =>
+                isBaselinePath(e.path),
+              )}
+              demoCount={demoFields.length}
+              completeHref={editHref(baselineErrors[0]?.path)}
+              onEdit={(event, path) => {
+                if (!dirty) return;
+                event.preventDefault();
+                editAssumptions(path);
+              }}
+              meta={[
+                ...(shownProperty?.units.length
+                  ? [
+                      `${shownProperty.units.length} ${shownProperty.units.length === 1 ? 'unit' : 'units'}`,
+                    ]
+                  : []),
+                ...(revision > 0 ? [`Revision ${revision}`] : []),
+              ]}
+            />
+          )}
           {shown && (
             <div className={styles.actions}>
               {payload && !loading && (
@@ -932,7 +927,7 @@ export function RoiWorkspace({
                   <button
                     type="button"
                     id={TRIGGER_ID}
-                    className={`btn btn-secondary btn-sm ${w.trigger}`}
+                    className={`btn btn-secondary ${w.trigger}`}
                     aria-haspopup="dialog"
                     aria-expanded={whatIfOpen}
                     data-active={simulating || undefined}
@@ -947,7 +942,7 @@ export function RoiWorkspace({
                     )}
                   </button>
                   <a
-                    className="btn btn-secondary btn-sm"
+                    className="btn btn-secondary"
                     href={editHref()}
                     onClick={(event) => {
                       if (!dirty) return;
@@ -959,7 +954,7 @@ export function RoiWorkspace({
                     Edit assumptions
                   </a>
                   <details className={`${styles.menu} ${styles.saveMenu}`}>
-                    <summary aria-label="Save analysis">
+                    <summary className="btn btn-primary" aria-label="Save analysis">
                       <BookmarkIcon />
                       {saving ? (
                         'Saving...'
@@ -989,8 +984,12 @@ export function RoiWorkspace({
                   menu.current.querySelector('summary')?.focus();
                 }}
               >
-                <summary aria-label="More actions" title="More actions">
-                  <MoreIcon />
+                <summary
+                  className="btn btn-secondary"
+                  aria-label="More actions"
+                  title="More actions"
+                >
+                  <Icon name="more" />
                 </summary>
                 <div role="group" aria-label="More actions">
                   {payload && !loading && (

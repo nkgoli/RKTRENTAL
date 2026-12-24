@@ -11,13 +11,6 @@
   gap: 12px;
   min-width: 0;
 }
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
 .clearLink {
   display: inline-flex;
   align-items: center;
@@ -26,57 +19,10 @@
   font-size: 13px;
   font-weight: 600;
 }
-.filterLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 7px 12px;
-  border: 1px solid var(--rr-border-strong);
-  border-radius: 999px;
-  text-decoration: none;
-  color: var(--design-muted);
-  font-size: 12px;
-  background: var(--design-surface);
-}
-.filterLink[aria-current] {
-  color: var(--design-primary);
-  background: var(--rr-primary-tint, #eef0fd);
-  border-color: var(--design-primary);
-  font-weight: 600;
-}
-.count {
-  font-size: 11px;
-  font-weight: 600;
-}
-.viewToggle {
-  display: inline-flex;
-  padding: 3px;
-  gap: 3px;
-  border: 1px solid var(--rr-border-strong);
-  border-radius: 10px;
-  background: var(--design-surface);
-}
-.viewToggle a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 5px 13px;
-  border-radius: 7px;
-  color: var(--design-muted);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
-.viewToggle a.viewActive {
-  background: var(--design-primary);
-  color: var(--design-surface);
-}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 16px;
+  gap: var(--rr-gap);
   align-items: start;
 }
 .propertyCard {
@@ -216,6 +162,7 @@
   align-items: center;
   gap: 10px;
   min-height: 36px;
+  vertical-align: middle;
   color: var(--design-primary);
   font-weight: 600;
   text-decoration: none;
@@ -229,7 +176,7 @@
 }
 .propertyForm {
   display: grid;
-  gap: 16px;
+  gap: var(--rr-gap);
   padding-bottom: 80px;
 }
 .propertyForm :global(.form-row) {
@@ -278,8 +225,8 @@
 .formPage .roiDetails {
   background: var(--design-surface);
   border: 1px solid var(--rr-border);
-  border-radius: 12px;
-  padding: 24px;
+  border-radius: var(--rr-card-radius);
+  padding: var(--rr-card-pad);
 }
 .basicsSection {
   display: grid;
@@ -306,7 +253,7 @@
   background: color-mix(in srgb, var(--design-surface) 92%, transparent);
   backdrop-filter: blur(6px);
   border-top: 1px solid var(--rr-border);
-  padding: 12px 16px;
+  padding: 12px var(--rr-card-pad);
   justify-content: flex-end;
 }
 .formActions {
@@ -315,6 +262,12 @@
   gap: 8px;
   flex-wrap: wrap;
   padding-top: 4px;
+}
+/* The word ends where the fields above it do. */
+@media (min-width: 641px) {
+  .formPage .formActions > :global(.btn-ghost):last-child {
+    margin-right: -17px;
+  }
 }
 .fieldError {
   color: var(--design-danger);
@@ -332,6 +285,15 @@
   font-weight: 600;
   padding: 10px 0;
 }
+.formPage .roiDetails > details > summary {
+  padding: 0;
+  font-family: var(--design-heading-font);
+  font-size: 20px;
+  font-weight: 500;
+}
+.roiDetails > details > p {
+  margin-top: 12px;
+}
 .roiDetails p {
   font-size: 13px;
   line-height: 1.6;
@@ -340,9 +302,10 @@
   border-top: 1px solid var(--rr-border);
   margin-top: 12px;
 }
+/* Wide enough for the longest name, so that the fields of a row stand on one line. */
 .roiGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 16px;
   padding: 12px 0;
 }
@@ -402,17 +365,9 @@
     min-height: 44px;
     font-size: 16px;
   }
-  .filters {
-    gap: 8px;
-  }
-  .filterLink,
   .clearLink,
-  .viewToggle a,
   .rowLink {
     min-height: 44px;
-  }
-  .roiGrid {
-    grid-template-columns: minmax(0, 1fr);
   }
   .propertyForm :global(.form-row),
   .propertyForm :global(.form-row.three) {
@@ -422,20 +377,10 @@
     flex: 1 1 auto;
     min-height: 44px;
   }
-  .formPage .basicsSection,
-  .formPage .roiDetails {
-    padding: 16px;
-  }
   .formPage .formActions a {
     min-height: 44px;
     flex: 1 1 auto;
     justify-content: center;
-  }
-}
-@media (pointer: coarse) {
-  .viewToggle a,
-  .filterLink {
-    min-height: 44px;
   }
 }
 .empty {

@@ -23,27 +23,16 @@
 }
 .panel {
   display: grid;
-  gap: 16px;
-}
-.listHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 16px 0;
-}
-.listHeader h3 {
-  margin: 0;
-}
-.empty {
-  padding: 24px 16px;
-  color: var(--design-muted);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rr-gap);
+  min-width: 0;
+  color: var(--design-text);
 }
 .pageHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
 }
 .pageHeader h2 {
   margin: 0;
@@ -52,47 +41,6 @@
 .pageHeader p {
   margin: 2px 0 0;
   font-size: 13px;
-}
-.settings {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 20px;
-}
-.settingLabel {
-  margin: 0 0 6px;
-  color: var(--design-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-.settingField {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-}
-.settingField select {
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--rr-border-strong);
-  border-radius: 6px;
-  background: #fff;
-  color: var(--design-text);
-  font: inherit;
-}
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.chips li {
-  padding: 4px 10px;
-  border-radius: 99px;
-  background: #f1f5f9;
-  color: #334155;
-  font-size: 12px;
-  font-weight: 600;
 }
 .headerActions {
   display: flex;
@@ -176,17 +124,14 @@
   gap: 8px;
 }
 @media (max-width: 720px) {
-  .settings {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .groupRow {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .groupActions {
-    justify-content: flex-start;
-  }
   .pageHeader {
     flex-wrap: wrap;
+  }
+  .headerActions {
+    justify-content: flex-start;
+  }
+  .headerActions > :global(.btn-ghost):first-child {
+    margin-left: -15px;
   }
 }
 .emptyCard {
@@ -196,74 +141,4 @@
 }
 .emptyCard p {
   margin: 0;
-}
-.leaseSection {
-  display: grid;
-  gap: 8px;
-}
-.leaseSection h3 {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 750;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--design-muted);
-}
-.sectionEmpty {
-  margin: 0;
-  padding: 4px 2px;
-  color: var(--design-muted);
-  font-size: 13px;
-}
-.leaseList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.leaseCard {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--rr-border);
-}
-.leaseCard:last-child {
-  border-bottom: 0;
-}
-.leaseMain {
-  display: grid;
-  flex: 1;
-  gap: 2px;
-  min-width: 0;
-}
-.leaseMain strong a {
-  color: var(--design-text);
-  text-decoration: none;
-}
-.leaseMain strong a:hover {
-  color: var(--design-primary);
-}
-.leaseMain small {
-  color: var(--design-muted);
-  font-size: 12px;
-}
-.leaseStatus {
-  display: grid;
-  justify-items: end;
-  gap: 2px;
-}
-.leaseActions {
-  display: flex;
-  gap: 4px;
-}
-@media (max-width: 640px) {
-  .leaseCard {
-    flex-wrap: wrap;
-  }
-  .leaseMain {
-    flex-basis: calc(100% - 52px);
-  }
-  .leaseStatus {
-    justify-items: start;
-  }
 }

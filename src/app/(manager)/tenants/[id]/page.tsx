@@ -4,7 +4,18 @@ import { hueOf } from '@/components/art/hues';
 import { statusTones } from '@/components/maintenance/editor-view';
 import { RecordPayment } from '@/components/payments/RecordPayment';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { Alert, Badge, Button, Card, cx, pageFrom, paginate } from '@/components/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  cx,
+  Dots,
+  pageFrom,
+  paginate,
+  Pagination,
+  Table,
+} from '@/components/ui';
 import { requireManagerRole } from '@/lib/auth/access';
 import { tenantLogin } from '@/lib/auth/accounts';
 import { ensureRentCharges } from '@/lib/ledger';
@@ -23,7 +34,6 @@ import { STATUS_LABEL, STATUS_TONE } from '@/lib/tenants/status';
 import { addNoteAction, moveInAction, moveOutAction, updateTenantAction } from '../actions';
 import { AddNoteForm, EditTenantForm, MoveOutDialog } from '../TenantForms';
 import { tenantReturnHref } from '../navigation';
-import { TenantPager } from '../Pager';
 import { PaymentHistory } from '../PaymentHistory';
 import { NoticeToast } from '@/components/ui/Toast';
 import { LoginCard } from './LoginCard';
@@ -47,6 +57,8 @@ const PAYMENT_LABEL = {
 } as const;
 /** Repairs listed here; the home's own list has the rest. */
 const REPAIRS = 5;
+/** Payments on one page of the history. */
+const PAYMENTS = 10;
 const LEASE_LABEL = {
   DRAFT: 'Draft',
   ACTIVE: 'Active',
@@ -109,23 +121,6 @@ function history(detail: TenantDetail) {
   return events.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 12);
 }
 
-function ArrowRight() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M5 12h14M14 7l5 5-5 5" />
-    </svg>
-  );
-}
-
 function PropertyCourtIcon() {
   return (
     <svg
@@ -178,6 +173,7 @@ export default async function TenantDetailPage({
   if (!detail) notFound();
 
   const { tenant, leases, currentLease, nextLease, owes } = detail;
+  const homes = new Set(leases.map((lease) => lease.unitId)).size;
   const homesOwed = new Set(owes.map(({ lease }) => lease.unitId)).size;
   const editing = raw.edit === '1';
   const returnTo = tenantReturnHref(raw.returnTo);
@@ -194,8 +190,9 @@ export default async function TenantDetailPage({
   const payPage = pageFrom(
     typeof raw.payPage === 'string' ? raw.payPage : undefined,
     allPayments.length,
+    PAYMENTS,
   );
-  const payments = paginate(allPayments, payPage);
+  const payments = paginate(allPayments, payPage, PAYMENTS);
   const draftLease = leases.find((l) => l.status === 'DRAFT');
   const activeLease = currentLease?.status === 'ACTIVE' ? currentLease : undefined;
   const canPay = owes.length > 0 || leases.some((l) => l.status === 'ACTIVE');
@@ -280,48 +277,41 @@ export default async function TenantDetailPage({
         />
       )}
 
-      <section className={styles.profileBand} aria-label="Tenant overview">
+      <section className={cx('card', styles.profile)} aria-label="Tenant overview">
         <span
           className={cx('avatar', styles.profileAvatar)}
           data-hue={hueOf(initials(tenant.name))}
         >
           {initials(tenant.name)}
         </span>
-        <div>
+        <div className={styles.profileText}>
           <div className={styles.actions}>
             <Badge tone={STATUS_TONE[detail.status]}>{STATUS_LABEL[detail.status]}</Badge>
             {activeLease?.noticeGivenAt && <Badge tone="warning">Notice given</Badge>}
           </div>
-          <p>
-            {currentLease ? (
-              <>
-                <Link href={`/properties/${currentLease.unit.property.id}`}>
-                  {currentLease.unit.property.name}
-                </Link>
-                {!currentLease.unit.isImplicit && (
-                  <>
-                    {' '}
-                    ·{' '}
-                    <Link
-                      href={`/properties/${currentLease.unit.property.id}?unit=${encodeURIComponent(currentLease.unitId)}`}
-                    >
-                      {unitName(currentLease.unit.number)}
-                    </Link>
-                  </>
-                )}
-                {stay && (
-                  <>
-                    <br />
-                    {detail.status === 'PAST'
-                      ? `${formatDate(stay.from)} – ${formatDate(stay.until)}`
-                      : `Tenant since ${formatDate(stay.from)}`}
-                  </>
-                )}
-              </>
-            ) : (
-              'Not assigned to a unit'
-            )}
-          </p>
+          <Dots
+            items={
+              currentLease
+                ? [
+                    <Link key="home" href={`/properties/${currentLease.unit.property.id}`}>
+                      {currentLease.unit.property.name}
+                    </Link>,
+                    !currentLease.unit.isImplicit && (
+                      <Link
+                        key="unit"
+                        href={`/properties/${currentLease.unit.property.id}?unit=${encodeURIComponent(currentLease.unitId)}`}
+                      >
+                        {unitName(currentLease.unit.number)}
+                      </Link>
+                    ),
+                    stay &&
+                      (detail.status === 'PAST'
+                        ? `${formatDate(stay.from)} – ${formatDate(stay.until)}`
+                        : `Tenant since ${formatDate(stay.from)}`),
+                  ]
+                : 'Not assigned to a unit'
+            }
+          />
         </div>
         <div className={styles.balance}>
           <p className={styles.meta}>Outstanding balance</p>
@@ -339,13 +329,13 @@ export default async function TenantDetailPage({
                     .filter(Boolean)
                     .join(' · ')
                 : 'Open ledger'}{' '}
-              <ArrowRight />
+              →
             </Link>
           ))}
         </div>
       </section>
 
-      <nav className={styles.sectionNav} aria-label="Tenant profile sections">
+      <nav className="tabs jump-links" aria-label="Tenant profile sections">
         <a href="#contact">Contact</a>
         <a href="#login">Login</a>
         <a href="#lease-summary">Lease summary</a>
@@ -356,14 +346,14 @@ export default async function TenantDetailPage({
         <a href="#tenant-history">Notes and history</a>
       </nav>
 
-      <div className={styles.detailGrid}>
-        <div className={styles.stack}>
-          <Card id="lease-summary" className={styles.pad}>
-            <div className={styles.sectionHead}>
+      <div className="split">
+        <div className="col">
+          <Card id="lease-summary">
+            <div className="card-header">
               <h2>Lease summary</h2>
               {currentLease && (
                 <Link className={styles.link} href={`/leases/${currentLease.id}`}>
-                  View lease <ArrowRight />
+                  View lease →
                 </Link>
               )}
             </div>
@@ -397,7 +387,7 @@ export default async function TenantDetailPage({
                     <strong>{formatMoney(currentLease.deposit)}</strong>
                   </div>
                 </div>
-                <dl className={styles.kv}>
+                <dl className="kv">
                   <dt>Property</dt>
                   <dd>
                     <Link href={`/properties/${currentLease.unit.property.id}`}>
@@ -459,40 +449,40 @@ export default async function TenantDetailPage({
             )}
           </Card>
 
-          <Card flush id="payment-history" className={styles.tableCard}>
-            <div className={styles.pad}>
-              <div className={styles.sectionHead} style={{ marginBottom: 0 }}>
-                <h2>Payment history</h2>
-                <div className={styles.actions}>
-                  {canPay && (
-                    <Button
-                      size="sm"
-                      href={`${profileHref}&payPage=${payPage}&record=1`}
-                      scroll={false}
-                    >
-                      Record payment
-                    </Button>
-                  )}
-                  <Link
-                    className={styles.link}
-                    href={
-                      currentLease
-                        ? `/properties/${currentLease.unit.property.id}/payments?unit=${encodeURIComponent(currentLease.unitId)}`
-                        : '/payments'
-                    }
+          <Card flush id="payment-history">
+            <div className="card-header">
+              <h2>Payment history</h2>
+              <div className={styles.actions}>
+                {canPay && (
+                  <Button
+                    size="sm"
+                    href={`${profileHref}&payPage=${payPage}&record=1`}
+                    scroll={false}
                   >
-                    Open ledger <ArrowRight />
-                  </Link>
-                </div>
+                    Record payment
+                  </Button>
+                )}
+                <Link
+                  className={styles.link}
+                  href={
+                    currentLease
+                      ? `/properties/${currentLease.unit.property.id}/payments?unit=${encodeURIComponent(currentLease.unitId)}`
+                      : '/payments'
+                  }
+                >
+                  Open ledger →
+                </Link>
               </div>
             </div>
             <PaymentHistory count={payments.length} total={allPayments.length}>
-              <table className={styles.table}>
+              <Table mobile="cards" className={styles.payments}>
                 <thead>
                   <tr>
                     <th scope="col">Date</th>
                     <th scope="col">Description</th>
-                    <th scope="col">Amount</th>
+                    <th scope="col" className="num">
+                      Amount
+                    </th>
                     <th scope="col">Status</th>
                   </tr>
                 </thead>
@@ -506,23 +496,28 @@ export default async function TenantDetailPage({
                   )}
                   {payments.map(({ payment, lease }) => (
                     <tr key={payment.id}>
-                      <th scope="row">{formatDate(payment.paidAt ?? payment.createdAt)}</th>
-                      <td data-label="Lease / reference">
-                        <span>
-                          {leases.length > 1 && (
-                            <>
-                              <Link href={`/leases/${lease.id}`}>{unitLabel(lease)}</Link>
-                              {' · '}
-                            </>
-                          )}
-                          <span>{describePayment(payment)}</span>
-                          {payment.note && <span className={styles.muted}> · {payment.note}</span>}
-                        </span>
+                      <th scope="row" data-cell="meta">
+                        {formatDate(payment.paidAt ?? payment.createdAt)}
+                      </th>
+                      <td data-cell="title">
+                        <Dots
+                          items={[
+                            homes > 1 && unitLabel(lease),
+                            <Link key="lease" href={`/leases/${lease.id}`}>
+                              {describePayment(payment)}
+                            </Link>,
+                            payment.note && (
+                              <span key="note" className={styles.muted}>
+                                {payment.note}
+                              </span>
+                            ),
+                          ]}
+                        />
                       </td>
-                      <td data-label="Amount" className={styles.num}>
+                      <td data-cell="amount" className="num">
                         {formatMoney(payment.amount)}
                       </td>
-                      <td data-label="Status">
+                      <td data-cell="status">
                         <Badge tone={PAYMENT_TONE[payment.status]}>
                           {PAYMENT_LABEL[payment.status]}
                         </Badge>
@@ -530,63 +525,19 @@ export default async function TenantDetailPage({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </PaymentHistory>
-            <TenantPager
+            <Pagination
               page={payPage}
               total={allPayments.length}
+              size={PAYMENTS}
               noun="payments"
               href={(p) => `${profileHref}&payPage=${p}#payment-history`}
             />
           </Card>
 
-          {(activeLease || repairs.length > 0) && (
-            <Card id="tenant-repairs" className={styles.pad}>
-              <div className={styles.sectionHead}>
-                <h2>Repairs</h2>
-                <div className={styles.actions}>
-                  {activeLease && (
-                    <Button
-                      size="sm"
-                      href={`${maintenanceFormHref(activeLease.unit.property.id, activeLease.unitId, profileHref)}&tenantId=${tenant.id}`}
-                    >
-                      New request
-                    </Button>
-                  )}
-                  {repairs.length > REPAIRS && (
-                    <Link
-                      className={styles.link}
-                      href={`/properties/${repairs[0].propertyId}/maintenance?unit=${encodeURIComponent(repairs[0].unitId)}`}
-                    >
-                      All repairs <ArrowRight />
-                    </Link>
-                  )}
-                </div>
-              </div>
-              {repairs.length === 0 && <p className={styles.muted}>No repairs reported.</p>}
-              {repairs.slice(0, REPAIRS).map((repair) => (
-                <div className={styles.file} key={repair.id} id={`request-${repair.id}`}>
-                  <div>
-                    <Link
-                      href={maintenanceFormHref(
-                        repair.propertyId,
-                        repair.unitId,
-                        profileHref,
-                        repair.id,
-                      )}
-                    >
-                      <strong>{repair.title}</strong>
-                    </Link>
-                    <small>{formatDate(repair.createdAt)}</small>
-                  </div>
-                  <Badge tone={statusTones[repair.status]}>{statusLabels[repair.status]}</Badge>
-                </div>
-              ))}
-            </Card>
-          )}
-
-          <Card id="tenant-documents" className={cx(styles.pad, styles.stack)}>
-            <div className={styles.sectionHead}>
+          <Card id="tenant-documents" className={styles.stack}>
+            <div className="card-header">
               <h2>Documents</h2>
               {documentCount > 0 && (
                 <span className={styles.meta}>
@@ -608,8 +559,13 @@ export default async function TenantDetailPage({
                     <div>
                       <strong>{doc.name}</strong>
                       <small>
-                        {doc.kind.toLowerCase()} · {formatDate(doc.createdAt)} ·{' '}
-                        {formatBytes(doc.sizeBytes)}
+                        <Dots
+                          items={[
+                            doc.kind.toLowerCase(),
+                            formatDate(doc.createdAt),
+                            formatBytes(doc.sizeBytes),
+                          ]}
+                        />
                       </small>
                     </div>
                     <div className={styles.actions}>
@@ -627,12 +583,12 @@ export default async function TenantDetailPage({
           </Card>
         </div>
 
-        <div className={styles.stack}>
-          <Card id="contact" className={cx(styles.pad, styles.contact)}>
-            <div className={styles.sectionHead}>
+        <div className="col">
+          <Card id="contact">
+            <div className="card-header">
               <h2>Contact</h2>
             </div>
-            <dl className={styles.kv}>
+            <dl className="kv">
               <dt>Email</dt>
               <dd>
                 {tenant.email ? (
@@ -683,8 +639,10 @@ export default async function TenantDetailPage({
             />
           )}
 
-          <Card id="move-dates" className={cx(styles.pad, styles.stack)}>
-            <h2>Move-in / move-out</h2>
+          <Card id="move-dates" className={styles.stack}>
+            <div className="card-header">
+              <h2>Move-in / move-out</h2>
+            </div>
             {draftLease && (
               <>
                 <Alert>
@@ -722,8 +680,53 @@ export default async function TenantDetailPage({
             )}
           </Card>
 
-          <Card id="tenant-history" className={styles.pad}>
-            <div className={styles.sectionHead}>
+          {(activeLease || repairs.length > 0) && (
+            <Card id="tenant-repairs">
+              <div className="card-header">
+                <h2>Repairs</h2>
+                <div className={styles.actions}>
+                  {activeLease && (
+                    <Button
+                      size="sm"
+                      href={`${maintenanceFormHref(activeLease.unit.property.id, activeLease.unitId, profileHref)}&tenantId=${tenant.id}`}
+                    >
+                      New request
+                    </Button>
+                  )}
+                  {repairs.length > REPAIRS && (
+                    <Link
+                      className={styles.link}
+                      href={`/properties/${repairs[0].propertyId}/maintenance?unit=${encodeURIComponent(repairs[0].unitId)}`}
+                    >
+                      All repairs →
+                    </Link>
+                  )}
+                </div>
+              </div>
+              {repairs.length === 0 && <p className={styles.muted}>No repairs reported.</p>}
+              {repairs.slice(0, REPAIRS).map((repair) => (
+                <div className={styles.file} key={repair.id} id={`request-${repair.id}`}>
+                  <div>
+                    <Link
+                      href={maintenanceFormHref(
+                        repair.propertyId,
+                        repair.unitId,
+                        profileHref,
+                        repair.id,
+                      )}
+                    >
+                      <strong>{repair.title}</strong>
+                    </Link>
+                    <small>{formatDate(repair.createdAt)}</small>
+                  </div>
+                  <Badge tone={statusTones[repair.status]}>{statusLabels[repair.status]}</Badge>
+                </div>
+              ))}
+            </Card>
+          )}
+
+          <Card id="tenant-history">
+            <div className="card-header">
               <h2>Notes and history</h2>
             </div>
             <AddNoteForm action={addNoteAction.bind(null, tenant.id)} returnTo={returnTo} />
@@ -732,7 +735,7 @@ export default async function TenantDetailPage({
                 <li key={i}>
                   <strong>{event.title}</strong>
                   <small>
-                    {formatDate(event.at)} · {event.meta}
+                    <Dots items={[formatDate(event.at), event.meta]} />
                   </small>
                 </li>
               ))}

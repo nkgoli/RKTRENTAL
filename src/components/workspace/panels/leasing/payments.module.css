@@ -12,9 +12,6 @@
   font-size: 13px;
   font-weight: 500;
 }
-.ledger td small.note {
-  display: block;
-}
 .connection {
   padding: 4px 12px;
   border-radius: 999px;
@@ -46,88 +43,51 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  margin-bottom: 12px;
   padding: 10px 16px;
-  border-radius: var(--rr-card-radius);
+  border-radius: 12px;
   background: var(--rr-primary-tint, #e8eefc);
   font-size: 0.875rem;
   font-weight: 600;
 }
 .empty {
   margin: 0;
-  padding: 16px;
-  color: var(--design-muted, #64748b);
+  color: var(--design-muted);
 }
+/* Balances by unit, on the lines of the card. */
 .group {
-  border: var(--rr-card-border);
-  border-radius: var(--rr-card-radius);
-  background: var(--design-surface, #fff);
-  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
-.nextDate {
-  display: block;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.firstCol {
-  padding-left: 16px !important;
-}
-.unitLink {
-  color: var(--design-primary, #1e3a8a);
-  font-weight: 600;
-  text-decoration: none;
-}
-.unitLink:hover {
-  text-decoration: underline;
-}
-.go {
-  width: 40px;
-  text-align: center;
-}
-.chevronLink {
-  color: var(--design-muted, #64748b);
-  font-size: 1.25rem;
-  text-decoration: none;
-}
-/* One even total row: no header tint behind only some of its cells. */
-.ledger tfoot th,
-.ledger tfoot td {
-  border-top: 2px solid var(--rr-border, #e5e7eb);
-  border-bottom: 0;
-  background: var(--design-surface, #fff);
-  color: var(--design-text);
-  font-size: 14px;
-  font-weight: 700;
-}
-.ledger {
-  width: 100%;
-  min-width: 680px;
-  border-collapse: collapse;
-}
-.ledger th {
-  padding: 8px;
-  border-bottom: 1px solid var(--rr-border, #e5e7eb);
-  background: #f8fafc;
-  color: var(--design-muted, #64748b);
-  font-size: 12px;
-  font-weight: 500;
-  text-align: left;
-}
 .ledger td {
-  padding: 8px;
-  font-size: 14px;
-  border-top: 1px solid var(--rr-border, #e5e7eb);
   vertical-align: middle;
 }
-.num {
-  font-variant-numeric: tabular-nums;
-  text-align: right !important;
-  white-space: nowrap;
-}
-.num small {
+.ledger td small {
   display: block;
-  color: var(--design-muted, #64748b);
+  color: var(--design-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.next {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.go {
+  width: 1%;
+}
+.chevronLink {
+  color: var(--design-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  text-decoration: none;
+}
+.ledger tfoot :is(th, td) {
+  border-bottom: 0;
+  background: none;
+  color: var(--design-text);
+  font-size: 14px;
+  font-weight: 600;
 }
 .ledgerNotes {
   display: flex;
@@ -148,81 +108,40 @@
   padding: 0;
   list-style: none;
 }
-.bulkBar {
-  margin-bottom: 8px;
-}
-/* Narrow screens: each unit becomes a two-line card instead of a sideways-scrolling table. */
-@media (max-width: 560px) {
-  .ledger {
-    min-width: 0;
+@media (max-width: 640px) {
+  .ledger tbody > tr {
+    padding-inline: 0;
   }
-  .ledger thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-  /* Two even columns, so a long ended-lease note wraps instead of squeezing the tenant name. */
-  .ledger tbody tr,
-  .ledger tfoot tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
-    align-items: center;
-    gap: 4px 12px;
-    padding: 12px 0 12px 16px;
-    border-top: 1px solid var(--rr-border, #e5e7eb);
-  }
-  .ledger tbody td,
-  .ledger tfoot th,
-  .ledger tfoot td {
-    padding: 0 !important;
-    border: 0;
-  }
-  .ledger tbody td:nth-child(1) {
-    grid-area: 1 / 1;
-  }
-  .ledger tbody td:nth-child(2) {
-    grid-area: 2 / 1;
-    color: var(--design-muted, #64748b);
-  }
-  .ledger tbody td:nth-child(3) {
-    grid-area: 1 / 2;
-    white-space: normal;
-  }
-  .ledger tbody td:nth-child(4) {
-    grid-area: 2 / 2;
-    justify-self: end;
-  }
-  .ledger tbody td:nth-child(5) {
-    grid-area: 3 / 1 / 4 / 3;
+  .ledger td small {
     font-size: 13px;
   }
-  .ledger tbody td:nth-child(5) .nextDate {
-    display: inline;
+  .next small {
+    display: inline !important;
   }
-  .ledger tbody td:nth-child(5) .note {
-    display: inline;
-    margin-left: 6px;
-  }
-  .ledger tbody td:nth-child(5)::before {
+  .next::before {
     content: 'Next due ';
-    color: var(--design-muted, #64748b);
   }
-  .ledger tbody td:nth-child(6) {
-    grid-area: 1 / 3 / 4 / 4;
+  .ledger tfoot {
+    display: block;
+  }
+  .ledger tfoot tr {
+    display: flex;
+    justify-content: space-between;
+    padding-top: 12px;
+    border-top: 1px solid var(--rr-border);
+  }
+  .ledger tfoot th {
+    padding: 0;
+    border: 0;
   }
   .ledger tfoot td {
     display: none;
-  }
-  .ledger tfoot tr {
-    border-top: 2px solid var(--rr-border, #e5e7eb);
   }
 }
 @media (pointer: coarse) {
   .chevronLink {
     display: inline-grid;
-    place-items: center;
+    place-items: center end;
     min-width: 44px;
     min-height: 44px;
   }

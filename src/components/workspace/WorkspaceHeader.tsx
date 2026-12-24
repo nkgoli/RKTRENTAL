@@ -119,9 +119,13 @@ export function WorkspaceHeader({
         </div>
         <div className={styles.headerActions}>
           {multiUnit && <UnitSwitcher propertyName={scope.propertyName} units={units} />}
-          <Link className="btn btn-secondary btn-sm" href={`/properties/${scope.propertyId}/edit`}>
+          <Link
+            className="btn btn-secondary"
+            href={`/properties/${scope.propertyId}/edit`}
+            aria-label="Edit property"
+          >
             <ActionGlyph name="edit" />
-            Edit property
+            <span>Edit property</span>
           </Link>
         </div>
       </div>

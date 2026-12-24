@@ -90,7 +90,7 @@ function ProviderCard({ provider }: { provider: ProviderView }) {
           </dl>
           <details className={styles.configure}>
             <summary className="btn btn-secondary btn-sm">Configure {provider.name}</summary>
-            <dl className="kv" style={{ marginTop: 12 }}>
+            <dl className="kv">
               <dt>Mode</dt>
               <dd>
                 {provider.mode === 'live' ? 'Live credentials' : 'Sandbox · simulated activity'}
@@ -198,19 +198,11 @@ export default async function Page({
         meta={`${connected.length} of ${providers.length} providers connected`}
         actions={[]}
       />
-      <nav className={styles.jumpLinks} aria-label="Integration groups">
-        <a className="chip" href="#payment-reminders">
-          Email and texts
-        </a>
-        <a className="chip" href="#payments-providers">
-          Payments
-        </a>
-        <a className="chip" href="#screening-providers">
-          Screening
-        </a>
-        <a className="chip" href="#comps-providers">
-          Rent comps
-        </a>
+      <nav className="tabs jump-links" aria-label="Integration groups">
+        <a href="#payment-reminders">Email and texts</a>
+        <a href="#payments-providers">Payments</a>
+        <a href="#screening-providers">Screening</a>
+        <a href="#comps-providers">Rent comps</a>
       </nav>
       {error && <NoticeToast message={error} tone="error" />}
       {notice && <NoticeToast message={notice} />}
@@ -256,8 +248,8 @@ export default async function Page({
               value={payments.payoutSchedule}
             />
           </div>
-          <div className="row between">
-            <strong>Pass processing fees to tenant</strong>
+          <div className={`row between ${styles.switchRow}`}>
+            <span>Pass processing fees to tenant</span>
             <FeeSwitch
               name="passProcessingFees"
               initial={payments.passProcessingFees}

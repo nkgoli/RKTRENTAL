@@ -1,24 +1,22 @@
-/* Applications & invitations (Designs/redisgn). Cards, buttons, badges, fields, alerts, steps and
-   the summary band come from the shared layer; this module only arranges them. */
+/* Applications & invitations. Cards, headings, buttons, badges, fields, alerts, steps, pagers and the
+   summary band are the shared ones; this module only arranges them. */
 .applications {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rr-gap);
   min-width: 0;
 }
-/* Applicant list beside the selected applicant; stacked on phones. Both tracks may shrink below
-   their content so nothing in the list can push under the detail card. */
+/* The list beside the selected applicant. Both cards end on one line, with the pager and the decision
+   at the bottom. Stacked on phones. */
 .reviewGrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: 16px;
+  gap: var(--rr-gap);
   min-width: 0;
 }
 @media (min-width: 768px) {
   .reviewGrid {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: 24px;
   }
 }
 @media (min-width: 1280px) {
@@ -29,47 +27,27 @@
 
 /* ---------- Applicants card ---------- */
 .listCard {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   scroll-margin-top: 80px;
 }
-/* The shared pager wraps inside the narrow list instead of widening it. */
-.listCard :global(.pager) {
+.listCard > :global(.pager) {
   flex-wrap: wrap;
-  padding-inline: 0;
-}
-.listHeader {
-  display: grid;
-  gap: 2px;
-}
-.listHeader h2,
-.detail h2,
-.decisionSection h3 {
-  margin: 0;
-  font-family: var(--design-heading-font);
-  font-weight: 500;
-}
-.listHeader h2 {
-  font-size: 20px;
-}
-.listHeader p {
-  margin: 0;
-  color: var(--design-muted);
-  font-size: 13px;
+  margin-top: auto;
 }
 .filters {
   display: grid;
   gap: 12px;
   min-width: 0;
+  margin-bottom: 8px;
 }
 .filterField {
   min-width: 0;
+  margin: 0;
 }
 .search {
   display: flex;
-  width: 100%;
 }
 .search > :global(.search) {
   flex: 1;
@@ -86,19 +64,20 @@
   min-width: 0;
 }
 .applicantRows {
-  margin: 0;
+  margin: 0 0 8px;
   padding: 0;
   list-style: none;
 }
 .applicantRows li + li {
   border-top: 1px solid var(--rr-border);
 }
+/* The box of a row reaches past the card's line, so that its words stand on it. */
 .applicant,
 .applicantActive {
   display: grid;
-  gap: 4px;
-  margin: 4px 0;
-  padding: 12px;
+  gap: 2px;
+  margin: 3px -13px;
+  padding: 7px 12px;
   border: 1px solid transparent;
   border-radius: 12px;
   color: var(--design-text);
@@ -127,9 +106,6 @@
 .applicantActive .applicantTop strong {
   color: var(--design-primary);
 }
-.applicantTop :global(.badge) {
-  flex: none;
-}
 .applicant small,
 .applicantActive small {
   color: var(--design-muted);
@@ -139,59 +115,43 @@
 
 /* ---------- Selected applicant ---------- */
 .detail {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 20px;
   min-width: 0;
   scroll-margin-top: 80px;
 }
-.detail > h2 {
-  font-size: 22px;
-}
 .detail > :global(.btn) {
-  justify-self: start;
-}
-.detailHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+  align-self: flex-start;
 }
 .identity {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
-  min-width: 0;
 }
-.identity > div {
-  min-width: 0;
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
 }
-.identity h2 {
+.name h2 {
+  min-width: 0;
+  margin: 0;
   font-size: 28px;
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
 .unitLine {
-  margin: 4px 0 0;
+  margin-top: 4px;
   color: var(--design-muted);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .unitLine a {
   color: var(--design-primary);
-}
-.detailHeader > :global(.badge) {
-  flex: none;
-}
-.stepsWrap {
-  min-width: 0;
-}
-/* Five review steps wrap into rows instead of overflowing a narrow card or a phone. */
-.stepsWrap :global(.steps) {
-  flex-wrap: wrap;
-}
-.stepsWrap :global(.steps li) {
-  flex: 1 1 120px;
-  min-width: 0;
 }
 .provider {
   display: flex;
@@ -249,7 +209,7 @@
 }
 .divider {
   width: 100%;
-  margin: 0;
+  margin: auto 0 0;
   border: 0;
   border-top: 1px solid var(--rr-border);
 }
@@ -259,7 +219,10 @@
   min-width: 0;
 }
 .decisionSection h3 {
-  font-size: 20px;
+  margin: 0;
+  font-family: var(--design-heading-font);
+  font-size: var(--rr-h2);
+  font-weight: 500;
 }
 .decisionSection > p,
 .decisionHelp {
@@ -309,24 +272,35 @@
   .backToList {
     display: inline-flex;
     width: fit-content;
+    margin: -12px 0;
   }
-  .identity h2 {
+  .name h2 {
     font-size: 24px;
   }
 }
 @media (max-width: 640px) {
-  .detailHeader {
-    flex-direction: column;
-  }
-  .identity {
-    align-items: flex-start;
-  }
   .provider {
     flex-direction: column;
     align-items: stretch;
   }
   .provider form :global(.btn) {
     width: 100%;
+  }
+  /* One check per line: its name, then the result. */
+  .reportGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .reportGrid > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    padding: 12px 16px;
+  }
+  .reportGrid strong {
+    grid-row: span 2;
+    margin: 0;
   }
   /* Full-width Decline and Approve on phones. */
   .decisionButtons {

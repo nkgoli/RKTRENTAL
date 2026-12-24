@@ -74,9 +74,9 @@ export function ChannelSetup({
             </Link>
           </li>
         </ul>
-        <details className={styles.setupSteps}>
+        <details className="disclosure plain">
           <summary>Setup steps</summary>
-          <ol>
+          <ol className={styles.setupSteps}>
             <li>
               On the server, set <code>ROCKETRENTAL_SANDBOX=false</code> and{' '}
               <code>REMINDERS_LIVE_ENABLED=true</code>.

@@ -93,9 +93,13 @@
   font-size: 12px !important;
   color: var(--design-muted);
 }
+/* Section rows are tinted to 16px beyond the card's lines; their text stands on them. */
 .scroll {
   overflow-x: auto;
   margin: 0 -16px;
+}
+.table :is(th, td):last-child {
+  padding-right: 16px;
 }
 .table {
   width: 100%;
@@ -163,7 +167,7 @@
   gap: 10px;
   width: 100%;
   min-height: 40px;
-  padding: 6px 12px;
+  padding: 6px 16px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -197,9 +201,6 @@
   white-space: nowrap;
 }
 @media (max-width: 640px) {
-  .scroll {
-    margin: 0 -12px;
-  }
   .qualityBox {
     flex-basis: 100%;
     padding: 16px 0 0;
@@ -222,7 +223,6 @@
     padding: 8px 4px;
   }
   .table tbody th[scope='row'] {
-    padding-left: 12px;
     white-space: normal;
     min-width: 128px;
   }
@@ -255,9 +255,6 @@
   width: 100%;
   font-variant-numeric: tabular-nums;
 }
-.plainTable tbody tr:nth-child(odd) {
-  background: var(--design-background);
-}
 .plainTable th[scope='row'] {
   font-weight: 500;
   text-align: left;
@@ -269,4 +266,12 @@
 .plainTable td[data-tone='loss'] {
   color: var(--design-danger);
   font-weight: 600;
+}
+@media (max-width: 640px) {
+  .plainTable {
+    font-size: 13px;
+  }
+  .plainTable :is(th, td) {
+    padding-inline: 4px;
+  }
 }

@@ -25,12 +25,21 @@
   color: var(--design-muted);
   line-height: 1.6;
 }
+/* The page heading, as in the shell: tile, title over its facts, and the buttons. The note about
+   missing inputs has a line of its own below. */
 .heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
-  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'tile title actions'
+    'tile facts actions'
+    'note note note';
+  align-items: center;
+  column-gap: 16px;
+  margin-bottom: 20px;
+}
+.heading > :global(.topbar-tile) {
+  grid-area: tile;
 }
 .card {
   border: var(--rr-card-border);
@@ -41,8 +50,8 @@
   min-width: 0;
 }
 /* Buttons default to the app's secondary pill; .primary is the primary pill. Shared
-   `.btn` buttons keep their own variant. */
-.workspace button:where(:not(:global(.btn))) {
+   `.btn` and `.chip` buttons keep their own look. */
+.workspace button:where(:not(:global(.btn), :global(.chip), [role='tab'])) {
   border: 1px solid var(--design-primary);
   background: var(--design-surface);
   border-radius: 999px;
@@ -53,10 +62,10 @@
   cursor: pointer;
   color: var(--design-primary);
 }
-.workspace button:where(:not(:global(.btn))):hover:not(:disabled) {
+.workspace button:where(:not(:global(.btn), :global(.chip), [role='tab'])):hover:not(:disabled) {
   background: var(--rr-primary-tint);
 }
-.workspace button:where(:not(:global(.btn))):disabled {
+.workspace button:where(:not(:global(.btn), :global(.chip), [role='tab'])):disabled {
   background: var(--design-background);
   border-color: var(--rr-border);
   color: var(--design-muted);
@@ -77,16 +86,11 @@
   box-shadow: none;
 }
 .workspace p.context {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-  margin: 0;
+  grid-area: facts;
+  align-self: start;
+  margin: 4px 0 0;
   font-size: 13px;
   line-height: 1.4;
-}
-.context span + span::before {
-  content: '·';
-  margin-right: 8px;
 }
 /* The live status line takes no space while empty. */
 .workspace p.status {
@@ -97,60 +101,26 @@
 .workspace p.status:empty {
   margin: 0;
 }
-.headingCompact .actions {
-  margin: 0;
-  align-items: center;
-}
 .menu {
   position: relative;
 }
-/* Menu triggers match the header's small pill buttons. */
 .menu > summary {
   list-style: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 32px;
-  border: 1px solid var(--design-primary);
-  background: var(--design-surface);
-  border-radius: 999px;
-  padding: 0 14px;
-  color: var(--design-primary);
-  font-weight: 600;
-  font-size: 14px;
   white-space: nowrap;
-  cursor: pointer;
-}
-@media (pointer: coarse) {
-  .menu > summary {
-    min-height: 44px;
-  }
-}
-/* Save analysis is the header's primary pill. */
-.saveMenu > summary {
-  background: var(--design-primary);
-  color: #fff;
-}
-.saveMenu > summary:hover {
-  background: var(--rr-primary-hover);
 }
 .menu > summary::-webkit-details-marker {
   display: none;
 }
-.menu > summary::after {
-  content: ' ▾';
-}
-.menu > summary:hover {
-  background: var(--rr-primary-tint);
+.saveMenu > summary::after {
+  content: '▾';
 }
 /* More actions is an icon-only trigger. */
 .moreMenu > summary {
-  width: 32px;
+  width: 40px;
   padding: 0;
 }
-.moreMenu > summary::after {
-  content: none;
+.moreMenu > summary svg {
+  margin: 0;
 }
 @media (pointer: coarse) {
   .moreMenu > summary {
@@ -192,6 +162,11 @@
   gap: 8px;
   flex-wrap: wrap;
   margin: 16px 0;
+}
+.heading > .actions {
+  grid-area: actions;
+  flex-wrap: nowrap;
+  margin: 0;
 }
 .layout {
   display: grid;
@@ -401,15 +376,11 @@
 .confirm > .card {
   max-width: 550px;
 }
-.workspace a {
+.workspace a:where(:not(:global(.btn))) {
   color: var(--design-primary);
 }
 @media (max-width: 480px) {
-  .heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .workspace button:where(:not(:global(.btn))) {
+  .workspace button:where(:not(:global(.btn), :global(.chip), [role='tab'])) {
     min-height: 44px;
   }
   .fields {
@@ -419,12 +390,6 @@
   .field select {
     font-size: 16px;
     min-height: 44px;
-  }
-  .headingCompact .actions {
-    width: 100%;
-  }
-  .headingCompact .actions > button {
-    flex: 1;
   }
   .menu > div {
     right: auto;
@@ -436,8 +401,9 @@
 }
 
 /* ------------------------------------------------ Returns & ROI header (Designs/redisgn) */
+/* The path starts as high as on the property's other pages. */
 .workspace {
-  padding-top: 16px;
+  padding-top: 4px;
 }
 .crumbs ol {
   display: flex;
@@ -460,16 +426,19 @@
   color: var(--design-text);
   font-weight: 500;
 }
-.titleBlock {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
 .titleRow {
   display: flex;
   flex-wrap: wrap;
+  grid-area: title;
   align-items: center;
+  align-self: end;
   gap: 8px 12px;
+  min-width: 0;
+}
+/* Without facts under it, the title stands in the middle of the tile. */
+.heading:not(:has(.context)) > .titleRow {
+  grid-row: 1 / span 2;
+  align-self: center;
 }
 .workspace .titleRow h1 {
   margin: 0;
@@ -479,20 +448,16 @@
   line-height: 1.15;
   letter-spacing: -0.03em;
 }
+/* Its facts and its note are both parts of the heading's grid. */
 .assumptionsLink {
-  display: grid;
-  gap: 8px;
-  color: var(--design-muted);
-}
-.workspace .assumptionsLink p.context {
-  font-size: 14px;
-  line-height: 1.5;
+  display: contents;
 }
 /* One slim line: the count and the action. */
 .workspace p.missingNote {
+  grid-area: note;
   width: fit-content;
   max-width: 100%;
-  margin: 2px 0 0;
+  margin: 16px 0 0;
   padding: 6px 12px;
   border: 1px solid var(--rr-warn);
   border-radius: 8px;
@@ -505,41 +470,46 @@
   color: inherit;
   font-weight: 600;
 }
-/* Title block on the left, one row of actions on the right; the row wraps under the title
-   as a whole when the title needs the space. */
-.headingCompact {
-  flex-wrap: wrap;
-  align-items: flex-start;
-  row-gap: 12px;
-  margin-bottom: 20px;
+/* Where a long name needs the room, the buttons stand under it. */
+@media (max-width: 920px), (min-width: 1024px) and (max-width: 1180px) {
+  .heading {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'tile title'
+      'tile facts'
+      'actions actions'
+      'note note';
+  }
+  .heading > .actions {
+    margin-top: 16px;
+  }
 }
-.headingCompact .titleBlock {
-  flex: 1 1 360px;
-}
-.headingCompact .actions {
-  flex: none;
-  flex-wrap: nowrap;
-  justify-content: flex-end;
-  margin-top: 4px;
+@media (min-width: 1024px) {
+  /* Without a path above it, the title is as high as on every other page. */
+  .chooserHeading {
+    min-height: 66px;
+    margin: -20px 0 16px;
+  }
 }
 .phoneOnlyText {
   display: none;
 }
-/* Tabs and the scope select share one row. */
+/* Tabs and the scope select share one row, and the line under both. */
 .viewRow {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 24px;
+  gap: 24px;
   margin-bottom: 24px;
+  border-bottom: 1px solid var(--rr-border);
 }
 .viewTabs {
-  flex: 1 1 520px;
   min-width: 0;
+  margin-bottom: -1px;
 }
 .viewTabs > div {
   margin-bottom: 0;
+  border-bottom: 0;
 }
 .viewSelects {
   display: flex;
@@ -550,6 +520,15 @@
 .viewSelect {
   min-width: 200px;
 }
+/* Low enough to stand clear of the line, level with the tabs. */
+@media (min-width: 641px) and (pointer: fine) {
+  .viewSelect.viewSelect select {
+    height: 32px;
+    min-height: 0;
+    padding-block: 0;
+    font-size: 14px;
+  }
+}
 .phoneOnly {
   display: none;
 }
@@ -557,7 +536,6 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: var(--rr-gap);
-  align-items: start;
 }
 .twoOne > :only-child {
   grid-column: 1 / -1;
@@ -567,7 +545,6 @@
   /* Side by side only when each card fits its Year 1/5/10 table without scrolling. */
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
   gap: var(--rr-gap);
-  align-items: start;
 }
 .pairGrid > :only-child {
   grid-column: 1 / -1;
@@ -618,26 +595,14 @@
     color: var(--design-primary);
     font-weight: 500;
   }
-  .headingCompact {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 16px;
+  .heading {
+    column-gap: 12px;
     margin-bottom: 16px;
-  }
-  .headingCompact .titleBlock {
-    flex: none;
   }
   .workspace .titleRow h1 {
     font-size: 24px;
   }
-  .workspace .assumptionsLink p.context {
-    font-size: 13px;
-  }
-  .headingCompact .actions {
-    justify-content: stretch;
-    margin-top: 0;
-  }
-  .headingCompact .actions > :global(.btn) {
+  .heading > .actions > :global(.btn) {
     flex: 1 1 auto;
   }
   .phoneOnlyText {
@@ -678,6 +643,7 @@
   }
   .viewRow {
     margin-bottom: 16px;
+    border-bottom: 0;
   }
   .viewSelects {
     display: grid;

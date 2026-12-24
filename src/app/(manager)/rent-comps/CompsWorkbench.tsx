@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { unstable_rethrow } from 'next/navigation';
 import { useActionState, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Badge, Card, CardHeader } from '@/components/ui';
+import { Dots } from '@/components/ui/Dots';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { useToast } from '@/components/ui/Toast';
 import { EmptyState } from '@/components/RouteStates';
@@ -427,17 +428,17 @@ export function CompsWorkbench(props: WorkbenchProps) {
                 <span className={styles.per}> / month</span>
               </>
             }
-            detail={
-              <>
-                {gap !== null && gap !== 0
-                  ? `${money(gap)} ${gap > 0 ? 'over' : 'under'} the ${usd(baseline!)} ${baselineLabel} · `
-                  : gap === 0
-                    ? `Matches the ${usd(baseline!)} ${baselineLabel} · `
-                    : ''}
-                range {usd(suggestion.rangeLow)} – {usd(suggestion.rangeHigh)}
-                {summary.medianPerSqft && subjectSqft ? '' : ' · not adjusted for size'}
-              </>
-            }
+            detail={[
+              gap !== null && gap !== 0
+                ? `${money(gap)} ${gap > 0 ? 'over' : 'under'} the ${usd(baseline!)} ${baselineLabel}`
+                : gap === 0
+                  ? `Matches the ${usd(baseline!)} ${baselineLabel}`
+                  : null,
+              `range ${usd(suggestion.rangeLow)} – ${usd(suggestion.rangeHigh)}`,
+              summary.medianPerSqft && subjectSqft ? null : 'not adjusted for size',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             progress={{
               label: `Confidence: ${suggestion.confidence} · ${countComps(summary.count)} within ${radiusMiles} mi`,
               value: CONFIDENCE[suggestion.confidence] ?? 0,
@@ -453,7 +454,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
                 {props.returnsHref && props.propertyId && (
                   // Opens What if in Returns & ROI with this unit's suggested-rent change.
                   <Link
-                    className={styles.textLink}
+                    className="section-link"
                     href={rentWhatIfHref(props.propertyId, props.unitId, gap)}
                   >
                     See the effect in Returns &amp; ROI →
@@ -563,14 +564,14 @@ export function CompsWorkbench(props: WorkbenchProps) {
             {appliedNote}
             <hr className={styles.divider} />
             <p className="eyebrow">Next steps</p>
-            <Link className={styles.textLink} href={leaseHref}>
+            <Link className="section-link" href={leaseHref}>
               {props.occupied
                 ? `Use for renewal of ${props.unitLabel}`
                 : `Create lease for ${props.unitLabel}`}{' '}
               →
             </Link>
             {props.listingHref && (
-              <Link className={styles.textLink} href={props.listingHref}>
+              <Link className="section-link" href={props.listingHref}>
                 Open in listing →
               </Link>
             )}
@@ -581,10 +582,13 @@ export function CompsWorkbench(props: WorkbenchProps) {
           <div className={styles.nearestBox}>
             <h3>Nearest comps</h3>
             <p className={styles.caption}>
-              Within {radiusMiles} mi
-              {summary?.medianAgeDays != null
-                ? ` · comp age ${Math.round(summary.medianAgeDays)} days (median)`
-                : ''}
+              <Dots
+                items={[
+                  `Within ${radiusMiles} mi`,
+                  summary?.medianAgeDays != null &&
+                    `comp age ${Math.round(summary.medianAgeDays)} days (median)`,
+                ]}
+              />
             </p>
             {nearest.length === 0 && <p className="muted">No included comps.</p>}
             <ul className={styles.nearestList}>
@@ -608,26 +612,30 @@ export function CompsWorkbench(props: WorkbenchProps) {
   return (
     <>
       {sourceRow}
-      <div className={styles.comparison}>
-        <Card flush>
-          <details className="disclosure">
-            <summary>
-              Comparable rentals map <Badge tone="neutral">Within {radiusMiles} mi</Badge>
-            </summary>
-            {map}
-          </details>
-          <div className={styles.nearest}>
-            <strong className={styles.nearestTitle}>Nearest comps</strong>
-            {nearest.length === 0 && <p className="muted">No included comps.</p>}
-            {nearest.map((row) => (
-              <div key={row.id} className={styles.nearestRow}>
-                <span>{row.address}</span>
-                <span className="muted">{row.distanceMiles} mi</span>
-                <strong>{usd(dollars(row.monthlyRentCents))}</strong>
-              </div>
-            ))}
-          </div>
-        </Card>
+      <div className="split">
+        <div className="col">
+          <Card flush>
+            <CardHeader
+              title="Nearest comps"
+              action={<span className="muted">Within {radiusMiles} mi</span>}
+            />
+            <div className={styles.nearest}>
+              {nearest.length === 0 && <p className="muted">No included comps.</p>}
+              {nearest.map((row) => (
+                <div key={row.id} className={styles.nearestRow}>
+                  <span>{row.address}</span>
+                  <span className="muted">{row.distanceMiles} mi</span>
+                  <strong>{usd(dollars(row.monthlyRentCents))}</strong>
+                </div>
+              ))}
+            </div>
+            <details className={`disclosure ${styles.mapDisclosure}`}>
+              <summary>Comparable rentals map</summary>
+              {map}
+            </details>
+          </Card>
+          {distribution}
+        </div>
 
         <Card>
           <CardHeader
@@ -680,7 +688,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
                   </ul>
                 )}
               </div>
-              <dl className="kv" style={{ gridTemplateColumns: '130px 1fr' }}>
+              <dl className="kv">
                 <dt>Median $/sqft</dt>
                 <dd>{summary.medianPerSqft ? `$${summary.medianPerSqft.toFixed(2)}` : '—'}</dd>
                 <dt>Comp age</dt>
@@ -722,8 +730,12 @@ export function CompsWorkbench(props: WorkbenchProps) {
                   </span>
                 )}
                 <p className="muted" style={{ marginTop: 8, fontSize: 13 }}>
-                  Range {usd(suggestion.rangeLow)} – {usd(suggestion.rangeHigh)} · Confidence{' '}
-                  {suggestion.confidence}
+                  <Dots
+                    items={[
+                      `Range ${usd(suggestion.rangeLow)} – ${usd(suggestion.rangeHigh)}`,
+                      `Confidence ${suggestion.confidence}`,
+                    ]}
+                  />
                 </p>
               </div>
               {applyForm(
@@ -738,7 +750,6 @@ export function CompsWorkbench(props: WorkbenchProps) {
         </Card>
       </div>
 
-      {distribution}
       {comparableTable}
       {fairHousing}
     </>

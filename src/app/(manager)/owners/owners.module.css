@@ -1,10 +1,6 @@
 .search {
   max-width: 360px;
 }
-.table td:last-child,
-.table th:last-child {
-  text-align: right;
-}
 .table td:last-child p {
   margin: 6px 0 0;
   font-size: 12px;
@@ -27,7 +23,7 @@
   max-width: 100%;
   padding: 4px 10px 4px 4px;
   border: 1px solid var(--rr-border);
-  border-radius: 9px;
+  border-radius: var(--rr-control-radius);
   color: var(--design-text);
 }
 .homes a:hover {

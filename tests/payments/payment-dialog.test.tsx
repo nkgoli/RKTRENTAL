@@ -26,6 +26,7 @@ import { RecordPayment } from '@/components/payments/RecordPayment';
 import { RentLedgerRows } from '@/components/payments/RentLedger';
 import { ToastProvider } from '@/components/ui';
 import { pressButton } from '../press';
+import { line } from '../support/line';
 
 const dana = { id: 'dana', label: 'Dana Ortiz · Unit 4B', active: true, owesCents: 185_000 };
 const abel = { id: 'abel', label: 'Abel Young · Unit 6', active: true, owesCents: -500 };
@@ -294,7 +295,7 @@ describe('a bank payment without an answer', () => {
     unmount();
     const late = history([{ ...waiting, unanswered: true }], [december]);
     expect(late.container.querySelector('details')?.open).toBe(true);
-    expect(screen.getByText('Dec 3, 2026 · No answer from the bank')).toBeTruthy();
+    expect(screen.getByText(line('Dec 3, 2026 · No answer from the bank'))).toBeTruthy();
   });
 
   it.each([
@@ -340,7 +341,7 @@ describe('a recorded payment', () => {
     history([check, online]);
     const [mine, theirs] = screen.getAllByRole('listitem');
     expect(within(mine).getByText('Check 1042')).toBeTruthy();
-    expect(within(mine).getByText('Dec 3, 2026 · Dropped off')).toBeTruthy();
+    expect(within(mine).getByText(line('Dec 3, 2026 · Dropped off'))).toBeTruthy();
     expect(within(theirs).getByText('Dec 3, 2026')).toBeTruthy();
     expect(within(theirs).queryByRole('button')).toBeNull();
 

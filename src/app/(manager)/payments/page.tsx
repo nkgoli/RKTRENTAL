@@ -7,6 +7,7 @@ import { RowMenu } from '@/components/ui/RowMenu';
 import { ConfirmButton } from '@/components/ui/ConfirmDialog';
 import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
 import { Badge, Avatar } from '@/components/ui/Badge';
+import { Dots } from '@/components/ui/Dots';
 import type { BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { SummaryBand } from '@/components/ui/SummaryBand';
@@ -260,7 +261,9 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                   Rent
                 </th>
                 <th scope="col">Status</th>
-                <th scope="col">Action</th>
+                <th scope="col" className="end">
+                  Action
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -316,7 +319,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                       <Badge tone={b.tone}>{b.label}</Badge>
                     </td>
                     <td data-cell="actions">
-                      <div className="row" style={{ gap: 8 }}>
+                      <div className="row-end">
                         {row.status !== 'PAID' && (
                           <Button
                             size="sm"
@@ -412,9 +415,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
           />
         </div>
         <p className={styles.payoutTotal}>
-          {formatUsd(overview.payoutReadyCents)} ready
-          {paidOut > 0 && ` · ${formatUsd(paidOut)} sent`}
-          {soleOwner && ` · ${soleOwner}`}
+          <Dots
+            items={[
+              `${formatUsd(overview.payoutReadyCents)} ready`,
+              paidOut > 0 && `${formatUsd(paidOut)} sent`,
+              soleOwner,
+            ]}
+          />
         </p>
         {paidOut > 0 && <Progress value={payoutShare} label="Owner payout share" />}
         {overview.unsent.length > 0 && (
@@ -442,7 +449,11 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                 <li key={payout.propertyId}>
                   <span>
                     <Link href={`/properties/${payout.propertyId}`}>{payout.propertyName}</Link>
-                    {meta.length > 0 && <small>{meta.join(' · ')}</small>}
+                    {meta.length > 0 && (
+                      <small>
+                        <Dots items={meta} />
+                      </small>
+                    )}
                   </span>
                   <strong>{formatUsd(payout.readyCents)}</strong>
                 </li>

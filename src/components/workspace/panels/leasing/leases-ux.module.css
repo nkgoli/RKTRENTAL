@@ -1,111 +1,101 @@
-.panel {
-  min-width: 0;
+/* Current, upcoming, draft and past leases of a property or a unit. */
+.leaseSection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
-.panel :global(.card.flush) {
+.leaseSection h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+.leaseSection h3 span {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: #edf1f8;
+  font: 500 12px/1.5 var(--design-font);
+}
+.sectionEmpty {
+  margin: 0;
+  color: var(--design-muted);
+  font-size: 13px;
+}
+/* A menu may open past the card's edge. */
+.list.list {
   overflow: visible;
 }
-.panel li {
-  min-width: 0;
+/* All rows of a list share their columns, so states and actions stand in line. */
+.leaseList {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
+  column-gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.panel li strong,
-.panel li small {
-  overflow-wrap: anywhere;
-}
-.actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-@media (max-width: 600px) {
-  .actions {
-    width: 100%;
-  }
-  .actions a {
-    flex: 1;
-    justify-content: center;
-  }
-}
-.panel :global(h3) {
-  font: 600 15px/1.4 var(--design-heading-font);
-  letter-spacing: -0.04em;
-  text-transform: none;
-  color: var(--design-text);
-}
-.panel li {
-  padding: 14px 16px;
-}
-.panel :global(h3) span {
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: #edf1f8;
-  font: 500 11px var(--design-font);
-}
-.panel :global(p[class*='sectionEmpty']) {
-  padding: 14px 16px;
-  border: 1px dashed #bccbdd;
-  border-radius: 8px;
-}
-@media (max-width: 700px) {
-  .panel li > :global(div[class*='leaseMain']) {
-    flex-basis: calc(100% - 52px);
-  }
-  .panel li > :global(div[class*='leaseActions']) {
-    margin-left: auto;
-    flex-wrap: wrap;
-  }
-  .panel li {
-    flex-wrap: wrap;
-  }
-}
-
-.panel li {
-  padding: 10px 16px;
+.leaseCard {
   position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 10px var(--rr-card-pad);
+  border-bottom: 1px solid var(--rr-border);
 }
-.panel li :global(.row-anchor)::after {
+.leaseCard:last-child {
+  border-bottom: 0;
+}
+/* The whole row opens the lease. */
+.leaseCard :global(.row-anchor) {
+  color: var(--design-text);
+  text-decoration: none;
+}
+.leaseCard :global(.row-anchor):hover {
+  color: var(--design-primary);
+}
+.leaseCard :global(.row-anchor)::after {
   content: '';
   position: absolute;
   inset: 0;
 }
-.panel li :global(.row-anchor):focus-visible {
+.leaseCard :global(.row-anchor):focus-visible {
   outline: none;
 }
-.panel li:has(:global(.row-anchor):focus-visible) {
+.leaseCard:has(:global(.row-anchor):focus-visible) {
   outline: 3px solid var(--design-primary);
   outline-offset: -3px;
 }
-.panel li :global(.btn) {
+.leaseCard :global(:is(.btn, .action)) {
   position: relative;
   z-index: 1;
 }
-.panel :global(p[class*='sectionEmpty']) {
-  padding: 0;
-  border: 0;
-}
-.panel li :global(.row-menu) {
+.leaseCard :global(.row-menu) {
   z-index: 2;
 }
-.panel li :global(.row-anchor) {
-  color: var(--design-text);
+.leaseMain {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
+.leaseMain small {
+  color: var(--design-muted);
+  font-size: 12px;
+}
+.leaseStatus {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.leaseStatus:has(+ .leaseActions:empty) {
+  margin-right: -12px;
+}
+/* On a phone the section says the state; the row keeps its menu and the bin of a draft. */
 @media (max-width: 640px) {
-  .panel li {
-    gap: 8px;
-  }
-  .panel li > :global(div[class*='leaseStatus']) {
+  .leaseStatus,
+  .leaseActions > :global(.btn) {
     display: none;
-  }
-  .panel li > :global(div[class*='leaseActions']) {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-  }
-  .panel li > :global(div[class*='leaseActions']) > :global(.btn) {
-    display: none;
-  }
-  .panel li > :global(div[class*='leaseMain']) {
-    padding-right: 32px;
   }
 }

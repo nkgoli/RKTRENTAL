@@ -1,10 +1,19 @@
+/* The rent and the row under it have the same two columns, so one gutter runs down both. */
+.dashboard {
+  --home-columns: minmax(0, 1.65fr) minmax(270px, 1fr);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rr-gap);
+  min-width: 0;
+}
+
 /* Keep the forecast and rent roll together, with independent portfolio shortcuts. */
 .dashboard :global(.summary-band) {
   background: transparent;
   padding: 0;
   border: 0;
   align-items: stretch;
-  gap: 16px;
+  gap: var(--rr-gap);
 }
 .dashboard :global(.summary-band-main) {
   justify-content: center;
@@ -67,10 +76,10 @@
   flex: 1;
   align-content: center;
   align-items: center;
-  column-gap: 12px;
+  column-gap: 14px;
   border: none;
   background: transparent;
-  padding: 12px 16px;
+  padding: 12px var(--rr-card-pad);
   border-radius: 0;
 }
 .dashboard :global(.summary-band-stats .summary-stat + .summary-stat) {
@@ -82,9 +91,9 @@
 }
 .dashboard :global(.summary-stat svg) {
   grid-row: 1/3;
-  width: 36px;
-  height: 36px;
-  padding: 8px;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
   background: var(--hue-tint);
   color: var(--hue-ink);
   border-radius: 12px;
@@ -106,7 +115,7 @@
 }
 @media (min-width: 768px) {
   .dashboard :global(.summary-band) {
-    grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr);
+    grid-template-columns: var(--home-columns);
   }
 }
 @media (max-width: 767px) {
@@ -125,7 +134,7 @@
     min-height: 44px;
   }
   .dashboard :global(.summary-band-stats .summary-stat) {
-    padding: 10px 14px;
+    padding-block: 10px;
   }
 }
 @media (max-width: 360px) {
@@ -136,22 +145,10 @@
     width: 100%;
   }
 }
-.dashboard {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  min-width: 0;
-}
 .mainRow,
 .listRow {
   display: grid;
-  gap: 20px;
-  min-width: 0;
-}
-.sideColumn {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  gap: var(--rr-gap);
   min-width: 0;
 }
 @media (min-width: 900px) {
@@ -160,43 +157,30 @@
   }
 }
 @media (min-width: 1024px) {
-  .dashboard {
-    gap: 20px;
-  }
   .mainRow {
-    grid-template-columns: minmax(290px, 1fr) minmax(0, 1.75fr);
-    align-items: start;
-    gap: 20px;
+    grid-template-columns: var(--home-columns);
   }
-  .sideColumn {
-    gap: 20px;
-  }
-  .listRow {
-    gap: 20px;
+  /* What needs you comes first on a phone, and next to the chart when there is room. */
+  .needs {
+    order: 1;
   }
 }
 
+/* Side by side, the two cards are equally high: the chart grows, the tasks share the height. */
+.history,
 .needs {
   display: flex;
   flex-direction: column;
 }
-.needsTitle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-.needsTitle svg {
-  width: 18px;
-  height: 18px;
-  color: var(--design-primary);
+.needs > .needItem {
+  flex: 1 0 auto;
 }
 .needItem {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 16px 0 16px 58px;
+  padding: 16px 0 16px 54px;
 }
 .needTile {
   position: absolute;
@@ -204,20 +188,20 @@
   left: 0;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: var(--hue);
   color: var(--hue-on);
 }
 .needTile svg {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
-.needItem:first-of-type .needTile {
+.cardHead + .needItem .needTile {
   top: 0;
 }
-.needItem:first-of-type {
+.cardHead + .needItem {
   padding-top: 0;
 }
 .needItem + .needItem {
@@ -252,49 +236,66 @@
   text-underline-offset: 3px;
 }
 
+/* As high as the chips in it, so the headings of two cards side by side share a line. */
 .cardHead {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
+  min-height: 36px;
   margin-bottom: 16px;
 }
+@media (pointer: coarse) {
+  .cardHead {
+    min-height: 44px;
+  }
+}
 .caption {
-  margin-top: 4px;
   color: var(--design-muted);
   font-size: 13px;
 }
 
+/* At most four in a row, fewer where they would get narrow. */
 .occupancy {
   display: grid;
-  gap: 16px 32px;
+  grid-template-columns: repeat(auto-fill, minmax(max(196px, (100% - 3 * var(--rr-gap)) / 4), 1fr));
+  gap: 20px var(--rr-gap);
   margin: 0 0 16px;
   padding: 0;
   list-style: none;
 }
-@media (min-width: 640px) {
-  .occupancy {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 .occupancy a {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 5px 12px;
-  color: #3b4a62;
-  font-size: 13px;
+  column-gap: 10px;
+  color: var(--design-text);
+  font-size: 14px;
 }
 .home {
   display: block;
   grid-row: 1 / 3;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 12px;
 }
-.occupancy a:hover {
-  color: var(--design-text);
+.propertyName {
+  grid-column: 2 / 4;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.count {
+  min-width: var(--count-width);
+  color: var(--design-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.occupancy a:hover .propertyName {
+  color: var(--design-primary);
 }
 .bar {
   display: block;
@@ -310,13 +311,22 @@
   background: var(--hue);
 }
 
-.rows {
+/* The rows share the height of the card, so both lists keep the same lines. */
+.list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+}
+.rows {
+  display: grid;
+  flex: 1;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+@media (min-width: 900px) {
+  .rows {
+    grid-template-rows: repeat(var(--rows), 1fr);
+  }
 }
 .rows li {
   display: grid;

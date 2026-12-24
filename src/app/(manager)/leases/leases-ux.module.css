@@ -1,49 +1,33 @@
+/* The leases list: heading, search and tabs over the shared table. */
 .page {
   min-width: 0;
 }
-.page :global(.card.flush) {
+/* A menu may open past the card's edge. */
+.portfolio.portfolio {
   overflow: visible;
 }
-@media (min-width: 901px) {
-  .page .scroll {
-    overflow: visible;
-  }
-}
 .portfolioHeader {
-  padding: 18px 20px 0;
+  padding: var(--rr-card-pad) var(--rr-card-pad) 0;
 }
-.portfolioHeader :global(.tabs a) {
-  margin-bottom: 0;
-}
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 20px;
-  margin-bottom: 12px;
-}
-.toolbar h2 {
-  margin: 0;
-  font-size: 18px;
+.portfolio .portfolioHeader :global(.card-header) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
 }
 .search {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 12px;
   min-width: 0;
 }
 .search label {
-  min-width: 0;
-  width: 240px;
+  width: 280px;
   max-width: 100%;
-}
-.search input {
   min-width: 0;
 }
 .search a {
-  font-size: 12px;
+  font-size: 13px;
 }
 .scroll {
   overflow-x: auto;
@@ -51,25 +35,10 @@
 }
 .scroll table {
   min-width: 700px;
-  font-size: 12px;
 }
-.scroll th {
-  white-space: nowrap;
-  font-size: 10px;
-  font-weight: 500;
-  background: var(--design-background);
-}
-.scroll td {
-  vertical-align: middle;
-  padding-block: 12px;
-}
-.scroll td small {
-  overflow-wrap: anywhere;
-}
-.actions {
-  display: flex;
-  gap: 4px;
-  white-space: nowrap;
+.scroll :global(.row-menu) {
+  position: relative;
+  z-index: 2;
 }
 /* The table caption names the results for screen readers; the tabs show the count. */
 .srOnly {
@@ -80,23 +49,15 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-@media (max-width: 700px) {
-  .portfolioHeader {
-    padding: 16px 14px 0;
+@media (min-width: 901px) {
+  .scroll {
+    overflow: visible;
   }
-  .toolbar {
-    display: grid;
-    gap: 13px;
-  }
-  .toolbar h2 {
-    font-size: 17px;
-  }
-  .search {
-    width: 100%;
-  }
+}
+@media (max-width: 640px) {
+  .search,
   .search label {
-    flex: 1;
-    width: auto;
+    width: 100%;
   }
   .scroll {
     overflow: visible;
@@ -104,78 +65,25 @@
   .scroll table {
     min-width: 0;
   }
-  .scroll td::before {
-    content: none;
-  }
-  .scroll td[data-cell='actions']:has(.actions:empty) {
+  /* The whole card opens the lease, so a renewal is one step further. */
+  .scroll td[data-cell='actions']:not(:has(:global(:is(.row-menu, .action-danger)))) {
     display: none;
   }
-  .scroll td[data-cell='actions'] {
-    margin: 0;
-  }
-  .actions {
-    justify-content: flex-end;
-  }
-}
-
-.scroll td {
-  padding-block: 9px;
-}
-.scroll :global(.row-menu) {
-  position: relative;
-  z-index: 2;
-}
-@media (max-width: 640px) {
-  .scroll :global(.table[data-mobile='cards'] tbody tr) {
-    gap: 4px 8px;
-    padding: 12px 14px;
-  }
-  /* Cards size to their content, not the 44px desktop row height. */
-  .scroll :global(.table[data-mobile='cards'] td) {
-    height: auto;
-    padding: 0;
-  }
-  .scroll :global(.table[data-mobile='cards'] td[data-cell='actions']) {
-    position: absolute;
-    top: 8px;
-    right: 10px;
-    width: auto;
-  }
-  .scroll td[data-cell='title'] {
-    padding-right: 38px !important;
-  }
-  .scroll td[data-cell='status'] {
-    margin-right: 30px;
+  .scroll td[data-cell='actions'] > :global(.btn) {
+    display: none;
   }
   /* A draft has its bin beside the dates, clear of the status and the rent. */
-  .scroll :global(.table[data-mobile='cards'] tr:has(.action-danger) td[data-cell='sub']) {
+  .scroll tr:has(:global(.action-danger)) td[data-cell='sub'] {
     grid-column: 1;
     grid-row: 3;
   }
-  .scroll :global(.table[data-mobile='cards'] tr:has(.action-danger) td[data-cell='actions']) {
-    position: relative;
-    top: auto;
-    right: auto;
+  .scroll tr:has(:global(.action-danger)) td[data-cell='actions'] {
     grid-column: 2;
     grid-row: 3;
-  }
-  .scroll tr:has(:global(.action-danger)) td[data-cell='status'] {
-    margin-right: 0;
+    margin-top: 0;
   }
   /* Phone cards only flag leases that still need a signature. */
   .scroll td[data-cell='status']:has(.signed) {
     display: none;
-  }
-  .scroll :global(.avatar) {
-    display: none;
-  }
-}
-
-@media (max-width: 640px) {
-  .actions > :global(.btn) {
-    display: none;
-  }
-  .scroll :global(.table tr.row-link a.row-anchor::after) {
-    inset: 0;
   }
 }

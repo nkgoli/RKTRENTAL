@@ -14,7 +14,7 @@
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 16px;
+  gap: var(--rr-gap);
   align-items: start;
 }
 .main {
@@ -208,12 +208,12 @@ button.linkButton,
 .cases {
   display: grid;
   gap: 12px;
-  margin-top: 16px;
+  margin-top: var(--rr-gap);
 }
 .casesHead {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }

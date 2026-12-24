@@ -93,7 +93,7 @@ export function CreateInvitationForm({
         className={`card ${styles.formCard}`}
         aria-labelledby="invitation-create-title"
       >
-        <div className={styles.cardHead}>
+        <div className="card-header">
           <h2 id="invitation-create-title">Applicant and home</h2>
         </div>
         <div className={styles.fields}>
@@ -181,7 +181,7 @@ export function CreateInvitationForm({
         </div>
       </form>
       <aside className={`card ${styles.formCard}`} aria-labelledby="invitation-preview-title">
-        <div className={styles.cardHead}>
+        <div className="card-header">
           <h2 id="invitation-preview-title">Invitation preview</h2>
         </div>
         <dl className={styles.summaryList}>

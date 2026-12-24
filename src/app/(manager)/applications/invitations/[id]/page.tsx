@@ -66,7 +66,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
       />
       <div className={styles.grid}>
         <section className={`card ${styles.formCard}`} aria-labelledby="invitation-status-title">
-          <div className={styles.cardHead}>
+          <div className="card-header">
             <h2 id="invitation-status-title">{invitationStatus(row, now)}</h2>
             <p className={styles.caption}>
               {row.submittedAt
@@ -121,7 +121,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
           )}
         </section>
         <aside className={`card ${styles.formCard}`} aria-labelledby="invitation-preview-title">
-          <div className={styles.cardHead}>
+          <div className="card-header">
             <h2 id="invitation-preview-title">Invitation preview</h2>
           </div>
           <dl className={styles.summaryList}>

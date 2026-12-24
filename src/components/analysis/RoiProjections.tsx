@@ -26,6 +26,7 @@ import {
   entityColors,
   useHorizon,
 } from './RoiChart';
+import { cx } from '@/components/ui/cx';
 import { Amortization } from './RoiAmortization';
 import { Expenses } from './RoiExpenses';
 import { Exit } from './RoiExit';
@@ -81,7 +82,7 @@ export function AnalysisTabs({
   return (
     <div
       ref={list}
-      className={chartStyles.tabs}
+      className={cx('tabs', chartStyles.tabs)}
       role="tablist"
       aria-label={label}
       data-more={more || undefined}
@@ -138,8 +139,7 @@ function Bars({ rows }: { rows: [string, number, string?][] }) {
                 style={{
                   left: `${value < 0 ? ((value - min) / span) * 100 : zero}%`,
                   width: `${(Math.abs(value) / span) * 100}%`,
-                  background:
-                    value < 0 ? entityColors.negative : (color ?? entityColors.cashFlow),
+                  background: value < 0 ? entityColors.negative : (color ?? entityColors.cashFlow),
                 }}
               />
               {min < 0 && <b style={{ left: `${zero}%` }} />}
@@ -597,7 +597,9 @@ function EquityComposition({ all, result }: { all: EquityYear[]; result: Project
       />
       {landmark && <Insight>{landmark}</Insight>}
       {indexed && base <= 0 && (
-        <p className={chartStyles.footnote}>Year 1 equity is not positive, so it cannot be indexed.</p>
+        <p className={chartStyles.footnote}>
+          Year 1 equity is not positive, so it cannot be indexed.
+        </p>
       )}
     </ChartCard>
   );
@@ -756,7 +758,10 @@ function Equity({ result, startValue }: { result: ProjectionResult; startValue: 
             ]}
           />
         </ChartCard>
-        <ChartCard title="Equity + cash flow" subtitle={`Year ${final.year} · before selling costs`}>
+        <ChartCard
+          title="Equity + cash flow"
+          subtitle={`Year ${final.year} · before selling costs`}
+        >
           <p
             className={chartStyles.big}
             data-negative={(cumulative ?? 0) + final.equity < 0 || undefined}
@@ -847,8 +852,8 @@ export function RoiProjections({
       <p className={chartStyles.context}>
         {result ? (
           <>
-            {stale ? <b>Out of date</b> : 'Projected'} · {result.annualCashflows.length}-year hold
-            · before tax
+            {stale ? <b>Out of date</b> : 'Projected'} · {result.annualCashflows.length}-year hold ·
+            before tax
           </>
         ) : (
           'No valid projection available'

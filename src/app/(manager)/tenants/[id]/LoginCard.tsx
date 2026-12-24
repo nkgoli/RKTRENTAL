@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { LoginBadge } from '@/components/mail/LoginBadge';
 import { MailNote } from '@/components/mail/MailNote';
 import { useInvite } from '@/components/mail/useInvite';
-import { Button, Card, ConfirmDialog, cx } from '@/components/ui';
+import { Button, Card, ConfirmDialog } from '@/components/ui';
 import type { TenantLogin } from '@/lib/auth/accounts';
 import type { MailChannel } from '@/lib/mail/channel';
 import { inviteTenantAction } from '../actions';
@@ -73,8 +73,8 @@ export function LoginCard({
   };
 
   return (
-    <Card id="login" className={cx(styles.pad, styles.login)}>
-      <div className={styles.sectionHead}>
+    <Card id="login" className={styles.login}>
+      <div className="card-header">
         <h2>Login</h2>
         <LoginBadge login={login} />
       </div>

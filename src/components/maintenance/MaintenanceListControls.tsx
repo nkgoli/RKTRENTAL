@@ -64,7 +64,7 @@ export function MaintenanceFilters({
       </label>
       {filtered && (
         <Link
-          className="btn btn-ghost btn-sm"
+          className="btn btn-ghost"
           href={`${action}${maintenanceQueryString({ allHistory: query.allHistory, page: 1 }, hidden)}`}
         >
           Clear filters

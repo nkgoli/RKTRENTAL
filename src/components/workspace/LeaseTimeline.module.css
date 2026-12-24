@@ -2,6 +2,7 @@
 .rows { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; min-width: 0; }
 .row { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--rr-border); min-width: 0; }
 .row:first-child { border-top: 0; padding-top: 0; }
+.row:last-child { padding-bottom: 0; }
 .rowHead { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-width: 0; }
 .unitLabel { font: 600 14px/1.3 var(--design-heading-font); color: var(--design-text); overflow-wrap: anywhere; min-width: 0; }
 .unitLabel a { color: inherit; text-decoration: none; }
@@ -32,6 +33,7 @@
 .unitLabel a:focus-visible, .viewLease:focus-visible, .createLease:focus-visible, .history > summary:focus-visible, .more > summary:focus-visible { outline: 3px solid var(--design-primary); outline-offset: 3px; border-radius: 4px; }
 @media (max-width: 640px) {
   .row { padding: 12px 0; }
+  .row:last-child { padding-bottom: 0; }
   .dates { gap: 4px 16px; }
   .viewLease, .createLease, .history > summary, .more > summary { min-height: 44px; }
 }

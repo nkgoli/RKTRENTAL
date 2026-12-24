@@ -3,7 +3,7 @@ export function paymentsProviderLabel(
   connection: { provider: string } | null | undefined,
   providerName: string | null,
 ): string {
-  if (!connection) return 'No payments provider connected';
+  if (!connection) return 'No payments provider';
   if (connection.provider === 'mock') return 'Sandbox payments';
   return `${providerName ?? connection.provider} connected`;
 }

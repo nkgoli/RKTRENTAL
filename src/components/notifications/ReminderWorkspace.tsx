@@ -364,7 +364,6 @@ export function ReminderWorkspace({
       )}
       {!lockedLeaseId && (
         <section className={`card ${styles.selection}`}>
-          <h2>Choose a lease</h2>
           <label className={styles.field}>
             Lease
             <select
@@ -452,16 +451,22 @@ export function ReminderWorkspace({
           <div className={styles.summaryArea}>
             {hasBalance ? (
               <section className="card" aria-labelledby="reminder-balance-heading">
-                <h2 id="reminder-balance-heading">
-                  Remind {lease.tenants.map((t) => t.name).join(' & ') || 'tenants'} about{' '}
-                  {money(snapshot.amountCents)}
-                </h2>
-                <p className={styles.muted}>{lease.label}</p>
+                <div className="card-header">
+                  <div>
+                    <h2 id="reminder-balance-heading">
+                      Remind {lease.tenants.map((t) => t.name).join(' & ') || 'tenants'} about{' '}
+                      {money(snapshot.amountCents)}
+                    </h2>
+                    <p className={styles.muted}>{lease.label}</p>
+                  </div>
+                </div>
                 <ChargeSummary snapshot={snapshot} />
               </section>
             ) : (
               <section className="card">
-                <h2>All caught up</h2>
+                <div className="card-header">
+                  <h2>All caught up</h2>
+                </div>
                 <p>No overdue balance for this lease.</p>
                 {fromRentRoll && leaseId === initialLeaseId && (
                   <p>
@@ -476,7 +481,9 @@ export function ReminderWorkspace({
             <div className={styles.compose}>
               <>
                 <section className="card" aria-labelledby="compose-heading">
-                  <h2 id="compose-heading">Compose reminder</h2>
+                  <div className="card-header">
+                    <h2 id="compose-heading">Compose reminder</h2>
+                  </div>
                   <Steps steps={STEPS} current={step} />
                   <fieldset className={styles.channel} disabled={blocked}>
                     <legend>Delivery channel</legend>
@@ -732,7 +739,7 @@ export function ReminderWorkspace({
             id="reminder-history"
             aria-labelledby="history-heading"
           >
-            <div className={styles.historyHead}>
+            <div className="card-header">
               <h2 ref={historyHeading} tabIndex={-1} id="history-heading">
                 Reminder history
               </h2>

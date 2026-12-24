@@ -51,14 +51,16 @@ export function Mortgages({
                 <span className={styles.amount}>
                   {formatMoney(mortgage.monthlyCents)} <small>a month</small>
                 </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`Edit ${[name, ...details].join(', ')}`}
-                  onClick={() => setOpen(mortgage)}
-                >
-                  Edit
-                </Button>
+                <span className="row-end">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Edit ${[name, ...details].join(', ')}`}
+                    onClick={() => setOpen(mortgage)}
+                  >
+                    Edit
+                  </Button>
+                </span>
               </li>
             );
           })}

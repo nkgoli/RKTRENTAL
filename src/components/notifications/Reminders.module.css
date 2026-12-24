@@ -1,33 +1,22 @@
 .workspace {
   display: grid;
-  gap: 24px;
+  gap: var(--rr-gap);
   min-width: 0;
-}
-.workspace h2 {
-  margin: 0 0 12px;
-  font: 500 var(--rr-h2, 22px) / 1.25 var(--design-heading-font);
-}
-.workspace h2:global(.eyebrow) {
-  margin-bottom: 8px;
 }
 .workspace h3 {
   margin: 0 0 8px;
   font: 600 16px/1.3 var(--design-font);
 }
 .workspace :global(.steps) {
-  flex-wrap: wrap;
-  margin: 0 0 16px;
-}
-.workspace :global(.steps li) {
-  min-width: max-content;
-}
-.workspace :global(.eyebrow) {
-  margin: 0 0 6px;
+  margin-bottom: 20px;
 }
 .workspace p {
   margin: 0 0 12px;
   line-height: 1.55;
   overflow-wrap: anywhere;
+}
+.workspace p:last-child {
+  margin-bottom: 0;
 }
 .workspace :is(button, input, select, textarea):focus-visible {
   outline: 3px solid var(--design-primary);
@@ -44,8 +33,12 @@
   margin: 0;
   font: 500 var(--rr-h3, 17px) / 1.35 var(--design-heading-font);
 }
+/* The setup steps end the card, and their own space below is part of the card's. */
+.setup > :global(.card) {
+  padding-bottom: 12px;
+}
 .channelList {
-  margin: 0 0 12px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -80,35 +73,26 @@
 }
 /* Kept for screen readers, without the space of a line. */
 .channelResult:empty {
-  margin-top: -8px;
+  position: absolute;
 }
 .channelError {
   color: var(--design-danger);
 }
 .setupSteps {
-  color: var(--design-muted);
-  font-size: 13px;
-}
-.setupSteps summary {
-  width: fit-content;
-  min-height: 28px;
-  cursor: pointer;
-}
-.setupSteps ol {
   display: grid;
   gap: 6px;
-  margin: 8px 0 0;
+  margin: 0 0 12px;
   padding-left: 20px;
+  color: var(--design-muted);
+  font-size: 13px;
   line-height: 1.5;
 }
 .selection {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
-  gap: 16px 24px;
-  align-items: flex-start;
+  gap: 12px;
 }
-.selection > p {
-  grid-column: 1 / -1;
+.selection > :is(p, label) {
+  margin: 0;
 }
 .muted {
   color: var(--design-muted);
@@ -119,10 +103,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
-  gap: 24px;
-  align-items: start;
+  gap: var(--rr-gap);
 }
 .summaryArea {
+  display: grid;
   grid-column: 1;
   grid-row: 1;
   min-width: 0;
@@ -131,12 +115,20 @@
   display: grid;
   grid-column: 2;
   grid-row: 1 / span 2;
-  gap: 24px;
+  gap: var(--rr-gap);
+  align-content: start;
   min-width: 0;
+}
+/* Beside a longer history the form ends where it ends. */
+.compose > :only-child {
+  min-height: 100%;
 }
 .columns > .history {
   grid-column: 1;
   grid-row: 2;
+}
+.columns[data-compose='false'] {
+  grid-template-rows: auto;
 }
 .columns[data-compose='false'] > .history {
   grid-column: 2;
@@ -248,17 +240,17 @@
   display: grid;
   gap: 8px;
   margin: 0 0 16px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   min-width: 0;
 }
 .field :is(input, select, textarea) {
   width: 100%;
   min-width: 0;
   min-height: var(--rr-control, 44px);
-  padding: 9px 14px;
+  padding: 7px 14px;
   border: 1px solid var(--rr-border-strong);
-  border-radius: 12px;
+  border-radius: var(--rr-control-radius);
   color: var(--design-text);
   background: var(--design-surface);
   font: 400 15px/1.5 var(--design-font);
@@ -283,8 +275,9 @@
 }
 .channel legend,
 .recipients legend {
-  font-size: 13px;
-  font-weight: 600;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 500;
   margin-bottom: 8px;
 }
 .channel {
@@ -303,13 +296,14 @@
 }
 .channel input,
 .recipients input {
+  margin: 0;
   width: 18px;
   height: 18px;
   flex-shrink: 0;
   accent-color: var(--design-primary);
 }
 .recipients label {
-  padding: 12px 14px;
+  padding: 10px 14px;
   margin-bottom: 8px;
   border: 1px solid var(--rr-border);
   border-radius: var(--rr-card-radius);
@@ -324,7 +318,7 @@
 }
 .recipients small {
   display: block;
-  margin-top: 4px;
+  margin-top: 2px;
   color: var(--design-muted);
 }
 .alert,
@@ -375,7 +369,6 @@
   margin-top: 16px;
 }
 .actions button {
-  min-height: 44px;
   white-space: normal;
 }
 .review {
@@ -398,26 +391,12 @@
 .history {
   min-width: 0;
 }
-.historyHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.historyHead h2 {
-  margin: 4px 0 0;
-}
-.historyHead p {
-  margin: 0;
-}
 .historyList {
-  margin: 20px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 24px;
+  gap: 16px;
 }
 .historyList > li {
   border-top: 1px solid var(--rr-border);
@@ -460,7 +439,6 @@
 }
 .attempt button {
   justify-self: start;
-  min-height: 44px;
 }
 .recovery p {
   max-width: 70ch;
@@ -481,15 +459,8 @@
   .recap {
     grid-template-columns: minmax(0, 1fr);
   }
-  .selection {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 @media (max-width: 640px) {
-  .workspace,
-  .compose {
-    gap: 16px;
-  }
   .balance {
     padding: 16px;
   }
@@ -498,8 +469,5 @@
   }
   .actions > button {
     width: 100%;
-  }
-  .historyHead button {
-    min-height: 44px;
   }
 }

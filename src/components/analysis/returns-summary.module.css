@@ -117,9 +117,6 @@ p.caption {
   width: 100%;
   font-variant-numeric: tabular-nums;
 }
-.table tbody tr:nth-child(odd) {
-  background: var(--design-background);
-}
 .table th[scope='row'] {
   font-weight: 500;
   text-align: left;
@@ -187,5 +184,14 @@ p.caption {
   .period {
     min-width: 0;
     width: 100%;
+  }
+  .table {
+    font-size: 13px;
+  }
+  .table :is(th, td) {
+    padding-inline: 4px;
+  }
+  .table td {
+    white-space: normal;
   }
 }

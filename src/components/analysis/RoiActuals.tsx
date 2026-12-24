@@ -15,6 +15,7 @@ import {
 } from '@/lib/analysis/actuals';
 import type { ActualAmount, ActualReturns, Coverage, Estimate } from '@/lib/returns/actual';
 import { monthBucket } from '@/lib/returns/period';
+import { Dots } from '@/components/ui/Dots';
 import styles from './actuals.module.css';
 
 export type ActualsState =
@@ -122,6 +123,7 @@ export function ActualPeriodPicker({
           <button
             key={key}
             type="button"
+            className="chip"
             aria-pressed={choice.key === key}
             disabled={disabled}
             onClick={() => onChange({ key })}
@@ -139,7 +141,7 @@ export function ActualPeriodPicker({
         }}
       >
         <label>
-          From
+          <span className={styles.caption}>From</span>
           <input
             type="month"
             value={from}
@@ -148,8 +150,9 @@ export function ActualPeriodPicker({
             onChange={(e) => setFrom(e.target.value)}
           />
         </label>
+        <span aria-hidden="true">–</span>
         <label>
-          To
+          <span className={styles.caption}>To</span>
           <input
             type="month"
             value={to}
@@ -158,7 +161,12 @@ export function ActualPeriodPicker({
             onChange={(e) => setTo(e.target.value)}
           />
         </label>
-        <button type="submit" disabled={disabled} aria-pressed={choice.key === 'CUSTOM'}>
+        <button
+          type="submit"
+          className="btn btn-secondary"
+          disabled={disabled}
+          aria-pressed={choice.key === 'CUSTOM'}
+        >
           Apply
         </button>
       </form>
@@ -184,7 +192,7 @@ function Needed({
             {item.href ? (
               <a href={item.href}>{item.linkLabel}</a>
             ) : (
-              <button type="button" onClick={onReviewAssumptions}>
+              <button type="button" className={styles.linkButton} onClick={onReviewAssumptions}>
                 {item.linkLabel}
               </button>
             )}
@@ -255,8 +263,7 @@ export function RoiActuals({
           <div>
             <h2 id="actuals-heading">Actual vs projected</h2>
             <p>
-              Whole property · {range.label}
-              {comparison ? ` · ${comparison.scaleLabel}` : ''}
+              <Dots items={['Whole property', range.label, comparison?.scaleLabel]} />
             </p>
           </div>
           <ActualPeriodPicker
@@ -359,7 +366,7 @@ export function RoiActuals({
         <div className={styles.grid}>
           <section className={styles.card} aria-labelledby="actuals-estimates">
             <h2 id="actuals-estimates">Scheduled and estimated</h2>
-            <dl className={styles.list}>
+            <dl className={styles.figures}>
               <div>
                 <dt>Rent billed</dt>
                 <dd>{estimateValue(data.scheduled.billedRent)}</dd>

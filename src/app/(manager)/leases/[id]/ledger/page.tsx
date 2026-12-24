@@ -120,27 +120,21 @@ export default async function LeaseLedgerPage({
       />
       <div className={styles.page}>
         <div className={styles.scopeBar}>
-          <nav className={styles.scopeNav} aria-label="Ledger scope">
-            <span className={styles.scopeLabel}>Ledger scope</span>
-            <span className={styles.segmented}>
-              <a href={propertyPayments}>Property</a>
-              {!lease.unit.isImplicit && <a href={unitPayments}>Unit</a>}
-              <a href={`${leaseHref}/ledger`} aria-current="page">
-                Lease
-              </a>
-            </span>
+          <nav className="segmented" aria-label="Ledger scope">
+            <a href={propertyPayments}>Property</a>
+            {!lease.unit.isImplicit && <a href={unitPayments}>Unit</a>}
+            <a href={`${leaseHref}/ledger`} aria-current="page">
+              Lease
+            </a>
           </nav>
           <form className={styles.termForm} method="get" action={`${leaseHref}/ledger`}>
-            <label>
-              <span>Lease term</span>
-              <AutoSubmitSelect name="term" defaultValue={lease.id}>
-                {terms.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {spanLabel(spanOn(t))} · {t.status.toLowerCase()}
-                  </option>
-                ))}
-              </AutoSubmitSelect>
-            </label>
+            <AutoSubmitSelect name="term" aria-label="Lease term" defaultValue={lease.id}>
+              {terms.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {spanLabel(spanOn(t))} · {t.status.toLowerCase()}
+                </option>
+              ))}
+            </AutoSubmitSelect>
             <noscript>
               <button className="btn btn-secondary btn-sm" type="submit">
                 Open term
@@ -200,14 +194,12 @@ export default async function LeaseLedgerPage({
           ]}
         />
 
-        <section className={styles.card} aria-labelledby="charge-ledger">
-          <div className={styles.cardHead}>
+        <section className="card" aria-labelledby="charge-ledger">
+          <div className="card-header">
             <h2 id="charge-ledger">Charge ledger</h2>
-            <span className={styles.headLinks}>
-              <a className={styles.goLink} href={leaseHref}>
-                Lease workspace <span aria-hidden="true">→</span>
-              </a>
-            </span>
+            <a href={leaseHref}>
+              Lease workspace <span aria-hidden="true">→</span>
+            </a>
           </div>
           {uncharged.length > 0 && (
             <UnchargedRent leaseId={lease.id} placeLabel={title} starts={uncharged} />

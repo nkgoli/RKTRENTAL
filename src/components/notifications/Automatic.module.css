@@ -1,29 +1,7 @@
-/* The reminders' two views, and the emails that go out by themselves. */
-.tabs {
-  display: flex;
-  gap: 24px;
-  /* The page keeps a wide distance between its parts: these belong to what is below them. */
-  margin-bottom: -8px;
-  border-bottom: 1px solid var(--rr-border);
-}
-.tabs a {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 8px 2px;
-  border-bottom: 2px solid transparent;
-  color: var(--design-muted);
-  font-size: 14px;
-  text-decoration: none;
-}
-.tabs a[aria-current] {
-  border-bottom-color: var(--design-primary);
-  color: var(--design-primary);
-  font-weight: 600;
-}
+/* The emails that go out by themselves. */
 .page {
   display: grid;
-  gap: 28px;
+  gap: var(--rr-gap);
   min-width: 0;
 }
 .kinds {
@@ -34,8 +12,8 @@
 .kinds li {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
+  gap: 12px;
+  padding: 14px var(--rr-card-pad);
 }
 .kinds li + li {
   border-top: 1px solid var(--rr-border);
@@ -56,15 +34,15 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
   background: var(--hue-tint);
   color: var(--hue-ink);
 }
 .tile svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 .history {
   display: grid;
@@ -77,10 +55,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-}
-.history h2 {
-  margin: 0;
-  font: 500 var(--rr-h3, 17px) / 1.35 var(--design-heading-font);
 }
 .person,
 .subject {
@@ -125,10 +99,6 @@
   width: 16px;
   height: 16px;
 }
-.table td:last-child,
-.table th:last-child {
-  text-align: right;
-}
 .table time {
   white-space: nowrap;
 }
@@ -171,9 +141,5 @@
   }
   .date {
     padding-left: 44px;
-  }
-  /* In line with the switches above. */
-  .table {
-    --rr-card-pad: 16px;
   }
 }

@@ -1,6 +1,7 @@
 'use client';
 import type { MouseEvent } from 'react';
 import type { ValidationIssue } from '@/lib/analysis';
+import { Dots } from '@/components/ui/Dots';
 import { fieldLabel } from './fields';
 import styles from './analysis.module.css';
 
@@ -37,9 +38,7 @@ export function AssumptionsSummary({
     <section className={styles.assumptionsLink} aria-label="Baseline assumptions">
       {items.length > 0 && (
         <p className={styles.context}>
-          {items.map((item) => (
-            <span key={item}>{item}</span>
-          ))}
+          <Dots items={items} />
         </p>
       )}
       {!!missing.length && (

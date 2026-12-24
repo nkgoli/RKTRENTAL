@@ -3,7 +3,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(264px, 1fr));
-  gap: 20px;
+  gap: var(--rr-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -86,10 +86,11 @@
   justify-content: space-between;
   gap: 8px;
 }
+/* The first line of the name stands level with the menu. */
 .cardHead h2 {
   min-width: 0;
   margin: 0;
-  padding-top: 6px;
+  padding-top: 8px;
   font-family: var(--design-font);
   font-size: 15px;
   font-weight: 600;
@@ -148,15 +149,16 @@
   margin-top: 12px;
 }
 .states > h2 {
-  margin: 0 0 12px;
+  margin: 0 0 9px;
   font-size: 20px;
   font-weight: 500;
 }
 .states > ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
   gap: 8px;
-  margin: 0;
+  /* The plates stand on the page's lines; the frame shown under the mouse reaches past them. */
+  margin: 0 -7px;
   padding: 0;
   list-style: none;
 }
@@ -188,7 +190,7 @@ dialog.gallery {
 }
 .choices {
   min-height: 0;
-  padding: 0 12px 20px;
+  padding: 0 17px 20px;
   overflow-y: auto;
   border-right: 1px solid var(--rr-border);
 }
@@ -200,8 +202,8 @@ dialog.gallery {
   align-items: center;
   gap: 8px;
   height: 52px;
-  margin: 0 -12px;
-  padding: 0 20px;
+  margin: 0 -17px;
+  padding: 0 24px;
   border-bottom: 1px solid var(--rr-border);
   background: var(--design-surface);
 }
@@ -229,7 +231,7 @@ dialog.gallery {
   box-shadow: inset 0 -2px 0 var(--design-primary);
 }
 .choices h3 {
-  margin: 18px 8px 4px;
+  margin: 18px 7px 4px;
   color: var(--design-muted);
   font-family: var(--design-font);
   font-size: 12px;
@@ -307,7 +309,7 @@ dialog.gallery {
   flex-direction: row;
   gap: 12px;
   min-height: 44px;
-  padding: 7px 10px;
+  padding: 7px;
   font-size: 14px;
   text-align: left;
 }
@@ -316,7 +318,7 @@ dialog.gallery {
   width: 52px;
 }
 .none {
-  margin: 20px 8px;
+  margin: 20px 7px;
   color: var(--design-muted);
 }
 .preview {
@@ -345,6 +347,11 @@ dialog.gallery {
   accent-color: var(--design-primary);
 }
 
+@media (pointer: coarse) {
+  .cardHead h2 {
+    padding-top: 12px;
+  }
+}
 @media (max-width: 760px) {
   .gallery :global(.dialog-body) {
     grid-template-columns: minmax(0, 1fr);

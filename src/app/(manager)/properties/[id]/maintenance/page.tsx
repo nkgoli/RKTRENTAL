@@ -64,7 +64,7 @@ export default async function PropertyMaintenancePage({
         unitId={unitId}
         createRequestControl={
           <Link
-            className="btn btn-primary"
+            className={`btn btn-primary${list.isEmpty ? '' : ' btn-sm'}`}
             href={maintenanceFormHref(
               propertyId,
               unitId,

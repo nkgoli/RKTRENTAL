@@ -1,0 +1,29 @@
+/* Every fact has room for a dot in front of it. At the start of a line that room lies outside the box,
+   where it is cut off. The other sides stay open for the focus ring of a link. */
+.dots {
+  display: block;
+  min-width: 0;
+  clip-path: inset(-8px -8px -8px -0.2em);
+}
+.dots > span {
+  display: block;
+  margin-left: -0.55em;
+}
+.dots > span > span {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding-left: 0.55em;
+}
+/* The dot stands in the middle of that room and the space before it. Its own space is kept for copying. */
+.dots i {
+  position: absolute;
+  left: -0.11em;
+  width: 0.8em;
+  font-style: normal;
+  text-align: center;
+  white-space: pre;
+}
+.dots > span a:focus-visible {
+  outline-offset: 0;
+}

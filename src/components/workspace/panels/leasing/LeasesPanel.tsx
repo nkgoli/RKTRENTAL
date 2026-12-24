@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Avatar, Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Dots } from '@/components/ui/Dots';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { NoticeToast } from '@/components/ui/Toast';
 import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
@@ -52,9 +53,9 @@ function LeaseCard({
   setupContext.set('property', lease.unit.property.id);
   if (scope.unitId) setupContext.set('unit', scope.unitId);
   return (
-    <li className={`${styles.leaseCard} row-link`} data-lease={lease.id}>
-      <Avatar initials={initials(name)} size="sm" />
-      <div className={styles.leaseMain}>
+    <li className={`${ux.leaseCard} row-link`} data-lease={lease.id}>
+      <Avatar initials={initials(name)} />
+      <div className={ux.leaseMain}>
         <strong>
           <Link
             className="row-anchor"
@@ -68,11 +69,16 @@ function LeaseCard({
           </Link>
         </strong>
         <small>
-          {showUnit && `${unit} · `}
-          {listedTerm(lease, now, nextStart)} · {formatMoney(Number(lease.monthlyRent))}/mo
+          <Dots
+            items={[
+              showUnit && unit,
+              listedTerm(lease, now, nextStart),
+              `${formatMoney(Number(lease.monthlyRent))}/mo`,
+            ]}
+          />
         </small>
       </div>
-      <div className={styles.leaseStatus}>
+      <div className={ux.leaseStatus}>
         <Badge
           tone={section === 'current' ? 'success' : section === 'upcoming' ? 'info' : 'neutral'}
         >
@@ -84,7 +90,7 @@ function LeaseCard({
           <small className="muted">{signLabel(lease.eSignStatus)}</small>
         )}
       </div>
-      <div className={styles.leaseActions}>
+      <div className={`${ux.leaseActions} row-end`}>
         {lease.status === 'DRAFT' ? (
           <Button
             href={`/leases/new?${setupContext}&draft=${encodeURIComponent(lease.id)}`}
@@ -101,7 +107,7 @@ function LeaseCard({
             tenantName={lease.tenants.length ? name : undefined}
             renewal={renewal}
             returnTo={scope.unitId ? 'unit' : 'property'}
-            text="Delete"
+            text={null}
           />
         )}
         {lease.status === 'ACTIVE' &&
@@ -192,12 +198,12 @@ export async function LeasesPanel({
     );
 
   return (
-    <section className={`${styles.panel} ${ux.panel}`} aria-label="Leases">
+    <section className={styles.panel} aria-label="Leases">
       {toast && <NoticeToast message={toast} tone="success" />}
       {/* Each section heading carries its own count. */}
       <div className={styles.pageHeader}>
         <h2>Leases</h2>
-        <div className={ux.actions}>
+        <div className={`${styles.headerActions} row-end`}>
           <Button href="/leases/templates" variant="ghost" size="sm">
             Lease templates
           </Button>
@@ -215,17 +221,17 @@ export async function LeasesPanel({
         sections.map((section) => (
           <section
             key={section.key}
-            className={styles.leaseSection}
+            className={ux.leaseSection}
             aria-label={`${section.title} leases`}
           >
             <h3>
               {section.title} <span className="muted">{section.leases.length}</span>
             </h3>
             {section.leases.length === 0 ? (
-              <p className={styles.sectionEmpty}>{section.empty}</p>
+              <p className={ux.sectionEmpty}>{section.empty}</p>
             ) : (
-              <div className="card flush">
-                <ul className={styles.leaseList}>
+              <div className={`card flush ${ux.list}`}>
+                <ul className={ux.leaseList}>
                   {(section.key === 'past' ? paginate(past, pastPage) : section.leases).map(
                     (lease) => (
                       <LeaseCard

@@ -5,7 +5,6 @@ import { KpiCard } from '@/components/dashboard/KpiCard';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Alert } from '@/components/ui/Feedback';
-import { Field } from '@/components/ui/Forms';
 import { requireManagerRole } from '@/lib/auth/access';
 import { listMortgages } from '@/lib/mortgages/service';
 import { formatMoney } from '@/lib/properties/format';
@@ -124,8 +123,12 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           {Object.entries({ ...range, ...expenses.asked }).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
-          <Field label="Property">
-            <AutoSubmitSelect name="property" defaultValue={selected?.propertyId ?? 'all'}>
+          <span className="field">
+            <AutoSubmitSelect
+              name="property"
+              aria-label="Property"
+              defaultValue={selected?.propertyId ?? 'all'}
+            >
               <option value="all">All properties ({overview.properties.length})</option>
               {overview.properties.map((p) => (
                 <option key={p.propertyId} value={p.propertyId}>
@@ -133,7 +136,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
                 </option>
               ))}
             </AutoSubmitSelect>
-          </Field>
+          </span>
           <noscript>
             <Button type="submit" variant="secondary" size="sm">
               Show
@@ -218,8 +221,8 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
       )}
 
       {/* One selected property: the chart takes the row; a one-bar NOI ranking adds nothing. */}
-      <section className={selected ? undefined : 'split'}>
-        <Card>
+      <section className={selected ? undefined : styles.charts}>
+        <Card className={styles.chartCard}>
           <CardHeader title="Income vs expenses" />
           <IncomeExpenseChart
             rows={monthly}

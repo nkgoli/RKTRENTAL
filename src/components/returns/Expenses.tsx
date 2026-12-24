@@ -179,7 +179,7 @@ export function Expenses({
                   <td data-cell="sum" className="num">
                     {amount}
                   </td>
-                  <td data-cell="edit">
+                  <td data-cell="edit" className="end">
                     <Button
                       size="sm"
                       variant="ghost"

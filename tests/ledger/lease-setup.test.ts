@@ -282,6 +282,6 @@ describe('payments provider pill', () => {
   it('calls the mock provider sandbox payments', () => {
     expect(paymentsProviderLabel({ provider: 'mock' }, 'Mock payments')).toBe('Sandbox payments');
     expect(paymentsProviderLabel({ provider: 'stripe' }, 'Stripe')).toBe('Stripe connected');
-    expect(paymentsProviderLabel(null, null)).toBe('No payments provider connected');
+    expect(paymentsProviderLabel(null, null)).toBe('No payments provider');
   });
 });

@@ -31,7 +31,7 @@ export function CardHead({
   children?: ReactNode;
 }) {
   return (
-    <div className={styles.cardHead}>
+    <div className="card-header">
       <h2 id={id}>{title}</h2>
       {children}
     </div>
@@ -70,7 +70,7 @@ export function SignaturesCard({
   const send =
     open && (kind === 'NOT_SENT' || kind === 'DECLINED' || (kind === 'OPEN' && !signers.length));
   return (
-    <section className={styles.card} aria-labelledby="lease-signatures">
+    <section className="card" aria-labelledby="lease-signatures">
       <CardHead title="Signatures" id="lease-signatures">
         <Badge tone={badge.tone}>{badge.label}</Badge>
       </CardHead>
@@ -173,7 +173,7 @@ export function AgreementTab({
         {paper ? (
           <Paper paper={paper} signers={signers} />
         ) : (
-          <div className={cx(styles.card, styles.noPaper)}>
+          <div className={cx('card', styles.noPaper)}>
             <p>No lease wording here.</p>
             <Link className="btn btn-secondary btn-sm" href={documentsHref}>
               Lease documents

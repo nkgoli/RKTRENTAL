@@ -4,6 +4,7 @@ import {
   applicationStatusTone,
 } from '@/app/(manager)/applications/status';
 import { Badge } from '@/components/ui/Badge';
+import { Dots } from '@/components/ui/Dots';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Feedback';
 import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
@@ -116,7 +117,7 @@ export async function ApplicationsPanel({
             </p>
           )}
         </div>
-        <div className={styles.headerActions}>
+        <div className={`${styles.headerActions} row-end`}>
           {archivedCount > 0 && (
             <Link className="btn btn-ghost btn-sm" href={toggleHref} aria-pressed={hideArchived}>
               {hideArchived ? 'Show archived' : 'Hide archived'}
@@ -164,12 +165,21 @@ export async function ApplicationsPanel({
                       <Link
                         href={`/properties/${scope.propertyId}?unit=${encodeURIComponent(group.unitId)}`}
                       >
-                        {group.items.map((item) => item.applicantName).join(' & ')} · {group.label}
+                        <Dots
+                          items={[
+                            group.items.map((item) => item.applicantName).join(' & '),
+                            group.label,
+                          ]}
+                        />
                       </Link>
                     </h3>
                     <small className="muted">
-                      {group.items.length > 1 ? `${group.items.length} applicants · ` : ''}Applied{' '}
-                      {date(group.items[0].appliedAt)}
+                      <Dots
+                        items={[
+                          group.items.length > 1 && `${group.items.length} applicants`,
+                          `Applied ${date(group.items[0].appliedAt)}`,
+                        ]}
+                      />
                     </small>
                   </div>
                   <ul className={`${styles.pills} ${ux.people}`}>

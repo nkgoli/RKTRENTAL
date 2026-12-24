@@ -90,11 +90,11 @@ export function PropertyMaintenanceList({
         className={`card flush ${styles.listCard}`}
         aria-labelledby="repair-requests-heading"
       >
-        <div className={`card-header ${styles.listHeader}`}>
+        <div className="card-header">
           <h2 id="repair-requests-heading">Repair requests</h2>
           {createRequestControl}
         </div>
-        <div className={styles.listHeader}>
+        <div className={styles.filters}>
           <MaintenanceFilters action={action} hidden={hidden} query={query} />
         </div>
         <div
@@ -125,19 +125,17 @@ export function PropertyMaintenanceList({
                 requests.map((request) => (
                   <tr key={request.id} id={`request-${request.id}`} className="row-link">
                     <td data-cell="title">
-                      <strong>
-                        <Link
-                          className="row-anchor"
-                          href={maintenanceFormHref(
-                            propertyId,
-                            request.unit.id,
-                            `/properties/${propertyId}/maintenance${maintenanceQueryString(query, { unit: unitId })}`,
-                            request.id,
-                          )}
-                        >
-                          {request.title}
-                        </Link>
-                      </strong>
+                      <Link
+                        className="row-anchor"
+                        href={maintenanceFormHref(
+                          propertyId,
+                          request.unit.id,
+                          `/properties/${propertyId}/maintenance${maintenanceQueryString(query, { unit: unitId })}`,
+                          request.id,
+                        )}
+                      >
+                        {request.title}
+                      </Link>
                       {request.description && (
                         <span className={styles.requestDescription}>{request.description}</span>
                       )}
@@ -172,16 +170,14 @@ export function PropertyMaintenanceList({
             </tbody>
           </Table>
         </div>
-        <div className={styles.listHeader}>
-          <MaintenanceListFooter
-            action={action}
-            hidden={hidden}
-            query={query}
-            page={list.page}
-            pageCount={list.pageCount}
-            total={list.total}
-          />
-        </div>
+        <MaintenanceListFooter
+          action={action}
+          hidden={hidden}
+          query={query}
+          page={list.page}
+          pageCount={list.pageCount}
+          total={list.total}
+        />
       </section>
     </>
   );

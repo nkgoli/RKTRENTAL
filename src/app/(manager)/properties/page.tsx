@@ -24,12 +24,13 @@ type View = 'grid' | 'list';
 
 type Row = { type: string; archived: boolean; unitCount: number; occupied: number; vacant: number };
 
-/** One occupancy indicator per property: label, fill % (multi-unit only) and whether to flag vacancy. */
+/** One occupancy indicator per property: label, fill % and whether to flag vacancy. */
 function occupancyOf(p: Row): { label: string; pct?: number; warm: boolean } {
   if (p.archived) return { label: 'Archived', warm: true };
   const full = p.vacant === 0 && p.unitCount > 0;
-  if (p.type === 'SINGLE_UNIT') return { label: full ? 'Occupied' : 'Vacant', warm: !full };
-  if (p.unitCount === 0) return { label: 'No units yet', warm: true };
+  if (p.type === 'SINGLE_UNIT')
+    return { label: full ? 'Occupied' : 'Vacant', pct: full ? 100 : 0, warm: !full };
+  if (p.unitCount === 0) return { label: 'No units yet', pct: 0, warm: true };
   return {
     label: `${p.occupied}/${p.unitCount} occupied`,
     pct: Math.round((p.occupied / p.unitCount) * 100),
@@ -114,7 +115,7 @@ export default async function PropertiesPage({
         <SearchField defaultValue={q} placeholder="Search by name or address" />
         {/* The page meta carries the count; the chips carry each filter's count. */}
         <div className={styles.filterRow}>
-          <nav className={styles.filters} aria-label="Property filters">
+          <nav className="chips" aria-label="Property filters">
             {FILTERS.map(({ key, label }) => {
               const count =
                 key === 'all' || key === 'multi' || key === 'single' || key === 'archived'
@@ -126,13 +127,13 @@ export default async function PropertiesPage({
                   key={key}
                   href={href(key, q, view)}
                   aria-current={key === filter ? 'page' : undefined}
-                  className={styles.filterLink}
+                  className="chip"
                 >
                   {label}
                   {count != null && (
                     <>
                       {' '}
-                      <span className={styles.count}>{count}</span>
+                      <small>{count}</small>
                     </>
                   )}
                 </Link>
@@ -144,14 +145,13 @@ export default async function PropertiesPage({
               </Link>
             )}
           </nav>
-          <div className={styles.viewToggle} role="group" aria-label="View">
+          <div className={`segmented ${styles.viewToggle}`} role="group" aria-label="View">
             {(['grid', 'list'] as const).map((v) => (
               <Link
                 scroll={false}
                 key={v}
                 href={href(filter, q, v)}
                 aria-current={v === view ? 'true' : undefined}
-                className={v === view ? styles.viewActive : undefined}
               >
                 {v === 'grid' ? 'Grid' : 'List'}
               </Link>

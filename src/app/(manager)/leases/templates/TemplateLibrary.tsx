@@ -9,7 +9,7 @@ import { chipLook } from '@/components/lease-document/TemplateSheet';
 import { fillWording } from '@/lib/lease-create/fields';
 import { contentOf } from '@/lib/lease-create/template-content';
 import type { TemplateProperty, TemplateSummary } from '@/lib/lease-create/template-service';
-import { STATE_CODES, STATE_NAMES, stateCode, stateName } from '@/lib/lease-create/us-states';
+import { STATE_CODES, plateName, stateCode, stateName } from '@/lib/lease-create/us-states';
 import { createTemplateAction, deleteLeaseTemplateAction } from './actions';
 import { NewTemplate } from './NewTemplate';
 import styles from './templates.module.css';
@@ -49,7 +49,7 @@ export function TemplateLibrary({
             <li key={code}>
               <Link className={styles.choice} href={`${LIBRARY}?new=${code}`} scroll={false}>
                 <StatePlate state={code} className={styles.miniPlate} />
-                <span>{STATE_NAMES[code]}</span>
+                <span>{plateName(code)}</span>
               </Link>
             </li>
           ))}

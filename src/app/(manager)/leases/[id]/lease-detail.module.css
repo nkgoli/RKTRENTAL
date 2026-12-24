@@ -1,9 +1,8 @@
-/* Lease detail: status strip, signing banner, tabs, then white 16px cards on the page background. */
+/* Lease detail: status strip, signing banner, tabs, then white cards on the page background. */
 .workspace {
   display: grid;
-  gap: 20px;
+  gap: var(--rr-gap);
   min-width: 0;
-  margin-top: -8px;
   font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -89,8 +88,8 @@
   align-items: center;
   gap: 10px 14px;
   min-width: 0;
-  padding: 12px 14px 12px 12px;
-  border-radius: 14px;
+  padding: 12px var(--rr-card-pad);
+  border-radius: var(--rr-card-radius);
   background: var(--hue-tint);
 }
 .bannerIcon {
@@ -123,44 +122,16 @@
   color: #3b4a62;
 }
 
-/* Section tabs: underline style, one row; phones swap "Documents" for "Docs". */
-.tabs {
-  display: flex;
-  gap: 28px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-bottom: 1px solid var(--rr-border);
-}
+/* Section tabs: phones swap "Documents" for "Docs". */
 .tabs a {
   position: relative;
-  display: flex;
-  align-items: center;
-  flex: none;
-  min-height: 44px;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
-  color: var(--design-muted);
-  font-size: 15px;
-  font-weight: 500;
-  text-decoration: none;
-}
-.tabs a:hover {
-  color: var(--design-text);
-}
-.tabs a[aria-current] {
-  color: var(--design-primary);
-  border-color: var(--design-primary);
-  font-weight: 600;
-}
-.tabs a:focus-visible {
-  outline-offset: -3px;
 }
 .tabShort {
   display: none;
 }
 .panel {
   display: grid;
-  gap: 20px;
+  gap: var(--rr-gap);
   min-width: 0;
 }
 
@@ -168,7 +139,7 @@
 .tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--rr-gap);
   margin: 0;
 }
 .tile {
@@ -221,56 +192,9 @@
   font-size: 13px;
 }
 
-/* Main content beside a quieter column. */
-.grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-.mainCol,
-.sideCol {
-  display: grid;
-  gap: 20px;
-  min-width: 0;
-}
+/* A card whose form fits itself to the card's width. */
 .card {
-  min-width: 0;
-  padding: var(--rr-card-pad);
-  border: 1px solid var(--rr-border);
-  border-radius: var(--rr-card-radius);
-  background: var(--design-surface);
   container-type: inline-size;
-}
-.cardHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  min-height: 32px;
-  margin-bottom: 16px;
-}
-.cardHead h2 {
-  margin: 0;
-  font-family: var(--design-heading-font);
-  font-size: 18px;
-  font-weight: 500;
-  line-height: 1.3;
-}
-.goLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 32px;
-  color: var(--design-primary);
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
-}
-.goLink:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .lateLine {
   margin: -4px 0 12px;
@@ -278,51 +202,37 @@
   font-weight: 600;
 }
 
-/* Label / value rows. */
-.facts {
+/* What the ledger under it is made from: one row of facts. */
+.terms {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px var(--rr-gap);
   margin: 0;
 }
-.facts > div {
-  display: grid;
-  grid-template-columns: minmax(84px, 0.7fr) minmax(0, 1.6fr);
-  gap: 12px;
-}
-.facts dt {
+.terms dt {
   color: var(--design-muted);
   font-size: 13px;
-  line-height: 1.6;
 }
-.facts dd {
-  margin: 0;
+.terms dd {
+  margin: 2px 0 0;
 }
-.facts dd small {
+.terms dd small {
   display: block;
   color: var(--design-muted);
   font-size: 13px;
-}
-.facts dd a {
-  color: var(--design-primary);
-  font-weight: 600;
-  text-decoration: none;
-}
-.facts dd a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 /* The lease, with signatures, terms and actions beside it. On a phone those come first. */
 .agreement {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 20px;
+  gap: var(--rr-gap);
   align-items: start;
 }
 .beside {
   display: grid;
   grid-column: 2;
   grid-row: 1;
-  gap: 16px;
+  gap: var(--rr-gap);
   min-width: 0;
 }
 .paperCol {
@@ -375,22 +285,14 @@
 
 /* Overview side column: Terms, Tenants, Unit and Documents as one card. */
 .details {
-  display: grid;
   padding: 0;
 }
 .details > section {
   min-width: 0;
-  padding: 20px 24px;
+  padding: var(--rr-card-pad);
 }
 .details > section + section {
   border-top: 1px solid var(--rr-border);
-}
-.details .cardHead {
-  min-height: 28px;
-  margin-bottom: 12px;
-}
-.details .cardHead h2 {
-  font-size: 16px;
 }
 .people {
   display: grid;
@@ -448,13 +350,13 @@
 .disclosure[open] {
   flex-basis: 100%;
 }
-.cardHead:has(> .disclosure[open]) {
+.card > :global(.card-header):has(> .disclosure[open]) {
   margin-bottom: 0;
 }
 .disclosure[open] > summary {
   display: none;
 }
-.card:has(.disclosure[open]) > .facts {
+.card:has(.disclosure[open]) > :global(.kv) {
   display: none;
 }
 .disclosureBody :global(.form) {
@@ -543,6 +445,10 @@
   color: var(--hue-ink);
   font-size: 12px;
   font-weight: 700;
+}
+/* The dots, not their button, end where the card's heading ends. */
+.fileMenu {
+  margin-right: -9px;
 }
 .fileMeta {
   display: grid;
@@ -641,18 +547,12 @@
   }
 }
 @media (max-width: 1023px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .tiles {
+  .tiles,
+  .terms {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 760px) {
-  .workspace {
-    gap: 16px;
-    margin-top: 4px;
-  }
   .progress {
     flex-basis: 100%;
     margin-left: 0;
@@ -690,18 +590,6 @@
   .tabShort {
     display: inline;
   }
-  .card {
-    padding: 20px 16px;
-  }
-  .details {
-    padding: 0;
-  }
-  .details > section {
-    padding: 18px 16px;
-  }
-  .facts > div {
-    grid-template-columns: 96px minmax(0, 1fr);
-  }
   .formActions :global(.btn) {
     flex: 1;
   }
@@ -717,8 +605,5 @@
   }
   .fileBadges:empty {
     display: none;
-  }
-  .goLink {
-    min-height: 44px;
   }
 }

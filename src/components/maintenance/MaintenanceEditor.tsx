@@ -611,6 +611,36 @@ export function MaintenanceEditor({
           </div>
         </section>
         <div className={styles.side}>
+          <section className={`card ${styles.requestContext}`} aria-labelledby="record-heading">
+            <h2 id="record-heading">Request record</h2>
+            <dl>
+              {record.reporter && (
+                <div>
+                  <dt>Reported by</dt>
+                  <dd>
+                    <a href={`/tenants/${record.reporter.id}`}>{record.reporter.name}</a>
+                  </dd>
+                </div>
+              )}
+              <div>
+                <dt>Opened</dt>
+                <dd>
+                  {/* Only the day is known of what a manager wrote down. */}
+                  <time dateTime={record.createdAt}>
+                    {record.entered ? openedDate(record.createdAt) : editorDate(record.createdAt)}
+                  </time>
+                </dd>
+              </div>
+              {record.completedAt && (
+                <div>
+                  <dt>Completed</dt>
+                  <dd>
+                    <time dateTime={record.completedAt}>{editorDate(record.completedAt)}</time>
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
           <section className={`card ${styles.activity}`} aria-labelledby="activity-heading">
             <h2 id="activity-heading">
               Activity <span className={styles.count}>{activity.length}</span>
@@ -674,36 +704,6 @@ export function MaintenanceEditor({
               </div>
               {feedbackFor('comment')}
             </form>
-          </section>
-          <section className={styles.requestContext} aria-labelledby="record-heading">
-            <h2 id="record-heading">Request record</h2>
-            <dl>
-              {record.reporter && (
-                <div>
-                  <dt>Reported by</dt>
-                  <dd>
-                    <a href={`/tenants/${record.reporter.id}`}>{record.reporter.name}</a>
-                  </dd>
-                </div>
-              )}
-              <div>
-                <dt>Opened</dt>
-                <dd>
-                  {/* Only the day is known of what a manager wrote down. */}
-                  <time dateTime={record.createdAt}>
-                    {record.entered ? openedDate(record.createdAt) : editorDate(record.createdAt)}
-                  </time>
-                </dd>
-              </div>
-              {record.completedAt && (
-                <div>
-                  <dt>Completed</dt>
-                  <dd>
-                    <time dateTime={record.completedAt}>{editorDate(record.completedAt)}</time>
-                  </dd>
-                </div>
-              )}
-            </dl>
           </section>
         </div>
       </div>

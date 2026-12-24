@@ -6,12 +6,13 @@ import {
   SearchField,
   AutoSubmitSelect,
   cx,
+  Dots,
   pageFrom,
   paginate,
+  Pagination,
 } from '@/components/ui';
 import { initials } from '@/lib/tenants/format';
 import type { organizationTenants } from '@/lib/tenants/queries';
-import { TenantPager } from './Pager';
 import styles from './tenants.module.css';
 import { unitName } from '@/lib/properties/format';
 
@@ -68,65 +69,62 @@ export function StatusView({
   const paged = paginate(shown, current, 10);
   return (
     <section className={styles.status} aria-labelledby="tenant-status-title">
-      <div className={styles.sectionHead}>
-        <h2 id="tenant-status-title">Payment setup</h2>
-      </div>
-      <div className={styles.period} role="group" aria-label="Lease period">
-        {(['current', 'upcoming'] as const).map((value) => (
-          <Link
-            key={value}
-            className={cx(styles.periodLink, period === value && styles.periodActive)}
-            aria-current={period === value ? 'true' : undefined}
-            href={href(q, property, value)}
-          >
-            {value === 'current' ? 'Current tenants' : 'Upcoming tenants'}
-          </Link>
-        ))}
-      </div>
-      <form
-        action="/tenants"
-        method="get"
-        role="search"
-        aria-label="Status filters"
-        className={styles.filters}
-      >
-        <input type="hidden" name="view" value="status" />
-        <input type="hidden" name="period" value={period} />
-        {needsPaymentMethod && <input type="hidden" name="needsPaymentMethod" value="1" />}
-        <label className={styles.filterField}>
-          <span>Search tenants</span>
-          <SearchField name="q" defaultValue={q} placeholder="Property, tenant or email" />
-        </label>
-        <label className={styles.filterField}>
-          <span>Property</span>
-          <AutoSubmitSelect name="property" defaultValue={property ?? ''}>
-            <option value="">All properties</option>
-            {properties.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </AutoSubmitSelect>
-        </label>
-        {(q || property || needsPaymentMethod) && (
-          <Link className="btn btn-ghost btn-sm" href={href(undefined, undefined, period)}>
-            Clear filters
-          </Link>
-        )}
-      </form>
-      <div className={styles.actions} style={{ justifyContent: 'space-between' }}>
-        <p className={styles.meta}>
-          {shown.length} {shown.length === 1 ? 'tenant' : 'tenants'}
-        </p>
-        <Link
-          className={cx(styles.chip, needsPaymentMethod && styles.chipActive)}
-          href={href(q, property, period, 1, !needsPaymentMethod)}
-          aria-current={needsPaymentMethod ? 'true' : undefined}
+      <Card>
+        <div className="card-header">
+          <h2 id="tenant-status-title">Payment setup</h2>
+          {(q || property || needsPaymentMethod) && (
+            <Link className="btn btn-ghost btn-sm" href={href(undefined, undefined, period)}>
+              Clear filters
+            </Link>
+          )}
+        </div>
+        <form
+          action="/tenants"
+          method="get"
+          role="search"
+          aria-label="Status filters"
+          className={styles.filters}
         >
-          Needs payment method · {attention}
-        </Link>
-      </div>
-      <Card flush className={styles.statusCard}>
+          <input type="hidden" name="view" value="status" />
+          <input type="hidden" name="period" value={period} />
+          {needsPaymentMethod && <input type="hidden" name="needsPaymentMethod" value="1" />}
+          <label className="field">
+            <span>Search tenants</span>
+            <SearchField name="q" defaultValue={q} placeholder="Property, tenant or email" />
+          </label>
+          <label className="field">
+            <span>Property</span>
+            <AutoSubmitSelect name="property" defaultValue={property ?? ''}>
+              <option value="">All properties</option>
+              {properties.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </AutoSubmitSelect>
+          </label>
+        </form>
+        <div className={cx('chips', styles.chips)} role="group" aria-label="Lease period">
+          {(['current', 'upcoming'] as const).map((value) => (
+            <Link
+              key={value}
+              className="chip"
+              aria-current={period === value ? 'true' : undefined}
+              href={href(q, property, value)}
+            >
+              {value === 'current' ? 'Current tenants' : 'Upcoming tenants'}
+            </Link>
+          ))}
+          <Link
+            className="chip"
+            href={href(q, property, period, 1, !needsPaymentMethod)}
+            aria-current={needsPaymentMethod ? 'true' : undefined}
+          >
+            Needs payment method · {attention}
+          </Link>
+        </div>
+      </Card>
+      <Card flush>
         <div role="region" aria-label="Tenant payment setup">
           {paged.length === 0 ? (
             <div className={styles.empty}>
@@ -135,7 +133,7 @@ export function StatusView({
             </div>
           ) : (
             paged.map((row) => (
-              <article className={styles.compactSetup} key={`${row.leaseId}:${row.tenant.id}`}>
+              <article className={styles.setup} key={`${row.leaseId}:${row.tenant.id}`}>
                 <Link
                   className={styles.person}
                   href={`/tenants/${row.tenant.id}?${new URLSearchParams({ returnTo: href(q, property, period, current, needsPaymentMethod) })}`}
@@ -144,8 +142,12 @@ export function StatusView({
                   <span>
                     <strong>{row.tenant.name}</strong>
                     <small>
-                      {row.property.name} ·{' '}
-                      {row.unit.isImplicit ? 'Single-unit' : unitName(row.unit.number)}
+                      <Dots
+                        items={[
+                          row.property.name,
+                          row.unit.isImplicit ? 'Single-unit' : unitName(row.unit.number),
+                        ]}
+                      />
                     </small>
                   </span>
                 </Link>
@@ -164,7 +166,7 @@ export function StatusView({
               </article>
             ))
           )}
-          <TenantPager
+          <Pagination
             page={current}
             total={shown.length}
             size={10}

@@ -11,6 +11,7 @@ import { Expenses } from '@/components/returns/Expenses';
 import type { MortgageView } from '@/components/returns/mortgage-view';
 import { Mortgages } from '@/components/returns/Mortgages';
 import { periodParams } from '@/lib/returns/period';
+import returnStyles from '@/components/returns/returns.module.css';
 import styles from './ReturnsWorkspace.module.css';
 
 const moneyCents = (amount: number) => formatMoney(amount / 100);
@@ -81,12 +82,12 @@ export function ReturnsWorkspace({
           },
         ]}
       />
-      <div className={styles.contentGrid}>
-        <Card>
+      <div className="split">
+        <Card className={returnStyles.chartCard}>
           <CardHeader title="Income vs expenses" />
           <IncomeExpenseChart rows={returns.monthly} label={`${title}: ${returns.period.label}`} />
         </Card>
-        <div className={styles.side}>
+        <div className="col">
           <Card>
             <CardHeader title="Income statement" />
             <dl className={styles.statement}>

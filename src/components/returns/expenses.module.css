@@ -58,15 +58,6 @@ ul.categories {
 .table td {
   padding-block: 8px;
 }
-.table th:first-child,
-.table td:first-child {
-  padding-left: var(--rr-card-pad);
-}
-/* The word ends where the card's other contents do. */
-.table [data-cell='edit'] {
-  padding-right: calc(var(--rr-card-pad) - 14px);
-  text-align: right;
-}
 .table [data-cell='date'] {
   white-space: nowrap;
 }
@@ -162,6 +153,5 @@ ul.categories {
   .table [data-cell='edit'] {
     grid-area: edit;
     justify-self: end;
-    margin-right: -14px;
   }
 }

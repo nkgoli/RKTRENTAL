@@ -18,7 +18,7 @@ export function IncomeExpenseChart({
 }) {
   const hasActivity = rows.some((row) => row.incomeCents !== 0 || row.expensesCents !== 0);
   return (
-    <div>
+    <div className={styles.chart}>
       {!hasActivity && (
         <p className={styles.empty}>No recorded income or expenses in this period.</p>
       )}

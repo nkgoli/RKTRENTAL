@@ -6,7 +6,7 @@ import { agreementText } from '@/lib/leases/core';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ScopedWorkspace } from '@/components/workspace/ScopedWorkspace';
 import { scopeFilterFrom } from '@/lib/workspace/scope';
-import { Badge, Card, Gallery, Pagination, Tabs, pageFrom, paginate } from '@/components/ui';
+import { Badge, Card, Dots, Gallery, Pagination, Tabs, pageFrom, paginate } from '@/components/ui';
 import type { BadgeTone } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { PhotoImage, fileKind } from '@/app/(manager)/properties/_components/Media';
@@ -421,7 +421,7 @@ export default async function DocumentsPage({
           />
         </UploadDialog>
 
-        <section className={styles.documentToolbar} aria-label="Find files">
+        <section className="card" aria-label="Find files">
           <DocumentFilters
             key={`${params.propertyId ?? ''}:${params.unitId ?? ''}`}
             query={query}
@@ -468,130 +468,138 @@ export default async function DocumentsPage({
           </Card>
         )}
         {matchingFiles.length > 0 && (
-          <>
-            <div className={styles.leaseGrid}>
-              <Card className={styles.panel}>
-                <div className={styles.panelHead}>
-                  <h2 className={styles.panelTitle}>Lease documents</h2>
-                  <span className={styles.caption}>
-                    {plural(allLeaseGroups.length, 'lease')} · {plural(leaseFileCount, 'file')}
-                  </span>
-                </div>
-                {leaseGroups.length ? (
-                  leaseGroups.map((group) => {
-                    const representative = group.files[0]!;
-                    const property = documentProperty(representative);
-                    const unit = documentUnit(representative);
-                    const tenants = group.lease?.tenants ?? [];
-                    const leaseHref = `/leases/${group.leaseId}?tab=documents`;
-                    const sections = leaseFileSections(group.files);
-                    const review = { href: leaseHref, label: 'Review lease' };
-                    const row = (file: LibraryDocument) => (
-                      <DocumentRow
-                        key={file.id}
-                        file={file}
-                        selectHref={selectHref(file)}
-                        review={review}
-                      />
+          <div className={styles.columns}>
+            <Card className={styles.panel}>
+              <div className="card-header">
+                <h2>Lease documents</h2>
+                <span className={styles.caption}>
+                  {plural(allLeaseGroups.length, 'lease')} · {plural(leaseFileCount, 'file')}
+                </span>
+              </div>
+              {leaseGroups.length ? (
+                leaseGroups.map((group) => {
+                  const representative = group.files[0]!;
+                  const property = documentProperty(representative);
+                  const unit = documentUnit(representative);
+                  const tenants = group.lease?.tenants ?? [];
+                  const leaseHref = `/leases/${group.leaseId}?tab=documents`;
+                  const sections = leaseFileSections(group.files);
+                  const review = { href: leaseHref, label: 'Review lease' };
+                  const row = (file: LibraryDocument) => (
+                    <DocumentRow
+                      key={file.id}
+                      file={file}
+                      selectHref={selectHref(file)}
+                      review={review}
+                    />
+                  );
+                  const missing = (text: string) =>
+                    kind === 'ALL' && (
+                      <div className={styles.missing}>
+                        <span>{text}</span>
+                        <Link href={leaseHref}>Add from the lease →</Link>
+                      </div>
                     );
-                    const missing = (text: string) =>
-                      kind === 'ALL' && (
-                        <div className={styles.missing}>
-                          <span>{text}</span>
-                          <Link href={leaseHref}>Add from the lease →</Link>
-                        </div>
-                      );
-                    return (
-                      <section
-                        key={group.leaseId}
-                        className={styles.leaseDocumentGroup}
-                        aria-label={leaseTitle(group)}
-                      >
-                        <div className={styles.leaseDocumentHeading}>
-                          <div>
-                            <Link className={styles.leaseLink} href={leaseHref}>
-                              {leaseTitle(group)}
-                            </Link>
-                            <div className={styles.documentRelatedLinks}>
-                              {property && (
-                                <Link href={`/properties/${property.id}`}>{property.name}</Link>
-                              )}
-                              {unit && property && <span aria-hidden="true"> · </span>}
-                              {unit && property && (
-                                <Link href={`/properties/${property.id}/units/${unit.id}`}>
-                                  {unitLabel(unit)}
-                                </Link>
-                              )}
-                              {tenants.map((tenant, index) => (
-                                <span key={tenant.id}>
-                                  {(property || index > 0) && <span aria-hidden="true"> · </span>}
-                                  <Link href={`/tenants/${tenant.id}`}>{tenant.name}</Link>
-                                </span>
-                              ))}
-                              <span> · {plural(group.files.length, 'file')}</span>
-                            </div>
-                          </div>
-                          <Link className="btn btn-secondary btn-sm" href={leaseHref}>
-                            Manage files
+                  return (
+                    <section
+                      key={group.leaseId}
+                      className={styles.leaseDocumentGroup}
+                      aria-label={leaseTitle(group)}
+                    >
+                      <div className={styles.leaseDocumentHeading}>
+                        <div>
+                          <Link className={styles.leaseLink} href={leaseHref}>
+                            {leaseTitle(group)}
                           </Link>
+                          <div className={styles.documentRelatedLinks}>
+                            <Dots
+                              items={[
+                                property && (
+                                  <Link key="property" href={`/properties/${property.id}`}>
+                                    {property.name}
+                                  </Link>
+                                ),
+                                unit && property && (
+                                  <Link
+                                    key="unit"
+                                    href={`/properties/${property.id}/units/${unit.id}`}
+                                  >
+                                    {unitLabel(unit)}
+                                  </Link>
+                                ),
+                                ...tenants.map((tenant) => (
+                                  <Link key={tenant.id} href={`/tenants/${tenant.id}`}>
+                                    {tenant.name}
+                                  </Link>
+                                )),
+                                plural(group.files.length, 'file'),
+                              ]}
+                            />
+                          </div>
                         </div>
-                        {(sections.agreement.length > 0 || kind === 'ALL') && (
-                          <div className={styles.fileSection}>
-                            <h3 className="eyebrow">
-                              {sections.agreement.some(isSignedDocument)
-                                ? 'Signed agreement'
-                                : 'Lease agreement'}
-                            </h3>
-                            {sections.agreement.length
-                              ? sections.agreement.map(row)
-                              : missing('No lease agreement uploaded for this lease')}
-                          </div>
-                        )}
-                        {(sections.addendums.length > 0 || kind === 'ALL') && (
-                          <div className={styles.fileSection}>
-                            <h3 className="eyebrow">Addendums</h3>
-                            {sections.addendums.length
-                              ? sections.addendums.map(row)
-                              : missing('No separate addendum uploaded for this lease')}
-                          </div>
-                        )}
-                        {sections.inspections.length > 0 && (
-                          <div className={styles.fileSection}>
-                            <h3 className="eyebrow">Inspections &amp; IDs</h3>
-                            {sections.inspections.map(row)}
-                          </div>
-                        )}
-                        {sections.other.length > 0 && (
-                          <div className={styles.fileSection}>
-                            <h3 className="eyebrow">Notices &amp; other files</h3>
-                            {sections.other.map(row)}
-                          </div>
-                        )}
-                      </section>
-                    );
-                  })
-                ) : (
-                  <EmptyState
-                    title="No lease documents in this view"
-                    action="View leases"
-                    href="/leases"
-                  />
-                )}
-                <Pagination
-                  page={leasePage}
-                  total={allLeaseGroups.length}
-                  size={LEASE_GROUPS_PER_PAGE}
-                  noun="leases"
-                  href={pageHref('leasePage')}
+                        <Link className="btn btn-secondary btn-sm" href={leaseHref}>
+                          Manage files
+                        </Link>
+                      </div>
+                      {(sections.agreement.length > 0 || kind === 'ALL') && (
+                        <div className={styles.fileSection}>
+                          <h3 className="eyebrow">
+                            {sections.agreement.some(isSignedDocument)
+                              ? 'Signed agreement'
+                              : 'Lease agreement'}
+                          </h3>
+                          {sections.agreement.length
+                            ? sections.agreement.map(row)
+                            : missing('No lease agreement uploaded for this lease')}
+                        </div>
+                      )}
+                      {(sections.addendums.length > 0 || kind === 'ALL') && (
+                        <div className={styles.fileSection}>
+                          <h3 className="eyebrow">Addendums</h3>
+                          {sections.addendums.length
+                            ? sections.addendums.map(row)
+                            : missing('No separate addendum uploaded for this lease')}
+                        </div>
+                      )}
+                      {sections.inspections.length > 0 && (
+                        <div className={styles.fileSection}>
+                          <h3 className="eyebrow">Inspections &amp; IDs</h3>
+                          {sections.inspections.map(row)}
+                        </div>
+                      )}
+                      {sections.other.length > 0 && (
+                        <div className={styles.fileSection}>
+                          <h3 className="eyebrow">Notices &amp; other files</h3>
+                          {sections.other.map(row)}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })
+              ) : (
+                <EmptyState
+                  size="inline"
+                  title="No lease documents in this view"
+                  action="View leases"
+                  href="/leases"
                 />
-              </Card>
+              )}
+              <Pagination
+                page={leasePage}
+                total={allLeaseGroups.length}
+                size={LEASE_GROUPS_PER_PAGE}
+                noun="leases"
+                href={pageHref('leasePage')}
+              />
+            </Card>
 
-              <Card
-                id="preview"
-                className={`${styles.panel} ${styles.previewCard} ${params.file ? '' : styles.previewOptional}`}
-                role="region"
-                aria-labelledby="preview-heading"
-              >
+            <Card
+              id="preview"
+              className={`${styles.previewCard} ${params.file ? '' : styles.previewOptional}`}
+              role="region"
+              aria-labelledby="preview-heading"
+            >
+              <div className={styles.previewBody}>
                 <p className="eyebrow">Preview</p>
                 {preview ? (
                   <>
@@ -685,116 +693,117 @@ export default async function DocumentsPage({
                     <p className="muted">Select a file to preview it.</p>
                   </>
                 )}
-              </Card>
-            </div>
+              </div>
+            </Card>
 
-            <div className={styles.secondaryGrid}>
-              <Card className={styles.panel} role="region" aria-labelledby="property-files-heading">
-                <div className={styles.panelHeadIcon}>
-                  <Icon name="documents" />
-                  <h2 id="property-files-heading" className={styles.panelTitle}>
-                    Property files
-                  </h2>
-                </div>
-                {propertyFiles.length ? (
-                  propertyFiles.map((file) => (
-                    <DocumentRow
-                      key={file.id}
-                      file={file}
-                      selectHref={selectHref(file)}
-                      owner={fileOwner(file)}
-                    />
-                  ))
-                ) : (
-                  <div className={styles.emptyPanel}>
-                    <h3>No property files in this view</h3>
-                    <Link className="btn btn-secondary btn-sm" href="/properties">
-                      View properties
-                      <Icon name="arrow-right" />
-                    </Link>
-                  </div>
+            <Card className={styles.panel} role="region" aria-labelledby="property-files-heading">
+              <div className="card-header">
+                <h2 id="property-files-heading">Property files</h2>
+                {allPropertyFiles.length > 0 && (
+                  <span className={styles.caption}>{plural(allPropertyFiles.length, 'file')}</span>
                 )}
-                <Pagination
-                  page={filesPage}
-                  total={allPropertyFiles.length}
-                  noun="files"
-                  href={pageHref('filesPage')}
-                />
-              </Card>
-              <Card className={styles.panel} role="region" aria-labelledby="photos-heading">
-                <div className={styles.panelHead}>
-                  <h2 id="photos-heading" className={styles.panelTitle}>
-                    Photos
-                  </h2>
-                  <span className={styles.caption}>{plural(allPhotos.length, 'photo')}</span>
-                </div>
-                {photos.length ? (
-                  <>
-                    <div className={styles.photoGrid}>
-                      <Gallery>
-                        {photos.map((photo, index) => {
-                          const property = documentProperty(photo);
-                          const unit = documentUnit(photo);
-                          return (
-                            <div key={photo.id} className={styles.documentPhotoCard}>
-                              <Link
-                                href={
-                                  property && unit
-                                    ? `/properties/${property.id}/units/${unit.id}`
-                                    : property
-                                      ? `/properties/${property.id}`
-                                      : '/documents'
-                                }
-                                aria-label={`Open ${property?.name ?? 'property'} photo · ${photo.name}`}
-                              >
-                                <PhotoImage photo={photo} index={index} />
-                              </Link>
-                              <div className={styles.documentPhotoMeta}>
-                                {property?.name ?? 'Portfolio photo'}
-                                {unit && ` · ${unitLabel(unit)}`}
-                                {' · '}
-                                {formatDate(photo.createdAt)}
-                              </div>
-                              <div className={styles.documentPhotoActions}>
-                                <a
-                                  className="icon-btn"
-                                  aria-label={`Preview ${photo.name} (opens in a new tab)`}
-                                  href={`/api/files/${photo.id}/preview`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  <Icon name="eye" />
-                                </a>
-                                <a
-                                  className="icon-btn"
-                                  aria-label={`Download ${photo.name}`}
-                                  href={`/api/files/${photo.id}/download`}
-                                >
-                                  <Icon name="download" />
-                                </a>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </Gallery>
-                    </div>
-                  </>
-                ) : (
-                  <EmptyState
-                    title="No photos in this view"
-                    action="View properties"
-                    href="/properties"
+              </div>
+              {propertyFiles.length ? (
+                propertyFiles.map((file) => (
+                  <DocumentRow
+                    key={file.id}
+                    file={file}
+                    selectHref={selectHref(file)}
+                    owner={fileOwner(file)}
                   />
-                )}
-                <Pagination
-                  page={photoPage}
-                  total={allPhotos.length}
-                  noun="photos"
-                  href={pageHref('photoPage')}
+                ))
+              ) : (
+                <EmptyState
+                  size="inline"
+                  title="No property files in this view"
+                  action="View properties"
+                  href="/properties"
                 />
-              </Card>
-            </div>
-          </>
+              )}
+              <Pagination
+                page={filesPage}
+                total={allPropertyFiles.length}
+                noun="files"
+                href={pageHref('filesPage')}
+              />
+            </Card>
+            <Card
+              className={`${styles.panel} ${styles.photos}`}
+              role="region"
+              aria-labelledby="photos-heading"
+            >
+              <div className="card-header">
+                <h2 id="photos-heading">Photos</h2>
+                <span className={styles.caption}>{plural(allPhotos.length, 'photo')}</span>
+              </div>
+              {photos.length ? (
+                <div className={styles.photoGrid}>
+                  <Gallery>
+                    {photos.map((photo, index) => {
+                      const property = documentProperty(photo);
+                      const unit = documentUnit(photo);
+                      return (
+                        <div key={photo.id} className={styles.documentPhotoCard}>
+                          <Link
+                            href={
+                              property && unit
+                                ? `/properties/${property.id}/units/${unit.id}`
+                                : property
+                                  ? `/properties/${property.id}`
+                                  : '/documents'
+                            }
+                            aria-label={`Open ${property?.name ?? 'property'} photo · ${photo.name}`}
+                          >
+                            <PhotoImage photo={photo} index={index} />
+                          </Link>
+                          <div className={styles.documentPhotoMeta}>
+                            <Dots
+                              items={[
+                                property?.name ?? 'Portfolio photo',
+                                unit && unitLabel(unit),
+                                formatDate(photo.createdAt),
+                              ]}
+                            />
+                          </div>
+                          <div className={styles.documentPhotoActions}>
+                            <a
+                              className="icon-btn"
+                              aria-label={`Preview ${photo.name} (opens in a new tab)`}
+                              href={`/api/files/${photo.id}/preview`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <Icon name="eye" />
+                            </a>
+                            <a
+                              className="icon-btn"
+                              aria-label={`Download ${photo.name}`}
+                              href={`/api/files/${photo.id}/download`}
+                            >
+                              <Icon name="download" />
+                            </a>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </Gallery>
+                </div>
+              ) : (
+                <EmptyState
+                  size="inline"
+                  title="No photos in this view"
+                  action="View properties"
+                  href="/properties"
+                />
+              )}
+              <Pagination
+                page={photoPage}
+                total={allPhotos.length}
+                noun="photos"
+                href={pageHref('photoPage')}
+              />
+            </Card>
+          </div>
         )}
       </div>
     </>

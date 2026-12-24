@@ -16,10 +16,9 @@
 }
 .tabs {
   overflow-x: auto;
-  scrollbar-width: thin;
-  padding-top: 4px;
+  scrollbar-width: none;
 }
-.tabs a {
+.tabs > * {
   flex: none;
 }
 .card-header {

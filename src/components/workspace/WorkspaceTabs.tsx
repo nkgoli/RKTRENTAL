@@ -42,7 +42,7 @@ export function WorkspaceTabs({ propertyId, unitId, activeTab }: { propertyId: s
     observer.observe(el);
     return () => { el.removeEventListener('scroll', update); observer.disconnect(); };
   }, [selected]);
-  return <nav ref={nav} className={`${styles.tabs} ${fade ? styles.tabsFade : ''}`} aria-label="Workspace sections">
+  return <nav ref={nav} className={`tabs ${styles.tabs} ${fade ? styles.tabsFade : ''}`} aria-label="Workspace sections">
     {tabs.map((tab) => {
       // Production RSC transitions to this report can remain pending after a
       // successful response. Use the same document navigation as its range
@@ -51,7 +51,7 @@ export function WorkspaceTabs({ propertyId, unitId, activeTab }: { propertyId: s
       return <TabLink
       key={tab.key}
       href={workspaceTabHref(propertyId, tab.key, selectedUnit, searchParams)}
-      className={`${styles.tab} ${selected === tab.key ? styles.active : ''}`}
+      className={styles.tab}
       aria-current={selected === tab.key ? 'page' : undefined}
     >{tab.label}</TabLink>;
     })}

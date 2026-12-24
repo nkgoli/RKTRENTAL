@@ -15,7 +15,13 @@ import type {
   TemplateSummary,
 } from '@/lib/lease-create/template-service';
 import type { TemplateContent } from '@/lib/lease-create/templates';
-import { STATE_CODES, STATE_NAMES, stateCode, type StateCode } from '@/lib/lease-create/us-states';
+import {
+  STATE_CODES,
+  STATE_NAMES,
+  plateName,
+  stateCode,
+  type StateCode,
+} from '@/lib/lease-create/us-states';
 import { createTemplateAction } from './actions';
 import styles from './templates.module.css';
 
@@ -220,7 +226,11 @@ export function NewTemplate({
                       ) : (
                         <StatePlate state={entry.state} className={styles.miniPlate} />
                       )}
-                      <span>{entry.label}</span>
+                      <span>
+                        {entry.source.kind === 'state' && entry.state
+                          ? plateName(entry.state)
+                          : entry.label}
+                      </span>
                       {entry.hint && <small>{entry.hint}</small>}
                     </label>
                   ))}

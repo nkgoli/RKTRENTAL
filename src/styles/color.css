@@ -131,6 +131,10 @@
   color: var(--hue-ink);
 }
 @media (min-width: 1024px) {
+  /* A header without a line under its title is as high as one with it. */
+  .topbar-head {
+    min-height: 66px;
+  }
   .topbar-tile {
     width: 56px;
     height: 56px;
@@ -285,6 +289,9 @@
   background: var(--design-surface);
   font-size: 12px;
   text-align: center;
+}
+.column {
+  background: color-mix(in srgb, var(--design-muted) 12%, var(--design-surface));
 }
 .column[data-hue] {
   background: var(--hue-tint);

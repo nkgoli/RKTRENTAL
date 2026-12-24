@@ -1,6 +1,7 @@
 .chart {
   container-type: inline-size;
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
@@ -36,11 +37,12 @@
   background: var(--chart-target);
 }
 
-/* Y axis | plot, then the x axis under the plot. */
+/* Y axis | plot, then the x axis under the plot. The plot takes the height that a card has left. */
 .frame {
   display: grid;
+  flex: 1;
   grid-template-columns: max-content minmax(0, 1fr);
-  grid-template-rows: var(--plot-height, 180px) auto;
+  grid-template-rows: minmax(var(--plot-height, 180px), 1fr) auto;
   column-gap: 12px;
   row-gap: 8px;
 }

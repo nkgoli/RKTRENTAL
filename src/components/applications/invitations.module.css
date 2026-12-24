@@ -3,7 +3,7 @@
    this module only lays them out. */
 .page {
   display: grid;
-  gap: 24px;
+  gap: var(--rr-gap);
   min-width: 0;
 }
 .public {
@@ -54,14 +54,6 @@
 .publicCard form > p {
   margin-top: 12px;
 }
-.eyebrow {
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--design-primary);
-  margin: 0 0 4px;
-}
 .title {
   margin: 8px 0;
   font-family: var(--design-heading-font);
@@ -69,31 +61,10 @@
   font-weight: 500;
   letter-spacing: -0.015em;
 }
-.intro {
-  color: var(--design-muted);
-  margin: 8px 0 24px;
-  max-width: 680px;
-}
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
-  align-items: start;
-}
-.card {
-  padding: 24px;
-  background: var(--design-surface);
-  border: 1px solid var(--rr-border);
-  border-radius: var(--design-radius);
-  min-width: 0;
-}
-.card h2,
-.cardHead h2,
-.listHead h2 {
-  margin: 0;
-  font-family: var(--design-heading-font);
-  font-size: 20px;
-  font-weight: 500;
+  gap: var(--rr-gap);
 }
 .formCard,
 .invitationsCard {
@@ -102,17 +73,10 @@
   align-content: start;
   min-width: 0;
 }
-.cardHead {
-  display: grid;
-  gap: 4px;
-}
-/* Invitations card title with its one action beside it. */
-.listHead {
-  display: flex;
+.formCard > :global(.card-header),
+.invitationsCard > :global(.card-header) {
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
+  margin-bottom: 0;
 }
 .caption,
 .muted,
@@ -143,10 +107,10 @@
 .field select,
 .field textarea {
   width: 100%;
-  min-height: 44px;
+  min-height: var(--rr-control);
   border: 1px solid #c3c9d4;
-  border-radius: 12px;
-  padding: 9px 14px;
+  border-radius: var(--rr-control-radius);
+  padding: 7px 14px;
   background: var(--design-surface);
   color: var(--design-text);
   font: inherit;
@@ -248,6 +212,10 @@
 .row:last-child {
   padding-bottom: 0;
 }
+.rows:first-child > .row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
 .row div {
   min-width: 0;
 }
@@ -287,15 +255,9 @@
   gap: 8px 12px;
   margin: 0;
 }
-@media (min-width: 1024px) {
-  .card {
-    padding: 32px;
-  }
-}
 @media (max-width: 900px) {
   .grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
   }
 }
 @media (max-width: 640px) {
@@ -304,9 +266,6 @@
   }
   .publicCard > :last-child {
     padding: 20px 18px 24px;
-  }
-  .card {
-    padding: 20px 16px;
   }
   .title {
     font-size: 26px;

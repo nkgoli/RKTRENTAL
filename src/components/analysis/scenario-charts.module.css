@@ -199,10 +199,11 @@
 .trend[data-tone='red'] {
   color: var(--design-danger);
 }
+/* As in the milestone table: tinted rows reach 16px beyond the card's lines, their text stands on
+   them. */
 .tableWrap {
   overflow-x: auto;
-  border: 1px solid var(--rr-border);
-  border-radius: 12px;
+  margin: 0 -16px;
 }
 .table {
   width: 100%;
@@ -345,6 +346,12 @@
   .metricsTable thead th,
   .metricsTable tbody th[scope='row'] {
     padding: 8px;
+  }
+  .metricsTable.metricsTable tr > :first-child {
+    padding-left: 16px;
+  }
+  .metricsTable.metricsTable tr > :last-child {
+    padding-right: 16px;
   }
   .metricsTable thead th {
     white-space: normal;

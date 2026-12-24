@@ -106,7 +106,7 @@ function Amount({ cents }: { cents: number }) {
 /** A quiet text link with a trailing arrow, e.g. "View rent ledger →". */
 function GoLink({ href, children, label }: { href: string; children: string; label?: string }) {
   return (
-    <a className={styles.goLink} href={href} aria-label={label}>
+    <a className="section-link" href={href} aria-label={label}>
       {children} <span aria-hidden="true">→</span>
     </a>
   );
@@ -396,12 +396,12 @@ export default async function LeaseDetailPage({
 
   /** Terms, tenants, unit and documents: one quiet column beside the overview's charges. */
   const detailsCard = (
-    <aside className={cx(styles.card, styles.details)} aria-label="Lease details">
+    <aside className={cx('card', styles.details)} aria-label="Lease details">
       <section aria-labelledby="lease-terms-card">
         <CardHead title="Terms" id="lease-terms-card">
           <GoLink href={tabHref('agreement')}>View lease</GoLink>
         </CardHead>
-        <dl className={styles.facts}>
+        <dl className="kv">
           <div>
             <dt>Term</dt>
             <dd>{termFact}</dd>
@@ -491,9 +491,9 @@ export default async function LeaseDetailPage({
 
   /** Rent, deposit and late fee beside the full ledger. */
   const paymentTermsCard = (
-    <section className={styles.card} aria-labelledby="lease-payment-terms">
+    <section className="card" aria-labelledby="lease-payment-terms">
       <CardHead title="Payment terms" id="lease-payment-terms" />
-      <dl className={styles.facts}>
+      <dl className={styles.terms}>
         <div>
           <dt>Rent</dt>
           <dd>
@@ -615,7 +615,7 @@ export default async function LeaseDetailPage({
         )}
 
         {/* Document links avoid the reproduced stalled client section transition. */}
-        <LeaseSectionNavigation activeTab={activeTab} className={styles.tabs}>
+        <LeaseSectionNavigation activeTab={activeTab} className={cx('tabs', styles.tabs)}>
           {LEASE_TABS.map((tab) => (
             <a
               key={tab.key}
@@ -659,9 +659,9 @@ export default async function LeaseDetailPage({
                   </div>
                 ))}
               </dl>
-              <div className={styles.grid}>
-                <div className={styles.mainCol}>
-                  <section className={styles.card} aria-labelledby="lease-charges">
+              <div className="split">
+                <div className="col">
+                  <section className="card" aria-labelledby="lease-charges">
                     <CardHead title="Charges" id="lease-charges">
                       <GoLink href={tabHref('payments')}>View rent ledger</GoLink>
                     </CardHead>
@@ -689,7 +689,7 @@ export default async function LeaseDetailPage({
                       reminderHrefs={reminderHrefs}
                     />
                   </section>
-                  <section className={styles.card} aria-labelledby="lease-activity-card">
+                  <section className="card" aria-labelledby="lease-activity-card">
                     <CardHead title="Activity" id="lease-activity-card">
                       {activities.length > 5 && (
                         <GoLink
@@ -737,7 +737,7 @@ export default async function LeaseDetailPage({
                     }
                   />
                 )}
-                <section className={styles.card} aria-labelledby="lease-terms-heading">
+                <section className={cx('card', styles.card)} aria-labelledby="lease-terms-heading">
                   <CardHead title="Terms" id="lease-terms-heading">
                     {reopenable ? (
                       <EditLeaseButton
@@ -761,7 +761,7 @@ export default async function LeaseDetailPage({
                       )
                     )}
                   </CardHead>
-                  <dl className={styles.facts}>
+                  <dl className="kv">
                     <div>
                       <dt>Term</dt>
                       <dd>{termFact}</dd>
@@ -801,7 +801,7 @@ export default async function LeaseDetailPage({
                 </section>
                 {(active || noticeGiven || moveOut) && (
                   <section
-                    className={styles.card}
+                    className={cx('card', styles.card)}
                     id="lease-notice-card"
                     aria-labelledby="lease-notice-heading"
                   >
@@ -823,7 +823,7 @@ export default async function LeaseDetailPage({
                         </FormDisclosure>
                       )}
                     </CardHead>
-                    <dl className={styles.facts}>
+                    <dl className="kv">
                       <div>
                         <dt>Given</dt>
                         <dd>
@@ -838,7 +838,7 @@ export default async function LeaseDetailPage({
                   </section>
                 )}
                 {paper?.kind === 'draft' && addendums.length > 0 && (
-                  <section className={styles.card} aria-labelledby="lease-addendums">
+                  <section className="card" aria-labelledby="lease-addendums">
                     <CardHead title="Addendums" id="lease-addendums" />
                     <ul className={signingStyles.files}>
                       {addendums.map(({ id, name, mimeType }) => (
@@ -877,7 +877,7 @@ export default async function LeaseDetailPage({
             </>
           )}
           {activeTab === 'documents' && (
-            <section className={styles.card} id="documents" aria-labelledby="lease-files">
+            <section className="card" id="documents" aria-labelledby="lease-files">
               <CardHead title="Lease documents" id="lease-files">
                 <GoLink href="/documents">Portfolio documents</GoLink>
               </CardHead>
@@ -899,57 +899,55 @@ export default async function LeaseDetailPage({
             </section>
           )}
           {activeTab === 'payments' && (
-            <div className={styles.grid}>
-              <div className={styles.mainCol}>
-                <RentLedger
-                  scope={ledgerScope}
-                  balanceCents={ledger.balanceCents}
-                  lastPayment={lastPayment}
-                  actions={
-                    <GoLink
-                      href={paymentsHref}
-                      label={`Payments: open ${lease.unit.isImplicit ? 'property' : 'unit'} Payments to create charges and send reminders`}
-                    >
-                      Payments
-                    </GoLink>
-                  }
-                  notes={ledgerNotes}
-                  footer={
-                    <>
-                      <GoLink href={ledgerHref}>Full ledger &amp; reminder review</GoLink>
-                      {earlier.length > 0 && (
-                        <RentStartButton
-                          leaseId={lease.id}
-                          placeLabel={title}
-                          starts={earlier}
-                          kind="earlier"
-                        />
-                      )}
-                    </>
-                  }
-                >
-                  <RentLedgerRows
-                    groups={[
-                      {
-                        id: lease.id,
-                        heading: title,
-                        meta: '',
-                        balanceCents: ledger.balanceCents,
-                        active,
-                        rows: ledgerRows,
-                        payments: toPaymentViews(ledger.payments),
-                      },
-                    ]}
-                    groupHeadings={false}
-                    reminderHrefs={reminderHrefs}
-                  />
-                </RentLedger>
-              </div>
-              <div className={styles.sideCol}>{paymentTermsCard}</div>
-            </div>
+            <>
+              {paymentTermsCard}
+              <RentLedger
+                scope={ledgerScope}
+                balanceCents={ledger.balanceCents}
+                lastPayment={lastPayment}
+                actions={
+                  <GoLink
+                    href={paymentsHref}
+                    label={`Payments: open ${lease.unit.isImplicit ? 'property' : 'unit'} Payments to create charges and send reminders`}
+                  >
+                    Payments
+                  </GoLink>
+                }
+                notes={ledgerNotes}
+                footer={
+                  <>
+                    <GoLink href={ledgerHref}>Full ledger &amp; reminder review</GoLink>
+                    {earlier.length > 0 && (
+                      <RentStartButton
+                        leaseId={lease.id}
+                        placeLabel={title}
+                        starts={earlier}
+                        kind="earlier"
+                      />
+                    )}
+                  </>
+                }
+              >
+                <RentLedgerRows
+                  groups={[
+                    {
+                      id: lease.id,
+                      heading: title,
+                      meta: '',
+                      balanceCents: ledger.balanceCents,
+                      active,
+                      rows: ledgerRows,
+                      payments: toPaymentViews(ledger.payments),
+                    },
+                  ]}
+                  groupHeadings={false}
+                  reminderHrefs={reminderHrefs}
+                />
+              </RentLedger>
+            </>
           )}
           {activeTab === 'activity' && (
-            <section className={styles.card} aria-labelledby="lease-activity-heading">
+            <section className="card" aria-labelledby="lease-activity-heading">
               <CardHead title="Activity" id="lease-activity-heading" />
               {activityList(activities)}
             </section>

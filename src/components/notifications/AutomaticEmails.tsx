@@ -128,7 +128,9 @@ export function AutomaticEmails({
                   <th scope="col">Tenant</th>
                   <th scope="col">Email</th>
                   <th scope="col">Date</th>
-                  <th scope="col">Status</th>
+                  <th scope="col" className="end">
+                    Status
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -186,7 +188,7 @@ function Row({ kind, subject, recipient, tenant, mail }: SentNotice) {
           <LocalTime value={mail.at} />
         </span>
       </td>
-      <td data-cell="status">
+      <td data-cell="status" className="end">
         {mail.state === 'kept' ? (
           <MailNote mail={mail} name={name} />
         ) : mail.state === 'sent' ? (

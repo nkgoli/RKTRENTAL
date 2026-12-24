@@ -8,14 +8,18 @@
   grid-auto-flow: column;
   grid-auto-columns: minmax(220px, 1fr);
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
   overflow-x: auto;
   padding-bottom: 12px;
   scroll-snap-type: x proximity;
 }
 .board :global(.column) {
   min-width: 0;
+  padding: 8px;
   scroll-snap-align: start;
+}
+.board :global(.column h4) {
+  padding: 4px 4px 0;
 }
 .board :global(.ticket) {
   border-color: transparent;

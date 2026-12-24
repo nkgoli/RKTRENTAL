@@ -3,9 +3,6 @@
   align-items: flex-end;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--rr-border);
-  border-radius: var(--design-radius);
 }
 .filters label {
   flex: 1 1 145px;

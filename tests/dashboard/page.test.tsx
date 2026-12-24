@@ -20,6 +20,7 @@ vi.mock('@/lib/ledger', async (original) => ({
 }));
 import DashboardPage from '@/app/(manager)/dashboard/page';
 import DashboardError from '@/app/(manager)/dashboard/error';
+import { wordsOf } from '../support/line';
 
 const empty: DashboardView = {
   monthLabel: 'October 2026',
@@ -121,8 +122,8 @@ describe('dashboard presentation', () => {
     expect(html).toContain('1 lease late · $250');
     expect(html).toContain('Chloe Fisher');
     expect(html).not.toContain('Review each ledger');
-    expect(html).toContain('1 awaiting consent · 2 ready');
-    expect(html).toContain('Kitchen sink leak · Maple Court · Unit 4B');
+    expect(wordsOf(html)).toContain('1 awaiting consent · 2 ready');
+    expect(wordsOf(html)).toContain('Kitchen sink leak · Maple Court · Unit 4B');
     expect(html).toContain('href="/maintenance/req-1/edit"');
     expect(html).toContain('href="/leases/lease-a"');
     expect(html).toContain('href="/properties/property-a/units/unit-a"');

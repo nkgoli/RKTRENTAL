@@ -2,7 +2,7 @@
    "Hypothetical" marker, a calm summary card, chip pickers and toggle legends. */
 /* On Compare the saved-case comparison follows in the same panel. */
 .compare {
-  margin-bottom: 20px;
+  margin-bottom: var(--rr-gap);
 }
 .intro {
   display: grid;
@@ -89,6 +89,7 @@
 .picker legend {
   width: 100%;
   margin-bottom: 8px;
+  padding: 0;
   font-size: 13px;
   font-weight: 500;
   color: var(--design-text);
@@ -182,6 +183,12 @@
   padding-top: 16px;
   border-top: 1px solid var(--rr-border);
 }
+/* Three figures over four: both rows use the same columns. */
+@media (min-width: 641px) {
+  .summary > dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .propertyRow th,
 .propertyRow td {
   font-weight: 600 !important;
@@ -203,11 +210,13 @@
   gap: 12px;
   min-width: 0;
 }
-/* The growth chart's legend doubles as the highlight toggle. */
+/* The growth chart's legend doubles as the highlight toggle. Its first mark stands on the card's
+   line. */
 .focus {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 6px;
+  margin-left: -11px;
 }
 .focus button[type] {
   display: inline-flex;
@@ -241,6 +250,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+/* Best and Worst line up, however long the figure after them is. */
+.cell > span {
+  min-width: 80px;
 }
 .badge {
   padding: 1px 6px;

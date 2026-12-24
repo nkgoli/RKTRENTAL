@@ -90,16 +90,16 @@ export function WorkspaceMedia({ target, photos, files }: { target: Target; phot
       </div>) : <p className={styles.empty}>No photos yet.</p>}
     </div>
 
-    <div className={styles.documents}>
+    <div>
       <h4>{target.kind === 'property' ? 'Property documents' : 'Unit documents'}</h4>
       <FileList files={files} empty="No documents yet." />
     </div>
 
     <div className={styles.upload} id="photos">
       <div className={styles.uploadHeader}>
-        <div role="group" aria-label="Upload type" className={styles.switch}>
-          <button type="button" aria-pressed={mode === 'photo'} className={mode === 'photo' ? styles.selected : ''} onClick={() => setMode('photo')}>Photos</button>
-          <button type="button" aria-pressed={mode === 'document'} className={mode === 'document' ? styles.selected : ''} onClick={() => setMode('document')}>Documents</button>
+        <div role="group" aria-label="Upload type" className="segmented">
+          <button type="button" aria-pressed={mode === 'photo'} onClick={() => setMode('photo')}>Photos</button>
+          <button type="button" aria-pressed={mode === 'document'} onClick={() => setMode('document')}>Documents</button>
         </div>
         {max !== null && <span className={styles.count}>{photos.length} of {max} photos</span>}
       </div>

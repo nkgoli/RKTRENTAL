@@ -3,7 +3,9 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { cx } from '@/components/ui/cx';
 import { Dialog } from '@/components/ui/Dialog';
+import { Dots } from '@/components/ui/Dots';
 import type { PaymentEntry } from '@/lib/ledger';
 import { formatMoney } from '@/lib/ledger/statement';
 import {
@@ -65,15 +67,15 @@ export function RentLedger({
   const titleId = useId();
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return (
-    <section className={styles.card} aria-labelledby={titleId}>
-      <header className={styles.header}>
-        <div className={styles.titleBlock}>
+    <section className="card" aria-labelledby={titleId}>
+      <header className="card-header">
+        <div>
           <Heading id={titleId}>Rent ledger</Heading>
           <p className={styles.scope} data-testid="ledger-scope">
             {scope}
           </p>
         </div>
-        {actions && <div className={styles.actions}>{actions}</div>}
+        {actions && <div className={cx('row-end', styles.actions)}>{actions}</div>}
       </header>
       <dl className={styles.facts}>
         <div>
@@ -127,11 +129,7 @@ function PaymentHistory({
       <summary>
         Payment history ({payments.length} {payments.length === 1 ? 'payment' : 'payments'})
       </summary>
-      <ul
-        className={styles.historyList}
-        data-editable={payments.some((p) => p.entry || p.unanswered) || undefined}
-        aria-label={`Payments on ${group.heading}`}
-      >
+      <ul className={styles.historyList} aria-label={`Payments on ${group.heading}`}>
         {payments.map((p) => {
           const pill = PAYMENT_PILL[p.status];
           const { entry } = p;
@@ -140,14 +138,14 @@ function PaymentHistory({
               <span className={styles.main}>
                 <strong>{p.reference}</strong>
                 <small>
-                  {[
-                    p.dateLabel,
-                    p.method === p.reference ? '' : p.method,
-                    p.unanswered && 'No answer from the bank',
-                    p.note,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  <Dots
+                    items={[
+                      p.dateLabel,
+                      p.method !== p.reference && p.method,
+                      p.unanswered && 'No answer from the bank',
+                      p.note,
+                    ]}
+                  />
                 </small>
               </span>
               <span className={styles.status}>
@@ -261,8 +259,7 @@ export function RentLedgerRows({
         <span className={styles.main}>
           <strong>{row.description}</strong>
           <small>
-            {compact ? '' : `${row.type} · `}Due {row.dateLabel}
-            {paid ? ` · Paid ${paid}` : ''}
+            <Dots items={[!compact && row.type, `Due ${row.dateLabel}`, paid && `Paid ${paid}`]} />
           </small>
         </span>
         <span className={styles.status}>
@@ -296,7 +293,7 @@ export function RentLedgerRows({
   return (
     <>
       {showViews && (
-        <div className={styles.views} role="group" aria-label="Ledger view">
+        <div className={cx('segmented', styles.views)} role="group" aria-label="Ledger view">
           {VIEWS.map((v) => (
             <button
               key={v.key}

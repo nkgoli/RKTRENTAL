@@ -4,6 +4,7 @@ import { areaHue } from '../art/hues';
 import { Scene, type SceneName } from '../art/Scene';
 import { Icon } from '../shell/Icons';
 import { cx } from './cx';
+import { Dots } from './Dots';
 
 export type SummaryStat = {
   label: string;
@@ -32,6 +33,10 @@ export type SummaryBandProps = {
   scene?: SceneName;
 };
 
+/** A line of facts breaks between them. */
+const facts = (detail: ReactNode) =>
+  typeof detail === 'string' ? <Dots items={detail} /> : detail;
+
 /**
  * The screen's single most important number in a white bordered surface (Designs/redisgn),
  * with quiet inset stat cards beside it on desktop and as one inset list below it on phones.
@@ -58,7 +63,7 @@ export function SummaryBand({
       <div className="summary-band-main">
         <p className="eyebrow">{eyebrow}</p>
         <p className={cx('summary-band-value', danger && 'danger')}>{value}</p>
-        {detail && <p className="summary-band-detail">{detail}</p>}
+        {detail && <p className="summary-band-detail">{facts(detail)}</p>}
         {progress && (
           <div className={cx('summary-band-progress', progress.tone === 'accent' && 'accent')}>
             <span>{progress.label}</span>
@@ -85,7 +90,7 @@ export function SummaryBand({
                 {stat.icon && <Icon name={stat.icon} />}
                 <span className="summary-stat-label">{stat.label}</span>
                 <strong>{stat.value}</strong>
-                {stat.detail && <small>{stat.detail}</small>}
+                {stat.detail && <small>{facts(stat.detail)}</small>}
               </>
             );
             const hue = stat.icon && areaHue(stat.icon);

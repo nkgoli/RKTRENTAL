@@ -10,7 +10,7 @@ import { useInvite } from '@/components/mail/useInvite';
 import { ownersMatching } from '@/components/owners/ChooseOwner';
 import { OwnerDialog } from '@/components/owners/OwnerDialog';
 import { Icon } from '@/components/shell/Icons';
-import { Avatar, Badge, Button, Card, cx, SearchInput, Table, useToast } from '@/components/ui';
+import { Avatar, Badge, Button, Card, SearchInput, Table, useToast } from '@/components/ui';
 import type { MailChannel } from '@/lib/mail/channel';
 import type { OwnerRow } from '@/lib/owners/service';
 import { initials } from '@/lib/properties/format';
@@ -64,15 +64,17 @@ export function OwnerList({
           />
         </div>
       )}
-      <Card flush className={people.tableCard}>
+      <Card flush>
         {found.length ? (
-          <Table mobile="cards" className={cx(people.table, styles.table)}>
+          <Table mobile="cards" className={styles.table}>
             <thead>
               <tr>
                 <th scope="col">Owner</th>
                 <th scope="col">Properties</th>
                 <th scope="col">Login</th>
-                <th scope="col">Actions</th>
+                <th scope="col" className="end">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -172,7 +174,7 @@ function Row({
           {!manager && login.mail && <MailNote mail={login.mail} name={name} />}
         </div>
       </td>
-      <td data-cell="actions">
+      <td data-cell="actions" className="end">
         {!manager && (
           <div className={styles.actions}>
             {login.state !== 'active' &&

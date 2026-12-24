@@ -181,23 +181,39 @@ p {
 }
 .grid-2 {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--rr-gap);
 }
 .grid-3 {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--rr-gap);
 }
 .grid-4 {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--rr-gap);
 }
+/* A wide column beside a narrow one. Both end on one line: the last card of the shorter one is
+   as much longer. */
 .split {
   display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  gap: var(--rr-gap);
+}
+.split > .col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rr-gap);
+  min-width: 0;
+}
+.split > .col > :last-child {
+  flex: 1;
+}
+@media (max-width: 1160px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .app {
@@ -450,7 +466,6 @@ p {
 }
 @media (min-width: 1024px) {
   .topbar {
-    align-items: flex-end;
     flex-wrap: nowrap;
     padding: 24px var(--rr-gutter) 16px;
   }
@@ -908,54 +923,50 @@ button.switch:disabled {
   cursor: not-allowed;
 }
 
+/* One bar for each step, all of one width, with its name under it. */
 .steps {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
-  counter-reset: step;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .steps li {
-  list-style: none;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: 8px;
-  background: var(--design-surface);
-  border: 1px solid var(--rr-border);
-  font-size: 14px;
-  font-weight: 500;
   color: var(--design-muted);
-  counter-increment: step;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
 }
 .steps li::before {
-  content: counter(step);
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--rr-subtle);
-  font-size: 12px;
+  content: '';
+  display: block;
+  height: 5px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: #dfe6f2;
 }
 .steps li.done {
   color: var(--rr-ok);
 }
 .steps li.done::before {
-  content: '\2713';
-  background: var(--rr-ok-bg);
+  background: var(--rr-ok);
 }
 .steps li.current {
   color: var(--design-primary);
-  border-color: var(--design-primary);
+  font-weight: 600;
 }
 .steps li.current::before {
   background: var(--design-primary);
-  color: #fff;
 }
-.steps {
-  padding: 0;
-  margin: 0;
+@media (max-width: 640px) {
+  .steps {
+    gap: 6px;
+  }
+  .steps li {
+    font-size: 12px;
+  }
 }
 
 .photo {
@@ -1058,18 +1069,30 @@ button.switch:disabled {
 .list-item:last-child {
   border-bottom: 0;
 }
+/* Facts: the labels are as wide as the longest one. A row may stand in a <div>. */
 .kv {
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 10px 16px;
+  margin: 0;
   font-size: 14px;
+}
+.kv > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
 .kv dt {
   color: var(--design-muted);
 }
 .kv dd {
   margin: 0;
-  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.kv dd small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 13px;
 }
 .kanban {
   display: grid;
@@ -1538,10 +1561,19 @@ button.switch:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px var(--rr-card-pad);
+  padding: 10px 0;
   border-top: 1px solid var(--rr-border);
   font-size: 13px;
   color: var(--design-muted);
+}
+.card.flush .pager {
+  padding-inline: var(--rr-card-pad);
+}
+.card:not(.flush) > .pager:last-child {
+  padding-bottom: 0;
+}
+.pager > .btn-ghost:last-child {
+  margin-right: -15px;
 }
 .pager-links {
   display: flex;
@@ -1619,7 +1651,6 @@ button.switch:disabled {
 
 /* Phone and small tablet: one column, actions under the title, tables scroll in their card. */
 @media (max-width: 900px) {
-  .split,
   .grid-2,
   .grid-3,
   .form-row,
@@ -1645,12 +1676,6 @@ button.switch:disabled {
   .kpis,
   .kpis.three {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .kv {
-    grid-template-columns: minmax(96px, 38%) minmax(0, 1fr);
-  }
-  .kv dd {
-    overflow-wrap: anywhere;
   }
   .gallery {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1923,9 +1948,12 @@ h4 {
     min-height: 0;
     overflow-y: auto;
     scrollbar-width: thin;
-    scrollbar-gutter: stable;
-    margin-inline: -4px;
-    padding-inline: 4px;
+    /* The scrollbar stands in the sidebar's padding, so entries are as wide as what is around them. */
+    margin-inline: -14px;
+    padding-inline: 14px;
+  }
+  .nav-section {
+    width: 211px;
   }
 }
 
@@ -2010,10 +2038,15 @@ h4 {
   background: var(--rr-primary-tint);
   text-decoration: none;
 }
+/* The same shape as a small secondary button. */
 .action-secondary {
-  border-color: var(--rr-border-strong);
+  padding: 0 14px;
+  border-color: var(--rr-border);
+  border-radius: 999px;
   background: var(--design-surface);
   color: var(--design-text);
+  font-size: 14px;
+  box-shadow: var(--rr-shadow);
 }
 .action-secondary:hover {
   background: var(--rr-hover);
@@ -2220,14 +2253,14 @@ h4 {
 .filterbar select,
 .filterbar input[type='date'],
 .filterbar input[type='month'] {
-  min-height: 36px;
+  min-height: var(--rr-control);
   padding: 6px 10px;
   border: 1px solid var(--rr-border-strong);
-  border-radius: 8px;
+  border-radius: var(--rr-control-radius);
   background: var(--design-surface);
   color: var(--design-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
 }
 .filterbar-end {
   display: inline-flex;
@@ -2638,6 +2671,8 @@ h4 {
 @media (max-width: 640px) {
   :root {
     --rr-control: 44px;
+    /* As far in as the page itself, and as the summary band. */
+    --rr-card-pad: 16px;
   }
   .sidebar-signout {
     width: 44px;
@@ -2841,7 +2876,7 @@ h4 {
     grid-column: 1 / -1;
   }
   .table[data-mobile='cards'] .cell-main {
-    gap: 10px;
+    gap: 12px;
   }
   .table[data-mobile='cards'] .cell-main small {
     white-space: normal;

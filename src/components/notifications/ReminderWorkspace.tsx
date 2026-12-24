@@ -68,8 +68,12 @@ function ChargeSummary({ snapshot }: { snapshot: ReminderSnapshot }) {
       </div>
       {fees > 0 && (
         <p>
-          Rent and other charges {money(snapshot.amountCents - fees)}{' '}
-          <span>· Assessed late fees {money(fees)}</span>
+          <Dots
+            items={[
+              `Rent and other charges ${money(snapshot.amountCents - fees)}`,
+              `Assessed late fees ${money(fees)}`,
+            ]}
+          />
         </p>
       )}
       {snapshot.pendingCents > 0 && (

@@ -89,6 +89,12 @@
     grid-auto-columns: minmax(0, 1fr);
   }
 }
+/* Under the column's title */
+.none {
+  margin: 0 4px;
+  color: var(--design-muted);
+  font-size: 13px;
+}
 @media (max-width: 640px) {
   .board :global(.kanban) {
     grid-auto-flow: row;

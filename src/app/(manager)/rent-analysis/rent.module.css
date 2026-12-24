@@ -135,9 +135,10 @@
   .notice {
     flex-direction: column;
     align-items: stretch;
+    gap: 0;
   }
   .notice :global(.btn-ghost) {
-    margin: 0 0 0 -15px;
+    margin: 0 0 -8px -15px;
   }
   .workspace {
     gap: 16px;

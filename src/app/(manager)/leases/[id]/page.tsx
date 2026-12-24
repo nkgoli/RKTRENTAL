@@ -47,7 +47,7 @@ import { canReopen } from '@/lib/leases/reopen';
 import { termsLocked } from '@/lib/leases/service';
 import { sessionChannel } from '@/lib/mail/channel';
 import { propertiesDb } from '@/lib/properties/data';
-import { formatAddress, formatDate, initials, unitName, wholeDays } from '@/lib/properties/format';
+import { addressLine, formatDate, initials, unitName, wholeDays } from '@/lib/properties/format';
 import { EditTermsForm, FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
 import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
 import { EditLeaseButton } from './EditLeaseButton';
@@ -486,7 +486,7 @@ export default async function LeaseDetailPage({
                 </>
               )}
             </p>
-            <p className="muted">{formatAddress(property)}</p>
+            <p className="muted">{addressLine(property)}</p>
           </div>
         </div>
       </section>

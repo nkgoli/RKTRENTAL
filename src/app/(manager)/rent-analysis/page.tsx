@@ -13,7 +13,7 @@ import { Card } from '@/components/ui';
 import { Field } from '@/components/ui/Forms';
 import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
 import { EmptyState } from '@/components/RouteStates';
-import { formatAddress, formatMoney, unitName } from '@/lib/properties/format';
+import { addressLine, formatAddress, formatMoney, unitName } from '@/lib/properties/format';
 import {
   buildCompsHref,
   explicitFiltersFromQuery,
@@ -134,7 +134,7 @@ export default async function RentAnalysisPage({
   const vacant = property.units.filter((u) => u.status === 'VACANT').length;
   const unitCount = property.units.length;
   const meta = [
-    formatAddress(property),
+    addressLine(property),
     implicit ? null : `${unitCount} ${unitCount === 1 ? 'unit' : 'units'}`,
     implicit || !vacant ? null : `${vacant} vacant`,
   ]
@@ -200,7 +200,7 @@ export default async function RentAnalysisPage({
         {!implicit && (
           <Card flush>
             <div className="card-header">
-              <h2>Every unit vs saved market rent</h2>
+              <h3>Every unit vs saved market rent</h3>
               {!!unitCount && (
                 <div className={styles.badges}>
                   {below > 0 && <Badge tone="info">{below} below market</Badge>}

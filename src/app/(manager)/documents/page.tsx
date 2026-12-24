@@ -123,18 +123,24 @@ function LockIcon() {
 
 function FileMeta({ file, withKind = true }: { file: LibraryDocument; withKind?: boolean }) {
   const type = fileKind(file.mimeType);
-  const meta = [
-    ...(withKind ? [KIND_LABELS[file.kind]] : []),
-    formatDate(file.createdAt),
-    formatBytes(file.sizeBytes),
-    ...(isRestrictedDocument(file) ? ['Restricted access'] : []),
-  ].join(' · ');
   return (
     <span className={styles.fileMeta}>
       <Badge tone={TYPE_TONES[type]}>{type.toUpperCase()}</Badge>
-      <small>{meta}</small>
+      <small>
+        <Dots
+          items={[
+            withKind && KIND_LABELS[file.kind],
+            formatDate(file.createdAt),
+            formatBytes(file.sizeBytes),
+            isRestrictedDocument(file) && (
+              <span key="restricted">
+                Restricted access <LockIcon />
+              </span>
+            ),
+          ]}
+        />
+      </small>
       {isSignedDocument(file) && <Badge tone="success">Signed</Badge>}
-      {isRestrictedDocument(file) && <LockIcon />}
     </span>
   );
 }
@@ -609,7 +615,7 @@ export default async function DocumentsPage({
                     <div className={styles.inset}>
                       <Icon name="documents" />
                       <strong>
-                        {preview.name} · {formatBytes(preview.sizeBytes)}
+                        <Dots items={[preview.name, formatBytes(preview.sizeBytes)]} />
                       </strong>
                       {isRestrictedDocument(preview) && (
                         <small>Restricted · open only to verify the tenant.</small>

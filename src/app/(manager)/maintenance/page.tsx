@@ -166,12 +166,13 @@ export default async function MaintenancePage({
               .filter((column) => column.status !== 'CANCELLED' || statusCounts.CANCELLED)
               .map((column) => {
                 const items = requests.filter((request) => request.status === column.status);
+                const count = statusCounts[column.status] ?? 0;
                 return (
                   <KanbanColumn
                     key={column.status}
                     title={column.title}
                     hue={REPAIR_HUES[column.status]}
-                    count={statusCounts[column.status] ?? 0}
+                    count={count}
                   >
                     {items.map((request) => (
                       <RequestTicket
@@ -181,9 +182,7 @@ export default async function MaintenancePage({
                       />
                     ))}
                     {items.length === 0 && (
-                      <p className="muted" style={{ fontSize: 13 }}>
-                        No requests
-                      </p>
+                      <p className={styles.none}>{count ? 'None on this page' : 'No requests'}</p>
                     )}
                   </KanbanColumn>
                 );

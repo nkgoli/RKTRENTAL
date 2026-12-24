@@ -1,14 +1,12 @@
 /* The lease workspace has a quieter ring of its own: most of that page can be focused. */
 .scope
-  :is(a, button, input, select, textarea, summary):focus-visible:not(
-    :where([data-focus='own'] *)
-  ) {
+  :is(a, button, input, select, textarea, summary):focus-visible:not(:where([data-focus='own'] *)) {
   outline: 3px solid var(--design-primary);
   outline-offset: 3px;
   border-radius: 3px;
 }
 
-.scope :global(.alert a) {
+.scope :global(.alert a:not(.btn, .action)) {
   text-decoration: underline;
   text-underline-offset: 2px;
 }

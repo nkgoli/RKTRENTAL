@@ -5,6 +5,7 @@ import { CompsWorkbench, type WorkbenchProps } from '@/app/(manager)/rent-comps/
 import { applyRentAction } from '@/app/(manager)/rent-comps/actions';
 import { Component, type ReactNode } from 'react';
 import { ToastProvider } from '@/components/ui/Toast';
+import { line } from '../support/line';
 
 vi.mock('@/app/(manager)/rent-comps/actions', () => ({ applyRentAction: vi.fn() }));
 afterEach(cleanup);
@@ -309,7 +310,7 @@ describe('rent analysis layout', () => {
       </ToastProvider>,
     );
     const band = within(screen.getByRole('region', { name: 'Suggested rent' }));
-    expect(band.getByText('Suggested rent · Unit 3A · 2 bd · vacant')).toBeTruthy();
+    expect(band.getByText(line('Suggested rent · Unit 3A · 2 bd · vacant'))).toBeTruthy();
     expect(band.getByTestId('suggested-rent').textContent).toBe('$1,800');
     expect(band.getByText(/Matches the \$1,800 listed rent/)).toBeTruthy();
     expect(band.getByRole('meter').getAttribute('aria-valuetext')).toBe('Confidence low');
@@ -320,7 +321,7 @@ describe('rent analysis layout', () => {
     expect(rows[1]).toContain('Unit 3A · listed');
     expect(rows.at(-1)).toContain('Suggested rent');
     expect(screen.getByRole('form', { name: 'Comp filters' })).toBeTruthy();
-    expect(screen.getByText('Applies to Maple Court · Unit 3A only')).toBeTruthy();
+    expect(screen.getByText(line('Applies to Maple Court · Unit 3A only'))).toBeTruthy();
     expect(
       screen.getByRole('link', { name: 'Create lease for Unit 3A →' }).getAttribute('href'),
     ).toBe('/leases/new?unit=fixture-unit&property=maple');

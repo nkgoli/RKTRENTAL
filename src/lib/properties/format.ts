@@ -21,12 +21,11 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export const formatAddress = (p: {
-  street: string;
-  city: string;
-  state: string;
-  postalCode: string;
-}) => `${p.street}, ${p.city} ${p.state} ${p.postalCode}`;
+type Address = { street: string; city: string; state: string; postalCode: string };
+const cityOf = (p: Address) => `${p.city} ${p.state} ${p.postalCode}`;
+export const formatAddress = (p: Address) => `${p.street}, ${cityOf(p)}`;
+/** The same on a page, where it may only wrap in front of the city. */
+export const addressLine = (p: Address) => `${p.street}, ${cityOf(p).replace(/ /g, '\u00a0')}`;
 
 export const propertyTypeLabel = (type: string) =>
   type === 'MULTI_UNIT' ? 'Multi-unit building' : 'Single-unit home';

@@ -204,9 +204,8 @@
 
 .fileMeta {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  align-items: baseline;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -221,8 +220,8 @@
 }
 
 .lock {
-  flex: none;
   color: var(--design-muted);
+  vertical-align: -2px;
 }
 
 .documentActions {
@@ -331,11 +330,15 @@
   gap: 12px;
 }
 
+/* The icons under the photos stand on one line, whatever the length of the text above them. */
 .documentPhotoCard {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
 .documentPhotoMeta {
+  flex: 1;
   margin-top: 6px;
   color: var(--design-muted);
   font-size: 12px;

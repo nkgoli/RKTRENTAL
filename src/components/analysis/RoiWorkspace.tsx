@@ -943,6 +943,7 @@ export function RoiWorkspace({
                   </button>
                   <a
                     className="btn btn-secondary"
+                    aria-label="Edit assumptions"
                     href={editHref()}
                     onClick={(event) => {
                       if (!dirty) return;
@@ -951,7 +952,9 @@ export function RoiWorkspace({
                     }}
                   >
                     <SlidersIcon />
-                    Edit assumptions
+                    <span>
+                      Edit<span className={styles.wideText}> assumptions</span>
+                    </span>
                   </a>
                   <details className={`${styles.menu} ${styles.saveMenu}`}>
                     <summary className="btn btn-primary" aria-label="Save analysis">

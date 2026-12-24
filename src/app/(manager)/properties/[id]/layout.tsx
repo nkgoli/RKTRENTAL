@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { Workspace } from '@/components/workspace/Workspace';
 import { requireManagerRole } from '@/lib/auth/access';
 import { listWorkspacePhotos } from '@/lib/storage/service';
-import { formatAddress } from '@/lib/properties/format';
+import { addressLine } from '@/lib/properties/format';
 import { previewUrl } from '../_components/Media';
 import { PropertyWorkspaceFrame } from '../_components/PropertyWorkspaceFrame';
 import { loadProperty } from './property';
@@ -43,7 +43,7 @@ export default async function PropertyWorkspaceLayout({
               propertyName: property.name,
               propertyType: property.type,
               propertyArchived: property.archived,
-              propertyAddress: formatAddress(property),
+              propertyAddress: addressLine(property),
               activeUnitCount,
             }}
             units={units}

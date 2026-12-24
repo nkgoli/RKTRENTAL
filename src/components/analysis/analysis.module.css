@@ -633,6 +633,10 @@
   .phoneOnlyText {
     display: inline;
   }
+  /* A running What if says how much it changes and needs the room. */
+  .actions > [data-active] ~ * .wideText {
+    display: none;
+  }
   .saveMenu {
     position: fixed;
     left: 0;

@@ -196,7 +196,8 @@
   min-width: 0;
   overflow-x: auto;
 }
-.tableWrap th {
+.tableWrap th,
+.tableWrap td:nth-child(n + 3) {
   white-space: nowrap;
 }
 .tableWrap input[type='checkbox'] {
@@ -420,7 +421,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 24px;
-  align-items: center;
+  align-items: start;
   padding: var(--rr-card-pad);
   background: var(--design-surface);
   border: 1px solid var(--rr-border);

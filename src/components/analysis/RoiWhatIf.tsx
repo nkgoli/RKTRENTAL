@@ -20,6 +20,7 @@ import {
   type WhatIfMetricKey,
   type WhatIfState,
 } from '@/lib/analysis/what-if';
+import { Dots } from '@/components/ui/Dots';
 import { wholeDollars } from '@/lib/analysis/chart-data';
 import { dollars } from '@/lib/analysis/projections';
 import { overrideLabel } from './RoiScenarios';
@@ -315,8 +316,7 @@ export function WhatIfPanel({
             What if
           </h2>
           <p className={w.scope}>
-            {scopeLabel}
-            {state.context ? ` · ${state.context}` : ''}
+            <Dots items={[scopeLabel, state.context].filter(Boolean).join(' · ')} />
           </p>
         </div>
         <button type="button" className={w.close} aria-label="Close What if" onClick={onClose}>

@@ -230,7 +230,7 @@ it('shows the steps, the save status and the lease beside the form', () => {
   expect(screen.getByRole('status').textContent).toBe('Not saved yet');
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Synthetic Court · Unit 2');
   const lease = screen.getByRole('region', { name: 'Lease preview' });
-  expect(lease.textContent).toContain('January 15, 2035 to January 14, 2036');
+  expect(within(lease).getByText('January 15, 2035 to January 14, 2036')).toBeTruthy();
   expect(lease.textContent).toContain('$2,477.42');
   expect(screen.getByRole('button', { name: 'Back' })).toHaveProperty('disabled', true);
 });

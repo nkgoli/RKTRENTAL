@@ -176,9 +176,14 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
               ) : mortgages.length ? (
                 'No loan payments due'
               ) : (
-                <>
-                  Before loan payments · <a href={mortgageHref}>Add mortgage</a>
-                </>
+                <Dots
+                  items={[
+                    'Before loan payments',
+                    <a key="add" href={mortgageHref}>
+                      Add mortgage
+                    </a>,
+                  ]}
+                />
               )
             }
           />

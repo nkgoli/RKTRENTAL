@@ -1,8 +1,11 @@
+/* The button stays beside the title; the sum goes below it when both need the room. */
 .head {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 12px;
+  min-width: 0;
 }
 .head :global(.muted) {
   font-size: 13px;

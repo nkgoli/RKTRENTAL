@@ -184,14 +184,18 @@ function termOf(unit: OverviewUnit, timeline?: Timeline) {
 
 function Configuration({ unit, href }: { unit: PropertyDetail['units'][number]; href: string }) {
   return (
-    <>
-      {unit.bedrooms == null && unit.bathrooms == null ? (
-        <Link href={href}>Add details</Link>
-      ) : (
-        bedBath(unit)
-      )}
-      {unit.squareFeet ? ` · ${unit.squareFeet.toLocaleString('en-US')} sqft` : ''}
-    </>
+    <Dots
+      items={[
+        unit.bedrooms == null && unit.bathrooms == null ? (
+          <Link key="add" href={href}>
+            Add details
+          </Link>
+        ) : (
+          bedBath(unit)
+        ),
+        unit.squareFeet && `${unit.squareFeet.toLocaleString('en-US')} sqft`,
+      ]}
+    />
   );
 }
 

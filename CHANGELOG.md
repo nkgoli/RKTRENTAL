@@ -174,7 +174,8 @@ All notable changes to RocketRental. This project uses semantic versioning.
 ### Layout
 
 - Cards, rows, labels, figures and buttons line up on every page, for managers and tenants, on laptops, tablets and phones. Cards that follow each other are 24 pixels apart everywhere.
-- Wide tables stay inside their card on tablets and small laptops. On a phone, the first tables of **Returns & ROI** fit the screen, and **View all 10 years** no longer makes the page twice as wide.
+- Wide tables stay inside their card on tablets and small laptops. On a phone, the first tables of **Returns & ROI** fit the screen, also while a **What if** is open, and **View all 10 years** no longer makes the page twice as wide.
+- In tables, short values such as dates, sizes and occupancy stay on one line in every row. An address that needs a second line starts it with the city.
 - Every drop-down list has the same arrow. Dialogs share one title line, and one width on a phone.
 - In forms, **Cancel** comes first and the button that saves is the last one on the right.
 - The two columns of a tenant's page and of a draft lease end close to each other, without a large empty card. A tenant's page shows six payments at a time and the five latest entries of the history, with **Show all** for the rest.
@@ -186,6 +187,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Show all** in a tenant's history really shows all notes. Only the twelve latest entries could be seen before.
 - In the lease builder, a long property name is shortened instead of the unit after it.
 - On a phone, **Review reminder** next to a late charge no longer runs into **Details**.
+- A column of the repair board says **None on this page** when its repairs are on another page. It used to say "No requests".
 - Home counts occupied homes the way the property pages do, so the total and the list below it agree.
 - Home no longer counts cancelled repairs as open or shows one as urgent, and its line about applications has the numbers of the Applications page.
 - A tenant's lease page says how long the lease still runs. It said "Renewal pending" although nobody had started one.

@@ -71,6 +71,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* The end of the lease reads the same in every row. */
+  .directory td:nth-child(3) {
+    white-space: nowrap;
+  }
 }
 
 /* Directory. */

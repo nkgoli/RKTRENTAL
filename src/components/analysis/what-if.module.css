@@ -57,9 +57,11 @@
   font-size: 13px;
   line-height: 1.4 !important;
 }
+/* Its middle is level with the title. */
 button.close {
   min-width: 36px;
   min-height: 36px;
+  margin-top: -7px;
   padding: 0 !important;
   font-size: 20px !important;
   line-height: 1;

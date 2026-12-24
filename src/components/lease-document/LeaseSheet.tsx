@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { fieldHue } from '@/components/art/hues';
+import { Dots } from '@/components/ui/Dots';
 import { fieldLabel, isLeaseField } from '@/lib/lease-create/fields';
 import type { LeaseCharge, LeaseSummary } from '@/lib/lease-create/lease-summary';
+import { wholeDays } from '@/lib/properties/format';
 import {
   fieldValue,
   type ResolvedTerm,
@@ -32,7 +34,9 @@ export function ChargeTable({ rows, label }: { rows: LeaseCharge[]; label?: stri
       <tbody>
         {rows.map((row) => (
           <tr key={row.label} data-total={row.total || undefined}>
-            <th scope="row">{row.label}</th>
+            <th scope="row">
+              <Dots items={row.label} />
+            </th>
             <td>{row.when}</td>
             <td>{row.amount}</td>
           </tr>
@@ -56,7 +60,7 @@ export function LeaseOpening({
       <Facts
         items={summary.facts.map(({ label, value, needed }): [string, ReactNode] => [
           label,
-          value || (needed && gaps ? <FieldChip text={label} tone="blank" /> : ''),
+          value ? wholeDays(value) : needed && gaps && <FieldChip text={label} tone="blank" />,
         ])}
       />
       {summary.charges.length > 0 && (

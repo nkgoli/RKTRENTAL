@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { LeaseNotice } from '@/lib/tenant-portal/core';
+import styles from '../portal.module.css';
 
 export function RenewalNotice({
   notice,
@@ -31,7 +32,7 @@ export function RenewalNotice({
         <br />
         {notice.body}
       </p>
-      <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+      <div className={styles.noticeActions}>
         {contactEmail ? (
           <a
             className="btn btn-ghost"

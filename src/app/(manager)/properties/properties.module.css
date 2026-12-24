@@ -150,6 +150,9 @@
 .tableWrap th:last-child,
 .tableWrap td:last-child {
   text-align: right;
+}
+/* Names and addresses may wrap; type, occupancy and rent stay on one line in every row. */
+.tableWrap td:nth-child(n + 3) {
   white-space: nowrap;
 }
 .rowLink {

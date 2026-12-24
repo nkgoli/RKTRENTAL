@@ -61,7 +61,7 @@ export function SummaryBand({
       aria-label={label ?? eyebrow}
     >
       <div className="summary-band-main">
-        <p className="eyebrow">{eyebrow}</p>
+        <p className="eyebrow">{facts(eyebrow)}</p>
         <p className={cx('summary-band-value', danger && 'danger')}>{value}</p>
         {detail && <p className="summary-band-detail">{facts(detail)}</p>}
         {progress && (

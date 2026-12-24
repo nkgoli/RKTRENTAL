@@ -9,7 +9,7 @@ import { hueOf } from '@/components/art/hues';
 import { MiniCover } from '@/components/dashboard/MiniCover';
 import { requireManagerRole } from '@/lib/auth/access';
 import { propertiesDb, propertyFilterFrom, type PropertyFilter } from '@/lib/properties/data';
-import { formatAddress, formatMoney } from '@/lib/properties/format';
+import { addressLine, formatMoney } from '@/lib/properties/format';
 import styles from './properties.module.css';
 
 const FILTERS: { key: PropertyFilter; label: string }[] = [
@@ -202,7 +202,7 @@ export default async function PropertiesPage({
                   <h3 className={styles.name} title={p.name}>
                     {p.name}
                   </h3>
-                  <span className={styles.address}>{formatAddress(p)}</span>
+                  <span className={styles.address}>{addressLine(p)}</span>
                   <div className={styles.propertyMeta}>
                     <span>{typeLabel(p)}</span>
                     <span className={styles.rent}>
@@ -251,7 +251,7 @@ export default async function PropertiesPage({
                           {p.name}
                         </Link>
                       </td>
-                      <td>{formatAddress(p)}</td>
+                      <td>{addressLine(p)}</td>
                       <td>{p.type === 'SINGLE_UNIT' ? 'Single-family' : 'Multi-unit'}</td>
                       <td>{p.unitCount}</td>
                       <td className={occ.warm ? styles.warm : undefined}>{occ.label}</td>

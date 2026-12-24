@@ -417,7 +417,9 @@ export function CompsWorkbench(props: WorkbenchProps) {
       <>
         {!summary || !suggestion ? (
           <section className={`card ${styles.noComps}`} aria-label="Suggested rent">
-            <p className="eyebrow">Suggested rent · {props.unitLabel}</p>
+            <p className="eyebrow">
+              <Dots items={`Suggested rent · ${props.unitLabel}`} />
+            </p>
             <h2>No comps included</h2>
             <p className="muted">Widen the filters or include at least one comp.</p>
           </section>
@@ -559,7 +561,9 @@ export function CompsWorkbench(props: WorkbenchProps) {
               <TagIcon />
               <h3>Set market rent</h3>
             </div>
-            <p className="eyebrow">Applies to {props.scopeLabel ?? props.unitLabel} only</p>
+            <p className="eyebrow">
+              <Dots items={`Applies to ${props.scopeLabel ?? props.unitLabel} only`} />
+            </p>
             {suggestion ? (
               applyForm('Lease and listed rent stay unchanged.')
             ) : (

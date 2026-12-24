@@ -2,10 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 
 const PROPERTY = '/properties/seed-property-maple';
 const LEASE = '/leases/seed-lease-maple-11';
+const UNIT = 'property=seed-property-maple&unit=seed-unit-maple-11';
 const PAGES: Record<string, string[]> = {
   manager: [
     '/dashboard',
     '/properties',
+    '/properties?view=list',
     PROPERTY,
     `${PROPERTY}/leases`,
     `${PROPERTY}/payments`,
@@ -16,6 +18,7 @@ const PAGES: Record<string, string[]> = {
     '/applications',
     '/leases',
     LEASE,
+    `${LEASE}?tab=agreement`,
     `${LEASE}/ledger`,
     '/leases/templates',
     '/payments',
@@ -24,7 +27,9 @@ const PAGES: Record<string, string[]> = {
     '/owners',
     '/returns',
     '/roi-analysis?property=seed-property-maple',
+    `/roi-analysis?${UNIT}&whatif=rent&rentChange=160`,
     '/rent-analysis',
+    `/rent-analysis?${UNIT}`,
     '/integrations',
     '/notifications',
   ],

@@ -241,6 +241,10 @@
   gap: var(--rr-gap);
   min-width: 0;
 }
+/* "Terms" and "Notice" start their values at the same place. */
+.beside :global(.kv) {
+  grid-template-columns: minmax(4.9em, max-content) minmax(0, 1fr);
+}
 .paperCol {
   grid-column: 1;
   grid-row: 1;
@@ -277,6 +281,13 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+/* A quiet button's text starts where the text in the cards above it does. */
+.endings > :global(.btn-ghost):first-child {
+  margin-left: calc(var(--rr-card-pad) - 14px);
+}
+.endings > :global(.action-danger):first-child {
+  margin-left: calc(var(--rr-card-pad) - 10px);
 }
 .endings .ending {
   color: var(--design-danger);

@@ -4,6 +4,11 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ## [Unreleased] — 2026-12-22
 
+### Security updates
+
+- Next.js 15.5.31 closes a critical hole in its image feature. The app shows no pictures through it, but Next.js serves it anyway.
+- PostCSS, axios, follow-redirects, semver and the tools for development and tests are up to date too. `npm audit` lists 5 known problems instead of 20, and none of them is critical. Those 5, in Prisma and Zod, need new major versions.
+
 ### Deployment
 
 - The Docker image builds again. Installing the packages needs the database schema, which was copied in too late.

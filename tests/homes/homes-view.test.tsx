@@ -1,0 +1,447 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  load: vi.fn(),
+  repair: vi.fn(),
+  pay: vi.fn(),
+  open: vi.fn(),
+  preview: vi.fn(),
+  dispatch: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+vi.mock('@/app/(manager)/properties/home-actions', () => ({
+  loadTodayAction: mocks.load,
+  saveRepairAction: mocks.repair,
+}));
+vi.mock('@/app/(manager)/payments/actions', () => ({ savePaymentAction: mocks.pay }));
+vi.mock('@/app/(manager)/notifications/actions', () => ({
+  openReminder: mocks.open,
+  previewReminder: mocks.preview,
+  dispatchReminder: mocks.dispatch,
+}));
+
+import { HomesView } from '@/components/homes/HomesView';
+import { follow } from '@/components/shell/go';
+import { ToastProvider } from '@/components/ui';
+import type { Homes } from '@/lib/homes/types';
+import { pressButton } from '../press';
+import { building, home, homesOf, repair, today, TODAY, vacant } from './sample';
+
+const late = home('2b', {
+  people: [{ id: 'dana', name: 'Dana Das', phone: '(512) 555-0142', email: 'dana@example.com' }],
+  state: 'late',
+  openCents: 99_750,
+  owesCents: 99_750,
+  gotCents: 85_250,
+});
+const paid = home('2a', { repairs: [repair('sink')] });
+const empty = vacant('1b', { applicants: 5 });
+const ending = home('1a', {
+  people: [{ id: 'kim', name: 'Kim Lee', phone: null, email: 'kim@example.com' }],
+  lease: { id: 'l-1a', from: '2026-02-01', to: '2027-01-31', leaves: null, next: null },
+  repairs: [repair('heat', { title: 'No heat', urgent: true })],
+});
+const floors = {
+  columns: 2,
+  homes: [
+    { ...paid, row: 1, column: 1 },
+    { ...late, row: 1, column: 2 },
+    { ...ending, row: 2, column: 1 },
+    { ...empty, row: 2, column: 2 },
+  ],
+};
+const all = homesOf(building([], floors));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  window.history.replaceState(null, '', '/properties');
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query === '(pointer: fine)',
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  mocks.load.mockResolvedValue(today(all));
+});
+afterEach(cleanup);
+
+function show(address = '/properties', homes: Homes = all) {
+  window.history.replaceState(null, '', address);
+  return render(
+    <ToastProvider>
+      <HomesView today={today(homes)} vendors={['Keyline Services']} archived={0} />
+    </ToastProvider>,
+  );
+}
+const address = () => window.location.pathname + window.location.search;
+const tile = (name: RegExp) => screen.getByRole('link', { name });
+const panel = (name: string) => within(screen.getByRole('complementary', { name }));
+const noPanel = () => expect(screen.queryByRole('complementary')).toBeNull();
+const buttons = (box: ReturnType<typeof panel>) =>
+  [...box.getAllByRole('button'), ...box.getAllByRole('link')].map((one) => one.textContent);
+const sent = (action: typeof mocks.pay) =>
+  Object.fromEntries(action.mock.lastCall!.at(-1) as FormData);
+
+describe('all homes', () => {
+  it('stand in their building with what the rent says about them', () => {
+    show();
+    expect(
+      within(screen.getByRole('region', { name: 'Maple Court' }))
+        .getAllByRole('link')
+        .flatMap((link) => link.getAttribute('aria-label') ?? []),
+    ).toEqual([
+      'Maple Court 2A, Alex Rivera, December paid',
+      'Maple Court 2B, Dana Das, $997.50 late',
+      'Maple Court 1A, Kim Lee, December paid',
+      'Maple Court 1B, Vacant',
+    ]);
+    expect(screen.getByRole('link', { name: 'Maple Court' }).getAttribute('href')).toBe(
+      '/properties/maple',
+    );
+    expect(screen.getByText('$4,553 of $5,550')).toBeTruthy();
+  });
+
+  it('can be looked at for something else, and picked out, and the address keeps it', async () => {
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'Repairs' }));
+    expect(address()).toBe('/properties?look=repairs');
+    expect(tile(/1A/).getAttribute('data-mark')).toBe('late');
+    await userEvent.click(screen.getByRole('button', { name: /^1\s*Open/ }));
+    expect(address()).toBe('/properties?look=repairs&only=open');
+    expect(screen.getByRole('button', { name: /^1\s*Open/ }).ariaPressed).toBe('true');
+    // The others stay where they are, only paler.
+    expect(tile(/2A/).className).not.toMatch(/off/);
+    expect(tile(/2B/).className).toMatch(/off/);
+    await userEvent.click(screen.getByRole('button', { name: 'Rent' }));
+    expect(address()).toBe('/properties');
+  });
+
+  it('are a list as well, in the order of their numbers', async () => {
+    show('/properties?only=late');
+    await userEvent.click(screen.getByRole('button', { name: 'List' }));
+    const rows = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('link').textContent);
+    expect(rows()).toEqual(['Maple Court 2B']);
+    await userEvent.click(screen.getByRole('button', { name: /Late/ }));
+    expect(rows()).toEqual([
+      'Maple Court 1A',
+      'Maple Court 1B',
+      'Maple Court 2A',
+      'Maple Court 2B',
+    ]);
+    expect(address()).toBe('/properties?view=list');
+  });
+
+  it('are a list from the start when there are hundreds', async () => {
+    const many = homesOf(building(Array.from({ length: 201 }, (_, n) => home(`h${n + 1}`))));
+    show('/properties', many);
+    expect(screen.getAllByRole('row')).toHaveLength(202);
+    await userEvent.click(screen.getByRole('button', { name: 'Buildings' }));
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(address()).toBe('/properties?view=map');
+  });
+});
+
+describe('one home', () => {
+  it('opens beside the others, and closes with Back, Escape or its button', async () => {
+    show();
+    const { length } = window.history;
+    await userEvent.click(tile(/2B/));
+    expect(address()).toBe('/properties?home=2b');
+    expect(window.history.length).toBe(length + 1);
+    expect(tile(/2B/).getAttribute('aria-current')).toBe('true');
+    // Another one in its place is not another step back.
+    await userEvent.click(tile(/2A/));
+    expect(address()).toBe('/properties?home=2a');
+    expect(window.history.length).toBe(length + 1);
+    expect(panel('Maple Court 2A').getByRole('heading', { name: '2A' })).toBeTruthy();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(noPanel);
+    await waitFor(() => expect(address()).toBe('/properties'));
+    expect(document.activeElement).toBe(tile(/2A/));
+  });
+
+  it('is there at once when a link leads to it, and the page stays when it closes', async () => {
+    show('/properties?home=2b&look=leases');
+    await userEvent.click(panel('Maple Court 2B').getByRole('button', { name: 'Close' }));
+    noPanel();
+    expect(address()).toBe('/properties?look=leases');
+  });
+
+  it('is nothing for a home that is not there', () => {
+    show('/properties?home=gone');
+    noPanel();
+  });
+
+  it('offers first what is likely to be done next', async () => {
+    show('/properties?home=2b');
+    expect(buttons(panel('Maple Court 2B')).slice(1, 3)).toEqual([
+      'Record payment',
+      'Send reminder',
+    ]);
+    await userEvent.click(tile(/2A/));
+    expect(buttons(panel('Maple Court 2A')).slice(1, 3)).toEqual(['Record payment', 'New repair']);
+    await userEvent.click(tile(/1B/));
+    const vacantHome = panel('Maple Court 1B');
+    expect(vacantHome.getByRole('link', { name: 'Open in Leasing' }).getAttribute('href')).toBe(
+      '/leasing?home=1b',
+    );
+    expect(vacantHome.getByText('5 applicants')).toBeTruthy();
+    expect(vacantHome.queryByRole('button', { name: 'Record payment' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Leases' }));
+    await userEvent.click(tile(/1A/));
+    expect(
+      panel('Maple Court 1A').getByRole('link', { name: 'Offer renewal' }).getAttribute('href'),
+    ).toBe('/leases/new?renew=l-1a');
+    await userEvent.click(screen.getByRole('button', { name: 'Repairs' }));
+    expect(panel('Maple Court 1A').getByRole('button', { name: 'Assign' })).toBeTruthy();
+  });
+
+  it('finishes a renewal that was started, and says who comes next', () => {
+    const next = { id: 'n', from: '2027-02-01', to: '2028-01-31', same: true, who: 'Kim' };
+    const draft = { id: 'd1', from: '2027-02-01', who: 'Kim Lee', edited: TODAY };
+    const one = (over: object) => homesOf(building([{ ...ending, ...over }]));
+    const { unmount } = show('/properties?home=1a&look=leases', one({ draft }));
+    const finish = panel('Maple Court 1A').getAllByRole('link', { name: 'Finish lease' });
+    expect(finish.map((link) => link.getAttribute('href'))).toEqual(
+      Array(2).fill('/leases/new?draft=d1'),
+    );
+    unmount();
+    show('/properties?home=1a&look=leases', one({ lease: { ...ending.lease!, next } }));
+    expect(screen.queryByRole('link', { name: 'Offer renewal' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Renewed' }).getAttribute('href')).toBe('/leases/n');
+    expect(screen.getByText('Until Jan 31, 2028')).toBeTruthy();
+  });
+
+  it('says to those who do not see colours how each month went', () => {
+    show('/properties?home=2a');
+    const months = panel('Maple Court 2A').getAllByRole('listitem');
+    const said = months.map((month) => month.querySelector('.sr-only')?.textContent);
+    expect(said).toContain('August: Paid late');
+    expect(said).toContain('December: Paid');
+  });
+});
+
+describe('a payment', () => {
+  it('is saved for the home, which then shows what is left', async () => {
+    show('/properties?home=2b');
+    await pressButton('Record payment');
+    const box = panel('Maple Court 2B');
+    const amount = box.getByRole('textbox', { name: 'Amount' }) as HTMLInputElement;
+    expect(amount.value).toBe('997.50');
+    expect(document.activeElement).toBe(amount);
+    await userEvent.click(box.getByRole('radio', { name: 'Zelle' }));
+    mocks.pay.mockResolvedValue({ saved: true });
+    const settled = { ...late, state: 'paid' as const, openCents: 0, gotCents: 185_000 };
+    mocks.load.mockResolvedValue(today(homesOf(building([settled]))));
+    await pressButton('Save payment');
+    await screen.findByText('Payment recorded');
+    expect(sent(mocks.pay)).toMatchObject({ leaseId: 'l-2b', amount: '997.50', paidWith: 'ZELLE' });
+    await waitFor(() => expect(tile(/2B/).getAttribute('data-mark')).toBe('paid'));
+    expect(panel('Maple Court 2B').queryByRole('textbox', { name: 'Amount' })).toBeNull();
+    expect(address()).toBe('/properties?home=2b');
+  });
+
+  it('says what is wrong and keeps what was typed', async () => {
+    show('/properties?home=2b&form=payment');
+    // It is not asked again after reloading.
+    expect(address()).toBe('/properties?home=2b');
+    mocks.pay.mockResolvedValue({ problems: { paidWith: 'Choose how it was paid.' } });
+    await pressButton('Save payment');
+    expect((await screen.findByRole('alert')).textContent).toBe('Choose how it was paid.');
+    expect(mocks.load).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('radio', { name: 'Cash' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await pressButton('Cancel');
+    expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
+  });
+});
+
+describe('a repair', () => {
+  it('that was phoned in is added to the home', async () => {
+    show('/properties?home=2a');
+    await userEvent.click(panel('Maple Court 2A').getByRole('button', { name: 'New repair' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'What' }), 'Loose door handle');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Reported by' }), 't-2a');
+    mocks.repair.mockResolvedValue({ saved: true, requestId: 'r9' });
+    await pressButton('Save repair');
+    await screen.findByText('Repair recorded');
+    expect(mocks.repair).toHaveBeenCalledExactlyOnceWith({ unitId: '2a' }, expect.any(FormData));
+    expect(sent(mocks.repair)).toMatchObject({
+      title: 'Loose door handle',
+      stage: 'TODO',
+      tenantId: 't-2a',
+      day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+    });
+    expect(screen.getByRole('link', { name: 'View' }).getAttribute('href')).toBe(
+      '/maintenance/r9/edit?returnTo=%2Fproperties%3Fhome%3D2a',
+    );
+    expect(mocks.load).toHaveBeenCalledOnce();
+  });
+
+  it('gets somebody and a day, or is done and has a cost', async () => {
+    show('/properties?home=1a&look=repairs');
+    await pressButton('Assign');
+    expect((screen.getByRole('radio', { name: 'Booked' }) as HTMLInputElement).checked).toBe(true);
+    const who = screen.getByRole('combobox', { name: 'Who' }) as HTMLInputElement;
+    expect([...who.list!.options].map(({ value }) => value)).toEqual(['Keyline Services']);
+    expect(screen.queryByRole('textbox', { name: 'Cost' })).toBeNull();
+    await userEvent.type(who, 'Keyline Services');
+    mocks.repair.mockResolvedValueOnce({ problems: { day: 'This date is in the past.' } });
+    await pressButton('Save repair');
+    await screen.findByText('This date is in the past.');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Booked for')));
+    expect(mocks.repair.mock.lastCall![0]).toEqual({ requestId: 'heat' });
+    expect(sent(mocks.repair)).toMatchObject({ vendor: 'Keyline Services', stage: 'BOOKED' });
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Done' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Cost' }), '180');
+    mocks.repair.mockRejectedValueOnce(new Error('offline'));
+    await pressButton('Save repair');
+    await screen.findByText('The repair could not be saved. Try again.');
+    mocks.repair.mockResolvedValueOnce({ saved: true, requestId: 'heat' });
+    await pressButton('Save repair');
+    await screen.findByText('Repair saved');
+    expect(sent(mocks.repair)).toMatchObject({ stage: 'DONE', cost: '180', title: 'No heat' });
+  });
+});
+
+describe('a reminder', () => {
+  const recipient = (channel: 'EMAIL' | 'SMS') => ({
+    tenantId: 'dana',
+    channel,
+    recipient: channel === 'EMAIL' ? 'dana@example.com' : '(512) 555-0142',
+    subject: channel === 'EMAIL' ? 'Rent for December' : null,
+    body: `Hi Dana, $997.50 is still open. (${channel})`,
+  });
+  const choice = {
+    id: 'l-2b',
+    tenants: [{ id: 'dana', name: 'Dana Das' }],
+    EMAIL: { amountCents: 99_750, dueDate: '2026-12-01', recipients: [recipient('EMAIL')] },
+    SMS: { amountCents: 99_750, dueDate: '2026-12-01', recipients: [recipient('SMS')] },
+  };
+  const channels = { EMAIL: { mode: 'live' }, SMS: { mode: 'unavailable' } };
+  const opened = (over: object = {}) => ({
+    ok: true,
+    value: { lease: choice, channels, storageKey: 'k', ...over },
+  });
+  const body = () => screen.findByRole('textbox', { name: /To Dana Das/ });
+
+  it('can be read and changed before it goes out', async () => {
+    mocks.open.mockResolvedValue(opened());
+    show('/properties?home=2b');
+    await pressButton('Send reminder');
+    expect(((await body()) as HTMLTextAreaElement).value).toBe(
+      'Hi Dana, $997.50 is still open. (EMAIL)',
+    );
+    // With one way to send it there is nothing to choose.
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    await userEvent.type(await body(), ' Thank you!');
+    mocks.preview.mockResolvedValue({ ok: true, value: { id: 'p1' } });
+    mocks.dispatch.mockResolvedValue({ ok: true, value: { attempts: [{ status: 'SENT' }] } });
+    mocks.load.mockResolvedValue(today(homesOf(building([{ ...late, reminded: all.today }]))));
+    await pressButton('Send');
+    // Said once as news, and then where the button was.
+    await waitFor(() => expect(screen.getAllByText('Reminder sent')).toHaveLength(2));
+    expect(mocks.preview).toHaveBeenCalledExactlyOnceWith('l-2b', 'EMAIL', {
+      recipients: [
+        {
+          tenantId: 'dana',
+          subject: 'Rent for December',
+          body: 'Hi Dana, $997.50 is still open. (EMAIL) Thank you!',
+        },
+      ],
+    });
+    expect(mocks.dispatch).toHaveBeenCalledExactlyOnceWith('p1', expect.any(String));
+    // Nobody is reminded twice on a day.
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Send reminder' })).toBeNull());
+  });
+
+  it('is not sent a second time when nobody knows how the first one went', async () => {
+    mocks.open.mockResolvedValue(opened());
+    show('/properties?home=2b&form=reminder');
+    await body();
+    mocks.preview.mockResolvedValue({ ok: true, value: { id: 'p1' } });
+    mocks.dispatch.mockRejectedValue(new Error('offline'));
+    await pressButton('Send');
+    await screen.findByText(/^The answer never came\./);
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    await pressButton('Back');
+    await pressButton('Send reminder');
+    await screen.findByText('An earlier reminder has not been confirmed.');
+    expect(screen.getByRole('link', { name: 'Reminders' }).getAttribute('href')).toBe(
+      '/notifications?leaseId=l-2b&view=history',
+    );
+    expect(mocks.dispatch).toHaveBeenCalledOnce();
+  });
+
+  it('says so when nobody can be reached', async () => {
+    const nobody = { ...choice, EMAIL: { ...choice.EMAIL, recipients: [] } };
+    mocks.open.mockResolvedValue(opened({ lease: nobody }));
+    show('/properties?home=2b&form=reminder');
+    await screen.findByText('None of the tenants can be reached by email or text.');
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+});
+
+describe('Add and Find', () => {
+  /** What a link of theirs asks the page. False: it opened what is meant itself. */
+  const go = (href: string) => {
+    let leaves = true;
+    act(() => {
+      leaves = follow(new MouseEvent('click') as never, href);
+    });
+    return leaves;
+  };
+
+  it('ask which home a payment is for, those that are late first', async () => {
+    show();
+    expect(go('/properties?add=payment')).toBe(false);
+    const box = panel('Payment');
+    const names = () =>
+      box
+        .getAllByRole('button')
+        .map(({ textContent }) => textContent!)
+        .filter((text) => /\d[AB]/.test(text));
+    // Nobody lives in 1B.
+    expect(names().map((text) => /\d[AB]/.exec(text)![0])).toEqual(['2B', '1A', '2A']);
+    const field = box.getByRole('searchbox', { name: 'Home or tenant' });
+    await userEvent.type(field, 'kim');
+    expect(names()).toHaveLength(1);
+    await userEvent.type(field, '{Enter}');
+    expect(address()).toBe('/properties?home=1a');
+    expect(panel('Maple Court 1A').getByRole('textbox', { name: 'Amount' })).toBeTruthy();
+  });
+
+  it('open what is meant without leaving the page', async () => {
+    show('/properties?home=2a');
+    expect(go('/properties?home=2b&form=payment')).toBe(false);
+    expect(panel('Maple Court 2B').getByRole('textbox', { name: 'Amount' })).toBeTruthy();
+    expect(address()).toBe('/properties?home=2b');
+    // Somewhere else is somewhere else.
+    expect(go('/tenants/dana')).toBe(true);
+    expect(go('/properties')).toBe(true);
+    expect(address()).toBe('/properties?home=2b');
+  });
+
+  it('offer every home for a repair, and say when there is none of that name', async () => {
+    show('/properties?add=repair');
+    const box = panel('Repair');
+    await userEvent.type(box.getByRole('searchbox'), '1b');
+    expect(box.getByRole('button', { name: /1B/ })).toBeTruthy();
+    await userEvent.type(box.getByRole('searchbox'), 'x');
+    expect(box.getByRole('status').textContent).toBe('Nothing found');
+  });
+});

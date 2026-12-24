@@ -10,7 +10,7 @@ export default async function NotFound() {
   const href = session ? roleHome(session.role) : '/sign-in';
   const action =
     session?.role === 'MANAGER'
-      ? 'Back to dashboard'
+      ? 'Back to Today'
       : session?.role === 'TENANT'
         ? 'Back to home'
         : session
@@ -26,7 +26,6 @@ export default async function NotFound() {
           RocketRental
         </div>
         <EmptyState
-          scene="lost"
           headingLevel={1}
           title="Page not found"
           action={action}

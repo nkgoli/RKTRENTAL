@@ -43,13 +43,8 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
   if (!view) {
     return (
       <div className={styles.repairs}>
-        <PortalTitle title="Repairs" icon="maintenance" />
-        <EmptyState
-          scene="maintenance"
-          title="No active lease"
-          action="Check again"
-          href="/repairs"
-        />
+        <PortalTitle title="Repairs" icon="fix" />
+        <EmptyState title="No active lease" action="Check again" href="/repairs" />
       </div>
     );
   }
@@ -65,7 +60,7 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
       <PortalTitle
         title="Repairs"
         detail={[view.propertyName, view.unitLabel].filter(Boolean).join(' · ')}
-        icon="maintenance"
+        icon="fix"
       />
 
       {notice && (

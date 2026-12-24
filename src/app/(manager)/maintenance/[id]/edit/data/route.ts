@@ -23,7 +23,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return json({ error: 'Property and unit scope are required.' });
   try {
     const operation = value('operation');
-    let message = 'Request saved.';
+    let message = 'Repair saved.';
     if (operation === 'save') {
       await saveMaintenanceEditor(
         session,
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const result = await updateRequest(operation, form, scope.propertyId, scope.unitId);
       if (result.error) return json(result);
       message = result.message!;
-    } else return json({ error: 'Choose a supported request action.' });
+    } else return json({ error: 'Choose a supported action.' });
     revalidatePath('/maintenance');
     revalidatePath(`/maintenance/${id}/edit`);
     revalidatePath(`/properties/${scope.propertyId}`);

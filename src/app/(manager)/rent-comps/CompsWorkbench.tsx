@@ -335,7 +335,6 @@ export function CompsWorkbench(props: WorkbenchProps) {
               <tr>
                 <td colSpan={mixedSources ? 10 : 9}>
                   <EmptyState
-                    scene="properties"
                     title="No comparable rentals match"
                     action="Reset filters"
                     href={props.resetHref ?? `/rent-comps?unit=${props.unitId}`}
@@ -425,7 +424,6 @@ export function CompsWorkbench(props: WorkbenchProps) {
           </section>
         ) : (
           <SummaryBand
-            scene="properties"
             label="Suggested rent"
             eyebrow={`Suggested rent · ${props.unitLabel}${props.subjectFacts ? ` · ${props.subjectFacts}` : ''}`}
             value={

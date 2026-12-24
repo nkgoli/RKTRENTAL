@@ -2,7 +2,6 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { requireManagerRole } from '@/lib/auth/access';
 import { sessionChannel } from '@/lib/mail/channel';
 import { listOwnerRows } from '@/lib/owners/service';
-import { PeopleTabs } from '../tenants/PeopleTabs';
 import people from '../tenants/tenants.module.css';
 import { OwnerList } from './OwnerList';
 
@@ -20,10 +19,9 @@ export default async function OwnersPage({
   return (
     <div className={people.scope}>
       <PageHeader
-        title="People"
+        title="Owners"
         actions={[{ label: 'Add owner', href: '/owners?add=1', primary: true, icon: 'plus' }]}
       />
-      <PeopleTabs current="owners" />
       <OwnerList owners={owners} mode={mode} adding={add === '1'} viewerId={session.subjectId} />
     </div>
   );

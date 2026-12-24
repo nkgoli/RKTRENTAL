@@ -259,7 +259,7 @@ async function assertResident(
   if (!lives) throw new MaintenanceError('Choose a tenant who lives in this unit.');
 }
 
-/** A portal can show historical records. New requests need a lease on this unit that runs today. */
+/** A portal can show historical records. New repairs need a lease on this unit that runs today. */
 export async function currentRepairLease(session: AuthSession, unitId: string, client = db) {
   if (session.role !== 'TENANT' || !session.tenantId)
     throw new MaintenanceError('Tenant access required');
@@ -357,9 +357,9 @@ async function ownedRequest(session: AuthSession, requestId: string) {
   const request = await db.maintenanceRequest.findFirst({
     where: { id: requestId, organizationId: session.organizationId },
   });
-  if (!request) throw new MaintenanceError('Request not found');
+  if (!request) throw new MaintenanceError('Repair not found');
   if (session.role === 'TENANT' && (!session.tenantId || request.tenantId !== session.tenantId))
-    throw new MaintenanceError('Request not found');
+    throw new MaintenanceError('Repair not found');
   if (!['TENANT', 'MANAGER', 'OWNER'].includes(session.role))
     throw new MaintenanceError('Access denied');
   return request;
@@ -467,7 +467,7 @@ export async function addRequestPhoto(session: AuthSession, requestId: string, f
         select: { id: true, unitId: true, startDate: true, endDate: true, term: true },
       }),
     );
-    if (!lease) throw new MaintenanceError('No active lease for this request');
+    if (!lease) throw new MaintenanceError('No active lease for this repair');
     target = { kind: 'lease', id: lease.id };
   }
   const document = await (
@@ -510,7 +510,7 @@ export async function editRequestDetails(
     where: { id: requestId, organizationId: session.organizationId, ...directScopeWhere(scope) },
     data: { title, description, priority },
   });
-  if (!result.count) throw new MaintenanceError('Request not found in this scope');
+  if (!result.count) throw new MaintenanceError('Repair not found in this scope');
 }
 
 export async function getMaintenanceRequest(
@@ -586,7 +586,7 @@ export async function saveMaintenanceEditor(
     throw new MaintenanceError('Invalid status');
   const revision = new Date(input.updatedAt);
   if (!Number.isFinite(revision.getTime()))
-    throw new MaintenanceError('Refresh this request before saving. Your changes are still here.');
+    throw new MaintenanceError('Refresh this repair before saving. Your changes are still here.');
   await db.$transaction(async (tx) => {
     const where = {
       id: requestId,
@@ -602,7 +602,7 @@ export async function saveMaintenanceEditor(
         },
       },
     });
-    if (!request) throw new MaintenanceError('Request not found in this scope');
+    if (!request) throw new MaintenanceError('Repair not found in this scope');
     const reported: { tenantId?: string | null; createdAt?: Date } = {};
     if (enteredByManager(request)) {
       const { tenantId, reportedOn } = input;
@@ -651,7 +651,7 @@ export async function saveMaintenanceEditor(
     });
     if (!result.count)
       throw new MaintenanceError(
-        'This request changed since you opened it. Your changes are still here. Open the latest request in another tab to compare before reloading.',
+        'This repair changed since you opened it. Your changes are still here. Open the latest version in another tab to compare before reloading.',
       );
     const event = {
       organizationId: session.organizationId,

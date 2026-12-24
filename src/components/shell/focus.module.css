@@ -1,22 +1,13 @@
 /* The lease workspace has a quieter ring of its own: most of that page can be focused. */
 .scope
   :is(a, button, input, select, textarea, summary):focus-visible:not(:where([data-focus='own'] *)) {
-  outline: 3px solid var(--design-primary);
-  outline-offset: 3px;
-  border-radius: 3px;
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
 }
 
 .scope :global(.alert a:not(.btn, .action)) {
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-.homeMeta {
-  min-height: 1lh;
-}
-@media (max-width: 600px) {
-  .homeMeta {
-    min-height: 2lh;
-  }
 }
 .skip {
   position: fixed;
@@ -32,15 +23,4 @@
 }
 .skip:focus-visible {
   transform: none;
-}
-:global(.topbar).workspaceTopbar {
-  min-height: 0;
-  padding: 12px 20px 0;
-}
-@media (min-width: 1024px) {
-  /* Workspaces own their heading; the empty topbar only keeps the page's top spacing. */
-  :global(.topbar).workspaceTopbar {
-    display: block;
-    padding: 40px 0 0;
-  }
 }

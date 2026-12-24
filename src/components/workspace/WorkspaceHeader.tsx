@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { homeKind } from '@/components/art/HomeArt';
 import { ActionGlyph, Badge, Cover } from '@/components/ui';
 import { Dots } from '@/components/ui/Dots';
 import type { BadgeTone } from '@/components/ui';
@@ -85,7 +84,7 @@ export function WorkspaceHeader({
   return (
     <header className={styles.header} data-workspace-header="true">
       <nav className={styles.breadcrumbs} aria-label="Breadcrumb">
-        <Link href="/properties">Properties</Link>
+        <Link href="/properties">Homes</Link>
         {unitScoped && (
           <>
             <span aria-hidden="true">/</span>
@@ -97,13 +96,11 @@ export function WorkspaceHeader({
       </nav>
       <div className={styles.headRow}>
         <div className={styles.identity}>
-          <div className={styles.cover}>
-            <Cover
-              kind={homeKind(scope.activeUnitCount ?? 1)}
-              src={coverSrc}
-              seed={scope.propertyId}
-            />
-          </div>
+          {coverSrc && (
+            <div className={styles.cover}>
+              <Cover src={coverSrc} />
+            </div>
+          )}
           <div className={styles.headerCopy}>
             <div className={styles.titleLine}>
               <h1>

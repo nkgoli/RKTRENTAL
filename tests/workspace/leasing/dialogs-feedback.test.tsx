@@ -147,9 +147,7 @@ describe('workspace action dialogs', () => {
     );
   });
   it('creates a request in the selected unit and announces successful creation by toast', async () => {
-    const action = vi
-      .fn()
-      .mockResolvedValue({ message: 'Repair request created.', requestId: 'request' });
+    const action = vi.fn().mockResolvedValue({ message: 'Repair recorded.', requestId: 'request' });
     const user = userEvent.setup();
     const { container } = render(
       <ToastProvider>
@@ -160,18 +158,18 @@ describe('workspace action dialogs', () => {
         />
       </ToastProvider>,
     );
-    await user.click(screen.getByRole('button', { name: '+ New request' }));
-    const dialog = screen.getByRole('dialog', { name: 'New repair request' });
+    await user.click(screen.getByRole('button', { name: '+ New repair' }));
+    const dialog = screen.getByRole('dialog', { name: 'New repair' });
     await user.type(
       within(dialog).getByRole('textbox', { name: 'Request title' }),
       'Kitchen sink leak',
     );
     await user.click(within(dialog).getByRole('button', { name: 'Create request' }));
     await waitFor(() =>
-      expect(container.querySelector('.toast')?.textContent).toContain('Repair request created.'),
+      expect(container.querySelector('.toast')?.textContent).toContain('Repair recorded.'),
     );
     expect(action.mock.calls[0][0].get('unitId')).toBe('unit');
-    await user.click(within(dialog).getByRole('link', { name: 'Request created' }));
-    expect(screen.queryByRole('dialog', { name: 'New repair request' })).toBeNull();
+    await user.click(within(dialog).getByRole('link', { name: 'Reported' }));
+    expect(screen.queryByRole('dialog', { name: 'New repair' })).toBeNull();
   });
 });

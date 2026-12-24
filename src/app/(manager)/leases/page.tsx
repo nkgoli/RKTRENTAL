@@ -118,7 +118,6 @@ export default async function LeasesPage({
         ]}
       />
       <SummaryBand
-        scene="leases"
         label="Lease stats"
         eyebrow="Active leases"
         value={counts.active}
@@ -186,7 +185,6 @@ export default async function LeasesPage({
                 <tr>
                   <td colSpan={6}>
                     <EmptyState
-                      scene="leases"
                       title={
                         q || tab !== 'active' ? 'No leases match this view' : 'No active leases yet'
                       }

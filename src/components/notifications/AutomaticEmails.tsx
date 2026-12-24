@@ -6,8 +6,7 @@ import { setNoticeAction } from '@/app/(manager)/notifications/automatic/actions
 import type { Hue } from '@/components/art/hues';
 import { LocalTime } from '@/components/lease-document/LocalTime';
 import { MailNote } from '@/components/mail/MailNote';
-import { Icon } from '@/components/shell/Icons';
-import type { IconName } from '@/components/shell/nav';
+import { Icon, type IconName } from '@/components/shell/Icons';
 import {
   Alert,
   Avatar,
@@ -26,10 +25,10 @@ import { initials } from '@/lib/properties/format';
 import styles from './Automatic.module.css';
 
 const LOOKS: Record<NoticeKind, [icon: IconName, hue: Hue]> = {
-  RENT_DUE: ['payments', 'mint'],
+  RENT_DUE: ['money', 'mint'],
   RENT_LATE: ['bell', 'coral'],
-  REPAIR_UPDATE: ['maintenance', 'sun'],
-  LEASE_RENEWAL: ['leases', 'blue'],
+  REPAIR_UPDATE: ['fix', 'sun'],
+  LEASE_RENEWAL: ['file', 'blue'],
 };
 
 const Tile = ({ kind }: { kind: NoticeKind }) => {

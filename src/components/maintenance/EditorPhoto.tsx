@@ -24,7 +24,7 @@ export function EditorPhoto({
 }) {
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
-  const name = photo.document?.name ?? `Request photo ${index + 1}`;
+  const name = photo.document?.name ?? `Repair photo ${index + 1}`;
   const url = `/api/files/${photo.documentId}/preview`;
   return (
     <figure className={styles.photo}>
@@ -59,7 +59,7 @@ export function EditorPhoto({
         open={open}
         onClose={() => setOpen(false)}
         title={name}
-        eyebrow="Request photo"
+        eyebrow="Repair photo"
         size="lg"
         footer={
           <a className="btn btn-secondary" href={`/api/files/${photo.documentId}/download`}>

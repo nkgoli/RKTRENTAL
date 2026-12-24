@@ -68,8 +68,8 @@ describe('shared dialog focus and form ownership', () => {
     const [open, setOpen] = useState(false);
     return (
       <>
-        <button onClick={() => setOpen(true)}>Edit request</button>
-        <Dialog open={open} onClose={() => setOpen(false)} title="Edit request">
+        <button onClick={() => setOpen(true)}>Edit repair</button>
+        <Dialog open={open} onClose={() => setOpen(false)} title="Edit repair">
           <label>
             Title
             <input />
@@ -82,7 +82,7 @@ describe('shared dialog focus and form ownership', () => {
   it('focuses the first field and returns focus to the opener after Escape', async () => {
     const user = userEvent.setup();
     render(<Example />);
-    const trigger = screen.getByRole('button', { name: 'Edit request' });
+    const trigger = screen.getByRole('button', { name: 'Edit repair' });
     await user.click(trigger);
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Title' }));
     fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));

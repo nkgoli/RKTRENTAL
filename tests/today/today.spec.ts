@@ -1,0 +1,94 @@
+import { PrismaClient } from '@prisma/client';
+import { expect, test, type Page } from '@playwright/test';
+import { fits, seen, signInTo } from '../lease-create/builder';
+import { office, PASSWORD } from '../homes/office';
+
+/** What waits when somebody comes in, and doing it from there. */
+const db = new PrismaClient();
+test.afterAll(() => db.$disconnect());
+
+/** As a person sees it, and as an accessibility check does. */
+async function check(page: Page) {
+  await seen(page);
+  await fits(page);
+}
+
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+])
+  test(`what waits is seen to from the list at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const { email, organizationId, propertyId, paid, ending } = await office(db);
+    await db.maintenanceRequest.create({
+      data: {
+        organizationId,
+        propertyId,
+        unitId: paid.unitId,
+        title: 'No heat',
+        priority: 'URGENT',
+      },
+    });
+    await signInTo(page, '/dashboard', email, PASSWORD);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
+    );
+    const today = page.getByRole('navigation').getByRole('link', { name: /^Today/ });
+    await expect(today).toHaveAccessibleName(/^Today\s*2 waiting$/);
+    const rows = (group: string) => page.getByRole('region', { name: group }).getByRole('listitem');
+    await expect(rows('Now')).toHaveCount(2);
+    await expect(rows('Now').nth(0)).toContainText('No heat');
+    await expect(rows('Now').nth(1)).toContainText(/\$3,\d\d\d(\.\d\d)? late/);
+    const month = page.getByRole('complementary', { name: / rent$/ });
+    await expect(month).toContainText('of $5,550');
+    await check(page);
+
+    await page.getByRole('button', { name: 'Assign: Maple Court 2A' }).click();
+    const home = (name: string) => page.getByRole('complementary', { name });
+    const soon = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    await home('Maple Court 2A').getByLabel('Booked for').fill(soon);
+    await home('Maple Court 2A').getByRole('combobox', { name: 'Who' }).fill('Ann the plumber');
+    await check(page);
+    await home('Maple Court 2A').getByRole('button', { name: 'Save repair' }).click();
+    await expect(page.getByText('Repair saved')).toBeVisible();
+    await home('Maple Court 2A').getByRole('button', { name: 'Close' }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    // It stays where it was, and is expected on its day.
+    await expect(rows('Now').nth(0)).toContainText(/No heat.*Assigned/);
+    await expect(rows('Coming up').filter({ hasText: 'Ann the plumber' })).toHaveCount(1);
+    // The menu says so on every page.
+    await expect(today).toHaveAccessibleName(/^Today\s*1 waiting$/);
+    await page.goto('/tenants');
+    await expect(today).toHaveAccessibleName(/^Today\s*1 waiting$/);
+    await page.goBack();
+
+    await page.getByRole('button', { name: 'Remind: Maple Court 2B' }).click();
+    await home('Maple Court 2B').getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByText('Reminder recorded, not sent')).toBeVisible();
+    await home('Maple Court 2B').getByRole('button', { name: 'Close' }).click();
+    await expect(rows('Now')).toContainText([/late.*Sent/]);
+    await expect(today).toHaveAccessibleName('Today');
+    await check(page);
+    expect(await db.paymentReminderAttempt.count({ where: { organizationId } })).toBe(1);
+
+    // A row opens its home, looked at for what the row is about.
+    await rows('Coming up').filter({ hasText: 'Lease ends' }).getByRole('link').first().click();
+    await expect(page).toHaveURL(new RegExp(`/dashboard\\?home=${ending.unitId}&look=leases$`));
+    await expect(
+      home('Maple Court 1A').getByRole('link', { name: 'Offer renewal' }),
+    ).toHaveAttribute('href', `/leases/new?renew=${ending.id}`);
+    await page.goBack();
+    await expect(home('Maple Court 1A')).toHaveCount(0);
+  });
+
+test('nobody else sees it, and a new landlord starts with a home', async ({ page }) => {
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/sign-in/);
+  const { email, organizationId } = await office(db);
+  await db.property.updateMany({ where: { organizationId }, data: { archivedAt: new Date() } });
+  await signInTo(page, '/dashboard', email, PASSWORD);
+  await expect(page.getByRole('heading', { name: 'No homes yet', level: 1 })).toBeVisible();
+  await check(page);
+  await page.getByRole('link', { name: 'Add a home' }).click();
+  await expect(page).toHaveURL(/\/properties\/new$/);
+});

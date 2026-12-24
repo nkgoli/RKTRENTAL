@@ -154,7 +154,6 @@ export default async function LeaseLedgerPage({
         </div>
 
         <SummaryBand
-          scene="payments"
           eyebrow="Balance due"
           value={formatMoney(summary.balanceDueCents)}
           detail={

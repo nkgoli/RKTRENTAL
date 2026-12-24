@@ -4,26 +4,23 @@
   min-height: 100dvh;
   place-items: center;
   padding: 32px 16px;
-  background: var(--design-background);
+  background: var(--design-surface);
   color: var(--design-text);
 }
 
 .card {
-  position: relative;
   width: min(100%, 420px);
   padding: 32px;
-  border-radius: 24px;
-  background: var(--design-surface);
-  box-shadow: 0 24px 70px rgb(4 14 48 / 38%);
+  border: 1px solid var(--rr-border);
+  border-radius: var(--rr-card-radius);
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--rr-hero);
   font-family: var(--design-heading-font);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -41,10 +38,10 @@
 
 .card h1 {
   font-family: var(--design-heading-font);
-  font-size: 32px;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 32px;
   overflow-wrap: anywhere;
 }
 
@@ -77,10 +74,10 @@
 .field input {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--rr-field);
   padding: 8px 12px;
   border: 1px solid var(--rr-border-strong);
-  border-radius: 7px;
+  border-radius: var(--rr-control-radius);
   background: var(--design-surface);
   color: var(--design-text);
   font: inherit;
@@ -90,8 +87,8 @@
 
 .field input:focus-visible {
   border-color: var(--design-primary);
-  outline: 3px solid var(--design-primary);
-  outline-offset: 3px;
+  outline: 2px solid var(--design-primary);
+  outline-offset: 1px;
 }
 
 .field input[aria-invalid='true'] {
@@ -200,20 +197,17 @@
 .success {
   margin-bottom: 18px;
   padding: 12px 14px;
-  border-left: 3px solid;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: var(--rr-control-radius);
+  font-size: 14px;
   line-height: 1.5;
 }
 
 .error {
-  border-color: var(--design-danger);
   background: var(--rr-bad-bg);
   color: var(--design-danger);
 }
 
 .success {
-  border-color: var(--rr-ok);
   background: var(--rr-ok-bg);
   color: var(--rr-ok);
 }
@@ -242,7 +236,7 @@
   min-height: 44px;
   padding: 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9px;
   background: transparent;
   color: var(--design-primary);
   font: inherit;
@@ -282,24 +276,21 @@
 
 .publicState {
   display: grid;
+  justify-items: center;
   width: min(100%, 440px);
-  gap: 16px;
 }
 
-.publicState .brand {
-  margin-bottom: 0;
+.publicState > :nth-child(2) {
+  padding-bottom: 8px;
 }
 
 @media (max-width: 640px) {
   .page {
-    padding: 16px;
+    padding: 24px 16px;
   }
 
   .card {
-    padding: 26px 22px;
-  }
-
-  .card h1 {
-    font-size: 28px;
+    padding: 0;
+    border: 0;
   }
 }

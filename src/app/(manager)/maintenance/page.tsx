@@ -1,6 +1,4 @@
 import Link from 'next/link';
-import { HomeArt, homeKind } from '@/components/art/HomeArt';
-import { REPAIR_HUES } from '@/components/art/hues';
 import { initials, unitLabel } from '@/lib/properties/format';
 import { maintenanceFormHref } from '@/lib/maintenance/navigation';
 import { withRequestPhotos } from '@/components/maintenance/request-photos';
@@ -56,9 +54,6 @@ function RequestTicket({
           </Link>
         </h3>
         <div className={styles.place}>
-          <span className={styles.home}>
-            <HomeArt seed={property.id} kind={homeKind(property._count.units)} />
-          </span>
           <span>
             <Dots items={unitLabel(property, request.unit)} />
           </span>
@@ -83,7 +78,6 @@ function RequestTicket({
             </>
           ) : (
             <>
-              <span className={styles.unassigned} aria-hidden="true" />
               <span>Unassigned</span>
             </>
           )}
@@ -122,13 +116,12 @@ export default async function MaintenancePage({
         activeTab="maintenance"
       />
       <PageHeader
-        title="Maintenance"
-        actions={[{ label: 'New request', href: createHref, primary: true, icon: 'plus' }]}
+        title="Repairs"
+        actions={[{ label: 'New repair', href: createHref, primary: true, icon: 'plus' }]}
       />
       <SummaryBand
-        scene="maintenance"
-        label="Repair request summary"
-        eyebrow="Open repair requests"
+        label="Repair summary"
+        eyebrow="Open repairs"
         value={`${summary.open} open`}
         detail={`Across ${summary.openProperties} ${summary.openProperties === 1 ? 'property' : 'properties'}`}
         stats={[
@@ -143,19 +136,11 @@ export default async function MaintenancePage({
         ]}
       />
       <MaintenanceFilters action="/maintenance" hidden={hidden} query={query} />
-      {list.isEmpty && (
-        <EmptyState
-          scene="maintenance"
-          title="No repair requests yet"
-          action="Create a request"
-          href={createHref}
-        />
-      )}
+      {list.isEmpty && <EmptyState title="No repairs yet" action="New repair" href={createHref} />}
       {!list.isEmpty && list.total === 0 && (
         <EmptyState
-          scene="maintenance"
-          title="No repair requests match this view"
-          action="Show all requests"
+          title="No matching repairs"
+          action="Show all"
           href={`/maintenance${maintenanceQueryString({ allHistory: true, page: 1 }, hidden)}`}
         />
       )}
@@ -168,12 +153,7 @@ export default async function MaintenancePage({
                 const items = requests.filter((request) => request.status === column.status);
                 const count = statusCounts[column.status] ?? 0;
                 return (
-                  <KanbanColumn
-                    key={column.status}
-                    title={column.title}
-                    hue={REPAIR_HUES[column.status]}
-                    count={count}
-                  >
+                  <KanbanColumn key={column.status} title={column.title} count={count}>
                     {items.map((request) => (
                       <RequestTicket
                         key={request.id}
@@ -182,7 +162,7 @@ export default async function MaintenancePage({
                       />
                     ))}
                     {items.length === 0 && (
-                      <p className={styles.none}>{count ? 'None on this page' : 'No requests'}</p>
+                      <p className={styles.none}>{count ? 'None on this page' : 'No repairs'}</p>
                     )}
                   </KanbanColumn>
                 );

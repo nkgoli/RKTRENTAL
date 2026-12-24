@@ -196,8 +196,8 @@ export default async function Page({
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Integrations"
-        meta={`${connected.length} of ${providers.length} providers connected`}
+        title="Connected services"
+        meta={`${connected.length} of ${providers.length} connected`}
         actions={[]}
       />
       <JumpLinks label="Integration groups">

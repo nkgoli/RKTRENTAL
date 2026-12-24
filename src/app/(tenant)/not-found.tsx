@@ -1,5 +1,5 @@
 import { EmptyState } from '@/components/RouteStates';
 
 export default function NotFound() {
-  return <EmptyState scene="lost" title="Page not found" action="Back to home" href="/home" />;
+  return <EmptyState title="Page not found" action="Back to home" href="/home" />;
 }

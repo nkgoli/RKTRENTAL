@@ -19,9 +19,9 @@
 .homes a {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
   max-width: 100%;
-  padding: 4px 10px 4px 4px;
+  min-height: 32px;
+  padding: 4px 12px;
   border: 1px solid var(--rr-border);
   border-radius: var(--rr-control-radius);
   color: var(--design-text);
@@ -29,12 +29,6 @@
 .homes a:hover {
   background: var(--rr-hover);
   text-decoration: none;
-}
-.homes svg {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
 }
 .login {
   display: grid;

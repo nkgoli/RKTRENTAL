@@ -40,7 +40,6 @@ export default async function RentAnalysisPage({
       <>
         <PageHeader title="Rent analysis" />
         <EmptyState
-          scene="properties"
           title="Property or unit unavailable"
           action="Choose a property"
           href="/rent-analysis"
@@ -76,7 +75,6 @@ export default async function RentAnalysisPage({
             </div>
             {!matches.length && (
               <EmptyState
-                scene="properties"
                 title={properties.length ? 'No matching properties' : 'No properties yet'}
                 action={properties.length ? 'Clear search' : 'Go to properties'}
                 href={properties.length ? '/rent-analysis' : '/properties'}
@@ -103,12 +101,7 @@ export default async function RentAnalysisPage({
   });
   if (!facts)
     return (
-      <EmptyState
-        scene="properties"
-        title="Property unavailable"
-        action="Choose a property"
-        href="/rent-analysis"
-      />
+      <EmptyState title="Property unavailable" action="Choose a property" href="/rent-analysis" />
     );
   const implicit = facts.type === 'SINGLE_UNIT' ? facts.units.find((u) => u.isImplicit) : undefined;
   const subject =

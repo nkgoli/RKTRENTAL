@@ -28,8 +28,8 @@ for (const width of [1440, 390])
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.waitForURL('**/dashboard');
     await page.goto('/maintenance');
-    await page.getByRole('link', { name: 'New request', exact: true }).click();
-    const form = page.getByRole('form', { name: 'Create repair request', exact: true });
+    await page.getByRole('link', { name: 'New repair', exact: true }).click();
+    const form = page.getByRole('form', { name: 'New repair', exact: true });
     await expect(form).toBeVisible();
     await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Cancelled global draft');
     await page.getByRole('link', { name: 'Cancel', exact: true }).click();
@@ -38,16 +38,14 @@ for (const width of [1440, 390])
 
     const scope = `/properties/${fixture}/maintenance?unit=${unit}`;
     await page.goto(scope);
-    await page
-      .getByRole('link', { name: /^(New request|Create your first request)$/, exact: true })
-      .click();
+    await page.getByRole('link', { name: /^(New repair|New repair)$/, exact: true }).click();
     await expect(form).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Unit', exact: true })).toHaveValue(unit);
     await page.getByRole('textbox', { name: 'Title', exact: true }).fill('   ');
     await page
       .getByRole('textbox', { name: 'Description', exact: true })
       .fill('Keep draft after validation');
-    await page.getByRole('button', { name: 'Save request', exact: true }).click();
+    await page.getByRole('button', { name: 'Save repair', exact: true }).click();
     const error = form.getByRole('alert').filter({ hasText: 'Title is required' });
     await expect(error).toBeFocused();
     await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(
@@ -59,8 +57,8 @@ for (const width of [1440, 390])
       .getByRole('textbox', { name: 'Description', exact: true })
       .fill('Long create issue details and access instructions. '.repeat(50));
     await page.getByRole('combobox', { name: 'Priority', exact: true }).selectOption('HIGH');
-    await page.getByLabel('Request photo', { exact: true }).setInputFiles(photo);
-    const createButton = page.getByRole('button', { name: 'Save request', exact: true });
+    await page.getByLabel('Repair photo', { exact: true }).setInputFiles(photo);
+    const createButton = page.getByRole('button', { name: 'Save repair', exact: true });
     await createButton.scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -74,8 +72,8 @@ for (const width of [1440, 390])
       fullPage: true,
     });
     await createButton.click();
-    await expect(form.getByRole('status')).toContainText('Repair request created.');
-    await form.getByRole('link', { name: 'Back to repair requests', exact: true }).click();
+    await expect(form.getByRole('status')).toContainText('Repair recorded.');
+    await form.getByRole('link', { name: 'Back to repairs', exact: true }).click();
     await page.waitForURL(`**${scope}#request-*`);
     await page.getByRole('link', { name: title, exact: true }).click();
 
@@ -97,7 +95,7 @@ for (const width of [1440, 390])
     await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
     await save.click();
     await expect(
-      page.getByRole('status').filter({ hasText: 'Request saved.' }).first(),
+      page.getByRole('status').filter({ hasText: 'Repair saved.' }).first(),
     ).toBeVisible();
     await page.reload();
     await expect(requestTitle).toHaveValue(editedTitle);
@@ -130,7 +128,7 @@ for (const width of [1440, 390])
     await description.fill('Long issue details with retained activity. '.repeat(55));
     await save.click();
     await expect(
-      page.getByRole('status').filter({ hasText: 'Request saved.' }).first(),
+      page.getByRole('status').filter({ hasText: 'Repair saved.' }).first(),
     ).toBeVisible();
     await page.reload();
     await expect(page.getByText('Retained activity', { exact: true })).toBeVisible();
@@ -139,10 +137,10 @@ for (const width of [1440, 390])
     );
     await expect(status).toHaveValue('IN_PROGRESS');
 
-    const editForm = page.getByRole('form', { name: 'Edit repair request', exact: true });
+    const editForm = page.getByRole('form', { name: 'Edit repair', exact: true });
     const editBox = await editForm.boundingBox();
     const detailsBox = await page
-      .getByRole('region', { name: 'Request details', exact: true })
+      .getByRole('region', { name: 'Details', exact: true })
       .boundingBox();
     const activityBox = await page
       .getByRole('region', { name: /^Activity \d+$/, exact: true })
@@ -180,17 +178,15 @@ for (const width of [1440, 390])
     await status.selectOption('CANCELLED');
     await save.click();
     const cancellation = page.getByRole('dialog', {
-      name: 'Cancel this repair request?',
+      name: 'Cancel this repair?',
       exact: true,
     });
     await cancellation.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
     await save.click();
-    await cancellation
-      .getByRole('button', { name: 'Save and cancel request', exact: true })
-      .click();
+    await cancellation.getByRole('button', { name: 'Save and cancel repair', exact: true }).click();
     await expect(
-      page.getByRole('status').filter({ hasText: 'Request saved.' }).first(),
+      page.getByRole('status').filter({ hasText: 'Repair saved.' }).first(),
     ).toBeVisible();
     await page.reload();
     await expect(status).toHaveValue('CANCELLED');

@@ -1,0 +1,613 @@
+/* The shapes of the four places. What a colour means stands in color.css, under data-mark. */
+
+/* ---------- A place and the panel beside it ---------- */
+.body {
+  display: flex;
+  align-items: stretch;
+  min-height: calc(100dvh - 64px);
+  font-variant-numeric: tabular-nums;
+}
+.main {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 28px 32px 40px;
+}
+.main h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 40px;
+  letter-spacing: -0.02em;
+}
+.panel {
+  flex: 0 0 432px;
+  min-width: 0;
+  border-left: 1px solid var(--rr-border);
+  background: var(--design-surface);
+}
+/* It stays beside a long page and scrolls by itself. */
+.inner {
+  position: sticky;
+  top: 64px;
+  max-height: calc(100dvh - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.inner:focus {
+  outline: none;
+}
+
+/* ---------- Headings and rows ---------- */
+.top,
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.top {
+  margin-bottom: 16px;
+}
+.tools {
+  margin-bottom: 28px;
+}
+/* What belongs together at the end of a heading. */
+.side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.head,
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.head {
+  min-height: 20px;
+}
+.line {
+  padding-top: 10px;
+}
+:is(.sec, .form) h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+.mute {
+  color: var(--design-muted);
+}
+.small {
+  font-size: 13px;
+  line-height: 18px;
+}
+.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.nil {
+  margin: 0;
+  padding: 20px 24px;
+  color: var(--design-muted);
+}
+
+/* ---------- A switch, and counts that filter ---------- */
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--rr-subtle);
+}
+.seg > :is(button, a, label) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--design-muted);
+  font: 500 15px/20px var(--design-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.seg > :is(button, a, label):hover {
+  color: var(--design-text);
+}
+.seg > :is([aria-pressed='true'], [aria-current], :has(:checked)) {
+  background: var(--design-surface);
+  box-shadow: 0 1px 3px rgb(22 24 29 / 0.14);
+  color: var(--design-text);
+  font-weight: 600;
+}
+.seg > label:has(:focus-visible) {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
+}
+.seg > label {
+  position: relative;
+}
+/* Not seen, but there: whoever feels their way over the screen finds the whole of it. */
+.seg input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.icons > button {
+  padding: 0 10px;
+}
+.wide {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.wide > :is(button, label) {
+  height: 38px;
+  padding: 0 4px;
+}
+.thirds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.thirds > label {
+  height: 38px;
+  padding: 0 4px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--rr-border);
+  color: var(--design-text);
+  font: 400 15px/20px var(--design-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chip b {
+  font-weight: 600;
+}
+.chip:hover {
+  box-shadow: inset 0 0 0 1px #a9adb6;
+}
+.chip[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--design-primary);
+}
+.dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.chip .dot {
+  margin-right: 4px;
+}
+
+/* ---------- A home as a plate in a row ---------- */
+.plate {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 9px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color 0.25s,
+    color 0.25s;
+}
+.open {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--design-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.what {
+  flex: 1;
+  min-width: 0;
+}
+.what b,
+.what span {
+  display: block;
+}
+.what b {
+  font-weight: 600;
+}
+.open:hover b {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+
+/* ---------- The panel's parts ---------- */
+/* Its head has the colour of what it is about. */
+.door {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 12px;
+  padding: 17px 24px;
+  transition:
+    background-color 0.25s,
+    color 0.25s;
+}
+.door[data-mark='vacant'] {
+  box-shadow: inset 0 -1px 0 var(--rr-border);
+}
+.big {
+  min-width: 0;
+  margin: 0;
+  color: inherit;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 48px;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+/* A name in place of a number. */
+.word {
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+.door b {
+  grid-row: 2;
+  min-width: 0;
+  font-weight: 600;
+}
+.door b + b {
+  grid-column: 2;
+}
+.x {
+  display: grid;
+  place-items: center;
+  justify-self: end;
+  width: 36px;
+  height: 36px;
+  margin: -4px -8px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.x:hover {
+  background: rgb(22 24 29 / 0.1);
+}
+.door[data-mark='ink'] .x:hover {
+  background: #33363f;
+}
+.door .x:focus-visible {
+  outline-color: currentcolor;
+}
+.acts {
+  display: flex;
+  gap: 8px;
+  padding: 16px 24px;
+}
+.acts > :global(.btn) {
+  flex: 1;
+}
+.square,
+.acts > .square {
+  flex: none;
+  width: 40px;
+  padding: 0;
+}
+/* Done: it stays in the place of its button. */
+:global(.btn).did {
+  background: var(--rr-subtle);
+  box-shadow: none;
+  color: var(--design-muted);
+  cursor: default;
+}
+.pop {
+  position: relative;
+  flex: none;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 5;
+  width: 216px;
+  margin: 0;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--design-surface);
+  box-shadow:
+    0 0 0 1px var(--rr-border),
+    0 16px 40px rgb(22 24 29 / 0.16);
+  list-style: none;
+}
+.menu :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--design-text);
+  font: 500 15px/20px var(--design-font);
+  text-align: left;
+  cursor: pointer;
+}
+.menu :is(a, button):hover {
+  background: var(--rr-subtle);
+}
+.sec {
+  padding: 16px 24px;
+  border-top: 1px solid var(--rr-border);
+}
+.people {
+  padding-block: 8px;
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.person:first-child {
+  margin-top: 4px;
+}
+.person > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.person b,
+.person small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.person b {
+  font-weight: 600;
+}
+.person small {
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--rr-subtle);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ghost {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--design-text);
+  cursor: pointer;
+}
+.ghost:hover {
+  background: var(--rr-subtle);
+}
+.text {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--design-text);
+  font: 600 15px/20px var(--design-font);
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.text:hover {
+  text-decoration-color: var(--design-primary);
+}
+.track {
+  height: 6px;
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--rr-border);
+}
+.track i {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--design-primary);
+}
+.track + .head {
+  margin-top: 8px;
+}
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  padding-top: 10px;
+}
+.files .text {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- A form inside the panel ---------- */
+.form {
+  display: grid;
+  gap: 12px;
+  padding: 14px 24px 16px;
+  border-top: 1px solid var(--rr-border);
+}
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.set {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.set legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+/* A button at the other end of the row: it takes something away. */
+.end > .away {
+  margin-right: auto;
+}
+
+/* Something is on its way. */
+.wait {
+  border-radius: 10px;
+  background: var(--rr-subtle);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wait {
+    animation: wait 1.2s ease-in-out infinite alternate;
+  }
+  @keyframes wait {
+    to {
+      opacity: 0.5;
+    }
+  }
+}
+
+@media (max-width: 1100px) {
+  .panel {
+    flex-basis: 380px;
+  }
+  .acts > :global(.btn) {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 900px) {
+  .body {
+    display: block;
+    min-height: 0;
+  }
+  .main {
+    padding: 16px 16px 28px;
+  }
+  .main h1 {
+    font-size: 26px;
+    line-height: 32px;
+  }
+  .top {
+    margin-bottom: 12px;
+  }
+  .tools {
+    margin-bottom: 22px;
+  }
+  /* What was beside the page covers it. */
+  .panel {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    border-left: 0;
+  }
+  .inner {
+    position: static;
+    height: 100%;
+    max-height: none;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .chip {
+    padding: 0 12px 0 10px;
+  }
+  .seg > :is(button, a, label) {
+    height: 38px;
+  }
+  .door,
+  .sec,
+  .form,
+  .acts,
+  .nil {
+    padding-inline: 16px;
+  }
+  .door {
+    padding-block: 16px;
+  }
+  .x {
+    width: 44px;
+    height: 44px;
+    margin: -8px -10px 0 0;
+  }
+  .square,
+  .acts > .square,
+  .ghost {
+    width: 44px;
+  }
+  .ghost {
+    height: 44px;
+  }
+  .ghost:last-child {
+    margin-right: -8px;
+  }
+  .person {
+    min-height: 52px;
+  }
+  /* As tall as a finger, on the same line as before. */
+  .text {
+    margin: -12px 0;
+    padding: 12px 0;
+  }
+  .files {
+    gap: 16px 20px;
+    padding-top: 14px;
+  }
+  .menu :is(a, button) {
+    height: 50px;
+  }
+}

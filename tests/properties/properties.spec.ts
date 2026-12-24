@@ -28,8 +28,7 @@ async function addProperty(
   name: string,
   type: 'Multi-unit building' | 'Single-unit home',
 ) {
-  await page.goto('/properties');
-  await page.getByRole('link', { name: 'Add property' }).click();
+  await page.goto('/properties/new');
   const form = page.locator('main form');
   await expect(form).toBeVisible({ timeout: 15_000 });
   await form.getByLabel('Property name').fill(name);
@@ -49,9 +48,8 @@ test('add a property, add a unit, open the unit', async ({ page }) => {
   await signIn(page);
 
   // Server-side validation shows field errors without creating anything.
-  await page.goto('/properties');
-  await page.getByRole('link', { name: 'Add property' }).click();
-  await expect(page.getByRole('heading', { name: 'Add property', exact: true })).toBeVisible({
+  await page.goto('/properties/new');
+  await expect(page.getByRole('heading', { name: 'New home', exact: true })).toBeVisible({
     timeout: 15_000,
   });
   const blank = page.locator('main form');
@@ -144,11 +142,8 @@ test('single-unit property links straight to its one unit; archive hides it', as
   await expect(page.getByRole('button', { name: 'Archive property' })).toBeVisible();
 
   // Edit on its dedicated page, then archive from the property overview.
-  await page.getByRole('link', { name: 'Properties', exact: true }).first().click();
-  await page
-    .getByRole('link', { name: new RegExp(name) })
-    .first()
-    .click();
+  await page.getByRole('main').getByRole('link', { name: 'Homes', exact: true }).click();
+  await page.getByRole('link', { name, exact: true }).click();
   const details = page.locator('#property-facts');
   await page.getByRole('link', { name: 'Edit property' }).click();
   await expect(page.getByRole('heading', { name: 'Edit property', exact: true })).toBeVisible();
@@ -168,10 +163,7 @@ test('single-unit property links straight to its one unit; archive hides it', as
 test('seeded Maple Court shows its units and the 4B lease', async ({ page }) => {
   await signIn(page);
   await page.goto('/properties');
-  await page
-    .getByRole('link', { name: /Maple Court/ })
-    .first()
-    .click();
+  await page.getByRole('link', { name: 'Maple Court', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Maple Court' })).toBeVisible();
   await page.locator('#units').getByRole('link', { name: 'Open unit 4B' }).click();
   await expect(
@@ -195,10 +187,7 @@ test('unit switcher keeps the tab; timeline, applications, leases and maintenanc
 }) => {
   await signIn(page);
   await page.goto('/properties');
-  await page
-    .getByRole('link', { name: /Maple Court/ })
-    .first()
-    .click();
+  await page.getByRole('link', { name: 'Maple Court', exact: true }).click();
   const switcher = page.getByRole('combobox', { name: 'Switch unit' });
   await expect(switcher).toBeVisible();
 
@@ -245,16 +234,16 @@ test('unit switcher keeps the tab; timeline, applications, leases and maintenanc
   await switcher.selectOption({ label: 'Maple Court · all units' });
   await expect(page).toHaveURL(/\/applications$/);
 
-  // Maintenance: a new property shows the friendly empty state and the create flow works.
+  // Repairs: a new property has none, and the first one can be added.
   const name = `Elm Row ${Date.now()}`;
   await addProperty(page, name, 'Single-unit home');
-  await tab(page, 'Maintenance').click();
-  await expect(page.getByRole('heading', { name: 'No repair requests yet' })).toBeVisible();
-  await page.getByRole('link', { name: 'Create your first request' }).click();
-  const form = page.getByRole('form', { name: 'Create repair request' });
+  await tab(page, 'Repairs').click();
+  await expect(page.getByRole('heading', { name: 'No repairs yet' })).toBeVisible();
+  await page.getByRole('link', { name: 'New repair' }).click();
+  const form = page.getByRole('form', { name: 'New repair' });
   await form.getByRole('textbox', { name: 'Title', exact: true }).fill('Kitchen sink leak');
-  await form.getByRole('button', { name: 'Save request' }).click();
-  await form.getByRole('link', { name: 'Back to repair requests' }).click();
+  await form.getByRole('button', { name: 'Save repair' }).click();
+  await form.getByRole('link', { name: 'Back to repairs' }).click();
   await expect(page).toHaveURL(/\/properties\/[^/]+\/maintenance/);
   await expect(page.getByRole('link', { name: 'Kitchen sink leak' })).toBeVisible();
 });

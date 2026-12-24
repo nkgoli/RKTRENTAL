@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { directoryReturn } from '@/app/(manager)/properties/navigation';
 import NewPropertyPage from '@/app/(manager)/properties/new/page';
 import EditPropertyPage from '@/app/(manager)/properties/[id]/edit/page';
-import PropertiesPage from '@/app/(manager)/properties/page';
+import HomesPage from '@/app/(manager)/properties/page';
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   redirect: vi.fn((url: string) => {
@@ -23,7 +23,6 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/lib/properties/data', () => ({
   propertiesDb: () => ({ listOwners: async () => [], getProperty: mocks.get }),
-  propertyFilterFrom: () => 'multi',
 }));
 vi.mock('@/app/(manager)/properties/_components/PropertyForm', () => ({
   PropertyForm: ({ cancelHref, initial }: { cancelHref: string; initial?: { name: string } }) => (
@@ -40,7 +39,7 @@ it('renders dedicated Add and Edit forms with appropriate return navigation', as
       searchParams: Promise.resolve({ returnTo: '/properties?filter=multi' }),
     }),
   );
-  expect(screen.getByRole('heading', { name: 'Add property' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'New home' })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe(
     '/properties?filter=multi',
   );
@@ -51,17 +50,18 @@ it('renders dedicated Add and Edit forms with appropriate return navigation', as
   expect(screen.getByText('Existing home', { selector: 'span' })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe('/properties/a');
 });
-it('resolves all legacy add links to the dedicated page without a dialog', async () => {
+it.each([
+  [{ add: '1' }, '/properties/new?returnTo=%2Fproperties'],
+  [{ filter: 'archived' }, '/properties/archived'],
+  [{ filter: 'vacancies' }, '/properties?only=vacant'],
+])('leads the old address %j to its new one', async (asked, address) => {
+  const nothing = { add: undefined, filter: undefined, notice: undefined };
   await expect(
-    PropertiesPage({
-      searchParams: Promise.resolve({ add: '1', filter: 'multi', q: 'Oak', view: 'list' }),
-    }),
-  ).rejects.toThrow('/properties/new?returnTo=');
-  expect(mocks.redirect).toHaveBeenCalledWith(
-    '/properties/new?returnTo=%2Fproperties%3Fview%3Dlist%26filter%3Dmulti%26q%3DOak',
-  );
+    HomesPage({ searchParams: Promise.resolve({ ...nothing, ...asked }) }),
+  ).rejects.toThrow(address);
+  expect(mocks.redirect).toHaveBeenLastCalledWith(address);
 });
-it('limits return navigation to the local property directory and removes stale add flags', () => {
+it('limits return navigation to the homes and removes stale add flags', () => {
   expect(directoryReturn('https://elsewhere.test')).toBe('/properties');
   expect(directoryReturn('//elsewhere.test')).toBe('/properties');
   expect(directoryReturn('/properties?view=list&add=1&q=Oak')).toBe('/properties?q=Oak&view=list');

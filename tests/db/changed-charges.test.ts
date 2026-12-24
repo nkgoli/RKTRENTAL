@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadCollectionSeries } from '@/lib/dashboard/queries';
+import { loadCollectionSeries } from '@/lib/returns/collected';
 import { changeCharge, removeCharge } from '@/lib/ledger/charges';
 import { applyLateFee, createCharge, leaseLedger, loadPaymentsOverview } from '@/lib/ledger';
 import { lateFeeKey, rentKey } from '@/lib/ledger/core';

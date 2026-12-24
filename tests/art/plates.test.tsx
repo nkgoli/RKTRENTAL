@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { celebrate } from '@/components/art/celebrate';
 import { fieldHue, HUES } from '@/components/art/hues';
+import { homeKind } from '@/components/art/HomeArt';
 import { plateHue, StatePlate } from '@/components/art/StatePlate';
 import { LEASE_FIELDS } from '@/lib/lease-create/fields';
 import { STATE_CODES } from '@/lib/lease-create/us-states';
@@ -51,4 +52,8 @@ it('stays still for someone who asked for less motion', () => {
   motion(false);
   celebrate();
   expect(document.querySelector('canvas')).toBeNull();
+});
+
+it('chooses a cover from the shape of a property', () => {
+  expect([1, 3, 12].map((homes) => homeKind(homes))).toEqual(['house', 'townhomes', 'apartment']);
 });

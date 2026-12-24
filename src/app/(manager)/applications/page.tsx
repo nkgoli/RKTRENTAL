@@ -269,7 +269,6 @@ export default async function ApplicationsPage({
       {params.notice === 'declined' && <NoticeToast message="Decision recorded." />}
 
       <SummaryBand
-        scene="applications"
         eyebrow="Submitted applications"
         label="Applications at a glance"
         value={`${counts.toReview} to review`}
@@ -394,7 +393,6 @@ export default async function ApplicationsPage({
             </ul>
           ) : (
             <EmptyState
-              scene="applications"
               title="No applications in this view"
               action={q || status ? 'Clear filters' : 'View properties'}
               href={q || status ? clearHref : '/properties'}

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import type { Hue } from '../art/hues';
 import { EmptyState } from '../RouteStates';
 
 export function KanbanBoard({ children }: { children: ReactNode }) {
@@ -9,22 +8,19 @@ export function KanbanBoard({ children }: { children: ReactNode }) {
 export function KanbanColumn({
   title,
   count,
-  hue,
   children,
 }: {
   title: string;
   count?: number;
-  /** Without one the column stays grey. */
-  hue?: Hue;
   children?: ReactNode;
 }) {
   return (
-    <section className="column" aria-label={title} data-hue={hue}>
+    <section className="column" aria-label={title}>
       <h4>
         <span>{title}</span>
         {count !== undefined && <span>{count}</span>}
       </h4>
-      {count === 0 ? <EmptyState size="inline" title="No requests" /> : children}
+      {count === 0 ? <EmptyState size="inline" title="No repairs" /> : children}
     </section>
   );
 }

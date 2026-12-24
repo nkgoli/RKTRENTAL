@@ -54,7 +54,6 @@ export async function RentCompsPanel({
   if (!unit)
     return (
       <EmptyState
-        scene="properties"
         title="This unit isn’t available for pricing"
         action="Go to property"
         href="/properties"

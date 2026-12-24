@@ -88,7 +88,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
   return (
     <div className={styles.scope}>
       <PageHeader
-        title="People"
+        title="Tenants"
         actions={[
           {
             label: 'Review applications',
@@ -120,7 +120,6 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
       ) : (
         <>
           <SummaryBand
-            scene="tenants"
             label="Tenant balances"
             eyebrow="Tenant balances"
             value={formatMoney(stats.outstandingCents / 100)}

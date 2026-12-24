@@ -24,13 +24,23 @@ function hasOpenDialog(root: HTMLElement | null) {
   return !!root?.querySelector('dialog[open]');
 }
 
+/** From where to where the page can be seen: not under the bar at its top, or a phone's tabs. */
+function inSight(doc: HTMLElement) {
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(doc);
+  const [top, bottom] = [scrollPaddingTop, scrollPaddingBottom].map(
+    (side) => parseFloat(side) || 0,
+  );
+  return { top, bottom: doc.clientHeight - bottom };
+}
+
 /** True when the trigger is still visible inside every scrolling ancestor and the viewport. */
 function triggerVisible(trigger: HTMLElement) {
   const r = trigger.getBoundingClientRect();
   const x = r.left + r.width / 2;
   const y = r.top + r.height / 2;
   const doc = document.documentElement;
-  if (x < 0 || y < 0 || x > doc.clientWidth || y > doc.clientHeight) return false;
+  const sight = inSight(doc);
+  if (x < 0 || x > doc.clientWidth || y < sight.top || y > sight.bottom) return false;
   for (let el = trigger.parentElement; el && el !== document.body; el = el.parentElement) {
     const { overflowX, overflowY } = getComputedStyle(el);
     if (overflowX === 'visible' && overflowY === 'visible') continue;
@@ -49,13 +59,13 @@ function triggerVisible(trigger: HTMLElement) {
 function place(panel: HTMLElement, trigger: HTMLElement, align: 'start' | 'end') {
   const doc = document.documentElement;
   const vw = doc.clientWidth;
-  const vh = doc.clientHeight;
+  const sight = inSight(doc);
   const t = trigger.getBoundingClientRect();
   panel.style.maxHeight = '';
   panel.style.maxWidth = `${vw - EDGE * 2}px`;
   const { width, height } = panel.getBoundingClientRect();
-  const below = vh - t.bottom - GAP - EDGE;
-  const above = t.top - GAP - EDGE;
+  const below = Math.min(sight.bottom, doc.clientHeight - EDGE) - t.bottom - GAP;
+  const above = t.top - GAP - Math.max(sight.top, EDGE);
   const up = height > below && above > below;
   const room = Math.max(up ? above : below, 0);
   let left = align === 'end' ? t.right - width : t.left;

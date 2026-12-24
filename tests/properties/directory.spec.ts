@@ -2,7 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
 import { fits, signInTo } from '../lease-create/builder';
 
-/** The properties as cards and as a table, and adding one from there. */
+/** Every building with its homes, and adding one from anywhere. */
 const db = new PrismaClient();
 const organizationId = 'seed-rocket-rental';
 const madeHere = 'Directory test';
@@ -14,18 +14,11 @@ test.afterAll(async () => {
   await db.$disconnect();
 });
 
-const directory = (page: Page) =>
-  page.getByRole('region', { name: 'Property directory', exact: true });
-const noMatch = (page: Page) =>
-  page.getByRole('heading', { name: 'No properties match this view' });
-
-/** Opens the form from the list, which it goes back to. */
+/** Opens the form for a new home from the menu that is on every page. */
 async function openForm(page: Page) {
-  const add = page.getByRole('link', { name: 'Add property', exact: true });
-  // While the list loads, the button doesn't know about it yet.
-  await expect(add).toHaveAttribute('href', /returnTo=/);
-  await add.click();
-  await expect(page.getByRole('heading', { name: 'Add property', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'New home', level: 1 })).toBeVisible();
   return page.locator('main form');
 }
 
@@ -33,87 +26,44 @@ for (const width of [1280, 390]) {
   test.describe(`${width}px properties`, () => {
     test.use({ viewport: { width, height: width === 390 ? 844 : 1000 } });
 
-    test('are filtered, searched and listed', async ({ page }) => {
+    test('stand with all of their homes', async ({ page }) => {
       const properties = await db.property.findMany({
         where: { organizationId, archivedAt: null },
         include: { units: { where: { status: { not: 'ARCHIVED' } } } },
         orderBy: { name: 'asc' },
       });
-      const units = properties.flatMap((property) => property.units);
-      const occupied = units.filter((unit) => unit.status === 'OCCUPIED').length;
-      const type = (name: string) => properties.filter((property) => property.type === name).length;
-
+      const homes = properties.reduce((sum, { units }) => sum + units.length, 0);
       await signInTo(page, '/properties');
-      const cards = directory(page).getByRole('link');
-      await expect(cards).toHaveCount(properties.length);
-      await expect(directory(page).getByRole('heading', { level: 3 })).toHaveText(
-        properties.map((property) => property.name),
-      );
-      await expect(
-        page
-          .getByRole('region', { name: 'Properties in this view' })
-          .getByText(`${Math.round((occupied / units.length) * 100)}%`, { exact: true }),
-      ).toBeVisible();
-      await fits(page);
-      await cards.first().click();
-      await expect(page).toHaveURL(new RegExp(`/properties/${properties[0].id}$`));
-
-      await page.goto('/properties');
-      const filters = page.getByRole('navigation', { name: 'Property filters' });
-      for (const [label, filter, count] of [
-        ['Multi-unit', 'multi', type('MULTI_UNIT')],
-        ['Single-unit', 'single', type('SINGLE_UNIT')],
-        [
-          'Has vacancies',
-          'vacancies',
-          properties.filter(({ units }) => units.some((unit) => unit.status !== 'OCCUPIED')).length,
-        ],
-      ] as const) {
-        const link = filters.getByRole('link', { name: new RegExp(`^${label}`) });
-        await link.click();
-        await expect(page).toHaveURL(new RegExp(`filter=${filter}`));
-        await expect(cards).toHaveCount(count);
-        await expect(link).toHaveAttribute('aria-current', 'page');
-      }
-      await filters.getByRole('link', { name: /^Archived/ }).click();
-      await expect(noMatch(page)).toBeVisible();
-      await page.getByRole('link', { name: 'Clear filters' }).click();
-      await expect(page).toHaveURL(/\/properties$/);
-      await expect(cards).toHaveCount(properties.length);
-
-      const search = page.getByRole('searchbox', { name: 'Search by name or address' });
-      await search.fill('Cedar');
-      await search.press('Enter');
-      await expect(page).toHaveURL(/q=Cedar$/);
-      await expect(cards).toHaveCount(1);
-      await search.fill('No such property');
-      await search.press('Enter');
-      await expect(noMatch(page)).toBeVisible();
-      await fits(page);
-      await page.getByRole('link', { name: 'Clear filters' }).click();
-      await expect(page).toHaveURL(/\/properties$/);
-
-      // There is no room for the table on a phone, which keeps the cards.
-      const rows = page.getByRole('table', { name: 'Properties' }).getByRole('row');
-      if (width === 390) {
-        await page.goto('/properties?view=list');
-        await expect(cards).toHaveCount(properties.length);
-        await expect(rows).toHaveCount(0);
-      } else {
-        await page.getByRole('link', { name: 'List', exact: true }).click();
-        await expect(rows).toHaveCount(properties.length + 1);
+      for (const { id, name, units } of properties) {
+        const building = page.getByRole('region', { name, exact: true });
+        await expect(building.getByRole('listitem')).toHaveCount(units.length);
+        await expect(building.getByRole('link', { name, exact: true })).toHaveAttribute(
+          'href',
+          `/properties/${id}`,
+        );
       }
       await fits(page);
+
+      // Every home counts once.
+      const filter = page.getByRole('group', { name: 'Filter' }).getByRole('button');
+      const counts = (await filter.locator('b').allTextContents()).map(Number);
+      expect(counts.reduce((sum, count) => sum + count, 0)).toBe(homes);
+      // A phone shows the buildings; the list is there for whoever is sent to it.
+      if (width === 390) await page.goto('/properties?view=list');
+      else await page.getByRole('button', { name: 'List', exact: true }).click();
+      await expect(page).toHaveURL(/\/properties\?view=list$/);
+      const rows = page.getByRole('rowheader');
+      await expect(rows).toHaveCount(homes);
+      await fits(page);
+      for (const [index, count] of counts.entries()) {
+        await filter.nth(index).click();
+        await expect(rows).toHaveCount(count);
+        await filter.nth(index).click();
+      }
     });
 
-    test('are added from the list, or not after all', async ({ page }) => {
-      const list = '/properties?view=list&filter=multi&q=Maple';
-      const backOnList = () =>
-        expect(page).toHaveURL((url) => {
-          const { view, filter, q } = Object.fromEntries(url.searchParams);
-          return url.pathname === '/properties' && `${view} ${filter} ${q}` === 'list multi Maple';
-        });
-      await signInTo(page, list);
+    test('are added from anywhere, or not after all', async ({ page }) => {
+      await signInTo(page, '/tenants');
       let form = await openForm(page);
       await form.getByLabel('City', { exact: true }).fill('Kept city');
       await form.getByLabel('Number of units').fill('2');
@@ -125,11 +75,11 @@ for (const width of [1280, 390]) {
       await page.keyboard.press('Shift+Tab');
       await expect(form.getByRole('link', { name: 'Cancel', exact: true })).toBeFocused();
       await page.keyboard.press('Enter');
-      await backOnList();
+      await expect(page).toHaveURL(/\/properties$/);
       form = await openForm(page);
       await expect(form.getByLabel('City', { exact: true })).toHaveValue('');
       await form.getByRole('link', { name: 'Cancel', exact: true }).click();
-      await backOnList();
+      await expect(page).toHaveURL(/\/properties$/);
 
       const type = width === 390 ? 'SINGLE_UNIT' : 'MULTI_UNIT';
       form = await openForm(page);
@@ -166,6 +116,12 @@ for (const width of [1280, 390]) {
       expect(saved.units.map((unit) => unit.isImplicit)).toEqual(
         type === 'MULTI_UNIT' ? [false, false] : [true],
       );
+      // It stands with the others now, with nobody in it.
+      await page.goto('/properties');
+      await expect(
+        page.getByRole('region', { name, exact: true }).getByRole('link', { name: /, Vacant$/ }),
+      ).toHaveCount(saved.units.length);
+      await fits(page);
     });
   });
 }

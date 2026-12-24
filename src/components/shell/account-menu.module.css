@@ -1,42 +1,79 @@
 .root {
   position: relative;
+  flex: none;
 }
 .trigger {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   padding: 0;
-  border: 1px solid var(--rr-border);
+  border: 0;
   border-radius: 50%;
+  background: var(--rr-subtle);
+  color: var(--design-text);
+  font: 600 13px/1 var(--design-font);
   cursor: pointer;
-  background: var(--design-surface);
+}
+.trigger:hover,
+.trigger[aria-expanded='true'] {
+  background: var(--rr-border);
 }
 .panel {
   position: absolute;
-  right: 0;
   top: calc(100% + 8px);
+  right: 0;
   z-index: 40;
-  width: min(272px, calc(100vw - 32px));
-  padding: 8px;
-  border: 1px solid var(--rr-border);
-  border-radius: var(--design-radius);
+  width: min(256px, calc(100vw - 32px));
+  padding: 6px;
+  border-radius: 14px;
   background: var(--design-surface);
-  box-shadow: 0 8px 24px #17233a1f;
+  box-shadow:
+    0 0 0 1px var(--rr-border),
+    0 16px 40px rgb(22 24 29 / 0.16);
 }
 .identity {
   display: grid;
-  gap: 4px;
-  padding: 10px;
-  border-bottom: 1px solid var(--rr-border);
+  padding: 8px 12px 12px;
   overflow-wrap: anywhere;
 }
 .identity strong {
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
 }
 .identity small {
   color: var(--design-muted);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.links {
+  margin: 0 0 6px;
+  padding: 6px 0;
+  border-block: 1px solid var(--rr-border);
+  list-style: none;
+}
+.links a,
+.out {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--design-text);
+  font: 500 15px/20px var(--design-font);
+  cursor: pointer;
+}
+.links a:hover,
+.out:hover {
+  background: var(--rr-subtle);
+}
+.out:disabled {
+  color: var(--design-muted);
+  cursor: default;
 }
 .setting {
   display: flex;
@@ -44,30 +81,25 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 48px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--rr-border);
-  font-size: 14px;
+  margin-bottom: 6px;
+  padding: 0 12px;
+  border-block: 1px solid var(--rr-border);
+  font-size: 15px;
 }
-.setting + form {
-  padding-top: 8px;
-}
-/* On the line of the name above it. */
-.panel form > :global(.btn) {
-  justify-content: flex-start;
-  padding-inline: 9px;
+@media (max-width: 900px) {
+  .trigger {
+    width: 44px;
+    height: 44px;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .panel {
-    animation: appear 120ms ease-out;
+    animation: open 0.12s ease-out;
   }
-  @keyframes appear {
+  @keyframes open {
     from {
       opacity: 0;
       transform: translateY(-4px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
     }
   }
 }

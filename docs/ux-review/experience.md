@@ -88,15 +88,15 @@ Open `/sign-in` on `127.0.0.1` port `32257` over HTTP. Use the [README manager d
 
 ### Finder checks
 
-Use **Find a page** in the sidebar or the search icon in the phone header. The examples now wrap below the input. Matching uses only local destination names, paths, titles and aliases. The first result opens with Enter. Down Arrow focuses it, Tab advances and Escape returns focus to the opener.
+Use **Find** in the bar, press `/`, or use the search icon on a phone. Pages are matched by their names and what else people call them; people, homes and files come from the database. The arrow keys choose, Enter opens and Escape returns focus to the opener.
 
 | Search | Destinations in order |
 | --- | --- |
-| repair, repairs | Maintenance, New repair request |
-| open repairs | Maintenance |
+| repair, repairs | Repairs |
+| open repairs | Repairs |
 | rent roll, open rent roll, check rent roll | Payments |
-| tenants | People (Tenant directory) |
-| templates | Lease templates |
+| tenants | Tenants |
+| templates | Templates |
 
 - The manager shell passed 32 tests, including matching, uniqueness, keyboard activation, no results and focus return. Production build, TypeScript, scoped ESLint and Prettier passed. The existing Prisma configuration, lockfile and template CSS warnings remain.
 - Bundled Playwright verified the build ID and opened all five destinations at 1280×800 and 390×844. At 320px, the old placeholder clipped “repairs”. The revised hint fits, no-result searches stay in the dialog, and typing issued no requests.

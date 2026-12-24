@@ -81,7 +81,7 @@ export function activityEntries(record: Pick<MaintenanceEditorData, 'events' | '
         comment && event.actor?.name
           ? event.actor.name
           : event.kind === 'CREATED'
-            ? 'Request opened'
+            ? 'Reported'
             : eventLabel(event),
       createdAt: event.createdAt,
       comment,

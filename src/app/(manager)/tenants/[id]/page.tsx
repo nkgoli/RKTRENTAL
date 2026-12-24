@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { hueOf } from '@/components/art/hues';
 import { statusTones } from '@/components/maintenance/editor-view';
 import { RecordPayment } from '@/components/payments/RecordPayment';
 import { PageHeader } from '@/components/shell/PageHeader';
@@ -281,12 +280,7 @@ export default async function TenantDetailPage({
       )}
 
       <section className={cx('card', styles.profile)} aria-label="Tenant overview">
-        <span
-          className={cx('avatar', styles.profileAvatar)}
-          data-hue={hueOf(initials(tenant.name))}
-        >
-          {initials(tenant.name)}
-        </span>
+        <span className={cx('avatar', styles.profileAvatar)}>{initials(tenant.name)}</span>
         <div className={styles.profileText}>
           <div className={styles.actions}>
             <Badge tone={STATUS_TONE[detail.status]}>{STATUS_LABEL[detail.status]}</Badge>
@@ -698,7 +692,7 @@ export default async function TenantDetailPage({
                       size="sm"
                       href={`${maintenanceFormHref(activeLease.unit.property.id, activeLease.unitId, profileHref)}&tenantId=${tenant.id}`}
                     >
-                      New request
+                      New repair
                     </Button>
                   )}
                   {repairs.length > REPAIRS && (

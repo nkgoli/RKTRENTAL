@@ -35,10 +35,12 @@ export async function loadReminderChannels(organizationId: string): Promise<Chan
 export async function loadReminderChoices(
   organizationId: string,
   scope: ScopeFilter,
+  /** Only this one. */
+  leaseId?: string,
 ): Promise<LeaseChoice[]> {
   const now = new Date();
   await ensureRentCharges(organizationId, now);
-  const rows = await loadReminderLeases(organizationId, scope, now);
+  const rows = await loadReminderLeases(organizationId, scope, now, leaseId);
   return rows.map(({ lease, EMAIL, SMS }) => ({
     id: lease.id,
     label: `${lease.unit.property.name} · ${lease.unit.isImplicit ? 'Whole property' : unitName(lease.unit.number)} · ${lease.tenants.map(({ tenant }) => tenant.name).join(', ') || 'No tenants'} · ${lease.status.toLowerCase()} lease`,

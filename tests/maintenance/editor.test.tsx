@@ -59,8 +59,8 @@ const saved = (values: Partial<MaintenanceEditorData> = {}): MaintenanceEditorDa
   vendorName: vendor.name,
   ...values,
 });
-const editForm = () => screen.getByRole('form', { name: 'Edit repair request' });
-const commentForm = () => screen.getByRole('form', { name: 'Add request comment' });
+const editForm = () => screen.getByRole('form', { name: 'Edit repair' });
+const commentForm = () => screen.getByRole('form', { name: 'Add comment' });
 const getValue = (label: string) =>
   (screen.getByLabelText(label) as HTMLInputElement | HTMLSelectElement).value;
 const posted = (index = 0) => fetchMock.mock.calls[index][1].body as FormData;
@@ -72,7 +72,7 @@ const renderEditor = (record: Partial<MaintenanceEditorData> = {}) =>
       returnTo="/properties/property/maintenance?unit=unit"
     />,
   );
-const requestRecord = () => within(screen.getByRole('region', { name: 'Request record' }));
+const requestRecord = () => within(screen.getByRole('region', { name: 'Record' }));
 function stage(values = draft) {
   for (const [key, value] of Object.entries(values)) {
     fireEvent.change(screen.getByLabelText(labels[key as keyof typeof labels]), {
@@ -124,7 +124,7 @@ afterEach(() => {
 
 describe('dedicated maintenance editor workflow', () => {
   it('populates saved fields and submits details, assignment and status in one scoped save', async () => {
-    fetchMock.mockResolvedValue(response({ message: 'Repair request saved.', request: saved() }));
+    fetchMock.mockResolvedValue(response({ message: 'Repair saved.', request: saved() }));
     renderEditor();
     expect(getValue('Title')).toBe(initial.title);
     expect(getValue('Description')).toBe(initial.description);
@@ -138,7 +138,7 @@ describe('dedicated maintenance editor workflow', () => {
     ).toBe(true);
     stage();
     fireEvent.submit(editForm());
-    await screen.findByText('Repair request saved.');
+    await screen.findByText('Repair saved.');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe('/maintenance/request/edit/data');
     expect(fetchMock.mock.calls[0][1].method).toBe('POST');
@@ -152,7 +152,7 @@ describe('dedicated maintenance editor workflow', () => {
       updatedAt: initial.updatedAt,
     });
     expect(screen.getByText('All changes saved')).toBeTruthy();
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Repair request saved.');
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Repair saved.');
   });
 
   it('puts right who reported a request a manager entered, and when', async () => {
@@ -165,7 +165,7 @@ describe('dedicated maintenance editor workflow', () => {
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
     fetchMock.mockResolvedValue(
       response({
-        message: 'Request saved.',
+        message: 'Repair saved.',
         request: {
           ...initial,
           createdAt: '2026-10-18T12:00:00.000Z',
@@ -174,7 +174,7 @@ describe('dedicated maintenance editor workflow', () => {
       }),
     );
     fireEvent.submit(editForm());
-    await screen.findByText('Request saved.');
+    await screen.findByText('Repair saved.');
     expect(posted().get('tenantId')).toBe('alex');
     expect(posted().get('reportedOn')).toBe('2026-10-18');
     expect(requestRecord().getByRole('link', { name: 'Alex Rivera' }).getAttribute('href')).toBe(
@@ -228,11 +228,9 @@ describe('dedicated maintenance editor workflow', () => {
       operation: 'comment',
       comment,
     });
-    fetchMock.mockResolvedValueOnce(
-      response({ message: 'Repair request saved.', request: saved() }),
-    );
+    fetchMock.mockResolvedValueOnce(response({ message: 'Repair saved.', request: saved() }));
     fireEvent.submit(editForm());
-    await screen.findByText('Repair request saved.');
+    await screen.findByText('Repair saved.');
     expect(posted(1).get('updatedAt')).toBe(initial.updatedAt);
     expect(posted(1).get('vendorId')).toBe(draft.vendorId);
     expect(posted(1).get('status')).toBe(draft.status);
@@ -249,10 +247,10 @@ describe('dedicated maintenance editor workflow', () => {
     expect(screen.getByText('All changes saved')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Next edit' } });
     fetchMock.mockResolvedValueOnce(
-      response({ message: 'Request saved.', request: saved({ title: 'Next edit' }) }),
+      response({ message: 'Repair saved.', request: saved({ title: 'Next edit' }) }),
     );
     fireEvent.submit(editForm());
-    await screen.findByText('Request saved.');
+    await screen.findByText('Repair saved.');
     expect(posted(1).get('updatedAt')).toBe(saved().updatedAt);
   });
 
@@ -288,8 +286,8 @@ describe('dedicated maintenance editor workflow', () => {
     fireEvent.submit(commentForm());
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(editForm().getAttribute('aria-busy')).toBe('true');
-    await finish({ message: 'Repair request saved.', request: saved() });
-    await screen.findByText('Repair request saved.');
+    await finish({ message: 'Repair saved.', request: saved() });
+    await screen.findByText('Repair saved.');
     expect(getValue('Add a comment')).toBe('Unposted update');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -309,12 +307,12 @@ describe('dedicated maintenance editor workflow', () => {
   });
 
   it('retains all values and focuses the error when saving fails', async () => {
-    fetchMock.mockResolvedValue(response({ error: 'This request changed since you opened it.' }));
+    fetchMock.mockResolvedValue(response({ error: 'This repair changed since you opened it.' }));
     renderEditor();
     stage();
     fireEvent.submit(editForm());
     await waitFor(() => expect(screen.getByRole('alert')).toBe(document.activeElement));
-    expect(screen.getByRole('alert').textContent).toBe('This request changed since you opened it.');
+    expect(screen.getByRole('alert').textContent).toBe('This repair changed since you opened it.');
     expectDraft();
     expect(
       screen
@@ -333,7 +331,7 @@ describe('dedicated maintenance editor workflow', () => {
     expect(title).toBe(document.activeElement);
     expect(title.getAttribute('aria-invalid')).toBe('true');
     expect(title.getAttribute('aria-describedby')).toBe('title-error');
-    expect(screen.getByText('Enter a request title.')).toBeTruthy();
+    expect(screen.getByText('Enter a title.')).toBeTruthy();
     expect(getValue('Description')).toBe(draft.description);
     expect(getValue('Assign vendor')).toBe(draft.vendorId);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -345,7 +343,7 @@ describe('dedicated maintenance editor workflow', () => {
     stage();
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'CANCELLED' } });
     fireEvent.submit(editForm());
-    const firstDialog = screen.getByRole('dialog', { name: 'Cancel this repair request?' });
+    const firstDialog = screen.getByRole('dialog', { name: 'Cancel this repair?' });
     expect(within(firstDialog).getByRole('button', { name: 'Cancel' })).toBe(
       document.activeElement,
     );
@@ -356,17 +354,18 @@ describe('dedicated maintenance editor workflow', () => {
     expect(getValue('Title')).toBe(draft.title);
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.submit(editForm());
-    const confirm = within(
-      screen.getByRole('dialog', { name: 'Cancel this repair request?' }),
-    ).getByRole('button', { name: 'Save and cancel request' });
+    const confirm = within(screen.getByRole('dialog', { name: 'Cancel this repair?' })).getByRole(
+      'button',
+      { name: 'Save and cancel repair' },
+    );
     fireEvent.click(confirm);
     fireEvent.click(confirm);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(posted().get('status')).toBe('CANCELLED');
     expect(posted().get('title')).toBe(draft.title);
     expect(posted().get('vendorId')).toBe(draft.vendorId);
-    await finish({ message: 'Repair request saved.', request: saved({ status: 'CANCELLED' }) });
-    await screen.findByText('Repair request saved.');
+    await finish({ message: 'Repair saved.', request: saved({ status: 'CANCELLED' }) });
+    await screen.findByText('Repair saved.');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -395,7 +394,7 @@ describe('dedicated maintenance editor workflow', () => {
     fireEvent.change(screen.getByLabelText('Add a comment'), {
       target: { value: 'Unposted update' },
     });
-    fireEvent.change(screen.getByLabelText('Choose request photo'), {
+    fireEvent.change(screen.getByLabelText('Choose repair photo'), {
       target: { files: [new File(['photo'], 'repair.png', { type: 'image/png' })] },
     });
     expect(screen.getByText('repair.png')).toBeTruthy();
@@ -422,7 +421,7 @@ describe('dedicated maintenance editor workflow', () => {
   it('protects a selected photo even when no field changed', () => {
     window.history.replaceState({ editor: true }, '', '/maintenance/request/edit');
     renderEditor();
-    fireEvent.change(screen.getByLabelText('Choose request photo'), {
+    fireEvent.change(screen.getByLabelText('Choose repair photo'), {
       target: { files: [new File(['photo'], 'repair.png', { type: 'image/png' })] },
     });
     expect(screen.getByText('repair.png')).toBeTruthy();
@@ -492,8 +491,8 @@ describe('dedicated maintenance editor workflow', () => {
     });
     expect(window.location.pathname).toBe('/maintenance/request/edit');
     expectDraft();
-    await finish({ message: 'Repair request saved.', request: saved() });
-    await screen.findByText('Repair request saved.');
+    await finish({ message: 'Repair saved.', request: saved() });
+    await screen.findByText('Repair saved.');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     // Once the save settles the editor is clean, so Back is no longer intercepted.
     window.history.pushState({ list: true }, '', '/maintenance');

@@ -1,0 +1,84 @@
+import type { Building, Home, HomeLease, Homes, OpenRepair } from '@/lib/homes/types';
+import type { Today } from '@/lib/today/tasks';
+
+export const TODAY = '2026-12-24';
+
+/** A let home whose December rent of $1,850 is in, unless a test says otherwise. */
+export const home = (id: string, over: Partial<Home> = {}): Home => ({
+  id,
+  no: id.toUpperCase(),
+  name: `Maple Court ${id.toUpperCase()}`,
+  people: [
+    { id: `t-${id}`, name: 'Alex Rivera', phone: '(512) 555-0100', email: 'alex@example.com' },
+  ],
+  rentCents: 185_000,
+  state: 'paid',
+  openCents: 0,
+  lateSince: null,
+  owesCents: 0,
+  reminded: null,
+  dueCents: 185_000,
+  gotCents: 185_000,
+  year: [...Array<'none'>(6).fill('none'), 'paid', 'slow', 'paid', 'paid', 'paid', 'paid'],
+  lease: { id: `l-${id}`, from: '2026-07-01', to: '2027-11-30', leaves: null, next: null },
+  starts: null,
+  draft: null,
+  repairs: [],
+  applicants: 0,
+  applied: null,
+  files: [],
+  photos: 0,
+  ...over,
+});
+
+/** A lease that runs until a day, or from month to month, and what follows it. */
+export const until = (
+  to: string | null,
+  next: HomeLease['next'] = null,
+  leaves: string | null = null,
+) => ({ lease: { id: 'l', from: '2026-01-01', to, leaves, next } });
+
+/** A home where nobody lives. */
+export const vacant = (id: string, over: Partial<Home> = {}): Home =>
+  home(id, {
+    people: [],
+    state: 'vacant',
+    dueCents: 0,
+    gotCents: 0,
+    year: [],
+    lease: null,
+    ...over,
+  });
+
+export const repair = (id: string, over: Partial<OpenRepair> = {}): OpenRepair => ({
+  id,
+  title: 'Kitchen sink leak',
+  urgent: false,
+  status: 'NEW',
+  vendor: null,
+  since: '2026-12-20',
+  bookedFor: null,
+  ...over,
+});
+
+/** Homes side by side on one floor. */
+export const building = (homes: Home[], over: Partial<Building> = {}): Building => ({
+  id: 'maple',
+  name: 'Maple Court',
+  columns: homes.length,
+  homes: homes.map((one, index) => ({ ...one, row: 1, column: index + 1 })),
+  ...over,
+});
+
+export const homesOf = (...buildings: Building[]): Homes => ({
+  month: TODAY.slice(0, 7),
+  today: TODAY,
+  buildings,
+});
+
+export const today = (homes: Homes, over: Partial<Today> = {}): Today => ({
+  homes,
+  toSign: [],
+  trouble: null,
+  ...over,
+});

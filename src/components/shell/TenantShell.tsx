@@ -16,9 +16,9 @@ import styles from './tenant-shell.module.css';
 /** Each tab in the colour the rest of the app gives the same thing. */
 const LOOKS: Record<string, [icon: ComponentProps<typeof Icon>['name'], hue: Hue]> = {
   '/home': ['home', 'coral'],
-  '/pay': ['payments', 'mint'],
-  '/lease': ['leases', 'blue'],
-  '/repairs': ['maintenance', 'sun'],
+  '/pay': ['money', 'mint'],
+  '/lease': ['file', 'blue'],
+  '/repairs': ['fix', 'sun'],
 };
 
 export function TenantShell({

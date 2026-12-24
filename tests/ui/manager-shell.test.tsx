@@ -2,7 +2,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ManagerShell } from '@/components/shell/ManagerShell';
-import { managerNav } from '@/components/shell/nav';
+import { MANAGER_PAGES } from '@/components/shell/nav';
+import { PageHeader } from '@/components/shell/PageHeader';
 
 let pathname = '/dashboard';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
@@ -10,225 +11,228 @@ vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
 
 beforeEach(() => {
   pathname = '/dashboard';
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: false,
-    media: query,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  })) as unknown as typeof window.matchMedia;
+  const modal = HTMLDialogElement.prototype;
+  modal.showModal = function () {
+    this.open = true;
+    this.querySelector('input')?.focus();
+  };
+  modal.close = function () {
+    this.open = false;
+  };
 });
-
 afterEach(cleanup);
 
 const ui = () => <ManagerShell>content</ManagerShell>;
-const sidebar = () => document.getElementById('manager-sidebar')!;
-const tabbar = () => screen.getByRole('navigation', { name: 'Sections' });
+const main = () => within(screen.getByRole('navigation', { name: 'Main' }));
+const tabs = () => within(screen.getByRole('navigation', { name: 'Tabs' }));
+const names = (nav: ReturnType<typeof main>) =>
+  nav.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]);
+const PLACES = [
+  ['Today', '/dashboard'],
+  ['Homes', '/properties'],
+  ['Money', '/money'],
+  ['Leasing', '/leasing'],
+];
 
-describe('ManagerShell phone navigation', () => {
-  it('replaces the drawer with an app bar, reminders and the account menu', () => {
+describe('the places', () => {
+  it('are the same four in the bar and along the bottom of a phone, with Add between them', () => {
     render(ui());
-    expect(screen.queryByRole('button', { name: 'Open menu' })).toBeNull();
-    const bar = document.querySelector<HTMLElement>('.appbar')!;
-    expect(within(bar).getByRole('link', { name: 'Reminders' }).getAttribute('href')).toBe(
-      '/notifications',
-    );
-    expect(screen.getByRole('button', { name: 'Account menu · JM' })).toBeTruthy();
-    expect(sidebar().getAttribute('role')).toBeNull();
-    expect(document.getElementById('main-content')!.hasAttribute('inert')).toBe(false);
+    expect(names(main())).toEqual(PLACES);
+    expect(names(tabs())).toEqual(PLACES);
+    const bottom = screen.getByRole('navigation', { name: 'Tabs' });
+    expect(within(bottom.children[2] as HTMLElement).getByRole('button').ariaLabel).toBe('Add');
   });
 
-  describe('Find a page', () => {
-    beforeEach(() => {
-      const modal = HTMLDialogElement.prototype;
-      const { showModal, close } = modal;
-      modal.showModal = function () {
-        this.open = true;
-      };
-      modal.close = function () {
-        this.open = false;
-      };
-      return () => {
-        Object.assign(modal, { showModal, close });
-      };
-    });
-
-    it.each([
-      ['tenants', ['/tenants']],
-      ['owners', ['/owners']],
-      ['templates', ['/leases/templates']],
-      ['repair', ['/maintenance', '/maintenance/new']],
-      ['repairs', ['/maintenance', '/maintenance/new']],
-      ['open repairs', ['/maintenance']],
-      ['new repair', ['/maintenance/new']],
-      ['rent roll', ['/payments']],
-      ['check rent roll', ['/payments']],
-      ['  Open   RENT roll ', ['/payments']],
-      ['rent analysis', ['/rent-analysis']],
-    ] as const)('shows the relevant destinations once for "%s"', (query, expected) => {
-      render(ui());
-      const appbar = within(document.querySelector<HTMLElement>('.appbar')!);
-      fireEvent.click(appbar.getByRole('button', { name: 'Find a page' }));
-      const finder = within(screen.getByRole('dialog'));
-      const search = finder.getByRole('searchbox');
-      fireEvent.change(search, { target: { value: query } });
-      const links = finder.queryAllByRole('link');
-      expect(links.map((link) => link.getAttribute('href'))).toEqual(expected);
-
-      const activate = vi.fn((event: Event) => event.preventDefault());
-      links[0].addEventListener('click', activate);
-      fireEvent.keyDown(search, { key: 'Enter' });
-      expect(activate).toHaveBeenCalledOnce();
-    });
-
-    it('handles no results and restores keyboard focus', () => {
-      render(ui());
-      const trigger = within(sidebar()).getByRole('button', { name: 'Find a page' });
-      trigger.focus();
-      fireEvent.click(trigger);
-      const search = screen.getByRole('searchbox', {
-        description: /Try tenants, templates or repairs/,
-      });
-      expect(document.activeElement).toBe(search);
-      const all = within(screen.getByRole('dialog')).getAllByRole('link');
-      expect(new Set(all.map((link) => link.getAttribute('href'))).size).toBe(all.length);
-      fireEvent.change(search, { target: { value: 'zzz' } });
-      expect(screen.getByText(/No matches/)).toBeTruthy();
-      fireEvent.keyDown(search, { key: 'Enter' });
-      expect(document.activeElement).toBe(search);
-      fireEvent.change(search, { target: { value: 'template lease' } });
-      fireEvent.keyDown(search, { key: 'ArrowDown' });
-      expect(document.activeElement?.getAttribute('href')).toBe('/leases/templates');
-      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-      expect(document.activeElement).toBe(trigger);
-    });
-  });
-
-  it('offers Home, Properties, People, Payments and Sections in the tab bar', () => {
+  it.each([
+    ['/dashboard', 'Today', 'page'],
+    ['/properties', 'Homes', 'page'],
+    ['/properties/maple/units/4b', 'Homes', 'true'],
+    ['/maintenance', 'Homes', 'true'],
+    ['/returns', 'Money', 'true'],
+    ['/leases/abc', 'Leasing', 'true'],
+    ['/owners', null, null],
+    ['/more', null, null],
+  ])('on %s: %s is current', (path, place, current) => {
+    pathname = path;
     render(ui());
-    const links = within(tabbar()).getAllByRole('link');
-    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Home', '/dashboard'],
-      ['Properties', '/properties'],
-      ['People', '/tenants'],
-      ['Payments', '/payments'],
-      ['Sections', '/more'],
-    ]);
-    expect(within(tabbar()).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe(
-      'page',
-    );
-  });
-
-  it('marks Sections for tools reached from it without claiming to be the page', () => {
-    for (const [path, current] of [
-      ['/leases/abc', 'true'],
-      ['/maintenance', 'true'],
-      ['/more', 'page'],
-    ] as const) {
-      pathname = path;
-      const { unmount } = render(ui());
-      const more = within(tabbar()).getByRole('link', { name: 'Sections' });
-      expect(more.classList.contains('active')).toBe(true);
-      expect(more.getAttribute('aria-current')).toBe(current);
-      expect(
-        within(tabbar())
-          .getAllByRole('link')
-          .filter((l) => l.classList.contains('active')),
-      ).toHaveLength(1);
-      unmount();
+    for (const nav of [main(), tabs()]) {
+      const marked = nav.getAllByRole('link').filter((link) => link.hasAttribute('aria-current'));
+      expect(marked.map((link) => link.textContent)).toEqual(place ? [place] : []);
+      expect(marked[0]?.getAttribute('aria-current') ?? null).toBe(current);
     }
   });
 
-  it('keeps a nested route on its own tab', () => {
-    pathname = '/properties/maple/units/4b';
-    render(ui());
-    const active = within(tabbar())
-      .getAllByRole('link')
-      .filter((link) => link.classList.contains('active'));
-    expect(active.map((link) => link.textContent)).toEqual(['Properties']);
-  });
-
-  it('does not intercept Escape or Tab', () => {
-    render(ui());
-    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    document.dispatchEvent(ev);
-    expect(ev.defaultPrevented).toBe(false);
-    fireEvent.keyDown(document, { key: 'Tab' });
-    expect(document.activeElement).toBe(document.body);
+  it('says beside Today what waits there', () => {
+    render(<ManagerShell waiting={<b>5</b>}>content</ManagerShell>);
+    for (const nav of [main(), tabs()])
+      expect(nav.getAllByText('5').map((count) => count.parentElement!.textContent)).toEqual([
+        'Today5',
+      ]);
   });
 });
-describe('ManagerShell navigation', () => {
-  const visible = managerNav.flatMap((g) => g.items).filter((i) => !i.hidden);
 
-  it('exposes distinct analysis entries without choosing a property', () => {
-    render(ui());
-    for (const [label, href] of [
-      ['Returns & ROI', '/roi-analysis'],
-      ['Rent analysis', '/rent-analysis'],
+describe('the head of a page', () => {
+  it('names the page and leads back to its place', () => {
+    const { rerender } = render(ui());
+    for (const [path, title, back] of [
+      ['/payments', 'Payments', 'Homes'],
+      ['/returns', 'Portfolio returns', 'Money'],
+      ['/rent-analysis/property-1', 'Rent analysis', 'Leasing'],
+      ['/rent-comps', 'Rent comps', 'Leasing'],
+      ['/leases/templates', 'Lease templates', 'Leasing'],
+      ['/owners', 'Owners', null],
     ]) {
-      const links = within(sidebar()).getAllByRole('link', { name: label });
-      expect(links).toHaveLength(1);
-      expect(links[0].getAttribute('href')).toBe(href);
+      pathname = path!;
+      rerender(ui());
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title);
+      expect(document.querySelector('.topbar-back')?.textContent ?? null).toBe(back);
     }
-    // Returns and ROI are one workspace; portfolio returns is reached from it, not a rival entry.
-    expect(within(sidebar()).queryByRole('link', { name: /^(Returns|ROI Analysis)$/ })).toBeNull();
   });
 
-  it('updates the title and highlight on selection, return and legacy navigation', () => {
+  it('leaves the head to a place, and to a page that heads itself', () => {
     const { rerender } = render(ui());
-    for (const [path, title, activeCount] of [
-      ['/rent-analysis', 'Rent analysis', 1],
-      ['/rent-analysis/property-123', 'Rent analysis', 1],
-      ['/roi-analysis', 'Returns & ROI', 1],
-      ['/returns', 'Portfolio returns', 1],
-      ['/rent-comps', 'Rent comps', 0],
-      ['/rent-analysis', 'Rent analysis', 1],
-    ] as const) {
+    for (const path of [
+      '/dashboard',
+      '/properties',
+      '/money',
+      '/leasing',
+      '/properties/maple/leases',
+      '/roi-analysis',
+      '/leases/new',
+    ]) {
       pathname = path;
       rerender(ui());
-      if (path === '/roi-analysis') {
-        // The ROI workspace owns its property-specific heading.
-        expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
-      } else {
-        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title);
-      }
-      expect(sidebar().querySelectorAll('[aria-current="page"]')).toHaveLength(activeCount);
+      expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    }
+    for (const path of ['/properties/new', '/properties/archived', '/properties/maple/edit']) {
+      pathname = path;
+      rerender(ui());
+      expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
     }
   });
 
-  it('keeps Returns & ROI current on portfolio returns', () => {
-    pathname = '/returns';
+  it('shows what the page says about itself, and what can be done on it', () => {
+    pathname = '/owners';
+    const { rerender } = render(ui());
+    const add = screen.getByRole('link', { name: 'Add owner' });
+    expect([add.getAttribute('href'), add.className]).toEqual(['/owners?add=1', 'btn btn-primary']);
+    pathname = '/leases/abc';
+    rerender(
+      <ManagerShell>
+        <PageHeader title="Dana Ortiz" back={{ href: '/leases?tab=drafts', label: 'Leases' }} />
+      </ManagerShell>,
+    );
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Dana Ortiz');
+    expect(screen.getByRole('link', { name: 'Leases' }).getAttribute('href')).toBe(
+      '/leases?tab=drafts',
+    );
+  });
+});
+
+describe('the account', () => {
+  it('has the pages that belong to no place, and signing out', () => {
     render(ui());
-    const active = Array.from(sidebar().querySelectorAll('a.active'));
-    expect(active.map((a) => a.textContent)).toEqual(['Returns & ROI']);
-    expect(active[0].getAttribute('href')).toBe('/roi-analysis');
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu · JM' }));
+    expect(screen.getByText('Jordan Mills')).toBeTruthy();
+    const own = MANAGER_PAGES.filter(({ place, hidden }) => place === 'account' && !hidden);
+    expect(own.length).toBeGreaterThan(3);
+    for (const { label, href } of own)
+      expect(screen.getByRole('link', { name: label }).getAttribute('href')).toBe(href);
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+  });
+});
+
+describe('Add', () => {
+  const add = () => screen.getAllByRole('button', { name: 'Add' })[0];
+
+  it('offers what can be written down, and closes with Escape', () => {
+    render(ui());
+    expect(add().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(add());
+    const menu = document.getElementById(add().getAttribute('aria-controls')!)!;
+    expect(
+      within(menu)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['Payment', '/properties?add=payment'],
+      ['Repair', '/properties?add=repair'],
+      ['Cost', '/money?add=cost'],
+      ['Lease', '/leases/new'],
+      ['Home', '/properties/new'],
+    ]);
+    fireEvent.keyDown(within(menu).getAllByRole('link')[0], { key: 'Escape' });
+    expect(menu.isConnected).toBe(false);
+    expect(document.activeElement).toBe(add());
+    fireEvent.click(add());
+    fireEvent.pointerDown(document.body);
+    expect(add().getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('hides Rent comps from the sidebar', () => {
+  it('opens in place where the page can do that', () => {
     render(ui());
-    expect(within(sidebar()).queryByRole('link', { name: 'Rent comps' })).toBeNull();
-    expect(visible.some((i) => i.label === 'Rent comps')).toBe(false);
+    const asked: string[] = [];
+    const page = (event: Event) => {
+      asked.push((event as CustomEvent<string>).detail);
+      event.preventDefault();
+    };
+    window.addEventListener('rr:go', page);
+    fireEvent.click(add());
+    // False: the browser stays where it is.
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Payment' }))).toBe(false);
+    window.removeEventListener('rr:go', page);
+    expect(asked).toEqual(['/properties?add=payment']);
+    expect(add().getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+describe('Find', () => {
+  const finder = () => screen.queryByRole('dialog', { name: 'Find' });
+  const key = (init: KeyboardEventInit, at: Element = document.body) => fireEvent.keyDown(at, init);
+
+  it('opens from the bar, and gives the keyboard back when it closes', () => {
+    render(ui());
+    const trigger = screen.getByRole('button', { name: 'Find' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    expect(document.activeElement).toBe(within(finder()!).getByRole('searchbox'));
+    fireEvent.click(within(finder()!).getByRole('button', { name: 'Close' }));
+    expect(finder()).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
-  it.each(visible.map((i) => [i.label, i.href] as const))(
-    'marks only %s active on %s',
-    (label, href) => {
-      for (const path of [href, `${href}/abc`]) {
-        pathname = path;
-        const { unmount } = render(ui());
-        const active = Array.from(sidebar().querySelectorAll('a.active'));
-        expect(active).toHaveLength(1);
-        expect(active[0].textContent?.startsWith(label)).toBe(true);
-        expect(active[0].getAttribute('aria-current')).toBe('page');
-        expect(sidebar().querySelectorAll('[aria-current]')).toHaveLength(1);
-        unmount();
-      }
+  it.each([{ key: '/' }, { key: 'k', ctrlKey: true }, { key: 'K', metaKey: true }])(
+    'opens with %j',
+    (pressed) => {
+      render(ui());
+      // False: the key does nothing else.
+      expect(key(pressed)).toBe(false);
+      expect(finder()).toBeTruthy();
     },
   );
 
-  it('has no active item on the hidden Rent comps route but keeps its title', () => {
-    pathname = '/rent-comps';
-    render(ui());
-    expect(sidebar().querySelectorAll('a.active')).toHaveLength(0);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Rent comps');
+  it('leaves other keys, somebody who is typing and an open dialog alone', () => {
+    render(
+      <ManagerShell>
+        <input aria-label="Note" />
+      </ManagerShell>,
+    );
+    for (const pressed of [
+      { key: 'k' },
+      { key: 'Escape' },
+      { key: 'Tab' },
+      { key: '/', ctrlKey: true },
+    ])
+      expect(key(pressed)).toBe(true);
+    expect(key({ key: '/' }, screen.getByRole('textbox'))).toBe(true);
+    expect(finder()).toBeNull();
+    const other = document.body.appendChild(document.createElement('dialog'));
+    other.open = true;
+    expect(key({ key: 'k', ctrlKey: true })).toBe(true);
+    other.remove();
+    expect(finder()).toBeNull();
+    // Also while typing: it is no letter.
+    key({ key: 'k', ctrlKey: true }, screen.getByRole('textbox'));
+    expect(finder()).toBeTruthy();
   });
 });

@@ -92,7 +92,7 @@ export default async function TenantHomePage() {
     return (
       <div className={styles.homeLease}>
         <PortalTitle title={welcome} icon="home" />
-        <EmptyState scene="tenants" title="No active lease yet" action="Check again" href="/home" />
+        <EmptyState title="No active lease yet" action="Check again" href="/home" />
       </div>
     );
   }

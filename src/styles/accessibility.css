@@ -11,9 +11,6 @@
   outline: 3px solid var(--design-primary);
   outline-offset: 3px;
 }
-.sidebar :where(a, button):focus-visible {
-  outline-color: var(--design-primary);
-}
 .tabs {
   overflow-x: auto;
   scrollbar-width: none;
@@ -41,9 +38,6 @@
 .field [aria-invalid='true'] {
   border-color: var(--rr-bad);
 }
-.sidebar-foot small {
-  display: block;
-}
 @media (max-width: 600px) {
   .topbar {
     gap: 12px;
@@ -63,10 +57,7 @@
 }
 @media (pointer: coarse) {
   .btn,
-  .topbar-actions .btn,
-  .menu-btn,
-  .drawer-close,
-  .nav a {
+  .topbar-actions .btn {
     min-height: 44px;
   }
   .field input,

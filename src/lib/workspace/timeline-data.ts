@@ -51,8 +51,13 @@ export async function loadWorkspaceTimeline(organizationId: string, scope: Scope
 export type PaymentsMonth = { dueCents: number; paidCents: number; outstandingCents: number; lateCount: number; hasCharges: boolean; overdue?: { amountCents: number; leaseCount: number } };
 
 /** Includes former leases with arrears. Uses the dispatch service's exact eligibility rules. */
-export async function loadReminderLeases(organizationId: string, scope: ScopeFilter, now = new Date()) {
-  const where = { organizationId, status: { not: 'DRAFT' as const }, ...unitScopeWhere(scope) };
+export async function loadReminderLeases(organizationId: string, scope: ScopeFilter, now = new Date(), leaseId?: string) {
+  const where = {
+    organizationId,
+    status: { not: 'DRAFT' as const },
+    ...unitScopeWhere(scope),
+    ...(leaseId ? { id: leaseId } : {}),
+  };
   const behind = { in: await leasesBehind(organizationId, where, startOfUtcDay(now)) };
   const leases = await db.lease.findMany({
     where,

@@ -1,47 +1,68 @@
 import { describe, expect, it } from 'vitest';
-import { activeMobileTab, findManagerItem, isItemActive, managerNav } from '@/components/shell/nav';
+import { ADD, findManagerPage, MANAGER_PAGES, placeOf, PLACES } from '@/components/shell/nav';
 
-describe('tenant navigation is applicant-led', () => {
-  it('points the Tenants shortcut at Applications instead of manual creation', () => {
-    expect(findManagerItem('/tenants')?.item.actions).toEqual([
-      { label: 'Review applications', href: '/applications', primary: true, icon: 'arrow-right' },
+describe('the places of the app', () => {
+  it('has four, and each has a page of its own', () => {
+    expect(PLACES.map(({ label, href }) => [label, href])).toEqual([
+      ['Today', '/dashboard'],
+      ['Homes', '/properties'],
+      ['Money', '/money'],
+      ['Leasing', '/leasing'],
     ]);
+    for (const { key, label, href } of PLACES)
+      expect(findManagerPage(href)).toMatchObject({ place: key, label, href });
+    expect(new Set(MANAGER_PAGES.map(({ href }) => href)).size).toBe(MANAGER_PAGES.length);
   });
 
-  it('exposes no standalone add-tenant link anywhere in the shell', () => {
-    const actions = managerNav.flatMap((g) => g.items).flatMap((i) => i.actions ?? []);
-    expect(
-      actions.filter((a) => /add tenant|\/tenants\?add/i.test(`${a.label} ${a.href}`)),
-    ).toEqual([]);
+  it.each([
+    ['/dashboard', 'Today'],
+    ['/properties', 'Homes'],
+    ['/properties/maple/edit', 'Homes'],
+    ['/tenants/alex', 'Homes'],
+    ['/payments', 'Homes'],
+    ['/maintenance/new', 'Homes'],
+    ['/documents', 'Homes'],
+    ['/returns', 'Money'],
+    ['/roi-analysis', 'Money'],
+    ['/applications/send', 'Leasing'],
+    ['/leases/new', 'Leasing'],
+    ['/leases/templates/texas', 'Leasing'],
+    ['/rent-analysis', 'Leasing'],
+    ['/rent-comps', 'Leasing'],
+    ['/owners', undefined],
+    ['/notifications/automatic', undefined],
+    ['/integrations', undefined],
+    ['/more', undefined],
+    ['/properties-old', undefined],
+  ])('finds %s in %s', (pathname, place) => {
+    expect(placeOf(pathname)?.label).toBe(place);
+  });
+
+  it('knows a page from the one it is under', () => {
+    expect(findManagerPage('/leases/abc')?.label).toBe('Leases');
+    expect(findManagerPage('/leases/templates/abc')?.label).toBe('Templates');
+    expect(findManagerPage('/notifications')?.label).toBe('Reminders');
+    expect(findManagerPage('/notifications/automatic')?.label).toBe('Automatic emails');
   });
 });
 
-describe('owners belong to People', () => {
-  it('keeps People current in the menu and in the tab bar', () => {
-    const shown = managerNav.flatMap((g) => g.items).filter((item) => !item.hidden);
-    const current = shown.filter((item) => isItemActive('/owners', item));
-    expect(current.map((item) => item.label)).toEqual(['People']);
-    expect(activeMobileTab('/owners')).toBe('/tenants');
-    expect(shown.some((item) => item.href === '/owners')).toBe(false);
+describe('what can be added', () => {
+  it('is a payment, a repair, a cost, a lease or a home', () => {
+    expect(ADD.map(({ label }) => label)).toEqual(['Payment', 'Repair', 'Cost', 'Lease', 'Home']);
+    for (const { href } of ADD) expect(placeOf(href.split('?')[0])).toBeTruthy();
   });
 
-  it('heads the page and offers to add one', () => {
-    expect(findManagerItem('/owners')?.item).toMatchObject({
-      title: 'People',
+  it('is never a tenant: they come from an application or a lease', () => {
+    const actions = [...MANAGER_PAGES.flatMap(({ actions: own }) => own ?? []), ...ADD];
+    expect(
+      actions.filter(({ label, href }) => /add tenant|\/tenants\?add/i.test(`${label} ${href}`)),
+    ).toEqual([]);
+  });
+
+  it('is an owner on the page of the owners', () => {
+    expect(findManagerPage('/owners')).toMatchObject({
+      place: 'account',
       actions: [{ label: 'Add owner', href: '/owners?add=1', primary: true, icon: 'plus' }],
     });
-  });
-
-  it('leaves the tabs of every other page as they were', () => {
-    for (const [page, tab] of [
-      ['/dashboard', '/dashboard'],
-      ['/properties/maple/edit', '/properties'],
-      ['/tenants/alex', '/tenants'],
-      ['/payments', '/payments'],
-      ['/leases', '/more'],
-      ['/returns', '/more'],
-      ['/more', '/more'],
-    ])
-      expect(activeMobileTab(page), page).toBe(tab);
   });
 });

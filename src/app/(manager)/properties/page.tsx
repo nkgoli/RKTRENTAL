@@ -1,268 +1,40 @@
-import Link from 'next/link';
-import { PageHeader } from '@/components/shell/PageHeader';
 import { redirect } from 'next/navigation';
-import { Icon } from '@/components/shell/Icons';
-import { Card, NoticeToast, Progress, SearchField, Table, TableHead } from '@/components/ui';
-import { SummaryBand } from '@/components/ui/SummaryBand';
-import { HomeArt, homeKind } from '@/components/art/HomeArt';
-import { hueOf } from '@/components/art/hues';
-import { MiniCover } from '@/components/dashboard/MiniCover';
+import { HomesView } from '@/components/homes/HomesView';
+import { EmptyState } from '@/components/RouteStates';
+import { NoticeToast } from '@/components/ui';
 import { requireManagerRole } from '@/lib/auth/access';
-import { propertiesDb, propertyFilterFrom, type PropertyFilter } from '@/lib/properties/data';
-import { addressLine, formatMoney } from '@/lib/properties/format';
-import styles from './properties.module.css';
+import { db } from '@/lib/db/client';
+import { listVendors } from '@/lib/maintenance';
+import { loadToday } from '@/lib/today/load';
 
-const FILTERS: { key: PropertyFilter; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'multi', label: 'Multi-unit' },
-  { key: 'single', label: 'Single-unit' },
-  { key: 'vacancies', label: 'Has vacancies' },
-  { key: 'archived', label: 'Archived' },
-];
+type Search = Record<'add' | 'filter' | 'notice', string | string[] | undefined>;
 
-type View = 'grid' | 'list';
-
-type Row = { type: string; archived: boolean; unitCount: number; occupied: number; vacant: number };
-
-/** One occupancy indicator per property: label, fill % and whether to flag vacancy. */
-function occupancyOf(p: Row): { label: string; pct?: number; warm: boolean } {
-  if (p.archived) return { label: 'Archived', warm: true };
-  const full = p.vacant === 0 && p.unitCount > 0;
-  if (p.type === 'SINGLE_UNIT')
-    return { label: full ? 'Occupied' : 'Vacant', pct: full ? 100 : 0, warm: !full };
-  if (p.unitCount === 0) return { label: 'No units yet', pct: 0, warm: true };
-  return {
-    label: `${p.occupied}/${p.unitCount} occupied`,
-    pct: Math.round((p.occupied / p.unitCount) * 100),
-    warm: !full,
-  };
-}
-
-const typeLabel = (p: Row) =>
-  p.type === 'SINGLE_UNIT'
-    ? 'Single-family'
-    : `${p.unitCount} ${p.unitCount === 1 ? 'unit' : 'units'}`;
-
-function href(filter: PropertyFilter, q?: string, view?: View) {
-  const params = new URLSearchParams();
-  if (view === 'list') params.set('view', 'list');
-  if (filter !== 'all') params.set('filter', filter);
-  if (q) params.set('q', q);
-  const qs = params.toString();
-  return qs ? `/properties?${qs}` : '/properties';
-}
-
-export default async function PropertiesPage({
-  searchParams,
-}: {
-  searchParams: Promise<{
-    q?: string;
-    filter?: string;
-    view?: string;
-    add?: string;
-    notice?: string;
-  }>;
-}) {
+export default async function HomesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const session = await requireManagerRole();
-  const { q, filter: filterParam, view: viewParam, add, notice } = await searchParams;
-  const view: View = viewParam === 'list' ? 'list' : 'grid';
-  const filter = propertyFilterFrom(filterParam);
-  const createHref = `/properties/new?returnTo=${encodeURIComponent(href(filter, q, view))}`;
-  if (add === '1') redirect(createHref);
-  const data = propertiesDb(session.organizationId);
-  const [{ properties, totals }, counts] = await Promise.all([
-    data.listProperties({ q, filter }),
-    data.countByFilter(),
+  const { organizationId } = session;
+  const { add, filter, notice } = await searchParams;
+  // Addresses from before the homes had a page of their own.
+  if (add === '1') redirect('/properties/new?returnTo=%2Fproperties');
+  if (filter === 'archived') redirect('/properties/archived');
+  if (filter === 'vacancies') redirect('/properties?only=vacant');
+  const [today, vendors, archived] = await Promise.all([
+    loadToday(session),
+    listVendors(organizationId),
+    db.property.count({ where: { organizationId, archivedAt: { not: null } } }),
   ]);
-  const occupancy = totals.units ? Math.round((totals.occupied / totals.units) * 100) : 0;
-
   return (
     <>
       {notice === 'property-archived' && <NoticeToast message="Property archived" />}
-      <PageHeader
-        title="Properties"
-        meta={`${properties.length} ${properties.length === 1 ? 'property' : 'properties'} · ${totals.units} ${totals.units === 1 ? 'unit' : 'units'}`}
-        actions={[
-          {
-            label: 'Add property',
-            icon: 'plus',
-            href: createHref,
-            primary: true,
-          },
-        ]}
-      />
-      <SummaryBand
-        scene="properties"
-        label="Properties in this view"
-        eyebrow="Portfolio occupancy"
-        value={`${occupancy}%`}
-        progress={{
-          label: `${totals.occupied} of ${totals.units} units occupied`,
-          value: occupancy,
-          tone: 'accent',
-        }}
-        stats={[
-          {
-            label: 'Vacant units',
-            value: totals.vacant,
-            // The list of vacancies covers every type, so under another filter it is not this number.
-            href:
-              filter === 'all' || filter === 'vacancies' ? href('vacancies', q, view) : undefined,
-          },
-        ]}
-      />
-      <section className={styles.toolbar}>
-        <SearchField defaultValue={q} placeholder="Search by name or address" />
-        {/* The page meta carries the count; the chips carry each filter's count. */}
-        <div className={styles.filterRow}>
-          <nav className="chips" aria-label="Property filters">
-            {FILTERS.map(({ key, label }) => {
-              const count =
-                key === 'all' || key === 'multi' || key === 'single' || key === 'archived'
-                  ? counts[key]
-                  : undefined;
-              return (
-                <Link
-                  scroll={false}
-                  key={key}
-                  href={href(key, q, view)}
-                  aria-current={key === filter ? 'page' : undefined}
-                  className="chip"
-                >
-                  {label}
-                  {count != null && (
-                    <>
-                      {' '}
-                      <small>{count}</small>
-                    </>
-                  )}
-                </Link>
-              );
-            })}
-            {properties.length > 0 && (q || filter !== 'all') && (
-              <Link className={styles.clearLink} href="/properties" scroll={false}>
-                Clear filters
-              </Link>
-            )}
-          </nav>
-          <div className={`segmented ${styles.viewToggle}`} role="group" aria-label="View">
-            {(['grid', 'list'] as const).map((v) => (
-              <Link
-                scroll={false}
-                key={v}
-                href={href(filter, q, v)}
-                aria-current={v === view ? 'true' : undefined}
-              >
-                {v === 'grid' ? 'Grid' : 'List'}
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {properties.length === 0 && (
-        <section className={styles.empty}>
-          <Icon name="properties" />
-          <h2>{q || filter !== 'all' ? 'No properties match this view' : 'No properties yet'}</h2>
-          <a
-            className="btn btn-secondary"
-            href={q || filter !== 'all' ? '/properties' : createHref}
-          >
-            {q || filter !== 'all' ? 'Clear filters' : 'Add a property'}
-          </a>
-        </section>
-      )}
-
-      {properties.length > 0 && (
-        <section
-          className={`${styles.grid} ${view === 'list' ? styles.mobileGrid : ''}`}
-          aria-label="Property directory"
-        >
-          {properties.map((p) => {
-            const occ = occupancyOf(p);
-            return (
-              <Link
-                key={p.id}
-                className={`card flush ${styles.propertyCard}`}
-                href={`/properties/${p.id}`}
-                data-hue={hueOf(p.id)}
-              >
-                <div className={styles.cover} aria-hidden="true">
-                  <HomeArt seed={p.id} kind={homeKind(p.unitCount)} />
-                  {p.coverPhotoId && (
-                    <span
-                      className={styles.coverPhoto}
-                      style={{
-                        backgroundImage: `url("/api/files/${encodeURIComponent(p.coverPhotoId)}/preview")`,
-                      }}
-                    />
-                  )}
-                </div>
-                <div className={styles.details}>
-                  <h3 className={styles.name} title={p.name}>
-                    {p.name}
-                  </h3>
-                  <span className={styles.address}>{addressLine(p)}</span>
-                  <div className={styles.propertyMeta}>
-                    <span>{typeLabel(p)}</span>
-                    <span className={styles.rent}>
-                      <strong>{formatMoney(p.monthlyRent)}</strong>
-                      <small>/ mo</small>
-                    </span>
-                  </div>
-                  <div className={`${styles.occupancy} ${occ.warm ? styles.warm : ''}`}>
-                    <span>{occ.label}</span>
-                    {occ.pct != null && <Progress value={occ.pct} label={`${p.name} occupancy`} />}
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </section>
-      )}
-
-      {properties.length > 0 && view === 'list' && (
-        <Card flush className={styles.desktopList}>
-          <div
-            className={styles.tableWrap}
-            role="region"
-            aria-label="Property directory table"
-            tabIndex={0}
-          >
-            <Table aria-label="Properties">
-              <caption>Properties · monthly rent in USD</caption>
-              <TableHead
-                columns={['Property', 'Address', 'Type', 'Units', 'Occupancy', 'Monthly rent']}
-              />
-              <tbody>
-                {properties.map((p) => {
-                  const occ = occupancyOf(p);
-                  return (
-                    <tr key={p.id}>
-                      <td>
-                        <Link className={styles.rowLink} href={`/properties/${p.id}`}>
-                          <MiniCover
-                            cover={{
-                              id: p.id,
-                              unitCount: p.unitCount,
-                              coverPhotoId: p.coverPhotoId,
-                            }}
-                          />
-                          {p.name}
-                        </Link>
-                      </td>
-                      <td>{addressLine(p)}</td>
-                      <td>{p.type === 'SINGLE_UNIT' ? 'Single-family' : 'Multi-unit'}</td>
-                      <td>{p.unitCount}</td>
-                      <td className={occ.warm ? styles.warm : undefined}>{occ.label}</td>
-                      <td>{formatMoney(p.monthlyRent)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </Table>
-          </div>
-        </Card>
+      {today.homes.buildings.length > 0 ? (
+        <HomesView today={today} vendors={vendors.map(({ name }) => name)} archived={archived} />
+      ) : (
+        <EmptyState
+          headingLevel={1}
+          title="No homes yet"
+          action="Add a home"
+          href="/properties/new"
+          variant="primary"
+        />
       )}
     </>
   );

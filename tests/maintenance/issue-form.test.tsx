@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 vi.mock('@/components/upload', () => ({
-  FileUploader: () => <input type="file" name="photo" aria-label="Request photo" />,
+  FileUploader: () => <input type="file" name="photo" aria-label="Repair photo" />,
 }));
 import { MaintenanceIssueForm } from '@/components/maintenance/MaintenanceIssueForm';
 import { localToday } from '@/lib/local-day';
@@ -103,7 +103,7 @@ it('saves the tenant it was opened for with the day they called, and leads back 
   const fetchMock = vi.fn().mockResolvedValue({
     ok: true,
     json: async () => ({
-      message: 'Repair request created.',
+      message: 'Repair recorded.',
       requestId: 'r1',
       requestHref: '/tenants/alex#request-r1',
     }),
@@ -135,7 +135,7 @@ it('preselects the scoped unit and assigns the optional vendor after creating', 
     .mockResolvedValueOnce({
       ok: true,
       json: async () => ({
-        message: 'Repair request created.',
+        message: 'Repair recorded.',
         requestId: 'r1',
         requestHref: '/maintenance#request-r1',
       }),
@@ -155,7 +155,7 @@ it('preselects the scoped unit and assigns the optional vendor after creating', 
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Leak' } });
   fireEvent.change(screen.getByLabelText('Vendor (optional)'), { target: { value: 'v1' } });
   fireEvent.submit(screen.getByRole('form'));
-  await screen.findByText(/Repair request created\. Vendor assigned\./);
+  await screen.findByText(/Repair recorded\. Vendor assigned\./);
   const created = fetchMock.mock.calls[0][1].body as FormData;
   expect(created.get('unitId')).toBe('u2a');
   expect(created.get('vendorId')).toBeNull();

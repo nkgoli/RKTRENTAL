@@ -526,7 +526,6 @@ export default async function LeaseDetailPage({
     <>
       <PageHeader
         title={title}
-        home={home}
         back={{ href: backHref, label: scoped ? `${property.name} leases` : 'Leases' }}
         meta={`${tenantLine} · ${termLine} · ${money(lease.monthlyRent)}/mo`}
         actions={[
@@ -611,7 +610,7 @@ export default async function LeaseDetailPage({
         {starts.length > 0 && !uncharged && (
           <section className={styles.banner} data-hue="sun" aria-label="Rent after the end date">
             <span className={styles.bannerIcon} aria-hidden="true">
-              <ActionGlyph name="payments" />
+              <ActionGlyph name="money" />
             </span>
             <p className={styles.bannerText}>
               <strong>No rent is charged after {formatDate(lease.endDate)}</strong>

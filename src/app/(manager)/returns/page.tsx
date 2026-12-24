@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { EmptyState } from '@/components/RouteStates';
-import { KpiCard } from '@/components/dashboard/KpiCard';
+import { KpiCard } from '@/components/returns/KpiCard';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Dots } from '@/components/ui/Dots';
@@ -11,6 +11,7 @@ import { listMortgages } from '@/lib/mortgages/service';
 import { formatMoney } from '@/lib/properties/format';
 import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
 import { cardSeries } from '@/components/returns/card-series';
+import { CollectionChart } from '@/components/returns/CollectionChart';
 import { loadExpenseList } from '@/components/returns/expense-view';
 import { Expenses } from '@/components/returns/Expenses';
 import { propertyReportActivity } from '@/components/returns/report-activity';
@@ -19,6 +20,7 @@ import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
 import { mortgageViews } from '@/components/returns/mortgage-view';
 import { Mortgages } from '@/components/returns/Mortgages';
 import styles from '@/components/returns/returns.module.css';
+import { loadCollectionSeries } from '@/lib/returns/collected';
 import {
   formatPercent,
   loadReturnsOverview,
@@ -28,6 +30,9 @@ import {
 import { RangePicker, YearOverYear } from '@/components/returns/RangePicker';
 
 export const dynamic = 'force-dynamic';
+
+/** As many months as there is room for beside each other. */
+const COLLECTED_MONTHS = 60;
 
 /** Returns are summaries: whole dollars, like the rest of the reports. */
 const formatUsd = (cents: number) => formatMoney(Math.round(cents) / 100);
@@ -60,9 +65,17 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
   ]);
   const selected = overview.properties.find((p) => p.propertyId === params.property) ?? null;
   const propertyId = selected?.propertyId;
-  const [scoped, expenses] = await Promise.all([
+  const running = period.end > now;
+  const [scoped, expenses, collected] = await Promise.all([
     propertyId ? loadPropertyWorkspaceReturns(session.organizationId, propertyId, period) : null,
     loadExpenseList(session.organizationId, period, params, { propertyId, now }),
+    loadCollectionSeries(
+      session.organizationId,
+      running ? now : new Date(period.end.getTime() - 1),
+      Math.min(period.months, COLLECTED_MONTHS),
+      undefined,
+      propertyId,
+    ),
   ]);
   const activity = scoped ? propertyReportActivity(scoped) : overview;
   const { monthly, yearly, expenseBreakdown } = activity;
@@ -149,12 +162,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
       </section>
 
       {overview.properties.length === 0 && (
-        <EmptyState
-          scene="returns"
-          title="No properties to report"
-          action="View properties"
-          href="/properties"
-        />
+        <EmptyState title="No properties to report" action="View properties" href="/properties" />
       )}
       {metrics && (
         <section className="kpis three">
@@ -263,6 +271,13 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           </Card>
         )}
       </section>
+
+      {overview.properties.length > 0 && (
+        <Card>
+          <CardHeader title="Rent collected" />
+          <CollectionChart months={collected} running={running} />
+        </Card>
+      )}
 
       {yearly.length > 1 && (
         <Card>

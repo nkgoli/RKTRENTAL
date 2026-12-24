@@ -62,27 +62,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.home {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  overflow: hidden;
-  border-radius: 7px;
-}
-.home svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
 .vendor {
   color: var(--design-text);
-}
-.unassigned {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border: 1.5px dashed var(--hue);
-  border-radius: 50%;
 }
 @media (min-width: 1200px) {
   .board :global(.kanban) {

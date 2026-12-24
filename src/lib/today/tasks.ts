@@ -1,0 +1,263 @@
+import {
+  bookedDay,
+  faceOf,
+  monthDay,
+  movesOf,
+  shortDay,
+  usd,
+  type Look,
+  type Mark,
+} from '@/lib/homes/look';
+import { byNumber } from '@/lib/homes/plan';
+import type { Building, Home, Homes } from '@/lib/homes/types';
+import { dateFormat } from '@/lib/date-format';
+import type { RepairStage } from '@/lib/maintenance/stages';
+
+/** Everything that waits for the one who looks, and what comes next. */
+export type Today = {
+  homes: Homes;
+  /** Leases that wait for their own signature. */
+  toSign: { lease: string; home: string; who: string; sent: string }[];
+  /** What went wrong with the automatic emails. */
+  trouble: string | null;
+};
+
+export type Act = { label: string } & (
+  | { href: string }
+  | { form: { kind: 'reminder' } | { kind: 'repair'; repair: string; stage: RepairStage } }
+);
+
+export type Task = {
+  /** The same for as long as it is about the same thing. */
+  key: string;
+  /** What comes first. */
+  rank: number;
+  /** Since when it waits, or when it comes: the earlier, the further up. */
+  day: string;
+  /** Nothing else than a home has a panel. */
+  home: Home | null;
+  /** What its panel is about. */
+  look: Look;
+  mark: Mark;
+  what: string;
+  /** The building, and who or what. */
+  where: string[];
+  when: string;
+  act: Act | null;
+  /** In the place of its button, once it is done. */
+  done: string | null;
+};
+
+const DAY_MS = 86_400_000;
+const at = (day: string) => Date.parse(day);
+const daysFrom = (day: string, today: string) => Math.round((at(day) - at(today)) / DAY_MS);
+export const addDays = (day: string, days: number) =>
+  new Date(at(day) + days * DAY_MS).toISOString().slice(0, 10);
+const weekday = dateFormat({ weekday: 'long' });
+
+/** How long ago a day was, or its date once that says more. */
+export function ago(day: string, today: string): string {
+  const days = -daysFrom(day, today);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return days < 7 ? weekday(new Date(at(day))) : shortDay(day, today);
+}
+
+/** The day of something that comes. */
+export function ahead(day: string, today: string): string {
+  const days = daysFrom(day, today);
+  if (days <= 0) return 'Today';
+  return days === 1 ? 'Tomorrow' : bookedDay(day);
+}
+
+/** Leases that start or end within these days, visits and moves are worth knowing about today. */
+export const AHEAD_DAYS = 30;
+
+/** What waits, the most pressing first. */
+const RANKS = [
+  'urgent',
+  'late',
+  'visited',
+  'repair',
+  'sign',
+  'ended',
+  'draft',
+  'applicants',
+  'mail',
+] as const;
+type Rank = (typeof RANKS)[number];
+const count = (number: number, one: string) => `${number} ${one}${number === 1 ? '' : 's'}`;
+
+/** What waits for somebody at one home, now and in the next days. */
+function tasksAt(
+  building: Building,
+  home: Home,
+  toSign: Today['toSign'],
+  today: string,
+): { now: Task[]; next: Task[] } {
+  const now: Task[] = [];
+  const next: Task[] = [];
+  const { lease, starts, draft } = home;
+  const who = home.people[0]?.name ?? '';
+  const until = addDays(today, AHEAD_DAYS);
+  const soon = (day: string | null | undefined): day is string =>
+    Boolean(day && day >= today && day <= until);
+
+  type About = Pick<Task, 'what'> & Partial<Task>;
+  const task = (key: string, look: Look, day: string, about: About): Task => ({
+    key: `${key}:${home.id}`,
+    rank: 0,
+    day,
+    home,
+    look,
+    mark: faceOf(home, look, today).mark,
+    where: [building.name, who].filter(Boolean),
+    when: '',
+    act: null,
+    done: null,
+    ...about,
+  });
+  /** `day`: since when. */
+  const waits = (rank: Rank, look: Look, day: string, about: About) =>
+    now.push(task(rank, look, day, { rank: RANKS.indexOf(rank), when: ago(day, today), ...about }));
+  const comes = (kind: string, look: Look, day: string, about: About) =>
+    next.push(task(kind, look, day, { when: ahead(day, today), ...about }));
+
+  for (const { id, title, urgent, status, bookedFor, vendor, since } of home.repairs) {
+    const act = (label: string, stage: RepairStage): Act => ({
+      label,
+      form: { kind: 'repair', repair: id, stage },
+    });
+    const about = { key: `repair:${id}`, mark: urgent ? 'late' : 'fix', what: title } as const;
+    const visit = { ...about, where: [building.name, vendor ?? who].filter(Boolean) };
+    if (status === 'NEW' && !bookedFor)
+      waits(urgent ? 'urgent' : 'repair', 'repairs', since, {
+        ...about,
+        act: act('Assign', 'BOOKED'),
+      });
+    else if (bookedFor && bookedFor < today)
+      waits('visited', 'repairs', bookedFor, { ...visit, act: act('Done', 'DONE') });
+    else if (soon(bookedFor)) comes('visit', 'repairs', bookedFor, visit);
+  }
+
+  if (home.state === 'late') {
+    const since = home.lateSince ?? today;
+    const sent = home.reminded === today;
+    waits('late', 'rent', since, {
+      what: `${usd(home.openCents)} late`,
+      when: count(-daysFrom(since, today), 'day'),
+      act: sent ? null : { label: 'Remind', form: { kind: 'reminder' } },
+      done: sent ? 'Sent' : null,
+    });
+  }
+
+  for (const { lease: id, who: tenant, sent } of toSign)
+    waits('sign', 'leases', sent, {
+      key: `sign:${id}`,
+      what: 'Lease to sign',
+      where: [building.name, tenant].filter(Boolean),
+      act: { label: 'Sign', href: `/sign/leases/${id}` },
+    });
+  // Nobody has signed for what comes after this lease, or for a vacant home.
+  const open = !starts && !lease?.next && !toSign.length;
+  if (open && draft && draft.from <= until)
+    waits('draft', 'leases', draft.from, {
+      what: 'Lease to finish',
+      where: [building.name, draft.who].filter(Boolean),
+      when: `From ${monthDay(draft.from)}`,
+      act: { label: 'Open', href: `/leases/new?draft=${draft.id}` },
+    });
+  if (open && !draft && home.applied && home.applicants > 0 && (!lease || lease.leaves))
+    waits('applicants', 'leases', home.applied, {
+      what: count(home.applicants, 'applicant'),
+      where: [building.name, home.rentCents ? `${usd(home.rentCents)} a month` : ''].filter(
+        Boolean,
+      ),
+      act: {
+        label: home.applicants > 1 ? 'Compare' : 'Review',
+        href: `/properties/${building.id}/applications?unit=${home.id}`,
+      },
+    });
+  if (lease?.to && open && !draft && !lease.leaves) {
+    const act: Act = { label: 'Renew', href: `/leases/new?renew=${lease.id}` };
+    if (lease.to < today) waits('ended', 'leases', lease.to, { what: 'Lease ended', act });
+    else if (soon(lease.to)) comes('ends', 'leases', lease.to, { what: 'Lease ends', act });
+  }
+
+  if (lease?.leaves && lease.leaves < today)
+    waits('ended', 'leases', lease.leaves, {
+      what: 'Moved out',
+      act: { label: 'Record', href: movesOf(home) },
+    });
+  else if (soon(lease?.leaves)) comes('out', 'leases', lease.leaves, { what: 'Moves out' });
+  const after = starts ?? (lease?.next && !lease.next.same ? lease.next : null);
+  if (soon(after?.from))
+    comes('in', 'leases', after!.from, {
+      what: 'Moves in',
+      where: [building.name, after!.who].filter(Boolean),
+    });
+  return { now, next };
+}
+
+/** What waits now, the most pressing first, and what comes in the next days, by its day. */
+export function tasksOf({ homes, toSign, trouble }: Today): { now: Task[]; next: Task[] } {
+  const all = homes.buildings.flatMap((building) =>
+    [...building.homes]
+      .sort((a, b) => byNumber.compare(a.no, b.no))
+      .map((home) =>
+        tasksAt(
+          building,
+          home,
+          toSign.filter((one) => one.home === home.id),
+          homes.today,
+        ),
+      ),
+  );
+  const now = all.flatMap((tasks) => tasks.now);
+  if (trouble)
+    now.push({
+      key: 'mail',
+      rank: RANKS.indexOf('mail'),
+      day: '',
+      home: null,
+      look: 'rent',
+      mark: 'late',
+      what: trouble,
+      where: ['Automatic emails'],
+      when: '',
+      act: { label: 'Open', href: '/notifications/automatic' },
+      done: null,
+    });
+  // Where they are alike, what has waited longest comes first.
+  const inTurn = (a: Task, b: Task) => a.rank - b.rank || a.day.localeCompare(b.day);
+  return { now: now.sort(inTurn), next: all.flatMap((tasks) => tasks.next).sort(inTurn) };
+}
+
+/** How much still waits. */
+export const waitingIn = (now: readonly Task[]) => now.filter(({ act }) => act).length;
+
+/** What was on the list when it was opened keeps its place there once it is done. */
+export function withDone(before: readonly Task[], now: readonly Task[], homes: Homes): Task[] {
+  const still = new Set(now.map(({ key }) => key));
+  const known = new Map(homes.buildings.flatMap((one) => one.homes).map((one) => [one.id, one]));
+  const done = before
+    .filter(({ key }) => !still.has(key))
+    .map((task): Task => {
+      const { key, look, what } = task;
+      const home = (task.home && known.get(task.home.id)) ?? null;
+      const paid = key.startsWith('late:') && (home?.state === 'paid' || home?.state === 'way');
+      const booked = home?.repairs.some(({ id }) => key === `repair:${id}`);
+      return {
+        ...task,
+        home,
+        mark: home ? faceOf(home, look, homes.today).mark : 'plain',
+        what: paid ? what.replace(/ late$/, ' paid') : what,
+        when: '',
+        act: null,
+        done: paid ? 'Paid' : booked ? 'Assigned' : 'Done',
+      };
+    });
+  const places = new Map(before.map(({ key }, index) => [key, index]));
+  const place = ({ key }: Task) => places.get(key) ?? before.length;
+  return [...now, ...done].sort((a, b) => a.rank - b.rank || place(a) - place(b));
+}

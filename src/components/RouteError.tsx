@@ -2,7 +2,6 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { Launch } from './art/Launch';
 import styles from './route-states.module.css';
 
 export function RouteError({
@@ -26,7 +25,6 @@ export function RouteError({
 
   return (
     <section className={styles.error} role="alert">
-      <Launch off={false} />
       <Heading>Something went wrong</Heading>
       <p>We couldn’t load this page.</p>
       <div className={styles.actions}>

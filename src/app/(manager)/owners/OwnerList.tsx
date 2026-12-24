@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { HomeArt, homeKind } from '@/components/art/HomeArt';
 import { LoginBadge } from '@/components/mail/LoginBadge';
 import { MailNote } from '@/components/mail/MailNote';
 import { useInvite } from '@/components/mail/useInvite';
@@ -154,10 +153,7 @@ function Row({
           <ul className={styles.homes} aria-label={`Properties of ${name}`}>
             {properties.slice(0, SHOWN).map((home) => (
               <li key={home.id}>
-                <Link href={`/properties/${home.id}`}>
-                  <HomeArt seed={home.id} kind={homeKind(home.units)} />
-                  {home.name}
-                </Link>
+                <Link href={`/properties/${home.id}`}>{home.name}</Link>
               </li>
             ))}
             {more.length > 0 && (

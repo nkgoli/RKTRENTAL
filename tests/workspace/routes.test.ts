@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { workspaceTabHref } from '@/components/workspace/routes';
 import { documentsDestination, legacyTabDestination } from '@/app/(manager)/properties/[id]/routing';
-import { findManagerItem } from '@/components/shell/nav';
+import { placeOf } from '@/components/shell/nav';
 
 describe('property workspace routes', () => {
   it('keeps all seven tabs under the property and preserves unit scope', () => {
@@ -23,10 +23,10 @@ describe('property workspace routes', () => {
     expect(legacyTabDestination('p1', { tab: 'overview' }, 'u1')).toBe('/properties/p1?unit=u1');
   });
 
-  it('keeps Properties as the sidebar selection on every tab', () => {
+  it('keeps every tab of a building under Homes', () => {
     for (const tab of ['overview', 'listing', 'applications', 'leases', 'payments', 'returns', 'maintenance'] as const) {
       const pathname = workspaceTabHref('p1', tab);
-      expect(findManagerItem(pathname)?.item.label).toBe('Properties');
+      expect(placeOf(pathname)?.label).toBe('Homes');
     }
   });
 });

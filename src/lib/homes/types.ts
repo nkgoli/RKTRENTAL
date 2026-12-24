@@ -1,0 +1,94 @@
+import type { Cents } from '@/lib/ledger/core';
+
+/** Where a home's rent stands: open money that isn't late yet is due; `none` had nothing to pay. */
+export type RentState = 'paid' | 'way' | 'late' | 'due' | 'none' | 'vacant';
+
+/** One month's rent: paid, paid after its grace period, on its way, late, due, or none charged. */
+export type MonthMark = 'paid' | 'slow' | 'way' | 'late' | 'due' | 'none';
+
+export type Person = { id: string; name: string; phone: string | null; email: string | null };
+
+export type OpenRepair = {
+  id: string;
+  title: string;
+  urgent: boolean;
+  status: 'NEW' | 'ASSIGNED' | 'IN_PROGRESS';
+  vendor: string | null;
+  /** The day it was reported, "2026-12-24". */
+  since: string;
+  /** The day somebody comes, "2027-01-06". */
+  bookedFor: string | null;
+};
+
+export type HomeLease = {
+  id: string;
+  from: string;
+  /** Its last day; null once it goes from month to month. */
+  to: string | null;
+  /** The day they move out, once they have given notice. */
+  leaves: string | null;
+  /** The lease that follows it, for the same tenants or for others. */
+  next: { id: string; from: string; to: string | null; same: boolean; who: string } | null;
+};
+
+export type Draft = {
+  id: string;
+  /** Its first day, once that is written down. */
+  from: string;
+  who: string;
+  /** The day it was last worked on. */
+  edited: string;
+};
+
+export type Home = {
+  /** Of its unit. */
+  id: string;
+  /** What stands on its tile: "2A". A house has none. */
+  no: string;
+  /** "Maple Court 2A", or the name of the house. */
+  name: string;
+  people: Person[];
+  /** A month. For a vacant home, what is asked. */
+  rentCents: Cents;
+  state: RentState;
+  /** What is late, due or on its way. */
+  openCents: Cents;
+  /** The day the oldest of the late rent was due. */
+  lateSince: string | null;
+  /** Everything they still have to send by today, also what isn't rent. */
+  owesCents: Cents;
+  /** The day of the last reminder about it, within a month. */
+  reminded: string | null;
+  /** This month's rent, and how much of it is in. */
+  dueCents: Cents;
+  gotCents: Cents;
+  /** The last twelve months, this one last. */
+  year: MonthMark[];
+  lease: HomeLease | null;
+  /** Let again: the lease that starts on a vacant home. */
+  starts: { id: string; from: string; who: string } | null;
+  /** A lease that is still being written for it. */
+  draft: Draft | null;
+  repairs: OpenRepair[];
+  applicants: number;
+  /** The day the last of them applied. */
+  applied: string | null;
+  files: { id: string; name: string }[];
+  photos: number;
+};
+
+export type Building = {
+  id: string;
+  name: string;
+  columns: number;
+  /** Top floor first; `row` and `column` count from 1. */
+  homes: (Home & { row: number; column: number })[];
+};
+
+export type Homes = {
+  /** Of the rent, "2026-12". */
+  month: string;
+  /** Today, "2026-12-24". */
+  today: string;
+  buildings: Building[];
+};

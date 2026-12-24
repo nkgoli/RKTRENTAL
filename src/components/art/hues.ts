@@ -1,7 +1,6 @@
 import type { MaintenanceStatus } from '@prisma/client';
 import { knownField, type FieldGroup } from '@/lib/lease-create/fields';
 import type { TemplateSection } from '@/lib/lease-create/templates';
-import type { IconName } from '../shell/nav';
 
 /** The bright set. Every hue has a solid, a tint and an ink that reads on white and on its tint. */
 export const HUES = ['blue', 'coral', 'mint', 'grape', 'sun', 'pink', 'aqua'] as const;
@@ -17,28 +16,6 @@ export function hashOf(seed: string): number {
 
 /** The same thing always gets the same hue, so people and homes are recognised by it. */
 export const hueOf = (seed: string): Hue => HUES[hashOf(seed) % HUES.length];
-
-/** Each part of the app has its own hue, from its place in the menu to the top of its page. */
-const AREA_HUES: Record<IconName, Hue> = {
-  home: 'blue',
-  dashboard: 'blue',
-  properties: 'coral',
-  tenants: 'pink',
-  applications: 'grape',
-  leases: 'blue',
-  payments: 'mint',
-  returns: 'mint',
-  maintenance: 'sun',
-  documents: 'aqua',
-  'roi-analysis': 'grape',
-  'rent-analysis': 'coral',
-  'rent-comps': 'aqua',
-  integrations: 'pink',
-  bell: 'sun',
-  menu: 'blue',
-};
-
-export const areaHue = (area: IconName = 'home'): Hue => AREA_HUES[area];
 
 /** In a lease, a field is coloured by what it is about: people pink, dates grape, money mint. */
 export const GROUP_HUES: Record<FieldGroup, Hue> = {

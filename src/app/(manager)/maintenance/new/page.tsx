@@ -27,10 +27,7 @@ export default async function NewRequestPage({
   const returnTo = maintenanceReturn(params.returnTo);
   return (
     <>
-      <PageHeader
-        title="New repair request"
-        back={{ href: returnTo, label: returnLabel(returnTo) }}
-      />
+      <PageHeader title="New repair" back={{ href: returnTo, label: returnLabel(returnTo) }} />
       <div className={styles.layout}>
         <MaintenanceIssueForm
           scope={{ propertyId: params.propertyId, unitId: params.unitId }}

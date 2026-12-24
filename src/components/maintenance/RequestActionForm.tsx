@@ -64,7 +64,7 @@ export function RequestActionForm({
         }
         return result;
       } catch {
-        return { error: 'The request could not be saved. Your changes are still here. Try again.' };
+        return { error: 'The repair could not be saved. Your changes are still here. Try again.' };
       }
     },
     {},
@@ -107,7 +107,7 @@ export function RequestActionForm({
             className="btn btn-secondary"
             href={result.requestHref ?? `#request-${result.requestId}`}
           >
-            Request created
+            Reported
           </a>
         ) : (
           <fieldset className={styles.fields} disabled={pending}>
@@ -123,9 +123,9 @@ export function RequestActionForm({
       <ConfirmDialog
         open={Boolean(cancellation)}
         onClose={() => setCancellation(null)}
-        title="Cancel this repair request?"
-        description="This closes the request as cancelled. Its photos, comments and history remain available."
-        confirmLabel="Cancel request"
+        title="Cancel this repair?"
+        description="This closes the repair as cancelled. Its photos, comments and history remain available."
+        confirmLabel="Cancel repair"
         onConfirm={() => {
           if (cancellation) {
             const data = cancellation;

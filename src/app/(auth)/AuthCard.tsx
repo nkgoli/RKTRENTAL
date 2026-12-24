@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
-import { NightStreet } from '@/components/art/NightStreet';
 import { Icon } from '@/components/shell/Icons';
 import styles from './auth.module.css';
 
-/** The card every signed-out screen puts its one form in, over a street of homes at night. */
+/** The card every signed-out screen puts its one form in. */
 export function AuthCard({
   title,
   description,
@@ -15,7 +14,6 @@ export function AuthCard({
 }) {
   return (
     <main className={styles.page}>
-      <NightStreet />
       <section className={styles.card} aria-labelledby="auth-title">
         <div className={styles.brand} aria-label="RocketRental">
           <span className={styles.brandMark} aria-hidden="true">

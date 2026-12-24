@@ -73,7 +73,7 @@ export default async function PropertyMaintenancePage({
               `/properties/${propertyId}/maintenance${maintenanceQueryString(query, { unit: unitId })}`,
             )}
           >
-            {list.isEmpty ? 'Create your first request' : 'New request'}
+            New repair
           </Button>
         }
       />

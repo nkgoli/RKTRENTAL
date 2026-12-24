@@ -5,50 +5,16 @@
   justify-items: center;
   gap: 12px;
   min-width: 0;
-  padding: 28px 24px 32px;
-  border: 1px solid var(--rr-border);
-  border-radius: var(--design-radius);
-  background: var(--design-surface);
+  padding: 56px 24px;
   color: var(--design-text);
-  box-shadow: var(--rr-card-shadow);
   overflow-wrap: anywhere;
   text-align: center;
-}
-/* What the list is about, on its own colour. */
-.art {
-  display: block;
-  width: 212px;
-  max-width: 100%;
-  margin-bottom: 4px;
-  padding: 14px 18px 0;
-  overflow: hidden;
-  border-radius: 20px;
-  background: var(--hue-tint);
-}
-/* A page that is not there or did not load: the drawing runs edge to edge. */
-.empty[data-lost],
-.error {
-  width: min(100%, 520px);
-  margin-inline: auto;
-  padding: 0 0 28px;
-  overflow: hidden;
-}
-.empty[data-lost] > :first-child,
-.error > :first-child {
-  width: 100%;
-  margin-bottom: 12px;
-}
-.empty[data-lost] > :not(:first-child),
-.error > :not(:first-child) {
-  margin-inline: 24px;
 }
 
 .eyebrow {
   color: var(--design-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 .empty h1,
@@ -59,16 +25,16 @@
   font-family: var(--design-heading-font);
   font-size: 20px;
   font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.2;
+  letter-spacing: -0.015em;
+  line-height: 26px;
 }
 
 .empty p,
 .error p {
   max-width: 56ch;
   color: var(--design-muted);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 15px;
+  line-height: 20px;
 }
 
 .reference {
@@ -90,13 +56,10 @@
   min-height: 44px;
 }
 
-/* Inside a card or table the empty state is just text: no second box. */
+/* Inside a card or table it needs less room. */
 :global(.card) .empty,
 td .empty {
   padding: 16px 0 20px;
-  border: 0;
-  box-shadow: none;
-  background: transparent;
 }
 
 /* Inline size: one muted sentence, optional link; no box, no heading. */
@@ -126,20 +89,17 @@ td .empty {
   white-space: nowrap;
 }
 
-.hero,
 .tile,
-.heading,
-.tabs {
-  border: 1px solid var(--rr-border);
-  border-radius: var(--design-radius);
-  background: var(--design-surface);
+.heading {
+  border-radius: 9px;
+  background: var(--rr-subtle);
 }
 
 .hero {
   display: grid;
-  gap: 12px;
+  gap: 24px;
   min-height: 96px;
-  padding: 20px;
+  padding: 20px 0;
 }
 .chart {
   min-height: 280px;
@@ -166,10 +126,7 @@ td .empty {
 }
 .tabs {
   height: 40px;
-  border: 0;
   border-bottom: 1px solid var(--rr-border);
-  border-radius: 0;
-  background: transparent;
 }
 
 .lineShort,
@@ -183,8 +140,8 @@ td .empty {
 .lineShort,
 .lineLong,
 .lineMedium {
-  height: 13px;
-  border-radius: 4px;
+  height: 14px;
+  border-radius: 5px;
   background: var(--rr-subtle);
 }
 .lineShort::after,

@@ -1,20 +1,46 @@
 # Manager help
 
 Sign in at `/sign-in` with your manager account (in the demo seed:
-`jordan.mills@rocketrental.example`). Managers land on `/dashboard`, which
-summarises occupancy, rent due and open work across the portfolio.
+`jordan.mills@rocketrental.example`).
+
+## Finding your way
+
+The bar has four places. On a phone they are at the bottom of the screen.
+
+- **Today** (`/dashboard`) — what waits for you, oldest first, each with its
+  button: rent that is late, repairs nobody has yet, applicants to choose from,
+  leases to finish or sign. **Coming up** has the next 30 days: visits, leases
+  that end, people moving in and out. Click a row to see its home beside the
+  list. The number in the bar is how many things wait.
+- **Homes** (`/properties`) — every building, floor by floor. The color of a
+  home is how it stands: green is paid, blue is on its way, red is late, striped
+  is vacant. Switch to **Leases** or **Repairs** to see those, or to a list, and
+  click a number above to see only those homes. A home opens beside the others
+  with its tenants, rent, lease, repairs, files and photos.
+- **Money** (`/money`) — expenses, mortgages and returns.
+- **Leasing** (`/leasing`) — leases, applications, templates and market rent.
+
+**Find** (press `/`) looks for people, homes, files and pages. **Add** records a
+payment, a repair or a cost, starts a lease or adds a home, wherever you are.
+Owners, reminders, automatic emails and connected services are in the menu under
+your initials.
 
 ## Day to day
 
-- **Properties** (`/properties`) — add properties and units, set listed and
-  market rent, archive units you no longer manage. Each property page shows
-  its units, documents and maintenance history.
+- **Record what happened outside the app** — open the home, or press **Add**.
+  **Record payment** takes cash, a check, Zelle, a money order or a bank
+  transfer, with the day you received it. **New repair** takes one a tenant
+  phoned in: urgent, to do, booked for a day with somebody, or done already.
+  What a finished repair cost is recorded as an expense of the property.
+- **Properties** — **Add** > **Home** adds a property. Its own page (from a
+  home's menu, or the building's name) has its units, listed and market rent,
+  documents and history. Archive units you no longer manage.
 - **Tenants** (`/tenants`) — keep tenant contact and emergency-contact
   details, notes, and move-in/move-out status in one place. **Login** on a
   tenant's page shows whether they can sign in and emails them an invite. When
   their email changes, move the login there too. **Past tenants owe** is what
   people who moved out left unpaid; the Past filter lists who owes most first.
-- **Owners** (`/owners`, under People) — add whoever a property belongs to;
+- **Owners** (`/owners`) — add whoever a property belongs to;
   they sign its leases. An owner can also be added from the property form, the
   property's page or the last step of a lease. **Send invite** emails them a
   link to choose a password, and so does the first lease they have to sign. A
@@ -63,18 +89,19 @@ summarises occupancy, rent due and open work across the portfolio.
   one lease after you have seen the text. **Automatic** turns on emails that
   go out by themselves: rent due, rent late, repair updates and a lease that
   is ending. Each has a preview, and **History** shows what was sent.
-- **Maintenance** (`/maintenance`) — triage requests by priority, assign a
-  vendor, move them New -> Assigned -> In progress -> Done, and attach
-  photos. Tenants see status updates on their repairs page. For a repair a
-  tenant phoned in, choose them under **Reported by** and the day they called:
-  it becomes their request, so they can follow and comment on it. The tenant's
-  own page lists their repairs and has **New request** too.
-- **Documents** (`/documents`) — upload lease documents, notices, inspection
+- **Repairs** (`/maintenance`) — all repairs by how urgent they are and how far
+  along: New -> Assigned -> In progress -> Done, with photos and comments.
+  Tenants see status updates on their repairs page. For a repair a tenant
+  phoned in, choose them under **Reported by** and the day they called: it
+  becomes theirs, so they can follow and comment on it. The tenant's own page
+  lists their repairs and has **New repair** too.
+- **Files** (`/documents`) — upload lease documents, notices, inspection
   reports and photos (PDF/JPG/PNG/HEIC/DOC/DOCX, up to 25 MB) against a
   lease, property or unit.
 - **Expenses and returns** (`/returns`) — record expenses per property and
   review NOI, cash flow, cap rate, cash-on-cash return, ROI and yield. The
-  rates are per year, whatever range you look at. **Expenses** lists what was
+  rates are per year, whatever range you look at. **Rent collected** compares
+  what came in each month with the rent that was due. **Expenses** lists what was
   spent, here and on each property's **Returns & ROI** tab. Click a category
   or search to find one, then **Edit** to put it right, move it to another
   property or remove it. An expense dated after this month is **Upcoming**:
@@ -85,7 +112,7 @@ summarises occupancy, rent due and open work across the portfolio.
   payment of the old one and add the new one.
 - **Rent comps** (`/rent-comps`) — compare a unit's rent with nearby comps
   before setting market rent.
-- **Integrations** (`/integrations`) — connect or disconnect payment,
+- **Connected services** (`/integrations`) — connect or disconnect payment,
   screening and comps providers, check their health, and review webhook
   failures. Until you connect live credentials, everything runs in sandbox
   mode and no real money or applicant data moves. **Email and texts** shows
@@ -94,8 +121,8 @@ summarises occupancy, rent due and open work across the portfolio.
 
 ## Tips
 
-- Use the dashboard's expiring-lease and arrears lists as your morning queue.
-- Keep provider errors from Integrations visible: a failed webhook means a
+- Start on Today: when **Now** says **All done**, nothing waits.
+- Keep provider errors from Connected services visible: a failed webhook means a
   payment or screening result is still pending, not lost — providers retry.
 - Archive rather than delete: archived units keep their lease and document
   history for reporting.

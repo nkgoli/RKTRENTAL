@@ -280,7 +280,7 @@ export function MaintenanceEditor({
       setFeedback({
         operation,
         error:
-          'Could not confirm this action. Your input is still here. Check the request in another tab before retrying.',
+          'Could not confirm this action. Your input is still here. Check the repair in another tab before retrying.',
       });
     } finally {
       busy.current = false;
@@ -290,7 +290,7 @@ export function MaintenanceEditor({
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!values.title.trim()) {
-      setTitleError('Enter a request title.');
+      setTitleError('Enter a title.');
       titleInput.current?.focus();
       return;
     }
@@ -315,7 +315,7 @@ export function MaintenanceEditor({
   return (
     <div className={styles.editor}>
       <PageHeader
-        title="Edit request"
+        title="Edit repair"
         meta={requestMeta(record)}
         back={{ href: returnTo, label: returnLabel(returnTo) }}
         actions={[]}
@@ -344,14 +344,14 @@ export function MaintenanceEditor({
           </div>
         )}
         <section className={`card ${styles.details}`} aria-labelledby="details-heading">
-          <h2 id="details-heading">Request details</h2>
+          <h2 id="details-heading">Details</h2>
           {step >= 0 ? (
             <div aria-label={`Status: ${statusLabels[record.status]}`} role="group">
               <Steps steps={STATUS_STEPS} current={step} />
             </div>
           ) : (
             <p className={styles.fieldHint}>
-              This request is cancelled. Its photos, comments and history are kept.
+              This repair is cancelled. Its photos, comments and history are kept.
             </p>
           )}
           <div className={styles.location}>
@@ -361,7 +361,7 @@ export function MaintenanceEditor({
           </div>
           <form
             id="repair-editor"
-            aria-label="Edit repair request"
+            aria-label="Edit repair"
             onSubmit={submit}
             className={styles.editForm}
             aria-busy={pending === 'save'}
@@ -483,7 +483,7 @@ export function MaintenanceEditor({
                 values.vendorId &&
                 values.status === 'NEW' && (
                   <p className={styles.operationHint}>
-                    Assigning a vendor moves a new request to Assigned when saved.
+                    Assigning a vendor moves a new repair to Assigned when saved.
                   </p>
                 )}
               {vendor && (vendor.trade || vendor.phone || vendor.email) && (
@@ -496,7 +496,7 @@ export function MaintenanceEditor({
             </fieldset>
           </form>
           <form
-            aria-label="Upload request photo"
+            aria-label="Upload repair photo"
             className={styles.photos}
             onSubmit={(event) => {
               event.preventDefault();
@@ -516,7 +516,7 @@ export function MaintenanceEditor({
                     ref={fileInput}
                     type="file"
                     accept=".jpg,.jpeg,.png,.heic,.heif"
-                    aria-label="Choose request photo"
+                    aria-label="Choose repair photo"
                     onChange={(event) => {
                       const selected = event.target.files?.[0];
                       setFeedback(undefined);
@@ -613,7 +613,7 @@ export function MaintenanceEditor({
         </section>
         <div className={styles.side}>
           <section className={`card ${styles.requestContext}`} aria-labelledby="record-heading">
-            <h2 id="record-heading">Request record</h2>
+            <h2 id="record-heading">Record</h2>
             <dl>
               {record.reporter && (
                 <div>
@@ -674,7 +674,7 @@ export function MaintenanceEditor({
               </button>
             )}
             <form
-              aria-label="Add request comment"
+              aria-label="Add comment"
               className={styles.composer}
               onSubmit={(event) => {
                 event.preventDefault();
@@ -740,9 +740,9 @@ export function MaintenanceEditor({
       <ConfirmDialog
         open={cancelRequest}
         onClose={() => setCancelRequest(false)}
-        title="Cancel this repair request?"
-        description="Save your edits and close this request as cancelled. Its photos, comments and history remain available."
-        confirmLabel="Save and cancel request"
+        title="Cancel this repair?"
+        description="Save your edits and close this repair as cancelled. Its photos, comments and history remain available."
+        confirmLabel="Save and cancel repair"
         onConfirm={() => {
           setCancelRequest(false);
           void perform('save');

@@ -106,12 +106,13 @@ test.describe('rent-roll row menu', () => {
         animations: 'disabled',
       });
 
-      // Viewport bottom edge: the panel flips above the trigger instead of running off-screen.
+      // At the bottom, or above a phone's tabs, the panel flips above the trigger.
       await page.keyboard.press('Escape');
       await page.evaluate(() => window.scrollTo(0, 0));
       await scroller(page).evaluate((el) => el.scrollTo(0, 0));
       const edgeRow = await rows(page).evaluateAll((list) => {
-        const h = document.documentElement.clientHeight;
+        const page = document.documentElement;
+        const h = page.clientHeight - (parseFloat(getComputedStyle(page).scrollPaddingBottom) || 0);
         return list.findIndex((row) => {
           const b = row.querySelector('button[aria-controls]')!.getBoundingClientRect();
           return b.bottom > h - 70 && b.bottom < h - 8;

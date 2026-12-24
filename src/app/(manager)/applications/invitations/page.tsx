@@ -79,7 +79,7 @@ export default async function InvitationsPage({
             })}
           </ul>
         ) : (
-          <EmptyState scene="applications" title="No invitations yet" />
+          <EmptyState title="No invitations yet" />
         )}
         <Pagination
           page={page}

@@ -1,0 +1,383 @@
+import type { DocumentKind, PrismaClient } from '@prisma/client';
+import { db } from '@/lib/db/client';
+import {
+  addMonths,
+  computeBalance,
+  isPastGrace,
+  lateRentCents,
+  monthKey,
+  monthRent,
+  monthStart,
+  onItsWay,
+  toCents,
+  type LedgerCharge,
+  type LedgerPayment,
+} from '@/lib/ledger/core';
+import { applyPayments, type AppliedPayment } from '@/lib/ledger/statement';
+import {
+  ensureRentCharges,
+  shareTenants,
+  toLedgerCharge,
+  toLedgerPayment,
+} from '@/lib/ledger/store';
+import { agreementText } from '@/lib/leases/core';
+import {
+  currentLease,
+  hasStarted,
+  leaseAfter,
+  monthlySince,
+  runsThrough,
+} from '@/lib/leases/current';
+import { floorPlan, tileNumbers } from './plan';
+import type { Draft, Home, HomeLease, Homes, MonthMark } from './types';
+
+const day = (date: Date) => date.toISOString().slice(0, 10);
+const cents = (applied: AppliedPayment[] = []) =>
+  applied.reduce((sum, { amountCents }) => sum + amountCents, 0);
+
+const homesQuery = (organizationId: string, unitIds?: string[]) => ({
+  where: { organizationId, archivedAt: null, units: unitIds && { some: { id: { in: unitIds } } } },
+  select: {
+    id: true,
+    name: true,
+    units: {
+      where: { status: { not: 'ARCHIVED' as const } },
+      select: {
+        id: true,
+        number: true,
+        isImplicit: true,
+        floor: true,
+        listedRent: true,
+        marketRent: true,
+      },
+    },
+  },
+  orderBy: { name: 'asc' as const },
+});
+
+/** Every lease a home's rent of the last twelve months can be on. */
+const loadLeases = (organizationId: string, unitIds: string[], since: Date, client: PrismaClient) =>
+  client.lease.findMany({
+    where: {
+      organizationId,
+      unitId: { in: unitIds },
+      OR: [
+        { status: 'ACTIVE' },
+        { status: { in: ['ENDED', 'TERMINATED'] }, endDate: { gte: since } },
+      ],
+    },
+    omit: agreementText,
+    include: {
+      tenants: {
+        select: {
+          tenantId: true,
+          tenant: { select: { id: true, name: true, phone: true, email: true } },
+        },
+        orderBy: [{ isPrimary: 'desc' }, { tenant: { name: 'asc' } }],
+      },
+    },
+    orderBy: { startDate: 'asc' },
+  });
+type LeaseRow = Awaited<ReturnType<typeof loadLeases>>[number];
+type Ledger = { charges: LedgerCharge[]; payments: LedgerPayment[] };
+
+/** How a month's rent on a lease went, or null where none was charged. */
+function monthMark(
+  lease: Pick<LeaseRow, 'id' | 'graceDays'>,
+  { charges }: Ledger,
+  month: string,
+  settled: Map<LedgerCharge, AppliedPayment[]>,
+  sent: Map<LedgerCharge, AppliedPayment[]>,
+  now: Date,
+): MonthMark | null {
+  const worst: MonthMark[] = ['late', 'due', 'way', 'slow', 'paid'];
+  const marks = monthRent(lease.id, month, charges)
+    .filter(({ amountCents }) => amountCents > 0)
+    .map((charge): MonthMark => {
+      const paid = settled.get(charge) ?? [];
+      if (cents(paid) >= charge.amountCents) {
+        const last = paid.at(-1)?.date;
+        return last && isPastGrace(charge.dueDate, lease.graceDays, last) ? 'slow' : 'paid';
+      }
+      if (cents(sent.get(charge)) >= charge.amountCents) return 'way';
+      return isPastGrace(charge.dueDate, lease.graceDays, now) ? 'late' : 'due';
+    });
+  return worst.find((mark) => marks.includes(mark)) ?? null;
+}
+
+/** What is open on a lease today, and what that means for the colour of its home. */
+function rentNow(
+  lease: Pick<LeaseRow, 'id' | 'graceDays'>,
+  { charges, payments }: Ledger,
+  month: string,
+  now: Date,
+): Pick<Home, 'state' | 'openCents' | 'owesCents' | 'dueCents' | 'gotCents' | 'lateSince'> {
+  const open = computeBalance(charges, payments, now);
+  const withSent = computeBalance(charges, onItsWay(payments), now);
+  const rent = monthRent(lease.id, month, charges);
+  const dueCents = rent.reduce((sum, { amountCents }) => sum + amountCents, 0);
+  const unpaid = computeBalance(charges, payments)
+    .allocations.filter(({ charge }) => rent.includes(charge))
+    .reduce((sum, { outstandingCents }) => sum + outstandingCents, 0);
+  const sums = {
+    dueCents,
+    gotCents: dueCents - unpaid,
+    owesCents: withSent.outstandingCents,
+    lateSince: null,
+  };
+  const late = lateRentCents(withSent.allocations, lease.graceDays, now);
+  if (late > 0) {
+    // Late fees are due later than the rent they are for.
+    const since = withSent.allocations.find(
+      (one) => one.outstandingCents > 0 && lateRentCents([one], lease.graceDays, now) > 0,
+    );
+    return { ...sums, state: 'late', openCents: late, lateSince: day(since!.charge.dueDate) };
+  }
+  // Rent of this month that only comes due later in it is no more than due.
+  const ahead = Math.max(0, unpaid - open.outstandingCents);
+  const sentCents = open.outstandingCents - withSent.outstandingCents;
+  if (withSent.outstandingCents + ahead > 0)
+    return { ...sums, state: 'due', openCents: withSent.outstandingCents + ahead };
+  if (sentCents > 0) return { ...sums, state: 'way', openCents: sentCents };
+  return { ...sums, state: dueCents > 0 ? 'paid' : 'none', openCents: 0 };
+}
+
+/** The lease that lives in a home today, with its dates as they are known now. */
+function leaseOf(lease: LeaseRow, home: LeaseRow[], now: Date): HomeLease {
+  const after = leaseAfter({ endDate: lease.endDate, unit: { leases: home } });
+  const lastDay = (row: LeaseRow, next: Date | null) => {
+    const through = runsThrough(row, next);
+    if (through) return day(through);
+    return monthlySince(row, now, next) ? null : day(row.endDate);
+  };
+  return {
+    id: lease.id,
+    from: day(lease.startDate),
+    to: lastDay(lease, after?.startDate ?? null),
+    leaves: lease.moveOutDate && day(lease.moveOutDate),
+    next: after && {
+      id: after.id,
+      from: day(after.startDate),
+      to: lastDay(after, null),
+      same: shareTenants(lease, after),
+      who: after.tenants[0]?.tenant.name ?? '',
+    },
+  };
+}
+
+const FILES: DocumentKind[] = ['LEASE', 'ADDENDUM', 'DISCLOSURE', 'NOTICE', 'INSPECTION', 'OTHER'];
+
+/**
+ * Every home a manager looks after, in its building and on its floor, with what its tile and its
+ * panel show. With `unitIds`, only these homes; their buildings then hold no others.
+ */
+export async function loadHomes(
+  organizationId: string,
+  now = new Date(),
+  { unitIds, client = db }: { unitIds?: string[]; client?: PrismaClient } = {},
+): Promise<Homes> {
+  await ensureRentCharges(organizationId, now, client);
+  const month = monthKey(now);
+  const months = Array.from({ length: 12 }, (_, index) => addMonths(month, index - 11));
+  const buildings = await client.property.findMany(homesQuery(organizationId, unitIds));
+  const wanted = unitIds && new Set(unitIds);
+  const ids = buildings.flatMap(({ units }) =>
+    units.flatMap(({ id }) => (!wanted || wanted.has(id) ? [id] : [])),
+  );
+  const inHome = { organizationId, unitId: { in: ids } };
+  const leases = await loadLeases(organizationId, ids, monthStart(months[0]), client);
+  const onLease = { organizationId, leaseId: { in: leases.map(({ id }) => id) } };
+  const [charges, payments, repairs, drafts, applicants, files, photos, reminders] =
+    await Promise.all([
+      client.charge.findMany({ where: onLease }),
+      client.payment.findMany({
+        where: { ...onLease, status: { in: ['SUCCEEDED', 'PENDING'] } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      client.maintenanceRequest.findMany({
+        where: { ...inHome, status: { in: ['NEW', 'ASSIGNED', 'IN_PROGRESS'] } },
+        select: {
+          id: true,
+          unitId: true,
+          title: true,
+          priority: true,
+          status: true,
+          vendorName: true,
+          createdAt: true,
+          bookedFor: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      client.lease.findMany({
+        where: { ...inHome, status: 'DRAFT', draft: { isNot: null } },
+        select: {
+          id: true,
+          unitId: true,
+          startDate: true,
+          updatedAt: true,
+          tenants: {
+            select: { tenant: { select: { name: true } } },
+            orderBy: { isPrimary: 'desc' },
+            take: 1,
+          },
+        },
+        orderBy: { updatedAt: 'asc' },
+      }),
+      client.application.groupBy({
+        by: ['unitId'],
+        where: { ...inHome, status: { in: ['SUBMITTED', 'SCREENING', 'REVIEW'] } },
+        _count: { _all: true },
+        _max: { appliedAt: true },
+      }),
+      client.document.findMany({
+        where: {
+          organizationId,
+          kind: { in: FILES },
+          OR: [{ unitId: { in: ids } }, { leaseId: onLease.leaseId }],
+        },
+        select: { id: true, name: true, unitId: true, leaseId: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      client.document.groupBy({
+        by: ['unitId'],
+        where: { ...inHome, kind: 'PHOTO', maintenancePhoto: null },
+        _count: { _all: true },
+      }),
+      client.paymentReminderPreview.groupBy({
+        by: ['leaseId'],
+        where: {
+          ...onLease,
+          dispatchedAt: { gte: monthStart(addMonths(month, -1)) },
+          attempts: { some: { status: { notIn: ['FAILED', 'CANCELLED'] } } },
+        },
+        _max: { dispatchedAt: true },
+      }),
+    ]);
+  const chargesOf = Map.groupBy(charges, ({ leaseId }) => leaseId);
+  const paymentsOf = Map.groupBy(payments, ({ leaseId }) => leaseId);
+  const ledgers = new Map(
+    leases.map(({ id }): [string, Ledger] => [
+      id,
+      {
+        charges: (chargesOf.get(id) ?? []).map(toLedgerCharge),
+        payments: (paymentsOf.get(id) ?? []).map(toLedgerPayment),
+      },
+    ]),
+  );
+  const leasesOf = Map.groupBy(leases, ({ unitId }) => unitId);
+  const repairsOf = Map.groupBy(repairs, ({ unitId }) => unitId);
+  const draftOf = new Map(
+    drafts.map(({ id, unitId, startDate, updatedAt, tenants }): [string, Draft] => [
+      unitId,
+      { id, from: day(startDate), who: tenants[0]?.tenant.name ?? '', edited: day(updatedAt) },
+    ]),
+  );
+  const applicantsOf = new Map(applicants.map((row) => [row.unitId, row]));
+  const remindedOf = new Map(reminders.map((row) => [row.leaseId, row._max.dispatchedAt]));
+  const photosOf = new Map(photos.map((row) => [row.unitId, row._count._all]));
+
+  /** Who has the home now, or who gets it next. */
+  const livingIn = (unitId: string) => {
+    const home = leasesOf.get(unitId) ?? [];
+    const active = home.filter(({ status }) => status === 'ACTIVE');
+    const lease = currentLease(active, now);
+    return lease && hasStarted(lease, now) ? { home, lease } : { home, starts: lease };
+  };
+
+  function rented(home: LeaseRow[], lease: LeaseRow) {
+    const stay = home.filter((other) => other === lease || shareTenants(other, lease));
+    const marks = stay.map((own) => {
+      const ledger = ledgers.get(own.id)!;
+      const settled = applyPayments(ledger.charges, ledger.payments);
+      const sent = applyPayments(ledger.charges, onItsWay(ledger.payments));
+      return months.map((key) => monthMark(own, ledger, key, settled, sent, now));
+    });
+    // Another lease of the home can still have rent this month, before this one took over.
+    const others = home
+      .filter((other) => other !== lease && other.status === 'ACTIVE')
+      .map((other) => rentNow(other, ledgers.get(other.id)!, month, now));
+    const current = rentNow(lease, ledgers.get(lease.id)!, month, now);
+    const reminded = remindedOf.get(lease.id);
+    return {
+      ...current,
+      reminded: reminded ? day(reminded) : null,
+      dueCents: others.reduce((sum, { dueCents }) => sum + dueCents, current.dueCents),
+      gotCents: others.reduce((sum, { gotCents }) => sum + gotCents, current.gotCents),
+      rentCents: toCents(lease.monthlyRent),
+      people: lease.tenants.map(({ tenant }) => tenant),
+      year: months.map(
+        (_, index): MonthMark => marks.flatMap((own) => own[index] ?? []).at(-1) ?? 'none',
+      ),
+      lease: leaseOf(lease, home, now),
+      starts: null,
+    };
+  }
+
+  return {
+    month,
+    today: day(now),
+    buildings: buildings.flatMap((building) => {
+      const numbers = tileNumbers(building.units.map(({ number }) => number));
+      const homes = building.units.flatMap((unit, index) => {
+        if (wanted && !wanted.has(unit.id)) return [];
+        const no = unit.isImplicit ? '' : numbers[index];
+        const { home, lease, starts } = livingIn(unit.id);
+        const own = new Set(home.map(({ id }) => id));
+        const applied = applicantsOf.get(unit.id);
+        const papers = files.filter(
+          ({ unitId, leaseId }) => unitId === unit.id || (leaseId && own.has(leaseId)),
+        );
+        const seen: Home = {
+          id: unit.id,
+          no,
+          name: no ? `${building.name} ${no}` : building.name,
+          repairs: (repairsOf.get(unit.id) ?? []).map((repair) => ({
+            id: repair.id,
+            title: repair.title,
+            urgent: repair.priority === 'URGENT',
+            status: repair.status as 'NEW' | 'ASSIGNED' | 'IN_PROGRESS',
+            vendor: repair.vendorName,
+            since: day(repair.createdAt),
+            bookedFor: repair.bookedFor && day(repair.bookedFor),
+          })),
+          draft: draftOf.get(unit.id) ?? null,
+          applicants: applied?._count._all ?? 0,
+          applied: applied?._max.appliedAt ? day(applied._max.appliedAt) : null,
+          files: papers.slice(0, 6).map(({ id, name }) => ({ id, name })),
+          photos: photosOf.get(unit.id) ?? 0,
+          ...(lease
+            ? rented(home, lease)
+            : {
+                state: 'vacant' as const,
+                people: [],
+                rentCents: toCents(unit.listedRent ?? unit.marketRent ?? 0),
+                openCents: 0,
+                lateSince: null,
+                owesCents: 0,
+                reminded: null,
+                dueCents: 0,
+                gotCents: 0,
+                year: [],
+                lease: null,
+                starts: starts && {
+                  id: starts.id,
+                  from: day(starts.startDate),
+                  who: starts.tenants[0]?.tenant.name ?? '',
+                },
+              }),
+        };
+        return [{ no, floor: unit.floor, seen }];
+      });
+      if (!homes.length) return [];
+      const plan = floorPlan(homes);
+      return [
+        {
+          id: building.id,
+          name: building.name,
+          columns: plan.columns,
+          homes: plan.homes.map(({ seen, row, column }) => ({ ...seen, row, column })),
+        },
+      ];
+    }),
+  };
+}

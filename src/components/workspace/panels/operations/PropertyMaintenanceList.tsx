@@ -78,7 +78,7 @@ export function PropertyMaintenanceList({
         <span className={styles.emptyIcon} aria-hidden="true">
           +
         </span>
-        <h2 id="repair-requests-heading">No repair requests yet</h2>
+        <h2 id="repair-requests-heading">No repairs yet</h2>
         {createRequestControl}
       </section>
     );
@@ -91,22 +91,17 @@ export function PropertyMaintenanceList({
         aria-labelledby="repair-requests-heading"
       >
         <div className="card-header">
-          <h2 id="repair-requests-heading">Repair requests</h2>
+          <h2 id="repair-requests-heading">Repairs</h2>
           {createRequestControl}
         </div>
         <div className={styles.filters}>
           <MaintenanceFilters action={action} hidden={hidden} query={query} />
         </div>
-        <div
-          className={styles.tableWrap}
-          role="region"
-          aria-label="Repair request list"
-          tabIndex={0}
-        >
-          <Table mobile="cards" aria-label="Repair requests">
+        <div className={styles.tableWrap} role="region" aria-label="Repair list" tabIndex={0}>
+          <Table mobile="cards" aria-label="Repairs">
             <thead>
               <tr>
-                <th scope="col">Request</th>
+                <th scope="col">Repair</th>
                 <th scope="col">Unit</th>
                 <th scope="col">Priority</th>
                 <th scope="col">Status</th>
@@ -118,7 +113,7 @@ export function PropertyMaintenanceList({
               {requests.length === 0 ? (
                 <tr>
                   <td colSpan={6} className={`muted ${styles.emptyCell}`}>
-                    No repair requests match these filters.
+                    No matching repairs
                   </td>
                 </tr>
               ) : (

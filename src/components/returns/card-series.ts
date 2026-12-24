@@ -1,4 +1,4 @@
-import { trendOf } from '@/components/dashboard/trend';
+import { trendOf } from '@/components/returns/trend';
 import {
   bucketOfMonth,
   monthBucket,

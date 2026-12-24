@@ -81,7 +81,7 @@ describe('maintenance editor view helpers', () => {
       'Pat Manager',
       'New → Assigned',
       '1 photo attached',
-      'Request opened',
+      'Reported',
     ]);
     expect(entries[0]).toMatchObject({ comment: true, body: 'Visit at 2 PM' });
     expect(entries[2].author).toBe('sink.png');

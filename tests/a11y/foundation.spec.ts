@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { fits, seen } from '../lease-create/builder';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/sign-in');
@@ -11,69 +11,77 @@ test.beforeEach(async ({ page }) => {
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
-for (const width of [390, 768]) {
-  test(`foundation navigation and chart at ${width}px`, async ({ page }) => {
+// The menu is at the top, or at the bottom of a phone and of a small tablet.
+for (const width of [1280, 768, 390]) {
+  test(`the four places, Find and Add at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
-    await expect(page.getByRole('heading', { name: /^Good \w+, Jordan$/, level: 1 })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
-    const finder = page.getByRole('button', { name: 'Find a page', exact: true });
+    const places = page.getByRole('navigation', { name: width > 900 ? 'Main' : 'Tabs' });
+    await expect(page.getByRole('navigation')).toHaveCount(1);
+    for (const name of ['Homes', 'Money', 'Leasing', 'Today']) {
+      const place = places.getByRole('link', { name: new RegExp(`^${name}`) });
+      await place.click();
+      await expect(place).toHaveAttribute('aria-current', /page|true/);
+      await expect(places.locator('[aria-current]')).toHaveCount(1);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      await seen(page);
+      await fits(page);
+    }
+
+    const finder = page.getByRole('button', { name: 'Find', exact: true });
     await finder.click();
-    const dialog = page.getByRole('dialog', { name: 'Find a page' });
-    const filter = dialog.getByRole('searchbox', { name: 'Filter pages' });
+    const dialog = page.getByRole('dialog', { name: 'Find' });
+    const field = dialog.getByRole('searchbox', { name: 'Find a person, home or file' });
+    await expect(field).toBeFocused();
     // A modal dialog: nothing behind it can be reached, and Tab goes round inside it.
     expect(await dialog.evaluate((node) => node.matches(':modal'))).toBe(true);
-    const close = dialog.getByRole('button', { name: 'Close' });
-    await close.focus();
     await page.keyboard.press('Shift+Tab');
-    await expect(dialog.getByRole('link').last()).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(close).toBeFocused();
-    await filter.fill('templates');
-    await expect(dialog.getByRole('link')).toHaveText(['Lease templates']);
+    // Out to the browser's own bar, never to the page behind it.
+    expect(
+      await page.evaluate(() => Boolean(document.activeElement?.closest('main, nav, header'))),
+    ).toBe(false);
+    await field.fill('templates');
+    const pages = dialog.getByRole('region', { name: 'Go to' }).getByRole('link');
+    await expect(pages).toHaveText(['Templates']);
+    await seen(page);
+    await fits(page);
     await page.keyboard.press('ArrowDown');
-    await expect(dialog.getByRole('link', { name: 'Lease templates' })).toBeFocused();
+    await expect(pages).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(finder).toBeFocused();
-    expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden');
-
-    await page.getByRole('link', { name: '2Y', exact: true }).click();
-    await expect(page).toHaveURL(/\/dashboard\?range=2Y$/);
-    await expect(page.getByRole('link', { name: '2Y', exact: true })).toHaveAttribute(
+    await page.keyboard.press('/');
+    await field.fill('templates');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/leases\/templates$/);
+    await expect(places.getByRole('link', { name: 'Leasing' })).toHaveAttribute(
       'aria-current',
       'true',
     );
-    await page.getByText('View monthly amounts', { exact: true }).click();
-    await expect(
-      page.getByRole('region', { name: 'Monthly rent collection amounts' }).locator('tbody tr'),
-    ).toHaveCount(24);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
-    // The title arrives after the page itself.
-    await expect(page).toHaveTitle(/\S/);
-    const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .analyze();
-    expect(results.violations).toEqual([]);
 
-    await finder.click();
-    await dialog.getByRole('link', { name: 'Properties', exact: true }).click();
-    await expect(page).toHaveURL(/\/properties$/);
-    await expect(page.getByRole('heading', { name: 'Properties', level: 1 })).toBeVisible();
-    await expect(dialog).toHaveCount(0);
+    const add = page.getByRole('button', { name: 'Add', exact: true });
+    await add.click();
+    const added = page.getByRole('list').filter({ has: page.getByRole('link', { name: 'Cost' }) });
+    await expect(added.getByRole('link')).toHaveText([
+      'Payment',
+      'Repair',
+      'Cost',
+      'Lease',
+      'Home',
+    ]);
+    await seen(page);
+    await page.keyboard.press('Escape');
+    await expect(added).toHaveCount(0);
+    await expect(add).toBeFocused();
 
-    // The bar at the bottom leads to the main sections, and to the list of all of them.
-    const bar = page.getByRole('navigation', { name: 'Sections' });
-    await expect(bar.getByRole('link', { name: 'Properties' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    await bar.getByRole('link', { name: 'Sections' }).click();
+    // What belongs to the account, and every page there is.
+    await page.getByRole('button', { name: /^Account menu/ }).click();
+    await expect(page.getByRole('link', { name: 'Owners', exact: true })).toBeVisible();
+    await seen(page);
+    await page.goto('/more');
     await expect(page.getByRole('heading', { name: 'All sections', level: 1 })).toBeVisible();
-    await page.getByRole('main').getByRole('link', { name: 'Leases' }).click();
+    await seen(page);
+    await fits(page);
+    await page.getByRole('main').getByRole('link', { name: 'Leases', exact: true }).click();
     await expect(page).toHaveURL(/\/leases$/);
   });
 }

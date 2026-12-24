@@ -48,7 +48,6 @@ import { SavedCases } from './RoiSavedCases';
 import w from './what-if.module.css';
 import { PropertySelector } from './PropertySelector';
 import { HomeArt, homeKind } from '../art/HomeArt';
-import { areaHue } from '../art/hues';
 import { Icon } from '../shell/Icons';
 import { AnalysisTabs, RoiProjections } from './RoiProjections';
 import {
@@ -875,14 +874,13 @@ export function RoiWorkspace({
         <div className={`${styles.heading} ${shown ? '' : styles.chooserHeading}`}>
           <span
             className="topbar-tile"
-            data-hue={areaHue('roi-analysis')}
             data-home={shownProperty ? '' : undefined}
             aria-hidden="true"
           >
             {shownProperty ? (
               <HomeArt seed={shownProperty.id} kind={homeKind(shownProperty.units.length)} />
             ) : (
-              <Icon name="roi-analysis" />
+              <Icon name="trend" />
             )}
           </span>
           <div className={styles.titleRow}>

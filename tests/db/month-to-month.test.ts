@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
-import { collectionMonths, loadCollectionSeries } from '@/lib/dashboard/queries';
+import { collectionMonths, loadCollectionSeries } from '@/lib/returns/collected';
 import { applyLateFee, rentSchedules } from '@/lib/ledger';
 import { chargeFrom } from '@/lib/leases/monthly';
 import {

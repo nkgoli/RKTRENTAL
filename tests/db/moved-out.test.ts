@@ -1,7 +1,7 @@
 import { PrismaClient, type PaymentStatus, type Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadCollectionSeries, loadDashboardData } from '../../src/lib/dashboard/queries';
+import { loadCollectionSeries } from '../../src/lib/returns/collected';
 import { ensureLeaseSetupCharges } from '../../src/lib/ledger/lease-setup';
 import { loadPropertyLedger, refundPayment, rentKey } from '../../src/lib/ledger';
 import { terminateLease } from '../../src/lib/leases/service';
@@ -349,25 +349,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           ['2026-08', 200_000, 200_000],
           ['2026-09', 0, 0],
           ['2026-10', 0, 30_000],
-        ]);
-      });
-    });
-
-    it('is news on Home when they pay something afterwards', async () => {
-      await rolledBack(prisma, async (client) => {
-        const h = await landlord(client);
-        const over = { status: 'ENDED', endDate: d('2026-03-31') } as const;
-        for (const [name, latest] of [
-          ['Tess Terminated', '2026-10-05'],
-          ['Lou Longgone', '2026-04-05'],
-        ]) {
-          const { id } = await h.lease([name], over);
-          await h.pay(id, '1000.00', '2026-03-02');
-          await h.pay(id, '300.00', latest);
-        }
-        const { activity } = await loadDashboardData(h.organizationId, now, client, async () => []);
-        expect(activity.map(({ title, description }) => [title, description])).toEqual([
-          ['Tess Terminated paid rent', '$300'],
         ]);
       });
     });

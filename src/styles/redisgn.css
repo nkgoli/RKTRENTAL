@@ -2,18 +2,6 @@
 body {
   font-size: 15px;
 }
-
-.app {
-  grid-template-columns: minmax(0, 1fr);
-}
-.sidebar {
-  padding: 20px 14px 14px;
-  gap: 16px;
-}
-/* Everything in the sidebar stands on two lines: pictures centred at 36px, words from 62px. */
-.sidebar-head {
-  padding: 0 6px;
-}
 .brand {
   height: auto;
   padding: 0;
@@ -25,123 +13,6 @@ body {
   width: 32px;
   height: 32px;
   flex: none;
-}
-.nav {
-  gap: clamp(8px, 1.5vh, 22px);
-  padding-block: 6px;
-}
-.nav a.active::after,
-.nav a.active::before {
-  display: none;
-}
-.nav-label {
-  padding-left: 7px;
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  font-weight: 650;
-}
-.nav a,
-.sidebar-integrations {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 10px;
-  min-height: clamp(34px, 4.6vh, 44px);
-  font-size: 14px;
-  font-weight: 500;
-  border-radius: var(--rr-control-radius);
-  color: var(--design-text);
-}
-.nav a svg,
-.sidebar-integrations svg {
-  color: var(--design-muted);
-  width: 19px;
-  height: 19px;
-  flex: none;
-}
-.sidebar-integrations.active,
-.sidebar-integrations:hover {
-  background: var(--rr-primary-tint);
-}
-.nav a.active,
-.sidebar-integrations.active {
-  color: var(--design-primary);
-  font-weight: 650;
-}
-.nav a.active svg,
-.sidebar-integrations.active svg {
-  color: currentColor;
-}
-.sidebar-foot {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  min-height: auto;
-  padding: 8px 0 0;
-  gap: 2px;
-  border: 0;
-  border-radius: 0;
-  border-top: 1px solid var(--rr-border);
-}
-.sidebar-account {
-  margin-top: 8px;
-  border-top: 1px solid var(--rr-border);
-  padding: 14px 0 0 6px;
-  display: grid;
-  align-items: center;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
-  font-size: 13px;
-}
-.sidebar-user strong {
-  display: block;
-  margin-bottom: 2px;
-}
-.sidebar-user small {
-  color: var(--design-muted);
-}
-.sidebar .sidebar-signout {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 40px;
-  color: var(--design-muted);
-}
-.sidebar-signout:hover {
-  background: var(--rr-primary-tint);
-}
-@media (max-height: 820px) {
-  .sidebar {
-    padding-block: 10px;
-    gap: 6px;
-  }
-  .nav {
-    gap: 6px;
-  }
-  .nav a,
-  .sidebar-integrations {
-    min-height: 32px;
-  }
-  .nav-label {
-    height: 16px;
-  }
-  .sidebar-account {
-    margin-top: 4px;
-    padding-top: 6px;
-  }
-}
-@media (max-height: 480px) and (min-width: 1024px) {
-  .app .sidebar {
-    overflow-y: auto;
-  }
-  .sidebar .nav {
-    flex: none;
-    overflow: visible;
-  }
-}
-.sidebar :is(a, button):focus-visible {
-  outline: 2px solid var(--design-primary);
-  outline-offset: -2px;
 }
 
 /* Phone and tablet app bar. */
@@ -160,27 +31,6 @@ body {
 }
 .appbar .brand {
   font-size: 22px;
-}
-.appbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.appbar-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  color: var(--design-text);
-}
-.appbar-icon svg {
-  width: 22px;
-  height: 22px;
-}
-.appbar-icon:hover,
-.appbar-icon.active {
-  background: var(--rr-primary-tint);
 }
 .appbar .avatar {
   width: 36px;
@@ -201,10 +51,6 @@ body {
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   background: var(--design-surface);
   border-top: 1px solid var(--rr-border);
-}
-/* globals.css fixes four tenant columns; the manager bar's five tabs share the width equally. */
-.tabbar.manager-tabbar {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .tabbar a {
   display: flex;
@@ -239,25 +85,10 @@ body {
   font-size: clamp(10px, 3vw, 12px);
   overflow-wrap: anywhere;
 }
-.main {
-  padding-bottom: 88px;
-}
 @media (min-width: 1024px) {
-  .app {
-    grid-template-columns: 240px minmax(0, 1fr);
-    background: linear-gradient(
-      to right,
-      var(--design-surface) 239px,
-      var(--rr-border) 239px 240px,
-      transparent 240px
-    );
-  }
   .appbar,
   .tabbar {
     display: none;
-  }
-  .main {
-    padding-bottom: 0;
   }
 }
 
@@ -376,7 +207,7 @@ body {
 .card-header h2,
 .card h2 {
   font-size: var(--rr-h2);
-  font-weight: 500;
+  font-weight: 600;
 }
 /* Text links only: button-styled links (.btn, .action) keep their own colour, size and no underline. */
 .card-header > a:not(.btn, .action),
@@ -897,11 +728,6 @@ select:not([multiple]):not([size]) {
   }
 }
 /* Sticky footers and toasts sit above the phone tab bar. */
-@media (max-width: 1023px) {
-  .form-footer {
-    bottom: 72px;
-  }
-}
 /* Headings used as eyebrows keep the eyebrow scale, even inside cards. */
 h2.eyebrow,
 h3.eyebrow,
@@ -934,24 +760,14 @@ h3.eyebrow,
 .dialog.dialog .dialog-head h2 {
   margin: 0;
   padding: 0;
-  font: 500 18px/1.3 var(--design-heading-font);
+  font: 600 18px/1.3 var(--design-heading-font);
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
 
 /* Focus must clear the sticky app header and bottom navigation on smaller screens. */
 @media (max-width: 1023px) {
-  /* Only the content row should grow while the streamed page is still short. */
-  .app {
-    grid-template-rows: auto 1fr;
-  }
-  html:has(.app) {
-    scroll-padding-block: 72px calc(86px + env(safe-area-inset-bottom));
-  }
-  .main {
-    padding-bottom: calc(88px + env(safe-area-inset-bottom));
-  }
-  .main :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  main :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
     font-size: 16px;
   }
   .topbar-actions {
@@ -965,7 +781,6 @@ h3.eyebrow,
 }
 @media (prefers-reduced-motion: no-preference) {
   .btn,
-  .nav a,
   a.summary-stat,
   .tabbar a {
     transition:
@@ -979,74 +794,12 @@ h3.eyebrow,
 }
 
 /* The enclosing search field draws one continuous focus ring. */
-.app .search input:focus-visible {
+.search input:focus-visible {
   outline: none;
-}
-.find-page,
-button.appbar-icon {
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.find-page {
-  display: flex;
-  align-items: center;
-  gap: 17px;
-  padding: 0 12px;
-  min-height: 36px;
-  border: 1px solid var(--rr-border);
-  color: var(--design-muted);
-  background: var(--rr-subtle);
-  border-radius: var(--rr-control-radius);
-  font: inherit;
-  font-size: 14px;
-}
-.find-page svg,
-.page-finder a svg {
-  width: 18px;
-  height: 18px;
-  flex: none;
-}
-.find-page:hover {
-  border-color: var(--design-primary);
-}
-.page-finder .search {
-  width: 100%;
-  max-width: none;
-}
-.page-finder p {
-  font-size: 13px;
-  margin-block: 10px;
-}
-/* The icons stand on the dialog's line; the tint of a row reaches beyond it. */
-.page-finder ul {
-  list-style: none;
-  padding: 0;
-  margin: 0 -10px;
-}
-.page-finder a {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 6px 10px;
-  border-radius: var(--rr-control-radius);
-  color: var(--design-text);
-  font-weight: 500;
-}
-.page-finder a svg:last-child {
-  margin-left: auto;
-  color: var(--design-muted);
-}
-.page-finder a:is(:focus-visible, :hover) {
-  background: var(--rr-primary-tint);
 }
 @media (max-width: 380px) {
   .appbar {
     gap: 4px;
-  }
-  .appbar-actions {
-    gap: 2px;
   }
   .appbar .brand {
     font-size: 18px;

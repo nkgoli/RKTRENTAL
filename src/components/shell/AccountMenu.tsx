@@ -3,13 +3,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { signOutAction } from '@/app/(auth)/sign-out/actions';
-import { Avatar } from '../ui/Badge';
 import styles from './account-menu.module.css';
 
 function SignOutButton() {
   const { pending } = useFormStatus();
   return (
-    <button className="btn btn-ghost btn-block" disabled={pending} aria-busy={pending}>
+    <button className={styles.out} disabled={pending} aria-busy={pending}>
       {pending ? 'Signing out…' : 'Sign out'}
     </button>
   );
@@ -19,11 +18,14 @@ export function AccountMenu({
   initials,
   name,
   description,
+  links = [],
   children,
 }: {
   initials: string;
   name?: string;
   description?: string;
+  /** The account's own pages. */
+  links?: { label: string; href: string }[];
   /** Settings of their own, above signing out. */
   children?: ReactNode;
 }) {
@@ -61,7 +63,7 @@ export function AccountMenu({
         className={styles.trigger}
         onClick={() => setOpen(!open)}
       >
-        <Avatar initials={initials} size="sm" />
+        {initials}
       </button>
       {open && (
         <div className={styles.panel}>
@@ -69,6 +71,15 @@ export function AccountMenu({
             <strong>{name ?? 'Your account'}</strong>
             {description && <small>{description}</small>}
           </div>
+          {links.length > 0 && (
+            <ul className={styles.links}>
+              {links.map(({ label, href }) => (
+                <li key={href}>
+                  <a href={href}>{label}</a>
+                </li>
+              ))}
+            </ul>
+          )}
           {children}
           <form action={signOutAction}>
             <SignOutButton />

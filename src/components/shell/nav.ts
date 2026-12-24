@@ -1,20 +1,4 @@
-export type IconName =
-  | 'home'
-  | 'bell'
-  | 'menu'
-  | 'dashboard'
-  | 'properties'
-  | 'tenants'
-  | 'leases'
-  | 'applications'
-  | 'payments'
-  | 'returns'
-  | 'roi-analysis'
-  | 'rent-analysis'
-  | 'rent-comps'
-  | 'maintenance'
-  | 'documents'
-  | 'integrations';
+import type { IconName } from './Icons';
 
 export type ManagerAction = {
   label: string;
@@ -24,163 +8,150 @@ export type ManagerAction = {
   icon?: 'plus' | 'arrow-right' | 'arrow-left' | 'download';
 };
 
-export type ManagerNavItem = {
+/** The four places of the app. Everything else is reached from one of them, or from the account. */
+export type PlaceKey = 'today' | 'homes' | 'money' | 'leasing';
+export type Place = { key: PlaceKey; label: string; href: string };
+export const PLACES: Place[] = [
+  { key: 'today', label: 'Today', href: '/dashboard' },
+  { key: 'homes', label: 'Homes', href: '/properties' },
+  { key: 'money', label: 'Money', href: '/money' },
+  { key: 'leasing', label: 'Leasing', href: '/leasing' },
+];
+
+export type ManagerPage = {
   label: string;
   href: string;
   icon: IconName;
-  /** Topbar heading when it differs from the nav label. */
+  place: PlaceKey | 'account';
+  /** Page heading when it differs from the label. */
   title?: string;
   actions?: ManagerAction[];
-  /** Route stays reachable and titled, but has no sidebar link. */
+  /** What else somebody may type to find it. */
+  words?: string;
+  /** Stays reachable and titled, but is offered under another entry. */
   hidden?: boolean;
-  /** Other routes that belong to this sidebar entry and mark it current. */
-  activeFor?: string[];
 };
 
-export type ManagerNavGroup = {
-  label: string;
-  items: ManagerNavItem[];
-  /** Sidebar heading is omitted (the label still feeds the page eyebrow). */
-  hideLabel?: boolean;
-  /** Rendered at the bottom of the sidebar, below the other groups. */
-  pinned?: boolean;
-};
-
-export const managerNav: ManagerNavGroup[] = [
+export const MANAGER_PAGES: ManagerPage[] = [
+  { label: 'Today', href: '/dashboard', icon: 'today', place: 'today', words: 'home dashboard' },
   {
-    label: 'Portfolio',
-    items: [
-      {
-        label: 'Home',
-        href: '/dashboard',
-        icon: 'home',
-        actions: [
-          { label: 'View reports', href: '/returns', icon: 'arrow-right' },
-          { label: 'Add property', href: '/properties?add=1', primary: true, icon: 'plus' },
-        ],
-      },
-      {
-        label: 'Properties',
-        href: '/properties',
-        icon: 'properties',
-        actions: [
-          { label: 'Add property', href: '/properties?add=1', primary: true, icon: 'plus' },
-        ],
-      },
-    ],
+    label: 'Homes',
+    href: '/properties',
+    icon: 'homes',
+    place: 'homes',
+    words: 'properties units buildings',
+  },
+  { label: 'Tenants', href: '/tenants', icon: 'tenants', place: 'homes', words: 'people renters' },
+  {
+    label: 'Payments',
+    href: '/payments',
+    icon: 'money',
+    place: 'homes',
+    words: 'open rent roll overdue late owner payouts',
   },
   {
-    label: 'Leasing',
-    items: [
-      {
-        label: 'People',
-        href: '/tenants',
-        icon: 'tenants',
-        activeFor: ['/owners'],
-        // Tenants are created from approved applicants, so the shortcut leads to Applications.
-        actions: [
-          {
-            label: 'Review applications',
-            href: '/applications',
-            primary: true,
-            icon: 'arrow-right',
-          },
-        ],
-      },
-      {
-        label: 'Owners',
-        href: '/owners',
-        icon: 'tenants',
-        title: 'People',
-        actions: [{ label: 'Add owner', href: '/owners?add=1', primary: true, icon: 'plus' }],
-        hidden: true,
-      },
-      {
-        label: 'Applications',
-        href: '/applications',
-        icon: 'applications',
-        title: 'Applications & invitations',
-      },
-      {
-        label: 'Leases',
-        href: '/leases',
-        icon: 'leases',
-        actions: [{ label: 'New lease', href: '/leases/new', primary: true, icon: 'plus' }],
-      },
-    ],
+    label: 'Repairs',
+    href: '/maintenance',
+    icon: 'fix',
+    place: 'homes',
+    words: 'maintenance open requests',
+  },
+  { label: 'Files', href: '/documents', icon: 'file', place: 'homes', words: 'documents photos' },
+  { label: 'Money', href: '/money', icon: 'money', place: 'money', words: 'income costs loans' },
+  {
+    label: 'Returns',
+    href: '/returns',
+    icon: 'chart',
+    place: 'money',
+    title: 'Portfolio returns',
+    words: 'expenses costs report export',
   },
   {
-    label: 'Money',
-    items: [
-      { label: 'Payments', href: '/payments', icon: 'payments' },
-      {
-        label: 'Portfolio returns',
-        href: '/returns',
-        icon: 'returns',
-        title: 'Portfolio returns',
-        actions: [{ label: 'Export report', href: '/returns', icon: 'download' }],
-        hidden: true,
-      },
-    ],
+    label: 'Returns & ROI',
+    href: '/roi-analysis',
+    icon: 'trend',
+    place: 'money',
+    words: 'analysis cash flow',
+  },
+  { label: 'Leasing', href: '/leasing', icon: 'leasing', place: 'leasing', words: 'vacant renew' },
+  {
+    label: 'Applications',
+    href: '/applications',
+    icon: 'form',
+    place: 'leasing',
+    title: 'Applications & invitations',
+    words: 'applicants screening',
   },
   {
-    label: 'Operations',
-    items: [
-      { label: 'Maintenance', href: '/maintenance', icon: 'maintenance' },
-      { label: 'Documents', href: '/documents', icon: 'documents' },
-    ],
+    label: 'Leases',
+    href: '/leases',
+    icon: 'file',
+    place: 'leasing',
+    actions: [{ label: 'New lease', href: '/leases/new', primary: true, icon: 'plus' }],
   },
   {
-    label: 'Analysis',
-    items: [
-      // Returns and ROI are one workspace: property actuals sit beside projections there,
-      // and the portfolio report is reached from it rather than as a competing entry.
-      {
-        label: 'Returns & ROI',
-        href: '/roi-analysis',
-        icon: 'roi-analysis',
-        activeFor: ['/returns'],
-      },
-      { label: 'Rent analysis', href: '/rent-analysis', icon: 'rent-analysis' },
-      { label: 'Rent comps', href: '/rent-comps', icon: 'rent-comps', hidden: true },
-    ],
+    label: 'Templates',
+    href: '/leases/templates',
+    icon: 'file',
+    place: 'leasing',
+    title: 'Lease templates',
+    words: 'lease states',
   },
   {
-    label: 'Settings',
-    hideLabel: true,
-    pinned: true,
-    items: [
-      { label: 'Integrations', href: '/integrations', icon: 'integrations' },
-      { label: 'Reminders', href: '/notifications', icon: 'bell', hidden: true },
-      { label: 'Sections', href: '/more', icon: 'menu', title: 'All sections', hidden: true },
-    ],
+    label: 'Rent analysis',
+    href: '/rent-analysis',
+    icon: 'tag',
+    place: 'leasing',
+    words: 'market comps',
   },
+  { label: 'Rent comps', href: '/rent-comps', icon: 'tag', place: 'leasing', hidden: true },
+  {
+    label: 'Owners',
+    href: '/owners',
+    icon: 'user',
+    place: 'account',
+    actions: [{ label: 'Add owner', href: '/owners?add=1', primary: true, icon: 'plus' }],
+    words: 'people landlords',
+  },
+  {
+    label: 'Reminders',
+    href: '/notifications',
+    icon: 'bell',
+    place: 'account',
+    words: 'overdue rent payment texts',
+  },
+  {
+    label: 'Automatic emails',
+    href: '/notifications/automatic',
+    icon: 'mail',
+    place: 'account',
+    words: 'notices',
+  },
+  {
+    label: 'Connected services',
+    href: '/integrations',
+    icon: 'plug',
+    place: 'account',
+    words: 'integrations settings payments screening',
+  },
+  { label: 'All sections', href: '/more', icon: 'list', place: 'account', hidden: true },
 ];
 
-/** Phone tab bar: four destinations plus Sections, which lists every section. */
-export const mobileTabs: { label: string; href: string; icon: IconName }[] = [
-  { label: 'Home', href: '/dashboard', icon: 'home' },
-  { label: 'Properties', href: '/properties', icon: 'properties' },
-  { label: 'People', href: '/tenants', icon: 'tenants' },
-  { label: 'Payments', href: '/payments', icon: 'payments' },
-  { label: 'Sections', href: '/more', icon: 'menu' },
+/** What can be added from anywhere. A payment or a repair opens beside the homes. */
+export const ADD: { key: string; label: string; href: string; icon: IconName }[] = [
+  { key: 'payment', label: 'Payment', href: '/properties?add=payment', icon: 'money' },
+  { key: 'repair', label: 'Repair', href: '/properties?add=repair', icon: 'fix' },
+  { key: 'cost', label: 'Cost', href: '/money?add=cost', icon: 'file' },
+  { key: 'lease', label: 'Lease', href: '/leases/new', icon: 'leasing' },
+  { key: 'home', label: 'Home', href: '/properties/new', icon: 'homes' },
 ];
 
-/** The phone tab marked current: a direct match, otherwise Sections for every other section. */
-export function activeMobileTab(pathname: string): string {
-  const items = managerNav.flatMap((group) => group.items);
-  const direct = mobileTabs.find((tab) =>
-    items.some((item) => !item.hidden && item.href === tab.href && isItemActive(pathname, item)),
-  );
-  return direct?.href ?? '/more';
-}
-export type TenantTab = { label: string; href: string };
-
+export type TenantTab = { label: string; href: string; icon: IconName };
 export const tenantTabs: TenantTab[] = [
-  { label: 'Home', href: '/home' },
-  { label: 'Pay', href: '/pay' },
-  { label: 'Lease', href: '/lease' },
-  { label: 'Repairs', href: '/repairs' },
+  { label: 'Home', href: '/home', icon: 'home' },
+  { label: 'Pay', href: '/pay', icon: 'money' },
+  { label: 'Lease', href: '/lease', icon: 'file' },
+  { label: 'Repairs', href: '/repairs', icon: 'fix' },
 ];
 
 /** True when `pathname` is `href` or a route nested under it. */
@@ -188,23 +159,16 @@ export function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** True when the sidebar entry is current for pathname, including its related routes. */
-export function isItemActive(pathname: string, item: ManagerNavItem): boolean {
-  return (
-    isActive(pathname, item.href) || !!item.activeFor?.some((href) => isActive(pathname, href))
-  );
+/** The page an address belongs to: the closest one, so a template is no lease. */
+export function findManagerPage(pathname: string): ManagerPage | undefined {
+  return MANAGER_PAGES.filter((page) => isActive(pathname, page.href)).sort(
+    (a, b) => b.href.length - a.href.length,
+  )[0];
 }
 
-export function findManagerItem(
-  pathname: string,
-): { group: ManagerNavGroup; item: ManagerNavItem } | undefined {
-  for (const group of managerNav) {
-    for (const item of group.items) {
-      if (isActive(pathname, item.href)) return { group, item };
-    }
-  }
-  return undefined;
-}
+/** The place an address belongs to; the account's own pages belong to none. */
+export const placeOf = (pathname: string): Place | undefined =>
+  PLACES.find(({ key }) => key === findManagerPage(pathname)?.place);
 
 export function findTenantTab(pathname: string): TenantTab | undefined {
   return tenantTabs.find((t) => isActive(pathname, t.href));

@@ -30,15 +30,15 @@ for (const width of [1440, 390])
     // From the tenant's page the form knows who called; the day can be put back.
     await page.goto(`/tenants/${tenant.id}`);
     const repairs = page.locator('#tenant-repairs');
-    await repairs.getByRole('link', { name: 'New request' }).click();
-    const form = page.getByRole('form', { name: 'Create repair request', exact: true });
+    await repairs.getByRole('link', { name: 'New repair' }).click();
+    const form = page.getByRole('form', { name: 'New repair', exact: true });
     await expect(form.getByRole('combobox', { name: 'Reported by' })).toHaveValue(tenant.id);
     await expect(form.getByLabel('Date reported')).toHaveValue(/^\d{4}-\d\d-\d\d$/);
     expect(await fits()).toBe(true);
     const title = `Phoned in ${width} ${Date.now()}`;
     await form.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
     await form.getByLabel('Date reported').fill(input(daysAgo(3)));
-    await form.getByRole('button', { name: 'Save request', exact: true }).click();
+    await form.getByRole('button', { name: 'Save repair', exact: true }).click();
     await page.getByRole('link', { name: 'Back to tenant', exact: true }).click();
     const row = repairs.locator('[id^="request-"]').filter({ hasText: title });
     await expect(row).toContainText(short(daysAgo(3), 'numeric'));
@@ -58,7 +58,7 @@ for (const width of [1440, 390])
     // The manager reads it, and puts right what was entered.
     await row.getByRole('link', { name: title }).click();
     await expect(page.getByText('It drips all night.')).toBeVisible();
-    const record = page.getByRole('region', { name: 'Request record' });
+    const record = page.getByRole('region', { name: 'Record' });
     await expect(record.getByRole('link', { name: tenant.name })).toBeVisible();
     await page.getByLabel('Reported by').selectOption('Manager');
     await page.getByLabel('Date reported').fill(input(daysAgo(5)));

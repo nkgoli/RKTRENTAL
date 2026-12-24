@@ -733,6 +733,8 @@ model MaintenanceRequest {
   /// The day it was reported. When and by whom it was entered is on its CREATED event.
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
+  /// The day somebody comes to do it, once that is agreed.
+  bookedFor      DateTime?           @db.Date
   completedAt    DateTime?
   photos         MaintenancePhoto[]
   events         MaintenanceEvent[]

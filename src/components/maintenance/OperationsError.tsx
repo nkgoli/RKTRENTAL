@@ -9,13 +9,10 @@ export function OperationsError({
 }) {
   return (
     <section className="card stack" role="alert">
-      <h2>
-        {area === 'requests' ? 'Repair requests could not be loaded' : 'Files could not be loaded'}
-      </h2>
+      <h2>{area === 'requests' ? 'Repairs could not be loaded' : 'Files could not be loaded'}</h2>
       <p className="muted">
         Try loading this view again. Your saved{' '}
-        {area === 'requests' ? 'requests and attachments' : 'documents and photos'} have not been
-        changed.
+        {area === 'requests' ? 'repairs and photos' : 'documents and photos'} have not been changed.
       </p>
       <div className="row">
         <button className="btn btn-primary" onClick={reset}>

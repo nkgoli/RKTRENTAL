@@ -69,7 +69,7 @@ afterEach(() => {
 
 const dialog = () => screen.getByRole('dialog', { name: /payment$/ });
 const amount = () => within(dialog()).getByRole('textbox', { name: 'Amount' }) as HTMLInputElement;
-const day = () => within(dialog()).getByLabelText('Date received') as HTMLInputElement;
+const day = () => within(dialog()).getByLabelText('Received') as HTMLInputElement;
 const lease = () => within(dialog()).getByRole('combobox', { name: 'Lease' }) as HTMLSelectElement;
 const method = (name: string) => within(dialog()).getByRole('radio', { name });
 const press = (name: string) => pressButton(name, dialog());
@@ -158,7 +158,7 @@ describe('recording a payment', () => {
     mocks.save.mockResolvedValueOnce({ problems: { paidWith: 'Choose how it was paid.' } });
     await press('Save payment');
     const methods = await waitFor(() => {
-      const group = within(dialog()).getByRole('radiogroup', { name: 'Paid with' });
+      const group = within(dialog()).getByRole('radiogroup', { name: 'Paid by' });
       expect(group.getAttribute('aria-invalid')).toBe('true');
       return group;
     });

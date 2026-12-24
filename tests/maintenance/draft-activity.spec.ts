@@ -31,15 +31,15 @@ for (const width of [1440, 390])
     await page.goto(
       `/maintenance/new?propertyId=${fixture}&unitId=${unit}&returnTo=%2Fmaintenance`,
     );
-    const create = page.getByRole('form', { name: 'Create repair request', exact: true });
+    const create = page.getByRole('form', { name: 'New repair', exact: true });
     await expect(create.getByRole('combobox', { name: 'Unit', exact: true })).toHaveValue(unit);
     await create.getByRole('textbox', { name: 'Title', exact: true }).fill(original.title);
     await create
       .getByRole('textbox', { name: 'Description', exact: true })
       .fill(original.description);
-    await create.getByRole('button', { name: 'Save request', exact: true }).click();
-    await expect(create.getByRole('status')).toContainText('Repair request created.');
-    await create.getByRole('link', { name: 'Back to repair requests', exact: true }).click();
+    await create.getByRole('button', { name: 'Save repair', exact: true }).click();
+    await expect(create.getByRole('status')).toContainText('Repair recorded.');
+    await create.getByRole('link', { name: 'Back to repairs', exact: true }).click();
     await page.getByRole('link', { name: original.title, exact: true }).click();
     await page.waitForURL(/\/maintenance\/[^/]+\/edit(?:\?|$)/);
     const edit = page.url();
@@ -78,7 +78,7 @@ for (const width of [1440, 390])
     await expect(box).toHaveValue('');
     await expect(page.getByText(comment, { exact: true })).toBeVisible();
     await retained();
-    await page.getByLabel('Choose request photo', { exact: true }).setInputFiles({
+    await page.getByLabel('Choose repair photo', { exact: true }).setInputFiles({
       name: 'draft-repair.png',
       mimeType: 'image/png',
       buffer: Buffer.from(
@@ -91,7 +91,7 @@ for (const width of [1440, 390])
     ).toBeVisible();
     await page.getByRole('button', { name: 'Upload photo', exact: true }).click();
     await expect(
-      page.getByRole('form', { name: 'Upload request photo', exact: true }).getByRole('status'),
+      page.getByRole('form', { name: 'Upload repair photo', exact: true }).getByRole('status'),
     ).toContainText('Photo uploaded.');
     await retained();
     await page.getByRole('button', { name: 'Preview draft-repair.png', exact: true }).click();

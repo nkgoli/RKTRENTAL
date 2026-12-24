@@ -30,7 +30,7 @@ describe('maintenance recovery', () => {
     render(
       <RequestActionForm
         action={async () => ({ error: 'Choose another vendor.' })}
-        label="Update request"
+        label="Update repair"
       >
         <label>
           Comment
@@ -40,7 +40,7 @@ describe('maintenance recovery', () => {
       </RequestActionForm>,
     );
     fireEvent.change(screen.getByLabelText('Comment'), { target: { value: 'Keep this update' } });
-    fireEvent.submit(screen.getByRole('form', { name: 'Update request' }));
+    fireEvent.submit(screen.getByRole('form', { name: 'Update repair' }));
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toContain('Choose another vendor'),
     );

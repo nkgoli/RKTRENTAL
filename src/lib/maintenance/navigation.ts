@@ -1,18 +1,23 @@
 export function maintenanceReturn(value?: string) {
   if (
     !value ||
-    !/^\/(?:maintenance|tenants\/[^/?#]+|properties\/[^/?#]+\/maintenance)(?:[?#]|$)/.test(value) ||
+    !/^\/(?:maintenance|tenants\/[^/?#]+|properties|properties\/[^/?#]+\/maintenance)(?:[?#]|$)/.test(
+      value,
+    ) ||
     value.includes('\\')
   )
     return '/maintenance';
   return value;
 }
-const toTenant = (returnTo: string) => returnTo.startsWith('/tenants/');
 
-/** The way back from a request: to the list, or to the tenant it was opened from. */
-export const returnLabel = (returnTo: string) => (toTenant(returnTo) ? 'Tenant' : 'Maintenance');
-export const returnText = (returnTo: string) =>
-  toTenant(returnTo) ? 'Back to tenant' : 'Back to repair requests';
+/** The way back from a repair: to the list, or to the tenant or the home it was opened from. */
+export const returnLabel = (returnTo: string) =>
+  returnTo.startsWith('/tenants/')
+    ? 'Tenant'
+    : /^\/properties(?:[?#]|$)/.test(returnTo)
+      ? 'Homes'
+      : 'Repairs';
+export const returnText = (returnTo: string) => `Back to ${returnLabel(returnTo).toLowerCase()}`;
 
 export function maintenanceFormHref(
   propertyId?: string,

@@ -13,9 +13,9 @@ test('production phone keyboard, eligibility, scope settings and recovery remain
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto('/applications?applicant=seed-application-rohan');
   await expect(page.getByRole('button', { name: 'Run screening', exact: true })).toBeDisabled();
-  const finder = page.getByRole('button', { name: 'Find a page', exact: true });
+  const finder = page.getByRole('button', { name: 'Find', exact: true });
   await finder.click();
-  await expect(page.getByRole('dialog', { name: 'Find a page' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Find' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(finder).toBeFocused();
   // The chips narrow the list from the keyboard and keep the applicant that is open.

@@ -96,7 +96,7 @@ test('Alex submits a repair with a photo, then follows the manager status change
   await manager.getByRole('combobox', { name: 'Status', exact: true }).selectOption('IN_PROGRESS');
   await manager.getByRole('button', { name: 'Save changes', exact: true }).first().click();
   await expect(
-    manager.getByRole('status').filter({ hasText: 'Request saved.' }).first(),
+    manager.getByRole('status').filter({ hasText: 'Repair saved.' }).first(),
   ).toBeVisible();
   const comment = manager.getByRole('textbox', { name: 'Add a comment', exact: true });
   await comment.fill('Vendor visit confirmed.');

@@ -1,0 +1,241 @@
+import { describe, expect, it } from 'vitest';
+import type { Home, Homes, OpenRepair } from '@/lib/homes/types';
+import { ago, ahead, tasksOf, waitingIn, withDone, type Task, type Today } from '@/lib/today/tasks';
+import { building, home, homesOf, repair, today, TODAY, until, vacant } from '../homes/sample';
+
+const office = (homes: Home[], over: Partial<Today> = {}) => today(homesOf(building(homes)), over);
+const listed = (homes: Home[], over?: Partial<Today>) => tasksOf(office(homes, over));
+const lines = (tasks: Task[]) =>
+  tasks.map(({ home: at, what, when, act, done }) =>
+    [at?.no ?? '', what, when, act?.label ?? done ?? ''].join(' | '),
+  );
+const late = (id: string, lateSince: string, over: Partial<Home> = {}) =>
+  home(id, { state: 'late', openCents: 99_750, owesCents: 99_750, lateSince, ...over });
+/** Something broken, called by its name. */
+const broken = (title: string, over: Partial<OpenRepair> = {}) => repair(title, { title, ...over });
+const draft = (from: string, who = 'Sam Reed') => ({ id: 'd', from, who, edited: '2026-12-20' });
+
+describe('what waits', () => {
+  it('stands in the order of how pressing it is, and the longest first', () => {
+    const { now, next } = listed(
+      [
+        vacant('1a', { applicants: 3, applied: '2026-12-21' }),
+        home('1b', until('2026-12-20')),
+        vacant('1c', { draft: draft('2027-01-04') }),
+        home('2a', { repairs: [broken('tap', { since: '2026-12-23' })] }),
+        home('2b', { repairs: [broken('door', { since: '2026-12-01' })] }),
+        home('2c', {
+          repairs: [broken('sink', { status: 'ASSIGNED', bookedFor: '2026-12-23', vendor: 'Ann' })],
+        }),
+        late('3a', '2026-12-05'),
+        late('3b', '2026-12-01'),
+        home('4a', { repairs: [broken('heat', { urgent: true, since: TODAY })] }),
+        home('4b', {}),
+      ],
+      {
+        toSign: [{ lease: 'l9', home: '4b', who: 'Mia Chen', sent: '2026-12-22' }],
+        trouble: 'The last email failed.',
+      },
+    );
+    expect(lines(now)).toEqual([
+      '4A | heat | Today | Assign',
+      '3B | $997.50 late | 23 days | Remind',
+      '3A | $997.50 late | 19 days | Remind',
+      '2C | sink | Yesterday | Done',
+      '2B | door | Dec 1 | Assign',
+      '2A | tap | Yesterday | Assign',
+      '4B | Lease to sign | Tuesday | Sign',
+      '1B | Lease ended | Sunday | Renew',
+      '1C | Lease to finish | From Jan 4 | Open',
+      '1A | 3 applicants | Monday | Compare',
+      ' | The last email failed. |  | Open',
+    ]);
+    expect(next).toEqual([]);
+    expect(waitingIn(now)).toBe(11);
+  });
+
+  it('leads to where it is done', () => {
+    const { now } = listed(
+      [
+        vacant('1a', { applicants: 1, applied: TODAY }),
+        home('1b', until('2026-12-20')),
+        vacant('1c', { draft: draft('2026-12-20') }),
+        home('2a', { repairs: [broken('tap')] }),
+        late('3a', '2026-12-01'),
+        home('4a', until('2027-05-31', null, '2026-12-20')),
+        home('4b', {}),
+      ],
+      { toSign: [{ lease: 'l9', home: '4b', who: 'Mia Chen', sent: TODAY }], trouble: 'Oh no.' },
+    );
+    expect(
+      now.map(({ home: at, act }) => [at?.id, act && ('href' in act ? act.href : act.form)]),
+    ).toEqual([
+      ['3a', { kind: 'reminder' }],
+      ['2a', { kind: 'repair', repair: 'tap', stage: 'BOOKED' }],
+      ['4b', '/sign/leases/l9'],
+      ['1b', '/leases/new?renew=l'],
+      ['4a', '/tenants/t-4a#move-dates'],
+      ['1c', '/leases/new?draft=d'],
+      ['1a', '/properties/maple/applications?unit=1a'],
+      [undefined, '/notifications/automatic'],
+    ]);
+  });
+
+  it('is nothing where somebody has seen to it', () => {
+    const next = { id: 'l2', from: '2027-01-01', to: '2027-12-31', same: true, who: 'Alex Rivera' };
+    const { now, next: soon } = listed([
+      home('paid'),
+      home('sent', { state: 'way', openCents: 185_000 }),
+      home('due', { state: 'due', openCents: 185_000 }),
+      home('monthly', until(null)),
+      home('renewed', until('2026-12-31', next)),
+      home('later', until('2027-03-31')),
+      home('sent-out', { repairs: [broken('a', { status: 'IN_PROGRESS' })] }),
+      home('far', { repairs: [broken('b', { status: 'ASSIGNED', bookedFor: '2027-02-15' })] }),
+      // Most applicants asked for a home that is let by now.
+      home('let', { applicants: 4, applied: TODAY }),
+      vacant('empty'),
+      vacant('spring', { draft: draft('2027-03-01'), applicants: 4, applied: TODAY }),
+    ]);
+    expect([...now, ...soon]).toEqual([]);
+  });
+
+  it('is a reminder no more on the day one went out', () => {
+    const { now } = listed([
+      late('3a', '2026-12-01', { reminded: TODAY }),
+      late('3b', '2026-12-01'),
+    ]);
+    expect(lines(now)).toEqual([
+      '3A | $997.50 late | 23 days | Sent',
+      '3B | $997.50 late | 23 days | Remind',
+    ]);
+    expect(waitingIn(now)).toBe(1);
+  });
+
+  it('has the applicants once the tenants have given notice', () => {
+    const { now, next } = listed([
+      home('1a', { ...until('2027-04-30', null, '2027-01-15'), applicants: 2, applied: TODAY }),
+    ]);
+    expect(lines(now)).toEqual(['1A | 2 applicants | Today | Compare']);
+    expect(lines(next)).toEqual(['1A | Moves out | Fri, Jan 15 | ']);
+  });
+});
+
+describe('what comes up', () => {
+  it('is what happens within thirty days, by its day', () => {
+    const { now, next } = listed([
+      home('1a', until('2026-12-31')),
+      home(
+        '1b',
+        until('2026-12-31', {
+          id: 'n',
+          from: '2027-01-02',
+          to: null,
+          same: false,
+          who: 'Mia Chen',
+        }),
+      ),
+      home('2a', {
+        repairs: [broken('sink', { status: 'ASSIGNED', bookedFor: TODAY, vendor: 'Ann' })],
+      }),
+      vacant('2b', { starts: { id: 's', from: '2026-12-25', who: 'Sam Reed' } }),
+      home('3a', until('2027-01-23')),
+      home('3b', until('2027-01-24')),
+    ]);
+    expect(now).toEqual([]);
+    expect(lines(next)).toEqual([
+      '2A | sink | Today | ',
+      '2B | Moves in | Tomorrow | ',
+      '1A | Lease ends | Thu, Dec 31 | Renew',
+      '1B | Moves in | Sat, Jan 2 | ',
+      '3A | Lease ends | Sat, Jan 23 | Renew',
+    ]);
+    expect(next.map(({ where }) => where.at(-1))).toEqual([
+      'Ann',
+      'Sam Reed',
+      'Alex Rivera',
+      'Mia Chen',
+      'Alex Rivera',
+    ]);
+  });
+});
+
+describe('what was done', () => {
+  const before = office([
+    late('1a', '2026-12-01'),
+    late('1b', '2026-12-02'),
+    home('2a', { repairs: [broken('tap')] }),
+    home('2b', { repairs: [broken('door')] }),
+  ]);
+  const shown = (homes: Homes) =>
+    lines(withDone(tasksOf(before).now, tasksOf(today(homes)).now, homes));
+
+  it('stays where it was, with what became of it', () => {
+    expect(
+      shown(
+        homesOf(
+          building([
+            home('1a'),
+            late('1b', '2026-12-02', { openCents: 50_000 }),
+            home('2a', {
+              repairs: [broken('tap', { status: 'ASSIGNED', bookedFor: '2026-12-30' })],
+            }),
+            home('2b'),
+          ]),
+        ),
+      ),
+    ).toEqual([
+      '1A | $997.50 paid |  | Paid',
+      '1B | $500 late | 22 days | Remind',
+      '2A | tap |  | Assigned',
+      '2B | door |  | Done',
+    ]);
+  });
+
+  it('is said of rent that nobody paid only as done, and of nothing that is still open', () => {
+    expect(
+      shown(
+        homesOf(
+          building([
+            home('1a', { state: 'none' }),
+            late('1b', '2026-12-02'),
+            home('2a'),
+            home('2b'),
+          ]),
+        ),
+      ).slice(0, 2),
+    ).toEqual(['1A | $997.50 late |  | Done', '1B | $997.50 late | 22 days | Remind']);
+  });
+
+  it('comes before what is new of the same kind', () => {
+    expect(
+      shown(
+        homesOf(
+          building([
+            late('0a', '2026-11-01'),
+            home('1a'),
+            late('1b', '2026-12-02'),
+            home('2a', { repairs: [broken('tap')] }),
+            home('2b', { repairs: [broken('door')] }),
+          ]),
+        ),
+      ).map((line) => line.slice(0, 2)),
+    ).toEqual(['1A', '1B', '0A', '2A', '2B']);
+  });
+});
+
+it('says days the way people do', () => {
+  const days = (word: typeof ago, ...list: string[]) => list.map((day) => word(day, TODAY));
+  expect(days(ago, TODAY, '2026-12-23', '2026-12-18', '2026-12-17', '2025-12-24')).toEqual([
+    'Today',
+    'Yesterday',
+    'Friday',
+    'Dec 17',
+    'Dec 24, 2025',
+  ]);
+  expect(days(ahead, TODAY, '2026-12-25', '2026-12-26')).toEqual([
+    'Today',
+    'Tomorrow',
+    'Sat, Dec 26',
+  ]);
+});

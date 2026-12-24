@@ -27,7 +27,7 @@ function failure(error: unknown): RequestActionResult {
     error:
       error instanceof MaintenanceError
         ? error.message
-        : 'The request could not be saved. Your changes are still here. Try again.',
+        : 'The repair could not be saved. Your changes are still here. Try again.',
   };
 }
 
@@ -63,13 +63,13 @@ export async function createRequest(
       reportedOn: form.has('reportedOn') ? formValue(form, 'reportedOn') : undefined,
     });
     const photo = form.get('photo');
-    let message = 'Repair request created.';
+    let message = 'Repair recorded.';
     if (photo instanceof File && photo.size) {
       try {
         await addRequestPhoto(session, request.id, photo);
       } catch {
         message =
-          'Repair request created, but the photo could not be uploaded. Open Manage request to add it again.';
+          'Repair recorded, but the photo could not be uploaded. Open the repair to add it again.';
       }
     }
     refresh(request.propertyId);
@@ -102,7 +102,7 @@ export async function updateRequest(
     });
     if (!request)
       return {
-        error: 'This request is no longer available in this scope. Refresh the list and try again.',
+        error: 'This repair is no longer available in this scope. Refresh the list and try again.',
       };
     if (kind === 'assign') await assignVendor(session, requestId, formValue(form, 'vendorId'));
     if (kind === 'status')
@@ -149,7 +149,7 @@ export async function saveRequestDetails(
     );
     refresh(propertyId);
     revalidatePath(`/maintenance/${requestId}/edit`);
-    return { message: 'Repair request saved.' };
+    return { message: 'Repair saved.' };
   } catch (error) {
     return failure(error);
   }

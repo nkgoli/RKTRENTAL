@@ -1,14 +1,12 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { areaHue } from '../art/hues';
-import { Scene, type SceneName } from '../art/Scene';
 import { Icon } from '../shell/Icons';
 import { cx } from './cx';
 import { Dots } from './Dots';
 
 export type SummaryStat = {
   label: string;
-  icon?: 'properties' | 'leases' | 'maintenance';
+  icon?: 'homes' | 'file' | 'fix';
   value: ReactNode;
   detail?: ReactNode;
   /** Makes the whole stat card a link to the page that explains the figure. */
@@ -29,8 +27,6 @@ export type SummaryBandProps = {
   /** On phones, run each stat's detail full width under its label and figure (long details). */
   stackDetails?: boolean;
   label?: string;
-  /** Colours the band for its part of the app and draws it. */
-  scene?: SceneName;
 };
 
 /** A line of facts breaks between them. */
@@ -51,13 +47,11 @@ export function SummaryBand({
   stats = [],
   stackDetails,
   label,
-  scene,
 }: SummaryBandProps) {
   const percent = progress ? Math.max(0, Math.min(100, Math.round(progress.value))) : 0;
   return (
     <section
       className={cx('summary-band', !stats.length && 'single')}
-      data-hue={scene && areaHue(scene)}
       aria-label={label ?? eyebrow}
     >
       <div className="summary-band-main">
@@ -93,20 +87,18 @@ export function SummaryBand({
                 {stat.detail && <small>{facts(stat.detail)}</small>}
               </>
             );
-            const hue = stat.icon && areaHue(stat.icon);
             return stat.href ? (
-              <Link key={stat.label} className="summary-stat" href={stat.href} data-hue={hue}>
+              <Link key={stat.label} className="summary-stat" href={stat.href}>
                 {body}
               </Link>
             ) : (
-              <div key={stat.label} className="summary-stat" data-hue={hue}>
+              <div key={stat.label} className="summary-stat">
                 {body}
               </div>
             );
           })}
         </div>
       )}
-      {scene && <Scene name={scene} className="summary-band-scene" />}
     </section>
   );
 }

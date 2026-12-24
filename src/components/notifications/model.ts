@@ -58,6 +58,16 @@ export const statusLabels: Record<string, string> = {
   UNCERTAIN: 'Uncertain · may have been delivered',
   CANCELLED: 'Cancelled · not sent',
 };
+/** What is refused before anything goes out. After any other answer it may have been sent. */
+export const NOT_SENT = [
+  'STALE_PREVIEW',
+  'TRANSPORT_UNCONFIGURED',
+  'SANDBOX_LIVE_PROVIDER_BLOCKED',
+  'NOT_OVERDUE',
+  'NO_ELIGIBLE_RECIPIENTS',
+  'UNRESOLVED_DISPATCH',
+  'REMINDER_ALREADY_DISPATCHED',
+];
 export const errorMessage = (code: string) =>
   ({
     AUTH_REQUIRED:

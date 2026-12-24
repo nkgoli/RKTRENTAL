@@ -1,0 +1,229 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ load: vi.fn(), repair: vi.fn(), pay: vi.fn(), tell: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+vi.mock('@/app/(manager)/properties/home-actions', () => ({
+  loadTodayAction: mocks.load,
+  saveRepairAction: mocks.repair,
+}));
+vi.mock('@/app/(manager)/payments/actions', () => ({ savePaymentAction: mocks.pay }));
+vi.mock('@/app/(manager)/notifications/actions', () => ({
+  openReminder: () => new Promise(() => {}),
+  previewReminder: vi.fn(),
+  dispatchReminder: vi.fn(),
+}));
+
+import { follow } from '@/components/shell/go';
+import { WaitingContext } from '@/components/shell/waiting';
+import { TodayView } from '@/components/today/TodayView';
+import { ToastProvider } from '@/components/ui';
+import type { Today } from '@/lib/today/tasks';
+import { pressButton } from '../press';
+import { building, home, homesOf, repair, today, TODAY, until, vacant } from '../homes/sample';
+
+const late = home('2b', {
+  state: 'late',
+  openCents: 99_750,
+  owesCents: 99_750,
+  gotCents: 85_250,
+  lateSince: '2026-12-05',
+});
+const heat = home('1a', {
+  repairs: [repair('heat', { title: 'No heat', urgent: true, since: TODAY })],
+});
+const ending = home('2a', until('2026-12-31'));
+const empty = vacant('1b', { applicants: 5, applied: '2026-12-23' });
+const all = today(homesOf(building([heat, empty, ending, late])));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers({ now: new Date(`${TODAY}T12:00:00`), toFake: ['Date'] });
+  window.history.replaceState(null, '', '/dashboard');
+  window.matchMedia = vi.fn(() => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+  mocks.load.mockResolvedValue(all);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const show = (given: Today = all) =>
+  render(
+    <ToastProvider>
+      <WaitingContext.Provider value={mocks.tell}>
+        <TodayView today={given} vendors={['Keyline Services']} />
+      </WaitingContext.Provider>
+    </ToastProvider>,
+  );
+const address = () => window.location.pathname + window.location.search;
+const group = (name: string) => within(screen.getByRole('region', { name }));
+const rows = (name: string) =>
+  group(name)
+    .getAllByRole('listitem')
+    .map((row) => [...row.children].map(({ textContent }) => textContent));
+const panel = (name: string) => within(screen.getByRole('complementary', { name }));
+
+describe('Today', () => {
+  it('has what waits, what comes up, and how the month stands', () => {
+    show();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Thursday, December 24');
+    expect(rows('Now')).toEqual([
+      ['1ANo heatMaple Court · Alex Rivera', 'Today', 'Assign'],
+      ['2B$997.50 lateMaple Court · Alex Rivera', '19 days', 'Remind'],
+      ['1B5 applicantsMaple Court · $1,850 a month', 'Yesterday', 'Compare'],
+    ]);
+    expect(rows('Coming up')).toEqual([
+      ['2ALease endsMaple Court · Alex Rivera', 'Thu, Dec 31', 'Renew'],
+    ]);
+    const sums = panel('December rent');
+    expect(sums.getByText('of $5,550').parentElement?.textContent).toBe('$4,553of $5,550');
+    expect(sums.getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
+      '2Paid$4,553',
+      '0On its way$0',
+      '1Late$998',
+      '1Vacant',
+      '1End by February',
+      '0End by May',
+      '1Urgent',
+      '0Open',
+    ]);
+    expect(sums.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/properties',
+      '/properties?only=paid',
+      '/properties?only=way',
+      '/properties?only=late',
+      '/properties?only=vacant',
+      '/properties?look=leases&only=ends',
+      '/properties?look=leases&only=soon',
+      '/properties?look=repairs&only=urgent',
+      '/properties?look=repairs&only=open',
+    ]);
+    expect(mocks.tell).toHaveBeenLastCalledWith(3);
+  });
+
+  it('says what each button is about', () => {
+    show();
+    const now = group('Now');
+    expect(now.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Assign: Maple Court 1A',
+      'Remind: Maple Court 2B',
+    ]);
+    expect(now.getByRole('link', { name: 'Compare: Maple Court 1B' }).getAttribute('href')).toBe(
+      '/properties/maple/applications?unit=1b',
+    );
+  });
+
+  it('opens a home in the place of the sums, looked at for what waits there', async () => {
+    show();
+    await userEvent.click(screen.getByRole('link', { name: /^1A/ }));
+    expect(address()).toBe('/dashboard?home=1a&look=repairs');
+    expect(panel('Maple Court 1A').getByText('1 open')).toBeTruthy();
+    expect(screen.queryByRole('complementary', { name: 'December rent' })).toBeNull();
+    await userEvent.click(screen.getByRole('link', { name: /^2B/ }));
+    expect(address()).toBe('/dashboard?home=2b');
+    await userEvent.click(panel('Maple Court 2B').getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(address()).toBe('/dashboard'));
+    expect(screen.getByRole('complementary', { name: 'December rent' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: /^2B/ }));
+  });
+
+  it('keeps what was done where it was, and counts it no more', async () => {
+    show();
+    await pressButton('Assign: Maple Court 1A');
+    const form = panel('Maple Court 1A');
+    expect(form.getByRole('radio', { name: 'Booked' })).toHaveProperty('checked', true);
+    mocks.repair.mockResolvedValue({ saved: true, requestId: 'heat' });
+    const booked = repair('heat', {
+      title: 'No heat',
+      urgent: true,
+      status: 'ASSIGNED',
+      vendor: 'Keyline Services',
+      bookedFor: '2026-12-28',
+    });
+    mocks.load.mockResolvedValue(
+      today(homesOf(building([{ ...heat, repairs: [booked] }, empty, ending, late]))),
+    );
+    await pressButton('Save repair');
+    await waitFor(() =>
+      expect(rows('Now')[0]).toEqual(['1ANo heatMaple Court · Alex Rivera', '', 'Assigned']),
+    );
+    expect(rows('Coming up')[0]).toEqual([
+      '1ANo heatMaple Court · Keyline Services',
+      'Mon, Dec 28',
+      '',
+    ]);
+    expect(mocks.tell).toHaveBeenLastCalledWith(2);
+  });
+
+  it('opens what Add and Find lead to right here', async () => {
+    show();
+    act(() => {
+      follow(new MouseEvent('click') as never, '/properties?add=payment');
+    });
+    expect(address()).toBe('/dashboard?add=payment');
+    await userEvent.click(panel('Payment').getByRole('button', { name: /2B/ }));
+    expect(address()).toBe('/dashboard?home=2b');
+    expect(panel('Maple Court 2B').getByRole('textbox', { name: /Amount/ })).toBeTruthy();
+  });
+
+  it('is brief about a lot, and shows all of it when asked', async () => {
+    const many = Array.from({ length: 14 }, (_, n) => ({ ...late, id: `h${n}`, no: `${n + 1}` }));
+    show(today(homesOf(building(many))));
+    expect(rows('Now')).toHaveLength(12);
+    await userEvent.click(screen.getByRole('button', { name: '2 more' }));
+    expect(rows('Now')).toHaveLength(14);
+    expect(screen.queryByRole('button', { name: /more$/ })).toBeNull();
+    expect(mocks.tell).toHaveBeenLastCalledWith(14);
+    cleanup();
+    // One more is no longer than the button that would hide it.
+    show(today(homesOf(building(many.slice(0, 13)))));
+    expect(rows('Now')).toHaveLength(13);
+  });
+
+  it('says when nothing waits, and leaves out what isn’t there', () => {
+    show(today(homesOf(building([home('1a')]))));
+    expect(group('Now').getByText('All done')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Coming up' })).toBeNull();
+  });
+
+  it('has no picture of more homes than one can tell apart', () => {
+    show(today(homesOf(building(Array.from({ length: 201 }, (_, n) => home(`h${n}`))))));
+    expect(screen.queryByRole('link', { name: 'All homes' })).toBeNull();
+    expect(panel('December rent').getByText('201')).toBeTruthy();
+  });
+
+  it('says what keeps emails from going out', () => {
+    show({ ...all, trouble: 'The last email failed.' });
+    expect(rows('Now').at(-1)).toEqual(['The last email failed.Automatic emails', '', 'Open']);
+    expect(
+      screen.getByRole('link', { name: 'Open: The last email failed.' }).getAttribute('href'),
+    ).toBe('/notifications/automatic');
+  });
+
+  it('is loaded again for whoever comes back to it after a while', async () => {
+    show();
+    const comeBack = async (minutes: number) => {
+      vi.setSystemTime(Date.now() + minutes * 60_000);
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    };
+    await comeBack(4);
+    expect(mocks.load).not.toHaveBeenCalled();
+    mocks.load.mockRejectedValueOnce(new Error('offline'));
+    await comeBack(2);
+    expect(mocks.load).toHaveBeenCalledOnce();
+    expect(rows('Now')).toHaveLength(3);
+    mocks.load.mockResolvedValue(today(homesOf(building([home('1a')]))));
+    await comeBack(6);
+    expect(mocks.tell).toHaveBeenLastCalledWith(0);
+  });
+});

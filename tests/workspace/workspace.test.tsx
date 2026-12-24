@@ -149,7 +149,7 @@ describe('property and unit workspace render', () => {
       applicants: { 'unit-2': { count: 1, first: { name: 'Rohan Das', appliedAt: new Date('2026-10-11T00:00:00.000Z'), status: 'SCREENING' } } },
     });
     expect(steps.map((step) => [step.eyebrow, step.heading, step.detail])).toEqual([
-      ['Maintenance', '2 open repairs', '1 urgent · Kitchen sink leak, Unit 4B'],
+      ['Repairs', '2 open repairs', '1 urgent · Kitchen sink leak, Unit 4B'],
       ['Renewals', '1 lease expiring soon', 'Alex Rivera, Unit 4B · Nov 30'],
       ['Vacancy', 'Unit 3A · $1,600 asking', '1 applicant · in screening'],
     ]);

@@ -9,7 +9,6 @@ import {
   yearlyTotals,
   yearOverYearChange,
 } from '../../src/lib/returns/period';
-import { collectionRangeFrom, COLLECTION_RANGES } from '../../src/lib/dashboard/queries';
 
 const now = new Date('2026-10-14T12:00:00.000Z');
 
@@ -89,14 +88,10 @@ describe('multi-year ranges', () => {
     expect(years[0]).toMatchObject({ year: 2023, incomeCents: 100_007 + 100_008 });
   });
 
-  it('labels buckets and parses dashboard ranges', () => {
+  it('labels buckets', () => {
     expect(bucketLabel('2025-03', false)).toBe('Mar');
     expect(bucketLabel('2025-03', true)).toBe('Mar ’25');
     expect(bucketLabel('2025-Q2', true)).toBe('Q2 ’25');
-    expect(collectionRangeFrom('5Y')).toBe('5Y');
-    expect(collectionRangeFrom('bogus')).toBe('6M');
-    expect(collectionRangeFrom(undefined)).toBe('6M');
-    expect(COLLECTION_RANGES['2Y']).toBe(24);
   });
 
   it('computes year-over-year only between comparable full years', () => {

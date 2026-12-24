@@ -24,7 +24,7 @@ export {
   Sparkline,
   TrendChip,
 } from './Flair';
-export type { CoverKind, SparklineTone } from './Flair';
+export type { SparklineTone } from './Flair';
 export { PAGE_SIZE, Pagination, pageFrom, paginate } from './Pagination';
 export { AutoSubmitSelect } from './AutoSubmitSelect';
 export { Dialog } from './Dialog';
@@ -35,4 +35,3 @@ export type { ToastInput, ToastTone } from './Toast';
 export { SearchField } from './SearchField';
 export { FilterBar } from './FilterBar';
 export { RowMenu } from './RowMenu';
-export { useAnchor } from './useAnchor';

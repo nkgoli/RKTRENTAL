@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { loadReturnsOverview } from '../../src/lib/returns/queries';
 import { resolvePeriod, type ResolvedPeriod } from '../../src/lib/returns/period';
 import { loadPropertyWorkspaceReturns } from '../../src/lib/metrics/queries';
-import { loadCollectionSeries } from '../../src/lib/dashboard/queries';
+import { loadCollectionSeries } from '../../src/lib/returns/collected';
 
 // Reconciles the SQL-aggregated returns against the raw ledger rows.
 // Run after db:migrate with RUN_DB_INTEGRATION=1 and DATABASE_URL set.

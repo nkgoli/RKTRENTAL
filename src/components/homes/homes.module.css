@@ -1,0 +1,350 @@
+/* The buildings as they stand: a tile for every home, on its floor. */
+.street {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 36px 48px;
+}
+/* As wide as it has homes across, and never narrower than their tiles need. */
+.block {
+  flex: var(--across) 1 calc((var(--across) - 1) * 6px);
+  min-width: min(100%, calc(var(--across) * 104px - 6px));
+  max-width: 100%;
+}
+.house {
+  flex: 1 1 200px;
+  min-width: min(100%, 200px);
+  max-width: 280px;
+}
+.floors {
+  display: grid;
+  grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  column-gap: 6px;
+  height: 58px;
+  padding: 0 10px;
+  border-radius: 9px;
+  transition:
+    background-color 0.25s,
+    color 0.25s,
+    opacity 0.2s;
+}
+.tile:hover {
+  filter: brightness(0.96);
+}
+.tile[aria-current] {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
+}
+.off {
+  opacity: 0.28;
+}
+.no {
+  font-weight: 600;
+  line-height: 20px;
+}
+.no svg {
+  display: block;
+}
+.value {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  height: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.who {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ground {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  padding-top: 9px;
+  border-top: 2px solid var(--design-primary);
+  white-space: nowrap;
+}
+.ground h2 {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+}
+.ground a:hover {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+
+/* The short name of a count, for phones. */
+.near {
+  display: none;
+}
+
+/* ---------- The same homes as a list ---------- */
+.list {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+.list :is(th, td) {
+  height: 44px;
+  padding: 0 24px 0 0;
+  border-bottom: 1px solid var(--rr-border);
+  font-weight: 400;
+}
+.list :is(th, td):last-child {
+  padding-right: 0;
+}
+.list thead th {
+  height: 36px;
+  color: var(--design-muted);
+  font-size: 13px;
+}
+.list tbody th a {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  font-weight: 600;
+}
+.list tbody th a:hover {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.list tbody tr[data-on] :is(th, td) {
+  background: var(--rr-subtle);
+}
+.stands {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* ---------- Which home is it for? ---------- */
+.choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.choices button {
+  padding: 0 24px;
+  border-top: 1px solid var(--rr-border);
+}
+.elsewhere {
+  padding: 16px 24px;
+  border-top: 1px solid var(--rr-border);
+}
+
+/* ---------- The last twelve months ---------- */
+.year {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+.year i {
+  display: block;
+  height: 26px;
+  border-radius: 6px;
+}
+.year span {
+  display: block;
+  margin-top: 4px;
+  color: var(--design-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* An open repair: a line of the panel that opens its form. */
+.repair {
+  width: 100%;
+  padding: 10px 0 0;
+  border: 0;
+  background: none;
+  color: var(--design-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.repair > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.repair > :last-child {
+  flex: none;
+}
+.repair:hover > :first-child {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.whole {
+  grid-column: 1 / -1;
+}
+
+/* ---------- A message before it is sent ---------- */
+.letter.letter {
+  min-height: 232px;
+}
+
+@media (max-width: 900px) {
+  .street {
+    gap: 26px;
+  }
+  .block,
+  .house {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .tile {
+    padding: 0 7px;
+  }
+  /* Five or six across have room for a number and its mark. */
+  .many .tile {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: 0;
+  }
+  .many .value {
+    justify-self: center;
+    font-size: 12px;
+  }
+  .many .who {
+    display: none;
+  }
+  /* A lease's last month needs the line of the name. */
+  .leases .tile:not([data-mark='vacant']) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .leases .tile:not([data-mark='vacant']) .value {
+    justify-self: start;
+  }
+  .leases .tile:not([data-mark='vacant']) .who {
+    display: none;
+  }
+  .leases.many .tile .value {
+    justify-self: center;
+  }
+  .ground {
+    padding-top: 8px;
+  }
+
+  .counts {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+  .counts > button {
+    display: grid;
+    grid-template-columns: 12px minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    column-gap: 6px;
+    height: 54px;
+    padding: 0 0 0 10px;
+    border-radius: 12px;
+    text-align: left;
+  }
+  .counts > button > * {
+    margin: 0;
+  }
+  .far {
+    display: none;
+  }
+  .near {
+    display: block;
+    grid-column: 1 / -1;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  /* The buildings are clearer here, unless there are very many. A list can still be left. */
+  .views {
+    display: none;
+  }
+  .views.many {
+    display: inline-flex;
+  }
+
+  .list,
+  .list tbody {
+    display: block;
+  }
+  .list thead,
+  .list tbody td.far {
+    display: none;
+  }
+  .list tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 16px;
+    min-height: 64px;
+    padding: 10px 0;
+    border-top: 1px solid var(--rr-border);
+  }
+  .list tbody :is(th, td) {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .list tbody th a {
+    height: 20px;
+  }
+  /* The whole row opens it. */
+  .list tbody th a::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+  .list tbody td:nth-child(2) {
+    grid-row: 2;
+    color: var(--design-muted);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .list tbody .stands {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+  .choices button,
+  .elsewhere {
+    padding-inline: 16px;
+  }
+}
+@media (min-width: 901px) {
+  .house .value {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    transition: none;
+  }
+}

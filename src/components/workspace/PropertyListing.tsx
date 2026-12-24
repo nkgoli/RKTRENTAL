@@ -27,7 +27,7 @@ export async function PropertyListing({
     </section>;
   }
 
-  if (!units.length) return <EmptyState scene="properties" title="No units to compare yet" action="Add unit" href={`/properties/${property.id}#add-unit`} />;
+  if (!units.length) return <EmptyState title="No units to compare yet" action="Add unit" href={`/properties/${property.id}#add-unit`} />;
 
   const hasConfiguration = units.some((unit) => unit.bedrooms != null || unit.bathrooms != null);
   const priced = units.filter((unit) => unit.marketRent != null).length;

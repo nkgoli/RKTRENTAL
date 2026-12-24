@@ -97,7 +97,7 @@ export const chartColors = {
   primaryMid: '#6383e6',
   primaryLight: '#a7b9f0',
   primaryPale: '#dbe4ff',
-  navy: 'var(--rr-navy)',
+  navy: 'var(--design-text)',
   accent: 'var(--design-accent)',
   accentDark: '#06606f',
   ink: 'var(--design-text)',

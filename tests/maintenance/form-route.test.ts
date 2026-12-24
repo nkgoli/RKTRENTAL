@@ -20,7 +20,7 @@ function request(values: Record<string, string>) {
   return new NextRequest('http://localhost/maintenance/form', { method: 'POST', body: data });
 }
 it('returns created result and a safe scoped destination', async () => {
-  create.mockResolvedValue({ message: 'Repair request created.', requestId: 'r' });
+  create.mockResolvedValue({ message: 'Repair recorded.', requestId: 'r' });
   const response = await POST(
     request({
       unitId: 'u',
@@ -35,16 +35,16 @@ it('returns created result and a safe scoped destination', async () => {
   expect(create).toHaveBeenCalledWith(expect.any(FormData), 'p', 'u');
 });
 it('routes edits through the scoped existing service', async () => {
-  save.mockResolvedValue({ message: 'Repair request saved.' });
+  save.mockResolvedValue({ message: 'Repair saved.' });
   const response = await POST(request({ requestId: 'r', propertyId: 'p', scopeUnitId: 'u' }));
-  expect(await response.json()).toEqual({ message: 'Repair request saved.' });
+  expect(await response.json()).toEqual({ message: 'Repair saved.' });
   expect(save).toHaveBeenCalledWith(expect.any(FormData), 'r', 'p', 'u');
   expect(create).not.toHaveBeenCalled();
 });
 it('keeps validation errors in the JSON response', async () => {
-  save.mockResolvedValue({ error: 'Request not found in this scope' });
+  save.mockResolvedValue({ error: 'Repair not found in this scope' });
   expect(await (await POST(request({ requestId: 'foreign', propertyId: 'p' }))).json()).toEqual({
-    error: 'Request not found in this scope',
+    error: 'Repair not found in this scope',
   });
 });
 

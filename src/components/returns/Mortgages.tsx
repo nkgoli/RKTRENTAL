@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Card, useAnchor } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import { formatMoney } from '@/lib/ledger/statement';
 import type { EntryProperty } from './EntryDialog';
 import type { MortgageView } from './mortgage-view';
@@ -22,7 +22,6 @@ export function Mortgages({
   adding?: boolean;
 }) {
   const [open, setOpen] = useState<MortgageView | 'new' | null>(adding ? 'new' : null);
-  useAnchor('mortgages');
   const several = properties.length > 1;
   const running = mortgages.filter((mortgage) => mortgage.running);
   const cost = running.reduce((sum, { monthlyCents }) => sum + monthlyCents, 0);

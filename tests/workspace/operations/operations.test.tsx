@@ -32,7 +32,7 @@ describe('property operations panels', () => {
         propertyId="property-1"
         list={{ requests: [request], isEmpty: false, total: 1, page: 1, pageCount: 1 }}
         query={{ allHistory: false, page: 1 }}
-        createRequestControl={<button type="button">+ New request</button>}
+        createRequestControl={<button type="button">+ New repair</button>}
       />,
     );
 

@@ -77,7 +77,6 @@ export function PaymentsSummary({
   const view = payments ? paymentsView(payments, today) : null;
   return (
     <SummaryBand
-      scene="payments"
       label="Payments this month"
       eyebrow={view?.eyebrow ?? 'Payments this month'}
       value={view?.value ?? '—'}
@@ -448,11 +447,11 @@ export function propertyNextSteps(
       : '';
     const urgent = signals?.repairs.urgent ?? 0;
     steps.push({
-      eyebrow: 'Maintenance',
+      eyebrow: 'Repairs',
       tone: 'danger',
       heading: plural(repairs, 'open repair'),
       detail: first ? (urgent ? `${urgent} urgent · ${where}` : where) : undefined,
-      linkLabel: 'Open maintenance',
+      linkLabel: 'Open repairs',
       href: `${base}/maintenance`,
     });
   }
@@ -670,11 +669,11 @@ export function unitNextSteps(
     const first = signals?.repairs.first;
     const urgent = signals?.repairs.urgent ?? 0;
     steps.push({
-      eyebrow: 'Maintenance',
+      eyebrow: 'Repairs',
       tone: 'danger',
       heading: plural(unit.openRepairs, 'open repair'),
       detail: first ? (urgent ? `${urgent} urgent · ${first.title}` : first.title) : undefined,
-      linkLabel: 'Open maintenance',
+      linkLabel: 'Open repairs',
       href: `${base}/maintenance?unit=${unit.id}`,
     });
   }

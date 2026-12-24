@@ -76,8 +76,8 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
   if (!view) {
     return (
       <>
-        <PortalTitle title="Pay rent" icon="payments" />
-        <EmptyState scene="payments" title="No active lease yet" action="Check again" href="/pay" />
+        <PortalTitle title="Pay rent" icon="money" />
+        <EmptyState title="No active lease yet" action="Check again" href="/pay" />
       </>
     );
   }
@@ -108,7 +108,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
               : 'Payments'
         }
         detail={`${view.propertyName}${view.unitLabel ? ` · ${unitName(view.unitLabel)}` : ''}`}
-        icon="payments"
+        icon="money"
       />
 
       {notice && (

@@ -13,7 +13,7 @@ export default async function RentCompsPage({ searchParams }: { searchParams: Pr
   const unit = units.find((candidate) => candidate.id === first(query.unit)) ?? units[0];
   if (!unit) return <>
     <PageHeader title="Rent comps" />
-    <EmptyState scene="properties" title="No units to compare yet" action="Go to properties" href="/properties" />
+    <EmptyState title="No units to compare yet" action="Go to properties" href="/properties" />
   </>;
 
   const filters = new URLSearchParams();

@@ -59,14 +59,14 @@ export const priorityLabels = {
 } as const;
 
 export function eventLabel(event: MaintenanceEditorData['events'][number]) {
-  if (event.kind === 'CREATED') return 'Request created';
+  if (event.kind === 'CREATED') return 'Reported';
   if (event.kind === 'VENDOR_ASSIGNED')
     return `Vendor assigned${event.body ? ` · ${event.body}` : ''}`;
   if (event.kind === 'STATUS_CHANGED')
     return event.fromStatus && event.toStatus
       ? `${statusLabels[event.fromStatus]} → ${statusLabels[event.toStatus]}`
       : 'Status updated';
-  if (event.kind === 'DETAILS_UPDATED') return 'Request details updated';
+  if (event.kind === 'DETAILS_UPDATED') return 'Details updated';
   if (event.kind === 'COMMENT') return 'Comment added';
   return event.kind.replaceAll('_', ' ').toLowerCase();
 }

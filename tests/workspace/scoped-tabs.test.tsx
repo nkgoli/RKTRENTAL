@@ -27,7 +27,7 @@ describe('workspace tabs on leasing and ops pages', () => {
     }
     expect(html).not.toContain('/properties/p1/documents');
     expect(html.match(/aria-current="page"/g)).toHaveLength(2); // breadcrumb + active tab
-    expect(html).toMatch(/aria-current="page"[^>]*>Maintenance</);
+    expect(html).toMatch(/aria-current="page"[^>]*>Repairs</);
   });
 
   it('scopes property tabs without a unitId', () => {

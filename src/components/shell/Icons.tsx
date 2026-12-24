@@ -1,467 +1,179 @@
-import type { IconName } from './nav';
-const icons = {
-  brand: (
-    <svg focusable="false" aria-hidden="true" viewBox="0 0 32 32" fill="none">
-      <rect width="32" height="32" rx="10" fill="var(--design-primary)" />
-      <path
-        d="M6 17 16 7l10 10M10 15v10m12-10v10"
-        stroke="white"
-        strokeWidth="3"
-        strokeLinejoin="round"
-      />
-      <path d="M14 20l4-4v9h-4z" fill="var(--rr-sky)" />
-    </svg>
+import type { ReactNode } from 'react';
+
+/** Lines of one weight in a 24-unit square. The mark brings its own colours. */
+const drawings = {
+  // Places
+  today: (
+    <>
+      <rect x="4" y="5.5" width="16" height="15" rx="3" />
+      <path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-4.5" />
+    </>
   ),
-  dashboard: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="3" y="3" width="7" height="7" rx="1.4"></rect>
-      <rect x="14" y="3" width="7" height="7" rx="1.4"></rect>
-      <rect x="3" y="14" width="7" height="7" rx="1.4"></rect>
-      <rect x="14" y="14" width="7" height="7" rx="1.4"></rect>
-    </svg>
+  homes: (
+    <path d="M5 20.5V5.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v15M3 20.5h18M9.5 8h.01M14.5 8h.01M9.5 12h.01M14.5 12h.01M10 20.5V16h4v4.5" />
   ),
-  properties: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2M17 13h1M17 17h1"></path>
-    </svg>
+  money: (
+    <>
+      <rect x="3.5" y="6" width="17" height="12.5" rx="2.5" />
+      <circle cx="12" cy="12.2" r="2.6" />
+      <path d="M7 9.5h.01M17 15h.01" />
+    </>
+  ),
+  leasing: (
+    <>
+      <circle cx="8" cy="15.5" r="4.3" />
+      <path d="M11.2 12.5L19.5 4.2M16 7.7l3 3" />
+    </>
+  ),
+  // Things
+  user: (
+    <>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 20c.8-3.8 3.5-5.5 7-5.5s6.2 1.7 7 5.5" />
+    </>
   ),
   tenants: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="9" cy="8" r="3"></circle>
-      <path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"></path>
-    </svg>
+    <>
+      <circle cx="9" cy="8" r="3" />
+      <path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5" />
+    </>
   ),
-  applications: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="5" y="4" width="14" height="17" rx="2"></rect>
-      <path d="M9 4V2h6v2M8 13l3 3 5-6"></path>
-    </svg>
+  file: <path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zM13.5 3.5V9H19" />,
+  fix: (
+    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
   ),
-  leases: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M14 3H5v18h14V8zM14 3v5h5M9 13h6M9 17h4"></path>
-    </svg>
+  phone: (
+    <path d="M21.5 16.9v2.8a1.9 1.9 0 0 1-2 1.9 18.6 18.6 0 0 1-8.1-2.9 18.3 18.3 0 0 1-5.7-5.6A18.6 18.6 0 0 1 2.8 5a1.9 1.9 0 0 1 1.9-2h2.8a1.9 1.9 0 0 1 1.9 1.6c.1.9.3 1.8.6 2.6a1.9 1.9 0 0 1-.4 2L8.4 10.4a15 15 0 0 0 5.6 5.6l1.2-1.2a1.9 1.9 0 0 1 2-.4c.9.3 1.7.5 2.6.6a1.9 1.9 0 0 1 1.7 1.9z" />
   ),
-  payments: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="2" y="5" width="20" height="14" rx="2"></rect>
-      <path d="M2 10h20M6 15h4"></path>
-    </svg>
+  mail: <path d="M20.5 15a2 2 0 0 1-2 2H8l-4.5 4V5.5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z" />,
+  camera: (
+    <>
+      <path d="M20.5 18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V9.5a2 2 0 0 1 2-2H8l1.5-2.5h5L16 7.5h2.5a2 2 0 0 1 2 2z" />
+      <circle cx="12" cy="13.5" r="3.2" />
+    </>
   ),
-  'roi-analysis': (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 18l6-7 4 3 8-9M15 5h6v6M3 22h18"></path>
-    </svg>
+  bell: <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" />,
+  plug: <path d="M8 3v5M16 3v5M5 8h14v4a7 7 0 0 1-14 0zM12 19v3" />,
+  chart: <path d="M4 21V12M10 21V7M16 21V3M2 21h20" />,
+  trend: <path d="M3 18l6-7 4 3 8-9M15 5h6v6M3 22h18" />,
+  form: (
+    <>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4V2h6v2M8 13l3 3 5-6" />
+    </>
   ),
-  'rent-analysis': (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 11l9-8 9 8M6 10v11h12V10M10 21v-7h4v7"></path>
-    </svg>
+  tag: (
+    <path d="M3.5 11.3V5a1.5 1.5 0 0 1 1.5-1.5h6.3a2 2 0 0 1 1.4.6l7.7 7.7a2 2 0 0 1 0 2.8l-5.8 5.8a2 2 0 0 1-2.8 0l-7.7-7.7a2 2 0 0 1-.6-1.4zM8 8h.01" />
   ),
-  returns: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M4 21V12M10 21V7M16 21V3M2 21h20"></path>
-    </svg>
+  home: <path d="M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5" />,
+  // What goes wrong in a home
+  water: <path d="M12 3.5c3.4 3.9 5.8 7 5.8 10.2a5.8 5.8 0 0 1-11.6 0C6.2 10.5 8.6 7.4 12 3.5z" />,
+  heat: (
+    <>
+      <path d="M14 14.2V6a2.5 2.5 0 0 0-5 0v8.2a4.3 4.3 0 1 0 5 0z" />
+      <path d="M11.5 9v8.5M17.5 6H20M17.5 10H20" />
+    </>
   ),
-  maintenance: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M20.500 7.300a5.200 5.200 0 0 1-6.900 6.100l-6.300 6.300a2.100 2.100 0 0 1-3-3l6.300-6.300a5.200 5.200 0 0 1 6.100-6.900l-3 3 .6 3.200 3.200.6z"></path>
-    </svg>
+  power: <path d="M13 3L5.5 13.5H12L11 21l7.5-10.5H12z" />,
+  machine: (
+    <>
+      <rect x="4.5" y="3.5" width="15" height="17" rx="2.5" />
+      <circle cx="12" cy="13.5" r="4" />
+      <path d="M8 7h.01M11 7h.01" />
+    </>
   ),
-  documents: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 6h6l2 2h10v12H3z"></path>
-    </svg>
+  door: (
+    <path d="M6 20.5V5a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 18 5v15.5M3.5 20.5h17M14.5 12.5h.01" />
   ),
-  integrations: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M8 3v5M16 3v5M5 8h14v4a7 7 0 0 1-14 0zM12 19v3"></path>
-    </svg>
-  ),
-  'chevron-right': (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M8 5l7 7-7 7"></path>
-    </svg>
-  ),
-  plus: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 5v14M5 12h14"></path>
-    </svg>
-  ),
-  'arrow-right': (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M5 12h14M14 7l5 5-5 5"></path>
-    </svg>
-  ),
-  'property-house': (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 40 40"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M4 17L20 5l16 12M8 15v19h24V15M17 34V23h7v11M12 19h3M26 19h3"></path>
-    </svg>
-  ),
-  'property-townhomes': (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 40 40"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 15l9-7 8 7 8-7 9 7M6 13v22h28V13M19 15v20M10 19h4M24 19h5M10 26h4M24 26h5"></path>
-    </svg>
-  ),
-  'property-lofts': (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 40 40"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M5 35V7h30v28M3 35h34M11 13h4M24 13h4M11 20h4M24 20h4M11 27h4M24 27h4"></path>
-    </svg>
-  ),
-  'property-court': (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 40 40"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M5 35V11h10V5h10v6h10v24M3 35h34M11 17h4M25 17h4M11 24h4M25 24h4M18 35V23h4v12"></path>
-    </svg>
-  ),
-  'arrow-left': (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M19 12H5M10 7l-5 5 5 5"></path>
-    </svg>
-  ),
-  close: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M6 6l12 12M18 6L6 18"></path>
-    </svg>
-  ),
-  more: (
-    <svg focusable="false" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" stroke="none">
-      <circle cx="5" cy="12" r="1.8"></circle>
-      <circle cx="12" cy="12" r="1.8"></circle>
-      <circle cx="19" cy="12" r="1.8"></circle>
-    </svg>
-  ),
-  info: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="9"></circle>
-      <path d="M12 11v5M12 8h.01"></path>
-    </svg>
-  ),
-  check: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M5 12l5 5 9-10"></path>
-    </svg>
-  ),
+  // Controls
   search: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-    >
-      <circle cx="11" cy="11" r="7"></circle>
-      <path d="m20 20-3.5-3.5"></path>
-    </svg>
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5" />
+    </>
   ),
-  download: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 4v11M7 10l5 5 5-5M4 19h16"></path>
-    </svg>
+  plus: <path d="M12 5v14M5 12h14" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  way: <path d="M4 12h15M13 6l6 6-6 6" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.2" fill="currentColor" />
+    </>
   ),
+  left: <path d="M14.5 5.5L8 12l6.5 6.5" />,
+  right: <path d="M9.5 5.5L16 12l-6.5 6.5" />,
+  list: <path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20M4 6.5h.01M4 12h.01M4 17.5h.01" />,
+  map: (
+    <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    </>
+  ),
+  'arrow-right': <path d="M5 12h14M14 7l5 5-5 5" />,
+  'arrow-left': <path d="M19 12H5M10 7l-5 5 5 5" />,
+  'chevron-right': <path d="M8 5l7 7-7 7" />,
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 8h.01" />
+    </>
+  ),
+  download: <path d="M12 4v11M7 10l5 5 5-5M4 19h16" />,
   eye: (
+    <>
+      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  'sign-out': <path d="M10 4H5v16h5M14 8l5 4-5 4M19 12H9" />,
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />,
+} satisfies Record<string, ReactNode>;
+
+/** Four windows, one of them the lit door. */
+const mark = (
+  <>
+    <rect width="32" height="32" rx="9" fill="#16181d" />
+    <rect x="8" y="7" width="7" height="7" rx="1.5" fill="#fff" />
+    <rect x="17" y="7" width="7" height="7" rx="1.5" fill="#fff" />
+    <rect x="8" y="16" width="7" height="7" rx="1.5" fill="#fff" />
+    <rect x="17" y="16" width="7" height="9" rx="1.5" fill="#ffc83a" />
+  </>
+);
+
+export type IconName = keyof typeof drawings;
+export type IconKey = IconName | 'brand';
+
+/** Without a size, the styles around it say how large it is. */
+export function Icon({
+  name,
+  size,
+  weight = 1.8,
+}: {
+  name: IconKey;
+  size?: number;
+  weight?: number;
+}) {
+  const shared = { width: size, height: size, focusable: false, 'aria-hidden': true } as const;
+  return name === 'brand' ? (
+    <svg viewBox="0 0 32 32" {...shared}>
+      {mark}
+    </svg>
+  ) : (
     <svg
-      focusable="false"
-      aria-hidden="true"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth={weight}
       strokeLinecap="round"
       strokeLinejoin="round"
+      {...shared}
     >
-      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"></path>
-      <circle cx="12" cy="12" r="3"></circle>
+      {drawings[name]}
     </svg>
-  ),
-  'sign-out': (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M10 4H5v16h5M14 8l5 4-5 4M19 12H9"></path>
-    </svg>
-  ),
-  trash: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"></path>
-    </svg>
-  ),
-  home: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5"></path>
-    </svg>
-  ),
-  bell: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path>
-    </svg>
-  ),
-  menu: (
-    <svg
-      focusable="false"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-    >
-      <path d="M4 7h16M4 12h16M4 17h16"></path>
-    </svg>
-  ),
-};
-export type IconKey = keyof typeof icons;
-export function Icon({ name }: { name: IconKey | IconName }) {
-  return icons[name === 'rent-comps' ? 'rent-analysis' : name];
+  );
 }

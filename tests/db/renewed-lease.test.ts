@@ -2,7 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadTenantRepairs } from '../../src/app/(tenant)/repairs/data';
-import { loadCollectionSeries } from '../../src/lib/dashboard/queries';
+import { loadCollectionSeries } from '../../src/lib/returns/collected';
 import { terminateLease } from '../../src/lib/leases/service';
 import { propertiesDb } from '../../src/lib/properties/data';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';

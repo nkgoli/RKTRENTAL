@@ -14,16 +14,16 @@ for (const width of [1280, 390]) {
     await expect(page).toHaveURL(/\/dashboard$/);
 
     for (const unit of ['', 'seed-unit-maple-2']) {
-      for (const source of ['Payments', 'Maintenance']) {
+      for (const [source, section] of [['Payments', 'payments'], ['Repairs', 'maintenance']]) {
         for (const input of ['mouse', 'keyboard']) {
           await test.step(`${source} → Returns → Back, ${unit ? 'Unit 1B' : 'property'}, ${input}`, async () => {
             const query = unit ? `?unit=${unit}` : '';
-            const from = `/properties/seed-property-maple/${source.toLowerCase()}${query}`;
+            const from = `/properties/seed-property-maple/${section}${query}`;
             const to = `/properties/seed-property-maple/returns${query}`;
             await page.goto(from);
             const sourceContent = source === 'Payments'
               ? page.getByRole('button', { name: 'Record payment', exact: true })
-              : page.getByRole('heading', { name: /^(No repair requests yet|Repair requests)$/ });
+              : page.getByRole('heading', { name: /^(No repairs yet|Repairs)$/ });
             await expect(sourceContent).toBeVisible();
             const nav = page.getByRole('navigation', { name: 'Workspace sections' });
             await expect(nav.getByRole('link', { name: source, exact: true })).toHaveAttribute('aria-current', 'page');

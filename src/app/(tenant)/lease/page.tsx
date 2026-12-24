@@ -62,9 +62,9 @@ export default async function TenantLeasePage({
   if (!view) {
     return (
       <div className={styles.homeLease}>
-        <PortalTitle title="Your lease" icon="leases" />
+        <PortalTitle title="Your lease" icon="file" />
         {leases.length > 0 && list([...toSign, ...others])}
-        <EmptyState scene="leases" title="No active lease yet" action="Check again" href="/lease" />
+        <EmptyState title="No active lease yet" action="Check again" href="/lease" />
       </div>
     );
   }
@@ -85,7 +85,7 @@ export default async function TenantLeasePage({
       <PortalTitle
         title="Your lease"
         detail={`${view.premises} · Managed by ${view.managerName}`}
-        icon="leases"
+        icon="file"
       />
 
       {toSign.length > 0 && list(toSign)}

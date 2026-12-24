@@ -83,60 +83,6 @@
   }
 }
 
-/* ---------- A night street, filling whatever it is put in ---------- */
-.night {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: var(--rr-hero);
-}
-.stars,
-.street {
-  position: absolute;
-  left: 0;
-  width: 100%;
-}
-.stars {
-  top: 0;
-  height: 100%;
-}
-.street {
-  bottom: 0;
-  height: clamp(150px, 27vh, 260px);
-}
-.moon {
-  position: absolute;
-  top: 28px;
-  right: 24px;
-  width: 52px;
-}
-.night > .rocket {
-  position: absolute;
-  top: 30px;
-  left: 28px;
-  width: 46px;
-  height: 63px;
-  rotate: 14deg;
-}
-@media (min-width: 900px) {
-  .moon {
-    top: 13%;
-    right: 14%;
-    width: 96px;
-  }
-  .night > .rocket {
-    top: 24%;
-    left: 15%;
-    width: 104px;
-    height: 143px;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .night > .rocket {
-    animation: hover 2.8s ease-in-out infinite alternate;
-  }
-}
-
 .scene {
   display: block;
   overflow: visible;

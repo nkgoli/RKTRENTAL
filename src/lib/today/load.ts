@@ -1,0 +1,95 @@
+import { cache } from 'react';
+import type { PrismaClient } from '@prisma/client';
+import type { AuthSession } from '@/lib/auth/session';
+import { db } from '@/lib/db/client';
+import { loadHomes } from '@/lib/homes/load';
+import { emailTrouble } from '@/lib/notifications/history';
+import { tasksOf, waitingIn, type Today } from './tasks';
+
+type Viewer = Pick<AuthSession, 'organizationId' | 'subjectId'>;
+
+/** Leases that were sent out and wait for the signature of whoever is looking. */
+async function leasesToSign(
+  { organizationId, subjectId }: Viewer,
+  client: PrismaClient,
+): Promise<Today['toSign']> {
+  const waiting = await client.leaseAgreementParty.findMany({
+    where: {
+      organizationId,
+      userId: subjectId,
+      signedAt: null,
+      agreement: { supersededAt: null, signedAt: null, lease: { status: 'ACTIVE' } },
+    },
+    select: {
+      agreement: {
+        select: {
+          createdAt: true,
+          lease: {
+            select: {
+              id: true,
+              unitId: true,
+              tenants: {
+                select: { tenant: { select: { name: true } } },
+                orderBy: { isPrimary: 'desc' },
+                take: 1,
+              },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { agreement: { createdAt: 'asc' } },
+  });
+  return waiting.map(({ agreement: { createdAt, lease } }) => ({
+    lease: lease.id,
+    home: lease.unitId,
+    who: lease.tenants[0]?.tenant.name ?? '',
+    sent: createdAt.toISOString().slice(0, 10),
+  }));
+}
+
+/** Every home, and what waits for the one who is looking. */
+export async function readToday(
+  viewer: Viewer,
+  now = new Date(),
+  client: PrismaClient = db,
+): Promise<Today> {
+  const [homes, toSign, trouble] = await Promise.all([
+    loadHomes(viewer.organizationId, now, { client }),
+    leasesToSign(viewer, client),
+    emailTrouble(viewer),
+  ]);
+  return { homes, toSign, trouble };
+}
+
+const KEEP_MS = 20_000;
+type Kept = Map<string, { at: number; count: Promise<number> }>;
+/** One for the whole server: Next.js gives actions and pages a copy of this file each. */
+const global = globalThis as unknown as { waitingKept?: Kept };
+const kept = (global.waitingKept ??= new Map());
+
+/** What waits for a manager, once for each time it is asked for. */
+const load = cache((organizationId: string, subjectId: string) => {
+  const today = readToday({ organizationId, subjectId });
+  const count = today.then((loaded) => waitingIn(tasksOf(loaded).now));
+  const [key, mine] = [`${organizationId}/${subjectId}`, { at: Date.now(), count }];
+  for (const [old, { at }] of kept) if (at < mine.at - KEEP_MS) kept.delete(old);
+  kept.set(key, mine);
+  count.catch(() => {
+    if (kept.get(key) === mine) kept.delete(key);
+  });
+  return { today, count };
+});
+
+export const loadToday = ({ organizationId, subjectId }: Viewer): Promise<Today> =>
+  load(organizationId, subjectId).today;
+
+/**
+ * How much waits, for the frame around every page. It comes from the same homes as Today, so that
+ * both say the same, and is kept for a moment: most pages don't need the homes for anything else.
+ */
+export async function waitingFor({ organizationId, subjectId }: Viewer): Promise<number> {
+  const known = kept.get(`${organizationId}/${subjectId}`);
+  if (known && known.at > Date.now() - KEEP_MS) return known.count;
+  return load(organizationId, subjectId).count;
+}

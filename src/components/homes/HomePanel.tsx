@@ -1,0 +1,423 @@
+'use client';
+
+import { usePathname } from 'next/navigation';
+import type { ReactNode } from 'react';
+import {
+  fullDay,
+  lastDayOf,
+  MONTH_MARKS,
+  monthName,
+  endsLaterBy,
+  faceOf,
+  movesOf,
+  repairStatus,
+  shortDay,
+  statusOf,
+  usd,
+  type Look,
+} from '@/lib/homes/look';
+import type { Building, Home, Homes, OpenRepair, Person } from '@/lib/homes/types';
+import { addMonths } from '@/lib/ledger/core';
+import type { RepairStage } from '@/lib/maintenance/stages';
+import { initials } from '@/lib/properties/format';
+import look from '../look/look.module.css';
+import { Door, MoreMenu, Panel } from '../look/Panel';
+import { Icon } from '../shell/Icons';
+import { cx } from '../ui/cx';
+import styles from './homes.module.css';
+import { PaymentForm } from './PaymentForm';
+import { ReminderForm } from './ReminderForm';
+import { RepairForm } from './RepairForm';
+
+/** What is being written down about a home. */
+export type HomeForm = {
+  kind: 'payment' | 'repair' | 'reminder';
+  home: string;
+  /** The repair to take further, and how far it is going to be. */
+  repair?: string;
+  stage?: RepairStage;
+};
+type Start = (kind: HomeForm['kind'], repair?: Pick<HomeForm, 'repair' | 'stage'>) => void;
+
+const call = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;
+const write = (people: Person[]) => `mailto:${people.flatMap(({ email }) => email ?? [])}`;
+
+/** Everything about one home, beside the page it was opened from. */
+export function HomePanel({
+  home,
+  building,
+  homes,
+  seen,
+  vendors,
+  form,
+  setForm,
+  reload,
+  close,
+}: {
+  home: Home;
+  building: Pick<Building, 'id' | 'name'>;
+  homes: Homes;
+  /** What its head and its buttons are about. */
+  seen: Look;
+  vendors: string[];
+  form: HomeForm | null;
+  setForm: (form: HomeForm | null) => void;
+  /** Loads the homes again after something was saved. */
+  reload: () => Promise<void>;
+  close: () => void;
+}) {
+  const { today } = homes;
+  const vacant = home.state === 'vacant';
+  const start: Start = (kind, repair) => setForm({ kind, home: home.id, ...repair });
+  const done = async () => {
+    setForm(null);
+    await reload();
+  };
+  const cancel = () => setForm(null);
+  const here = `${usePathname()}?home=${home.id}`;
+  return (
+    <Panel label={home.name} step={form ? `${form.kind}${form.repair ?? ''}` : ''} close={close}>
+      <Door
+        title={home.no || home.name}
+        word={!home.no || home.no.length > 6}
+        mark={faceOf(home, seen, today).mark}
+        under={home.no && building.name}
+        status={statusOf(home, seen, homes)}
+        close={close}
+      />
+      {form?.kind === 'payment' && home.lease ? (
+        <PaymentForm home={home} lease={home.lease.id} done={done} cancel={cancel} />
+      ) : form?.kind === 'reminder' && home.lease ? (
+        <ReminderForm lease={home.lease.id} done={done} cancel={cancel} />
+      ) : form?.kind === 'repair' ? (
+        <RepairForm
+          key={form.repair}
+          home={home}
+          repair={home.repairs.find(({ id }) => id === form.repair)}
+          stage={form.stage}
+          vendors={vendors}
+          back={here}
+          done={done}
+          cancel={cancel}
+        />
+      ) : (
+        <div className={look.acts}>
+          <Acts home={home} seen={seen} today={today} start={start} />
+          <MoreMenu label={`More about ${home.name}`}>
+            <li>
+              <a href={`/properties/${building.id}?unit=${home.id}`}>Details</a>
+            </li>
+            {home.lease && (
+              <li>
+                <a href={`/leases/${home.lease.id}/ledger`}>Payments</a>
+              </li>
+            )}
+            <li>
+              <a href={`/properties/${building.id}/leases?unit=${home.id}`}>All leases</a>
+            </li>
+            {home.people.length > 0 && (
+              <li>
+                <a href={movesOf(home)}>Moving out</a>
+              </li>
+            )}
+            <li>
+              <a href={`/properties/${building.id}/maintenance?unit=${home.id}`}>All repairs</a>
+            </li>
+            <li>
+              <a href={`/properties/${building.id}/media?unit=${home.id}`}>Photos</a>
+            </li>
+          </MoreMenu>
+        </div>
+      )}
+      {!vacant && (
+        <section className={cx(look.sec, look.people)}>
+          {home.people.map((person) => (
+            <div className={look.person} key={person.id}>
+              <span className={look.face} aria-hidden="true">
+                {initials(person.name)}
+              </span>
+              <span>
+                <b>
+                  <a href={`/tenants/${person.id}`}>{person.name}</a>
+                </b>
+                <small>{person.phone || person.email}</small>
+              </span>
+              {person.phone && (
+                <a
+                  className={look.ghost}
+                  aria-label={`Call ${person.name}`}
+                  href={call(person.phone)}
+                >
+                  <Icon name="phone" size={20} />
+                </a>
+              )}
+              {person.email && (
+                <a
+                  className={look.ghost}
+                  aria-label={`Email ${person.name}`}
+                  href={write([person])}
+                >
+                  <Icon name="mail" size={20} />
+                </a>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+      <section className={look.sec}>
+        <div className={look.head}>
+          <h2>{vacant ? 'Asking rent' : 'Rent'}</h2>
+          <span className={look.mute}>
+            {home.rentCents ? `${usd(home.rentCents)} a month` : 'Not set'}
+          </span>
+        </div>
+        {!vacant && <Year home={home} month={homes.month} />}
+      </section>
+      {vacant ? (
+        <Leasing home={home} today={today} />
+      ) : (
+        home.lease && <Lease home={home} today={today} />
+      )}
+      <section className={look.sec}>
+        <div className={look.head}>
+          <h2>Repairs</h2>
+          <button type="button" className={look.text} onClick={() => start('repair')}>
+            New
+          </button>
+        </div>
+        {home.repairs.map((repair) => (
+          <Repair
+            key={repair.id}
+            repair={repair}
+            open={() => start('repair', { repair: repair.id })}
+          />
+        ))}
+        {!home.repairs.length && <Line mute>None open</Line>}
+      </section>
+      {(home.files.length > 0 || home.photos > 0) && (
+        <section className={look.sec}>
+          <h2>Files</h2>
+          <div className={look.files}>
+            {home.files.map(({ id, name }) => (
+              <a key={id} className={look.text} href={`/api/files/${id}/preview`} target="_blank">
+                {name}
+              </a>
+            ))}
+            {home.photos > 0 && (
+              <a className={look.text} href={`/properties/${building.id}/media?unit=${home.id}`}>
+                {home.photos === 1 ? '1 photo' : `${home.photos} photos`}
+              </a>
+            )}
+          </div>
+        </section>
+      )}
+    </Panel>
+  );
+}
+
+/** The one or two things most likely to be done next. */
+function Acts({
+  home,
+  seen,
+  today,
+  start,
+}: {
+  home: Home;
+  seen: Look;
+  today: string;
+  start: Start;
+}) {
+  const main = 'btn btn-primary';
+  const other = 'btn btn-secondary';
+  const leasing = (
+    <a className={main} href={`/leasing?home=${home.id}`}>
+      Open in Leasing
+    </a>
+  );
+  const repair = (className: string) => (
+    <button type="button" className={className} onClick={() => start('repair')}>
+      New repair
+    </button>
+  );
+  const message = home.people.some(({ email }) => email) && (
+    <a className={other} href={write(home.people)}>
+      Message
+    </a>
+  );
+  if (home.state === 'vacant')
+    return (
+      <>
+        {leasing}
+        {repair(other)}
+      </>
+    );
+  if (seen === 'repairs') {
+    const waiting = home.repairs.find(({ status, bookedFor }) => status === 'NEW' && !bookedFor);
+    return (
+      <>
+        {waiting ? (
+          <button
+            type="button"
+            className={main}
+            onClick={() => start('repair', { repair: waiting.id, stage: 'BOOKED' })}
+          >
+            Assign
+          </button>
+        ) : (
+          repair(main)
+        )}
+        {message}
+      </>
+    );
+  }
+  const last = lastDayOf(home);
+  if (seen === 'leases' && home.lease && !home.lease.next && (!last || last <= endsLaterBy(today)))
+    return (
+      <>
+        {home.draft ? (
+          <a className={main} href={`/leases/new?draft=${home.draft.id}`}>
+            Finish lease
+          </a>
+        ) : home.lease.leaves ? (
+          leasing
+        ) : (
+          <a className={main} href={`/leases/new?renew=${home.lease.id}`}>
+            Offer renewal
+          </a>
+        )}
+        {message}
+      </>
+    );
+  const late = home.state === 'late';
+  return (
+    <>
+      <button type="button" className={late ? main : other} onClick={() => start('payment')}>
+        Record payment
+      </button>
+      {late && home.reminded === today ? (
+        <span className={cx(other, look.did)}>Reminder sent</span>
+      ) : late ? (
+        <button type="button" className={other} onClick={() => start('reminder')}>
+          Send reminder
+        </button>
+      ) : (
+        repair(other)
+      )}
+    </>
+  );
+}
+
+const Line = ({ mute, children }: { mute?: boolean; children: ReactNode }) => (
+  <div className={cx(look.line, mute && look.mute)}>{children}</div>
+);
+
+/** The last twelve months of rent, this one last. */
+function Year({ home, month }: { home: Home; month: string }) {
+  return (
+    <ol className={styles.year}>
+      {home.year.map((mark, index) => {
+        const name = monthName(addMonths(month, index - 11));
+        const { label, mark: colour } = MONTH_MARKS[mark];
+        return (
+          <li key={index} title={`${name}: ${label}`}>
+            <i data-mark={colour} />
+            <span aria-hidden="true">{name[0]}</span>
+            <span className="sr-only">{`${name}: ${label}`}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const DAY = 86_400_000;
+
+/** How far a lease has run. */
+function Lease({ home, today }: { home: Home; today: string }) {
+  const lease = home.lease!;
+  const { from, to, leaves, next } = lease;
+  const [begin, end, now] = [from, to ?? from, today].map((day) => Date.parse(day));
+  const part = Math.min(1, Math.max(0, (now - begin) / (end + DAY - begin)));
+  return (
+    <section className={look.sec}>
+      <div className={look.head}>
+        <h2>Lease</h2>
+        <a className={look.text} href={`/leases/${lease.id}`}>
+          Open
+        </a>
+      </div>
+      {to ? (
+        <>
+          <div className={look.track}>
+            <i style={{ width: `${Math.round(part * 100)}%` }} />
+          </div>
+          <div className={cx(look.head, look.mute, look.small)}>
+            <span>{fullDay(from)}</span>
+            <span>{fullDay(to)}</span>
+          </div>
+        </>
+      ) : (
+        <Line mute>
+          <span>Month to month</span>
+          <span>{`Since ${fullDay(from)}`}</span>
+        </Line>
+      )}
+      {leaves && (
+        <Line>
+          <span>{leaves < today ? 'Moved out' : 'Moves out'}</span>
+          <span className={look.mute}>{fullDay(leaves)}</span>
+        </Line>
+      )}
+      {next && (
+        <Line>
+          <a className={look.text} href={`/leases/${next.id}`}>
+            {next.same ? 'Renewed' : 'Next tenant'}
+          </a>
+          <span className={look.mute}>
+            {next.same && next.to
+              ? `Until ${fullDay(next.to)}`
+              : `From ${shortDay(next.from, today)}`}
+          </span>
+        </Line>
+      )}
+      {!next && home.draft && (
+        <Line>
+          <a className={look.text} href={`/leases/new?draft=${home.draft.id}`}>
+            Finish lease
+          </a>
+          <span className={look.mute}>Draft</span>
+        </Line>
+      )}
+    </section>
+  );
+}
+
+/** How far a vacant home is on its way to new tenants. */
+function Leasing({ home, today }: { home: Home; today: string }) {
+  const { applicants, starts, draft } = home;
+  return (
+    <section className={look.sec}>
+      <div className={look.head}>
+        <h2>Leasing</h2>
+        <span className={look.mute}>
+          {starts
+            ? `${starts.who} from ${shortDay(starts.from, today)}`
+            : draft
+              ? 'Lease to finish'
+              : applicants
+                ? `${applicants} ${applicants === 1 ? 'applicant' : 'applicants'}`
+                : 'No applicants'}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function Repair({ repair, open }: { repair: OpenRepair; open: () => void }) {
+  return (
+    <button type="button" className={cx(look.line, styles.repair)} onClick={open}>
+      <span>{repair.title}</span>
+      <span className={look.mute}>{repairStatus(repair)}</span>
+    </button>
+  );
+}

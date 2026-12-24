@@ -77,7 +77,7 @@ export function MaintenanceIssueForm({
         if (!response.ok) throw new Error('Save failed');
         saved = await response.json();
       } catch {
-        return { error: 'The request could not be saved. Your changes are still here. Try again.' };
+        return { error: 'The repair could not be saved. Your changes are still here. Try again.' };
       }
       if (!saved.requestId || !vendorId) return saved;
       // Vendor is optional: assign it with the existing request action once the request exists.
@@ -95,7 +95,7 @@ export function MaintenanceIssueForm({
       } catch {
         return {
           ...saved,
-          message: `${saved.message} The vendor could not be assigned. Open the request to assign one.`,
+          message: `${saved.message} The vendor could not be assigned. Open the repair to assign one.`,
         };
       }
     },
@@ -160,12 +160,12 @@ export function MaintenanceIssueForm({
         const data = new FormData(event.currentTarget);
         startTransition(() => submit(data));
       }}
-      aria-label={request ? 'Edit repair request' : 'Create repair request'}
+      aria-label={request ? 'Edit repair' : 'New repair'}
       aria-busy={pending}
       onReset={(e) => e.preventDefault()}
       className={`card ${styles.form}`}
     >
-      <h2 className={styles.title}>Request details</h2>
+      <h2 className={styles.title}>Details</h2>
       {restoredDraft && !result.message && (
         <p role="status">Unsaved issue details restored. Save changes to apply them.</p>
       )}
@@ -332,7 +332,7 @@ export function MaintenanceIssueForm({
                     type="file"
                     name="photo"
                     accept=".jpg,.jpeg,.png,.heic,.heif"
-                    aria-label="Request photo"
+                    aria-label="Repair photo"
                     onChange={(event) => {
                       const selected = event.target.files?.[0] ?? null;
                       setPhotoError('');
@@ -357,7 +357,7 @@ export function MaintenanceIssueForm({
               Cancel
             </a>
             <button type="submit" className="btn btn-primary" disabled={pending || noUnits}>
-              {pending ? 'Saving…' : request ? 'Save changes' : 'Save request'}
+              {pending ? 'Saving…' : request ? 'Save changes' : 'Save repair'}
             </button>
           </div>
         </fieldset>

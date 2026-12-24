@@ -371,12 +371,11 @@ export default async function DocumentsPage({
         activeTab="documents"
       />
       <PageHeader
-        title="Documents"
+        title="Files"
         actions={[{ label: 'Upload files', href: '#upload', primary: true }]}
       />
       <div className={`stack ${styles.library}`}>
         <SummaryBand
-          scene="documents"
           eyebrow="Portfolio files"
           value={plural(summary.total, 'file')}
           detail={[
@@ -464,7 +463,6 @@ export default async function DocumentsPage({
         {matchingFiles.length === 0 && (
           <Card>
             <EmptyState
-              scene="documents"
               title={
                 libraryFiles.length ? 'No files match these filters' : 'No documents or photos yet'
               }
@@ -613,7 +611,7 @@ export default async function DocumentsPage({
                       {preview.name}
                     </h2>
                     <div className={styles.inset}>
-                      <Icon name="documents" />
+                      <Icon name="file" />
                       <strong>
                         <Dots items={[preview.name, formatBytes(preview.sizeBytes)]} />
                       </strong>

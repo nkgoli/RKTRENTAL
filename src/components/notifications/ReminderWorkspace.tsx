@@ -14,6 +14,7 @@ import { formatDate } from '@/lib/properties/format';
 import {
   errorMessage,
   money,
+  NOT_SENT,
   statusLabels,
   type Channel,
   type Channels,
@@ -315,18 +316,7 @@ export function ReminderWorkspace({
       } else {
         // An error response may follow a committed provider operation. Preserve the original key.
         setError(errorMessage(r.error));
-        if (
-          (r.error === 'STALE_PREVIEW' || !original) &&
-          [
-            'STALE_PREVIEW',
-            'TRANSPORT_UNCONFIGURED',
-            'SANDBOX_LIVE_PROVIDER_BLOCKED',
-            'NOT_OVERDUE',
-            'NO_ELIGIBLE_RECIPIENTS',
-            'UNRESOLVED_DISPATCH',
-            'REMINDER_ALREADY_DISPATCHED',
-          ].includes(r.error)
-        ) {
+        if ((r.error === 'STALE_PREVIEW' || !original) && NOT_SENT.includes(r.error)) {
           setPending(null);
           setPreview(null);
           forgetOperation(storageKey, operation.leaseId);

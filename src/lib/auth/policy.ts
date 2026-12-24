@@ -3,7 +3,10 @@ import type { AuthRole, AuthSession } from './session';
 
 const managerRoutes = [
   '/dashboard',
+  '/find',
   '/properties',
+  '/money',
+  '/leasing',
   '/tenants',
   '/owners',
   '/leases',

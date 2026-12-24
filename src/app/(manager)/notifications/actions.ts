@@ -5,7 +5,15 @@ import { getSession } from '@/lib/auth/server-session';
 import { PaymentReminders } from '@/lib/notifications/reminders';
 import { ReminderError } from '@/lib/notifications/reminder-transport';
 import { reminderReviewInput } from '@/lib/notifications/reminder-content';
-import type { Channel, Draft, Preview, Result } from '@/components/notifications/model';
+import type {
+  Channel,
+  Channels,
+  Draft,
+  LeaseChoice,
+  Preview,
+  Result,
+} from '@/components/notifications/model';
+import { loadReminderChannels, loadReminderChoices } from '@/components/notifications/server';
 
 const id = z.string().min(1).max(100);
 async function requireReminderActor() {
@@ -29,6 +37,22 @@ async function result<T>(work: () => Promise<unknown>): Promise<Result<T>> {
             : 'REMINDER_SERVICE_UNAVAILABLE',
     };
   }
+}
+
+/** What a reminder about one lease would say, to whom, and over which channels it can go. */
+export async function openReminder(
+  leaseId: string,
+): Promise<Result<{ lease: LeaseChoice; channels: Channels; storageKey: string }>> {
+  return result(async () => {
+    const { organizationId, subjectId } = await requireReminderActor();
+    const [choices, channels] = await Promise.all([
+      loadReminderChoices(organizationId, {}, id.parse(leaseId)),
+      loadReminderChannels(organizationId),
+    ]);
+    const lease = choices.find((choice) => choice.id === leaseId);
+    if (!lease) throw new ReminderError('LEASE_NOT_FOUND', 404);
+    return { lease, channels, storageKey: `payment-reminder:${organizationId}:${subjectId}` };
+  });
 }
 
 export async function previewReminder(

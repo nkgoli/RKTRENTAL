@@ -394,16 +394,4 @@ describe('PageHeader meta and back link in the manager shell', () => {
     expect(action.querySelector('svg')).not.toBeNull();
     expect(document.querySelectorAll('h1')).toHaveLength(1);
   });
-
-  it('keeps a single compact sidebar foot with an accessible sign-out submit button', () => {
-    pathname.value = '/dashboard';
-    render(<ManagerShell>x</ManagerShell>);
-    const signOut = screen.getByRole('button', { name: 'Sign out' });
-    expect(signOut.className).toBe('sidebar-signout');
-    expect(signOut.getAttribute('type')).toBe('submit');
-    expect(document.querySelector('.sidebar-user')!.textContent).toBe(
-      'Jordan Mills · Property manager',
-    );
-    expect(document.querySelectorAll('.sidebar-foot form')).toHaveLength(1);
-  });
 });

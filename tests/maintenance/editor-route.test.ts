@@ -28,7 +28,7 @@ const post = async (operation: string) => {
 beforeEach(() => vi.clearAllMocks());
 
 it('lets the tenant know once the editor is saved', async () => {
-  expect(await post('save')).toMatchObject({ message: 'Request saved.' });
+  expect(await post('save')).toMatchObject({ message: 'Repair saved.' });
   expect(mocks.tell).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ organizationId: 'org' }),
     'r',

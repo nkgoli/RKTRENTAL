@@ -11,7 +11,6 @@ import {
   Pagination,
   SearchField,
   Table,
-  useAnchor,
 } from '@/components/ui';
 import { EXPENSE_CATEGORY_LABELS } from '@/lib/expenses/core';
 import { formatMoney } from '@/lib/ledger/statement';
@@ -52,7 +51,6 @@ export function Expenses({
   adding?: boolean;
 }) {
   const [open, setOpen] = useState<ExpenseView | 'new' | null>(adding ? 'new' : null);
-  useAnchor('expenses');
   const { expenses, total, category, search } = list;
   const spent = byCategory.reduce((sum, { amountCents }) => sum + amountCents, 0);
   // One that nothing was spent on stays, or there would be no way to let go of it.

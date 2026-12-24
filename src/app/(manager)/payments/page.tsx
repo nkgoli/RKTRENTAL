@@ -176,7 +176,6 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
       )}
 
       <SummaryBand
-        scene="payments"
         label={`Payment totals for ${monthLabel(month)}`}
         eyebrow={`Collected · ${monthLabel(month)}`}
         value={formatUsd(rentPaidCents)}
@@ -271,7 +270,6 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                 <tr>
                   <td colSpan={5}>
                     <EmptyState
-                      scene="payments"
                       title="No rent charges in this view"
                       action="View leases"
                       href="/leases"

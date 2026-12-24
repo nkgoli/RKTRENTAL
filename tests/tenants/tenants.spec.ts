@@ -17,8 +17,8 @@ test('manager lists and searches tenants and is led to Applications to add one',
 }) => {
   await signIn(page);
   await page.goto('/tenants');
-  await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'People' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tenants', level: 1 })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Tenants' })).toBeVisible();
   await page.getByRole('link', { name: 'Tenants', exact: true }).click();
   await expect(page).toHaveURL(/\/tenants(?:\?view=directory)?$/);
   await expect(page.getByRole('link', { name: /Alex Rivera/ }).first()).toBeVisible();

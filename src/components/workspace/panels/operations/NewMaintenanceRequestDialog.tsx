@@ -11,7 +11,7 @@ export function NewMaintenanceRequestDialog({
   propertyName,
   units,
   selectedUnitId,
-  triggerLabel = '+ New request',
+  triggerLabel = '+ New repair',
 }: {
   action: RequestAction;
   propertyName: string;
@@ -39,7 +39,7 @@ export function NewMaintenanceRequestDialog({
       {units.length === 0 && (
         <p className="muted">Add a unit first.</p>
       )}
-      <Dialog open={open} onClose={() => setOpen(false)} title="New repair request">
+      <Dialog open={open} onClose={() => setOpen(false)} title="New repair">
         <div
           onClick={(event) => {
             if ((event.target as HTMLElement).closest('a[href^="#request-"]')) setOpen(false);
@@ -49,7 +49,7 @@ export function NewMaintenanceRequestDialog({
             key={generation}
             action={action}
             className="form"
-            label="Create repair request"
+            label="New repair"
           >
             <label className="field">
               Property
@@ -87,7 +87,7 @@ export function NewMaintenanceRequestDialog({
             </label>
             <div className="field">
               <span id="new-request-photo">Photo</span>
-              <FileUploader kind="photo" formField="photo" multiple={false} label="Request photo" />
+              <FileUploader kind="photo" formField="photo" multiple={false} label="Repair photo" />
             </div>
             <div className="dialog-foot">
               <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>

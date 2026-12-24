@@ -1,5 +1,5 @@
 ﻿import type { ReactNode } from 'react';
-import { HomeArt, type HomeKind } from '../art/HomeArt';
+import { Icon } from '../shell/Icons';
 import { cx } from './cx';
 
 export function TrendChip({ warm, children }: { warm?: boolean; children: ReactNode }) {
@@ -95,27 +95,14 @@ export function AvatarStack({ initials, max = 4 }: { initials: string[]; max?: n
   );
 }
 
-export type CoverKind = HomeKind;
-
-/** Property cover: a photo when `src` is given, otherwise the home drawn in its own colours. */
-export function Cover({
-  kind = 'apartment',
-  src,
-  seed = kind,
-  children,
-}: {
-  kind?: CoverKind;
-  src?: string;
-  /** Picks the home's colours: pass the property's id. */
-  seed?: string;
-  children?: ReactNode;
-}) {
+/** A home's photo. Without one, its place stays quiet. */
+export function Cover({ src, children }: { src?: string; children?: ReactNode }) {
   return (
     <div
-      className={cx('cover', `cover--${kind}`, src && 'has-img')}
+      className="cover"
       style={src ? { backgroundImage: `url("${src.replace(/"/g, '%22')}")` } : undefined}
     >
-      {!src && <HomeArt className="art" seed={seed} kind={kind} />}
+      {!src && <Icon name="homes" size={24} />}
       {children}
     </div>
   );

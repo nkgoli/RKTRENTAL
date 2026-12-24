@@ -37,7 +37,7 @@ export function MaintenanceFilters({
       method="get"
       className={styles.filters}
       role="search"
-      aria-label="Filter requests"
+      aria-label="Filter repairs"
       onChange={(event) => event.currentTarget.requestSubmit()}
     >
       {Object.entries(hidden).map(([name, value]) =>
@@ -103,7 +103,7 @@ export function MaintenanceListFooter({
             usesRecentWindow(query)
               ? `Open + done in the last ${RECENT_DONE_DAYS} days`
               : query.allHistory && 'All history',
-            total === 0 ? 'No matching requests' : `${first}\u2013${last} of ${total}`,
+            total === 0 ? 'No matching repairs' : `${first}\u2013${last} of ${total}`,
           ]}
         />
       </p>

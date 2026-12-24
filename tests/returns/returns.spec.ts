@@ -71,14 +71,18 @@ test('manager reviews returns and exports CSV', async ({ page }) => {
   expect(path).toBeTruthy();
 });
 
-test('returns and dashboard switch to multi-year ranges kept in the URL', async ({ page }) => {
+test('returns switch to multi-year ranges kept in the URL', async ({ page }) => {
   await signIn(page);
   await page.goto('/returns');
   await page.getByRole('link', { name: '5Y', exact: true }).click();
   await expect(page).toHaveURL(/period=5Y/);
   await expect(page.getByText(/by quarter/)).toBeVisible();
+  // The rent that came in stays month by month.
+  const collected = page.getByTestId('collection-chart');
+  await expect(collected.getByRole('img', { name: /rent due, 60 months$/ })).toBeVisible();
   await page.getByRole('link', { name: '2Y', exact: true }).click();
   await expect(page.getByText(/by month/)).toBeVisible();
+  await expect(collected.getByRole('img', { name: /rent due, 24 months$/ })).toBeVisible();
 
   await page.goto('/returns');
   await page.getByText('Custom dates', { exact: true }).click();
@@ -92,9 +96,4 @@ test('returns and dashboard switch to multi-year ranges kept in the URL', async 
 
   await page.goto('/properties/seed-property-maple/returns?period=3Y');
   await expect(page.getByText(/by quarter/)).toBeVisible();
-
-  await page.goto('/dashboard');
-  await page.getByRole('link', { name: '5Y', exact: true }).click();
-  await expect(page).toHaveURL(/range=5Y/);
-  await expect(page.getByTestId('collection-chart')).toBeVisible();
 });

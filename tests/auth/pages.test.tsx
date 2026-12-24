@@ -77,7 +77,7 @@ it('offers the email recovery form and a return to sign-in', () => {
 it.each([
   [null, '/sign-in', 'Sign in'],
   ['TENANT', '/home', 'Back to home'],
-  ['MANAGER', '/dashboard', 'Back to dashboard'],
+  ['MANAGER', '/dashboard', 'Back to Today'],
 ])(
   'returns a %s visitor to the right destination from an unknown page',
   async (role, href, label) => {

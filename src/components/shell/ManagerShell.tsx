@@ -1,255 +1,192 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
-import { HomeArt } from '../art/HomeArt';
-import { areaHue, hueOf } from '../art/hues';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { cx } from '../ui/cx';
 import { Dots } from '../ui/Dots';
-import { PageFinder } from './PageFinder';
-import { AccountMenu } from './AccountMenu';
-import { Icon } from './Icons';
-import { PageHeaderContext, type PageHeaderConfig } from './PageHeader';
-import { activeMobileTab, findManagerItem, isItemActive, managerNav, mobileTabs } from './nav';
 import { ToastProvider } from '../ui/Toast';
-import { RoleNotice } from './RoleNotice';
-import { signOutAction } from '@/app/(auth)/sign-out/actions';
+import { AccountMenu } from './AccountMenu';
+import { AddMenu } from './AddMenu';
+import { Finder } from './Finder';
 import focus from './focus.module.css';
+import { Icon } from './Icons';
+import { findManagerPage, MANAGER_PAGES, placeOf, PLACES, type Place } from './nav';
+import { PageHeaderContext, type PageHeaderConfig } from './PageHeader';
+import { RoleNotice } from './RoleNotice';
+import { useSection } from './section';
+import styles from './shell.module.css';
+import { Count, WaitingContext } from './waiting';
 
 export type ManagerUser = { name: string; role: string; initials: string };
 
 const defaultUser: ManagerUser = { name: 'Jordan Mills', role: 'Property manager', initials: 'JM' };
+const ACCOUNT = MANAGER_PAGES.filter(({ place, hidden }) => place === 'account' && !hidden);
+
+/** Pages that head themselves inside the frame of the others. */
+const headsItself = (pathname: string) =>
+  (/^\/properties\/[^/]+(?:\/|$)/.test(pathname) &&
+    !/^\/properties\/(?:new|archived)$/.test(pathname) &&
+    !pathname.endsWith('/edit')) ||
+  pathname === '/roi-analysis' ||
+  pathname === '/leases/new';
 
 export function ManagerShell({
   children,
   user = defaultUser,
+  waiting,
 }: {
   children: ReactNode;
   user?: ManagerUser;
+  /** How much waits on Today, once that is known. A page that knows better says so. */
+  waiting?: ReactNode;
 }) {
   const pathname = usePathname() ?? '';
-  const workspaceRoute =
-    (/^\/properties\/[^/]+(?:\/|$)/.test(pathname) &&
-      pathname !== '/properties/new' &&
-      !pathname.endsWith('/edit')) ||
-    pathname === '/roi-analysis' ||
-    pathname === '/leases/new';
+  const place = placeOf(pathname);
+  const page = findManagerPage(pathname);
   const [finding, setFinding] = useState(false);
-  const current = findManagerItem(pathname);
   const [override, setOverride] = useState<PageHeaderConfig | null>(null);
-  const title =
-    override?.title ?? (current ? (current.item.title ?? current.item.label) : 'RocketRental');
-  const actions = override?.actions ?? current?.item.actions;
-  const meta = override?.meta;
-  const back = override?.back;
-  const home = override?.home;
-  const mobileTab = activeMobileTab(pathname);
+  const [counted, setCounted] = useState<number | null>(null);
+  const shut = useCallback(() => setFinding(false), []);
+  useSection(pathname);
+
+  useEffect(() => {
+    const open = (event: KeyboardEvent) => {
+      const { key, target } = event;
+      const typing =
+        target instanceof HTMLElement &&
+        (target.isContentEditable || target.matches('input, textarea, select'));
+      const command = (event.metaKey || event.ctrlKey) && key.toLowerCase() === 'k';
+      const slash = key === '/' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey;
+      if (event.defaultPrevented || !(command || slash) || document.querySelector('dialog[open]'))
+        return;
+      event.preventDefault();
+      setFinding(true);
+    };
+    document.addEventListener('keydown', open);
+    return () => document.removeEventListener('keydown', open);
+  }, []);
+
+  const current = ({ key, href }: Place) =>
+    key === place?.key ? (pathname === href ? 'page' : 'true') : undefined;
+  const count = counted === null ? waiting : <Count count={counted} />;
+  const find = (
+    <button
+      type="button"
+      className={styles.find}
+      aria-haspopup="dialog"
+      aria-keyshortcuts="/"
+      onClick={() => setFinding(true)}
+    >
+      <Icon name="search" size={18} />
+      <span>Find</span>
+      <kbd aria-hidden="true">/</kbd>
+    </button>
+  );
+  const tab = (one: Place) => (
+    <a key={one.key} href={one.href} aria-current={current(one)}>
+      <Icon name={one.key} size={22} />
+      {one.label}
+      {one.key === 'today' && count}
+    </a>
+  );
 
   return (
-    <ToastProvider>
+    <ToastProvider offset="tabbar">
       <a className={focus.skip} href="#main-content">
         Skip to main content
       </a>
-      <div className={cx('app', focus.scope)}>
-        <aside className="sidebar" id="manager-sidebar">
-          <div className="sidebar-head">
-            <a className="brand" href="/dashboard">
-              <Icon name="brand" /> RocketRental
-            </a>
-          </div>
-          <button
-            className="find-page"
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => setFinding(true)}
-          >
-            <Icon name="search" />
-            Find a page
-          </button>
-          <nav className="nav" aria-label="Main">
-            {managerNav.map((group) => {
-              const items = group.items.filter((item) => !item.hidden);
-              if (items.length === 0 || group.pinned) return null;
-              return (
-                <div className="nav-section" key={group.label}>
-                  {!group.hideLabel && <p className="nav-label">{group.label}</p>}
-                  {items.map((item) => {
-                    const active = isItemActive(pathname, item);
-                    return (
-                      <a
-                        key={item.href}
-                        href={item.href}
-                        className={cx(active && 'active')}
-                        data-hue={areaHue(item.icon)}
-                        aria-current={active ? 'page' : undefined}
-                      >
-                        <Icon name={item.icon} />
-                        {item.label}
-                      </a>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </nav>
-          <div className="sidebar-foot">
-            {managerNav
-              .filter((group) => group.pinned)
-              .flatMap((group) => group.items.filter((item) => !item.hidden))
-              .map((item) => {
-                const active = isItemActive(pathname, item);
-                return (
-                  <a
-                    key={item.href}
-                    href={item.href}
-                    className={cx('sidebar-integrations', active && 'active')}
-                    data-hue={areaHue(item.icon)}
-                    aria-current={active ? 'page' : undefined}
-                  >
-                    <Icon name={item.icon} />
-                    <span>{item.label}</span>
-                  </a>
-                );
-              })}
-            <a
-              href="/notifications"
-              className={cx(
-                'sidebar-integrations',
-                pathname.startsWith('/notifications') && 'active',
-              )}
-              data-hue={areaHue('bell')}
-              aria-current={pathname.startsWith('/notifications') ? 'page' : undefined}
-            >
-              <Icon name="bell" />
-              Reminders
-            </a>
-            <div className="sidebar-account">
-              <span aria-hidden="true" className="avatar" data-hue={hueOf(user.initials)}>
-                {user.initials}
-              </span>
-              <span className="sidebar-user">
-                <strong>{user.name}</strong>
-                <span hidden> · </span>
-                <small>{user.role}</small>
-              </span>
-              <form action={signOutAction}>
-                <button
-                  type="submit"
-                  className="sidebar-signout"
-                  aria-label="Sign out"
-                  title="Sign out"
-                >
-                  <Icon name="sign-out" />
-                </button>
-              </form>
-            </div>
-          </div>
-        </aside>
-        <header className="appbar">
-          <a className="brand" href="/dashboard">
-            <Icon name="brand" /> RocketRental
+      <div className={cx(styles.app, focus.scope)}>
+        <header className={styles.bar}>
+          <a className={styles.mark} href="/dashboard" aria-label="RocketRental">
+            <Icon name="brand" size={32} />
           </a>
-          <div className="appbar-actions">
-            <button
-              className="appbar-icon"
-              aria-label="Find a page"
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => setFinding(true)}
-            >
-              <Icon name="search" />
-            </button>
-            <a
-              className={cx('appbar-icon', pathname.startsWith('/notifications') && 'active')}
-              href="/notifications"
-              aria-label="Reminders"
-              aria-current={pathname.startsWith('/notifications') ? 'page' : undefined}
-            >
-              <Icon name="bell" />
-            </a>
-            <AccountMenu initials={user.initials} name={user.name} description={user.role} />
-          </div>
-        </header>
-        {finding && <PageFinder close={() => setFinding(false)} />}
-        <main
-          className="main"
-          id="main-content"
-          tabIndex={-1}
-          data-hue={areaHue(current?.item.icon)}
-        >
-          <header
-            className={cx('topbar', workspaceRoute && focus.workspaceTopbar, meta && 'topbar-meta')}
-          >
-            {!workspaceRoute && (
-              <div className="topbar-head">
-                <span
-                  className="topbar-tile"
-                  data-home={home ? '' : undefined}
-                  key={home?.seed ?? current?.item.href}
-                  aria-hidden="true"
-                >
-                  {home ? <HomeArt {...home} /> : <Icon name={current?.item.icon ?? 'home'} />}
-                </span>
-                <div>
-                  {back && (
-                    <p className="eyebrow">
-                      <a className="topbar-back" href={back.href}>
-                        <Icon name="arrow-left" />
-                        {back.label}
-                      </a>
-                    </p>
-                  )}
-                  <h1>
-                    <Dots items={title} />
-                  </h1>
-                  {/* Reserve the viewer-local date line while the greeting hydrates. */}
-                  {(meta || pathname === '/dashboard') && (
-                    <p className={cx('topbar-sub', pathname === '/dashboard' && focus.homeMeta)}>
-                      {meta && <Dots items={meta} />}
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-            {!workspaceRoute && actions?.length ? (
-              <div className="topbar-actions">
-                {actions.map((a) => (
-                  <a
-                    key={a.label}
-                    className={cx('btn', a.primary ? 'btn-primary' : 'btn-secondary')}
-                    href={a.href}
-                  >
-                    {a.icon && <Icon name={a.icon} />}
-                    {a.label}
-                  </a>
-                ))}
-              </div>
-            ) : null}
-          </header>
-          <div className="page">
-            <RoleNotice role="manager" />
-            <PageHeaderContext.Provider value={setOverride}>{children}</PageHeaderContext.Provider>
-          </div>
-        </main>
-        <nav className="tabbar manager-tabbar" aria-label="Sections">
-          {mobileTabs.map((tab) => {
-            const active = tab.href === mobileTab;
-            return (
-              <a
-                key={tab.href}
-                href={tab.href}
-                className={cx(active && 'active')}
-                // Highlight the Sections tab for nested tools without claiming the index is current.
-                aria-current={active ? (pathname === tab.href ? 'page' : 'true') : undefined}
-                data-hue={areaHue(tab.icon)}
-              >
-                <Icon name={tab.icon} />
-                <span>{tab.label}</span>
+          <nav className={styles.places} aria-label="Main">
+            {PLACES.map((one) => (
+              <a key={one.key} href={one.href} aria-current={current(one)}>
+                {one.label}
+                {one.key === 'today' && count}
               </a>
-            );
-          })}
+            ))}
+          </nav>
+          {find}
+          <AddMenu />
+          <AccountMenu
+            initials={user.initials}
+            name={user.name}
+            description={user.role}
+            links={ACCOUNT}
+          />
+        </header>
+        {finding && <Finder close={shut} />}
+        <main className={styles.main} id="main-content" tabIndex={-1}>
+          <PageHeaderContext.Provider value={setOverride}>
+            {place?.href === pathname ? (
+              <WaitingContext.Provider value={setCounted}>
+                <RoleNotice role="manager" />
+                {children}
+              </WaitingContext.Provider>
+            ) : (
+              <>
+                {!headsItself(pathname) && (
+                  <Heading
+                    {...override}
+                    title={override?.title ?? page?.title ?? page?.label ?? 'RocketRental'}
+                    back={override?.back ?? (page && place)}
+                    actions={override?.actions ?? page?.actions}
+                  />
+                )}
+                <div className={cx('page', headsItself(pathname) && styles.alone)}>
+                  <RoleNotice role="manager" />
+                  {children}
+                </div>
+              </>
+            )}
+          </PageHeaderContext.Provider>
+        </main>
+        <nav className={styles.tabs} aria-label="Tabs">
+          {PLACES.slice(0, 2).map(tab)}
+          <AddMenu phone />
+          {PLACES.slice(2).map(tab)}
         </nav>
       </div>
     </ToastProvider>
+  );
+}
+
+/** The way back, what the page is, and what can be done on it. */
+function Heading({ title, meta, back, actions = [] }: PageHeaderConfig & { title: string }) {
+  return (
+    <header className="topbar">
+      <div className="topbar-head">
+        {back && (
+          <a className="topbar-back" href={back.href}>
+            <Icon name="left" />
+            {back.label}
+          </a>
+        )}
+        <h1>
+          <Dots items={title} />
+        </h1>
+        {meta && (
+          <p className="topbar-sub">
+            <Dots items={meta} />
+          </p>
+        )}
+      </div>
+      {actions.length > 0 && (
+        <div className="topbar-actions">
+          {actions.map(({ label, href, primary, icon }) => (
+            <a
+              key={label}
+              className={cx('btn', primary ? 'btn-primary' : 'btn-secondary')}
+              href={href}
+            >
+              {icon && <Icon name={icon} />}
+              {label}
+            </a>
+          ))}
+        </div>
+      )}
+    </header>
   );
 }

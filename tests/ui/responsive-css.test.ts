@@ -1,81 +1,57 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const css = readFileSync(path.resolve(import.meta.dirname, '../../src/styles/globals.css'), 'utf8');
+const src = path.resolve(import.meta.dirname, '../../src');
+const read = (file: string) => readFileSync(path.join(src, file), 'utf8');
 
-/** Top-level rule bodies of a block like `@media (min-width: 1024px) { ... }`. */
-function mediaBlocks(query: string): string[] {
+/** What stands inside every block of a media query. */
+function media(css: string, query: string): string {
   const out: string[] = [];
-  let from = 0;
-  for (;;) {
+  for (let from = 0; ;) {
     const at = css.indexOf(`@media ${query}`, from);
-    if (at < 0) return out;
-    let depth = 0;
-    let i = css.indexOf('{', at);
-    const start = i + 1;
-    for (; i < css.length; i++) {
-      if (css[i] === '{') depth++;
-      if (css[i] === '}' && --depth === 0) break;
-    }
-    out.push(css.slice(start, i));
-    from = i;
+    if (at < 0) return out.join('\n');
+    const start = css.indexOf('{', at) + 1;
+    let end = start;
+    for (let depth = 1; depth; end++) depth += css[end] === '{' ? 1 : css[end] === '}' ? -1 : 0;
+    out.push(css.slice(start, end - 1));
+    from = end;
   }
 }
 
-/** Declarations of the first rule whose selector list is exactly `selector`. */
-function rule(source: string, selector: string): string {
-  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/,\s*/g, ',\\s*');
-  const m = new RegExp(`(?:^|[}\\s])${esc}\\s*\\{([^}]*)\\}`).exec(source);
-  if (!m) throw new Error(`rule not found: ${selector}`);
-  return m[1];
+/** Declarations of the first rule whose selector is exactly `selector`. */
+function rule(css: string, selector: string): string {
+  const found = new RegExp(
+    `(?:^|[}\\n])\\s*${selector.replace(/[.()[\]*]/g, '\\$&')}\\s*\\{([^}]*)\\}`,
+  );
+  const match = found.exec(css);
+  if (!match) throw new Error(`rule not found: ${selector}`);
+  return match[1];
 }
 
-describe('responsive shell CSS (1024px breakpoint)', () => {
-  const docked = mediaBlocks('(min-width: 1024px)').join('\n');
+describe('the frame on a phone', () => {
+  const css = read('components/shell/shell.module.css');
+  const phone = media(css, '(max-width: 900px)');
 
-  it('hides the sidebar by default and only shows it as a drawer when open', () => {
-    expect(rule(css, '.sidebar')).toMatch(/display:\s*none/);
-    expect(rule(css, '.app.drawer-open .sidebar')).toMatch(/display:\s*flex/);
-    expect(rule(css, '.app.drawer-open .sidebar')).toMatch(/position:\s*fixed/);
+  it('has its places along the bottom instead of in the bar', () => {
+    expect(rule(css, '.tabs')).toMatch(/display:\s*none/);
+    expect(rule(phone, '.tabs')).toMatch(/display:\s*(?:grid|flex)/);
+    expect(rule(phone, '.tabs')).toMatch(/position:\s*fixed/);
+    expect(rule(phone, '.bar .places,\n  .bar .add')).toMatch(/display:\s*none/);
   });
 
-  it('shows the hamburger below 1024px', () => {
-    expect(rule(css, '.menu-btn')).toMatch(/display:\s*inline-grid/);
+  it('keeps the end of a page above them', () => {
+    expect(rule(phone, '.main')).toMatch(/padding-bottom:\s*calc\(.*safe-area-inset-bottom/);
   });
+});
 
-  it('docks the sidebar and hides hamburger, close X and scrim at 1024px and up', () => {
-    expect(docked).toMatch(/\.sidebar,\s*\.app\.drawer-open \.sidebar\s*\{[^}]*display:\s*flex/);
-    expect(docked).toMatch(/position:\s*sticky/);
-    expect(docked).toMatch(/grid-template-columns:\s*208px/);
-    const hide = rule(
-      docked,
-      '.menu-btn,\n  .drawer-close,\n  .app.drawer-open .drawer-close,\n  .app.drawer-open .scrim',
-    );
-    expect(hide).toMatch(/display:\s*none/);
-  });
-
-  it('places the docked overrides after the drawer rules so they win', () => {
-    const media = css.indexOf('@media (min-width: 1024px)');
-    for (const sel of [
-      '.menu-btn {',
-      '.scrim {',
-      '.app.drawer-open .sidebar {',
-      '.app.drawer-open .scrim {',
-    ]) {
-      expect(css.indexOf(sel)).toBeGreaterThan(-1);
-      expect(css.indexOf(sel)).toBeLessThan(media);
-    }
-  });
-
-  it('keeps the scrim under the drawer and closed state hidden', () => {
-    const z = (s: string) => Number(/z-index:\s*(\d+)/.exec(rule(css, s))![1]);
-    expect(z('.app.drawer-open .sidebar')).toBeGreaterThan(z('.app.drawer-open .scrim'));
-    expect(rule(css, '.scrim')).toMatch(/display:\s*none/);
-    expect(rule(css, '.drawer-close')).toMatch(/display:\s*none/);
-  });
-
-  it('has balanced braces (no truncated rules)', () => {
-    expect(css.split('{').length).toBe(css.split('}').length);
-  });
+it('has balanced braces in every style sheet (no truncated rules)', () => {
+  const sheets = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((file) =>
+    file.endsWith('.css'),
+  );
+  expect(sheets.length).toBeGreaterThan(30);
+  for (const file of sheets) {
+    const css = read(file);
+    expect(css.split('{').length, file).toBe(css.split('}').length);
+  }
 });

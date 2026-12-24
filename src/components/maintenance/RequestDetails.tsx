@@ -37,7 +37,7 @@ export function RequestDetails({
             className="btn btn-secondary"
             href={maintenanceFormHref(request.propertyId, request.unit.id, returnTo, request.id)}
           >
-            Edit request
+            Edit repair
           </Link>
         )}
         <p className={styles.description}>{request.description || 'No description provided.'}</p>
@@ -103,7 +103,7 @@ export function RequestDetails({
             </button>
           </RequestActionForm>
         </div>
-        <section className={styles.section} aria-label="Request photos">
+        <section className={styles.section} aria-label="Repair photos">
           <h3>Photos</h3>
           {request.photos.length === 0 && <p className="muted">No photos yet.</p>}
           <div className={styles.photos}>
@@ -154,12 +154,7 @@ export function RequestDetails({
             <input type="hidden" name="requestId" value={request.id} />
             <label className="field">
               Comment
-              <textarea
-                name="comment"
-                maxLength={2000}
-                required
-                placeholder="Add an update for this request"
-              />
+              <textarea name="comment" maxLength={2000} required placeholder="Add an update" />
             </label>
             <button className="btn btn-secondary btn-sm" type="submit">
               Add comment

@@ -13,7 +13,7 @@ const tabs: { label: string; key: WorkspaceTab }[] = [
   { label: 'Leases', key: 'leases' },
   { label: 'Payments', key: 'payments' },
   { label: 'Returns & ROI', key: 'returns' },
-  { label: 'Maintenance', key: 'maintenance' },
+  { label: 'Repairs', key: 'maintenance' },
   { label: 'Media', key: 'media' },
 ];
 

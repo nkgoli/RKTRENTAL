@@ -28,12 +28,7 @@ export function UiShowcase() {
     <div className="stack" style={{ gap: 32 }}>
       <Section title="Page states">
         <div className="grid-2">
-          <EmptyState
-            scene="properties"
-            title="No results yet"
-            action="Back to dashboard"
-            href="/dashboard"
-          />
+          <EmptyState title="No results yet" action="Back to dashboard" href="/dashboard" />
           <LoadingState />
         </div>
       </Section>

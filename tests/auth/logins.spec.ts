@@ -223,10 +223,8 @@ test('an owner is added, given a property and invited, and starts over with a ne
   await client.property.update({ where: { id: property.id }, data: { ownerId: null } });
   const zoe = { name: 'Zoe Marsh', email: address('zoe') };
   await signInTo(page, '/tenants', manager.email, PASSWORD.manager);
-  await page
-    .getByRole('navigation', { name: 'People' })
-    .getByRole('link', { name: 'Owners' })
-    .click();
+  await page.getByRole('button', { name: /^Account menu/ }).click();
+  await page.getByRole('link', { name: 'Owners', exact: true }).click();
   const row = (name: string) => page.getByRole('row').filter({ hasText: name });
   await expect(row(olive.name)).toContainText('No login');
 

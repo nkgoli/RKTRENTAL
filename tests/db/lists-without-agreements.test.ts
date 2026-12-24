@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import DocumentsPage from '@/app/(manager)/documents/page';
-import { loadDashboardView } from '@/components/dashboard/assemble';
 import { leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
 import { loadReminderChoices } from '@/components/notifications/server';
 import type { AuthSession } from '@/lib/auth/session';
@@ -11,6 +10,7 @@ import { propertiesDb } from '@/lib/properties/data';
 import { loadTenantPayView } from '@/lib/tenant-pay';
 import { loadTenantHome } from '@/lib/tenant-portal';
 import { organizationTenants } from '@/lib/tenants/queries';
+import { loadToday } from '@/lib/today/load';
 import { loadPaymentsMonth, loadWorkspaceTimeline } from '@/lib/workspace/timeline-data';
 import { createLandlord } from './landlord';
 
@@ -68,7 +68,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
     const property = () => propertiesDb(manager.organizationId);
 
     it.each<[string, () => Promise<unknown>]>([
-      ['Home', () => loadDashboardView(manager.organizationId, now)],
+      ['Today and Homes', () => loadToday({ ...manager, subjectId: 'manager' })],
       ['Properties', () => property().listProperties()],
       ['Tenants', () => tenants().list({})],
       ['who is moving in', () => tenants().setupRows()],

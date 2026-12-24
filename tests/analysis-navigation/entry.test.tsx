@@ -47,14 +47,26 @@ beforeEach(() => {
     units: [{ id: 'unit-1', isImplicit: false }],
   });
   mocks.leases.mockResolvedValue([]);
+  const modal = HTMLDialogElement.prototype;
+  modal.showModal = function () {
+    this.open = true;
+  };
+  modal.close = function () {
+    this.open = false;
+  };
 });
 afterEach(cleanup);
 
-it('follows the real menu to explicit selection, selected dashboard and return selection', async () => {
+it('follows Find to explicit selection, selected dashboard and return selection', async () => {
   const user = userEvent.setup();
   const view = render(<ManagerShell>Dashboard</ManagerShell>);
-  const nav = within(document.getElementById('manager-sidebar')!);
-  const entry = nav.getByRole('link', { name: 'Rent analysis' });
+  const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+  const marked = () =>
+    nav.getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'true');
+  await user.click(screen.getByRole('button', { name: 'Find' }));
+  const entry = within(screen.getByRole('dialog', { name: 'Find' })).getByRole('link', {
+    name: 'Rent analysis',
+  });
   expect(entry.getAttribute('href')).toBe('/rent-analysis');
   entry.addEventListener('click', (event) => event.preventDefault());
   entry.focus();
@@ -71,10 +83,7 @@ it('follows the real menu to explicit selection, selected dashboard and return s
   await navigate(entry.getAttribute('href')!);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Choose a property');
   expect(screen.queryByRole('heading', { name: 'Every unit vs saved market rent' })).toBeNull();
-  expect(nav.getByRole('link', { name: 'Rent analysis' }).getAttribute('aria-current')).toBe(
-    'page',
-  );
-  expect(nav.getByRole('link', { name: 'Returns & ROI' }).hasAttribute('aria-current')).toBe(false);
+  expect(marked().map((link) => link.textContent)).toEqual(['Leasing']);
   const select = screen.getByRole('link', { name: /^Maple Court/ });
   expect(select.getAttribute('href')).toBe('/rent-analysis?property=authorized-maple');
   await navigate(select.getAttribute('href')!);

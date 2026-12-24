@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { Dots } from '@/components/ui/Dots';
 import styles from './maintenance.module.css';
 import {
   MAINTENANCE_PAGE_SIZE,
@@ -97,12 +98,14 @@ export function MaintenanceListFooter({
   return (
     <nav className="pager" aria-label="Request pagination">
       <p className="muted" style={{ fontSize: 13 }}>
-        {usesRecentWindow(query)
-          ? `Open + done in the last ${RECENT_DONE_DAYS} days · `
-          : query.allHistory
-            ? 'All history · '
-            : ''}
-        {total === 0 ? 'No matching requests' : `${first}\u2013${last} of ${total}`}
+        <Dots
+          items={[
+            usesRecentWindow(query)
+              ? `Open + done in the last ${RECENT_DONE_DAYS} days`
+              : query.allHistory && 'All history',
+            total === 0 ? 'No matching requests' : `${first}\u2013${last} of ${total}`,
+          ]}
+        />
       </p>
       {usesRecentWindow(query) && (
         <Link className="btn btn-ghost btn-sm" href={href({ allHistory: true, page: 1 })}>

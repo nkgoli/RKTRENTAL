@@ -12,6 +12,7 @@ import { addExpenseHref } from '@/lib/expenses/core';
 import { mortgagesHref } from '@/lib/mortgages/core';
 import type { Coverage } from '@/lib/returns/actual';
 import type { PeriodKey } from '@/lib/returns/period';
+import { Dots } from '@/components/ui/Dots';
 import { estimateValue, signed, usd, type ActualsState } from './RoiActuals';
 import { groups, type Values } from './fields';
 import styles from './returns-summary.module.css';
@@ -144,8 +145,7 @@ export function ActualsToComplete({
                   {item.label} · {coverageWord(item.status)}
                 </p>
                 <p className={styles.gapValue}>
-                  {item.value}
-                  {item.note && <small> · {item.note}</small>}
+                  <Dots items={[item.value, item.note && <small>{item.note}</small>]} />
                 </p>
               </div>
               <a href={item.href}>{item.link}</a>

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { RepairRequestCard } from '@/app/(tenant)/_components/RepairRequestCard';
+import { line } from '../support/line';
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -23,7 +24,7 @@ const request = {
 
 it('preserves the recorded category and exposes the same three labelled stages on every card', () => {
   render(<RepairRequestCard request={request} />);
-  expect(screen.getByText('Plumbing · Submitted Oct 21')).toBeTruthy();
+  expect(screen.getByText(line('Plumbing · Submitted Oct 21'))).toBeTruthy();
   const stages = screen.getByRole('list', { name: 'Repair stages' });
   expect(
     within(stages)

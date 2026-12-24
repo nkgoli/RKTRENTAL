@@ -687,7 +687,8 @@ describe('lease workspace', () => {
       },
     ];
     const activity = await render({ tab: 'activity' });
-    expect(activity).toContain('<strong>Signed · Morgan Owner</strong>');
+    // The name stands in the entry itself, so the date follows without it.
+    expect(wordsOf(activity)).toContain('Signed · Morgan OwnerNov 18, 2025');
     expect(activity).toContain('<strong>Back to a draft for changes</strong>');
     expect(activity).toContain('Signed lease agreement.pdf uploaded');
     expect(activity).not.toContain('Lease created');
@@ -703,8 +704,8 @@ describe('lease workspace', () => {
       },
     ];
     const noted = await render({ tab: 'activity' });
-    expect(noted).toMatch(
-      /<strong>Payment removed: \$22\.00 · Zelle · Dec 3, 2025<\/strong>(?:(?!<strong>).)*Jordan Mills/s,
+    expect(wordsOf(noted)).toContain(
+      'Payment removed: $22.00 · Zelle · Dec 3, 2025Dec 5, 2025 · Jordan Mills',
     );
     expect(noted).toContain('<strong>Lease created</strong>');
   });

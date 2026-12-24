@@ -19,7 +19,7 @@ import {
 } from '@/components/payments/ledger-view';
 import { RecordPayment } from '@/components/payments/RecordPayment';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { ActionGlyph, Alert, Avatar, Badge, cx } from '@/components/ui';
+import { ActionGlyph, Alert, Avatar, Badge, Dots, cx } from '@/components/ui';
 import { workspaceTabHref } from '@/components/workspace/routes';
 import { requireManagerRole } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
@@ -383,10 +383,11 @@ export default async function LeaseDetailPage({
             <Glyph name={item.look[0]} />
           </span>
           <span className={styles.eventText}>
-            <strong>{item.text}</strong>
+            <strong>
+              <Dots items={item.text} />
+            </strong>
             <small>
-              {formatDate(item.date)}
-              {item.by && ` · ${item.by}`}
+              <Dots items={[formatDate(item.date), item.by]} />
             </small>
           </span>
         </li>
@@ -502,7 +503,7 @@ export default async function LeaseDetailPage({
         <div>
           <dt>Rent</dt>
           <dd>
-            {money(lease.monthlyRent)} · due on the {dueDay}
+            <Dots items={[money(lease.monthlyRent), `due on the ${dueDay}`]} />
           </dd>
         </div>
         <div>

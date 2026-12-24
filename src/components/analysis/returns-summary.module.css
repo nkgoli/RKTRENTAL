@@ -91,7 +91,7 @@ p.caption {
 .gaps li[data-status='none'] p.gapValue {
   color: var(--design-danger);
 }
-.gapValue small {
+.gapValue :is(small, i) {
   font-size: 13px;
   font-weight: 400;
   color: var(--design-muted);

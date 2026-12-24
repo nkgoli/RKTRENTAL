@@ -13,6 +13,7 @@ const PAGES: Record<string, string[]> = {
     `${PROPERTY}/payments`,
     `${PROPERTY}/returns`,
     `${PROPERTY}/maintenance`,
+    `${PROPERTY}/listing`,
     '/tenants',
     '/tenants/seed-tenant-maple-11',
     '/applications',

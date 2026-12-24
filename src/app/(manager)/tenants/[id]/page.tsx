@@ -596,8 +596,9 @@ export default async function TenantDetailPage({
             {draftLease && (
               <>
                 <Alert>
-                  Lease for {unitLabel(draftLease)} is drafted for{' '}
-                  {formatDate(draftLease.startDate)}.
+                  {wholeDays(
+                    `Lease for ${unitLabel(draftLease)} is drafted for ${formatDate(draftLease.startDate)}.`,
+                  )}
                 </Alert>
                 <form action={moveInAction.bind(null, tenant.id)}>
                   <input type="hidden" name="leaseId" value={draftLease.id} />
@@ -611,7 +612,7 @@ export default async function TenantDetailPage({
             {activeLease && (
               <>
                 <p className={styles.muted}>
-                  Moved in {formatDate(movedIn)} · {unitLabel(activeLease)}.
+                  <Dots items={`Moved in ${formatDate(movedIn)} · ${unitLabel(activeLease)}`} />
                 </p>
                 <MoveOutDialog
                   tenantName={tenant.name}

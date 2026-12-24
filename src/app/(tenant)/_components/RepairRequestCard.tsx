@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { REPAIR_HUES } from '@/components/art/hues';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Dialog } from '@/components/ui/Dialog';
+import { Dots } from '@/components/ui/Dots';
 import { Progress } from '@/components/ui/Feedback';
 import { repairProgress, repairStatusLabel } from '@/lib/tenant-portal/core';
 import { parseDescription } from '../repairs/format';
@@ -100,11 +101,15 @@ export function RepairRequestCard({
         <Badge tone={statusTone[request.status]}>{repairStatusLabel(request.status)}</Badge>
       </div>
       <p className={styles.requestMeta}>
-        {category} ·{' '}
-        {request.status === 'DONE' && request.completedAt
-          ? `Completed ${shortDate(request.completedAt)}`
-          : `Submitted ${shortDate(request.createdAt)}`}
-        {request.vendorName ? ` · Vendor: ${request.vendorName}` : ''}
+        <Dots
+          items={[
+            category,
+            request.status === 'DONE' && request.completedAt
+              ? `Completed ${shortDate(request.completedAt)}`
+              : `Submitted ${shortDate(request.createdAt)}`,
+            request.vendorName && `Vendor: ${request.vendorName}`,
+          ]}
+        />
       </p>
       {request.status !== 'CANCELLED' && (
         <>

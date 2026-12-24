@@ -155,9 +155,17 @@
   grid-template-columns: 16px minmax(0, 1fr) 124px minmax(124px, auto) 50px;
   grid-template-areas: 'check main status amount view';
 }
-.row:has(.type) {
-  grid-template-columns: 68px minmax(0, 1fr) 124px minmax(124px, auto) 50px;
+/* The short list on a lease stands alone: its columns fit what they hold, the names get the rest. */
+.rows:has(.type) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) repeat(3, max-content);
+  column-gap: 12px;
+}
+.rows > .row:has(.type) {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   grid-template-areas: 'type main status amount view';
+  column-gap: 12px;
 }
 /* The late charge is the one to act on: a quiet inset row with its caption in danger. */
 .row[data-status='LATE'] {
@@ -389,7 +397,10 @@
   .check {
     align-self: start;
   }
-  .row:has(.type) {
+  .rows:has(.type) {
+    display: block;
+  }
+  .rows > .row:has(.type) {
     grid-template-columns: 68px minmax(0, 1fr) auto;
     grid-template-areas:
       'type main amount'

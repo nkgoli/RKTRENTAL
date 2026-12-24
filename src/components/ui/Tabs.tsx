@@ -1,16 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { cx } from './cx';
 
 export type TabItem = { label: string; href: string; active?: boolean; count?: number };
 
 /**
- * Underline tabs. When the strip is wider than its container (phone) the active tab is scrolled
- * into view and the strip fades at its scrollable edge instead of showing a bare scrollbar.
+ * When a strip is wider than its container (phone) the active tab is scrolled into view and the
+ * strip fades at its scrollable edge instead of showing a bare scrollbar.
  */
-export function Tabs({ items, label = 'Sections' }: { items: TabItem[]; label?: string }) {
+function useStrip(items?: TabItem[]) {
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = nav.current;
@@ -35,6 +35,22 @@ export function Tabs({ items, label = 'Sections' }: { items: TabItem[]; label?: 
       ro?.disconnect();
     };
   }, [items]);
+  return nav;
+}
+
+/** Links to the parts of one page, in a strip like the tabs. */
+export function JumpLinks({ label, children }: { label: string; children: ReactNode }) {
+  const nav = useStrip();
+  return (
+    <nav className="tabs" aria-label={label} ref={nav}>
+      {children}
+    </nav>
+  );
+}
+
+/** Underline tabs. */
+export function Tabs({ items, label = 'Sections' }: { items: TabItem[]; label?: string }) {
+  const nav = useStrip(items);
   return (
     <nav className="tabs" aria-label={label} ref={nav}>
       {items.map((t) => (

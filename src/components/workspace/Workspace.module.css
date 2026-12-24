@@ -148,27 +148,23 @@
 /* Two full lines, four tabs over three, keeping all destinations visible. */
 @media (max-width: 640px) {
   .tabs.tabs {
-    display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    flex-wrap: wrap;
     gap: 8px;
     overflow: visible;
     border-bottom: 0;
     mask-image: none;
   }
   .tabs > .tab {
-    grid-column: span 3;
+    flex: 1 1 auto;
     justify-content: center;
     margin-bottom: 0;
-    padding: 0 2px;
+    padding: 0 clamp(2px, (100vw - 312px) / 8, 10px);
     border: 1px solid var(--rr-border);
     border-radius: var(--rr-control-radius);
     background: var(--design-surface);
     color: var(--design-text);
     font-size: 13px;
     font-weight: 600;
-  }
-  .tabs > .tab:nth-child(n + 5) {
-    grid-column: span 4;
   }
   .tabs.tabs > .tab:focus-visible {
     border-radius: var(--rr-control-radius);
@@ -197,10 +193,5 @@
   }
   .switcher + :global(.btn) > span {
     display: none;
-  }
-}
-@media (pointer: coarse) {
-  .switcher select {
-    min-height: 44px;
   }
 }

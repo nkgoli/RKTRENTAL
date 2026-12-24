@@ -105,7 +105,7 @@ describe('scoped report and analysis access', () => {
       }),
     );
     expect(html).toContain('Income statement');
-    expect(html).toContain('Compare Cedar Row with projections');
+    expect(html).toContain('Compare with projections');
     expect(html).toContain(
       '/roi-analysis?property=p1&amp;view=actual&amp;period=CUSTOM&amp;from=2026-01&amp;to=2026-06',
     );

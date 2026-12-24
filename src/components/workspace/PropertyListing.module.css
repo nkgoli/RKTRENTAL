@@ -1,6 +1,5 @@
 .singleFamily { display: grid; gap: var(--rr-gap); }
 .tableWrap { overflow-x: auto; }
-.tableWrap table { min-width: 780px; }
 .tableWrap th { white-space: nowrap; }
 .count { color: var(--design-muted); font-size: 13px; }
 .intro { margin: 0; padding: 0 var(--rr-card-pad) 12px; color: var(--design-muted); font-size: 13px; }
@@ -8,7 +7,6 @@
 .positive { color: var(--rr-ok); }
 .negative { color: var(--design-danger); }
 @media (max-width: 640px) {
-  .tableWrap table { min-width: 0; }
   /* Card lines size to their text; the hidden column headers become short inline labels. */
   .tableWrap table td { height: auto; }
   .market::before { content: 'Market '; color: var(--design-muted); font-weight: 400; }

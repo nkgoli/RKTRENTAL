@@ -71,7 +71,7 @@ describe('lease documents', () => {
         <LeaseDocumentGrid leaseId="lease-1" documents={[]} withUploader />
       </ToastProvider>,
     );
-    expect(screen.getByText(/up to 25 MB each · visible to your tenant$/)).toBeTruthy();
+    expect(screen.getByText('Up to 25 MB each · visible to your tenant')).toBeTruthy();
   });
 
   it('keeps a file that is part of a lease sent for signature', async () => {

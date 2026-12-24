@@ -343,7 +343,7 @@ export function RentLedgerRows({
                 <span className={styles.chevron} data-closed={closed} aria-hidden="true" />
                 <strong>{group.heading}</strong>
                 <span className={styles.groupMeta}>
-                  {group.meta} · {balanceText(group.balanceCents)}
+                  <Dots items={[group.meta, balanceText(group.balanceCents)]} />
                 </span>
               </button>
             )}
@@ -366,7 +366,9 @@ export function RentLedgerRows({
                       {settled && (
                         <details className={styles.settled}>
                           <summary>
-                            <span>{settled.label}</span>
+                            <span>
+                              <Dots items={settled.label} />
+                            </span>
                             <small>Show each month</small>
                           </summary>
                           <ul className={styles.rows} aria-label={`${group.heading} · paid`}>

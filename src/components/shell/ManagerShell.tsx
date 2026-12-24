@@ -199,7 +199,9 @@ export function ManagerShell({
                       </a>
                     </p>
                   )}
-                  <h1>{title}</h1>
+                  <h1>
+                    <Dots items={title} />
+                  </h1>
                   {/* Reserve the viewer-local date line while the greeting hydrates. */}
                   {(meta || pathname === '/dashboard') && (
                     <p className={cx('topbar-sub', pathname === '/dashboard' && focus.homeMeta)}>

@@ -49,6 +49,9 @@
   padding: var(--rr-card-pad);
   min-width: 0;
 }
+.card > p + button {
+  margin-top: 16px;
+}
 /* Buttons default to the app's secondary pill; .primary is the primary pill. Shared
    `.btn` and `.chip` buttons keep their own look. */
 .workspace button:where(:not(:global(.btn), :global(.chip), [role='tab'])) {
@@ -647,11 +650,15 @@
   }
   .viewSelects {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: 8px;
     width: 100%;
   }
   .viewSelect {
     min-width: 0;
+  }
+  .viewSelect select {
+    padding-inline: 12px 28px;
   }
 }
 @media (min-width: 1024px) {

@@ -535,6 +535,10 @@
 .results label + label {
   border-top: 1px solid var(--rr-border);
 }
+/* The cross ends where the words of the rows do. */
+.people li > :global(.icon-btn) {
+  margin-right: -12px;
+}
 .applicant {
   flex: 1;
   cursor: pointer;
@@ -910,9 +914,10 @@
   font-weight: 500;
   letter-spacing: -0.02em;
 }
+/* The rows' frames reach past the search field, so what is in them stands on its lines. */
 .units {
   max-height: min(460px, 52vh);
-  margin: 0;
+  margin: 0 -10px;
   padding: 0;
   overflow-y: auto;
   border: 0;
@@ -933,7 +938,7 @@
 .units label {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-height: 46px;
   padding: 6px 10px;
   border-radius: 10px;
@@ -952,27 +957,32 @@
   flex: none;
   width: 18px;
   height: 18px;
-  margin: 0;
+  /* In the middle of the property's picture, so units stand below its name. */
+  margin: 0 7px;
   accent-color: var(--hue-ink);
 }
 .units label > span {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
+  max-width: 60%;
   font-weight: 500;
 }
 .units small {
   display: flex;
-  flex: none;
+  min-width: 0;
   align-items: center;
   gap: 10px;
   color: var(--design-muted);
   font-size: 13px;
+  text-align: right;
 }
 .pickerCard footer {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 4px 0 0 -16px;
+  margin-top: 4px;
+}
+.pickerCard footer :global(.btn-ghost) {
+  margin-left: -17px;
 }
 
 /* -------------------------------------------------------------------------------- Narrow */
@@ -1063,7 +1073,6 @@
   }
   .pickerCard footer {
     flex-wrap: wrap;
-    margin-left: 0;
   }
   .strip {
     padding: 8px 12px;
@@ -1106,6 +1115,29 @@
   }
 }
 @media (max-width: 480px) {
+  .units label,
+  .units small {
+    gap: 8px;
+  }
+  /* The narrower gap must not move the names off the property's line. */
+  .units label > span {
+    margin-left: 2px;
+  }
+  /* What a switch comes to stands below its name. */
+  .toggle {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    padding-block: 9px;
+  }
+  .toggle > :global(.switch) {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+  .toggleValue {
+    grid-row: 2;
+    font-size: 13px;
+  }
   .receipt th,
   .receipt td {
     white-space: normal;

@@ -72,6 +72,10 @@
   gap: 8px;
 }
 
+.filterFoot > :global(.btn-ghost) {
+  margin-right: -15px;
+}
+
 /* ---------- Panels ---------- */
 .columns {
   display: grid;
@@ -345,6 +349,16 @@
   margin: 4px 0 0 -9px;
 }
 
+@media (pointer: coarse) {
+  .documentPhotoActions :global(.icon-btn) {
+    width: 44px;
+  }
+
+  .documentPhotoActions {
+    margin-left: -13px;
+  }
+}
+
 /* ---------- Upload dialog ---------- */
 .uploadFields {
   display: grid;
@@ -401,11 +415,6 @@
     grid-column: 1 / -1;
   }
 
-  .documentFilters select {
-    padding-inline: 10px 24px;
-    font-size: 14px;
-  }
-
   .sortField {
     margin-left: 0;
     width: 100%;
@@ -436,5 +445,16 @@
   .uploadFields .destination {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .documentFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .documentFilters .kindField {
+    grid-column: 1 / -1;
   }
 }

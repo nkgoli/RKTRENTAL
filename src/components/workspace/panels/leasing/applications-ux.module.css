@@ -23,6 +23,12 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* As wide as each other, so what comes next for each of them starts on one line. */
+@media (min-width: 721px) {
+  .panel .person {
+    width: 240px;
+  }
+}
 .email {
   display: block;
   color: var(--design-muted);

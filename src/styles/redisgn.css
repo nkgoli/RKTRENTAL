@@ -309,8 +309,9 @@ body {
   .topbar {
     padding: 48px var(--rr-gutter) 32px;
   }
+  /* Smaller on a narrow screen, where the menu and the buttons leave a title little room. */
   .topbar h1 {
-    font-size: 34px;
+    font-size: clamp(29px, 2.7vw, 34px);
   }
   .topbar-sub,
   .topbar .topbar-sub {
@@ -536,7 +537,7 @@ a.summary-stat:hover {
 
 /* ---------- Controls ---------- */
 .btn {
-  min-height: 40px;
+  min-height: var(--rr-control);
   padding: 0 16px;
   border-radius: var(--rr-control-radius);
   font-weight: 600;
@@ -645,6 +646,14 @@ a.summary-stat:hover {
 .table td {
   padding: 12px 16px;
 }
+/* Below a wide screen the columns stand closer, so that a table fits into its card. */
+@media (max-width: 1279px) {
+  .table th,
+  .table tbody th,
+  .table td {
+    padding-inline: 8px;
+  }
+}
 /* The first and the last column stand on the lines of the card's heading. */
 .table :is(th, td):first-child {
   padding-left: 0;
@@ -682,29 +691,30 @@ a.summary-stat:hover {
 :is(.table .end, .row-end) .btn-ghost:not(:has(~ :not(dialog))) {
   margin-right: -15px;
 }
-/* The second line of a cell. */
-.table .two-lines small {
-  display: block;
-  color: var(--design-muted);
-  font-size: 12px;
+.table .end > .btn + .row-menu {
+  margin-left: 8px;
 }
 @media (pointer: coarse) {
-  :is(.table .end, .row-end) :is(.row-menu, .action-icon):not(:has(~ :not(dialog))) {
+  :is(.table .end, .row-end) .action-icon:not(:has(~ :not(dialog))) {
     margin-right: -14px;
   }
 }
-/* On a phone a menu stands beside all lines of its row. */
+/* On a phone the menus have a column of their own beside all lines of the rows, also where a row has none. */
 @media (max-width: 640px) {
-  .table[data-mobile='cards'] > tbody > tr:has(> .end > .row-menu:only-child) {
+  .table[data-mobile='cards'] > tbody > tr {
+    align-items: baseline;
+  }
+  .table[data-mobile='cards'] > tbody:has(> tr > .end > .row-menu) > tr {
     position: relative;
     padding-right: calc(var(--rr-card-pad) + 32px);
   }
-  .table[data-mobile='cards'] > tbody > tr > .end:has(> .row-menu:only-child) {
+  .table[data-mobile='cards'] > tbody > tr > .end > .row-menu {
     position: absolute;
-    grid-area: auto;
     top: calc(50% - 22px);
     right: var(--rr-card-pad);
-    margin: 0;
+  }
+  .table[data-mobile='cards'] > tbody > tr > .end:has(> .row-menu:only-child) {
+    display: contents;
   }
   /* The lines under a name start where the name starts, not under the picture. */
   .table[data-mobile='cards']
@@ -713,12 +723,11 @@ a.summary-stat:hover {
     > :is([data-cell='meta'], [data-cell='sub']) {
     padding-left: 44px;
   }
-  .table[data-mobile='cards'] .two-lines small {
-    display: inline;
-    font-size: inherit;
-  }
-  .table[data-mobile='cards'] .two-lines small::before {
-    content: '· ';
+  .table[data-mobile='cards']
+    > tbody
+    > tr:has(> [data-cell='title'] .avatar.sm)
+    > :is([data-cell='meta'], [data-cell='sub']) {
+    padding-left: 40px;
   }
 }
 .table .num {
@@ -755,11 +764,6 @@ a.summary-stat:hover {
   border-bottom-color: var(--design-primary);
   color: var(--design-primary);
 }
-/* Links to the parts of one page look the same, and wrap where tabs would scroll. */
-.jump-links {
-  flex-wrap: wrap;
-  gap: 0 24px;
-}
 @media (min-width: 1024px) {
   /* Nothing scrolls here, and the ring around a word may stand outside the strip. */
   .tabs {
@@ -777,7 +781,7 @@ a.summary-stat:hover {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
-  min-height: 40px;
+  min-height: var(--rr-control);
   padding: 3px;
   border: 1px solid var(--rr-border);
   border-radius: 20px;
@@ -806,11 +810,15 @@ a.summary-stat:hover {
 }
 @media (pointer: coarse) {
   .segmented > :is(a, button) {
-    min-height: 44px;
+    min-height: 36px;
   }
 }
 
 .chip {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
   padding: 6px 14px;
   border-color: var(--rr-border);
   color: var(--design-text);
@@ -820,6 +828,12 @@ a.summary-stat:hover {
   background: var(--design-primary);
   border-color: var(--design-primary);
   color: #fff;
+}
+@media (pointer: coarse) {
+  .chip {
+    min-height: 44px;
+    padding-block: 10.5px;
+  }
 }
 
 .search {

@@ -107,89 +107,79 @@ export default async function TenantHomePage() {
         home={{ seed: view.property.id, kind: homeKind(view.property.units) }}
       />
 
-      <div className={styles.homePrimary}>
-        <RentHero pay={view.pay} />
+      <RentHero pay={view.pay} />
 
-        <section aria-labelledby="quick-actions">
-          <h2 id="quick-actions" style={{ fontSize: 'var(--rr-h3)', marginBottom: 8 }}>
-            Quick actions
-          </h2>
-          <div className={styles.quickActions}>
-            <Link className="tile" href="/lease" data-hue="blue">
-              <span className="tile-icon">
-                <PortalIcon name="lease" />
-              </span>
-              My lease
-            </Link>
-            <Link className="tile" href="/repairs" data-hue="sun">
-              <span className="tile-icon">
-                <PortalIcon name="repair" />
-              </span>
-              Request repair
-            </Link>
-            <Link className="tile" href="/lease#documents" data-hue="aqua">
-              <span className="tile-icon">
-                <PortalIcon name="folder" />
-              </span>
-              Documents
-            </Link>
-          </div>
-        </section>
+      <section aria-labelledby="quick-actions" className={styles.actions}>
+        <h2 id="quick-actions">Quick actions</h2>
+        <div className={styles.quickActions}>
+          <Link className="tile" href="/lease" data-hue="blue">
+            <span className="tile-icon">
+              <PortalIcon name="lease" />
+            </span>
+            My lease
+          </Link>
+          <Link className="tile" href="/repairs" data-hue="sun">
+            <span className="tile-icon">
+              <PortalIcon name="repair" />
+            </span>
+            Request repair
+          </Link>
+          <Link className="tile" href="/lease#documents" data-hue="aqua">
+            <span className="tile-icon">
+              <PortalIcon name="folder" />
+            </span>
+            Documents
+          </Link>
+        </div>
+      </section>
 
-        {view.notice?.kind === 'renewal' && (
-          <RenewalNotice
-            notice={view.notice}
-            storageKey={`renewal:${view.leaseId}:${view.term.end.toISOString()}`}
-            contactEmail={view.managerEmail}
-            managerName={view.managerName}
+      {view.notice?.kind === 'renewal' && (
+        <RenewalNotice
+          notice={view.notice}
+          storageKey={`renewal:${view.leaseId}:${view.term.end.toISOString()}`}
+          contactEmail={view.managerEmail}
+          managerName={view.managerName}
+        />
+      )}
+      {view.notice?.kind === 'move-out' && (
+        <Alert tone="warning">
+          <p>
+            <strong>{view.notice.title}</strong>
+            <br />
+            <span className="muted">{view.notice.body}</span>
+          </p>
+        </Alert>
+      )}
+
+      {repair && (
+        <section aria-labelledby="open-repair" className={styles.half}>
+          <h2 id="open-repair">Open repair request</h2>
+          <RepairRequestCard
+            request={repair}
+            action={<Link href="/repairs">View request →</Link>}
           />
-        )}
-        {view.notice?.kind === 'move-out' && (
-          <Alert tone="warning">
-            <p>
-              <strong>{view.notice.title}</strong>
-              <br />
-              <span className="muted">{view.notice.body}</span>
-            </p>
-          </Alert>
-        )}
-      </div>
-
-      <div className={styles.homeSecondary}>
-        {repair && (
-          <section aria-labelledby="open-repair">
-            <h2 id="open-repair" style={{ fontSize: 18, marginBottom: 8 }}>
-              Open repair request
-            </h2>
-            <RepairRequestCard
-              request={repair}
-              action={<Link href="/repairs">View request →</Link>}
-            />
-          </section>
-        )}
-
-        <section aria-labelledby="announcements">
-          <h2 id="announcements" style={{ fontSize: 'var(--rr-h3)', marginBottom: 8 }}>
-            Announcements
-          </h2>
-          {view.activity.length === 0 ? (
-            <p className={styles.emptyNote}>No announcements yet.</p>
-          ) : (
-            // One compact line per item: what happened, then amount and date.
-            <ul className={styles.activity}>
-              {view.activity.slice(0, 4).map((item) => (
-                <li key={item.id}>
-                  <span className={styles.activityMark} data-tone={item.tone} aria-hidden="true">
-                    {item.tone === 'success' ? '\u2713' : item.tone === 'warning' ? '!' : '\u2026'}
-                  </span>
-                  <strong>{item.title}</strong>
-                  <span className={styles.activityDetail}>{item.detail}</span>
-                </li>
-              ))}
-            </ul>
-          )}
         </section>
-      </div>
+      )}
+
+      <section aria-labelledby="announcements" className={repair ? styles.half : undefined}>
+        <h2 id="announcements">Announcements</h2>
+        {view.activity.length === 0 ? (
+          <p className={styles.emptyNote}>No announcements yet.</p>
+        ) : (
+          // One compact line per item: what happened, then amount and date.
+          <ul className={styles.activity}>
+            {view.activity.slice(0, 4).map((item) => (
+              <li key={item.id}>
+                <span className={styles.activityMark} data-tone={item.tone} aria-hidden="true">
+                  {item.tone === 'success' ? '\u2713' : item.tone === 'warning' ? '!' : '\u2026'}
+                </span>
+                <strong>{item.title}</strong>
+                <span className={styles.activityDetail}>{item.detail}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

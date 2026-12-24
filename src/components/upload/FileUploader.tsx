@@ -376,6 +376,13 @@ export function FileUploader(props: FileUploaderProps) {
     setAnnouncement(`${item.name} set as cover.`);
   }
 
+  const limits = [
+    !props.hint && `Up to ${Math.round(MAX_FILE_BYTES / (1024 * 1024))} MB each`,
+    props.note,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <section className={styles.uploader} aria-label={props.label ?? 'File uploader'}>
       <div
@@ -395,8 +402,8 @@ export function FileUploader(props: FileUploaderProps) {
       >
         <p className={styles.dropTitle}>Drag and drop files here or browse</p>
         <p className={styles.dropHint}>
-          {props.hint ?? `${kind === 'photo' ? 'JPG, PNG or HEIC photos' : 'PDF, JPG, PNG, HEIC or Word'} · up to ${Math.round(MAX_FILE_BYTES / (1024 * 1024))} MB each`}
-          {props.note && ` · ${props.note}`}
+          {props.hint ?? (kind === 'photo' ? 'JPG, PNG or HEIC photos' : 'PDF, JPG, PNG, HEIC or Word')}{' '}
+          {limits && <span>{limits}</span>}
         </p>
         <button
           type="button"

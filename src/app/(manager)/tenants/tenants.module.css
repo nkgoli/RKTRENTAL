@@ -60,6 +60,18 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* The other columns come first: a long email address ends in "…". */
+@media (min-width: 641px) {
+  .directory [data-cell='title'] {
+    width: 28%;
+    max-width: 0;
+  }
+  .directory .person small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 
 /* Directory. */
 .filters {

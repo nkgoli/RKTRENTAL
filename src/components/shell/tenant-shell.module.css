@@ -2,6 +2,8 @@
   max-width: 640px;
   min-height: 100dvh;
   --rr-h2: 18px;
+  /* Fields as tall as the buttons. */
+  --rr-control: 44px;
 }
 
 .header {
@@ -12,9 +14,11 @@
   padding: 10px 16px;
 }
 
+/* Room to press around the mark, which itself stands on the page's line. */
 .header :global(.brand-mark) {
   width: 44px;
   height: 44px;
+  margin-left: -4px;
   transform: none;
   background: transparent;
   box-shadow: none;

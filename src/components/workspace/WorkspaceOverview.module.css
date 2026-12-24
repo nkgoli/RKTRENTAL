@@ -17,6 +17,12 @@
 .unitsArea:empty {
   display: none;
 }
+/* On a phone the words of the buttons do, and all three fit on the line. */
+@media (max-width: 640px) {
+  .bandActions > :not(:global(.action-icon)) svg {
+    display: none;
+  }
+}
 /* Phones follow property-mobile: units before the details panel. */
 .band {
   order: 1;
@@ -246,8 +252,14 @@
   outline: 3px solid var(--design-primary);
   outline-offset: -3px;
 }
-.tableWrap table {
-  min-width: 760px;
+/* With less room, the days of a lease stand below each other and say enough about the time left. */
+@media (max-width: 1139px) {
+  .term {
+    max-width: 120px;
+  }
+  .left {
+    display: none;
+  }
 }
 .striped tbody tr:nth-child(even) {
   background: var(--design-background);

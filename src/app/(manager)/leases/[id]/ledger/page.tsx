@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { AutoSubmitSelect, Badge, Button } from '@/components/ui';
+import { AutoSubmitSelect, Badge, Button, Dots } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { workspaceTabHref } from '@/components/workspace/routes';
 import { RecordPayment } from '@/components/payments/RecordPayment';
@@ -221,8 +221,13 @@ export default async function LeaseLedgerPage({
           />
           <div className={styles.caption}>
             <p>
-              Term to date · {formatMoney(ledger.chargedCents)} charged ·{' '}
-              {formatMoney(ledger.paidCents)} paid
+              <Dots
+                items={[
+                  'Term to date',
+                  `${formatMoney(ledger.chargedCents)} charged`,
+                  `${formatMoney(ledger.paidCents)} paid`,
+                ]}
+              />
             </p>
             {earlier.length > 0 && (
               <RentStartButton

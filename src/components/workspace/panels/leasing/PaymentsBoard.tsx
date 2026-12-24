@@ -5,6 +5,7 @@ import { useId, useState } from 'react';
 import { Avatar, Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
+import { Dots } from '@/components/ui/Dots';
 import { Field, FormRow, Input, Select } from '@/components/ui/Forms';
 import { Table } from '@/components/ui/Table';
 import { PaymentDialog } from '@/components/payments/PaymentDialog';
@@ -318,8 +319,12 @@ export function PaymentsBoard({
                         {/* Only a unit with no active lease says whose leases these were. */}
                         {u.status === 'ENDED' && u.endedLeaseCount > 0 && (
                           <small>
-                            Previous tenant · {u.endedLeaseCount} ended{' '}
-                            {u.endedLeaseCount === 1 ? 'lease' : 'leases'}
+                            <Dots
+                              items={[
+                                'Previous tenant',
+                                `${u.endedLeaseCount} ended ${u.endedLeaseCount === 1 ? 'lease' : 'leases'}`,
+                              ]}
+                            />
                           </small>
                         )}
                       </td>

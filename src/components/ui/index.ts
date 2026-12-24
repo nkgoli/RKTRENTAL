@@ -11,7 +11,7 @@ export { FileRow, Gallery, PhotoTile, UploadDropZone } from './Files';
 export { Check, Field, FormRow, Input, SearchInput, Select, Switch, Textarea } from './Forms';
 export { KanbanBoard, KanbanColumn, Ticket } from './Kanban';
 export { CellMain, Table, TableHead, TableRegion } from './Table';
-export { Tabs } from './Tabs';
+export { JumpLinks, Tabs } from './Tabs';
 export type { TabItem } from './Tabs';
 export { cx } from './cx';
 export {

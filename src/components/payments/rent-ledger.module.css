@@ -78,10 +78,12 @@
   outline: 3px solid var(--design-primary, #1e3a8a);
   outline-offset: 2px;
 }
+/* In one column with the boxes of the rows. */
 .selectAll {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
+  width: fit-content;
   min-height: 36px;
   color: var(--design-muted, #64748b);
   font-size: 13px;
@@ -127,6 +129,12 @@
 }
 .chevron[data-closed='true'] {
   transform: rotate(-45deg);
+}
+.group:has(.check) .groupToggle {
+  column-gap: 14px;
+}
+.group:has(.check) .chevron {
+  margin-inline: 4px;
 }
 .rows {
   margin: 0;
@@ -370,7 +378,11 @@
     grid-template-areas:
       'main amount'
       'status view';
+    align-items: baseline;
     gap: 6px 12px;
+  }
+  .check {
+    align-self: start;
   }
   .row:has(.type) {
     grid-template-columns: 68px minmax(0, 1fr) auto;
@@ -404,14 +416,36 @@
     margin-left: 20px;
     flex-basis: 100%;
   }
+  .selectAll,
+  .group:has(.check) .groupToggle {
+    column-gap: 12px;
+  }
+  .group:has(.check) .groupMeta {
+    margin-left: 28px;
+  }
 }
 @media (pointer: coarse) {
   .view,
   .selectAll {
     min-height: 44px;
   }
-  .check {
+  .check,
+  .selectAll input {
     width: 22px;
     height: 22px;
+  }
+  .row:has(.check) {
+    grid-template-columns: 22px minmax(0, 1fr) 124px minmax(124px, auto) 50px;
+  }
+  .group:has(.check) .chevron {
+    margin-inline: 7px;
+  }
+}
+@media (max-width: 640px) and (pointer: coarse) {
+  .row:has(.check) {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+  .group:has(.check) .groupMeta {
+    margin-left: 34px;
   }
 }

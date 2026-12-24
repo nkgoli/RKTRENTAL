@@ -296,9 +296,6 @@ export function PropertyForm({
           propertyValues={roi && initial ? valuesFrom(initial.roiInputs) : undefined}
         />
         <div className={styles.formActions}>
-          <Button type="submit" variant="primary" disabled={saving}>
-            {saving ? 'Saving…' : roi ? 'Save and return to ROI' : 'Save property'}
-          </Button>
           {onCancel ? (
             <Button type="button" variant="ghost" onClick={onCancel}>
               Cancel
@@ -308,6 +305,9 @@ export function PropertyForm({
               Cancel
             </a>
           )}
+          <Button type="submit" variant="primary" disabled={saving}>
+            {saving ? 'Saving…' : roi ? 'Save and return to ROI' : 'Save property'}
+          </Button>
         </div>
       </form>
       {adding && (

@@ -7,6 +7,7 @@ import { hueOf } from '@/components/art/hues';
 import { Scene } from '@/components/art/Scene';
 import { cx } from '@/components/ui';
 import ws from '@/components/lease-document/workspace.module.css';
+import { wholeDays } from '@/lib/properties/format';
 import { Glyph } from './icons';
 import styles from './lease-builder.module.css';
 import { useBuilderShell } from './useBuilderShell';
@@ -168,9 +169,9 @@ export function UnitPicker({
                           <span>{unit.name}</span>
                           <small id={`unit-${unit.id}`}>
                             {unit.draft ? (
-                              <span>Draft saved {unit.draft.saved}</span>
+                              <span>Draft saved {wholeDays(unit.draft.saved)}</span>
                             ) : (
-                              unit.lease && <span>{unit.lease}</span>
+                              unit.lease && <span>{wholeDays(unit.lease)}</span>
                             )}
                             <span className={cx('badge', tone)}>{status}</span>
                           </small>

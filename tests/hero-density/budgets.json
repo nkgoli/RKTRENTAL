@@ -38,19 +38,19 @@
       "height": 237,
       "nextTop": 496,
       "gap": 24,
-      "text": ["Review open balances", "Active tenants", "Leases ending in 60 days"]
+      "text": ["Review open balances", "Active tenants", "Ending in 60 days"]
     },
     "/tenants @tablet": {
       "height": 276,
       "nextTop": 575,
       "gap": 24,
-      "text": ["Review open balances", "Active tenants", "Leases ending in 60 days"]
+      "text": ["Review open balances", "Active tenants", "Ending in 60 days"]
     },
     "/tenants @mobile": {
       "height": 359,
       "nextTop": 699,
       "gap": 24,
-      "text": ["Review open balances", "Active tenants", "Leases ending in 60 days"]
+      "text": ["Review open balances", "Active tenants", "Ending in 60 days"]
     },
     "/leases @desktop": {
       "height": 241,

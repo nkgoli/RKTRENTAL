@@ -285,6 +285,11 @@
   .actions {
     align-items: stretch;
   }
+  /* The main button comes first, as in dialogs. */
+  .formCard .actions {
+    flex-direction: column-reverse;
+    flex-wrap: nowrap;
+  }
   .actions > * {
     flex: 1 1 auto;
     justify-content: center;

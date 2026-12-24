@@ -27,3 +27,22 @@
 .dots > span a:focus-visible {
   outline-offset: 0;
 }
+@media (min-width: 641px) {
+  .lines {
+    clip-path: none;
+  }
+  .lines > span {
+    margin-left: 0;
+  }
+  .lines > span > span {
+    display: block;
+    padding-left: 0;
+  }
+  .lines > span > span + span {
+    color: var(--design-muted);
+    font-size: 12px;
+  }
+  .lines i {
+    display: none;
+  }
+}

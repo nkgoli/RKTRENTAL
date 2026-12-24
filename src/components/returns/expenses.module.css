@@ -64,12 +64,6 @@ ul.categories {
 .table [data-cell='date'] :global(.badge) {
   margin-left: 8px;
 }
-/* On a tablet the shared table scrolls sideways, which would put "Edit" out of sight. */
-.table [data-cell='category'],
-.table [data-cell='details'],
-.table [data-cell='property'] {
-  white-space: normal;
-}
 .table [data-cell='details'] span {
   display: -webkit-box;
   overflow: hidden;
@@ -84,12 +78,6 @@ ul.categories {
     display: flex;
     width: fit-content;
     margin: 2px 0 0;
-  }
-}
-@media (min-width: 641px) and (max-width: 767px) {
-  .table th,
-  .table td {
-    padding-inline: 8px;
   }
 }
 @media (min-width: 1200px) {

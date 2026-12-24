@@ -7,6 +7,7 @@ import {
   Badge,
   Card,
   cx,
+  Dots,
   Pagination,
   Table,
   RowMenu,
@@ -133,7 +134,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
               { label: 'Active tenants', value: stats.activeTenants },
               { label: 'Move-ins (30 days)', value: stats.moveIns30 },
               {
-                label: 'Leases ending in 60 days',
+                label: 'Ending in 60 days',
                 value: stats.endingSoon,
                 href: '/leases?tab=expiring',
               },
@@ -239,14 +240,15 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                           </span>
                         </Link>
                       </th>
-                      <td data-cell="meta" className={cx('two-lines', styles.muted)}>
+                      <td data-cell="meta" className={styles.muted}>
                         {row.property && row.unit ? (
-                          <>
-                            {row.property.name}{' '}
-                            <small>
-                              {row.property.isImplicit ? 'Single-unit' : unitName(row.unit.number)}
-                            </small>
-                          </>
+                          <Dots
+                            lines
+                            items={[
+                              row.property.name,
+                              row.property.isImplicit ? 'Single-unit' : unitName(row.unit.number),
+                            ]}
+                          />
                         ) : (
                           'Not assigned'
                         )}
@@ -264,7 +266,9 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                         {row.balanceCents ? formatMoney(row.balanceCents / 100) : '—'}
                       </td>
                       <td data-cell="status">
-                        <Badge tone={STATUS_TONE[row.status]}>{STATUS_LABEL[row.status]}</Badge>
+                        <Badge tone={STATUS_TONE[row.status]}>
+                          {row.status === 'PAST' ? 'Past' : STATUS_LABEL[row.status]}
+                        </Badge>
                       </td>
                       <td data-cell="actions" className="end">
                         <RowMenu label={`Actions for ${row.name}`}>

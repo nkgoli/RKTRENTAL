@@ -7,7 +7,6 @@
   min-width: 0;
 }
 .repairs :global(.card) {
-  padding: 20px;
   box-shadow: 0 2px 3px #17233a14;
 }
 /* The top of the form, edge to edge in its card. */
@@ -16,8 +15,8 @@
   display: flex;
   align-items: center;
   min-height: 92px;
-  margin: -20px -20px 20px;
-  padding: 16px 170px 16px 20px;
+  margin: calc(-1 * var(--rr-card-pad)) calc(-1 * var(--rr-card-pad)) 20px;
+  padding: 16px 170px 16px var(--rr-card-pad);
   overflow: hidden;
   border-radius: 15px 15px 0 0;
   background: var(--hue-tint);
@@ -304,12 +303,10 @@
   .repairs {
     gap: 20px;
   }
-  .repairs :global(.card) {
-    padding: 16px;
-  }
   .formHeader {
-    margin: -16px -16px 18px;
-    padding: 14px 140px 14px 16px;
+    margin-bottom: 18px;
+    padding-block: 14px;
+    padding-right: 140px;
   }
   .formHeader svg {
     right: 10px;

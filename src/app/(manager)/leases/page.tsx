@@ -3,10 +3,10 @@ import { SummaryBand } from '@/components/ui/SummaryBand';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ScopedWorkspace } from '@/components/workspace/ScopedWorkspace';
 import { scopeFilterFrom, scopeQuery, type ScopeFilter } from '@/lib/workspace/scope';
-import { Avatar, Badge, Card, Tabs } from '@/components/ui';
+import { Avatar, Badge, Card, Dots, Tabs } from '@/components/ui';
 import { Pagination } from '@/components/ui/Pagination';
 import { requireManagerRole } from '@/lib/auth/access';
-import { formatMoney, initials, unitName } from '@/lib/properties/format';
+import { formatMoney, initials, unitName, wholeDays } from '@/lib/properties/format';
 import { endsWithin, isPastLease, nextLeases, nextStarts } from '@/lib/leases/current';
 import { listedTerm, signLabel } from '@/lib/leases/format';
 import { EXPIRING_DAYS, leasesDb, RENEW_DAYS, type LeaseListItem } from '@/lib/leases/queries';
@@ -173,7 +173,7 @@ export default async function LeasesPage({
                 <th scope="col" className="num">
                   Rent
                 </th>
-                <th scope="col">E-sign status</th>
+                <th scope="col">E-sign</th>
                 <th scope="col" className="end">
                   Actions
                 </th>
@@ -232,13 +232,18 @@ export default async function LeasesPage({
                         </div>
                       </div>
                     </td>
-                    <td data-cell="meta" className="two-lines">
-                      {property.name}{' '}
-                      <small>
-                        {lease.unit.isImplicit ? 'Single-unit' : unitName(lease.unit.number)}
-                      </small>
+                    <td data-cell="meta">
+                      <Dots
+                        lines
+                        items={[
+                          property.name,
+                          lease.unit.isImplicit ? 'Single-unit' : unitName(lease.unit.number),
+                        ]}
+                      />
                     </td>
-                    <td data-cell="sub">{listedTerm(lease, today, starts.get(lease.id))}</td>
+                    <td data-cell="sub">
+                      {wholeDays(listedTerm(lease, today, starts.get(lease.id)))}
+                    </td>
                     <td className="num" data-cell="amount">
                       <strong>{formatMoney(Number(lease.monthlyRent))}</strong>
                       <small className="muted">/mo</small>

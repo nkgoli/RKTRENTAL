@@ -94,6 +94,9 @@
 }
 /* On a phone the section says the state; the row keeps its menu and the bin of a draft. */
 @media (max-width: 640px) {
+  .leaseList {
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+  }
   .leaseStatus,
   .leaseActions > :global(.btn) {
     display: none;

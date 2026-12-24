@@ -35,9 +35,6 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
-.table {
-  min-width: 740px;
-}
 .table th,
 .table td {
   padding-top: 10px;
@@ -81,11 +78,15 @@
   .pageSize select {
     height: 44px;
   }
+  .step {
+    width: 44px;
+  }
 }
 /* Owner payouts: one total line, then the per-property amounts in two columns on wide screens. */
 .payoutHead {
   flex-wrap: wrap;
-  margin-bottom: 4px;
+  align-items: flex-start;
+  margin-bottom: 12px;
 }
 .payoutTitle {
   display: flex;
@@ -94,7 +95,7 @@
   gap: 8px 12px;
 }
 .payoutTotal {
-  margin: 0 0 12px;
+  margin: 4px 0 0;
   color: var(--design-muted);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
@@ -185,13 +186,9 @@
     max-height: none;
     overflow: visible;
   }
-  .table {
-    min-width: 0;
-  }
+}
+@media (min-width: 641px) and (max-width: 1139px) {
   .table [data-cell='meta'] {
-    font-size: 12px;
-  }
-  .table [data-cell='actions'] {
-    justify-content: flex-end;
+    max-width: 136px;
   }
 }

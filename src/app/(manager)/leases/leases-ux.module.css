@@ -33,9 +33,6 @@
   overflow-x: auto;
   min-width: 0;
 }
-.scroll table {
-  min-width: 700px;
-}
 .scroll :global(.row-menu) {
   position: relative;
   z-index: 2;
@@ -54,6 +51,12 @@
     overflow: visible;
   }
 }
+/* With less room, the first and the last day stand below each other. */
+@media (min-width: 641px) and (max-width: 1139px) {
+  .scroll td[data-cell='sub'] {
+    max-width: 120px;
+  }
+}
 @media (max-width: 640px) {
   .search,
   .search label {
@@ -61,9 +64,6 @@
   }
   .scroll {
     overflow: visible;
-  }
-  .scroll table {
-    min-width: 0;
   }
   /* The whole card opens the lease, so a renewal is one step further. */
   .scroll td[data-cell='actions']:not(:has(:global(:is(.row-menu, .action-danger)))) {

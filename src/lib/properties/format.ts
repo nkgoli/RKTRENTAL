@@ -12,6 +12,8 @@ export const formatMoney = (value: number | null | undefined) =>
 const day = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' });
 export const formatDate = (date: Date | null | undefined) => (date ? day(date) : '—');
 export const formatMonth = dateFormat({ month: 'short', year: 'numeric' });
+/** "Mar 1, 2026 – Dec 31, 2026" may wrap after its dash, but not within a day. */
+export const wholeDays = (text: string) => text.replace(/ (?=[\d–])/g, '\u00a0');
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

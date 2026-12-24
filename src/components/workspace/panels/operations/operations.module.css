@@ -10,10 +10,6 @@
   overflow-x: auto;
 }
 
-.tableWrap table {
-  min-width: 720px;
-}
-
 .emptyCell {
   padding: 32px var(--rr-card-pad) !important;
   text-align: center;
@@ -73,11 +69,14 @@
 /* Phones use the shared Table mobile="cards" layout (title and status, unit and priority,
    vendor). A second card grid here made the title span the status column and overlap rows. */
 @media (max-width: 640px) {
+  .requestDescription {
+    font-weight: 400;
+  }
+  .emptyCell {
+    padding-inline: 0 !important;
+  }
   .tableWrap {
     overflow: visible;
-  }
-  .tableWrap table {
-    min-width: 0;
   }
   /* Card lines size to their text, not the 44px desktop row height. */
   .tableWrap table td {

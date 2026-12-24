@@ -459,7 +459,9 @@ export default async function ApplicationsPage({
             {selectedSteps && <Steps steps={selectedSteps.steps} current={selectedSteps.current} />}
             <div className={styles.provider}>
               <div className={styles.providerText}>
-                <strong>{providerStatus.label}</strong>
+                <strong>
+                  <Dots items={providerStatus.label} />
+                </strong>
                 <small>
                   <Dots
                     items={

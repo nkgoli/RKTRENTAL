@@ -89,10 +89,10 @@ export default async function DashboardPage({
     0,
     ...dashboard.properties.map((p) => `${p.occupied}${p.unitCount}`.length),
   );
-  // As many rows in both lists, so that they line up side by side.
+  // Side by side, both lists share these rows, so that they line up.
   const renewals = dashboard.expiringLeases.slice(0, 5);
   const activity = dashboard.activity.slice(0, 5);
-  const listRows = { '--rows': Math.max(renewals.length, activity.length) } as CSSProperties;
+  const listRows = { '--rows': Math.max(1, renewals.length, activity.length) } as CSSProperties;
 
   return (
     <section className={styles.dashboard} aria-label="Manager dashboard">
@@ -125,8 +125,12 @@ export default async function DashboardPage({
           <>
             {rentRoll.openCount ? (
               <span className="danger">
-                {wholeUsd(rentRoll.openCents)} open across {plural(rentRoll.openCount, 'lease')}
-                {rentRoll.lateCount ? ` · ${rentRoll.lateCount} late` : ''}
+                <Dots
+                  items={[
+                    `${wholeUsd(rentRoll.openCents)} open across ${plural(rentRoll.openCount, 'lease')}`,
+                    rentRoll.lateCount ? `${rentRoll.lateCount} late` : '',
+                  ]}
+                />
               </span>
             ) : (
               <span className="muted">{later ?? 'No open rent balances this month'}</span>
@@ -173,7 +177,12 @@ export default async function DashboardPage({
             {rentRoll.lateCount ? (
               <>
                 <h3>
-                  {plural(rentRoll.lateCount, 'lease')} late · {wholeUsd(rentRoll.lateCents)}
+                  <Dots
+                    items={[
+                      `${plural(rentRoll.lateCount, 'lease')} late`,
+                      wholeUsd(rentRoll.lateCents),
+                    ]}
+                  />
                 </h3>
                 <p className={styles.small}>{listNames(rentRoll.lateTenants)}</p>
                 <Link className={styles.itemLink} href="/payments?filter=late">

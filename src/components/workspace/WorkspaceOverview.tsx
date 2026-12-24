@@ -11,7 +11,14 @@ import {
   paginate,
 } from '@/components/ui';
 import { SummaryBand, type SummaryStat } from '@/components/ui/SummaryBand';
-import { bedBath, formatDate, formatMoney, unitName as nameOf } from '@/lib/properties/format';
+import { cx } from '@/components/ui/cx';
+import {
+  bedBath,
+  formatDate,
+  formatMoney,
+  unitName as nameOf,
+  wholeDays,
+} from '@/lib/properties/format';
 import type { SavedOwner } from '@/lib/owners/service';
 import type { OverviewSignals, PropertyDetail, UnitDetail } from '@/lib/properties/data';
 import { ArchiveButton } from '@/app/(manager)/properties/_components/PropertyForm';
@@ -88,7 +95,7 @@ export function PaymentsSummary({
               {formatMoney(view.overdueCents / 100)} overdue to date
             </strong>
           )}
-          <span className="action-group">
+          <span className={`action-group ${styles.bandActions}`}>
             <Link className="btn btn-secondary btn-sm" href={href}>
               View payments
               <ActionGlyph name="arrow-right" />
@@ -338,7 +345,9 @@ function PropertyUnits({
                 Rent / month
               </th>
               <th scope="col">Lease term</th>
-              <th scope="col">Time left</th>
+              <th scope="col" className={styles.left}>
+                Time left
+              </th>
               <th scope="col">Status</th>
             </tr>
           </thead>
@@ -373,8 +382,10 @@ function PropertyUnits({
                   )}
                 </td>
                 <td className="num">{row.rent}</td>
-                <td className={row.unit.status === 'OCCUPIED' ? undefined : 'muted'}>{row.term}</td>
-                <td>{row.left}</td>
+                <td className={cx(styles.term, row.unit.status !== 'OCCUPIED' && 'muted')}>
+                  {wholeDays(row.term)}
+                </td>
+                <td className={styles.left}>{row.left}</td>
                 <td>
                   <Badge tone={row.status.tone}>{row.status.label}</Badge>
                 </td>

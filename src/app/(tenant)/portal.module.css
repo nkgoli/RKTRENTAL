@@ -1,18 +1,3 @@
-.sectionLinks {
-  display: flex;
-  gap: 20px;
-  border-bottom: 1px solid var(--rr-border);
-  overflow-x: auto;
-}
-.sectionLinks a {
-  flex: none;
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  font-weight: 600;
-  font-size: 13px;
-  color: var(--design-primary);
-}
 .document {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
@@ -207,19 +192,41 @@
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
 }
-.homePrimary,
-.homeSecondary {
-  display: grid;
-  gap: 20px;
-  align-content: start;
-  min-width: 0;
-}
-.homeGrid > .title {
-  grid-column: 1 / -1;
+.homeGrid h2 {
+  margin-bottom: 8px;
+  font-size: var(--rr-h3);
 }
 @media (min-width: 900px) {
+  .homeLease {
+    gap: 24px;
+  }
   .homeGrid {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .homeGrid > * {
+    grid-column: 1 / -1;
+  }
+  .homeGrid > :is(.rentHero, .actions, .half) {
+    grid-column: auto;
+  }
+  /* What is due and what there is to do stand side by side, so the heading above one of them goes. */
+  .actions {
+    display: grid;
+  }
+  .actions > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .half {
+    display: flex;
+    flex-direction: column;
+  }
+  .half > :last-child {
+    flex: 1;
   }
   .homeGrid .paymentRow {
     grid-template-columns: 1fr;
@@ -503,13 +510,6 @@
   }
   .homeLease .documents {
     padding: 16px;
-  }
-  .sectionLinks {
-    gap: 14px;
-    flex-wrap: wrap;
-  }
-  .sectionLinks a {
-    font-size: 12px;
   }
 }
 

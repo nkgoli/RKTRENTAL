@@ -232,7 +232,7 @@ describe('shared Rent ledger', () => {
       expect.stringContaining('September rent'),
     ]);
     expect(within(visible[1]).getByText(/Paid Sep 2, 2026/)).toBeTruthy();
-    const folded = screen.getByText('July – August 2026 · 2 rent charges · all paid');
+    const folded = screen.getByText(line('July – August 2026 · 2 rent charges · all paid'));
     expect(folded.closest('details')?.open).toBe(false);
     expect(
       within(visible[0])

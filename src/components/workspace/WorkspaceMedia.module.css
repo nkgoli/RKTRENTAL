@@ -21,8 +21,11 @@
 .error { color: var(--design-danger); font-size: 13px; }
 @media (max-width: 640px) {
   .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .actions button { min-height: 44px; min-width: 44px; }
 }
-@media (pointer: coarse) {
-  .actions button { min-height: 44px; min-width: 44px; }
+/* Two rows of equal buttons on every photo. */
+@media (max-width: 640px), (pointer: coarse) {
+  .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .actions button { min-height: 44px; padding-inline: 2px; }
+  .actions button.remove { margin-left: 0; }
+  .actions:not(:has(> :nth-child(3))) button { grid-column: 1 / -1; }
 }

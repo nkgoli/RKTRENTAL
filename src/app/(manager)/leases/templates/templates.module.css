@@ -139,10 +139,6 @@
   font-size: 12px;
   font-weight: 600;
 }
-.usage span + span::before {
-  content: '·';
-  margin-right: 8px;
-}
 
 /* Every state, one click from its lease. */
 .states {
@@ -190,7 +186,7 @@ dialog.gallery {
 }
 .choices {
   min-height: 0;
-  padding: 0 17px 20px;
+  padding: 0 13px 20px;
   overflow-y: auto;
   border-right: 1px solid var(--rr-border);
 }
@@ -202,8 +198,8 @@ dialog.gallery {
   align-items: center;
   gap: 8px;
   height: 52px;
-  margin: 0 -17px;
-  padding: 0 24px;
+  margin: 0 -13px;
+  padding: 0 20px;
   border-bottom: 1px solid var(--rr-border);
   background: var(--design-surface);
 }
@@ -323,7 +319,7 @@ dialog.gallery {
 }
 .preview {
   min-height: 0;
-  padding: 24px;
+  padding: 20px;
   overflow-y: auto;
   background: var(--hue-tint);
 }
@@ -347,7 +343,7 @@ dialog.gallery {
   accent-color: var(--design-primary);
 }
 
-@media (pointer: coarse) {
+@media (max-width: 640px) {
   .cardHead h2 {
     padding-top: 12px;
   }

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { plateHue, StatePlate } from '@/components/art/StatePlate';
-import { ConfirmDialog, RowMenu, useToast } from '@/components/ui';
+import { ConfirmDialog, Dots, RowMenu, useToast } from '@/components/ui';
 import { chipLook } from '@/components/lease-document/TemplateSheet';
 import { fillWording } from '@/lib/lease-create/fields';
 import { contentOf } from '@/lib/lease-create/template-content';
@@ -86,10 +86,14 @@ function TemplateCard({ template, homes }: { template: TemplateSummary; homes: s
           {template.hasDraft && template.version > 0 && <span className="badge info">Draft</span>}
         </p>
         <p className={styles.usage}>
-          <span>{count(template.usageCount, 'lease')}</span>
-          <span title={homes.join(', ') || undefined}>
-            {count(homes.length, 'property', 'properties')}
-          </span>
+          <Dots
+            items={[
+              count(template.usageCount, 'lease'),
+              <span key="homes" title={homes.join(', ') || undefined}>
+                {count(homes.length, 'property', 'properties')}
+              </span>,
+            ]}
+          />
         </p>
       </div>
     </li>

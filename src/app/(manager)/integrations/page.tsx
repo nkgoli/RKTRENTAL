@@ -11,7 +11,7 @@ import {
   PAYOUT_SCHEDULES,
   SCREENING_PACKAGES,
 } from '@/lib/integrations/settings';
-import { Badge, Button, ConfirmButton, NoticeToast } from '@/components/ui';
+import { Badge, Button, ConfirmButton, Dots, JumpLinks, NoticeToast } from '@/components/ui';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { providerActivityAt, providerSyncState } from '@/components/integrations/sync-state';
 import styles from '@/components/integrations/integrations.module.css';
@@ -52,7 +52,9 @@ function ProviderCard({ provider }: { provider: ProviderView }) {
           <ProviderLogo logo={provider.logo} connected={provider.connected} />
           <div>
             <h3>{provider.name}</h3>
-            <p className="muted">{provider.description}</p>
+            <p className="muted">
+              <Dots items={provider.description} />
+            </p>
           </div>
         </div>
         {provider.connected ? (
@@ -198,12 +200,12 @@ export default async function Page({
         meta={`${connected.length} of ${providers.length} providers connected`}
         actions={[]}
       />
-      <nav className="tabs jump-links" aria-label="Integration groups">
+      <JumpLinks label="Integration groups">
         <a href="#payment-reminders">Email and texts</a>
         <a href="#payments-providers">Payments</a>
         <a href="#screening-providers">Screening</a>
         <a href="#comps-providers">Rent comps</a>
-      </nav>
+      </JumpLinks>
       {error && <NoticeToast message={error} tone="error" />}
       {notice && <NoticeToast message={notice} />}
       {view.outages.map((provider) => (

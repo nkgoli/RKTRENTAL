@@ -300,12 +300,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                       </div>
                     </td>
                     <td data-cell="meta">
-                      <div className="cell-main">
-                        <div>
-                          <strong>{row.propertyName}</strong>
-                          <small>{row.singleUnit ? 'Single-unit' : unitName(row.unitLabel)}</small>
-                        </div>
-                      </div>
+                      <Dots
+                        lines
+                        items={[
+                          row.propertyName,
+                          row.singleUnit ? 'Single-unit' : unitName(row.unitLabel),
+                        ]}
+                      />
                     </td>
                     <td data-cell="amount" className="num">
                       {formatUsd(row.rentCents)}
@@ -318,64 +319,62 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                     <td data-cell="status">
                       <Badge tone={b.tone}>{b.label}</Badge>
                     </td>
-                    <td data-cell="actions">
-                      <div className="row-end">
-                        {row.status !== 'PAID' && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            href={recordHref(row.leaseId)}
-                            scroll={false}
+                    <td data-cell="actions" className="end">
+                      {row.status !== 'PAID' && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          href={recordHref(row.leaseId)}
+                          scroll={false}
+                        >
+                          Record payment
+                        </Button>
+                      )}
+                      <RowMenu label={`Actions for ${row.tenantName}`}>
+                        <Link href={`/leases/${row.leaseId}?tab=payments`}>Open ledger</Link>
+                        {row.status === 'LATE' && (
+                          // Opens the review only: /notifications rechecks the balance and
+                          // contacts, and nothing is sent until the manager confirms there.
+                          <Link
+                            href={`/notifications?leaseId=${row.leaseId}${row.tenantId ? `&tenantId=${row.tenantId}` : ''}&from=rent-roll${scopeSuffix}`}
                           >
-                            Record payment
-                          </Button>
+                            Send late-rent reminder
+                          </Link>
                         )}
-                        <RowMenu label={`Actions for ${row.tenantName}`}>
-                          <Link href={`/leases/${row.leaseId}?tab=payments`}>Open ledger</Link>
-                          {row.status === 'LATE' && (
-                            // Opens the review only: /notifications rechecks the balance and
-                            // contacts, and nothing is sent until the manager confirms there.
-                            <Link
-                              href={`/notifications?leaseId=${row.leaseId}${row.tenantId ? `&tenantId=${row.tenantId}` : ''}&from=rent-roll${scopeSuffix}`}
-                            >
-                              Send late-rent reminder
-                            </Link>
-                          )}
-                          {row.status === 'LATE' && row.lateFeeEligible && (
-                            <ConfirmButton
-                              label="Add late fee"
-                              title={`Add late fee for ${row.tenantName}?`}
-                              description="Adds the lease late fee to this month’s tenant ledger."
-                              confirmLabel="Add late fee"
-                              action={applyLateFeeAction}
-                              fields={{
-                                leaseId: row.leaseId,
-                                month,
-                                filter,
-                                propertyId: scope.propertyId,
-                                unitId: scope.unitId,
-                              }}
-                            />
-                          )}
-                          {row.lateFeeApplied && <small className="muted">Late fee applied</small>}
-                          {row.status === 'PAID' && row.lastPaymentId && (
-                            <ConfirmButton
-                              label="Refund"
-                              title={`Refund payment for ${row.tenantName}?`}
-                              description="Refunds the most recent settled payment in full and updates the tenant ledger."
-                              confirmLabel="Refund payment"
-                              action={refundPaymentAction}
-                              fields={{
-                                paymentId: row.lastPaymentId,
-                                month,
-                                filter,
-                                propertyId: scope.propertyId,
-                                unitId: scope.unitId,
-                              }}
-                            />
-                          )}
-                        </RowMenu>
-                      </div>
+                        {row.status === 'LATE' && row.lateFeeEligible && (
+                          <ConfirmButton
+                            label="Add late fee"
+                            title={`Add late fee for ${row.tenantName}?`}
+                            description="Adds the lease late fee to this month’s tenant ledger."
+                            confirmLabel="Add late fee"
+                            action={applyLateFeeAction}
+                            fields={{
+                              leaseId: row.leaseId,
+                              month,
+                              filter,
+                              propertyId: scope.propertyId,
+                              unitId: scope.unitId,
+                            }}
+                          />
+                        )}
+                        {row.lateFeeApplied && <small className="muted">Late fee applied</small>}
+                        {row.status === 'PAID' && row.lastPaymentId && (
+                          <ConfirmButton
+                            label="Refund"
+                            title={`Refund payment for ${row.tenantName}?`}
+                            description="Refunds the most recent settled payment in full and updates the tenant ledger."
+                            confirmLabel="Refund payment"
+                            action={refundPaymentAction}
+                            fields={{
+                              paymentId: row.lastPaymentId,
+                              month,
+                              filter,
+                              propertyId: scope.propertyId,
+                              unitId: scope.unitId,
+                            }}
+                          />
+                        )}
+                      </RowMenu>
                     </td>
                   </tr>
                 );
@@ -396,11 +395,22 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
 
       <section className="card" aria-labelledby="owner-payouts-heading">
         <div className={`card-header ${styles.payoutHead}`}>
-          <div className={styles.payoutTitle}>
-            <h3 id="owner-payouts-heading">Owner payouts</h3>
-            <Badge tone={overview.payoutReadyCents ? 'warning' : 'success'}>
-              {overview.payoutReadyCents ? 'Ready to send' : 'On schedule'}
-            </Badge>
+          <div>
+            <div className={styles.payoutTitle}>
+              <h3 id="owner-payouts-heading">Owner payouts</h3>
+              <Badge tone={overview.payoutReadyCents ? 'warning' : 'success'}>
+                {overview.payoutReadyCents ? 'Ready to send' : 'On schedule'}
+              </Badge>
+            </div>
+            <p className={styles.payoutTotal}>
+              <Dots
+                items={[
+                  `${formatUsd(overview.payoutReadyCents)} ready`,
+                  paidOut > 0 && `${formatUsd(paidOut)} sent`,
+                  soleOwner,
+                ]}
+              />
+            </p>
           </div>
           <ConfirmButton
             label="Send payouts"
@@ -414,15 +424,6 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
             fields={{ month, filter, propertyId: scope.propertyId, unitId: scope.unitId }}
           />
         </div>
-        <p className={styles.payoutTotal}>
-          <Dots
-            items={[
-              `${formatUsd(overview.payoutReadyCents)} ready`,
-              paidOut > 0 && `${formatUsd(paidOut)} sent`,
-              soleOwner,
-            ]}
-          />
-        </p>
         {paidOut > 0 && <Progress value={payoutShare} label="Owner payout share" />}
         {overview.unsent.length > 0 && (
           <ul className={styles.unsent} aria-label="Other months">

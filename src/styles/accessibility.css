@@ -66,9 +66,7 @@
   .topbar-actions .btn,
   .menu-btn,
   .drawer-close,
-  .nav a,
-  a.chip,
-  button.chip {
+  .nav a {
     min-height: 44px;
   }
   .field input,

@@ -65,6 +65,13 @@
   align-items: center;
   gap: 8px 12px;
 }
+/* On a phone it starts the line, below the name. */
+@media (max-width: 640px) {
+  .channelEnd {
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+  }
+}
 .channelResult,
 .channelError {
   flex-basis: 100%;

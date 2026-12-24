@@ -294,7 +294,7 @@
   align-items: center;
   justify-content: space-between;
   min-height: 64px;
-  padding: 0 24px;
+  padding: 0 max(24px, calc(50% - 416px));
   border-bottom: 1px solid var(--rr-border);
   background: var(--design-surface);
 }
@@ -319,7 +319,7 @@
   gap: 16px;
   height: 128px;
   margin-bottom: 20px;
-  padding: 0 28px;
+  padding: 0 24px;
   border-radius: 20px;
   background: var(--hue-tint);
 }
@@ -457,7 +457,7 @@
   }
   .listBody > header {
     height: 104px;
-    padding: 0 20px;
+    padding: 0 16px;
   }
   .listBody > header svg {
     width: 148px;

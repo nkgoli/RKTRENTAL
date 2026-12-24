@@ -109,7 +109,7 @@
   list-style: none;
 }
 @media (max-width: 640px) {
-  .ledger tbody > tr {
+  .ledger[data-mobile='cards'] > tbody > tr {
     padding-inline: 0;
   }
   .ledger td small {

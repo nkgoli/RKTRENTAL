@@ -58,7 +58,7 @@ export function ReturnsWorkspace({
               className="btn btn-secondary btn-sm"
               href={`/roi-analysis?${new URLSearchParams({ property: propertyId, view: 'actual', ...periodParams(returns.period) })}`}
             >
-              Compare {propertyName} with projections
+              Compare with projections
             </a>
             {returns.unitId && (
               <span className={styles.footNote}>

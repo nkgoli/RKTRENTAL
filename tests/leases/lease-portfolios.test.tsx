@@ -112,7 +112,7 @@ it('scoped current, draft and past sections keep setup, resume and renewal conte
 it('says since when a lease goes from month to month, and never that it expires', async () => {
   const [lease] = fixture.leases;
   Object.assign(lease, { term: 'MONTHLY', endDate: new Date('2026-01-31') });
-  const text = async (html: Promise<string>) => (await html).replace(/<[^>]+>/g, ' ');
+  const text = async (html: Promise<string>) => (await html).replace(/<[^>]+>|\u00a0/g, ' ');
   const since = /Month to month since Jan 1, 2026/g;
   expect((await text(list())).match(since)).toHaveLength(1);
   const panel = LeasesPanel({ organizationId: 'org', scope }).then(renderToStaticMarkup);

@@ -912,6 +912,15 @@ textarea.control {
     flex-wrap: wrap;
   }
 }
+@media (pointer: coarse) {
+  .back {
+    width: 44px;
+    height: 44px;
+  }
+  .bar .segments button {
+    height: 38px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .status[data-tone='busy']::before {
     animation: none;

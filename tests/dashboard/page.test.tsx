@@ -118,8 +118,8 @@ describe('dashboard presentation', () => {
     const html = renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve({}) }));
     expect(html).toContain('75% collected');
     expect(html).toContain('collected of $1,000 due this month');
-    expect(html).toContain('$300 open across 2 leases · 1 late');
-    expect(html).toContain('1 lease late · $250');
+    expect(wordsOf(html)).toContain('$300 open across 2 leases · 1 late');
+    expect(wordsOf(html)).toContain('1 lease late · $250');
     expect(html).toContain('Chloe Fisher');
     expect(html).not.toContain('Review each ledger');
     expect(wordsOf(html)).toContain('1 awaiting consent · 2 ready');

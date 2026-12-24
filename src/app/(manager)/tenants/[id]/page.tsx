@@ -35,6 +35,7 @@ import { addNoteAction, moveInAction, moveOutAction, updateTenantAction } from '
 import { AddNoteForm, EditTenantForm, MoveOutDialog } from '../TenantForms';
 import { tenantReturnHref } from '../navigation';
 import { PaymentHistory } from '../PaymentHistory';
+import { JumpLinks } from '@/components/ui/Tabs';
 import { NoticeToast } from '@/components/ui/Toast';
 import { LoginCard } from './LoginCard';
 import styles from '../tenants.module.css';
@@ -335,16 +336,16 @@ export default async function TenantDetailPage({
         </div>
       </section>
 
-      <nav className="tabs jump-links" aria-label="Tenant profile sections">
+      <JumpLinks label="Tenant profile sections">
         <a href="#contact">Contact</a>
         <a href="#login">Login</a>
-        <a href="#lease-summary">Lease summary</a>
+        <a href="#lease-summary">Lease</a>
         <a href="#payment-history">Payments</a>
         {(activeLease || repairs.length > 0) && <a href="#tenant-repairs">Repairs</a>}
         <a href="#tenant-documents">Documents</a>
-        <a href="#move-dates">Move-in / move-out</a>
-        <a href="#tenant-history">Notes and history</a>
-      </nav>
+        <a href="#move-dates">Move dates</a>
+        <a href="#tenant-history">History</a>
+      </JumpLinks>
 
       <div className="split">
         <div className="col">

@@ -86,9 +86,6 @@
 .tableScroll {
   border-radius: 8px;
 }
-.tableScroll table {
-  min-width: 540px;
-}
 .tableScroll th,
 .tableScroll td {
   font-variant-numeric: tabular-nums;
@@ -208,6 +205,12 @@
   color: var(--design-muted);
   font-size: 12px;
 }
+/* The longest heading gives way first. */
+@media (min-width: 641px) and (max-width: 1139px) {
+  .mobileReturns th {
+    white-space: normal;
+  }
+}
 @media (max-width: 1160px) {
   .charts {
     grid-template-columns: minmax(0, 1fr);
@@ -234,7 +237,6 @@
     width: 100%;
   }
   .tableScroll table {
-    min-width: 0;
     font-size: 11px;
   }
   .tableScroll th,
@@ -262,8 +264,7 @@
     padding: 16px;
     border-bottom: 1px solid var(--rr-border);
   }
-  .mobileReturns td,
-  .mobileYearly td {
+  .tableScroll :is(.mobileReturns, .mobileYearly) tbody > tr > td {
     display: block;
     padding: 0;
     border: 0;

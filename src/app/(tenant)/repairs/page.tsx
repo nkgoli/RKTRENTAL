@@ -1,4 +1,5 @@
 import { Alert } from '@/components/ui/Feedback';
+import { JumpLinks } from '@/components/ui/Tabs';
 import { requireTenantRole } from '@/lib/auth/access';
 import { repairStatusLabel } from '@/lib/tenant-portal';
 import { loadTenantRepairs } from './data';
@@ -7,7 +8,6 @@ import { Scene } from '@/components/art/Scene';
 import { RepairForm } from './RepairForm';
 import { PortalTitle } from '../_components/PortalTitle';
 import { RepairRequestCard } from '../_components/RepairRequestCard';
-import portal from '../portal.module.css';
 import styles from './repairs.module.css';
 import { EmptyState } from '@/components/RouteStates';
 
@@ -74,10 +74,10 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
         </Alert>
       )}
 
-      <nav className={portal.sectionLinks} aria-label="Repair sections">
+      <JumpLinks label="Repair sections">
         {view.canSubmit && <a href="#new-request">New repair request</a>}
         <a href="#your-requests">Your requests ({view.requests.length})</a>
-      </nav>
+      </JumpLinks>
       {view.canSubmit ? (
         <section className="card" id="new-request" aria-labelledby="new-request-title">
           <div className={styles.formHeader} data-hue="sun">

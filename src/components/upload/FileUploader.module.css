@@ -31,6 +31,9 @@
   color: var(--design-muted, #58677d);
   font-size: 12px;
 }
+.dropHint > span {
+  display: block;
+}
 /* An outline pill: the step or form around the drop zone keeps the one primary action. */
 .browseButton {
   background: var(--design-surface, #fff);

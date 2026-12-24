@@ -8,7 +8,9 @@ import {
   reconcileReminder,
   reminderHistory,
 } from '@/app/(manager)/notifications/actions';
+import { Dots } from '@/components/ui/Dots';
 import { Steps } from '@/components/ui/Feedback';
+import { formatDate } from '@/lib/properties/format';
 import {
   errorMessage,
   money,
@@ -62,7 +64,7 @@ function ChargeSummary({ snapshot }: { snapshot: ReminderSnapshot }) {
           <p className={styles.balanceLabel}>Overdue</p>
           <strong>{money(snapshot.amountCents)}</strong>
         </div>
-        <span className={styles.muted}>As of {snapshot.asOf} UTC</span>
+        <span className={styles.muted}>As of {formatDate(new Date(snapshot.asOf))}</span>
       </div>
       {fees > 0 && (
         <p>
@@ -86,7 +88,7 @@ function ChargeSummary({ snapshot }: { snapshot: ReminderSnapshot }) {
                   : c.kind === 'DEPOSIT'
                     ? 'Deposit'
                     : 'Other charge'}
-              <small>Due {c.dueDate}</small>
+              <small>Due {formatDate(new Date(c.dueDate))}</small>
             </span>
             <strong>{money(c.outstandingCents)} remaining</strong>
           </li>
@@ -457,7 +459,9 @@ export function ReminderWorkspace({
                       Remind {lease.tenants.map((t) => t.name).join(' & ') || 'tenants'} about{' '}
                       {money(snapshot.amountCents)}
                     </h2>
-                    <p className={styles.muted}>{lease.label}</p>
+                    <p className={styles.muted}>
+                      <Dots items={lease.label} />
+                    </p>
                   </div>
                 </div>
                 <ChargeSummary snapshot={snapshot} />

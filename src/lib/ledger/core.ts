@@ -477,7 +477,7 @@ export function ledgerReach(
 // ---------------------------------------------------------------------------------------- balances
 
 /** A deposit can go back this many days before the last day, or before the move-out is recorded. */
-const DEPOSIT_BACK_DAYS = 30;
+export const DEPOSIT_BACK_DAYS = 30;
 
 type EndedLease = Pick<
   LeaseTerms,

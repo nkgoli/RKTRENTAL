@@ -107,8 +107,10 @@ your initials.
 - **Expenses and returns** (`/returns`) — record expenses per property and
   review NOI, cash flow, cap rate, cash-on-cash return, ROI and yield. The
   rates are per year, whatever range you look at. **Rent collected** compares
-  what came in each month with the rent that was due. **Expenses** lists what was
-  spent, here and on each property's **Returns & ROI** tab. Click a category
+  what came in each month with the rent that was due. A deposit counts as
+  neither rent nor income, here or under **Money**, also when you keep it.
+  **Expenses** lists what was spent, here and on each property's
+  **Returns & ROI** tab. Click a category
   or search to find one, then **Edit** to put it right, move it to another
   property or remove it. An expense dated after this month is **Upcoming**:
   it counts once its month begins. Enter each loan under **Mortgages** with

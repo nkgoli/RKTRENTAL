@@ -68,6 +68,8 @@ The same everywhere, and nothing else is colored (`src/styles/color.css`, `data-
 - The sums and the rates are those of `/returns`: the same queries (`aggregateIncome`,
   `aggregateExpenses`), the same loan payments (`loansByMonth`), the same `computeReturns`.
   `tests/db/money.test.ts` compares the two.
+- What went to a deposit is no rent, here or on `/returns`. `depositsIn` (`src/lib/ledger/deposits.ts`)
+  splits every payment by the ledger's own rules, and `tests/db/deposits.test.ts` compares the two.
 - **Return** is the cap rate of twelve months: those until the end of what is shown, or until now.
 - `/money?when=2026-11` opens a month, `?when=2025` a year, `?property=<id>` a property, `?add=cost`
   or `?add=loan` a form. The single costs of a kind are loaded when it is opened, 30 at most; the rest

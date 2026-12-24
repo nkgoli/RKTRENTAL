@@ -57,6 +57,10 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Stripe's messages about payments are accepted. They were all refused, because the payments didn't say which company they belong to.
 - A partial refund made at Stripe takes off only what went back. It used to mark the whole payment as refunded, which made the full rent due again.
 
+### Deposits
+
+- A deposit no longer counts as rent or income. Money, Returns, its export and the Returns tab of a property leave it out, and so do their rates. A month in which somebody moved in used to look better than it was.
+
 ### Expenses
 
 - Every expense can be looked up, put right and removed. **Expenses** on Returns, and on the Returns tab of each property, lists them one by one below the categories. One that was entered wrongly used to stay that way.

@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
 import { toCents } from '@/lib/ledger/core';
+import { depositsIn } from '@/lib/ledger/deposits';
 import { currentPerHome } from '@/lib/leases/current';
 import { loanPayments } from '@/lib/mortgages/service';
 import { purchaseOf } from './purchase';
@@ -43,8 +44,9 @@ export async function aggregateIncome(
   const rows = await client.$queryRaw<{ propertyId: string; month: string; cents: bigint }[]>`
     SELECT u."propertyId" AS "propertyId",
            to_char(date_trunc('month', p."paidAt"), 'YYYY-MM') AS month,
-           (SUM(p.amount) * 100)::bigint AS cents
+           (SUM(p.amount - COALESCE(held.amount, 0)) * 100)::bigint AS cents
     FROM "Payment" p
+    LEFT JOIN (${depositsIn(organizationId)}) held ON held."paymentId" = p.id
     JOIN "Lease" l ON l.id = p."leaseId" AND l."organizationId" = p."organizationId"
     JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
     JOIN "Property" home ON home.id = u."propertyId" AND home."archivedAt" IS NULL
@@ -133,11 +135,11 @@ export type ReturnsOverview = {
 
 /**
  * Loads the returns overview for one organization and period. Archived
- * properties are in none of its figures. Income is the
- * rent ledger: SUCCEEDED payments whose paidAt falls in the period, attributed
- * to a property through lease -> unit. Costs are the Expense rows in the
- * period, and debt service is what fell due on the property's mortgages in it.
- * Scheduled rent takes the active leases for the length of the period.
+ * properties are in none of its figures. Income is the rent ledger: SUCCEEDED
+ * payments whose paidAt falls in the period, without what went to a deposit,
+ * attributed to a property through lease -> unit. Costs are the Expense rows in
+ * the period, and debt service is what fell due on the property's mortgages in
+ * it. Scheduled rent takes the active leases for the length of the period.
  */
 export async function loadReturnsOverview(
   organizationId: string,

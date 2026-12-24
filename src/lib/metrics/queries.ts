@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
 import { toCents } from '@/lib/ledger/core';
+import { depositsIn } from '@/lib/ledger/deposits';
 import { currentLease } from '@/lib/leases/current';
 import { loanPayments } from '@/lib/mortgages/service';
 import { type ResolvedPeriod } from '@/lib/returns/period';
@@ -80,8 +81,9 @@ export async function loadPropertyWorkspaceReturns(
     client.$queryRaw<{ unitId: string; month: string; cents: bigint }[]>`
       SELECT l."unitId" AS "unitId",
              to_char(date_trunc('month', p."paidAt"), 'YYYY-MM') AS month,
-             (SUM(p.amount) * 100)::bigint AS cents
+             (SUM(p.amount - COALESCE(held.amount, 0)) * 100)::bigint AS cents
       FROM "Payment" p
+      LEFT JOIN (${depositsIn(organizationId)}) held ON held."paymentId" = p.id
       JOIN "Lease" l ON l.id = p."leaseId" AND l."organizationId" = p."organizationId"
       JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
       WHERE p."organizationId" = ${organizationId}

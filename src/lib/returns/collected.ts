@@ -11,6 +11,7 @@ import {
   toCents,
   type RentSchedule,
 } from '@/lib/ledger';
+import { depositsIn } from '@/lib/ledger/deposits';
 
 type MoneyValue = { toString(): string } | string | number;
 
@@ -57,9 +58,9 @@ export function collectionMonths(
 }
 
 /**
- * What came in month by month beside the rent that was due, of one property or of all: whatever became
- * of the leases, and also from somebody who had left by then. Payments are summed in SQL, so five years
- * of them cost one query.
+ * What came in month by month, without deposits, beside the rent that was due, of one property or of
+ * all: whatever became of the leases, and also from somebody who had left by then. Payments are summed
+ * in SQL, so five years of them cost one query.
  */
 export async function loadCollectionSeries(
   organizationId: string,
@@ -87,8 +88,10 @@ export async function loadCollectionSeries(
       },
     }),
     client.$queryRaw<{ month: string; cents: bigint }[]>`
-      SELECT to_char(p."paidAt", 'YYYY-MM') AS month, (SUM(p.amount) * 100)::bigint AS cents
+      SELECT to_char(p."paidAt", 'YYYY-MM') AS month,
+             (SUM(p.amount - COALESCE(held.amount, 0)) * 100)::bigint AS cents
       FROM "Payment" p
+      LEFT JOIN (${depositsIn(organizationId)}) held ON held."paymentId" = p.id
       JOIN "Lease" l ON l.id = p."leaseId" AND l."organizationId" = p."organizationId"
       JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
       JOIN "Property" pr ON pr.id = u."propertyId" AND pr."organizationId" = u."organizationId"

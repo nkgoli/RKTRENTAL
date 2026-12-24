@@ -175,6 +175,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - On a phone, **Review reminder** next to a late charge no longer runs into **Details**.
 - Home counts occupied homes the way the property pages do, so the total and the list below it agree.
+- Home no longer counts cancelled repairs as open or shows one as urgent, and its line about applications has the numbers of the Applications page.
 - A tenant's lease page says how long the lease still runs. It said "Renewal pending" although nobody had started one.
 - Somebody who moved out sees which month's rent is still open.
 - A tenant's home shows open repairs from their own stay only. A new tenant saw the open request of the one before.

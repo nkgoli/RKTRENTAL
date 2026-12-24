@@ -52,17 +52,18 @@ export function planApplications(seed: number, now: Date, units: PlannedUnit[],
         ...(decided ? { decidedAt: day(at, 7), decidedBy: 'Jordan Mills',
           decisionReason: status === 'APPROVED' ? 'Demo household selected for next lease'
             : 'Demo household not selected' } : {}) });
+      // The app takes a consent of a connected provider or of its sandbox, 'mock'.
       if (status !== 'SUBMITTED') consents.push({ id: `demo-consent-${applicationId}`,
-        organizationId, applicationId, provider: 'demo-screening', consentedAt: day(at, 1),
+        organizationId, applicationId, provider: 'mock', consentedAt: day(at, 1),
         consentVersion: 'demo-1' });
       const reportStatus = options.archived ? 'archived' : status === 'SUBMITTED' ? 'invited'
-        : status === 'SCREENING' ? 'in_progress' : 'completed';
+        : status === 'SCREENING' ? 'pending' : 'complete';
       reports.push({ id: `demo-report-${applicationId}`, organizationId, applicationId,
-        provider: 'demo-screening', providerReference: `demo-screening:${applicationId}`,
+        provider: 'mock', providerReference: `demo-screening:${applicationId}`,
         status: reportStatus,
-        summary: reportStatus === 'invited' || reportStatus === 'in_progress' ? Prisma.JsonNull
+        summary: reportStatus === 'invited' || reportStatus === 'pending' ? Prisma.JsonNull
           : { creditScore: 640 + personIndex % 120, background: 'clear', eviction: 'clear' },
-        completedAt: reportStatus === 'invited' || reportStatus === 'in_progress' ? null : day(at, 5),
+        completedAt: reportStatus === 'invited' || reportStatus === 'pending' ? null : day(at, 5),
         createdAt: at });
     }
     groups.push(group);

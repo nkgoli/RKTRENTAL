@@ -1,6 +1,12 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import {
+  pipelineCounts,
+  stageOf,
+  stageSelect,
+  type PipelineCounts,
+} from '@/lib/applications/pipeline';
+import {
   COLLECTION_RANGES,
   EXPIRING_WINDOW_DAYS,
   loadCollectionSeries,
@@ -72,7 +78,7 @@ export type DashboardView = DashboardData & {
   attention: AttentionItem[];
   properties: DashboardProperty[];
   rentRoll: RentRollSummary;
-  applicationStatusCounts: { SUBMITTED: number; SCREENING: number; REVIEW: number };
+  applicationCounts: PipelineCounts;
   urgentRequest: UrgentRequest | null;
 };
 
@@ -165,7 +171,7 @@ export async function loadDashboardView(
   formatMoney: (cents: number) => string = (cents) => `$${(cents / 100).toFixed(2)}`,
   collectionRange: CollectionRange = '6M',
 ): Promise<DashboardView> {
-  const [data, series, leases, list, overview, applications, urgent] = await Promise.all([
+  const [data, series, leases, list, overview, apps, screening, urgent] = await Promise.all([
     loadDashboardData(organizationId, now, client),
     loadCollectionSeries(organizationId, now, COLLECTION_RANGES[collectionRange], client),
     client.lease.findMany({
@@ -189,13 +195,17 @@ export async function loadDashboardView(
         status: { in: ['SUBMITTED', 'SCREENING', 'REVIEW'] },
         unit: { property: { archivedAt: null } },
       },
-      select: { status: true },
+      select: stageSelect,
+    }),
+    client.providerConnection.findMany({
+      where: { organizationId, kind: 'SCREENING' },
+      select: { provider: true },
     }),
     client.maintenanceRequest.findFirst({
       where: {
         organizationId,
         priority: 'URGENT',
-        status: { not: 'DONE' },
+        status: { notIn: ['DONE', 'CANCELLED'] },
         property: { archivedAt: null },
       },
       orderBy: { createdAt: 'asc' },
@@ -211,7 +221,7 @@ export async function loadDashboardView(
     now,
   );
   const lateRows = overview.rows.filter((row) => row.status === 'LATE');
-  const countOf = (status: string) => applications.filter((a) => a.status === status).length;
+  const providers = screening.map((connection) => connection.provider);
   return {
     ...data,
     collection: series,
@@ -226,11 +236,7 @@ export async function loadDashboardView(
       lateCount: overview.lateCount,
       lateTenants: lateRows.map((row) => row.tenantName),
     },
-    applicationStatusCounts: {
-      SUBMITTED: countOf('SUBMITTED'),
-      SCREENING: countOf('SCREENING'),
-      REVIEW: countOf('REVIEW'),
-    },
+    applicationCounts: pipelineCounts(apps.map((a) => stageOf(a, providers))),
     urgentRequest: urgent
       ? {
           id: urgent.id,

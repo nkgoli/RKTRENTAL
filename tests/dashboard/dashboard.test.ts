@@ -202,6 +202,7 @@ describe('loadDashboardData', () => {
       { status: 'NEW', priority: 'URGENT' },
       { status: 'IN_PROGRESS', priority: 'NORMAL' },
       { status: 'DONE', priority: 'URGENT' },
+      { status: 'CANCELLED', priority: 'URGENT' },
     ]);
 
     const dashboard = await loadDashboardData('org-1', now, client, maintenanceBoard);

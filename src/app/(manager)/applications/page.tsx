@@ -14,12 +14,13 @@ import { requireManagerRole } from '@/lib/auth/access';
 import { hasCurrentConsent, type ApplicationStatus } from '@/lib/screening/policy';
 import { isSandboxEnabled } from '@/lib/providers/sandbox';
 import {
-  applicationStage,
   currentScreeningConsent,
   pipelineCounts,
   pipelineDetail,
   reviewSteps,
   screeningProviderStatus,
+  stageOf,
+  stageSelect,
 } from '@/lib/applications/pipeline';
 import { invitationLinkConfigurationError } from '@/lib/applications/link-config';
 import { recordDecision, requestScreening } from './actions';
@@ -132,14 +133,7 @@ export default async function ApplicationsPage({
         ...scopeWhere,
         status: { in: openStatuses },
       },
-      select: {
-        id: true,
-        status: true,
-        consents: {
-          select: { provider: true, consentedAt: true, consentVersion: true, revokedAt: true },
-        },
-        reports: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true } },
-      },
+      select: stageSelect,
     }),
   ]);
   const selected = params.applicant
@@ -161,18 +155,10 @@ export default async function ApplicationsPage({
   const providers = connections.map((item) => item.provider);
   const providerStatus = screeningProviderStatus(connections, isSandboxEnabled());
   const linksUnavailable = invitationLinkConfigurationError();
-  const stageOf = (application: {
-    status: ApplicationStatus;
-    consents: Parameters<typeof currentScreeningConsent>[0];
-    reports: { status: string }[];
-  }) =>
-    applicationStage({
-      status: application.status,
-      consent: Boolean(currentScreeningConsent(application.consents, providers)),
-      reportStatus: application.reports[0]?.status,
-    });
   const counts = pipelineCounts(
-    pipelineRows.filter((row) => openStatuses.includes(row.status)).map(stageOf),
+    pipelineRows
+      .filter((row) => openStatuses.includes(row.status))
+      .map((row) => stageOf(row, providers)),
   );
 
   const selectedConsent = selected
@@ -212,7 +198,7 @@ export default async function ApplicationsPage({
       : !consent
         ? 'consent-status'
         : undefined;
-  const selectedStage = selected ? stageOf(selected) : null;
+  const selectedStage = selected ? stageOf(selected, providers) : null;
   const selectedSteps = selectedStage
     ? reviewSteps(selectedStage, Boolean(selected?.promotedTenantId))
     : null;
@@ -335,7 +321,7 @@ export default async function ApplicationsPage({
           {ordered.length ? (
             <ul className={styles.applicantRows}>
               {ordered.map((application) => {
-                const stage = stageOf(application);
+                const stage = stageOf(application, providers);
                 const hasConsent = stage !== 'awaiting-consent';
                 const appReport = objectSummary(application.reports[0]?.summary);
                 const needsReview =

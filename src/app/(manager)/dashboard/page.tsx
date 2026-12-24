@@ -66,7 +66,7 @@ export default async function DashboardPage({
     loadDashboardView(session.organizationId, now, undefined, formatUsd, range),
     emailTrouble(session),
   ]);
-  const { rentRoll, applicationStatusCounts: apps, urgentRequest } = dashboard;
+  const { rentRoll, applicationCounts: apps, urgentRequest } = dashboard;
   const collectionPercent = percentPaid(rentRoll.paidCents, rentRoll.dueCents);
   const later =
     !rentRoll.openCount && rentRoll.dueCents > rentRoll.paidCents
@@ -79,9 +79,10 @@ export default async function DashboardPage({
     (trouble ? 1 : 0);
   const vacant = Math.max(0, dashboard.unitsTotal - dashboard.unitsOccupied);
   const appBreakdown = [
-    apps.SUBMITTED && `${apps.SUBMITTED} awaiting consent`,
-    apps.SCREENING && `${apps.SCREENING} screening`,
-    apps.REVIEW && `${apps.REVIEW} ready`,
+    apps.awaitingConsent && `${apps.awaitingConsent} awaiting consent`,
+    apps.readyToScreen && `${apps.readyToScreen} to screen`,
+    apps.screening && `${apps.screening} screening`,
+    apps.ready && `${apps.ready} ready`,
   ].filter(Boolean);
   // Every count gets the width of the longest one, so that all bars end at the same place.
   const digits = Math.max(

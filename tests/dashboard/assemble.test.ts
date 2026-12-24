@@ -179,6 +179,17 @@ describe('loadDashboardView', () => {
       payments: [],
       events: [],
     };
+    const consent = {
+      provider: 'transunion',
+      consentedAt: new Date('2026-10-01T00:00:00Z'),
+      consentVersion: '1',
+      revokedAt: null,
+    };
+    const applications = [
+      { status: 'SUBMITTED', consents: [], reports: [] },
+      { status: 'SUBMITTED', consents: [consent], reports: [] },
+      { status: 'REVIEW', consents: [consent], reports: [{ status: 'complete' }] },
+    ];
     const client = {
       unit: {
         findMany: vi.fn().mockResolvedValue([
@@ -187,7 +198,12 @@ describe('loadDashboardView', () => {
         ]),
       },
       lease: { findMany: vi.fn().mockResolvedValue([lease]) },
-      application: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]) },
+      application: {
+        count: vi.fn().mockResolvedValue(3),
+        // Once for the latest activity, and once for where every open application stands.
+        findMany: vi.fn(({ select }) => Promise.resolve(select ? applications : [])),
+      },
+      providerConnection: { findMany: vi.fn().mockResolvedValue([{ provider: 'transunion' }]) },
       property: { findMany: vi.fn().mockResolvedValue([property]) },
       maintenanceRequest: { findFirst: vi.fn().mockResolvedValue(null) },
       document: {
@@ -216,8 +232,18 @@ describe('loadDashboardView', () => {
       openCents: 100_000,
       lateTenants: ['Alex Rivera'],
     });
-    expect(view.applicationStatusCounts).toEqual({ SUBMITTED: 0, SCREENING: 0, REVIEW: 0 });
+    expect(view.applicationCounts).toEqual({
+      toReview: 3,
+      awaitingConsent: 1,
+      readyToScreen: 1,
+      screening: 0,
+      ready: 1,
+    });
     expect(view.urgentRequest).toBeNull();
+    expect(vi.mocked(client.maintenanceRequest.findFirst).mock.calls[0]?.[0]?.where).toMatchObject({
+      priority: 'URGENT',
+      status: { notIn: ['DONE', 'CANCELLED'] },
+    });
     expect(view.collection).toHaveLength(6);
     expect(view.collection.at(-1)).toEqual({
       key: '2026-10',

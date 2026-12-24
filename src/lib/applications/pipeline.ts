@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { hasCurrentConsent, type ApplicationStatus } from '@/lib/screening/policy';
 import { findProvider } from '@/lib/integrations/catalog';
 import { SETTINGS_PROVIDER } from '@/lib/integrations/settings';
@@ -50,6 +51,30 @@ export function applicationStage({
   // Consent recorded, but no usable report yet (never run, or a failed report to run again).
   return 'ready-to-screen';
 }
+
+/** What a query reads of an application for stageOf. */
+export const stageSelect = {
+  status: true,
+  consents: {
+    select: { provider: true, consentedAt: true, consentVersion: true, revokedAt: true },
+  },
+  reports: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true } },
+} satisfies Prisma.ApplicationSelect;
+
+/** The stage of an application, given the organization's screening providers. */
+export const stageOf = (
+  application: {
+    status: ApplicationStatus;
+    consents: readonly ConsentRow[];
+    reports: readonly { status: string }[];
+  },
+  providers: readonly string[],
+) =>
+  applicationStage({
+    status: application.status,
+    consent: Boolean(currentScreeningConsent(application.consents, providers)),
+    reportStatus: application.reports[0]?.status,
+  });
 
 export type PipelineCounts = {
   /** Undecided submitted applications. Invitations and drafts never count. */

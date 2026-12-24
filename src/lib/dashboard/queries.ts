@@ -341,6 +341,9 @@ export async function loadDashboardData(
     maintenanceBoard(organizationId),
   ]);
 
+  const openRequests = maintenanceRequests.filter(
+    ({ status }) => status !== 'DONE' && status !== 'CANCELLED',
+  );
   // As on the property pages: a home is taken from the day its lease is sent until it is ended.
   const unitsOccupied = units.filter((unit) => unit.status === 'OCCUPIED').length;
   const activeMonthLeases = leases.filter(
@@ -455,10 +458,8 @@ export async function loadDashboardData(
     overdueCents: overdue.overdueCents,
     overdueLeaseCount: overdue.overdueLeaseCount,
     openApplications,
-    openMaintenanceRequests: maintenanceRequests.filter((request) => request.status !== 'DONE').length,
-    urgentMaintenanceRequests: maintenanceRequests.filter(
-      (request) => request.status !== 'DONE' && request.priority === 'URGENT',
-    ).length,
+    openMaintenanceRequests: openRequests.length,
+    urgentMaintenanceRequests: openRequests.filter(({ priority }) => priority === 'URGENT').length,
     expiringLeases: expiryLeases.slice(0, 6),
     activity: activity.slice(0, 6),
   };

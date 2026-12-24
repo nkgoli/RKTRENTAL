@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
+import { pipelineCounts, stageOf, stageSelect } from '../../src/lib/applications/pipeline';
 import { computeBalance, toCents } from '../../src/lib/ledger/core';
 import { createStorageAdapter } from '../../src/lib/storage/config';
 import { photoLimits } from '../../src/lib/storage/photo-limits';
@@ -34,7 +35,11 @@ describe('seeded database audit', () => {
       expect(lateFees).toBeGreaterThan(0);
       expect(returned).toBeGreaterThan(0);
       expect(refunds).toBeGreaterThan(0);
-      expect(new Set(reports.map((report) => report.status))).toEqual(new Set(['invited', 'in_progress', 'completed', 'archived']));
+      expect(new Set(reports.map((report) => report.status))).toEqual(new Set(['invited', 'pending', 'complete', 'archived']));
+      // The Applications page has somebody at each of its three stages.
+      const stages = await db.application.findMany({ where: { organizationId }, select: stageSelect });
+      const { awaitingConsent, screening, ready } = pipelineCounts(stages.map((row) => stageOf(row, [])));
+      expect(Math.min(awaitingConsent, screening, ready)).toBeGreaterThan(0);
       for (const unit of units) expect(maintenance.filter((request) => request.unitId === unit.id).length).toBeGreaterThanOrEqual(10);
       // Nothing has happened yet that is still to come, whichever day the data is made on.
       const later = { gt: new Date() };

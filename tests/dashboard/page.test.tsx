@@ -50,7 +50,7 @@ const empty: DashboardView = {
     lateCount: 0,
     lateTenants: [],
   },
-  applicationStatusCounts: { SUBMITTED: 0, SCREENING: 0, REVIEW: 0 },
+  applicationCounts: { toReview: 0, awaitingConsent: 0, readyToScreen: 0, screening: 0, ready: 0 },
   urgentRequest: null,
 };
 
@@ -91,7 +91,7 @@ describe('dashboard presentation', () => {
         lateTenants: ['Chloe Fisher'],
       },
       openApplications: 3,
-      applicationStatusCounts: { SUBMITTED: 1, SCREENING: 0, REVIEW: 2 },
+      applicationCounts: { ...empty.applicationCounts, toReview: 3, awaitingConsent: 1, ready: 2 },
       urgentRequest: {
         id: 'req-1',
         title: 'Kitchen sink leak',

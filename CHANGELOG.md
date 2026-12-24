@@ -176,7 +176,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Cards, rows, labels, figures and buttons line up on every page, for managers and tenants, on laptops, tablets and phones. Cards that follow each other are 24 pixels apart everywhere.
 - Wide tables stay inside their card on tablets and small laptops. On a phone, the first tables of **Returns & ROI** fit the screen, also while a **What if** is open, and **View all 10 years** no longer makes the page twice as wide.
 - In tables, short values such as dates, sizes and occupancy stay on one line in every row. An address that needs a second line starts it with the city, and facts with a dot between them move down whole.
-- Every drop-down list has the same arrow. Dialogs share one title line, and one width on a phone.
+- Every drop-down list has the same arrow and room for the words chosen in it. Dialogs share one title line, and one width on a phone.
 - In forms, **Cancel** comes first and the button that saves is the last one on the right.
 - The two columns of a tenant's page and of a draft lease end close to each other, without a large empty card. A tenant's page shows six payments at a time and the five latest entries of the history, with **Show all** for the rest.
 - A browser test measures the main pages at three widths, so that cards and tables stay in line.

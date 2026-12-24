@@ -13,7 +13,7 @@ export const PAYOUT_SCHEDULES = [
   { value: 'weekly', label: 'Weekly' },
 ] as const;
 export const SCREENING_PACKAGES = [
-  { value: 'smartmove-plus', label: 'SmartMove Plus · credit, background, eviction' },
+  { value: 'smartmove-plus', label: 'SmartMove Plus · full report' },
   { value: 'smartmove-basic', label: 'SmartMove Basic · credit' },
   { value: 'checkr-background', label: 'Checkr · background check' },
 ] as const;

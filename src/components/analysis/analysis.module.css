@@ -676,15 +676,28 @@
   }
   .viewSelects {
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-columns: minmax(0, 11fr) minmax(0, 13fr);
     gap: 8px;
     width: 100%;
   }
   .viewSelect {
     min-width: 0;
   }
-  .viewSelect select {
-    padding-left: 12px;
+  .viewSelects .viewSelect select {
+    padding-inline: 10px 30px;
+  }
+  /* Where the browser can, both make room for the words chosen in them, on two lines if need be. */
+  @supports (field-sizing: content) {
+    .viewSelects {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .viewSelect {
+      flex: 1 1 auto;
+    }
+    .viewSelect select {
+      field-sizing: content;
+    }
   }
 }
 /* The narrowest phones: the heading's buttons stay on one line inside the page. */

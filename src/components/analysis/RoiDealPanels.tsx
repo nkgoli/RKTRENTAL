@@ -4,6 +4,7 @@ import type { AnalysisPayload } from '@/lib/analysis/contract';
 import { projectionRows, type ProjectionResult } from '@/lib/analysis/projections';
 import { firstPositiveAfterNegative, wholeDollars } from '@/lib/analysis/chart-data';
 import { riskFactors, riskLevel, riskScore, sortFactors } from '@/lib/analysis/deal-insights';
+import { Dots } from '@/components/ui/Dots';
 import { DeltaNote } from './RoiWhatIf';
 import d from './deal-panels.module.css';
 import c from './roi-chart.module.css';
@@ -170,8 +171,7 @@ export function DealSnapshot({
           />
         )}
         <p className="summary-band-detail">
-          {debt}
-          {outlook ? ` · ${outlook}` : ''}
+          <Dots items={[debt, outlook]} />
         </p>
         {score != null && level && (
           <div className={d.meter}>

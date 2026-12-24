@@ -2,6 +2,8 @@ import { PrismaClient } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 import { pipelineCounts, stageOf, stageSelect } from '../../src/lib/applications/pipeline';
 import { computeBalance, toCents } from '../../src/lib/ledger/core';
+import { loadLeasing } from '../../src/lib/leasing/load';
+import { rowsOf } from '../../src/lib/leasing/steps';
 import { createStorageAdapter } from '../../src/lib/storage/config';
 import { photoLimits } from '../../src/lib/storage/photo-limits';
 
@@ -123,17 +125,12 @@ describe('seeded database audit', () => {
           }
         }
       }
-      for (const unit of units.filter((candidate) => candidate.status === 'VACANT')) {
-        const open = groups.get(`demo-group-${unit.id}-vacant`);
-        expect(open?.length).toBeGreaterThanOrEqual(1);
-        expect(open?.every((member) => member.status === 'SUBMITTED' || member.status === 'SCREENING')).toBe(true);
-      }
-      for (const lease of leases.filter((candidate) => candidate.status === 'ACTIVE' &&
-        candidate.endDate <= new Date(now.getTime() + 90 * 86_400_000))) {
-        const open = groups.get(`demo-group-${lease.id}-upcoming`);
-        expect(open?.length).toBeGreaterThanOrEqual(1);
-        expect(open?.every((member) => member.status === 'SUBMITTED' || member.status === 'SCREENING')).toBe(true);
-      }
+      // Leasing has a home at each step to its next tenants, and leases that end, were offered and are written.
+      const leasing = await loadLeasing(organizationId, now, { client: db });
+      expect(leasing.rules).toEqual({ incomeTimes: 3, credit: 650 });
+      const steps = (group: 'fill' | 'renew') => new Set(rowsOf(leasing, group).map((row) => row.at));
+      expect(steps('fill')).toEqual(new Set([0, 1, 2, 3, 4]));
+      expect(steps('renew')).toEqual(new Set([0, 1, 3]));
       const limits = photoLimits(process.env);
       for (const property of properties) {
         const gallery = documents.filter((document) => document.kind === 'PHOTO' && document.propertyId === property.id);

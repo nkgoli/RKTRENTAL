@@ -44,7 +44,14 @@ const paid = home('2a', { repairs: [repair('sink')] });
 const empty = vacant('1b', { applicants: 5 });
 const ending = home('1a', {
   people: [{ id: 'kim', name: 'Kim Lee', phone: null, email: 'kim@example.com' }],
-  lease: { id: 'l-1a', from: '2026-02-01', to: '2027-01-31', leaves: null, next: null },
+  lease: {
+    id: 'l-1a',
+    from: '2026-02-01',
+    to: '2027-01-31',
+    leaves: null,
+    next: null,
+    offer: null,
+  },
   repairs: [repair('heat', { title: 'No heat', urgent: true })],
 });
 const floors = {
@@ -204,7 +211,7 @@ describe('one home', () => {
     await userEvent.click(tile(/1A/));
     expect(
       panel('Maple Court 1A').getByRole('link', { name: 'Offer renewal' }).getAttribute('href'),
-    ).toBe('/leases/new?renew=l-1a');
+    ).toBe('/leasing?home=1a');
     await userEvent.click(screen.getByRole('button', { name: 'Repairs' }));
     expect(panel('Maple Court 1A').getByRole('button', { name: 'Assign' })).toBeTruthy();
   });
@@ -223,6 +230,29 @@ describe('one home', () => {
     expect(screen.queryByRole('link', { name: 'Offer renewal' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Renewed' }).getAttribute('href')).toBe('/leases/n');
     expect(screen.getByText('Until Jan 31, 2028')).toBeTruthy();
+  });
+
+  it('says how an offer stands, and who gets a vacant home', () => {
+    const offer = {
+      ...{ id: 'o', rentCents: 188_000, until: '2027-12-31', sent: '2026-12-10', reminded: null },
+      ...{ answer: null, answered: null },
+    };
+    const one = homesOf(
+      building([
+        { ...ending, lease: { ...ending.lease!, offer } },
+        vacant('1b', { applicants: 2, chosen: { who: 'Mia Chen', on: TODAY } }),
+      ]),
+    );
+    const { unmount } = show('/properties?home=1a&look=leases', one);
+    const home = panel('Maple Court 1A');
+    expect(home.queryByRole('link', { name: 'Offer renewal' })).toBeNull();
+    for (const name of ['Open in Leasing', 'New lease'])
+      expect(home.getByRole('link', { name }).getAttribute('href')).toBe('/leasing?home=1a');
+    expect(home.getByText('Offered Dec 10')).toBeTruthy();
+    unmount();
+    show('/properties?home=1b', one);
+    expect(panel('Maple Court 1B').getByText('Mia Chen')).toBeTruthy();
+    expect(panel('Maple Court 1B').queryByText('2 applicants')).toBeNull();
   });
 
   it('says to those who do not see colours how each month went', () => {

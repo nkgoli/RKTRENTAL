@@ -8,6 +8,7 @@ import { loadFormerHome, loadTenantHome } from '@/lib/tenant-portal';
 import { dayLabel, formatUsd, type TenantPayView } from '@/lib/tenant-pay';
 
 import styles from '../portal.module.css';
+import { NewLease } from './NewLease';
 import { PortalIcon } from './PortalIcon';
 import { RenewalNotice } from './RenewalNotice';
 import { PortalTitle } from '../_components/PortalTitle';
@@ -133,7 +134,13 @@ export default async function TenantHomePage() {
         </div>
       </section>
 
-      {view.notice?.kind === 'renewal' && (
+      {view.offer && (
+        <NewLease
+          offer={view.offer}
+          manager={{ name: view.managerName, email: view.managerEmail }}
+        />
+      )}
+      {view.notice?.kind === 'renewal' && !view.offer && (
         <RenewalNotice
           notice={view.notice}
           storageKey={`renewal:${view.leaseId}:${view.term.end.toISOString()}`}

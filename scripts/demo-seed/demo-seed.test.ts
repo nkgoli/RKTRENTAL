@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { assessLateFee, computeBalance, rentDueDate, rentKey, type LedgerCharge, type LedgerPayment } from '../../src/lib/ledger/core';
 import { assertDemoTarget } from './guard';
 import { assertNoLeaseOverlap, planPortfolio, properties } from './plan';
+import { planNext } from './next';
 import { planApplications } from './applications';
 
 const today = new Date('2026-10-16T00:00:00.000Z');
@@ -48,6 +49,38 @@ describe('demo seed', () => {
       expect(group.applicantIds.map((id) => first.applications.find((row) => row.id === id)?.applicantEmail))
         .toEqual([tenant.email]);
     }
+  });
+
+  it('has a home at each step to its next tenants, and leases on their way to be renewed', () => {
+    const next = planNext(planPortfolio(42, today));
+    expect(planNext(planPortfolio(42, today))).toEqual(next);
+    expect(new Set(next.steps.values())).toEqual(new Set([
+      'listed', 'applied', 'chosen', 'lease', 'moving', 'ending', 'offered']));
+    // Nothing else than a lease that is being written is a draft.
+    const drafts = next.leases.filter((lease) => lease.status === 'DRAFT');
+    expect(drafts.length).toBeGreaterThan(1);
+    expect(drafts.every((lease) => next.steps.get(lease.unitId) === 'lease')).toBe(true);
+    expect(new Set(next.tenants.map((tenant) => tenant.id)))
+      .toEqual(new Set(next.leases.map((lease) => lease.tenantId)));
+    expect(() => assertNoLeaseOverlap(next.leases)).not.toThrow();
+    for (const { leaseId, rentCents } of next.offers) {
+      const lease = next.leases.find((candidate) => candidate.id === leaseId)!;
+      expect(lease.status).toBe('ACTIVE');
+      expect(rentCents).toBeGreaterThan(lease.rentCents);
+      expect(next.leaving.has(leaseId)).toBe(false);
+    }
+
+    const { groups, applications } = planApplications(42, today, next.units, next.leases, next.tenants, next.steps);
+    const open = new Set(groups.filter((group) => group.open).map((group) => group.id));
+    const wants = (unitId: string) => applications
+      .filter((row) => row.unitId === unitId && open.has(row.applicationGroupId!))
+      .map((row) => row.status).sort();
+    for (const [unitId, step] of next.steps) {
+      if (step === 'listed') expect(wants(unitId)).toEqual([]);
+      if (step === 'applied') expect(wants(unitId)).toEqual(['REVIEW', 'REVIEW', 'SCREENING']);
+      if (step === 'chosen') expect(wants(unitId)).toEqual(['APPROVED', 'REVIEW']);
+    }
+    expect(applications.every((row) => row.phone && Number(row.monthlyIncome) > 0 && row.moveInDate)).toBe(true);
   });
 
   it('uses ledger rules for fees and reconciled balances', () => {

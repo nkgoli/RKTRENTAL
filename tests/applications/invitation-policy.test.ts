@@ -52,6 +52,24 @@ describe('invitation link boundaries', () => {
       createInvitationToken({ ...env, APPLICATIONS_INVITATION_SECRET: 'short' }),
     ).toThrow();
   });
+  it('needs no settings of its own in a sandbox, and still does outside of one', () => {
+    const app = { ROCKETRENTAL_AUTH_SECRET: 'test-only-secret-of-the-whole-app-0123456789' };
+    const sandbox = { ...app, ROCKETRENTAL_SANDBOX: 'true' };
+    expect(invitationOrigin(sandbox)).toBe('http://localhost:3000');
+    expect(invitationOrigin({ ...sandbox, PORT: '3120' })).toBe('http://localhost:3120');
+    const { tokenCipher } = createInvitationToken(sandbox);
+    expect(invitationLink(tokenCipher, sandbox)).toMatch(
+      /^http:\/\/localhost:3000\/apply\/[A-Za-z0-9_-]{43}$/,
+    );
+    expect(() =>
+      invitationLink(tokenCipher, {
+        ...env,
+        APPLICATIONS_INVITATION_SECRET: app.ROCKETRENTAL_AUTH_SECRET,
+      }),
+    ).toThrow('cannot be recovered');
+    expect(() => invitationOrigin(app)).toThrow('aren’t set up');
+    expect(() => createInvitationToken(app)).toThrow('aren’t set up');
+  });
   it('requires one valid email and no unrecognized scope/consent fields', () => {
     const input = {
       fullName: ' Jordan Lee ',

@@ -119,7 +119,7 @@ describe('Today', () => {
       'Remind: Maple Court 2B',
     ]);
     expect(now.getByRole('link', { name: 'Compare: Maple Court 1B' }).getAttribute('href')).toBe(
-      '/properties/maple/applications?unit=1b',
+      '/leasing?home=1b',
     );
   });
 

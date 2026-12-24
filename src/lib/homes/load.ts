@@ -20,12 +20,15 @@ import {
   toLedgerCharge,
   toLedgerPayment,
 } from '@/lib/ledger/store';
+import { draftRenewalSources } from '@/lib/lease-create/delete-draft';
+import { offersOn } from '@/lib/leasing/offers';
 import { agreementText } from '@/lib/leases/core';
 import {
   currentLease,
   hasStarted,
   leaseAfter,
   monthlySince,
+  neverStarted,
   runsThrough,
 } from '@/lib/leases/current';
 import { floorPlan, tileNumbers } from './plan';
@@ -143,7 +146,12 @@ function rentNow(
 }
 
 /** The lease that lives in a home today, with its dates as they are known now. */
-function leaseOf(lease: LeaseRow, home: LeaseRow[], now: Date): HomeLease {
+function leaseOf(
+  lease: LeaseRow,
+  home: LeaseRow[],
+  now: Date,
+  offer: HomeLease['offer'],
+): HomeLease {
   const after = leaseAfter({ endDate: lease.endDate, unit: { leases: home } });
   const lastDay = (row: LeaseRow, next: Date | null) => {
     const through = runsThrough(row, next);
@@ -162,6 +170,7 @@ function leaseOf(lease: LeaseRow, home: LeaseRow[], now: Date): HomeLease {
       same: shareTenants(lease, after),
       who: after.tenants[0]?.tenant.name ?? '',
     },
+    offer,
   };
 }
 
@@ -187,7 +196,7 @@ export async function loadHomes(
   const inHome = { organizationId, unitId: { in: ids } };
   const leases = await loadLeases(organizationId, ids, monthStart(months[0]), client);
   const onLease = { organizationId, leaseId: { in: leases.map(({ id }) => id) } };
-  const [charges, payments, repairs, drafts, applicants, files, photos, reminders] =
+  const [charges, payments, repairs, drafts, applicants, files, photos, reminders, offers] =
     await Promise.all([
       client.charge.findMany({ where: onLease }),
       client.payment.findMany({
@@ -223,11 +232,16 @@ export async function loadHomes(
         },
         orderBy: { updatedAt: 'asc' },
       }),
-      client.application.groupBy({
-        by: ['unitId'],
-        where: { ...inHome, status: { in: ['SUBMITTED', 'SCREENING', 'REVIEW'] } },
-        _count: { _all: true },
-        _max: { appliedAt: true },
+      client.application.findMany({
+        where: { ...inHome, status: { not: 'DECLINED' } },
+        select: {
+          unitId: true,
+          status: true,
+          applicantName: true,
+          appliedAt: true,
+          decidedAt: true,
+        },
+        orderBy: [{ decidedAt: 'asc' }, { id: 'asc' }],
       }),
       client.document.findMany({
         where: {
@@ -252,7 +266,13 @@ export async function loadHomes(
         },
         _max: { dispatchedAt: true },
       }),
+      offersOn(organizationId, onLease.leaseId.in, client),
     ]);
+  const renewed = await draftRenewalSources(
+    organizationId,
+    drafts.map(({ id }) => id),
+    client,
+  );
   const chargesOf = Map.groupBy(charges, ({ leaseId }) => leaseId);
   const paymentsOf = Map.groupBy(payments, ({ leaseId }) => leaseId);
   const ledgers = new Map(
@@ -269,10 +289,16 @@ export async function loadHomes(
   const draftOf = new Map(
     drafts.map(({ id, unitId, startDate, updatedAt, tenants }): [string, Draft] => [
       unitId,
-      { id, from: day(startDate), who: tenants[0]?.tenant.name ?? '', edited: day(updatedAt) },
+      {
+        id,
+        from: day(startDate),
+        who: tenants[0]?.tenant.name ?? '',
+        edited: day(updatedAt),
+        renews: renewed.has(id),
+      },
     ]),
   );
-  const applicantsOf = new Map(applicants.map((row) => [row.unitId, row]));
+  const applicantsOf = Map.groupBy(applicants, ({ unitId }) => unitId);
   const remindedOf = new Map(reminders.map((row) => [row.leaseId, row._max.dispatchedAt]));
   const photosOf = new Map(photos.map((row) => [row.unitId, row._count._all]));
 
@@ -283,6 +309,35 @@ export async function loadHomes(
     const lease = currentLease(active, now);
     return lease && hasStarted(lease, now) ? { home, lease } : { home, starts: lease };
   };
+
+  /** Who wants the home next. Whoever applied before its last lease began is history. */
+  function wantedBy(
+    unitId: string,
+    home: LeaseRow[],
+  ): Pick<Home, 'applicants' | 'applied' | 'chosen'> {
+    const last = home.findLast((lease) => hasStarted(lease, now) && !neverStarted(lease));
+    const since = last?.startDate ?? new Date(0);
+    const all = (applicantsOf.get(unitId) ?? []).filter(({ appliedAt }) => appliedAt >= since);
+    const [chosen, open] = [true, false].map((picked) =>
+      all.filter(({ status }) => (status === 'APPROVED') === picked),
+    );
+    const [first] = chosen;
+    return {
+      applicants: open.length,
+      applied: open.length
+        ? day(new Date(Math.max(...open.map(({ appliedAt }) => appliedAt.getTime()))))
+        : null,
+      chosen: first
+        ? {
+            who:
+              chosen.length > 1
+                ? `${first.applicantName} +${chosen.length - 1}`
+                : first.applicantName,
+            on: day(first.decidedAt ?? first.appliedAt),
+          }
+        : null,
+    };
+  }
 
   function rented(home: LeaseRow[], lease: LeaseRow) {
     const stay = home.filter((other) => other === lease || shareTenants(other, lease));
@@ -308,7 +363,7 @@ export async function loadHomes(
       year: months.map(
         (_, index): MonthMark => marks.flatMap((own) => own[index] ?? []).at(-1) ?? 'none',
       ),
-      lease: leaseOf(lease, home, now),
+      lease: leaseOf(lease, home, now, offers.get(lease.id) ?? null),
       starts: null,
     };
   }
@@ -323,7 +378,6 @@ export async function loadHomes(
         const no = unit.isImplicit ? '' : numbers[index];
         const { home, lease, starts } = livingIn(unit.id);
         const own = new Set(home.map(({ id }) => id));
-        const applied = applicantsOf.get(unit.id);
         const papers = files.filter(
           ({ unitId, leaseId }) => unitId === unit.id || (leaseId && own.has(leaseId)),
         );
@@ -341,8 +395,7 @@ export async function loadHomes(
             bookedFor: repair.bookedFor && day(repair.bookedFor),
           })),
           draft: draftOf.get(unit.id) ?? null,
-          applicants: applied?._count._all ?? 0,
-          applied: applied?._max.appliedAt ? day(applied._max.appliedAt) : null,
+          ...wantedBy(unit.id, home),
           files: papers.slice(0, 6).map(({ id, name }) => ({ id, name })),
           photos: photosOf.get(unit.id) ?? 0,
           ...(lease

@@ -76,7 +76,7 @@ for (const [width, height] of [
     await expect(page).toHaveURL(new RegExp(`/dashboard\\?home=${ending.unitId}&look=leases$`));
     await expect(
       home('Maple Court 1A').getByRole('link', { name: 'Offer renewal' }),
-    ).toHaveAttribute('href', `/leases/new?renew=${ending.id}`);
+    ).toHaveAttribute('href', `/leasing?home=${ending.unitId}`);
     await page.goBack();
     await expect(home('Maple Court 1A')).toHaveCount(0);
   });

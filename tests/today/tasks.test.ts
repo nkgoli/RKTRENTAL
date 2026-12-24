@@ -13,7 +13,13 @@ const late = (id: string, lateSince: string, over: Partial<Home> = {}) =>
   home(id, { state: 'late', openCents: 99_750, owesCents: 99_750, lateSince, ...over });
 /** Something broken, called by its name. */
 const broken = (title: string, over: Partial<OpenRepair> = {}) => repair(title, { title, ...over });
-const draft = (from: string, who = 'Sam Reed') => ({ id: 'd', from, who, edited: '2026-12-20' });
+const draft = (from: string, who = 'Sam Reed') => ({
+  id: 'd',
+  from,
+  who,
+  edited: '2026-12-20',
+  renews: false,
+});
 
 describe('what waits', () => {
   it('stands in the order of how pressing it is, and the longest first', () => {
@@ -73,10 +79,10 @@ describe('what waits', () => {
       ['3a', { kind: 'reminder' }],
       ['2a', { kind: 'repair', repair: 'tap', stage: 'BOOKED' }],
       ['4b', '/sign/leases/l9'],
-      ['1b', '/leases/new?renew=l'],
+      ['1b', '/leasing?home=1b'],
       ['4a', '/tenants/t-4a#move-dates'],
       ['1c', '/leases/new?draft=d'],
-      ['1a', '/properties/maple/applications?unit=1a'],
+      ['1a', '/leasing?home=1a'],
       [undefined, '/notifications/automatic'],
     ]);
   });
@@ -118,6 +124,61 @@ describe('what waits', () => {
     ]);
     expect(lines(now)).toEqual(['1A | 2 applicants | Today | Compare']);
     expect(lines(next)).toEqual(['1A | Moves out | Fri, Jan 15 | ']);
+  });
+});
+
+describe('a new lease', () => {
+  const offer = (answer: 'agreed' | 'declined' | null, answered: string | null = null) => ({
+    ...{ id: 'o', rentCents: 188_000, until: '2027-12-31', sent: '2026-12-10', reminded: null },
+    ...{ answer, answered },
+  });
+  const offered = (id: string, to: string | null, given: ReturnType<typeof offer>) =>
+    home(id, until(to, null, null, given));
+
+  it('is to be written once somebody was chosen, or the tenants have agreed', () => {
+    const chosen = { who: 'Mia Chen +1', on: '2026-12-22' };
+    const { now } = listed([
+      vacant('1a', { chosen, applicants: 2, applied: TODAY }),
+      home('1b', { ...until('2027-04-30', null, '2027-04-30'), chosen }),
+      offered('2a', '2027-05-31', offer('agreed', '2026-12-23')),
+      // Somebody wrote it down for the time after these tenants, who stay.
+      home('2b', { chosen }),
+      vacant('3a', { chosen, draft: draft('2027-01-04') }),
+    ]);
+    expect(lines(now)).toEqual([
+      '2A | New lease agreed | Yesterday | Write lease',
+      '1A | Lease to write | Tuesday | Open',
+      '1B | Lease to write | Tuesday | Open',
+      '3A | Lease to finish | From Jan 4 | Open',
+    ]);
+    expect(now.map(({ where }) => where.at(-1))).toEqual([
+      'Alex Rivera',
+      'Mia Chen +1',
+      'Mia Chen +1',
+      'Sam Reed',
+    ]);
+    expect(now.slice(0, 2).map(({ act }) => act && 'href' in act && act.href)).toEqual([
+      '/leases/new?renew=l',
+      '/leasing?home=1a',
+    ]);
+  });
+
+  it('is the tenants’ turn while they have an offer, and ours once they said no', () => {
+    const { now, next } = listed([
+      offered('1a', '2026-12-20', offer(null)),
+      offered('1b', '2026-12-31', offer(null)),
+      offered('2a', '2027-05-31', offer(null)),
+      offered('2b', '2027-05-31', offer('declined', TODAY)),
+      // They go on from month to month.
+      offered('3a', null, offer('declined', TODAY)),
+      home('3b', until('2027-05-31', null, '2027-05-31', offer('declined', TODAY))),
+    ]);
+    expect(lines(now)).toEqual([
+      '2B | New lease declined | Today | Open',
+      '1A | Lease ended | Sunday | Offered',
+    ]);
+    expect(lines(next)).toEqual(['1B | Lease ends | Thu, Dec 31 | Offered']);
+    expect(waitingIn(now)).toBe(1);
   });
 });
 

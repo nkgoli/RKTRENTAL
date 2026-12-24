@@ -126,9 +126,6 @@
 }
 
 /* ---------- The panel ---------- */
-header + .first {
-  border-top: 0;
-}
 .cols {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));

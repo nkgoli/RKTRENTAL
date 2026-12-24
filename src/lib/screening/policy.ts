@@ -7,6 +7,10 @@ export type ConsentRecord = {
   revokedAt: Date | null;
 };
 
+/** In the place of a provider: a report the manager got elsewhere and wrote down. */
+export const OUTSIDE = 'outside';
+export const OUTSIDE_LABEL = 'Outside the app';
+
 const applicationTransitions: Record<ApplicationStatus, readonly ApplicationStatus[]> = {
   SUBMITTED: ['SCREENING', 'DECLINED'],
   SCREENING: ['REVIEW', 'DECLINED'],

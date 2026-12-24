@@ -79,8 +79,7 @@ export const MANAGER_PAGES: ManagerPage[] = [
     href: '/applications',
     icon: 'form',
     place: 'leasing',
-    title: 'Applications & invitations',
-    words: 'applicants screening',
+    words: 'applicants screening invitations',
   },
   {
     label: 'Leases',

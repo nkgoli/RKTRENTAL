@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { HomeArt, homeKind } from '@/components/art/HomeArt';
-import { Adrift, Launch } from '@/components/art/Launch';
+import { ApplicantForm } from '@/components/applications/ApplicantForm';
+import styles from '@/components/applications/apply.module.css';
+import look from '@/components/look/look.module.css';
+import { Door } from '@/components/look/Panel';
 import { Icon } from '@/components/shell/Icons';
+import { cx } from '@/components/ui/cx';
+import type { ApplicantFacts } from '@/lib/applications/invitation-policy';
 import { getApplicantInvitation } from '@/lib/applications/invitations';
-import { ApplicantForm } from '@/components/applications/InvitationForms';
-import styles from '@/components/applications/invitations.module.css';
-import { unitName } from '@/lib/properties/format';
+import { dateFormat } from '@/lib/date-format';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -15,79 +17,75 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 };
 
+const day = dateFormat({ month: 'long', day: 'numeric' });
+
 export default async function ApplyPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const row = await getApplicantInvitation(token);
   if (!row)
     return (
-      <Frame art={<Adrift />} title="This invitation is unavailable" centered>
+      <Page title="This invitation is unavailable">
         <p>Ask the property manager for a new link.</p>
-      </Frame>
+      </Page>
     );
-  const { property } = row.unit;
-  const unit = row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number);
+  const { property, number, isImplicit } = row.unit;
+  const home = (
+    <Door
+      title={isImplicit ? property.name : number}
+      word={isImplicit || number.length > 6}
+      mark="plain"
+      under={isImplicit ? property.street : property.name}
+      status={isImplicit ? property.city : `${property.street}, ${property.city}`}
+    />
+  );
   if (row.submittedAt)
     return (
-      <Frame art={<Launch off />} title="Application received" centered>
-        <p>
-          The property manager has your application for {property.name} · {unit}.
-        </p>
-        <p className={styles.muted}>
-          This submission does not authorize screening or guarantee approval.
-        </p>
-      </Frame>
+      <Page title="Application received" home={home}>
+        <p>The property manager will be in touch.</p>
+      </Page>
     );
   return (
-    <Frame
-      art={<HomeArt seed={property.id} kind={homeKind(property._count.units)} />}
+    <Page
       title="Rental application"
+      home={home}
+      form={
+        <ApplicantForm
+          token={token}
+          name={row.draftName ?? row.applicantName}
+          email={row.applicantEmail}
+          draft={(row.draft ?? {}) as Partial<ApplicantFacts>}
+        />
+      }
     >
-      <h2>{property.name}</h2>
-      <p>
-        {unit} · {property.street}, {property.city}
-      </p>
-      <p className={styles.muted}>
-        Link expires{' '}
-        {row.expiresAt.toLocaleDateString('en-US', {
-          timeZone: 'UTC',
-          month: 'long',
-          day: 'numeric',
-          year: 'numeric',
-        })}
-      </p>
-      <ApplicantForm
-        token={token}
-        name={row.draftName ?? row.applicantName}
-        email={row.applicantEmail}
-        saved={Boolean(row.draftSavedAt)}
-      />
-    </Frame>
+      <p className={cx(look.mute, look.small)}>Open until {day(row.expiresAt)}</p>
+    </Page>
   );
 }
 
-function Frame({
-  art,
+function Page({
   title,
-  centered,
+  home,
+  form,
   children,
 }: {
-  art: ReactNode;
   title: string;
-  centered?: boolean;
+  home?: ReactNode;
+  form?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <main className={styles.public}>
-      <div className={`brand ${styles.brand}`}>
+    <main className={styles.page}>
+      <div className={styles.brand}>
         <Icon name="brand" />
         RocketRental
       </div>
-      <section className={styles.publicCard} data-centered={centered || undefined}>
-        {art}
-        <div>
-          <h1 className={styles.title}>{title}</h1>
+      <section className={styles.card}>
+        {home}
+        <div className={styles.about}>
+          <h1>{title}</h1>
           {children}
         </div>
+        {form}
       </section>
     </main>
   );

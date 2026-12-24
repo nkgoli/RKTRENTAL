@@ -28,7 +28,7 @@ export async function InvitationList({
   showSend?: boolean;
   organizationId: string;
   scope: ScopeFilter;
-  /** Reason secure application links cannot be issued, or empty when they can. */
+  /** Why no links to apply can be made, or empty when they can. */
   linksUnavailable?: string;
 }) {
   const where = { organizationId, ...unitScopeWhere(scope), submittedAt: null };
@@ -59,25 +59,20 @@ export async function InvitationList({
       <div className="card-header">
         <h2 id="invitations-title">Invitations · {open ? `${open} open` : 'none open'}</h2>
         {showSend ? (
-          <Button href={sendHref} variant="secondary" size="sm" icon="arrow-right">
-            Send application
+          <Button href={sendHref} variant="secondary" size="sm" icon="plus">
+            Invite
           </Button>
         ) : (
           <Button
             href={`/applications/invitations${query.size ? `?${query}` : ''}`}
             variant="secondary"
             size="sm"
-            icon="arrow-right"
           >
-            View all invitations
+            All invitations
           </Button>
         )}
       </div>
-      {linksUnavailable && (
-        <Alert tone="warning">
-          Secure application links are unavailable. Ask your administrator to set them up.
-        </Alert>
-      )}
+      {linksUnavailable && <Alert tone="warning">{linksUnavailable}</Alert>}
       {invitations.length > 0 && (
         <ul className={styles.rows}>
           {invitations.map((row) => {
@@ -119,7 +114,7 @@ export async function InvitationList({
           className={styles.viewAll}
           href={`/applications/invitations${query.size ? `?${query}` : ''}`}
         >
-          {open > invitations.length ? `View all ${open} open invitations` : 'View all invitations'}
+          All invitations
         </Link>
       )}
     </section>

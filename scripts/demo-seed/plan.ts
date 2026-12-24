@@ -50,6 +50,9 @@ export function fakePerson(random: () => number, index: number) {
 }
 
 export const propertyId = (slug: string) => `demo-property-${slug}`;
+/** What a home is offered for, a month, in dollars. */
+export const listedRent = ({ propertySlug, index }: Pick<PlannedUnit, 'propertySlug' | 'index'>) =>
+  properties.find(({ slug }) => slug === propertySlug)!.baseRent + (index % 5) * 85;
 export const unitId = (slug: string, index: number) => `demo-unit-${slug}-${index + 1}`;
 
 export function unitNumber(slug: string, index: number) {
@@ -113,8 +116,7 @@ export function planPortfolio(seed: number, now: Date) {
         const after = monthStart(addMonths(next, duration));
         const endDate = new Date(after.getTime() - 86_400_000);
         const idForLease = `demo-lease-${property.slug}-${index + 1}-${cycle + 1}`;
-        // The current Payments view treats every ACTIVE row as occupied, including future terms.
-        // Keep scheduled future terms in draft until their start date so one unit has one current row.
+        // Leases still to come are drafts here; next.ts says how far each of them is.
         const status = startDate > now ? 'DRAFT' : endDate < now ? 'ENDED' : 'ACTIVE';
         leases.push({ id: idForLease, unitId: id, tenantId, startDate, endDate, rentCents, status, renewal, cycle });
         const gap = renewal ? 0 : pickInt(random, 0, 3);

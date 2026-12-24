@@ -43,20 +43,32 @@ describe('review decision controls', () => {
     });
   });
 
+  it('approves somebody who falls short of the rules as an exception to them', async () => {
+    const user = userEvent.setup();
+    const action = vi.fn(async (data: FormData) => {
+      expect(data.get('decision')).toBe('APPROVED');
+    });
+    render(<ReviewDecisionForm action={action} applicationId="app-3" />);
+    await user.selectOptions(screen.getByRole('combobox'), 'Exception to the written criteria');
+    expect((screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(action.mock.calls[0][0].get('reason')).toBe('criteria-exception');
+  });
+
   it.each([
     'credit-below-criteria',
     'background-review',
     'eviction-review',
     'application-incomplete',
-  ])('allows only decline for %s and exposes the full selected label', async (reason) => {
+  ])('allows only decline for %s, and asks first', async (reason) => {
     const user = userEvent.setup();
     const action = vi.fn(async (data: FormData) => {
       expect(data.get('applicationId')).toBe('app-2');
     });
     render(<ReviewDecisionForm action={action} applicationId="app-2" />);
     await user.selectOptions(screen.getByRole('combobox'), reason);
-    const selected = (screen.getByRole('combobox') as HTMLSelectElement).selectedOptions[0].text;
-    expect(screen.getByText(selected, { selector: 'small' })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(
       true,
     );

@@ -1,5 +1,10 @@
 import type { Prisma } from '@prisma/client';
-import { hasCurrentConsent, type ApplicationStatus } from '@/lib/screening/policy';
+import {
+  hasCurrentConsent,
+  OUTSIDE,
+  OUTSIDE_LABEL,
+  type ApplicationStatus,
+} from '@/lib/screening/policy';
 import { findProvider } from '@/lib/integrations/catalog';
 import { SETTINGS_PROVIDER } from '@/lib/integrations/settings';
 
@@ -16,8 +21,8 @@ type ConsentRow = {
 };
 
 /**
- * The consent the review actions accept: a current consent for a configured screening provider,
- * otherwise a current development-mock consent (same order as recordDecision/requestScreening).
+ * The consent a decision needs: a current one for a configured screening provider, otherwise for the
+ * sandbox, otherwise for a report that was made outside the app.
  */
 export function currentScreeningConsent<C extends ConsentRow>(
   consents: readonly C[],
@@ -26,7 +31,8 @@ export function currentScreeningConsent<C extends ConsentRow>(
 ): C | undefined {
   return (
     consents.find((item) => providers.includes(item.provider) && hasCurrentConsent(item, now)) ??
-    consents.find((item) => item.provider === 'mock' && hasCurrentConsent(item, now))
+    consents.find((item) => item.provider === 'mock' && hasCurrentConsent(item, now)) ??
+    consents.find((item) => item.provider === OUTSIDE && hasCurrentConsent(item, now))
   );
 }
 
@@ -169,6 +175,13 @@ export function invitationDeliveryState(
   }
 }
 
+/** What whoever makes screening reports is called. */
+export function providerName(provider: string): string {
+  if (provider === OUTSIDE) return OUTSIDE_LABEL;
+  if (provider === 'mock') return 'Development screening';
+  return findProvider('SCREENING', provider)?.name ?? provider;
+}
+
 export type ScreeningProviderStatus = {
   name: string;
   state: 'sandbox' | 'unavailable' | 'not-configured';
@@ -194,11 +207,7 @@ export function screeningProviderStatus(
       .find(Boolean) ??
     connected[0] ??
     null;
-  const name = connection
-    ? connection.provider === 'mock'
-      ? 'Development screening'
-      : (findProvider('SCREENING', connection.provider)?.name ?? connection.provider)
-    : 'Screening provider';
+  const name = connection ? providerName(connection.provider) : 'Screening provider';
   if (sandbox) return { name, state: 'sandbox', label: `${name} · sandbox` };
   if (connection) return { name, state: 'unavailable', label: `${name} · not available yet` };
   return { name, state: 'not-configured', label: 'Screening provider not configured' };

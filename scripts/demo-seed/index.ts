@@ -23,8 +23,9 @@ import { picturePng, type SceneName } from './image';
 import { planApplications } from './applications';
 import { assertDemoTarget } from './guard';
 import { demoDraft, type Held } from './leases';
+import { planNext } from './next';
 import {
-  assertNoLeaseOverlap, pickInt, planPortfolio, prng, properties,
+  assertNoLeaseOverlap, listedRent, pickInt, planPortfolio, prng, properties,
   propertyId,
 } from './plan';
 
@@ -57,11 +58,12 @@ async function createManyInChunks<T>(rows: T[], write: (chunk: T[]) => Promise<u
 
 async function seedDatabase() {
   const started = performance.now();
-  const plan = planPortfolio(seed, now);
+  const plan = planNext(planPortfolio(seed, now));
   assertNoLeaseOverlap(plan.leases);
   const random = prng(seed ^ 0x5f3759df);
   await resetDatabase();
-  await prisma.organization.create({ data: { id: organizationId, name: 'RocketRental Demo' } });
+  await prisma.organization.create({ data: { id: organizationId, name: 'RocketRental Demo',
+    minIncomeTimes: 3, minCreditScore: 650 } });
   await prisma.user.createMany({ data: [
     { id: 'seed-jordan-mills', organizationId, name: 'Jordan Mills', email: 'jordan.mills@example.com', role: 'MANAGER', passwordHash: await hashPassword('JordanDemo#2026') },
     { id: 'seed-harbor-owner', organizationId, name: 'Demo Holdings LLC', email: 'owner@example.com', role: 'OWNER' },
@@ -94,14 +96,14 @@ async function seedDatabase() {
   await prisma.unit.createMany({ data: plan.units.map((unit) => {
     const property = properties.find((candidate) => candidate.slug === unit.propertySlug)!;
     const current = plan.leases.some((lease) => lease.unitId === unit.id && lease.status === 'ACTIVE' && lease.startDate <= now && lease.endDate >= now);
-    const listedRent = property.baseRent + (unit.index % 5) * 85;
+    const rent = listedRent(unit);
     return {
       id: unit.id, organizationId, propertyId: propertyId(property.slug), number: unit.number,
       isImplicit: property.type === 'SINGLE_UNIT', status: current ? 'OCCUPIED' as const : 'VACANT' as const,
       bedrooms: property.type === 'SINGLE_UNIT' ? 3 : 1 + unit.index % 3,
       bathrooms: property.type === 'SINGLE_UNIT' ? 2 : unit.index % 3 === 0 ? 2 : 1,
       squareFeet: property.type === 'SINGLE_UNIT' ? 1450 : 650 + unit.index % 5 * 130,
-      listedRent, marketRent: listedRent + 85, floor: property.type === 'SINGLE_UNIT' ? 1 : Math.floor(unit.index / 4) + 1,
+      listedRent: rent, marketRent: rent + 85, floor: property.type === 'SINGLE_UNIT' ? 1 : Math.floor(unit.index / 4) + 1,
       amenities: property.type === 'SINGLE_UNIT' ? ['Driveway parking', 'In-unit laundry'] : property.hasSharedLaundry ? ['Shared laundry', 'Assigned parking'] : ['In-unit laundry', 'Assigned parking'],
       hasBalconyPatio: property.type === 'SINGLE_UNIT' || unit.index % 3 === 0,
     };
@@ -125,8 +127,11 @@ async function seedDatabase() {
   // Leases are written twelve days before they start. Those that start later were in the last days.
   const writtenAt = new Map(plan.leases.map(({ id, startDate }, index) => {
     const planned = day(startDate, -12);
-    return [id, planned < now ? planned : day(now, -1 - index % 9)];
+    return [id, planned < now ? planned : day(now, -2 - index % 9)];
   }));
+  // Those that start later and are signed already were signed yesterday at the latest.
+  const signedAt = ({ startDate }: { startDate: Date }) =>
+    new Date(Math.min(day(startDate, -7).getTime(), day(now, -1).getTime()));
   // The lease before this one in the same home: its deposits stay held through a renewal.
   const before = new Map<string, { leaseId: string; held: Held }>();
   for (const lease of plan.leases) {
@@ -147,7 +152,9 @@ async function seedDatabase() {
       rentDueDay: draft.rentDueDay, moveInFee: draft.moveInFeeEnabled ? '150.00' : '0.00',
       petDeposit: cents(petDepositCents), prorateFirstMonth: false, prorateLastMonth: false, status: lease.status,
       eSignStatus: lease.status === 'DRAFT' ? 'NOT_SENT' : 'SIGNED',
-      signedAt: lease.status === 'DRAFT' ? null : day(lease.startDate, -7),
+      signedAt: lease.status === 'DRAFT' ? null : signedAt(lease),
+      ...(plan.leaving.has(lease.id) ? { moveOutDate: lease.endDate,
+        noticeGivenAt: new Date(Math.min(day(lease.endDate, -60).getTime(), day(now, -5).getTime())) } : {}),
       templateId: template.id, templateVersion: template.version,
       termsSnapshot: asJson(storedTerms(draft)),
       createdAt: writtenAt.get(lease.id),
@@ -167,14 +174,19 @@ async function seedDatabase() {
       actorName: 'Jordan Mills', createdAt: writtenAt.get(lease.id) },
     ...(lease.renewal && lease.status !== 'DRAFT' ? [{ id: `demo-event-${lease.id}-renewed`, organizationId,
       leaseId: lease.id, kind: 'RENEWED' as const, message: 'Renewal signed with a rent increase',
-      actorName: 'Jordan Mills', createdAt: day(lease.startDate, -7) }] : []),
+      actorName: 'Jordan Mills', createdAt: signedAt(lease) }] : []),
   ]), (data) => prisma.leaseEvent.createMany({ data }));
+  await prisma.renewalOffer.createMany({ data: plan.offers.map(({ leaseId, rentCents, endDate, agreed }) => ({
+    id: `demo-offer-${leaseId}`, organizationId, leaseId, monthlyRent: cents(rentCents), endDate,
+    sentAt: day(now, -4), sentById: 'seed-jordan-mills',
+    ...(agreed ? { answer: 'AGREED' as const, answeredAt: day(now, -1), answeredById: 'seed-jordan-mills' } : {}),
+  })) });
 
   const charges: Prisma.ChargeCreateManyInput[] = [];
   const payments: Prisma.PaymentCreateManyInput[] = [];
   const refunds: string[] = [];
   for (const lease of plan.leases) {
-    if (lease.status === 'DRAFT' || lease.startDate > now) continue;
+    if (lease.status === 'DRAFT') continue;
     const storedLease = leaseRows.find((row) => row.id === lease.id)!;
     const fees = setupFees.get(lease.id)!;
     const setup = planSetupCharges({ leaseId: lease.id, startDate: lease.startDate, endDate: lease.endDate, fees });
@@ -187,6 +199,8 @@ async function seedDatabase() {
       localCharges.push({ id, leaseId: lease.id, kind: charge.kind, amountCents: charge.amountCents,
         dueDate: charge.dueDate, description: charge.description });
     }
+    // Signed, and still to come: what is due on its first day is not paid yet.
+    if (lease.startDate > now) continue;
     if (setup.length) {
       const amountCents = setup.reduce((sum, charge) => sum + charge.amountCents, 0);
       const id = `demo-payment-${lease.id}-setup`;
@@ -267,7 +281,7 @@ async function seedDatabase() {
     }
   }
 
-  const applicationPlan = planApplications(seed, now, plan.units, plan.leases, plan.tenants);
+  const applicationPlan = planApplications(seed, now, plan.units, plan.leases, plan.tenants, plan.steps);
   const { groups, applications, consents, reports } = applicationPlan;
   await createManyInChunks(groups.map((group) => ({ id: group.id, organizationId, unitId: group.unitId,
     status: group.status, archivedAt: group.archivedAt, createdAt: group.at })),

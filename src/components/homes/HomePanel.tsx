@@ -229,9 +229,9 @@ function Acts({
 }) {
   const main = 'btn btn-primary';
   const other = 'btn btn-secondary';
-  const leasing = (
+  const leasing = (label = 'Open in Leasing') => (
     <a className={main} href={`/leasing?home=${home.id}`}>
-      Open in Leasing
+      {label}
     </a>
   );
   const repair = (className: string) => (
@@ -247,7 +247,7 @@ function Acts({
   if (home.state === 'vacant')
     return (
       <>
-        {leasing}
+        {leasing()}
         {repair(other)}
       </>
     );
@@ -278,12 +278,8 @@ function Acts({
           <a className={main} href={`/leases/new?draft=${home.draft.id}`}>
             Finish lease
           </a>
-        ) : home.lease.leaves ? (
-          leasing
         ) : (
-          <a className={main} href={`/leases/new?renew=${home.lease.id}`}>
-            Offer renewal
-          </a>
+          leasing(home.lease.leaves || home.lease.offer ? undefined : 'Offer renewal')
         )}
         {message}
       </>
@@ -335,7 +331,7 @@ const DAY = 86_400_000;
 /** How far a lease has run. */
 function Lease({ home, today }: { home: Home; today: string }) {
   const lease = home.lease!;
-  const { from, to, leaves, next } = lease;
+  const { from, to, leaves, next, offer } = lease;
   const [begin, end, now] = [from, to ?? from, today].map((day) => Date.parse(day));
   const part = Math.min(1, Math.max(0, (now - begin) / (end + DAY - begin)));
   return (
@@ -388,13 +384,27 @@ function Lease({ home, today }: { home: Home; today: string }) {
           <span className={look.mute}>Draft</span>
         </Line>
       )}
+      {!next && !home.draft && !leaves && offer && (
+        <Line>
+          <a className={look.text} href={`/leasing?home=${home.id}`}>
+            New lease
+          </a>
+          <span className={look.mute}>
+            {offer.answer
+              ? offer.answer === 'agreed'
+                ? 'Agreed'
+                : 'Declined'
+              : `Offered ${shortDay(offer.sent, today)}`}
+          </span>
+        </Line>
+      )}
     </section>
   );
 }
 
 /** How far a vacant home is on its way to new tenants. */
 function Leasing({ home, today }: { home: Home; today: string }) {
-  const { applicants, starts, draft } = home;
+  const { applicants, starts, draft, chosen } = home;
   return (
     <section className={look.sec}>
       <div className={look.head}>
@@ -404,9 +414,11 @@ function Leasing({ home, today }: { home: Home; today: string }) {
             ? `${starts.who} from ${shortDay(starts.from, today)}`
             : draft
               ? 'Lease to finish'
-              : applicants
-                ? `${applicants} ${applicants === 1 ? 'applicant' : 'applicants'}`
-                : 'No applicants'}
+              : chosen
+                ? chosen.who
+                : applicants
+                  ? `${applicants} ${applicants === 1 ? 'applicant' : 'applicants'}`
+                  : 'No applicants'}
         </span>
       </div>
     </section>

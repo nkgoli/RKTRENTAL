@@ -181,13 +181,19 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.provider form {
+.order {
+  display: flex;
   flex: none;
+  gap: 8px;
 }
 .reportGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 16px;
+}
+/* What falls short of the manager's rules, or needs a look. */
+.reportGrid [data-short] > :is(strong, small) {
+  color: var(--late);
 }
 /* FCRA consent status and the fair-housing reminder: one quiet line each. */
 .compliance {
@@ -243,32 +249,19 @@
   width: 100%;
   min-width: 0;
 }
-.decisionForm small {
-  color: var(--design-muted);
-  font-size: 13px;
-  font-weight: 400;
-  overflow-wrap: anywhere;
-}
 .decisionButtons {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
 }
-.backLink,
 .backToList {
+  display: none;
   align-items: center;
   min-height: 44px;
   color: var(--design-primary);
   font-size: 14px;
   font-weight: 500;
-}
-.backLink {
-  display: inline-flex;
-  width: fit-content;
-}
-.backToList {
-  display: none;
 }
 @media (max-width: 767px) {
   .phoneTabs {
@@ -291,7 +284,10 @@
     flex-direction: column;
     align-items: stretch;
   }
-  .provider form :global(.btn) {
+  .order > * {
+    flex: 1;
+  }
+  .order form :global(.btn) {
     width: 100%;
   }
   /* One check per line: its name, then the result. */

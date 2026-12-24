@@ -15,7 +15,7 @@ import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
 import { Progress } from '@/components/ui/Feedback';
 import { requireManagerRole } from '@/lib/auth/access';
 import { RecordPayment } from '@/components/payments/RecordPayment';
-import { ScopedWorkspace } from '@/components/workspace/ScopedWorkspace';
+import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { scopeFilterFrom, scopeQuery, unitScopeWhere } from '@/lib/workspace/scope';
 import {
   addMonths,
@@ -152,11 +152,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
 
   return (
     <>
-      <ScopedWorkspace
-        organizationId={session.organizationId}
-        filter={scope}
-        activeTab="payments"
-      />
+      <ScopeLine organizationId={session.organizationId} filter={scope} tab="payments" />
       <PageHeader
         title="Payments"
         meta={`${overview.rows.length} active ${overview.rows.length === 1 ? 'lease' : 'leases'}`}

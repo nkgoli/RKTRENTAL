@@ -4,9 +4,7 @@ import { notFound } from 'next/navigation';
 import { requireManagerWriteRole } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { invitationLinkConfigurationError } from '@/lib/applications/link-config';
-import { CreateInvitationForm } from '@/components/applications/InvitationForms';
-import { Alert } from '@/components/ui';
-import styles from '@/components/applications/invitations.module.css';
+import { InvitePerson } from '@/components/applications/InvitePerson';
 
 export default async function SendApplicationPage({
   searchParams,
@@ -33,32 +31,18 @@ export default async function SendApplicationPage({
     (query.unitId && !selected?.units.some((u) => u.id === query.unitId))
   )
     notFound();
-  const configurationError = invitationLinkConfigurationError();
   const backHref = `/applications${selected ? `?${new URLSearchParams({ propertyId: selected.id, ...(query.unitId ? { unitId: query.unitId } : {}) })}` : ''}`;
   return (
-    <section className={styles.page} aria-label="Send application">
-      <PageHeader title="Send application" back={{ href: backHref, label: 'Applications' }} />
-      {configurationError && (
-        <Alert tone="warning">
-          Secure application links are unavailable. Ask your administrator to set them up.
-        </Alert>
-      )}
-      {!properties.length && (
-        <p className={styles.notice}>
-          Add an active property and unit before creating an invitation.
-        </p>
-      )}
-      <div className={styles.grid}>
-        <CreateInvitationForm
-          properties={properties}
-          propertyId={selected?.id}
-          unitId={query.unitId ?? (selected?.units.length === 1 ? selected.units[0].id : '')}
-          requestKey={randomUUID()}
-          disabled={Boolean(configurationError) || !properties.length}
-          linksAvailable={!configurationError}
-          cancelHref={backHref}
-        />
-      </div>
-    </section>
+    <>
+      <PageHeader title="Invite to apply" back={{ href: backHref, label: 'Applications' }} />
+      <InvitePerson
+        buildings={properties}
+        building={selected?.id}
+        unit={query.unitId ?? (selected?.units.length === 1 ? selected.units[0].id : undefined)}
+        requestKey={randomUUID()}
+        unavailable={invitationLinkConfigurationError()}
+        back={backHref}
+      />
+    </>
   );
 }

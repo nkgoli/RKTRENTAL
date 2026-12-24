@@ -70,6 +70,11 @@ enum LeaseEventKind {
   NOTE
 }
 
+enum OfferAnswer {
+  AGREED
+  DECLINED
+}
+
 enum ChargeKind {
   RENT
   LATE_FEE
@@ -211,6 +216,9 @@ model Organization {
   roiAnalyses         RoiAnalysisState[]
   id                  String               @id @default(cuid())
   name                String
+  /// What applicants are measured by, the same for everybody: income in months of rent, and a credit score.
+  minIncomeTimes      Decimal?             @db.Decimal(4, 2)
+  minCreditScore      Int?
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   users               User[]
@@ -444,6 +452,7 @@ model Lease {
   autopaySettings   AutopaySetting[]
   reminderPreviews  PaymentReminderPreview[]
   draft             LeaseDraft?
+  offers            RenewalOffer[]
 
   @@unique([id, organizationId])
   @@index([organizationId, unitId, status])
@@ -582,6 +591,26 @@ model LeaseTemplateItem {
   bold           Boolean       @default(false)
 
   @@index([organizationId, templateId, section, sortOrder])
+}
+
+/// A new lease offered to the tenants of one that ends. Of several, the last one sent counts.
+model RenewalOffer {
+  id             String       @id @default(cuid())
+  organizationId String
+  leaseId        String
+  lease          Lease        @relation(fields: [leaseId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  monthlyRent    Decimal      @db.Decimal(12, 2)
+  /// The last day of the new lease.
+  endDate        DateTime     @db.Date
+  sentAt         DateTime     @default(now())
+  sentById       String
+  remindedAt     DateTime?
+  answer         OfferAnswer?
+  answeredAt     DateTime?
+  /// The tenant, or the manager who wrote down what they said.
+  answeredById   String?
+
+  @@index([organizationId, leaseId, sentAt])
 }
 
 /// Wizard state for a DRAFT lease: the step to resume on and the fields the lease row cannot hold.
@@ -916,6 +945,10 @@ model Application {
   applicationGroup   ApplicationGroup?  @relation(fields: [applicationGroupId, organizationId], references: [id, organizationId])
   applicantName      String
   applicantEmail     String
+  /// What they filled in, as far as they did.
+  phone              String?
+  monthlyIncome      Decimal?           @db.Decimal(12, 2)
+  moveInDate         DateTime?          @db.Date
   promotedTenantId   String?
   promotedTenant     Tenant?            @relation(fields: [promotedTenantId, organizationId], references: [id, organizationId], onDelete: Restrict)
   promotedAt         DateTime?
@@ -953,6 +986,8 @@ model ApplicationInvitation {
   expiresAt      DateTime
   generation     Int          @default(1)
   draftName      String?
+  /// The rest of what they had filled in: phone, monthlyIncome and moveInDate, as they typed it.
+  draft          Json?
   draftSavedAt   DateTime?
   submittedAt    DateTime?
   applicationId  String?      @unique
@@ -1028,6 +1063,8 @@ model ScreeningReport {
   providerReference String
   status            String
   summary           Json? // Only approved summary fields; full reports remain with the provider.
+  /// The manager who wrote it down, for one that was made outside the app.
+  recordedById      String?
   completedAt       DateTime?
   createdAt         DateTime     @default(now())
 

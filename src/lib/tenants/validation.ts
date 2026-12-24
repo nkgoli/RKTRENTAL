@@ -51,6 +51,11 @@ export function parseIsoDate(value: string): Date | null {
   return date;
 }
 
+export const validPhone = (phone: string) => {
+  const digits = phone.replace(/\D/g, '').length;
+  return PHONE_CHARS.test(phone) && digits >= 7 && digits <= 15;
+};
+
 /** A name, an email and a phone number are checked the same way for everyone. */
 export function parsePerson(form: FormLike, errors: FieldErrors, noName: string) {
   const name = text(form, 'name');
@@ -62,12 +67,7 @@ export function parsePerson(form: FormLike, errors: FieldErrors, noName: string)
 
   if (email && (email.length > 254 || !EMAIL.test(email))) errors.email = 'Enter a valid email.';
 
-  if (phone) {
-    const digits = phone.replace(/\D/g, '');
-    if (!PHONE_CHARS.test(phone) || digits.length < 7 || digits.length > 15) {
-      errors.phone = 'Enter a valid phone number.';
-    }
-  }
+  if (phone && !validPhone(phone)) errors.phone = 'Enter a valid phone number.';
   return { name, email: email || null, phone: phone || null };
 }
 

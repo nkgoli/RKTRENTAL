@@ -7,6 +7,7 @@ import {
   type ReminderTransport,
 } from '@/lib/notifications/reminder-transport';
 import {
+  applicantFacts,
   applicantInput,
   createInvitationInput,
   createInvitationToken,
@@ -173,10 +174,7 @@ export async function manageInvitation(
       !['UNCONFIGURED', 'FAILED'].includes(latest.status) &&
       Date.now() - latest.createdAt.getTime() < 60_000
     )
-      throw new InvitationError(
-        'Wait one minute before intentionally resending this invitation.',
-        429,
-      );
+      throw new InvitationError('Wait a minute before sending it again.', 429);
     const count = await tx.applicationInvitationAttempt.count({
       where: { invitationId: id, generation: row.generation },
     });
@@ -241,9 +239,17 @@ export async function getApplicantInvitation(token: string, client: PrismaClient
   return row;
 }
 export async function completeInvitation(raw: unknown, client: PrismaClient = db) {
-  const input = applicantInput.parse(raw);
-  if (input.intent === 'submit' && !input.confirmed)
-    throw new InvitationError('Confirm that your application details are accurate.');
+  const parsed = applicantInput.safeParse(raw);
+  if (!parsed.success) {
+    if (parsed.error.issues.some(({ path }) => path[0] === 'fullName'))
+      throw new InvitationError('Enter your full name.', 400, 'fullName');
+    throw parsed.error;
+  }
+  const input = parsed.data;
+  const { phone, monthlyIncome, moveInDate } = input;
+  const facts = input.intent === 'submit' ? applicantFacts(input) : null;
+  if (facts && !input.confirmed)
+    throw new InvitationError('Confirm that your details are accurate.', 400, 'confirmed');
   return client.$transaction(async (tx) => {
     const found = await tx.applicationInvitation.findUnique({
       where: { tokenHash: tokenHash(input.token) },
@@ -266,7 +272,11 @@ export async function completeInvitation(raw: unknown, client: PrismaClient = db
     if (input.intent === 'save') {
       await tx.applicationInvitation.update({
         where: { id: row.id },
-        data: { draftName: input.fullName, draftSavedAt: new Date() },
+        data: {
+          draftName: input.fullName,
+          draft: { phone, monthlyIncome, moveInDate },
+          draftSavedAt: new Date(),
+        },
       });
       return { submitted: false };
     }
@@ -276,6 +286,7 @@ export async function completeInvitation(raw: unknown, client: PrismaClient = db
         unitId: row.unitId,
         applicantName: input.fullName,
         applicantEmail: row.applicantEmail,
+        ...facts,
         status: 'SUBMITTED',
       },
     });

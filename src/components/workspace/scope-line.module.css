@@ -1,0 +1,22 @@
+/* Right under the page's heading. */
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 0;
+}
+@media (min-width: 901px) {
+  .scope {
+    margin-top: -12px;
+  }
+}
+.scope > a:first-child {
+  min-width: 0;
+  color: var(--design-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.scope > a:last-child {
+  color: var(--design-muted);
+}

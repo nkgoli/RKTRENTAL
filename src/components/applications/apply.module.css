@@ -1,0 +1,53 @@
+/* The page an applicant opens from their invitation. */
+.page {
+  max-width: 480px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 24px 0 40px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.brand svg {
+  width: 32px;
+  height: 32px;
+}
+.card {
+  overflow: hidden;
+  border: 1px solid var(--rr-border);
+  border-radius: var(--rr-card-radius);
+}
+.about {
+  padding: 20px 24px 4px;
+}
+.about h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: -0.02em;
+}
+.about p {
+  margin: 4px 0 0;
+}
+.about:last-child {
+  padding-block: 24px;
+}
+/* The form goes on under its heading. */
+.about + form {
+  border-top: 0;
+}
+@media (max-width: 520px) {
+  .page {
+    padding: 16px 16px 32px;
+  }
+  .about {
+    padding-inline: 16px;
+  }
+}

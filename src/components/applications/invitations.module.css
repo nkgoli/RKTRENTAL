@@ -1,65 +1,9 @@
-/* Invitation screens (manager send/detail/list) and the public application form.
-   Cards, fields, buttons, badges, alerts and steps come from the shared redesign layer;
-   this module only lays them out. */
+/* The manager's invitations: asking somebody, one of them, and the list. Cards, fields, buttons, badges
+   and alerts are the shared ones; this module only lays them out. */
 .page {
   display: grid;
   gap: var(--rr-gap);
   min-width: 0;
-}
-.public {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 36px 24px;
-}
-.brand {
-  font-family: var(--design-heading-font);
-  font-weight: 600;
-  font-size: 22px;
-  color: var(--design-text);
-  margin-bottom: 24px;
-}
-/* The home applied for, then the form under it. */
-.publicCard {
-  overflow: hidden;
-  border: 1px solid var(--rr-border);
-  border-radius: 24px;
-  background: var(--design-surface);
-  box-shadow: var(--rr-card-shadow);
-}
-.publicCard > svg {
-  display: block;
-  width: 100%;
-  aspect-ratio: 360 / 142;
-}
-.publicCard > :last-child {
-  display: grid;
-  gap: 6px;
-  padding: 24px 28px 28px;
-}
-.publicCard[data-centered] > :last-child {
-  justify-items: center;
-  text-align: center;
-}
-.publicCard .title {
-  margin: 0 0 6px;
-}
-.publicCard h2 {
-  font-size: 18px;
-}
-.publicCard form {
-  margin-top: 18px;
-  padding-top: 24px;
-  border-top: 1px solid var(--rr-border);
-}
-.publicCard form > p {
-  margin-top: 12px;
-}
-.title {
-  margin: 8px 0;
-  font-family: var(--design-heading-font);
-  font-size: 30px;
-  font-weight: 500;
-  letter-spacing: -0.015em;
 }
 .grid {
   display: grid;
@@ -78,6 +22,10 @@
   flex-wrap: wrap;
   margin-bottom: 0;
 }
+/* Asking somebody to apply. */
+.invite {
+  max-width: 560px;
+}
 .caption,
 .muted,
 .field small {
@@ -87,15 +35,6 @@
 }
 .caption {
   margin: 0;
-}
-.fields {
-  display: grid;
-  gap: 16px;
-}
-.fieldRow {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
 }
 .field {
   display: grid;
@@ -126,9 +65,9 @@
   align-items: center;
   margin-top: 24px;
 }
-/* Inside the redesigned cards the grid gap spaces the row and actions sit at the end. */
-.formCard .actions,
-.invitationsCard .actions {
+/* Inside a card its gap spaces them, and they stand at the end. */
+.invite .actions,
+.formCard .actions {
   justify-content: flex-end;
   margin-top: 0;
 }
@@ -157,44 +96,6 @@
   border: 1px solid var(--rr-border);
   border-radius: 12px;
   background: var(--design-background);
-}
-.check {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  margin-top: 22px;
-}
-.check input {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
-  margin-top: 2px;
-}
-.summaryList {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--rr-border);
-  border-radius: 12px;
-  background: var(--design-background);
-}
-.summaryList > div {
-  display: grid;
-  grid-template-columns: minmax(96px, 0.6fr) minmax(0, 1.4fr);
-  gap: 12px;
-  padding: 12px 16px;
-}
-.summaryList > div + div {
-  border-top: 1px solid var(--rr-border);
-}
-.summaryList dt {
-  color: var(--design-muted);
-  font-size: 14px;
-}
-.summaryList dd {
-  margin: 0;
-  font-weight: 500;
-  overflow-wrap: anywhere;
 }
 .rows {
   list-style: none;
@@ -261,26 +162,10 @@
   }
 }
 @media (max-width: 640px) {
-  .public {
-    padding: 24px 16px;
-  }
-  .publicCard > :last-child {
-    padding: 20px 18px 24px;
-  }
-  .title {
-    font-size: 26px;
-  }
-  .fieldRow {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .row {
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-  }
-  .summaryList > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
   }
   .actions {
     align-items: stretch;

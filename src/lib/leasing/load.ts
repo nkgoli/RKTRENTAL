@@ -1,0 +1,218 @@
+import type { Prisma, PrismaClient } from '@prisma/client';
+import { invitationLinkConfigurationError } from '@/lib/applications/link-config';
+import { invitationDeliveryState, stageOf, stageSelect } from '@/lib/applications/pipeline';
+import { db } from '@/lib/db/client';
+import { loadHomes } from '@/lib/homes/load';
+import { allHomes } from '@/lib/homes/look';
+import type { Home } from '@/lib/homes/types';
+import { nextLeaseStart } from '@/lib/leases/core';
+import { lastDay } from '@/lib/leases/current';
+import { toCents } from '@/lib/ledger/core';
+import { canOrderReport, connectionsOf } from '@/lib/screening/review';
+import { lastLeases, reportFacts, rulesOf } from './applicants';
+import { isToFill, isToRenew } from './steps';
+import type { Applicant, Invited, Leasing, Opening, Paper } from './types';
+
+const day = (date: Date) => date.toISOString().slice(0, 10);
+
+const applicant = {
+  id: true,
+  unitId: true,
+  applicantName: true,
+  applicationGroupId: true,
+  monthlyIncome: true,
+  moveInDate: true,
+  appliedAt: true,
+  decidedAt: true,
+  ...stageSelect,
+  reports: { ...stageSelect.reports, select: { status: true, summary: true } },
+} satisfies Prisma.ApplicationSelect;
+
+const paper = {
+  id: true,
+  unitId: true,
+  status: true,
+  startDate: true,
+  endDate: true,
+  term: true,
+  monthlyRent: true,
+  eSignStatus: true,
+  tenants: {
+    select: { tenant: { select: { name: true } } },
+    orderBy: [{ isPrimary: 'desc' }, { tenant: { name: 'asc' } }],
+  },
+  agreements: {
+    where: { supersededAt: null },
+    select: { signedAt: true, parties: { select: { signedAt: true } } },
+    orderBy: { version: 'desc' },
+    take: 1,
+  },
+} satisfies Prisma.LeaseSelect;
+type PaperRow = Prisma.LeaseGetPayload<{ select: typeof paper }>;
+
+function paperOf(row: PaperRow): Paper {
+  const [agreement] = row.agreements;
+  const parties = agreement?.parties ?? [];
+  const names = row.tenants.map(({ tenant }) => tenant.name);
+  return {
+    id: row.id,
+    who: names.length > 1 ? `${names[0]} +${names.length - 1}` : (names[0] ?? ''),
+    rentCents: toCents(row.monthlyRent),
+    from: day(row.startDate),
+    to: row.term === 'MONTHLY' ? null : day(row.endDate),
+    state:
+      row.status === 'DRAFT'
+        ? 'draft'
+        : row.eSignStatus === 'SIGNED' || agreement?.signedAt
+          ? 'signed'
+          : row.eSignStatus === 'DECLINED'
+            ? 'declined'
+            : row.eSignStatus === 'NOT_SENT'
+              ? 'unsent'
+              : 'sent',
+    signed: parties.filter(({ signedAt }) => signedAt).length,
+    of: parties.length,
+  };
+}
+
+const INVITED = {
+  submitted: 'sent',
+  expired: 'expired',
+  'not-sent': 'unsent',
+  sandbox: 'unsent',
+  accepted: 'sent',
+  failed: 'failed',
+  uncertain: 'unknown',
+} satisfies Record<string, Invited['state']>;
+
+/**
+ * The homes to find tenants for and the leases to renew, each with how far it is. With `asked`, that
+ * home is among them even if its lease has a while to run.
+ */
+export async function loadLeasing(
+  organizationId: string,
+  now = new Date(),
+  { asked, client = db }: { asked?: string; client?: PrismaClient } = {},
+): Promise<Leasing> {
+  const homes = await loadHomes(organizationId, now, { client });
+  const { today } = homes;
+  const buildingOf = new Map(
+    homes.buildings.flatMap(({ id, name, homes: own }) =>
+      own.map((home) => [home.id, { id, name }] as const),
+    ),
+  );
+  const listed = allHomes(homes).flatMap((home) => {
+    const group = isToFill(home)
+      ? ('fill' as const)
+      : isToRenew(home, today) || home.id === asked
+        ? ('renew' as const)
+        : null;
+    return group ? [{ home, group }] : [];
+  });
+  const ids = listed.map(({ home }) => home.id);
+  const toFill = listed.flatMap(({ home, group }) => (group === 'fill' ? [home.id] : []));
+  /** The lease that comes next, once one is being written. */
+  const nextOf = ({ lease, starts, draft }: Home, group: Opening['group']) =>
+    starts?.id ??
+    lease?.next?.id ??
+    (draft && draft.renews === (group === 'renew') ? draft.id : null);
+  const papers = listed.flatMap(({ home, group }) => nextOf(home, group) ?? []);
+
+  const inHome = { organizationId, unitId: { in: toFill } };
+  const [last, units, applications, connections, invitations, leases, rules] = await Promise.all([
+    lastLeases(organizationId, ids, now, client),
+    client.unit.findMany({
+      where: { organizationId, id: { in: ids } },
+      select: { id: true, listedRent: true, marketRent: true },
+    }),
+    client.application.findMany({
+      where: { ...inHome, status: { not: 'DECLINED' } },
+      select: applicant,
+      orderBy: [{ appliedAt: 'asc' }, { id: 'asc' }],
+    }),
+    connectionsOf(organizationId, client),
+    client.applicationInvitation.findMany({
+      where: { ...inHome, submittedAt: null },
+      select: {
+        id: true,
+        unitId: true,
+        applicantName: true,
+        createdAt: true,
+        submittedAt: true,
+        expiresAt: true,
+        generation: true,
+        attempts: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { generation: true, status: true, createdAt: true },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    }),
+    client.lease.findMany({ where: { organizationId, id: { in: papers } }, select: paper }),
+    rulesOf(organizationId, client),
+  ]);
+  const providers = connections.map(({ provider }) => provider);
+  const unitOf = new Map(units.map((unit) => [unit.id, unit]));
+  const leaseOf = new Map(leases.map((lease) => [lease.id, lease]));
+  const applicationsOf = Map.groupBy(applications, ({ unitId }) => unitId);
+  const invitationsOf = Map.groupBy(invitations, ({ unitId }) => unitId);
+
+  return {
+    today,
+    rules,
+    noInvites: invitationLinkConfigurationError(),
+    any: homes.buildings.length > 0,
+    openings: listed.map(({ home, group }): Opening => {
+      const before = last.get(home.id);
+      const since = before?.startDate ?? new Date(0);
+      const { listedRent, marketRent } = unitOf.get(home.id)!;
+      const ask = listedRent ?? marketRent;
+      const next = leaseOf.get(nextOf(home, group) ?? '');
+      const out = home.lease
+        ? (home.lease.leaves ?? home.lease.to)
+        : before && day(lastDay(before));
+      return {
+        group,
+        home,
+        building: buildingOf.get(home.id)!,
+        askCents: group === 'fill' && ask ? toCents(ask) : home.rentCents,
+        free: out ? day(nextLeaseStart(new Date(out))) : null,
+        before: before?.id ?? null,
+        applicants: (applicationsOf.get(home.id) ?? [])
+          .filter(({ appliedAt }) => appliedAt >= since)
+          .map((row): Applicant => {
+            const [report] = row.reports;
+            return {
+              id: row.id,
+              name: row.applicantName,
+              group: row.applicationGroupId,
+              stage: stageOf(row, providers) as Applicant['stage'],
+              screens: canOrderReport(row.consents, connections, now),
+              incomeCents: row.monthlyIncome && toCents(row.monthlyIncome),
+              ...reportFacts(report?.status === 'complete' ? report.summary : undefined),
+              movesIn: row.moveInDate && day(row.moveInDate),
+              applied: day(row.appliedAt),
+              chosen: row.status === 'APPROVED' ? day(row.decidedAt ?? row.appliedAt) : null,
+            };
+          })
+          // Those who can be compared stand beside each other.
+          .sort((a, b) => Number(isReady(b)) - Number(isReady(a))),
+        invited: (invitationsOf.get(home.id) ?? [])
+          .filter(({ createdAt }) => createdAt >= since)
+          .map((row): Invited => {
+            const attempt = row.attempts.find(({ generation }) => generation === row.generation);
+            return {
+              id: row.id,
+              name: row.applicantName,
+              state: INVITED[invitationDeliveryState(row, attempt, now).key],
+              sent: attempt ? day(attempt.createdAt) : null,
+            };
+          }),
+        paper: next ? paperOf(next) : null,
+      };
+    }),
+  };
+}
+
+const isReady = ({ stage }: Pick<Applicant, 'stage'>) => stage === 'ready' || stage === 'approved';

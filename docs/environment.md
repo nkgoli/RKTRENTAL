@@ -23,6 +23,10 @@ ROCKETRENTAL_AUTH_COOKIE_SECURE=false
 # Address people open the app at (https, no path). Links in emails start with it.
 # Empty in a sandbox: the address in use.
 ROCKETRENTAL_APP_URL=
+# Address of the links to apply (https, no path), and a secret of 32 characters or more that they are
+# kept with. A sandbox needs neither.
+APPLICATIONS_PUBLIC_ORIGIN=
+APPLICATIONS_INVITATION_SECRET=
 # Set true, with ROCKETRENTAL_SANDBOX=false, to really send email and texts.
 REMINDERS_LIVE_ENABLED=
 # Mail server: port 587 or 465, encrypted. FROM is one address it may send from.

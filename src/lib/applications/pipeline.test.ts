@@ -5,6 +5,7 @@ import {
   invitationDeliveryState,
   pipelineCounts,
   pipelineDetail,
+  providerName,
   reviewSteps,
   screeningProviderStatus,
 } from './pipeline';
@@ -72,6 +73,13 @@ describe('application pipeline', () => {
       current: 4,
     });
   });
+});
+
+it('calls whoever made a report by their name', () => {
+  expect(providerName('outside')).toBe('Outside the app');
+  expect(providerName('mock')).toBe('Development screening');
+  expect(providerName('transunion')).toMatch(/^TransUnion/);
+  expect(providerName('somebody-new')).toBe('somebody-new');
 });
 
 describe('invitation delivery state', () => {

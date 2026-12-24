@@ -14,6 +14,9 @@ import {
   type ClosedLease,
   type LeaseSpan,
 } from '@/lib/leases/current';
+import { startAfter } from '@/lib/leases/next';
+import { offersOn } from '@/lib/leasing/offers';
+import { toCents } from '@/lib/ledger/core';
 import { homeLeases } from '@/lib/ledger/store';
 import { unitLabel } from '@/lib/properties/format';
 import type { FileService } from '@/lib/storage/service';
@@ -28,8 +31,10 @@ import {
   buildActivity,
   leaseNotice,
   parseOccupants,
+  withoutRenewal,
   type ActivityItem,
   type LeaseNotice,
+  type OfferedLease,
 } from './core';
 
 type Client = PrismaClient;
@@ -181,6 +186,8 @@ export type TenantHomeView = {
   pay: TenantPayView;
   activity: ActivityItem[];
   notice: LeaseNotice;
+  /** Until the next lease is set up, or they move out. */
+  offer: OfferedLease | null;
   openRepair: TenantRepair | null;
 };
 
@@ -194,9 +201,11 @@ export async function loadTenantHome(
   if (!lease) return null;
   const leases = await tenantLeases(scope, lease.unitId, client);
   const next = nextStart(lease);
-  const [pay, manager, repair] = await Promise.all([
+  const open = !next && !lease.moveOutDate;
+  const [pay, manager, offers, repair] = await Promise.all([
     loadTenantPayView(organizationId, tenantId, now, client),
     managerContact(client, organizationId),
+    offersOn(organizationId, open ? [lease.id] : [], client),
     client.maintenanceRequest.findFirst({
       where: {
         ...repairsOf(scope, lease, leases),
@@ -213,6 +222,7 @@ export async function loadTenantHome(
   ]);
   if (!pay) return null;
   const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
+  const offer = offers.get(lease.id);
   return {
     tenantName: tenant?.name ?? pay.tenantName,
     leaseId: lease.id,
@@ -224,6 +234,18 @@ export async function loadTenantHome(
     pay,
     activity: buildActivity(pay.receipts),
     notice: leaseNotice({ ...lease, followed: Boolean(next) }, manager.name, now),
+    offer: offer
+      ? {
+          id: offer.id,
+          rentCents: offer.rentCents,
+          nowCents: toCents(lease.monthlyRent),
+          from: startAfter(lease, new Date(offer.sent)).toISOString().slice(0, 10),
+          until: offer.until,
+          otherwise: withoutRenewal(lease),
+          answer: offer.answer,
+          answered: offer.answered,
+        }
+      : null,
     openRepair: repair
       ? {
           id: repair.id,

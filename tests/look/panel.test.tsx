@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { Panel } from '@/components/look/Panel';
+import { MoreMenu, Panel } from '@/components/look/Panel';
 import { ToastProvider } from '@/components/ui';
 
 let phone = true;
@@ -61,4 +62,36 @@ it('is closed by Escape, unless something in it took the key', () => {
   expect(close).not.toHaveBeenCalled();
   fireEvent.keyDown(button, { key: 'Escape' });
   expect(close).toHaveBeenCalledOnce();
+});
+
+it('has a menu that closes once something in it was pressed, or was not wanted', async () => {
+  const act = vi.fn();
+  render(
+    <>
+      <MoreMenu label="More about 1A" className="here">
+        <li>
+          <button type="button" onClick={act}>
+            Invite
+          </button>
+        </li>
+      </MoreMenu>
+      <button type="button">Next</button>
+    </>,
+  );
+  const menu = document.querySelector('details')!;
+  const dots = screen.getByLabelText('More about 1A');
+  expect(menu.classList).toContain('here');
+  await userEvent.click(dots);
+  expect(menu.open).toBe(true);
+  await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+  expect(act).toHaveBeenCalledOnce();
+  expect(menu.open).toBe(false);
+  expect(document.activeElement).toBe(dots);
+
+  await userEvent.click(dots);
+  await userEvent.keyboard('{Escape}');
+  expect(menu.open).toBe(false);
+  await userEvent.click(dots);
+  await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(menu.open).toBe(false);
 });

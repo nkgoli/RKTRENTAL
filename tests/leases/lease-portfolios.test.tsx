@@ -8,7 +8,7 @@ vi.mock('@/lib/auth/access', () => ({
 vi.mock('@/lib/db/client', () => ({
   db: { $queryRaw: async () => [{ leaseId: 'lease-22', renewId: 'lease-0' }] },
 }));
-vi.mock('@/components/workspace/ScopedWorkspace', () => ({ ScopedWorkspace: () => null }));
+vi.mock('@/components/workspace/ScopeLine', () => ({ ScopeLine: () => null }));
 vi.mock('@/components/shell/PageHeader', () => ({ PageHeader: () => null }));
 vi.mock('@/lib/leases/queries', async (original) => ({
   ...(await original<typeof import('@/lib/leases/queries')>()),

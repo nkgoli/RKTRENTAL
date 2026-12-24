@@ -127,10 +127,12 @@ export function Door({
 /** More of what can be done, behind three dots. */
 export function MoreMenu({
   label = 'More',
+  className,
   children,
 }: {
   label?: string;
-  /** Links, each in its own list item. */
+  className?: string;
+  /** Links and buttons, each in its own list item. */
   children: ReactNode;
 }) {
   const root = useRef<HTMLDetailsElement>(null);
@@ -144,7 +146,7 @@ export function MoreMenu({
   }, []);
   return (
     <details
-      className={styles.pop}
+      className={cx(styles.pop, className)}
       ref={root}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !root.current?.open) return;
@@ -160,7 +162,15 @@ export function MoreMenu({
       <summary className={cx('btn btn-secondary', styles.square)} aria-label={label}>
         <Icon name="more" size={20} />
       </summary>
-      <ul className={styles.menu}>{children}</ul>
+      <ul
+        className={styles.menu}
+        onClick={() => {
+          root.current!.open = false;
+          root.current!.querySelector('summary')?.focus();
+        }}
+      >
+        {children}
+      </ul>
     </details>
   );
 }

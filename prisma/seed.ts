@@ -451,7 +451,14 @@ async function main() {
 }
 
 async function createSample(tx: Prisma.TransactionClient, days: SampleDays, files: SampleFile[]) {
-  await tx.organization.create({ data: { id: organizationId, name: 'RocketRental Demo' } });
+  await tx.organization.create({
+    data: {
+      id: organizationId,
+      name: 'RocketRental Demo',
+      minIncomeTimes: 3,
+      minCreditScore: 650,
+    },
+  });
   await tx.user.createMany({
     data: [
       {
@@ -746,6 +753,7 @@ async function createApplications(tx: Prisma.TransactionClient, days: SampleDays
       unitId: 'seed-unit-maple-7',
       status: 'REVIEW',
       appliedAt: days.ago(7),
+      income: 7_200,
       report: { id: 'SM-48291', status: 'complete', score: 742 },
     },
     {
@@ -754,6 +762,7 @@ async function createApplications(tx: Prisma.TransactionClient, days: SampleDays
       unitId: 'seed-unit-harbor-21',
       status: 'SCREENING',
       appliedAt: days.ago(5),
+      income: 6_150,
       report: { id: 'SM-48292', status: 'pending', score: null },
     },
     {
@@ -762,6 +771,7 @@ async function createApplications(tx: Prisma.TransactionClient, days: SampleDays
       unitId: 'seed-unit-cedar-8',
       status: 'REVIEW',
       appliedAt: days.ago(6),
+      income: 6_900,
       report: { id: 'SM-48293', status: 'complete', score: null },
     },
     {
@@ -770,16 +780,22 @@ async function createApplications(tx: Prisma.TransactionClient, days: SampleDays
       unitId: 'seed-unit-maple-7',
       status: 'SUBMITTED',
       appliedAt: days.ago(4),
+      income: 5_400,
       report: null,
     },
   ] as const;
-  for (const { id, name, unitId, status, appliedAt, report } of applicants)
+  for (const [index, applicant] of applicants.entries()) {
+    const { id, name, unitId, status, appliedAt, income, report } = applicant;
+    const { email, phone } = contactFor(name, 60 + index);
     await tx.application.create({
       data: {
         id: `seed-application-${id}`,
         organizationId,
         applicantName: name,
-        applicantEmail: contactFor(name, 0).email,
+        applicantEmail: email,
+        phone,
+        monthlyIncome: income,
+        moveInDate: days.first(1),
         unitId,
         status,
         appliedAt,
@@ -805,6 +821,7 @@ async function createApplications(tx: Prisma.TransactionClient, days: SampleDays
         }),
       },
     });
+  }
 }
 
 /** What happened on the two leases that people look at first. */

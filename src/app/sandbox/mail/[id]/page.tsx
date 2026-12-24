@@ -18,7 +18,14 @@ export const metadata: Metadata = {
 };
 
 /** Password resets are left out: nobody but their owner has any business with those. */
-const SHOWN: MailKind[] = ['ACCOUNT_INVITE', 'LEASE_SIGN', 'LEASE_SIGNED', 'TEST', ...NOTICE_KINDS];
+const SHOWN: MailKind[] = [
+  'ACCOUNT_INVITE',
+  'LEASE_SIGN',
+  'LEASE_SIGNED',
+  'RENEWAL_OFFER',
+  'TEST',
+  ...NOTICE_KINDS,
+];
 
 /** An email a sandbox kept instead of sending it, as its reader would have seen it. */
 export default async function SandboxMailPage({ params }: { params: Promise<{ id: string }> }) {

@@ -58,7 +58,7 @@ export async function createDraft(
   change: Partial<WizardDraft> = {},
 ) {
   const draft = settle({
-    ...(await newLeaseDraft(h.organizationId, { unitId: h.unit.id, tenant: h.tenant }, client)),
+    ...(await newLeaseDraft(h.organizationId, { unitId: h.unit.id, tenants: [h.tenant] }, client)),
     template: smallLease(),
     ...startingFees(smallLease(), 'TX', '1500'),
     startDate: '2070-01-01',

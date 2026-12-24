@@ -94,14 +94,21 @@ describe('choosing a unit', () => {
     sidebar.inert = false;
     document.body.append(sidebar);
     const { unmount } = render(
-      <UnitPicker units={[]} backHref="/leases" context={{ tenant: 'tenant-ux' }} />,
+      <UnitPicker
+        units={[]}
+        backHref="/leases"
+        context={{ tenants: ['tenant-ux', 'tenant-too'], from: '2027-02-01' }}
+      />,
     );
     expect(sidebar.inert).toBe(true);
     expect(start()).toHaveProperty('disabled', true);
     expect(screen.getByRole('status').textContent).toContain('No units yet');
-    expect(document.querySelector<HTMLInputElement>('input[name="tenant"]')?.value).toBe(
-      'tenant-ux',
-    );
+    const kept = (name: string) =>
+      [...document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)].map(
+        ({ value }) => value,
+      );
+    expect(kept('tenant')).toEqual(['tenant-ux', 'tenant-too']);
+    expect(kept('from')).toEqual(['2027-02-01']);
     unmount();
     expect(sidebar.inert).toBe(false);
     sidebar.remove();

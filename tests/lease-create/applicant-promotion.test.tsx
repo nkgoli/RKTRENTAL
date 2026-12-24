@@ -89,7 +89,7 @@ const application = (status = 'APPROVED', promotedTenantId: string | null = 'sav
   status,
   promotedTenantId,
 });
-async function page(params: Record<string, string> = {}) {
+async function page(params: Record<string, string | string[]> = {}) {
   const result = await NewLeasePage({
     searchParams: Promise.resolve({ unit: 'unit', fresh: '1', ...params }),
   });
@@ -119,12 +119,13 @@ beforeEach(() => {
   mocks.taken.mockResolvedValue(new Set());
   mocks.owners.mockResolvedValue([]);
   mocks.channel.mockResolvedValue({ mode: 'off', reason: 'Email isn’t set up.' });
-  mocks.fresh.mockImplementation(async (_org, { tenant }) =>
-    emptyDraft(
-      tenant
-        ? { tenantIds: [tenant.id], primaryTenantId: tenant.id, tenantNames: tenant.name }
-        : {},
-    ),
+  mocks.fresh.mockImplementation(
+    async (_org, { tenants }: { tenants: { id: string; name: string }[] }) =>
+      emptyDraft({
+        tenantIds: tenants.map(({ id }) => id),
+        primaryTenantId: tenants[0]?.id ?? '',
+        tenantNames: tenants.map(({ name }) => name).join(' and '),
+      }),
   );
 });
 afterEach(cleanup);
@@ -184,6 +185,13 @@ describe('applicant-derived lease tenant identity', () => {
   it('preserves deliberate tenant selection, including an unpromoted same-email applicant', async () => {
     expect((await page({ tenant: 'saved' })).draft.tenantIds).toEqual(['saved']);
     expect((await page({ tenant: 'foreign' })).draft.tenantIds).toEqual([]);
+    expect(
+      (await page({ tenant: ['collision', 'saved'], from: '2027-02-01' })).draft,
+    ).toMatchObject({ tenantIds: ['collision', 'saved'], primaryTenantId: 'collision' });
+    expect(mocks.fresh).toHaveBeenLastCalledWith(
+      'org',
+      expect.objectContaining({ unitId: 'unit', from: '2027-02-01' }),
+    );
     mocks.application.mockResolvedValue(application('REVIEW', null));
     expect((await page({ applicant: 'app', tenant: 'collision' })).draft.tenantIds).toEqual([
       'collision',

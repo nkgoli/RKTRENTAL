@@ -209,6 +209,7 @@ async function leaseNotices(
       noticeGivenAt: true,
       moveOutDate: true,
       unit: { select: { ...home.select, leases: homeLeases } },
+      offers: { select: { id: true }, take: 1 },
       tenants: { orderBy: [{ isPrimary: 'desc' }, { tenantId: 'asc' }], select: { tenant } },
       charges: true,
       payments: true,
@@ -285,8 +286,8 @@ async function leaseNotices(
 
   if (on.LEASE_RENEWAL)
     for (const lease of leases) {
-      // Renewed or let to somebody else.
-      if (!endsSoon(lease, now) || nextStart(lease)) continue;
+      // Renewed, let to somebody else, or a new lease has been offered to them.
+      if (!endsSoon(lease, now) || nextStart(lease) || lease.offers.length) continue;
       const { tenants, place } = about(lease);
       const { endDate: ends } = lease;
       const continues = goesOn(lease);

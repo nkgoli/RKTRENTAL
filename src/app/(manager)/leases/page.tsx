@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { ScopedWorkspace } from '@/components/workspace/ScopedWorkspace';
+import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { scopeFilterFrom, scopeQuery, type ScopeFilter } from '@/lib/workspace/scope';
 import { Avatar, Badge, Card, Dots, Tabs } from '@/components/ui';
 import { Pagination } from '@/components/ui/Pagination';
@@ -109,7 +109,7 @@ export default async function LeasesPage({
   return (
     <div className={`hero-flow ${styles.page}`}>
       {notice && <NoticeToast message={notice} tone="success" />}
-      <ScopedWorkspace organizationId={session.organizationId} filter={scope} activeTab="leases" />
+      <ScopeLine organizationId={session.organizationId} filter={scope} tab="leases" />
       <PageHeader
         actions={[
           { label: 'Review applications', href: '/applications' },

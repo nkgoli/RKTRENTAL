@@ -201,7 +201,7 @@ function EachMonth({
   const room = top + under || 1;
   const told = months.find(({ month }) => month === (over ?? span));
   return (
-    <section className={cx(look.sec, styles.first)}>
+    <section className={look.sec}>
       <div className={look.head}>
         <h2>Left each month</h2>
         {told && (

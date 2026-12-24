@@ -34,8 +34,9 @@ export function invitationFailure(error: unknown) {
       : error instanceof ZodError
         ? 'Check your name, email and property/unit selection, then try again.'
         : 'The request could not be completed. Reload to check its status before retrying.';
+  const field = error instanceof InvitationError ? error.field : undefined;
   return NextResponse.json(
-    { error: message },
+    { error: message, field },
     { status, headers: { 'Cache-Control': 'no-store' } },
   );
 }

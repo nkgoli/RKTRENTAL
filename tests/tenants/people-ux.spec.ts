@@ -98,7 +98,9 @@ for (const width of [1280, 390]) {
     await expect(page).toHaveURL(/unitId=seed-unit-maple-7/);
     await expect(page.getByRole('heading', { name: 'Rohan Das', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Run screening', exact: true })).toBeDisabled();
-    await expect(page.getByRole('link', { name: 'Back to property applications' })).toHaveAttribute(
+    await expect(
+      page.getByRole('link', { name: 'Maple Court · Unit 3A', exact: true }),
+    ).toHaveAttribute(
       'href',
       '/properties/seed-property-maple/applications?unit=seed-unit-maple-7',
     );

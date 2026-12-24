@@ -3,7 +3,7 @@ import { initials, unitLabel } from '@/lib/properties/format';
 import { maintenanceFormHref } from '@/lib/maintenance/navigation';
 import { withRequestPhotos } from '@/components/maintenance/request-photos';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { ScopedWorkspace } from '@/components/workspace/ScopedWorkspace';
+import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { scopeFilterFrom } from '@/lib/workspace/scope';
 import { EmptyState } from '@/components/RouteStates';
 import { Avatar, Badge, Dots, KanbanBoard, KanbanColumn, Ticket } from '@/components/ui';
@@ -110,11 +110,7 @@ export default async function MaintenancePage({
   );
   return (
     <>
-      <ScopedWorkspace
-        organizationId={session.organizationId}
-        filter={scope}
-        activeTab="maintenance"
-      />
+      <ScopeLine organizationId={session.organizationId} filter={scope} tab="maintenance" />
       <PageHeader
         title="Repairs"
         actions={[{ label: 'New repair', href: createHref, primary: true, icon: 'plus' }]}

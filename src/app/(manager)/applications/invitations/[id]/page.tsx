@@ -54,9 +54,6 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
   }
   const scope = new URLSearchParams({ propertyId: row.unit.propertyId, unitId: row.unitId });
   const home = `${row.unit.property.name} · ${row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number)}`;
-  const emailStatus = latest
-    ? (deliveryLabels[latest.status] ?? 'Email status unavailable')
-    : 'No email attempt for this link';
   return (
     <section className={styles.page} aria-label="Application invitation">
       <PageHeader
@@ -92,7 +89,8 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
               </div>
             </>
           )}
-          {link && readiness && <p className={styles.notice}>{readiness}</p>}
+          {/* Once an email was tried, the line above says how it went. */}
+          {link && readiness && !latest && <p className={styles.notice}>{readiness}</p>}
           {configurationError && <Alert tone="error">{configurationError}</Alert>}
           <InvitationDelivery
             id={row.id}
@@ -122,36 +120,8 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
         </section>
         <aside className={`card ${styles.formCard}`} aria-labelledby="invitation-preview-title">
           <div className="card-header">
-            <h2 id="invitation-preview-title">Invitation preview</h2>
+            <h2 id="invitation-preview-title">Email</h2>
           </div>
-          <dl className={styles.summaryList}>
-            <div>
-              <dt>Applicant</dt>
-              <dd>
-                {row.draftName ?? row.applicantName} · {row.applicantEmail}
-              </dd>
-            </div>
-            <div>
-              <dt>Home</dt>
-              <dd>{home}</dd>
-            </div>
-            <div>
-              <dt>Private link</dt>
-              <dd>
-                {row.submittedAt
-                  ? 'Used · application submitted'
-                  : expired
-                    ? 'Expired'
-                    : link
-                      ? `Active until ${formatDate(row.expiresAt)}`
-                      : 'Unavailable'}
-              </dd>
-            </div>
-            <div>
-              <dt>Email status</dt>
-              <dd>{emailStatus}</dd>
-            </div>
-          </dl>
           {preview ? (
             <>
               <p className={styles.muted}>To: {row.applicantEmail}</p>

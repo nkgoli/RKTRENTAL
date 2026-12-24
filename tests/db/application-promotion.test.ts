@@ -250,6 +250,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         {
           token: invitationLink(invitation.tokenCipher, env).split('/').pop(),
           fullName: 'Submitted Name',
+          ...{ phone: '512 555 0199', moveInDate: '2027-01-20', monthlyIncome: '5200' },
           intent: 'submit',
           confirmed: true,
         },

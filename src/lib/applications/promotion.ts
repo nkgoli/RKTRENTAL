@@ -71,7 +71,7 @@ export async function promoteApplication(
     const tenant =
       existing ??
       (await tx.tenant.create({
-        data: { organizationId, name, email },
+        data: { organizationId, name, email, phone: application.phone },
         select: { id: true },
       }));
     await tx.application.update({

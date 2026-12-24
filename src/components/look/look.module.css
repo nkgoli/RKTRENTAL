@@ -72,6 +72,9 @@
 .line {
   padding-top: 10px;
 }
+.sec > .line:first-child {
+  padding-top: 0;
+}
 :is(.sec, .form) h2 {
   margin: 0;
   font-size: 15px;
@@ -275,6 +278,9 @@
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
+.door + .sec {
+  border-top: 0;
+}
 /* A name in place of a number. */
 .word {
   font-size: 30px;
@@ -315,6 +321,10 @@
   display: flex;
   gap: 8px;
   padding: 16px 24px;
+}
+/* It goes with what is above it. */
+.sec + .acts {
+  padding-top: 0;
 }
 .acts > :global(.btn) {
   flex: 1;
@@ -511,9 +521,16 @@
   gap: 8px;
   margin-top: 4px;
 }
-/* A button at the other end of the row: it takes something away. */
+/* A button at the other end of the row. */
 .end > .away {
   margin-right: auto;
+}
+/* Its menu opens over the form, where there is room for it. */
+.end .menu {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
 }
 
 /* Something is on its way. */

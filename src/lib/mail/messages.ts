@@ -311,6 +311,45 @@ export function repairMail({
   };
 }
 
+/** A new lease for those whose lease ends. */
+export const offerMail = ({
+  manager,
+  rent,
+  starts,
+  ends,
+  again,
+  name,
+  place,
+  origin,
+  from,
+}: Notice &
+  Pick<Sender, 'manager'> & {
+    rent: string;
+    starts: Date;
+    ends: Date;
+    /** They have had it before and not said anything yet. */
+    again: boolean;
+  }): MailContent => ({
+  subject: `${again ? 'Reminder: renew' : 'Renew'} your lease for ${place}`,
+  heading: 'Renew your lease',
+  name,
+  text: [
+    again
+      ? `${manager} offered you a new lease and is waiting for your answer.`
+      : `${manager} offers you a new lease.`,
+    ...(origin ? [] : ['Reply to this email with your answer.']),
+  ],
+  facts: [
+    { label: 'Home', value: place },
+    { label: 'Rent', value: `${rent} a month` },
+    { label: 'Starts', value: dateText(starts) },
+    { label: 'Ends', value: dateText(ends) },
+  ],
+  ...(origin && { action: { label: 'See the offer', url: `${origin}/home#offer` } }),
+  hue: 'blue',
+  from,
+});
+
 /** A lease that is about to end. */
 export const leaseEndMail = ({
   ends,

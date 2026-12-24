@@ -134,17 +134,18 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         intent: 'save',
         confirmed: false,
       };
+      const facts = { phone: '512 555 0199', moveInDate: '2027-01-20', monthlyIncome: '5200' };
       expect(await completeInvitation(form, client)).toEqual({ submitted: false });
       expect(await getApplicantInvitation(form.token, client)).toMatchObject({
         draftName: form.fullName,
         applicationId: null,
       });
-      await expect(completeInvitation({ ...form, intent: 'submit' }, client)).rejects.toThrow(
-        'Confirm',
-      );
+      await expect(
+        completeInvitation({ ...form, ...facts, intent: 'submit' }, client),
+      ).rejects.toThrow('Confirm');
       const results = await Promise.all(
         Array.from({ length: 5 }, () =>
-          completeInvitation({ ...form, intent: 'submit', confirmed: true }, client),
+          completeInvitation({ ...form, ...facts, intent: 'submit', confirmed: true }, client),
         ),
       );
       expect(results.every((r) => r.submitted)).toBe(true);
@@ -180,6 +181,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       const form = {
         token: token(row),
         fullName: 'Synthetic Applicant',
+        ...{ phone: '512 555 0199', moveInDate: '2027-01-20', monthlyIncome: '5200' },
         intent: 'submit',
         confirmed: true,
       };
@@ -250,7 +252,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         'ACCEPTED',
       );
       await expect(manageInvitation(actor, row.id, action(), client, env, factory)).rejects.toThrow(
-        'one minute',
+        'Wait a minute',
       );
       await client.applicationInvitationAttempt.updateMany({
         where: { invitationId: row.id },
@@ -287,7 +289,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         );
         await expect(
           completeInvitation(
-            { token: token(row), fullName: 'Synthetic Name', intent: 'submit', confirmed: true },
+            {
+              ...{ token: token(row), fullName: 'Synthetic Name' },
+              ...{ phone: '512 555 0199', moveInDate: '2027-01-20', monthlyIncome: '5200' },
+              ...{ intent: 'submit', confirmed: true },
+            },
             client,
           ),
         ).rejects.toThrow('invalid or has expired');

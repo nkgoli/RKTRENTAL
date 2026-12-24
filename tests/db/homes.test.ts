@@ -177,6 +177,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
           same: true,
           who: 'Alex Rivera',
         },
+        offer: null,
       });
 
       const leaving = await lease(
@@ -210,6 +211,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
         draft: null,
         applicants: 0,
         applied: null,
+        chosen: null,
         year: [],
       });
       const applied = { organizationId, unitId };
@@ -227,16 +229,40 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
             applicantEmail: 'kim@example.test',
           },
         });
-      expect(await see(unitId)).toMatchObject({ applicants: 2, applied: '2026-12-20' });
+      expect(await see(unitId)).toMatchObject({
+        applicants: 2,
+        applied: '2026-12-20',
+        chosen: null,
+      });
+      for (const [applicantName, decidedAt] of [
+        ['Mia Chen', d('2026-12-21')],
+        ['Ben Chen', d('2026-12-22')],
+      ] as const)
+        await client.application.create({
+          data: {
+            ...applied,
+            ...{ applicantName, applicantEmail: `${decidedAt.getTime()}@example.test` },
+            ...{ status: 'APPROVED', decidedAt, decidedBy: 'x', decisionReason: 'criteria-met' },
+            appliedAt: d('2026-12-19'),
+          },
+        });
+      expect(await see(unitId)).toMatchObject({
+        applicants: 2,
+        chosen: { who: 'Mia Chen +1', on: '2026-12-21' },
+      });
 
       const next = await lease({ unitId, ...from('2027-01-04', '2027-12-31') });
       expect(await see(unitId)).toMatchObject({
         state: 'vacant',
         starts: { id: next.id, from: '2027-01-04', who: 'Alex Rivera' },
       });
+      // Whoever applied before it began is history.
       expect(await see(unitId, d('2027-01-04'))).toMatchObject({
         lease: { id: next.id },
         starts: null,
+        applicants: 0,
+        applied: null,
+        chosen: null,
       });
     }));
 

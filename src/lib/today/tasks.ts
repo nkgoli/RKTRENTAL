@@ -80,7 +80,9 @@ const RANKS = [
   'visited',
   'repair',
   'sign',
+  'answered',
   'ended',
+  'write',
   'draft',
   'applicants',
   'mail',
@@ -97,9 +99,10 @@ function tasksAt(
 ): { now: Task[]; next: Task[] } {
   const now: Task[] = [];
   const next: Task[] = [];
-  const { lease, starts, draft } = home;
+  const { lease, starts, draft, chosen } = home;
   const who = home.people[0]?.name ?? '';
   const until = addDays(today, AHEAD_DAYS);
+  const leasing = `/leasing?home=${home.id}`;
   const soon = (day: string | null | undefined): day is string =>
     Boolean(day && day >= today && day <= until);
 
@@ -167,21 +170,43 @@ function tasksAt(
       when: `From ${monthDay(draft.from)}`,
       act: { label: 'Open', href: `/leases/new?draft=${draft.id}` },
     });
-  if (open && !draft && home.applied && home.applicants > 0 && (!lease || lease.leaves))
-    waits('applicants', 'leases', home.applied, {
-      what: count(home.applicants, 'applicant'),
-      where: [building.name, home.rentCents ? `${usd(home.rentCents)} a month` : ''].filter(
-        Boolean,
-      ),
-      act: {
-        label: home.applicants > 1 ? 'Compare' : 'Review',
-        href: `/properties/${building.id}/applications?unit=${home.id}`,
-      },
-    });
-  if (lease?.to && open && !draft && !lease.leaves) {
-    const act: Act = { label: 'Renew', href: `/leases/new?renew=${lease.id}` };
-    if (lease.to < today) waits('ended', 'leases', lease.to, { what: 'Lease ended', act });
-    else if (soon(lease.to)) comes('ends', 'leases', lease.to, { what: 'Lease ends', act });
+  if (open && !draft && (!lease || lease.leaves)) {
+    if (chosen)
+      waits('write', 'leases', chosen.on, {
+        what: 'Lease to write',
+        where: [building.name, chosen.who],
+        act: { label: 'Open', href: leasing },
+      });
+    else if (home.applied)
+      waits('applicants', 'leases', home.applied, {
+        what: count(home.applicants, 'applicant'),
+        where: [building.name, home.rentCents ? `${usd(home.rentCents)} a month` : ''].filter(
+          Boolean,
+        ),
+        act: { label: home.applicants > 1 ? 'Compare' : 'Review', href: leasing },
+      });
+  }
+  if (lease && open && !draft && !lease.leaves) {
+    const { id, to, offer } = lease;
+    if (offer?.answer === 'agreed')
+      waits('answered', 'leases', offer.answered!, {
+        what: 'New lease agreed',
+        act: { label: 'Write lease', href: `/leases/new?renew=${id}` },
+      });
+    // Whoever stays from month to month after they said no has settled it.
+    else if (offer?.answer && to)
+      waits('answered', 'leases', offer.answered!, {
+        what: 'New lease declined',
+        act: { label: 'Open', href: leasing },
+      });
+    else if (to) {
+      // Once they have an offer, it is their turn.
+      const next = offer
+        ? { done: 'Offered' }
+        : { act: { label: 'Renew', href: leasing } satisfies Act };
+      if (to < today) waits('ended', 'leases', to, { what: 'Lease ended', ...next });
+      else if (soon(to)) comes('ends', 'leases', to, { what: 'Lease ends', ...next });
+    }
   }
 
   if (lease?.leaves && lease.leaves < today)

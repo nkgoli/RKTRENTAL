@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   integrations: vi.fn(),
   invitations: vi.fn(),
   invitationCount: vi.fn(),
+  rules: vi.fn(),
 }));
 vi.mock('@/lib/db/client', () => ({
   db: {
@@ -26,19 +27,21 @@ vi.mock('@/lib/db/client', () => ({
     },
     providerConnection: { findMany: mocks.connections },
     applicationInvitation: { findMany: mocks.invitations, count: mocks.invitationCount },
+    organization: { findUniqueOrThrow: mocks.rules },
   },
 }));
 vi.mock('@/lib/auth/access', () => ({
   requireManagerRole: async () => ({ organizationId: 'org' }),
 }));
 vi.mock('@/lib/integrations/service', () => ({ loadIntegrations: mocks.integrations }));
-vi.mock('@/components/workspace/ScopedWorkspace', () => ({ ScopedWorkspace: () => null }));
+vi.mock('@/components/workspace/ScopeLine', () => ({ ScopeLine: () => null }));
 vi.mock('@/components/shell/PageHeader', () => ({ PageHeader: () => null }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock('@/app/(manager)/applications/actions', () => ({
   recordDecision: vi.fn(),
   requestScreening: vi.fn(),
 }));
+vi.mock('@/app/(manager)/leasing/actions', () => ({ saveReportAction: vi.fn() }));
 vi.mock('@/components/workspace/panels/leasing/actions', () => ({
   saveApplicationSettingsAction: vi.fn(),
 }));
@@ -93,6 +96,7 @@ beforeEach(() => {
   mocks.invitations.mockResolvedValue([]);
   mocks.invitationCount.mockResolvedValue(0);
   mocks.findFirst.mockResolvedValue(null);
+  mocks.rules.mockResolvedValue({ minIncomeTimes: '3.0', minCreditScore: 700 });
   mocks.integrations.mockResolvedValue({
     settings: {
       screening: { defaultPackage: 'smartmove-plus', applicantConsent: 'required-before-report' },
@@ -196,9 +200,6 @@ describe('light application review preserves eligibility and context', () => {
     expect(selection.getAttribute('href')).toContain(
       'q=Nina&status=REVIEW&propertyId=property&unitId=unit&applicant=app',
     );
-    expect(
-      screen.getByRole('link', { name: /Back to property applications/ }).getAttribute('href'),
-    ).toBe('/properties/property/applications?unit=unit');
     expect(container.querySelector('input[name="applicationId"]')?.getAttribute('value')).toBe(
       'app',
     );

@@ -1,13 +1,15 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import styles from './applications.module.css';
 
+const APPROVES = ['criteria-met', 'criteria-exception'];
 const reasons = [
   { value: 'criteria-met', label: 'Meets written screening criteria' },
+  { value: 'criteria-exception', label: 'Exception to the written criteria' },
   { value: 'credit-below-criteria', label: 'Credit score below written criteria' },
   { value: 'background-review', label: 'Background report requires review' },
   { value: 'eviction-review', label: 'Eviction report requires review' },
@@ -38,15 +40,7 @@ export function ScreeningSubmit({
   );
 }
 
-function DecisionButtons({
-  reason,
-  onDecline,
-  helpId,
-}: {
-  reason: string;
-  onDecline: () => void;
-  helpId: string;
-}) {
+function DecisionButtons({ reason, onDecline }: { reason: string; onDecline: () => void }) {
   const { pending } = useFormStatus();
   return (
     <div className={styles.decisionButtons}>
@@ -56,10 +50,7 @@ function DecisionButtons({
         value="DECLINED"
         variant="secondary"
         onClick={onDecline}
-        aria-describedby={helpId}
-        disabled={
-          pending || !reasons.some((item) => item.value === reason && item.value !== 'criteria-met')
-        }
+        disabled={pending || !reason || APPROVES.includes(reason)}
       >
         Decline
       </Button>
@@ -68,8 +59,7 @@ function DecisionButtons({
         name="decision"
         value="APPROVED"
         variant="primary"
-        aria-describedby={helpId}
-        disabled={pending || reason !== 'criteria-met'}
+        disabled={pending || !APPROVES.includes(reason)}
       >
         {pending ? 'Saving decision…' : 'Approve'}
       </Button>
@@ -90,7 +80,6 @@ export function ReviewDecisionForm({
 }) {
   const [reason, setReason] = useState('');
   const [confirmDecline, setConfirmDecline] = useState(false);
-  const id = useId();
   return (
     <>
       <form action={action} className={styles.decisionForm}>
@@ -105,7 +94,6 @@ export function ReviewDecisionForm({
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             required
-            aria-describedby={`${id}-value ${id}-help`}
           >
             <option value="" disabled>
               Select a written screening reason
@@ -116,19 +104,8 @@ export function ReviewDecisionForm({
               </option>
             ))}
           </select>
-          <small id={`${id}-value`} aria-live="polite">
-            {reasons.find((item) => item.value === reason)?.label ??
-              'Select a written screening reason'}
-          </small>
-          <small id={`${id}-help`}>
-            Approve with “Meets written screening criteria”; decline with a specific reason.
-          </small>
         </label>
-        <DecisionButtons
-          reason={reason}
-          helpId={`${id}-help`}
-          onDecline={() => setConfirmDecline(true)}
-        />
+        <DecisionButtons reason={reason} onDecline={() => setConfirmDecline(true)} />
       </form>
       <ConfirmDialog
         open={confirmDecline}

@@ -37,17 +37,17 @@ export default async function InvitationsPage({
   });
   const now = new Date();
   return (
-    <section className={styles.page} aria-label="Application invitations">
+    <section className={styles.page} aria-label="Invitations">
       <PageHeader
-        title="Application invitations"
+        title="Invitations"
         meta={total ? `${total} ${total === 1 ? 'invitation' : 'invitations'}` : undefined}
         back={{ href: `/applications${params.size ? `?${params}` : ''}`, label: 'Applications' }}
         actions={[
           {
-            label: 'Send application',
+            label: 'Invite',
             href: `/applications/send${params.size ? `?${params}` : ''}`,
             primary: true,
-            icon: 'arrow-right',
+            icon: 'plus',
           },
         ]}
       />

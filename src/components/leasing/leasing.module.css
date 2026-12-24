@@ -1,0 +1,293 @@
+/* Homes on their way to new tenants, and leases on their way to the next one. */
+.main {
+  container: leasing / inline-size;
+}
+/* On a phone, too. */
+.main > div > .beside {
+  width: auto;
+}
+.flow {
+  padding-top: 16px;
+}
+.flow + .flow {
+  padding-top: 28px;
+}
+.flow ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(252px, 22%) minmax(0, 1fr) 112px;
+  align-items: center;
+  column-gap: 24px;
+  min-height: 76px;
+  border-top: 1px solid var(--rr-border);
+}
+.names {
+  min-height: 0;
+  padding-bottom: 8px;
+  border-top: 0;
+}
+.names h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+.row > a {
+  text-decoration: none;
+}
+/* Everything in a row but its button opens it. */
+.row > a::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.row > a :is(b, b + span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row > [aria-current] > :first-child {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
+}
+.go {
+  position: relative;
+  z-index: 1;
+}
+.go > :global(.btn) {
+  width: 100%;
+}
+.done,
+.none {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--design-muted);
+}
+.done {
+  justify-content: center;
+  height: 40px;
+}
+.none {
+  height: 64px;
+  margin: 16px 0 0;
+  border-top: 1px solid var(--rr-border);
+}
+
+/* ---------- The steps ---------- */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.names .steps {
+  white-space: nowrap;
+}
+.step {
+  position: relative;
+  height: 42px;
+  padding-top: 23px;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.step::before {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--rr-ring);
+  content: '';
+}
+.step:not(:last-child)::after {
+  position: absolute;
+  top: 10px;
+  right: 5px;
+  left: 19px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--rr-border);
+  content: '';
+}
+.step[data-step='done']::before,
+.step[data-step='done']::after {
+  background: var(--design-primary);
+}
+.step[data-step='now']::before {
+  background: var(--design-surface);
+  box-shadow: inset 0 0 0 4px var(--design-primary);
+}
+.step[data-step='done']:last-child::before {
+  background: #46a974;
+}
+.step em {
+  font-style: normal;
+  font-weight: 600;
+}
+/* Its column says it already. */
+.name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---------- Applicants side by side ---------- */
+.scroll {
+  margin-top: 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.compare {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: left;
+}
+.compare :is(th, td) {
+  height: 44px;
+  padding: 0 8px 0 0;
+  border-top: 1px solid var(--rr-border);
+  font-weight: 400;
+}
+.compare :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 92px;
+  background: var(--design-surface);
+  color: var(--design-muted);
+}
+.compare :is(th, td):last-child {
+  padding-right: 0;
+}
+.compare thead :is(th, td) {
+  height: 52px;
+  border-top: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.compare thead a:hover {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.compare tfoot td {
+  height: 50px;
+  vertical-align: bottom;
+}
+.compare :global(.btn) {
+  width: 100%;
+  padding: 0;
+}
+.bad {
+  color: var(--late);
+  font-weight: 600;
+}
+
+/* ---------- The market ---------- */
+/* Its price stands over the mark, and never past the ends of the scale. */
+.price {
+  display: flex;
+  min-height: 20px;
+  margin: 16px 0 8px;
+}
+.price b {
+  flex: none;
+  font-weight: 600;
+}
+.scale {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--rr-subtle);
+}
+.scale > * {
+  position: absolute;
+}
+.scale span {
+  inset-block: 0;
+  border-radius: inherit;
+  background: #d9f0e2;
+}
+.scale i {
+  top: -4px;
+  width: 4px;
+  height: 20px;
+  border-radius: 2px;
+  background: var(--design-primary);
+  transform: translateX(-50%);
+}
+.ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+/* As tall as what comes. */
+.ahead {
+  height: 66px;
+  margin-top: 16px;
+}
+
+/* Of the rent. */
+.times {
+  position: relative;
+}
+.times::after {
+  position: absolute;
+  top: 36px;
+  right: 13px;
+  color: var(--design-muted);
+  content: '× rent';
+  pointer-events: none;
+}
+
+@container leasing (max-width: 760px) {
+  .row {
+    grid-template-columns: 240px minmax(0, 1fr) 112px;
+    column-gap: 16px;
+  }
+}
+/* Where the steps have no room beside the names, they stand under them. */
+@container leasing (max-width: 660px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    padding: 4px 0 10px;
+  }
+  .names {
+    padding: 0 0 8px;
+  }
+  .names .steps {
+    display: none;
+  }
+  .steps {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .go > :global(.btn) {
+    width: 100px;
+    padding-inline: 8px;
+  }
+  .step em {
+    font-size: 12px;
+  }
+  .name {
+    position: static;
+    clip-path: none;
+  }
+  .step:last-child em {
+    position: absolute;
+    right: 0;
+  }
+}

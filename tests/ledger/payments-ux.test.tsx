@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ overview: vi.fn(), refund: vi.fn(), payable: v
 vi.mock('@/lib/auth/access', () => ({
   requireManagerRole: async () => ({ organizationId: 'org' }),
 }));
-vi.mock('@/components/workspace/ScopedWorkspace', () => ({ ScopedWorkspace: () => null }));
+vi.mock('@/components/workspace/ScopeLine', () => ({ ScopeLine: () => null }));
 vi.mock('@/lib/ledger', async (original) => ({
   ...(await original<typeof import('@/lib/ledger')>()),
   ensureRentCharges: vi.fn(),

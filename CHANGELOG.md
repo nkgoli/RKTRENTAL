@@ -11,6 +11,14 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Homes** shows every building floor by floor, each home in the color of its rent, its lease or its repairs. Click a number above to see only those homes, or switch to a list.
 - A home opens beside the page: its tenants, the rent of the last twelve months, the lease, repairs and files. Record a payment, write down a repair or send a reminder without leaving it.
 - **Money** shows what came in, what it cost and what is left, for a month or a year, for all homes and for each property. A property opens beside it with its last twelve months, purchase price, return, costs and loans. Costs and loans are added, changed and removed there. It used to lead to Returns, which is under **⋯** now.
+- **Leasing** lists the homes to find tenants for and the leases to renew, each with how far it is, from listed to moving in and from ending to renewed. Its button is the next step. A home opens beside the list with its applicants, the lease that comes next and the market rent. Applications, all leases and rent analysis are under **⋯**.
+- Applicants stand side by side with their income, credit, background, evictions and the day they want to move in. **Choose** takes one press and can be taken back until there is a lease. Two who are chosen move in together, and their incomes count together.
+- **Your rules** hold the lowest income and credit score you accept. What falls short is red, and choosing somebody anyway is recorded as an exception.
+- A screening report from outside the app can be written down, once the applicant has agreed to it. Without a screening provider nobody could be approved before.
+- **Write lease** makes tenants of whoever was chosen and starts their lease on the day they want to move in.
+- A new lease can be offered to the tenants of one that ends: the new rent and until when. They get an email and agree or decline in the app, or you write down what they told you. Once they agree, the next lease begins with those terms.
+- An invitation to apply is sent in one step. The form asks for the phone number, the monthly income and the day to move in, and says next to each what is missing. In a sandbox invitations work without any settings.
+- The page of a building or home in Payments, Repairs, Leases, Files and Applications has the same heading as the page of all of them, and **Show all** leads there.
 - **Add** is on every page, for a payment, a repair, a cost, a lease or a home.
 - **Find** looks for people, homes and files as well as pages. Press **/** to open it.
 - A repair can be booked for a day, and Today says who comes when. What a repair cost can be entered with it and becomes an expense of the property.
@@ -22,7 +30,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The pages of a property and ROI analysis have the same heading as all others, and outlined buttons are as tall as the ones beside them. They looked 2 pixels smaller.
 - A link to a part of a page, such as the screening settings, always goes there. Sometimes it stopped at the top.
 - **Upload files** opens on every click. A click at the very moment the list refreshed did nothing.
-- New migration `20261224120000_repair_booked_for`.
+- New migrations `20261224120000_repair_booked_for`, `20261224180000_renewal_offers` and `20261224181000_applicant_facts`.
 
 ### Security updates
 
@@ -41,6 +49,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - The sample portfolio is dated around the day it is added: leases end over the coming year, and twelve months of rent, expenses and repairs lead up to today. Nearly all of its leases used to end on December 31, 2026, which would have emptied it on January 1.
 - The large demo (`npm run demo:seed`) has nothing dated later than today. Upcoming leases were entered on days still to come, and early in a month its expenses were paid already.
+- The large demo has a home at every step to its next tenants, and leases at every step to be renewed.
 - `npm run db:seed` leaves sample data that is there already alone. It used to put back whatever had been changed. To start over, run `npm run db:reset` first, or `scripts\start.ps1 -ResetDatabase` on Windows.
 - **Renewals ahead** on Home reads **1 day** for a lease that ends tomorrow and **Ends today** on its last day. It used to say "1 days" and "0 days".
 

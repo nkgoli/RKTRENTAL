@@ -2,8 +2,9 @@
  * Pure tenant-portal rules: occupant parsing, notice and renewal wording, file badges and the
  * recent-activity feed. No database, clock or storage access, so it is unit-testable as is.
  */
+import type { Offer } from '@/lib/homes/types';
 import { goesOn, type LeaseTermName } from '@/lib/leases/current';
-import { formatUsd } from '@/lib/ledger/core';
+import { formatUsd, type Cents } from '@/lib/ledger/core';
 import { formatDate } from '@/lib/properties/format';
 import type { Receipt } from '@/lib/tenant-pay/core';
 
@@ -77,6 +78,21 @@ export function leaseNotice(
   }
   return null;
 }
+
+/** The new lease a tenant was offered, beside the one they have. */
+export type OfferedLease = Pick<Offer, 'id' | 'rentCents' | 'until' | 'answer' | 'answered'> & {
+  nowCents: Cents;
+  /** Its first day. */
+  from: string;
+  /** What happens without it. */
+  otherwise: string;
+};
+
+/** What happens to a lease that is not renewed. */
+export const withoutRenewal = (lease: { endDate: Date; term: LeaseTermName }) =>
+  goesOn(lease)
+    ? 'Your lease goes on month to month.'
+    : `Your lease ends ${formatDate(lease.endDate)}.`;
 
 export type FileBadge = 'pdf' | 'img' | 'doc';
 

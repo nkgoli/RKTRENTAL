@@ -62,7 +62,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
       const h = await home();
       const first = await newLeaseDraft(
         h.organizationId,
-        { unitId: h.unit.id, tenant: h.tenant },
+        { unitId: h.unit.id, tenants: [h.tenant] },
         client,
       );
       expect(first).toMatchObject({
@@ -108,6 +108,28 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
     await activateLease(h.organizationId, leaseId, client);
     expect(await starts(h.unit.id)).toBe('2071-01-01');
     expect(await starts(h.otherUnit.id)).toBe(today);
+  });
+
+  check('starts for a couple on the day they want to move in, once the home is free', async () => {
+    const h = await home();
+    const other = await client.tenant.create({
+      data: { organizationId: h.organizationId, name: 'Ann Other' },
+    });
+    const start = (from?: string) =>
+      newLeaseDraft(
+        h.organizationId,
+        { unitId: h.unit.id, tenants: [other, h.tenant], from },
+        client,
+      );
+    expect(await start('2070-03-15')).toMatchObject({
+      startDate: '2070-03-15',
+      tenantIds: [other.id, h.tenant.id],
+      primaryTenantId: other.id,
+      tenantNames: 'Ann Other and Tom Tenant',
+    });
+    const today = new Date().toISOString().slice(0, 10);
+    for (const from of [undefined, '2020-01-01', 'soon'])
+      expect((await start(from)).startDate).toBe(today);
   });
 
   check('saves as far as it goes and never over someone else’s newer copy', async () => {

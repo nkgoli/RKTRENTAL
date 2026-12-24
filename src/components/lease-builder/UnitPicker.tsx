@@ -43,7 +43,7 @@ export function UnitPicker({
 }: {
   units: PickerUnit[];
   backHref: string;
-  context?: { applicant?: string; tenant?: string; renew?: string };
+  context?: { applicant?: string; tenants?: string[]; from?: string; renew?: string };
   initialUnit?: string;
 }) {
   const hydrated = useBuilderShell();
@@ -92,7 +92,10 @@ export function UnitPicker({
       <div className={cx(ws.canvas, styles.picker)}>
         <form method="get" action="/leases/new" className={styles.pickerCard}>
           {context.applicant && <input type="hidden" name="applicant" value={context.applicant} />}
-          {context.tenant && <input type="hidden" name="tenant" value={context.tenant} />}
+          {context.tenants?.map((id) => (
+            <input key={id} type="hidden" name="tenant" value={id} />
+          ))}
+          {context.from && <input type="hidden" name="from" value={context.from} />}
           {context.renew && <input type="hidden" name="renew" value={context.renew} />}
           {selected?.draft && <input type="hidden" name="fresh" value="1" />}
           <header>

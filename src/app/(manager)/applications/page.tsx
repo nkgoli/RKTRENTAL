@@ -15,16 +15,23 @@ import { SummaryBand } from '@/components/ui/SummaryBand';
 import { applicationStatusLabels as labels, applicationStatusTone } from './status';
 import { Pagination, pageFrom } from '@/components/ui/Pagination';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { ScopedWorkspace } from '@/components/workspace/ScopedWorkspace';
+import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { scopeFilterFrom, unitScopeWhere } from '@/lib/workspace/scope';
 import { db } from '@/lib/db/client';
 import { requireManagerRole } from '@/lib/auth/access';
-import { hasCurrentConsent, type ApplicationStatus } from '@/lib/screening/policy';
+import { usd } from '@/lib/homes/look';
+import { reportFacts, rulesOf } from '@/lib/leasing/applicants';
+import { incomeTimes, shortOf } from '@/lib/leasing/steps';
+import { toCents } from '@/lib/ledger/core';
+import { hasCurrentConsent, OUTSIDE, type ApplicationStatus } from '@/lib/screening/policy';
+import { applicationsRedirectUrl } from '@/lib/screening/redirect';
+import { canOrderReport } from '@/lib/screening/review';
 import { isSandboxEnabled } from '@/lib/providers/sandbox';
 import {
   currentScreeningConsent,
   pipelineCounts,
   pipelineDetail,
+  providerName,
   reviewSteps,
   screeningProviderStatus,
   stageOf,
@@ -35,6 +42,7 @@ import { recordDecision, requestScreening } from './actions';
 import { ReviewDecisionForm, ScreeningSubmit } from './ReviewForms';
 import { ApplicantList, BackToApplicants } from './ApplicantList';
 import styles from './applications.module.css';
+import { AddReport } from '@/components/applications/AddReport';
 import { PromoteApplicant } from '@/components/applications/PromoteApplicant';
 import { InvitationList } from '@/components/applications/InvitationList';
 import { unitName } from '@/lib/properties/format';
@@ -76,11 +84,6 @@ function shortDate(value: Date) {
     timeZone: 'UTC',
   }).format(value);
 }
-function objectSummary(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
 
 export default async function ApplicationsPage({
   searchParams,
@@ -116,7 +119,7 @@ export default async function ApplicationsPage({
   };
   const filteredCount = await db.application.count({ where });
   const page = pageFrom(params.page, filteredCount, LIST_SIZE);
-  const [applications, groups, totalCount, connections, pipelineRows] = await Promise.all([
+  const [applications, groups, totalCount, connections, pipelineRows, rules] = await Promise.all([
     db.application.findMany({
       where,
       include,
@@ -143,6 +146,7 @@ export default async function ApplicationsPage({
       },
       select: stageSelect,
     }),
+    rulesOf(session.organizationId),
   ]);
   const selected = params.applicant
     ? (applications.find((item) => item.id === params.applicant) ??
@@ -154,9 +158,6 @@ export default async function ApplicationsPage({
     ...(scope.unitId ? { unitId: scope.unitId } : {}),
   });
   const clearHref = `/applications${scopeParams.size ? `?${scopeParams}` : ''}`;
-  const scopedReturn = scope.propertyId
-    ? `/properties/${scope.propertyId}/applications${scope.unitId ? `?unit=${encodeURIComponent(scope.unitId)}` : ''}`
-    : undefined;
   const countByStatus = new Map(
     groups.map(({ status: itemStatus, _count }) => [itemStatus, _count._all]),
   );
@@ -172,40 +173,21 @@ export default async function ApplicationsPage({
   const selectedConsent = selected
     ? currentScreeningConsent(selected.consents, providers)
     : undefined;
-  const connection =
-    connections.find((item) => item.provider === selectedConsent?.provider) ??
-    connections.find((item) => item.provider === 'transunion') ??
-    connections.find((item) => item.status === 'CONNECTED') ??
-    connections[0] ??
-    null;
   const consent = hasCurrentConsent(selectedConsent);
   const report = selected?.reports[0];
-  const summary = objectSummary(report?.summary);
-  const score = typeof summary.creditScore === 'number' ? summary.creditScore : null;
-  const background =
-    summary.background === 'clear' || summary.background === 'review' ? summary.background : null;
-  const eviction =
-    summary.eviction === 'clear' || summary.eviction === 'review' ? summary.eviction : null;
+  const { credit, background, evictions } = reportFacts(report?.summary);
+  const incomeCents = selected?.monthlyIncome ? toCents(selected.monthlyIncome) : null;
+  const askCents = toCents(selected?.unit.listedRent ?? selected?.unit.marketRent ?? 0);
+  const short = shortOf({ incomeCents, credit, background, evictions }, askCents, rules);
   const canDecide = Boolean(
     selected && consent && selected.status === 'REVIEW' && report?.status === 'complete',
   );
-  const providerReady = process.env.NODE_ENV !== 'production' || connection?.status === 'CONNECTED';
-  const canScreen = Boolean(
-    selected &&
-    consent &&
-    providerReady &&
-    selected.status !== 'APPROVED' &&
-    selected.status !== 'DECLINED',
-  );
   const selectedDecided = selected?.status === 'APPROVED' || selected?.status === 'DECLINED';
+  // Whoever agreed to a report from outside the app has agreed to no provider.
+  const screens = !selectedDecided && selectedConsent?.provider !== OUTSIDE;
+  const canScreen = Boolean(selected && canOrderReport(selected.consents, connections));
   // Why Run screening is unavailable; missing consent is explained by the FCRA line.
-  const screeningBlockedBy = selectedDecided
-    ? undefined
-    : !providerReady
-      ? 'screening-help'
-      : !consent
-        ? 'consent-status'
-        : undefined;
+  const screeningBlockedBy = canScreen ? undefined : consent ? 'screening-help' : 'consent-status';
   const selectedStage = selected ? stageOf(selected, providers) : null;
   const selectedSteps = selectedStage
     ? reviewSteps(selectedStage, Boolean(selected?.promotedTenantId))
@@ -241,30 +223,20 @@ export default async function ApplicationsPage({
   ];
   return (
     <section className={styles.applications} aria-label="Applications and screening">
-      <ScopedWorkspace
-        organizationId={session.organizationId}
-        filter={scope}
-        activeTab="applications"
-      />
+      <ScopeLine organizationId={session.organizationId} filter={scope} tab="applications" />
       <PageHeader
-        title="Applications & invitations"
-        meta={`${scope.propertyId ? 'Applications for this property' : 'All properties'} · ${providerStatus.label}`}
         actions={[
           { label: 'Screening provider', href: '/integrations#screening-providers' },
           {
-            label: 'Send application',
+            label: 'Invite',
             href: `/applications/send${scopeParams.size ? `?${scopeParams}` : ''}`,
             primary: true,
-            icon: 'arrow-right',
+            icon: 'plus',
           },
         ]}
       />
-      {scopedReturn && (
-        <Link className={styles.backLink} href={scopedReturn}>
-          ← Back to property applications
-        </Link>
-      )}
       {params.notice === 'screening' && <NoticeToast message="Screening request sent." />}
+      {params.notice === 'report' && <NoticeToast message="Report saved." />}
       {params.notice === 'approved' && <NoticeToast message="Applicant approved." />}
       {params.notice === 'declined' && <NoticeToast message="Decision recorded." />}
 
@@ -274,13 +246,6 @@ export default async function ApplicationsPage({
         value={`${counts.toReview} to review`}
         detail={pipelineDetail(counts)}
       />
-
-      {await InvitationList({
-        showSend: false,
-        organizationId: session.organizationId,
-        scope,
-        linksUnavailable,
-      })}
 
       <div className={styles.reviewGrid}>
         <ApplicantList count={filteredCount} total={totalCount}>
@@ -330,9 +295,8 @@ export default async function ApplicationsPage({
               {ordered.map((application) => {
                 const stage = stageOf(application, providers);
                 const hasConsent = stage !== 'awaiting-consent';
-                const appReport = objectSummary(application.reports[0]?.summary);
-                const needsReview =
-                  appReport.background === 'review' || appReport.eviction === 'review';
+                const checks = reportFacts(application.reports[0]?.summary);
+                const needsReview = checks.background === 'review' || checks.evictions === 'review';
                 const paramsForApplicant = new URLSearchParams();
                 if (q) paramsForApplicant.set('q', q);
                 if (status) paramsForApplicant.set('status', status);
@@ -454,7 +418,13 @@ export default async function ApplicationsPage({
                           : unitName(selected.unit.number)}
                       </Link>,
                       `Applied ${formatDate(selected.appliedAt)}`,
+                      selected.moveInDate && `Moving in ${formatDate(selected.moveInDate)}`,
                       <EmailLink key="email" address={selected.applicantEmail} />,
+                      selected.phone && (
+                        <a key="phone" href={`tel:${selected.phone.replace(/[^\d+]/g, '')}`}>
+                          {selected.phone}
+                        </a>
+                      ),
                     ]}
                   />
                 </div>
@@ -470,37 +440,75 @@ export default async function ApplicationsPage({
                   <Dots
                     items={
                       report
-                        ? `Report ${report.status} · ${report.provider.toUpperCase()} · ${formatDate(report.completedAt ?? report.createdAt)}`
+                        ? `Report ${report.status} · ${providerName(report.provider)} · ${formatDate(report.completedAt ?? report.createdAt)}`
                         : 'No screening report yet'
                     }
                   />
                 </small>
-                {screeningBlockedBy === 'screening-help' && (
-                  <small id="screening-help">
-                    Connect a screening provider in Integrations first.
-                  </small>
+                {screens && screeningBlockedBy === 'screening-help' && (
+                  <small id="screening-help">No provider is connected.</small>
                 )}
               </div>
-              <form action={requestScreening}>
-                <input type="hidden" name="applicationId" value={selected.id} />
-                {scope.propertyId && (
-                  <input type="hidden" name="propertyId" value={scope.propertyId} />
-                )}
-                {scope.unitId && <input type="hidden" name="unitId" value={scope.unitId} />}
-                <ScreeningSubmit
-                  disabled={!canScreen}
-                  again={Boolean(report)}
-                  describedBy={screeningBlockedBy}
-                />
-              </form>
+              {!selectedDecided && (
+                <div className={styles.order}>
+                  <AddReport
+                    key={selected.id}
+                    application={selected.id}
+                    facts={{
+                      name: selected.applicantName,
+                      incomeCents,
+                      credit,
+                      background,
+                      evictions,
+                    }}
+                    asks={!consent}
+                    after={applicationsRedirectUrl(selected.id, 'report', scope)}
+                  />
+                  {screens && (
+                    <form action={requestScreening}>
+                      <input type="hidden" name="applicationId" value={selected.id} />
+                      {scope.propertyId && (
+                        <input type="hidden" name="propertyId" value={scope.propertyId} />
+                      )}
+                      {scope.unitId && <input type="hidden" name="unitId" value={scope.unitId} />}
+                      <ScreeningSubmit
+                        disabled={!canScreen}
+                        again={Boolean(report)}
+                        describedBy={screeningBlockedBy}
+                      />
+                    </form>
+                  )}
+                </div>
+              )}
             </div>
             <div className={styles.reportGrid} aria-label="Screening report">
-              <div className="summary-stat">
-                <span className="summary-stat-label">Credit score</span>
-                <strong>{score ?? '—'}</strong>
-                <small>{score === null ? 'Not available' : score >= 700 ? 'Good' : 'Review'}</small>
+              <div className="summary-stat" data-short={short.income || undefined}>
+                <span className="summary-stat-label">Monthly income</span>
+                <strong>{incomeCents === null ? '—' : usd(incomeCents)}</strong>
+                <small>
+                  {incomeCents === null
+                    ? 'Not given'
+                    : askCents
+                      ? incomeTimes(incomeCents, askCents)
+                      : 'No rent set'}
+                </small>
               </div>
-              <div className="summary-stat">
+              <div className="summary-stat" data-short={short.credit || undefined}>
+                <span className="summary-stat-label">Credit score</span>
+                <strong>{credit ?? '—'}</strong>
+                <small>
+                  {credit === null
+                    ? 'Not available'
+                    : rules.credit
+                      ? short.credit
+                        ? `Below ${rules.credit}`
+                        : `${rules.credit} or more`
+                      : credit >= 700
+                        ? 'Good'
+                        : 'Review'}
+                </small>
+              </div>
+              <div className="summary-stat" data-short={short.background || undefined}>
                 <span className="summary-stat-label">Background check</span>
                 <strong>{background ? (background === 'clear' ? 'Clear' : 'Review') : '—'}</strong>
                 <small>
@@ -511,12 +519,12 @@ export default async function ApplicationsPage({
                     : 'Not available'}
                 </small>
               </div>
-              <div className="summary-stat">
+              <div className="summary-stat" data-short={short.evictions || undefined}>
                 <span className="summary-stat-label">Eviction check</span>
-                <strong>{eviction ? (eviction === 'clear' ? 'Clear' : 'Review') : '—'}</strong>
+                <strong>{evictions ? (evictions === 'clear' ? 'Clear' : 'Review') : '—'}</strong>
                 <small>
-                  {eviction
-                    ? eviction === 'clear'
+                  {evictions
+                    ? evictions === 'clear'
                       ? 'No filings found'
                       : 'Follow up required'
                     : 'Not available'}
@@ -591,6 +599,13 @@ export default async function ApplicationsPage({
           </section>
         )}
       </div>
+
+      {await InvitationList({
+        showSend: false,
+        organizationId: session.organizationId,
+        scope,
+        linksUnavailable,
+      })}
     </section>
   );
 }

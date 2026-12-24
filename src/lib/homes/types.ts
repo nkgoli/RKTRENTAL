@@ -20,6 +20,20 @@ export type OpenRepair = {
   bookedFor: string | null;
 };
 
+/** A new lease offered to those who live there. */
+export type Offer = {
+  id: string;
+  rentCents: Cents;
+  /** Its last day. */
+  until: string;
+  /** The day it was sent, and the last one it was sent again. */
+  sent: string;
+  reminded: string | null;
+  answer: 'agreed' | 'declined' | null;
+  /** The day they said so. */
+  answered: string | null;
+};
+
 export type HomeLease = {
   id: string;
   from: string;
@@ -29,6 +43,7 @@ export type HomeLease = {
   leaves: string | null;
   /** The lease that follows it, for the same tenants or for others. */
   next: { id: string; from: string; to: string | null; same: boolean; who: string } | null;
+  offer: Offer | null;
 };
 
 export type Draft = {
@@ -38,6 +53,8 @@ export type Draft = {
   who: string;
   /** The day it was last worked on. */
   edited: string;
+  /** For those who live there now. */
+  renews: boolean;
 };
 
 export type Home = {
@@ -70,9 +87,12 @@ export type Home = {
   /** A lease that is still being written for it. */
   draft: Draft | null;
   repairs: OpenRepair[];
+  /** Those nobody has decided on. */
   applicants: number;
   /** The day the last of them applied. */
   applied: string | null;
+  /** Whoever gets it next, and the day that was decided. */
+  chosen: { who: string; on: string } | null;
   files: { id: string; name: string }[];
   photos: number;
 };

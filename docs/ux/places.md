@@ -5,12 +5,12 @@ away from them is in a panel beside the page, not on a page of its own. All othe
 of the places or to the account (`src/components/shell/nav.ts`), and every address from before still
 works.
 
-| Place   | Address       | Built from                              |
-| ------- | ------------- | --------------------------------------- |
-| Today   | `/dashboard`  | `src/lib/today`, `src/components/today` |
-| Homes   | `/properties` | `src/lib/homes`, `src/components/homes` |
-| Money   | `/money`      | `src/lib/money`, `src/components/money` |
-| Leasing | `/leasing`    | Leads to `/leases` for now              |
+| Place   | Address       | Built from                                  |
+| ------- | ------------- | ------------------------------------------- |
+| Today   | `/dashboard`  | `src/lib/today`, `src/components/today`     |
+| Homes   | `/properties` | `src/lib/homes`, `src/components/homes`     |
+| Money   | `/money`      | `src/lib/money`, `src/components/money`     |
+| Leasing | `/leasing`    | `src/lib/leasing`, `src/components/leasing` |
 
 ## What colors mean
 
@@ -77,8 +77,27 @@ The same everywhere, and nothing else is colored (`src/styles/color.css`, `data-
 - A cost or a loan is entered with the same fields, checks and actions as on `/returns`
   (`components/returns/fields.tsx`, `useEntry`).
 
+## Leasing
+
+- `src/lib/leasing/load.ts` reads the homes to fill (vacant, or whose tenants leave) and the leases to
+  renew (ending within this month and the next two, or with an offer or a next lease on the way).
+  `steps.ts` says how far each is and what comes next. Whoever applied before the last lease of a home
+  began is history and not shown.
+- Applicants are measured by `Organization.minIncomeTimes` and `minCreditScore` (`saveRules`).
+  `chooseApplicant` approves somebody whose screening report is there, or takes that back, and records
+  `criteria-met` or `criteria-exception`. The incomes of all who are chosen count together.
+- `recordReport` (`src/lib/screening/review.ts`) keeps a report from outside the app, under the
+  provider `outside` and with who wrote it down. It needs the applicant's agreement.
+- `leaseForChosen` makes tenants of those who were chosen. Where somebody in the contacts has the same
+  email address, it asks first whether that is them.
+- A `RenewalOffer` belongs to the lease that ends. The last one sent counts. Tenants answer it at
+  `/home#offer`; a manager can write their answer down and change it. `/leases/new?renew=<lease>`
+  takes the rent and the last day from an offer they agreed to.
+- The market rent comes from `src/lib/comps` and is loaded once a home is opened.
+
 ## Checks
 
-`tests/today`, `tests/homes`, `tests/money`, `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,find,recorded-repairs}.test.ts` and the browser tests
-`tests/{today,homes,money}/*.spec.ts`, which run at 1440 px and at 390 px.
+`tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/shell`, `tests/find`, `tests/look`,
+`tests/db/{today,homes,money,leasing,choose-applicants,renewal-offers,find,recorded-repairs}.test.ts`
+and the browser tests `tests/{today,homes,money,leasing}/*.spec.ts`, which run at 1440 px and at
+390 px.

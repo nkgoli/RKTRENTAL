@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 
-export type SaveEntry<Problems> = (
+type Done = { saved: true };
+export type SaveEntry<Problems, Saved = Done> = (
   id: string | null,
   data: FormData,
-) => Promise<{ saved: true } | { problems: Problems; message?: string }>;
+) => Promise<Saved | { problems: Problems; message?: string }>;
 
-/** An entry in the books while it is written down, put right or removed. */
-export function useEntry<Problems extends object>({
+/** Something while it is written down, put right or removed. */
+export function useEntry<Problems extends object, Saved extends object = Done>({
   noun,
   id,
   onSave,
@@ -18,10 +19,11 @@ export function useEntry<Problems extends object>({
   noun: string;
   /** Null for a new one. */
   id: string | null;
-  onSave: SaveEntry<Problems>;
-  onRemove: (id: string) => Promise<void>;
-  onSaved: (data: FormData) => void;
-  onRemoved: () => void;
+  onSave: SaveEntry<Problems, Saved>;
+  onSaved: (data: FormData, saved: Saved) => void;
+  /** For something that can be removed again. */
+  onRemove?: (id: string) => Promise<void>;
+  onRemoved?: () => void;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [problems, setProblems] = useState<Partial<Problems>>({});
@@ -44,7 +46,7 @@ export function useEntry<Problems extends object>({
         setMessage('');
         try {
           const saved = await onSave(id, data);
-          if (!('problems' in saved)) return onSaved(data);
+          if (!('problems' in saved)) return onSaved(data, saved);
           setProblems(saved.problems);
           setMessage(saved.message ?? '');
         } catch {
@@ -55,8 +57,8 @@ export function useEntry<Problems extends object>({
       start(async () => {
         setMessage('');
         try {
-          await onRemove(id!);
-          return onRemoved();
+          await onRemove?.(id!);
+          return onRemoved?.();
         } catch {
           setMessage(`The ${noun} could not be removed. Try again.`);
         }

@@ -10,7 +10,13 @@ import {
 import { mailHtml, mailSubject, mailText, type MailContent } from './layout';
 
 export type MailKind =
-  'PASSWORD_RESET' | 'ACCOUNT_INVITE' | 'LEASE_SIGN' | 'LEASE_SIGNED' | 'TEST' | NoticeKind;
+  | 'PASSWORD_RESET'
+  | 'ACCOUNT_INVITE'
+  | 'LEASE_SIGN'
+  | 'LEASE_SIGNED'
+  | 'RENEWAL_OFFER'
+  | 'TEST'
+  | NoticeKind;
 /** These can carry a link into somebody's account, so they are never part of a shared history. */
 export const PRIVATE_KINDS: MailKind[] = ['PASSWORD_RESET', 'ACCOUNT_INVITE', 'LEASE_SIGN'];
 

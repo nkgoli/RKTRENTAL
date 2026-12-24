@@ -1,0 +1,311 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import {
+  inviteAction,
+  saveReportAction,
+  saveRulesAction,
+  sendOfferAction,
+  type InviteField,
+  type OfferField,
+  type Refused,
+  type ReportField,
+  type RuleField,
+} from '@/app/(manager)/leasing/actions';
+import { monthEnd } from '@/lib/homes/look';
+import type { HomeLease } from '@/lib/homes/types';
+import { endOptionDates } from '@/lib/lease-create/validation';
+import type { SamePerson } from '@/lib/leasing/applicants';
+import type { OfferMails } from '@/lib/leasing/offers';
+import type { Applicant, Rules } from '@/lib/leasing/types';
+import { initials } from '@/lib/properties/format';
+import { ReportFields } from '../applications/ReportFields';
+import look from '../look/look.module.css';
+import { useEntry } from '../look/useEntry';
+import { Alert, Field, Input, useToast } from '../ui';
+import styles from './leasing.module.css';
+
+type Answered<Field extends string, Saved = { saved: true }> = Promise<Saved | Refused<Field>>;
+
+/** A form inside the panel. */
+function SaveForm<Name extends string, Saved extends object = { saved: true }>({
+  noun,
+  title,
+  verb,
+  onSave,
+  onSaved,
+  cancel,
+  beside,
+  children,
+}: {
+  /** What it is, in lower case: "offer". */
+  noun: string;
+  title?: string;
+  /** On its button. */
+  verb: string;
+  onSave: (data: FormData) => Answered<Name, Saved>;
+  onSaved: (saved: Saved) => void;
+  /** For a form that was opened. */
+  cancel?: () => void;
+  /** At the other end of its buttons. */
+  beside?: ReactNode;
+  children: (problems: Partial<Record<Name, string>>) => ReactNode;
+}) {
+  const { form, problems, message, pending, save } = useEntry<Partial<Record<Name, string>>, Saved>(
+    {
+      noun,
+      id: null,
+      onSave: (_, data) => onSave(data),
+      onSaved: (_, saved) => onSaved(saved),
+    },
+  );
+  return (
+    <form
+      ref={form}
+      className={look.form}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(new FormData(event.currentTarget));
+      }}
+    >
+      {title && <h2>{title}</h2>}
+      {message && <Alert tone="error">{message}</Alert>}
+      {children(problems)}
+      <div className={look.end}>
+        {beside}
+        {cancel && (
+          <button type="button" className="btn btn-secondary" onClick={cancel}>
+            Cancel
+          </button>
+        )}
+        <button type="submit" className="btn btn-primary" disabled={pending}>
+          {pending ? (verb.startsWith('Send') ? 'Sending…' : 'Saving…') : verb}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+type Opened = { done: () => void; cancel: () => void };
+
+/** Asks somebody by email to apply for a home. */
+export function InviteForm({
+  unit,
+  unavailable,
+  done,
+  cancel,
+}: Opened & {
+  unit: string;
+  /** Why nobody can be invited. */
+  unavailable: string;
+}) {
+  const toast = useToast();
+  // A second click sends no second email.
+  const [key] = useState(() => crypto.randomUUID());
+  if (unavailable)
+    return (
+      <div className={look.form}>
+        <h2>Invite to apply</h2>
+        <Alert tone="warning">{unavailable}</Alert>
+        <div className={look.end}>
+          <button type="button" className="btn btn-secondary" onClick={cancel}>
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  return (
+    <SaveForm<InviteField, { saved: true; id: string; mail: 'sent' | 'test' | 'none' }>
+      noun="invitation"
+      title="Invite to apply"
+      verb="Send invitation"
+      onSave={(data) => inviteAction(unit, key, data)}
+      onSaved={({ id, mail }) => {
+        toast.success(
+          mail === 'sent'
+            ? 'Invitation sent'
+            : mail === 'test'
+              ? 'Invitation recorded, not sent'
+              : 'Invitation saved, not sent',
+          // Its link can be copied there.
+          mail === 'sent' ? undefined : { label: 'Open', href: `/applications/invitations/${id}` },
+        );
+        done();
+      }}
+      cancel={cancel}
+    >
+      {(problems) => (
+        <>
+          <Field label="Full name" error={problems.name}>
+            <Input name="name" autoComplete="off" maxLength={120} required />
+          </Field>
+          <Field label="Email" error={problems.email}>
+            <Input name="email" type="email" autoComplete="off" maxLength={254} required />
+          </Field>
+        </>
+      )}
+    </SaveForm>
+  );
+}
+
+/** What every applicant is measured by. */
+export function RulesForm({ rules, done, cancel }: Opened & { rules: Rules }) {
+  return (
+    <SaveForm<RuleField>
+      noun="rules"
+      title="Your rules"
+      verb="Save"
+      onSave={saveRulesAction}
+      onSaved={done}
+      cancel={cancel}
+    >
+      {(problems) => (
+        <div className={look.two}>
+          <Field label="Lowest income" error={problems.income} className={styles.times}>
+            <Input
+              name="income"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="3"
+              defaultValue={rules.incomeTimes ?? ''}
+            />
+          </Field>
+          <Field label="Lowest credit score" error={problems.credit}>
+            <Input
+              name="credit"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="650"
+              defaultValue={rules.credit ?? ''}
+            />
+          </Field>
+        </div>
+      )}
+    </SaveForm>
+  );
+}
+
+/** A screening report that was made outside the app. */
+export function ReportForm({ applicant, done, cancel }: Opened & { applicant: Applicant }) {
+  const toast = useToast();
+  return (
+    <SaveForm<ReportField>
+      noun="report"
+      title={`Report on ${applicant.name}`}
+      verb="Save report"
+      onSave={(data) => saveReportAction(applicant.id, data)}
+      onSaved={() => {
+        toast.success('Report saved');
+        done();
+      }}
+      cancel={cancel}
+    >
+      {(problems) => (
+        <ReportFields
+          facts={applicant}
+          asks={applicant.stage === 'awaiting-consent'}
+          problems={problems}
+        />
+      )}
+    </SaveForm>
+  );
+}
+
+/** The terms of a new lease for those who live there. */
+export function OfferForm({
+  lease,
+  free,
+  today,
+  rent,
+  setRent,
+  sent,
+  cancel,
+  beside,
+}: {
+  lease: HomeLease;
+  /** The first day after their lease. */
+  free: string | null;
+  today: string;
+  /** As it is typed: the market is measured by it at once. */
+  rent: string;
+  setRent: (rent: string) => void;
+  sent: (mails: OfferMails) => void;
+  cancel?: () => void;
+  beside?: ReactNode;
+}) {
+  // A year, unless they were offered another day before.
+  const until = lease.offer?.until ?? (free ? endOptionDates(free).fullYear : monthEnd(today, 12));
+  return (
+    <SaveForm<OfferField, { saved: true; mails: OfferMails }>
+      noun="offer"
+      verb="Send offer"
+      onSave={(data) => sendOfferAction(lease.id, data)}
+      onSaved={({ mails }) => sent(mails)}
+      cancel={cancel}
+      beside={beside}
+    >
+      {(problems) => (
+        <div className={look.two}>
+          <Field label="New rent" error={problems.rent}>
+            <Input
+              name="rent"
+              inputMode="decimal"
+              autoComplete="off"
+              value={rent}
+              onChange={({ target }) => setRent(target.value)}
+              required
+            />
+          </Field>
+          <Field label="Until" error={problems.until}>
+            <Input name="until" type="date" defaultValue={until} required />
+          </Field>
+        </div>
+      )}
+    </SaveForm>
+  );
+}
+
+/** An applicant has the email address of a tenant. Only the manager knows whether it is them. */
+export function SamePersonForm({
+  person: { name, tenant },
+  busy,
+  yes,
+  cancel,
+}: {
+  person: SamePerson;
+  busy: boolean;
+  yes: () => void;
+  cancel: () => void;
+}) {
+  return (
+    <form
+      className={look.form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        yes();
+      }}
+    >
+      <h2>{`Is ${name} this tenant?`}</h2>
+      <div className={look.person}>
+        <span className={look.face} aria-hidden="true">
+          {initials(tenant.name)}
+        </span>
+        <span>
+          <b>
+            <a href={`/tenants/${tenant.id}`}>{tenant.name}</a>
+          </b>
+          <small>{[tenant.email, tenant.phone].filter(Boolean).join(' · ')}</small>
+        </span>
+      </div>
+      <div className={look.end}>
+        <button type="button" className="btn btn-secondary" onClick={cancel}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          Yes, same person
+        </button>
+      </div>
+    </form>
+  );
+}

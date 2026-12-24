@@ -1,16 +1,19 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { dateInput, parseLeaseDate } from '@/lib/leases/core';
+import type { Offer } from '@/lib/homes/types';
 import type { LeaseTermName } from '@/lib/leases/current';
 import { freeAfter, startAfter } from '@/lib/leases/next';
 import { rentStartsOn, rentToChange } from '@/lib/ledger/core';
 import { leaseTerms, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
+import { offersOn } from '@/lib/leasing/offers';
 import { coerceDraft, fieldsFromTerms, homeFields, settle, snapshotTerms } from './draft-model';
 import { startingFees } from './fees';
-import { onlyOccupants } from './format';
+import { namesInOrder, onlyOccupants } from './format';
 import { leaseRecords, recordFields, storedDraft } from './lease-terms';
 import { defaultTemplate, listTemplates } from './template-service';
 import { emptyDraft, type WizardDraft } from './types';
+import { endOptionDates } from './validation';
 
 /** What a new lease starts with, so there is as little as possible left to type. */
 
@@ -75,7 +78,17 @@ async function usualTemplate(client: PrismaClient, organizationId: string, unit:
 /** A new lease for a home: its template, usual fees, landlord and features already filled in. */
 export async function newLeaseDraft(
   organizationId: string,
-  { unitId, tenant }: { unitId: string; tenant?: { id: string; name: string } },
+  {
+    unitId,
+    tenants = [],
+    from,
+  }: {
+    unitId: string;
+    /** Those it is for. The first one is the main contact. */
+    tenants?: { id: string; name: string }[];
+    /** The day they want to move in; it starts no earlier than the home is free. */
+    from?: string;
+  },
   client: PrismaClient = db,
 ): Promise<WizardDraft> {
   const unit = await client.unit.findFirstOrThrow({
@@ -96,17 +109,21 @@ export async function newLeaseDraft(
     orderBy: { startDate: 'desc' },
     select: { endDate: true, term: true, rentDueDay: true, moveOutDate: true },
   });
+  const free = last ? freeAfter(last, today) : today;
+  const wanted = parseLeaseDate(from ?? '');
+  const tenantIds = tenants.map(({ id }) => id);
+  const primaryTenantId = tenantIds[0] ?? '';
   return settle(
     emptyDraft({
       ...features(unit),
       ...(await habits(client, organizationId, unit)),
-      startDate: dateInput(last ? freeAfter(last, today) : today),
+      startDate: dateInput(wanted && wanted > free ? wanted : free),
       options: ['auto-renew'],
       monthlyRent: rent,
       deposit: rent,
-      ...(tenant
-        ? { tenantIds: [tenant.id], primaryTenantId: tenant.id, tenantNames: tenant.name }
-        : {}),
+      tenantIds,
+      primaryTenantId,
+      tenantNames: namesInOrder(tenants, tenantIds, primaryTenantId),
       ...(template ? { template, ...startingFees(template, unit.property.state, rent) } : {}),
     }),
   );
@@ -130,8 +147,24 @@ export type RenewalSource = {
   termsSnapshot: unknown;
 };
 
+/** What the tenants agreed to, in place of the same rent for another year. */
+function agreedTerms(
+  offer: Pick<Offer, 'rentCents' | 'until'>,
+  start: string,
+): Partial<WizardDraft> {
+  const year = endOptionDates(start).fullYear === offer.until;
+  return {
+    monthlyRent: (offer.rentCents / 100).toFixed(2),
+    ...(!year && { endOption: 'custom', customEndDate: offer.until }),
+  };
+}
+
 /** The next year of a lease: the same terms and wording, and the deposits already held. */
-export function renewalDefaults(source: RenewalSource, now = new Date()): WizardDraft {
+export function renewalDefaults(
+  source: RenewalSource,
+  now = new Date(),
+  agreed?: Pick<Offer, 'rentCents' | 'until'> | null,
+): WizardDraft {
   const stored = storedDraft(source);
   const before = coerceDraft(stored ?? { flow: 2, ...fieldsFromTerms(source.termsSnapshot) });
   const terms = source.termsSnapshot as
@@ -181,6 +214,7 @@ export function renewalDefaults(source: RenewalSource, now = new Date()): Wizard
       charged(source.petDeposit) && !before.options.includes('pets-allowed')
         ? [...before.options, 'pets-allowed']
         : before.options,
+    ...(agreed && agreedTerms(agreed, dateInput(start))),
   });
 }
 
@@ -209,7 +243,8 @@ export async function renewalDraft(
     include: { ...leaseRecords, charges: true, payments: true, unit: { include: withHome } },
   });
   if (!source) return null;
-  const draft = renewalDefaults(source);
+  const offer = (await offersOn(organizationId, [leaseId], client)).get(leaseId);
+  const draft = renewalDefaults(source, new Date(), offer?.answer === 'agreed' ? offer : null);
   const start = parseLeaseDate(draft.startDate);
   const home = features(source.unit);
   const records = recordFields(draft, source);

@@ -1,12 +1,13 @@
 # Applicant invitations and submission
 
-Managers can create an invitation from **Applications → Send application** or the property Applications tab. Property and unit context carries into the form and is checked again on the server. Creation requires a full name, one valid email address, and a unit belonging to an active property in the manager's organization. Creation opens a preview; it never sends email automatically.
+Managers invite somebody from a home in **Leasing**, from **Applications → Invite** or from the property's Applications tab. One press makes the invitation and sends its email (`invitePerson` in `src/lib/leasing/invite.ts`). Property and unit context carries into the form and is checked again on the server. An invitation needs a full name, one valid email address, and a unit belonging to an active property in the manager's organization. Inviting the same person to the same home again sends the email again, with a new link if the old one has expired.
 
 ## Routes and behavior
 
 | Route                                      | Purpose                                                                                |
 | ------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `/applications/send?propertyId=…&unitId=…` | Manager creation with validated preselection                                           |
+| `/leasing?home=…`                          | Inviting somebody to the home that is open                                             |
+| `/applications/send?propertyId=…&unitId=…` | Inviting somebody to any home, with validated preselection                             |
 | `/applications/invitations/[id]`           | Private manager preview, copy, intentional send/retry, status and expired-link renewal |
 | `/applications/invitations`                | Paginated invitation history with property/unit filters                                |
 | `/applications` and property Applications  | Recent invitations, saved drafts and submission status alongside existing reviews      |
@@ -15,20 +16,20 @@ Managers can create an invitation from **Applications → Send application** or 
 | `POST /api/applications/invitations/[id]`  | Authenticated manager send or renewal                                                  |
 | `POST /api/applications/submit`            | Token-authorized draft save or submission                                              |
 
-`ApplicationInvitation` is separate from `Application`. Invitations and saved drafts do not enter screening, household, lease or submitted-application counts. On submission, a transaction creates exactly one `SUBMITTED` application and links it to the invitation. Existing single-applicant grouping and review behavior remains intact. The applicant may correct their full name; email and unit are bound to the invitation. No unrelated personal fields are required.
+`ApplicationInvitation` is separate from `Application`. Invitations and saved drafts do not enter screening, household, lease or submitted-application counts. On submission, a transaction creates exactly one `SUBMITTED` application and links it to the invitation. Existing single-applicant grouping and review behavior remains intact. The applicant may correct their full name; email and unit are bound to the invitation. To submit, they give a phone number, the day they want to move in and their monthly income; a saved draft can leave these out. Nothing else is asked.
 
 The applicant explicitly confirms their details before submitting. This confirmation is **not screening authorization**. No consent or screening report is created; the existing review continues to show awaiting consent and blocks screening. A provider-specific consent collection flow is outside this implementation.
 
 ## Delivery configuration
 
-| Setting                          | Requirement                                                                                                                                                                                              |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APPLICATIONS_PUBLIC_ORIGIN`     | Trusted HTTPS origin only, with no credentials, query, fragment or path. Never derived from request headers. Loopback HTTP is allowed only with explicit sandbox mode.                                   |
-| `APPLICATIONS_INVITATION_SECRET` | Dedicated, high-entropy server secret of at least 32 characters, stable across server instances and restarts. Used for AES-256-GCM encryption of copyable tokens at rest. Back up and restrict this key. |
-| `ROCKETRENTAL_SANDBOX=true`      | Records a sandbox email attempt and makes no network send. A connected non-mock email provider blocks dispatch in sandbox.                                                                               |
-| `REMINDERS_LIVE_ENABLED=true`    | Required for live SMTP through the existing reminder transport. This switch is shared with payment reminders; coordinate deployment accordingly.                                                         |
-| Mail server                      | `ROCKETRENTAL_SMTP_HOST`, `_PORT` (465 or 587), `_FROM` (one email address), `_USER`, `_PASSWORD`; see [Email](../notifications/email.md). Secrets stay in server configuration. TLS is required.        |
-| Organization email connection    | Optional, for a mail server of its own: one connected non-settings `EMAIL` connection with provider `smtp`, whose `settings.credentialPrefix` (`RR_REMINDER_[A-Z0-9_]+`) starts the same five settings.  |
+| Setting                          | Requirement                                                                                                                                                                                                                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APPLICATIONS_PUBLIC_ORIGIN`     | Trusted HTTPS origin only, with no credentials, query, fragment or path. Never derived from request headers. Loopback HTTP is allowed only with explicit sandbox mode. A sandbox without the setting uses `ROCKETRENTAL_APP_URL`, or `http://localhost` with the app's port.          |
+| `APPLICATIONS_INVITATION_SECRET` | Dedicated, high-entropy server secret of at least 32 characters, stable across server instances and restarts. Used for AES-256-GCM encryption of copyable tokens at rest. Back up and restrict this key. A sandbox without the setting makes its key from `ROCKETRENTAL_AUTH_SECRET`. |
+| `ROCKETRENTAL_SANDBOX=true`      | Records a sandbox email attempt and makes no network send. A connected non-mock email provider blocks dispatch in sandbox.                                                                                                                                                            |
+| `REMINDERS_LIVE_ENABLED=true`    | Required for live SMTP through the existing reminder transport. This switch is shared with payment reminders; coordinate deployment accordingly.                                                                                                                                      |
+| Mail server                      | `ROCKETRENTAL_SMTP_HOST`, `_PORT` (465 or 587), `_FROM` (one email address), `_USER`, `_PASSWORD`; see [Email](../notifications/email.md). Secrets stay in server configuration. TLS is required.                                                                                     |
+| Organization email connection    | Optional, for a mail server of its own: one connected non-settings `EMAIL` connection with provider `smtp`, whose `settings.credentialPrefix` (`RR_REMINDER_[A-Z0-9_]+`) starts the same five settings.                                                                               |
 
 Apply the migration and generate the Prisma client before starting the updated server. The new migration is `20261026000000_application_invitations`; existing migrations are unchanged.
 

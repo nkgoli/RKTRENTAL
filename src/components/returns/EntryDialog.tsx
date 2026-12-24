@@ -5,8 +5,8 @@ import { useId, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, Button, ConfirmDialog, Dialog, Field, Select, useToast } from '@/components/ui';
 import type { ToastInput } from '@/components/ui/Toast';
+import { useEntry, type SaveEntry } from '../look/useEntry';
 import styles from './entry.module.css';
-import { useEntry, type SaveEntry } from './useEntry';
 
 const never = () => () => {};
 

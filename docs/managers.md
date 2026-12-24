@@ -17,8 +17,11 @@ The bar has four places. On a phone they are at the bottom of the screen.
   is vacant. Switch to **Leases** or **Repairs** to see those, or to a list, and
   click a number above to see only those homes. A home opens beside the others
   with its tenants, rent, lease, repairs, files and photos.
-- **Money** (`/money`) — expenses, mortgages and returns.
-- **Leasing** (`/leasing`) — leases, applications, templates and market rent.
+- **Money** (`/money`) — what came in, what it cost and what is left, for a
+  month or a year. Click a property for its costs, loans and return.
+- **Leasing** (`/leasing`) — the homes to find tenants for and the leases that
+  end, each with how far it is and a button for the next step. Templates,
+  applications and all leases are at the top.
 
 **Find** (press `/`) looks for people, homes, files and pages. **Add** records a
 payment, a repair or a cost, starts a lease or adds a home, wherever you are.
@@ -46,6 +49,16 @@ your initials.
   link to choose a password, and so does the first lease they have to sign. A
   new email ends the old login. **Remove** is there until a property or a sent
   lease is theirs.
+- **Finding tenants** — open the home in Leasing. **Invite** emails somebody a
+  link to apply. Applicants stand side by side; what falls short of **Your
+  rules** is red. **Report** takes a screening report you got outside the app,
+  once they have agreed to one. **Choose** whoever moves in, several if they
+  move in together, then **Write lease**. Nobody is emailed until the lease is
+  sent.
+- **Renewing** — open the home under **To renew**, enter the new rent and press
+  **Send offer**. The tenants agree or decline in the app. If they told you
+  instead, press **Agreed** or **Declined**. After that, **Write lease** has
+  the terms filled in.
 - **Leases** (`/leases`) — create a lease with the wizard (unit, tenants,
   dates, rent, deposit, clauses), send it for e-signature, and follow who has
   signed on the lease page. Everyone who has to sign is emailed a link; a

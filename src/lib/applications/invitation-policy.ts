@@ -1,11 +1,16 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
 import { validEmail } from '@/lib/notifications/reminder-content';
+import { isSandboxEnabled } from '@/lib/providers/sandbox';
+import { validPhone } from '@/lib/tenants/validation';
 
 export class InvitationError extends Error {
   constructor(
     message: string,
     public readonly status = 400,
+    /** The field of the application that it is about. */
+    public readonly field?: string,
   ) {
     super(message);
   }
@@ -36,18 +41,42 @@ export const applicantInput = z
   .object({
     token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
     fullName,
+    // A draft can leave these out. They are checked once the application is submitted.
+    phone: z.string().trim().max(40).default(''),
+    monthlyIncome: z.string().trim().max(20).default(''),
+    moveInDate: z.string().trim().max(10).default(''),
     intent: z.enum(['save', 'submit']),
     confirmed: z.boolean(),
   })
   .strict();
+export type ApplicantFacts = Pick<
+  z.infer<typeof applicantInput>,
+  'phone' | 'monthlyIncome' | 'moveInDate'
+>;
+/** What an applicant has told about themselves, as it is kept with their application. */
+export function applicantFacts({ phone, monthlyIncome, moveInDate }: ApplicantFacts) {
+  const income = parseMoney(monthlyIncome);
+  const moveIn = parseLeaseDate(moveInDate);
+  const wrong = (field: keyof ApplicantFacts, message: string) =>
+    new InvitationError(message, 400, field);
+  // From the top of the form to its end.
+  if (!phone || !validPhone(phone)) throw wrong('phone', 'Enter a phone number.');
+  if (!moveIn) throw wrong('moveInDate', 'Choose a day.');
+  if (!income) throw wrong('monthlyIncome', 'Enter an amount, for example 5200.');
+  return { phone, monthlyIncome: income, moveInDate: moveIn };
+}
 export type InvitationEnvironment = Record<string, string | undefined>;
 export const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+const NO_LINKS = 'Links to apply aren’t set up on this server.';
+/** Where the links lead. A sandbox without the setting has them open on its own computer. */
 export function invitationOrigin(env: InvitationEnvironment = process.env) {
+  const sandbox = isSandboxEnabled(env);
   try {
-    const url = new URL(env.APPLICATIONS_PUBLIC_ORIGIN ?? '');
-    const local =
-      env.ROCKETRENTAL_SANDBOX === 'true' &&
-      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    const url = new URL(
+      env.APPLICATIONS_PUBLIC_ORIGIN ||
+        (sandbox ? env.ROCKETRENTAL_APP_URL || `http://localhost:${env.PORT || 3000}` : ''),
+    );
+    const local = sandbox && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
     if (
       (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
       url.username ||
@@ -59,20 +88,18 @@ export function invitationOrigin(env: InvitationEnvironment = process.env) {
       throw new Error();
     return url.origin;
   } catch {
-    throw new InvitationError(
-      'Secure application links are unavailable. Ask your administrator to check invitation configuration.',
-      503,
-    );
+    throw new InvitationError(NO_LINKS, 503);
   }
 }
+/** The key that the links are kept with. In a sandbox one made from the app's own secret will do. */
 function key(env: InvitationEnvironment) {
-  const secret = env.APPLICATIONS_INVITATION_SECRET;
-  if (!secret || secret.length < 32)
-    throw new InvitationError(
-      'Secure application links are unavailable. Ask your administrator to check invitation configuration.',
-      503,
-    );
-  return createHash('sha256').update(secret).digest();
+  const own = env.APPLICATIONS_INVITATION_SECRET;
+  const secret = own || (isSandboxEnabled(env) ? env.ROCKETRENTAL_AUTH_SECRET : '');
+  if (!secret || secret.length < 32) throw new InvitationError(NO_LINKS, 503);
+  return createHash('sha256')
+    .update(own ? '' : 'application-links\0')
+    .update(secret)
+    .digest();
 }
 export function tokenHash(token: string) {
   return createHash('sha256').update(token).digest('hex');

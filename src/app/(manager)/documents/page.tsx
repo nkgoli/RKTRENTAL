@@ -4,7 +4,7 @@ import { db } from '@/lib/db/client';
 import { requireManagerRole } from '@/lib/auth/access';
 import { agreementText } from '@/lib/leases/core';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { ScopedWorkspace } from '@/components/workspace/ScopedWorkspace';
+import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { scopeFilterFrom } from '@/lib/workspace/scope';
 import { Badge, Card, Dots, Gallery, Pagination, Tabs, pageFrom, paginate } from '@/components/ui';
 import type { BadgeTone } from '@/components/ui';
@@ -365,10 +365,10 @@ export default async function DocumentsPage({
 
   return (
     <>
-      <ScopedWorkspace
+      <ScopeLine
         organizationId={session.organizationId}
         filter={scopeFilterFrom(params)}
-        activeTab="documents"
+        tab="documents"
       />
       <PageHeader
         title="Files"

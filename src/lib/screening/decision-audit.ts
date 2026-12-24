@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { syncApplicationGroupStatus } from './groups';
 
@@ -30,8 +31,11 @@ export function createDecisionAuditRecorder(
   };
 }
 
-const persistentDecisionAudit = createDecisionAuditRecorder(async (event) => {
-  const result = await db.application.updateMany({
+type Client = Pick<Prisma.TransactionClient, 'application' | 'applicationGroup'>;
+
+/** Writes a decision down with who made it and when, on an application that is ready for one. */
+export async function writeDecision(client: Client, event: DecisionAuditEvent) {
+  const result = await client.application.updateMany({
     where: {
       id: event.applicationId,
       organizationId: event.organizationId,
@@ -45,9 +49,16 @@ const persistentDecisionAudit = createDecisionAuditRecorder(async (event) => {
     },
   });
   if (result.count !== 1) throw new Error('Application decision could not be recorded');
-  await syncApplicationGroupStatus(db, event.applicationId);
-});
+  await syncApplicationGroupStatus(client, event.applicationId);
+}
 
-export function recordDecision(input: DecisionAuditInput): Promise<void> {
-  return persistentDecisionAudit.recordDecision(input);
+export function recordDecision(
+  input: DecisionAuditInput,
+  client: Client = db,
+  now = new Date(),
+): Promise<void> {
+  return createDecisionAuditRecorder(
+    (event) => writeDecision(client, event),
+    () => now,
+  ).recordDecision(input);
 }

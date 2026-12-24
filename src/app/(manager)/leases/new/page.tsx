@@ -23,7 +23,10 @@ type Search = {
   unit?: string;
   property?: string;
   applicant?: string;
-  tenant?: string;
+  /** Once for each of them. */
+  tenant?: string | string[];
+  /** The day they want to move in. */
+  from?: string;
   fresh?: string;
 };
 
@@ -75,6 +78,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
   const session = await requireManagerRole();
   const { organizationId, subjectId } = session;
   const search = await searchParams;
+  const asked = [search.tenant ?? []].flat();
 
   // A link to a draft resumes it. Once it has started it is a lease like any other.
   const saved = search.draft ? await loadLeaseDraft(organizationId, search.draft) : null;
@@ -117,7 +121,8 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
         }
         context={{
           applicant: search.applicant,
-          tenant: search.tenant,
+          tenants: asked,
+          from: search.from,
           renew: renewId ?? undefined,
         }}
         units={await pickerUnits(
@@ -138,7 +143,9 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
       ? tenants.find((tenant) => tenant.id === application.promotedTenantId)
       : undefined;
   const applicantTenant = applicant ? promoted(applicant) : undefined;
-  const tenant = applicantTenant ?? tenants.find((entry) => entry.id === search.tenant);
+  const chosen = applicantTenant
+    ? [applicantTenant]
+    : asked.flatMap((id) => tenants.find((entry) => entry.id === id) ?? []);
   const waiting = applicantTenant ? null : applicant;
 
   const [
@@ -156,7 +163,11 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
     saved?.draft ??
       (renewId
         ? renewalDraft(organizationId, renewId)
-        : newLeaseDraft(organizationId, { unitId: unit.id, tenant })),
+        : newLeaseDraft(organizationId, {
+            unitId: unit.id,
+            tenants: chosen,
+            from: search.from,
+          })),
     listTemplates(organizationId),
     db.lease.findMany({
       where: { organizationId, unitId: unit.id, status: 'ACTIVE' },

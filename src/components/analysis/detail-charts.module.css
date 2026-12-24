@@ -189,7 +189,7 @@
   min-height: 30px;
   padding: 4px 12px;
   border: 1px solid var(--rr-border);
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 13px;
   font-weight: 500;
   background: var(--design-surface);
@@ -637,7 +637,7 @@
   min-height: 30px;
   padding: 2px 12px;
   border: 1px solid var(--rr-border);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--design-surface);
   font-size: 13px;
   font-weight: 500;

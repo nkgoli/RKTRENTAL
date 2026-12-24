@@ -253,6 +253,10 @@
   .tabs .menu a {
     height: 50px;
   }
+  /* Messages stay clear of the tabs. */
+  .app + :global(.toaster) {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
   /* What the keyboard moves to stays clear of the bar and the tabs. */
   html:has(.tabs) {
     scroll-padding-block: 68px calc(80px + env(safe-area-inset-bottom));

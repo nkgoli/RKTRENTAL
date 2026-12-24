@@ -49,7 +49,7 @@ export default async function EditPropertyPage({
     <>
       <PageHeader
         title={roi ? 'Edit ROI assumptions' : 'Edit property'}
-        back={{ href: cancelHref, label: roi ? 'Returns & ROI' : property.name }}
+        back={{ href: cancelHref, label: roi ? 'ROI analysis' : property.name }}
         actions={[]}
       />
       <div className={styles.formPage}>

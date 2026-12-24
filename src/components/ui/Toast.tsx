@@ -140,7 +140,7 @@ export function ToastProvider({ children, offset }: { children: ReactNode; offse
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className={cx('toaster', offset === 'tabbar' && 'toaster-tabbar')}>
+      <div className={cx('toaster', offset === 'tabbar' && 'toaster-tabbar')} data-toasts>
         {items.map((item) => (
           <ToastMessage key={item.id} item={item} dismiss={dismiss} />
         ))}

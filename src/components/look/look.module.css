@@ -325,10 +325,15 @@
   width: 40px;
   padding: 0;
 }
+:global(.btn).square svg {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
 /* Done: it stays in the place of its button. */
 :global(.btn).did {
+  border-color: transparent;
   background: var(--rr-subtle);
-  box-shadow: none;
   color: var(--design-muted);
   cursor: default;
 }
@@ -482,6 +487,9 @@
   padding: 14px 24px 16px;
   border-top: 1px solid var(--rr-border);
 }
+.form :global(.form-row) {
+  gap: 12px;
+}
 .two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -609,5 +617,12 @@
   }
   .menu :is(a, button) {
     height: 50px;
+  }
+}
+@media (max-width: 480px) {
+  /* Under the heading it takes the whole line. */
+  .top > .side {
+    width: 100%;
+    justify-content: space-between;
   }
 }

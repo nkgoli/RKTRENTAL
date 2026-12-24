@@ -16,10 +16,10 @@ export type ExpenseCategoryValue = (typeof EXPENSE_CATEGORIES)[number];
 export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategoryValue, string> = {
   TAXES: 'Property taxes',
   INSURANCE: 'Insurance',
-  REPAIRS: 'Repairs and maintenance',
-  MANAGEMENT: 'Management fees',
+  REPAIRS: 'Repairs',
+  MANAGEMENT: 'Management',
   UTILITIES: 'Utilities',
-  OTHER: 'Other (admin, landscaping)',
+  OTHER: 'Other',
 };
 
 export function expenseCategoryFrom(value: string | undefined | null): ExpenseCategoryValue | null {

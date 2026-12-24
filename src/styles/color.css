@@ -161,12 +161,12 @@ h3.eyebrow,
 }
 .btn-secondary,
 .btn-light {
-  border-color: transparent;
-  box-shadow: inset 0 0 0 1px var(--rr-ring);
+  border-color: var(--rr-ring);
+  box-shadow: none;
 }
 :is(.btn-secondary, .btn-light):hover:not(:disabled) {
+  border-color: var(--design-primary);
   background: var(--design-surface);
-  box-shadow: inset 0 0 0 1px var(--design-primary);
 }
 .btn-ghost:hover:not(:disabled) {
   background: var(--rr-subtle);

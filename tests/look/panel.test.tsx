@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { Panel } from '@/components/look/Panel';
+import { ToastProvider } from '@/components/ui';
+
+let phone = true;
+beforeEach(() => {
+  phone = true;
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query === '(max-width: 900px)' && phone,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+});
+afterEach(cleanup);
+
+const place = (open: boolean, close = vi.fn()) => (
+  <ToastProvider>
+    <header>Bar</header>
+    <main>
+      <div>Place</div>
+      {open && (
+        <Panel label="Maple Court" close={close}>
+          <button type="button">Add</button>
+        </Panel>
+      )}
+    </main>
+    <nav>Tabs</nav>
+  </ToastProvider>
+);
+const reach = () =>
+  Object.fromEntries(
+    [...document.querySelectorAll('header, main > div, nav, [data-toasts], aside')].map((one) => [
+      one.textContent || one.className,
+      !one.closest('[inert]'),
+    ]),
+  );
+
+it('covers the place on a phone, but not the messages', () => {
+  const { rerender } = render(place(true));
+  expect(reach()).toEqual({ Bar: false, Place: false, Add: true, Tabs: false, toaster: true });
+  expect(document.documentElement.style.overflow).toBe('hidden');
+  rerender(place(false));
+  expect(reach()).toEqual({ Bar: true, Place: true, Tabs: true, toaster: true });
+  expect(document.documentElement.style.overflow).toBe('');
+});
+
+it('stands beside the place on a larger screen', () => {
+  phone = false;
+  render(place(true));
+  expect(Object.values(reach())).not.toContain(false);
+});
+
+it('is closed by Escape, unless something in it took the key', () => {
+  const close = vi.fn();
+  render(place(true, close));
+  const button = screen.getByRole('button', { name: 'Add' });
+  button.addEventListener('keydown', (event) => event.preventDefault(), { once: true });
+  fireEvent.keyDown(button, { key: 'Escape' });
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.keyDown(button, { key: 'Escape' });
+  expect(close).toHaveBeenCalledOnce();
+});

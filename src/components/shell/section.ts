@@ -28,3 +28,19 @@ export function useSection(pathname: string) {
     return () => over.abort();
   }, [pathname]);
 }
+
+/**
+ * Opens something when the address asks for it (`#upload`): the one the page came with, or a link on
+ * it. The event itself says where the link went, because by the time it arrives the router may have
+ * put its own address back.
+ */
+export function useAsked(hash: string, open: () => void) {
+  useEffect(() => {
+    if (window.location.hash === hash) open();
+    const follow = ({ newURL }: HashChangeEvent) => {
+      if (new URL(newURL).hash === hash) open();
+    };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, [hash, open]);
+}

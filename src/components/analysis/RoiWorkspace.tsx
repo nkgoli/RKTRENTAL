@@ -47,8 +47,8 @@ import { TRIGGER_ID, WhatIfPanel, WhatIfStatus } from './RoiWhatIf';
 import { SavedCases } from './RoiSavedCases';
 import w from './what-if.module.css';
 import { PropertySelector } from './PropertySelector';
-import { HomeArt, homeKind } from '../art/HomeArt';
 import { Icon } from '../shell/Icons';
+import { PLACES } from '../shell/nav';
 import { AnalysisTabs, RoiProjections } from './RoiProjections';
 import {
   allFields,
@@ -124,6 +124,7 @@ const glyph = (d: string) => (
     <path d={d} />
   </svg>
 );
+const MONEY = PLACES.find(({ key }) => key === 'money')!;
 const SECTIONS = [
   { id: 'summary', label: 'Summary' },
   { id: 'actual', label: 'Actual vs projected' },
@@ -856,33 +857,25 @@ export function RoiWorkspace({
             <button onClick={() => setRecovery(null)}>Cancel property change</button>
           </p>
         )}
+        {/* A full page load keeps the unsaved-changes (beforeunload) guard in place. */}
+        <a className={`topbar-back ${styles.back}`} href={MONEY.href}>
+          <Icon name="left" />
+          {MONEY.label}
+        </a>
         {shown && (
-          <nav className={`breadcrumbs ${styles.crumbs}`} aria-label="Breadcrumb">
+          <nav className={styles.crumbs} aria-label="Breadcrumb">
             <ol>
               <li>
-                {/* A full page load keeps the unsaved-changes (beforeunload) guard in place. */}
-                {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-                <a href="/properties">Properties</a>
+                <a href={MONEY.href}>{MONEY.label}</a>
               </li>
               <li>
                 <a href={`/properties/${shown}`}>{shownProperty?.name ?? 'Property'}</a>
               </li>
-              <li aria-current="page">Returns &amp; ROI</li>
+              <li aria-current="page">ROI analysis</li>
             </ol>
           </nav>
         )}
-        <div className={`${styles.heading} ${shown ? '' : styles.chooserHeading}`}>
-          <span
-            className="topbar-tile"
-            data-home={shownProperty ? '' : undefined}
-            aria-hidden="true"
-          >
-            {shownProperty ? (
-              <HomeArt seed={shownProperty.id} kind={homeKind(shownProperty.units.length)} />
-            ) : (
-              <Icon name="trend" />
-            )}
-          </span>
+        <div className={styles.heading}>
           <div className={styles.titleRow}>
             <h1>{shown ? (shownProperty?.name ?? 'Unavailable property') : 'Choose a property'}</h1>
             {shown && payload && !loading && (
@@ -911,7 +904,7 @@ export function RoiWorkspace({
               meta={[
                 ...(shownProperty?.units.length
                   ? [
-                      `${shownProperty.units.length} ${shownProperty.units.length === 1 ? 'unit' : 'units'}`,
+                      `${shownProperty.units.length} ${shownProperty.units.length === 1 ? 'home' : 'homes'}`,
                     ]
                   : []),
                 ...(revision > 0 ? [`Revision ${revision}`] : []),

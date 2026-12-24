@@ -363,6 +363,8 @@ describe('ROI summary workspace', () => {
     const user = userEvent.setup();
     render(<RoiWorkspace selection={{ ok: true, data: properties }} />);
     await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Money' }));
+    await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('searchbox'));
     await user.keyboard('Property a');
     await user.tab();

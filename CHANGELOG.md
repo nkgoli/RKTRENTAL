@@ -10,13 +10,18 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Today** takes the place of Home. It lists what waits for you, with the button that sees to it: late rent, repairs nobody has yet, applicants, leases to finish or to sign. **Coming up** has the next 30 days. What you have done stays on the list with a check.
 - **Homes** shows every building floor by floor, each home in the color of its rent, its lease or its repairs. Click a number above to see only those homes, or switch to a list.
 - A home opens beside the page: its tenants, the rent of the last twelve months, the lease, repairs and files. Record a payment, write down a repair or send a reminder without leaving it.
+- **Money** shows what came in, what it cost and what is left, for a month or a year, for all homes and for each property. A property opens beside it with its last twelve months, purchase price, return, costs and loans. Costs and loans are added, changed and removed there. It used to lead to Returns, which is under **⋯** now.
 - **Add** is on every page, for a payment, a repair, a cost, a lease or a home.
 - **Find** looks for people, homes and files as well as pages. Press **/** to open it.
 - A repair can be booked for a day, and Today says who comes when. What a repair cost can be entered with it and becomes an expense of the property.
 - Every color means one thing: green is paid, blue on its way, red needs you, yellow is a lease that ends, purple a repair.
 - **Maintenance** is called **Repairs** on the manager's pages too.
 - The chart of the rent that came in has moved from Home to **Returns**, where it follows the dates and the property you choose.
+- Three kinds of costs have shorter names: **Repairs**, **Management** and **Other**.
+- ROI analysis and Rent analysis list the properties to choose from line by line, without drawings.
+- The pages of a property and ROI analysis have the same heading as all others, and outlined buttons are as tall as the ones beside them. They looked 2 pixels smaller.
 - A link to a part of a page, such as the screening settings, always goes there. Sometimes it stopped at the top.
+- **Upload files** opens on every click. A click at the very moment the list refreshed did nothing.
 - New migration `20261224120000_repair_booked_for`.
 
 ### Security updates

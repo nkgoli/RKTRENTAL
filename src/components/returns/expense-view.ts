@@ -1,22 +1,12 @@
 import { pageFrom } from '@/components/ui/Pagination';
 import { expenseCategoryFrom, type ExpenseCategoryValue } from '@/lib/expenses/core';
-import { countExpenses, listExpenses, type ExpenseRow } from '@/lib/expenses/service';
-import { formatDate } from '@/lib/properties/format';
+import { countExpenses, listExpenses } from '@/lib/expenses/service';
+import { expenseView, type ExpenseView } from '@/lib/expenses/view';
 import type { ResolvedPeriod } from '@/lib/returns/period';
 
 const SIZE = 10;
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
-
-/** An expense as the browser gets it. */
-export type ExpenseView = Omit<ExpenseRow, 'occurredOn'> & {
-  /** YYYY-MM-DD */
-  day: string;
-  /** "Dec 3, 2026" */
-  date: string;
-  /** Of a month that has not begun, so that no total has it yet. */
-  upcoming: boolean;
-};
 
 /** One page of the expenses in a range. */
 export type ExpenseList = {
@@ -57,12 +47,7 @@ export async function loadExpenseList(
   const page = pageFrom(asked.page, total, SIZE);
   const rows = await listExpenses(organizationId, filter, { skip: (page - 1) * SIZE, take: SIZE });
   return {
-    expenses: rows.map(({ occurredOn, ...row }) => ({
-      ...row,
-      day: isoDay(occurredOn),
-      date: formatDate(occurredOn),
-      upcoming: occurredOn >= period.end,
-    })),
+    expenses: rows.map((row) => expenseView(row, period.end)),
     total,
     page,
     size: SIZE,

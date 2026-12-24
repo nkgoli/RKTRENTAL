@@ -47,6 +47,15 @@ it('opens with the address, and reads the list again once the address is back', 
   await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(2));
 });
 
+it('opens although the router puts the address back at that moment', async () => {
+  window.history.replaceState(null, '', '/documents');
+  render(<UploadDialog>Files</UploadDialog>);
+  // The browser only says that the address has changed a moment later.
+  window.location.hash = '#upload';
+  window.history.replaceState(null, '', '/documents');
+  await waitFor(() => expect(dialog()).toBeTruthy());
+});
+
 it('stays closed without it', () => {
   window.history.replaceState(null, '', '/documents');
   render(<UploadDialog>Files</UploadDialog>);

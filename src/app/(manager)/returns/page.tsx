@@ -17,7 +17,7 @@ import { Expenses } from '@/components/returns/Expenses';
 import { propertyReportActivity } from '@/components/returns/report-activity';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
-import { mortgageViews } from '@/components/returns/mortgage-view';
+import { mortgageViews } from '@/lib/mortgages/view';
 import { Mortgages } from '@/components/returns/Mortgages';
 import styles from '@/components/returns/returns.module.css';
 import { loadCollectionSeries } from '@/lib/returns/collected';

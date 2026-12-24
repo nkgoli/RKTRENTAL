@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { PropertySelectionResult } from '@/lib/analysis';
-import { HomeCard, homeCards } from '@/components/properties/HomeCard';
+import { PropertyRow, propertyRows } from '@/components/properties/PropertyRow';
 import { Icon } from '@/components/shell/Icons';
 import styles from './analysis.module.css';
 export type PropertyChoice = Extract<PropertySelectionResult, { ok: true }>['data'][number];
@@ -19,7 +19,7 @@ export function PropertySelector({
     `${p.name} ${p.street} ${p.city} ${p.postalCode}`.toLowerCase().includes(query.toLowerCase()),
   );
   return (
-    <section className={styles.card} aria-label="Your properties">
+    <section aria-label="Your properties">
       <div className={`search ${styles.search}`}>
         <Icon name="search" />
         <input
@@ -30,15 +30,15 @@ export function PropertySelector({
           placeholder="Search properties"
         />
       </div>
-      <div className={`${homeCards.grid} ${styles.properties}`}>
+      <div className={`${propertyRows.list} ${styles.properties}`}>
         {filtered.map((p) => (
           <button
-            className={homeCards.card}
+            className={propertyRows.row}
             disabled={disabled}
             key={p.id}
             onClick={() => onSelect(p.id)}
           >
-            <HomeCard property={p} />
+            <PropertyRow property={p} />
           </button>
         ))}
       </div>

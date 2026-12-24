@@ -3,20 +3,13 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Icon } from '@/components/shell/Icons';
-import {
-  Badge,
-  Button,
-  Card,
-  cx,
-  Pagination,
-  SearchField,
-  Table,
-} from '@/components/ui';
+import { Badge, Button, Card, cx, Pagination, SearchField, Table } from '@/components/ui';
 import { EXPENSE_CATEGORY_LABELS } from '@/lib/expenses/core';
+import type { ExpenseView } from '@/lib/expenses/view';
 import { formatMoney } from '@/lib/ledger/statement';
 import { formatMoney as formatDollars } from '@/lib/properties/format';
 import type { EntryProperty } from './EntryDialog';
-import type { ExpenseList, ExpenseView } from './expense-view';
+import type { ExpenseList } from './expense-view';
 import { ExpenseDialog } from './ExpenseDialog';
 import styles from './expenses.module.css';
 import returns from './returns.module.css';

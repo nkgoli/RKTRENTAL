@@ -13,6 +13,7 @@ const suites: { dir: string; viewport?: { width: number; height: number } }[] = 
   { dir: 'auth' },
   { dir: 'today', viewport: { width: 1440, height: 900 } },
   { dir: 'homes', viewport: { width: 1440, height: 900 } },
+  { dir: 'money', viewport: { width: 1440, height: 900 } },
   { dir: 'properties' },
   { dir: 'tenants' },
   { dir: 'leases' },

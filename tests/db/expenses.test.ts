@@ -226,7 +226,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('expenses', () => {
       expect(sum(overview.monthly.map(({ expensesCents }) => expensesCents))).toBe(7_000);
       expect(sum(overview.yearly.map(({ incomeCents }) => incomeCents))).toBe(120_000);
       expect(overview.expenseBreakdown).toEqual([
-        { category: 'REPAIRS', label: 'Repairs and maintenance', amountCents: 7_000 },
+        { category: 'REPAIRS', label: 'Repairs', amountCents: 7_000 },
       ]);
       const first = (propertyId?: string) =>
         loadEarliestActivity(organizationId, propertyId, client);

@@ -27,6 +27,7 @@ export type MonthlyPoint = { month: string; incomeCents: number; expensesCents: 
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
+type Range = Pick<ResolvedPeriod, 'start' | 'end'>;
 type IncomeRow = { propertyId: string; month: string; cents: number };
 type ExpenseRow = { propertyId: string; category: ExpenseCategoryValue; month: string; cents: number };
 
@@ -34,10 +35,10 @@ type ExpenseRow = { propertyId: string; category: ExpenseCategoryValue; month: s
  * Settled rent per property and month, summed in SQL (never row by row in
  * JS): a few hundred rows come back however many payments the ledger holds.
  */
-async function aggregateIncome(
+export async function aggregateIncome(
   client: PrismaClient,
   organizationId: string,
-  period: ResolvedPeriod,
+  period: Range,
 ): Promise<IncomeRow[]> {
   const rows = await client.$queryRaw<{ propertyId: string; month: string; cents: bigint }[]>`
     SELECT u."propertyId" AS "propertyId",
@@ -55,10 +56,11 @@ async function aggregateIncome(
   return rows.map((row) => ({ ...row, cents: Number(row.cents) }));
 }
 
-async function aggregateExpenses(
+/** The same for what was spent, by category. */
+export async function aggregateExpenses(
   client: PrismaClient,
   organizationId: string,
-  period: ResolvedPeriod,
+  period: Range,
 ): Promise<ExpenseRow[]> {
   const rows = await client.$queryRaw<
     { propertyId: string; category: ExpenseCategoryValue; month: string; cents: bigint }[]

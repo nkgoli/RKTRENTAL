@@ -10,13 +10,6 @@
 .workspace [hidden] {
   display: none !important;
 }
-.workspace h1 {
-  font-size: 28px;
-  line-height: 1.2;
-  font-weight: 500;
-  letter-spacing: -0.025em;
-  margin: 0 0 4px;
-}
 .workspace h2 {
   font-size: var(--rr-h3);
   margin: 0 0 12px;
@@ -25,21 +18,18 @@
   color: var(--design-muted);
   line-height: 1.6;
 }
-/* The page heading, as in the shell: tile, title over its facts, and the buttons. The note about
+/* The page heading, as in the shell: the title over its facts, and the buttons. The note about
    missing inputs has a line of its own below. */
 .heading {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    'tile title actions'
-    'tile facts actions'
-    'note note note';
-  align-items: center;
-  column-gap: 16px;
+    'title actions'
+    'facts actions'
+    'note note';
+  align-items: end;
+  column-gap: 24px;
   margin-bottom: 20px;
-}
-.heading > :global(.topbar-tile) {
-  grid-area: tile;
 }
 .card {
   border: var(--rr-card-border);
@@ -52,12 +42,12 @@
 .card > p + button {
   margin-top: 16px;
 }
-/* Buttons default to the app's secondary pill; .primary is the primary pill. Shared
-   `.btn` and `.chip` buttons keep their own look. */
+/* Buttons default to the app's outlined one; .primary is the main one. Shared `.btn` and
+   `.chip` buttons keep their own look. */
 .workspace button:where(:not(:global(.btn), :global(.chip), [role='tab'])) {
-  border: 1px solid var(--design-primary);
+  border: 1px solid var(--rr-ring);
   background: var(--design-surface);
-  border-radius: 999px;
+  border-radius: var(--rr-control-radius);
   padding: 8px 16px;
   font: inherit;
   font-size: 14px;
@@ -147,15 +137,15 @@
 .menu > div button {
   text-align: left;
   border-color: transparent;
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--design-text);
 }
-/* Property chooser: one search field over a grid of plain property cards. */
+/* One search field over the properties to choose from. */
 .search {
   max-width: 360px;
 }
 .properties {
-  margin: 16px 0 0;
+  margin-top: 16px;
 }
 .properties + p {
   margin: 16px 0 0;
@@ -407,18 +397,21 @@
 }
 
 /* ------------------------------------------------ Returns & ROI header (Designs/redisgn) */
-/* The path starts as high as on the property's other pages. */
-.workspace {
-  padding-top: 4px;
+.workspace a.back {
+  color: var(--design-muted);
+  font-size: 15px;
+}
+.workspace a.back:hover {
+  color: var(--design-text);
 }
 .crumbs ol {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 8px;
-  margin: 0 0 12px;
+  margin: 0 0 2px;
   padding: 0;
   list-style: none;
-  font-size: 14px;
+  line-height: 20px;
 }
 .crumbs li + li::before {
   content: '/';
@@ -433,22 +426,15 @@
   flex-wrap: wrap;
   grid-area: title;
   align-items: center;
-  align-self: end;
-  gap: 8px 12px;
+  gap: 0 12px;
   min-width: 0;
 }
-/* Without facts under it, the title stands in the middle of the tile. */
-.heading:not(:has(.context)) > .titleRow {
-  grid-row: 1 / span 2;
-  align-self: center;
-}
-.workspace .titleRow h1 {
+.titleRow h1 {
   margin: 0;
-  font-family: var(--design-heading-font);
-  font-size: 34px;
-  font-weight: 580;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 40px;
+  letter-spacing: -0.02em;
 }
 /* Its facts and its note are both parts of the heading's grid. */
 .assumptionsLink {
@@ -475,22 +461,27 @@
 /* Where a long name needs the room, the buttons stand under it. */
 @media (max-width: 920px), (min-width: 1024px) and (max-width: 1180px) {
   .heading {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      'tile title'
-      'tile facts'
-      'actions actions'
-      'note note';
+      'title'
+      'facts'
+      'actions'
+      'note';
   }
   .heading > .actions {
     margin-top: 16px;
   }
 }
-@media (min-width: 1024px) {
-  /* Without a path above it, the title is as high as on every other page. */
-  .chooserHeading {
-    min-height: 66px;
-    margin: -10px 0 22px;
+/* The whole path where there is room for it, else the way back. */
+@media (min-width: 641px) {
+  .back:has(+ .crumbs) {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .titleRow h1 {
+    font-size: 26px;
+    line-height: 32px;
   }
 }
 .phoneOnlyText {
@@ -598,34 +589,17 @@
   .pairGrid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .workspace .titleRow h1 {
-    font-size: 28px;
-  }
 }
 /* Phone: back link, stacked selects, Save pinned above the tab bar. */
 @media (max-width: 640px) {
   .workspace {
     padding-bottom: 72px;
   }
-  .crumbs li:first-child,
-  .crumbs li[aria-current] {
+  .crumbs {
     display: none;
   }
-  .crumbs li + li::before {
-    content: none;
-  }
-  .crumbs li:nth-child(2) a::before {
-    content: '← ';
-  }
-  .crumbs a {
-    font-weight: 500;
-  }
   .heading {
-    column-gap: 12px;
     margin-bottom: 16px;
-  }
-  .workspace .titleRow h1 {
-    font-size: 24px;
   }
   .heading > .actions > :global(.btn) {
     flex: 1 1 auto;

@@ -9,7 +9,7 @@ works.
 | ------- | ------------- | --------------------------------------- |
 | Today   | `/dashboard`  | `src/lib/today`, `src/components/today` |
 | Homes   | `/properties` | `src/lib/homes`, `src/components/homes` |
-| Money   | `/money`      | Leads to `/returns` for now             |
+| Money   | `/money`      | `src/lib/money`, `src/components/money` |
 | Leasing | `/leasing`    | Leads to `/leases` for now              |
 
 ## What colors mean
@@ -60,8 +60,23 @@ The same everywhere, and nothing else is colored (`src/styles/color.css`, `data-
   and kept for 20 seconds (`waitingFor` in `src/lib/today/load.ts`).
 - The rent of a month is what `loadPaymentsOverview` says, like on `/payments`.
 
+## Money
+
+- `src/lib/money/load.ts` reads rent, costs and loan payments of every property, added up by month in
+  the database, for as long as there are records. `books.ts` makes everything on the page of them, in
+  the browser, so another month or year needs no new answer from the server.
+- The sums and the rates are those of `/returns`: the same queries (`aggregateIncome`,
+  `aggregateExpenses`), the same loan payments (`loansByMonth`), the same `computeReturns`.
+  `tests/db/money.test.ts` compares the two.
+- **Return** is the cap rate of twelve months: those until the end of what is shown, or until now.
+- `/money?when=2026-11` opens a month, `?when=2025` a year, `?property=<id>` a property, `?add=cost`
+  or `?add=loan` a form. The single costs of a kind are loaded when it is opened, 30 at most; the rest
+  is on `/returns`.
+- A cost or a loan is entered with the same fields, checks and actions as on `/returns`
+  (`components/returns/fields.tsx`, `useEntry`).
+
 ## Checks
 
-`tests/today`, `tests/homes`, `tests/shell`, `tests/find`, `tests/db/{today,homes,find,recorded-repairs}.test.ts`
-and the browser tests `tests/today/today.spec.ts` and `tests/homes/homes.spec.ts`, which run at
-1440 px and at 390 px.
+`tests/today`, `tests/homes`, `tests/money`, `tests/shell`, `tests/find`, `tests/look`,
+`tests/db/{today,homes,money,find,recorded-repairs}.test.ts` and the browser tests
+`tests/{today,homes,money}/*.spec.ts`, which run at 1440 px and at 390 px.

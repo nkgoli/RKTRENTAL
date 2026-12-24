@@ -1,19 +1,12 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  useTransition,
-  type ReactNode,
-} from 'react';
+import { useId, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, Button, ConfirmDialog, Dialog, Field, Select, useToast } from '@/components/ui';
 import type { ToastInput } from '@/components/ui/Toast';
 import styles from './entry.module.css';
+import { useEntry, type SaveEntry } from './useEntry';
 
 const never = () => () => {};
 
@@ -45,10 +38,7 @@ export function EntryDialog<Problems extends object>({
   request: string;
   /** Said before it is removed. */
   removing?: string;
-  onSave: (
-    id: string | null,
-    data: FormData,
-  ) => Promise<{ saved: true } | { problems: Problems; message?: string }>;
+  onSave: SaveEntry<Problems>;
   onRemove: (id: string) => Promise<void>;
   /** A way to what was saved, when it can't be seen from here. */
   afterwards?: (data: FormData) => ToastInput['action'];
@@ -56,23 +46,14 @@ export function EntryDialog<Problems extends object>({
   children: (problems: Partial<Problems>) => ReactNode;
 }) {
   const formId = useId();
-  const form = useRef<HTMLFormElement>(null);
   const router = useRouter();
   const toast = useToast();
-  const [problems, setProblems] = useState<Partial<Problems>>({});
-  const [message, setMessage] = useState('');
-  const [asking, setAsking] = useState(false);
-  const [pending, start] = useTransition();
   const inBrowser = useSyncExternalStore(
     never,
     () => true,
     () => false,
   );
   const Noun = noun[0].toUpperCase() + noun.slice(1);
-
-  useEffect(() => {
-    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [problems]);
 
   // Either way the address stops asking for the form, so that reloading does not open it again.
   const close = () => {
@@ -89,30 +70,14 @@ export function EntryDialog<Problems extends object>({
     if (address) router.replace(address, { scroll: false });
     router.refresh();
   };
-  const save = (data: FormData) =>
-    start(async () => {
-      setMessage('');
-      try {
-        const saved = await onSave(id, data);
-        if (!('problems' in saved))
-          return done(`${Noun} ${id ? 'saved' : 'added'}`, afterwards?.(data));
-        setProblems(saved.problems);
-        setMessage(saved.message ?? '');
-      } catch {
-        setMessage(`The ${noun} could not be saved. Try again.`);
-      }
-    });
-  const remove = () =>
-    start(async () => {
-      setMessage('');
-      try {
-        await onRemove(id!);
-        return done(`${Noun} removed`);
-      } catch {
-        setMessage(`The ${noun} could not be removed. Try again.`);
-      }
-      setAsking(false);
-    });
+  const { form, problems, message, pending, asking, setAsking, save, remove } = useEntry({
+    noun,
+    id,
+    onSave,
+    onRemove,
+    onSaved: (data) => done(`${Noun} ${id ? 'saved' : 'added'}`, afterwards?.(data)),
+    onRemoved: () => done(`${Noun} removed`),
+  });
 
   if (!inBrowser) return null;
   return createPortal(

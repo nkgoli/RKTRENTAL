@@ -1,0 +1,338 @@
+/* Rent, and what goes from it until something is left. */
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.step h1 {
+  margin-right: 8px;
+}
+.step :global(.btn):disabled {
+  background: none;
+  color: #b9bcc4;
+}
+.near {
+  display: none;
+}
+
+/* ---------- The bars ---------- */
+.fall {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 0 36px;
+  list-style: none;
+}
+.fall li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) minmax(96px, auto);
+  align-items: center;
+  column-gap: 16px;
+}
+.fall li:last-child {
+  font-weight: 600;
+}
+.fall b {
+  font-weight: 600;
+  text-align: right;
+}
+.lane {
+  position: relative;
+  height: 40px;
+  border-radius: 9px;
+  background: #f8f8f9;
+}
+.lane i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 9px;
+}
+.lane [data-bar='rent'] {
+  background: #7fd0a2;
+}
+.lane [data-bar='costs'] {
+  background: #c9ccd3;
+}
+.lane [data-bar='loans'] {
+  background: #9a9ea9;
+}
+.lane [data-bar='left'] {
+  background: var(--design-primary);
+}
+.lane [data-bar='short'] {
+  background: var(--late);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lane i {
+    transition:
+      left 0.3s,
+      width 0.3s;
+  }
+}
+
+/* ---------- Each property ---------- */
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: right;
+  table-layout: fixed;
+}
+.table :is(th, td) {
+  height: 48px;
+  padding: 0;
+  border-top: 1px solid var(--rr-border);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.table thead th {
+  height: 36px;
+  border-top: 0;
+  color: var(--design-muted);
+  font-size: 13px;
+}
+.table :is(th, td):first-child {
+  text-align: left;
+}
+.table thead th:first-child {
+  width: 28%;
+}
+.table thead th:last-child {
+  width: 12%;
+}
+.table b {
+  font-weight: 600;
+}
+.table td[data-short] b {
+  color: var(--late);
+}
+.table th a {
+  display: grid;
+  align-content: center;
+  min-height: 47px;
+  padding: 3px 0;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: normal;
+}
+.table th a:hover {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.table tfoot :is(th, td) {
+  border-top: 2px solid var(--design-primary);
+}
+
+/* ---------- The panel ---------- */
+header + .first {
+  border-top: 0;
+}
+.cols {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+.cols button {
+  display: grid;
+  grid-template-rows: 106px 20px;
+  row-gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--design-muted);
+  font: 400 12px/20px var(--design-font);
+  text-align: center;
+  cursor: pointer;
+}
+.cols button:disabled {
+  cursor: default;
+}
+.plot {
+  position: relative;
+}
+/* The line everything stands on; what is missing hangs below it. */
+.plot::after {
+  position: absolute;
+  right: 0;
+  bottom: var(--ground);
+  left: 0;
+  height: 1px;
+  background: #c5c8cf;
+  content: '';
+}
+.plot i {
+  position: absolute;
+  right: 0;
+  bottom: var(--ground);
+  left: 0;
+  border-radius: 5px 5px 0 0;
+  background: #bfe5cf;
+}
+.plot [data-short] {
+  top: calc(100% - var(--ground));
+  bottom: auto;
+  border-radius: 0 0 5px 5px;
+  background: var(--late);
+}
+.cols button:hover i:not([data-short]) {
+  background: #7fd0a2;
+}
+.cols [aria-pressed='true'] {
+  color: var(--design-text);
+  font-weight: 600;
+}
+.cols [aria-pressed='true'] i:not([data-short]) {
+  background: var(--design-primary);
+}
+.own {
+  height: 12px;
+  border-radius: 6px;
+  background: #c9ccd3;
+}
+.own i {
+  height: 12px;
+  border-radius: 6px 0 0 6px;
+  background: #7fd0a2;
+}
+.part {
+  margin: 2px 0 0;
+}
+.kind {
+  width: 100%;
+  padding: 10px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.kind > :first-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.kind svg {
+  color: var(--design-muted);
+  transition: transform 0.15s;
+}
+.kind[aria-expanded='true'] {
+  font-weight: 600;
+}
+.kind[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.kind:hover > :first-child {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+/* Each cost or loan, with the form behind it. */
+.entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.entries[aria-busy='true'] {
+  opacity: 0.5;
+}
+.entries button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  width: 100%;
+  padding: 10px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.entries b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entries small {
+  overflow: hidden;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entries button:hover b {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+/* What a sum consists of stands under it. */
+.kind + .entries {
+  margin: 4px 0 6px;
+  padding-left: 16px;
+  border-left: 2px solid var(--rr-border);
+}
+.kind + .entries li:first-child button {
+  padding-top: 6px;
+}
+.waiting {
+  height: 44px;
+  margin-top: 8px;
+}
+
+@media (max-width: 1000px) {
+  .far {
+    display: none;
+  }
+  .table thead th:first-child {
+    width: 38%;
+  }
+  .table thead th:last-child {
+    width: 18%;
+  }
+  .step h1 .near {
+    display: inline;
+  }
+}
+@media (min-width: 901px) {
+  /* The row that is open reaches a little over the edges, so that the names stay in line. */
+  .table [data-on] :is(th, td) {
+    background: var(--rr-subtle);
+  }
+  .table [data-on] th {
+    box-shadow: -12px 0 0 var(--rr-subtle);
+  }
+  .table [data-on] td:last-child {
+    box-shadow: 12px 0 0 var(--rr-subtle);
+  }
+  /* All homes together are what stands beside the table when nothing is open. */
+  .all header > button {
+    visibility: hidden;
+  }
+}
+@media (max-width: 900px) {
+  .resting {
+    display: none;
+  }
+  .step h1 {
+    margin-right: 2px;
+  }
+  .fall {
+    padding-bottom: 24px;
+  }
+  .fall li {
+    grid-template-columns: 48px minmax(0, 1fr) minmax(72px, auto);
+    column-gap: 10px;
+  }
+  .lane {
+    height: 32px;
+  }
+  .cols {
+    gap: 4px;
+  }
+}

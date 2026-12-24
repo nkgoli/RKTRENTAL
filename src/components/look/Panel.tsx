@@ -15,12 +15,14 @@ export function Panel({
   label,
   step,
   close,
+  className,
   children,
 }: {
   label: string;
   /** What it shows of its own: a form, for instance. */
   step?: string;
   close: () => void;
+  className?: string;
   children: ReactNode;
 }) {
   const root = useRef<HTMLElement>(null);
@@ -32,14 +34,18 @@ export function Panel({
       for (const element of behind.splice(0)) element.removeAttribute('inert');
       document.documentElement.style.overflow = phone.matches ? 'hidden' : '';
       if (!phone.matches || !root.current) return;
-      // Everything beside it, and beside everything it is in.
+      // Everything beside it, and beside everything it is in. Messages are shown over it.
       for (
         let own: Element | null = root.current;
         own && own !== document.body;
         own = own.parentElement
       )
         for (const other of own.parentElement?.children ?? [])
-          if (other !== own && !other.hasAttribute('inert') && !other.matches('script, style')) {
+          if (
+            other !== own &&
+            !other.hasAttribute('inert') &&
+            !other.matches('script, style, [data-toasts]')
+          ) {
             other.setAttribute('inert', '');
             behind.push(other);
           }
@@ -74,7 +80,7 @@ export function Panel({
     return () => document.removeEventListener('keydown', leave);
   }, [close]);
   return (
-    <aside ref={root} className={styles.panel} aria-label={label}>
+    <aside ref={root} className={cx(styles.panel, className)} aria-label={label}>
       <div className={styles.inner} ref={inner} tabIndex={-1}>
         {children}
       </div>
@@ -97,14 +103,17 @@ export function Door({
   mark: string;
   under?: ReactNode;
   status?: ReactNode;
-  close: () => void;
+  /** Not for one that is always there. */
+  close?: () => void;
 }) {
   return (
     <header className={styles.door} data-mark={mark}>
       <h2 className={cx(styles.big, word && styles.word)}>{title}</h2>
-      <button type="button" className={styles.x} aria-label="Close" onClick={close}>
-        <Icon name="close" size={20} weight={2} />
-      </button>
+      {close && (
+        <button type="button" className={styles.x} aria-label="Close" onClick={close}>
+          <Icon name="close" size={20} weight={2} />
+        </button>
+      )}
       {(under || status) && (
         <>
           <b>{under}</b>

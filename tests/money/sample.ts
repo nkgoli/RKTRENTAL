@@ -1,0 +1,54 @@
+import type { Books, Money } from '@/lib/money/books';
+import type { MortgageView } from '@/lib/mortgages/view';
+
+const loan = (over: Partial<MortgageView> = {}): MortgageView => ({
+  id: 'loan-elm',
+  propertyId: 'elm',
+  propertyName: '18 Elm Street',
+  lender: 'Lone Oak Bank',
+  monthlyCents: 100_000,
+  firstPaymentOn: '2025-11-01',
+  lastPaymentOn: null,
+  term: 'Since Nov 2025',
+  running: true,
+  ...over,
+});
+
+/** One home, bought with a loan: December brought less than it took. */
+const elm: Books = {
+  id: 'elm',
+  name: '18 Elm Street',
+  homes: 1,
+  rent: { '2025-11': 170_000, '2026-11': 180_000, '2026-12': 180_000 },
+  costs: {
+    TAXES: { '2025-11': 20_000, '2026-12': 30_000 },
+    REPAIRS: { '2026-12': 75_000, '2027-01': 5_000 },
+  },
+  loans: { '2025-11': 100_000, '2026-11': 100_000, '2026-12': 100_000 },
+  purchase: {
+    purchasePriceCents: 40_000_000,
+    downPaymentCents: 10_000_000,
+    loanAmountCents: 30_000_000,
+    mortgaged: true,
+  },
+};
+
+/** Twelve homes, and nobody has said what they cost. */
+const maple: Books = {
+  id: 'maple',
+  name: 'Maple Court',
+  homes: 12,
+  rent: { '2026-11': 2_000_000, '2026-12': 2_200_000 },
+  costs: { INSURANCE: { '2026-12': 150_000 }, REPAIRS: { '2026-11': 40_000, '2026-12': 90_000 } },
+  loans: {},
+  purchase: { purchasePriceCents: null, downPaymentCents: null, loanAmountCents: null },
+};
+
+export const money = (over: Partial<Money> = {}): Money => ({
+  month: '2026-12',
+  first: '2025-11',
+  last: '2027-01',
+  books: [elm, maple],
+  loans: [loan()],
+  ...over,
+});

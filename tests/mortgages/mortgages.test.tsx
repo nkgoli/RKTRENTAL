@@ -17,7 +17,7 @@ vi.mock('@/app/(manager)/returns/actions', () => ({
   removeMortgageAction: mocks.remove,
 }));
 
-import { mortgageViews } from '@/components/returns/mortgage-view';
+import { mortgageViews } from '@/lib/mortgages/view';
 import { Mortgages } from '@/components/returns/Mortgages';
 import { ToastProvider } from '@/components/ui';
 import type { MortgageRow } from '@/lib/mortgages/service';

@@ -112,7 +112,7 @@ describe('scoped report and analysis access', () => {
     expect(html).toContain('<strong>Lone Oak Bank</strong><small>Since Mar 2022</small>');
     expect(html).toContain('$1,850.00 <small>a month</small>');
     expect(html).toContain(
-      'aria-label="Edit Repairs and maintenance, $125.50, May 4, 2026">Edit</button>',
+      'aria-label="Edit Repairs, $125.50, May 4, 2026">Edit</button>',
     );
     expect(mocks.unit).not.toHaveBeenCalled();
     expect(mocks.returns).toHaveBeenCalledWith('org', 'p1', period);

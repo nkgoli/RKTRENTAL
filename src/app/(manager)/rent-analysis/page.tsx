@@ -5,7 +5,7 @@ import { db } from '@/lib/db/client';
 import { resolveRentSelection, rentGap, loadRentProperties } from '@/lib/analysis/rent';
 import { runningLease } from '@/lib/leases/current';
 import { RentAnalysisComps } from './RentAnalysisComps';
-import { HomeCard, homeCards } from '@/components/properties/HomeCard';
+import { PropertyRow, propertyRows } from '@/components/properties/PropertyRow';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { SearchField } from '@/components/ui/SearchField';
 import { Badge } from '@/components/ui/Badge';
@@ -54,33 +54,32 @@ export default async function RentAnalysisPage({
     return (
       <>
         <PageHeader title="Choose a property" />
-        <div className={styles.workspace}>
-          <Card>
-            <form action="/rent-analysis" className={styles.search}>
-              <SearchField defaultValue={search} placeholder="Search properties" />
-            </form>
-            <div className={homeCards.grid}>
+        <div>
+          <form action="/rent-analysis" className={styles.search}>
+            <SearchField defaultValue={search} placeholder="Search properties" />
+          </form>
+          {matches.length > 0 ? (
+            <div className={propertyRows.list}>
               {matches.map((p) => (
                 <Link
-                  className={homeCards.card}
+                  className={propertyRows.row}
                   key={p.id}
                   href={buildCompsHref(rentAnalysisContext(p.id))}
                 >
-                  <HomeCard
+                  <PropertyRow
                     property={p}
-                    detail={`${p.units.filter((u) => u.status === 'OCCUPIED').length} occupied`}
+                    detail={`${p.units.filter((u) => u.status === 'OCCUPIED').length} let`}
                   />
                 </Link>
               ))}
             </div>
-            {!matches.length && (
-              <EmptyState
-                title={properties.length ? 'No matching properties' : 'No properties yet'}
-                action={properties.length ? 'Clear search' : 'Go to properties'}
-                href={properties.length ? '/rent-analysis' : '/properties'}
-              />
-            )}
-          </Card>
+          ) : (
+            <EmptyState
+              title={properties.length ? 'No matching properties' : 'No properties yet'}
+              action={properties.length ? 'Clear search' : 'Go to homes'}
+              href={properties.length ? '/rent-analysis' : '/properties'}
+            />
+          )}
         </div>
       </>
     );

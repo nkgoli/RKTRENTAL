@@ -1,7 +1,6 @@
 import { isRunning } from '@/lib/mortgages/core';
 import type { MortgageRow } from '@/lib/mortgages/service';
 import { formatMonth } from '@/lib/properties/format';
-import type { EntryProperty } from './EntryDialog';
 
 /** A mortgage as the browser gets it. */
 export type MortgageView = {
@@ -28,7 +27,7 @@ function termOf({ firstPaymentOn: first, lastPaymentOn: last }: MortgageRow): st
 /** By property, in the order they are given. */
 export function mortgageViews(
   mortgages: MortgageRow[],
-  properties: EntryProperty[],
+  properties: readonly { id: string; name: string }[],
   now: Date,
 ): MortgageView[] {
   return properties.flatMap(({ id, name }) =>

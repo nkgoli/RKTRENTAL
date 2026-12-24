@@ -1,0 +1,243 @@
+import { afterAll, describe, expect, it } from 'vitest';
+import { PrismaClient } from '@prisma/client';
+import { addMonths } from '@/lib/ledger/core';
+import { monthsOf, returnsOf, sumsOf, type Money } from '@/lib/money/books';
+import { loadCosts, MOST_COSTS } from '@/lib/money/costs';
+import { loadMoney } from '@/lib/money/load';
+import { loanPayments, listMortgages, loansByMonth, saveMortgage } from '@/lib/mortgages/service';
+import { resolvePeriod } from '@/lib/returns/period';
+import { loadReturnsOverview } from '@/lib/returns/queries';
+import { createLandlord, d } from './landlord';
+import { rolledBack } from './rolled-back';
+
+const now = new Date('2026-12-23T18:00:00Z');
+
+/** Run after db:migrate with RUN_DB_INTEGRATION=1 and DATABASE_URL set. */
+describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
+  const prisma = new PrismaClient();
+  afterAll(() => prisma.$disconnect());
+
+  /** Maple Court with two homes, rent, costs and a loan, and a house that was bought last month. */
+  async function start(client: PrismaClient) {
+    const { organizationId, lease, pay } = await createLandlord(client, now);
+    const { id: maple } = await client.property.findFirstOrThrow({ where: { organizationId } });
+    await client.property.update({
+      where: { id: maple },
+      data: {
+        createdAt: d('2025-10-10'),
+        purchasePrice: '400000',
+        downPayment: '100000',
+        loanAmount: '300000',
+      },
+    });
+    const elm = await client.property.create({
+      data: {
+        organizationId,
+        name: 'Elm House',
+        type: 'SINGLE_UNIT',
+        street: '18 Elm St',
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+        createdAt: d('2026-11-20'),
+      },
+    });
+    const [first, second] = [await lease(), await lease()];
+    await pay(first.id, '1850.00', '2025-10-31');
+    await pay(first.id, '1850.00', '2026-12-01');
+    await pay(second.id, '900.50', '2026-12-31');
+    await pay(second.id, '700.00', '2026-12-02', 'PENDING');
+    const spend = (
+      propertyId: string,
+      category: 'TAXES' | 'REPAIRS',
+      amount: string,
+      on: string,
+      more: { vendor?: string; description?: string } = {},
+    ) =>
+      client.expense.create({
+        data: { organizationId, propertyId, category, amount, occurredOn: d(on), ...more },
+      });
+    await spend(maple, 'TAXES', '300.00', '2026-12-31');
+    await spend(maple, 'REPAIRS', '120.25', '2026-11-30');
+    await spend(maple, 'REPAIRS', '80.00', '2026-12-04', { vendor: 'Keyline Services' });
+    await spend(elm.id, 'REPAIRS', '45.00', '2026-12-05', { description: 'Door handle' });
+    await spend(elm.id, 'TAXES', '10.00', '2027-02-01');
+    await saveMortgage(
+      organizationId,
+      null,
+      maple,
+      {
+        monthlyCents: 100_000,
+        firstPaymentOn: d('2022-03-24'),
+        lastPaymentOn: null,
+        lender: 'Lone Oak Bank',
+      },
+      client,
+    );
+    return { organizationId, maple, elm: elm.id, spend };
+  }
+  const load = (client: PrismaClient, organizationId: string) =>
+    loadMoney(organizationId, now, client);
+
+  it('is added up by month for each property', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, maple, elm } = await start(client);
+      const money = await load(client, organizationId);
+      expect(money).toMatchObject({ month: '2026-12', first: '2025-10', last: '2027-02' });
+      expect(money.books.map(({ id, name, homes }) => [id, name, homes])).toEqual([
+        [elm, 'Elm House', 0],
+        [maple, 'Maple Court', 2],
+      ]);
+      expect(money.books[1]).toMatchObject({
+        rent: { '2025-10': 185_000, '2026-12': 275_050 },
+        costs: { TAXES: { '2026-12': 30_000 }, REPAIRS: { '2026-11': 12_025, '2026-12': 8_000 } },
+        purchase: { purchasePriceCents: 40_000_000, mortgaged: true },
+      });
+      // The payment of December is due tomorrow.
+      expect(Object.keys(money.books[1].loans)).toEqual(
+        Array.from({ length: 14 }, (_, n) => addMonths('2025-10', n)),
+      );
+      expect(money.books[0]).toMatchObject({
+        rent: {},
+        loans: {},
+        purchase: { purchasePriceCents: null, mortgaged: false },
+      });
+      expect(money.loans).toMatchObject([
+        { propertyName: 'Maple Court', lender: 'Lone Oak Bank', monthlyCents: 100_000 },
+      ]);
+    }));
+
+  it('has the sums and the rates of the returns', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId } = await start(client);
+      const money = await load(client, organizationId);
+      const same = async (span: string, from: string, to: string) => {
+        const period = resolvePeriod('CUSTOM', now, { from, to });
+        const { properties, portfolio } = await loadReturnsOverview(
+          organizationId,
+          period,
+          client,
+          now,
+        );
+        for (const { propertyId, metrics } of properties) {
+          const { rent, costs, loans, left } = sumsOf(
+            money.books.filter(({ id }) => id === propertyId),
+            monthsOf(span),
+          );
+          expect([span, rent, costs, loans, left]).toEqual([
+            span,
+            metrics.incomeCents,
+            metrics.expensesCents,
+            metrics.debtServiceCents,
+            metrics.cashFlowCents,
+          ]);
+        }
+        return portfolio!.metrics;
+      };
+      await same('2026-12', '2026-12', '2026-12');
+      await same('2026-11', '2026-11', '2026-11');
+      await same('2025', '2025-01', '2025-12');
+      const { capRate, cashOnCash } = await same('2026', '2026-01', '2026-12');
+      expect(capRate).not.toBeNull();
+      expect(returnsOf(money.books, '2026-12', money)).toMatchObject({ capRate, cashOnCash });
+    }));
+
+  it('counts loans by month as the returns count them in a range', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, maple, elm } = await start(client);
+      const add = (propertyId: string, first: string, last: string | null, monthlyCents: number) =>
+        saveMortgage(
+          organizationId,
+          null,
+          propertyId,
+          {
+            monthlyCents,
+            firstPaymentOn: d(first),
+            lastPaymentOn: last ? d(last) : null,
+            lender: null,
+          },
+          client,
+        );
+      await add(maple, '2025-01-31', '2026-02-28', 5_000);
+      await add(elm, '2026-12-23', null, 7_000);
+      const loans = await loansByMonth(
+        organizationId,
+        await listMortgages(organizationId, undefined, client),
+        now,
+        client,
+      );
+      const inRange = await loanPayments(
+        organizationId,
+        { start: d('2000-01-01'), end: d('2100-01-01') },
+        { now, client },
+      );
+      expect([...loans.keys()].sort()).toEqual([maple, elm].sort());
+      const total = (cents: number[]) => cents.reduce((sum, one) => sum + one, 0);
+      for (const [id, paid] of loans)
+        expect(total(Object.values(paid))).toBe(total(inRange.get(id)!.payments));
+      expect(loans.get(elm)).toEqual({ '2026-12': 7_000 });
+      expect(loans.get(maple)).toMatchObject({ '2026-02': 105_000, '2026-03': 100_000 });
+      expect(await loansByMonth(organizationId, [], now, client)).toEqual(new Map());
+    }));
+
+  it('leaves out what is archived or belongs to somebody else', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, elm } = await start(client);
+      const other = await start(client);
+      await client.property.update({ where: { id: elm }, data: { archivedAt: now } });
+      const money = await load(client, organizationId);
+      expect(money.books.map(({ name }) => name)).toEqual(['Maple Court']);
+      expect(money.loans).toHaveLength(1);
+      // Its cost ahead does not make the records longer.
+      expect(money.last).toBe('2026-12');
+      expect((await load(client, other.organizationId)).books).toHaveLength(2);
+      const nobody = await createLandlord(client, now);
+      await client.property.deleteMany({ where: { organizationId: nobody.organizationId } });
+      expect(await load(client, nobody.organizationId)).toEqual({
+        month: '2026-12',
+        first: '2026-12',
+        last: '2026-12',
+        books: [],
+        loans: [],
+      } satisfies Money);
+    }));
+
+  it('shows the costs behind a sum, the latest first', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, maple, elm, spend } = await start(client);
+      const costs = async (span: string, propertyId?: string) => {
+        const { costs, more } = await loadCosts(
+          organizationId,
+          { propertyId, kind: 'REPAIRS', span },
+          client,
+        );
+        return [
+          ...costs.map(({ day, propertyName, vendor, description, amountCents }) =>
+            [day, propertyName, vendor, description, amountCents].join(' | '),
+          ),
+          ...(more ? ['more'] : []),
+        ];
+      };
+      const [december, november] = [
+        ['2026-12-05 | Elm House |  | Door handle | 4500'],
+        ['2026-11-30 | Maple Court |  |  | 12025'],
+      ];
+      const lock = '2026-12-04 | Maple Court | Keyline Services |  | 8000';
+      expect(await costs('2026-12')).toEqual([...december, lock]);
+      expect(await costs('2026-12', maple)).toEqual([lock]);
+      expect(await costs('2026')).toEqual([...december, lock, ...november]);
+      expect(await costs('2025')).toEqual([]);
+      const other = await createLandlord(client, now);
+      expect(
+        await loadCosts(
+          other.organizationId,
+          { propertyId: maple, kind: 'REPAIRS', span: '2026' },
+          client,
+        ),
+      ).toEqual({ costs: [], more: false });
+      for (let n = 0; n < MOST_COSTS; n++) await spend(elm, 'REPAIRS', '1.00', '2026-12-20');
+      const many = await costs('2026-12');
+      expect(many).toHaveLength(MOST_COSTS + 1);
+      expect(many.at(-1)).toBe('more');
+    }));
+});

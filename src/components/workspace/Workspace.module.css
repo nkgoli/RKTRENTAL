@@ -3,7 +3,7 @@
 .header {
   display: grid;
   gap: 12px;
-  margin: 4px 0 16px;
+  margin: 0 0 16px;
   min-width: 0;
 }
 .breadcrumbs {
@@ -45,16 +45,15 @@
 .titleLine {
   display: flex;
   align-items: center;
-  gap: 8px 12px;
+  gap: 0 12px;
   flex-wrap: wrap;
 }
 .titleLine h1 {
   margin: 0;
-  font-family: var(--design-heading-font);
-  font-size: var(--rr-h1);
-  font-weight: 580;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 40px;
+  letter-spacing: -0.02em;
   color: var(--design-text);
   overflow-wrap: anywhere;
 }

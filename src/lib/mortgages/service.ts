@@ -1,6 +1,14 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { centsToDecimal, startOfUtcDay, toCents } from '@/lib/ledger/core';
+import {
+  addMonths,
+  centsToDecimal,
+  monthKey,
+  monthStart,
+  startOfUtcDay,
+  toCents,
+  type Cents,
+} from '@/lib/ledger/core';
 import { paymentsDue, type LoanTerms, type MortgageInput, type PaidLoans } from './core';
 
 /** What a manager can do something about. */
@@ -68,6 +76,8 @@ async function recordsBegin(
   return new Map(rows.map(({ id, month }) => [id, month]));
 }
 
+const tomorrowOf = (now: Date) => new Date(startOfUtcDay(now).getTime() + 86_400_000);
+
 /** What was paid on the loans of each property that has any, in a range and until today. */
 export async function loanPayments(
   organizationId: string,
@@ -80,7 +90,7 @@ export async function loanPayments(
   );
   if (!mortgages.size) return new Map();
   const begin = await recordsBegin(organizationId, [...mortgages.keys()], client);
-  const tomorrow = new Date(startOfUtcDay(now).getTime() + 86_400_000);
+  const tomorrow = tomorrowOf(now);
   const before = range.end < tomorrow ? range.end : tomorrow;
   return new Map(
     [...mortgages].map(([id, loans]) => {
@@ -89,6 +99,31 @@ export async function loanPayments(
         id,
         { since, payments: paymentsDue(loans, since > range.start ? since : range.start, before) },
       ];
+    }),
+  );
+}
+
+/** The same for every month (YYYY-MM) until today in which something was paid. */
+export async function loansByMonth(
+  organizationId: string,
+  mortgages: MortgageRow[],
+  now: Date,
+  client: PrismaClient = db,
+): Promise<Map<string, Record<string, Cents>>> {
+  const byProperty = Map.groupBy(mortgages, ({ propertyId }) => propertyId);
+  if (!byProperty.size) return new Map();
+  const begin = await recordsBegin(organizationId, [...byProperty.keys()], client);
+  const tomorrow = tomorrowOf(now);
+  return new Map(
+    [...byProperty].map(([id, loans]) => {
+      const paid: Record<string, Cents> = {};
+      for (let month = monthKey(begin.get(id)!); monthStart(month) < tomorrow;) {
+        const next = monthStart(addMonths(month, 1));
+        const due = paymentsDue(loans, monthStart(month), next < tomorrow ? next : tomorrow);
+        if (due.length) paid[month] = due.reduce((sum, cents) => sum + cents, 0);
+        month = addMonths(month, 1);
+      }
+      return [id, paid];
     }),
   );
 }

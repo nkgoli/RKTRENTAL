@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useTransition, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, useTransition, type ReactNode } from 'react';
+import { useAsked } from '@/components/shell/section';
 import { Dialog } from '@/components/ui';
 
 export function UploadDialog({ children }: { children: ReactNode }) {
@@ -9,14 +10,10 @@ export function UploadDialog({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [closed, setClosed] = useState(false);
   const [leaving, leave] = useTransition();
-  useEffect(() => {
-    const check = () => {
-      if (window.location.hash === '#upload') setOpen(true);
-    };
-    check();
-    window.addEventListener('hashchange', check);
-    return () => window.removeEventListener('hashchange', check);
-  }, []);
+  useAsked(
+    '#upload',
+    useCallback(() => setOpen(true), []),
+  );
   // The router drops a refresh that is still on its way when the address changes, like the one
   // after an upload, and one that is asked for at that moment as well. So this waits for it.
   useEffect(() => {

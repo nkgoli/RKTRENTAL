@@ -8,7 +8,7 @@ import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
 import type { EntryProperty } from '@/components/returns/EntryDialog';
 import type { ExpenseList } from '@/components/returns/expense-view';
 import { Expenses } from '@/components/returns/Expenses';
-import type { MortgageView } from '@/components/returns/mortgage-view';
+import type { MortgageView } from '@/lib/mortgages/view';
 import { Mortgages } from '@/components/returns/Mortgages';
 import { periodParams } from '@/lib/returns/period';
 import returnStyles from '@/components/returns/returns.module.css';

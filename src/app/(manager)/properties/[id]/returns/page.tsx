@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { loadExpenseList } from '@/components/returns/expense-view';
-import { mortgageViews } from '@/components/returns/mortgage-view';
+import { mortgageViews } from '@/lib/mortgages/view';
 import { ReturnsWorkspace } from '@/components/workspace/ReturnsWorkspace';
 import { requireManagerRole } from '@/lib/auth/access';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics';

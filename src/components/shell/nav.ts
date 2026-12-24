@@ -67,11 +67,11 @@ export const MANAGER_PAGES: ManagerPage[] = [
     words: 'expenses costs report export',
   },
   {
-    label: 'Returns & ROI',
+    label: 'ROI analysis',
     href: '/roi-analysis',
     icon: 'trend',
     place: 'money',
-    words: 'analysis cash flow',
+    words: 'returns cash flow what if',
   },
   { label: 'Leasing', href: '/leasing', icon: 'leasing', place: 'leasing', words: 'vacant renew' },
   {

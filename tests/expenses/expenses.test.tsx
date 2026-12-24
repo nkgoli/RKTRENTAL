@@ -18,7 +18,8 @@ vi.mock('@/app/(manager)/returns/actions', () => ({
   removeExpenseAction: mocks.remove,
 }));
 
-import type { ExpenseList, ExpenseView } from '@/components/returns/expense-view';
+import type { ExpenseList } from '@/components/returns/expense-view';
+import type { ExpenseView } from '@/lib/expenses/view';
 import { Expenses } from '@/components/returns/Expenses';
 import { ToastProvider } from '@/components/ui';
 import { localToday } from '@/lib/local-day';
@@ -53,7 +54,7 @@ const listed = (expenses: ExpenseView[], over: Partial<ExpenseList> = {}): Expen
   ...over,
 });
 const byCategory = [
-  { category: 'REPAIRS', label: 'Repairs and maintenance', amountCents: 300_000 },
+  { category: 'REPAIRS', label: 'Repairs', amountCents: 300_000 },
   { category: 'TAXES', label: 'Property taxes', amountCents: 100_000 },
 ];
 const show = (
@@ -110,9 +111,9 @@ describe('the expenses of a range', () => {
     expect(screen.getByText('$4,000 total')).toBeTruthy();
     expect(rows()).toEqual([
       'Date | Category | Details | Property | Amount | ',
-      'Feb 1, 2027Upcoming | Repairs and maintenance | Gutters | Maple Court | $1,250.50 | Edit',
-      'Dec 15, 2026 | Repairs and maintenance | Lone Star Roofing\u00a0· Gutters | Maple Court | $1,250.50 | Edit',
-      'Dec 15, 2026 | Other (admin, landscaping) |  | Maple Court | $1,250.50 | Edit',
+      'Feb 1, 2027Upcoming | Repairs | Gutters | Maple Court | $1,250.50 | Edit',
+      'Dec 15, 2026 | Repairs | Lone Star Roofing\u00a0· Gutters | Maple Court | $1,250.50 | Edit',
+      'Dec 15, 2026 | Other |  | Maple Court | $1,250.50 | Edit',
     ]);
     // Everything fits, so there is nothing to look for or to turn.
     expect(screen.queryByRole('searchbox')).toBeNull();
@@ -136,7 +137,7 @@ describe('the expenses of a range', () => {
     const [repairs, taxes] = categories();
     expect(repairs.getAttribute('href')).toBe('/returns?period=12M');
     expect(repairs.getAttribute('aria-current')).toBe('true');
-    expect(repairs.getAttribute('aria-label')).toBe('Repairs and maintenance, show all');
+    expect(repairs.getAttribute('aria-label')).toBe('Repairs, show all');
     expect(taxes.getAttribute('href')).toBe('/returns?period=12M&category=TAXES');
     expect(taxes.getAttribute('aria-current')).toBeNull();
   });
@@ -363,7 +364,7 @@ describe('an entered expense', () => {
   const edit = () =>
     userEvent.click(
       screen.getByRole('button', {
-        name: 'Edit Repairs and maintenance, $1,250.50, Dec 15, 2026, Maple Court',
+        name: 'Edit Repairs, $1,250.50, Dec 15, 2026, Maple Court',
       }),
     );
 

@@ -11,7 +11,10 @@ import {
   computeRoi,
   computeYield,
   formatPercent,
+  monthsIn,
   periodKeyFrom,
+  portfolioReturns,
+  recordedIn,
   resolvePeriod,
 } from '../../src/lib/returns';
 
@@ -143,6 +146,63 @@ describe('computeReturns', () => {
       expect(metrics.yieldRate).toBeCloseTo(0.0888, 6);
       expect(metrics.expenseRatio).toBeCloseTo(65 / 185, 6);
     }
+  });
+
+  it('leaves the months before the first record out of the yearly rates', () => {
+    const months = monthsIn(resolvePeriod('12M', d('2026-10-14')));
+    const loans = Object.fromEntries(months.map((month) => [month, 40000]));
+    const over = (first?: string) => {
+      const count = first ? months.length - months.indexOf(first) : 0;
+      return computeReturns({
+        incomeCents: 185000 * count,
+        expensesCents: 65000 * count,
+        purchasePriceCents: 25000000,
+        downPaymentCents: 5000000,
+        scheduledRentCents: 185000 * 12,
+        ...recordedIn(months, first, loans),
+      });
+    };
+    for (const [first, count] of [['2025-11', 12], ['2026-08', 3], ['2026-10', 1]] as const) {
+      const metrics = over(first);
+      expect(metrics.rateMonths).toBe(count);
+      expect(metrics.capRate).toBeCloseTo(0.0576, 6);
+      expect(metrics.cashOnCash).toBeCloseTo(0.192, 6);
+      expect(metrics.roi).toBeCloseTo(0.342, 6);
+      // The rent of a year, whatever there are records for.
+      expect(metrics.yieldRate).toBeCloseTo(0.0888, 6);
+      // What was paid stays paid.
+      expect(metrics.debtServiceCents).toBe(480000);
+      expect(metrics.cashFlowCents).toBe(120000 * count - 480000);
+    }
+    const nothing = over();
+    expect(nothing).toMatchObject({ rateMonths: 0, capRate: null, cashOnCash: null, roi: null });
+    expect(nothing.yieldRate).toBeCloseTo(0.0888, 6);
+    expect(nothing.cashFlowCents).toBe(-480000);
+  });
+
+  it('counts every month from the first record on, and all of them when it is older', () => {
+    const months = ['2026-08', '2026-09', '2026-10'];
+    const loans = { '2026-07': 1, '2026-08': 20, '2026-10': 300 };
+    const all = { periodMonths: 3, debtServiceCents: 320 };
+    expect(recordedIn(months, '2020-01', loans)).toEqual({ ...all, recorded: { months: 3, debtServiceCents: 320 } });
+    expect(recordedIn(months, '2026-09', loans)).toEqual({ ...all, recorded: { months: 2, debtServiceCents: 300 } });
+    expect(recordedIn(months, '2026-11', loans)).toEqual({ ...all, recorded: { months: 0, debtServiceCents: 0 } });
+    expect(recordedIn(months, undefined).recorded.months).toBe(0);
+  });
+
+  it('gives a portfolio the rates of the properties that have any', () => {
+    const months = monthsIn(resolvePeriod('12M', d('2026-10-14')));
+    const one = (incomeCents: number, purchasePriceCents: number | null, first?: string) =>
+      computeReturns({ incomeCents, expensesCents: 0, purchasePriceCents, ...recordedIn(months, first) });
+    const old = one(1200000, 20000000, '2020-01');
+    const recent = one(300000, 20000000, '2026-09');
+    // 6% and 9%, each on the same price.
+    expect(portfolioReturns([old, recent]).capRate).toBeCloseTo(0.075, 6);
+    expect(portfolioReturns([old, recent]).rateMonths).toBe(12);
+    // Neither one without records nor one without a price changes them.
+    const others = [one(0, 90000000), one(5000000, null, '2020-01')];
+    expect(portfolioReturns([recent, ...others])).toMatchObject({ capRate: recent.capRate, rateMonths: 2 });
+    expect(portfolioReturns(others)).toMatchObject({ capRate: null, cashOnCash: null, rateMonths: 0 });
   });
 
   it('handles a property with no price and no financing', () => {

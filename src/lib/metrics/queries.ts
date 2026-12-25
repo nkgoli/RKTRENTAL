@@ -4,9 +4,10 @@ import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expens
 import { toCents } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { currentLease } from '@/lib/leases/current';
-import { loanPayments } from '@/lib/mortgages/service';
+import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
 import { type ResolvedPeriod } from '@/lib/returns/period';
 import { purchaseOf } from '@/lib/returns/purchase';
+import { firstRecords } from '@/lib/returns/queries';
 import { computeScopedReturns, type ScopedReturns } from './scoped';
 
 export type PropertyWorkspaceReturns = {
@@ -77,7 +78,7 @@ export async function loadPropertyWorkspaceReturns(
 
   // Settled rent per unit and month, and expenses per category and month,
   // summed in SQL so the row count is bounded by units x months.
-  const [payments, expenses, loans] = await Promise.all([
+  const [payments, expenses, mortgages, first] = await Promise.all([
     client.$queryRaw<{ unitId: string; month: string; cents: bigint }[]>`
       SELECT l."unitId" AS "unitId",
              to_char(date_trunc('month', p."paidAt"), 'YYYY-MM') AS month,
@@ -102,8 +103,10 @@ export async function loadPropertyWorkspaceReturns(
         AND e."occurredOn" >= ${isoDay(period.start)}::date
         AND e."occurredOn" < ${isoDay(period.end)}::date
       GROUP BY 1, 2`,
-    loanPayments(organizationId, period, { propertyId, now, client }),
+    listMortgages(organizationId, propertyId, client),
+    firstRecords(client, organizationId, propertyId),
   ]);
+  const loans = await loansByMonth(organizationId, mortgages, now, client);
 
   const leases = new Map(property.units.map((unit) => [unit.id, currentLease(unit.leases)]));
   const units = property.units.map((unit) => ({
@@ -131,8 +134,8 @@ export async function loadPropertyWorkspaceReturns(
     property: {
       ...purchaseOf(property),
       mortgaged: loans.has(propertyId),
-      debtServiceCents:
-        loans.get(propertyId)?.payments.reduce((sum, cents) => sum + cents, 0) ?? 0,
+      loans: loans.get(propertyId),
+      first: first.get(propertyId),
     },
     units,
     payments: payments.map((row) => ({

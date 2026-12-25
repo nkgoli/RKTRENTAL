@@ -18,7 +18,7 @@ import {
   type Span,
 } from '@/lib/money/books';
 import type { Costs } from '@/lib/money/costs';
-import { percent, signed, spanBrief } from '@/lib/money/look';
+import { percent, returnSpan, signed, spanBrief } from '@/lib/money/look';
 import type { MortgageView } from '@/lib/mortgages/view';
 import { cashInvestedCents } from '@/lib/returns/core';
 import look from '../look/look.module.css';
@@ -295,20 +295,13 @@ function Price({ books, one }: { books: Books[]; one?: Books }) {
 }
 
 function Return({ books, money, span }: { books: Books[]; money: Money; span: Span }) {
-  const { capRate, cashOnCash } = returnsOf(books, span, money);
+  const { capRate, cashOnCash, rateMonths } = returnsOf(books, span, money);
   if (capRate === null) return null;
-  const end = isYear(span) ? `${span}-12` : span;
   return (
     <section className={look.sec}>
       <div className={look.head}>
         <h2>Return</h2>
-        <span className={cx(look.mute, look.small)}>
-          {end >= money.month
-            ? 'Last 12 months'
-            : isYear(span)
-              ? span
-              : `12 months to ${spanBrief(span)}`}
-        </span>
+        <span className={cx(look.mute, look.small)}>{returnSpan(rateMonths, span, money)}</span>
       </div>
       <div className={look.line}>
         <span>Cap rate</span>

@@ -6,7 +6,8 @@
  * so callers can render an em dash instead of dividing by zero.
  *
  * Formulas (all amounts are for the same chosen period; cap rate, cash-on-cash, ROI and yield are
- * then scaled to twelve months, so a month and five years give rates that can be compared):
+ * then scaled to twelve months, so a month and five years give rates that can be compared; one that
+ * has records for a part of the period only is scaled from that part, see {@link recordedIn}):
  * - NOI (net operating income) = income − operating expenses. Debt service,
  *   income tax and capital expenditure are excluded, by the usual definition.
  * - Cash flow = NOI − debt service for the period.
@@ -49,6 +50,11 @@ export type ReturnsInput = Purchase & {
   appreciationCents?: Cents | null;
   /** Period length in months: prorates the default appreciation and makes the rates yearly. */
   periodMonths?: number;
+  /**
+   * What of the period there are records for, when that isn't all of it: how many months, and what
+   * was paid on the loans in them. Every rate but the yield is made of these. See {@link recordedIn}.
+   */
+  recorded?: { months: number; debtServiceCents: Cents };
 };
 
 export type ReturnsMetrics = {
@@ -63,6 +69,8 @@ export type ReturnsMetrics = {
   cashOnCash: number | null;
   roi: number | null;
   yieldRate: number | null;
+  /** How many months the first three are made of. */
+  rateMonths: number;
   purchasePriceCents: Cents | null;
   cashInvestedCents: Cents | null;
   appreciationCents: Cents;
@@ -146,17 +154,40 @@ export function assumedAppreciationCents(
   return Math.round(purchasePriceCents * 0.03 * (periodMonths / 12));
 }
 
+/**
+ * The months (YYYY-MM) of a period, what was paid on loans in them, and the part that there are
+ * records for: from the month of the first rent or cost on. The months before say nothing about a
+ * property. Counted as months without rent, they would make a new one look like a bad one.
+ */
+export function recordedIn(
+  months: readonly string[],
+  first: string | undefined,
+  loans: Readonly<Record<string, Cents>> = {},
+) {
+  const paid = (among: readonly string[]) =>
+    among.reduce((sum, month) => sum + (loans[month] ?? 0), 0);
+  const since = first === undefined ? [] : months.filter((month) => month >= first);
+  return {
+    periodMonths: months.length,
+    debtServiceCents: paid(months),
+    recorded: { months: since.length, debtServiceCents: paid(since) },
+  } satisfies Partial<ReturnsInput>;
+}
+
 /** Every metric for one property (or a summed portfolio) over one period. */
 export function computeReturns(input: ReturnsInput): ReturnsMetrics {
   const debtServiceCents = input.debtServiceCents ?? 0;
   const periodMonths = input.periodMonths ?? 12;
+  const recorded = input.recorded ?? { months: periodMonths, debtServiceCents };
   const noiCents = computeNoi(input.incomeCents, input.expensesCents);
   const cashFlowCents = computeCashFlow(noiCents, debtServiceCents);
+  const recordedFlowCents = computeCashFlow(noiCents, recorded.debtServiceCents);
   const invested = cashInvestedCents(input);
   const appreciationCents =
     input.appreciationCents ??
-    assumedAppreciationCents(input.purchasePriceCents, periodMonths);
-  const yearly = (rate: number | null) => (rate === null ? null : (rate * 12) / periodMonths);
+    assumedAppreciationCents(input.purchasePriceCents, recorded.months);
+  const yearly = (rate: number | null, months = recorded.months) =>
+    rate === null || months <= 0 ? null : (rate * 12) / months;
   return {
     incomeCents: input.incomeCents,
     expensesCents: input.expensesCents,
@@ -165,9 +196,13 @@ export function computeReturns(input: ReturnsInput): ReturnsMetrics {
     cashFlowCents,
     expenseRatio: input.incomeCents > 0 ? input.expensesCents / input.incomeCents : null,
     capRate: yearly(computeCapRate(noiCents, input.purchasePriceCents)),
-    cashOnCash: yearly(computeCashOnCash(cashFlowCents, invested)),
-    roi: yearly(computeRoi(cashFlowCents, appreciationCents, invested)),
-    yieldRate: yearly(computeYield(input.scheduledRentCents, input.purchasePriceCents)),
+    cashOnCash: yearly(computeCashOnCash(recordedFlowCents, invested)),
+    roi: yearly(computeRoi(recordedFlowCents, appreciationCents, invested)),
+    yieldRate: yearly(
+      computeYield(input.scheduledRentCents, input.purchasePriceCents),
+      periodMonths,
+    ),
+    rateMonths: recorded.months,
     purchasePriceCents: input.purchasePriceCents || null,
     cashInvestedCents: invested,
     appreciationCents,
@@ -176,7 +211,8 @@ export function computeReturns(input: ReturnsInput): ReturnsMetrics {
 
 /**
  * The properties of a portfolio together. A rate leaves out the properties that have none: the
- * income of one without a price would otherwise count against the price of the others.
+ * income of one without a price would otherwise count against the price of the others, and the price
+ * of one without records against the income of the others.
  */
 export function portfolioReturns(properties: ReturnsMetrics[]): ReturnsMetrics {
   const sum = (pick: (of: ReturnsMetrics) => Cents | null) =>
@@ -201,6 +237,12 @@ export function portfolioReturns(properties: ReturnsMetrics[]): ReturnsMetrics {
     cashOnCash: rate('cashOnCash', 'cashInvestedCents'),
     roi: rate('roi', 'cashInvestedCents'),
     yieldRate: rate('yieldRate', 'purchasePriceCents'),
+    rateMonths: Math.max(
+      0,
+      ...properties
+        .filter(({ capRate, cashOnCash }) => (capRate ?? cashOnCash) !== null)
+        .map(({ rateMonths }) => rateMonths),
+    ),
     purchasePriceCents: sum((p) => p.purchasePriceCents) || null,
     cashInvestedCents: sum((p) => p.cashInvestedCents) || null,
     appreciationCents: sum((p) => p.appreciationCents),

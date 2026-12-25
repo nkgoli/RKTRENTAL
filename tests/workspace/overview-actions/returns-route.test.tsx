@@ -47,7 +47,12 @@ const period = resolvePeriod('CUSTOM', new Date('2026-10-21T00:00:00Z'), {
   to: '2026-06',
 });
 const base = {
-  property: { purchasePriceCents: 30000000, downPaymentCents: 6000000, debtServiceCents: 0 },
+  property: {
+    purchasePriceCents: 30000000,
+    downPaymentCents: 6000000,
+    loans: undefined,
+    first: undefined,
+  },
   units: [
     {
       id: 'u1',

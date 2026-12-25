@@ -117,7 +117,9 @@ A missing input makes the value `null` and is listed; incomplete coverage keeps 
 
 Separately labelled, never mixed into `actual`: `scheduled.billedRent`, `estimates.annualizedNoi`
 and `estimates.annualizedCapRate` (`basis: 'annualized'`, ×12÷months or ×365÷days, no seasonality
-adjustment). `debtService.financed` says whether there is a loan at all; `null` when nobody said.
+adjustment). When the first rent or cost of the property falls inside the period, only the time from
+the first of that month on is counted; a deposit is neither. `debtService.financed` says whether
+there is a loan at all; `null` when nobody said.
 
 ## Examples (abridged)
 

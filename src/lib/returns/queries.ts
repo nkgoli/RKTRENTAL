@@ -4,11 +4,12 @@ import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expens
 import { toCents } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { currentPerHome } from '@/lib/leases/current';
-import { loanPayments } from '@/lib/mortgages/service';
+import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
 import { purchaseOf } from './purchase';
-import { computeReturns, portfolioReturns, type ReturnsMetrics } from './core';
+import { computeReturns, portfolioReturns, recordedIn, type ReturnsMetrics } from './core';
 import {
   bucketSeries,
+  monthsIn,
   periodKeyFrom,
   resolvePeriod,
   yearlyTotals,
@@ -81,6 +82,37 @@ export async function aggregateExpenses(
 }
 
 /**
+ * The month (YYYY-MM) of the first rent or cost of every property that has any, or of one of them:
+ * its yearly rates count from there. A deposit is no rent, and may be paid long before.
+ */
+export async function firstRecords(
+  client: PrismaClient,
+  organizationId: string,
+  propertyId: string | null = null,
+): Promise<Map<string, string>> {
+  const rows = await client.$queryRaw<{ propertyId: string; month: string }[]>`
+    SELECT "propertyId", to_char(MIN(day), 'YYYY-MM') AS month
+    FROM (
+      SELECT u."propertyId", p."paidAt" AS day
+      FROM "Payment" p
+      LEFT JOIN (${depositsIn(organizationId)}) held ON held."paymentId" = p.id
+      JOIN "Lease" l ON l.id = p."leaseId" AND l."organizationId" = p."organizationId"
+      JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
+      WHERE p."organizationId" = ${organizationId}
+        AND p.status = 'SUCCEEDED'
+        AND p."paidAt" IS NOT NULL
+        AND p.amount <> COALESCE(held.amount, 0)
+      UNION ALL
+      SELECT e."propertyId", e."occurredOn"
+      FROM "Expense" e
+      WHERE e."organizationId" = ${organizationId} AND e.amount <> 0
+    ) record
+    WHERE ${propertyId}::text IS NULL OR "propertyId" = ${propertyId}
+    GROUP BY 1`;
+  return new Map(rows.map((row) => [row.propertyId, row.month]));
+}
+
+/**
  * Month of the oldest settled payment or expense, for the "All" range: of one
  * property when given, or of all that aren't archived. Two index-backed MIN aggregates.
  */
@@ -139,7 +171,8 @@ export type ReturnsOverview = {
  * payments whose paidAt falls in the period, without what went to a deposit,
  * attributed to a property through lease -> unit. Costs are the Expense rows in
  * the period, and debt service is what fell due on the property's mortgages in
- * it. Scheduled rent takes the active leases for the length of the period.
+ * it. Scheduled rent takes the active leases for the length of the period. The
+ * yearly rates of a property count from its first rent or cost on.
  */
 export async function loadReturnsOverview(
   organizationId: string,
@@ -153,11 +186,13 @@ export async function loadReturnsOverview(
     orderBy: { name: 'asc' },
   });
 
-  const [incomeRows, expenseRows, loans] = await Promise.all([
+  const [incomeRows, expenseRows, mortgages, first] = await Promise.all([
     aggregateIncome(client, organizationId, period),
     aggregateExpenses(client, organizationId, period),
-    loanPayments(organizationId, period, { now, client }),
+    listMortgages(organizationId, undefined, client),
+    firstRecords(client, organizationId),
   ]);
+  const loans = await loansByMonth(organizationId, mortgages, now, client);
 
   const leases = await client.lease.findMany({
     where: { organizationId, status: 'ACTIVE' },
@@ -196,17 +231,16 @@ export async function loadReturnsOverview(
     );
   }
 
+  const months = monthsIn(period);
   const rows: PropertyReturns[] = properties.map((property) => {
     const occupied = property.units.filter((u) => u.status === 'OCCUPIED').length;
-    const loan = loans.get(property.id);
     const metrics = computeReturns({
       incomeCents: incomeByProperty.get(property.id) ?? 0,
       expensesCents: expensesByProperty.get(property.id) ?? 0,
-      debtServiceCents: loan?.payments.reduce((sum, cents) => sum + cents, 0),
+      ...recordedIn(months, first.get(property.id), loans.get(property.id)),
       ...purchaseOf(property),
-      mortgaged: !!loan,
+      mortgaged: loans.has(property.id),
       scheduledRentCents: scheduledByProperty.get(property.id) ?? 0,
-      periodMonths: period.months,
     });
     return {
       propertyId: property.id,

@@ -199,9 +199,9 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
             label="Cap rate"
             value={formatPercent(metrics.capRate)}
             note={
-              metrics.capRate === null
+              metrics.purchasePriceCents === null
                 ? 'Add property value to calculate'
-                : period.months === 12
+                : metrics.capRate === null || metrics.rateMonths === 12
                   ? undefined
                   : 'Per year'
             }
@@ -211,7 +211,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
             value={formatPercent(metrics.cashOnCash)}
             note={
               metrics.cashInvestedCents
-                ? `On ${formatUsd(metrics.cashInvestedCents)} invested${period.months === 12 ? '' : ' · per year'}`
+                ? `On ${formatUsd(metrics.cashInvestedCents)} invested${metrics.cashOnCash === null || metrics.rateMonths === 12 ? '' : ' · per year'}`
                 : metrics.purchasePriceCents
                   ? 'Add loan amount to calculate'
                   : undefined

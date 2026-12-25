@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bucketLabel,
   bucketSeries,
+  monthsIn,
   periodBuckets,
   periodKeyFrom,
   periodParams,
@@ -32,6 +33,16 @@ describe('multi-year ranges', () => {
     expect(quarters[0]).toBe('2023-Q4');
     expect(quarters.at(-1)).toBe('2026-Q4');
     expect(quarters).toHaveLength(13);
+  });
+
+  it('has every month of the range, across years', () => {
+    expect(monthsIn(resolvePeriod('CUSTOM', now, { from: '2025-11', to: '2026-02' }))).toEqual([
+      '2025-11',
+      '2025-12',
+      '2026-01',
+      '2026-02',
+    ]);
+    expect(monthsIn(resolvePeriod('MTD', now))).toEqual(['2026-10']);
   });
 
   it('starts "All" at the earliest activity month and falls back to 12 months', () => {

@@ -44,6 +44,22 @@ const maple: Books = {
   purchase: { purchasePriceCents: null, downPaymentCents: null, loanAmountCents: null },
 };
 
+/** Bought in October, when the deposit came, and let since November. */
+export const cedar: Books = {
+  id: 'cedar',
+  name: 'Cedar House',
+  homes: 1,
+  rent: { '2026-10': 0, '2026-11': 200_000, '2026-12': 200_000 },
+  costs: { INSURANCE: { '2026-12': 40_000 } },
+  loans: { '2026-10': 90_000, '2026-11': 90_000, '2026-12': 90_000 },
+  purchase: {
+    purchasePriceCents: 30_000_000,
+    downPaymentCents: 9_000_000,
+    loanAmountCents: 21_000_000,
+    mortgaged: true,
+  },
+};
+
 export const money = (over: Partial<Money> = {}): Money => ({
   month: '2026-12',
   first: '2025-11',

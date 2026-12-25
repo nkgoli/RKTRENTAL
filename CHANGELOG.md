@@ -220,6 +220,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - Archived properties are out of the portfolio's chart, years and expense categories too. The figures at the top left them out already, so the two didn't match.
 - Cap rate, cash-on-cash, ROI and yield on Returns are per year for every range, and say so. A single month's figures looked twelve times too low.
+- The yearly return of a property counts from the month of its first rent or cost, on Money, on Returns and in its export, on the Returns tab of a property and in ROI analysis. Earlier months counted as empty ones, which made the return of a property with less than a year of records too low. Without any records there is no return.
 - Returns says when it knows of no loan payments, and what is missing for a comparison with the estimate.
 - Pointing at a month in the Returns chart shows its amounts next to their names. They were printed on top of each other.
 - When an analysis can't be saved, the page goes to the entry that is wrong on slow computers too.

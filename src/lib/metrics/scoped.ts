@@ -1,8 +1,10 @@
-import { computeReturns, type Purchase, type ReturnsMetrics } from '@/lib/returns/core';
+import type { Cents } from '@/lib/ledger/core';
+import { computeReturns, recordedIn, type Purchase, type ReturnsMetrics } from '@/lib/returns/core';
 import {
   bucketLabel,
   bucketSeries,
   monthBucket,
+  monthsIn,
   yearlyTotals,
   type ResolvedPeriod,
   type SeriesPoint,
@@ -33,8 +35,12 @@ export type ScopedExpenseInput = {
 };
 
 export type ScopedReturnsInput = {
-  /** What was paid for the property, and on its loans in the period. */
-  property: Purchase & { debtServiceCents: number };
+  property: Purchase & {
+    /** What was paid on its loans, by month (YYYY-MM). */
+    loans: Record<string, Cents> | undefined;
+    /** The month of its first rent or cost. */
+    first: string | undefined;
+  };
   units: ScopedUnitInput[];
   payments: ScopedPaymentInput[];
   expenses: ScopedExpenseInput[];
@@ -105,6 +111,11 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
     : expenses.reduce((sum, expense) => sum + expense.amountCents, 0);
   const share = (cents: number | null | undefined) =>
     cents == null ? null : Math.round(cents * shareOfProperty);
+  const { periodMonths, debtServiceCents, recorded } = recordedIn(
+    monthsIn(input.period),
+    input.property.first,
+    input.property.loans,
+  );
 
   const monthlyIncome = new Map<string, number>();
   for (const payment of payments) {
@@ -132,13 +143,17 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
     metrics: computeReturns({
       incomeCents,
       expensesCents,
-      debtServiceCents: Math.round(input.property.debtServiceCents * shareOfProperty),
+      debtServiceCents: Math.round(debtServiceCents * shareOfProperty),
       purchasePriceCents: share(input.property.purchasePriceCents),
       downPaymentCents: share(input.property.downPaymentCents),
       loanAmountCents: share(input.property.loanAmountCents),
       mortgaged: input.property.mortgaged,
       scheduledRentCents: dueCents,
-      periodMonths: input.period.months,
+      periodMonths,
+      recorded: {
+        months: recorded.months,
+        debtServiceCents: Math.round(recorded.debtServiceCents * shareOfProperty),
+      },
     }),
     monthly: bucketSeries(input.period, monthlyIncome, monthlyExpenses),
     yearly: yearlyTotals(monthlyIncome, monthlyExpenses, input.period),

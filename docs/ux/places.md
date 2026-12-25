@@ -76,6 +76,10 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - What went to a deposit is no rent, here or on `/returns`. `depositsIn` (`src/lib/ledger/deposits.ts`)
   splits every payment by the ledger's own rules, and `tests/db/deposits.test.ts` compares the two.
 - **Return** is the cap rate of twelve months: those until the end of what is shown, or until now.
+  A property counts from the month of its first rent or cost (`recordedIn` in
+  `src/lib/returns/core.ts`), here, on `/returns` and in the yearly estimates of ROI analysis. The
+  day it was added, a deposit and a loan payment say nothing about when that is.
+  `tests/db/yearly-return.test.ts` compares the pages.
 - `/money?when=2026-11` opens a month, `?when=2025` a year, `?property=<id>` a property, `?add=cost`
   or `?add=loan` a form. The single costs of a kind are loaded when it is opened, 30 at most; the rest
   is on `/returns`.

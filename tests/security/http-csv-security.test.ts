@@ -16,6 +16,7 @@ const metrics = {
   cashOnCash: 0.1,
   roi: 0.12,
   yieldRate: 0.09,
+  rateMonths: 12,
   cashInvestedCents: 500_000,
   appreciationCents: 10_000,
 };

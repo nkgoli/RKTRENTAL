@@ -4,6 +4,7 @@ import type { MortgageView } from '@/lib/mortgages/view';
 import {
   computeReturns,
   portfolioReturns,
+  recordedIn,
   type Purchase,
   type ReturnsMetrics,
 } from '@/lib/returns/core';
@@ -104,21 +105,31 @@ export function kindsOfCosts(books: readonly Books[], months: readonly string[])
     .sort((a, b) => b.cents - a.cents);
 }
 
+/** The month of its first rent or cost. */
+const firstOf = ({ rent, costs }: Books): string | undefined =>
+  [rent, ...Object.values(costs)]
+    .flatMap((amounts) => Object.keys(amounts).filter((month) => amounts[month]))
+    .sort()[0];
+
+/** The last month that is shown, or this one: nothing is known of the months ahead. */
+export function lastOf(span: Span, { month }: Pick<Money, 'month'>): string {
+  const end = isYear(span) ? `${span}-12` : span;
+  return end > month ? month : end;
+}
+
 /**
  * How well they do in a year: over the twelve months until the end of what is shown, or until now.
  * The rates are those of the returns for twelve months.
  */
-export function returnsOf(books: readonly Books[], span: Span, { month }: Money): ReturnsMetrics {
-  const end = isYear(span) ? `${span}-12` : span;
-  const months = twelve(addMonths(end > month ? month : end, -11));
+export function returnsOf(books: readonly Books[], span: Span, money: Money): ReturnsMetrics {
+  const months = twelve(addMonths(lastOf(span, money), -11));
   const each = books.map((book) => {
-    const { rent, costs, loans } = sumsOf([book], months);
+    const { rent, costs } = sumsOf([book], months);
     return computeReturns({
       incomeCents: rent,
       expensesCents: costs,
-      debtServiceCents: loans,
+      ...recordedIn(months, firstOf(book), book.loans),
       ...book.purchase,
-      periodMonths: 12,
     });
   });
   return each.length === 1 ? each[0] : portfolioReturns(each);

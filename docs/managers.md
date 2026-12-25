@@ -132,14 +132,16 @@ their home page.
   reports and photos (PDF/JPG/PNG/HEIC/DOC/DOCX, up to 25 MB) against a
   lease, property or unit.
 - **Money** (`/money`) — what came in, what it cost and what is left, for a
-  month or a year. **Return** is the cap rate of the last twelve months. Click a
+  month or a year. **Return** is the cap rate of the last twelve months, or of
+  the months since the first rent or cost when there are fewer. Click a
   property to see its months, costs, loans and purchase price; click a kind of
   cost to see each one, and one of those to change or remove it. **Add** in the
   panel, or at the top of any page, enters a cost or a loan. **⋯** leads to
   returns, ROI analysis and owner payouts, and exports what you are looking at.
 - **Expenses and returns** (`/returns`) — record expenses per property and
   review NOI, cash flow, cap rate, cash-on-cash return, ROI and yield. The
-  rates are per year, whatever range you look at. **Rent collected** compares
+  rates are per year, whatever range you look at, and leave out the time before
+  a property's first rent or cost. **Rent collected** compares
   what came in each month with the rent that was due. A deposit counts as
   neither rent nor income, here or under **Money**, also when you keep it.
   **Expenses** lists what was spent, here and on each property's

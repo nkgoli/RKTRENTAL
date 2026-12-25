@@ -168,6 +168,62 @@ describe('recorded rent and expenses', () => {
     expect(r.estimates.annualizedCapRate.value).toBeCloseTo((299_950 * 4) / 30_000_000);
   });
 
+  it('makes a year of the months since the first rent or cost', () => {
+    const deposit = {
+      ...rent('held', '2026-01', 200_000),
+      kind: 'DEPOSIT' as const,
+      dueDate: d('2026-01-20'),
+    };
+    const begun = (over: Partial<ActualReturnsInput> = {}) => {
+      const { period, noi, annualizedNoi, annualizedCapRate } = (({
+        period,
+        actual,
+        estimates,
+      }) => ({
+        period,
+        noi: actual.noi.value!,
+        ...estimates,
+      }))(
+        computeActualReturns(
+          input({
+            charges: [deposit, rent('c2', '2026-02'), rent('c3', '2026-03')],
+            payments: [
+              pay('p1', '2026-01-20T15:00:00Z', 200_000),
+              pay('p2', '2026-02-03T15:00:00Z', 150_000),
+              pay('p3', '2026-03-02T15:00:00Z', 150_000),
+            ],
+            earliestExpenseOn: d('2026-02-15'),
+            ...over,
+          }),
+        ),
+      );
+      expect(annualizedCapRate.value).toBeCloseTo(annualizedNoi.value! / 30_000_000);
+      return { period, noi, annualizedNoi };
+    };
+    // A deposit in January is no rent, so there are two months.
+    const { noi, annualizedNoi } = begun();
+    expect(annualizedNoi.value).toBe(noi * 6);
+    expect(annualizedNoi.note).toMatch(/^Period NOI × 12 ÷ 2 months since the first rent or cost;/);
+    // A cost before the rent counts like one, and one from before the period makes it whole.
+    expect(begun({ earliestExpenseOn: d('2026-01-31') }).annualizedNoi.value).toBe(noi * 4);
+    const whole = begun({ earliestExpenseOn: d('2024-05-01') }).annualizedNoi;
+    expect(whole.value).toBe(noi * 4);
+    expect(whole.note).toMatch(/^Period NOI × 12 ÷ 3 months;/);
+    // From the first of February until the 20th of March there are 48 days.
+    const days = begun({ period: period('2026-01-10', '2026-03-20') });
+    expect(days.period.wholeMonths).toBeNull();
+    expect(days.annualizedNoi.value).toBe(Math.round((days.noi * 365) / 48));
+    expect(days.annualizedNoi.note).toMatch(/365 ÷ 48 days since the first rent or cost;/);
+    // Records that begin after a period say nothing about it.
+    const before = begun({
+      period: period('2025-07-01', '2025-12-31'),
+      payments: [],
+      expenses: [],
+      expenseDays: [],
+    });
+    expect(before.annualizedNoi.note).toMatch(/12 ÷ 6 months;/);
+  });
+
   it('takes a missing mortgage for unknown, not for no loan', () => {
     const p = { ...input().property, downPaymentCents: null, loanAmountCents: null };
     const r = computeActualReturns(input({ property: p }));

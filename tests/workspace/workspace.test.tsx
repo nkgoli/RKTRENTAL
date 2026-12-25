@@ -23,7 +23,7 @@ import { wordsOf } from '../support/line';
 
 const period = resolvePeriod('12M', new Date('2026-10-15T00:00:00.000Z'));
 const metrics = computeScopedReturns({
-  property: { purchasePriceCents: 30_000_000, downPaymentCents: 6_000_000, debtServiceCents: 900_000 },
+  property: { purchasePriceCents: 30_000_000, downPaymentCents: 6_000_000, loans: { '2026-10': 900_000 }, first: '2024-03' },
   units: [{ id: 'unit-1', number: '4B', status: 'OCCUPIED', monthlyRentCents: 200_000, listedRentCents: 210_000 }],
   payments: [{ unitId: 'unit-1', amountCents: 1_800_000, paidAt: new Date('2026-10-01T00:00:00.000Z') }],
   expenses: [{ category: 'TAX', label: 'Property taxes', amountCents: 300_000, occurredOn: new Date('2026-10-01T00:00:00.000Z') }],
@@ -106,6 +106,24 @@ describe('property and unit workspace render', () => {
     expect(html).toContain('Income statement');
     // They are entered for the whole property.
     expect(html).not.toContain('Add expense');
+  });
+
+  it('says when the cap rate is worked out for a year, and asks for a price only without one', () => {
+    const cap = (property: { purchasePriceCents: number | null; first?: string }) => {
+      const returns = computeScopedReturns({
+        property: { loans: undefined, first: undefined, ...property },
+        units: [{ id: 'unit-1', number: '4B', status: 'OCCUPIED', monthlyRentCents: 200_000, listedRentCents: null }],
+        payments: property.first ? [{ unitId: 'unit-1', amountCents: 200_000, paidAt: new Date('2026-10-01T00:00:00.000Z') }] : [],
+        expenses: [],
+        period,
+      });
+      const html = renderToStaticMarkup(<ReturnsWorkspace returns={returns} propertyId="property-1" propertyName="Maple Court" mortgages={[]} />);
+      return /Cap rate.*?(—|-?[\d.]+%)(.*?)<\/div>/.exec(html)!.slice(1).map((part) => part.replace(/<[^>]+>/g, ''));
+    };
+    expect(cap({ purchasePriceCents: 30_000_000, first: '2024-03' })).toEqual(['0.7%', '']);
+    expect(cap({ purchasePriceCents: 30_000_000, first: '2026-10' })).toEqual(['8.0%', 'Per year']);
+    expect(cap({ purchasePriceCents: 30_000_000 })).toEqual(['—', '']);
+    expect(cap({ purchasePriceCents: null, first: '2024-03' })).toEqual(['—', 'Add property value to calculate']);
   });
 
   it('renders the property overview grid from its supplied record', () => {

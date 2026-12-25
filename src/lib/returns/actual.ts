@@ -531,6 +531,22 @@ function incompleteness(label: string, a: ActualAmount): string[] {
     : [];
 }
 
+/**
+ * From when on the period says something about a year: the month of the first rent or cost, or its
+ * start when there were any before. A deposit is neither.
+ */
+function recordedSince(
+  { period, payments, earliestExpenseOn }: ActualReturnsInput,
+  allocations: ReturnType<typeof allocateReceipts>,
+): Date {
+  let first = earliestExpenseOn;
+  for (const { id, paidAt } of payments)
+    if (paidAt && (!first || paidAt < first) && classifyReceipt(allocations.get(id)!) !== 'deposit')
+      first = paidAt;
+  const month = first && new Date(monthStart(first));
+  return month && inPeriod(month, period) ? month : period.start;
+}
+
 /** Builds the actual-returns contract from scoped, already-loaded rows. */
 export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
   const { period, asOf, property } = input;
@@ -885,16 +901,20 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
         ]);
 
   // ------------------------------------------------------------------------- estimates
-  const factor = period.wholeMonths != null ? 12 / period.wholeMonths : 365 / period.days;
+  const since = recordedSince(input, allocations);
+  const [year, length, unit] =
+    period.wholeMonths != null
+      ? [12, monthIndex(period.endExclusive) - monthIndex(since), 'months']
+      : [365, Math.round((period.endExclusive.getTime() - since.getTime()) / DAY_MS), 'days'];
   const annualizedNoi: Estimate = {
     ...metric(
-      noiCents !== null ? Math.round(noiCents * factor) : null,
+      noiCents !== null ? Math.round((noiCents * year) / length) : null,
       'cents',
       noi.status === 'unavailable' ? noi.missing : [],
       noi.status === 'partial' ? noi.missing : [],
     ),
     basis: 'annualized',
-    note: `Period NOI × ${period.wholeMonths != null ? `12 ÷ ${period.wholeMonths} months` : `365 ÷ ${period.days} days`}; seasonality is not adjusted.`,
+    note: `Period NOI × ${year} ÷ ${length} ${unit}${since > period.start ? ' since the first rent or cost' : ''}; seasonality is not adjusted.`,
   };
   const annualizedCapRate: Estimate = {
     ...ratioOf(annualizedNoi, price, 'purchasePrice'),

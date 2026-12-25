@@ -32,7 +32,7 @@ import { ToastProvider } from '@/components/ui';
 import type { ExpenseView } from '@/lib/expenses/view';
 import type { Money } from '@/lib/money/books';
 import { pressButton } from '../press';
-import { money } from './sample';
+import { cedar, money } from './sample';
 
 const lock: ExpenseView = {
   id: 'cost-lock',
@@ -180,6 +180,29 @@ describe('money', () => {
     });
     expect(beside('All homes')).toBeTruthy();
     expect(document.activeElement).toBe(elm);
+  });
+
+  it('makes the return of the months there are records for', () => {
+    show('/money?property=cedar', money({ books: [cedar, money().books[0]] }));
+    expect(part('Return', 'Cedar House')).toEqual([
+      'ReturnLast 2 months',
+      'Cap rate7.2%',
+      'On your share12.0%',
+    ]);
+    // Each on its price: 7.2% on $300,000 and 0.6% on $400,000.
+    expect(rows().map((row) => row.split(' | ').at(-1))).toEqual([
+      'Return',
+      '7.2%',
+      '0.6%',
+      '3.5%',
+    ]);
+    cleanup();
+    show('/money?property=elm&when=2025');
+    expect(part('Return', '18 Elm Street')[0]).toBe('Return2 months to Dec 2025');
+    cleanup();
+    // Before its first rent there is none.
+    show('/money?property=cedar&when=2026-10', money({ books: [cedar, money().books[0]] }));
+    expect(beside('Cedar House').queryByRole('heading', { name: 'Return' })).toBeNull();
   });
 
   it('asks for the price where there is none, and gives no return', async () => {

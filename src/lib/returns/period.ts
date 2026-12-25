@@ -135,17 +135,16 @@ export function bucketOfMonth(month: string, granularity: Granularity): string {
   return `${month.slice(0, 4)}-Q${Math.floor((Number(month.slice(5, 7)) - 1) / 3) + 1}`;
 }
 
+/** Every month (YYYY-MM) of the period, oldest first. */
+export function monthsIn({ start, months }: Pick<ResolvedPeriod, 'start' | 'months'>): string[] {
+  return Array.from({ length: months }, (_, i) =>
+    monthBucket(new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1))),
+  );
+}
+
 /** Every chart bucket key in the period, oldest first. */
 export function periodBuckets(period: ResolvedPeriod): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < period.months; i++) {
-    const d = new Date(
-      Date.UTC(period.start.getUTCFullYear(), period.start.getUTCMonth() + i, 1),
-    );
-    const key = bucketOfMonth(monthBucket(d), period.granularity);
-    if (out[out.length - 1] !== key) out.push(key);
-  }
-  return out;
+  return [...new Set(monthsIn(period).map((month) => bucketOfMonth(month, period.granularity)))];
 }
 
 export type SeriesPoint = { month: string; incomeCents: number; expensesCents: number };

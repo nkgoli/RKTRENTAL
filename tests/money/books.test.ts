@@ -11,9 +11,9 @@ import {
   yearAround,
   type Money,
 } from '@/lib/money/books';
-import { percent, signed, spanBrief, spanName, taken } from '@/lib/money/look';
+import { percent, returnSpan, signed, spanBrief, spanName, taken } from '@/lib/money/look';
 import { computeReturns } from '@/lib/returns/core';
-import { money } from './sample';
+import { cedar, money } from './sample';
 
 const books = money();
 const [elm, maple] = books.books;
@@ -137,6 +137,36 @@ describe('the return', () => {
         debtServiceCents: 100_000,
       }),
     );
+  });
+
+  it('counts from the first rent or cost, not from the deposit or the loan', () => {
+    const november = returnsOf([cedar], '2026-11', books);
+    expect(november.rateMonths).toBe(1);
+    expect(november.capRate).toBeCloseTo((200_000 * 12) / 30_000_000, 8);
+    expect(november.cashOnCash).toBeCloseTo((110_000 * 12) / 9_000_000, 8);
+    const december = returnsOf([cedar], '2026-12', books);
+    expect(december.rateMonths).toBe(2);
+    expect(december.capRate).toBeCloseTo((360_000 * 6) / 30_000_000, 8);
+    expect(december.cashOnCash).toBeCloseTo((180_000 * 6) / 9_000_000, 8);
+    // Nothing is known of October.
+    expect(returnsOf([cedar], '2026-10', books)).toMatchObject({ capRate: null, cashOnCash: null });
+    expect(returnsOf([elm], '2025', books)).toMatchObject({ rateMonths: 2 });
+  });
+
+  it('says which months it is made of', () => {
+    const says = (book: typeof elm, span: string) =>
+      returnSpan(returnsOf([book], span, books).rateMonths, span, books);
+    expect(says(elm, '2026-12')).toBe('Last 12 months');
+    expect(says(elm, '2026')).toBe('Last 12 months');
+    expect(says(elm, '2027-01')).toBe('Last 12 months');
+    expect(says(elm, '2026-11')).toBe('12 months to Nov 2026');
+    expect(says(elm, '2026-01')).toBe('3 months to Jan 2026');
+    expect(says(elm, '2025')).toBe('2 months to Dec 2025');
+    expect(says(elm, '2025-11')).toBe('Nov 2025');
+    expect(says(cedar, '2026')).toBe('Last 2 months');
+    const later = { month: '2027-03' };
+    expect(returnSpan(12, '2026', later)).toBe('2026');
+    expect(returnSpan(1, '2027', later)).toBe('Mar 2027');
   });
 
   it('of all homes leaves out those nobody has given a price', () => {

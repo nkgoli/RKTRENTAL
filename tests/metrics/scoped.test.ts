@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { computeScopedReturns } from '@/lib/metrics/scoped';
-import { resolvePeriod } from '@/lib/returns/period';
+import { monthsIn, resolvePeriod } from '@/lib/returns/period';
 
 const period = resolvePeriod('12M', new Date('2026-10-15T00:00:00.000Z'));
 const base = {
   property: {
     purchasePriceCents: 30_000_000,
     downPaymentCents: 6_000_000,
-    debtServiceCents: 900_000,
+    loans: Object.fromEntries(monthsIn(period).map((month) => [month, 75_000])),
+    first: '2024-03',
   },
   units: [
     { id: 'unit-a', number: 'A', status: 'OCCUPIED', monthlyRentCents: 200_000, listedRentCents: 220_000 },
@@ -48,6 +49,22 @@ describe('computeScopedReturns', () => {
     expect(property.metrics.expensesCents).toBe(360_000);
     expect(unitA.metrics.expensesCents + unitB.metrics.expensesCents).toBe(360_000);
     expect(property.occupancy).toBe(50);
+  });
+
+  it('counts the yearly rates from the first record of the property, for each home too', () => {
+    // From May to October, half the year.
+    const half = { ...base, property: { ...base.property, first: '2026-05' } };
+    for (const unitId of [undefined, 'unit-a', 'unit-b']) {
+      const { metrics: year } = computeScopedReturns({ ...base, unitId });
+      const { metrics } = computeScopedReturns({ ...half, unitId });
+      expect([year.rateMonths, metrics.rateMonths]).toEqual([12, 6]);
+      expect(metrics.capRate).toBeCloseTo(year.capRate! * 2, 8);
+      expect(metrics.yieldRate).toBe(year.yieldRate);
+      expect(metrics.debtServiceCents).toBe(year.debtServiceCents);
+      // Six payments on the loan, not twelve.
+      const flow = metrics.noiCents - year.debtServiceCents / 2;
+      expect(metrics.cashOnCash).toBeCloseTo((flow * 2) / metrics.cashInvestedCents!, 8);
+    }
   });
 
   it('rejects a unit outside the property and handles no-unit occupancy', () => {

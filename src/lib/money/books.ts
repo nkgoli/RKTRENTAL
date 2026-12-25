@@ -4,13 +4,10 @@ import type { MortgageView } from '@/lib/mortgages/view';
 import {
   computeReturns,
   portfolioReturns,
-  recordedIn,
   type Purchase,
   type ReturnsMetrics,
 } from '@/lib/returns/core';
-
-/** An amount for every month (YYYY-MM) that has one. */
-export type ByMonth = Record<string, Cents>;
+import { ratesOver, twelveFrom, type Ahead, type ByMonth, type Costs } from '@/lib/returns/year';
 
 /** What came in and went out for one property, for as long as there are records. */
 export type Books = {
@@ -18,10 +15,12 @@ export type Books = {
   name: string;
   homes: number;
   rent: ByMonth;
-  costs: Partial<Record<ExpenseCategoryValue, ByMonth>>;
+  costs: Costs;
   /** Paid on its loans. */
   loans: ByMonth;
   purchase: Purchase;
+  /** What is known of the next months, where there are records of less than a year. */
+  ahead?: Ahead;
 };
 
 export type Money = {
@@ -38,9 +37,8 @@ export type Money = {
 export type Span = string;
 export const isYear = (span: Span): boolean => span.length === 4;
 
-const twelve = (first: string) => Array.from({ length: 12 }, (_, index) => addMonths(first, index));
-
-export const monthsOf = (span: Span): string[] => (isYear(span) ? twelve(`${span}-01`) : [span]);
+export const monthsOf = (span: Span): string[] =>
+  isYear(span) ? twelveFrom(`${span}-01`) : [span];
 
 /** What an address asks for, if there are records of it; otherwise this month. */
 export function spanFrom(asked: string, { month, first, last }: Money): Span {
@@ -73,7 +71,7 @@ export function yearAround(span: Span, { month }: Money): string[] {
   if (isYear(span)) return monthsOf(span);
   const count = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5));
   const behind = Math.ceil((count(month) - count(span) - 11) / 12) * 12;
-  return twelve(addMonths(month, -11 - behind));
+  return twelveFrom(addMonths(month, -11 - behind));
 }
 
 export type Sums = { rent: Cents; costs: Cents; loans: Cents; left: Cents };
@@ -106,7 +104,7 @@ export function kindsOfCosts(books: readonly Books[], months: readonly string[])
 }
 
 /** The month of its first rent or cost. */
-const firstOf = ({ rent, costs }: Books): string | undefined =>
+export const firstOf = ({ rent, costs }: Pick<Books, 'rent' | 'costs'>): string | undefined =>
   [rent, ...Object.values(costs)]
     .flatMap((amounts) => Object.keys(amounts).filter((month) => amounts[month]))
     .sort()[0];
@@ -119,16 +117,17 @@ export function lastOf(span: Span, { month }: Pick<Money, 'month'>): string {
 
 /**
  * How well they do in a year: over the twelve months until the end of what is shown, or until now.
- * The rates are those of the returns for twelve months.
+ * The rates are those of the returns for twelve months. Until now, they are estimated for a property
+ * with records of fewer.
  */
 export function returnsOf(books: readonly Books[], span: Span, money: Money): ReturnsMetrics {
-  const months = twelve(addMonths(lastOf(span, money), -11));
+  const months = twelveFrom(addMonths(lastOf(span, money), -11));
   const each = books.map((book) => {
     const { rent, costs } = sumsOf([book], months);
     return computeReturns({
       incomeCents: rent,
       expensesCents: costs,
-      ...recordedIn(months, firstOf(book), book.loans),
+      ...ratesOver(months, { ...book, first: firstOf(book) }),
       ...book.purchase,
     });
   });

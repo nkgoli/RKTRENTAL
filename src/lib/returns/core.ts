@@ -7,7 +7,8 @@
  *
  * Formulas (all amounts are for the same chosen period; cap rate, cash-on-cash, ROI and yield are
  * then scaled to twelve months, so a month and five years give rates that can be compared; one that
- * has records for a part of the period only is scaled from that part, see {@link recordedIn}):
+ * has records for a part of the period only is scaled from that part, see {@link recordedIn}, and
+ * where there are records of less than a year altogether, the rest of it is estimated, see year.ts):
  * - NOI (net operating income) = income − operating expenses. Debt service,
  *   income tax and capital expenditure are excluded, by the usual definition.
  * - Cash flow = NOI − debt service for the period.
@@ -55,7 +56,12 @@ export type ReturnsInput = Purchase & {
    * was paid on the loans in them. Every rate but the yield is made of these. See {@link recordedIn}.
    */
   recorded?: { months: number; debtServiceCents: Cents };
+  /** An estimate of twelve months, to make those rates of instead. See year.ts. */
+  year?: Year | null;
 };
+
+/** What comes in, what it costs and what is paid on loans in twelve months. */
+export type Year = { incomeCents: Cents; expensesCents: Cents; debtServiceCents: Cents };
 
 export type ReturnsMetrics = {
   incomeCents: Cents;
@@ -71,6 +77,8 @@ export type ReturnsMetrics = {
   yieldRate: number | null;
   /** How many months the first three are made of. */
   rateMonths: number;
+  /** Whether they are estimates. In a portfolio those of some properties can be. */
+  estimated: 'none' | 'some' | 'all';
   purchasePriceCents: Cents | null;
   cashInvestedCents: Cents | null;
   appreciationCents: Cents;
@@ -178,16 +186,21 @@ export function recordedIn(
 export function computeReturns(input: ReturnsInput): ReturnsMetrics {
   const debtServiceCents = input.debtServiceCents ?? 0;
   const periodMonths = input.periodMonths ?? 12;
-  const recorded = input.recorded ?? { months: periodMonths, debtServiceCents };
   const noiCents = computeNoi(input.incomeCents, input.expensesCents);
   const cashFlowCents = computeCashFlow(noiCents, debtServiceCents);
-  const recordedFlowCents = computeCashFlow(noiCents, recorded.debtServiceCents);
+  const { year } = input;
+  const basis = year
+    ? { ...year, months: 12, noiCents: computeNoi(year.incomeCents, year.expensesCents) }
+    : { ...(input.recorded ?? { months: periodMonths, debtServiceCents }), noiCents };
+  const basisFlowCents = computeCashFlow(basis.noiCents, basis.debtServiceCents);
   const invested = cashInvestedCents(input);
   const appreciationCents =
     input.appreciationCents ??
-    assumedAppreciationCents(input.purchasePriceCents, recorded.months);
-  const yearly = (rate: number | null, months = recorded.months) =>
+    assumedAppreciationCents(input.purchasePriceCents, basis.months);
+  const yearly = (rate: number | null, months = basis.months) =>
     rate === null || months <= 0 ? null : (rate * 12) / months;
+  const capRate = yearly(computeCapRate(basis.noiCents, input.purchasePriceCents));
+  const cashOnCash = yearly(computeCashOnCash(basisFlowCents, invested));
   return {
     incomeCents: input.incomeCents,
     expensesCents: input.expensesCents,
@@ -195,14 +208,15 @@ export function computeReturns(input: ReturnsInput): ReturnsMetrics {
     noiCents,
     cashFlowCents,
     expenseRatio: input.incomeCents > 0 ? input.expensesCents / input.incomeCents : null,
-    capRate: yearly(computeCapRate(noiCents, input.purchasePriceCents)),
-    cashOnCash: yearly(computeCashOnCash(recordedFlowCents, invested)),
-    roi: yearly(computeRoi(recordedFlowCents, appreciationCents, invested)),
+    capRate,
+    cashOnCash,
+    roi: yearly(computeRoi(basisFlowCents, appreciationCents, invested)),
     yieldRate: yearly(
       computeYield(input.scheduledRentCents, input.purchasePriceCents),
       periodMonths,
     ),
-    rateMonths: recorded.months,
+    rateMonths: basis.months,
+    estimated: year && (capRate ?? cashOnCash) !== null ? 'all' : 'none',
     purchasePriceCents: input.purchasePriceCents || null,
     cashInvestedCents: invested,
     appreciationCents,
@@ -226,6 +240,8 @@ export function portfolioReturns(properties: ReturnsMetrics[]): ReturnsMetrics {
     return ratio(parts, known.reduce((total, property) => total + property[base]!, 0));
   };
   const [incomeCents, expensesCents] = [sum((p) => p.incomeCents), sum((p) => p.expensesCents)];
+  const rated = properties.filter(({ capRate, cashOnCash }) => (capRate ?? cashOnCash) !== null);
+  const recorded = rated.filter(({ estimated }) => estimated === 'none');
   return {
     incomeCents,
     expensesCents,
@@ -237,12 +253,8 @@ export function portfolioReturns(properties: ReturnsMetrics[]): ReturnsMetrics {
     cashOnCash: rate('cashOnCash', 'cashInvestedCents'),
     roi: rate('roi', 'cashInvestedCents'),
     yieldRate: rate('yieldRate', 'purchasePriceCents'),
-    rateMonths: Math.max(
-      0,
-      ...properties
-        .filter(({ capRate, cashOnCash }) => (capRate ?? cashOnCash) !== null)
-        .map(({ rateMonths }) => rateMonths),
-    ),
+    rateMonths: Math.max(0, ...(recorded.length ? recorded : rated).map((p) => p.rateMonths)),
+    estimated: recorded.length === rated.length ? 'none' : recorded.length ? 'some' : 'all',
     purchasePriceCents: sum((p) => p.purchasePriceCents) || null,
     cashInvestedCents: sum((p) => p.cashInvestedCents) || null,
     appreciationCents: sum((p) => p.appreciationCents),
@@ -255,4 +267,22 @@ export function formatPercent(ratioValue: number | null | undefined): string {
   const text = (ratioValue * 100).toFixed(1);
   // A tiny loss rounds to zero: show 0.0%, never "-0.0%".
   return `${text === '-0.0' ? '0.0' : text}%`;
+}
+
+/** The same for a yearly rate: "≈7.1%" when some of it is estimated. */
+export const formatRate = (
+  rate: number | null,
+  { estimated }: Pick<ReturnsMetrics, 'estimated'>,
+): string => (rate !== null && estimated !== 'none' ? '≈' : '') + formatPercent(rate);
+
+/** What has to be said next to a yearly rate, if anything. */
+export function rateNote({
+  capRate,
+  rateMonths,
+  estimated,
+}: Pick<ReturnsMetrics, 'capRate' | 'rateMonths' | 'estimated'>): string | undefined {
+  if (capRate === null) return undefined;
+  if (estimated === 'all') return '12 months, estimated';
+  if (rateMonths === 12) return estimated === 'some' ? 'Partly estimated' : undefined;
+  return estimated === 'some' ? 'Per year, partly estimated' : 'Per year';
 }

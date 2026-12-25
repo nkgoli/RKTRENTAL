@@ -182,26 +182,34 @@ describe('money', () => {
     expect(document.activeElement).toBe(elm);
   });
 
-  it('makes the return of the months there are records for', () => {
-    show('/money?property=cedar', money({ books: [cedar, money().books[0]] }));
+  it('estimates the return where there are records of less than a year', () => {
+    const two = money({ books: [cedar, money().books[0]] });
+    show('/money?property=cedar', two);
     expect(part('Return', 'Cedar House')).toEqual([
-      'ReturnLast 2 months',
-      'Cap rate7.2%',
-      'On your share12.0%',
+      'Return12 months, estimated',
+      'Cap rate≈7.9%',
+      'On your share≈14.2%',
     ]);
-    // Each on its price: 7.2% on $300,000 and 0.6% on $400,000.
+    // Each on its price: 7.9% on $300,000 and 0.6% on $400,000.
     expect(rows().map((row) => row.split(' | ').at(-1))).toEqual([
       'Return',
-      '7.2%',
+      '≈7.9%',
       '0.6%',
-      '3.5%',
+      '≈3.7%',
     ]);
+    cleanup();
+    show('/money', two);
+    expect(part('Return', 'All homes')[0]).toBe('ReturnPartly estimated');
+    cleanup();
+    // What is over is what it was, for as many months as there were.
+    show('/money?property=cedar&when=2026-11', two);
+    expect(part('Return', 'Cedar House').slice(0, 2)).toEqual(['ReturnNov 2026', 'Cap rate8.0%']);
     cleanup();
     show('/money?property=elm&when=2025');
     expect(part('Return', '18 Elm Street')[0]).toBe('Return2 months to Dec 2025');
     cleanup();
     // Before its first rent there is none.
-    show('/money?property=cedar&when=2026-10', money({ books: [cedar, money().books[0]] }));
+    show('/money?property=cedar&when=2026-10', two);
     expect(beside('Cedar House').queryByRole('heading', { name: 'Return' })).toBeNull();
   });
 

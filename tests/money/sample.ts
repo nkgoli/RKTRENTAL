@@ -1,5 +1,6 @@
 import type { Books, Money } from '@/lib/money/books';
 import type { MortgageView } from '@/lib/mortgages/view';
+import { twelveFrom, type Ahead } from '@/lib/returns/year';
 
 const loan = (over: Partial<MortgageView> = {}): MortgageView => ({
   id: 'loan-elm',
@@ -13,6 +14,17 @@ const loan = (over: Partial<MortgageView> = {}): MortgageView => ({
   running: true,
   ...over,
 });
+
+/** The same rent and the same loan payment for a year from December on. */
+const ahead = (rent: number, loan: number): Ahead => {
+  const months = twelveFrom('2026-12');
+  return {
+    month: '2026-12',
+    rent: Object.fromEntries(months.map((month) => [month, rent])),
+    loans: Object.fromEntries(months.map((month) => [month, loan])),
+    costs: {},
+  };
+};
 
 /** One home, bought with a loan: December brought less than it took. */
 const elm: Books = {
@@ -42,6 +54,7 @@ const maple: Books = {
   costs: { INSURANCE: { '2026-12': 150_000 }, REPAIRS: { '2026-11': 40_000, '2026-12': 90_000 } },
   loans: {},
   purchase: { purchasePriceCents: null, downPaymentCents: null, loanAmountCents: null },
+  ahead: ahead(2_200_000, 0),
 };
 
 /** Bought in October, when the deposit came, and let since November. */
@@ -58,6 +71,7 @@ export const cedar: Books = {
     loanAmountCents: 21_000_000,
     mortgaged: true,
   },
+  ahead: ahead(200_000, 90_000),
 };
 
 export const money = (over: Partial<Money> = {}): Money => ({

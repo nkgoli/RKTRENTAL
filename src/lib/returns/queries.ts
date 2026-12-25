@@ -1,12 +1,13 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
-import { toCents } from '@/lib/ledger/core';
+import { addMonths, monthKey, monthStart, toCents } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { currentPerHome } from '@/lib/leases/current';
 import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
+import { aheadOf } from './ahead';
 import { purchaseOf } from './purchase';
-import { computeReturns, portfolioReturns, recordedIn, type ReturnsMetrics } from './core';
+import { computeReturns, portfolioReturns, type ReturnsMetrics } from './core';
 import {
   bucketSeries,
   monthsIn,
@@ -16,6 +17,7 @@ import {
   type ResolvedPeriod,
   type YearlyPoint,
 } from './period';
+import { byKind, byMonth, isNew, ratesOver } from './year';
 
 export type PropertyReturns = {
   propertyId: string;
@@ -112,6 +114,27 @@ export async function firstRecords(
   return new Map(rows.map((row) => [row.propertyId, row.month]));
 }
 
+/** Every active lease, with the rent it brings and for how long. */
+export const listActiveLeases = (client: PrismaClient, organizationId: string) =>
+  client.lease.findMany({
+    where: { organizationId, status: 'ACTIVE' },
+    select: {
+      monthlyRent: true,
+      startDate: true,
+      endDate: true,
+      term: true,
+      unitId: true,
+      unit: { select: { propertyId: true } },
+    },
+  });
+
+/**
+ * Until when costs are looked for: one that is dated ahead doesn't belong to a period that ends with
+ * this month, but to the year that a new property is estimated for.
+ */
+export const costsUntil = (period: Range, now: Date): Date =>
+  period.end > monthStart(monthKey(now)) ? monthStart(addMonths(monthKey(now), 12)) : period.end;
+
 /**
  * Month of the oldest settled payment or expense, for the "All" range: of one
  * property when given, or of all that aren't archived. Two index-backed MIN aggregates.
@@ -172,7 +195,8 @@ export type ReturnsOverview = {
  * attributed to a property through lease -> unit. Costs are the Expense rows in
  * the period, and debt service is what fell due on the property's mortgages in
  * it. Scheduled rent takes the active leases for the length of the period. The
- * yearly rates of a property count from its first rent or cost on.
+ * yearly rates of a property count from its first rent or cost on, and as long
+ * as that is less than a year ago, the rest of the year is estimated.
  */
 export async function loadReturnsOverview(
   organizationId: string,
@@ -186,25 +210,20 @@ export async function loadReturnsOverview(
     orderBy: { name: 'asc' },
   });
 
-  const [incomeRows, expenseRows, mortgages, first] = await Promise.all([
+  const [incomeRows, everyCost, mortgages, first, leases] = await Promise.all([
     aggregateIncome(client, organizationId, period),
-    aggregateExpenses(client, organizationId, period),
+    aggregateExpenses(client, organizationId, {
+      start: period.start,
+      end: costsUntil(period, now),
+    }),
     listMortgages(organizationId, undefined, client),
     firstRecords(client, organizationId),
+    listActiveLeases(client, organizationId),
   ]);
   const loans = await loansByMonth(organizationId, mortgages, now, client);
-
-  const leases = await client.lease.findMany({
-    where: { organizationId, status: 'ACTIVE' },
-    select: {
-      monthlyRent: true,
-      startDate: true,
-      endDate: true,
-      term: true,
-      unitId: true,
-      unit: { select: { propertyId: true } },
-    },
-  });
+  const months = monthsIn(period);
+  const month = monthKey(now);
+  const expenseRows = everyCost.filter((row) => row.month <= months[months.length - 1]);
 
   const incomeByProperty = new Map<string, number>();
   const monthlyIncome = new Map<string, number>();
@@ -223,7 +242,7 @@ export async function loadReturnsOverview(
   }
 
   const scheduledByProperty = new Map<string, number>();
-  for (const lease of currentPerHome(leases)) {
+  for (const lease of currentPerHome(leases, now)) {
     const propertyId = lease.unit.propertyId;
     scheduledByProperty.set(
       propertyId,
@@ -231,19 +250,31 @@ export async function loadReturnsOverview(
     );
   }
 
-  const months = monthsIn(period);
+  const incomeOf = Map.groupBy(incomeRows, ({ propertyId }) => propertyId);
+  const costsOf = Map.groupBy(everyCost, ({ propertyId }) => propertyId);
+  const leasesOf = Map.groupBy(leases, ({ unit }) => unit.propertyId);
+  const mortgagesOf = Map.groupBy(mortgages, ({ propertyId }) => propertyId);
   const rows: PropertyReturns[] = properties.map((property) => {
+    const { id } = property;
     const occupied = property.units.filter((u) => u.status === 'OCCUPIED').length;
     const metrics = computeReturns({
-      incomeCents: incomeByProperty.get(property.id) ?? 0,
-      expensesCents: expensesByProperty.get(property.id) ?? 0,
-      ...recordedIn(months, first.get(property.id), loans.get(property.id)),
+      incomeCents: incomeByProperty.get(id) ?? 0,
+      expensesCents: expensesByProperty.get(id) ?? 0,
+      ...ratesOver(months, {
+        first: first.get(id),
+        rent: byMonth(incomeOf.get(id) ?? []),
+        costs: byKind(costsOf.get(id) ?? []),
+        loans: loans.get(id),
+        ahead: isNew(first.get(id), month)
+          ? aheadOf(property, leasesOf.get(id) ?? [], mortgagesOf.get(id) ?? [], month)
+          : undefined,
+      }),
       ...purchaseOf(property),
-      mortgaged: loans.has(property.id),
-      scheduledRentCents: scheduledByProperty.get(property.id) ?? 0,
+      mortgaged: loans.has(id),
+      scheduledRentCents: scheduledByProperty.get(id) ?? 0,
     });
     return {
-      propertyId: property.id,
+      propertyId: id,
       propertyName: property.name,
       units: property.units.length,
       occupied,

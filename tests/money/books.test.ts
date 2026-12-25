@@ -112,7 +112,11 @@ describe('what is left', () => {
   it('is written in whole dollars with a minus sign', () => {
     expect([signed(1_935_000), signed(-25_000), signed(0)]).toEqual(['$19,350', '−$250', '$0']);
     expect([taken(105_000), taken(0)]).toEqual(['−$1,050', '$0']);
-    expect([percent(0.0525), percent(-0.028), percent(null)]).toEqual(['5.3%', '−2.8%', '—']);
+    const all = (estimated: 'none' | 'some' | 'all') =>
+      [0.0525, -0.028, null].map((rate) => percent(rate, { estimated }));
+    expect(all('none')).toEqual(['5.3%', '−2.8%', '—']);
+    expect(all('some')).toEqual(['≈5.3%', '≈−2.8%', '—']);
+    expect(all('all')).toEqual(all('some'));
   });
 });
 
@@ -139,15 +143,23 @@ describe('the return', () => {
     );
   });
 
+  it('is estimated for twelve months where there are fewer until now', () => {
+    for (const span of ['2026-12', '2026']) {
+      const now = returnsOf([cedar], span, books);
+      expect(now).toMatchObject({ estimated: 'all', rateMonths: 12 });
+      // The rent of today for a year, one bill for insurance, and every payment on the loan.
+      expect(now.capRate).toBeCloseTo((200_000 * 12 - 40_000) / 30_000_000, 8);
+      expect(now.cashOnCash).toBeCloseTo((110_000 * 12 - 40_000) / 9_000_000, 8);
+    }
+    expect(returnsOf([elm], '2026-12', books).estimated).toBe('none');
+    expect(returnsOf([elm, cedar], '2026-12', books).estimated).toBe('some');
+  });
+
   it('counts from the first rent or cost, not from the deposit or the loan', () => {
     const november = returnsOf([cedar], '2026-11', books);
-    expect(november.rateMonths).toBe(1);
+    expect(november).toMatchObject({ estimated: 'none', rateMonths: 1 });
     expect(november.capRate).toBeCloseTo((200_000 * 12) / 30_000_000, 8);
     expect(november.cashOnCash).toBeCloseTo((110_000 * 12) / 9_000_000, 8);
-    const december = returnsOf([cedar], '2026-12', books);
-    expect(december.rateMonths).toBe(2);
-    expect(december.capRate).toBeCloseTo((360_000 * 6) / 30_000_000, 8);
-    expect(december.cashOnCash).toBeCloseTo((180_000 * 6) / 9_000_000, 8);
     // Nothing is known of October.
     expect(returnsOf([cedar], '2026-10', books)).toMatchObject({ capRate: null, cashOnCash: null });
     expect(returnsOf([elm], '2025', books)).toMatchObject({ rateMonths: 2 });
@@ -155,7 +167,7 @@ describe('the return', () => {
 
   it('says which months it is made of', () => {
     const says = (book: typeof elm, span: string) =>
-      returnSpan(returnsOf([book], span, books).rateMonths, span, books);
+      returnSpan(returnsOf([book], span, books), span, books);
     expect(says(elm, '2026-12')).toBe('Last 12 months');
     expect(says(elm, '2026')).toBe('Last 12 months');
     expect(says(elm, '2027-01')).toBe('Last 12 months');
@@ -163,10 +175,14 @@ describe('the return', () => {
     expect(says(elm, '2026-01')).toBe('3 months to Jan 2026');
     expect(says(elm, '2025')).toBe('2 months to Dec 2025');
     expect(says(elm, '2025-11')).toBe('Nov 2025');
-    expect(says(cedar, '2026')).toBe('Last 2 months');
+    expect(says(cedar, '2026')).toBe('12 months, estimated');
+    expect(says(cedar, '2026-11')).toBe('Nov 2026');
+    const both = returnsOf([elm, cedar], '2026', books);
+    expect(returnSpan(both, '2026', books)).toBe('Partly estimated');
     const later = { month: '2027-03' };
-    expect(returnSpan(12, '2026', later)).toBe('2026');
-    expect(returnSpan(1, '2027', later)).toBe('Mar 2027');
+    const of = (rateMonths: number) => ({ capRate: 0, rateMonths, estimated: 'none' }) as const;
+    expect(returnSpan(of(12), '2026', later)).toBe('2026');
+    expect(returnSpan(of(1), '2027', later)).toBe('Mar 2027');
   });
 
   it('of all homes leaves out those nobody has given a price', () => {

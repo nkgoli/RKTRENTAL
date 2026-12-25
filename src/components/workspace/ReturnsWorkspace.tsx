@@ -10,12 +10,12 @@ import type { ExpenseList } from '@/components/returns/expense-view';
 import { Expenses } from '@/components/returns/Expenses';
 import type { MortgageView } from '@/lib/mortgages/view';
 import { Mortgages } from '@/components/returns/Mortgages';
+import { formatRate, rateNote } from '@/lib/returns/core';
 import { periodParams } from '@/lib/returns/period';
 import returnStyles from '@/components/returns/returns.module.css';
 import styles from './ReturnsWorkspace.module.css';
 
 const moneyCents = (amount: number) => formatMoney(amount / 100);
-const percent = (value: number | null) => (value == null ? '—' : `${(value * 100).toFixed(1)}%`);
 
 export function ReturnsWorkspace({
   returns,
@@ -71,13 +71,11 @@ export function ReturnsWorkspace({
           { label: 'Cash flow', value: moneyCents(returns.metrics.cashFlowCents) },
           {
             label: 'Cap rate',
-            value: percent(returns.metrics.capRate),
+            value: formatRate(returns.metrics.capRate, returns.metrics),
             detail:
               returns.metrics.purchasePriceCents === null
                 ? 'Add property value to calculate'
-                : returns.metrics.capRate === null || returns.metrics.rateMonths === 12
-                  ? undefined
-                  : 'Per year',
+                : rateNote(returns.metrics),
           },
         ]}
       />

@@ -19,13 +19,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
     const prisma = new PrismaClient();
     afterAll(() => prisma.$disconnect());
 
-    /**
-     * Bought in August for $240,000 with $60,000 of their own. The deposit came in September, the
-     * rent of $2,000 since October, and there was one repair.
-     */
-    async function start(client: PrismaClient) {
+    /** A house bought in August for $240,000, with $60,000 of their own and a loan of $1,000 a month. */
+    async function buy(client: PrismaClient) {
       const books = await createLandlord(client, now);
-      const { organizationId, lease, pay } = books;
+      const { organizationId } = books;
       const { id: propertyId } = await client.property.findFirstOrThrow({
         where: { organizationId },
       });
@@ -50,7 +47,19 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         },
         client,
       );
-      const { id: leaseId, unitId } = await lease({
+      const spend = (amount: string, on: string, category: 'REPAIRS' | 'TAXES' = 'REPAIRS') =>
+        client.expense.create({
+          data: { organizationId, propertyId, category, amount, occurredOn: d(on) },
+        });
+      return { ...books, propertyId, unitId: await books.home(), spend };
+    }
+
+    /** The deposit came in September, the rent of $2,000 since October, and there was one repair. */
+    async function start(client: PrismaClient) {
+      const books = await buy(client);
+      const { organizationId, unitId, lease, pay, spend } = books;
+      const { id: leaseId } = await lease({
+        unitId,
         startDate: d('2026-10-01'),
         endDate: d('2027-09-30'),
         monthlyRent: '2000.00',
@@ -65,55 +74,65 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         await owe('RENT', `${month}-01`);
         await pay(leaseId, '2000.00', `${month}-02`);
       }
-      const spend = (amount: string, on: string) =>
-        client.expense.create({
-          data: { organizationId, propertyId, category: 'REPAIRS', amount, occurredOn: d(on) },
-        });
       await spend('300.00', '2026-11-10');
-      return { ...books, propertyId, unitId, spend };
+      return books;
     }
 
-    it('is the same on every page, whatever the range', () =>
+    type Books = Awaited<ReturnType<typeof buy>>;
+    /** The same period on Returns, the property's own tab and that of its home. */
+    async function shown(client: PrismaClient, books: Books, period: ResolvedPeriod) {
+      const { organizationId, propertyId, unitId } = books;
+      const { properties, portfolio } = await loadReturnsOverview(
+        organizationId,
+        period,
+        client,
+        now,
+      );
+      const own = await loadPropertyWorkspaceReturns(
+        organizationId,
+        propertyId,
+        period,
+        client,
+        now,
+      );
+      return [
+        properties[0]!.metrics,
+        portfolio!.metrics,
+        own!.property.metrics,
+        own!.units.find((home) => home.unitId === unitId)!.metrics,
+      ];
+    }
+    /** What the ROI analysis says, which only knows what is recorded. */
+    async function strict(
+      client: PrismaClient,
+      { organizationId, propertyId }: Books,
+      period: ResolvedPeriod,
+    ) {
+      const last = new Date(period.end.getTime() - 1).toISOString().slice(0, 10);
+      const result = await actualReturnsService(
+        { organizationId, role: 'MANAGER' },
+        client,
+        () => now,
+      ).load({ propertyId, from: period.start.toISOString().slice(0, 10), to: last });
+      if (!result.ok) throw new Error(result.code);
+      return result.data;
+    }
+    /** The last twelve months everywhere, with Money. */
+    async function today(client: PrismaClient, books: Books) {
+      const money = await loadMoney(books.organizationId, now, client);
+      const all = await shown(client, books, resolvePeriod('12M', now));
+      return [...all, returnsOf(money.books, '2026-12', money)];
+    }
+
+    it('is estimated for twelve months, and the same on every page', () =>
       rolledBack(prisma, async (client) => {
-        const { organizationId, propertyId, unitId } = await start(client);
-        const shown = async (period: ResolvedPeriod) => {
-          const { properties, portfolio } = await loadReturnsOverview(
-            organizationId,
-            period,
-            client,
-            now,
-          );
-          const own = await loadPropertyWorkspaceReturns(
-            organizationId,
-            propertyId,
-            period,
-            client,
-            now,
-          );
-          const last = new Date(period.end.getTime() - 1).toISOString().slice(0, 10);
-          const strict = await actualReturnsService(
-            { organizationId, role: 'MANAGER' },
-            client,
-            () => now,
-          ).load({ propertyId, from: period.start.toISOString().slice(0, 10), to: last });
-          if (!strict.ok) throw new Error(strict.code);
-          const all = [
-            properties[0]!.metrics,
-            portfolio!.metrics,
-            own!.property.metrics,
-            own!.units.find((home) => home.unitId === unitId)!.metrics,
-          ];
-          return {
-            all,
-            estimate: strict.data.estimates.annualizedCapRate.value,
-            flow: strict.data.actual.cashFlow.value,
-          };
-        };
-        // $5,700 in three months, less three payments on the loan of $1,000.
+        const books = await start(client);
+        // The rent of $2,000 from October to September, less the repair, and twelve loan payments.
         const rates = {
-          rateMonths: 3,
-          capRate: (570_000 * 4) / 24_000_000,
-          cashOnCash: (270_000 * 4) / 6_000_000,
+          rateMonths: 12,
+          estimated: 'all',
+          capRate: expect.closeTo((2_400_000 - 30_000) / 24_000_000, 8),
+          cashOnCash: expect.closeTo((2_400_000 - 30_000 - 1_200_000) / 6_000_000, 8),
         };
         const ranges = [
           resolvePeriod('12M', now),
@@ -123,36 +142,145 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           resolvePeriod('CUSTOM', now, { from: '2026-10', to: '2026-12' }),
         ];
         for (const range of ranges) {
-          const { all, estimate, flow } = await shown(range);
-          for (const metrics of all) {
-            expect(metrics.rateMonths, range.label).toBe(rates.rateMonths);
-            expect(metrics.capRate, range.label).toBeCloseTo(rates.capRate, 8);
-            expect(metrics.cashOnCash, range.label).toBeCloseTo(rates.cashOnCash, 8);
-            // The loan was paid in August and September too, when they are part of the range.
+          const { actual, estimates } = await strict(client, books, range);
+          for (const metrics of await shown(client, books, range)) {
+            expect(metrics, range.label).toMatchObject(rates);
+            // The amounts are those of the range. The loan was paid in August and September too.
+            expect(metrics).toMatchObject({ incomeCents: 600_000, expensesCents: 30_000 });
             expect(metrics.cashFlowCents).toBe(range === ranges[4] ? 270_000 : 70_000);
-            expect(metrics.cashFlowCents).toBe(flow);
+            expect(metrics.cashFlowCents).toBe(actual.cashFlow.value);
           }
-          expect(estimate, range.label).toBeCloseTo(rates.capRate, 8);
+          // $5,700 in three months, four times.
+          expect(estimates.annualizedCapRate.value).toBeCloseTo(2_280_000 / 24_000_000, 8);
         }
+        const money = await loadMoney(books.organizationId, now, client);
+        for (const span of ['2026-12', '2026'])
+          expect(returnsOf(money.books, span, money)).toMatchObject(rates);
+      }));
 
-        const money = await loadMoney(organizationId, now, client);
-        for (const span of ['2026-12', '2026']) {
-          const metrics = returnsOf(money.books, span, money);
-          expect(metrics.rateMonths).toBe(rates.rateMonths);
-          expect(metrics.capRate).toBeCloseTo(rates.capRate, 8);
-          expect(metrics.cashOnCash).toBeCloseTo(rates.cashOnCash, 8);
-        }
-
+    it('is what was recorded for months that are over, or for some of them', () =>
+      rolledBack(prisma, async (client) => {
+        const books = await start(client);
+        const range = (from: string, to: string) =>
+          shown(client, books, resolvePeriod('CUSTOM', now, { from, to }));
+        for (const metrics of await range('2026-08', '2026-11'))
+          expect(metrics).toMatchObject({
+            rateMonths: 2,
+            estimated: 'none',
+            capRate: expect.closeTo((370_000 * 6) / 24_000_000, 8),
+            cashOnCash: expect.closeTo((170_000 * 6) / 6_000_000, 8),
+          });
+        for (const metrics of await range('2026-12', '2026-12'))
+          expect(metrics).toMatchObject({
+            rateMonths: 1,
+            estimated: 'none',
+            capRate: expect.closeTo((200_000 * 12) / 24_000_000, 8),
+          });
         // Before the first rent there is no return, although the loan was paid.
-        const early = resolvePeriod('CUSTOM', now, { from: '2026-08', to: '2026-09' });
-        for (const metrics of (await shown(early)).all)
+        for (const metrics of await range('2026-08', '2026-09'))
           expect(metrics).toMatchObject({
             capRate: null,
             cashOnCash: null,
             roi: null,
             cashFlowCents: -200_000,
           });
+        const money = await loadMoney(books.organizationId, now, client);
         expect(returnsOf(money.books, '2026-09', money)).toMatchObject({ capRate: null });
+        expect(returnsOf(money.books, '2026-11', money)).toMatchObject({
+          rateMonths: 2,
+          estimated: 'none',
+        });
+      }));
+
+    it('knows bills that are entered for later, and what a year was said to cost', () =>
+      rolledBack(prisma, async (client) => {
+        const books = await start(client);
+        const { propertyId, spend } = books;
+        const says = async (yearlyCostsCents: number) => {
+          for (const metrics of await today(client, books))
+            expect(metrics).toMatchObject({
+              expensesCents: 30_000,
+              estimated: 'all',
+              capRate: expect.closeTo((2_400_000 - yearlyCostsCents) / 24_000_000, 8),
+            });
+        };
+        await spend('1200.00', '2027-03-10', 'TAXES');
+        await says(150_000);
+        // That one belongs to the year after.
+        await spend('1250.00', '2027-10-10', 'TAXES');
+        await says(150_000);
+        await client.property.update({
+          where: { id: propertyId },
+          data: {
+            roiInputs: {
+              version: 1,
+              input: { expenses: { propertyTax: 4800, insurance: 900 } },
+              options: {},
+            },
+          },
+        });
+        await says(30_000 + 480_000 + 90_000);
+      }));
+
+    it('is there before the first rent, if there is a lease', () =>
+      rolledBack(prisma, async (client) => {
+        const books = await buy(client);
+        for (const metrics of await today(client, books))
+          expect(metrics).toMatchObject({ capRate: null, cashOnCash: null, estimated: 'none' });
+        await books.lease({
+          unitId: books.unitId,
+          startDate: d('2027-02-01'),
+          endDate: d('2028-01-31'),
+          monthlyRent: '2000.00',
+        });
+        // Nothing comes in this month and the next.
+        for (const metrics of await today(client, books))
+          expect(metrics).toMatchObject({
+            incomeCents: 0,
+            estimated: 'all',
+            capRate: expect.closeTo(2_000_000 / 24_000_000, 8),
+            cashOnCash: expect.closeTo((2_000_000 - 1_200_000) / 6_000_000, 8),
+          });
+      }));
+
+    it('is shared between its homes', () =>
+      rolledBack(prisma, async (client) => {
+        const books = await start(client);
+        const { organizationId, propertyId, lease, unitId } = books;
+        // A second home, let for half as much from January on.
+        const other = await lease({
+          startDate: d('2027-01-01'),
+          endDate: d('2027-12-31'),
+          monthlyRent: '1000.00',
+        });
+        const own = await loadPropertyWorkspaceReturns(
+          organizationId,
+          propertyId,
+          resolvePeriod('12M', now),
+          client,
+          now,
+        );
+        const home = (id: string) => own!.units.find((unit) => unit.unitId === id)!.metrics;
+        // Two thirds of the price, the repair and the loan belong to the first one.
+        expect(own!.property.metrics.capRate).toBeCloseTo(3_270_000 / 24_000_000, 8);
+        expect(home(unitId).capRate).toBeCloseTo((2_400_000 - 20_000) / 16_000_000, 8);
+        expect(home(other.unitId).capRate).toBeCloseTo((900_000 - 10_000) / 8_000_000, 8);
+        expect(home(other.unitId).cashOnCash).toBeCloseTo((890_000 - 400_000) / 2_000_000, 8);
+      }));
+
+    it('is not estimated once there are records of twelve months', () =>
+      rolledBack(prisma, async (client) => {
+        const books = await start(client);
+        await books.spend('100.00', '2026-02-20');
+        for (const metrics of await today(client, books)) expect(metrics.estimated).toBe('all');
+        await books.spend('100.00', '2026-01-20');
+        for (const metrics of await today(client, books))
+          expect(metrics).toMatchObject({
+            estimated: 'none',
+            rateMonths: 12,
+            capRate: expect.closeTo((600_000 - 50_000) / 24_000_000, 8),
+            cashOnCash: expect.closeTo((550_000 - 500_000) / 6_000_000, 8),
+          });
       }));
 
     it('begins with the first rent or cost', () =>

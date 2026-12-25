@@ -295,22 +295,22 @@ function Price({ books, one }: { books: Books[]; one?: Books }) {
 }
 
 function Return({ books, money, span }: { books: Books[]; money: Money; span: Span }) {
-  const { capRate, cashOnCash, rateMonths } = returnsOf(books, span, money);
-  if (capRate === null) return null;
+  const rates = returnsOf(books, span, money);
+  if (rates.capRate === null) return null;
   return (
     <section className={look.sec}>
       <div className={look.head}>
         <h2>Return</h2>
-        <span className={cx(look.mute, look.small)}>{returnSpan(rateMonths, span, money)}</span>
+        <span className={cx(look.mute, look.small)}>{returnSpan(rates, span, money)}</span>
       </div>
       <div className={look.line}>
         <span>Cap rate</span>
-        <span>{percent(capRate)}</span>
+        <span>{percent(rates.capRate, rates)}</span>
       </div>
-      {cashOnCash !== null && (
+      {rates.cashOnCash !== null && (
         <div className={look.line}>
           <span>On your share</span>
-          <span>{percent(cashOnCash)}</span>
+          <span>{percent(rates.cashOnCash, rates)}</span>
         </div>
       )}
     </section>

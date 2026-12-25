@@ -4,6 +4,7 @@ import { Workspace } from '@/components/workspace/Workspace';
 import { ReturnsWorkspace } from '@/components/workspace/ReturnsWorkspace';
 import { computeScopedReturns } from '@/lib/metrics/scoped';
 import { resolvePeriod } from '@/lib/returns/period';
+import { twelveFrom, type Ahead } from '@/lib/returns/year';
 import type { PropertyDetail, UnitDetail } from '@/lib/properties/data';
 
 vi.mock('@/app/(manager)/properties/_components/ManagedUploads', () => ({
@@ -109,7 +110,7 @@ describe('property and unit workspace render', () => {
   });
 
   it('says when the cap rate is worked out for a year, and asks for a price only without one', () => {
-    const cap = (property: { purchasePriceCents: number | null; first?: string }) => {
+    const cap = (property: { purchasePriceCents: number | null; first?: string; ahead?: Ahead }) => {
       const returns = computeScopedReturns({
         property: { loans: undefined, first: undefined, ...property },
         units: [{ id: 'unit-1', number: '4B', status: 'OCCUPIED', monthlyRentCents: 200_000, listedRentCents: null }],
@@ -118,10 +119,14 @@ describe('property and unit workspace render', () => {
         period,
       });
       const html = renderToStaticMarkup(<ReturnsWorkspace returns={returns} propertyId="property-1" propertyName="Maple Court" mortgages={[]} />);
-      return /Cap rate.*?(—|-?[\d.]+%)(.*?)<\/div>/.exec(html)!.slice(1).map((part) => part.replace(/<[^>]+>/g, ''));
+      return /Cap rate.*?(—|≈?-?[\d.]+%)(.*?)<\/div>/.exec(html)!.slice(1).map((part) => part.replace(/<[^>]+>/g, ''));
     };
     expect(cap({ purchasePriceCents: 30_000_000, first: '2024-03' })).toEqual(['0.7%', '']);
     expect(cap({ purchasePriceCents: 30_000_000, first: '2026-10' })).toEqual(['8.0%', 'Per year']);
+    // $2,000 a month and taxes of $3,000 a year.
+    const rent = Object.fromEntries(twelveFrom('2026-10').map((month) => [month, 200_000]));
+    const ahead = { month: '2026-10', rent, loans: {}, costs: { TAXES: 300_000 } };
+    expect(cap({ purchasePriceCents: 30_000_000, first: '2026-10', ahead })).toEqual(['≈7.0%', '12 months, estimated']);
     expect(cap({ purchasePriceCents: 30_000_000 })).toEqual(['—', '']);
     expect(cap({ purchasePriceCents: null, first: '2024-03' })).toEqual(['—', 'Add property value to calculate']);
   });

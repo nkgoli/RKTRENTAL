@@ -1,13 +1,15 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
-import { toCents } from '@/lib/ledger/core';
+import { monthKey, toCents } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { currentLease } from '@/lib/leases/current';
 import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
-import { type ResolvedPeriod } from '@/lib/returns/period';
+import { aheadOf, rentAhead } from '@/lib/returns/ahead';
+import { monthBucket, type ResolvedPeriod } from '@/lib/returns/period';
 import { purchaseOf } from '@/lib/returns/purchase';
-import { firstRecords } from '@/lib/returns/queries';
+import { costsUntil, firstRecords } from '@/lib/returns/queries';
+import { byKind, isNew } from '@/lib/returns/year';
 import { computeScopedReturns, type ScopedReturns } from './scoped';
 
 export type PropertyWorkspaceReturns = {
@@ -101,20 +103,26 @@ export async function loadPropertyWorkspaceReturns(
       WHERE e."organizationId" = ${organizationId}
         AND e."propertyId" = ${propertyId}
         AND e."occurredOn" >= ${isoDay(period.start)}::date
-        AND e."occurredOn" < ${isoDay(period.end)}::date
+        AND e."occurredOn" < ${isoDay(costsUntil(period, now))}::date
       GROUP BY 1, 2`,
     listMortgages(organizationId, propertyId, client),
     firstRecords(client, organizationId, propertyId),
   ]);
   const loans = await loansByMonth(organizationId, mortgages, now, client);
 
-  const leases = new Map(property.units.map((unit) => [unit.id, currentLease(unit.leases)]));
+  const month = monthKey(now);
+  const last = monthBucket(new Date(period.end.getTime() - 1));
+  const ahead = isNew(first.get(propertyId), month)
+    ? aheadOf(property, property.units.flatMap((unit) => unit.leases), mortgages, month)
+    : undefined;
+  const leases = new Map(property.units.map((unit) => [unit.id, currentLease(unit.leases, now)]));
   const units = property.units.map((unit) => ({
     id: unit.id,
     number: unit.number,
     status: unit.status,
     monthlyRentCents: toCents(leases.get(unit.id)?.monthlyRent ?? 0),
     listedRentCents: unit.listedRent == null ? null : toCents(unit.listedRent),
+    rentAhead: ahead && rentAhead(unit.leases, month),
   }));
   const unitFacts = property.units.map((unit) => ({
     id: unit.id,
@@ -136,6 +144,8 @@ export async function loadPropertyWorkspaceReturns(
       mortgaged: loans.has(propertyId),
       loans: loans.get(propertyId),
       first: first.get(propertyId),
+      ahead,
+      costs: byKind(expenses.map((row) => ({ ...row, cents: Number(row.cents) }))),
     },
     units,
     payments: payments.map((row) => ({
@@ -143,7 +153,7 @@ export async function loadPropertyWorkspaceReturns(
       amountCents: Number(row.cents),
       paidAt: monthStart(row.month),
     })),
-    expenses: expenses.map((row) => ({
+    expenses: expenses.filter((row) => row.month <= last).map((row) => ({
       category: row.category,
       label: EXPENSE_CATEGORY_LABELS[row.category],
       amountCents: Number(row.cents),

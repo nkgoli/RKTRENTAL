@@ -132,27 +132,30 @@ their home page.
   reports and photos (PDF/JPG/PNG/HEIC/DOC/DOCX, up to 25 MB) against a
   lease, property or unit.
 - **Money** (`/money`) — what came in, what it cost and what is left, for a
-  month or a year. **Return** is the cap rate of the last twelve months, or of
-  the months since the first rent or cost when there are fewer. Click a
-  property to see its months, costs, loans and purchase price; click a kind of
-  cost to see each one, and one of those to change or remove it. **Add** in the
-  panel, or at the top of any page, enters a cost or a loan. **⋯** leads to
-  returns, ROI analysis and owner payouts, and exports what you are looking at.
+  month or a year. **Return** is the cap rate of the last twelve months, with
+  **≈** when some of them are estimated. Click a property to see its months,
+  costs, loans and purchase price; click a kind of cost to see each one, and one
+  of those to change or remove it. **Add** in the panel, or at the top of any
+  page, enters a cost or a loan. **⋯** leads to returns, ROI analysis and owner
+  payouts, and exports what you are looking at.
 - **Expenses and returns** (`/returns`) — record expenses per property and
-  review NOI, cash flow, cap rate, cash-on-cash return, ROI and yield. The
-  rates are per year, whatever range you look at, and leave out the time before
-  a property's first rent or cost. **Rent collected** compares
-  what came in each month with the rent that was due. A deposit counts as
-  neither rent nor income, here or under **Money**, also when you keep it.
-  **Expenses** lists what was spent, here and on each property's
-  **Returns** tab. Click a category
-  or search to find one, then **Edit** to put it right, move it to another
-  property or remove it. An expense dated after this month is **Upcoming**:
-  it counts once its month begins. Enter each loan under **Mortgages** with
-  its monthly payment (without escrow) and the day of its first payment: cash
-  flow then counts every payment that has come due since the property's
-  records in RocketRental begin. For a refinanced loan, enter the last
-  payment of the old one and add the new one.
+  review NOI, cash flow, cap rate, cash-on-cash return, ROI and yield. The rates
+  are per year, whatever range you look at, and leave out the time before a
+  property's first rent or cost. **≈** marks an estimate: with less than a year
+  of records, the rest of the year has the rent of today's leases, the loan
+  payments to come and the costs that keep coming back. Taxes and insurance
+  count from the start if you enter them under **ROI details** when you edit the
+  property. **Rent collected** compares what came in each month with the rent
+  that was due. A deposit counts as neither rent nor income, here or under
+  **Money**, also when you keep it. **Expenses** lists what was spent, here and
+  on each property's **Returns** tab. Click a category or search to find one,
+  then **Edit** to put it right, move it to another property or remove it. An
+  expense dated after this month is **Upcoming**: it counts once its month
+  begins, and in an estimate before that. Enter each loan under **Mortgages**
+  with its monthly payment (without escrow) and the day of its first payment:
+  cash flow then counts every payment that has come due since the property's
+  records in RocketRental begin. For a refinanced loan, enter the last payment
+  of the old one and add the new one.
 - **Rent comps** (`/rent-comps`) — compare a unit's rent with nearby comps
   before setting market rent.
 - **Connected services** (`/integrations`) — connect or disconnect payment,

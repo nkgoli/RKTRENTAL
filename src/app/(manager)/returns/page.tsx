@@ -23,8 +23,10 @@ import styles from '@/components/returns/returns.module.css';
 import { loadCollectionSeries } from '@/lib/returns/collected';
 import {
   formatPercent,
+  formatRate,
   loadReturnsOverview,
   periodParams,
+  rateNote,
   resolveReturnsPeriod,
 } from '@/lib/returns';
 import { RangePicker, YearOverYear } from '@/components/returns/RangePicker';
@@ -197,18 +199,16 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           />
           <KpiCard
             label="Cap rate"
-            value={formatPercent(metrics.capRate)}
+            value={formatRate(metrics.capRate, metrics)}
             note={
               metrics.purchasePriceCents === null
                 ? 'Add property value to calculate'
-                : metrics.capRate === null || metrics.rateMonths === 12
-                  ? undefined
-                  : 'Per year'
+                : rateNote(metrics)
             }
           />
           <KpiCard
             label="Cash-on-cash return"
-            value={formatPercent(metrics.cashOnCash)}
+            value={formatRate(metrics.cashOnCash, metrics)}
             note={
               metrics.cashInvestedCents
                 ? `On ${formatUsd(metrics.cashInvestedCents)} invested${metrics.cashOnCash === null || metrics.rateMonths === 12 ? '' : ' · per year'}`
@@ -345,9 +345,11 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
                   <td className="num">
                     <strong>{formatUsd(property.metrics.noiCents)}</strong>
                   </td>
-                  <td className="num">{formatPercent(property.metrics.capRate)}</td>
-                  <td className="num">{formatPercent(property.metrics.cashOnCash)}</td>
-                  <td className="num">{formatPercent(property.metrics.roi)}</td>
+                  <td className="num">{formatRate(property.metrics.capRate, property.metrics)}</td>
+                  <td className="num">
+                    {formatRate(property.metrics.cashOnCash, property.metrics)}
+                  </td>
+                  <td className="num">{formatRate(property.metrics.roi, property.metrics)}</td>
                   <td className="num">{formatPercent(property.metrics.yieldRate)}</td>
                 </tr>
               ))}
@@ -373,13 +375,22 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
                     <strong>{formatUsd(overview.portfolio.metrics.noiCents)}</strong>
                   </td>
                   <td className="num">
-                    <strong>{formatPercent(overview.portfolio.metrics.capRate)}</strong>
+                    <strong>
+                      {formatRate(overview.portfolio.metrics.capRate, overview.portfolio.metrics)}
+                    </strong>
                   </td>
                   <td className="num">
-                    <strong>{formatPercent(overview.portfolio.metrics.cashOnCash)}</strong>
+                    <strong>
+                      {formatRate(
+                        overview.portfolio.metrics.cashOnCash,
+                        overview.portfolio.metrics,
+                      )}
+                    </strong>
                   </td>
                   <td className="num">
-                    <strong>{formatPercent(overview.portfolio.metrics.roi)}</strong>
+                    <strong>
+                      {formatRate(overview.portfolio.metrics.roi, overview.portfolio.metrics)}
+                    </strong>
                   </td>
                   <td className="num">
                     <strong>{formatPercent(overview.portfolio.metrics.yieldRate)}</strong>
@@ -391,6 +402,8 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
         </div>
         <p className={styles.footnote}>
           Rates are per year. ROI adds 3% yearly appreciation, and yield uses scheduled rent.
+          {shownProperties.some(({ metrics: { estimated } }) => estimated === 'all') &&
+            ' ≈ Estimated, with less than a year of records.'}
         </p>
       </section>
 

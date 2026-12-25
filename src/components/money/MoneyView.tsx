@@ -98,6 +98,7 @@ export function MoneyView({ money: given }: { money: Money }) {
   };
   const row = (id: string, label: string, list: Books[]) => {
     const { rent, costs, loans, left } = sumsOf(list, months);
+    const rates = returnsOf(list, span, money);
     const query = new URLSearchParams({ ...(values.when && at(span)), property: id });
     return (
       <tr key={id} data-on={(id === ALL ? !chosen : chosen?.id === id) || undefined}>
@@ -121,7 +122,7 @@ export function MoneyView({ money: given }: { money: Money }) {
         <td data-short={left < 0 || undefined}>
           <b>{signed(left)}</b>
         </td>
-        <td>{percent(returnsOf(list, span, money).capRate)}</td>
+        <td>{percent(rates.capRate, rates)}</td>
       </tr>
     );
   };

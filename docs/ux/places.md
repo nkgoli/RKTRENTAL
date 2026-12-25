@@ -79,6 +79,11 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   A property counts from the month of its first rent or cost (`recordedIn` in
   `src/lib/returns/core.ts`), here, on `/returns` and in the yearly estimates of ROI analysis. The
   day it was added, a deposit and a loan payment say nothing about when that is.
+- With records of fewer than twelve months, the rest of the year is estimated here and on `/returns`
+  (`src/lib/returns/year.ts`): the rent of today's leases, what falls due on the loans, and costs
+  that came in two months or more at their average. Months that are over count as recorded, and so
+  do repairs. For each kind of cost, the yearly amount from the property's ROI details counts where
+  it is more. An estimate has a "≈" (`formatRate`). ROI analysis only uses what is recorded.
   `tests/db/yearly-return.test.ts` compares the pages.
 - `/money?when=2026-11` opens a month, `?when=2025` a year, `?property=<id>` a property, `?add=cost`
   or `?add=loan` a form. The single costs of a kind are loaded when it is opened, 30 at most; the rest

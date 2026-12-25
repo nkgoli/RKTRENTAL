@@ -1,5 +1,7 @@
 import { formatPercent, type ReturnsMetrics } from './core';
 
+const ESTIMATED = { none: 'No', some: 'Partly', all: 'Yes' };
+
 export type ReturnsCsvRow = {
   propertyName: string;
   metrics: ReturnsMetrics;
@@ -39,6 +41,7 @@ export function buildReturnsCsv(
     'ROI (per year, estimate: incl. 3%/yr assumed appreciation)',
     'Yield (per year, scheduled rent)',
     'Expense ratio',
+    'Rates estimated (less than a year of records)',
   ];
   const line = (row: ReturnsCsvRow) =>
     [
@@ -54,6 +57,7 @@ export function buildReturnsCsv(
       formatPercent(row.metrics.roi),
       formatPercent(row.metrics.yieldRate),
       formatPercent(row.metrics.expenseRatio),
+      ESTIMATED[row.metrics.estimated],
     ].join(',');
   const lines = [header.map((value) => cell(value)).join(','), ...rows.map(line)];
   if (portfolio) lines.push(line(portfolio));

@@ -1,4 +1,4 @@
-import { startOfUtcDay, type Cents } from '@/lib/ledger/core';
+import { addMonths, monthStart, startOfUtcDay, type Cents } from '@/lib/ledger/core';
 import { parseDollars } from '@/lib/ledger/payment-input';
 import { parseIsoDate, type FormLike } from '@/lib/tenants/validation';
 
@@ -35,6 +35,15 @@ export function paymentsDue(loans: readonly LoanTerms[], from: Date, before: Dat
     }
   return due;
 }
+
+/** What falls due on these loans in each of some months (YYYY-MM). */
+export const dueByMonth = (loans: readonly LoanTerms[], months: readonly string[]) =>
+  Object.fromEntries(
+    months.map((month): [string, Cents] => {
+      const due = paymentsDue(loans, monthStart(month), monthStart(addMonths(month, 1)));
+      return [month, due.reduce((sum, cents) => sum + cents, 0)];
+    }),
+  );
 
 /** Whether there are payments yet to come. */
 export const isRunning = ({ lastPaymentOn }: LoanTerms, now: Date): boolean =>

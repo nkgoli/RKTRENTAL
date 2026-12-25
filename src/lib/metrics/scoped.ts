@@ -1,5 +1,5 @@
 import type { Cents } from '@/lib/ledger/core';
-import { computeReturns, recordedIn, type Purchase, type ReturnsMetrics } from '@/lib/returns/core';
+import { computeReturns, type Purchase, type ReturnsMetrics } from '@/lib/returns/core';
 import {
   bucketLabel,
   bucketSeries,
@@ -10,6 +10,7 @@ import {
   type SeriesPoint,
   type YearlyPoint,
 } from '@/lib/returns/period';
+import { ratesOver, type Ahead, type ByMonth, type Costs } from '@/lib/returns/year';
 
 export type ScopedUnitInput = {
   id: string;
@@ -17,6 +18,8 @@ export type ScopedUnitInput = {
   status: string;
   monthlyRentCents: number;
   listedRentCents: number | null;
+  /** What its leases bring in this month and the eleven after it. */
+  rentAhead?: ByMonth;
 };
 
 /** A payment, or the sum of a unit's payments for one month (paidAt = any day in it). */
@@ -37,9 +40,12 @@ export type ScopedExpenseInput = {
 export type ScopedReturnsInput = {
   property: Purchase & {
     /** What was paid on its loans, by month (YYYY-MM). */
-    loans: Record<string, Cents> | undefined;
+    loans: ByMonth | undefined;
     /** The month of its first rent or cost. */
     first: string | undefined;
+    /** Where that is less than a year ago: what is known of the next months, and every cost. */
+    ahead?: Ahead;
+    costs?: Costs;
   };
   units: ScopedUnitInput[];
   payments: ScopedPaymentInput[];
@@ -109,19 +115,23 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
   const expensesCents = selected
     ? Math.round(expenses.reduce((sum, expense) => sum + expense.amountCents, 0) * shareOfProperty)
     : expenses.reduce((sum, expense) => sum + expense.amountCents, 0);
-  const share = (cents: number | null | undefined) =>
-    cents == null ? null : Math.round(cents * shareOfProperty);
-  const { periodMonths, debtServiceCents, recorded } = recordedIn(
-    monthsIn(input.period),
-    input.property.first,
-    input.property.loans,
-  );
+  const shareOf = (cents: Cents) => Math.round(cents * shareOfProperty);
+  const share = (cents: number | null | undefined) => (cents == null ? null : shareOf(cents));
 
   const monthlyIncome = new Map<string, number>();
   for (const payment of payments) {
     const month = monthBucket(payment.paidAt);
     monthlyIncome.set(month, (monthlyIncome.get(month) ?? 0) + payment.amountCents);
   }
+
+  const { first, loans, costs = {}, ahead } = input.property;
+  const { periodMonths, debtServiceCents, recorded, year } = ratesOver(monthsIn(input.period), {
+    first,
+    rent: Object.fromEntries(monthlyIncome),
+    costs,
+    loans,
+    ahead: ahead && selected ? { ...ahead, rent: selected.rentAhead ?? {} } : ahead,
+  });
 
   const expenseBreakdown = new Map<string, { label: string; amountCents: number }>();
   const monthlyExpenses = new Map<string, number>();
@@ -143,7 +153,7 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
     metrics: computeReturns({
       incomeCents,
       expensesCents,
-      debtServiceCents: Math.round(debtServiceCents * shareOfProperty),
+      debtServiceCents: shareOf(debtServiceCents),
       purchasePriceCents: share(input.property.purchasePriceCents),
       downPaymentCents: share(input.property.downPaymentCents),
       loanAmountCents: share(input.property.loanAmountCents),
@@ -152,7 +162,12 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
       periodMonths,
       recorded: {
         months: recorded.months,
-        debtServiceCents: Math.round(recorded.debtServiceCents * shareOfProperty),
+        debtServiceCents: shareOf(recorded.debtServiceCents),
+      },
+      year: year && {
+        incomeCents: year.incomeCents,
+        expensesCents: shareOf(year.expensesCents),
+        debtServiceCents: shareOf(year.debtServiceCents),
       },
     }),
     monthly: bucketSeries(input.period, monthlyIncome, monthlyExpenses),

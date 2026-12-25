@@ -1,0 +1,274 @@
+import { describe, expect, it } from 'vitest';
+import { aheadOf, rentAhead, type RunningLease } from '@/lib/returns/ahead';
+import {
+  computeReturns,
+  formatRate,
+  portfolioReturns,
+  rateNote,
+  type ReturnsInput,
+} from '@/lib/returns/core';
+import { buildReturnsCsv } from '@/lib/returns/csv';
+import { byKind, isNew, ratesOver, twelveFrom, type Ahead, type Records } from '@/lib/returns/year';
+
+const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
+const each = (months: string[], cents: number) =>
+  Object.fromEntries(months.map((month) => [month, cents]));
+
+/** It is December 2026, and the first rent came in October. */
+const NOW = '2026-12';
+const months = twelveFrom('2026-01');
+const ahead = (over: Partial<Ahead> = {}): Ahead => ({
+  month: NOW,
+  rent: each(twelveFrom(NOW), 200_000),
+  loans: each(twelveFrom(NOW), 90_000),
+  costs: {},
+  ...over,
+});
+const house = (over: Partial<Records> = {}): Records => ({
+  first: '2026-10',
+  rent: { '2026-10': 200_000, '2026-11': 200_000, '2026-12': 200_000 },
+  costs: {},
+  loans: { '2026-10': 90_000, '2026-11': 90_000, '2026-12': 90_000 },
+  ahead: ahead(),
+  ...over,
+});
+const yearOf = (over?: Partial<Records>, shown = months) => ratesOver(shown, house(over)).year;
+
+describe('the year of a property with fewer than twelve months of records', () => {
+  it('goes on with the rent of today', () => {
+    expect(yearOf()).toEqual({
+      incomeCents: 12 * 200_000,
+      expensesCents: 0,
+      debtServiceCents: 12 * 90_000,
+    });
+    const rent = (paid: Record<string, number>) => yearOf({ rent: paid })?.incomeCents;
+    // This month isn't over: nothing or a part of it can be paid yet, or more than its rent.
+    expect(rent({ '2026-10': 200_000, '2026-11': 200_000 })).toBe(12 * 200_000);
+    expect(rent({ '2026-10': 200_000, '2026-11': 200_000, '2026-12': 50_000 })).toBe(12 * 200_000);
+    expect(rent({ '2026-10': 200_000, '2026-11': 200_000, '2026-12': 230_000 })).toBe(2_430_000);
+    // November is over, and nobody paid.
+    expect(rent({ '2026-10': 200_000, '2026-12': 200_000 })).toBe(11 * 200_000);
+  });
+
+  it('goes on with costs that came in two months, at their average', () => {
+    const costs = (all: Records['costs']) => yearOf({ costs: all })?.expensesCents;
+    expect(costs({ UTILITIES: each(['2026-10', '2026-11', '2026-12'], 10_000) })).toBe(120_000);
+    // Not entered yet for this month.
+    expect(costs({ UTILITIES: each(['2026-10', '2026-11'], 10_000) })).toBe(120_000);
+    expect(costs({ UTILITIES: { '2026-10': 8_000, '2026-11': 12_000, '2026-12': 13_000 } })).toBe(
+      33_000 + 9 * 11_000,
+    );
+    expect(costs({ TAXES: each(['2026-10', '2026-12'], 60_000) })).toBe(120_000 + 9 * 40_000);
+    // One bill is for a year, and what broke is repaired.
+    expect(costs({ INSURANCE: { '2026-10': 150_000 } })).toBe(150_000);
+    expect(costs({ OTHER: { '2026-12': 7_000 } })).toBe(7_000);
+    expect(costs({ REPAIRS: { '2026-10': 800_000, '2026-11': 500_000, '2026-12': 1_000 } })).toBe(
+      1_301_000,
+    );
+  });
+
+  it('knows the bills that are entered for later, and what a year was said to cost', () => {
+    const taxes = { '2026-11': 100_000, '2027-05': 110_000, '2027-10': 120_000 };
+    // October is in the next year.
+    expect(yearOf({ costs: { TAXES: taxes } })?.expensesCents).toBe(210_000);
+    const said = (cents: number, costs: Records['costs'] = {}) =>
+      yearOf({ costs, ahead: ahead({ costs: { TAXES: cents, UTILITIES: 0 } }) })?.expensesCents;
+    expect(said(480_000)).toBe(480_000);
+    expect(said(480_000, { TAXES: { '2026-11': 230_000 } })).toBe(480_000);
+    expect(said(480_000, { TAXES: { '2026-11': 510_000 } })).toBe(510_000);
+    expect(said(480_000, { INSURANCE: { '2026-11': 20_000 } })).toBe(500_000);
+  });
+
+  it('takes the loan payments that fall due', () => {
+    // The one of this month is due in a few days.
+    expect(yearOf({ loans: { '2026-10': 90_000, '2026-11': 90_000 } })?.debtServiceCents).toBe(
+      12 * 90_000,
+    );
+    // Paid off in February.
+    const loans = { '2026-12': 90_000, '2027-01': 90_000, '2027-02': 90_000 };
+    expect(yearOf({ ahead: ahead({ loans }) })?.debtServiceCents).toBe(5 * 90_000);
+  });
+
+  it('is the next one where nothing is recorded, if somebody rents it', () => {
+    const none = { first: undefined, rent: {}, loans: {} };
+    expect(yearOf(none)).toEqual({
+      incomeCents: 12 * 200_000,
+      expensesCents: 0,
+      debtServiceCents: 12 * 90_000,
+    });
+    // Only a bill for January is entered.
+    const bill = { ...none, first: '2027-01', costs: { TAXES: { '2027-01': 30_000 } } };
+    expect(yearOf(bill)).toMatchObject({ incomeCents: 12 * 200_000, expensesCents: 30_000 });
+    const empty = { ...none, ahead: ahead({ rent: each(twelveFrom(NOW), 0) }) };
+    expect(yearOf(empty)).toBeNull();
+    // What it cost before anybody rented it is known.
+    const early = { ...empty, first: '2026-11', costs: { REPAIRS: { '2026-11': 400_000 } } };
+    expect(yearOf(early)).toMatchObject({ incomeCents: 0, expensesCents: 400_000 });
+  });
+
+  it('is needed until there are twelve months', () => {
+    expect(yearOf({ first: '2026-02' })).not.toBeNull();
+    expect(yearOf({ first: '2026-01' })).toBeNull();
+    expect(yearOf({ first: '2020-05' })).toBeNull();
+    expect([isNew('2026-02', NOW), isNew('2026-01', NOW), isNew(undefined, NOW)]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect(yearOf({ ahead: undefined })).toBeNull();
+  });
+
+  it('needs all of its records, until today', () => {
+    expect(yearOf({}, ['2026-10', '2026-11', '2026-12'])).not.toBeNull();
+    expect(yearOf({}, [...twelveFrom('2025-01'), ...months])).toEqual(yearOf());
+    // Some months of it, or months that are over, are what they were.
+    for (const shown of [['2026-12'], ['2026-11', '2026-12'], ['2026-10', '2026-11']])
+      expect(yearOf({}, shown)).toBeNull();
+    expect(ratesOver(['2026-12'], house()).recorded).toEqual({
+      months: 1,
+      debtServiceCents: 90_000,
+    });
+  });
+});
+
+describe('what is known of the next months', () => {
+  const lease = (over: Partial<RunningLease> = {}): RunningLease => ({
+    unitId: 'a',
+    monthlyRent: '2000.00',
+    startDate: d('2026-03-01'),
+    endDate: d('2027-02-28'),
+    term: 'FIXED',
+    ...over,
+  });
+  const rents = (...leases: RunningLease[]) => Object.values(rentAhead(leases, NOW));
+
+  it('is the rent of the leases there are, from the month they begin in', () => {
+    expect(rentAhead([lease()], NOW)).toEqual(each(twelveFrom(NOW), 200_000));
+    const later = lease({ startDate: d('2027-02-15'), endDate: d('2028-02-14') });
+    expect(rents(later)).toEqual([0, 0, ...Array(10).fill(200_000)]);
+    const next = lease({
+      monthlyRent: '2100.50',
+      startDate: d('2027-03-01'),
+      endDate: d('2028-02-29'),
+    });
+    expect(rents(lease(), next)).toEqual([...Array(3).fill(200_000), ...Array(9).fill(210_050)]);
+    const other = lease({ unitId: 'b', monthlyRent: '900', term: 'MONTHLY' });
+    expect(rents(lease(), other)).toEqual(Array(12).fill(290_000));
+    expect(rents()).toEqual(Array(12).fill(0));
+  });
+
+  it('is what falls due on the loans, and what a year was said to cost', () => {
+    const property = {
+      purchasePrice: '300000',
+      loanAmount: null,
+      roiInputs: {
+        version: 1,
+        input: {
+          expenses: {
+            propertyTax: 4800,
+            insurance: 1500.5,
+            maintenancePercent: 5,
+            propertyManagement: 1200,
+            propertyManagementPercent: 10,
+            utilitiesMonthly: 40,
+            hoaMonthly: 100,
+            otherExpenses: 60,
+          },
+        },
+        options: {},
+      },
+    };
+    const loan = {
+      monthlyCents: 90_000,
+      firstPaymentOn: d('2027-01-31'),
+      lastPaymentOn: d('2027-03-31'),
+    };
+    const known = aheadOf(property, [lease()], [loan], NOW);
+    expect(known).toMatchObject({ month: NOW, rent: each(twelveFrom(NOW), 200_000) });
+    expect(Object.values(known.loans)).toEqual([0, 90_000, 90_000, 90_000, ...Array(8).fill(0)]);
+    expect(known.costs).toEqual({
+      TAXES: 480_000,
+      INSURANCE: 150_050,
+      // 5% of the rent of $24,000, and the amount before the percentage.
+      REPAIRS: 120_000,
+      MANAGEMENT: 120_000,
+      UTILITIES: 48_000,
+      OTHER: 126_000,
+    });
+    const nothing = aheadOf({ ...property, roiInputs: null }, [], [], NOW);
+    expect(Object.values(nothing.costs)).toEqual(Array(6).fill(0));
+  });
+
+  it('is put together from sums by month', () => {
+    expect(
+      byKind([
+        { category: 'TAXES', month: '2026-10', cents: 1 },
+        { category: 'REPAIRS', month: '2026-10', cents: 2 },
+        { category: 'TAXES', month: '2026-12', cents: 3 },
+      ]),
+    ).toEqual({ TAXES: { '2026-10': 1, '2026-12': 3 }, REPAIRS: { '2026-10': 2 } });
+  });
+});
+
+describe('an estimated rate', () => {
+  const price = { purchasePriceCents: 30_000_000, downPaymentCents: 9_000_000, mortgaged: true };
+  const rates = (over: Partial<ReturnsInput> = {}, records: Partial<Records> = {}) =>
+    computeReturns({
+      incomeCents: 600_000,
+      expensesCents: 0,
+      ...ratesOver(months, house(records)),
+      ...price,
+      ...over,
+    });
+
+  it('is made of the year, while the amounts stay what they were', () => {
+    const metrics = rates({}, { costs: { INSURANCE: { '2026-10': 150_000 } } });
+    expect(metrics).toMatchObject({
+      incomeCents: 600_000,
+      cashFlowCents: 330_000,
+      rateMonths: 12,
+      estimated: 'all',
+    });
+    expect(metrics.capRate).toBeCloseTo(2_250_000 / 30_000_000, 8);
+    expect(metrics.cashOnCash).toBeCloseTo((2_250_000 - 1_080_000) / 9_000_000, 8);
+    // With 3% of the price.
+    expect(metrics.roi).toBeCloseTo((2_250_000 - 1_080_000 + 900_000) / 9_000_000, 8);
+  });
+
+  it('says that it is one', () => {
+    const estimate = rates();
+    expect(formatRate(estimate.capRate, estimate)).toBe('≈8.0%');
+    expect(rateNote(estimate)).toBe('12 months, estimated');
+    const old = rates({}, { first: '2020-01' });
+    expect([formatRate(old.capRate, old), rateNote(old)]).toEqual(['2.0%', undefined]);
+    // Without a price there is no rate that could be one.
+    const unknown = rates({ purchasePriceCents: null, downPaymentCents: null });
+    expect([formatRate(unknown.capRate, unknown), rateNote(unknown)]).toEqual(['—', undefined]);
+    expect(unknown.estimated).toBe('none');
+
+    const some = portfolioReturns([estimate, old, unknown]);
+    expect(some).toMatchObject({ estimated: 'some', rateMonths: 12 });
+    expect([formatRate(some.capRate, some), rateNote(some)]).toEqual(['≈5.0%', 'Partly estimated']);
+    const month = computeReturns({ incomeCents: 1, expensesCents: 0, periodMonths: 1, ...price });
+    expect(rateNote(month)).toBe('Per year');
+    expect(rateNote(portfolioReturns([estimate, month]))).toBe('Per year, partly estimated');
+    expect(portfolioReturns([estimate, unknown]).estimated).toBe('all');
+    expect(portfolioReturns([old, unknown]).estimated).toBe('none');
+
+    const csv = buildReturnsCsv(
+      [
+        { propertyName: 'New', metrics: estimate },
+        { propertyName: 'Old', metrics: old },
+      ],
+      { propertyName: 'Portfolio', metrics: some },
+      '12M',
+    );
+    const last = csv
+      .trim()
+      .split('\n')
+      .map((line) => line.split(',').at(-1));
+    expect(last).toEqual(['Rates estimated (less than a year of records)', 'Yes', 'No', 'Partly']);
+    expect(csv).toContain('8.0%');
+    expect(csv).not.toContain('≈');
+  });
+});

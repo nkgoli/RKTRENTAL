@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeScopedReturns } from '@/lib/metrics/scoped';
 import { monthsIn, resolvePeriod } from '@/lib/returns/period';
+import { twelveFrom } from '@/lib/returns/year';
 
 const period = resolvePeriod('12M', new Date('2026-10-15T00:00:00.000Z'));
 const base = {
@@ -65,6 +66,35 @@ describe('computeScopedReturns', () => {
       const flow = metrics.noiCents - year.debtServiceCents / 2;
       expect(metrics.cashOnCash).toBeCloseTo((flow * 2) / metrics.cashInvestedCents!, 8);
     }
+  });
+
+  it('estimates the year of each home from its own rent and its share of the rest', () => {
+    const each = (cents: number) =>
+      Object.fromEntries(twelveFrom('2026-10').map((month) => [month, cents]));
+    // A was let in September, and B is empty.
+    const input = {
+      ...base,
+      property: {
+        ...base.property,
+        first: '2026-09',
+        costs: { INSURANCE: { '2026-09': 90_000 }, TAXES: { '2027-02': 210_000 } },
+        ahead: { month: '2026-10', rent: each(200_000), loans: each(75_000), costs: {} },
+      },
+      units: base.units.map((unit) => ({ ...unit, rentAhead: each(unit.id === 'unit-a' ? 200_000 : 0) })),
+      payments: [{ unitId: 'unit-a', amountCents: 200_000, paidAt: new Date('2026-09-01T00:00:00.000Z') }],
+      expenses: [],
+    };
+    const { metrics: all } = computeScopedReturns(input);
+    expect(all).toMatchObject({ estimated: 'all', rateMonths: 12, expensesCents: 0 });
+    expect(all.capRate).toBeCloseTo((2_400_000 - 300_000) / 30_000_000, 8);
+    expect(all.cashOnCash).toBeCloseTo((2_100_000 - 900_000) / 6_000_000, 8);
+    // Two thirds of the price, the costs and the loan are A's.
+    const { metrics: a } = computeScopedReturns({ ...input, unitId: 'unit-a' });
+    expect(a.capRate).toBeCloseTo((2_400_000 - 200_000) / 20_000_000, 8);
+    expect(a.cashOnCash).toBeCloseTo((2_200_000 - 600_000) / 4_000_000, 8);
+    const { metrics: b } = computeScopedReturns({ ...input, unitId: 'unit-b' });
+    expect(b.capRate).toBeCloseTo(-100_000 / 10_000_000, 8);
+    expect([a.estimated, b.estimated]).toEqual(['all', 'all']);
   });
 
   it('rejects a unit outside the property and handles no-unit occupancy', () => {

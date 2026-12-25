@@ -155,6 +155,8 @@ test('typing is kept while the server cannot be reached', async ({ page }) => {
   await expect(nameField(page)).toHaveValue(typed);
   await bar(page).getByRole('link', { name: 'Close' }).click();
   const asked = page.getByRole('dialog', { name: 'Leave without saving?' });
+  // It tries to save once more before it asks.
+  await expect(asked).toBeVisible();
   await seen(page);
   await asked.getByRole('button', { name: 'Cancel' }).click();
   await page.unroute(address);

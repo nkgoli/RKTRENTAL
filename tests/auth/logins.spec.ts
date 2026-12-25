@@ -257,6 +257,7 @@ test('an owner is added, given a property and invited, and starts over with a ne
   await page.goto(`/properties/${property.id}`);
   await page.getByRole('button', { name: 'Choose an owner' }).click();
   const choices = page.getByRole('dialog', { name: 'Choose an owner' });
+  await expect(choices).toBeVisible();
   await seen(page);
   await choices.getByRole('button', { name: new RegExp(`^${zoe.name}`) }).click();
   await expect(choices).toBeHidden();

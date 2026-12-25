@@ -327,6 +327,7 @@ test('a draft is deleted from its page', async ({ page }) => {
   await editor(page).locator('header summary').click();
   await page.getByRole('button', { name: 'Delete draft' }).click();
   const asked = page.getByRole('dialog', { name: /^Delete draft lease for/ });
+  await expect(asked).toBeVisible();
   await seen(page);
   await asked.getByRole('button', { name: 'Delete draft' }).click();
   await expect(page).toHaveURL(new RegExp(`/leasing\\?home=${unitId}$`));

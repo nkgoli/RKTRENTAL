@@ -1,7 +1,7 @@
-import { Glyph } from '@/components/lease-document/icons';
 import { LocalTime } from '@/components/lease-document/LocalTime';
+import look from '@/components/look/look.module.css';
 import { MailNote } from '@/components/mail/MailNote';
-import { Avatar } from '@/components/ui/Badge';
+import { Icon } from '@/components/shell/Icons';
 import { signingAs } from '@/lib/esign/signers';
 import type { EsignSigner } from '@/lib/esign/types';
 import type { MailStatus } from '@/lib/mail/status';
@@ -39,10 +39,9 @@ export function Signers({ signers }: { signers: SignerRow[] }) {
   return (
     <ul className={styles.signers} aria-label="Signers">
       {signers.map((signer) => (
-        <li key={signer.key} data-signed={signer.signedAt ? '' : undefined}>
-          <span className={styles.face} aria-hidden="true">
-            <Avatar initials={initials(signer.name)} />
-            {signer.signedAt && <Glyph name="check" />}
+        <li key={signer.key}>
+          <span className={look.face} aria-hidden="true">
+            {initials(signer.name)}
           </span>
           <span className={styles.signer}>
             <strong>
@@ -51,9 +50,12 @@ export function Signers({ signers }: { signers: SignerRow[] }) {
             </strong>
             <span>{signer.role}</span>
           </span>
-          <span className={styles.signerState}>
+          <span className={styles.signerState} data-signed={signer.signedAt ? '' : undefined}>
             {signer.signedAt ? (
-              <LocalTime value={signer.signedAt} dateOnly />
+              <>
+                <Icon name="check" size={16} weight={2} />
+                <LocalTime value={signer.signedAt} dateOnly />
+              </>
             ) : signer.mail ? (
               <MailNote mail={signer.mail} name={signer.name} />
             ) : (

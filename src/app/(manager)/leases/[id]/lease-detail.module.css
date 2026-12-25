@@ -52,66 +52,36 @@
   font-weight: 600;
 }
 .meter {
-  position: relative;
   width: 200px;
-  height: 8px;
-  border-radius: 999px;
-  background: #dfe6f2;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--rr-border);
 }
 .meter > span {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: var(--hue-grape);
-}
-/* The rocket marks today. */
-.meter > i {
-  /* Seen against white. */
-  --rocket-wall: #cfe0ff;
-  --rocket-shade: #a9c5ff;
-  position: absolute;
-  top: -10px;
-  width: 20px;
-  margin-left: -8px;
-}
-.meter svg {
   display: block;
-  width: 20px;
-  height: 28px;
-  transform: rotate(90deg);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--design-primary);
 }
 
-/* Signing banner: one row, only when someone has to act. */
+/* One line about signing or rent, with what can be done about it. */
 .banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
+  gap: 8px 12px;
   min-width: 0;
-  padding: 12px var(--rr-card-pad);
+  padding: 12px 16px;
+  border: 1px solid var(--rr-border);
   border-radius: var(--rr-card-radius);
-  background: var(--hue-tint);
-}
-.bannerIcon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--hue);
-  color: var(--hue-on);
-}
-.bannerIcon svg {
-  width: 18px;
-  height: 18px;
 }
 .bannerText {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 10px;
+  gap: 0 10px;
   min-width: 12rem;
   margin: 0;
 }
@@ -119,7 +89,7 @@
   font-weight: 600;
 }
 .bannerText span {
-  color: #3b4a62;
+  color: var(--design-muted);
 }
 
 /* Section tabs: phones swap "Documents" for "Docs". */
@@ -135,67 +105,47 @@
   min-width: 0;
 }
 
-/* Overview figures, each in the colour of what it is about. */
-.tiles {
+/* What it costs and what is due. The lines between are the background. */
+.figures {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--rr-gap);
+  gap: 1px;
   margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--rr-border);
+  border-radius: var(--rr-card-radius);
+  background: var(--rr-border);
 }
-/* Two rows, shared by the tiles beside each other: a long label moves all their amounts. */
-.tile {
+/* Rows shared by the figures beside each other: a long name moves all their amounts. */
+.figures > div {
   display: grid;
   grid-row: span 2;
   grid-template-rows: subgrid;
   row-gap: 0;
-  min-width: 0;
-  padding: 16px 18px 18px;
-  border-radius: var(--rr-card-radius);
-  background: var(--hue-tint);
+  padding: 16px var(--rr-card-pad);
+  background: var(--design-surface);
 }
-.tile dt {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--hue-ink);
-  font-weight: 600;
-  text-wrap: balance;
+.figures dt {
+  color: var(--design-muted);
 }
-.tileIcon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--hue);
-  color: var(--hue-on);
+.figures dd {
+  margin: 2px 0 0;
 }
-.tileIcon svg {
-  width: 19px;
-  height: 19px;
-}
-.tile dd {
-  display: grid;
-  gap: 2px;
-  margin: 12px 0 0;
-}
-.tileValue {
-  color: var(--design-text);
-  font: 500 26px/1.15 var(--design-heading-font);
+.figures b {
+  display: block;
+  font-size: 24px;
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 32px;
   letter-spacing: -0.01em;
 }
-.tileValue[data-tone='danger'] {
-  color: var(--design-danger);
+.figures b[data-late] {
+  color: var(--late);
 }
-.cents {
-  font-size: 0.68em;
-  color: #3b4a62;
-}
-.tileDetail {
-  color: #3b4a62;
+.figures dd span {
+  color: var(--design-muted);
   font-size: 13px;
+  line-height: 18px;
 }
 
 /* A card whose form fits itself to the card's width. */
@@ -249,6 +199,11 @@
   grid-column: 1;
   grid-row: 1;
   min-width: 0;
+}
+.desk {
+  padding: 32px;
+  border-radius: var(--rr-card-radius);
+  background: var(--rr-subtle);
 }
 .noPaper {
   display: grid;
@@ -335,21 +290,18 @@
   gap: 4px 8px;
 }
 .personName a,
-.unitLine a {
+.unit a {
   color: var(--design-text);
   font-weight: 600;
 }
 .personName a:hover,
-.unitLine a:hover {
-  color: var(--design-primary);
+.unit a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .person small {
   color: var(--design-muted);
   font-size: 13px;
-}
-.unit {
-  display: flex;
-  gap: 12px;
 }
 .unit p {
   margin: 0;
@@ -514,32 +466,21 @@
 .event {
   position: relative;
   display: flex;
-  gap: 14px;
+  align-items: flex-start;
+  gap: 12px;
   padding: 8px 0;
 }
 .event:not(:last-child)::before {
   position: absolute;
-  content: '';
+  top: 44px;
+  bottom: -4px;
+  left: 15px;
   width: 2px;
   background: var(--rr-border);
-  left: 16px;
-  top: 46px;
-  bottom: -4px;
+  content: '';
 }
-.eventMark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  margin-top: 3px;
-  border-radius: 11px;
-  background: var(--hue-tint);
-  color: var(--hue-ink);
-}
-.eventMark svg {
-  width: 18px;
-  height: 18px;
+.event > :first-child {
+  margin-top: 2px;
 }
 .eventText {
   display: grid;
@@ -564,12 +505,17 @@
   }
 }
 @media (max-width: 1023px) {
-  .tiles,
+  .figures,
   .terms {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 760px) {
+  /* The page has no room to spare around the paper. */
+  .desk {
+    padding: 0;
+    background: none;
+  }
   .progress {
     flex-basis: 100%;
     margin-left: 0;
@@ -579,14 +525,12 @@
     width: auto;
     min-width: 120px;
   }
-  .tiles {
-    gap: 12px;
+  .figures > div {
+    padding: 12px 16px;
   }
-  .tile {
-    padding: 14px 16px;
-  }
-  .tileValue {
+  .figures b {
     font-size: 22px;
+    line-height: 28px;
   }
   /* "Docs" on phones; the full word stays the accessible name. */
   .tabs {

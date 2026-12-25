@@ -1,8 +1,8 @@
 'use client';
 
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { Glyph } from '@/components/lease-document/icons';
 import ws from '@/components/lease-document/workspace.module.css';
+import look from '@/components/look/look.module.css';
 import { cx } from '@/components/ui/cx';
 import { checkSignature, type SignatureErrors, type SignatureValues } from './useSigning';
 import styles from './signing.module.css';
@@ -64,17 +64,12 @@ export function SignForm({
     <form
       ref={form}
       id="sign"
-      className={styles.form}
+      className={cx(look.sec, styles.form)}
       aria-labelledby={`${id}-title`}
       onSubmit={submit}
       noValidate
     >
-      <h2 id={`${id}-title`}>
-        <span className={styles.pen} aria-hidden="true">
-          <Glyph name="pen" />
-        </span>
-        Sign
-      </h2>
+      <h2 id={`${id}-title`}>Sign</h2>
       <p className={styles.account}>
         {email} <a href="/sign-out">Not you?</a>
       </p>

@@ -169,7 +169,11 @@ export function AgreementTab({
   return (
     <div className={styles.agreement}>
       <div className={styles.beside}>{children}</div>
-      <div className={styles.paperCol} role="region" aria-label="Lease agreement">
+      <div
+        className={cx(styles.paperCol, paper && styles.desk)}
+        role="region"
+        aria-label="Lease agreement"
+      >
         {paper ? (
           <Paper paper={paper} signers={signers} />
         ) : (

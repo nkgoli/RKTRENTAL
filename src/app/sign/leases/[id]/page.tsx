@@ -1,5 +1,4 @@
 import { notFound, redirect } from 'next/navigation';
-import { homeKind } from '@/components/art/HomeArt';
 import { SigningPage } from '@/components/lease-signing/SigningPage';
 import { ToastProvider } from '@/components/ui';
 import { buildLeaseAccessWhere } from '@/lib/auth/policy';
@@ -25,19 +24,12 @@ export default async function SignLeasePage({ params }: { params: Promise<{ id: 
           select: {
             number: true,
             isImplicit: true,
-            property: {
-              select: {
-                id: true,
-                name: true,
-                _count: { select: { units: { where: { status: { not: 'ARCHIVED' } } } } },
-              },
-            },
+            property: { select: { name: true } },
           },
         },
       },
     }));
   if (!lease) notFound();
-  const { property } = lease.unit;
   const { view, problem } = await readSigningAgreement(session, id).then(
     (agreement) => ({ view: agreement, problem: null }),
     (error: unknown) => {
@@ -49,8 +41,7 @@ export default async function SignLeasePage({ params }: { params: Promise<{ id: 
     <ToastProvider>
       <SigningPage
         leaseId={id}
-        place={unitLabel(property, lease.unit)}
-        home={{ seed: property.id, kind: homeKind(property._count.units) }}
+        place={unitLabel(lease.unit.property, lease.unit)}
         back={
           session.role === 'MANAGER'
             ? { href: `/leases/${id}?tab=agreement`, label: 'Back to lease' }

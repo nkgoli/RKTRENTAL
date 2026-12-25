@@ -3,6 +3,7 @@ import {
   foldSettledRows,
   monthRangeLabel,
   paidDateLabel,
+  nextCharges,
   recentLedgerRows,
   STATUS_PILL,
   type LedgerRowView,
@@ -103,6 +104,23 @@ describe('ledger view helpers', () => {
     ]);
     const open = ['2026-10', '2026-09', '2026-08', '2026-07', '2026-06'].map((k) => row(k, 'LATE'));
     expect(recentLedgerRows(open)).toHaveLength(5);
+  });
+
+  it('takes what is due on one day together, as at a move-in', () => {
+    const day = { dateLabel: 'Feb 1, 2027' };
+    const rows = [
+      row('2027-03', 'SCHEDULED'),
+      row('fee', 'SCHEDULED', { ...day, type: 'Other' }),
+      row('deposit', 'SCHEDULED', { ...day, type: 'Security deposit' }),
+      row('rent', 'SCHEDULED', day),
+    ];
+    expect(nextCharges(rows).map((r) => r.key)).toEqual(['fee', 'deposit', 'rent']);
+    expect(recentLedgerRows(rows)).toEqual(nextCharges(rows));
+    // All of them or none: a part would look like the whole sum.
+    const open = ['2026-10', '2026-09', '2026-08'].map((key) => row(key, 'LATE'));
+    expect(recentLedgerRows([...rows, ...open])).toHaveLength(6);
+    expect(recentLedgerRows([...rows, row('2026-07', 'LATE'), ...open])).toHaveLength(4);
+    expect(nextCharges(open)).toEqual([]);
   });
 
   it('reports the paid date only for settled rows', () => {

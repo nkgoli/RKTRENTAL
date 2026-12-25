@@ -84,7 +84,7 @@ export type SignatureSummary = {
 };
 
 const SIGNED_BADGE = { tone: 'success', label: 'Signed' } as const;
-const AWAITING_BADGE = { tone: 'warning', label: 'Awaiting signatures' } as const;
+const AWAITING_BADGE = { tone: 'info', label: 'Awaiting signatures' } as const;
 const UNSIGNED_BADGE = { tone: 'neutral', label: 'Not signed' } as const;
 
 /** Where a lease's signatures stand, from what is stored about it and its latest sent copy. */
@@ -157,7 +157,8 @@ export function signatureSummary(input: {
 export type SignatureBanner = {
   title: string;
   detail: string;
-  attention: boolean;
+  /** Red needs somebody here, blue waits for the others. */
+  mark?: 'late' | 'way';
   /** At most one action; `tab` is the lease section it opens. */
   action: { label: string; tab: 'agreement' | 'documents'; ariaLabel: string };
 };
@@ -177,7 +178,6 @@ export function signatureBanner(
     return {
       title: 'Signed PDF unavailable',
       detail: `${signed} · PDF not stored`,
-      attention: true,
       action: {
         label: 'Retry PDF',
         tab: 'agreement',
@@ -189,7 +189,6 @@ export function signatureBanner(
     return {
       title: 'Signed PDF unavailable',
       detail: `${signed} · PDF not stored`,
-      attention: true,
       action: {
         label: 'Upload PDF',
         tab: 'documents',
@@ -202,7 +201,7 @@ export function signatureBanner(
     return {
       title: 'Signature declined',
       detail: '',
-      attention: true,
+      mark: 'late',
       action: {
         label: 'Review agreement',
         tab: 'agreement',
@@ -215,7 +214,7 @@ export function signatureBanner(
       detail: signers.length
         ? `${signers.filter((signer) => signer.signedAt).length} of ${signers.length} signed`
         : 'Sent for signature',
-      attention: false,
+      mark: 'way',
       action: {
         label: 'Review signatures',
         tab: 'agreement',
@@ -226,7 +225,7 @@ export function signatureBanner(
     return {
       title: summary.changed ? 'Changed since it was sent' : 'Not sent for signature',
       detail: '',
-      attention: true,
+      mark: 'late',
       action: {
         label: summary.changed ? 'Send again' : 'Send for signature',
         tab: 'agreement',

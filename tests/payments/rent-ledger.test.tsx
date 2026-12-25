@@ -65,7 +65,7 @@ const rows = [
   row({
     key: 'fee',
     type: 'Late fee',
-    description: 'September late fee',
+    description: 'Paid by check that bounced',
     amountCents: 5_000,
     balanceCents: 5_000,
   }),
@@ -156,8 +156,9 @@ describe('shared Rent ledger', () => {
     ]);
     expect(within(items[2]).getByText('Partially paid')).toBeTruthy();
     expect(within(items[2]).getByText('Balance $690.00')).toBeTruthy();
-    // Type, due date and (once settled) paid date share one meta line.
+    // What it is for is said once: beside the day only where its name does not tell.
     expect(within(items[3]).getByText(line('Late fee · Due Oct 1, 2026'))).toBeTruthy();
+    expect(within(items[1]).getByText('Due Oct 1, 2026')).toBeTruthy();
     expect(within(items[1]).getByText('Late · past grace')).toBeTruthy();
     expect(screen.queryByRole('checkbox')).toBeNull();
     // Details open from the keyboard and list the applied payment.

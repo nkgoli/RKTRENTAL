@@ -21,6 +21,9 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Pets, smoking, subletting, quiet hours, insurance, parking and utilities are switches, each with its clause. **Your own** adds a clause in your words.
 - **Send to sign** lists everything that is missing, each with the way to it. After that it shows who signs, what is charged, which files are signed with the lease and what is past the state's limits.
 - The list of homes to start a lease for leads straight to the lease, or to the draft that is already there.
+- The page of a lease shows its rent, deposit, balance and next charge in plain figures. Only a balance that is late is red. The page to sign on has the lease on the left and the signature on the right, like the page it was written on.
+- **Next charge** on a lease counts everything that is due that day, like the deposit and a fee at a move-in. It showed only one of them.
+- The rent ledger names what a charge is for once instead of twice.
 - An invitation to apply is sent in one step. The form asks for the phone number, the monthly income and the day to move in, and says next to each what is missing. In a sandbox invitations work without any settings.
 - The page of a building or home in Payments, Repairs, Leases, Files and Applications has the same heading as the page of all of them, and **Show all** leads there.
 - **Add** is on every page, for a payment, a repair, a cost, a lease or a home.

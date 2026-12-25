@@ -1,5 +1,3 @@
-import { HomeArt, homeKind } from '@/components/art/HomeArt';
-import ws from '@/components/lease-document/workspace.module.css';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import type { PrismaClient } from '@prisma/client';
 import type { AuthSession } from '@/lib/auth/session';
@@ -68,13 +66,7 @@ export async function leaseAgreements(session: AuthSession, client: PrismaClient
     },
     omit: agreementText,
     include: {
-      unit: {
-        include: {
-          property: {
-            include: { _count: { select: { units: { where: { status: { not: 'ARCHIVED' } } } } } },
-          },
-        },
-      },
+      unit: { include: { property: true } },
       agreements: {
         orderBy: { version: 'desc' },
         take: 1,
@@ -107,18 +99,13 @@ export function LeaseAgreementList({
     <ul className={styles.leases} aria-label="Leases">
       {rows.map(({ lease, state }) => (
         <li key={lease.id}>
-          <span className={ws.homeTile} aria-hidden="true">
-            <HomeArt
-              seed={lease.unit.property.id}
-              kind={homeKind(lease.unit.property._count.units)}
-            />
-          </span>
           <div className={styles.lease}>
             <strong>{unitLabel(lease.unit.property, lease.unit)}</strong>
             <span>{wholeDays(term(lease.startDate, lease.endDate, lease.term === 'MONTHLY'))}</span>
           </div>
           <div className={styles.leaseActions}>
-            {state && <Badge tone={state.tone}>{state.label}</Badge>}
+            {/* The button says it when it is theirs to sign. */}
+            {state && !state.mine && <Badge tone={state.tone}>{state.label}</Badge>}
             {tenantPortal && lease.id !== currentLeaseId && (
               <a href={`/lease?lease=${lease.id}#documents`}>Documents</a>
             )}

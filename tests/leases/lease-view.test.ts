@@ -158,7 +158,6 @@ describe('signature summary', () => {
     expect(s).toMatchObject({ kind: 'PDF_FAILED', badge: { label: 'Signed' }, signedFileId: null });
     expect(banner(s)).toMatchObject({
       title: 'Signed PDF unavailable',
-      attention: true,
       action: { label: 'Retry PDF', tab: 'agreement' },
     });
     const pending = agreement({ archiveStatus: 'PDF_PENDING', files: [] });
@@ -168,7 +167,7 @@ describe('signature summary', () => {
   it('counts who has signed while waiting', () => {
     const s = signatureSummary({ ...base, eSignStatus: 'PARTIALLY_SIGNED', agreement: waiting });
     expect(s).toMatchObject({ kind: 'OPEN', badge: { label: 'Awaiting signatures' } });
-    expect(banner(s)).toMatchObject({ detail: '1 of 2 signed', attention: false });
+    expect(banner(s)).toMatchObject({ detail: '1 of 2 signed', mark: 'way' });
     // Nobody signs a lease that has ended.
     expect(banner(s, 'TERMINATED')).toBeNull();
   });

@@ -186,6 +186,10 @@ function PaymentHistory({
   );
 }
 
+/** "January rent" says what it is for; a name that somebody typed may not. */
+const saysType = ({ description, type }: LedgerRowView) =>
+  description.toLowerCase().includes(type.toLowerCase());
+
 type LedgerView = 'charges' | 'payments' | 'all';
 const VIEWS: { key: LedgerView; label: string }[] = [
   { key: 'charges', label: 'Charges' },
@@ -209,7 +213,7 @@ export function RentLedgerRows({
   groupHeadings: boolean;
   selection?: LedgerSelection;
   emptyText?: string;
-  /** Short excerpt rows: a type badge, the due date, no folding and no view switch. */
+  /** A short excerpt: no folding and no view switch. */
   compact?: boolean;
   /**
    * Where each group's late charges are reviewed for a reminder (never sent from here), keyed by
@@ -252,15 +256,12 @@ export function RentLedgerRows({
             onChange={(e) => toggle(key, e.target.checked)}
           />
         )}
-        {compact && (
-          <span className={styles.type}>
-            <Badge>{row.type}</Badge>
-          </span>
-        )}
         <span className={styles.main}>
           <strong>{row.description}</strong>
           <small>
-            <Dots items={[!compact && row.type, `Due ${row.dateLabel}`, paid && `Paid ${paid}`]} />
+            <Dots
+              items={[!saysType(row) && row.type, `Due ${row.dateLabel}`, paid && `Paid ${paid}`]}
+            />
           </small>
         </span>
         <span className={styles.status}>

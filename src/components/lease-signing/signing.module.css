@@ -1,7 +1,6 @@
-/* Reading and signing a lease. The page frame and the sheet come from lease-document. */
+/* Reading and signing a lease. The page around it and the sheet come from lease-document. */
 
-/* ------------------------------------------------------------------------------- Signers */
-
+/* ---------- Who signs ---------- */
 .signers {
   margin: 0;
   padding: 0;
@@ -17,49 +16,35 @@
 .signers li + li {
   border-top: 1px solid var(--rr-border);
 }
-.face {
-  position: relative;
-  display: grid;
-  flex: none;
-}
-.face svg {
-  position: absolute;
-  right: -6px;
-  bottom: -4px;
-  width: 18px;
-  height: 18px;
-  padding: 2px;
-  border: 2px solid var(--design-surface);
-  border-radius: 50%;
-  background: var(--hue-mint);
-  color: #fff;
-  stroke-width: 3.6;
-}
 .signer {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  line-height: 1.4;
 }
 .signer strong {
-  font-weight: 500;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .signer > span,
 .signerState {
   color: var(--design-muted);
   font-size: 13px;
+  line-height: 18px;
 }
 .signerState {
   flex: none;
   max-width: 45%;
   text-align: right;
 }
-.signers li[data-signed] .signerState {
-  color: var(--hue-mint-ink);
+.signerState[data-signed] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--design-text);
 }
 
+/* ---------- Files ---------- */
 /* The room under the last file is that of the card. */
 .files {
   margin: 0 0 -10px;
@@ -86,15 +71,18 @@
   flex: none;
   gap: 16px;
 }
-.fileLinks a {
-  color: var(--design-primary);
-  font-size: 14px;
+.fileLinks a,
+.account a {
+  color: var(--design-text);
   font-weight: 600;
-  text-decoration: none;
-}
-.fileLinks a:hover {
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+.fileLinks a:hover,
+.account a:hover {
+  text-decoration-color: currentcolor;
 }
 .send > p {
   margin: 8px 0 0;
@@ -102,73 +90,29 @@
   font-size: 14px;
 }
 
-/* --------------------------------------------------------------------------- Signing page */
-
-.identity h1 {
-  margin: 0;
-  overflow: hidden;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* ---------- The page it is signed on ---------- */
+.standing {
+  margin-right: 0;
 }
-.body {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  min-height: 0;
-}
-.side {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-  padding: 28px 28px 48px;
+.side > :first-child {
+  border-top: 0;
 }
 .side h2 {
-  margin: 0 0 8px;
-  font-size: 18px;
-  font-weight: 500;
-  line-height: 1.35;
+  margin: 0 0 4px;
 }
 .side section > :global(.btn) {
   margin-top: 12px;
 }
 .form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-top: 24px;
-  border-top: 1px solid var(--rr-border);
-  scroll-margin-top: 16px;
-}
-.form h2 {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-}
-.pen {
   display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  background: var(--hue-pink);
-  color: #fff;
-  transform: rotate(-5deg);
-}
-.pen svg {
-  width: 20px;
-  height: 20px;
+  gap: 14px;
+  scroll-margin-top: 16px;
 }
 /* The name is written on a line, the way it will show on the lease. */
 .signature {
   height: 64px;
-  background: linear-gradient(to right, #a9b6c9 60%, transparent 0) repeat-x 12px
+  background: linear-gradient(to right, #b3b7c0 60%, transparent 0) repeat-x 12px
     calc(100% - 15px) / 7px 1px content-box var(--design-surface);
-  color: var(--rr-hero);
   font-family: 'Dancing Script', var(--design-font);
   font-size: 30px;
   font-weight: 500;
@@ -177,32 +121,24 @@
   min-height: 44px;
 }
 .account {
-  margin: -6px 0 0;
+  margin: -10px 0 0;
   color: var(--design-muted);
   overflow-wrap: anywhere;
 }
 .account a {
-  margin-left: 6px;
-  color: var(--design-primary);
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.account a:hover {
-  text-decoration: underline;
+  margin-left: 8px;
 }
 .consent {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  line-height: 1.5;
   cursor: pointer;
 }
 .consent input {
   flex: none;
   width: 18px;
   height: 18px;
-  margin: 2px 0 0;
+  margin: 1px 0 0;
   accent-color: var(--design-primary);
 }
 .done {
@@ -210,28 +146,16 @@
   align-items: center;
   gap: 12px;
   margin: 0;
-  padding: 14px 18px 14px 14px;
-  border-radius: 14px;
-  background: var(--hue-mint-tint);
-  color: var(--hue-mint-ink);
   font-weight: 600;
   outline: none;
 }
-.done svg {
+.done > span {
+  display: grid;
   flex: none;
-  width: 34px;
-  height: 46px;
-}
-.done svg:first-child {
-  height: 34px;
-  padding: 7px;
+  place-items: center;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background: var(--hue-mint);
-  color: #fff;
-  stroke-width: 2.8;
-}
-.done svg:last-child {
-  margin-left: auto;
 }
 .pending {
   margin: 0;
@@ -241,8 +165,9 @@
   color: var(--rr-warn);
 }
 .alert {
-  padding: 14px 16px;
-  border-radius: 12px;
+  margin: 16px 24px;
+  padding: 12px 16px;
+  border-radius: var(--rr-control-radius);
   background: var(--rr-bad-bg);
   color: var(--rr-bad);
   outline: none;
@@ -264,30 +189,27 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 8px;
   padding: 32px 20px 15vh;
   text-align: center;
 }
-.scene {
-  width: 236px;
-}
 .nothing h2 {
   margin: 0;
-  font-size: 24px;
-  font-weight: 500;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.01em;
 }
 .nothing p {
   max-width: 46ch;
-  margin: 0 0 8px;
+  margin: 0 0 12px;
   color: var(--design-muted);
-  font-size: 15px;
 }
 
-/* --------------------------------------------------------------------------------- List */
-
+/* ---------- Every lease of an owner or a tenant ---------- */
 .list {
   min-height: 100vh;
-  background: var(--design-background);
+  background: var(--design-surface);
   color: var(--design-text);
 }
 .listBar {
@@ -297,61 +219,45 @@
   min-height: 64px;
   padding: 0 max(24px, calc(50% - 456px));
   border-bottom: 1px solid var(--rr-border);
-  background: var(--design-surface);
 }
 .listBar nav {
   display: flex;
   gap: 20px;
 }
 .listBar nav a {
-  color: var(--design-primary);
+  color: var(--design-text);
   font-weight: 600;
   text-decoration: none;
+}
+.listBar nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 /* As wide as the tenant's other pages. */
 .listBody {
   max-width: 960px;
   margin: 0 auto;
-  padding: 40px 24px 64px;
-}
-.listBody > header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  height: 128px;
-  margin-bottom: 20px;
-  padding: 0 24px;
-  border-radius: 20px;
-  background: var(--hue-tint);
-}
-.listBody > header svg {
-  flex: none;
-  width: 186px;
+  padding: 28px 24px 64px;
 }
 .listBody h1 {
-  align-self: center;
-  margin: 0;
+  margin: 0 0 12px;
   font-size: 30px;
-  font-weight: 500;
+  font-weight: 700;
+  line-height: 40px;
   letter-spacing: -0.02em;
 }
 .leases {
   margin: 0;
-  padding: 4px 24px;
-  border: 1px solid var(--rr-border);
-  border-radius: var(--rr-card-radius, 16px);
-  background: var(--design-surface);
+  padding: 0;
   list-style: none;
 }
 .leases > li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 14px;
-  padding: 18px 0;
-}
-.leases > li + li {
+  gap: 8px 16px;
+  min-height: 68px;
+  padding: 12px 0;
   border-top: 1px solid var(--rr-border);
 }
 .lease strong {
@@ -361,7 +267,6 @@
 }
 .lease > span {
   color: var(--design-muted);
-  font-size: 14px;
 }
 .leaseActions {
   display: flex;
@@ -371,62 +276,38 @@
   gap: 8px 16px;
 }
 .leaseActions > a:not(:global(.btn)) {
-  color: var(--design-primary);
-  font-size: 14px;
+  color: var(--design-text);
   font-weight: 600;
-  text-decoration: none;
 }
 .leaseFiles {
   grid-column: 1 / -1;
 }
 .empty {
   margin: 0;
-  padding: 40px 24px;
-  border: 1px solid var(--rr-border);
-  border-radius: var(--rr-card-radius, 16px);
-  background: var(--design-surface);
+  padding: 24px 0;
+  border-top: 1px solid var(--rr-border);
   color: var(--design-muted);
-  text-align: center;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 900px) {
   /* One column: the lease, then the signature. */
-  .body {
+  .sides {
     display: block;
     overflow-y: auto;
   }
-  .body > main {
+  .sides > main {
     overflow: visible;
-    padding-bottom: 0;
   }
   .side {
-    max-width: 800px;
-    margin: 0 auto;
-    padding: 24px 20px 48px;
     overflow: visible;
-    border: 0;
-    background: none;
+    border-top: 1px solid var(--rr-border);
+    padding-bottom: 24px;
   }
   .side > * {
-    padding: 20px;
-    border: 1px solid var(--rr-border);
-    border-radius: 14px;
-    background-color: var(--design-surface);
+    padding-inline: 16px;
   }
-  .side > :is(.done, .alert) {
-    border-color: transparent;
-  }
-  .side > .done {
-    background-color: var(--hue-mint-tint);
-  }
-  .side > .alert {
-    background-color: var(--rr-bad-bg);
-  }
-  .side > .alert[data-tone='warn'] {
-    background-color: var(--rr-warn-bg);
-  }
-  .side {
-    gap: 12px;
+  .alert {
+    margin-inline: 16px;
   }
   .jump {
     position: absolute;
@@ -437,32 +318,26 @@
     display: flex;
     justify-content: center;
     min-height: 48px;
-    box-shadow: 0 10px 30px -8px rgb(19 52 129 / 45%);
+    box-shadow: 0 6px 20px rgb(22 24 29 / 0.24);
   }
 }
 @media (max-width: 600px) {
   .listBody {
-    padding: 24px 16px 48px;
+    padding: 16px 16px 48px;
+  }
+  .listBody h1 {
+    font-size: 26px;
+    line-height: 32px;
   }
   .listBar {
-    padding: 0 16px;
-  }
-  .leases {
+    min-height: 56px;
     padding: 0 16px;
   }
   .leases > li {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .leaseActions {
-    grid-column: 2;
     justify-content: flex-start;
-  }
-  .listBody > header {
-    height: 104px;
-    padding: 0 16px;
-  }
-  .listBody > header svg {
-    width: 148px;
   }
 }
 @media print {
@@ -474,10 +349,10 @@
   .jump {
     display: none;
   }
-  .body {
+  .sides {
     display: block;
   }
-  .body > main {
+  .sides > main {
     overflow: visible;
     padding: 0;
   }

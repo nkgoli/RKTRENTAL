@@ -163,18 +163,23 @@ export function foldSettledRows(rows: LedgerRowView[]): {
   };
 }
 
+/** What is due on the next day that anything is: at a move-in, a deposit and a fee as well as rent. */
+export function nextCharges(rows: LedgerRowView[]): LedgerRowView[] {
+  const scheduled = rows.filter((r) => r.status === 'SCHEDULED');
+  return scheduled.filter((r) => r.dateLabel === scheduled.at(-1)?.dateLabel);
+}
+
 /**
- * A short excerpt for a lease summary: every open charge (late, due, partially paid), the next
- * scheduled charge and the most recent paid one, newest first.
+ * A short excerpt for a lease summary: every open charge (late, due, partially paid), what is due
+ * next and the most recent paid charge, newest first.
  */
 export function recentLedgerRows(rows: LedgerRowView[], limit = 4): LedgerRowView[] {
   const open = rows.filter((r) => !isSettled(r) && r.status !== 'SCHEDULED');
-  const scheduled = rows.filter((r) => r.status === 'SCHEDULED');
-  const next = scheduled.at(-1);
   const paid = rows.find((r) => r.status === 'PAID');
-  // Open charges are never dropped; context rows fill the remaining space.
+  // Open charges are never dropped, nor is one day's sum shown in part; the rest fills what is left.
   const keep = new Set(open);
-  for (const row of [next, paid]) if (row && keep.size < limit) keep.add(row);
+  for (const some of [nextCharges(rows), paid ? [paid] : []])
+    if (keep.size < limit) for (const row of some) keep.add(row);
   return rows.filter((r) => keep.has(r));
 }
 

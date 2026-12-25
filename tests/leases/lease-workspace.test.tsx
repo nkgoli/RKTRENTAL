@@ -439,8 +439,8 @@ describe('agreement tab', () => {
     };
     const overview = text(await render());
     // The $200 deposit increase and January's rent.
-    expect(overview).toContain('Due at start $1,800 .00');
-    expect(overview).toContain('Next rent $1,600 .00 Due Feb 1, 2035');
+    expect(overview).toContain('Due at start $1,800 ');
+    expect(overview).toContain('Next rent $1,600 Due Feb 1, 2035');
     expect(overview).toContain('No charges until the lease starts.');
   });
 
@@ -545,7 +545,7 @@ describe('lease workspace', () => {
       const overview = text(await render());
       expect(overview).toContain('Month to month since Sep 1, 2026');
       expect(overview).toContain('Dec 1, 2025 – Aug 31, 2026');
-      expect(overview).toContain('Next charge $1,850 .00 Due Jan 1, 2027');
+      expect(overview).toContain('Next charge $1,850 Due Jan 1, 2027');
       expect(overview).not.toContain('No rent is charged');
     } finally {
       vi.useRealTimers();
@@ -555,7 +555,8 @@ describe('lease workspace', () => {
   it('shows a signature banner only when signing needs action', async () => {
     // Marked signed without a stored PDF or signing record: the banner offers the upload path.
     let html = await render();
-    expect(html).toMatch(/data-hue="sun" aria-label="Agreement signing"/);
+    // Nothing is held up by it, so it has no color.
+    expect(html).toMatch(/aria-label="Agreement signing"><p/);
     expect(html).toContain('Signed PDF unavailable');
     expect(html).toContain('Signed Nov 18, 2025 · PDF not stored');
     expect(html).toMatch(
@@ -569,7 +570,7 @@ describe('lease workspace', () => {
     // The latest sent copy wins: waiting for the landlord.
     fixture.agreement = frozen();
     html = await render();
-    expect(html).toMatch(/data-hue="blue" aria-label="Agreement signing"/);
+    expect(html).toMatch(/aria-label="Agreement signing"><i [^>]*data-mark="way"/);
     expect(html).toContain('Awaiting signatures');
     expect(html).toContain('1 of 2 signed');
     fixture.agreement = null;
@@ -577,6 +578,7 @@ describe('lease workspace', () => {
     fixture.lease.eSignStatus = 'NOT_SENT';
     html = await render();
     expect(html).toContain('Not sent for signature');
+    expect(html).toMatch(/aria-label="Agreement signing"><i [^>]*data-mark="late"/);
     // The visible words lead the accessible name, which keeps the agreement context.
     expect(html).toMatch(
       /aria-label="Send for signature from the lease agreement"[^>]*>Send for signature<\/a>/,
@@ -791,11 +793,30 @@ describe('lease workspace', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-15T12:00:00Z'));
     const overview = await render().finally(() => vi.useRealTimers());
-    // Stat tiles set the cents apart, so compare the visible text.
-    const visible = overview.replace(/<[^>]+>/g, '');
-    expect(visible).toContain('$1,425.00');
-    // A late balance leads with that state rather than the last payment date.
-    expect(visible).toContain('Past due');
+    // A late balance is red, and leads with that state rather than the last payment date.
+    expect(overview).toMatch(/<b data-late="">\$1,425<\/b><span>Past due<\/span>/);
+  });
+
+  it('counts everything that is due on the day of a move-in', async () => {
+    const charge = (kind: string, amount: string, key: string) => ({
+      id: key,
+      leaseId: 'lease-1',
+      kind,
+      amount,
+      dueDate: day('2025-12-01'),
+      description: `setup:${key}:lease-1`,
+      createdAt: day('2025-11-20'),
+    });
+    fixture.lease.charges = [
+      charge('DEPOSIT', '1850.00', 'deposit'),
+      charge('OTHER', '150.00', 'move-in-fee'),
+    ];
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2025-11-22T12:00:00Z') });
+    const overview = text(await render().finally(() => vi.useRealTimers()));
+    // With the first rent, which is on nobody's ledger yet.
+    expect(overview).toContain('Next charge $3,850 Due Dec 1, 2025');
+    for (const name of ['December rent', 'Security deposit', 'Move-in fee'])
+      expect(overview).toContain(name);
   });
 
   it('shows payment-only history and credit on an ended lease without inventing charges', async () => {

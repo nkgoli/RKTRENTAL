@@ -1,39 +1,30 @@
 import type { LeaseEventKind } from '@prisma/client';
 import { notFound } from 'next/navigation';
-import type { ReactNode } from 'react';
-import { HomeArt, homeKind } from '@/components/art/HomeArt';
-import { HouseRocket } from '@/components/art/HouseRocket';
-import type { Hue } from '@/components/art/hues';
-import { Glyph, type GlyphName } from '@/components/lease-document/icons';
 import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
-import ws from '@/components/lease-document/workspace.module.css';
 import { FileLinks } from '@/components/lease-signing/FileLinks';
 import signingStyles from '@/components/lease-signing/signing.module.css';
+import look from '@/components/look/look.module.css';
 import { ChooseOwner } from '@/components/owners/ChooseOwner';
 import { RentLedger, RentLedgerRows } from '@/components/payments/RentLedger';
 import {
+  nextCharges,
   recentLedgerRows,
   toLastPayment,
   toLedgerRows,
   toPaymentViews,
 } from '@/components/payments/ledger-view';
 import { RecordPayment } from '@/components/payments/RecordPayment';
+import { Icon, type IconKey } from '@/components/shell/Icons';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { ActionGlyph, Alert, Avatar, Badge, Dots, cx } from '@/components/ui';
+import { Alert, Avatar, Badge, Dots, cx } from '@/components/ui';
 import { workspaceTabHref } from '@/components/workspace/routes';
 import { requireManagerRole } from '@/lib/auth/access';
-import { db } from '@/lib/db/client';
 import { signerMails } from '@/lib/esign/notify';
 import { SIGNED_LEASE_NAME } from '@/lib/esign/service';
 import { loadLeaseDraft } from '@/lib/lease-create/drafts';
+import { usd } from '@/lib/homes/look';
 import { moveInCharges } from '@/lib/lease-create/lease-summary';
-import {
-  ensureRentCharges,
-  formatMoney,
-  leaseLedger,
-  periodLabel,
-  takesPayment,
-} from '@/lib/ledger';
+import { ensureRentCharges, leaseLedger, periodLabel, takesPayment } from '@/lib/ledger';
 import { dateInput } from '@/lib/leases/core';
 import { leavingDates } from '@/lib/leases/close';
 import { goesOn, neverStarted, nextStart, spanOf } from '@/lib/leases/current';
@@ -75,33 +66,20 @@ const LEASE_TABS = [
   { key: 'activity', label: 'Activity' },
 ] as const;
 
-type Look = [GlyphName, Hue];
-const UPLOADED: Look = ['doc', 'aqua'];
-const EVENT_LOOKS: Record<LeaseEventKind, Look> = {
-  CREATED: ['plus', 'blue'],
-  SENT: ['send', 'blue'],
-  SIGNED: ['pen', 'pink'],
-  DECLINED: ['close', 'coral'],
-  COMPLETED: ['check', 'mint'],
-  RENEWED: ['redo', 'grape'],
-  NOTICE_GIVEN: ['flag', 'sun'],
-  NOTE: ['pen', 'grape'],
+const EVENT_ICONS: Record<LeaseEventKind, IconKey> = {
+  CREATED: 'plus',
+  SENT: 'mail',
+  SIGNED: 'pen',
+  DECLINED: 'close',
+  COMPLETED: 'check',
+  RENEWED: 'redo',
+  NOTICE_GIVEN: 'bell',
+  NOTE: 'form',
 };
 
 /** Whole cents from a stored decimal; missing or invalid values count as zero. */
 const toCents = (value: { toString(): string } | null | undefined) =>
   Math.round((Number(value?.toString() ?? 0) || 0) * 100);
-
-/** "$1,855" with the cents in a quieter ".00", so the figures line up without shouting. */
-function Amount({ cents }: { cents: number }) {
-  const [whole, fraction] = formatMoney(cents).split('.');
-  return (
-    <>
-      {whole}
-      <span className={styles.cents}>.{fraction}</span>
-    </>
-  );
-}
 
 /** A quiet text link with a trailing arrow, e.g. "View rent ledger →". */
 function GoLink({ href, children, label }: { href: string; children: string; label?: string }) {
@@ -137,17 +115,15 @@ export default async function LeaseDetailPage({
   const property = lease.unit.property;
   const title = property.name + (lease.unit.isImplicit ? '' : ` · ${unitName(lease.unit.number)}`);
   const { organizationId } = session;
-  const [sent, writing, unitCount, draft, next] = await Promise.all([
+  const [sent, writing, draft, next] = await Promise.all([
     latestSentCopy(organizationId, lease.id),
     leaseWriting(lease),
-    db.unit.count({ where: { propertyId: property.id, status: { not: 'ARCHIVED' } } }),
     // Rent, move-in money and wording of a draft are its own until it starts.
     lease.status === 'DRAFT'
       ? loadLeaseDraft(organizationId, lease.id).then((open) => open?.draft ?? null)
       : null,
     lease.status === 'ACTIVE' ? leasesDb(organizationId).next(lease) : null,
   ]);
-  const home = { seed: property.id, kind: homeKind(unitCount) };
   // The same statement the property and unit Payments tabs show for this lease.
   const ledger = leaseLedger(lease, now);
   const lastPayment = toLastPayment(ledger.lastPayment);
@@ -160,17 +136,17 @@ export default async function LeaseDetailPage({
     lateFee: lease.lateFee.toString(),
     graceDays: lease.graceDays,
   };
-  const activities: { date: Date; text: string; look: Look; by?: string | null }[] = [
+  const activities: { date: Date; text: string; icon: IconKey; by?: string | null }[] = [
     ...lease.documents.map((d) => ({
       date: d.createdAt,
       text: `${d.name} uploaded`,
-      look: UPLOADED,
+      icon: 'file' as const,
     })),
     ...lease.events.map((e) => ({
       date: e.createdAt,
       text: eventText(e),
       by: e.kind === 'NOTE' ? e.actorName : null,
-      look: EVENT_LOOKS[e.kind],
+      icon: EVENT_ICONS[e.kind],
     })),
     // A lease from before its steps were kept has at most notes.
     ...(lease.events.some(({ kind }) => kind !== 'NOTE')
@@ -181,11 +157,11 @@ export default async function LeaseDetailPage({
                 {
                   date: lease.signedAt,
                   text: 'Lease marked fully signed',
-                  look: EVENT_LOOKS.COMPLETED,
+                  icon: EVENT_ICONS.COMPLETED,
                 },
               ]
             : []),
-          { date: lease.createdAt, text: 'Lease created', look: EVENT_LOOKS.CREATED },
+          { date: lease.createdAt, text: 'Lease created', icon: EVENT_ICONS.CREATED },
         ]),
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
   const noticeGiven = lease.noticeGivenAt != null;
@@ -315,62 +291,44 @@ export default async function LeaseDetailPage({
   const depositCents = toCents(lease.deposit);
   const petCents = toCents(lease.petDeposit);
   const depositDetail = petCents ? `+ ${money(lease.petDeposit)} pet deposit` : undefined;
-  const nextCharge = ledgerRows.filter((r) => r.status === 'SCHEDULED').at(-1);
+  const upcoming = nextCharges(ledgerRows);
+  const [first] = upcoming;
   // A draft has no ledger yet: show what starting it will charge.
   const moveIn = draft && moveInCharges(draft, now);
   const nextRent = moveIn?.recurring[0];
-  const tiles: {
-    label: string;
-    look: Look;
-    value: ReactNode;
-    detail?: string;
-    danger?: boolean;
-  }[] = [
-    {
-      label: 'Monthly rent',
-      look: ['cash', 'mint'],
-      value: <Amount cents={rentCents} />,
-      detail: `Due on the ${dueDay}`,
-    },
-    {
-      label: 'Deposit',
-      look: ['lock', 'aqua'],
-      value: <Amount cents={depositCents} />,
-      detail: depositDetail,
-    },
+  const figures: { label: string; value: string; detail?: string; late?: boolean }[] = [
+    { label: 'Monthly rent', value: usd(rentCents), detail: `Due on the ${dueDay}` },
+    { label: 'Deposit', value: usd(depositCents), detail: depositDetail },
     ...(draft
       ? [
           {
             label: draft.heldDeposit ? 'Due at start' : 'Due at move-in',
-            look: ['receipt', 'sun'] satisfies Look,
-            value: moveIn ? <Amount cents={moveIn.totalCents} /> : '—',
+            value: moveIn ? usd(moveIn.totalCents) : '—',
             detail: moveIn?.rows.length ? `On ${formatDate(lease.startDate)}` : undefined,
           },
           {
             label: 'Next rent',
-            look: ['calendar', 'grape'] satisfies Look,
-            value: nextRent ? <Amount cents={nextRent.amountCents} /> : '—',
+            value: nextRent ? usd(nextRent.amountCents) : '—',
             detail: nextRent ? `Due ${formatDate(nextRent.date)}` : undefined,
           },
         ]
       : [
           {
             label: ledger.balanceCents < 0 ? 'Credit' : 'Balance due',
-            look: ['receipt', late ? 'coral' : 'sun'] satisfies Look,
-            value: <Amount cents={Math.abs(ledger.balanceCents)} />,
+            value: usd(Math.abs(ledger.balanceCents)),
             detail: late
               ? 'Past due'
               : lastPayment
                 ? `Last paid ${lastPayment.dateLabel}`
                 : 'No payments yet',
-            danger: Boolean(late),
+            late: Boolean(late),
           },
           {
             label: 'Next charge',
-            look: ['calendar', 'grape'] satisfies Look,
-            value: nextCharge ? <Amount cents={nextCharge.amountCents} /> : '—',
-            detail: nextCharge
-              ? `${nextCharge.type === 'Rent' ? '' : `${nextCharge.description} · `}Due ${nextCharge.dateLabel}`
+            value: first ? usd(upcoming.reduce((sum, row) => sum + row.amountCents, 0)) : '—',
+            // Several are named in the list below.
+            detail: first
+              ? `${first.type === 'Rent' || upcoming.length > 1 ? '' : `${first.description} · `}Due ${first.dateLabel}`
               : 'Nothing scheduled',
           },
         ]),
@@ -379,8 +337,8 @@ export default async function LeaseDetailPage({
     <ol className={styles.timeline}>
       {items.map((item, index) => (
         <li className={styles.event} key={index}>
-          <span className={styles.eventMark} data-hue={item.look[1]} aria-hidden="true">
-            <Glyph name={item.look[0]} />
+          <span className={look.face} aria-hidden="true">
+            <Icon name={item.icon} size={16} />
           </span>
           <span className={styles.eventText}>
             <strong>
@@ -472,23 +430,18 @@ export default async function LeaseDetailPage({
       <section aria-labelledby="lease-unit">
         <CardHead title="Unit" id="lease-unit" />
         <div className={styles.unit}>
-          <span className={ws.homeTile} aria-hidden="true">
-            <HomeArt {...home} />
-          </span>
-          <div>
-            <p className={styles.unitLine}>
-              <a href={`/properties/${property.id}`}>{property.name}</a>
-              {!lease.unit.isImplicit && (
-                <>
-                  {' · '}
-                  <a href={`/properties/${property.id}/units/${lease.unitId}`}>
-                    {unitName(lease.unit.number)}
-                  </a>
-                </>
-              )}
-            </p>
-            <p className="muted">{addressLine(property)}</p>
-          </div>
+          <p>
+            <a href={`/properties/${property.id}`}>{property.name}</a>
+            {!lease.unit.isImplicit && (
+              <>
+                {' · '}
+                <a href={`/properties/${property.id}/units/${lease.unitId}`}>
+                  {unitName(lease.unit.number)}
+                </a>
+              </>
+            )}
+          </p>
+          <p className="muted">{addressLine(property)}</p>
         </div>
       </section>
       {!isDraft && documents}
@@ -574,9 +527,6 @@ export default async function LeaseDetailPage({
                 aria-valuetext={progress.label}
               >
                 <span style={{ width: `${progress.percent}%` }} />
-                <i style={{ left: `${progress.percent}%` }} aria-hidden="true">
-                  <HouseRocket />
-                </i>
               </span>
             )}
           </span>
@@ -584,14 +534,8 @@ export default async function LeaseDetailPage({
 
         {/* Shown only when someone has to act; stored state only, no status checks run here. */}
         {banner && (
-          <section
-            className={styles.banner}
-            data-hue={banner.attention ? 'sun' : 'blue'}
-            aria-label="Agreement signing"
-          >
-            <span className={styles.bannerIcon} aria-hidden="true">
-              <ActionGlyph name="signature" />
-            </span>
+          <section className={styles.banner} aria-label="Agreement signing">
+            {banner.mark && <i className={look.dot} data-mark={banner.mark} aria-hidden="true" />}
             <p className={styles.bannerText}>
               <strong>{banner.title}</strong>
               {banner.detail && <span>{banner.detail}</span>}
@@ -608,10 +552,8 @@ export default async function LeaseDetailPage({
         )}
 
         {starts.length > 0 && !uncharged && (
-          <section className={styles.banner} data-hue="sun" aria-label="Rent after the end date">
-            <span className={styles.bannerIcon} aria-hidden="true">
-              <ActionGlyph name="money" />
-            </span>
+          <section className={styles.banner} aria-label="Rent after the end date">
+            <i className={look.dot} data-mark="late" aria-hidden="true" />
             <p className={styles.bannerText}>
               <strong>No rent is charged after {formatDate(lease.endDate)}</strong>
             </p>
@@ -643,23 +585,13 @@ export default async function LeaseDetailPage({
         <div className={styles.panel} id={`lease-${activeTab}`}>
           {activeTab === 'overview' && (
             <>
-              <dl className={styles.tiles} aria-label="Lease figures">
-                {tiles.map((tile) => (
-                  <div key={tile.label} className={styles.tile} data-hue={tile.look[1]}>
-                    <dt>
-                      <span className={styles.tileIcon} aria-hidden="true">
-                        <Glyph name={tile.look[0]} />
-                      </span>
-                      {tile.label}
-                    </dt>
+              <dl className={styles.figures} aria-label="Lease figures">
+                {figures.map(({ label, value, detail, late }) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
                     <dd>
-                      <span
-                        className={styles.tileValue}
-                        data-tone={tile.danger ? 'danger' : undefined}
-                      >
-                        {tile.value}
-                      </span>
-                      {tile.detail && <span className={styles.tileDetail}>{tile.detail}</span>}
+                      <b data-late={late ? '' : undefined}>{value}</b>
+                      {detail && <span>{detail}</span>}
                     </dd>
                   </div>
                 ))}

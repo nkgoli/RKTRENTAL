@@ -22,8 +22,6 @@ const BAND = 'main .summary-band';
 const DEAL = 'section[aria-label="Deal Snapshot"]';
 // [key, path, hero selector, screenshot?, wait-for selector]
 const MANAGER = [
-  ['/dashboard', '/dashboard', BAND, true],
-  ['/properties', '/properties', BAND, false],
   ['/tenants', '/tenants', BAND, true],
   ['/leases', '/leases', BAND, true],
   ['/applications', '/applications', BAND, false],
@@ -37,10 +35,6 @@ const MANAGER = [
   ['/rent-comps (listing)', '/rent-comps', null, false],
   ['/returns', '/returns', null, false],
   ['/integrations', '/integrations', null, false],
-];
-const TENANT = [
-  ['/home', '/home', 'section[aria-labelledby="rent-due"]', true],
-  ['/pay', '/pay', 'section[aria-labelledby="amount-due-title"]', true],
 ];
 const REPORT = '[aria-label="Screening report"]';
 
@@ -221,7 +215,6 @@ async function run(email, password, routes) {
 }
 
 await run('jordan.mills@rocketrental.example', 'JordanDemo#2026', MANAGER);
-await run('alex.rivera@email.com', 'AlexDemo#2026', TENANT);
 await browser.close();
 writeFileSync(new URL(`out/${label}.json`, here), JSON.stringify(results, null, 2));
 for (const [k, v] of Object.entries(results)) {

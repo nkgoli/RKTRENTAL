@@ -3,18 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { createFileAccess } from '../../src/lib/storage/access';
 import { FileService } from '../../src/lib/storage/service';
 import {
-  buildActivity,
   canPreview,
-  fileBadge,
-  daysToGo,
   leaseNotice,
   listTenantLeaseDocuments,
   loadTenantLease,
+  managerContact,
   parseOccupants,
   readTenantUnitPhoto,
+  repairState,
   TenantPortalAccessError,
   findTenantLeaseForPortal,
   tenantLeases,
+  withoutRenewal,
   type TenantScope,
 } from '../../src/lib/tenant-portal';
 import { memoryRepo, PDF, PNG } from '../storage/helpers';
@@ -137,7 +137,9 @@ function fakeClient(documents: Array<Record<string, unknown>> = [], rows = lease
         rows.filter((l) => matches(l, where)).map(hydrate),
       count: async ({ where }: { where: Where }) => rows.filter((l) => matches(l, where)).length,
     },
-    user: { findFirst: async () => ({ name: 'Jordan Mills' }) },
+    user: {
+      findMany: async () => [{ name: 'Jordan Mills', email: 'jordan@example.test', phone: null }],
+    },
     document: {
       findFirst: async ({ where }: { where: { id: string; organizationId: string } }) =>
         documents.find((d) => d.id === where.id && d.organizationId === where.organizationId) ??
@@ -301,6 +303,8 @@ describe('tenant lease documents', () => {
       tenantName: 'Alex Rivera',
       monthlyRentCents: 185000,
       occupants: ['Alex Rivera', 'Casey Rivera'],
+      premises: 'Maple Court 4B',
+      manager: { name: 'Jordan Mills', email: 'jordan@example.test', phone: null },
     });
     expect(view?.documents.map((d) => d.name)).toEqual(['alex.pdf']);
     expect(view?.notice).toMatchObject({ kind: 'move-out' });
@@ -362,64 +366,61 @@ describe('tenant unit photos', () => {
 describe('portal rules', () => {
   const now = new Date('2026-10-14T12:00:00Z');
 
+  it('names one manager with their own number, one who can be called if there is any', async () => {
+    const contact = (...managers: Array<{ name: string; email: string; phone: string | null }>) =>
+      managerContact(ORG, { user: { findMany: async () => managers } } as never);
+    const jordan = { name: 'Jordan Mills', email: 'jordan@example.test', phone: ' ' };
+    const sam = { name: 'Sam Lee', email: 'sam@example.test', phone: '512 555 0100' };
+    expect(await contact(jordan)).toEqual({ ...jordan, phone: null });
+    expect(await contact(jordan, sam)).toEqual(sam);
+    expect(await contact()).toEqual({ name: 'your property manager', email: null, phone: null });
+  });
+
   it('parses occupants', () => {
     expect(parseOccupants('Alex Rivera, Casey Rivera')).toEqual(['Alex Rivera', 'Casey Rivera']);
     expect(parseOccupants(null)).toEqual([]);
   });
 
-  it('shows a move-out notice, then a renewal reminder near lease end', () => {
+  it('knows when a lease is about to end, and when somebody moves out', () => {
+    const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
     const base = {
-      endDate: new Date('2026-11-30T00:00:00Z'),
+      endDate: day('2026-11-30'),
       term: 'FIXED' as const,
       noticeGivenAt: null,
       moveOutDate: null,
     };
-    expect(leaseNotice(base, 'Jordan', now)).toMatchObject({
-      kind: 'renewal',
-      body: 'Your lease ends Nov 30, 2026. Tell Jordan if you want to renew.',
-    });
-    expect(leaseNotice({ ...base, term: 'FIXED_THEN_MONTHLY' }, 'Jordan', now)).toMatchObject({
-      body: 'Your lease goes month to month after Nov 30, 2026. Tell Jordan if you want to renew.',
-    });
-    expect(
-      leaseNotice(
-        { ...base, noticeGivenAt: new Date('2026-10-01'), moveOutDate: new Date('2026-11-30') },
-        'Jordan',
-        now,
-      ),
-    ).toMatchObject({ kind: 'move-out', title: 'Move-out Nov 30, 2026' });
-    expect(
-      leaseNotice({ ...base, endDate: new Date('2027-06-30T00:00:00Z') }, 'Jordan', now),
-    ).toBeNull();
+    expect(leaseNotice(base, now)).toEqual({ kind: 'renewal' });
+    expect(leaseNotice({ ...base, term: 'FIXED_THEN_MONTHLY' }, now)).toEqual({ kind: 'renewal' });
+    const gone = { noticeGivenAt: day('2026-10-01'), moveOutDate: day('2026-11-30') };
+    expect(leaseNotice({ ...base, ...gone }, now)).toEqual({ kind: 'move-out', ...gone });
+    // From ninety days before its last day, and not after that.
+    expect(leaseNotice({ ...base, endDate: day('2027-01-12') }, now)).toEqual({ kind: 'renewal' });
+    expect(leaseNotice({ ...base, endDate: day('2027-01-13') }, now)).toBeNull();
+    expect(leaseNotice({ ...base, endDate: day('2026-10-14') }, now)).toEqual({ kind: 'renewal' });
+    expect(leaseNotice({ ...base, endDate: day('2026-10-13') }, now)).toBeNull();
     // The next lease is already set up.
-    expect(leaseNotice({ ...base, followed: true }, 'Jordan', now)).toBeNull();
+    expect(leaseNotice({ ...base, followed: true }, now)).toBeNull();
     // Nothing ends, so nothing needs renewing.
-    expect(leaseNotice({ ...base, term: 'MONTHLY' }, 'Jordan', now)).toBeNull();
-    const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
-    expect(daysToGo(new Date('2026-12-22T21:00:00Z'), day('2027-01-16'))).toBe('25 days to go');
-    expect(daysToGo(day('2027-01-15'), day('2027-01-16'))).toBe('1 day to go');
-    expect(daysToGo(day('2027-01-16'), day('2027-01-16'))).toBe('Ends today');
+    expect(leaseNotice({ ...base, term: 'MONTHLY' }, now)).toBeNull();
+    expect(withoutRenewal(base)).toBe('Your lease ends Nov 30, 2026.');
+    expect(withoutRenewal({ ...base, term: 'FIXED_THEN_MONTHLY' })).toBe(
+      'Your lease goes on month to month.',
+    );
   });
 
-  it('classifies files', () => {
-    expect(fileBadge('application/pdf')).toBe('pdf');
-    expect(fileBadge('image/png')).toBe('img');
+  it('says how a repair stands, with the day somebody comes while it is open', () => {
+    const bookedFor = new Date('2026-10-21T00:00:00Z');
+    expect(repairState({ status: 'NEW', bookedFor: null })).toBe('Received');
+    expect(repairState({ status: 'ASSIGNED', bookedFor: null })).toBe('Scheduled');
+    expect(repairState({ status: 'ASSIGNED', bookedFor })).toBe('Wed, Oct 21');
+    expect(repairState({ status: 'IN_PROGRESS', bookedFor })).toBe('Wed, Oct 21');
+    expect(repairState({ status: 'DONE', bookedFor })).toBe('Done');
+    expect(repairState({ status: 'CANCELLED', bookedFor })).toBe('Cancelled');
+  });
+
+  it('opens only what a browser can show', () => {
+    expect(canPreview('application/pdf')).toBe(true);
+    expect(canPreview('image/png')).toBe(true);
     expect(canPreview('application/msword')).toBe(false);
-  });
-
-  it('turns receipts into activity', () => {
-    const receipt = {
-      paymentId: 'p1',
-      label: 'October rent',
-      amountCents: 185000,
-      status: 'SUCCEEDED' as const,
-      statusLabel: 'Paid' as const,
-      date: new Date('2026-10-01T00:00:00Z'),
-    };
-    const items = buildActivity([receipt]);
-    expect(items[0]).toMatchObject({ title: 'October rent received', tone: 'success' });
-    expect(items[0]!.detail).toContain('$1,850');
-    const check = { ...receipt, method: 'Check 1042' };
-    expect(buildActivity([check])[0]!.detail).toBe('$1,850 · Oct 1 · Check 1042');
   });
 });

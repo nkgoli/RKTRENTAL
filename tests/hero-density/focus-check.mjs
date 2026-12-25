@@ -18,8 +18,7 @@ const SIZES = [
   [820, 1100],
   [390, 844],
 ];
-const HERO =
-  '.summary-band, section[aria-labelledby="rent-due"], section[aria-labelledby="amount-due-title"]';
+const HERO = '.summary-band';
 
 let failures = 0;
 const fail = (msg) => {
@@ -168,7 +167,6 @@ const unit = await manager
   .first()
   .getAttribute('value');
 const MANAGER = [
-  ['/dashboard'],
   ['/leases'],
   ['/tenants'],
   ['/payments'],
@@ -182,14 +180,6 @@ for (const [w, h] of SIZES) {
     await open(manager, path, waitFor);
     await tabThrough(manager, path.split('?')[0], w);
     if (path.startsWith('/roi-analysis')) await roiControls(manager, w);
-  }
-}
-const tenant = await signIn('alex.rivera@email.com', 'AlexDemo#2026');
-for (const [w, h] of SIZES) {
-  await tenant.setViewportSize({ width: w, height: h });
-  for (const path of ['/home', '/pay']) {
-    await open(tenant, path);
-    await tabThrough(tenant, `tenant ${path}`, w);
   }
 }
 await browser.close();

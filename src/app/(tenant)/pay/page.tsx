@@ -1,19 +1,24 @@
-import Link from 'next/link';
-import { Scene } from '@/components/art/Scene';
-import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
-import { Alert } from '@/components/ui/Feedback';
-import { PaymentNotice } from './PaymentNotice';
 import { EmptyState } from '@/components/RouteStates';
+import look from '@/components/look/look.module.css';
+import { TENANT } from '@/components/shell/nav';
+import { Button } from '@/components/ui/Button';
+import { cx } from '@/components/ui/cx';
+import { Alert } from '@/components/ui/Feedback';
 import { requireTenantRole } from '@/lib/auth/access';
 import { graceEnd, isPastGrace } from '@/lib/ledger/core';
-import { dayLabel, formatUsd, loadTenantPayView, monthLabel } from '@/lib/tenant-pay';
+import {
+  formatUsd,
+  loadTenantPayView,
+  nearDay,
+  rentState,
+  type TenantPayView,
+} from '@/lib/tenant-pay';
+import { Fact, Facts } from '../_components/Facts';
+import { Payments, Rent, Section } from '../_components/parts';
+import styles from '../tenant.module.css';
 import { dismissAutopayAction } from './actions';
-import { AddPaymentMethods, PayForm } from './PayForm';
-import { PortalTitle } from '../_components/PortalTitle';
-import portal from '../portal.module.css';
-import styles from './pay.module.css';
-import { unitName } from '@/lib/properties/format';
+import { PaymentMethods, PayForm } from './PayForm';
+import { PaymentNotice } from './PaymentNotice';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +29,7 @@ const notices: Record<string, { tone: 'success' | 'warning' | 'error'; text: str
   paid: { tone: 'success', text: 'Payment received.' },
   pending: {
     tone: 'success',
-    text: 'Bank payment started. It shows as Paid once it clears.',
+    text: 'Bank payment started. It shows as paid once it clears.',
   },
   'paid-not-saved': {
     tone: 'warning',
@@ -50,83 +55,96 @@ const notices: Record<string, { tone: 'success' | 'warning' | 'error'; text: str
   },
   'payment-unconfirmed': {
     tone: 'error',
-    text: 'We could not confirm the payment result. Check your recent receipts before trying again.',
+    text: 'We could not confirm the payment. Check your receipts before you try again.',
   },
   'invalid-amount': {
     tone: 'error',
     text: 'Enter an amount greater than zero and no more than the amount due.',
   },
-  'invalid-method': {
-    tone: 'error',
-    text: 'Choose bank transfer or card using the provider fields. Card and bank numbers are never entered here.',
-  },
+  'invalid-method': { tone: 'error', text: 'Choose bank transfer or card. Nothing was charged.' },
   'method-added': { tone: 'success', text: 'Payment method added.' },
   'method-failed': { tone: 'error', text: 'That payment method could not be added.' },
 };
 
+/** What is asked for: how much, for what, and until when. */
+function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
+  const { lines, totalDueCents, pendingCents, dueDate } = pay.amountDue;
+  const day = (date: Date) => nearDay(date, now);
+  const { mark } = rentState(pay, now);
+  const [only] = lines;
+  const grace = dueDate && !pay.over && pay.graceDays > 0 ? graceEnd(dueDate, pay.graceDays) : null;
+  // One rent that nothing was paid on yet is said by the heading and the amount.
+  const itemized = lines.length > 1 || pendingCents > 0 || only?.paidCents > 0;
+  return (
+    <section
+      className={cx(styles.rent, styles.due)}
+      // Green and blue say that nothing has to be done, and here something can be.
+      data-mark={mark === 'paid' || mark === 'way' ? 'plain' : mark}
+      aria-labelledby="due"
+    >
+      <h2 id="due">{lines.length === 1 ? only.label : 'Balance'}</h2>
+      <p className={styles.sum}>{formatUsd(totalDueCents)}</p>
+      {dueDate && <p>Due {day(dueDate)}</p>}
+      {dueDate && grace && (
+        <p>
+          {isPastGrace(dueDate, pay.graceDays, now)
+            ? 'Grace period ended '
+            : 'No late fee if paid by '}
+          {day(grace)}
+        </p>
+      )}
+      {itemized && (
+        <Facts>
+          {lines.map((line, index) => (
+            <Fact
+              key={line.chargeId ?? index}
+              name={
+                <>
+                  {line.label}
+                  {line.paidCents > 0 && <small>{formatUsd(line.paidCents)} paid</small>}
+                </>
+              }
+            >
+              {formatUsd(line.outstandingCents)}
+            </Fact>
+          ))}
+          {pendingCents > 0 && <Fact name="On its way">−{formatUsd(pendingCents)}</Fact>}
+        </Facts>
+      )}
+      {pay.alsoDueCents > 0 && <p>Another {formatUsd(pay.alsoDueCents)} is due after this</p>}
+    </section>
+  );
+}
+
 export default async function TenantPayPage({ searchParams }: { searchParams: SearchParams }) {
   const session = await requireTenantRole();
-  const params = await searchParams;
-  const notice = params.notice ? notices[params.notice] : undefined;
+  const { notice: code = '' } = await searchParams;
+  const notice = notices[code];
   const now = new Date();
   const view = session.tenantId
     ? await loadTenantPayView(session.organizationId, session.tenantId, now)
     : null;
+  if (!view)
+    return <EmptyState title="No active lease yet" action="Check again" href={TENANT.pay} />;
 
-  if (!view) {
-    return (
-      <>
-        <PortalTitle title="Pay rent" icon="money" />
-        <EmptyState title="No active lease yet" action="Check again" href="/pay" />
-      </>
-    );
-  }
-
-  const { amountDue } = view;
-  const { dueDate, pendingCents } = amountDue;
-  const [onlyLine] = amountDue.lines;
-  const headingMonth = monthLabel(dueDate ?? onlyLine?.dueDate ?? now);
-  const grace = dueDate && !view.over ? graceEnd(dueDate, view.graceDays) : null;
-  // A lone, unpaid "{Month} rent" line just repeats the heading and the total, so it is listed
-  // only when there are several lines, a partial payment, or another kind of charge. What is left
-  // of a lease that is over has no month in its heading.
-  const itemized =
-    view.over ||
-    amountDue.lines.length > 1 ||
-    pendingCents > 0 ||
-    (onlyLine !== undefined &&
-      (onlyLine.paidCents > 0 || onlyLine.label !== `${headingMonth} rent`));
-
+  const open = view.amountDue.totalDueCents > 0;
   return (
     <>
-      <PortalTitle
-        title={
-          !view.over
-            ? `Pay ${headingMonth} rent`
-            : amountDue.totalDueCents > 0
-              ? 'Pay your balance'
-              : 'Payments'
-        }
-        detail={`${view.propertyName}${view.unitLabel ? ` · ${unitName(view.unitLabel)}` : ''}`}
-        icon="money"
-      />
-
       {notice && (
         <PaymentNotice
           tone={notice.tone}
           text={notice.text}
-          code={params.notice}
+          code={code}
           toastText={
-            ['paid', 'pending'].includes(params.notice ?? '') && view.receipts[0]
+            ['paid', 'pending'].includes(code) && view.receipts[0]
               ? `Payment of ${formatUsd(view.receipts[0].amountCents)} submitted`
               : undefined
           }
         />
       )}
-
       {view.hadAutopay && (
         <Alert tone="warning">
-          <form action={dismissAutopayAction} className={styles.autopayGone}>
+          <form action={dismissAutopayAction} className={styles.gone}>
             <p>Autopay isn&rsquo;t available. Please pay here each month.</p>
             <Button type="submit" variant="ghost" size="sm">
               Got it
@@ -134,130 +152,30 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
           </form>
         </Alert>
       )}
-
-      <section className={styles.hero} aria-labelledby="amount-due-title" data-hue="mint">
-        <Scene name="payments" />
-        <div className={styles.heroHead}>
-          <h2 id="amount-due-title">Amount due</h2>
-          {dueDate ? (
-            <Badge tone="info">Due {dayLabel(dueDate, now)}</Badge>
-          ) : pendingCents > 0 ? (
-            <Badge tone="warning">Pending</Badge>
-          ) : (
-            <Badge tone="success">Paid</Badge>
-          )}
-        </div>
-        {amountDue.totalDueCents > 0 ? (
-          <>
-            {itemized && (
-              <dl className={styles.breakdown}>
-                {amountDue.lines.map((line, index) => (
-                  <div key={line.chargeId ?? index} style={{ display: 'contents' }}>
-                    <dt>
-                      {line.label}
-                      {line.paidCents > 0 ? ` (${formatUsd(line.paidCents)} already paid)` : ''}
-                    </dt>
-                    <dd>{formatUsd(line.outstandingCents)}</dd>
-                  </div>
-                ))}
-                {pendingCents > 0 && (
-                  <div style={{ display: 'contents' }}>
-                    <dt>On its way from the bank</dt>
-                    <dd>−{formatUsd(pendingCents)}</dd>
-                  </div>
-                )}
-              </dl>
-            )}
-
-            <div className={styles.totalRow}>
-              {itemized && <strong>Total due</strong>}
-              <strong className={`${portal.total} ${styles.total}`}>
-                {formatUsd(amountDue.totalDueCents)}
-              </strong>
-            </div>
-            {view.alsoDueCents > 0 && (
-              <p className={`muted ${styles.note}`}>
-                Another {formatUsd(view.alsoDueCents)} is due after this.
-              </p>
-            )}
-            {grace && view.graceDays > 0 && (
-              <p className={`muted ${styles.note}`}>
-                {dueDate && isPastGrace(dueDate, view.graceDays, now)
-                  ? 'Grace period ended'
-                  : 'No late fee if paid by'}{' '}
-                {dayLabel(grace, now)}.
-              </p>
-            )}
-          </>
-        ) : (
-          <p className={styles.allPaid}>
-            {pendingCents > 0
-              ? `${formatUsd(pendingCents)} is on its way from the bank.`
-              : 'You’re all paid up.'}
-          </p>
-        )}
-      </section>
-
-      {amountDue.totalDueCents > 0 ? (
+      {open ? <Due pay={view} now={now} /> : <Rent pay={view} now={now} />}
+      {open ? (
         <PayForm
           leaseId={view.leaseId}
           asked={view.asked}
-          totalDueCents={amountDue.totalDueCents}
+          totalDueCents={view.amountDue.totalDueCents}
           passFees={view.passFees}
           methods={view.methods}
         />
       ) : (
-        !view.over && (
-          <section aria-labelledby="payment-method-title">
-            <h2 id="payment-method-title" style={{ fontSize: 16 }}>
-              Payment method
-            </h2>
-            <AddPaymentMethods />
-          </section>
-        )
+        !view.over && <PaymentMethods methods={view.methods} />
       )}
-
-      <section className={`card ${styles.receipts}`} aria-labelledby="receipts-title">
-        <div className="card-header">
-          <h2 id="receipts-title" style={{ fontSize: 16 }}>
-            Recent receipts
-          </h2>
-          <Link href="/lease">Documents →</Link>
-        </div>
-        {view.receipts.length > 0 ? (
-          <ul className={styles.receiptList}>
-            {view.receipts.map((receipt) => (
-              <li className={styles.receipt} key={receipt.paymentId ?? receipt.label}>
-                <span style={{ flex: 1 }}>
-                  <strong style={{ display: 'block', fontSize: 14 }}>{receipt.label}</strong>
-                  <small className="muted">
-                    {dayLabel(receipt.date, now)}
-                    {receipt.method && ` · ${receipt.method}`}
-                  </small>
-                </span>
-                <span style={{ textAlign: 'right' }}>
-                  <strong style={{ display: 'block', fontSize: 14 }}>
-                    {formatUsd(receipt.amountCents)}
-                  </strong>
-                  <Badge
-                    tone={
-                      receipt.status === 'SUCCEEDED'
-                        ? 'success'
-                        : receipt.status === 'PENDING'
-                          ? 'warning'
-                          : 'danger'
-                    }
-                  >
-                    {receipt.statusLabel}
-                  </Badge>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">No receipts yet.</p>
+      <Section
+        id="receipts"
+        title="Receipts"
+        side={!view.receipts.length && <span className={look.mute}>None yet</span>}
+      >
+        {view.receipts.length > 0 && (
+          <Payments
+            receipts={view.receipts}
+            detail={({ date, method }) => [nearDay(date, now), method].filter(Boolean).join(' · ')}
+          />
         )}
-      </section>
+      </Section>
     </>
   );
 }

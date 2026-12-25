@@ -466,6 +466,7 @@ async function createSample(tx: Prisma.TransactionClient, days: SampleDays, file
         organizationId,
         email: 'jordan.mills@rocketrental.example',
         name: 'Jordan Mills',
+        phone: '(512) 555-0100',
         role: 'MANAGER',
       },
       {

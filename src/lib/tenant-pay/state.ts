@@ -1,0 +1,105 @@
+import { dateFormat } from '@/lib/date-format';
+import { formatUsd, graceEnd, isOverdue, startOfUtcDay, type Cents } from '@/lib/ledger/core';
+import { monthLabel, namesOf, type AmountDue } from './core';
+
+/** How a tenant stands with the rent: a color, a few words, and what there is to pay. */
+export type RentState = {
+  mark: 'paid' | 'way' | 'late' | 'soon' | 'plain';
+  title: string;
+  /** Under the title. Can be empty. */
+  line: string;
+  /** What the button says; null when there is nothing to pay. */
+  pay: string | null;
+};
+
+const DAY_MS = 86_400_000;
+const thisYear = dateFormat({ month: 'long', day: 'numeric' });
+const anyYear = dateFormat({ month: 'long', day: 'numeric', year: 'numeric' });
+/** "February 1", with its year when that isn't clear by itself. */
+export const nearDay = (date: Date, now: Date): string =>
+  Math.abs(date.getTime() - now.getTime()) > 300 * DAY_MS ? anyYear(date) : thisYear(date);
+
+/** The next rent, before the ledger has it. */
+type Next = { dueDate: Date; amountCents: Cents } | null;
+
+export function rentState(
+  {
+    amountDue: { lines, totalDueCents, pendingCents },
+    graceDays,
+    over,
+    settled,
+    next,
+  }: {
+    amountDue: Pick<AmountDue, 'lines' | 'totalDueCents' | 'pendingCents'>;
+    graceDays: number;
+    /** They have moved out: this is what is left of it. */
+    over: boolean;
+    settled: { dueDate: Date; way: boolean } | null;
+    next: Next;
+  },
+  now: Date,
+): RentState {
+  const today = startOfUtcDay(now);
+  const day = (date: Date) => nearDay(date, now);
+  const sent = formatUsd(pendingCents);
+  const last = settled && monthLabel(settled.dueDate);
+  // What is on its way isn't asked for again.
+  const open = lines.filter(({ leftCents }) => leftCents > 0);
+  if (!open.length) {
+    if (over)
+      return pendingCents > 0
+        ? { mark: 'way', title: `${sent} is on its way`, line: '', pay: null }
+        : { mark: 'paid', title: 'All paid', line: '', pay: null };
+    const ahead = next && `Next: ${formatUsd(next.amountCents)} on ${day(next.dueDate)}`;
+    if (!last) return { mark: 'plain', title: 'Nothing due', line: ahead ?? '', pay: null };
+    return settled.way
+      ? { mark: 'way', title: `${last} is on its way`, line: `${sent} from your bank`, pay: null }
+      : {
+          mark: 'paid',
+          title: `${last} is paid`,
+          line: ahead ?? 'Nothing else is due',
+          pay: null,
+        };
+  }
+  const [first] = open;
+  const amount = formatUsd(totalDueCents);
+  const rent = open.length === 1 && first.kind === 'RENT' ? monthLabel(first.dueDate) : null;
+  const what = namesOf(open.map(({ label }) => label));
+  const pay = `Pay ${rent ?? amount}`;
+  const late = open.filter((line) => isOverdue(line, graceDays, now)).length;
+  if (over)
+    return { mark: late ? 'late' : 'soon', title: `${amount} left to pay`, line: what, pay };
+  if (late)
+    return rent
+      ? {
+          mark: 'late',
+          title: `${rent} is late`,
+          line: `${amount} was due ${day(first.dueDate)}`,
+          pay,
+        }
+      : {
+          mark: 'late',
+          title: `${amount} is ${late === open.length ? 'late' : 'due'}`,
+          line: what,
+          pay,
+        };
+  if (first.dueDate <= today) {
+    const until = graceEnd(first.dueDate, graceDays);
+    const by = until.getTime() === today.getTime() ? 'today' : `by ${day(until)}`;
+    return {
+      mark: 'soon',
+      title: `${rent ?? amount} is due`,
+      line: rent ? `${amount} ${by}` : what,
+      pay,
+    };
+  }
+  // All of it is still to come.
+  return last
+    ? {
+        mark: settled.way ? 'way' : 'paid',
+        title: `${last} is ${settled.way ? 'on its way' : 'paid'}`,
+        line: `Next: ${amount} on ${day(first.dueDate)}`,
+        pay,
+      }
+    : { mark: 'plain', title: `${amount} due ${day(first.dueDate)}`, line: what, pay };
+}

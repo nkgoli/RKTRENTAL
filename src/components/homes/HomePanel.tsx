@@ -19,6 +19,7 @@ import {
 import type { Building, Home, Homes, OpenRepair, Person } from '@/lib/homes/types';
 import { addMonths } from '@/lib/ledger/core';
 import type { RepairStage } from '@/lib/maintenance/stages';
+import { callTo } from '@/lib/phone';
 import { initials } from '@/lib/properties/format';
 import look from '../look/look.module.css';
 import { Door, MoreMenu, Panel } from '../look/Panel';
@@ -39,7 +40,6 @@ export type HomeForm = {
 };
 type Start = (kind: HomeForm['kind'], repair?: Pick<HomeForm, 'repair' | 'stage'>) => void;
 
-const call = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;
 const write = (people: Person[]) => `mailto:${people.flatMap(({ email }) => email ?? [])}`;
 
 /** Everything about one home, beside the page it was opened from. */
@@ -146,7 +146,7 @@ export function HomePanel({
                 <a
                   className={look.ghost}
                   aria-label={`Call ${person.name}`}
-                  href={call(person.phone)}
+                  href={callTo(person.phone)}
                 >
                   <Icon name="phone" size={20} />
                 </a>

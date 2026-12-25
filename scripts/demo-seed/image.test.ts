@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HUES } from '../../src/components/art/hues';
 import { picturePng, SCENES } from './image';
+import { HUES } from './looks';
 
 describe('demo gallery pictures', () => {
   it('draws every scene as a small PNG, the same each time', () => {

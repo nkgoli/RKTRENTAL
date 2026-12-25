@@ -1,39 +1,6 @@
 {
   "note": "Rendered budgets for measure.mjs --check: final heights and following-panel positions plus 6px tolerance, exact hero gaps, required content, and the original (pre-hero-density) Screening report layout. \"original\" is the pre-hero-density height for reference.",
   "heroes": {
-    "/dashboard @desktop": {
-      "height": 241,
-      "nextTop": 411,
-      "gap": 24,
-      "text": ["Rent collection", "Open rent roll", "Occupancy", "Open repairs"]
-    },
-    "/dashboard @tablet": {
-      "height": 320,
-      "nextTop": 550,
-      "gap": 24,
-      "text": ["Rent collection", "Open rent roll", "Occupancy", "Open repairs"]
-    },
-    "/dashboard @mobile": {
-      "height": 416,
-      "nextTop": 690,
-      "gap": 24,
-      "text": ["Rent collection", "Open rent roll", "Occupancy", "Open repairs"]
-    },
-    "/properties @desktop": {
-      "height": 241,
-      "nextTop": 411,
-      "gap": 24
-    },
-    "/properties @tablet": {
-      "height": 280,
-      "nextTop": 490,
-      "gap": 24
-    },
-    "/properties @mobile": {
-      "height": 311,
-      "nextTop": 565,
-      "gap": 24
-    },
     "/tenants @desktop": {
       "height": 237,
       "nextTop": 496,
@@ -195,51 +162,9 @@
       "nextTop": 984,
       "gap": 24,
       "text": ["Suggested rent", "Comp median", "Listed rent", "Saved market rent"]
-    },
-    "/home @desktop": {
-      "height": 209,
-      "nextTop": 454,
-      "gap": 20,
-      "text": ["Pay now", "your property manager"]
-    },
-    "/home @tablet": {
-      "height": 190,
-      "nextTop": 385,
-      "gap": 20,
-      "text": ["Pay now", "your property manager"]
-    },
-    "/home @mobile": {
-      "height": 243,
-      "nextTop": 431,
-      "gap": 20,
-      "text": ["Pay now", "your property manager"]
-    },
-    "/pay @desktop": {
-      "height": 188,
-      "nextTop": 464,
-      "gap": 20,
-      "text": ["Amount due", "Total due"]
-    },
-    "/pay @tablet": {
-      "height": 188,
-      "nextTop": 415,
-      "gap": 20,
-      "text": ["Amount due", "Total due"]
-    },
-    "/pay @mobile": {
-      "height": 188,
-      "nextTop": 406,
-      "gap": 20,
-      "text": ["Amount due", "Total due"]
     }
   },
   "original": {
-    "/dashboard @desktop": 435,
-    "/dashboard @tablet": 388,
-    "/dashboard @mobile": 479,
-    "/properties @desktop": 435,
-    "/properties @tablet": 340,
-    "/properties @mobile": 364,
     "/tenants @desktop": 428,
     "/tenants @tablet": 336,
     "/tenants @mobile": 390,
@@ -269,13 +194,7 @@
     "/roi-analysis @mobile": 617,
     "/rent-analysis @desktop": 455,
     "/rent-analysis @tablet": 431,
-    "/rent-analysis @mobile": 539,
-    "/home @desktop": 273,
-    "/home @tablet": 198,
-    "/home @mobile": 263,
-    "/pay @desktop": 226,
-    "/pay @tablet": 210,
-    "/pay @mobile": 208
+    "/rent-analysis @mobile": 539
   },
   "report": {
     "screening report @desktop": [

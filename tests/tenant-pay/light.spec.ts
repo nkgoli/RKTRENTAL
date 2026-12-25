@@ -13,37 +13,35 @@ for (const width of [1280, 390]) {
     await page.goto('/pay');
     const amount = page.getByRole('textbox', { name: 'Amount' });
     await expect(amount).toBeVisible();
-    await page.screenshot({
-      path: `tests/tenant-pay/evidence/${process.env.PAY_EVIDENCE_PHASE ?? 'after'}-${width}.png`,
-      fullPage: true,
-    });
-    await page.screenshot({
-      path: `tests/tenant-pay/evidence/${process.env.PAY_EVIDENCE_PHASE ?? 'after'}-viewport-${width}.png`,
-    });
+    await page.screenshot({ path: `test-results/tenant-pay-${width}.png`, fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    // The button to pay with is on the first screen of a phone, whatever stands above it.
+    if (width === 390) await expect(page.locator('#review-payment')).toBeInViewport({ ratio: 1 });
     await amount.fill('500.00');
     await amount.press('Enter');
     const review = page.getByRole('dialog', { name: 'Confirm payment' });
     await expect(review.getByRole('button', { name: 'Cancel' })).toBeFocused();
-    await expect(review).toContainText('$500');
+    await expect(review.getByRole('definition')).toContainText(['Bank transfer', '$500', '$500']);
     await page.keyboard.press('Tab');
     await expect(review.getByRole('button', { name: 'Pay $500' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Pay $500' })).toBeFocused();
     await page.getByRole('radio', { name: /^Card/ }).check();
     await page.getByRole('button', { name: /^Pay \$/ }).click();
-    await expect(review).toContainText('Card fee (2.9%)');
-    await expect(review).toContainText('$14.50');
-    await expect(review).toContainText('$514.50');
-    await page.screenshot({
-      path: `tests/tenant-pay/evidence/${process.env.PAY_EVIDENCE_PHASE ?? 'after'}-review-${width}.png`,
-      fullPage: true,
-    });
-    await review.scrollIntoViewIfNeeded();
-    await page.screenshot({
-      path: `tests/tenant-pay/evidence/${process.env.PAY_EVIDENCE_PHASE ?? 'after'}-review-viewport-${width}.png`,
-    });
+    await expect(review.getByRole('term')).toHaveText([
+      'Pay with',
+      'Amount',
+      'Card fee (2.9%)',
+      'Total charged',
+    ]);
+    await expect(review.getByRole('definition')).toContainText([
+      'Card',
+      '$500',
+      '$14.50',
+      '$514.50',
+    ]);
+    await page.screenshot({ path: `test-results/tenant-pay-review-${width}.png` });
   });
 }

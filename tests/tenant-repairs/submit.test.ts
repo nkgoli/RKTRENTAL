@@ -24,7 +24,8 @@ const image = () => new File(['image'], 'tap.png', { type: 'image/png' });
 async function post(patch: Record<string, string | File[]> = {}) {
   const form = new FormData();
   for (const [key, value] of Object.entries({
-    category: 'Plumbing',
+    category: 'Water',
+    where: 'Kitchen',
     entry: 'home',
     urgency: 'HIGH',
     description: 'Sink leaking',
@@ -40,39 +41,55 @@ it('requires a tenant session and scopes the request to the active lease unit', 
   expect((await post()).headers.get('Location')).toBe('/sign-in');
   expect(mocks.create).not.toHaveBeenCalled();
   mocks.session.mockResolvedValue({ role: 'TENANT' });
-  expect((await post()).headers.get('Location')).toContain('submitted');
-  expect(mocks.create.mock.calls[0][1]).toMatchObject({ unitId: 'own-unit', priority: 'HIGH' });
-  expect(mocks.create.mock.calls[0][1].description).toContain('Entry permission:');
+  expect((await post()).headers.get('Location')).toBe('/repairs?notice=submitted');
+  expect(mocks.create.mock.calls[0][1]).toEqual({
+    unitId: 'own-unit',
+    title: 'Sink leaking',
+    priority: 'HIGH',
+    description:
+      'Category: Water\nWhere: Kitchen\nEntry permission: I need to be home — call first\n\nSink leaking',
+  });
+});
+it('takes a repair without a room', async () => {
+  expect((await post({ where: '' })).headers.get('Location')).toBe('/repairs?notice=submitted');
+  expect(mocks.create.mock.calls[0][1].description).not.toContain('Where:');
 });
 it.each([
   ['category', 'Invalid'],
+  ['where', 'Attic of somebody else'],
   ['entry', 'invalid'],
   ['urgency', 'invalid'],
   ['description', '   '],
 ])('rejects invalid %s', async (key, value) => {
-  expect((await post({ [key]: value })).headers.get('Location')).toContain('notice=invalid');
+  expect((await post({ [key]: value })).headers.get('Location')).toBe(
+    '/repairs/new?notice=invalid',
+  );
   expect(mocks.create).not.toHaveBeenCalled();
 });
 it('rejects missing lease, excessive count and non-image files before mutation', async () => {
   mocks.lease.mockResolvedValue(null);
-  expect((await post()).headers.get('Location')).toContain('no-lease');
-  expect(
-    (await post({ photos: Array.from({ length: 6 }, image) })).headers.get('Location'),
-  ).toContain('too-many-photos');
+  expect((await post()).headers.get('Location')).toBe('/repairs/new?notice=no-lease');
+  expect((await post({ photos: Array.from({ length: 6 }, image) })).headers.get('Location')).toBe(
+    '/repairs/new?notice=too-many-photos',
+  );
   expect(
     (await post({ photos: [new File(['x'], 'x.txt', { type: 'text/plain' })] })).headers.get(
       'Location',
     ),
-  ).toContain('bad-photo');
+  ).toBe('/repairs/new?notice=bad-photo');
   expect(mocks.create).not.toHaveBeenCalled();
 });
-it('preserves a created request and prior photo when a later upload fails', async () => {
-  mocks.photo
-    .mockResolvedValueOnce({})
-    .mockRejectedValueOnce(new MaintenanceError('Upload failed'));
+it.each([
+  ['the repair', new MaintenanceError('Choose an image file')],
+  ['the storage', new Error('S3 PUT failed (503)')],
+])('keeps the repair and its other photos when %s refuses one', async (_, refusal) => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  mocks.photo.mockResolvedValueOnce({}).mockRejectedValueOnce(refusal).mockResolvedValueOnce({});
   const response = await post({ photos: [image(), image(), image()] });
   expect(response.status).toBe(303);
-  expect(response.headers.get('Location')).toContain('photo-failed');
+  expect(response.headers.get('Location')).toBe('/repairs?notice=photo-failed');
   expect(mocks.create).toHaveBeenCalledTimes(1);
-  expect(mocks.photo).toHaveBeenCalledTimes(2);
+  expect(mocks.photo).toHaveBeenCalledTimes(3);
+  expect(log).toHaveBeenCalledWith('A photo of a repair could not be kept', refusal);
+  log.mockRestore();
 });

@@ -16,4 +16,4 @@ export const line = (words: string | RegExp) => (_text: string, element: Element
   ![...element.children].some((child) => says(child, words));
 
 /** The words of a piece of html, without its tags. */
-export const wordsOf = (html: string) => html.replace(/<[^>]+>/g, '');
+export const wordsOf = (html: string) => html.replace(/<[^>]+>/g, '').replaceAll('\u00a0', ' ');

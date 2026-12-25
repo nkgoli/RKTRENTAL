@@ -99,8 +99,9 @@ it('keeps manager, tenant and public recovery destinations distinct', async () =
   expect(todayError).toContain('Try again');
   expect(todayError).not.toContain('Back to Today');
 
+  // The bar above a tenant's pages has the first heading.
   const tenantError = renderToStaticMarkup(<TenantError error={error} reset={reset} />);
-  expect(tenantError).toContain('<h1>Something went wrong</h1>');
+  expect(tenantError).toContain('<h2>Something went wrong</h2>');
   expect(tenantError).toContain('href="/home"');
   expect(tenantError).toContain('Back to home');
 

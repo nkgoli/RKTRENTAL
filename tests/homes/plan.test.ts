@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floorFromNumber, floorPlan, homeNames, tileNumbers } from '@/lib/homes/plan';
+import { floorFromNumber, floorPlan, homeName, homeNames, tileNumbers } from '@/lib/homes/plan';
 
 const plan = (numbers: string[], floors: Record<string, number> = {}) => {
   const { columns, homes } = floorPlan(numbers.map((no) => ({ no, floor: floors[no] ?? null })));
@@ -13,6 +13,9 @@ it('leaves off what every home of a building shares', () => {
   expect(tileNumbers(['Unit 1', 'Loft 2'])).toEqual(['Unit 1', 'Loft 2']);
   expect(tileNumbers([' 4B ', '5'])).toEqual(['4B', '5']);
   expect(tileNumbers([])).toEqual([]);
+  // Of one home alone nobody can tell what they share.
+  expect(tileNumbers(['Townhome 6'])).toEqual(['6']);
+  expect(tileNumbers(['Garage apartment'])).toEqual(['Garage apartment']);
 });
 
 it('calls a home by its building and number, and a house by its own name', () => {
@@ -38,6 +41,9 @@ it('calls a home by its building and number, and a house by its own name', () =>
   ]);
   expect(names.get('a')).toEqual({ no: '6', name: 'Cedar Row 6' });
   expect(names.get('e')!.no).toBe('');
+  // By itself, as its tenant reads it.
+  expect(homeName(unit('a', 'row', 'Townhome 6'))).toBe('Cedar Row 6');
+  expect(homeName(unit('e', 'oak', 'Main', true))).toBe('Oak Bend House');
 });
 
 it('reads the floor from a number that has one', () => {

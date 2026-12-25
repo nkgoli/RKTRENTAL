@@ -377,7 +377,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         const home = await loadFormerHome(zoe.scope, now, client);
         expect(home).toMatchObject({
           leaseId: zoe.id,
-          premises: 'Maple Court · Unit 1',
           pay: {
             leaseId: zoe.id,
             over: true,
@@ -389,7 +388,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           now,
           files: { list: async () => [] },
         });
-        expect(papers).toMatchObject({ leaseId: zoe.id, over: true, photos: [], notice: null });
+        expect(papers).toMatchObject({
+          ...{ leaseId: zoe.id, premises: 'Maple Court 1' },
+          ...{ over: true, photos: [], notice: null },
+        });
         await expect(
           readTenantUnitPhoto(
             zoe.scope,

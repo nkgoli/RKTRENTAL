@@ -60,15 +60,7 @@ describe('hero density', () => {
   });
 
   it('budgets every requested hero below its original height at all three widths', () => {
-    const required = [
-      '/dashboard',
-      '/leases',
-      '/tenants',
-      '/roi-analysis',
-      '/rent-analysis',
-      '/home',
-      '/pay',
-    ];
+    const required = ['/leases', '/tenants', '/roi-analysis', '/rent-analysis'];
     for (const route of required)
       for (const vp of ['desktop', 'tablet', 'mobile']) {
         const budget = budgets.heroes[`${route} @${vp}`];

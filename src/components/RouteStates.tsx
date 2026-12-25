@@ -62,13 +62,7 @@ export function EmptyState({
  * the content shimmers, shaped like the destination: a KPI row and rows for lists, a hero and
  * two cards for detail pages, a tab strip plus a chart block for analysis.
  */
-export function LoadingState({
-  tenant = false,
-  variant = 'list',
-}: {
-  tenant?: boolean;
-  variant?: 'list' | 'detail' | 'analysis';
-}) {
+export function LoadingState({ variant = 'list' }: { variant?: 'list' | 'detail' | 'analysis' }) {
   return (
     <div
       className={cx(styles.loading, styles[variant])}
@@ -78,7 +72,6 @@ export function LoadingState({
       aria-busy="true"
     >
       <span className={styles.srOnly}>Loading page…</span>
-      {tenant && <div className={styles.heading} aria-hidden="true" />}
       {variant === 'analysis' && <div className={styles.tabs} aria-hidden="true" />}
       {variant !== 'detail' && (
         <div className={styles.grid} aria-hidden="true">

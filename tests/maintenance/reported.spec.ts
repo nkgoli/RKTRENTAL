@@ -14,8 +14,10 @@ async function signIn(page: Page, address: string, landing: RegExp) {
 }
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 const input = (date: Date) => date.toISOString().slice(0, 10);
-const short = (date: Date, year?: 'numeric') =>
-  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year, timeZone: 'UTC' });
+const written = (date: Date, options: Intl.DateTimeFormatOptions) =>
+  date.toLocaleDateString('en-US', { day: 'numeric', timeZone: 'UTC', ...options });
+const short = (date: Date) => written(date, { month: 'short', year: 'numeric' });
+const reported = (date: Date) => `Reported ${written(date, { month: 'long' })}`;
 
 for (const width of [1440, 390])
   test(`a repair a tenant phones in at ${width}`, async ({ page, browser }) => {
@@ -41,16 +43,16 @@ for (const width of [1440, 390])
     await form.getByRole('button', { name: 'Save repair', exact: true }).click();
     await page.getByRole('link', { name: 'Back to tenant', exact: true }).click();
     const row = repairs.locator('[id^="request-"]').filter({ hasText: title });
-    await expect(row).toContainText(short(daysAgo(3), 'numeric'));
+    await expect(row).toContainText(short(daysAgo(3)));
     await expect(row).toContainText('New');
     expect(await fits()).toBe(true);
 
-    // It is the tenant's own request: with its day, and open for their comments.
+    // It is the tenant's own repair: with its day, and open for their comments.
     const portal = await browser.newPage({ viewport });
     await signIn(portal, tenant.email, /\/home$/);
     await portal.goto('/repairs');
     const card = portal.locator('article').filter({ hasText: title });
-    await expect(card).toContainText(`Submitted ${short(daysAgo(3))}`);
+    await expect(card).toContainText(reported(daysAgo(3)));
     await card.getByLabel(`Add a comment to ${title}`).fill('It drips all night.');
     await card.getByRole('button', { name: 'Send' }).click();
     await expect(portal.getByText('Comment added.')).toBeVisible();
@@ -63,11 +65,11 @@ for (const width of [1440, 390])
     await page.getByLabel('Reported by').selectOption('Manager');
     await page.getByLabel('Date reported').fill(input(daysAgo(5)));
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(record).toContainText(short(daysAgo(5), 'numeric'));
+    await expect(record).toContainText(short(daysAgo(5)));
     await expect(record.getByRole('link', { name: tenant.name })).toHaveCount(0);
     expect(await fits()).toBe(true);
     await portal.reload();
-    await expect(card).toContainText(`Submitted ${short(daysAgo(5))}`);
+    await expect(card).toContainText(reported(daysAgo(5)));
     await expect(card.getByRole('button', { name: 'Send' })).toHaveCount(0);
     await portal.close();
   });

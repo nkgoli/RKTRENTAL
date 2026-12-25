@@ -36,8 +36,6 @@ describe('shared palette', () => {
     ['design-primary', 'design-background'],
     ['design-muted', 'design-background'],
     ['design-accent', 'rr-primary-tint'],
-    ['rr-sky', 'rr-hero'],
-    ['rr-hero-muted', 'rr-hero'],
     ['rr-ok', 'rr-ok-bg'],
     ['rr-warn', 'rr-warn-bg'],
     ['design-danger', 'rr-bad-bg'],
@@ -54,8 +52,6 @@ describe('shared palette', () => {
 
   it.each([
     ['rr-border-strong', 'design-surface'],
-    ['rr-hero-track', 'rr-hero'],
-    ['rr-sky', 'rr-hero-track'],
     ['chart-target', 'chart-1'],
     ['chart-1', 'design-surface'],
     ['chart-2', 'design-surface'],

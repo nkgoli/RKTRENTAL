@@ -17,7 +17,7 @@ import { useSection } from './section';
 import styles from './shell.module.css';
 import { Count, WaitingContext } from './waiting';
 
-export type ManagerUser = { name: string; role: string; initials: string };
+export type ManagerUser = { name: string; role: string; initials: string; phone?: string | null };
 
 const defaultUser: ManagerUser = { name: 'Jordan Mills', role: 'Property manager', initials: 'JM' };
 const ACCOUNT = MANAGER_PAGES.filter(({ place, hidden }) => place === 'account' && !hidden);
@@ -116,6 +116,7 @@ export function ManagerShell({
             name={user.name}
             description={user.role}
             links={ACCOUNT}
+            phone={user.phone}
           />
         </header>
         {finding && <Finder close={shut} />}

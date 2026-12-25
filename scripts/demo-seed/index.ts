@@ -17,12 +17,11 @@ import { STEP } from '../../src/lib/lease-create/types';
 import { validateReview } from '../../src/lib/lease-create/validation';
 import { createStorageAdapter } from '../../src/lib/storage/config';
 import { photoLimits } from '../../src/lib/storage/photo-limits';
-import { homeKind } from '../../src/components/art/HomeArt';
-import { HUES, hueOf, type Hue } from '../../src/components/art/hues';
 import { picturePng, type SceneName } from './image';
 import { planApplications } from './applications';
 import { assertDemoTarget } from './guard';
 import { demoDraft, type Held } from './leases';
+import { homeKind, HUES, hueOf, type Hue } from './looks';
 import { planNext } from './next';
 import {
   assertNoLeaseOverlap, listedRent, pickInt, planPortfolio, prng, properties,
@@ -65,7 +64,7 @@ async function seedDatabase() {
   await prisma.organization.create({ data: { id: organizationId, name: 'RocketRental Demo',
     minIncomeTimes: 3, minCreditScore: 650 } });
   await prisma.user.createMany({ data: [
-    { id: 'seed-jordan-mills', organizationId, name: 'Jordan Mills', email: 'jordan.mills@example.com', role: 'MANAGER', passwordHash: await hashPassword('JordanDemo#2026') },
+    { id: 'seed-jordan-mills', organizationId, name: 'Jordan Mills', email: 'jordan.mills@example.com', phone: '(512) 555-0100', role: 'MANAGER', passwordHash: await hashPassword('JordanDemo#2026') },
     { id: 'seed-harbor-owner', organizationId, name: 'Demo Holdings LLC', email: 'owner@example.com', role: 'OWNER' },
   ] });
 
@@ -375,7 +374,6 @@ async function seedDatabase() {
       const id = `demo-property-photo-${property.slug}-${image}`;
       const key = `demo/${id}.png`;
       const [label, scene] = propertyViews[image]!;
-      // The app draws a home from its property's id; its photos keep the same colours.
       payloads.push({ key, hue: hueOf(propertyId(property.slug)),
         scene: scene ?? homeKind(plan.units.filter((unit) => unit.propertySlug === property.slug).length) });
       photos.push({ id, organizationId, propertyId: propertyId(property.slug), kind: 'PHOTO',

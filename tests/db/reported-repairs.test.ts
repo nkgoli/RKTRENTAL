@@ -98,7 +98,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reported repairs (Postg
       reportedOn: day(-3),
     });
     const own = await loadTenantRepairs(tom);
-    expect(own?.requests).toMatchObject([
+    expect(own?.repairs).toMatchObject([
       { id, tenantId: h.tenant.id, createdAt: new Date(`${day(-3)}T12:00:00.000Z`) },
     ]);
     await addRequestComment(tom, id, 'It is getting worse.');

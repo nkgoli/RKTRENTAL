@@ -1,227 +1,88 @@
+/* A tenant's pages are one column, made for a phone. */
 .shell {
+  /* Buttons and fields as tall as a finger, and where every line begins. */
+  --rr-control: 44px;
+  --rr-side: 16px;
+  display: flex;
+  flex-direction: column;
   max-width: 640px;
   min-height: 100dvh;
-  --rr-h2: 18px;
-  /* Fields as tall as the buttons. */
-  --rr-control: 44px;
+  margin-inline: auto;
+  background: var(--design-surface);
+  font-variant-numeric: tabular-nums;
 }
-
-.header {
+.bar {
   position: sticky;
   top: 0;
   z-index: 20;
-  min-height: 64px;
-  padding: 10px 16px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 56px;
+  padding: 0 var(--rr-side);
+  border-bottom: 1px solid transparent;
+  background: var(--design-surface);
 }
-
-/* Room to press around the mark, which itself stands on the page's line. */
-.header :global(.brand-mark) {
-  width: 44px;
-  height: 44px;
-  margin-left: -4px;
-  transform: none;
-  background: transparent;
-  box-shadow: none;
+.bar[data-over] {
+  border-color: var(--rr-border);
 }
-.header :global(.brand-mark svg) {
-  width: 36px;
-  height: 36px;
-}
-.wordmark,
-.topTabs {
-  display: none;
-}
-/* A wash of the page's own colour behind its title, as on the manager's side. */
-.body {
-  gap: 20px;
-  padding: 20px 16px 100px;
+.bar h1 {
+  flex: 1;
   min-width: 0;
-  background: radial-gradient(760px 260px at 72% -110px, var(--hue-tint), transparent 74%) no-repeat;
+  margin: 0;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.body > * {
+/* The arrow itself stands on the page's line. */
+.back {
+  margin-left: -14px;
+}
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-width: 0;
+  outline: none;
 }
-.body :global(.card),
-.body :global(.phone-hero) {
-  box-shadow: none;
-}
-.body :global(.phone-hero) {
-  border-top: 3px solid var(--design-primary);
-}
-.body :global(.amount) {
-  font-variant-numeric: tabular-nums;
-  font-size: 30px;
-}
-.body :global(.tile-grid) {
-  gap: 8px;
-}
-.body :global(.tile) {
-  padding: 12px;
-  gap: 6px;
+.main > * {
   min-width: 0;
 }
-.body :global(.tile small) {
-  line-height: 1.45;
+/* Nothing is above it that it has to be kept apart from. */
+.main > section:first-of-type,
+.main > form:first-of-type > section:first-of-type {
+  border-top: 0;
 }
-.body :global(.tile-icon) {
-  width: 28px;
-  height: 28px;
+.main > :global(.alert) {
+  margin: 0 var(--rr-side) 16px;
 }
-.body :global(.card-header),
-.body :global(.row.between) {
-  gap: 8px;
-  flex-wrap: wrap;
+/* The bar stays, so nothing may come to a stop behind it. */
+.main [id],
+.main :is(a, button, input, select, textarea) {
+  scroll-margin-block: 72px 100px;
 }
-.body :global(.kv) {
-  gap: 8px 12px;
-}
-.body :global(.kv dd) {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-.body :global(.file-meta strong) {
-  overflow-wrap: anywhere;
-}
-.body :global(.btn),
-.body :global(.check) {
-  min-height: 44px;
-}
-.body :global(.field input),
-.body :global(.field select),
-.body :global(.field textarea) {
+/* A phone zooms in on fields with smaller letters. */
+.main :is(input, select, textarea) {
   font-size: 16px;
 }
-.body :global(.option) {
-  padding: 12px;
-  cursor: pointer;
-}
-.body :global(.option input),
-.body :global(.check input) {
-  flex: none;
-}
-.body [id] {
-  scroll-margin-top: 84px;
-}
-.body :is(input, textarea, select, button, a) {
-  scroll-margin-block: 90px;
-}
 
-.navigation {
-  position: fixed;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(100%, 640px);
-  z-index: 30;
-  padding: 6px 8px max(8px, env(safe-area-inset-bottom));
-}
-.navigation a {
-  min-height: 52px;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 600;
-  border-top: 3px solid transparent;
-  border-radius: 0 0 8px 8px;
-}
-.navigation a:global(.active) {
-  border-color: transparent;
-  border-radius: var(--rr-control-radius);
-}
-.navigation a::before {
-  display: none;
-}
-
-@media (min-width: 600px) {
-  .body {
-    padding: 24px 24px 100px;
-  }
-  .header {
-    padding-inline: 24px;
-  }
-}
-@media (max-width: 400px) {
+@media (min-width: 640px) {
   .shell {
-    border: 0;
+    --rr-side: 24px;
   }
-}
-
-.navigation svg {
-  width: 18px;
-  height: 18px;
-  flex: none;
-}
-
-@media (min-width: 900px) {
-  .shell {
-    max-width: none;
-    border: 0;
+  .bar {
+    height: 64px;
   }
-  .header {
-    gap: 14px;
-    padding-inline: max(24px, calc(50% - 456px));
+  .bar h1 {
+    font-size: 20px;
+    line-height: 28px;
   }
-  .body {
-    width: 100%;
-    padding: 32px max(24px, calc(50% - 456px)) 48px;
-  }
-  .navigation {
-    display: none;
-  }
-  /* The active tab beside the name already says which page this is. */
-  .header :global(.title) {
-    display: none;
-  }
-  /* The mark and the name as large and as close as on every other page. */
-  .header :global(.brand-mark) {
-    margin-left: -6px;
-  }
-  .header :global(.brand-mark svg) {
-    width: 32px;
-    height: 32px;
-  }
-  .wordmark {
-    display: block;
-    margin-left: -10px;
-    color: var(--rr-hero);
-    font: 600 22px var(--design-heading-font);
-    letter-spacing: -0.035em;
-  }
-  .topTabs {
-    display: flex;
-    gap: 6px;
-    margin-inline: auto;
-  }
-  .topTabs a {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    min-height: 44px;
-    padding: 0 16px 0 7px;
-    border-radius: 13px;
-    color: var(--design-muted);
-    font-size: 14px;
-    font-weight: 500;
-  }
-  .topTabs svg {
-    width: 30px;
-    height: 30px;
-    padding: 6px;
-    border-radius: 9px;
-    background: var(--hue-tint);
-    color: var(--hue-ink);
-  }
-  .topTabs a:hover,
-  .topTabs a[aria-current] {
-    background: var(--hue-tint);
-    color: var(--design-text);
-  }
-  .topTabs a[aria-current] {
-    font-weight: 600;
-  }
-  .topTabs a:hover svg,
-  .topTabs a[aria-current] svg {
-    background: var(--hue);
-    color: var(--hue-on);
+  .main {
+    padding-bottom: 40px;
   }
 }

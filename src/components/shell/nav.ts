@@ -147,13 +147,25 @@ export const ADD: { key: string; label: string; href: string; icon: IconName }[]
   { key: 'home', label: 'Home', href: '/properties/new', icon: 'homes' },
 ];
 
-export type TenantTab = { label: string; href: string; icon: IconName };
-export const tenantTabs: TenantTab[] = [
-  { label: 'Home', href: '/home', icon: 'home' },
-  { label: 'Pay', href: '/pay', icon: 'money' },
-  { label: 'Lease', href: '/lease', icon: 'file' },
-  { label: 'Repairs', href: '/repairs', icon: 'fix' },
-];
+/** The tenant's pages. Home leads to all of them. */
+export const TENANT = {
+  home: '/home',
+  pay: '/pay',
+  lease: '/lease',
+  repairs: '/repairs',
+  report: '/repairs/new',
+} as const;
+
+/** What the bar says on a tenant's page. On Home it says what their home is called. */
+export function tenantTitle(pathname: string): string | null {
+  const titles = [
+    [TENANT.report, 'Report a repair'],
+    [TENANT.repairs, 'Repairs'],
+    [TENANT.lease, 'Lease'],
+    [TENANT.pay, 'Payments'],
+  ] as const;
+  return titles.find(([href]) => isActive(pathname, href))?.[1] ?? null;
+}
 
 /** True when `pathname` is `href` or a route nested under it. */
 export function isActive(pathname: string, href: string): boolean {
@@ -170,7 +182,3 @@ export function findManagerPage(pathname: string): ManagerPage | undefined {
 /** The place an address belongs to; the account's own pages belong to none. */
 export const placeOf = (pathname: string): Place | undefined =>
   PLACES.find(({ key }) => key === findManagerPage(pathname)?.place);
-
-export function findTenantTab(pathname: string): TenantTab | undefined {
-  return tenantTabs.find((t) => isActive(pathname, t.href));
-}

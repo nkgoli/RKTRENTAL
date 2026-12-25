@@ -8,57 +8,81 @@ vi.mock('@/app/(tenant)/home/actions', () => ({ answerOfferAction: answer }));
 
 import { NewLease } from '@/app/(tenant)/home/NewLease';
 import type { OfferedLease } from '@/lib/tenant-portal/core';
+import { browserParts } from '../lease-editor/fixture';
 
 const offer: OfferedLease = {
   ...{ id: 'o1', rentCents: 204_000, nowCents: 198_000, from: '2027-04-01', until: '2028-03-31' },
   ...{ otherwise: 'Your lease ends Mar 31, 2027.', answer: null, answered: null },
 };
-const show = (over: Partial<OfferedLease> = {}, email: string | null = 'jo@example.com') =>
-  render(<NewLease offer={{ ...offer, ...over }} manager={{ name: 'Jo', email }} />);
+const says = { ends: 'Ends March 31', from: 'April 1', until: 'Mar 31, 2028', answered: '' };
+const show = (
+  over: Partial<OfferedLease> = {},
+  email: string | null = 'jo@example.com',
+  words: Partial<typeof says> = {},
+) =>
+  render(
+    <NewLease
+      offer={{ ...offer, ...over }}
+      manager={{ name: 'Jo', email, phone: null }}
+      says={{ ...says, ...words }}
+    />,
+  );
 const box = () => screen.getByRole('region', { name: 'New lease' });
-const press = async (name: string) => {
-  await userEvent.click(within(box()).getByRole('button', { name }));
-  return screen.getByRole('dialog');
+/** What the page itself says: a closed dialog stays in it. */
+const outside = () => {
+  const copy = box().cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('dialog').forEach((dialog) => dialog.remove());
+  return copy.textContent;
 };
+const see = async () => {
+  await userEvent.click(within(box()).getByRole('button', { name: 'See the offer' }));
+  return screen.getByRole('dialog', { name: 'New lease' });
+};
+const press = (part: HTMLElement, name: string) =>
+  userEvent.click(within(part).getByRole('button', { name }));
 
 beforeEach(() => {
   vi.resetAllMocks();
-  HTMLDialogElement.prototype.showModal = function () {
-    this.setAttribute('open', '');
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.removeAttribute('open');
-  };
+  browserParts();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.location.hash = '';
+});
 
-it('has the new rent beside the old one, and asks before it takes a yes', async () => {
+it('has the new rent beside the old one, and takes a yes', async () => {
   show();
   expect(box().id).toBe('offer');
-  expect(box().textContent).toMatch(
-    /^New lease\$2,040 a month\$1,980 nowApr 1, 2027 – Mar 31, 2028DeclineAgree/,
+  expect(outside()).toBe('New leaseEnds March 31$2,040 a month from April 1See the offer');
+  const dialog = await see();
+  expect(dialog.querySelector('dl')?.textContent).toBe(
+    'Rent$2,040 a month$1,980 nowStartsApril 1EndsMar 31, 2028',
   );
-  const sure = await press('Agree');
-  expect(sure.textContent).toContain('$2,040 a month, Apr 1, 2027 – Mar 31, 2028');
-  await userEvent.click(within(sure).getByRole('button', { name: 'Cancel' }));
+  await press(dialog, 'Close');
   expect(answer).not.toHaveBeenCalled();
 
   answer.mockResolvedValue(null);
-  await userEvent.click(within(await press('Agree')).getByRole('button', { name: 'Agree' }));
+  await press(await see(), 'Agree');
   expect(answer).toHaveBeenCalledExactlyOnceWith('o1', 'agreed');
-  await waitFor(() => expect(within(box()).getByRole('status').textContent).toBe('Agreed'));
+  const said = await within(box()).findByRole('status');
+  expect(said.textContent).toBe('Agreed');
+  await waitFor(() => expect(document.activeElement).toBe(said));
   expect(within(box()).getByText('The lease to sign comes next.')).toBeTruthy();
-  expect(within(box()).queryByRole('button')).toBeNull();
+  expect(within(box()).queryByRole('button', { name: 'See the offer' })).toBeNull();
 });
 
-it('says what happens after a no, and who to talk to', async () => {
+it('asks once more before it takes a no, and says who to talk to afterwards', async () => {
   show();
   answer.mockResolvedValue(null);
-  const sure = await press('Decline');
+  await press(await see(), 'Decline');
+  expect(answer).not.toHaveBeenCalled();
+  const sure = screen.getByRole('dialog', { name: 'Decline the new lease?' });
   expect(sure.textContent).toContain('Your lease ends Mar 31, 2027.');
-  await userEvent.click(within(sure).getByRole('button', { name: 'Decline' }));
+  await press(sure, 'Back');
+  await press(screen.getByRole('dialog', { name: 'New lease' }), 'Decline');
+  await press(screen.getByRole('dialog', { name: 'Decline the new lease?' }), 'Decline');
   expect(answer).toHaveBeenCalledExactlyOnceWith('o1', 'declined');
-  await waitFor(() => expect(within(box()).getByRole('status').textContent).toBe('Declined'));
+  expect((await within(box()).findByRole('status')).textContent).toBe('Declined');
   expect(within(box()).getByRole('link', { name: 'Jo' }).getAttribute('href')).toBe(
     'mailto:jo@example.com',
   );
@@ -67,24 +91,39 @@ it('says what happens after a no, and who to talk to', async () => {
 it('keeps the question when the answer was refused or did not arrive', async () => {
   show();
   answer.mockResolvedValueOnce({ problem: 'There is a newer offer.' });
-  await userEvent.click(within(await press('Agree')).getByRole('button', { name: 'Agree' }));
-  expect((await within(box()).findByRole('alert')).textContent).toContain(
+  const dialog = await see();
+  await press(dialog, 'Agree');
+  expect((await within(dialog).findByRole('alert')).textContent).toContain(
     'There is a newer offer.',
   );
   answer.mockRejectedValueOnce(new Error('offline'));
-  await userEvent.click(within(await press('Agree')).getByRole('button', { name: 'Agree' }));
+  await press(dialog, 'Agree');
   await waitFor(() =>
-    expect(within(box()).getByRole('alert').textContent).toContain('That didn’t work. Try again.'),
+    expect(within(dialog).getByRole('alert').textContent).toContain('That didn’t work. Try again.'),
   );
-  expect(within(box()).getByRole('button', { name: 'Agree' })).toHaveProperty('disabled', false);
+  expect(within(dialog).getByRole('button', { name: 'Agree' })).toHaveProperty('disabled', false);
+  // Opened again it starts anew.
+  await press(dialog, 'Close');
+  expect(within(await see()).queryByRole('alert')).toBeNull();
 });
 
-it('says when it was answered, and leaves out a rent that stays the same', () => {
-  show({ answer: 'agreed', answered: '2026-12-22', nowCents: 204_000 }, null);
-  expect(within(box()).getByRole('status').textContent).toBe('Agreed Dec 22');
-  expect(within(box()).queryByText(/ now$/)).toBeNull();
+it('opens by itself from the link in the email, while it has no answer', () => {
+  window.location.hash = '#offer';
+  show();
+  expect(screen.getByRole('dialog', { name: 'New lease' })).toBeTruthy();
   cleanup();
-  show({ answer: 'declined', answered: '2026-12-22' }, null);
-  expect(box().textContent).toContain('Changed your mind? Ask Jo.');
+  show({ answer: 'agreed' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('says when it was answered, and leaves out a rent that stays the same', async () => {
+  show({ answer: 'agreed' }, null, { answered: 'December 22' });
+  expect(within(box()).getByRole('status').textContent).toBe('Agreed December 22');
+  cleanup();
+  show({ answer: 'declined' }, null, { answered: 'December 22' });
+  expect(outside()).toContain('Changed your mind? Ask Jo.');
   expect(within(box()).queryByRole('link')).toBeNull();
+  cleanup();
+  show({ nowCents: 204_000 });
+  expect((await see()).querySelector('dl')?.textContent).not.toContain('now');
 });

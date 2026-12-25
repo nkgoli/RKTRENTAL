@@ -135,10 +135,35 @@ out of reach. It is one draft (`WizardDraft`) with two sides, and every change g
 - Edits are saved as a draft with a revision, and leases use the published version. **Publish** stops
   at what is unfinished and at clauses that contradict each other; those can be published anyway.
 
+## The tenant's pages
+
+Tenants have no places. **Home** (`/home`) leads to Payments, Lease, Repairs and Report a repair, and
+each of them leads back (`src/app/(tenant)`, `src/components/shell/TenantShell.tsx`). They are drawn
+for a phone and stay one column on a larger screen.
+
+- **How the rent stands** is worked out once, by `rentState` (`src/lib/tenant-pay/state.ts`): the
+  color, the words and the button. It is on Home and, while nothing is due, on Payments.
+  `loadTenantPayView` has the last rent that is paid (`settled`) and the next one, less what was paid
+  ahead (`next`).
+- **Receipts** are named after what they paid, by the order in which the ledger settles charges
+  (`buildReceipts`).
+- **Paying, reporting and commenting** are plain forms. The server answers with a redirect to the page
+  that says what came of it (`?notice=`), so a reload never sends anything twice.
+- **A slow phone** shows a form before its script is there. `useEarly` (`src/components/ui/early.ts`)
+  hands over what was entered by then. A form that keeps its answers in state needs it.
+- **A repair** has no columns for what it is, where, and whether somebody may come in. They head its
+  description (`composeDescription` and `parseDescription` in `repairs/format.ts`).
+- **Who tenants call or write to** is a manager with a number, else whoever has been there longest
+  (`src/lib/tenant-portal/contact.ts`). Managers enter their number in the menu under their initials.
+- `_components/parts.tsx` reads through the database and belongs to pages; `Facts.tsx`, `Fold.tsx` and
+  `Photo.tsx` can be used in the browser too.
+
 ## Checks
 
 `tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/lease-editor`,
 `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
 `tests/db/{today,homes,money,leasing,choose-applicants,renewal-offers,lease-template,find,recorded-repairs}.test.ts`
 and the browser tests `tests/{today,homes,money,leasing,lease-create,lease-templates}/*.spec.ts`, which
-run at 1440 px and at 390 px.
+run at 1440 px and at 390 px. The tenant's pages have `tests/{tenant-portal,tenant-pay,tenant-repairs}`,
+and `tests/layout/lines.spec.ts` measures at three widths that everything on them stands on the same
+two lines.

@@ -5,7 +5,7 @@ const managerPages = [
   '/dashboard', '/properties', '/tenants', '/leases', '/leases/new', '/applications',
   '/payments', '/money', '/money?property=all', '/returns', '/roi-analysis', '/rent-comps', '/maintenance', '/documents', '/integrations',
 ];
-const tenantPages = ['/home', '/pay', '/lease', '/repairs'];
+const tenantPages = ['/home', '/pay', '/lease', '/repairs', '/repairs/new'];
 
 async function signIn(page: Page, role: 'manager' | 'tenant') {
   await page.goto('/sign-in');
@@ -23,7 +23,9 @@ async function audit(page: Page, path: string, testInfo: { attach: (name: string
   if (path === '/rent-comps') await page.waitForURL(/\/properties\/[^/]+\/units\/[^/?]+\?tab=listing/);
   // The dev server can finish a navigation after the first paint; let it settle before axe injects.
   await page.waitForLoadState('networkidle');
-  await expect(page.locator('main h1').first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  // A tenant's heading stands above the page, so it is there before the page is.
+  await expect(page.locator('main [role="status"][aria-busy="true"]')).toHaveCount(0);
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   const severe = results.violations.filter((violation: { impact?: string | null }) => violation.impact === 'serious' || violation.impact === 'critical');
   await testInfo.attach('axe-results.json', {

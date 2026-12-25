@@ -395,7 +395,7 @@
   font-weight: 400;
 }
 .sec {
-  padding: 16px 24px;
+  padding: 16px var(--rr-side, 24px);
   border-top: 1px solid var(--rr-border);
 }
 .people {
@@ -614,7 +614,7 @@
   .form,
   .acts,
   .nil {
-    padding-inline: 16px;
+    padding-inline: var(--rr-side, 16px);
   }
   .door {
     padding-block: 16px;

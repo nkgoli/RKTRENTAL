@@ -2,12 +2,13 @@ import { getSession } from '@/lib/auth/server-session';
 import { addRequestPhoto, createRequestAsTenant, MaintenanceError } from '@/lib/maintenance';
 import { findTenantLeaseForPortal } from '@/lib/tenant-portal';
 import {
-  CATEGORIES,
   composeDescription,
   ENTRY_OPTIONS,
+  HOW_SOON,
+  KINDS,
   MAX_PHOTOS,
+  ROOMS,
   titleFrom,
-  URGENCY_OPTIONS,
   type EntryChoice,
 } from '../format';
 
@@ -17,7 +18,9 @@ export const runtime = 'nodejs';
 const redirectTo = (path: string) =>
   new Response(null, { status: 303, headers: { Location: path } });
 
-const back = (notice: string) => redirectTo(`/repairs?notice=${notice}`);
+/** Nothing was sent: back to the form, which also says so to somebody without a lease. */
+const back = (notice: string) => redirectTo(`/repairs/new?notice=${notice}`);
+const reported = (notice: string) => redirectTo(`/repairs?notice=${notice}`);
 
 /**
  * POST /repairs/submit — a route handler instead of a server action so phone photos are not
@@ -28,11 +31,18 @@ export async function POST(request: Request) {
   if (!session || session.role !== 'TENANT') return redirectTo('/sign-in');
   const form = await request.formData();
   const category = String(form.get('category') ?? '');
+  const where = String(form.get('where') ?? '');
   const entry = String(form.get('entry') ?? '') as EntryChoice;
-  const urgency = URGENCY_OPTIONS.find((o) => o.value === String(form.get('urgency') ?? ''));
+  const urgency = HOW_SOON.find(({ value }) => value === String(form.get('urgency') ?? ''));
   const text = String(form.get('description') ?? '').trim();
   const photos = form.getAll('photos').filter((f): f is File => f instanceof File && f.size > 0);
-  if (!CATEGORIES.includes(category) || !(entry in ENTRY_OPTIONS) || !urgency || !text)
+  if (
+    !KINDS.some(({ name }) => name === category) ||
+    (where && !ROOMS.includes(where)) ||
+    !(entry in ENTRY_OPTIONS) ||
+    !urgency ||
+    !text
+  )
     return back('invalid');
   if (photos.length > MAX_PHOTOS) return back('too-many-photos');
   if (photos.some((p) => !p.type.startsWith('image/'))) return back('bad-photo');
@@ -43,18 +53,20 @@ export async function POST(request: Request) {
     const created = await createRequestAsTenant(session, {
       unitId: lease.unitId,
       title: titleFrom(text),
-      description: composeDescription(category, entry, text),
+      description: composeDescription({ category, where, entry }, text),
       priority: urgency.value,
     });
+    let lost = false;
     for (const photo of photos) {
       try {
         await addRequestPhoto(session, created.id, photo);
       } catch (error) {
-        if (!(error instanceof MaintenanceError)) throw error;
-        return back('photo-failed');
+        // The repair is in. After an error page they would send it again.
+        console.error('A photo of a repair could not be kept', error);
+        lost = true;
       }
     }
-    return back('submitted');
+    return reported(lost ? 'photo-failed' : 'submitted');
   } catch (error) {
     if (error instanceof MaintenanceError) return back('invalid');
     throw error;

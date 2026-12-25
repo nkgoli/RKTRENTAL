@@ -1,44 +1,162 @@
-import { LeaseAgreementList, leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
-import Link from 'next/link';
-import type { ReactNode } from 'react';
-import type { Hue } from '@/components/art/hues';
-import { Glyph, type GlyphName } from '@/components/lease-document/icons';
-import { Badge } from '@/components/ui/Badge';
+import { leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
+import look from '@/components/look/look.module.css';
 import { EmptyState } from '@/components/RouteStates';
+import { Icon } from '@/components/shell/Icons';
+import { TENANT } from '@/components/shell/nav';
+import { cx } from '@/components/ui/cx';
+import { Dots } from '@/components/ui/Dots';
 import { requireTenantRole } from '@/lib/auth/access';
-import { formatUsd } from '@/lib/ledger/core';
-import { formatBytes, formatDate } from '@/lib/properties/format';
+import { homeName } from '@/lib/homes/plan';
+import { ordinal } from '@/lib/lease-create/format';
 import { hasStarted, pastEndDate } from '@/lib/leases/current';
-import { statusLabel } from '@/lib/leases/format';
-import { canPreview, daysToGo, fileBadge, loadTenantLease } from '@/lib/tenant-portal';
-import { TenantPhoto } from '../TenantPhoto';
-import { PortalTitle } from '../_components/PortalTitle';
-import { PortalIcon } from '../home/PortalIcon';
-import styles from '../portal.module.css';
+import { statusLabel, term as termOf } from '@/lib/leases/format';
+import { formatUsd } from '@/lib/ledger/core';
+import { callTo } from '@/lib/phone';
+import { formatBytes, formatDate, wholeDays } from '@/lib/properties/format';
+import { canPreview, loadTenantLease, type TenantLeaseView } from '@/lib/tenant-portal';
+import { Fact, Facts } from '../_components/Facts';
+import { Section, ToSign } from '../_components/parts';
+import { Photo } from '../_components/Photo';
+import styles from '../tenant.module.css';
 
 export const dynamic = 'force-dynamic';
 
-function Fact({
-  label,
-  icon,
-  hue,
-  children,
-}: {
-  label: string;
-  icon: GlyphName;
-  hue: Hue;
-  children: ReactNode;
-}) {
+type Row = Awaited<ReturnType<typeof leaseAgreements>>[number];
+
+/** What a lease that isn't running is, and nothing for the one that is. */
+function standing({ over, status, term }: TenantLeaseView, now: Date): string {
+  if (over || status === 'DRAFT') return statusLabel(status);
+  if (!hasStarted({ startDate: term.start }, now)) return `Starts ${formatDate(term.start)}`;
+  if (!term.monthly && pastEndDate({ endDate: term.end }, now)) return 'Ended';
+  return '';
+}
+
+function Terms({ view, state, now }: { view: TenantLeaseView; state: Row['state']; now: Date }) {
+  const { term, manager, notice, tenantName } = view;
+  const people = [
+    tenantName,
+    ...view.coTenants,
+    ...view.occupants.filter((name) => name !== tenantName),
+  ];
   return (
-    <div data-hue={hue}>
-      <dt>
-        <span aria-hidden="true">
-          <Glyph name={icon} />
+    <Section
+      id="overview"
+      title={view.premises}
+      side={
+        <span className={cx(look.mute, look.num)}>
+          {state?.open ? state.label : standing(view, now)}
         </span>
-        {label}
-      </dt>
-      <dd>{children}</dd>
-    </div>
+      }
+    >
+      <Facts>
+        <Fact name="Rent">
+          {formatUsd(view.monthlyRentCents)} a month
+          <small>Due on the {ordinal(view.rentDueDay)}</small>
+        </Fact>
+        <Fact name="Term">
+          {term.monthly ? (
+            <>
+              Month to month
+              <small>
+                {term.monthly <= now ? 'Since' : 'From'} {formatDate(term.monthly)}
+              </small>
+            </>
+          ) : (
+            wholeDays(`${formatDate(term.start)} – ${formatDate(term.end)}`)
+          )}
+        </Fact>
+        <Fact name="Deposit">{formatUsd(view.depositCents)}</Fact>
+        {people.length > 1 && <Fact name="Occupants">{people.join(', ')}</Fact>}
+        {notice?.kind === 'move-out' && (
+          <>
+            {notice.noticeGivenAt && (
+              <Fact name="Notice given">{formatDate(notice.noticeGivenAt)}</Fact>
+            )}
+            <Fact name="Moving out">{formatDate(notice.moveOutDate)}</Fact>
+          </>
+        )}
+        <Fact name="Managed by">
+          {manager.name}
+          {manager.phone && (
+            <small>
+              <a href={callTo(manager.phone)}>{manager.phone}</a>
+            </small>
+          )}
+          {manager.email && (
+            <small>
+              <a href={`mailto:${manager.email}`}>{manager.email}</a>
+            </small>
+          )}
+        </Fact>
+      </Facts>
+      {state && !state.open && state.action && (
+        <a className={cx('btn btn-secondary', styles.wide)} href={`/sign/leases/${view.leaseId}`}>
+          View signed lease
+        </a>
+      )}
+    </Section>
+  );
+}
+
+function Documents({ documents }: Pick<TenantLeaseView, 'documents'>) {
+  return (
+    <Section
+      id="documents"
+      title="Files"
+      side={!documents.length && <span className={look.mute}>None yet</span>}
+    >
+      {documents.length > 0 && (
+        <ul className={styles.rows}>
+          {documents.map(
+            ({ id, name, mimeType, createdAt, sizeBytes, previewUrl, downloadUrl }) => (
+              <li key={id} className={styles.file}>
+                <span>
+                  {canPreview(mimeType) ? (
+                    <a
+                      href={previewUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Preview ${name} (opens in a new tab)`}
+                    >
+                      {name}
+                    </a>
+                  ) : (
+                    name
+                  )}
+                  <small>
+                    <Dots items={[formatDate(createdAt), formatBytes(sizeBytes)]} />
+                  </small>
+                </span>
+                <a className={look.ghost} href={downloadUrl} aria-label={`Download ${name}`}>
+                  <Icon name="download" size={20} />
+                </a>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+/** Their other leases, each a link to all of it. */
+function Others({ rows }: { rows: Row[] }) {
+  return (
+    <Section title="Other leases">
+      <ul className={styles.rows}>
+        {rows.map(({ lease, state }) => (
+          <li key={lease.id} className={look.line}>
+            <span>
+              <a href={`${TENANT.lease}?lease=${lease.id}`}>{homeName(lease.unit)}</a>
+              <small>
+                {wholeDays(termOf(lease.startDate, lease.endDate, lease.term === 'MONTHLY'))}
+              </small>
+            </span>
+            <span className={look.mute}>{state?.label}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 
@@ -48,198 +166,41 @@ export default async function TenantLeasePage({
   searchParams?: Promise<{ lease?: string }>;
 }) {
   const session = await requireTenantRole();
-  const selected = (await searchParams)?.lease;
   const [view, leases] = await Promise.all([
-    loadTenantLease(session, { leaseId: selected }),
+    loadTenantLease(session, { leaseId: (await searchParams)?.lease }),
     leaseAgreements(session),
   ]);
-  const toSign = leases.filter(({ state }) => state?.open);
+  const now = new Date();
   const others = leases.filter(({ lease, state }) => !state?.open && lease.id !== view?.leaseId);
-  const list = (rows: typeof leases) => (
-    <LeaseAgreementList rows={rows} tenantPortal currentLeaseId={view?.leaseId} />
-  );
-
-  if (!view) {
-    return (
-      <div className={styles.homeLease}>
-        <PortalTitle title="Your lease" icon="file" />
-        {leases.length > 0 && list([...toSign, ...others])}
-        <EmptyState title="No active lease yet" action="Check again" href="/lease" />
-      </div>
-    );
-  }
-
-  const today = new Date();
-  const { term, over } = view;
-  const outsideTerm =
-    !over &&
-    (!hasStarted({ startDate: term.start }, today) ||
-      (!term.monthly && pastEndDate({ endDate: term.end }, today)));
-  const signed = leases.some(({ lease, state }) => {
-    return lease.id === view.leaseId && !state?.open && state?.action;
-  });
-  const household = [...view.coTenants, ...view.occupants.filter((n) => n !== view.tenantName)];
-
   return (
-    <div className={styles.homeLease}>
-      <PortalTitle
-        title="Your lease"
-        detail={`${view.premises} · Managed by ${view.managerName}`}
-        icon="file"
-      />
-
-      {toSign.length > 0 && list(toSign)}
-      <section id="overview" aria-labelledby="current-lease">
-        <div className={styles.factsHead}>
-          <h2 id="current-lease">
-            {over
-              ? 'Past lease'
-              : selected
-                ? 'Selected lease'
-                : outsideTerm
-                  ? 'Lease on file'
-                  : 'Current lease'}
-          </h2>
-          <Badge tone={view.status === 'ACTIVE' ? 'success' : 'neutral'}>
-            {outsideTerm ? 'Record status · ' : ''}
-            {statusLabel(view.status)}
-          </Badge>
-          {signed && <Link href={`/sign/leases/${view.leaseId}`}>View signed lease</Link>}
-        </div>
-        <dl className={styles.facts}>
-          <Fact label="Rent" icon="cash" hue="mint">
-            {formatUsd(view.monthlyRentCents)} <small>/ month</small>
-          </Fact>
-          <Fact label="Term" icon="calendar" hue="grape">
-            {term.monthly ? (
-              <>
-                Month to month{' '}
-                <small>
-                  {term.monthly <= today ? 'since' : 'from'} {formatDate(term.monthly)}
-                </small>
-              </>
-            ) : (
-              <>
-                <time>{formatDate(term.start)} –</time> <time>{formatDate(term.end)}</time>
-              </>
-            )}
-            {view.notice?.kind === 'renewal' && (
-              <div>
-                <small>{daysToGo(today, term.end)}</small>
-              </div>
-            )}
-          </Fact>
-          <Fact label="Deposit" icon="lock" hue="aqua">
-            {formatUsd(view.depositCents)} {!over && <small>held</small>}
-          </Fact>
-          {household.length > 0 && (
-            <Fact label="Occupants" icon="people" hue="pink">
-              {[view.tenantName, ...household].join(', ')}
-            </Fact>
+    <>
+      <ToSign rows={leases.filter(({ state }) => state?.open)} now={now} />
+      {view ? (
+        <>
+          <Terms
+            view={view}
+            state={leases.find(({ lease }) => lease.id === view.leaseId)?.state ?? null}
+            now={now}
+          />
+          <Documents documents={view.documents} />
+          {view.photos.length > 0 && (
+            <Section id="photos" title="Photos">
+              <ul className={styles.views}>
+                {view.photos.map(({ id, url, caption, name }) => (
+                  <li key={id}>
+                    <Photo src={url} alt={caption ?? name} />
+                  </li>
+                ))}
+              </ul>
+            </Section>
           )}
-          {view.notice?.kind === 'move-out' && (
-            <>
-              <Fact label="Notice given" icon="flag" hue="sun">
-                {formatDate(view.notice.noticeGivenAt)}
-              </Fact>
-              <Fact label="Move-out" icon="calendar" hue="sun">
-                {formatDate(view.notice.moveOutDate)}
-              </Fact>
-            </>
-          )}
-        </dl>
-      </section>
-
-      {view.notice?.kind === 'move-out' && (
-        <section className="alert warning" role="status">
-          <p>
-            <strong>{view.notice.title}</strong>
-            <br />
-            {view.notice.body}
-          </p>
-        </section>
+        </>
+      ) : (
+        !leases.length && (
+          <EmptyState title="No active lease yet" action="Check again" href={TENANT.lease} />
+        )
       )}
-
-      <section
-        className={`card ${styles.documents}`}
-        id="documents"
-        aria-labelledby="lease-documents"
-      >
-        <div className="card-header">
-          <h2 id="lease-documents" style={{ fontSize: 18 }}>
-            Lease &amp; documents
-          </h2>
-          {view.documents.length > 0 && (
-            <span className="muted" style={{ fontSize: 13 }}>
-              {view.documents.length} {view.documents.length === 1 ? 'file' : 'files'}
-            </span>
-          )}
-        </div>
-        {view.documents.length === 0 && <p className={styles.emptyNote}>No documents yet.</p>}
-        {view.documents.map((doc) => {
-          const badge = fileBadge(doc.mimeType);
-          return (
-            <div className={styles.document} key={doc.id}>
-              <span className={styles.fileBadge}>
-                {badge === 'doc' ? 'DOC' : badge.toUpperCase()}
-              </span>
-              <span className="file-meta">
-                <strong>{doc.name}</strong>
-                <small>
-                  {formatDate(doc.createdAt)} · {formatBytes(doc.sizeBytes)}
-                </small>
-              </span>
-              <span className={styles.documentActions}>
-                {canPreview(doc.mimeType) && (
-                  <a
-                    className={`btn btn-ghost ${styles.fileAction}`}
-                    href={doc.previewUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`Preview ${doc.name} (opens in a new tab)`}
-                  >
-                    <PortalIcon name="eye" />
-                  </a>
-                )}
-                <a
-                  className={`btn btn-ghost ${styles.fileAction}`}
-                  href={doc.downloadUrl}
-                  aria-label={`Download ${doc.name}`}
-                >
-                  <PortalIcon name="download" />
-                </a>
-              </span>
-            </div>
-          );
-        })}
-      </section>
-
-      {view.photos.length > 0 && (
-        <section id="photos" aria-labelledby="unit-photos">
-          <h2 id="unit-photos" style={{ fontSize: 'var(--rr-h3)', marginBottom: 8 }}>
-            Unit photos
-          </h2>
-          <div className={styles.photos}>
-            {view.photos.map((photo) => (
-              <TenantPhoto
-                key={photo.id}
-                src={photo.url}
-                alt={photo.caption ?? photo.name}
-                caption={photo.caption}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {others.length > 0 && (
-        <section aria-labelledby="other-leases">
-          <h2 id="other-leases" style={{ fontSize: 'var(--rr-h3)', marginBottom: 8 }}>
-            Other leases
-          </h2>
-          {list(others)}
-        </section>
-      )}
-    </div>
+      {others.length > 0 && <Others rows={others} />}
+    </>
   );
 }

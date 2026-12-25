@@ -1,192 +1,218 @@
-import Link from 'next/link';
-import { homeKind } from '@/components/art/HomeArt';
-import { HouseRocket } from '@/components/art/HouseRocket';
-import { Alert } from '@/components/ui/Feedback';
 import { EmptyState } from '@/components/RouteStates';
+import { leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
+import look from '@/components/look/look.module.css';
+import { TENANT } from '@/components/shell/nav';
+import { cx } from '@/components/ui/cx';
 import { requireTenantRole } from '@/lib/auth/access';
-import { loadFormerHome, loadTenantHome } from '@/lib/tenant-portal';
-import { dayLabel, formatUsd, type TenantPayView } from '@/lib/tenant-pay';
-
-import styles from '../portal.module.css';
+import { formatDate } from '@/lib/properties/format';
+import { formatUsd, nearDay } from '@/lib/tenant-pay';
+import {
+  canPreview,
+  loadFormerHome,
+  loadTenantHome,
+  repairState,
+  type FormerHomeView,
+  type TenantHomeView,
+} from '@/lib/tenant-portal';
+import { Payments, Rent, Section, ToSign } from '../_components/parts';
+import styles from '../tenant.module.css';
 import { NewLease } from './NewLease';
-import { PortalIcon } from './PortalIcon';
-import { RenewalNotice } from './RenewalNotice';
-import { PortalTitle } from '../_components/PortalTitle';
-import { RepairRequestCard } from '../_components/RepairRequestCard';
 
 export const dynamic = 'force-dynamic';
 
-function RentHero({ pay }: { pay: TenantPayView }) {
-  const due = pay.amountDue;
-  const settled = due.totalDueCents <= 0;
-  const arriving = due.pendingCents > 0;
+/** Their lease in a line, and what comes after it. */
+function Lease({ home, now }: { home: TenantHomeView; now: Date }) {
+  const { term, monthlyFrom, next, notice, manager } = home;
+  const day = (date: Date) => nearDay(date, now);
+  const until =
+    notice?.kind === 'move-out'
+      ? `Moving out ${day(notice.moveOutDate)}`
+      : term.start > now
+        ? `Starts ${day(term.start)}`
+        : monthlyFrom
+          ? `Month to month${monthlyFrom > now ? ` from ${day(monthlyFrom)}` : ''}`
+          : `Ends ${day(term.end)}`;
   return (
-    <section className={styles.rentHero} aria-labelledby="rent-due">
-      <p id="rent-due" className="eyebrow">
-        {pay.over
-          ? 'Balance'
-          : settled
-            ? 'Rent'
-            : `Rent due ${due.dueDate ? dayLabel(due.dueDate, new Date()) : ''}`}
+    <Section
+      title="Lease"
+      side={
+        <a className={look.text} href={TENANT.lease} aria-label="Open the lease">
+          Open
+        </a>
+      }
+    >
+      <p className={look.line}>
+        <span>{formatUsd(home.rentCents)} a month</span>
+        <span className={look.mute}>{until}</span>
       </p>
-      <div className={styles.paymentRow}>
-        <div className={`amount ${settled ? styles.settled : ''}`}>
-          {!settled ? formatUsd(due.totalDueCents) : arriving ? 'On its way' : 'All paid up'}
-        </div>
-        {!settled && (
-          <Link className="btn btn-primary btn-block" href="/pay">
-            Pay now <PortalIcon name="arrow" />
-          </Link>
+      {next && (
+        <p className={look.line}>
+          <span>{formatUsd(next.rentCents)} a month</span>
+          <span className={look.mute}>From {day(next.from)}</span>
+        </p>
+      )}
+      {notice?.kind === 'renewal' && manager.email && (
+        <a
+          className={cx('btn btn-secondary', styles.wide)}
+          href={`mailto:${manager.email}?subject=Lease%20renewal`}
+        >
+          Ask to renew
+        </a>
+      )}
+    </Section>
+  );
+}
+
+function Repairs({ open, any, report }: TenantHomeView['repairs']) {
+  return (
+    <Section
+      title="Repairs"
+      side={
+        any ? (
+          <a className={look.text} href={TENANT.repairs} aria-label="All repairs">
+            All
+          </a>
+        ) : (
+          <span className={look.mute}>None open</span>
+        )
+      }
+    >
+      {open.map((repair) => (
+        <p key={repair.id} className={look.line}>
+          <a className={styles.name} href={`${TENANT.repairs}#request-${repair.id}`}>
+            {repair.title}
+          </a>
+          <span className={look.mute}>{repairState(repair)}</span>
+        </p>
+      ))}
+      {any && !open.length && <p className={cx(look.line, look.mute)}>None open</p>}
+      {report && (
+        <a className={cx('btn btn-secondary', styles.wide)} href={TENANT.report}>
+          Report a repair
+        </a>
+      )}
+    </Section>
+  );
+}
+
+function Files({
+  home: { files, leaseId },
+  over,
+  signed,
+}: {
+  home: FormerHomeView;
+  over: boolean;
+  signed: boolean;
+}) {
+  return (
+    <Section
+      title="Files"
+      side={
+        <a
+          className={look.text}
+          href={`${TENANT.lease}${over ? `?lease=${leaseId}` : ''}#documents`}
+          aria-label="All files"
+        >
+          All
+        </a>
+      }
+    >
+      <div className={look.files}>
+        {signed && (
+          <a className={look.text} href={`/sign/leases/${leaseId}`}>
+            Signed lease
+          </a>
         )}
-        {settled && (
-          <Link href="/pay" className="btn btn-primary btn-block">
-            View receipts
-          </Link>
-        )}
+        <a className={look.text} href={`${TENANT.pay}#receipts`}>
+          Receipts
+        </a>
+        {files.map(({ id, name, mimeType }) => (
+          <a
+            key={id}
+            className={look.text}
+            href={`/api/files/${id}/${canPreview(mimeType) ? 'preview' : 'download'}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {name.replace(/\.\w{2,5}$/, '')}
+          </a>
+        ))}
       </div>
-      {pay.hadAutopay && <p className={styles.heroNote}>Autopay isn&rsquo;t available.</p>}
-      {arriving && <p>{formatUsd(due.pendingCents)} bank payment pending.</p>}
-      {pay.alsoDueCents > 0 && <p>Another {formatUsd(pay.alsoDueCents)} is due after this.</p>}
-      {/* Nothing owed is worth a fly-past. */}
-      {settled && !arriving && <HouseRocket flying className={styles.flyPast} />}
-    </section>
+    </Section>
   );
 }
 
 export default async function TenantHomePage() {
   const session = await requireTenantRole();
-  const view = await loadTenantHome(session);
-  const [firstName] = (view?.tenantName ?? session.name ?? '').split(' ');
-  const welcome = firstName ? `Welcome home, ${firstName}` : 'Welcome home';
-
-  if (!view) {
-    const former = await loadFormerHome(session);
-    if (former)
-      return (
-        <div className={styles.homeLease}>
-          <PortalTitle
-            title={firstName ? `Hello, ${firstName}` : 'Hello'}
-            detail={former.premises}
-            home={{ seed: former.property.id, kind: homeKind(former.property.units) }}
-          />
-          <RentHero pay={former.pay} />
-          <nav className={styles.quickActions} aria-label="Your papers">
-            <Link className="tile" href={`/lease?lease=${former.leaseId}`} data-hue="blue">
-              <span className="tile-icon">
-                <PortalIcon name="lease" />
-              </span>
-              My lease
-            </Link>
-            <Link
-              className="tile"
-              href={`/lease?lease=${former.leaseId}#documents`}
-              data-hue="aqua"
-            >
-              <span className="tile-icon">
-                <PortalIcon name="folder" />
-              </span>
-              Documents
-            </Link>
-          </nav>
-        </div>
-      );
-    return (
-      <div className={styles.homeLease}>
-        <PortalTitle title={welcome} icon="home" />
-        <EmptyState title="No active lease yet" action="Check again" href="/home" />
-      </div>
-    );
-  }
-
-  const repair = view.openRepair;
+  const now = new Date();
+  const [current, leases] = await Promise.all([
+    loadTenantHome(session, now),
+    leaseAgreements(session),
+  ]);
+  const home = current ?? (await loadFormerHome(session, now));
+  const toSign = leases.filter(({ state }) => state?.mine);
+  if (!home && !toSign.length)
+    return <EmptyState title="No active lease yet" action="Check again" href={TENANT.home} />;
+  const signed = leases.some(
+    ({ lease, state }) => lease.id === home?.leaseId && !state?.open && state?.action,
+  );
+  const until = (term: TenantHomeView['term']) => nearDay(term.end, now);
 
   return (
-    <div className={`${styles.homeLease} ${styles.homeGrid}`}>
-      <PortalTitle
-        title={welcome}
-        detail={view.premises}
-        home={{ seed: view.property.id, kind: homeKind(view.property.units) }}
-      />
-
-      <RentHero pay={view.pay} />
-
-      <section aria-labelledby="quick-actions" className={styles.actions}>
-        <h2 id="quick-actions">Quick actions</h2>
-        <div className={styles.quickActions}>
-          <Link className="tile" href="/lease" data-hue="blue">
-            <span className="tile-icon">
-              <PortalIcon name="lease" />
-            </span>
-            My lease
-          </Link>
-          <Link className="tile" href="/repairs" data-hue="sun">
-            <span className="tile-icon">
-              <PortalIcon name="repair" />
-            </span>
-            Request repair
-          </Link>
-          <Link className="tile" href="/lease#documents" data-hue="aqua">
-            <span className="tile-icon">
-              <PortalIcon name="folder" />
-            </span>
-            Documents
-          </Link>
-        </div>
-      </section>
-
-      {view.offer && (
-        <NewLease
-          offer={view.offer}
-          manager={{ name: view.managerName, email: view.managerEmail }}
-        />
-      )}
-      {view.notice?.kind === 'renewal' && !view.offer && (
-        <RenewalNotice
-          notice={view.notice}
-          storageKey={`renewal:${view.leaseId}:${view.term.end.toISOString()}`}
-          contactEmail={view.managerEmail}
-          managerName={view.managerName}
-        />
-      )}
-      {view.notice?.kind === 'move-out' && (
-        <Alert tone="warning">
-          <p>
-            <strong>{view.notice.title}</strong>
-            <br />
-            <span className="muted">{view.notice.body}</span>
-          </p>
-        </Alert>
-      )}
-
-      {repair && (
-        <section aria-labelledby="open-repair" className={styles.half}>
-          <h2 id="open-repair">Open repair request</h2>
-          <RepairRequestCard
-            request={repair}
-            action={<Link href="/repairs">View request →</Link>}
+    <>
+      {home && <Rent pay={home.pay} now={now} link />}
+      <ToSign rows={toSign} now={now} />
+      {current &&
+        (current.offer ? (
+          <NewLease
+            offer={current.offer}
+            manager={current.manager}
+            says={{
+              ends: current.monthlyFrom ? '' : `Ends ${until(current.term)}`,
+              from: nearDay(new Date(current.offer.from), now),
+              until: formatDate(new Date(current.offer.until)),
+              answered: current.offer.answered
+                ? nearDay(new Date(current.offer.answered), now)
+                : '',
+            }}
           />
-        </section>
-      )}
-
-      <section aria-labelledby="announcements" className={repair ? styles.half : undefined}>
-        <h2 id="announcements">Announcements</h2>
-        {view.activity.length === 0 ? (
-          <p className={styles.emptyNote}>No announcements yet.</p>
         ) : (
-          // One compact line per item: what happened, then amount and date.
-          <ul className={styles.activity}>
-            {view.activity.slice(0, 4).map((item) => (
-              <li key={item.id}>
-                <span className={styles.activityMark} data-tone={item.tone} aria-hidden="true">
-                  {item.tone === 'success' ? '\u2713' : item.tone === 'warning' ? '!' : '\u2026'}
-                </span>
-                <strong>{item.title}</strong>
-                <span className={styles.activityDetail}>{item.detail}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
+          <Lease home={current} now={now} />
+        ))}
+      {home && !current && (
+        <Section
+          title="Lease"
+          side={
+            <a
+              className={look.text}
+              href={`${TENANT.lease}?lease=${home.leaseId}`}
+              aria-label="Open the lease"
+            >
+              Open
+            </a>
+          }
+        >
+          <p className={cx(look.line, look.mute)}>Ended {until(home.term)}</p>
+        </Section>
+      )}
+      {current && <Repairs {...current.repairs} />}
+      {home && (
+        <>
+          <Section
+            title="Payments"
+            side={
+              home.pay.receipts.length > 0 && (
+                <a className={look.text} href={`${TENANT.pay}#receipts`} aria-label="All payments">
+                  All
+                </a>
+              )
+            }
+          >
+            <Payments receipts={home.pay.receipts.slice(0, 2)} />
+          </Section>
+          <Files home={home} over={!current} signed={signed} />
+        </>
+      )}
+    </>
   );
 }

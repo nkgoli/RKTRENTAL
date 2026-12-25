@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ManagerShell } from '@/components/shell/ManagerShell';
 import { MANAGER_PAGES } from '@/components/shell/nav';
 import { PageHeader } from '@/components/shell/PageHeader';
 
 let pathname = '/dashboard';
+const saveOwnPhone = vi.hoisted(() => vi.fn<(typed: string) => Promise<string | null>>());
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
+vi.mock('@/app/(manager)/own-phone', () => ({ saveOwnPhoneAction: saveOwnPhone }));
 
 beforeEach(() => {
   pathname = '/dashboard';
@@ -141,6 +143,50 @@ describe('the account', () => {
     for (const { label, href } of own)
       expect(screen.getByRole('link', { name: label }).getAttribute('href')).toBe(href);
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+    // Only where the frame knows whose account it is.
+    expect(screen.queryByRole('button', { name: /^Your phone/ })).toBeNull();
+  });
+
+  it('keeps the number tenants can call', async () => {
+    const shell = (phone: string | null) => (
+      <ManagerShell
+        user={{ name: 'Jordan Mills', role: 'Property manager', initials: 'JM', phone }}
+      >
+        content
+      </ManagerShell>
+    );
+    const { rerender } = render(shell(null));
+    const menu = screen.getByRole('button', { name: 'Account menu · JM' });
+    const entry = () => screen.getByRole('button', { name: /^Your phone/ });
+    fireEvent.click(menu);
+    expect(entry().textContent).toBe('Your phone Add');
+    fireEvent.click(entry());
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    const dialog = within(screen.getByRole('dialog', { name: 'Your phone' }));
+    const phone = dialog.getByRole<HTMLInputElement>('textbox', { name: 'Phone' });
+    expect([phone.value, phone.type]).toEqual(['', 'tel']);
+
+    saveOwnPhone.mockResolvedValueOnce('Enter a valid phone number.');
+    fireEvent.change(phone, { target: { value: '12' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    expect((await dialog.findByRole('alert')).textContent).toBe('Enter a valid phone number.');
+    expect(phone.getAttribute('aria-invalid')).toBe('true');
+    saveOwnPhone.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    expect((await dialog.findByText('That was not saved. Try again.')).role).toBe('alert');
+
+    saveOwnPhone.mockResolvedValueOnce(null);
+    fireEvent.change(phone, { target: { value: '(512) 555-0123' } });
+    expect(dialog.queryByRole('alert')).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Phone saved.')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Your phone' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(menu));
+    expect(saveOwnPhone.mock.calls).toEqual([['12'], ['12'], ['(512) 555-0123']]);
+
+    rerender(shell('(512) 555-0123'));
+    fireEvent.click(menu);
+    expect(entry().textContent).toBe('Your phone (512) 555-0123');
   });
 });
 

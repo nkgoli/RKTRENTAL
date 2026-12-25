@@ -44,11 +44,13 @@ async function seedOtherUnitRepair() {
 }
 
 test('repairs require a tenant session', async ({ page }) => {
-  await page.goto('/repairs');
-  await expect(page).toHaveURL(/\/sign-in/);
+  for (const path of ['/repairs', '/repairs/new']) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/sign-in/);
+  }
 });
 
-test('Alex submits a repair with a photo, then follows the manager status change', async ({
+test('Alex reports a repair with a photo, then follows the manager status change', async ({
   browser,
   page,
 }) => {
@@ -56,34 +58,40 @@ test('Alex submits a repair with a photo, then follows the manager status change
   await signIn(page, tenantEmail, tenantPassword, /\/home$/);
   await page.goto('/repairs');
   await expect(page.getByRole('heading', { name: 'Repairs', level: 1 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'New repair request' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Your requests' })).toBeVisible();
   await expect(page.getByText(otherTitle)).toHaveCount(0);
+  await page.getByRole('link', { name: 'Report a repair', exact: true }).click();
+  await expect(page).toHaveURL(/\/repairs\/new$/);
 
   const title = `Bathroom fan rattles ${Date.now()}`;
-  await page.getByLabel('Category').selectOption('Electrical');
-  await page.getByLabel('What needs fixing?').fill(`${title}. It started on Monday.`);
+  await page.getByText('Power', { exact: true }).click();
+  await page.getByText('Bathroom', { exact: true }).click();
   await page
-    .getByLabel('Choose files')
+    .getByRole('textbox', { name: 'What happened?' })
+    .fill(`${title}. It started on Monday.`);
+  await page
+    .getByLabel('Choose photos')
     .setInputFiles({ name: 'fan.png', mimeType: 'image/png', buffer: PNG });
-  await page.getByLabel('I need to be home — call first').check();
-  await page.getByLabel('Urgency').selectOption('HIGH');
-  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(page.getByRole('img', { name: 'fan.png' })).toBeVisible();
+  await page.getByText('Today', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Come in if I’m out' }).click();
+  await page.screenshot({ path: 'test-results/tenant-repair-form.png', fullPage: true });
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
 
   await expect(page).toHaveURL(/\/repairs\?notice=submitted/);
-  await expect(page.getByText('Repair request sent.')).toBeVisible();
+  await expect(page.getByText('Repair reported.')).toBeVisible();
   const card = page.locator('article').filter({ hasText: title });
-  await expect(card.getByText('Received').first()).toBeVisible();
-  await expect(card.getByText('Electrical ·')).toBeVisible();
-  await expect(card.getByRole('img', { name: /fan\.png/ })).toBeVisible();
+  await expect(card.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  for (const words of ['Received', 'Power', 'Bathroom', `${title}. It started on Monday.`])
+    await expect(card).toContainText(words);
+  await expect(card.getByRole('img', { name: `${title}, photo 1` })).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
-  await page.screenshot({
-    path: 'tests/tenant-repairs/evidence/tenant-repairs-submitted.png',
-    fullPage: true,
-  });
+  await page.screenshot({ path: 'test-results/tenant-repair-sent.png', fullPage: true });
+  const saved = await prisma.maintenanceRequest.findFirstOrThrow({ where: { title } });
+  expect(saved).toMatchObject({ unitId: 'seed-unit-maple-11', priority: 'HIGH' });
+  expect(saved.description).toContain('I need to be home');
 
   // The manager sees it on the board and moves it along.
   const managerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -114,14 +122,28 @@ test('Alex submits a repair with a photo, then follows the manager status change
   await expect(updated.getByText('In progress').first()).toBeVisible();
   await expect(updated.getByText('Manager: Vendor visit confirmed.')).toBeVisible();
   await expect(page.getByText(otherTitle)).toHaveCount(0);
-  await page.screenshot({
-    path: 'tests/tenant-repairs/evidence/tenant-repairs-status.png',
-    fullPage: true,
-  });
+  await page.screenshot({ path: 'test-results/tenant-repair-status.png', fullPage: true });
 
-  await updated.getByLabel(/^Add a comment to/).fill('Thanks, I will be home.');
+  await updated.getByLabel(`Add a comment to ${title}`).fill('Thanks, I will be home.');
   await updated.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Comment added.')).toBeVisible();
   await expect(
     page.locator('article').filter({ hasText: title }).getByText('You: Thanks, I will be home.'),
   ).toBeVisible();
+
+  // Once it is done it is folded away, and the link in the email opens it there.
+  await prisma.maintenanceRequest.update({
+    where: { id: saved.id },
+    data: { status: 'DONE', completedAt: new Date() },
+  });
+  await page.goto('/home');
+  await expect(page.getByText(title)).toHaveCount(0);
+  await page.goto('/repairs');
+  const done = page.locator(`#request-${saved.id}`);
+  await expect(done.getByText(title, { exact: true })).toBeVisible();
+  await expect(done.getByText('Manager: Vendor visit confirmed.')).toBeHidden();
+  await page.goto('/home');
+  await page.goto(`/repairs#request-${saved.id}`);
+  await expect(done.getByText('Manager: Vendor visit confirmed.')).toBeVisible();
+  await expect(done).toBeInViewport();
 });

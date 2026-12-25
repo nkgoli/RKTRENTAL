@@ -1,5 +1,7 @@
 # Tenant portal and sign-in UX review
 
+> The tenant's pages were built anew in December 2026. How they work now is in [places.md](places.md).
+
 Reviewed 18 October 2026 for **Polish tenant portal and sign-in experience**. This update follows the compact, flat foundation in [full-app-review.md](full-app-review.md). It preserves the manager's Overview / Agreement / Documents / Payments / Activity lease workspace.
 
 ## Inputs and visual direction

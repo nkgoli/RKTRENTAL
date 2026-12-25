@@ -77,8 +77,8 @@
   --soon-ink: #523b00;
   --fix: #e5defa;
   --fix-ink: #38246f;
-  /* The same colours by name (components/art/hues): a solid, a tint for surfaces, and an ink that reads
-     on white and on its tint. */
+  /* The same colours by name (components/art/hues): a solid, a tint for surfaces, and an ink that
+     reads on white and on its tint. */
   --hue-blue: #2f62b8;
   --hue-blue-tint: #d8e6fc;
   --hue-blue-ink: #143466;
@@ -94,12 +94,6 @@
   --hue-sun: #ffc83a;
   --hue-sun-tint: #ffefc4;
   --hue-sun-ink: #523b00;
-  --hue-pink: #5b5f69;
-  --hue-pink-tint: #f3f4f6;
-  --hue-pink-ink: #16181d;
-  --hue-aqua: #5b5f69;
-  --hue-aqua-tint: #f3f4f6;
-  --hue-aqua-ink: #16181d;
   /* Money that comes in is green, what it costs is gray. The due line crosses the green bars. */
   --chart-1: #2c8a5b;
   --chart-2: #80848f;
@@ -126,11 +120,6 @@
   --rr-label: 13px;
   --rr-kpi: 24px;
   --rr-shadow: none;
-  /* Dark surfaces. */
-  --rr-hero: #16181d;
-  --rr-hero-muted: #c5c8cf;
-  --rr-hero-track: #6b707c;
-  --rr-sky: #ffc83a;
   --rr-shadow-lift: 0 16px 40px rgb(22 24 29 / 0.16);
 }
 body {
@@ -245,18 +234,6 @@ p {
   padding: 4px 8px;
   height: 36px;
 }
-.brand-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  background: var(--rr-primary-tint);
-  color: var(--design-primary);
-  font-family: var(--design-heading-font);
-  font-weight: 600;
-  font-size: 13px;
-}
 .topbar {
   display: flex;
   align-items: center;
@@ -302,34 +279,6 @@ p {
   .page {
     padding: 0 var(--rr-gutter) 32px;
   }
-}
-.breadcrumbs {
-  font-size: 13px;
-  color: var(--design-muted);
-  margin-bottom: 6px;
-}
-.breadcrumbs a {
-  color: var(--design-muted);
-}
-
-.hero {
-  border-radius: var(--rr-card-radius);
-  padding: var(--rr-card-pad);
-  color: var(--design-text);
-  background: var(--design-surface);
-  border: 1px solid var(--rr-border);
-  box-shadow: var(--rr-shadow);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 24px;
-}
-.hero h2 {
-  font-size: var(--rr-h2);
-  color: var(--design-text);
-}
-.hero p {
-  color: var(--design-muted);
 }
 
 .card {
@@ -980,90 +929,6 @@ button.switch:disabled {
   font-weight: 600;
   font-family: var(--design-heading-font);
 }
-
-.phone {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--design-background);
-}
-.phone-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 20px;
-  background: var(--design-surface);
-  border-bottom: 1px solid var(--rr-border);
-}
-.phone-top .title {
-  font-family: var(--design-heading-font);
-  font-weight: 600;
-  font-size: 16px;
-  letter-spacing: -0.02em;
-}
-.phone-body {
-  flex: 1;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-bottom: 88px;
-}
-.tile {
-  background: var(--design-surface);
-  border-radius: var(--design-radius);
-  padding: 14px;
-  border: 1px solid var(--rr-border);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  color: var(--design-text);
-  font-weight: 600;
-  font-size: 14px;
-}
-.tile .tile-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
-  display: grid;
-  place-items: center;
-  background: var(--rr-subtle);
-  color: #475569;
-  font-weight: 600;
-}
-.tabbar {
-  position: sticky;
-  bottom: 0;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  background: var(--design-surface);
-  border-top: 1px solid var(--rr-border);
-  padding: 6px 8px 12px;
-}
-.tabbar a {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--design-muted);
-  border-radius: 6px;
-}
-.tabbar a::before {
-  content: '';
-  width: 20px;
-  height: 3px;
-  border-radius: 999px;
-  background: transparent;
-}
-.tabbar a.active {
-  color: var(--design-primary);
-}
-.tabbar a.active::before {
-  background: var(--design-primary);
-}
 .option {
   display: flex;
   align-items: center;
@@ -1079,13 +944,6 @@ button.switch:disabled {
 }
 
 /* Tenant portal is a phone-width column; on wider screens centre it. */
-.phone {
-  width: 100%;
-  max-width: 480px;
-  margin: 0 auto;
-  border-left: 1px solid var(--rr-border);
-  border-right: 1px solid var(--rr-border);
-}
 .ticket .badge {
   align-self: flex-start;
 }
@@ -1315,13 +1173,6 @@ button.switch:disabled {
   opacity: 0.45;
   pointer-events: none;
 }
-/* Small thumbnails inside rows; never larger than the text line. */
-.thumb {
-  width: 28px;
-  height: 20px;
-  border-radius: 4px;
-  flex: none;
-}
 
 /* Compact empty state: one line of text and an optional action, no nested box. */
 .empty {
@@ -1404,9 +1255,6 @@ button.switch:disabled {
   .card:has(> .table) {
     overflow-x: auto;
   }
-  .hero {
-    flex-wrap: wrap;
-  }
   .pager {
     flex-wrap: wrap;
   }
@@ -1438,17 +1286,6 @@ h2,
 h3,
 h4 {
   font-family: var(--design-heading-font);
-}
-.brand-mark {
-  width: 29px;
-  height: 32px;
-  background: var(--design-primary);
-  color: var(--design-surface);
-  transform: rotate(-5deg);
-}
-.brand-mark svg {
-  width: 25px;
-  height: 25px;
 }
 .btn {
   font-size: 13px;

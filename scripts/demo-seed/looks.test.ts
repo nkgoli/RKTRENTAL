@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { HUES, hueOf } from '@/components/art/hues';
+import { homeKind, HUES, hueOf } from './looks';
 
 const ids = Array.from({ length: 2_000 }, (_, n) => `cmx${(n * 7_919).toString(36)}zbt${n}`);
 
-describe('hues', () => {
+describe('the colors of the sample pictures', () => {
   it('gives every seed one of the hues, and the same one each time', () => {
     for (const seed of [...ids, '', '?', 'é', 'demo-property-cedar', 'SAM CASTILLO']) {
       expect(HUES).toContain(hueOf(seed));
@@ -22,5 +22,9 @@ describe('hues', () => {
         expect(count).toBeLessThan((seeds.length / HUES.length) * 1.7);
       }
     }
+  });
+
+  it('draws a property by how many homes it has', () => {
+    expect([1, 3, 12].map((homes) => homeKind(homes))).toEqual(['house', 'townhomes', 'apartment']);
   });
 });

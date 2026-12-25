@@ -123,25 +123,26 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a renewed lease (Postgr
         expiresAt: 0,
       };
       const view = (await loadTenantRepairs(session, client))!;
-      expect(view.requests.map(({ title }) => title)).toEqual([
+      expect(view.repairs.map(({ title }) => title)).toEqual([
         'Under this one',
         'Under the last lease',
       ]);
-      expect(view.canSubmit).toBe(true);
+      expect(view.canReport).toBe(true);
       expect(view.leaseIds).toHaveLength(2);
 
       // Home shows the same ones, also when another tenant's request was never closed.
-      const open = async () => (await loadTenantHome(scope, now, client))!.openRepair?.title;
+      const open = async () =>
+        (await loadTenantHome(scope, now, client))!.repairs.open.map(({ title }) => title);
       const close = (title: string) =>
         client.maintenanceRequest.updateMany({
           where: { organizationId, title },
           data: { status: 'DONE' },
         });
-      expect(await open()).toBe('Under this one');
+      expect(await open()).toEqual(['Under this one', 'Under the last lease']);
       await close('Under this one');
-      expect(await open()).toBe('Under the last lease');
+      expect(await open()).toEqual(['Under the last lease']);
       await close('Under the last lease');
-      expect(await open()).toBeUndefined();
+      expect(await open()).toEqual([]);
     });
   });
 

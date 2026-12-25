@@ -257,7 +257,7 @@ type RepairStatus = 'NEW' | 'ASSIGNED' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
 const REPAIRS: Record<RepairStatus, { is: string; heading: string; text: string }> = {
   NEW: {
     is: 'open again',
-    heading: 'Your repair request is open again',
+    heading: 'Your repair is open again',
     text: 'It still has to be scheduled.',
   },
   ASSIGNED: {
@@ -277,12 +277,12 @@ const REPAIRS: Record<RepairStatus, { is: string; heading: string; text: string 
   },
   CANCELLED: {
     is: 'cancelled',
-    heading: 'Your repair request was cancelled',
+    heading: 'Your repair was cancelled',
     text: 'If you still need it, reply to this email.',
   },
 };
 
-/** A repair request that moved on. */
+/** A repair that moved on. */
 export function repairMail({
   requestId,
   title,
@@ -302,12 +302,12 @@ export function repairMail({
     heading,
     text: [doing && status === 'ASSIGNED' ? `${doing} will take care of it.` : text],
     facts: [
-      { label: 'Request', value: title },
+      { label: 'Repair', value: title },
       { label: 'Home', value: notice.place },
       ...(doing ? [{ label: 'Vendor', value: doing }] : []),
     ],
     hue: status === 'DONE' ? 'mint' : 'sun',
-    ...ending(notice, 'View request', `/repairs#request-${requestId}`),
+    ...ending(notice, 'View repair', `/repairs#request-${requestId}`),
   };
 }
 

@@ -10,7 +10,8 @@ const alexLease = 'seed-lease-maple-11';
 const alexTenant = 'seed-tenant-maple-11';
 /** The sample tenant has paid every month but this one. */
 const paidHere = { leaseId: alexLease, NOT: { id: { startsWith: 'seed-payment-' } } };
-const rent = `${monthName(days.first(0))} rent`;
+const month = monthName(days.first(0));
+const rent = `${month} rent`;
 const lastRent = `${monthName(days.first(-1))} rent`;
 const nextRent = `${monthName(days.first(1))} rent`;
 test.use({ viewport: { width: 390, height: 844 } });
@@ -27,6 +28,10 @@ test.afterAll(async () => {
 });
 const tenantEmail = 'alex.rivera@email.com';
 const tenantPassword = process.env.ROCKETRENTAL_DEMO_TENANT_PASSWORD ?? 'AlexDemo#2026';
+
+const part = (page: Page, name: string | RegExp) =>
+  page.getByRole('region', { name, exact: typeof name === 'string' });
+const receipts = (page: Page) => part(page, 'Receipts').getByRole('listitem');
 
 async function signIn(page: Page) {
   await page.goto('/sign-in');
@@ -45,13 +50,10 @@ test('Alex Rivera pays $1,850 by card with the mock provider', async ({ page }) 
   await signIn(page);
   // The dev server compiles /pay on first hit and can reset that first navigation.
   await page.goto('/pay').catch(() => page.goto('/pay'));
-  await expect(page.getByRole('heading', { name: /Pay \w+ rent/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Amount due' })).toBeVisible();
-  await expect(page.getByText('$1,850', { exact: true }).first()).toBeVisible();
+  await expect(part(page, rent)).toContainText('$1,850');
   // Exactly one month is billed: the amount defaults to a single $1,850, never $3,700.
   await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveValue('1850.00');
-  await expect(page.getByRole('heading', { name: 'Recent receipts' })).toBeVisible();
-  await expect(page.getByText(lastRent)).toBeVisible();
+  await expect(receipts(page).first()).toContainText(lastRent);
   await page.screenshot({ path: 'test-results/tenant-pay-screen.png', fullPage: true });
 
   // Card through the provider hosted field; the passed-on fee is shown before paying.
@@ -68,9 +70,12 @@ test('Alex Rivera pays $1,850 by card with the mock provider', async ({ page }) 
 
   await expect(page.getByText('Payment received.')).toBeVisible();
   // Nothing older is due, so the next rent can be paid early.
-  await expect(page.getByRole('heading', { name: `Pay ${nextRent}` })).toBeVisible();
-  await expect(page.locator('.badge', { hasText: 'Paid' }).first()).toBeVisible();
+  await expect(part(page, nextRent)).toContainText('$1,850');
+  await expect(receipts(page).first()).toContainText(rent);
+  await expect(receipts(page).first()).toContainText('$1,850');
   await page.screenshot({ path: 'test-results/tenant-pay-receipt.png', fullPage: true });
+  await page.goto('/home');
+  await expect(part(page, `${month} is paid`)).toContainText('Next: $1,850 on');
 });
 
 test('somebody who had autopay on is told once that it is gone', async ({ page }) => {
@@ -98,7 +103,7 @@ test('somebody who had autopay on is told once that it is gone', async ({ page }
   await page.screenshot({ path: 'test-results/tenant-pay-autopay.png', fullPage: true });
   await page.getByRole('button', { name: 'Got it' }).click();
   await expect(page.getByText('Autopay isn’t available.')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Amount due' })).toBeVisible();
+  await expect(part(page, rent)).toBeVisible();
 });
 
 test('one native payment reaches its receipt and a retry cannot charge again', async ({ page }) => {
@@ -129,7 +134,7 @@ test('one native payment reaches its receipt and a retry cannot charge again', a
   expect(await prisma.payment.count({ where: paidHere })).toBe(1);
   expect(posts).toBe(1);
   // The page asks for the next rent by now, which the same request once more must not pay.
-  await expect(page.getByRole('heading', { name: `Pay ${nextRent}` })).toBeVisible();
+  await expect(part(page, nextRent)).toBeVisible();
   const retry = await page.request.post('/pay/submit', {
     headers: { Origin: new URL(page.url()).origin },
     form: Object.fromEntries(new URLSearchParams(sent)),
@@ -137,10 +142,6 @@ test('one native payment reaches its receipt and a retry cannot charge again', a
   });
   expect(retry.headers().location).toContain('notice=amount-changed');
   expect(await prisma.payment.count({ where: paidHere })).toBe(1);
-  await page.screenshot({
-    path: 'tests/tenant-pay/evidence/payment-receipt-after.png',
-    fullPage: true,
-  });
 });
 
 test('native failure returns visible focused feedback without charging or auto retry', async ({
@@ -168,10 +169,7 @@ test('native failure returns visible focused feedback without charging or auto r
   expect(posts).toBe(1);
   expect(await prisma.payment.count({ where: paidHere })).toBe(0);
   await expect(page.getByRole('button', { name: /^Pay \$/ })).toBeEnabled();
-  await page.screenshot({
-    path: 'tests/tenant-pay/evidence/payment-failure-after.png',
-    fullPage: true,
-  });
+  await page.screenshot({ path: 'test-results/tenant-pay-failed.png', fullPage: true });
 });
 
 async function confirmPayment(page: Page) {
@@ -209,8 +207,8 @@ test('a declined card can be followed by another one', async ({ page }) => {
     'Your card was declined. Nothing was charged.',
   );
   await expect(page.locator('#payment-result')).toBeFocused();
-  await expect(page.getByRole('heading', { name: `Pay ${rent}` })).toBeVisible();
-  await expect(page.locator('.badge', { hasText: 'Failed' })).toHaveCount(1);
+  await expect(part(page, rent)).toContainText('$1,850');
+  await expect(receipts(page).filter({ hasText: 'Failed' })).toHaveCount(1);
   await page.screenshot({ path: 'test-results/tenant-pay-declined.png', fullPage: true });
 
   await page.getByRole('radio', { name: /••••4242/ }).check();
@@ -229,15 +227,12 @@ test('partial ACH payment navigates directly to pending receipt feedback', async
   await sendFromBank(page, '500.00');
   await expect(page).toHaveURL(/notice=pending#payment-result$/);
   await expect(page.getByText('Bank payment started.')).toBeVisible();
-  await expect(page.locator('.badge', { hasText: 'Pending' })).toBeVisible();
+  await expect(receipts(page).first()).toContainText('On its way $500');
   const payments = await prisma.payment.findMany({ where: paidHere });
   expect(payments).toHaveLength(1);
   expect(payments[0].status).toBe('PENDING');
   expect(Number(payments[0].amount)).toBe(500);
-  await page.screenshot({
-    path: 'tests/tenant-pay/evidence/payment-pending-after.png',
-    fullPage: true,
-  });
+  await page.screenshot({ path: 'test-results/tenant-pay-pending.png', fullPage: true });
 });
 
 test('nobody is asked again for money that is on its way', async ({ page, context }) => {
@@ -251,33 +246,26 @@ test('nobody is asked again for money that is on its way', async ({ page, contex
 
   await sendFromBank(page, '500.00');
   await expect(page.getByText('Bank payment started.')).toBeVisible();
-  const due = page.getByRole('region', { name: 'Amount due' });
-  await expect(due.getByRole('term')).toHaveText([rent, 'On its way from the bank']);
+  const due = part(page, rent);
+  await expect(due.getByText('$1,350', { exact: true })).toBeVisible();
+  await expect(due.getByRole('term')).toHaveText([rent, 'On its way']);
   await expect(due.getByRole('definition')).toHaveText(['$1,850', '−$500']);
-  await expect(due).toContainText('Total due$1,350');
   await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveValue('1350.00');
   await page.goto('/home');
-  const card = page.getByRole('region', { name: /Rent|Balance/ }).first();
-  await expect(card).toContainText('$1,350');
-  await expect(card).toContainText('$500 bank payment pending.');
-  await card.getByRole('link', { name: 'Pay now' }).click();
+  const open = part(page, new RegExp(`^${month} is (due|late)$`));
+  await expect(open).toContainText('$1,350');
+  await expect(open).toContainText('$500 is on its way');
+  await open.getByRole('link', { name: `Pay ${month}` }).click();
 
   await sendFromBank(page, '1350.00');
-  await expect(due).toContainText('$1,850 is on its way from the bank.');
-  await expect(due.getByText('Pending', { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: `Pay ${rent}` })).toBeVisible();
+  // All of it is, so there is nothing to pay on either page.
+  const sent = part(page, `${month} is on its way`);
+  await expect(sent).toContainText('$1,850 from your bank');
   await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveCount(0);
-  // The sentence stays clear of the picture on a phone.
-  await page.setViewportSize({ width: 390, height: 844 });
-  const [line, picture] = await Promise.all([
-    due.getByText('is on its way').boundingBox(),
-    due.locator('svg').boundingBox(),
-  ]);
-  expect(line!.x + line!.width).toBeLessThanOrEqual(picture!.x);
+  await expect(page.getByRole('button', { name: /^Pay \$/ })).toHaveCount(0);
   await page.goto('/home');
-  await expect(card).toContainText('On its way');
-  await expect(card).toContainText('$1,850 bank payment pending.');
-  await expect(card.getByRole('link', { name: 'Pay now' })).toHaveCount(0);
+  await expect(sent).toContainText('$1,850 from your bank');
+  await expect(sent.getByRole('link')).toHaveCount(0);
 
   await old.bringToFront();
   await sendFromBank(old, '1850.00');

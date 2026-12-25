@@ -1,171 +1,159 @@
-import { Alert } from '@/components/ui/Feedback';
-import { JumpLinks } from '@/components/ui/Tabs';
-import { requireTenantRole } from '@/lib/auth/access';
-import { repairStatusLabel } from '@/lib/tenant-portal';
-import { loadTenantRepairs } from './data';
-import { MAX_PHOTOS } from './format';
-import { Scene } from '@/components/art/Scene';
-import { RepairForm } from './RepairForm';
-import { PortalTitle } from '../_components/PortalTitle';
-import { RepairRequestCard } from '../_components/RepairRequestCard';
-import styles from './repairs.module.css';
 import { EmptyState } from '@/components/RouteStates';
+import look from '@/components/look/look.module.css';
+import { TENANT } from '@/components/shell/nav';
+import { cx } from '@/components/ui/cx';
+import { Dots } from '@/components/ui/Dots';
+import { Alert } from '@/components/ui/Feedback';
+import { requireTenantRole } from '@/lib/auth/access';
+import { shortDay } from '@/lib/homes/look';
+import { nearDay } from '@/lib/tenant-pay';
+import { isOpenRepair, repairState, repairStatusLabel } from '@/lib/tenant-portal';
+import { Fold } from '../_components/Fold';
+import { Photo } from '../_components/Photo';
+import styles from '../tenant.module.css';
+import { loadTenantRepairs } from './data';
+import { ONLY_WHILE, parseDescription, saysMore } from './format';
 
 export const dynamic = 'force-dynamic';
 
 type SearchParams = Promise<{ notice?: string }>;
 
 const notices: Record<string, { tone: 'success' | 'warning' | 'error'; text: string }> = {
-  submitted: { tone: 'success', text: 'Repair request sent.' },
+  submitted: { tone: 'success', text: 'Repair reported.' },
   commented: { tone: 'success', text: 'Comment added.' },
   'comment-failed': { tone: 'error', text: 'Write a comment of up to 2000 characters.' },
-  invalid: {
-    tone: 'error',
-    text: 'Choose a category, entry permission and urgency, and describe what needs fixing.',
-  },
-  'too-many-photos': { tone: 'error', text: `Add up to ${MAX_PHOTOS} photos.` },
-  'bad-photo': { tone: 'error', text: 'Photos must be image files such as JPG or PNG.' },
   'photo-failed': {
     tone: 'warning',
-    text: 'Your request was sent, but a photo could not be uploaded.',
+    text: 'Your repair was reported, but a photo could not be uploaded.',
   },
-  'no-lease': { tone: 'warning', text: 'There is no active lease on your account.' },
 };
 
-const shortDate = (date: Date) =>
-  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+type View = NonNullable<Awaited<ReturnType<typeof loadTenantRepairs>>>;
+
+const iso = (date: Date) => date.toISOString().slice(0, 10);
 
 export default async function TenantRepairsPage({ searchParams }: { searchParams: SearchParams }) {
   const session = await requireTenantRole();
   const notice = notices[(await searchParams).notice ?? ''];
   const view = session.tenantId ? await loadTenantRepairs(session) : null;
+  if (!view) return <EmptyState title={ONLY_WHILE} action="See your lease" href={TENANT.lease} />;
 
-  if (!view) {
+  const now = new Date();
+  const day = (date: Date) => nearDay(date, now);
+
+  /** Everything that is known about one, under its name. */
+  const about = ({ id, title, vendorName, tenantId, ...repair }: View['repairs'][number]) => {
+    const { category, where, text } = parseDescription(repair.description);
+    // Only photos this tenant can open: their leases' uploads, or the home's own.
+    const photos = repair.photos.flatMap(({ id: photo, document }) =>
+      document && (!document.leaseId || view.leaseIds.includes(document.leaseId))
+        ? [{ photo, document }]
+        : [],
+    );
     return (
-      <div className={styles.repairs}>
-        <PortalTitle title="Repairs" icon="fix" />
-        <EmptyState title="No active lease" action="Check again" href="/repairs" />
-      </div>
+      <>
+        <p className={cx(styles.said, look.mute)}>
+          <Dots items={[category, where, `Reported ${day(repair.createdAt)}`, vendorName]} />
+        </p>
+        {saysMore(text, title) && <p className={styles.said}>{text}</p>}
+        {photos.length > 0 && (
+          <ul className={styles.photos} aria-label="Photos">
+            {photos.map(({ photo, document }, index) => (
+              <li key={photo}>
+                <Photo
+                  alt={`${title}, photo ${index + 1}`}
+                  src={
+                    document.leaseId
+                      ? `/api/files/${document.id}/preview`
+                      : `/lease/photos/${document.id}`
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        {repair.events.length > 0 && (
+          <ul className={styles.rows} aria-label="Updates">
+            {repair.events.map((event) => (
+              <li key={event.id} className={look.line}>
+                {event.kind === 'COMMENT' ? (
+                  <span>
+                    <b>{event.actorId === session.subjectId ? 'You' : 'Manager'}:</b> {event.body}
+                  </span>
+                ) : (
+                  <span>{event.toStatus && repairStatusLabel(event.toStatus)}</span>
+                )}
+                <span className={look.mute}>{shortDay(iso(event.createdAt), iso(now))}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {tenantId === session.tenantId && (
+          <form className={cx('field', styles.reply)} method="post" action="/repairs/comment">
+            <input type="hidden" name="requestId" value={id} />
+            <input
+              name="comment"
+              required
+              maxLength={2000}
+              aria-label={`Add a comment to ${title}`}
+              placeholder="Add a comment"
+            />
+            <button className="btn btn-secondary" type="submit">
+              Send
+            </button>
+          </form>
+        )}
+      </>
     );
-  }
+  };
 
-  // Only photos this tenant can open: their leases' uploads, or unit photos without a lease.
-  const visiblePhotos = <T extends { document: { leaseId: string | null } | null }>(photos: T[]) =>
-    photos.filter(
-      ({ document }) => document && (!document.leaseId || view.leaseIds.includes(document.leaseId)),
-    );
-
+  const open = view.repairs.filter(({ status }) => isOpenRepair(status));
+  const over = view.repairs.filter(({ status }) => !isOpenRepair(status));
   return (
-    <div className={styles.repairs}>
-      <PortalTitle
-        title="Repairs"
-        detail={[view.propertyName, view.unitLabel].filter(Boolean).join(' · ')}
-        icon="fix"
-      />
-
-      {notice && (
-        <Alert tone={notice.tone}>
-          <div>{notice.text}</div>
-        </Alert>
-      )}
-
-      <JumpLinks label="Repair sections">
-        {view.canSubmit && <a href="#new-request">New repair request</a>}
-        <a href="#your-requests">Your requests ({view.requests.length})</a>
-      </JumpLinks>
-      {view.canSubmit ? (
-        <section className="card" id="new-request" aria-labelledby="new-request-title">
-          <div className={styles.formHeader} data-hue="sun">
-            <h2 id="new-request-title">New repair request</h2>
-            <Scene name="maintenance" />
-          </div>
-          <RepairForm />
-        </section>
-      ) : (
-        <Alert tone="warning">
+    <>
+      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+      <section className={look.sec} id="new-request">
+        {view.canReport ? (
+          <a className={cx('btn btn-primary', styles.wide)} href={TENANT.report}>
+            Report a repair
+          </a>
+        ) : (
           <p>
-            New requests are available during your lease term. <a href="/lease">Check your dates</a>{' '}
-            or contact your property manager for help with a repair.
+            {ONLY_WHILE}. <a href={TENANT.lease}>See your lease</a>
           </p>
-        </Alert>
-      )}
-
-      <section id="your-requests" aria-labelledby="your-requests-title">
-        <div className={styles.sectionHeader}>
-          <h2 id="your-requests-title">Your requests</h2>
-          {view.requests.length > 0 && (
-            <span>
-              {view.requests.length} {view.requests.length === 1 ? 'request' : 'requests'}
-            </span>
-          )}
-        </div>
-        <div className="stack" style={{ gap: 12 }}>
-          {view.requests.length === 0 && <p className="muted">No repair requests yet.</p>}
-          {view.requests.map((request) => {
-            const own = request.tenantId === session.tenantId;
-            return (
-              <RepairRequestCard
-                key={request.id}
-                request={{
-                  ...request,
-                  photos: visiblePhotos(request.photos).flatMap(({ id, document }) =>
-                    document
-                      ? [
-                          {
-                            id,
-                            alt: `${request.title} photo: ${document.name}`,
-                            src: document.leaseId
-                              ? `/api/files/${document.id}/preview`
-                              : `/lease/photos/${document.id}`,
-                          },
-                        ]
-                      : [],
-                  ),
-                }}
-              >
-                {request.events.length > 0 && (
-                  <ul className={styles.timeline} aria-label="Updates">
-                    {request.events.map((event) => (
-                      <li key={event.id}>
-                        {event.kind === 'COMMENT' ? (
-                          <>
-                            <strong>
-                              {event.actorId === session.subjectId ? 'You' : 'Manager'}:
-                            </strong>{' '}
-                            {event.body}
-                          </>
-                        ) : (
-                          <>Status: {event.toStatus ? repairStatusLabel(event.toStatus) : ''}</>
-                        )}{' '}
-                        <small>{shortDate(event.createdAt)}</small>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {own && (
-                  <form className={styles.comment} method="post" action="/repairs/comment">
-                    <input type="hidden" name="requestId" value={request.id} />
-                    <label className="field" htmlFor={`comment-${request.id}`}>
-                      Add a comment
-                      <input
-                        id={`comment-${request.id}`}
-                        name="comment"
-                        required
-                        maxLength={2000}
-                        aria-label={`Add a comment to ${request.title}`}
-                        placeholder="Add a comment"
-                      />
-                    </label>
-                    <button className="btn btn-secondary btn-sm" type="submit">
-                      Send
-                    </button>
-                  </form>
-                )}
-              </RepairRequestCard>
-            );
-          })}
-        </div>
+        )}
+        {!open.length && <p className={cx(styles.said, look.mute)}>None open</p>}
       </section>
-    </div>
+      {open.map((repair) => (
+        <article key={repair.id} className={look.sec} id={`request-${repair.id}`}>
+          <div className={look.head}>
+            <h2>{repair.title}</h2>
+            <span className={cx(look.mute, look.num)}>{repairState(repair)}</span>
+          </div>
+          {about(repair)}
+        </article>
+      ))}
+      {over.length > 0 && (
+        <section aria-labelledby="done">
+          <div className={look.sec}>
+            <h2 id="done">Done</h2>
+          </div>
+          {over.map((repair) => (
+            <Fold
+              key={repair.id}
+              id={`request-${repair.id}`}
+              name={repair.title}
+              says={
+                repair.status === 'DONE' && repair.completedAt
+                  ? day(repair.completedAt)
+                  : repairStatusLabel(repair.status)
+              }
+            >
+              {about(repair)}
+            </Fold>
+          ))}
+        </section>
+      )}
+    </>
   );
 }

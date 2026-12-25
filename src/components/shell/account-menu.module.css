@@ -54,6 +54,7 @@
   list-style: none;
 }
 .links a,
+.phone,
 .out {
   display: flex;
   align-items: center;
@@ -68,8 +69,20 @@
   cursor: pointer;
 }
 .links a:hover,
+.phone:hover,
 .out:hover {
   background: var(--rr-subtle);
+}
+.phone {
+  justify-content: space-between;
+  gap: 12px;
+}
+.phone small {
+  overflow: hidden;
+  color: var(--design-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .out:disabled {
   color: var(--design-muted);

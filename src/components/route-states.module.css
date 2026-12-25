@@ -89,8 +89,7 @@ td .empty {
   white-space: nowrap;
 }
 
-.tile,
-.heading {
+.tile {
   border-radius: 9px;
   background: var(--rr-subtle);
 }
@@ -119,11 +118,6 @@ td .empty {
 .tile {
   height: 72px;
 }
-
-.heading {
-  width: 46%;
-  height: 32px;
-}
 .tabs {
   height: 40px;
   border-bottom: 1px solid var(--rr-border);
@@ -132,8 +126,7 @@ td .empty {
 .lineShort,
 .lineLong,
 .lineMedium,
-.tile,
-.heading {
+.tile {
   position: relative;
   overflow: hidden;
 }
@@ -147,8 +140,7 @@ td .empty {
 .lineShort::after,
 .lineLong::after,
 .lineMedium::after,
-.tile::after,
-.heading::after {
+.tile::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -185,8 +177,7 @@ td .empty {
   .lineShort::after,
   .lineLong::after,
   .lineMedium::after,
-  .tile::after,
-  .heading::after {
+  .tile::after {
     animation: none;
   }
 }

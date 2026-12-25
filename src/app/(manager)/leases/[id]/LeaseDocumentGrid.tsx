@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import type { Hue } from '@/components/art/hues';
 import { FileLinks } from '@/components/lease-signing/FileLinks';
 import { Alert, Badge, Button, ConfirmDialog, Dialog, RowMenu, useToast } from '@/components/ui';
 import { FileUploader, type UploadedDocument } from '@/components/upload';
@@ -23,12 +24,13 @@ export type LeaseDocumentItem = {
   kept?: boolean;
 };
 
-const fileLook = (mimeType: string) =>
+/** What kind of file it is, in its color. A picture is gray. */
+const fileLook = (mimeType: string): [type: string, hue?: Hue] =>
   mimeType === 'application/pdf'
-    ? (['PDF', 'coral'] as const)
+    ? ['PDF', 'coral']
     : mimeType.startsWith('image/')
-      ? (['IMG', 'aqua'] as const)
-      : (['DOC', 'blue'] as const);
+      ? ['IMG']
+      : ['DOC', 'blue'];
 const kindText = (kind: string) =>
   ({ lease: 'Lease', addendum: 'Addendum', inspection: 'Inspection', id: 'ID' })[kind] ??
   kind.charAt(0).toUpperCase() + kind.slice(1);

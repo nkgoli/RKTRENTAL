@@ -109,7 +109,7 @@ for (const width of [1440, 390])
 
     const portal = await browser.newPage({ viewport });
     await signInTo(portal, '/lease', h.account.email, PASSWORD.tenant);
-    await expect(portal.getByText(`since ${short(day(-2))}`)).toBeVisible();
+    await expect(portal.getByText(`Since ${short(day(-2))}`)).toBeVisible();
     await portal.goto('/pay');
     await expect(portal.getByRole('button', { name: 'Pay $5,550' })).toBeVisible();
     await portal.close();

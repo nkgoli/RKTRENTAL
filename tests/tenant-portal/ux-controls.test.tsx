@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest';
 import { AccountMenu } from '@/components/shell/AccountMenu';
 import { EmailNotices } from '@/components/shell/EmailNotices';
-import { RenewalNotice } from '@/app/(tenant)/home/RenewalNotice';
 
 const { setNotices, toast } = vi.hoisted(() => ({
   setNotices: vi.fn(),
@@ -12,10 +11,7 @@ const { setNotices, toast } = vi.hoisted(() => ({
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
 vi.mock('@/app/(tenant)/email-notices', () => ({ setEmailNoticesAction: setNotices }));
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => toast }));
-afterEach(() => {
-  cleanup();
-  localStorage.clear();
-});
+afterEach(cleanup);
 
 it('shows account context and returns focus when Escape closes the menu', () => {
   render(<AccountMenu initials="AR" name="Alex Rivera" description="Maple Court · Unit 4B" />);
@@ -48,24 +44,4 @@ it('lets a tenant turn their emails off from the account menu', async () => {
     expect(toast.error).toHaveBeenCalledExactlyOnceWith('That was not saved. Try again.'),
   );
   expect(notices.getAttribute('aria-checked')).toBe('true');
-});
-
-it('persists a dismissal only for that lease term and uses the manager contact', () => {
-  const props = {
-    notice: { kind: 'renewal' as const, title: 'Renewal coming up', body: 'Your lease ends soon.' },
-    storageKey: 'renewal:lease:2026',
-    contactEmail: 'manager@example.com',
-    managerName: 'Jordan',
-  };
-  const first = render(<RenewalNotice {...props} />);
-  expect(screen.getByRole('link', { name: 'Ask about renewal' }).getAttribute('href')).toContain(
-    'mailto:manager@example.com',
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Dismiss renewal reminder' }));
-  expect(screen.queryByText('Renewal coming up')).toBeNull();
-  first.unmount();
-  const next = render(<RenewalNotice {...props} />);
-  expect(screen.queryByText('Renewal coming up')).toBeNull();
-  next.rerender(<RenewalNotice {...props} storageKey="renewal:lease:2027" />);
-  expect(screen.getByText('Renewal coming up')).toBeTruthy();
 });

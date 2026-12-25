@@ -43,9 +43,7 @@
 }
 
 /* The same colours by name. Without one, a part is gray. */
-:root,
-[data-hue='pink'],
-[data-hue='aqua'] {
+:root {
   --hue: var(--design-muted);
   --hue-tint: var(--rr-subtle);
   --hue-ink: var(--design-text);

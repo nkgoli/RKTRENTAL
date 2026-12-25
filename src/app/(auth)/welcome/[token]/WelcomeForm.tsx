@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { useEarly } from '@/components/ui/early';
 import { passwordProblem } from '@/lib/auth/recovery-fields';
 import { chooseFirstPasswordAction, type WelcomeState } from './actions';
 import styles from '../../auth.module.css';
@@ -25,6 +26,7 @@ export function WelcomeForm({
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [checked, setChecked] = useState<string>();
+  const form = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const problem = checked ?? state.password;
@@ -32,9 +34,11 @@ export function WelcomeForm({
     if (state.error) alert.current?.focus();
     else if (state.password) field.current?.focus();
   }, [state]);
+  useEarly(form, (early) => setPassword(String(early.get('password'))));
 
   return (
     <form
+      ref={form}
       className={styles.form}
       action={action}
       noValidate

@@ -1,18 +1,23 @@
-import { currentRepairLease } from '@/lib/maintenance/service';
-import { db } from '@/lib/db/client';
 import type { AuthSession } from '@/lib/auth/session';
+import { db } from '@/lib/db/client';
+import { currentRepairLease } from '@/lib/maintenance/service';
 import { findTenantLeaseForPortal, repairsOf, tenantLeases } from '@/lib/tenant-portal';
-import { unitName } from '@/lib/properties/format';
+
+/** Whether they live there now, so that they can report a repair. */
+export async function canReport(session: AuthSession, client = db): Promise<boolean> {
+  const lease = await findTenantLeaseForPortal(session, { client });
+  return Boolean(lease && (await currentRepairLease(session, lease.unitId, client)));
+}
 
 /**
- * Requests for the signed-in tenant's own unit only: the unit comes from their active lease on
+ * The repairs of the signed-in tenant's own home: which one that is comes from their lease on
  * the server, never from the browser.
  */
 export async function loadTenantRepairs(session: AuthSession, client = db) {
   const lease = await findTenantLeaseForPortal(session, { client });
   if (!lease) return null;
   const leases = await tenantLeases(session, lease.unitId, client);
-  const [current, requests] = await Promise.all([
+  const [current, repairs] = await Promise.all([
     currentRepairLease(session, lease.unitId, client),
     client.maintenanceRequest.findMany({
       where: repairsOf(session, lease, leases),
@@ -29,14 +34,5 @@ export async function loadTenantRepairs(session: AuthSession, client = db) {
       orderBy: { createdAt: 'desc' },
     }),
   ]);
-  return {
-    canSubmit: Boolean(current),
-    leaseIds: leases.map(({ id }) => id),
-    unitId: lease.unitId,
-    // A single-family home has one implicit unit; it is named by the property alone.
-    unitLabel: lease.unit.isImplicit ? null : unitName(lease.unit.number),
-    propertyName: lease.unit.property.name,
-    tenantName: lease.tenants.find((t) => t.tenantId === session.tenantId)?.tenant.name ?? '',
-    requests,
-  };
+  return { canReport: Boolean(current), leaseIds: leases.map(({ id }) => id), repairs };
 }

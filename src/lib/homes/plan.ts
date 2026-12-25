@@ -6,13 +6,19 @@ const WIDEST = 6;
 /** 2 comes before 10, and 2A before 2B. */
 export const byNumber = new Intl.Collator('en-US', { numeric: true, sensitivity: 'base' });
 
-/** "Townhome 1" to "Townhome 8" are 1 to 8 on their tiles: what all share is said by the building. */
+/**
+ * "Townhome 1" to "Townhome 8" are 1 to 8 on their tiles: what all share is said by the building. Of
+ * one home alone that can't be seen, so only a number goes without the word before it.
+ */
 export function tileNumbers(numbers: readonly string[]): string[] {
   const words = numbers.map((number) => /^([a-z]{3,}\.?)\s+(\S.*)$/i.exec(number.trim()));
   const shared = words[0]?.[1].toLowerCase();
-  return shared && words.every((match) => match?.[1].toLowerCase() === shared)
-    ? words.map((match) => match![2])
-    : numbers.map((number) => number.trim());
+  const said =
+    shared &&
+    (words.length === 1
+      ? /^\d/.test(words[0]![2])
+      : words.every((match) => match?.[1].toLowerCase() === shared));
+  return said ? words.map((match) => match![2]) : numbers.map((number) => number.trim());
 }
 
 type Unit = {
@@ -23,15 +29,22 @@ type Unit = {
   property: { name: string };
 };
 
+const called = ({ property }: Pick<Unit, 'property'>, no: string) =>
+  no ? `${property.name} ${no}` : property.name;
+
+/** What a home is called where no other one of its building is mentioned. */
+export const homeName = (unit: Pick<Unit, 'number' | 'isImplicit' | 'property'>): string =>
+  called(unit, unit.isImplicit ? '' : tileNumbers([unit.number])[0]);
+
 /** What homes are called: "Cedar Row 6", and a house by its own name. By the unit's id. */
 export function homeNames(units: readonly Unit[]): Map<string, { no: string; name: string }> {
   const buildings = Map.groupBy(units, ({ propertyId }) => propertyId);
   return new Map(
     [...buildings.values()].flatMap((homes) => {
       const numbers = tileNumbers(homes.map(({ number }) => number));
-      return homes.map(({ id, isImplicit, property }, index) => {
-        const no = isImplicit ? '' : numbers[index];
-        return [id, { no, name: no ? `${property.name} ${no}` : property.name }] as const;
+      return homes.map((home, index) => {
+        const no = home.isImplicit ? '' : numbers[index];
+        return [home.id, { no, name: called(home, no) }] as const;
       });
     }),
   );

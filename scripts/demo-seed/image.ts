@@ -1,11 +1,11 @@
 import { deflateSync } from 'node:zlib';
-import { HOME_LOOKS, type HomeLook, type Hue } from '../../src/components/art/hues';
+import { HOME_LOOKS, type HomeLook, type Hue } from './looks';
 
 const WIDTH = 640;
 const HEIGHT = 400;
 /** Painted at twice the size and averaged down, so edges come out smooth. */
 const OVER = 2;
-/** Scenes are described on the same 240 × 150 sheet as the homes the app draws. */
+/** Scenes are described on a sheet of 240 × 150. */
 const SCALE = (WIDTH * OVER) / 240;
 
 const GLASS = '#fff4d6';

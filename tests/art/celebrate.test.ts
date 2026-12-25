@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { celebrate } from '@/components/art/celebrate';
-import { homeKind } from '@/components/art/HomeArt';
 
 const motion = (allowed: boolean) =>
   vi.stubGlobal('matchMedia', () => ({ matches: allowed }) as MediaQueryList);
@@ -30,8 +29,4 @@ it('stays still for someone who asked for less motion', () => {
   motion(false);
   celebrate();
   expect(document.querySelector('canvas')).toBeNull();
-});
-
-it('chooses a cover from the shape of a property', () => {
-  expect([1, 3, 12].map((homes) => homeKind(homes))).toEqual(['house', 'townhomes', 'apartment']);
 });

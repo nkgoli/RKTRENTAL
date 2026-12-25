@@ -4,6 +4,7 @@ import { Count } from '@/components/shell/waiting';
 import { getSession } from '@/lib/auth/server-session';
 import type { AuthSession } from '@/lib/auth/session';
 import { initials } from '@/lib/properties/format';
+import { ownPhone } from '@/lib/tenant-portal/contact';
 import { waitingFor } from '@/lib/today/load';
 
 const ROLE_LABEL: Record<string, string> = {
@@ -25,6 +26,7 @@ export default async function ManagerLayout({ children }: { children: ReactNode 
         name: session.name,
         role: ROLE_LABEL[session.role] ?? 'Property manager',
         initials: initials(session.name),
+        phone: session.role === 'MANAGER' ? await ownPhone(session) : undefined,
       }
     : undefined;
   const waiting = session?.role === 'MANAGER' && (

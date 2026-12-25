@@ -81,17 +81,19 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the next rent (PostgreS
       });
     const owe = (leaseId: string, amount: string, due: string, kind: 'DEPOSIT' | 'OTHER') =>
       client.charge.create({ data: { organizationId, leaseId, amount, dueDate: day(due), kind } });
+    const view = async (now: string) =>
+      (await loadTenantPayView(organizationId, id, new Date(now), client))!;
     /** What the Pay page asks for. */
     const asked = async (now: string) => {
-      const view = await loadTenantPayView(organizationId, id, new Date(now), client);
+      const { leaseId, amountDue, alsoDueCents } = await view(now);
       return {
-        leaseId: view!.leaseId,
-        due: view!.amountDue.dueDate?.toISOString().slice(0, 10) ?? null,
-        cents: view!.amountDue.totalDueCents,
-        also: view!.alsoDueCents,
+        leaseId,
+        due: amountDue.dueDate?.toISOString().slice(0, 10) ?? null,
+        cents: amountDue.totalDueCents,
+        also: alsoDueCents,
       };
     };
-    return { id, lease, pay, owe, asked };
+    return { id, lease, pay, owe, view, asked };
   }
 
   /** What is asked of somebody with one lease who is paid up to `now`. */
@@ -211,6 +213,46 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the next rent (PostgreS
     // By then it is due, whatever has become of the transfer.
     const january = { due: '2027-01-01', cents: 185_000 };
     expect(await alex.asked('2027-01-02T16:00:00Z')).toMatchObject(january);
+  });
+
+  it('is announced less what was paid towards it', async () => {
+    const alex = await renter();
+    const id = await alex.lease({ startDate: '2026-01-01' });
+    const now = '2026-12-20T15:00:00Z';
+    await alex.asked(now);
+    const send = (amount: string) => alex.pay(id, amount, now, 'PENDING');
+    const announced = async () => {
+      const { settled, next } = await alex.view(now);
+      return { settled, next };
+    };
+    await send('1850.00');
+    const settled = { dueDate: day('2026-12-01'), way: true };
+    const january = { dueDate: day('2027-01-01'), amountCents: 185_000 };
+    expect(await announced()).toEqual({ settled, next: january });
+    await send('500.00');
+    expect(await announced()).toEqual({ settled, next: { ...january, amountCents: 135_000 } });
+    // All of January, and some of February.
+    await send('1400.00');
+    expect(await announced()).toEqual({
+      settled,
+      next: { dueDate: day('2027-02-01'), amountCents: 180_000 },
+    });
+  });
+
+  it('is not announced after the day somebody moves out', async () => {
+    const now = '2026-12-20T15:00:00Z';
+    const leaving = async (moveOutDate: string) => {
+      const alex = await renter();
+      const id = await alex.lease({ startDate: '2026-01-01', moveOutDate });
+      await alex.asked(now);
+      await alex.pay(id, '1850.00', now, 'PENDING');
+      return (await alex.view(now)).next;
+    };
+    expect(await leaving('2026-12-31')).toBeNull();
+    expect(await leaving('2027-01-31')).toEqual({
+      dueDate: day('2027-01-01'),
+      amountCents: 185_000,
+    });
   });
 
   it('is not paid by the second of two submits', async () => {

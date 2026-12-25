@@ -8,11 +8,13 @@ import {
   formatUsd,
   monthKey,
   onItsWay,
+  type ChargeKindName,
   type LedgerCharge,
   type LedgerPayment,
   type PaymentStatusName,
 } from '@/lib/ledger/core';
-import { isPartRent, paymentMethod } from '@/lib/ledger/statement';
+import { applyPayments, describeCharge, isPartRent, paymentMethod } from '@/lib/ledger/statement';
+import { listText } from '@/lib/lease-create/format';
 
 export { formatUsd };
 
@@ -105,18 +107,36 @@ export function monthYearLabel(date: Date): string {
 export function chargeLabel(charge: LedgerCharge): string {
   if (charge.kind === 'RENT')
     return `${isPartRent(charge) ? 'Prorated ' : ''}${monthLabel(charge.dueDate)} rent`;
-  if (charge.kind === 'LATE_FEE') return 'Late fee';
-  if (charge.kind === 'DEPOSIT') return 'Deposit';
-  return charge.description?.trim() || 'Charge';
+  return charge.kind === 'LATE_FEE' ? 'Late fee' : describeCharge(charge);
+}
+
+/**
+ * "December rent, late fee, and January rent", or "December and January rent" when it is nothing but
+ * rent; of many, the first and how many more.
+ */
+export function namesOf(labels: string[]): string {
+  const names = [...new Set(labels)];
+  // The app's own words go on in small letters. What somebody typed stays as it is.
+  const inside = (name: string) =>
+    /^(Late fee|Security deposit|Pet deposit|Move-in fee|Fee|Prorated .*)$/.test(name)
+      ? name[0].toLowerCase() + name.slice(1)
+      : name;
+  if (names.length > 3) return `${names[0]} and ${names.length - 1} more`;
+  const months = names.flatMap((name) => /^(?!Prorated )(.+) rent$/.exec(name)?.[1] ?? []);
+  if (months.length > 1 && months.length === names.length) return `${listText(months)} rent`;
+  return listText(names.map((name, index) => (index ? inside(name) : name)));
 }
 
 export type DueLine = {
   chargeId: string | undefined;
+  kind: ChargeKindName;
   label: string;
   dueDate: Date;
   amountCents: number;
   paidCents: number;
   outstandingCents: number;
+  /** What is left once the money on its way has arrived. */
+  leftCents: number;
 };
 
 export type AmountDue = {
@@ -137,17 +157,20 @@ export type AmountDue = {
 /** Amount-due breakdown straight from the ledger: payments apply oldest first. */
 export function buildAmountDue(charges: LedgerCharge[], payments: LedgerPayment[]): AmountDue {
   const balance = computeBalance(charges, payments);
+  // The same charges in the same order.
   const left = computeBalance(charges, onItsWay(payments));
   const lines = balance.allocations
-    .filter((a) => a.outstandingCents > 0)
-    .map((a) => ({
+    .map((a, index) => ({
       chargeId: a.charge.id,
+      kind: a.charge.kind,
       label: chargeLabel(a.charge),
       dueDate: a.charge.dueDate,
       amountCents: a.charge.amountCents,
       paidCents: a.paidCents,
       outstandingCents: a.outstandingCents,
-    }));
+      leftCents: left.allocations[index].outstandingCents,
+    }))
+    .filter((line) => line.outstandingCents > 0);
   const first = left.allocations.find((a) => a.outstandingCents > 0)?.charge;
   return {
     lines,
@@ -161,12 +184,30 @@ export function buildAmountDue(charges: LedgerCharge[], payments: LedgerPayment[
   };
 }
 
+/** A lease's charges and what was paid on it. */
+export type Ledger = { charges: LedgerCharge[]; payments: LedgerPayment[] };
+
+/** The last rent that is paid for, or will be once the money for it has arrived. */
+export function lastRentPaid(ledgers: Ledger[]): { dueDate: Date; way: boolean } | null {
+  const paid = ledgers.flatMap(({ charges, payments }) => {
+    const arrived = computeBalance(charges, payments).allocations;
+    return computeBalance(charges, onItsWay(payments)).allocations.flatMap(
+      ({ charge, outstandingCents }, index) =>
+        charge.kind === 'RENT' && charge.amountCents > 0 && outstandingCents === 0
+          ? [{ dueDate: charge.dueDate, way: arrived[index].outstandingCents > 0 }]
+          : [],
+    );
+  });
+  return paid.sort((a, b) => b.dueDate.getTime() - a.dueDate.getTime())[0] ?? null;
+}
+
 export type Receipt = {
   paymentId: string | undefined;
+  /** What it paid for. */
   label: string;
   amountCents: number;
   status: PaymentStatusName;
-  statusLabel: 'Paid' | 'Pending' | 'Failed' | 'Refunded';
+  statusLabel: 'Paid' | 'On its way' | 'Failed' | 'Refunded';
   date: Date;
   /** "Check 1042", where the manager said so. What they noted about it stays with them. */
   method?: string;
@@ -174,31 +215,35 @@ export type Receipt = {
 
 const STATUS_LABEL: Record<PaymentStatusName, Receipt['statusLabel']> = {
   SUCCEEDED: 'Paid',
-  PENDING: 'Pending',
+  PENDING: 'On its way',
   FAILED: 'Failed',
   REFUNDED: 'Refunded',
 };
 
-/** Recent receipts, newest first. The label names the month the money settled. */
-export function buildReceipts(payments: LedgerPayment[], limit = 6): Receipt[] {
-  return payments
-    .slice()
-    .sort((a, b) => {
-      const at = (a.paidAt ?? a.createdAt ?? new Date(0)).getTime();
-      const bt = (b.paidAt ?? b.createdAt ?? new Date(0)).getTime();
-      return bt - at;
+/** Recent receipts of all their leases, newest first, each named after what it paid for. */
+export function buildReceipts(ledgers: Ledger[], limit = 6): Receipt[] {
+  return ledgers
+    .flatMap(({ charges, payments }) => {
+      const covered = new Map<string, string[]>();
+      for (const [charge, parts] of applyPayments(charges, onItsWay(payments)))
+        for (const { paymentId } of parts)
+          covered.set(paymentId, [...(covered.get(paymentId) ?? []), chargeLabel(charge)]);
+      return payments.map((payment): Receipt => {
+        const names = covered.get(payment.id ?? '');
+        const counts = payment.status === 'SUCCEEDED' || payment.status === 'PENDING';
+        return {
+          paymentId: payment.id,
+          label: names ? namesOf(names) : counts ? 'Paid ahead' : 'Payment',
+          amountCents: payment.amountCents,
+          status: payment.status,
+          statusLabel: STATUS_LABEL[payment.status],
+          date: payment.paidAt ?? payment.createdAt ?? new Date(0),
+          ...(payment.paidWith && payment.paidWith !== 'OTHER'
+            ? { method: paymentMethod(payment) }
+            : {}),
+        };
+      });
     })
-    .slice(0, limit)
-    .map((p) => {
-      const date = p.paidAt ?? p.createdAt ?? new Date(0);
-      return {
-        paymentId: p.id,
-        label: `${monthLabel(date)} rent`,
-        amountCents: p.amountCents,
-        status: p.status,
-        statusLabel: STATUS_LABEL[p.status],
-        date,
-        ...(p.paidWith && p.paidWith !== 'OTHER' ? { method: paymentMethod(p) } : {}),
-      };
-    });
+    .sort((a, b) => b.date.getTime() - a.date.getTime())
+    .slice(0, limit);
 }

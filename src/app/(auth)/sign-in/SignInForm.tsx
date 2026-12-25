@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Button } from '@/components/ui/Button';
+import { useEarly } from '@/components/ui/early';
 import {
   INVALID_CREDENTIALS,
   validateSignIn,
@@ -47,6 +48,7 @@ export function SignInForm({
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [clientErrors, setClientErrors] = useState<SignInErrors | null>(null);
+  const form = useRef<HTMLFormElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const errors = clientErrors ?? state.errors ?? {};
@@ -59,6 +61,10 @@ export function SignInForm({
     if (state.errors?.email) emailRef.current?.focus();
     else passwordRef.current?.focus();
   }, [state]);
+  useEarly(form, (early) => {
+    setEmail(String(early.get('email')));
+    setPassword(String(early.get('password')));
+  });
 
   function validate(event: FormEvent<HTMLFormElement>) {
     const nextErrors = validateSignIn(email, password);
@@ -71,7 +77,7 @@ export function SignInForm({
   }
 
   return (
-    <form className={styles.form} action={action} onSubmit={validate} noValidate>
+    <form ref={form} className={styles.form} action={action} onSubmit={validate} noValidate>
       <input type="hidden" name="next" value={next} />
       {credentialError && (
         <p id="sign-in-error" className={styles.error} role="alert">

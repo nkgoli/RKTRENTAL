@@ -191,8 +191,11 @@ describe('emails that go out by themselves', () => {
       subject: 'Repair scheduled: Leaking tap',
       heading: 'Your repair is scheduled',
       text: ['Bright Plumbing will take care of it.'],
-      facts: expect.arrayContaining([{ label: 'Vendor', value: 'Bright Plumbing' }]),
-      action: { label: 'View request', url: 'https://rentals.example/repairs#request-leak' },
+      facts: expect.arrayContaining([
+        { label: 'Repair', value: 'Leaking tap' },
+        { label: 'Vendor', value: 'Bright Plumbing' },
+      ]),
+      action: { label: 'View repair', url: 'https://rentals.example/repairs#request-leak' },
     });
     expect(at('ASSIGNED').text).toEqual(['Someone will take care of it.']);
     // Who did it no longer matters once it is over.

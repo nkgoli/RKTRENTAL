@@ -37,7 +37,7 @@ const PAGES: Record<string, string[]> = {
     '/integrations',
     '/notifications',
   ],
-  tenant: ['/home', '/lease', '/pay', '/repairs'],
+  tenant: ['/home', '/lease', '/pay', '/repairs', '/repairs/new'],
 };
 const LOGINS: Record<string, [string, string]> = {
   manager: [
@@ -100,6 +100,33 @@ const misplaced = (page: Page) =>
     return found;
   });
 
+/** A tenant's page is one column: what in it doesn't begin on its left line or passes its right one. */
+const outOfColumn = (page: Page) =>
+  page.evaluate(() => {
+    const main = document.querySelector('main')!;
+    const side = parseFloat(getComputedStyle(main).getPropertyValue('--rr-side'));
+    const column = main.getBoundingClientRect();
+    const [left, right] = [column.left + side, column.right - side];
+    const found: string[] = [];
+    for (const node of main.querySelectorAll<HTMLElement>('*')) {
+      const box = node.matches('.btn, button, textarea, input:not([type="radio"])');
+      const words = [...node.childNodes].some(
+        ({ nodeType, textContent }) => nodeType === Node.TEXT_NODE && textContent!.trim(),
+      );
+      // The dots between facts hang in the margin where a line wraps, and can't be seen there.
+      if ((!box && !words) || node.closest('dialog, svg, i, .sr-only')) continue;
+      if (!node.checkVisibility() || getComputedStyle(node).position === 'absolute') continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const { left: from, right: to } = (box ? node : range).getBoundingClientRect();
+      const name = `“${(node.getAttribute('aria-label') ?? node.textContent ?? '').trim().slice(0, 30)}”`;
+      if (from < left - 0.6 || (from > left + 0.6 && from < left + 9))
+        found.push(`${name} begins ${(from - left).toFixed(1)}px from the line`);
+      if (to > right + 0.6) found.push(`${name} ends ${(to - right).toFixed(1)}px past the line`);
+    }
+    return found;
+  });
+
 for (const [role, paths] of Object.entries(PAGES))
   for (const width of [1280, 820, 390])
     test(`cards and tables of the ${role}'s pages line up at ${width}px`, async ({ page }) => {
@@ -116,5 +143,7 @@ for (const [role, paths] of Object.entries(PAGES))
           await page.goto(path);
           await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
           await expect.poll(() => misplaced(page), { message: path }).toEqual([]);
+          if (role === 'tenant')
+            await expect.poll(() => outOfColumn(page), { message: path }).toEqual([]);
         });
     });

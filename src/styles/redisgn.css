@@ -7,89 +7,12 @@ body {
   padding: 0;
   font-size: 22px;
   letter-spacing: -0.035em;
-  color: var(--rr-hero);
+  color: var(--design-text);
 }
 .brand svg {
   width: 32px;
   height: 32px;
   flex: none;
-}
-
-/* Phone and tablet app bar. */
-.appbar {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 60px;
-  padding: 8px 16px;
-  background: var(--design-surface);
-  border-bottom: 1px solid var(--rr-border);
-}
-.appbar .brand {
-  font-size: 22px;
-}
-.appbar .avatar {
-  width: 36px;
-  height: 36px;
-}
-
-/* Phone tab bar: Home, Properties, People, Payments and Sections. */
-.tabbar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 30;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 4px;
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-  background: var(--design-surface);
-  border-top: 1px solid var(--rr-border);
-}
-.tabbar a {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-height: 52px;
-  padding: 4px 2px;
-  border: 0;
-  border-radius: var(--rr-control-radius);
-  color: var(--design-muted);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.2;
-  text-align: center;
-}
-.tabbar a::before {
-  display: none;
-}
-.tabbar a svg {
-  width: 20px;
-  height: 20px;
-}
-.tabbar a.active {
-  background: var(--rr-primary-tint);
-  color: var(--design-primary);
-  font-weight: 600;
-}
-.tabbar a span {
-  max-width: 100%;
-  font-size: clamp(10px, 3vw, 12px);
-  overflow-wrap: anywhere;
-}
-@media (min-width: 1024px) {
-  .appbar,
-  .tabbar {
-    display: none;
-  }
 }
 
 /* Page header: primary eyebrow, medium Outfit title, muted meta line, pill actions. */
@@ -135,9 +58,6 @@ body {
   .page {
     padding: 0 32px 40px;
   }
-  .appbar {
-    padding-inline: 32px;
-  }
 }
 @media (min-width: 1024px) {
   .topbar {
@@ -163,8 +83,7 @@ body {
 }
 
 /* ---------- Surfaces ---------- */
-.card,
-.hero {
+.card {
   border-radius: var(--rr-card-radius);
   border: 1px solid var(--rr-border);
   box-shadow: var(--rr-card-shadow);
@@ -425,9 +344,6 @@ a.summary-stat:hover {
 @media (pointer: coarse) {
   .btn-sm {
     min-height: 44px;
-  }
-  .tabbar a {
-    min-height: 52px;
   }
 }
 
@@ -781,8 +697,7 @@ h3.eyebrow,
 }
 @media (prefers-reduced-motion: no-preference) {
   .btn,
-  a.summary-stat,
-  .tabbar a {
+  a.summary-stat {
     transition:
       background-color 140ms ease,
       color 140ms ease,
@@ -796,13 +711,4 @@ h3.eyebrow,
 /* The enclosing search field draws one continuous focus ring. */
 .search input:focus-visible {
   outline: none;
-}
-@media (max-width: 380px) {
-  .appbar {
-    gap: 4px;
-  }
-  .appbar .brand {
-    font-size: 18px;
-    gap: 6px;
-  }
 }

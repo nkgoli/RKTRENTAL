@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import ws from '@/components/lease-document/workspace.module.css';
 import look from '@/components/look/look.module.css';
 import { cx } from '@/components/ui/cx';
+import { useEarly } from '@/components/ui/early';
 import { checkSignature, type SignatureErrors, type SignatureValues } from './useSigning';
 import styles from './signing.module.css';
 
@@ -34,6 +35,12 @@ export function SignForm({
   const [agreedTo, setAgreedTo] = useState<string | null>(null);
   const [errors, setErrors] = useState<SignatureErrors>({});
   const consent = agreedTo === version && !disabled;
+  // Not whether they agree: a browser can bring that back for a version that has changed since.
+  useEarly(form, (early) => {
+    const [name, number] = [early.get('fullName'), early.get('phone')];
+    if (name !== null) onFullName(String(name));
+    if (number !== null) setPhone(String(number));
+  });
 
   async function submit(event: FormEvent) {
     event.preventDefault();

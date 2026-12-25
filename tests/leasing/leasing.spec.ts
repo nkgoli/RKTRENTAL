@@ -238,16 +238,19 @@ test.describe('on a tenant’s phone', () => {
     await signInTo(page, '/home', email, PASSWORD);
     const offer = page.getByRole('region', { name: 'New lease' });
     await expect(offer).toContainText('$1,895 a month');
-    await expect(offer).toContainText('$1,850 now');
     await check(page);
-    await offer.getByRole('button', { name: 'Decline' }).click();
-    const sure = page.getByRole('dialog');
+    await offer.getByRole('button', { name: 'See the offer' }).click();
+    const terms = page.getByRole('dialog', { name: 'New lease', exact: true });
+    await expect(terms).toContainText('$1,850 now');
+    await check(page);
+    await terms.getByRole('button', { name: 'Decline' }).click();
+    const sure = page.getByRole('dialog', { name: 'Decline the new lease?' });
     await expect(sure).toContainText('Your lease ends');
     await check(page);
-    await sure.getByRole('button', { name: 'Cancel' }).click();
-    await offer.getByRole('button', { name: 'Agree' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Agree' }).click();
+    await sure.getByRole('button', { name: 'Back' }).click();
+    await terms.getByRole('button', { name: 'Agree' }).click();
     await expect(offer.getByRole('status')).toHaveText('Agreed');
+    await expect(offer).toContainText('The lease to sign comes next.');
     await expect(offer.getByRole('button')).toHaveCount(0);
     await check(page);
     expect(await db.renewalOffer.findUniqueOrThrow({ where: { id } })).toMatchObject({

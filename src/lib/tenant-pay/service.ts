@@ -12,11 +12,14 @@ import {
   homeLeases,
   leaseTerms,
   lock,
+  missingRent,
   monthKey,
+  onItsWay,
   owedCharges,
   planRentCharges,
   rentDueDate,
   rentSchedule,
+  settledCents,
   toCents,
   toLedgerCharge,
   toLedgerPayment,
@@ -29,6 +32,7 @@ import {
   buildAmountDue,
   buildReceipts,
   cardFeeCents,
+  lastRentPaid,
   validatePayAmount,
   validateProviderToken,
   type AmountDue,
@@ -95,6 +99,10 @@ export type TenantPayView = {
   over: boolean;
   /** Already due on the tenant's other leases, which are paid after this one. */
   alsoDueCents: number;
+  /** The last rent that is paid, or will be once the money on its way has arrived. */
+  settled: { dueDate: Date; way: boolean } | null;
+  /** The first rent that isn't charged yet, while a lease goes on. */
+  next: { dueDate: Date; amountCents: number } | null;
   receipts: Receipt[];
   methods: SavedMethod[];
   /** They had switched autopay on and have yet to read that it is gone. It never took a payment. */
@@ -238,6 +246,27 @@ async function chargeNextRent(
   return lease.id;
 }
 
+/** The first rent to come that none of the leases has been charged yet, less what was paid ahead. */
+function rentAhead(accounts: Account[], now: Date): TenantPayView['next'] {
+  const month = monthKey(now);
+  const [next] = accounts
+    .flatMap(({ lease, ledger: { charges, payments } }) => {
+      const charged = charges.reduce((sum, { amountCents }) => sum + amountCents, 0);
+      let ahead = Math.max(0, settledCents(onItsWay(payments)) - charged);
+      return missingRent(rentSchedule(lease), charges, month, addMonths(month, 12))
+        .filter(
+          ({ dueDate }) => dueDate > now && (!lease.moveOutDate || dueDate <= lease.moveOutDate),
+        )
+        .flatMap(({ dueDate, amountCents }) => {
+          const left = amountCents - ahead;
+          ahead = Math.max(0, -left);
+          return left > 0 ? [{ dueDate, amountCents: left }] : [];
+        });
+    })
+    .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
+  return next ?? null;
+}
+
 /** What should have been paid by now, less what is on its way. */
 function overdueCents(due: AmountDue, now: Date): number {
   const owed = due.lines
@@ -301,7 +330,9 @@ export async function loadTenantPayView(
     asked: askedFor(due),
     over: isOver(account),
     alsoDueCents: others.reduce((sum, other) => sum + overdueCents(other.due, now), 0),
-    receipts: buildReceipts([...others, account].flatMap(({ ledger }) => ledger.payments)),
+    settled: lastRentPaid(accounts.map(({ ledger }) => ledger)),
+    next: rentAhead(accounts, now),
+    receipts: buildReceipts(accounts.map(({ ledger }) => ledger)),
     methods: methodRows.map((m) => ({
       id: m.id,
       type: m.type === 'card' ? 'card' : 'ach',

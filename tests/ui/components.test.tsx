@@ -1,11 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-const pathname = vi.hoisted(() => ({ value: '/dashboard' }));
-vi.mock('next/navigation', () => ({ usePathname: () => pathname.value }));
-
-import { TenantShell } from '@/components/shell/TenantShell';
-import { findManagerPage, findTenantTab, isActive, tenantTabs } from '@/components/shell/nav';
+import { findManagerPage, isActive } from '@/components/shell/nav';
 import {
   Alert,
   AvatarStack,
@@ -70,19 +66,6 @@ describe('navigation', () => {
     expect(isActive('/properties-old', '/properties')).toBe(false);
     expect(findManagerPage('/leases/new')?.label).toBe('Leases');
     expect(findManagerPage('/leases/templates/t1')?.label).toBe('Templates');
-    expect(findTenantTab('/pay')?.label).toBe('Pay');
-  });
-
-  it('has four tabs for a tenant', () => {
-    expect(tenantTabs.map((t) => t.label)).toEqual(['Home', 'Pay', 'Lease', 'Repairs']);
-  });
-
-  it('TenantShell marks the current tab active', () => {
-    pathname.value = '/repairs';
-    const out = html(<TenantShell>body</TenantShell>);
-    // Once along the top and once along the bottom, for wide screens and phones.
-    expect(out.match(/class="active"/g)).toHaveLength(2);
-    expect(out).toMatch(/class="active"[^>]*>[\s\S]*?Repairs</);
   });
 });
 

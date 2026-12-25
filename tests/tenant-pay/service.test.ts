@@ -123,7 +123,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
 
     const view = await loadTenantPayView(org, tenantId, now, prisma);
     expect(view?.amountDue.totalDueCents).toBe(0);
-    expect(view?.receipts[0]).toMatchObject({ label: 'October rent', amountCents: 185_000 });
+    // Paid in October, for November.
+    expect(view?.receipts[0]).toMatchObject({ label: 'November rent', amountCents: 185_000 });
     expect(view?.methods).toHaveLength(1);
     // Only token display metadata is stored, never card details.
     const stored = await prisma.paymentMethod.findFirstOrThrow({

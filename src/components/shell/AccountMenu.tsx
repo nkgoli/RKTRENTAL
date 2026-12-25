@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { signOutAction } from '@/app/(auth)/sign-out/actions';
 import styles from './account-menu.module.css';
+import { YourPhone } from './YourPhone';
 
 function SignOutButton() {
   const { pending } = useFormStatus();
@@ -19,6 +20,7 @@ export function AccountMenu({
   name,
   description,
   links = [],
+  phone,
   children,
 }: {
   initials: string;
@@ -26,10 +28,13 @@ export function AccountMenu({
   description?: string;
   /** The account's own pages. */
   links?: { label: string; href: string }[];
+  /** A manager's number for their tenants. Nobody else has one. */
+  phone?: string | null;
   /** Settings of their own, above signing out. */
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [phoning, setPhoning] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -81,10 +86,33 @@ export function AccountMenu({
             </ul>
           )}
           {children}
+          {phone !== undefined && (
+            <button
+              type="button"
+              className={styles.phone}
+              onClick={() => {
+                setOpen(false);
+                setPhoning(true);
+              }}
+            >
+              Your phone <small>{phone ?? 'Add'}</small>
+            </button>
+          )}
           <form action={signOutAction}>
             <SignOutButton />
           </form>
         </div>
+      )}
+      {phone !== undefined && (
+        <YourPhone
+          phone={phone}
+          open={phoning}
+          close={() => {
+            setPhoning(false);
+            // The entry that opened it went with the menu.
+            requestAnimationFrame(() => trigger.current?.focus());
+          }}
+        />
       )}
     </div>
   );

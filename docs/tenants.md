@@ -3,22 +3,32 @@
 Your manager emails you a link to choose a password, on its own or with your
 first lease. It works once, for 7 days; ask for another if it has run out.
 After that, sign in at `/sign-in` with that email (in the demo seed:
-`alex.rivera@email.com`). Tenants land on `/home` with their lease, balance
-and open requests at a glance. The tenant pages are designed for phones.
+`alex.rivera@email.com`). The pages are made for phones.
 
 Forgot your password? Use the link on the sign-in page to get an email with a
 new one. That link works for 15 minutes.
 
+## Home (`/home`)
+
+Everything starts here, and the arrow at the top of every other page leads back.
+
+- At the top is how you stand with the rent: late is red, due is yellow, on its
+  way from your bank is blue, paid is green. The button leads to paying it.
+- Below are your lease, the repairs that are open, your last payments and your
+  files. A lease to sign, or the offer of a new one, is there as well.
+- The phone and the speech bubble at the top call or write to your manager. The
+  phone is there once your manager has given a number.
+
 ## Paying rent (`/pay`)
 
-- See your current balance, what is due and when, and your payment history.
-  Once you are paid up, the next rent can be paid early.
-- Cash, checks and other money you gave your manager directly show up in the
-  history once they are entered, with how you paid.
+- See what is due and when, the day until which there is no late fee, and your
+  receipts. Once you are paid up, the next rent can be paid early.
+- Cash, checks and other money you gave your manager directly are among the
+  receipts once they are entered, with how you paid.
 - Add a card or bank account (ACH) payment method using the provider's
   secure fields — never email card or bank numbers to your manager.
 - Pay in full or in part; a card payment confirms immediately, an ACH
-  payment shows as pending until the bank settles it (a few business days).
+  payment is **On its way** until the bank settles it (a few business days).
   You aren't asked for that money again in the meantime. If the bank sends it
   back, it is due again.
 - If your card is declined, nothing is charged and your balance stays as it
@@ -29,10 +39,11 @@ new one. That link works for 15 minutes.
 
 ## Your lease (`/lease`)
 
-Review the lease term, monthly rent, deposit, grace period and clauses, sign
-documents sent for e-signature, and download your lease documents. Occupants
-and notice/move-out dates your manager records also appear here. Earlier
-leases stay under **Other leases** with their documents.
+See the rent, the term, the deposit, who lives with you and who manages the
+home, read the signed lease with all its clauses, and open or download your
+files. A lease sent to you is signed from here or from Home. Notice and
+move-out dates your manager records appear here too. Earlier leases stay under
+**Other leases** with their files.
 
 If your lease continues month to month after its end date, this page says since
 when, and the rent goes on until you move out or your next lease starts. For a
@@ -40,14 +51,16 @@ month in which your lease starts or ends, you usually pay for those days only.
 
 ## Repairs (`/repairs`)
 
-- Report a problem with a title, a description and a priority; add a photo
-  when it helps (for example a leak or a damaged fitting).
-- Follow the status as your manager assigns a vendor and completes the work:
-  New -> Assigned -> In progress -> Done.
+- **Report a repair** asks on one page what it is, where, what happened and how
+  soon somebody should come, and whether they may come in while you are out. Add
+  up to 5 photos when it helps, for example of a leak or a broken part.
+- Choose **Now** only when it can't wait, like no water, no heat or a door that
+  doesn't lock, and call your manager too.
+- Follow how far it is: Received -> Scheduled -> In progress -> Done. Once a day
+  is booked, it says which. Your manager's updates are below it, and you can
+  write back there.
 - A repair you phoned in is listed here as well once your manager has entered
   it in your name.
-- Mark an issue urgent only for safety or habitability problems (no water,
-  no heat, security) so managers can triage correctly.
 
 ## Emails
 

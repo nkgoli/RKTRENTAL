@@ -2,13 +2,17 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { buildLeaseAccessWhere } from '@/lib/auth/policy';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
-import { agreementText } from '@/lib/leases/core';
+import { homeName } from '@/lib/homes/plan';
+import { agreementText, nextLeaseStart } from '@/lib/leases/core';
 import {
   currentLease,
+  goesOn,
   isFormerLease,
   lastDay,
+  leaseAfter,
   neverStarted,
   nextStart,
+  runningLease,
   runsThrough,
   spanOf,
   type ClosedLease,
@@ -18,7 +22,6 @@ import { startAfter } from '@/lib/leases/next';
 import { offersOn } from '@/lib/leasing/offers';
 import { toCents } from '@/lib/ledger/core';
 import { homeLeases } from '@/lib/ledger/store';
-import { unitLabel } from '@/lib/properties/format';
 import type { FileService } from '@/lib/storage/service';
 import {
   forbiddenError,
@@ -27,12 +30,11 @@ import {
   type StoredDocument,
 } from '@/lib/storage/types';
 import { loadTenantPayView, type TenantPayView } from '@/lib/tenant-pay';
+import { managerContact, type Contact } from './contact';
 import {
-  buildActivity,
   leaseNotice,
   parseOccupants,
   withoutRenewal,
-  type ActivityItem,
   type LeaseNotice,
   type OfferedLease,
 } from './core';
@@ -66,7 +68,7 @@ const leaseInclude = {
   tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' as const } },
 };
 
-/** What decides how long a lease of the tenant's runs. */
+/** What decides how long a lease of the tenant's runs, and its rent. */
 const ownLease = {
   id: true,
   unitId: true,
@@ -75,6 +77,7 @@ const ownLease = {
   endDate: true,
   term: true,
   moveOutDate: true,
+  monthlyRent: true,
 } satisfies Prisma.LeaseSelect;
 
 /**
@@ -156,39 +159,52 @@ export function repairsOf(
   };
 }
 
-async function managerContact(client: Client, organizationId: string) {
-  const manager = await client.user.findFirst({
-    where: { organizationId, role: 'MANAGER' },
-    orderBy: { createdAt: 'asc' },
-    select: { name: true, email: true },
+/** Photos are the home's, and a copy of somebody's ID isn't for the others on the lease. */
+const NOT_FILES: StoredDocument['kind'][] = ['PHOTO', 'ID'];
+
+/** A lease's latest files, without the signed lease itself, which has its own page. */
+const latestFiles = (client: Client, organizationId: string, leaseId: string) =>
+  client.document.findMany({
+    where: {
+      organizationId,
+      leaseId,
+      kind: { notIn: NOT_FILES },
+      agreementFiles: { none: { slot: 'LEASE' } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 3,
+    select: { id: true, name: true, mimeType: true },
   });
-  return { name: manager?.name ?? 'your property manager', email: manager?.email ?? null };
-}
+type HomeFile = Awaited<ReturnType<typeof latestFiles>>[number];
 
 export type TenantRepair = {
   id: string;
   title: string;
-  description: string | null;
-  status: 'NEW' | 'ASSIGNED' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
-  vendorName: string | null;
-  createdAt: Date;
-  photos: Array<{ id: string; src: string; alt: string }>;
+  status: 'NEW' | 'ASSIGNED' | 'IN_PROGRESS';
+  bookedFor: Date | null;
 };
 
 export type TenantHomeView = {
-  tenantName: string;
   leaseId: string;
-  premises: string;
-  property: { id: string; units: number };
-  managerName: string;
-  managerEmail?: string | null;
+  manager: Contact;
   term: LeaseSpan;
-  pay: TenantPayView;
-  activity: ActivityItem[];
+  /** Since or from when it goes from month to month; null where it ends. */
+  monthlyFrom: Date | null;
+  rentCents: number;
+  /** Their next lease on the same home, once it is signed. */
+  next: { rentCents: number; from: Date } | null;
   notice: LeaseNotice;
   /** Until the next lease is set up, or they move out. */
   offer: OfferedLease | null;
-  openRepair: TenantRepair | null;
+  pay: TenantPayView;
+  repairs: {
+    open: TenantRepair[];
+    /** There are some, open or not. */
+    any: boolean;
+    /** They live there now, so they can report one. */
+    report: boolean;
+  };
+  files: HomeFile[];
 };
 
 export async function loadTenantHome(
@@ -202,38 +218,29 @@ export async function loadTenantHome(
   const leases = await tenantLeases(scope, lease.unitId, client);
   const next = nextStart(lease);
   const open = !next && !lease.moveOutDate;
-  const [pay, manager, offers, repair] = await Promise.all([
+  const [pay, manager, offers, repairs, files] = await Promise.all([
     loadTenantPayView(organizationId, tenantId, now, client),
-    managerContact(client, organizationId),
+    managerContact(organizationId, client),
     offersOn(organizationId, open ? [lease.id] : [], client),
-    client.maintenanceRequest.findFirst({
-      where: {
-        ...repairsOf(scope, lease, leases),
-        status: { in: ['NEW', 'ASSIGNED', 'IN_PROGRESS'] },
-      },
+    client.maintenanceRequest.findMany({
+      where: repairsOf(scope, lease, leases),
       orderBy: { createdAt: 'desc' },
-      include: {
-        photos: {
-          include: { document: { select: { id: true, name: true, leaseId: true } } },
-          orderBy: { createdAt: 'asc' },
-        },
-      },
+      select: { id: true, title: true, status: true, bookedFor: true },
     }),
+    latestFiles(client, organizationId, lease.id),
   ]);
   if (!pay) return null;
-  const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
   const offer = offers.get(lease.id);
+  const term = spanOf(lease, now, next);
+  const after = leases.find(({ id }) => id === leaseAfter(lease)?.id);
   return {
-    tenantName: tenant?.name ?? pay.tenantName,
     leaseId: lease.id,
-    premises: unitLabel(lease.unit.property, lease.unit),
-    property: { id: lease.unit.property.id, units: lease.unit.property._count.units },
-    managerName: manager.name,
-    managerEmail: manager.email,
-    term: spanOf(lease, now, next),
-    pay,
-    activity: buildActivity(pay.receipts),
-    notice: leaseNotice({ ...lease, followed: Boolean(next) }, manager.name, now),
+    manager,
+    term,
+    monthlyFrom: term.monthly ?? (open && goesOn(lease) ? nextLeaseStart(lease.endDate) : null),
+    rentCents: toCents(lease.monthlyRent),
+    next: after ? { rentCents: toCents(after.monthlyRent), from: after.startDate } : null,
+    notice: leaseNotice({ ...lease, followed: Boolean(next) }, now),
     offer: offer
       ? {
           id: offer.id,
@@ -246,38 +253,33 @@ export async function loadTenantHome(
           answered: offer.answered,
         }
       : null,
-    openRepair: repair
-      ? {
-          id: repair.id,
-          title: repair.title,
-          description: repair.description,
-          status: repair.status,
-          vendorName: repair.vendorName,
-          createdAt: repair.createdAt,
-          photos: repair.photos.flatMap(({ id, document }) =>
-            document && (!document.leaseId || leases.some((own) => own.id === document.leaseId))
-              ? [
-                  {
-                    id,
-                    src: document.leaseId
-                      ? `/api/files/${document.id}/preview`
-                      : `/lease/photos/${document.id}`,
-                    alt: `${repair.title} photo: ${document.name}`,
-                  },
-                ]
-              : [],
-          ),
-        }
-      : null,
+    pay,
+    repairs: {
+      open: repairs.flatMap(({ status, ...repair }) =>
+        status === 'DONE' || status === 'CANCELLED' ? [] : [{ ...repair, status }],
+      ),
+      any: repairs.length > 0,
+      report: livesThere(lease, tenantId, now),
+    },
+    files,
   };
 }
 
-export type FormerHomeView = {
-  leaseId: string;
-  premises: string;
-  property: { id: string; units: number };
-  pay: TenantPayView;
-};
+/** Whether it is their lease that runs on its home today: the same rule as when a repair is sent. */
+function livesThere(
+  lease: NonNullable<Awaited<ReturnType<typeof findTenantLeaseForPortal>>>,
+  tenantId: string,
+  now: Date,
+): boolean {
+  const active = lease.unit.leases.filter(({ status }) => status === 'ACTIVE');
+  const running = runningLease(
+    active.map((other) => ({ ...other, unitId: lease.unitId })),
+    now,
+  );
+  return Boolean(running?.tenants.some((tenant) => tenant.tenantId === tenantId));
+}
+
+export type FormerHomeView = Pick<TenantHomeView, 'leaseId' | 'term' | 'pay' | 'files'>;
 
 /** For somebody who moved out: what is left to pay, and the lease their papers are with. */
 export async function loadFormerHome(
@@ -291,12 +293,11 @@ export async function loadFormerHome(
     loadTenantPayView(organizationId, tenantId, now, client),
   ]);
   if (!lease || !pay) return null;
-  const { property } = lease.unit;
   return {
     leaseId: lease.id,
-    premises: unitLabel(property, lease.unit),
-    property: { id: property.id, units: property._count.units },
+    term: spanOf(lease, now, nextStart(lease)),
     pay,
+    files: await latestFiles(client, organizationId, lease.id),
   };
 }
 
@@ -317,8 +318,7 @@ export type TenantLeaseView = {
   leaseId: string;
   tenantName: string;
   premises: string;
-  propertyName: string;
-  managerName: string;
+  manager: Contact;
   status: 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';
   /** They moved out; the term is then how long they stayed. */
   over: boolean;
@@ -371,7 +371,7 @@ export async function listTenantLeaseDocuments(
       id: leaseId,
     },
   );
-  return docs.filter((doc) => doc.kind !== 'PHOTO' && doc.kind !== 'ID').map(toPortalDocument);
+  return docs.filter((doc) => !NOT_FILES.includes(doc.kind)).map(toPortalDocument);
 }
 
 export async function loadTenantLease(
@@ -399,7 +399,7 @@ export async function loadTenantLease(
   const files =
     options.files ?? (await (await import('@/lib/storage/service')).createPrismaFileService());
   const [manager, documents, photoRows] = await Promise.all([
-    managerContact(client, organizationId),
+    managerContact(organizationId, client),
     listTenantLeaseDocuments(scope, lease.id, files),
     over
       ? []
@@ -416,9 +416,8 @@ export async function loadTenantLease(
   return {
     leaseId: lease.id,
     tenantName: me?.name ?? 'Tenant',
-    premises: unitLabel(lease.unit.property, lease.unit),
-    propertyName: lease.unit.property.name,
-    managerName: manager.name,
+    premises: homeName(lease.unit),
+    manager,
     status: lease.status,
     over,
     term: spanOf(lease, now, next),
@@ -427,7 +426,7 @@ export async function loadTenantLease(
     rentDueDay: lease.rentDueDay,
     occupants: parseOccupants(lease.occupants),
     coTenants: lease.tenants.filter((t) => t.tenantId !== tenantId).map((t) => t.tenant.name),
-    notice: over ? null : leaseNotice({ ...lease, followed: Boolean(next) }, manager.name, now),
+    notice: over ? null : leaseNotice({ ...lease, followed: Boolean(next) }, now),
     documents,
     photos: photoRows.map((p) => ({
       id: p.id,

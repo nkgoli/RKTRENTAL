@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { celebrate } from '@/components/art/celebrate';
 import { Alert } from '@/components/ui/Feedback';
 import { useToast } from '@/components/ui/Toast';
+import styles from '../tenant.module.css';
 
 export function PaymentNotice({
   tone,
@@ -34,7 +35,7 @@ export function PaymentNotice({
     (input ?? notice.current)?.focus();
   }, [code, tone, text]);
   return (
-    <div id="payment-result" ref={notice} tabIndex={-1}>
+    <div id="payment-result" className={styles.notice} ref={notice} tabIndex={-1}>
       <Alert tone={tone}>{text}</Alert>
     </div>
   );

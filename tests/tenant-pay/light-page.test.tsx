@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 const load = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth/access', () => ({
@@ -11,12 +11,32 @@ vi.mock('@/lib/tenant-pay', async (original) => ({
 }));
 vi.mock('@/app/(tenant)/pay/PayForm', () => ({
   PayForm: ({ totalDueCents }: { totalDueCents: number }) => <p>Source amount {totalDueCents}</p>,
-  AddPaymentMethods: () => <p>Add methods</p>,
+  PaymentMethods: () => <p>Add methods</p>,
 }));
 import Pay from '@/app/(tenant)/pay/page';
+import { wordsOf } from '../support/line';
 
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-11-04T12:00:00Z'), toFake: ['Date'] });
+});
+const see = async (view: unknown, notice?: string) => {
+  load.mockResolvedValue(view);
+  return renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({ notice }) }));
+};
+
+const november = () => ({
+  chargeId: 'november',
+  kind: 'RENT',
+  label: 'November rent',
+  dueDate: new Date('2026-11-01'),
+  amountCents: 256047,
+  paidCents: 50000,
+  outstandingCents: 206047,
+  leftCents: 181047,
+});
 const fixture = () => ({
   leaseId: 'fixture',
+  asked: 'what-was-due',
   propertyName: 'Source property',
   unitLabel: '7',
   graceDays: 5,
@@ -24,18 +44,14 @@ const fixture = () => ({
   methods: [],
   over: false,
   hadAutopay: false,
+  alsoDueCents: 0,
+  settled: { dueDate: new Date('2026-10-01'), way: false },
+  next: { dueDate: new Date('2026-12-01'), amountCents: 256047 },
   amountDue: {
-    dueDate: new Date('2026-11-01'),
+    dueDate: new Date('2026-11-01') as Date | null,
     totalDueCents: 181047,
     pendingCents: 25000,
-    lines: [
-      {
-        label: 'November rent',
-        dueDate: new Date('2026-11-01'),
-        paidCents: 50000,
-        outstandingCents: 206047,
-      },
-    ],
+    lines: [november()],
   },
   receipts: ['SUCCEEDED', 'PENDING', 'FAILED', 'REFUNDED'].map((status, i) => ({
     paymentId: String(i),
@@ -43,103 +59,114 @@ const fixture = () => ({
     date: new Date('2026-10-03'),
     amountCents: 50000,
     status,
-    statusLabel: ['Paid', 'Pending', 'Failed', 'Refunded'][i],
+    statusLabel: ['Paid', 'On its way', 'Failed', 'Refunded'][i],
+    ...(i ? {} : { method: 'Check 1042' }),
   })),
 });
 
-it('renders source amounts, partial balance, pending funds and readable receipt outcomes', async () => {
-  load.mockResolvedValue(fixture());
-  const html = renderToStaticMarkup(
-    await Pay({ searchParams: Promise.resolve({ notice: 'payment-duplicate' }) }),
-  );
-  for (const value of [
-    'Source property',
-    '181047',
-    '$1,810.47',
-    '$500 already paid',
-    '$2,060.47',
-    '<dt>On its way from the bank</dt><dd>−$250</dd>',
-    'Paid',
-    'Pending',
-    'Failed',
-    'Refunded',
+it('asks for what is left, and says what it is made of', async () => {
+  const html = await see(fixture(), 'payment-duplicate');
+  const text = wordsOf(html);
+  for (const said of [
     'That payment was already recorded. You weren’t charged again.',
-    '/lease',
+    'November rent$1,810.47Due November 1No late fee if paid by November 6',
+    'November rent$500 paid$2,060.47On its way−$250',
+    'Source amount 181047',
+    'Receipts',
+    'Source receipt 0October 3 · Check 1042$500',
+    'Source receipt 1October 3On its way $500',
+    'Source receipt 2October 3Failed $500',
+    'Source receipt 3October 3Refunded $500',
   ])
-    expect(html).toContain(value);
-  expect(html).not.toContain('$1,850');
-  expect(html).not.toContain('Autopay');
-  expect(html).not.toContain('Design reference');
+    expect(text).toContain(said);
+  expect(html).toContain('data-mark="soon"');
+  expect(text).not.toContain('Autopay');
+  expect(text).not.toContain('None yet');
+});
+
+it('says one untouched rent once, and turns red after the grace period', async () => {
+  const view = fixture();
+  Object.assign(view.amountDue, { totalDueCents: 256047, pendingCents: 0 });
+  Object.assign(view.amountDue.lines[0], {
+    paidCents: 0,
+    outstandingCents: 256047,
+    leftCents: 256047,
+  });
+  const text = wordsOf(await see(view));
+  expect(text.match(/\$2,560\.47/g)).toHaveLength(1);
+  expect(text).not.toContain('On its way−');
+  vi.setSystemTime(new Date('2026-11-07T12:00:00Z'));
+  const late = await see(view);
+  expect(late).toContain('data-mark="late"');
+  expect(wordsOf(late)).toContain('Due November 1Grace period ended November 6');
+  // What another lease of theirs is owed comes after it.
+  expect(wordsOf(await see({ ...view, alsoDueCents: 12500 }))).toContain(
+    'Another $125 is due after this',
+  );
+});
+
+it('has no color of its own for a rent that can wait', async () => {
+  const view = fixture();
+  view.amountDue.dueDate = new Date('2026-12-01');
+  Object.assign(view.amountDue.lines[0], { dueDate: view.amountDue.dueDate });
+  view.settled = { dueDate: new Date('2026-11-01'), way: false };
+  expect(await see(view)).toContain('data-mark="plain"');
 });
 
 it('asks for nothing while all of it is on its way', async () => {
   const view = fixture();
-  // A lone rent is listed as soon as a part of it is on its way.
-  view.amountDue.lines[0].paidCents = 0;
-  load.mockResolvedValue(view);
-  expect(renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({}) }))).toContain(
-    '<dt>On its way from the bank</dt><dd>−$250</dd>',
-  );
-  view.amountDue = {
-    ...view.amountDue,
-    dueDate: null as never,
-    totalDueCents: 0,
-    pendingCents: 206047,
-  };
-  load.mockResolvedValue(view);
-  const html = renderToStaticMarkup(
-    await Pay({ searchParams: Promise.resolve({ notice: 'nothing-due' }) }),
-  );
+  Object.assign(view, { settled: { dueDate: new Date('2026-11-01'), way: true } });
+  Object.assign(view.amountDue, { dueDate: null, totalDueCents: 0, pendingCents: 206047 });
+  Object.assign(view.amountDue.lines[0], { leftCents: 0 });
+  const html = await see(view, 'nothing-due');
+  const text = wordsOf(html);
   // The month that the money is for, not the one that is running.
-  for (const text of [
-    'Pay November rent',
-    '</h2><span class="badge warning">Pending',
-    '$2,060.47 is on its way from the bank.',
+  for (const said of [
+    'November is on its way$2,060.47 from your bank',
     'Nothing is left to pay. You weren’t charged.',
     'Add methods',
   ])
-    expect(html).toContain(text);
-  for (const text of ['all paid up', 'Source amount', 'Total due', 'race period', 'No late fee'])
-    expect(html).not.toContain(text);
+    expect(text).toContain(said);
+  expect(html).toContain('data-mark="way"');
+  for (const said of ['Source amount', 'race period', 'No late fee', 'Pay November'])
+    expect(text).not.toContain(said);
 });
 
-it('keeps no-active-lease recovery and all-paid method setup', async () => {
-  load.mockResolvedValue(null);
-  expect(renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({}) }))).toContain(
-    'Check again',
-  );
+it('offers to save a payment method when everything is paid, and to look again without a lease', async () => {
+  expect(wordsOf(await see(null))).toBe('No active lease yetCheck again');
   const view = fixture();
-  view.amountDue = { ...view.amountDue, lines: [], totalDueCents: 0, pendingCents: 0 };
+  Object.assign(view.amountDue, { dueDate: null, lines: [], totalDueCents: 0, pendingCents: 0 });
   view.receipts = [];
-  load.mockResolvedValue(view);
-  const html = renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({}) }));
-  expect(html).toContain('all paid up');
-  expect(html).toContain('Add methods');
-  expect(html).toContain('No receipts yet.');
+  const html = await see(view);
+  expect(wordsOf(html)).toBe(
+    'October is paidNext: $2,560.47 on December 1Add methodsReceiptsNone yet',
+  );
+  expect(html).toContain('data-mark="paid"');
 });
 
 it('takes what is left from somebody who moved out, without the things of a running lease', async () => {
   const view = { ...fixture(), over: true };
-  const { dueDate } = view.amountDue;
-  view.amountDue.lines.push({ label: 'Late fee', dueDate, paidCents: 0, outstandingCents: 7500 });
-  load.mockResolvedValue(view);
-  const owing = renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({}) }));
-  for (const text of ['Pay your balance', 'Late fee', 'Source amount 181047', 'Recent receipts'])
+  view.amountDue.lines.push({
+    ...november(),
+    chargeId: 'fee',
+    kind: 'LATE_FEE',
+    label: 'Late fee',
+    paidCents: 0,
+    outstandingCents: 7500,
+    leftCents: 7500,
+  });
+  const owing = wordsOf(await see(view));
+  for (const text of ['Balance$1,810.47', 'Late fee$75', 'Source amount 181047', 'Receipts'])
     expect(owing).toContain(text);
-  for (const text of ['Pay November rent', 'race period', 'No late fee'])
-    expect(owing).not.toContain(text);
+  for (const text of ['race period', 'No late fee']) expect(owing).not.toContain(text);
 
-  // The heading has no month, so a single rent says which one it is.
-  const only = { label: 'November rent', dueDate, paidCents: 0, outstandingCents: 181047 };
-  view.amountDue = { ...view.amountDue, lines: [only], pendingCents: 0 };
-  const rent = renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({}) }));
-  expect(rent).toContain('November rent');
+  // A single rent says which one it is.
+  view.amountDue = { ...view.amountDue, lines: [november()], pendingCents: 0 };
+  expect(wordsOf(await see(view))).toContain('November rent$1,810.47Due November 1');
 
   view.amountDue = { ...view.amountDue, lines: [], totalDueCents: 0 };
-  const settled = renderToStaticMarkup(
-    await Pay({ searchParams: Promise.resolve({ notice: 'paid' }) }),
-  );
-  expect(settled).toContain('all paid up');
+  const settled = wordsOf(await see(view, 'paid'));
+  expect(settled).toContain('All paid');
   expect(settled).toContain('Payment received.');
   expect(settled).not.toContain('Add methods');
 });
@@ -148,14 +175,11 @@ it.each([
   ['paid-not-saved', 'Payment received. The payment method could not be saved.'],
   ['pending-not-saved', 'Bank payment started. The payment method could not be saved.'],
 ])('keeps a payment apart from saving its method: %s', async (notice, text) => {
-  load.mockResolvedValue(fixture());
-  const html = renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({ notice }) }));
-  expect(html).toContain(text);
+  expect(await see(fixture(), notice)).toContain(text);
 });
 
 it('tells a tenant who had switched autopay on that nobody pays for them', async () => {
-  load.mockResolvedValue({ ...fixture(), hadAutopay: true });
-  const html = renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({}) }));
+  const html = await see({ ...fixture(), hadAutopay: true });
   expect(html).toContain('Autopay isn’t available. Please pay here each month.');
   expect(html).toContain('Got it');
   expect(html).not.toContain('role="switch"');

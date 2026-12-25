@@ -1,5 +1,5 @@
-// Exact approved light-system primitives; decorative beside visible labels.
-export function PayIcon({ name }: { name: 'pay' | 'bank' }) {
+/** A card or a bank, beside their names. */
+export function PayIcon({ name }: { name: 'card' | 'ach' }) {
   return (
     <svg
       aria-hidden="true"
@@ -10,16 +10,13 @@ export function PayIcon({ name }: { name: 'pay' | 'bank' }) {
       strokeWidth="1.7"
       strokeLinecap="round"
       strokeLinejoin="round"
-      width="18"
-      height="18"
+      width="24"
+      height="24"
     >
-      {name === 'pay' ? (
-        <>
-          <rect x="2" y="5" width="20" height="14" rx="2" />
-          <path d="M2 10h20M6 15h4" />
-        </>
+      {name === 'card' ? (
+        <path d="M4.5 5.5h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM2.5 10h19M6.5 14.5h4" />
       ) : (
-        <path d="M4 10h16L12 4ZM6 10v7m4-7v7m4-7v7m4-7v7M3 20h18" />
+        <path d="M4 9.5L12 4l8 5.5zM6.5 9.5V17M10.2 9.5V17M13.8 9.5V17M17.5 9.5V17M4 20h16M5 17h14" />
       )}
     </svg>
   );

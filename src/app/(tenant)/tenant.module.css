@@ -1,0 +1,498 @@
+/* What a tenant sees first: how the rent stands, in the color of it. */
+.rent {
+  display: grid;
+  padding: 24px var(--rr-side) 20px;
+}
+.rent h2 {
+  margin: 0 0 4px;
+  color: inherit;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 36px;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.rent :global(.btn) {
+  height: 48px;
+  margin-top: 20px;
+}
+/* The color ends it. */
+.rent + section,
+.rent + form > section:first-of-type {
+  border-top: 0;
+}
+/* What is asked for: the name is small, and the amount is what counts. */
+.due h2 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+.sum {
+  margin-bottom: 4px;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 48px;
+  letter-spacing: -0.03em;
+}
+
+/* What is what, in rows. */
+.facts {
+  margin: 0;
+}
+.facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 10px;
+}
+.facts:first-child > div:first-child {
+  padding-top: 0;
+}
+.facts dt {
+  color: var(--design-muted);
+  white-space: nowrap;
+}
+.facts dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+}
+.facts b {
+  font-weight: 600;
+}
+.facts small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.rent .facts {
+  margin-top: 16px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in srgb, currentcolor 28%, transparent);
+}
+.rent .facts :is(dt, small) {
+  color: inherit;
+}
+
+/* A button of its own line. */
+.wide {
+  width: 100%;
+  margin-top: 14px;
+}
+.wide:first-child {
+  margin-top: 0;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.rows li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rows li > :last-child {
+  flex: none;
+  text-align: right;
+}
+/* What is said, with its button at the end. */
+.file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+.file:first-child {
+  margin-top: 2px;
+}
+.file:last-child {
+  margin-bottom: -10px;
+}
+/* A name that leads somewhere, beside what is said about it. */
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.rows, .facts) a:not([class]),
+.name {
+  color: var(--design-text);
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+:is(.rows, .facts) a:not([class]):hover,
+.name:hover {
+  text-decoration-color: var(--design-primary);
+}
+
+/* ---------- Something to choose ---------- */
+/* The whole of it can be pressed. */
+.option,
+.kind,
+.picks > label {
+  position: relative;
+  cursor: pointer;
+}
+.kind input,
+.picks input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+:is(.option, .kind, .picks > label):has(:checked) {
+  box-shadow: inset 0 0 0 2px var(--design-primary);
+}
+:is(.option, .kind, .picks > label):has(:focus-visible) {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
+}
+
+/* How to pay. */
+.options {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--rr-ring);
+}
+.option > svg {
+  flex: none;
+}
+.option > span {
+  flex: 1;
+  min-width: 0;
+}
+.option :is(b, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.option b {
+  font-weight: 600;
+}
+.option small {
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.option input {
+  flex: none;
+  order: 1;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  outline: none;
+  accent-color: var(--design-primary);
+  cursor: pointer;
+}
+.options + :global(.check) {
+  margin-top: 4px;
+}
+/* The ones that can be added, each with its button. */
+.choices {
+  display: grid;
+  gap: 24px;
+}
+.choices .option {
+  min-height: 0;
+  margin-bottom: 12px;
+  padding: 0;
+  box-shadow: none;
+  cursor: default;
+}
+
+/* What it is. */
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.kind {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  height: 84px;
+  border-radius: 14px;
+  background: var(--rr-subtle);
+  font-weight: 500;
+}
+.kind:has(:checked) {
+  background: var(--fix);
+  color: var(--fix-ink);
+  font-weight: 600;
+}
+.picks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.picks > label {
+  justify-content: center;
+  padding: 0;
+}
+/* As tall as a finger. */
+.picks input {
+  inset: -4px 0;
+  height: calc(100% + 8px);
+}
+
+/* ---------- What happened, with photos ---------- */
+.note :global(.field-label) {
+  font-size: 15px;
+  line-height: 20px;
+}
+/* Two lines to start with, and as many as they write. */
+.note textarea {
+  min-height: 66px;
+  max-height: 240px;
+  field-sizing: content;
+}
+.photos {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.photos li {
+  position: relative;
+}
+.photo {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  background: var(--rr-subtle);
+  color: var(--design-muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+button.photo {
+  cursor: zoom-in;
+}
+.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.off {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid var(--design-surface);
+  border-radius: 50%;
+  background: var(--design-text);
+  color: #fff;
+  cursor: pointer;
+}
+.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 56px;
+  margin-top: 8px;
+  border: 1.5px dashed #a9adb6;
+  border-radius: 12px;
+  background: none;
+  color: var(--design-text);
+  font: 600 15px/20px var(--design-font);
+  cursor: pointer;
+}
+.add:hover {
+  border-color: var(--design-text);
+}
+.large {
+  display: block;
+  max-width: 100%;
+  max-height: 70dvh;
+  margin: 0 auto;
+  border-radius: 10px;
+}
+.flip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+}
+
+/* ---------- A repair ---------- */
+.said {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.reply.reply {
+  flex-direction: row;
+  gap: 8px;
+  margin-top: 14px;
+}
+.reply input {
+  flex: 1;
+  min-width: 0;
+}
+.reply :global(.btn) {
+  height: var(--rr-field);
+}
+.fold {
+  border-top: 1px solid var(--rr-border);
+}
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 var(--rr-side);
+  list-style: none;
+  cursor: pointer;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fold > summary > svg {
+  flex: none;
+  transition: transform 0.15s;
+}
+.fold[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.fold > div {
+  padding: 0 var(--rr-side) 20px;
+}
+
+/* ---------- The home ---------- */
+.views {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.views .photo {
+  aspect-ratio: 4 / 3;
+}
+
+/* ---------- While it loads ---------- */
+.waits {
+  display: grid;
+  gap: 16px;
+  padding: 0 var(--rr-side);
+}
+.waits > div {
+  height: 88px;
+}
+.waits > div:first-of-type {
+  height: 172px;
+}
+
+/* ---------- What the page says, and its button ---------- */
+/* As tall as the screen, so that its button is at the end of it. */
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.page > .foot {
+  margin-top: auto;
+}
+.page .switches {
+  padding-block: 8px;
+}
+.notice {
+  margin: 0 var(--rr-side) 16px;
+}
+.gone {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.gone > :last-child {
+  flex: none;
+}
+/* The button that finishes a page stays under the thumb. */
+.foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  padding: 12px var(--rr-side) max(20px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--rr-border);
+  background: var(--design-surface);
+}
+.foot :global(.btn) {
+  height: 48px;
+}
+
+@media (min-width: 640px) {
+  .rent {
+    margin-inline: 8px;
+    padding-inline: calc(var(--rr-side) - 8px);
+    border-radius: var(--rr-card-radius);
+  }
+  .views {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* With a mouse a button is found where the form ends. */
+  .foot,
+  .page > .foot {
+    position: static;
+    margin-top: 0;
+    padding: 8px var(--rr-side) 16px;
+    border-top: 0;
+  }
+  .options + :global(.check) {
+    margin-top: 12px;
+  }
+}

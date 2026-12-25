@@ -30,6 +30,14 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The rent ledger names what a charge is for once instead of twice.
 - An invitation to apply is sent in one step. The form asks for the phone number, the monthly income and the day to move in, and says next to each what is missing. In a sandbox invitations work without any settings.
 - The page of a building or home in Payments, Repairs, Leases, Files and Applications has the same heading as the page of all of them, and **Show all** leads there.
+- Tenants have one page that leads everywhere, without a menu. At the top is how they stand with the rent, in its color: late, due, on its way or paid, with the button to pay it. Below are the lease, repairs, payments and files.
+- A tenant reports a repair on one page: what it is, where, what happened, photos, how soon, and whether somebody can come in while they are out. They see the day once one is booked.
+- Tenants call or write to you from the top of their page. The number is **Your phone**, in the menu under your initials.
+- The offer of a new lease opens on the tenant's page. Declining it is asked once more.
+- A receipt is named after the rent it paid. One that came in a month late had the wrong month. A move-in fee is called that now, instead of by a technical name.
+- The next rent a tenant sees is less what they have paid ahead.
+- Photos from an iPhone can be added to a repair whatever the browser says about them. Some were refused after sending, and what the tenant had written was lost.
+- When a photo of a repair can't be stored, the repair and its other photos are kept and the tenant is told. It could end on an error page although the repair had been reported.
 - **Add** is on every page, for a payment, a repair, a cost, a lease or a home.
 - **Find** looks for people, homes and files as well as pages. Press **/** to open it.
 - A repair can be booked for a day, and Today says who comes when. What a repair cost can be entered with it and becomes an expense of the property.
@@ -37,7 +45,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Maintenance** is called **Repairs** on the manager's pages too.
 - The chart of the rent that came in has moved from Home to **Returns**, where it follows the dates and the property you choose.
 - Three kinds of costs have shorter names: **Repairs**, **Management** and **Other**.
-- ROI analysis and Rent analysis list the properties to choose from line by line, without drawings.
+- ROI analysis and Rent analysis list the properties to choose from line by line. Homes aren't drawn any more: one without a photo has a plain icon.
 - The pages of a property and ROI analysis have the same heading as all others, and outlined buttons are as tall as the ones beside them. They looked 2 pixels smaller.
 - A link to a part of a page, such as the screening settings, always goes there. Sometimes it stopped at the top.
 - **Upload files** opens on every click. A click at the very moment the list refreshed did nothing.
@@ -214,6 +222,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - What you type into a search field stays there. The last letters used to disappear when the answer to the first ones arrived.
 - The page you clicked last opens, even when the one before it was still loading. The earlier page sometimes stayed in its place: **Edit property** showed the overview, choosing a unit showed the whole building, and a unit that was just saved was missing from the list.
 - A page stays as it is once it is there. Now and then it was drawn a second time while it was still loading, and anything typed by then was lost.
+- What is typed or chosen while a page is still loading stays: the email and password to sign in, the amount and the way to pay, the name and phone under a lease. They could be emptied, or go back to what was there.
 
 ### Speed
 

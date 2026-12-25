@@ -5,6 +5,8 @@ import {
   buildReceipts,
   cardFeeCents,
   chargeLabel,
+  lastRentPaid,
+  namesOf,
   validatePayAmount,
   validateProviderToken,
 } from '../../src/lib/tenant-pay/core';
@@ -120,30 +122,112 @@ describe('pay amount', () => {
   });
 });
 
+describe('names of charges', () => {
+  it('never show the key a charge was made with', () => {
+    const named = (kind: LedgerCharge['kind'], description: string | null) =>
+      chargeLabel(charge({ kind, description }));
+    expect(named('DEPOSIT', 'setup:deposit:lease-1')).toBe('Security deposit');
+    expect(named('DEPOSIT', 'setup:pet-deposit:lease-1')).toBe('Pet deposit');
+    expect(named('OTHER', 'setup:move-in-fee:lease-1')).toBe('Move-in fee');
+    expect(named('OTHER', 'New key')).toBe('New key');
+    expect(named('OTHER', null)).toBe('Fee');
+  });
+
+  it('read like a sentence, and stop before they get long', () => {
+    expect(namesOf(['December rent'])).toBe('December rent');
+    expect(namesOf(['December rent', 'Late fee', 'January rent'])).toBe(
+      'December rent, late fee, and January rent',
+    );
+    expect(namesOf(['November rent', 'December rent'])).toBe('November and December rent');
+    expect(namesOf(['Prorated June rent', 'July rent'])).toBe('Prorated June rent and July rent');
+    expect(namesOf(['November rent', 'November rent', 'HVAC filter'])).toBe(
+      'November rent and HVAC filter',
+    );
+    expect(namesOf(['August rent', 'Late fee', 'September rent', 'October rent'])).toBe(
+      'August rent and 3 more',
+    );
+  });
+});
+
 describe('receipts', () => {
-  it('lists newest settled payments first with Paid labels', () => {
+  const october = charge({
+    id: 'oct',
+    dueDate: d('2026-10-01'),
+    description: 'rent:lease-1:2026-10',
+  });
+  const november = charge({ id: 'nov' });
+
+  it('are named after what they paid for, also when that was late', () => {
     const receipts = buildReceipts([
-      payment({ id: 'p-sep', paidAt: d('2026-09-03') }),
-      payment({ id: 'p-oct', paidAt: d('2026-10-03') }),
-      payment({ id: 'p-pending', status: 'PENDING', paidAt: null, createdAt: d('2026-11-01') }),
+      {
+        charges: [october, november],
+        payments: [
+          payment({ id: 'first', amountCents: 85_000, paidAt: d('2026-10-20') }),
+          payment({ id: 'rest', amountCents: 100_000, paidAt: d('2026-11-02') }),
+          payment({
+            id: 'on-its-way',
+            status: 'PENDING',
+            paidAt: null,
+            createdAt: d('2026-11-03'),
+          }),
+        ],
+      },
     ]);
-    expect(receipts.map((r) => r.paymentId)).toEqual(['p-pending', 'p-oct', 'p-sep']);
-    expect(receipts[1]).toMatchObject({ label: 'October rent', statusLabel: 'Paid' });
-    expect(receipts[0].statusLabel).toBe('Pending');
+    expect(receipts.map((r) => [r.paymentId, r.label, r.statusLabel])).toEqual([
+      ['on-its-way', 'November rent', 'On its way'],
+      ['rest', 'October rent', 'Paid'],
+      ['first', 'October rent', 'Paid'],
+    ]);
+  });
+
+  it('name everything a payment covered, and what was sent ahead or came back', () => {
+    const deposit = charge({
+      id: 'deposit',
+      kind: 'DEPOSIT',
+      dueDate: d('2026-10-01'),
+      description: 'setup:deposit:lease-1',
+    });
+    const receipts = buildReceipts([
+      {
+        charges: [october, deposit],
+        payments: [
+          payment({ id: 'both', amountCents: 370_000, paidAt: d('2026-10-01') }),
+          payment({ id: 'ahead', amountCents: 5_000, paidAt: d('2026-10-05') }),
+          payment({ id: 'back', status: 'REFUNDED', paidAt: d('2026-10-06') }),
+          payment({ id: 'declined', status: 'FAILED', paidAt: null, createdAt: d('2026-10-07') }),
+        ],
+      },
+    ]);
+    expect(receipts.map((r) => [r.paymentId, r.label, r.statusLabel])).toEqual([
+      ['declined', 'Payment', 'Failed'],
+      ['back', 'Payment', 'Refunded'],
+      ['ahead', 'Paid ahead', 'Paid'],
+      ['both', 'October rent and security deposit', 'Paid'],
+    ]);
   });
 
   it('say how the money was handed over, where that is known, and never what was noted', () => {
     const receipts = buildReceipts([
-      payment({
-        id: 'check',
-        paidAt: d('2026-10-05'),
-        paidWith: 'CHECK',
-        checkNumber: '1042',
-        note: 'Bounced once before',
-      }),
-      payment({ id: 'cash', paidAt: d('2026-10-04'), paidWith: 'CASH' }),
-      payment({ id: 'other', paidAt: d('2026-10-03'), paidWith: 'OTHER', note: 'Traded for work' }),
-      payment({ id: 'before', paidAt: d('2026-10-02') }),
+      {
+        charges: [],
+        payments: [
+          payment({
+            id: 'check',
+            paidAt: d('2026-10-05'),
+            paidWith: 'CHECK',
+            checkNumber: '1042',
+            note: 'Bounced once before',
+          }),
+          payment({ id: 'cash', paidAt: d('2026-10-04'), paidWith: 'CASH' }),
+          payment({
+            id: 'other',
+            paidAt: d('2026-10-03'),
+            paidWith: 'OTHER',
+            note: 'Traded for work',
+          }),
+          payment({ id: 'before', paidAt: d('2026-10-02') }),
+        ],
+      },
     ]);
     expect(receipts.map(({ method }) => method)).toEqual([
       'Check 1042',
@@ -152,5 +236,68 @@ describe('receipts', () => {
       undefined,
     ]);
     expect(JSON.stringify(receipts)).not.toMatch(/Bounced|Traded/);
+  });
+
+  it('come from all leases, the newest first, and are never too many', () => {
+    const lease = (id: string, day: string) => ({
+      charges: [charge({ id, leaseId: id, dueDate: d(day) })],
+      payments: [payment({ id: `paid-${id}`, leaseId: id, paidAt: d(day) })],
+    });
+    const all = [
+      lease('old', '2026-09-01'),
+      lease('new', '2026-11-01'),
+      lease('mid', '2026-10-01'),
+    ];
+    expect(buildReceipts(all).map((r) => r.label)).toEqual([
+      'November rent',
+      'October rent',
+      'September rent',
+    ]);
+    expect(buildReceipts(all, 2)).toHaveLength(2);
+  });
+});
+
+describe('the last rent that is paid', () => {
+  const october = charge({
+    id: 'oct',
+    dueDate: d('2026-10-01'),
+    description: 'rent:lease-1:2026-10',
+  });
+  const november = charge({ id: 'nov' });
+
+  it('is the latest one that nothing is left of', () => {
+    const paid = (payments: LedgerPayment[]) =>
+      lastRentPaid([{ charges: [november, october], payments }]);
+    expect(paid([])).toBeNull();
+    expect(paid([payment({ amountCents: 184_999 })])).toBeNull();
+    expect(paid([payment({ amountCents: 200_000 })])).toEqual({
+      dueDate: october.dueDate,
+      way: false,
+    });
+    expect(paid([payment({}), payment({ status: 'PENDING', paidAt: null })])).toEqual({
+      dueDate: november.dueDate,
+      way: true,
+    });
+    expect(paid([payment({}), payment({ status: 'FAILED' })])).toEqual({
+      dueDate: october.dueDate,
+      way: false,
+    });
+  });
+
+  it('is looked for on all leases, and nothing but rent counts', () => {
+    const fee = charge({
+      id: 'fee',
+      kind: 'LATE_FEE',
+      amountCents: 5_000,
+      dueDate: d('2026-12-06'),
+      description: 'late-fee:lease-1:2026-12',
+    });
+    const free = charge({ id: 'free', amountCents: 0, dueDate: d('2026-12-01') });
+    expect(
+      lastRentPaid([
+        { charges: [october], payments: [payment({})] },
+        { charges: [november, free, fee], payments: [payment({ amountCents: 190_000 })] },
+      ]),
+    ).toEqual({ dueDate: november.dueDate, way: false });
   });
 });

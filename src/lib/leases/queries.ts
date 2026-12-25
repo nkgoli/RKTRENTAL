@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { isSigned } from '@/lib/esign/types';
 import { homeLeases } from '@/lib/ledger/store';
 import { agreementText } from './core';
 import { endsWithin, isPastLease, monthlySince, nextLeases, nextStarts } from './current';
@@ -42,7 +43,7 @@ export function leasesDb(organizationId: string, client: PrismaClient = db, now 
             .length,
           drafts: leases.filter((l) => l.status === 'DRAFT').length,
           ended: past.length,
-          awaiting: active.filter((l) => l.eSignStatus !== 'SIGNED').length,
+          awaiting: active.filter((l) => !isSigned(l.eSignStatus)).length,
         },
         today,
       };

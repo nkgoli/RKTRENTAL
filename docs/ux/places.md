@@ -52,6 +52,16 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - Buildings are drawn for up to 200 homes. More are shown as a list.
 - Rent is recorded with the same rules as everywhere (`savePaymentAction`), a reminder goes through
   the same check and preview as on `/notifications`.
+- Tenants with a lease that was signed outside the app are added on their vacant home (`TenantsForm`,
+  `?home=<unit>&form=tenants`; `?add=tenants` asks for the home first). `bringInLease`
+  (`src/lib/leases/bring-in.ts`) makes the tenants, an active lease with `eSignStatus`
+  `SIGNED_ELSEWHERE` and its charges in one step. `isSigned` is true for it, and it is never sent
+  for signature.
+- `Lease.chargedFrom` is the first rent day that is charged. The ledger owes nothing from before it,
+  a renewal takes it over, and **Add earlier rent** moves it back. A deposit that was paid before is
+  charged and paid on the day before the lease (`holdDeposit`, reference `manual:<lease>:held`). It
+  counts neither as income nor in a payout.
+- A lease can't begin before the last tenants of the home have left (`assertAfterOthers`).
 - A repair is written down in one step (`src/lib/maintenance/record.ts`): urgent, to do, booked for a
   day, or done. `MaintenanceRequest.bookedFor` is the day somebody comes. A cost becomes an expense of
   the property in the same step.
@@ -64,6 +74,8 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - The number beside **Today** is how many rows wait. On other pages it is counted while the page loads
   and kept for 20 seconds (`waitingFor` in `src/lib/today/load.ts`).
 - The rent of a month is what `loadPaymentsOverview` says, like on `/payments`.
+- While nothing was ever rented (`Today.starting`), **First steps** takes the place of the list and the
+  sums: a home, then its tenants. The steps stay ticked off until the page is opened again.
 
 ## Money
 
@@ -128,6 +140,8 @@ out of reach. It is one draft (`WizardDraft`) with two sides, and every change g
 - **`useSaving`** stores a new lease from its first valid dates on and gives the page its address.
   A newer copy from somebody else is never overwritten without asking.
 - Without a home, or with a draft for it already, the page asks first (`UnitPicker.tsx`).
+- **New tenant** in `People` writes down somebody who never applied (`newTenantAction`). They are a
+  tenant from then on, whether the lease is kept or not.
 
 ## Templates
 

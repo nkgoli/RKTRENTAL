@@ -61,6 +61,15 @@ it.each([
   ).rejects.toThrow(address);
   expect(mocks.redirect).toHaveBeenLastCalledWith(address);
 });
+it('leads back to Today from the first steps of a new landlord', async () => {
+  render(
+    await NewPropertyPage({ searchParams: Promise.resolve({ returnTo: '/dashboard' }) }),
+  );
+  expect(screen.getByRole('link', { name: 'Back to Today' }).getAttribute('href')).toBe(
+    '/dashboard',
+  );
+  expect(directoryReturn('/dashboard?notice=x')).toBe('/properties');
+});
 it('limits return navigation to the homes and removes stale add flags', () => {
   expect(directoryReturn('https://elsewhere.test')).toBe('/properties');
   expect(directoryReturn('//elsewhere.test')).toBe('/properties');

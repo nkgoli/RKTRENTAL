@@ -24,6 +24,7 @@ export const home = (id: string, over: Partial<Home> = {}): Home => ({
     id: `l-${id}`,
     from: '2026-07-01',
     to: '2027-11-30',
+    monthly: null,
     leaves: null,
     next: null,
     offer: null,
@@ -45,7 +46,17 @@ export const until = (
   next: HomeLease['next'] = null,
   leaves: string | null = null,
   offer: HomeLease['offer'] = null,
-) => ({ lease: { id: 'l', from: '2026-01-01', to, leaves, next, offer } });
+) => ({
+  lease: {
+    id: 'l',
+    from: '2026-01-01',
+    to,
+    monthly: to ? null : '2026-10-01',
+    leaves,
+    next,
+    offer,
+  },
+});
 
 /** A home where nobody lives. */
 export const vacant = (id: string, over: Partial<Home> = {}): Home =>
@@ -89,5 +100,6 @@ export const today = (homes: Homes, over: Partial<Today> = {}): Today => ({
   homes,
   toSign: [],
   trouble: null,
+  starting: false,
   ...over,
 });

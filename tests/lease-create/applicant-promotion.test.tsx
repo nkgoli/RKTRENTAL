@@ -105,6 +105,7 @@ const people = (props: LeaseEditorProps, onReview = vi.fn()) => {
       errors={{}}
       applicationsHref={(id) => `/applications${id ? `?applicant=${id}` : ''}`}
       onReview={onReview}
+      onNew={vi.fn()}
     />,
   );
   return update;

@@ -60,6 +60,11 @@ export function LeasingPanel({
         : form.kind;
 
   const details = { label: 'Details', href: `/properties/${building.id}?unit=${home.id}` };
+  // Who came with a signed lease is written down beside the homes.
+  const signed =
+    home.state === 'vacant' && !home.starts
+      ? [{ label: 'Add tenants', href: `/properties?home=${home.id}&form=tenants` }]
+      : [];
   const invite = { label: 'Invite', act: () => setForm({ kind: 'invite' }) };
   const write = { label: 'Write lease', href: `/leases/new?unit=${home.id}` };
   const renew = { label: 'Write lease', href: `/leases/new?renew=${lease?.id}` };
@@ -69,7 +74,7 @@ export function LeasingPanel({
     if (paper)
       return {
         main: [{ label: 'Open lease', href: paperHref(paper) }],
-        more: fills ? [details] : [leaving, details],
+        more: fills ? [...signed, details] : [leaving, details],
       };
     if (fills) {
       const all = {
@@ -79,11 +84,11 @@ export function LeasingPanel({
       if (at === 2)
         return {
           main: [{ label: 'Write lease', act: () => deeds.write(home.id) }],
-          more: [invite, all, details],
+          more: [invite, ...signed, all, details],
         };
       return at === 1
-        ? { main: [invite], more: [write, all, details] }
-        : { main: [invite, write], more: [all, details] };
+        ? { main: [invite], more: [write, ...signed, all, details] }
+        : { main: [invite, write], more: [...signed, all, details] };
     }
     if (!offer) return { main: [], more: [renew, leaving, details] };
     if (offer.answer === 'agreed') return { main: [renew], more: [change, leaving, details] };

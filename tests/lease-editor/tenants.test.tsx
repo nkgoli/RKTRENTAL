@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const mocks = vi.hoisted(() => ({ save: vi.fn() }));
+const mocks = vi.hoisted(() => ({ save: vi.fn(), add: vi.fn() }));
 vi.mock('@/app/(manager)/leases/new/actions', () => ({
   saveLeaseDraftAction: mocks.save,
   startLeaseAction: vi.fn(),
+  newTenantAction: mocks.add,
 }));
 vi.mock('@/app/(manager)/leases/actions', () => ({ deleteDraftLeaseAction: vi.fn() }));
 vi.mock('@/app/(manager)/owners/actions', () => ({ chooseOwnerAction: vi.fn() }));
@@ -59,16 +60,79 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe('new people come through Applications', () => {
-  it('never links to standalone tenant creation', () => {
-    const { container, unmount } = show();
-    expect(container.querySelector('a[href*="/tenants"]')).toBeNull();
-    unmount();
-    const empty = show({ tenants: [], applicants: [] });
-    expect(empty.container.querySelector('a[href*="/tenants"]')).toBeNull();
-    expect(screen.getByText('No tenants yet. Promote an approved applicant.')).toBeTruthy();
+describe('whoever never applied', () => {
+  const add = (name: string) => screen.getByRole('button', { name });
+  const form = () => screen.getByRole('form', { name: 'New tenant' });
+  const field = (name: string) => within(form()).getByLabelText<HTMLInputElement>(name);
+  const robin = { id: 'robin', name: 'Robin Vale', email: 'robin@example.test' };
+
+  it('is written down right here, and is on the lease at once', async () => {
+    const user = userEvent.setup();
+    mocks.add.mockResolvedValue({ tenant: robin });
+    show();
+    await user.type(search(), 'Robin Vale');
+    expect(screen.getByText('No matches')).toBeTruthy();
+    await user.click(add('New tenant'));
+    // What was searched for need not be typed again.
+    expect(field('Name').value).toBe('Robin Vale');
+    expect(document.activeElement).toBe(field('Name'));
+    await user.type(field('Email'), robin.email);
+    await user.type(field('Phone'), '(512) 555-0142');
+    await user.click(add('Add tenant'));
+    expect(await within(selected()).findByText('Robin Vale')).toBeTruthy();
+    expect(Object.fromEntries(mocks.add.mock.lastCall![0])).toEqual({
+      name: 'Robin Vale',
+      email: robin.email,
+      phone: '(512) 555-0142',
+    });
+    expect(paper()).toContain('Austin, TX 78701 to Robin Vale.');
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(document.activeElement).toBe(add('Add a tenant'));
+    // The rest of the lease goes on knowing them.
+    await user.click(add('Remove Robin Vale'));
+    await user.type(search(), 'robin@{Enter}');
+    expect(within(selected()).getByText('Robin Vale')).toBeTruthy();
   });
 
+  it('is asked for at once where nobody is a tenant yet', async () => {
+    const user = userEvent.setup();
+    mocks.add.mockResolvedValueOnce({ errors: { name: 'Enter a name.' } });
+    mocks.add.mockResolvedValueOnce({ tenant: robin });
+    const { container } = show({ tenants: [], applicants: [] });
+    expect(container.querySelector('a[href*="/tenants"]')).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    // There is nothing to go back to.
+    expect(within(form()).queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(document.activeElement).not.toBe(field('Name'));
+    await user.click(add('Add tenant'));
+    await waitFor(() => expect(document.activeElement).toBe(field('Name')));
+    expect(field('Name').getAttribute('aria-invalid')).toBe('true');
+    expect(within(form()).getByText('Enter a name.')).toBeTruthy();
+    await user.type(field('Name'), 'Robin Vale');
+    await user.click(add('Add tenant'));
+    expect(await within(selected()).findByText('Robin Vale')).toBeTruthy();
+  });
+
+  it('keeps what was typed when it can’t be saved, and can be left again', async () => {
+    const user = userEvent.setup();
+    mocks.add.mockRejectedValueOnce(new Error('offline'));
+    show();
+    await user.type(search(), 'robin@example.test');
+    await user.click(add('New tenant'));
+    expect([field('Name').value, field('Email').value]).toEqual(['', 'robin@example.test']);
+    await user.type(field('Name'), 'Robin');
+    await user.click(add('Add tenant'));
+    expect((await within(form()).findByRole('alert')).textContent).toBe(
+      'The tenant could not be added. Try again.',
+    );
+    expect(field('Name').value).toBe('Robin');
+    await user.click(add('Cancel'));
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(document.activeElement).toBe(search());
+  });
+});
+
+describe('applicants come through Applications', () => {
   it('scopes Applications links to the property and unit', () => {
     show();
     expect(link('Applications').getAttribute('href')).toBe(scoped);

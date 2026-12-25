@@ -200,6 +200,7 @@ async function leaseNotices(
       endDate: true,
       term: true,
       monthlyFrom: true,
+      chargedFrom: true,
       monthlyRent: true,
       lateFee: true,
       graceDays: true,

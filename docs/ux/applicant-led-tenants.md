@@ -1,17 +1,19 @@
 # Applicant-led tenants
 
-Tenants are no longer created by hand on the Tenants screen. A tenant record comes from an
-approved applicant, so every former creation entry point now leads to Applications.
+A tenant comes from an approved applicant, or with a home: whoever has signed a lease outside the app
+is added on that home with what the lease says ([places.md](places.md#homes)), and whoever never
+applied is written down while their lease is written. There is no form on the Tenants page itself, so
+its former links lead to Applications.
 
 ## Behaviour
 
-| Entry point                          | Before                          | Now                                                                                                                                 |
-| ------------------------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Tenants header action                | `+ Add tenant` → `?add=1` form  | **Review applications** → `/applications`, or `/applications?propertyId=<id>` when a property is selected                           |
-| Shell nav default action for Tenants | `Add tenant` → `/tenants?add=1` | **Review applications** → `/applications`                                                                                           |
-| Unfiltered empty directory           | `Add a tenant` button           | "Tenants appear here when you promote an approved applicant. Lease setup and move-in are separate steps." + **Review applications** |
-| Filtered empty directory             | Clear filters                   | Unchanged                                                                                                                           |
-| Legacy `/tenants?add=1`              | Opened the Add tenant dialog    | Server redirect to Applications, keeping `property` as `propertyId`; no dialog, no dead end                                         |
+| Entry point                          | Before                          | Now                                                                                                                                                   |
+| ------------------------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tenants header actions               | `+ Add tenant` → `?add=1` form  | **Review applications** → `/applications`, or `/applications?propertyId=<id>` when a property is selected; **Add tenant** → `/properties?add=tenants` |
+| Shell nav default action for Tenants | `Add tenant` → `/tenants?add=1` | **Review applications** → `/applications`                                                                                                             |
+| Unfiltered empty directory           | `Add a tenant` button           | "No tenants yet" + **Add tenant**                                                                                                                     |
+| Filtered empty directory             | Clear filters                   | Unchanged                                                                                                                                             |
+| Legacy `/tenants?add=1`              | Opened the Add tenant dialog    | Server redirect to Applications, keeping `property` as `propertyId`; no dialog, no dead end                                                           |
 
 Removed: `AddTenantForm` (`TenantForms.tsx`) and `addTenantAction` (`actions.ts`). The tenant
 service (`createTenant`, `parseNewTenantInput`) is untouched so the approved-applicant promotion

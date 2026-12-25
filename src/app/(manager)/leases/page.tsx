@@ -6,6 +6,7 @@ import { scopeFilterFrom, scopeQuery, type ScopeFilter } from '@/lib/workspace/s
 import { Avatar, Badge, Card, Dots, Tabs } from '@/components/ui';
 import { Pagination } from '@/components/ui/Pagination';
 import { requireManagerRole } from '@/lib/auth/access';
+import { isSigned } from '@/lib/esign/types';
 import { formatMoney, initials, unitName, wholeDays } from '@/lib/properties/format';
 import { endsWithin, isPastLease, nextLeases, nextStarts } from '@/lib/leases/current';
 import { listedTerm, signLabel } from '@/lib/leases/format';
@@ -249,7 +250,7 @@ export default async function LeasesPage({
                       <small className="muted">/mo</small>
                     </td>
                     <td data-cell="status">
-                      {lease.eSignStatus === 'SIGNED' ? (
+                      {isSigned(lease.eSignStatus) ? (
                         <span className={`muted ${styles.signed}`}>Signed</span>
                       ) : (
                         <Badge tone={lease.eSignStatus === 'DECLINED' ? 'danger' : 'info'}>

@@ -21,6 +21,8 @@ import type { LeasePaper } from './agreement';
 import type { SignatureSummary } from './lease-view';
 import styles from './lease-detail.module.css';
 
+type LeaseFile = { id: string; name: string; mimeType: string };
+
 export function CardHead({
   title,
   id,
@@ -45,6 +47,7 @@ export function SignaturesCard({
   signature,
   email = 'off',
   file,
+  listed = true,
   archiveStatus,
   uploadHref,
   chooseOwner,
@@ -56,7 +59,9 @@ export function SignaturesCard({
   /** Whether emails go out, are only kept in a sandbox, or are not set up. */
   email?: MailChannel['mode'];
   /** The signed lease as it is stored. */
-  file: { id: string; name: string; mimeType: string } | null;
+  file: LeaseFile | null;
+  /** It isn't shown beside this card already. */
+  listed?: boolean;
   archiveStatus: string | null;
   uploadHref: string;
   /** Finds somebody to sign for the landlord, while the property has no owner. */
@@ -81,6 +86,7 @@ export function SignaturesCard({
           {!file && ' · PDF not stored'}
         </p>
       )}
+      {kind === 'ELSEWHERE' && <p className={styles.note}>Signed outside the app</p>}
       {send && chooseOwner && <p className={styles.note}>No owner on this property.</p>}
       {kind === 'NOT_SENT' && changed && (
         <p className={styles.note}>The lease changed after it was sent.</p>
@@ -89,7 +95,7 @@ export function SignaturesCard({
       {kind === 'PDF_FAILED' && (
         <p className={styles.note}>The signed PDF is not ready. All signatures are saved.</p>
       )}
-      {file && (
+      {file && listed && (
         <ul className={cx(signing.files, styles.signedFile)}>
           <li>
             <span>{file.name}</span>
@@ -122,9 +128,9 @@ export function SignaturesCard({
             />
           ))}
         {kind === 'PDF_FAILED' && <RetrySignedPdf leaseId={leaseId} />}
-        {kind === 'RECORDED' && !file && (
+        {(kind === 'RECORDED' || kind === 'ELSEWHERE') && !file && (
           <a className="btn btn-secondary btn-sm" href={uploadHref}>
-            Upload PDF
+            {kind === 'RECORDED' ? 'Upload PDF' : 'Upload a copy'}
           </a>
         )}
       </div>
@@ -156,11 +162,14 @@ function Paper({ paper, signers }: { paper: LeasePaper; signers: SheetSigner[] }
 /** The lease beside what can be done with it. */
 export function AgreementTab({
   paper,
+  file = null,
   signers,
   documentsHref,
   children,
 }: {
   paper: LeasePaper | null;
+  /** The signed lease, where that is all there is of it. */
+  file?: LeaseFile | null;
   signers: SheetSigner[];
   documentsHref: string;
   /** The cards beside it. */
@@ -178,10 +187,14 @@ export function AgreementTab({
           <Paper paper={paper} signers={signers} />
         ) : (
           <div className={cx('card', styles.noPaper)}>
-            <p>No lease wording here.</p>
-            <Link className="btn btn-secondary btn-sm" href={documentsHref}>
-              Lease documents
-            </Link>
+            <p>{file?.name ?? 'No lease wording here.'}</p>
+            {file ? (
+              <FileLinks {...file} />
+            ) : (
+              <Link className="btn btn-secondary btn-sm" href={documentsHref}>
+                Lease documents
+              </Link>
+            )}
           </div>
         )}
       </div>

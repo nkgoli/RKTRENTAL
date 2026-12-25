@@ -1,4 +1,8 @@
-export type EsignStatusValue = 'NOT_SENT' | 'SENT' | 'PARTIALLY_SIGNED' | 'SIGNED' | 'DECLINED';
+export type EsignStatusValue =
+  'NOT_SENT' | 'SENT' | 'PARTIALLY_SIGNED' | 'SIGNED' | 'DECLINED' | 'SIGNED_ELSEWHERE';
+
+/** Everyone has signed: here, or before the app knew the lease. */
+export const isSigned = (status: string) => status === 'SIGNED' || status === 'SIGNED_ELSEWHERE';
 
 export type EsignSigner = {
   name: string;

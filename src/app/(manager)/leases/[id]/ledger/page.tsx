@@ -10,6 +10,7 @@ import { ReminderWorkspace } from '@/components/notifications/ReminderWorkspace'
 import { loadReminderChannels, loadReminderChoices } from '@/components/notifications/server';
 import { requireManagerRole } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
+import { isSigned } from '@/lib/esign/types';
 import { activeIntegration } from '@/lib/integrations/active';
 import { findProvider } from '@/lib/integrations/catalog';
 import {
@@ -113,7 +114,7 @@ export default async function LeaseLedgerPage({
         // The Leases section's "Create lease" shortcut does not belong on a ledger.
         actions={[]}
         meta={[
-          lease.eSignStatus === 'SIGNED' ? 'Signed lease' : 'Lease not fully signed',
+          isSigned(lease.eSignStatus) ? 'Signed lease' : 'Lease not fully signed',
           span.monthly ? 'Month to month' : spanLabel(span),
           `${lease.graceDays}-day grace period`,
         ].join(' · ')}

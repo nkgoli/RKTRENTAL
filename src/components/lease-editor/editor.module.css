@@ -318,6 +318,11 @@ button.pick:hover b {
   margin: 0;
   color: var(--design-muted);
 }
+.new {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
 
 /* ---------- Who pays for what, and what the home has ---------- */
 .payers {

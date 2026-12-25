@@ -72,7 +72,10 @@ function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
   const day = (date: Date) => nearDay(date, now);
   const { mark } = rentState(pay, now);
   const [only] = lines;
-  const grace = dueDate && !pay.over && pay.graceDays > 0 ? graceEnd(dueDate, pay.graceDays) : null;
+  const grace =
+    dueDate && !pay.over && pay.graceDays > 0 && pay.lateFeeCents > 0
+      ? graceEnd(dueDate, pay.graceDays)
+      : null;
   // One rent that nothing was paid on yet is said by the heading and the amount.
   const itemized = lines.length > 1 || pendingCents > 0 || only?.paidCents > 0;
   return (

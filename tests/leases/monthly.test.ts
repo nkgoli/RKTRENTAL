@@ -176,6 +176,7 @@ describe('the months from before a ledger began', () => {
       moveOutDate: null,
       term: 'FIXED' as const,
       monthlyFrom: null,
+      chargedFrom: null,
       prorateFirstMonth: true,
       prorateLastMonth: true,
       tenants: [{ tenantId: 'alex' }],

@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { isSigned } from '@/lib/esign/types';
 import { leaseTerms } from '@/lib/ledger/store';
 import { dateInput } from './core';
 import { hasEnded, hasStarted } from './current';
@@ -62,7 +63,7 @@ export async function closeLease(
 ): Promise<void> {
   const began = hasStarted(lease, today);
   const last = began ? left : lease.startDate;
-  const signed = lease.eSignStatus === 'SIGNED' || lease.eSignStatus === 'PARTIALLY_SIGNED';
+  const signed = isSigned(lease.eSignStatus) || lease.eSignStatus === 'PARTIALLY_SIGNED';
   // The home first and the ledger after it, as starting a lease does.
   await tx.$executeRaw`SELECT 1 FROM "Unit" WHERE "id" = ${lease.unitId} AND "organizationId" = ${organizationId} FOR UPDATE`;
   if (began)

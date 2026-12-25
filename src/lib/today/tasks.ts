@@ -20,6 +20,8 @@ export type Today = {
   toSign: { lease: string; home: string; who: string; sent: string }[];
   /** What went wrong with the automatic emails. */
   trouble: string | null;
+  /** Nothing has been rented out here yet. */
+  starting: boolean;
 };
 
 export type Act = { label: string } & (

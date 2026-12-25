@@ -9,6 +9,7 @@ import { parsePropertyInput, parseUnitInput, type FieldErrors } from '@/lib/prop
 import { parseRoiInputs } from '@/lib/properties/roi-inputs';
 import { roiReturnPath } from '@/lib/analysis/return-path';
 import { unitName } from '@/lib/properties/format';
+import { directoryReturn, TODAY } from './navigation';
 
 export type FormState = {
   ok?: boolean;
@@ -35,7 +36,8 @@ export async function createPropertyAction(
   if (!result.ok) return failed(result.errors);
   revalidatePath('/properties');
   revalidatePath('/roi-analysis');
-  return { ok: true, destination: `/properties/${result.id}` };
+  const back = directoryReturn(String(formData.get('returnTo') ?? ''));
+  return { ok: true, destination: back === TODAY ? back : `/properties/${result.id}` };
 }
 
 export async function updatePropertyAction(

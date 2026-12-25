@@ -92,6 +92,8 @@ export type TenantPayView = {
   propertyName: string;
   unitLabel: string;
   graceDays: number;
+  /** What the lease charges after them; zero where it charges nothing. */
+  lateFeeCents: number;
   amountDue: AmountDue;
   /** Goes back with the payment, see `payRent`. */
   asked: string;
@@ -325,7 +327,8 @@ export async function loadTenantPayView(
     tenantName: tenant?.name ?? 'Tenant',
     propertyName: lease.unit.property.name,
     unitLabel: lease.unit.isImplicit ? '' : lease.unit.number,
-    graceDays: leaseTerms(lease).graceDays,
+    graceDays: lease.graceDays,
+    lateFeeCents: toCents(lease.lateFee),
     amountDue: due,
     asked: askedFor(due),
     over: isOver(account),

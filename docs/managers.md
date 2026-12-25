@@ -4,7 +4,8 @@ Sign in at `/sign-in` with your manager account (in the demo seed:
 `jordan.mills@rocketrental.example`). **Create an account** there opens one of
 your own: your name, your email, a link in your inbox and a password. It is
 offered in a sandbox, and in live use where sign-up is
-[open](deployment.md#environment-variables).
+[open](deployment.md#environment-variables). **First steps** on Today then leads
+to your first home and its tenants.
 
 ## Finding your way
 
@@ -27,7 +28,8 @@ The bar has four places. On a phone they are at the bottom of the screen.
   applications and all leases are at the top.
 
 **Find** (press `/`) looks for people, homes, files and pages. **Add** records a
-payment, a repair or a cost, starts a lease or adds a home, wherever you are.
+payment, a repair or a cost, adds tenants, starts a lease or adds a home,
+wherever you are.
 Owners, reminders, automatic emails and connected services are in the menu under
 your initials. **Your details** there has your name, your company and the number
 your tenants can call from their home page.
@@ -43,6 +45,14 @@ your tenants can call from their home page.
   is called that until you give it a name. Its own page (from a
   home's menu, or the building's name) has its units, listed and market rent,
   documents and history. Archive units you no longer manage.
+- **Tenants who have signed a lease already** — open their home and press **Add
+  tenants**, or press **Add** > **Tenant** and pick the home. Enter who they are
+  and what the lease says, and add the signed file if you have it. **Charge rent
+  from** says which rent is the first to be charged here; choose an earlier one
+  if it is still open. **Paid** beside the deposit means that you hold it.
+  **Email them a login** invites them. Their lease works like any other: **Edit
+  terms** on its page puts right what was entered wrong, and **Remove lease**
+  takes all of it back until there is a payment, a reminder or a new lease.
 - **Tenants** (`/tenants`) — keep tenant contact and emergency-contact
   details, notes, and move-in/move-out status in one place. **Login** on a
   tenant's page shows whether they can sign in and emails them an invite. When
@@ -66,7 +76,8 @@ your tenants can call from their home page.
   the terms filled in.
 - **Writing a lease** (`/leases/new`) — the lease is on the left, and what it
   says about this home on the right: tenants, dates, rent, what is allowed,
-  clauses, utilities, fees. Both change together. Click a yellow value in the
+  clauses, utilities, fees. **New tenant** is for somebody who never applied.
+  Both sides change together. Click a yellow value in the
   lease to get to where it is set, or an underlined one to change it right
   there. It saves by itself. **Send to sign** lists what is still missing;
   then it shows who signs and what is charged. **Save as template**, **Reset to

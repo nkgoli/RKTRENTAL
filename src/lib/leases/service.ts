@@ -8,6 +8,7 @@ import {
   type LedgerCharge,
   type RentSchedule,
 } from '@/lib/ledger/core';
+import { correctDeposit } from '@/lib/ledger/held-deposit';
 import { chargesAgain, ensureFirstRent, ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { termLabel } from '@/lib/ledger/statement';
 import { homeLeases, leaseTerms, rentSchedule, shareTenants } from '@/lib/ledger/store';
@@ -15,7 +16,7 @@ import { formatDate } from '@/lib/properties/format';
 import { recordLeaseEvents } from './events';
 import { closeLease, leavingProblem } from './close';
 import { nextLeaseStart, overlaps, renewalEnd, type LeaseWindow } from './core';
-import { goesOn } from './current';
+import { goesOn, lastDay, neverStarted } from './current';
 import { startAfter } from './next';
 import { fitRent, moveSetupCharges } from './rent';
 
@@ -41,7 +42,7 @@ export type Terms = LeaseWindow & {
   petDeposit?: string;
 };
 
-function overlapError(error: unknown): never {
+export function overlapError(error: unknown): never {
   if (
     error instanceof Error &&
     /Lease_no_overlapping_active|violates exclusion constraint/.test(error.message)
@@ -55,7 +56,11 @@ function overlapError(error: unknown): never {
 }
 
 /** Updating the unit row locks it until commit, serializing lease mutations for this unit. */
-async function lockUnit(tx: Prisma.TransactionClient, organizationId: string, unitId: string) {
+export async function lockUnit(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  unitId: string,
+) {
   const { count } = await tx.unit.updateMany({
     where: { id: unitId, organizationId, status: { not: 'ARCHIVED' } },
     data: { updatedAt: new Date() },
@@ -63,7 +68,7 @@ async function lockUnit(tx: Prisma.TransactionClient, organizationId: string, un
   if (!count) throw new LeaseServiceError('Unit not found or archived.', 'unitId');
 }
 
-async function assertAvailable(
+export async function assertAvailable(
   tx: Prisma.TransactionClient,
   organizationId: string,
   unitId: string,
@@ -85,6 +90,39 @@ async function assertAvailable(
       'startDate',
     );
   }
+}
+
+/** Whoever has a home today moved in after everybody who has left it. */
+export async function assertAfterOthers(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  unitId: string,
+  startDate: Date,
+) {
+  const over = await tx.lease.findMany({
+    where: { organizationId, unitId, status: { in: ['ENDED', 'TERMINATED'] } },
+    select: {
+      status: true,
+      startDate: true,
+      endDate: true,
+      term: true,
+      moveOutDate: true,
+      tenants: {
+        select: { tenant: { select: { name: true } } },
+        orderBy: { isPrimary: 'desc' },
+        take: 1,
+      },
+    },
+  });
+  const [last] = over
+    .filter((lease) => !neverStarted(lease))
+    .map((lease) => ({ until: lastDay(lease), name: lease.tenants[0]?.tenant.name }))
+    .sort((a, b) => b.until.getTime() - a.until.getTime());
+  if (last && startDate < last.until)
+    throw new LeaseServiceError(
+      `${last.name ? `${last.name}’s` : 'The last'} lease ended ${formatDate(last.until)}.`,
+      'startDate',
+    );
 }
 
 /**
@@ -114,7 +152,12 @@ export async function takeOver(
   const next = await tx.lease.findFirst({ where: { id, organizationId }, include: { tenants } });
   if (!next) throw new LeaseServiceError('Lease not found.');
   const rentFromNext = (prorateFirstMonth: boolean) =>
-    rentStartsOn({ startDate, rentDueDay: next.rentDueDay, prorateFirstMonth });
+    rentStartsOn({
+      startDate,
+      rentDueDay: next.rentDueDay,
+      prorateFirstMonth,
+      chargedFrom: next.chargedFrom,
+    });
   const nextRent = rentFromNext(next.prorateFirstMonth && (!moved || chargesAgain(startDate, now)));
   for (const lease of before) {
     const same = shareTenants(lease, next);
@@ -283,6 +326,8 @@ export async function updateLeaseTerms(
       const active = lease.status === 'ACTIVE';
       const moved = active && startDate.getTime() !== lease.startDate.getTime();
       if (active) await assertAvailable(tx, organizationId, lease.unitId, terms, lease.id);
+      if (moved && startDate < lease.startDate)
+        await assertAfterOthers(tx, organizationId, lease.unitId, startDate);
       if (moved) await takeOver(tx, organizationId, { ...lease, startDate }, { moved, now });
       if (moved || (active && endDate.getTime() !== lease.endDate.getTime())) {
         const paid = await fitRent(tx, organizationId, rentSchedule({ ...lease, ...terms }));
@@ -290,11 +335,22 @@ export async function updateLeaseTerms(
         if (early)
           throw paidRent(early, 'this', `Start on ${formatDate(early.dueDate)} or earlier`);
       }
+      // Rent that was charged from its first day on still is, unless that was months ago.
+      const { chargedFrom } = lease;
+      const sooner =
+        moved &&
+        chargedFrom &&
+        chargedFrom <= lease.startDate &&
+        startDate < chargedFrom &&
+        chargesAgain(startDate, now);
       const { count } = await tx.lease.updateMany({
         where: { id: leaseId, organizationId, status: { in: ['DRAFT', 'ACTIVE'] } },
-        data: terms,
+        data: { ...terms, ...(sooner ? { chargedFrom: startDate } : {}) },
       });
       if (!count) throw new LeaseServiceError('Lease not found.');
+      // Nobody signed these terms here, so another deposit is one that was entered wrong.
+      if (active && lease.eSignStatus === 'SIGNED_ELSEWHERE')
+        await correctDeposit(tx, organizationId, lease, terms, now);
       if (moved) {
         await moveSetupCharges(tx, organizationId, leaseId, startDate);
         await ensureFirstRent(tx, organizationId, leaseId, now);

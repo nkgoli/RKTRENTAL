@@ -65,6 +65,7 @@ for (const width of [1280, 768, 390]) {
       'Payment',
       'Repair',
       'Cost',
+      'Tenant',
       'Lease',
       'Home',
     ]);

@@ -621,10 +621,15 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         where: { leaseId: f.lease.id },
         orderBy: { id: 'asc' },
       });
-      const source = await client.lease.findUniqueOrThrow({
-        where: { id: f.lease.id },
-        include: { tenants: true, charges: true },
-      });
+      const lease = () =>
+        client.lease.findUniqueOrThrow({
+          where: { id: f.lease.id },
+          include: {
+            tenants: { orderBy: { tenantId: 'asc' } },
+            charges: { orderBy: { id: 'asc' } },
+          },
+        });
+      const source = await lease();
       const renewal = await createRenewalFromWizard(
         f.organizationId,
         f.lease.id,
@@ -637,7 +642,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         'ADDENDUM',
         renewal.id,
       );
-      const renewalCharges = await client.charge.findMany({ where: { leaseId: renewal.id } });
+      const charges = () =>
+        client.charge.findMany({ where: { leaseId: renewal.id }, orderBy: { id: 'asc' } });
+      const renewalCharges = await charges();
       const fresh = await signAll(f, renewal.id);
       expect(fresh.result).toMatchObject({ version: 1, archiveStatus: 'ARCHIVED' });
       expect(fresh.sent.id).not.toBe(sent.id);
@@ -659,15 +666,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       expect((await storage.get(originalUpload.document.storageKey))?.body).toEqual(
         originalUpload.body,
       );
-      expect(await client.charge.findMany({ where: { leaseId: renewal.id } })).toEqual(
-        renewalCharges,
-      );
-      expect(
-        await client.lease.findUniqueOrThrow({
-          where: { id: f.lease.id },
-          include: { tenants: true, charges: true },
-        }),
-      ).toEqual(source);
+      expect(await charges()).toEqual(renewalCharges);
+      expect(await lease()).toEqual(source);
     }, 120000);
 
     it('exposes truthful version links and enforces manager, owner, tenant and foreign list/preview/download access', async () => {

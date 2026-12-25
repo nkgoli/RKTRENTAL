@@ -1,12 +1,22 @@
 'use client';
 
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from 'react';
+import { newTenantAction } from '@/app/(manager)/leases/new/actions';
 import look from '@/components/look/look.module.css';
 import { Icon } from '@/components/shell/Icons';
 import { cx } from '@/components/ui/cx';
 import { namesInOrder } from '@/lib/lease-create/format';
 import type { TenantOption } from '@/lib/lease-create/types';
 import { initials } from '@/lib/properties/format';
+import type { FieldErrors } from '@/lib/tenants/validation';
 import { TextField, type PartProps } from './controls';
 import styles from './editor.module.css';
 
@@ -41,6 +51,7 @@ export function People({
   update,
   errors,
   tenants,
+  onNew,
   applicants = [],
   notice,
   noticeApplicantId,
@@ -48,6 +59,8 @@ export function People({
   onReview,
 }: PartProps & {
   tenants: TenantOption[];
+  /** Somebody was written down here and is a tenant from now on. */
+  onNew: (tenant: TenantOption) => void;
   applicants?: ApplicantOption[];
   /** About an applicant this lease was started for. */
   notice?: string;
@@ -58,6 +71,8 @@ export function People({
 }) {
   const id = useId();
   const [adding, setAdding] = useState(false);
+  /** Somebody new is written down, with what was searched for. */
+  const [writing, setWriting] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [all, setAll] = useState(applicants.length <= FEW + 1);
   const query = search.trim().toLowerCase();
@@ -79,19 +94,20 @@ export function People({
     if (moved.current) more.current?.focus({ preventScroll: true });
     moved.current = false;
   });
-  const setTenants = (ids: string[], primary = primaryTenantId) => {
+  const setTenants = (ids: string[], primary = primaryTenantId, known = tenants) => {
     moved.current = ids.length !== tenantIds.length;
     const first = ids.includes(primary) ? primary : (ids[0] ?? '');
     update({
       tenantIds: ids,
       primaryTenantId: first,
-      tenantNames: namesInOrder(tenants, ids, first),
+      tenantNames: namesInOrder(known, ids, first),
     });
   };
-  const add = (tenantId: string) => {
-    setTenants([...tenantIds, tenantId]);
+  const add = (tenantId: string, known = tenants) => {
+    setTenants([...tenantIds, tenantId], undefined, known);
     setSearch('');
     setAdding(false);
+    setWriting(null);
   };
 
   const application = (children: ReactNode, name?: string, applicantId?: string) => {
@@ -155,8 +171,23 @@ export function People({
           ))}
         </ul>
       )}
-      {!tenants.length ? (
-        <p className={styles.quiet}>No tenants yet. Promote an approved applicant.</p>
+      {writing !== null || !tenants.length ? (
+        <NewTenant
+          given={writing ?? ''}
+          missing={problem}
+          saved={(tenant) => {
+            onNew(tenant);
+            add(tenant.id, [...tenants, tenant]);
+          }}
+          cancel={
+            tenants.length > 0
+              ? () => {
+                  moved.current = true;
+                  setWriting(null);
+                }
+              : undefined
+          }
+        />
       ) : chosen.length > 0 && !adding ? (
         <div>
           <button
@@ -195,7 +226,7 @@ export function People({
           />
         </div>
       )}
-      {problem && (
+      {problem && writing === null && tenants.length > 0 && (
         <p className={styles.error} id={`${id}-error`}>
           {problem}
         </p>
@@ -226,6 +257,20 @@ export function People({
         </ul>
       )}
       {query.length >= 2 && !matches.length && <p className={styles.quiet}>No matches</p>}
+      {tenants.length > 0 && writing === null && (adding || !chosen.length) && (
+        <div>
+          <button
+            type="button"
+            className={look.text}
+            onClick={() => {
+              setWriting(search.trim());
+              setSearch('');
+            }}
+          >
+            New tenant
+          </button>
+        </div>
+      )}
       {!chosen.length && applicants.length > 0 && (
         <div className={styles.set}>
           <span id={`${id}-applicants`}>Applicants</span>
@@ -271,5 +316,88 @@ export function People({
         onChange={(occupants) => update({ occupants })}
       />
     </section>
+  );
+}
+
+/** Somebody who never applied for the home. */
+function NewTenant({
+  given,
+  missing,
+  saved,
+  cancel,
+}: {
+  /** What was searched for: a name, or an email. */
+  given: string;
+  /** Nobody is on the lease yet, and it is about to be sent. */
+  missing?: string;
+  saved: (tenant: TenantOption) => void;
+  cancel?: () => void;
+}) {
+  const [person, setPerson] = useState({
+    name: given.includes('@') ? '' : given,
+    email: given.includes('@') ? given : '',
+    phone: '',
+  });
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [failed, setFailed] = useState(false);
+  const [pending, start] = useTransition();
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errors]);
+  const field = (key: keyof typeof person, label: string) => ({
+    label,
+    name: key,
+    value: person[key],
+    error: errors[key],
+    onChange: (value: string) => setPerson({ ...person, [key]: value }),
+  });
+  return (
+    <form
+      ref={form}
+      className={styles.new}
+      aria-label="New tenant"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        start(async () => {
+          setFailed(false);
+          try {
+            const result = await newTenantAction(data);
+            if ('errors' in result) setErrors(result.errors);
+            else saved(result.tenant);
+          } catch {
+            setFailed(true);
+          }
+        });
+      }}
+    >
+      <TextField
+        {...field('name', 'Name')}
+        error={errors.name ?? missing}
+        autoFocus={Boolean(cancel)}
+        maxLength={120}
+      />
+      <div className={styles.half}>
+        <TextField {...field('email', 'Email')} type="email" maxLength={254} />
+        <TextField {...field('phone', 'Phone')} type="tel" />
+      </div>
+      {failed && (
+        <p className={styles.error} role="alert">
+          The tenant could not be added. Try again.
+        </p>
+      )}
+      <div className={look.end}>
+        {cancel && (
+          <button type="button" className="btn btn-ghost" onClick={cancel}>
+            Cancel
+          </button>
+        )}
+        <button type="submit" className="btn btn-secondary" disabled={pending}>
+          {pending ? 'Adding…' : 'Add tenant'}
+        </button>
+      </div>
+    </form>
   );
 }

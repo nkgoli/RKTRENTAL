@@ -40,6 +40,7 @@ describe('draft deletion eligibility', () => {
   it('maps only known deletion notices', () => {
     expect(draftNotice('draft-deleted')).toBe('Draft lease deleted.');
     expect(draftNotice(['draft-gone'])).toBe('That draft was already deleted.');
+    expect(draftNotice('lease-removed')).toBe('Lease removed.');
     expect(draftNotice('role')).toBeNull();
     expect(draftNotice('__proto__')).toBeNull();
     expect(draftNotice(undefined)).toBeNull();

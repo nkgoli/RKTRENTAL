@@ -40,6 +40,7 @@ const fixture = () => ({
   propertyName: 'Source property',
   unitLabel: '7',
   graceDays: 5,
+  lateFeeCents: 5000,
   passFees: false,
   methods: [],
   over: false,
@@ -103,6 +104,15 @@ it('says one untouched rent once, and turns red after the grace period', async (
   expect(wordsOf(await see({ ...view, alsoDueCents: 12500 }))).toContain(
     'Another $125 is due after this',
   );
+});
+
+it('speaks of no late fee where the lease has none', async () => {
+  const view = { ...fixture(), lateFeeCents: 0 };
+  expect(wordsOf(await see(view))).toContain('Due November 1November rent');
+  vi.setSystemTime(new Date('2026-11-07T12:00:00Z'));
+  const late = await see(view);
+  expect(late).toContain('data-mark="late"');
+  expect(wordsOf(late)).not.toMatch(/late fee|Grace/);
 });
 
 it('has no color of its own for a rent that can wait', async () => {

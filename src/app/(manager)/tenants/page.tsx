@@ -90,6 +90,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
       <PageHeader
         title="Tenants"
         actions={[
+          { label: 'Add tenant', href: '/properties?add=tenants' },
           {
             label: 'Review applications',
             href: applicationsHref(property),
@@ -203,13 +204,15 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
               <div className={styles.empty}>
                 <Icon name="tenants" />
                 <h3>{filtered ? 'No tenants match this view' : 'No tenants yet'}</h3>
-                {!filtered && <p>Tenants appear here when you promote an approved applicant.</p>}
-                <Link
-                  className="btn btn-secondary"
-                  href={filtered ? href({}) : applicationsHref(property)}
-                >
-                  {filtered ? 'Clear filters' : 'Review applications'}
-                </Link>
+                {filtered ? (
+                  <Link className="btn btn-secondary" href={href({})}>
+                    Clear filters
+                  </Link>
+                ) : (
+                  <Link className="btn btn-primary" href="/properties?add=tenants">
+                    Add tenant
+                  </Link>
+                )}
               </div>
             ) : (
               <Table mobile="cards" className={styles.directory}>

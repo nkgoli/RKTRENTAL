@@ -280,6 +280,10 @@ async function heldDeposits(
 /** Nobody is charged for months that have gone by because a date was put right. */
 export const chargesAgain = (startDate: Date, now: Date) => startDate >= monthStart(monthKey(now));
 
+/** Its first days were from before the app charged anything. */
+const startsLater = ({ chargedFrom, startDate }: Pick<LeaseTerms, 'chargedFrom' | 'startDate'>) =>
+  Boolean(chargedFrom && chargedFrom > startDate);
+
 /**
  * Rent for the days before the first regular one, where it was never charged. If some of them are
  * charged already, it is for those before them.
@@ -322,7 +326,7 @@ export async function ensureFirstRent(
     where: { id: leaseId, organizationId },
     include: { charges: { where: { kind: 'RENT' } } },
   });
-  if (!lease || !chargesAgain(lease.startDate, now)) return;
+  if (!lease || startsLater(lease) || !chargesAgain(lease.startDate, now)) return;
   const terms = { ...lease, monthlyRentCents: toCents(lease.monthlyRent) };
   const first = missingFirstRent(terms, lease.charges);
   if (first) await tx.charge.create({ data: chargeData(organizationId, first) });
@@ -350,7 +354,7 @@ export async function ensureLeaseSetupCharges(
       depositCents: Math.max(0, toCents(lease.deposit) - held.deposit),
       moveInFeeCents: toCents(lease.moveInFee ?? '0'),
       petDepositCents: Math.max(0, toCents(lease.petDeposit ?? '0') - held.petDeposit),
-      prorateFirstMonth: lease.prorateFirstMonth ?? true,
+      prorateFirstMonth: (lease.prorateFirstMonth ?? true) && !startsLater(lease),
       rentDueDay: lease.rentDueDay ?? 1,
     },
   });

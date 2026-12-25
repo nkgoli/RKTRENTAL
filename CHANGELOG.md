@@ -69,9 +69,22 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - The Docker image builds again. Installing the packages needs the database schema, which was copied in too late.
 
+### Tenants who have a lease already
+
+- Tenants who live in a home already, or have signed a lease on paper, can be added with it. **Add tenants** is on every vacant home, in Leasing and on Tenants, and **Tenant** is under **Add**. Until now a tenant had to apply and sign in the app.
+- **Charge rent from** says which rent is the first to be charged. Nothing from before it is owed, and you can go back to a month that is still open.
+- A deposit you hold already is marked **Paid**. It is on the ledger, and no month's income or payout counts it.
+- The signed file is kept with the lease and shown on its page, to the tenants as well. They can be emailed a login right away.
+- **Edit terms** puts right what was entered wrong. **Remove lease** takes back a lease that was added by mistake, with its charges, files and tenants, until there is a payment, a reminder or a new lease. It asks first and says who stays.
+- A lease can't begin before the last tenants of the home have left.
+- While a lease is written, **New tenant** adds somebody who never applied.
+- A tenant whose lease has no late fee isn't told about one on the payment page.
+- New migration `20261225180000_lease_signed_elsewhere`.
+
 ### Signing in
 
 - Landlords open an account of their own: name, email, a link in their inbox, a password, and they are in. **Create an account** is on the sign-in page. It works in a sandbox; in live use set `ROCKETRENTAL_SIGN_UP=open`, once email works and you have terms of use and a privacy policy to link to.
+- **First steps** on Today lead a new landlord to the first home and its tenants.
 - A new home needs its address only. It is called that until it gets a name, and it is a single home unless you say otherwise.
 - **Your details**, in the menu under your initials, has your name and your company beside the phone number for your tenants. Changing them signs nobody out.
 - One email and one password open several accounts: the home somebody rents, the properties they own with somebody else, homes of their own. Signing in asks which one, unless the link they came from says so, and **Switch account** in the menu goes on to another.

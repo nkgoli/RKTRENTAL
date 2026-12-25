@@ -3,6 +3,7 @@ import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
 import { addMonths, monthKey, monthStart, toCents } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
+import { cameIn } from '@/lib/ledger/held-deposit';
 import { currentPerHome } from '@/lib/leases/current';
 import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
 import { aheadOf } from './ahead';
@@ -148,7 +149,12 @@ export async function loadEarliestActivity(
   const [payment, expense] = await Promise.all([
     client.payment.aggregate({
       _min: { paidAt: true },
-      where: { organizationId, status: 'SUCCEEDED', lease: { unit: { propertyId, property } } },
+      where: {
+        organizationId,
+        status: 'SUCCEEDED',
+        lease: { unit: { propertyId, property } },
+        ...cameIn,
+      },
     }),
     client.expense.aggregate({
       _min: { occurredOn: true },

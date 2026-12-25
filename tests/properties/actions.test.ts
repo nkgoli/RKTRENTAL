@@ -46,6 +46,13 @@ it('returns a committed destination after creation so the dedicated form can lea
   expect(mocks.db).toHaveBeenCalledWith('trusted-org');
   expect(mocks.revalidate).toHaveBeenCalledWith('/roi-analysis');
 });
+it('goes back to Today when that is where the first home was added from', async () => {
+  const first = data();
+  first.set('returnTo', '/dashboard');
+  expect((await createPropertyAction({}, first)).destination).toBe('/dashboard');
+  first.set('returnTo', '/properties?q=oak');
+  expect((await createPropertyAction({}, first)).destination).toBe('/properties/created-home');
+});
 it('sends only admitted changed basics with explicit clears and returns to the edited property', async () => {
   expect(await savePropertyPageAction({}, data())).toEqual({
     ok: true,

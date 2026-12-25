@@ -29,10 +29,11 @@ import styles from './homes.module.css';
 import { PaymentForm } from './PaymentForm';
 import { ReminderForm } from './ReminderForm';
 import { RepairForm } from './RepairForm';
+import { TenantsForm } from './TenantsForm';
 
 /** What is being written down about a home. */
 export type HomeForm = {
-  kind: 'payment' | 'repair' | 'reminder';
+  kind: 'payment' | 'repair' | 'reminder' | 'tenants';
   home: string;
   /** The repair to take further, and how far it is going to be. */
   repair?: string;
@@ -49,6 +50,7 @@ export function HomePanel({
   homes,
   seen,
   vendors,
+  email,
   form,
   setForm,
   reload,
@@ -60,6 +62,8 @@ export function HomePanel({
   /** What its head and its buttons are about. */
   seen: Look;
   vendors: string[];
+  /** Emails can be sent. */
+  email: boolean;
   form: HomeForm | null;
   setForm: (form: HomeForm | null) => void;
   /** Loads the homes again after something was saved. */
@@ -89,6 +93,8 @@ export function HomePanel({
         <PaymentForm home={home} lease={home.lease.id} done={done} cancel={cancel} />
       ) : form?.kind === 'reminder' && home.lease ? (
         <ReminderForm lease={home.lease.id} done={done} cancel={cancel} />
+      ) : form?.kind === 'tenants' && vacant ? (
+        <TenantsForm home={home} email={email} done={done} cancel={cancel} />
       ) : form?.kind === 'repair' ? (
         <RepairForm
           key={form.repair}
@@ -248,7 +254,11 @@ function Acts({
     return (
       <>
         {leasing()}
-        {repair(other)}
+        {!home.starts && (
+          <button type="button" className={other} onClick={() => start('tenants')}>
+            Add tenants
+          </button>
+        )}
       </>
     );
   if (seen === 'repairs') {
@@ -331,7 +341,7 @@ const DAY = 86_400_000;
 /** How far a lease has run. */
 function Lease({ home, today }: { home: Home; today: string }) {
   const lease = home.lease!;
-  const { from, to, leaves, next, offer } = lease;
+  const { from, to, monthly, leaves, next, offer } = lease;
   const [begin, end, now] = [from, to ?? from, today].map((day) => Date.parse(day));
   const part = Math.min(1, Math.max(0, (now - begin) / (end + DAY - begin)));
   return (
@@ -355,7 +365,7 @@ function Lease({ home, today }: { home: Home; today: string }) {
       ) : (
         <Line mute>
           <span>Month to month</span>
-          <span>{`Since ${fullDay(from)}`}</span>
+          <span>{`Since ${fullDay(monthly ?? from)}`}</span>
         </Line>
       )}
       {leaves && (

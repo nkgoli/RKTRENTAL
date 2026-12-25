@@ -37,6 +37,8 @@ export type LeaseTerms = {
   term: LeaseTermName;
   /** The first day that rent is charged for after the end date, when that isn't the next day. */
   monthlyFrom?: Date | null;
+  /** The first rent the app charges, where the lease ran before that without it. */
+  chargedFrom?: Date | null;
   /** The days before rent is first due are charged by the day. They are by default, else they are free. */
   prorateFirstMonth?: boolean;
   /** The last month is, where the lease ends partway through it. It is by default, else due in full. */
@@ -217,6 +219,11 @@ export const partKey = (leaseId: string, from: Date) =>
   `prorated:${leaseId}:${from.toISOString().slice(0, 10)}`;
 export const lateFeeKey = (leaseId: string, month: string) => `late-fee:${leaseId}:${month}`;
 export const manualPaymentRef = (key: string) => `manual:${key}`;
+/** Of a deposit that was paid before its lease was entered. */
+export const HELD = ':held';
+export const heldPaymentRef = (leaseId: string) => manualPaymentRef(`${leaseId}${HELD}`);
+export const isHeld = ({ providerReference }: { providerReference?: string | null }) =>
+  Boolean(providerReference?.endsWith(HELD));
 export const refundRef = (paymentId: string, key: string) => `refund:${paymentId}:${key}`;
 
 // ---------------------------------------------------------------------------------------- charges
@@ -237,18 +244,22 @@ export const chargeData = (
   description: charge.description,
 });
 
-/** The month a lease first appears in the ledger: its first payment's month or the current month. */
+/**
+ * The month a lease first appears in the ledger: its first payment's month or the current month,
+ * unless it was entered with the rent to begin with. A deposit can have been paid long before that.
+ */
 function firstLedgerMonth(
   lease: LeaseTerms,
   payments: LedgerPayment[],
   asOfMonth: string,
   monthsBack: number,
 ): string {
+  const floor = addMonths(asOfMonth, -monthsBack);
+  if (lease.chargedFrom) return [monthKey(rentStartsOn(lease)), floor].sort()[1];
   const earliest = payments
-    .filter((p) => p.leaseId === lease.id && (p.paidAt ?? p.createdAt))
+    .filter((p) => p.leaseId === lease.id && (p.paidAt ?? p.createdAt) && !isHeld(p))
     .map((p) => monthKey((p.paidAt ?? p.createdAt) as Date))
     .sort()[0];
-  const floor = addMonths(asOfMonth, -monthsBack);
   const wanted = earliest && earliest < asOfMonth ? earliest : asOfMonth;
   const start = [wanted, floor, monthKey(lease.startDate)].sort().at(-1) as string;
   return start;
@@ -258,14 +269,21 @@ function firstLedgerMonth(
 const isLeaseRent = ({ kind, description }: LedgerCharge) =>
   kind === 'RENT' && /^(rent|prorated):/.test(description ?? '');
 
-/** The first day a lease charges rent for: not the days before it is first due, where those are free. */
+/**
+ * The first day a lease charges rent for: not the days before it is first due, where those are free,
+ * and nothing from before the app does.
+ */
 export function rentStartsOn({
   startDate,
   rentDueDay = 1,
   prorateFirstMonth = true,
-}: Pick<LeaseTerms, 'startDate' | 'rentDueDay' | 'prorateFirstMonth'>): Date {
-  if (prorateFirstMonth || startDate.getUTCDate() === rentDueDay) return startDate;
-  return daysAfter(rentMonth(startDate, rentDueDay).until, 1);
+  chargedFrom,
+}: Pick<LeaseTerms, 'startDate' | 'rentDueDay' | 'prorateFirstMonth' | 'chargedFrom'>): Date {
+  const first =
+    prorateFirstMonth || startDate.getUTCDate() === rentDueDay
+      ? startDate
+      : daysAfter(rentMonth(startDate, rentDueDay).until, 1);
+  return chargedFrom && chargedFrom > first ? chargedFrom : first;
 }
 
 /**
@@ -348,7 +366,7 @@ export function missingRent(
   first: string,
   last: string,
 ): NewCharge[] {
-  const { id: leaseId, monthlyRentCents, rentDueDay } = lease;
+  const { id: leaseId, monthlyRentCents, rentDueDay, chargedFrom } = lease;
   if (lease.status !== 'ACTIVE' || monthlyRentCents <= 0) return [];
   assertCents(monthlyRentCents);
   const have = new Set(existing.map((c) => c.description));
@@ -359,8 +377,10 @@ export function missingRent(
     if (amountCents > 0)
       out.push({ leaseId, kind: 'RENT', ...rent, amountCents, dueDate, description });
   };
-  for (let month = first; month <= last; month = addMonths(month, 1))
-    add(rentKey(leaseId, month), rentDueDate(month, rentDueDay));
+  for (let month = first; month <= last; month = addMonths(month, 1)) {
+    const due = rentDueDate(month, rentDueDay);
+    if (!chargedFrom || due >= chargedFrom) add(rentKey(leaseId, month), due);
+  }
   // The rest of a month that was charged only in part, where the lease goes on after all.
   const charged = existing.filter(isLeaseRent);
   for (const { coversThrough } of charged) {

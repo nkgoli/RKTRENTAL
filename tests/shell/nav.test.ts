@@ -47,16 +47,25 @@ describe('the places of the app', () => {
 });
 
 describe('what can be added', () => {
-  it('is a payment, a repair, a cost, a lease or a home', () => {
-    expect(ADD.map(({ label }) => label)).toEqual(['Payment', 'Repair', 'Cost', 'Lease', 'Home']);
+  it('is a payment, a repair, a cost, a tenant, a lease or a home', () => {
+    expect(ADD.map(({ label }) => label)).toEqual([
+      'Payment',
+      'Repair',
+      'Cost',
+      'Tenant',
+      'Lease',
+      'Home',
+    ]);
     for (const { href } of ADD) expect(placeOf(href.split('?')[0])).toBeTruthy();
   });
 
-  it('is never a tenant: they come from an application or a lease', () => {
+  it('is a tenant with the home they rent, never on their own', () => {
     const actions = [...MANAGER_PAGES.flatMap(({ actions: own }) => own ?? []), ...ADD];
     expect(
-      actions.filter(({ label, href }) => /add tenant|\/tenants\?add/i.test(`${label} ${href}`)),
-    ).toEqual([]);
+      actions
+        .filter(({ label, href }) => /tenant/i.test(`${label} ${href}`))
+        .map(({ href }) => href),
+    ).toEqual(['/properties?add=tenants']);
   });
 
   it('is an owner on the page of the owners', () => {

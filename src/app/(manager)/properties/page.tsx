@@ -1,9 +1,11 @@
 import { redirect } from 'next/navigation';
 import { HomesView } from '@/components/homes/HomesView';
+import { draftNotice } from '@/components/lease-create/draft-notice';
 import { EmptyState } from '@/components/RouteStates';
 import { NoticeToast } from '@/components/ui';
 import { requireManagerRole } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
+import { sessionChannel } from '@/lib/mail/channel';
 import { listVendors } from '@/lib/maintenance';
 import { loadToday } from '@/lib/today/load';
 
@@ -17,16 +19,23 @@ export default async function HomesPage({ searchParams }: { searchParams: Promis
   if (add === '1') redirect('/properties/new?returnTo=%2Fproperties');
   if (filter === 'archived') redirect('/properties/archived');
   if (filter === 'vacancies') redirect('/properties?only=vacant');
-  const [today, vendors, archived] = await Promise.all([
+  const [today, vendors, mail, archived] = await Promise.all([
     loadToday(session),
     listVendors(organizationId),
+    sessionChannel(session),
     db.property.count({ where: { organizationId, archivedAt: { not: null } } }),
   ]);
+  const message = notice === 'property-archived' ? 'Property archived' : draftNotice(notice);
   return (
     <>
-      {notice === 'property-archived' && <NoticeToast message="Property archived" />}
+      {message && <NoticeToast message={message} />}
       {today.homes.buildings.length > 0 ? (
-        <HomesView today={today} vendors={vendors.map(({ name }) => name)} archived={archived} />
+        <HomesView
+          today={today}
+          vendors={vendors.map(({ name }) => name)}
+          email={mail.mode !== 'off'}
+          archived={archived}
+        />
       ) : (
         <EmptyState
           headingLevel={1}

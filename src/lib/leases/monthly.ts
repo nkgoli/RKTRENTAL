@@ -62,20 +62,22 @@ const MONTHS_BACK = 12;
 
 /**
  * Rent of months gone by that nobody was charged for: a ledger begins with the first payment, or with
- * the month in which the lease was entered. The first days of a renewal can be on the lease before it.
+ * the month in which the lease was entered. This month is among them where it begins later than that.
+ * The first days of a renewal can be on the lease before it.
  */
 function earlierRent(lease: HomeLease, charges: LedgerCharge[], now: Date): NewCharge[] {
   const month = monthKey(now);
   const start = monthKey(lease.startDate);
   const first = [addMonths(month, -MONTHS_BACK), start].sort()[1];
-  const last = addMonths(month, -1);
+  const waits = lease.chargedFrom && monthKey(lease.chargedFrom) > month;
+  const last = waits ? month : addMonths(month, -1);
   if (lease.status !== 'ACTIVE' || first > last) return [];
   const { leases } = lease.unit;
   const own = leases.find(({ id }) => id === lease.id);
   const renews = leases.some(
     (other) => own && other.startDate < lease.startDate && shareTenants(own, other),
   );
-  const schedule = rentSchedule(lease);
+  const schedule = { ...rentSchedule(lease), chargedFrom: null };
   const days = first === start && !renews ? missingFirstRent(schedule, charges) : null;
   return [...(days ? [days] : []), ...missingRent(schedule, charges, first, last)].sort(
     (a, b) => a.dueDate.getTime() - b.dueDate.getTime(),
@@ -146,6 +148,11 @@ export async function chargeFrom(
       await tx.lease.updateMany({
         where: { id: leaseId, organizationId },
         data: { monthlyFrom: chosen.dueDate, ...(kept ? { term: 'FIXED_THEN_MONTHLY' } : {}) },
+      });
+    else if (lease.chargedFrom && chosen.dueDate < lease.chargedFrom)
+      await tx.lease.updateMany({
+        where: { id: leaseId, organizationId },
+        data: { chargedFrom: chosen.dueDate },
       });
     const added = addedFrom(open, chosen.dueDate, now);
     if (added.length)

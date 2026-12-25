@@ -354,6 +354,8 @@ export async function sendLeaseForSignature(
     let lease = await lockLease(tx, organizationId, leaseId);
     if (!['DRAFT', 'ACTIVE'].includes(lease.status))
       throw conflict('This lease is no longer open for signing.');
+    if (lease.eSignStatus === 'SIGNED_ELSEWHERE')
+      throw conflict('This lease was signed outside the app. Renew it to send a new one.');
     // Never fabricate individual proof for a historical, already-signed lease.
     if (lease.eSignStatus === 'SIGNED' && !(await latestAgreement(tx, organizationId, leaseId)))
       throw conflict(

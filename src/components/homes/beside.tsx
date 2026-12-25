@@ -6,14 +6,17 @@ import type { Homes } from '@/lib/homes/types';
 import type { Address } from '../look/address';
 import { useGo } from '../shell/go';
 import { HomePanel, type HomeForm } from './HomePanel';
-import { HomePicker } from './HomePicker';
+import { HomePicker, type Added } from './HomePicker';
 
 type Name = 'home' | 'form' | 'add';
 /** The panel that is open, and nothing else, is what Back closes. */
 const SHUT = { home: '', form: '', add: '' };
 
 const isForm = (value: string): value is HomeForm['kind'] =>
-  value === 'payment' || value === 'repair' || value === 'reminder';
+  value === 'payment' || value === 'repair' || value === 'reminder' || value === 'tenants';
+/** What a home is chosen for first. */
+const isAdded = (value: string): value is Added =>
+  value === 'payment' || value === 'repair' || value === 'tenants';
 
 /** The home that is open beside a place, or the choice of one that something is added to. */
 export function useBeside<Names extends string>({
@@ -22,6 +25,7 @@ export function useBeside<Names extends string>({
   homes,
   seen,
   vendors,
+  email,
   reload,
 }: {
   /** Everything the place keeps in its address. */
@@ -32,6 +36,8 @@ export function useBeside<Names extends string>({
   seen: Look;
   /** Names of those who do repairs. */
   vendors: string[];
+  /** Emails can be sent. */
+  email: boolean;
   /** Loads the homes again after something was saved. */
   reload: () => Promise<void>;
 }) {
@@ -41,7 +47,7 @@ export function useBeside<Names extends string>({
   );
   const building = homes.buildings.find((one) => one.homes.some(({ id }) => id === values.home));
   const home = building?.homes.find(({ id }) => id === values.home);
-  const adding = values.add === 'payment' || values.add === 'repair' ? values.add : null;
+  const adding = isAdded(values.add) ? values.add : null;
 
   // Only what was asked for by a link; it is not asked again after reloading.
   useEffect(() => {
@@ -98,6 +104,7 @@ export function useBeside<Names extends string>({
           homes={homes}
           seen={seen}
           vendors={vendors}
+          email={email}
           form={form?.home === home.id ? form : null}
           setForm={setForm}
           reload={reload}

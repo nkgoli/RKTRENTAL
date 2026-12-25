@@ -21,7 +21,7 @@
 .group {
   padding-top: 16px;
 }
-.group ul,
+.group :is(ul, ol),
 .legend {
   margin: 0;
   padding: 0;
@@ -94,6 +94,28 @@
   text-decoration: underline;
   text-decoration-color: #c5c8cf;
   text-underline-offset: 4px;
+}
+
+/* ---------- What a new landlord does first ---------- */
+/* The month stands beside them once there is rent. */
+.alone {
+  grid-template-columns: minmax(0, 840px);
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-top: 1px solid var(--rr-border);
+}
+.step > :last-child {
+  flex: none;
+}
+.step b {
+  font-weight: 600;
+}
+.ways {
+  display: flex;
+  gap: 8px;
 }
 
 /* ---------- How the month stands ---------- */
@@ -223,5 +245,27 @@
   }
   .done {
     width: 92px;
+  }
+  .step {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .step > :first-child {
+    flex: 1;
+    gap: 12px;
+  }
+  .step > :first-child > :first-child {
+    width: 48px;
+    height: 40px;
+  }
+  .step > .done {
+    width: auto;
+  }
+  .step > .ways {
+    flex: 1 0 100%;
+    padding-bottom: 14px;
+  }
+  .ways > :global(.btn) {
+    flex: 1;
   }
 }

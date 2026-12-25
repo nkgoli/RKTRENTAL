@@ -72,7 +72,9 @@ export type SignatureSummary = {
     | 'PDF_FAILED'
     | 'SIGNED'
     /** Marked signed with no record of who signed, so a stored file is all there is to go by. */
-    | 'RECORDED';
+    | 'RECORDED'
+    /** Signed on paper or in another app. A copy can be kept with it, and nothing is missing without. */
+    | 'ELSEWHERE';
   /** It was sent before, and the lease has changed since. */
   changed: boolean;
   badge: { tone: BadgeTone; label: string };
@@ -145,6 +147,13 @@ export function signatureSummary(input: {
       kind: 'RECORDED',
       badge: SIGNED_BADGE,
       signedOn: input.signedAt,
+      signedFileId: input.leaseFileId,
+    };
+  if (eSignStatus === 'SIGNED_ELSEWHERE')
+    return {
+      ...none,
+      kind: 'ELSEWHERE',
+      badge: SIGNED_BADGE,
       signedFileId: input.leaseFileId,
     };
   if (eSignStatus === 'DECLINED')

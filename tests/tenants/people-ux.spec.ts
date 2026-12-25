@@ -62,8 +62,11 @@ for (const width of [1280, 390]) {
     if (width === 390)
       expect(await checklist.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
-    // Tenants come from approved applicants: no manual creation, Applications keeps the property.
-    await expect(page.getByRole('link', { name: /Add (a )?tenant/ })).toHaveCount(0);
+    // Tenants come with a home, or from their application, which keeps the property.
+    await expect(page.getByRole('link', { name: 'Add tenant', exact: true })).toHaveAttribute(
+      'href',
+      '/properties?add=tenants',
+    );
     const review = page.getByRole('link', { name: 'Review applications', exact: true });
     await expect(review).toHaveAttribute('href', '/applications?propertyId=seed-property-maple');
     await review.focus();

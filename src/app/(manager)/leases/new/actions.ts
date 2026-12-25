@@ -1,6 +1,7 @@
 'use server';
 
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireManagerRole, requireManagerWriteRole } from '@/lib/auth/access';
+import { tenantsWithTakenEmail } from '@/lib/auth/accounts';
 import type { AuthSession } from '@/lib/auth/session';
 import { emailSigners } from '@/lib/esign/notify';
 import {
@@ -9,7 +10,7 @@ import {
   sentCopyIsCurrent,
   signingProblem,
 } from '@/lib/esign/service';
-import { emailProblem, type EmailedSigner } from '@/lib/esign/signers';
+import { emailProblem, tenantProblem, type EmailedSigner } from '@/lib/esign/signers';
 import { EsignError } from '@/lib/esign/types';
 import { sessionChannel, type MailChannel } from '@/lib/mail/channel';
 import {
@@ -26,8 +27,10 @@ import {
   type TemplateSource,
 } from '@/lib/lease-create/template-service';
 import type { TemplateDefinition } from '@/lib/lease-create/templates';
-import { STEP } from '@/lib/lease-create/types';
+import { STEP, type TenantOption } from '@/lib/lease-create/types';
 import { LeaseServiceError } from '@/lib/leases/service';
+import { createTenant, TenantServiceError } from '@/lib/tenants/service';
+import { parseTenantInput, type FieldErrors } from '@/lib/tenants/validation';
 
 type TemplateResult = { template: TemplateDefinition } | { error: string };
 
@@ -63,6 +66,35 @@ export async function saveTemplateFromDraftAction(input: {
 /** Adds a state's ready-made lease to the templates, to use it here. */
 export const addStateTemplateAction = async (state: string): Promise<TemplateResult> =>
   addTemplate({ kind: 'state', state: String(state) });
+
+/** Somebody who is going to be on the lease and never applied for the home. */
+export async function newTenantAction(
+  data: FormData,
+): Promise<{ tenant: TenantOption } | { errors: FieldErrors }> {
+  const session = await requireManagerWriteRole();
+  const { organizationId } = session;
+  const parsed = parseTenantInput(data);
+  if (!parsed.ok) return { errors: parsed.errors };
+  const { name, email } = parsed.data;
+  try {
+    const { tenantId: id } = await createTenant(organizationId, {
+      ...parsed.data,
+      unitId: null,
+      moveInDate: null,
+    });
+    const [{ mode }, taken] = await Promise.all([
+      sessionChannel(session),
+      tenantsWithTakenEmail(organizationId),
+    ]);
+    const signing = { invites: mode !== 'off', taken: taken.has(id) };
+    return {
+      tenant: { id, name, email, problem: tenantProblem({ email }, organizationId, signing) },
+    };
+  } catch (error) {
+    if (error instanceof TenantServiceError) return { errors: error.errors };
+    throw error;
+  }
+}
 
 export type SaveLeaseResult =
   | { ok: true; leaseId: string; savedAt: string }

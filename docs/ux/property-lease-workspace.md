@@ -66,6 +66,15 @@ Preserved: every href, permission gate, server action, confirmation and form, as
    - **After deleting:** the browser loads the list it came from (`/leases/draft-deleted`), which
      shows a "Draft lease deleted." toast once.
 
+10. **Removing a lease that was signed elsewhere** uses `RemoveLeaseButton`, beside **Terminate lease**.
+    - **Server rule:** `isRemovable` (`src/lib/leases/bring-in.ts`): nothing has come of the lease
+      yet, apart from its own charges and the deposit that was held when it was entered. A payment, a
+      reminder, an offer or a renewal ends that, and the lease can only be terminated.
+    - **What goes:** its charges and files, and the tenants who are here because of it, with a login
+      nobody has used. Whoever has chosen a password, or has notes, repairs or another lease, stays,
+      and the question names them.
+    - **After removing:** the browser opens the home, with "Lease removed."
+
 ## Verification
 
 - The before and after screenshots were taken at 1440×900 and 390×844 against a local dev server.

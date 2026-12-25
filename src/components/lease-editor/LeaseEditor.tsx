@@ -92,7 +92,7 @@ const SIDES = [
 
 /** A lease on one page: the paper, and beside it what it says about this home and these tenants. */
 export function LeaseEditor(props: LeaseEditorProps) {
-  const { tenants, renewId, place } = props;
+  const { renewId, place } = props;
   const toast = useToast();
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -101,6 +101,14 @@ export function LeaseEditor(props: LeaseEditorProps) {
   const { value: draft, change, undo, redo, canUndo, canRedo } = useHistory(props.draft);
   const saving = useSaving({ draft, change, given: props, renewId });
   const { leaseId, conflict, deleting } = saving;
+  const [added, setAdded] = useState<TenantOption[]>([]);
+  const tenants = useMemo(
+    () => [
+      ...props.tenants,
+      ...added.filter(({ id }) => props.tenants.every((one) => one.id !== id)),
+    ],
+    [props.tenants, added],
+  );
   const [files, setFiles] = useState(props.files);
   const [owner, setOwner] = useState(props.owner);
   /** Which side a phone shows. */
@@ -596,6 +604,7 @@ export function LeaseEditor(props: LeaseEditorProps) {
               <People
                 {...parts}
                 tenants={tenants}
+                onNew={(tenant) => setAdded((before) => [...before, tenant])}
                 applicants={props.applicants}
                 notice={props.notice}
                 noticeApplicantId={props.noticeApplicantId}

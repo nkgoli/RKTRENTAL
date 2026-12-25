@@ -15,9 +15,10 @@ draft can go (see [property-lease-workspace.md](property-lease-workspace.md)).
   with "Draft lease deleted." A draft that was gone already, for example deleted in another tab, says
   "That draft was already deleted."
 
-New tenants come from Applications only. The page lists the home's applicants while nobody is on the
-lease: one who was promoted can be added, one who wasn't has **Review**. Every way to Applications
-saves the lease first and asks when that fails. A click with Ctrl, Cmd or Shift is left to the browser.
+The page lists the home's applicants while nobody is on the lease: one who was promoted can be added,
+one who wasn't has **Review**. **New tenant** writes down somebody who never applied. Every way to
+Applications saves the lease first and asks when that fails. A click with Ctrl, Cmd or Shift is left
+to the browser.
 
 Tests: `tests/lease-editor/{saving,tenants}.test.tsx`, `tests/lease-create/delete-draft*`,
 `tests/lease-create/draft-deleted.test.ts`, `tests/lease-create/{lease-create,applicant-promotion}.spec.ts`.

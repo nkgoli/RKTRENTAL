@@ -3,7 +3,13 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ load: vi.fn(), repair: vi.fn(), pay: vi.fn(), tell: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  load: vi.fn(),
+  repair: vi.fn(),
+  pay: vi.fn(),
+  add: vi.fn(),
+  tell: vi.fn(),
+}));
 vi.mock('next/navigation', () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -11,6 +17,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/app/(manager)/properties/home-actions', () => ({
   loadTodayAction: mocks.load,
   saveRepairAction: mocks.repair,
+  addTenantsAction: mocks.add,
 }));
 vi.mock('@/app/(manager)/payments/actions', () => ({ savePaymentAction: mocks.pay }));
 vi.mock('@/app/(manager)/notifications/actions', () => ({
@@ -61,7 +68,7 @@ const show = (given: Today = all) =>
   render(
     <ToastProvider>
       <WaitingContext.Provider value={mocks.tell}>
-        <TodayView today={given} vendors={['Keyline Services']} />
+        <TodayView today={given} vendors={['Keyline Services']} email />
       </WaitingContext.Provider>
     </ToastProvider>,
   );
@@ -200,6 +207,58 @@ describe('Today', () => {
     show(today(homesOf(building(Array.from({ length: 201 }, (_, n) => home(`h${n}`))))));
     expect(screen.queryByRole('link', { name: 'All homes' })).toBeNull();
     expect(panel('December rent').getByText('201')).toBeTruthy();
+  });
+
+  it('begins with the first steps, which stay until they are both done', async () => {
+    const start = (homes: ReturnType<typeof homesOf>): Today => ({
+      ...today(homes),
+      starting: true,
+    });
+    const ways = () =>
+      group('First steps')
+        .queryAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]);
+    show(start(homesOf()));
+    expect(rows('First steps')).toEqual([['Your first home', 'Add a home'], ['Your tenants']]);
+    expect(ways()).toEqual([['Add a home', '/properties/new?returnTo=/dashboard']]);
+    // There is nothing else on the page yet: no list of nothing, no rent of $0.
+    expect(screen.queryByRole('region', { name: 'Now' })).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    cleanup();
+
+    show(start(homesOf(building([vacant('1b')]))));
+    expect(rows('First steps')).toEqual([
+      ['Your first home', 'Done'],
+      ['Your tenants', 'Add signed leaseWrite lease'],
+    ]);
+    expect(ways()).toEqual([
+      ['Add signed lease', '/properties?home=1b&form=tenants'],
+      ['Write lease', '/leases/new?unit=1b'],
+    ]);
+    expect(screen.queryByRole('complementary')).toBeNull();
+    // The form opens beside the list.
+    await userEvent.click(group('First steps').getByRole('link', { name: 'Add signed lease' }));
+    expect(address()).toBe('/dashboard?home=1b');
+    const name = panel('Maple Court 1B').getByRole('textbox', { name: 'Name' });
+    await userEvent.type(name, 'Dana Whitfield');
+    mocks.add.mockResolvedValue({ saved: true, leaseId: 'new', emails: [] });
+    mocks.load.mockResolvedValue(today(homesOf(building([home('1b')]))));
+    await userEvent.click(screen.getByRole('button', { name: 'Save tenant' }));
+    await waitFor(() =>
+      expect(rows('First steps')).toEqual([
+        ['Your first home', 'Done'],
+        ['Your tenants', 'Done'],
+      ]),
+    );
+    cleanup();
+    window.history.replaceState(null, '', '/dashboard');
+
+    // With several homes it has to be said which one is meant.
+    show(start(homesOf(building([vacant('1a'), vacant('1b')]))));
+    expect(ways()).toEqual([
+      ['Add signed lease', '/properties?add=tenants'],
+      ['Write lease', '/leases/new'],
+    ]);
   });
 
   it('says what keeps emails from going out', () => {

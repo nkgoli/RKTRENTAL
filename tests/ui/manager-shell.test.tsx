@@ -227,6 +227,7 @@ describe('Add', () => {
       ['Payment', '/properties?add=payment'],
       ['Repair', '/properties?add=repair'],
       ['Cost', '/money?add=cost'],
+      ['Tenant', '/properties?add=tenants'],
       ['Lease', '/leases/new'],
       ['Home', '/properties/new'],
     ]);

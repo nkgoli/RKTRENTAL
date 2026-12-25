@@ -12,6 +12,8 @@ const fixture = vi.hoisted(() => ({
   /** The builder's draft while the lease is one. */
   open: null as Record<string, unknown> | null,
   reopenable: false,
+  /** Who goes with it when it is removed; null while it can't be. */
+  leaving: null as { id: string }[] | null,
   /** The lease that takes over the home. */
   next: null as { id: string; startDate: Date } | null,
   mode: 'off' as 'off' | 'sandbox' | 'live',
@@ -52,10 +54,15 @@ vi.mock('@/lib/esign/service', () => ({
 }));
 vi.mock('@/lib/lease-create/drafts', () => ({ loadLeaseDraft: async () => fixture.open }));
 vi.mock('@/lib/leases/reopen', () => ({ canReopen: async () => fixture.reopenable }));
+vi.mock('@/lib/leases/bring-in', () => ({
+  isRemovable: async () => fixture.leaving !== null,
+  leavingWith: async () => fixture.leaving,
+}));
 vi.mock('@/app/(manager)/leases/actions', () => ({
   chargeFromAction: vi.fn(),
   editLeaseAction: vi.fn(),
   deleteDraftLeaseAction: vi.fn(),
+  removeLeaseAction: vi.fn(),
 }));
 vi.mock('@/app/(manager)/leases/new/actions', () => ({ prepareSigningAction: vi.fn() }));
 vi.mock('@/app/(manager)/owners/actions', () => ({ chooseOwnerAction: vi.fn() }));
@@ -408,6 +415,30 @@ describe('agreement tab', () => {
     expect(beside).toContain('Template Texas lease');
     fixture.lease.termsSnapshot = null;
     expect((await agreementTab()).paper).toContain('No lease wording here.');
+  });
+
+  it('has the file of a lease that was signed elsewhere in the place of its wording', async () => {
+    Object.assign(fixture.lease, { eSignStatus: 'SIGNED_ELSEWHERE', signedAt: null });
+    fixture.leaving = [];
+    let { html, beside, paper } = await agreementTab();
+    expect(html).toContain('Signed outside the app');
+    expect(beside).toContain('Upload a copy');
+    expect(paper).toContain('No lease wording here.');
+    // Its terms were typed in, so they can be put right, and it can be taken away.
+    expect(beside).toContain('Edit terms');
+    expect(beside).toContain('Remove lease');
+    expect(beside).not.toMatch(/Send|Copy signing link/);
+
+    fixture.lease.documents = [
+      { ...signedPdf, name: 'Rivera lease 2025.pdf', _count: { agreementFiles: 0 } },
+    ];
+    fixture.leaving = null;
+    ({ html, beside, paper } = await agreementTab());
+    expect(paper).toMatch(/Rivera lease 2025\.pdf\s+Preview\s+Download/);
+    expect(html).toContain('href="/api/files/doc-signed/preview"');
+    // Once is enough.
+    expect(beside).not.toContain('Rivera lease 2025.pdf');
+    expect(beside).not.toMatch(/Upload a copy|Remove lease/);
   });
 
   it('shows a draft as it stands, to continue or delete', async () => {

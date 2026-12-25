@@ -24,6 +24,7 @@ import look from '../look/look.module.css';
 import { Icon } from '../shell/Icons';
 import { useWaiting } from '../shell/waiting';
 import { cx } from '../ui/cx';
+import { FirstSteps } from './FirstSteps';
 import styles from './today.module.css';
 
 const ADDRESS = ['look', 'home', 'form', 'add'] as const;
@@ -48,7 +49,16 @@ const useDay = (server: string) =>
   );
 
 /** What waits, what comes next, and how the month stands. */
-export function TodayView({ today: given, vendors }: { today: Today; vendors: string[] }) {
+export function TodayView({
+  today: given,
+  vendors,
+  email,
+}: {
+  today: Today;
+  vendors: string[];
+  /** Emails can be sent. */
+  email: boolean;
+}) {
   const [today, reload] = useLive(given, loadTodayAction);
   const { homes } = today;
   const address = useAddress(ADDRESS);
@@ -59,9 +69,12 @@ export function TodayView({ today: given, vendors }: { today: Today; vendors: st
     homes,
     seen,
     vendors,
+    email,
     reload,
   });
   const [first] = useState(() => tasksOf(given).now);
+  // They stay, ticked off, until the page is opened again.
+  const [starting] = useState(given.starting);
   const { now, next } = tasksOf(today);
   useWaiting(waitingIn(now));
   const day = useDay(homes.today);
@@ -79,20 +92,26 @@ export function TodayView({ today: given, vendors }: { today: Today; vendors: st
         }}
       />
     ));
+  const waits = withDone(first, now, homes);
+  // Before the first lease there is nothing to add up.
+  const side = beside ?? (!today.starting && <Sums homes={homes} />);
   return (
-    <div className={cx(look.body, styles.today)}>
+    <div className={cx(look.body, styles.today, !side && styles.alone)}>
       <h1 className={styles.day}>{day}</h1>
       <div className={styles.tasks}>
-        <Group title="Now" first={FIRST_NOW} none="All done">
-          {rows(withDone(first, now, homes))}
-        </Group>
+        {starting && <FirstSteps homes={homes} rented={!today.starting} />}
+        {(waits.length > 0 || !starting) && (
+          <Group title="Now" first={FIRST_NOW} none="All done">
+            {rows(waits)}
+          </Group>
+        )}
         {next.length > 0 && (
           <Group title="Coming up" first={FIRST_NEXT}>
             {rows(next)}
           </Group>
         )}
       </div>
-      {beside ?? <Sums homes={homes} />}
+      {side}
     </div>
   );
 }

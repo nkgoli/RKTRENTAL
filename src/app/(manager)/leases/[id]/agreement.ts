@@ -116,7 +116,7 @@ export function paperSigners(
   signature: SignatureSummary,
   people: LeaseDetail['tenants'],
 ): SheetSigner[] {
-  if (!paper || signature.kind === 'RECORDED') return [];
+  if (!paper || signature.kind === 'RECORDED' || signature.kind === 'ELSEWHERE') return [];
   if (paper.kind === 'sent') return signature.signers;
   const landlord = paper.kind === 'draft' ? paper.draft.lessorName : paper.document.landlord;
   return [

@@ -153,6 +153,7 @@ function leaseOf(
   offer: HomeLease['offer'],
 ): HomeLease {
   const after = leaseAfter({ endDate: lease.endDate, unit: { leases: home } });
+  const monthly = monthlySince(lease, now, after?.startDate);
   const lastDay = (row: LeaseRow, next: Date | null) => {
     const through = runsThrough(row, next);
     if (through) return day(through);
@@ -162,6 +163,7 @@ function leaseOf(
     id: lease.id,
     from: day(lease.startDate),
     to: lastDay(lease, after?.startDate ?? null),
+    monthly: monthly && day(monthly),
     leaves: lease.moveOutDate && day(lease.moveOutDate),
     next: after && {
       id: after.id,

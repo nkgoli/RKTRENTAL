@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { invitationLinkConfigurationError } from '@/lib/applications/link-config';
 import { invitationDeliveryState, stageOf, stageSelect } from '@/lib/applications/pipeline';
 import { db } from '@/lib/db/client';
+import { isSigned } from '@/lib/esign/types';
 import { loadHomes } from '@/lib/homes/load';
 import { allHomes } from '@/lib/homes/look';
 import type { Home } from '@/lib/homes/types';
@@ -63,7 +64,7 @@ function paperOf(row: PaperRow): Paper {
     state:
       row.status === 'DRAFT'
         ? 'draft'
-        : row.eSignStatus === 'SIGNED' || agreement?.signedAt
+        : isSigned(row.eSignStatus) || agreement?.signedAt
           ? 'signed'
           : row.eSignStatus === 'DECLINED'
             ? 'declined'

@@ -52,12 +52,13 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('applicant-led tenant directory', () => {
-  it('leads the header and empty state to Applications instead of a create form', async () => {
+describe('tenant directory', () => {
+  it('leads to Applications, and to adding whoever has signed a lease already', async () => {
     await renderPage({ view: 'directory' });
     expect(setHeader).toHaveBeenCalledWith(
       expect.objectContaining({
         actions: [
+          { label: 'Add tenant', href: '/properties?add=tenants' },
           {
             label: 'Review applications',
             href: '/applications',
@@ -68,18 +69,15 @@ describe('applicant-led tenant directory', () => {
       }),
     );
     expect(screen.getByRole('heading', { name: 'No tenants yet' })).toBeTruthy();
-    expect(screen.getByText(/promote an approved applicant/)).toBeTruthy();
-    expect(screen.queryByText(/Lease setup and move-in are separate steps/)).toBeNull();
-    expect(screen.getByRole('link', { name: 'Review applications' }).getAttribute('href')).toBe(
-      '/applications',
+    expect(screen.getByRole('link', { name: 'Add tenant' }).getAttribute('href')).toBe(
+      '/properties?add=tenants',
     );
-    expect(screen.queryByRole('link', { name: /Add (a )?tenant/ })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('keeps the selected property on the Applications route', async () => {
     await renderPage({ view: 'directory', property: 'maple' });
-    expect(setHeader.mock.calls[0][0].actions[0].href).toBe('/applications?propertyId=maple');
+    expect(setHeader.mock.calls[0][0].actions[1].href).toBe('/applications?propertyId=maple');
   });
 
   it('sends legacy ?add=1 links to Applications with property scope', async () => {

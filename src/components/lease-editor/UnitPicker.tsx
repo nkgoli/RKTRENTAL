@@ -187,9 +187,16 @@ export function UnitPicker({
                 )}
               </>
             ) : (
-              <p className={look.mute} role="status">
-                No homes yet
-              </p>
+              <>
+                <p className={look.mute} role="status">
+                  No homes yet
+                </p>
+                <div className={styles.ways}>
+                  <Link className="btn btn-primary" href="/properties/new">
+                    Add a home
+                  </Link>
+                </div>
+              </>
             )}
           </>
         )}

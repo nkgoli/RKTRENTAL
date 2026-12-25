@@ -3,6 +3,8 @@ import type { PrismaClient } from '@prisma/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { loadHomes } from '@/lib/homes/load';
+import { allHomes } from '@/lib/homes/look';
+import type { Homes } from '@/lib/homes/types';
 import { emailTrouble } from '@/lib/notifications/history';
 import { tasksOf, waitingIn, type Today } from './tasks';
 
@@ -48,6 +50,16 @@ async function leasesToSign(
   }));
 }
 
+/** Whether no lease has ever begun. Most landlords have one in their homes, and need no asking. */
+async function nothingRented(organizationId: string, homes: Homes, client: PrismaClient) {
+  if (allHomes(homes).some(({ lease, starts }) => lease || starts)) return false;
+  const lease = await client.lease.findFirst({
+    where: { organizationId, status: { not: 'DRAFT' } },
+    select: { id: true },
+  });
+  return !lease;
+}
+
 /** Every home, and what waits for the one who is looking. */
 export async function readToday(
   viewer: Viewer,
@@ -59,7 +71,8 @@ export async function readToday(
     leasesToSign(viewer, client),
     emailTrouble(viewer),
   ]);
-  return { homes, toSign, trouble };
+  const starting = await nothingRented(viewer.organizationId, homes, client);
+  return { homes, toSign, trouble, starting };
 }
 
 const KEEP_MS = 20_000;

@@ -35,6 +35,7 @@ import {
   type RentSchedule,
   type RentStatus,
 } from './core';
+import { cameIn } from './held-deposit';
 
 type Tx = Prisma.TransactionClient;
 type Client = PrismaClient;
@@ -48,6 +49,7 @@ type LeaseRow = Pick<
   | 'endDate'
   | 'term'
   | 'monthlyFrom'
+  | 'chargedFrom'
   | 'graceDays'
   | 'rentDueDay'
   | 'status'
@@ -71,6 +73,7 @@ export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
   moveOutDate: lease.moveOutDate,
   term: lease.term,
   monthlyFrom: lease.monthlyFrom,
+  chargedFrom: lease.chargedFrom,
   prorateFirstMonth: lease.prorateFirstMonth,
   prorateLastMonth: lease.prorateLastMonth,
 });
@@ -87,6 +90,7 @@ export const homeLeases = {
     moveOutDate: true,
     rentDueDay: true,
     prorateFirstMonth: true,
+    chargedFrom: true,
     tenants: { select: { tenantId: true } },
   },
 } satisfies Prisma.Unit$leasesArgs;
@@ -452,7 +456,9 @@ async function payoutPlans(organizationId: string, month: string, client: Client
           include: {
             leases: {
               select: {
-                payments: { where: { status: 'SUCCEEDED', paidAt: { gte: start, lt: end } } },
+                payments: {
+                  where: { status: 'SUCCEEDED', paidAt: { gte: start, lt: end }, ...cameIn },
+                },
               },
             },
           },
@@ -520,6 +526,7 @@ export async function unsentPayouts(
       status: 'SUCCEEDED',
       paidAt: { gte: monthStart(addMonths(now, -12)), lt: monthStart(addMonths(now, 1)) },
       lease: { unit: { propertyId: { in: [...first.keys()] } } },
+      ...cameIn,
     },
     select: {
       amount: true,

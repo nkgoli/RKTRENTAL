@@ -8,6 +8,7 @@ import { goesOn, type LeaseSpan } from '@/lib/leases/current';
 import {
   addMonths,
   computeBalance,
+  isHeld,
   isPastGrace,
   missingRent,
   monthKey,
@@ -130,6 +131,7 @@ type PaymentSource = Pick<LedgerPayment, 'providerReference' | 'paidWith' | 'che
 export function paymentMethod(payment: PaymentSource): string {
   const { paidWith, checkNumber, providerReference } = payment;
   if (paidWith) return [PAID_WITH[paidWith], checkNumber].filter(Boolean).join(' ');
+  if (isHeld(payment)) return 'Paid earlier';
   return !providerReference || providerReference.startsWith('manual:')
     ? 'Cash or check'
     : 'Online payment';
@@ -150,6 +152,7 @@ export function describePaymentReference(providerReference?: string | null): str
   const label = month ? monthAndYear(monthStart(`${month[1]}-${month[2]}`)) : '';
   if (/^(?:seed|manual):.+:\d{4}-\d{2}(?::catch-up)?$/.test(ref) || /^mock-payment-.+-\d{4}-\d{2}$/.test(ref))
     return `Rent · ${label}`;
+  if (isHeld({ providerReference })) return 'Deposit';
   if (/:setup$/.test(ref)) return 'Move-in payment';
   if (ref.startsWith('demo-returned:')) return label ? `Returned payment · ${label}` : 'Returned payment';
   if (ref.startsWith('refund:')) return 'Refund';

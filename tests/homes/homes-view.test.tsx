@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   open: vi.fn(),
   preview: vi.fn(),
   dispatch: vi.fn(),
+  add: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => window.location.pathname,
@@ -18,6 +19,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/app/(manager)/properties/home-actions', () => ({
   loadTodayAction: mocks.load,
   saveRepairAction: mocks.repair,
+  addTenantsAction: mocks.add,
 }));
 vi.mock('@/app/(manager)/payments/actions', () => ({ savePaymentAction: mocks.pay }));
 vi.mock('@/app/(manager)/notifications/actions', () => ({
@@ -31,7 +33,7 @@ import { follow } from '@/components/shell/go';
 import { ToastProvider } from '@/components/ui';
 import type { Homes } from '@/lib/homes/types';
 import { pressButton } from '../press';
-import { building, home, homesOf, repair, today, TODAY, vacant } from './sample';
+import { building, home, homesOf, repair, today, TODAY, until, vacant } from './sample';
 
 const late = home('2b', {
   people: [{ id: 'dana', name: 'Dana Das', phone: '(512) 555-0142', email: 'dana@example.com' }],
@@ -48,6 +50,7 @@ const ending = home('1a', {
     id: 'l-1a',
     from: '2026-02-01',
     to: '2027-01-31',
+    monthly: null,
     leaves: null,
     next: null,
     offer: null,
@@ -83,7 +86,7 @@ function show(address = '/properties', homes: Homes = all) {
   window.history.replaceState(null, '', address);
   return render(
     <ToastProvider>
-      <HomesView today={today(homes)} vendors={['Keyline Services']} archived={0} />
+      <HomesView today={today(homes)} vendors={['Keyline Services']} email archived={0} />
     </ToastProvider>,
   );
 }
@@ -204,6 +207,7 @@ describe('one home', () => {
     expect(vacantHome.getByRole('link', { name: 'Open in Leasing' }).getAttribute('href')).toBe(
       '/leasing?home=1b',
     );
+    expect(vacantHome.getByRole('button', { name: 'Add tenants' })).toBeTruthy();
     expect(vacantHome.getByText('5 applicants')).toBeTruthy();
     expect(vacantHome.queryByRole('button', { name: 'Record payment' })).toBeNull();
 
@@ -253,6 +257,42 @@ describe('one home', () => {
     show('/properties?home=1b', one);
     expect(panel('Maple Court 1B').getByText('Mia Chen')).toBeTruthy();
     expect(panel('Maple Court 1B').queryByText('2 applicants')).toBeNull();
+  });
+
+  it('takes tenants who have signed a lease already, once it is free', async () => {
+    show('/properties?home=1b');
+    await userEvent.click(panel('Maple Court 1B').getByRole('button', { name: 'Add tenants' }));
+    const name = panel('Maple Court 1B').getByRole('textbox', { name: 'Name' });
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    await userEvent.type(name, 'Dana Whitfield');
+    mocks.add.mockResolvedValue({ saved: true, leaseId: 'new', emails: [] });
+    const rented = homesOf(
+      building([
+        home('1b', {
+          people: [{ id: 'dw', name: 'Dana Whitfield', phone: null, email: null }],
+        }),
+      ]),
+    );
+    mocks.load.mockResolvedValue(today(rented));
+    await userEvent.click(screen.getByRole('button', { name: 'Save tenant' }));
+    // The home has them at once.
+    expect(await panel('Maple Court 1B').findByText('Dana Whitfield')).toBeTruthy();
+    expect(mocks.add.mock.lastCall![0]).toBe('1b');
+    expect(screen.getByText('Tenant added')).toBeTruthy();
+    cleanup();
+
+    // Somebody has a lease for it already.
+    const starts = { id: 'l2', from: '2027-01-04', who: 'Mia Chen' };
+    show('/properties?home=1b', homesOf(building([vacant('1b', { starts })])));
+    expect(screen.queryByRole('button', { name: 'Add tenants' })).toBeNull();
+  });
+
+  it('says since when a lease goes on from month to month', () => {
+    show('/properties?home=2a', homesOf(building([home('2a', until(null))])));
+    const lease = panel('Maple Court 2A')
+      .getByRole('heading', { name: 'Lease' })
+      .closest('section');
+    expect(lease!.textContent).toBe('LeaseOpenMonth to monthSince Oct 1, 2026');
   });
 
   it('says to those who do not see colours how each month went', () => {
@@ -464,6 +504,28 @@ describe('Add and Find', () => {
     expect(go('/tenants/dana')).toBe(true);
     expect(go('/properties')).toBe(true);
     expect(address()).toBe('/properties?home=2b');
+  });
+
+  it('ask which vacant home new tenants have', async () => {
+    const starts = { id: 'l2', from: '2027-01-04', who: 'Mia Chen' };
+    const some = homesOf(building([empty, vacant('3a', { starts }), paid, vacant('3b')]));
+    show('/properties?add=tenants', some);
+    const box = panel('Tenant');
+    const homes = () =>
+      within(box.getByRole('list'))
+        .queryAllByRole('button')
+        .map(({ textContent }) => textContent);
+    expect(homes()).toEqual(['1BMaple Court 1B$1,850 a month', '3BMaple Court 3B$1,850 a month']);
+    await userEvent.type(box.getByRole('searchbox', { name: 'Vacant home' }), '3b{Enter}');
+    expect(address()).toBe('/properties?home=3b');
+    expect(panel('Maple Court 3B').getByRole('textbox', { name: 'Name' })).toBeTruthy();
+    cleanup();
+
+    show('/properties?add=tenants', homesOf(building([paid])));
+    expect(panel('Tenant').getByRole('status').textContent).toBe('No vacant homes');
+    expect(panel('Tenant').getByRole('link', { name: 'Add a home' }).getAttribute('href')).toBe(
+      '/properties/new',
+    );
   });
 
   it('offer every home for a repair, and say when there is none of that name', async () => {

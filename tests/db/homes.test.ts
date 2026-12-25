@@ -169,6 +169,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
         id: renewed.id,
         from: '2026-01-01',
         to: '2026-12-31',
+        monthly: null,
         leaves: null,
         next: {
           id: next.id,
@@ -195,7 +196,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
 
       // One that was over in August and goes on.
       const monthly = await lease();
-      expect((await see(monthly.unitId)).lease).toMatchObject({ to: null, next: null });
+      expect((await see(monthly.unitId)).lease).toMatchObject({
+        to: null,
+        monthly: '2026-09-01',
+        next: null,
+      });
     }));
 
   it('is vacant until the day a lease starts', () =>

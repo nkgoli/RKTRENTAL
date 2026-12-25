@@ -134,7 +134,9 @@ export function PropertyForm({
         aria-busy={saving}
       >
         {initial && <input type="hidden" name="propertyId" value={initial.id} />}
-        {roi && <input type="hidden" name="returnTo" value={roi.returnTo} />}
+        {(roi || !initial) && (
+          <input type="hidden" name="returnTo" value={roi?.returnTo ?? cancelHref} />
+        )}
         {initial && (
           <input
             type="hidden"

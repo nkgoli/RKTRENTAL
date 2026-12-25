@@ -39,6 +39,8 @@ export type HomeLease = {
   from: string;
   /** Its last day; null once it goes from month to month. */
   to: string | null;
+  /** The day that began. */
+  monthly: string | null;
   /** The day they move out, once they have given notice. */
   leaves: string | null;
   /** The lease that follows it, for the same tenants or for others. */

@@ -93,6 +93,7 @@ describe('choosing a home', () => {
     const { unmount } = render(<UnitPicker units={[]} backHref="/leasing" />);
     expect(app.hasAttribute('inert')).toBe(true);
     expect(screen.getByRole('status').textContent).toBe('No homes yet');
+    expect(to('Add a home')).toBe('/properties/new');
     expect(to('Close')).toBe('/leasing');
     unmount();
     expect(app.hasAttribute('inert')).toBe(false);

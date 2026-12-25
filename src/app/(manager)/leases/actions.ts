@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { requireManagerRole, requireManagerWriteRole } from '@/lib/auth/access';
 import { deleteLeaseDraft } from '@/lib/lease-create/delete-draft';
 import { parseTerms } from '@/lib/leases/core';
+import { removeBroughtIn } from '@/lib/leases/bring-in';
 import { recordNotice } from '@/lib/leases/events';
 import { chargeFrom } from '@/lib/leases/monthly';
 import { reopenLease } from '@/lib/leases/reopen';
@@ -173,6 +174,24 @@ export async function deleteDraftLeaseAction(
   // No revalidatePath here: it would re-render the deleted lease's page as "not found" before
   // navigating. The redirect target is a fresh document load.
   redirect(`/leases/draft-deleted?${query}`);
+}
+
+/** Takes away a lease that was signed elsewhere and entered by mistake. */
+export async function removeLeaseAction(
+  _prev: DeleteDraftState,
+  form: FormData,
+): Promise<DeleteDraftState> {
+  const { organizationId } = await requireManagerWriteRole();
+  let unit: string;
+  try {
+    ({ unitId: unit } = await removeBroughtIn(organizationId, String(form.get('leaseId') ?? '')));
+  } catch (error) {
+    return { message: failure(error).message };
+  }
+  // As above: the page of the lease is gone.
+  redirect(
+    `/leases/draft-deleted?${new URLSearchParams({ notice: 'lease-removed', to: 'home', unit })}`,
+  );
 }
 
 export async function terminateLeaseAction(

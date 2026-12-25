@@ -45,11 +45,14 @@ const MANY = 200;
 export function HomesView({
   today: given,
   vendors,
+  email,
   archived,
 }: {
   today: Today;
   /** Names of those who do repairs. */
   vendors: string[];
+  /** Emails can be sent. */
+  email: boolean;
   /** How many buildings were put away. */
   archived: number;
 }) {
@@ -64,7 +67,15 @@ export function HomesView({
   const all = allHomes(homes);
   const many = all.length > MANY;
   const list = values.view === 'list' || (many && values.view !== 'map');
-  const { follow, beside } = useBeside({ names: ADDRESS, address, homes, seen, vendors, reload });
+  const { follow, beside } = useBeside({
+    names: ADDRESS,
+    address,
+    homes,
+    seen,
+    vendors,
+    email,
+    reload,
+  });
   const shown = (one: Home) => !only || kindsOf(one, seen, homes.today).includes(only);
 
   return (

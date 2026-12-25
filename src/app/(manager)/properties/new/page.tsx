@@ -2,7 +2,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { requireManagerRole } from '@/lib/auth/access';
 import { propertiesDb } from '@/lib/properties/data';
 import { PropertyForm } from '../_components/PropertyForm';
-import { directoryReturn } from '../navigation';
+import { directoryReturn, TODAY } from '../navigation';
 import styles from '../properties.module.css';
 
 export default async function NewPropertyPage({
@@ -15,7 +15,11 @@ export default async function NewPropertyPage({
   const cancelHref = directoryReturn((await searchParams).returnTo);
   return (
     <>
-      <PageHeader title="New home" back={{ href: cancelHref, label: 'Homes' }} actions={[]} />
+      <PageHeader
+        title="New home"
+        back={{ href: cancelHref, label: cancelHref === TODAY ? 'Today' : 'Homes' }}
+        actions={[]}
+      />
       <div className={styles.formPage}>
         <PropertyForm owners={owners} cancelHref={cancelHref} />
       </div>

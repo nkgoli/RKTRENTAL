@@ -138,11 +138,12 @@ export const MANAGER_PAGES: ManagerPage[] = [
   { label: 'All sections', href: '/more', icon: 'list', place: 'account', hidden: true },
 ];
 
-/** What can be added from anywhere. A payment or a repair opens beside the homes. */
+/** What can be added from anywhere. A payment, a repair or a tenant opens beside the homes. */
 export const ADD: { key: string; label: string; href: string; icon: IconName }[] = [
   { key: 'payment', label: 'Payment', href: '/properties?add=payment', icon: 'money' },
   { key: 'repair', label: 'Repair', href: '/properties?add=repair', icon: 'fix' },
   { key: 'cost', label: 'Cost', href: '/money?add=cost', icon: 'file' },
+  { key: 'tenant', label: 'Tenant', href: '/properties?add=tenants', icon: 'tenants' },
   { key: 'lease', label: 'Lease', href: '/leases/new', icon: 'leasing' },
   { key: 'home', label: 'Home', href: '/properties/new', icon: 'homes' },
 ];

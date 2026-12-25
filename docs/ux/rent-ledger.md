@@ -97,7 +97,8 @@ ledger (`?record=1`), a tenant (`?record=1`) and the property/unit Payments
 - The ledger starts with the month of the earliest payment. A payment dated before that would add the
   rent of the months since, so the form says which months and how much first ("Also adds rent for
   September – October 2026: $3,700.00") and saves on the second press. A day before the ledger can
-  reach is refused.
+  reach is refused. A lease that was signed elsewhere starts with `Lease.chargedFrom` instead: an
+  earlier payment adds no rent to it and is credit.
 - Payments entered by hand have **Edit** in Payment history until they are refunded: everything but
   the lease can be corrected, or the payment removed. Either writes a note to the lease's activity
   with the name of whoever did it. Online payments are changed by their provider only, except for

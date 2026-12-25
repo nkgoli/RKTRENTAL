@@ -25,6 +25,7 @@ import { loadLeaseDraft } from '@/lib/lease-create/drafts';
 import { usd } from '@/lib/homes/look';
 import { moveInCharges } from '@/lib/lease-create/lease-summary';
 import { ensureRentCharges, leaseLedger, periodLabel, takesPayment } from '@/lib/ledger';
+import { isRemovable, leavingWith } from '@/lib/leases/bring-in';
 import { dateInput } from '@/lib/leases/core';
 import { leavingDates } from '@/lib/leases/close';
 import { goesOn, neverStarted, nextStart, spanOf } from '@/lib/leases/current';
@@ -44,6 +45,7 @@ import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
 import { EditLeaseButton } from './EditLeaseButton';
 import { LeaseDocumentGrid } from './LeaseDocumentGrid';
 import { LeaseSectionNavigation } from './LeaseSectionNavigation';
+import { RemoveLeaseButton } from './RemoveLeaseButton';
 import { RentStartButton, UnchargedRent } from './RentStart';
 import { latestSentCopy, leasePaper, leaseWriting, paperSigners } from './agreement';
 import { leaseResult, leaseResultMessages } from './feedback';
@@ -218,6 +220,11 @@ export default async function LeaseDetailPage({
     lease.status === 'ACTIVE' &&
     writing.written &&
     (await canReopen(organizationId, lease.id));
+  const removable =
+    activeTab === 'agreement' &&
+    lease.eSignStatus === 'SIGNED_ELSEWHERE' &&
+    (await isRemovable(organizationId, lease.id));
+  const leaving = removable ? await leavingWith(organizationId, lease.id) : [];
   const owners =
     activeTab === 'agreement' && lease.status === 'ACTIVE' && !property.ownerId
       ? await propertiesDb(organizationId).listOwners()
@@ -652,6 +659,7 @@ export default async function LeaseDetailPage({
               )}
               <AgreementTab
                 paper={paper}
+                file={signedFile}
                 signers={paperSigners(paper, signature, people)}
                 documentsHref={tabHref('documents')}
               >
@@ -662,6 +670,7 @@ export default async function LeaseDetailPage({
                     signature={signature}
                     email={channel?.mode}
                     file={signedFile}
+                    listed={Boolean(paper)}
                     archiveStatus={sent?.archiveStatus ?? null}
                     uploadHref={tabHref('documents')}
                     chooseOwner={
@@ -797,6 +806,16 @@ export default async function LeaseDetailPage({
                         does={active ? 'terminate' : sent ? 'discard' : 'activate'}
                         left={active ? leavingDates(lease, now) : null}
                         returnScope={returnScope}
+                      />
+                    )}
+                    {removable && (
+                      <RemoveLeaseButton
+                        leaseId={lease.id}
+                        placeLabel={title}
+                        tenants={people.length}
+                        staying={people
+                          .filter(({ tenant }) => !leaving.some(({ id }) => id === tenant.id))
+                          .map(({ tenant }) => tenant.name)}
                       />
                     )}
                     {deletable && (

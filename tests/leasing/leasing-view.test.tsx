@@ -165,17 +165,20 @@ describe('Leasing', () => {
     const chosen = applicant('mia', { chosen: TODAY });
     expect(lets('1A', toFill('1a'))).toEqual([
       ['Invite', 'Write lease'],
-      ['Applications', 'Details'],
+      ['Add tenants', 'Applications', 'Details'],
     ]);
     expect(lets('1A', toFill('1a', { applicants: [mia] }))).toEqual([
       ['Invite'],
-      ['Write lease', 'Applications', 'Details'],
+      ['Write lease', 'Add tenants', 'Applications', 'Details'],
     ]);
     expect(lets('1A', toFill('1a', { applicants: [chosen] }))).toEqual([
       ['Write lease'],
-      ['Invite', 'Applications', 'Details'],
+      ['Invite', 'Add tenants', 'Applications', 'Details'],
     ]);
-    expect(lets('1A', toFill('1a', { paper: paper() }))).toEqual([['Open lease'], ['Details']]);
+    expect(lets('1A', toFill('1a', { paper: paper() }))).toEqual([
+      ['Open lease'],
+      ['Add tenants', 'Details'],
+    ]);
     // Its form is there at once.
     expect(lets('2A', toRenew('2a'))).toEqual([
       ['Send offer'],

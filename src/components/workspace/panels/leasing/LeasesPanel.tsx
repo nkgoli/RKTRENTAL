@@ -6,6 +6,7 @@ import { RowMenu } from '@/components/ui/RowMenu';
 import { NoticeToast } from '@/components/ui/Toast';
 import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
 import { draftNotice } from '@/components/lease-create/draft-notice';
+import { isSigned } from '@/lib/esign/types';
 import { draftRenewalSources } from '@/lib/lease-create/delete-draft';
 import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
 import { endsWithin, hasStarted, isPastLease, nextLeases, nextStarts } from '@/lib/leases/current';
@@ -86,7 +87,7 @@ function LeaseCard({
             ? 'Upcoming'
             : statusLabel(section === 'past' && lease.status === 'ACTIVE' ? 'ENDED' : lease.status)}
         </Badge>
-        {lease.status === 'ACTIVE' && section !== 'past' && lease.eSignStatus !== 'SIGNED' && (
+        {lease.status === 'ACTIVE' && section !== 'past' && !isSigned(lease.eSignStatus) && (
           <small className="muted">{signLabel(lease.eSignStatus)}</small>
         )}
       </div>

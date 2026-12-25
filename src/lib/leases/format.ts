@@ -42,5 +42,6 @@ export function signLabel(status: ESignStatus) {
     PARTIALLY_SIGNED: 'Partially signed',
     SIGNED: 'Signed',
     DECLINED: 'Declined',
+    SIGNED_ELSEWHERE: 'Signed',
   }[status];
 }

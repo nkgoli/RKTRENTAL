@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
 import { allHomes, faceOf, finds, repairStatus, usd } from '@/lib/homes/look';
 import type { Home, Homes } from '@/lib/homes/types';
@@ -14,14 +15,28 @@ const URGENCY = { late: 0, due: 1, way: 2, paid: 3, none: 4, vacant: 5 };
 /** More are found by typing. */
 const SHOWN = 40;
 
-/** Which home is the payment or the repair for? Those with late rent come first. */
+/** What can be added to a home from anywhere. */
+export type Added = 'payment' | 'repair' | 'tenants';
+const TITLES: Record<Added, string> = {
+  payment: 'Payment',
+  repair: 'Repair',
+  tenants: 'Tenant',
+};
+/** Tenants move into a home that is free. */
+const fits: Record<Added, (home: Home) => boolean> = {
+  payment: ({ lease }) => Boolean(lease),
+  repair: () => true,
+  tenants: ({ state, starts }) => state === 'vacant' && !starts,
+};
+
+/** Which home is it for? Those with late rent come first. */
 export function HomePicker({
   adding,
   homes,
   pick,
   close,
 }: {
-  adding: 'payment' | 'repair';
+  adding: Added;
   homes: Homes;
   pick: (home: string) => void;
   close: () => void;
@@ -30,15 +45,16 @@ export function HomePicker({
   const list = useRef<HTMLUListElement>(null);
   const field = useId();
   const paying = adding === 'payment';
-  const title = paying ? 'Payment' : 'Repair';
-  const found = allHomes(homes)
-    .filter((home) => (!paying || home.lease) && finds(home, typed.trim()))
+  const title = TITLES[adding];
+  const possible = allHomes(homes).filter(fits[adding]);
+  const found = possible
+    .filter((home) => finds(home, typed.trim()))
     .sort((a, b) => (paying ? URGENCY[a.state] - URGENCY[b.state] : 0));
   return (
     <Panel label={title} step="ask" close={close}>
       <Door title={title} word mark="ink" close={close} />
       <div className={look.form}>
-        <Field label="Home or tenant">
+        <Field label={adding === 'tenants' ? 'Vacant home' : 'Home or tenant'}>
           <Input
             id={field}
             type="search"
@@ -60,14 +76,14 @@ export function HomePicker({
         {found.slice(0, SHOWN).map((home) => (
           <li key={home.id}>
             <button type="button" className={look.open} onClick={() => pick(home.id)}>
-              <Choice home={home} paying={paying} today={homes.today} />
+              <Choice home={home} adding={adding} today={homes.today} />
             </button>
           </li>
         ))}
       </ul>
       {!found.length && (
         <p className={look.nil} role="status">
-          Nothing found
+          {possible.length ? 'Nothing found' : 'No vacant homes'}
         </p>
       )}
       {paying && (
@@ -77,15 +93,23 @@ export function HomePicker({
           </a>
         </div>
       )}
+      {adding === 'tenants' && (
+        <div className={styles.elsewhere}>
+          <Link className={look.text} href="/properties/new">
+            Add a home
+          </Link>
+        </div>
+      )}
     </Panel>
   );
 }
 
-function Choice({ home, paying, today }: { home: Home; paying: boolean; today: string }) {
-  const face = faceOf(home, paying ? 'rent' : 'repairs', today);
+function Choice({ home, adding, today }: { home: Home; adding: Added; today: string }) {
+  const paying = adding === 'payment';
+  const face = faceOf(home, adding === 'repair' ? 'repairs' : 'rent', today);
   const repair = home.repairs.find(({ urgent }) => urgent) ?? home.repairs[0];
   const stands = !paying
-    ? repair && repairStatus(repair)
+    ? adding === 'repair' && repair && repairStatus(repair)
     : {
         late: `${usd(home.openCents)} late`,
         due: `${usd(home.openCents)} due`,
@@ -94,14 +118,19 @@ function Choice({ home, paying, today }: { home: Home; paying: boolean; today: s
         none: '',
         vacant: '',
       }[home.state];
+  const names = home.people.map(({ name }) => name).join(', ') || 'Vacant';
+  const [first, second] =
+    adding === 'tenants'
+      ? [home.name, home.rentCents ? `${usd(home.rentCents)} a month` : '']
+      : [names, home.name];
   return (
     <>
       <span className={look.plate} data-mark={face.mark} aria-hidden="true">
         {home.no || <Icon name="home" size={20} />}
       </span>
       <span className={look.what}>
-        <b>{home.people.map(({ name }) => name).join(', ') || 'Vacant'}</b>
-        <span className={cx(look.mute, look.small)}>{home.name}</span>
+        <b>{first}</b>
+        {second && <span className={cx(look.mute, look.small)}>{second}</span>}
       </span>
       {stands && <span className={look.mute}>{stands}</span>}
     </>

@@ -30,7 +30,7 @@ test('manager lists and searches tenants and is led to Applications to add one',
   await expect(page.getByRole('link', { name: /Priya Shah/ }).first()).toBeVisible();
   await expect(page.getByRole('link', { name: /Alex Rivera/ })).toHaveCount(0);
 
-  // Tenants come from approved applicants; the directory offers Applications, not a form.
+  // An old link to a form for tenants leads to those who have applied.
   await page.goto('/tenants?view=directory&add=1');
   await expect(page).toHaveURL(/\/applications$/);
   await expect(page.getByRole('heading', { name: 'Applications', level: 1 })).toBeVisible();

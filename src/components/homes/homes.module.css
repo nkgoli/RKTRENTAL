@@ -207,6 +207,60 @@
   grid-column: 1 / -1;
 }
 
+/* ---------- Tenants with the lease they signed ---------- */
+/* A group of fields that begins something else. */
+.also {
+  position: relative;
+  margin-top: 8px;
+}
+.another {
+  justify-self: start;
+}
+.less {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+}
+.ticks {
+  display: grid;
+  gap: 10px;
+}
+/* On the line of the field to its left. */
+.tick {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  margin-top: 26px;
+}
+.file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.file label {
+  position: relative;
+  overflow: hidden;
+}
+.file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.file label:focus-within {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
+}
+.file > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.file > :global(.field-error) {
+  flex-basis: 100%;
+}
+
 /* ---------- A message before it is sent ---------- */
 .letter.letter {
   min-height: 232px;
@@ -332,6 +386,9 @@
   .list tbody .stands {
     grid-row: 1 / 3;
     grid-column: 2;
+  }
+  .ticks {
+    gap: 0;
   }
   .choices button,
   .elsewhere {

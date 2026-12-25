@@ -18,12 +18,14 @@ for (const width of [1280, 390]) {
   test(`tenants lead to Applications and keep editing at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
 
-    // Directory: no manual creation; header leads to Applications with the property kept.
+    // Directory: the header leads to Applications with the property kept, and to the homes for
+    // whoever has signed a lease already.
     await page.goto('/tenants?view=directory&property=seed-property-maple');
     await page.waitForLoadState('networkidle');
     const review = page.getByRole('link', { name: 'Review applications', exact: true });
     await expect(review).toHaveAttribute('href', '/applications?propertyId=seed-property-maple');
-    await expect(page.getByRole('link', { name: /Add (a )?tenant/ })).toHaveCount(0);
+    const add = page.getByRole('link', { name: 'Add tenant', exact: true });
+    await expect(add).toHaveAttribute('href', '/properties?add=tenants');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -54,10 +56,10 @@ for (const width of [1280, 390]) {
     await expect(page).toHaveURL(/\/applications$/);
     await expect(page.getByRole('heading', { name: 'Applications', level: 1 })).toBeVisible();
 
-    // Filtered empty state still offers Clear filters only.
+    // Filtered empty state still offers Clear filters only: adding stays in the header.
     await page.goto('/tenants?view=directory&q=zz-no-match-ux');
     await expect(page.getByRole('heading', { name: 'No tenants match this view' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Add (a )?tenant/ })).toHaveCount(0);
+    await expect(add).toHaveCount(1);
     await page.screenshot({ path: `${shots}/no-match-${width}.png` });
 
     // Existing tenant profile: notes, lease link and edit form remain; cancel saves nothing.

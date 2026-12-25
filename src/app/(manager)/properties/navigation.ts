@@ -1,5 +1,9 @@
-/** Only the property directory is an admissible return destination for a new property. */
+/** Where the first steps are. */
+export const TODAY = '/dashboard';
+
+/** Only the property directory and Today are admissible return destinations for a new property. */
 export function directoryReturn(value?: string) {
+  if (value === TODAY) return value;
   if (!value || (value !== '/properties' && !value.startsWith('/properties?')))
     return '/properties';
   const query = new URLSearchParams(value.split('?')[1]);

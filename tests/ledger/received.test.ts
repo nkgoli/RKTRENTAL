@@ -10,6 +10,7 @@ import {
   type LedgerCharge,
   type LedgerPayment,
 } from '@/lib/ledger';
+import { heldPaymentRef } from '@/lib/ledger/core';
 import { parseChargeInput, parseDollars, parsePaymentInput } from '@/lib/ledger/payment-input';
 
 const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
@@ -89,6 +90,24 @@ describe('what the day of a payment does to the ledger', () => {
     expect(ledgerReach(lease, ledger, [paid('2025-06-01')], d('2026-12-22'), now).tooEarly).toBe(
       false,
     );
+  });
+
+  it('adds nothing to a lease that was entered with the rent to begin with', () => {
+    const since = (day: string) => ({ ...lease, chargedFrom: d(day) });
+    for (const day of ['2026-11-28', '2026-09-04', '2024-03-01'])
+      expect(ledgerReach(since('2026-12-01'), [rent('2026-12')], [], d(day), now)).toEqual({
+        added: [],
+        tooEarly: false,
+        from: '2026-12',
+      });
+    // It begins there without any payment, and the deposit somebody holds since then changes nothing.
+    const held = { ...paid('2024-02-29'), providerReference: heldPaymentRef('L1') };
+    for (const payments of [[], [held], [held, paid('2026-10-02')]]) {
+      const charged = (day: string) => months(planRentCharges(since(day), [], payments, now));
+      expect(charged('2026-10-01')).toEqual(['2026-10', '2026-11', '2026-12']);
+      expect(charged('2026-12-01')).toEqual(['2026-12']);
+      expect(charged('2027-01-01')).toEqual([]);
+    }
   });
 
   it('takes money from before the first day, and for a lease that is over', () => {

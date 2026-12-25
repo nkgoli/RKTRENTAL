@@ -118,8 +118,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in Postgr
             include: { tenant: { select: { id: true } } },
           }),
       });
-    expect(await signIn('')).toBeNull();
-    expect(await signIn('long enough secret')).toBeNull();
+    expect(await signIn('')).toEqual([]);
+    expect(await signIn('long enough secret')).toEqual([]);
 
     const token = await o.link(o.at('alex'));
     expect(await readInvite(token, { client })).toMatchObject({
@@ -129,13 +129,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in Postgr
     expect(await acceptInvite(token, 'too short', { client })).toBeNull();
     const identity = await acceptInvite(token, 'long enough secret', { client });
     expect(identity).toMatchObject({ role: 'TENANT', tenantId: alex.id, email: o.at('alex') });
-    expect(await signIn('long enough secret')).toMatchObject({ subjectId: identity!.subjectId });
+    expect(await signIn('long enough secret')).toMatchObject([{ subjectId: identity!.subjectId }]);
     expect(await o.login(alex.id)).toMatchObject({ state: 'active', mail: null });
 
     // Used up: it still says whose it was, and sets nothing.
     expect(await acceptInvite(token, 'another long secret', { client })).toBeNull();
     expect(await readInvite(token, { client })).toMatchObject({ used: true });
-    expect(await signIn('another long secret')).toBeNull();
+    expect(await signIn('another long secret')).toEqual([]);
     await expect(o.invite(alex.id)).rejects.toThrow('They already have a login.');
   });
 
@@ -255,13 +255,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in Postgr
 
   check('never take over somebody else’s email', async () => {
     const o = await office();
-    const elsewhere = await office();
-    await elsewhere.user('zoe', 'TENANT');
     const owner = await o.user('olive', 'OWNER');
+    const known = await o.user('tess', 'TENANT');
+    await o.tenant('tess', known.email, known.id);
     const taken = await Promise.all([
       o.tenant('one', o.at('jordan')),
       o.tenant('two', ` ${owner.email.toUpperCase()} `),
-      o.tenant('three', elsewhere.at('zoe')),
+      o.tenant('three', known.email),
     ]);
     const free = await o.tenant('four');
     // An account whose tenant is gone, with the same email, can be theirs.
@@ -285,7 +285,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in Postgr
     });
     expect(await o.login(free.id)).toMatchObject({ taken: false, state: 'invited' });
     // Another organization’s tenant is not there to be invited.
-    await expect(elsewhere.invite(free.id)).rejects.toThrow('Tenant not found.');
+    await expect((await office()).invite(free.id)).rejects.toThrow('Tenant not found.');
   });
 
   check('let tenants and owners in by an emailed link, and never a manager', async () => {

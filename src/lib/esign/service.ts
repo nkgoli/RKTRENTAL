@@ -201,10 +201,10 @@ async function requiredParties(tx: Tx, lease: Lease) {
   for (const party of parties) {
     if (!emailSchema.safeParse(party.expectedEmail).success)
       throw new EsignError('Every signing account needs a valid email.');
-    // Login resolves email globally; never silently pick one case-insensitive match.
+    // Whatever the case, an email is one person here; never silently pick one of two.
     if (
       (await tx.user.count({
-        where: { email: emailIs(party.expectedEmail) },
+        where: { organizationId: lease.organizationId, email: emailIs(party.expectedEmail) },
       })) !== 1
     )
       throw new EsignError(`${party.expectedEmail} belongs to multiple accounts.`);

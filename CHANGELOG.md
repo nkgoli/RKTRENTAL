@@ -71,6 +71,9 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ### Signing in
 
+- One email and one password open several accounts: the home somebody rents, the properties they own with somebody else, homes of their own. Signing in asks which one, unless the link they came from says so, and **Switch account** in the menu goes on to another.
+- A tenant or owner can be invited although another landlord has an account for the same email. That was refused, for a reason neither of them could see. Whoever has a password already enters it instead of choosing another.
+- A new password counts for all accounts of that email and signs them out everywhere.
 - A link to one view of a page, like only the late rents, opens that view after signing in. It used to open the page without it.
 
 ### Sample data

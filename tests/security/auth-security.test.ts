@@ -135,7 +135,7 @@ describe('credential timing and lockout', () => {
       updatedAt: new Date(1234),
       tenant: null,
     };
-    const session = await authenticateCredentials('owner@example.com', 'password', {
+    const [session] = await authenticateCredentials('owner@example.com', 'password', {
       limiter: new CredentialAttemptLimiter(),
       now: 9999,
       remoteAddress: 'ip-1',

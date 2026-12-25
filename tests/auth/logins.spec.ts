@@ -318,6 +318,90 @@ test('an owner is added, given a property and invited, and starts over with a ne
   await expect(row(zoe.name)).toHaveCount(1);
 });
 
+test('one email and one password open the homes of two landlords', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const email = `nia-${randomUUID()}@example.test`;
+  /** A landlord whose tenant is Nia, and the link in the email that invites them. */
+  async function invited(name: string) {
+    const { home, manager, nia } = await office();
+    const { organizationId, property, unit } = home;
+    await client.property.update({ where: { id: property.id }, data: { name } });
+    await client.tenant.update({ where: { id: nia.id }, data: { email } });
+    const lease = await client.lease.create({
+      data: {
+        organizationId,
+        unitId: unit.id,
+        startDate: new Date('2026-01-01'),
+        endDate: new Date('2070-01-01'),
+        monthlyRent: '1500',
+        deposit: '0',
+        status: 'ACTIVE',
+      },
+    });
+    await client.leaseTenant.create({
+      data: { organizationId, leaseId: lease.id, tenantId: nia.id, isPrimary: true },
+    });
+    const landlord = await device(browser);
+    await signInTo(landlord, `/tenants/${nia.id}`, manager.email, PASSWORD.manager);
+    const login = landlord.locator('#login');
+    await login.getByRole('button', { name: 'Send invite' }).click();
+    const link = await openEmail(
+      login.getByRole('link', { name: `View email to ${nia.name}` }),
+      /^Your login for /,
+      'Choose a password',
+    );
+    await landlord.context().close();
+    return link;
+  }
+  const [maple, harbor] = [await invited('Maple Court'), await invited('Harbor View')];
+
+  await page.setViewportSize(phone);
+  await choosePassword(page, maple, 'Nia Newcomer', PASSWORD.tenant);
+  await expect(page).toHaveURL(/\/home$/);
+  await page.getByRole('button', { name: /^Account menu/ }).click();
+  await expect(page.getByRole('link', { name: 'Switch account' })).toHaveCount(0);
+
+  // The second landlord's link asks for the password they have, not for another.
+  await page.goto(harbor);
+  await expect(page.getByLabel('Choose a password')).toHaveCount(0);
+  const own = page.getByLabel('Your password');
+  await seen(page);
+  await fits(page);
+  await own.fill('not the right one');
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.getByText('That isn’t the password for this email.')).toBeVisible();
+  await expect(own).toBeFocused();
+  await own.fill(PASSWORD.tenant);
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Harbor View 1');
+
+  await page.getByRole('button', { name: /^Account menu/ }).click();
+  await seen(page);
+  await page.getByRole('link', { name: 'Switch account' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose an account' })).toBeVisible();
+  for (const size of [desktop, phone]) {
+    await page.setViewportSize(size);
+    await seen(page);
+    await fits(page);
+  }
+  await page.getByRole('button', { name: /^Maple Court/ }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Maple Court 1');
+
+  // Signing in asks which one, and then opens the page they came for.
+  await page.context().clearCookies();
+  await signInTo(page, '/repairs', email, PASSWORD.tenant);
+  await expect(page).toHaveURL(/\/accounts\?next=%2Frepairs$/);
+  await page.getByRole('button', { name: /^Harbor View/ }).click();
+  await expect(page).toHaveURL(/\/repairs$/);
+  // A page for landlords leads back to the choice, which none of theirs fits.
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/accounts\?next=%2Fdashboard$/);
+  await page.getByRole('button', { name: /^Maple Court/ }).click();
+  await expect(page).toHaveURL(/\/home$/);
+});
+
 test('a lease finds who signs for the landlord as it is sent', async ({ page }) => {
   const { home, manager, address } = await office();
   const { organizationId, property } = home;

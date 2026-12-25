@@ -23,6 +23,7 @@ export function TenantShell({
   home,
   manager,
   emailNotices,
+  several,
 }: {
   children: ReactNode;
   initials: string;
@@ -32,6 +33,8 @@ export function TenantShell({
   manager?: Contact;
   /** Whether they get emails about rent, repairs and their lease. */
   emailNotices?: boolean;
+  /** They have other accounts to go to. */
+  several?: boolean;
 }) {
   const pathname = usePathname() ?? '';
   const title = tenantTitle(pathname);
@@ -78,7 +81,7 @@ export function TenantShell({
                   <Icon name="mail" size={20} />
                 </a>
               )}
-              <AccountMenu initials={initials} name={name}>
+              <AccountMenu initials={initials} name={name} several={several}>
                 {emailNotices !== undefined && <EmailNotices on={emailNotices} />}
               </AccountMenu>
             </>

@@ -27,6 +27,7 @@ export default async function ManagerLayout({ children }: { children: ReactNode 
         role: ROLE_LABEL[session.role] ?? 'Property manager',
         initials: initials(session.name),
         phone: session.role === 'MANAGER' ? await ownPhone(session) : undefined,
+        several: session.several,
       }
     : undefined;
   const waiting = session?.role === 'MANAGER' && (

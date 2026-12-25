@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { canAccessRole, requiredRoleForRoute, roleHome } from '@/lib/auth/policy';
+import { canAccessRole, choosePath, requiredRoleForRoute, roleHome } from '@/lib/auth/policy';
 import { SESSION_COOKIE, verifySessionToken } from '@/lib/auth/session';
 
 export async function middleware(request: NextRequest) {
@@ -31,25 +31,24 @@ export async function middleware(request: NextRequest) {
   const session = await verifySessionToken(token);
   if (session && canAccessRole(session.role, requiredRole)) return NextResponse.next();
 
+  const { pathname, searchParams } = request.nextUrl;
+  const query = new URLSearchParams(searchParams);
+  // Next.js adds this one to its own requests.
+  query.delete('_rsc');
+  const page = query.size ? `${pathname}?${query}` : pathname;
+  // Another of their accounts may be the one for it.
+  if (session?.several) return NextResponse.redirect(new URL(choosePath(page), request.url));
+
   const redirectUrl = new URL(session ? roleHome(session.role) : '/sign-in', request.url);
   if (!session && token) {
     const response = NextResponse.redirect(redirectUrl);
     response.cookies.delete(SESSION_COOKIE);
     return response;
   }
-  if (!session) {
-    const { pathname, searchParams } = request.nextUrl;
-    const query = new URLSearchParams(searchParams);
-    // Next.js adds this one to its own requests.
-    query.delete('_rsc');
-    redirectUrl.searchParams.set('next', query.size ? `${pathname}?${query}` : pathname);
-  } else {
+  if (!session) redirectUrl.searchParams.set('next', page);
+  else {
     redirectUrl.searchParams.set('notice', 'role');
-    console.info('Role access denied', {
-      pathname: request.nextUrl.pathname,
-      role: session.role,
-      requiredRole,
-    });
+    console.info('Role access denied', { pathname, role: session.role, requiredRole });
   }
   return NextResponse.redirect(redirectUrl);
 }

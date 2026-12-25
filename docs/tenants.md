@@ -5,6 +5,10 @@ first lease. It works once, for 7 days; ask for another if it has run out.
 After that, sign in at `/sign-in` with that email (in the demo seed:
 `alex.rivera@email.com`). The pages are made for phones.
 
+If you already sign in with that email, because another landlord uses the app
+too, the link asks for the password you have. From then on signing in asks
+which home you mean, and **Switch account** in your account menu changes it.
+
 Forgot your password? Use the link on the sign-in page to get an email with a
 new one. That link works for 15 minutes.
 

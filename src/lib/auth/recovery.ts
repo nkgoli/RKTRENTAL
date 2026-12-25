@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { sendMail, type OutgoingMail } from '@/lib/mail/send';
 import { emailIs } from './email';
+import { leadsSomewhere, lockEmail, usersWith } from './logins';
 import { hashPassword } from './password';
 import {
   createRecoveryToken,
@@ -26,30 +27,37 @@ const select = {
   passwordHash: true,
   updatedAt: true,
 };
-export function createRecoveryStore(client: Pick<PrismaClient, 'user'> = db): RecoveryStore {
+export function createRecoveryStore(client: PrismaClient = db): RecoveryStore {
   return {
-    findByEmail: (email) =>
-      client.user.findMany({
-        where: { email: emailIs(email) },
-        select,
-        take: 2,
-      }),
+    findByEmail: async (email) => (await usersWith(email, client)).filter(leadsSomewhere),
     findById: (id, organizationId) =>
       client.user.findFirst({ where: { id, organizationId }, select }),
-    async replacePassword(user, passwordHash, updatedAt) {
-      // A single atomic compare-and-set consumes every token issued for this credential version.
-      // A concurrent reset can update at most one row; the loser must request a new link.
-      const result = await client.user.updateMany({
-        where: {
-          id: user.id,
-          organizationId: user.organizationId,
-          passwordHash: user.passwordHash,
-          updatedAt: user.updatedAt,
-        },
-        data: { passwordHash, updatedAt },
-      });
-      return result.count === 1;
-    },
+    replacePassword: (user, passwordHash, updatedAt) =>
+      client.$transaction(async (tx) => {
+        await lockEmail(tx, user.email);
+        // A single atomic compare-and-set consumes every token issued for this credential version.
+        // Of two resets at once, one wins; the other must request a new link.
+        const { count } = await tx.user.updateMany({
+          where: {
+            id: user.id,
+            organizationId: user.organizationId,
+            passwordHash: user.passwordHash,
+            updatedAt: user.updatedAt,
+          },
+          data: { passwordHash, updatedAt },
+        });
+        if (count !== 1) return false;
+        // The same person's other accounts have the same password, and it is a new one there too.
+        await tx.user.updateMany({
+          where: {
+            id: { not: user.id },
+            email: emailIs(user.email),
+            passwordHash: { not: null },
+          },
+          data: { passwordHash, updatedAt },
+        });
+        return true;
+      }),
   };
 }
 export const recoveryStore = createRecoveryStore();
@@ -63,9 +71,9 @@ export async function sendPasswordRecovery(
   options: Options & { deliver?: (mail: OutgoingMail) => Promise<unknown> } = {},
 ): Promise<void> {
   const users = await (options.store ?? recoveryStore).findByEmail(email.trim().toLowerCase());
-  // Sign-in requires a unique email across organizations too; do not guess an account.
-  if (users.length !== 1) return;
-  const user = users[0];
+  // One password opens them all. Whoever never chose one gets into the account they were given last.
+  const user = users.find(({ passwordHash }) => passwordHash) ?? users.at(-1);
+  if (!user) return;
   const token = createRecoveryToken(user, options);
   await (options.deliver ?? sendMail)({
     organizationId: user.organizationId,

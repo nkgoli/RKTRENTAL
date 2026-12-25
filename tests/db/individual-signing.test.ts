@@ -292,14 +292,21 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         where: { id: f.tenants[0].tenant.id },
         data: { userId: f.tenants[0].account.id },
       });
-      await client.user.create({
-        data: {
-          organizationId: foreign.organizationId,
-          name: 'Ambiguous Owner',
-          role: 'OWNER',
-          email: f.owner.email.toUpperCase(),
-        },
+      const samePerson = (organizationId: string) =>
+        client.user.create({
+          data: {
+            organizationId,
+            name: 'Ambiguous Owner',
+            role: 'OWNER',
+            email: f.owner.email.toUpperCase(),
+          },
+        });
+      // What they have with another landlord is no matter here.
+      await samePerson(foreign.organizationId);
+      expect(await sendLeaseForSignature(f.organizationId, f.lease.id, client)).toMatchObject({
+        id: sent.id,
       });
+      await samePerson(f.organizationId);
       await expect(sendLeaseForSignature(f.organizationId, f.lease.id, client)).rejects.toThrow(
         'multiple accounts',
       );

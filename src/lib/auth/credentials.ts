@@ -1,27 +1,13 @@
 import { headers } from 'next/headers';
-import type { UserRole } from '@prisma/client';
-import { db } from '@/lib/db/client';
-import { emailIs } from './email';
-import type { AuthRole, SessionIdentity } from './session';
+import { openedBy, usersWith, type LoginUser } from './logins';
 import { verifyPasswordHash } from './password';
+import type { SessionIdentity } from './session';
 
 export { verifyPasswordHash };
 
-const DUMMY_PASSWORD_HASH = `scrypt$16384$8$1$${'0'.repeat(32)}$${'0'.repeat(128)}`;
 const MAX_FAILURES = 5;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 const LOCKOUT_MS = 15 * 60_000;
-
-type CredentialUser = {
-  id: string;
-  organizationId: string;
-  email: string;
-  name: string;
-  role: UserRole;
-  passwordHash: string | null;
-  updatedAt: Date;
-  tenant: { id: string } | null;
-};
 
 type FailureBucket = { count: number; windowStartedAt: number; lockedUntil: number };
 
@@ -66,17 +52,15 @@ export class CredentialAttemptLimiter {
 
 const defaultLimiter = new CredentialAttemptLimiter();
 
-function isSupportedRole(role: UserRole): role is AuthRole {
-  return role === 'MANAGER' || role === 'OWNER' || role === 'TENANT' || role === 'ADMIN';
-}
-
-async function requestIp(): Promise<string> {
+/** Where a request comes from, as far as the server in front of the app says. */
+export async function requestIp(): Promise<string> {
   const requestHeaders = await headers();
   const direct = requestHeaders.get('x-real-ip')?.trim();
   const forwarded = requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim();
   return direct || forwarded || 'unknown';
 }
 
+/** The accounts that an email and its password open, or none. */
 export async function authenticateCredentials(
   emailInput: string,
   password: string,
@@ -84,54 +68,22 @@ export async function authenticateCredentials(
     remoteAddress?: string;
     now?: number;
     limiter?: CredentialAttemptLimiter;
-    findUsers?: (email: string) => Promise<CredentialUser[]>;
+    findUsers?: (email: string) => Promise<LoginUser[]>;
     verify?: typeof verifyPasswordHash;
   } = {},
-): Promise<SessionIdentity | null> {
+): Promise<SessionIdentity[]> {
   const email = emailInput.trim().toLowerCase();
-  if (!email || !password || email.length > 254 || password.length > 1024) return null;
+  if (!email || !password || email.length > 254 || password.length > 1024) return [];
 
   const now = options.now ?? Date.now();
   const limiter = options.limiter ?? defaultLimiter;
   const ip = options.remoteAddress ?? (await requestIp());
   const rateKeys = [`email:${email}`, `ip:${ip}`];
-  if (limiter.isLocked(rateKeys, now)) return null;
+  if (limiter.isLocked(rateKeys, now)) return [];
 
-  const findUsers =
-    options.findUsers ??
-    (async (normalizedEmail: string) =>
-      (await db.user.findMany({
-        where: { email: emailIs(normalizedEmail) },
-        include: { tenant: { select: { id: true } } },
-        take: 2,
-      })) as CredentialUser[]);
-  const users = await findUsers(email);
-  const user = users.length === 1 ? users[0] : undefined;
-  // Unknown, duplicate and password-less accounts still run the same scrypt derivation.
-  const passwordMatches = await (options.verify ?? verifyPasswordHash)(
-    password,
-    user?.passwordHash ?? DUMMY_PASSWORD_HASH,
-  );
-  const tenantId = user?.tenant?.id;
-  const accepted =
-    users.length === 1 &&
-    user !== undefined &&
-    isSupportedRole(user.role) &&
-    (user.role !== 'TENANT' || Boolean(tenantId)) &&
-    passwordMatches;
-
-  if (!accepted || !user || !isSupportedRole(user.role)) {
-    limiter.recordFailure(rateKeys, now);
-    return null;
-  }
-  limiter.clear(rateKeys);
-  return {
-    subjectId: user.id,
-    organizationId: user.organizationId,
-    authVersion: user.updatedAt.getTime(),
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    ...(tenantId ? { tenantId } : {}),
-  };
+  const users = await (options.findUsers ?? usersWith)(email);
+  const accounts = await openedBy(users, password, options.verify);
+  if (accounts.length) limiter.clear(rateKeys);
+  else limiter.recordFailure(rateKeys, now);
+  return accounts;
 }

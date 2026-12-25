@@ -10,7 +10,7 @@ Set `ROCKETRENTAL_AUTH_SECRET` to a random value of at least 32 characters for a
 
 A manager's account can do far more than sign a lease, so an emailed link only ever opens the account of a tenant or an owner. `accounts.ts` holds all of it:
 
-- `openTenantAccount` gives a tenant an account without a password, from the email on file. An email belongs to one account across all organizations; one somebody else signs in with is refused.
+- `openTenantAccount` gives a tenant an account without a password, from the email on file. At one landlord an email belongs to one account; one somebody else there signs in with is refused.
 - `inviteTenant` emails the link to choose a password. Sending a lease does the same as part of the lease email (`src/lib/esign/notify.ts`), for the owner too.
 - `/welcome/[token]` sets the password, signs the person in and goes to the lease that waits for them. Opening the page changes nothing, so a mail scanner can't use the link up.
 - `tenantLogin` is what the tenant's page shows: no login, invited or active.
@@ -20,14 +20,26 @@ The link is an HMAC token with a purpose of its own, `account-invite`: it can't 
 
 A login nobody has opened follows a changed contact email. One in use stays until a manager moves it on the tenant's page, which ends the old password and sessions.
 
+## One email, several accounts
+
+Somebody can rent from one landlord, own a property with another and rent out homes of their own. Each is an account of its own in its own organization, and all of them have one password (`logins.ts`):
+
+- `authenticateCredentials` returns every account the password opens. With more than one, signing in opens the one the page is for, or leads to `/accounts` to choose (`choose.ts`). **Switch account** in the account menu leads there as well.
+- A session is always one account. `several` in it only says that there are others. `/accounts` finds them again by the same email _and_ the same password hash, never by the email alone, and going on to another one doesn't make the session last longer.
+- Whoever is invited by a second landlord enters the password they have instead of choosing one, and the account gets the same hash. The link alone opens nothing then.
+- Resetting the password changes it for every account of that email that has one, and signs all of them out. Whoever reads the email could have reset each of them anyway.
+- `lockEmail` holds an email while an account is opened, joined or given a new password, so two passwords can't be chosen at the same moment.
+
+No landlord is told that somebody has an account with another one.
+
 ## Password recovery
 
-`/recover` accepts an email address and returns the same conditional inbox confirmation for known, unknown, ambiguous and rate-limited accounts. Account lookup and delivery run with Next's `after()` callback, outside the public response. The request limiter allows five requests per email or IP in fifteen minutes using the existing process-local limiter; multi-instance deployments also need an edge/shared limiter.
+`/recover` accepts an email address and returns the same conditional inbox confirmation for known, unknown and rate-limited accounts. Account lookup and delivery run with Next's `after()` callback, outside the public response. The request limiter allows five requests per email or IP in fifteen minutes using the existing process-local limiter; multi-instance deployments also need an edge/shared limiter.
 
 Recovery requires the configured authentication secret (at least 32 characters) and `ROCKETRENTAL_APP_URL` set to the application's canonical HTTPS origin. It is emailed through the mail server in [Email](../../../docs/notifications/email.md), or kept in the outbox with `ROCKETRENTAL_SANDBOX=true`. Explicit sandbox use permits a loopback HTTP origin such as `http://localhost:3100`; only loopback request origins are accepted as a development fallback. With email off for everybody, the page says so before any account lookup. When only one organization's mail server is missing or fails, the answer stays the same as always, because anything else would tell that the account exists.
 
 Reset mail is stored in `EmailDelivery` with kind `PASSWORD_RESET`. Only a sandbox keeps the link in it. It is excluded from the organization-wide notification outbox API and from **View email**; inspect it only through an authorized local database connection. Passwords, reset links and provider exception details are never application-logged.
 
-The fifteen-minute HMAC token has a distinct reset purpose and binds the current `passwordHash` and `updatedAt` version. Reset verifies the token, hashes the new password, and conditionally updates the exact old hash/version in one database statement. Exactly one concurrent request can win; the new hash invalidates every outstanding reset token and the advanced `updatedAt` revokes existing sessions. No Prisma schema change is needed. New passwords require 12–128 characters and confirmation.
+The fifteen-minute HMAC token has a distinct reset purpose and binds the current `passwordHash` and `updatedAt` version. Reset verifies the token, hashes the new password, and conditionally updates the exact old hash/version in one database statement, with the same person's other accounts in the same transaction. Exactly one concurrent request can win; the new hash invalidates every outstanding reset token and the advanced `updatedAt` revokes existing sessions. No Prisma schema change is needed. New passwords require 12–128 characters and confirmation.
 
 Focused verification: `npm test -- tests/auth`. Set `AUTH_RECOVERY_DATABASE_URL` explicitly to a disposable local PostgreSQL database to include the sandbox delivery/concurrent-consumption/replay/session-revocation integration test. That test creates a uniquely named organization and deletes only that fixture on completion.

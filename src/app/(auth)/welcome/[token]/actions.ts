@@ -1,9 +1,10 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { acceptInvite, landingPage } from '@/lib/auth/accounts';
+import { acceptInvite, landingPage, WrongPasswordError } from '@/lib/auth/accounts';
 import { passwordProblem } from '@/lib/auth/recovery-fields';
 import { startSession } from '@/lib/auth/server-session';
+import { ENTER_PASSWORD } from '@/lib/auth/sign-in';
 
 export type WelcomeState = {
   attempt: number;
@@ -21,7 +22,8 @@ export async function chooseFirstPasswordAction(
 ): Promise<WelcomeState> {
   const attempt = previous.attempt + 1;
   const password = String(formData.get('password') ?? '');
-  const problem = passwordProblem(password);
+  // Whoever has a password for another landlord's account doesn't choose one.
+  const problem = formData.get('known') ? !password && ENTER_PASSWORD : passwordProblem(password);
   if (problem) return { attempt, password: problem };
   let next: string;
   try {
@@ -29,7 +31,9 @@ export async function chooseFirstPasswordAction(
     if (!identity) return { attempt, error: 'This link no longer works.', stale: true };
     await startSession(identity);
     next = await landingPage(identity, String(formData.get('lease') ?? ''));
-  } catch {
+  } catch (error) {
+    if (error instanceof WrongPasswordError)
+      return { attempt, password: 'That isn’t the password for this email.' };
     return { attempt, error: 'Your password could not be saved. Try again.' };
   }
   redirect(next);

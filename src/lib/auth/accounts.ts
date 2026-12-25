@@ -11,7 +11,9 @@ import { mailStatus, type MailStatus } from '@/lib/mail/status';
 import { validEmail } from '@/lib/notifications/reminder-content';
 import { unitLabel } from '@/lib/properties/format';
 import { lockTenantContacts } from '@/lib/tenants/identity';
+import { authenticateCredentials } from './credentials';
 import { emailIs, sameEmail } from './email';
+import { inUse, lockEmail, usersWith } from './logins';
 import { hashPassword } from './password';
 import { roleHome } from './policy';
 import {
@@ -74,7 +76,7 @@ export type TenantLogin = Login & {
   email: string | null;
   /** The email on file, which a new invite goes to. */
   contact: string | null;
-  /** Somebody else signs in with the email on file. */
+  /** Somebody else at this landlord signs in with the email on file. */
   taken: boolean;
 };
 
@@ -108,15 +110,18 @@ export async function tenantLogin(
 /* ------------------------------------------------------------------------------ Opening a login */
 
 /**
- * Whoever signs in with an email, which stays theirs until the transaction ends. Signing in looks an
- * email up in every organization, so it belongs to one account and no other.
+ * Who has an email at a landlord, where it belongs to one account. It stays that way until the
+ * transaction ends. That another landlord has an account with it is nobody's business but theirs.
  */
-export async function holdersOf(tx: Prisma.TransactionClient, email: string) {
-  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`account-email:${email}`}, 0))`;
-  return tx.user.findMany({
-    where: { email: emailIs(email) },
+export async function holderOf(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  email: string,
+) {
+  await lockEmail(tx, email);
+  return tx.user.findFirst({
+    where: { organizationId, email: emailIs(email) },
     include: { tenant: { select: { id: true } } },
-    take: 2,
   });
 }
 
@@ -143,15 +148,10 @@ export async function openTenantAccount(
   const { user } = tenant;
   if (user && (sameEmail(user.email, email) || (user.passwordHash && !move))) return user;
 
-  const holders = await holdersOf(tx, email);
-  const [holder] = holders;
+  const holder = await holderOf(tx, organizationId, email);
   // A tenant's account nobody is linked to any more can be theirs.
-  const unused =
-    holders.length === 1 &&
-    holder.organizationId === organizationId &&
-    holder.role === 'TENANT' &&
-    !holder.tenant;
-  if (holder && !unused) throw new AccountError('Someone else signs in with this email.');
+  if (holder && (holder.role !== 'TENANT' || holder.tenant))
+    throw new AccountError('Someone else signs in with this email.');
   // The same account: the leases they signed with it stay theirs.
   if (user && !holder)
     return tx.user.update({ where: { id: user.id }, data: { email, passwordHash: null } });
@@ -164,7 +164,7 @@ export async function openTenantAccount(
   return account;
 }
 
-/** Tenants who cannot be given a login: somebody else already signs in with their email. */
+/** Tenants who cannot be given a login: somebody else here signs in with their email. */
 export async function tenantsWithTakenEmail(
   organizationId: string,
   client: PrismaClient = db,
@@ -172,15 +172,13 @@ export async function tenantsWithTakenEmail(
   const rows = await client.$queryRaw<{ id: string }[]>`
     SELECT DISTINCT tenant.id
     FROM "Tenant" tenant
-    JOIN "User" account ON lower(account.email) = lower(btrim(tenant.email))
+    JOIN "User" account
+      ON account."organizationId" = tenant."organizationId"
+      AND lower(account.email) = lower(btrim(tenant.email))
     LEFT JOIN "Tenant" holder ON holder."userId" = account.id
     WHERE tenant."organizationId" = ${organizationId}
       AND account.id IS DISTINCT FROM tenant."userId"
-      AND NOT (
-        account."organizationId" = tenant."organizationId"
-        AND account.role = 'TENANT'
-        AND holder.id IS NULL
-      )`;
+      AND NOT (account.role = 'TENANT' AND holder.id IS NULL)`;
   return new Set(rows.map(({ id }) => id));
 }
 
@@ -285,6 +283,14 @@ const invited = { tenant: { select: { id: true, name: true } } } satisfies Prism
 type InvitedUser = Prisma.UserGetPayload<{ include: typeof invited }>;
 type LinkOptions = { client?: PrismaClient; now?: number; secret?: string };
 
+export type Invite = {
+  user: InvitedUser;
+  /** The account has a password: the link was used. */
+  used: boolean;
+  /** They have a password already, for an account with another landlord. */
+  known: boolean;
+};
+
 /**
  * What an invite link leads to: a password to choose, or a login that already has one. Null when the
  * link is too old, was replaced or was never ours.
@@ -292,7 +298,7 @@ type LinkOptions = { client?: PrismaClient; now?: number; secret?: string };
 export async function readInvite(
   token: string,
   { client = db, now = Date.now(), secret }: LinkOptions = {},
-): Promise<{ user: InvitedUser; used: boolean } | null> {
+): Promise<Invite | null> {
   const purpose = 'account-invite';
   const claims = recoveryTokenClaims(token, now, purpose, { expired: true });
   if (!claims) return null;
@@ -305,42 +311,64 @@ export async function readInvite(
   const asInvited = { ...user, passwordHash: null, updatedAt: new Date(claims.authVersion) };
   const options = { now, secret, purpose } as const;
   if (!verifyRecoveryToken(token, asInvited, { ...options, expired: true })) return null;
-  if (user.passwordHash) return { user, used: true };
-  return verifyRecoveryToken(token, user, options) ? { user, used: false } : null;
+  if (user.passwordHash) return { user, used: true, known: true };
+  if (!verifyRecoveryToken(token, user, options)) return null;
+  return { user, used: false, known: (await usersWith(user.email, client)).some(inUse) };
 }
 
+/** Somebody has a password for this email already, and that was not it. */
+export class WrongPasswordError extends Error {}
+
 /**
- * Sets the first password and says who that is, or null when the link no longer holds. From here on
- * a tenant can turn emails off themselves, so they start with all of them on.
+ * Opens the account and says who that is, or null when the link no longer holds. Whoever has no
+ * password yet chooses one; whoever has one for another landlord's account enters that, and it opens
+ * this one as well.
  */
 export async function acceptInvite(
   token: string,
   password: string,
-  options: LinkOptions & { hash?: typeof hashPassword } = {},
+  options: LinkOptions & {
+    hash?: typeof hashPassword;
+    authenticate?: typeof authenticateCredentials;
+  } = {},
 ): Promise<SessionIdentity | null> {
-  const { client = db } = options;
-  if (password.length < 12 || password.length > 128) return null;
+  const { client = db, authenticate = authenticateCredentials } = options;
   const invite = await readInvite(token, options);
   if (!invite || invite.used) return null;
-  const { user } = invite;
-  const passwordHash = await (options.hash ?? hashPassword)(password);
+  const { user, known } = invite;
+  if (!known && (password.length < 12 || password.length > 128)) return null;
+  const [login] = known ? await authenticate(user.email, password) : [];
+  if (known && !login) throw new WrongPasswordError();
+  const chosen = known ? null : await (options.hash ?? hashPassword)(password);
   const now = options.now ?? Date.now();
   // Hashing takes a moment, in which the link can run out.
   if (!verifyRecoveryToken(token, user, { ...options, now, purpose: 'account-invite' }))
     return null;
   const updatedAt = new Date(Math.max(now, user.updatedAt.getTime() + 1));
   const name = user.tenant?.name ?? user.name;
-  // One of two people with the same link wins; the other finds an account that has a password.
-  const { count } = await client.user.updateMany({
-    where: {
-      id: user.id,
-      organizationId: user.organizationId,
-      passwordHash: null,
-      updatedAt: user.updatedAt,
-    },
-    data: { passwordHash, updatedAt, name },
+  const opened = await client.$transaction(async (tx) => {
+    await lockEmail(tx, user.email);
+    const accounts = await usersWith(user.email, tx);
+    // The one they gave the password of, unless that has changed since.
+    const source = accounts.find(
+      ({ id, updatedAt }) => id === login?.subjectId && updatedAt.getTime() === login.authVersion,
+    );
+    // With one email there is one password, so nobody chooses a second one at the same moment.
+    const passwordHash = login ? source?.passwordHash : accounts.some(inUse) ? null : chosen;
+    if (!passwordHash) return false;
+    // One of two people with the same link wins; the other finds an account that has a password.
+    const { count } = await tx.user.updateMany({
+      where: {
+        id: user.id,
+        organizationId: user.organizationId,
+        passwordHash: null,
+        updatedAt: user.updatedAt,
+      },
+      data: { passwordHash, updatedAt, name },
+    });
+    return count === 1;
   });
-  if (count !== 1) return null;
+  if (!opened) return null;
   return {
     subjectId: user.id,
     organizationId: user.organizationId,
@@ -349,6 +377,7 @@ export async function acceptInvite(
     name,
     role: user.role as AuthRole,
     ...(user.role === 'TENANT' && user.tenant ? { tenantId: user.tenant.id } : {}),
+    ...(login ? { several: true } : {}),
   };
 }
 

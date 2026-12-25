@@ -216,21 +216,19 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('owners in PostgreSQL', 
 
   check('never share an email with somebody else', async () => {
     const o = await office();
-    const elsewhere = await office();
-    await elsewhere.user('zoe', 'OWNER');
     const olive = await o.save(null, 'Olive', o.at('olive'));
-    for (const [email, reason] of [
-      [o.at('jordan'), 'jordan already uses this email.'],
-      [elsewhere.at('zoe'), 'Someone else signs in with this email.'],
-    ] as const) {
-      for (const id of [null, olive.id]) {
-        const attempt = o.save(id, 'Sam', email);
-        await expect(attempt).rejects.toThrow(EmailTakenError);
-        await expect(attempt).rejects.toThrow(reason);
-      }
+    for (const id of [null, olive.id]) {
+      const attempt = o.save(id, 'Sam', o.at('jordan').toUpperCase());
+      await expect(attempt).rejects.toThrow(EmailTakenError);
+      await expect(attempt).rejects.toThrow('jordan already uses this email.');
     }
     expect(await o.row(olive.id)).toMatchObject({ name: 'Olive', email: o.at('olive') });
     expect(await o.rows()).toHaveLength(1);
+    // With another landlord, the same person is somebody else.
+    const elsewhere = await office();
+    const other = await elsewhere.save(null, 'Olive Oakes', o.at('olive'));
+    expect(await elsewhere.row(other.id)).toMatchObject({ email: o.at('olive') });
+    expect(await o.row(olive.id)).toMatchObject({ name: 'Olive' });
   });
 
   check(

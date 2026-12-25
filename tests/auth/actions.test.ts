@@ -1,7 +1,8 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(),
+  accountsFor: vi.fn(),
   setCookie: vi.fn(),
   createToken: vi.fn(),
   redirect: vi.fn((href: string): never => {
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/auth/credentials', () => ({ authenticateCredentials: mocks.authenticate }));
+vi.mock('@/lib/auth/choose', () => ({ accountsFor: mocks.accountsFor }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ set: mocks.setCookie }) }));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
 vi.mock('@/lib/auth/session', () => ({
@@ -32,7 +34,7 @@ function credentials(email: string, password: string, next = '/home') {
 }
 
 it('returns safe failed-action state that preserves only the email', async () => {
-  mocks.authenticate.mockResolvedValue(null);
+  mocks.authenticate.mockResolvedValue([]);
   const state = await signInAction(
     { email: '', attempt: 0 },
     credentials(' alex@example.com ', 'wrong'),
@@ -53,7 +55,7 @@ it('validates missing and malformed fields on the server without authenticating'
 });
 
 it('sets the secure session and preserves a permitted destination after successful authentication', async () => {
-  mocks.authenticate.mockResolvedValue({ role: 'TENANT', subjectId: 'tenant-1' });
+  mocks.authenticate.mockResolvedValue([{ role: 'TENANT', subjectId: 'tenant-1' }]);
   mocks.createToken.mockResolvedValue('signed-session');
   mocks.redirect.mockImplementation((href: string): never => {
     throw new Error(`redirect:${href}`);
@@ -71,4 +73,36 @@ it('sets the secure session and preserves a permitted destination after successf
       path: '/',
     }),
   );
+});
+
+describe('with one password for several accounts', () => {
+  const own = { role: 'MANAGER', subjectId: 'own' };
+  const rented = { role: 'TENANT', subjectId: 'rented' };
+  const owned = { role: 'OWNER', subjectId: 'owned' };
+  beforeEach(() => {
+    mocks.authenticate.mockResolvedValue([own, owned, rented]);
+    mocks.createToken.mockImplementation(async ({ subjectId }) => `session of ${subjectId}`);
+    mocks.redirect.mockImplementation((href: string): never => {
+      throw new Error(`redirect:${href}`);
+    });
+  });
+  const signIn = (next: string) =>
+    signInAction({ email: '', attempt: 0 }, credentials('erin@example.com', 'correct', next));
+
+  it.each([
+    ['the only one for the page', '/pay', [rented], 'rented', '/pay'],
+    ['none in particular', '', [], 'own', '/accounts'],
+    [
+      'two for the page',
+      '/sign/leases/l1',
+      [own, rented],
+      'own',
+      '/accounts?next=%2Fsign%2Fleases%2Fl1',
+    ],
+    ['none for the page', '/repairs', [], 'own', '/accounts?next=%2Frepairs'],
+  ])('goes on with %s', async (_, next, meant, subject, href) => {
+    mocks.accountsFor.mockResolvedValue(meant);
+    await expect(signIn(next)).rejects.toThrow(new Error(`redirect:${href}`));
+    expect(mocks.setCookie.mock.calls[0]![1]).toBe(`session of ${subject}`);
+  });
 });

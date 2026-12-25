@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useEarly } from '@/components/ui/early';
 import { passwordProblem } from '@/lib/auth/recovery-fields';
+import { ENTER_PASSWORD } from '@/lib/auth/sign-in';
 import { chooseFirstPasswordAction, type WelcomeState } from './actions';
 import styles from '../../auth.module.css';
 
@@ -12,10 +13,13 @@ import styles from '../../auth.module.css';
 export function WelcomeForm({
   token,
   email,
+  known,
   lease,
 }: {
   token: string;
   email: string;
+  /** They have a password for this email, and enter it in place of choosing one. */
+  known: boolean;
   /** The lease they were asked to sign, to go on to. */
   lease?: string;
 }) {
@@ -30,6 +34,8 @@ export function WelcomeForm({
   const field = useRef<HTMLInputElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const problem = checked ?? state.password;
+  const check = (typed: string) =>
+    known ? (typed ? undefined : ENTER_PASSWORD) : passwordProblem(typed);
   useEffect(() => {
     if (state.error) alert.current?.focus();
     else if (state.password) field.current?.focus();
@@ -43,7 +49,7 @@ export function WelcomeForm({
       action={action}
       noValidate
       onSubmit={(event) => {
-        const found = passwordProblem(password);
+        const found = check(password);
         setChecked(found);
         if (!found) return;
         event.preventDefault();
@@ -52,6 +58,7 @@ export function WelcomeForm({
     >
       <input type="hidden" name="token" value={token} />
       {lease && <input type="hidden" name="lease" value={lease} />}
+      {known && <input type="hidden" name="known" value="1" />}
       {state.error && (
         <p className={styles.error} role="alert" tabIndex={-1} ref={alert}>
           {state.error} {state.stale && <Link href="/recover">Get a new link</Link>}
@@ -71,23 +78,26 @@ export function WelcomeForm({
         />
       </div>
       <div className={styles.field}>
-        <label htmlFor="password">Choose a password</label>
+        <div className={styles.labelRow}>
+          <label htmlFor="password">{known ? 'Your password' : 'Choose a password'}</label>
+          {known && <Link href="/recover">Forgot password?</Link>}
+        </div>
         <div className={styles.password}>
           <input
             ref={field}
             id="password"
             name="password"
             type={visible ? 'text' : 'password'}
-            autoComplete="new-password"
+            autoComplete={known ? 'current-password' : 'new-password'}
             autoCapitalize="none"
             spellCheck={false}
             required
-            minLength={12}
-            maxLength={128}
+            minLength={known ? undefined : 12}
+            maxLength={known ? 1024 : 128}
             value={password}
             onChange={(event) => {
               setPassword(event.target.value);
-              if (checked) setChecked(passwordProblem(event.target.value));
+              if (checked) setChecked(check(event.target.value));
             }}
             aria-invalid={Boolean(problem)}
             aria-describedby="password-hint"
@@ -104,7 +114,7 @@ export function WelcomeForm({
           </button>
         </div>
         <p id="password-hint" className={problem ? styles.fieldError : styles.inputHint}>
-          {problem ?? 'At least 12 characters'}
+          {problem ?? (known ? 'You already have one for this email' : 'At least 12 characters')}
         </p>
       </div>
       <Button type="submit" variant="primary" block disabled={pending} aria-busy={pending}>

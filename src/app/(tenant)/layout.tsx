@@ -23,6 +23,7 @@ export default async function TenantLayout({ children }: { children: ReactNode }
       home={lease ? homeName(lease.unit) : undefined}
       manager={manager}
       emailNotices={notices}
+      several={session?.several}
     >
       {children}
     </TenantShell>

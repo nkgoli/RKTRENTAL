@@ -161,7 +161,7 @@ describe('password reset consumption', () => {
 });
 
 describe('recovery delivery', () => {
-  it('only sends to the unique matched account and returns the same public result for unknown and duplicate accounts', async () => {
+  it('sends one link to whoever has an account and returns the same public result for everybody', async () => {
     const { store } = memoryStore();
     const deliver = vi.fn(async (mail: OutgoingMail) => Boolean(mail));
     const options = { store, now, secret, deliver };
@@ -170,15 +170,6 @@ describe('recovery delivery', () => {
     ).toBeUndefined();
     expect(
       await sendPasswordRecovery('missing@example.com', 'https://rentals.example', options),
-    ).toBeUndefined();
-    expect(
-      await sendPasswordRecovery('alex@example.com', 'https://rentals.example', {
-        ...options,
-        store: {
-          ...store,
-          findByEmail: async () => [initial, { ...initial, organizationId: 'other' }],
-        },
-      }),
     ).toBeUndefined();
     expect(deliver).toHaveBeenCalledTimes(1);
     const mail = deliver.mock.calls[0]![0];
@@ -195,6 +186,25 @@ describe('recovery delivery', () => {
     expect(JSON.stringify(mail)).not.toContain(initial.passwordHash);
     // The key of an email is stored, and says nothing about the link in it.
     expect(mail.eventKey).toMatch(/^password-reset:[0-9a-f]{64}$/);
+  });
+
+  it('sends one for all accounts: that of one in use, else of the one that came last', async () => {
+    const { store } = memoryStore();
+    const account = (id: string, passwordHash: string | null) => ({ ...initial, id, passwordHash });
+    const idOf = async (users: RecoveryUser[]) => {
+      const deliver = vi.fn(async (mail: OutgoingMail) => Boolean(mail));
+      await sendPasswordRecovery(initial.email, 'https://rentals.example', {
+        store: { ...store, findByEmail: async () => users },
+        now,
+        secret,
+        deliver,
+      });
+      expect(deliver).toHaveBeenCalledTimes(1);
+      const token = deliver.mock.calls[0]![0].content.action!.url.split('/recover/')[1];
+      return users.find((user) => verifyRecoveryToken(token, user, { now, secret }))?.id;
+    };
+    expect(await idOf([account('a', null), account('b', 'hash'), account('c', null)])).toBe('b');
+    expect(await idOf([account('a', null), account('b', null)])).toBe('b');
   });
 
   it('does not change credentials when the email provider fails', async () => {

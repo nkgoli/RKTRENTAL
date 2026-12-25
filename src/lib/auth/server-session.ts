@@ -46,14 +46,21 @@ export function hydrateCurrentSession(token: AuthSession, user: SessionUser | nu
   };
 }
 
-/** Signs this browser in. The identity comes from a checked password or a checked link. */
-export async function startSession(identity: SessionIdentity): Promise<void> {
-  (await cookies()).set(SESSION_COOKIE, await createSessionToken(identity), {
+/**
+ * Signs this browser in. The identity comes from a checked password or a checked link. Whoever goes
+ * on to another of their accounts stays signed in no longer than they were: `until`, in seconds.
+ */
+export async function startSession(
+  identity: SessionIdentity,
+  { until }: { until?: number } = {},
+): Promise<void> {
+  const left = until === undefined ? SESSION_TTL_SECONDS : until - Math.floor(Date.now() / 1000);
+  (await cookies()).set(SESSION_COOKIE, await createSessionToken(identity, { until }), {
     httpOnly: true,
     secure: sessionCookieSecure(),
     sameSite: 'lax',
     path: '/',
-    maxAge: SESSION_TTL_SECONDS,
+    maxAge: Math.max(0, Math.min(left, SESSION_TTL_SECONDS)),
   });
 }
 

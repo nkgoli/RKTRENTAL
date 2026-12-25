@@ -55,6 +55,10 @@ export function roleHome(role: AuthRole): string {
   return '/sign-out';
 }
 
+/** Where somebody with several accounts says which one to open, and a page with it. */
+export const choosePath = (page?: string | null): string =>
+  page ? `/accounts?${new URLSearchParams({ next: page })}` : '/accounts';
+
 export function safeRedirectTarget(candidate: string | null | undefined, role: AuthRole): string {
   if (
     !candidate ||

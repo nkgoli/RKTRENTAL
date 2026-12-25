@@ -1,7 +1,7 @@
 import type { EmailDelivery, PrismaClient } from '@prisma/client';
 import {
   AccountError,
-  holdersOf,
+  holderOf,
   invitesTo,
   loginOf,
   sendInvite,
@@ -81,7 +81,7 @@ export async function listOwnerRows(
 
 export type SavedOwner = { id: string; name: string; email: string };
 
-/** Somebody else signs in with the email that was given. */
+/** Somebody else here signs in with the email that was given. */
 export class EmailTakenError extends AccountError {}
 
 /** Adds an owner, or changes how one is reached when `ownerId` says whom. */
@@ -101,13 +101,8 @@ export async function saveOwner(
       await tx.$executeRaw`UPDATE "User" SET name = ${name}, phone = ${phone} WHERE id = ${owner.id}`;
       return { id: owner.id, name, email: owner.email };
     }
-    const [holder] = await holdersOf(tx, email);
-    if (holder)
-      throw new EmailTakenError(
-        holder.organizationId === organizationId
-          ? `${holder.name} already uses this email.`
-          : 'Someone else signs in with this email.',
-      );
+    const holder = await holderOf(tx, organizationId, email);
+    if (holder) throw new EmailTakenError(`${holder.name} already uses this email.`);
     const select = { id: true, name: true, email: true };
     return owner
       ? // Whoever has the old email must not get in with it any more, nor with a link sent to it.

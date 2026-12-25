@@ -20,6 +20,17 @@ it.each([
   expect(searchParams.get('next')).toBe(next);
 });
 
+it('leads whoever has several accounts to choose the one for the page', async () => {
+  verify.mockResolvedValue({ role: 'MANAGER', several: true });
+  const open = async (path: string) =>
+    (await middleware(new NextRequest(`https://rentals.example${path}`))).headers.get('location');
+  expect(await open('/pay?month=2026-12&_rsc=1x2y')).toBe(
+    'https://rentals.example/accounts?next=%2Fpay%3Fmonth%3D2026-12',
+  );
+  // One of their own pages opens as always.
+  expect(await open('/dashboard')).toBeNull();
+});
+
 it.each([
   ['TENANT', '/dashboard', '/home'],
   ['MANAGER', '/lease', '/dashboard'],

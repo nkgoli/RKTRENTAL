@@ -33,7 +33,7 @@ export default async function WelcomePage({
         </Button>
       </AuthCard>
     );
-  const { user, used } = invite;
+  const { user, used, known } = invite;
   const next = await landingPage(
     { organizationId: user.organizationId, subjectId: user.id, role: user.role },
     typeof query.lease === 'string' ? query.lease : '',
@@ -53,6 +53,7 @@ export default async function WelcomePage({
       <WelcomeForm
         token={token}
         email={user.email}
+        known={known}
         lease={/^\/sign\/leases\/([^/]+)$/.exec(next)?.[1]}
       />
       {session && <p className={styles.footnote}>This signs {session.name} out.</p>}

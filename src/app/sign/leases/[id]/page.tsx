@@ -1,7 +1,9 @@
 import { notFound, redirect } from 'next/navigation';
 import { SigningPage } from '@/components/lease-signing/SigningPage';
 import { ToastProvider } from '@/components/ui';
-import { buildLeaseAccessWhere } from '@/lib/auth/policy';
+import { accountsFor } from '@/lib/auth/choose';
+import { accountsOf } from '@/lib/auth/logins';
+import { buildLeaseAccessWhere, choosePath } from '@/lib/auth/policy';
 import { getSession } from '@/lib/auth/server-session';
 import { db } from '@/lib/db/client';
 import { readSigningAgreement } from '@/lib/esign/service';
@@ -12,8 +14,9 @@ export const dynamic = 'force-dynamic';
 
 export default async function SignLeasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const page = `/sign/leases/${id}`;
   const session = await getSession();
-  if (!session) redirect(`/sign-in?next=${encodeURIComponent(`/sign/leases/${id}`)}`);
+  if (!session) redirect(`/sign-in?next=${encodeURIComponent(page)}`);
   const where = buildLeaseAccessWhere(session, id);
   const lease =
     where &&
@@ -29,7 +32,12 @@ export default async function SignLeasePage({ params }: { params: Promise<{ id: 
         },
       },
     }));
-  if (!lease) notFound();
+  if (!lease) {
+    // It may have been sent to another of their accounts.
+    if (session.several && (await accountsFor(await accountsOf(session), page)).length)
+      redirect(choosePath(page));
+    notFound();
+  }
   const { view, problem } = await readSigningAgreement(session, id).then(
     (agreement) => ({ view: agreement, problem: null }),
     (error: unknown) => {

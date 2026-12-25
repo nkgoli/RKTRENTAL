@@ -21,6 +21,7 @@ export default async function LeasesToSignPage() {
         </span>
         <nav aria-label="Account">
           {session.role === 'TENANT' && <a href="/lease">My lease</a>}
+          {session.several && <a href="/accounts">Switch account</a>}
           <a href="/sign-out">Sign out</a>
         </nav>
       </header>

@@ -17,6 +17,8 @@ export type SessionIdentity = {
   name: string;
   role: AuthRole;
   tenantId?: string;
+  /** Their password opens other accounts as well. */
+  several?: boolean;
 };
 
 export type AuthSession = SessionIdentity & {
@@ -86,7 +88,7 @@ function isSession(value: unknown, nowSeconds: number): value is AuthSession {
 
 export async function createSessionToken(
   identity: SessionIdentity,
-  options: { secret?: string; nowSeconds?: number } = {},
+  options: { secret?: string; nowSeconds?: number; until?: number } = {},
 ): Promise<string> {
   const secret = options.secret ?? sessionSecret();
   if (!secret || secret.length < 32) {
@@ -98,7 +100,7 @@ export async function createSessionToken(
   const session: AuthSession = {
     ...identity,
     issuedAt,
-    expiresAt: issuedAt + SESSION_TTL_SECONDS,
+    expiresAt: Math.min(options.until ?? Infinity, issuedAt + SESSION_TTL_SECONDS),
   };
   const payload = bytesToBase64Url(encoder.encode(JSON.stringify(session)));
   const signature = new Uint8Array(

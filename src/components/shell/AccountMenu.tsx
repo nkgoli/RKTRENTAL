@@ -21,6 +21,7 @@ export function AccountMenu({
   description,
   links = [],
   phone,
+  several,
   children,
 }: {
   initials: string;
@@ -30,6 +31,8 @@ export function AccountMenu({
   links?: { label: string; href: string }[];
   /** A manager's number for their tenants. Nobody else has one. */
   phone?: string | null;
+  /** They have other accounts to go to. */
+  several?: boolean;
   /** Settings of their own, above signing out. */
   children?: ReactNode;
 }) {
@@ -99,6 +102,11 @@ export function AccountMenu({
             >
               Your phone <small>{phone ?? 'Add'}</small>
             </button>
+          )}
+          {several && (
+            <a className={styles.out} href="/accounts">
+              Switch account
+            </a>
           )}
           <form action={signOutAction}>
             <SignOutButton />

@@ -12,11 +12,13 @@ const mocks = vi.hoisted(() => ({
   redirect: vi.fn((href: string): never => {
     throw new Error(`redirect:${href}`);
   }),
+  WrongPassword: class extends Error {},
 }));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
 vi.mock('@/lib/auth/accounts', () => ({
   readInvite: mocks.read,
   acceptInvite: mocks.accept,
+  WrongPasswordError: mocks.WrongPassword,
   landingPage: mocks.landing,
 }));
 vi.mock('@/lib/auth/server-session', () => ({
@@ -47,7 +49,7 @@ const go = () => userEvent.click(screen.getByRole('button', { name: /^Continue/ 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.read.mockResolvedValue({ user: alex, used: false });
+  mocks.read.mockResolvedValue({ user: alex, used: false, known: false });
   mocks.landing.mockResolvedValue('/home');
   mocks.session.mockResolvedValue(null);
 });
@@ -84,6 +86,27 @@ describe('the page an invite opens', () => {
     expect(password().type).toBe('text');
     await userEvent.type(password(), ' but longer now');
     expect(password().getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('asks whoever has a password already for that one', async () => {
+    mocks.read.mockResolvedValue({ user: alex, used: false, known: true });
+    mocks.accept.mockRejectedValue(new mocks.WrongPassword());
+    await show();
+    const own = screen.getByLabelText('Your password') as HTMLInputElement;
+    expect(own.autocomplete).toBe('current-password');
+    expect(screen.queryByText('At least 12 characters')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Forgot password?' }).getAttribute('href')).toBe(
+      '/recover',
+    );
+    await go();
+    expect(screen.getByText('Enter your password.')).toBeTruthy();
+    expect(mocks.accept).not.toHaveBeenCalled();
+    // However short: it is theirs, and only the server knows it.
+    await userEvent.type(own, 'short');
+    await go();
+    await screen.findByText('That isn’t the password for this email.');
+    expect(mocks.accept).toHaveBeenCalledWith('invite-token', 'short');
+    await waitFor(() => expect(document.activeElement).toBe(own));
   });
 
   it('says so when the link was used meanwhile, and offers another', async () => {

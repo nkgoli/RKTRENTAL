@@ -179,6 +179,57 @@
   font-weight: 400;
 }
 
+.accounts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.accounts button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
+  border: 1px solid var(--rr-border);
+  border-radius: var(--rr-control-radius);
+  background: var(--design-surface);
+  color: var(--design-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.accounts button:hover {
+  border-color: var(--rr-border-strong);
+  background: var(--rr-subtle);
+}
+
+.accounts span {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.accounts b {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.accounts small {
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.accounts svg:last-child {
+  color: var(--design-muted);
+}
+
 .showPasswords {
   display: flex;
   align-items: center;

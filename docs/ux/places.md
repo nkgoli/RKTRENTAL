@@ -95,9 +95,30 @@ The same everywhere, and nothing else is colored (`src/styles/color.css`, `data-
   takes the rent and the last day from an offer they agreed to.
 - The market rent comes from `src/lib/comps` and is loaded once a home is opened.
 
+## Writing a lease
+
+`/leases/new` (`src/components/lease-editor`) covers the frame: `useCover` puts everything behind it
+out of reach. It is one draft (`WizardDraft`) with two sides, and every change goes through
+`useHistory`, so all of it can be undone.
+
+- **The paper** (`Paper.tsx`) is the lease as it will be signed, with its wording open for editing.
+  A yellow block is a fact set beside it, underlined is a value of the wording.
+- **The terms** (`People`, `Dates`, `Rent`, `Living`) name what they set with `data-shows`: a value
+  (`monthly_rent`), a condition (`PETS_ALLOWED`) or a clause (`#insurance`). That is how a click on
+  the paper finds its control, and how the control in use marks its value on the paper.
+- Pets, smoking, subletting, quiet hours, insurance, parking and utilities are switches. Smoking and
+  subletting are allowed when the clause against them is out of the lease.
+- **`problems.ts`** collects what is missing, in the order of the page. It is shown once somebody
+  presses **Send to sign**; before that only dates that can't be right and a tenant who is listed
+  as another occupant are.
+- **`useSaving`** stores a new lease from its first valid dates on and gives the page its address.
+  A newer copy from somebody else is never overwritten without asking.
+- Without a home, or with a draft for it already, the page asks first (`UnitPicker.tsx`).
+
 ## Checks
 
-`tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/shell`, `tests/find`, `tests/look`,
+`tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/lease-editor`,
+`tests/lease-create`, `tests/shell`, `tests/find`, `tests/look`,
 `tests/db/{today,homes,money,leasing,choose-applicants,renewal-offers,find,recorded-repairs}.test.ts`
-and the browser tests `tests/{today,homes,money,leasing}/*.spec.ts`, which run at 1440 px and at
-390 px.
+and the browser tests `tests/{today,homes,money,leasing,lease-create}/*.spec.ts`, which run at
+1440 px and at 390 px.

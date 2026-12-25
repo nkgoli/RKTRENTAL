@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
 import { createHome } from '../db/home';
-import { fits, openBuilder, seen, signInTo } from '../lease-create/builder';
+import { fits, openLease, seen, signInTo } from '../lease-create/editor';
 
 /** Leases that go on after their end date: kept, charged, renewed and ended. */
 
@@ -140,9 +140,9 @@ for (const width of [1440, 390])
 test('a renewal starts with the next rent, not months ago', async ({ page }) => {
   const h = await office({ term: 'FIXED_THEN_MONTHLY', monthlyFrom: day(0) });
   await signInTo(page, '/leases', h.manager.email, PASSWORD.manager);
-  await openBuilder(page, `renew=${h.lease.id}&fresh=1`);
-  await expect(page.getByText('Current lease Month to month')).toBeVisible();
-  await expect(page.getByLabel('Start date')).toHaveValue(
+  await openLease(page, `renew=${h.lease.id}&fresh=1`);
+  await expect(page.getByText('The current lease is month to month')).toBeVisible();
+  await expect(page.getByLabel('Starts')).toHaveValue(
     input(now.getUTCDate() === 1 ? day(0) : day(1)),
   );
 });

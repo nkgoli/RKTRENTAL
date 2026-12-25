@@ -17,6 +17,10 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - A screening report from outside the app can be written down, once the applicant has agreed to it. Without a screening provider nobody could be approved before.
 - **Write lease** makes tenants of whoever was chosen and starts their lease on the day they want to move in.
 - A new lease can be offered to the tenants of one that ends: the new rent and until when. They get an email and agree or decline in the app, or you write down what they told you. Once they agree, the next lease begins with those terms.
+- A lease is written on one page instead of six steps. The lease is on the left, and what it says about this home on the right: tenants, dates, rent, what is allowed, clauses, utilities and fees. Both change together. Click a value in the lease to get to where it is set. On a phone you switch between the two.
+- Pets, smoking, subletting, quiet hours, insurance, parking and utilities are switches, each with its clause. **Your own** adds a clause in your words.
+- **Send to sign** lists everything that is missing, each with the way to it. After that it shows who signs, what is charged, which files are signed with the lease and what is past the state's limits.
+- The list of homes to start a lease for leads straight to the lease, or to the draft that is already there.
 - An invitation to apply is sent in one step. The form asks for the phone number, the monthly income and the day to move in, and says next to each what is missing. In a sandbox invitations work without any settings.
 - The page of a building or home in Payments, Repairs, Leases, Files and Applications has the same heading as the page of all of them, and **Show all** leads there.
 - **Add** is on every page, for a payment, a repair, a cost, a lease or a home.

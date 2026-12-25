@@ -1,10 +1,11 @@
 import { notFound, redirect } from 'next/navigation';
-import { homeKind } from '@/components/art/HomeArt';
-import { LeaseBuilder, UnitPicker } from '@/components/lease-builder';
+import { LeaseEditor } from '@/components/lease-editor/LeaseEditor';
+import { UnitPicker } from '@/components/lease-editor/UnitPicker';
 import { requireManagerRole } from '@/lib/auth/access';
 import { tenantsWithTakenEmail } from '@/lib/auth/accounts';
 import { db } from '@/lib/db/client';
 import { tenantProblem } from '@/lib/esign/signers';
+import { homeNames } from '@/lib/homes/plan';
 import { findOpenDraft, loadLeaseDraft } from '@/lib/lease-create/drafts';
 import { newLeaseDraft, renewalDraft } from '@/lib/lease-create/start';
 import { listTemplates } from '@/lib/lease-create/template-service';
@@ -13,7 +14,7 @@ import { monthlySince } from '@/lib/leases/current';
 import { leasesDb } from '@/lib/leases/queries';
 import { sessionChannel } from '@/lib/mail/channel';
 import { propertiesDb } from '@/lib/properties/data';
-import { unitLabel, unitName } from '@/lib/properties/format';
+import { unitLabel } from '@/lib/properties/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +40,7 @@ const shortDate = (date: Date, more?: Intl.DateTimeFormatOptions) =>
 async function pickerUnits(
   organizationId: string,
   units: Awaited<ReturnType<ReturnType<typeof leasesDb>['formOptions']>>['units'],
+  names: ReturnType<typeof homeNames>,
   preferred: string | null,
 ) {
   const [drafts, active] = await Promise.all([
@@ -61,8 +63,7 @@ async function pickerUnits(
     return {
       id: unit.id,
       property: unit.property.name,
-      propertyId: unit.propertyId,
-      name: unit.isImplicit ? 'Entire home' : unitName(unit.number),
+      no: names.get(unit.id)!.no,
       status: unit.status,
       lease:
         current &&
@@ -108,6 +109,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
 
   const unitId = saved?.unitId ?? source?.unitId ?? search.unit ?? applicant?.unitId ?? undefined;
   const unit = units.find((entry) => entry.id === unitId);
+  const names = homeNames(units);
   const openDraft =
     !saved && !search.fresh && unit
       ? await findOpenDraft(organizationId, renewId ? { renewId } : { unitId: unit.id })
@@ -117,7 +119,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
       <UnitPicker
         initialUnit={openDraft ? unit?.id : undefined}
         backHref={
-          search.property ? `/properties/${encodeURIComponent(search.property)}/leases` : '/leases'
+          search.property ? `/properties/${encodeURIComponent(search.property)}/leases` : '/leasing'
         }
         context={{
           applicant: search.applicant,
@@ -132,6 +134,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
               (!search.property || entry.propertyId === search.property) &&
               (!renewId || entry.id === unitId),
           ),
+          names,
           openDraft,
         )}
       />
@@ -211,12 +214,12 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
   if (!draft) notFound();
 
   return (
-    <LeaseBuilder
+    <LeaseEditor
       // The same page once its first save gives it an address of its own.
       key={`${unit.id}:${renewId ?? ''}`}
+      place={names.get(unit.id)!.name}
       placeLabel={unitLabel(unit.property, unit)}
       property={{ id: unit.propertyId, name: unit.property.name }}
-      homeKind={homeKind(units.filter((entry) => entry.propertyId === unit.propertyId).length)}
       owner={owner && { ...owner, you: unit.property.ownerId === subjectId }}
       owners={owners}
       tenants={tenants.map(({ id, name, email }) => ({
@@ -247,8 +250,6 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
       leaseId={saved?.leaseId ?? null}
       renewId={renewId}
       draft={draft}
-      step={saved?.step ?? 0}
-      furthestStep={saved?.furthestStep ?? 0}
       savedAt={saved?.savedAt ?? null}
       sent={saved?.sent ?? false}
       files={files.map((file) => ({
@@ -270,8 +271,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
       }
       noticeApplicantId={waiting?.id}
       today={dateInput(new Date())}
-      backHref={`/properties/${unit.propertyId}/leases`}
-      exitHref="/leases?tab=drafts"
+      exitHref={`/leasing?home=${encodeURIComponent(unit.id)}`}
     />
   );
 }

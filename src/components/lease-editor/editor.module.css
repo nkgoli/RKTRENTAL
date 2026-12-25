@@ -1,0 +1,542 @@
+/* The lease on the left and what it says on the right. The frame is lease-document's. */
+
+/* ---------- The panel's parts ---------- */
+.panel > :first-child {
+  border-top: 0;
+}
+.sec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--rr-border);
+}
+.sec h2,
+.head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+.half {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  margin: -6px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--design-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.toggle > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.toggle :global(.switch) {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border: 0;
+  border-radius: 13px;
+  background: #c5c8cf;
+  transition: background-color 0.15s;
+}
+.toggle :global(.switch)::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: none;
+  transform: none;
+  transition: left 0.15s;
+}
+.toggle :global(.switch.on) {
+  background: var(--design-primary);
+}
+.toggle :global(.switch.on)::after {
+  left: 21px;
+}
+.limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: -4px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.limit > span {
+  flex-basis: 100%;
+  color: var(--rr-bad);
+}
+.limit button {
+  font-size: 13px;
+  line-height: 18px;
+}
+.limit a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--design-muted);
+  text-decoration: none;
+}
+.limit a:hover {
+  color: var(--design-text);
+  text-decoration: underline;
+}
+
+/* What is left to do before it can be sent. */
+.todo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.todo button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--design-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.todo li + li {
+  border-top: 1px solid var(--rr-border);
+}
+.todo button > span {
+  flex: 1;
+  min-width: 0;
+}
+.todo button:hover > span {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.todo svg:first-child {
+  color: var(--rr-bad);
+}
+.todo svg:last-child {
+  color: var(--design-muted);
+}
+
+/* ---------- A line that opens ---------- */
+.fold {
+  border-top: 1px solid var(--rr-border);
+}
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 24px;
+  cursor: pointer;
+  list-style: none;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary:focus-visible {
+  outline-offset: -2px;
+}
+.fold > summary b {
+  flex: none;
+  font-weight: 600;
+}
+.fold > summary span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--design-muted);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fold > summary svg {
+  flex: none;
+  color: var(--design-muted);
+  transition: transform 0.15s;
+}
+.fold[open] > summary svg {
+  transform: rotate(90deg);
+}
+.fold[open] > summary span {
+  visibility: hidden;
+}
+.folded {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 4px 24px 20px;
+}
+
+/* ---------- Tenants ---------- */
+.find {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--rr-field);
+  padding: 0 12px;
+  border: 1px solid #8b8f99;
+  border-radius: var(--rr-control-radius);
+  background: var(--design-surface);
+}
+.find:focus-within {
+  border-color: var(--design-primary);
+  outline: 1px solid var(--design-primary);
+}
+.find:has([aria-invalid]) {
+  border-color: var(--rr-bad);
+}
+.find svg {
+  flex: none;
+  color: var(--design-muted);
+}
+.find input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+.find input:focus-visible {
+  outline: none;
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sec > .list {
+  margin: -4px 0;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--design-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pick > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.pick b,
+.pick small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick b {
+  font-weight: 600;
+}
+.pick small {
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+button.pick:hover b {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.primary {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.primary input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--design-primary);
+}
+.primary:has(:checked) {
+  color: var(--design-text);
+  font-weight: 600;
+}
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--soon, #ffefc4);
+  color: #523b00;
+}
+.note > span {
+  flex: 1;
+  min-width: 0;
+}
+.note :is(a, button) {
+  color: inherit;
+}
+.error {
+  margin: 0;
+  color: var(--rr-bad);
+  font-size: 13px;
+  line-height: 18px;
+}
+.quiet {
+  margin: 0;
+  color: var(--design-muted);
+}
+
+/* ---------- Who pays for what, and what the home has ---------- */
+.payers {
+  display: grid;
+  gap: 8px;
+}
+.payer {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.set {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.set > span {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.ownerless {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+/* ---------- Send to sign ---------- */
+.send {
+  display: grid;
+  gap: 20px;
+}
+.send h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+.send table {
+  width: 100%;
+}
+.signer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 52px;
+  padding: 6px 0;
+}
+.signer + .signer {
+  border-top: 1px solid var(--rr-border);
+}
+.signer > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.signer b {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.signer small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.signer em {
+  flex: none;
+  color: var(--design-muted);
+  font-size: 13px;
+  font-style: normal;
+  line-height: 18px;
+}
+.signer em[data-bad] {
+  flex: 1 1 100%;
+  padding-left: 44px;
+  color: var(--rr-bad);
+}
+.fix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  width: 100%;
+  padding: 2px 0 4px 44px;
+}
+.refused {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--rr-bad-bg);
+  color: var(--rr-bad);
+}
+
+/* ---------- After it is sent ---------- */
+.sent {
+  outline: none;
+}
+.sent > p {
+  margin: 0;
+  padding: 16px 24px 0;
+}
+.sent ul {
+  margin: 0;
+  padding: 8px 24px 0;
+  list-style: none;
+}
+.sent .deeds {
+  display: grid;
+  gap: 8px;
+  padding: 16px 24px 24px;
+}
+.deeds :global(.btn) {
+  width: 100%;
+}
+
+/* On a phone one side shows at a time. */
+.which {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .which {
+    display: block;
+    flex: none;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--rr-border);
+  }
+  .both {
+    flex-direction: column;
+  }
+  .both[data-side='terms'] > .desk,
+  .both[data-side='paper'] > .panel {
+    display: none;
+  }
+  .sec {
+    padding-inline: 16px;
+  }
+  .toggle {
+    min-height: 44px;
+    margin: -4px 0;
+  }
+  .fold > summary,
+  .folded {
+    padding-inline: 16px;
+  }
+  .sent > p,
+  .sent ul,
+  .sent .deeds {
+    padding-inline: 16px;
+  }
+  /* There is room for the home and the one thing to do. */
+  .wide {
+    display: none;
+  }
+  /* Read out, though there is no room to show it. */
+  .status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* ---------- Which home it is for ---------- */
+.picker {
+  flex: 1;
+  min-height: 0;
+  padding: 28px max(16px, calc(50% - 300px)) 40px;
+  overflow-y: auto;
+}
+.picker h1 {
+  margin: 0 0 16px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 40px;
+  letter-spacing: -0.02em;
+}
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.search > :first-child {
+  flex: 1 1 240px;
+}
+.homes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.homes > li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--rr-border);
+}
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+@media (max-width: 900px) {
+  .picker {
+    padding-top: 16px;
+  }
+  .picker h1 {
+    margin-bottom: 12px;
+    font-size: 26px;
+    line-height: 32px;
+  }
+}

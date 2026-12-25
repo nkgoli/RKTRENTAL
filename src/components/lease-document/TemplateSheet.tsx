@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { fieldHue } from '@/components/art/hues';
 import { fieldLabel, isLeaseField } from '@/lib/lease-create/fields';
 import { conditionTag, type IncludeWhen, type TemplateContent } from '@/lib/lease-create/templates';
 import { Sheet, TermsView } from './Sheet';
@@ -11,18 +10,16 @@ export const chipLook =
   (content: Pick<TemplateContent, 'values' | 'labels'>) =>
   (key: string): ChipLook => {
     const label = fieldLabel(key, content.labels);
-    const hue = fieldHue(key);
-    if (isLeaseField(key)) return { text: label, tone: 'lease', hue };
+    if (isLeaseField(key)) return { text: label, tone: 'lease' };
     const value = content.values[key]?.trim();
-    return value ? { text: value, tone: 'value', hue } : { text: label, tone: 'blank', hue };
+    return value ? { text: value, tone: 'value' } : { text: label, tone: 'blank' };
   };
 
 /** A field shown in wording that is only being read. */
-export const FieldChip = ({ text, tone, hue }: ChipLook) => (
+export const FieldChip = ({ text, tone }: ChipLook) => (
   <span
     className={styles.chip}
     data-tone={tone}
-    data-hue={hue}
     data-static=""
     data-long={text.length > 32 ? '' : undefined}
   >

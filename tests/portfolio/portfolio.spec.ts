@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { builder, next, openBuilder } from '../lease-create/builder';
+import { editor, openLease } from '../lease-create/editor';
 import { sampleLease, shortDate } from '../support/sample-lease';
 
 const managerEmail = 'jordan.mills@rocketrental.example';
@@ -23,7 +23,7 @@ test('unit detail shows floor, market rent and amenities', async ({ page }) => {
   await page.screenshot({ path: 'test-results/portfolio-unit-detail.png', fullPage: true });
 });
 
-test('create-lease links open the wizard prefilled', async ({ page }) => {
+test('create-lease links open the lease prefilled', async ({ page }) => {
   await signIn(page);
   await page.goto('/properties/seed-property-maple/units/seed-unit-maple-7');
   // 3A is vacant until the lease-create suite fills it; then the unit links to its lease instead.
@@ -40,14 +40,12 @@ test('create-lease links open the wizard prefilled', async ({ page }) => {
   }
 
   // `fresh` starts a new lease instead of resuming a draft another suite left on this unit.
-  await openBuilder(page, 'unit=seed-unit-maple-7&fresh=1');
-  await expect(builder(page)).toContainText('Maple Court · Unit 3A');
+  await openLease(page, 'unit=seed-unit-maple-7&fresh=1');
+  await expect(editor(page)).toContainText('Maple Court 3A');
 
-  await openBuilder(page, 'unit=seed-unit-maple-7&applicant=seed-application-olivia&fresh=1');
-  await expect(builder(page)).toContainText('Maple Court · Unit 3A');
-  // Olivia is an applicant, not a tenant yet; the People step says so.
-  await next(page, 'Rent');
-  await next(page, 'People');
+  await openLease(page, 'unit=seed-unit-maple-7&applicant=seed-application-olivia&fresh=1');
+  await expect(editor(page)).toContainText('Maple Court 3A');
+  // Olivia is an applicant, not a tenant yet, and the lease says so.
   await expect(page.getByText('Olivia Reed (olivia.reed@example.com) isn’t a tenant yet.')).toBeVisible();
 
   await page.goto('/tenants/seed-tenant-maple-11');

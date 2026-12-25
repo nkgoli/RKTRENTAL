@@ -1,4 +1,3 @@
-import type { Hue } from '@/components/art/hues';
 import { splitWording } from '@/lib/lease-create/fields';
 
 /**
@@ -10,7 +9,13 @@ import { splitWording } from '@/lib/lease-create/fields';
 /** Gives the caret somewhere to stand beside a chip; never part of the wording. */
 const GAP = '\u200B';
 
-export type ChipLook = { text: string; tone: 'lease' | 'value' | 'blank'; hue?: Hue };
+export type ChipLook = {
+  text: string;
+  /** Filled in by the lease, by the wording's own values, or still to fill in. */
+  tone: 'lease' | 'value' | 'blank';
+  /** What the control in use sets. */
+  at?: boolean;
+};
 
 const visible = (data: string) => data.replaceAll(GAP, '');
 
@@ -39,7 +44,7 @@ export function readWording(root: Node): string {
 function paintChip(chip: HTMLElement, look: ChipLook) {
   if (chip.textContent !== look.text) chip.textContent = look.text;
   if (chip.dataset.tone !== look.tone) chip.dataset.tone = look.tone;
-  if (chip.dataset.hue !== look.hue) chip.dataset.hue = look.hue ?? 'blue';
+  chip.toggleAttribute('data-at', Boolean(look.at));
   // Short names and values stay on one line; a sentence has to wrap.
   chip.toggleAttribute('data-long', look.text.length > 32);
 }
@@ -76,7 +81,7 @@ export function paintWording(
   root.replaceChildren(...nodes);
 }
 
-/** Updates chip text and colour in place, leaving the caret alone. */
+/** Updates chip text and color in place, leaving the caret alone. */
 export function repaintChips(root: HTMLElement, look: (key: string) => ChipLook) {
   for (const chip of root.querySelectorAll<HTMLElement>('[data-field]'))
     paintChip(chip, look(chip.dataset.field!));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floorFromNumber, floorPlan, tileNumbers } from '@/lib/homes/plan';
+import { floorFromNumber, floorPlan, homeNames, tileNumbers } from '@/lib/homes/plan';
 
 const plan = (numbers: string[], floors: Record<string, number> = {}) => {
   const { columns, homes } = floorPlan(numbers.map((no) => ({ no, floor: floors[no] ?? null })));
@@ -13,6 +13,31 @@ it('leaves off what every home of a building shares', () => {
   expect(tileNumbers(['Unit 1', 'Loft 2'])).toEqual(['Unit 1', 'Loft 2']);
   expect(tileNumbers([' 4B ', '5'])).toEqual(['4B', '5']);
   expect(tileNumbers([])).toEqual([]);
+});
+
+it('calls a home by its building and number, and a house by its own name', () => {
+  const unit = (id: string, propertyId: string, number: string, isImplicit = false) => ({
+    ...{ id, propertyId, number, isImplicit },
+    property: {
+      name: { row: 'Cedar Row', loft: 'Harbor Lofts', oak: 'Oak Bend House' }[propertyId]!,
+    },
+  });
+  const names = homeNames([
+    unit('a', 'row', 'Townhome 6'),
+    unit('b', 'loft', 'Loft 2'),
+    unit('c', 'row', 'Townhome 7'),
+    unit('d', 'loft', 'Unit 9'),
+    unit('e', 'oak', 'Main', true),
+  ]);
+  expect([...names.values()].map(({ name }) => name).sort()).toEqual([
+    'Cedar Row 6',
+    'Cedar Row 7',
+    'Harbor Lofts Loft 2',
+    'Harbor Lofts Unit 9',
+    'Oak Bend House',
+  ]);
+  expect(names.get('a')).toEqual({ no: '6', name: 'Cedar Row 6' });
+  expect(names.get('e')!.no).toBe('');
 });
 
 it('reads the floor from a number that has one', () => {

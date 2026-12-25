@@ -32,6 +32,8 @@ export type ClauseState = {
   number: number;
   /** Being edited: its tools show. */
   active: boolean;
+  /** What the control in use is about. */
+  marked?: boolean;
   titleProblem?: string;
   bodyProblem?: string;
   conflicts?: Conflict[];
@@ -44,6 +46,7 @@ export function ClauseEditor({
   item,
   number,
   active,
+  marked,
   titleProblem,
   bodyProblem,
   conflicts,
@@ -76,16 +79,17 @@ export function ClauseEditor({
       ref={root}
       className={cx(doc.clause, styles.block)}
       data-active={active || undefined}
+      data-on={marked || undefined}
       data-clause={item.id}
       aria-label={name}
       onFocusCapture={() => on.activate(item.id)}
       onPointerDownCapture={() => on.activate(item.id)}
       onKeyDown={onKeyDown}
     >
-      <span className={doc.number} aria-hidden="true">
-        {number}.
-      </span>
       <div className={cx(doc.clauseHead, styles.blockHead)}>
+        <span className={doc.number} aria-hidden="true">
+          {number}.
+        </span>
         <input
           ref={title}
           className={cx(doc.clauseTitle, styles.titleInput)}

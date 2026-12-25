@@ -107,7 +107,7 @@ vi.mock('@/app/(manager)/leases/[id]/LeaseDocumentGrid', () => ({
 }));
 
 import LeaseDetailPage from '@/app/(manager)/leases/[id]/page';
-import { leaseDraft, tenant as signer, withTenant } from '../lease-builder/fixture';
+import { leaseDraft, tenant as signer, withTenant } from '../lease-editor/fixture';
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
 async function render(query: { tab?: string; propertyId?: string; unitId?: string } = {}) {

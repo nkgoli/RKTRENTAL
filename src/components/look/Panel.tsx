@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Icon } from '../shell/Icons';
 import { cx } from '../ui/cx';
+import { cover } from './cover';
 import styles from './look.module.css';
 
 const PHONE = '(max-width: 900px)';
@@ -29,32 +30,17 @@ export function Panel({
   const inner = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const phone = window.matchMedia(PHONE);
-    const behind: Element[] = [];
-    const cover = () => {
-      for (const element of behind.splice(0)) element.removeAttribute('inert');
+    let uncover = () => {};
+    const follow = () => {
+      uncover();
+      uncover = phone.matches && root.current ? cover(root.current) : () => {};
       document.documentElement.style.overflow = phone.matches ? 'hidden' : '';
-      if (!phone.matches || !root.current) return;
-      // Everything beside it, and beside everything it is in. Messages are shown over it.
-      for (
-        let own: Element | null = root.current;
-        own && own !== document.body;
-        own = own.parentElement
-      )
-        for (const other of own.parentElement?.children ?? [])
-          if (
-            other !== own &&
-            !other.hasAttribute('inert') &&
-            !other.matches('script, style, [data-toasts]')
-          ) {
-            other.setAttribute('inert', '');
-            behind.push(other);
-          }
     };
-    cover();
-    phone.addEventListener('change', cover);
+    follow();
+    phone.addEventListener('change', follow);
     return () => {
-      phone.removeEventListener('change', cover);
-      for (const element of behind) element.removeAttribute('inert');
+      phone.removeEventListener('change', follow);
+      uncover();
       document.documentElement.style.overflow = '';
     };
   }, []);

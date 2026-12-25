@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
-import { fits, seen, signInTo } from '../lease-create/builder';
+import { fits, seen, signInTo } from '../lease-create/editor';
 import { office, PASSWORD } from './office';
 
 /** The homes, and what is written down beside one of them. */

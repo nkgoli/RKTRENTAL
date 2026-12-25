@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }
 import { LoginCard } from '@/app/(manager)/tenants/[id]/LoginCard';
 import { ToastProvider } from '@/components/ui';
 import type { TenantLogin } from '@/lib/auth/accounts';
-import { browserParts } from '../lease-builder/fixture';
+import { browserParts } from '../lease-editor/fixture';
 import { pressButton } from '../press';
 
 const mail = (state: 'sent' | 'kept' | 'failed' | 'unsure') => ({

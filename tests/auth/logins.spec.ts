@@ -3,7 +3,7 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
 import { createDraft, createHome } from '../db/home';
-import { fits, ready, seen, sign, signInTo, step } from '../lease-create/builder';
+import { fits, ready, seen, sign, signInTo } from '../lease-create/editor';
 
 /** Logins and leases by email, as a sandbox has them: nothing leaves, every email can be opened. */
 
@@ -73,6 +73,19 @@ async function choosePassword(page: Page, link: string, name: string, password: 
   await expect(page).not.toHaveURL(/\/welcome\//);
 }
 
+/** In the dialog that shows who signs. */
+async function sent(page: Page) {
+  await page
+    .getByRole('dialog', { name: 'Send to sign' })
+    .getByRole('button', { name: 'Send', exact: true })
+    .click();
+  await expect(page.getByRole('group', { name: 'Lease sent' })).toBeVisible({ timeout: 20_000 });
+}
+async function send(page: Page) {
+  await page.getByRole('button', { name: 'Send to sign' }).click();
+  await sent(page);
+}
+
 test('a new tenant and the owner sign a lease from their emails', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const { home, manager, nia } = await office();
@@ -84,9 +97,8 @@ test('a new tenant and the owner sign a lease from their emails', async ({ page,
   });
 
   await signInTo(page, `/leases/new?draft=${leaseId}`, manager.email, PASSWORD.manager);
-  await ready(page, 'Review');
-  await page.getByRole('button', { name: 'Send for signature' }).click();
-  await expect(step(page)).toHaveText('Lease sent', { timeout: 20_000 });
+  await ready(page);
+  await send(page);
   await expect(page.getByText('Sandbox: emails aren’t sent.')).toBeVisible();
   await seen(page);
   await page.setViewportSize(phone);
@@ -305,14 +317,15 @@ test('an owner is added, given a property and invited, and starts over with a ne
   await expect(row(zoe.name)).toHaveCount(1);
 });
 
-test('a lease finds who signs for the landlord on its last step', async ({ page }) => {
+test('a lease finds who signs for the landlord as it is sent', async ({ page }) => {
   const { home, manager, address } = await office();
   const { organizationId, property } = home;
   await client.property.update({ where: { id: property.id }, data: { ownerId: null } });
   const { leaseId, draft } = await createDraft(client, home);
   expect(draft.lessorName).toBe('Harbor Homes LLC');
   await signInTo(page, `/leases/new?draft=${leaseId}`, manager.email, PASSWORD.manager);
-  await ready(page, 'Review');
+  await ready(page);
+  await page.getByRole('button', { name: 'Send to sign' }).click();
   const signers = page.getByRole('list', { name: 'Signers' });
   await expect(signers).toContainText('No owner on this property');
   await signers.getByRole('button', { name: 'Choose an owner' }).click();
@@ -322,13 +335,12 @@ test('a lease finds who signs for the landlord on its last step', async ({ page 
   await added.getByLabel('Name').fill('Zoe Marsh');
   await added.getByLabel('Email').fill(zoe);
   await added.getByLabel('Email').press('Enter');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(added).toHaveCount(0);
   // What was entered is nobody else's business: it never becomes part of an address.
   await expect(page).toHaveURL(new RegExp(`/leases/new\\?draft=${leaseId}`));
   await expect(signers).toContainText(`Landlord · ${zoe}`);
   await seen(page);
-  await page.getByRole('button', { name: 'Send for signature' }).click();
-  await expect(step(page)).toHaveText('Lease sent', { timeout: 20_000 });
+  await sent(page);
   expect(
     await client.leaseAgreementParty.findFirst({ where: { organizationId, role: 'OWNER' } }),
   ).toMatchObject({ expectedName: 'Zoe Marsh', expectedEmail: zoe });

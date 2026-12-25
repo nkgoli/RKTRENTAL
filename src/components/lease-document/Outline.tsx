@@ -1,9 +1,8 @@
 'use client';
 
 import { useMemo, useRef, useState, type DragEvent } from 'react';
-import { SECTION_HUES } from '@/components/art/hues';
 import { cx } from '@/components/ui';
-import { Glyph } from '@/components/lease-builder/icons';
+import { Glyph } from '@/components/lease-document/icons';
 import {
   SECTION_TITLES,
   SECTIONS,
@@ -71,7 +70,7 @@ export function Outline({
         const shown = list.filter(matches);
         if (!shown.length && (words.length || !onAdd)) return null;
         return (
-          <section key={section} data-hue={SECTION_HUES[section]}>
+          <section key={section}>
             <header className={styles.outlineHead}>
               <h2>{SECTION_TITLES[section]}</h2>
               <span>{list.length}</span>

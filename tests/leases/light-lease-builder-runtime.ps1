@@ -4,10 +4,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $checkout = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$binding = Join-Path $checkout 'tests/lease-builder/.runtime-db'
+$binding = Join-Path $checkout 'tests/lease-editor/.runtime-db'
 $data = Join-Path $binding 'data'
 $statePath = Join-Path $binding 'runtime.json'
-$server = Join-Path $checkout 'tests/lease-builder/runtime-server.mjs'
+$server = Join-Path $checkout 'tests/lease-editor/runtime-server.mjs'
 $pgctl = Join-Path $binding 'node_modules/@embedded-postgres/windows-x64/native/bin/pg_ctl.exe'
 function Listeners($port) { @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) }
 function Build($directory) { (Get-Content -LiteralPath (Join-Path $directory '.next/BUILD_ID') -Raw).Trim() }

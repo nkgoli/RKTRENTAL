@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { fieldHue } from '@/components/art/hues';
 import { Dots } from '@/components/ui/Dots';
 import { fieldLabel, isLeaseField } from '@/lib/lease-create/fields';
 import type { LeaseCharge, LeaseSummary } from '@/lib/lease-create/lease-summary';
@@ -23,9 +22,8 @@ export const leaseLook =
   ) =>
   (key: string): ChipLook => {
     const value = fieldValue(key, context, template);
-    const hue = fieldHue(key);
-    if (!value) return { text: fieldLabel(key, template?.labels), tone: 'blank', hue };
-    return { text: value, tone: isLeaseField(key) ? 'lease' : 'value', hue };
+    if (!value) return { text: fieldLabel(key, template?.labels), tone: 'blank' };
+    return { text: value, tone: isLeaseField(key) ? 'lease' : 'value' };
   };
 
 export function ChargeTable({ rows, label }: { rows: LeaseCharge[]; label?: string }) {
@@ -50,17 +48,20 @@ export function ChargeTable({ rows, label }: { rows: LeaseCharge[]; label?: stri
 export function LeaseOpening({
   summary,
   gaps,
+  shown = (label, value) => (value ? wholeDays(value) : <FieldChip text={label} tone="blank" />),
 }: {
   summary: LeaseSummary;
   /** Shows what is still missing; a finished lease has nothing missing. */
   gaps?: boolean;
+  /** How a value is shown, and one that is still missing. */
+  shown?: (label: string, value: string) => ReactNode;
 }) {
   return (
     <>
       <Facts
         items={summary.facts.map(({ label, value, needed }): [string, ReactNode] => [
           label,
-          value ? wholeDays(value) : needed && gaps && <FieldChip text={label} tone="blank" />,
+          (value || (needed && gaps)) && shown(label, value),
         ])}
       />
       {summary.charges.length > 0 && (

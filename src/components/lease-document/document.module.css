@@ -1,75 +1,66 @@
-/* The lease as a page: the same sheet is edited, built, reviewed and signed. */
+/* The lease as a page: the same paper is written on, read and signed. */
 
 .sheet {
   width: 100%;
-  max-width: 800px;
+  max-width: 672px;
   margin: 0 auto;
-  padding: 56px 64px 72px;
-  border: 1px solid var(--rr-border);
-  border-radius: 14px;
+  padding: 44px 64px 40px;
+  border-radius: 4px;
   background: var(--design-surface);
   box-shadow:
-    0 1px 2px rgb(19 52 129 / 5%),
-    0 18px 40px -28px rgb(19 52 129 / 28%);
+    0 0 0 1px var(--rr-border),
+    0 8px 28px rgb(22 24 29 / 0.07);
   color: var(--design-text);
-}
-.sheetTitle {
-  margin: 0;
-  font-size: 30px;
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-.section {
-  margin-top: 40px;
-}
-.section + .section {
-  padding-top: 32px;
-  border-top: 1px solid var(--rr-border);
-}
-.sectionTitle {
-  margin: 0 0 8px;
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.3;
-}
-
-/* A clause: number, title row, wording. */
-.clause {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
-  padding: 14px 0;
-}
-/* The clause a field beside the page is about. */
-.clause[data-on] {
-  margin: 0 -16px;
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--hue-tint) 55%, #fff);
-  box-shadow: inset 3px 0 0 var(--hue);
-}
-.wording mark {
-  padding: 1px 3px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--hue) 24%, #fff);
-  color: inherit;
-}
-.number {
-  color: var(--design-muted);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
   line-height: 24px;
 }
+/* A dialog is the paper itself. */
+:global(.dialog-body) > .sheet {
+  max-width: none;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.sheetTitle {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 36px;
+  letter-spacing: -0.02em;
+}
+.section {
+  margin-top: 32px;
+}
+.sectionTitle {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+}
+
+/* A clause: its number and title on a line, and the wording under it. */
+.clause {
+  padding: 8px 0;
+}
+/* The clause something beside the paper is about. */
+.clause[data-on] {
+  margin: 0 -12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fff9e8;
+}
 .clauseHead {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: baseline;
+  gap: 4px 12px;
   min-width: 0;
-  min-height: 24px;
 }
 .clauseTitle {
+  flex: 1;
   min-width: 0;
+  margin: 0;
   font-family: var(--design-font);
   font-size: 15px;
   font-weight: 600;
@@ -77,84 +68,77 @@
   letter-spacing: 0;
   overflow-wrap: anywhere;
 }
+.number {
+  font-weight: 600;
+}
 .clauseBody {
-  grid-column: 2;
   min-width: 0;
 }
 .wording {
-  margin: 4px 0 0;
-  color: #2b3950;
-  font-size: 15px;
-  line-height: 1.7;
+  margin: 2px 0 0;
   overflow-wrap: break-word;
   white-space: pre-wrap;
 }
 .wording[data-bold],
 .clauseBody[data-bold] .wording {
-  color: var(--design-text);
   font-weight: 700;
 }
 
-/* Editable wording and its fields. */
+/* Wording that can be written in. */
 .editable {
   position: relative;
-  min-height: 26px;
-  border-radius: 6px;
+  min-height: 24px;
   outline: none;
-  caret-color: var(--design-primary);
 }
 .editable[data-empty]::before {
   content: attr(data-placeholder);
   position: absolute;
-  color: #75839a;
+  color: var(--design-muted);
   pointer-events: none;
 }
+
+/* What the lease fills in is yellow; what comes with the wording is underlined in it. */
 .chip {
-  padding: 1px 6px 2px;
-  border-radius: 6px;
-  background: var(--hue-tint);
-  color: var(--hue-ink);
-  font-weight: 500;
+  margin: 0 -1px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #fff1c9;
+  color: inherit;
   white-space: nowrap;
   cursor: pointer;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  transition: background-color 0.12s;
+  transition: background-color 0.2s;
 }
 .chip[data-long] {
   white-space: normal;
 }
-.chip:hover {
-  background: color-mix(in srgb, var(--hue) 24%, #fff);
-}
-/* Already filled in: the same colour, only underlined. */
 .chip[data-tone='value'] {
-  background: color-mix(in srgb, var(--hue-tint) 45%, #fff);
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--hue) 45%, #fff);
-  color: var(--design-text);
-}
-.chip[data-tone='value']:hover {
-  background: var(--hue-tint);
+  margin: 0;
+  padding: 0 1px;
+  border-radius: 2px;
+  background: linear-gradient(#ffdf85, #ffdf85) no-repeat 0 100% / 100% 2px;
 }
 .chip[data-tone='blank'] {
-  background: var(--rr-warn-bg);
-  color: var(--rr-warn);
+  box-shadow: inset 0 0 0 1px #d9b44a;
+  font-weight: 600;
 }
-.chip[data-tone='blank']:hover {
-  background: #ffe6c4;
+.chip:not([data-static]):hover {
+  background: #ffe08a;
 }
-
+.chip[data-at],
+.chip[data-at]:hover {
+  background: #ffc83a;
+}
 .chip[data-static] {
   cursor: default;
 }
-.chip[data-static]:hover {
-  background: var(--hue-tint);
-}
-.chip[data-static][data-tone='value']:hover {
-  background: color-mix(in srgb, var(--hue-tint) 45%, #fff);
-}
-.chip[data-static][data-tone='blank']:hover {
-  background: var(--rr-warn-bg);
+/* A value above the clauses that leads to its field. */
+button.chip {
+  border: 0;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
 }
 /* The condition a clause depends on. */
 .when {
@@ -162,7 +146,9 @@
   max-width: 45%;
   overflow: hidden;
   color: var(--design-muted);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -173,23 +159,22 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 14px;
-  margin-top: 10px;
+  margin-top: 8px;
   padding: 8px 12px;
-  border-radius: 9px;
-  background: var(--rr-warn-bg);
-  color: var(--design-text);
+  border-radius: 8px;
+  background: var(--rr-bad-bg);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 20px;
 }
 .conflict > svg {
   flex: none;
   width: 16px;
   height: 16px;
   margin-right: -6px;
-  color: var(--rr-warn);
+  color: var(--rr-bad);
 }
 .conflict strong {
-  color: var(--rr-warn);
+  color: var(--rr-bad);
   font-weight: 600;
 }
 .conflictSide {
@@ -201,40 +186,33 @@
 .conflictSide > span:last-child:not(.chip) {
   color: var(--design-muted);
 }
-.conflictSide > button {
+.conflictSide > button,
+.conflictActions button,
+.conflicts header button {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--design-muted);
+  color: var(--design-text);
   font: inherit;
   text-align: left;
   text-decoration: underline;
-  text-decoration-color: #c9b697;
+  text-decoration-color: #c5c8cf;
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.conflictSide > button:hover {
-  color: var(--design-text);
+.conflictActions button,
+.conflicts header button {
+  font-weight: 600;
+}
+.conflictSide > button:hover,
+.conflictActions button:hover,
+.conflicts header button:hover {
+  text-decoration-color: currentcolor;
 }
 .conflictActions {
   display: inline-flex;
   gap: 14px;
   margin-left: auto;
-}
-.conflictActions button,
-.conflicts header button {
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  color: var(--design-primary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.conflictActions button:hover,
-.conflicts header button:hover {
-  text-decoration: underline;
 }
 .conflicts {
   display: flex;
@@ -243,7 +221,6 @@
 }
 .conflicts ul {
   flex: 1;
-  max-height: 420px;
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -265,9 +242,13 @@
   flex: 1;
   margin: 0;
   font-family: var(--design-font);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
+  line-height: 20px;
   letter-spacing: 0;
+}
+.conflicts header button {
+  font-size: 13px;
 }
 .conflicts p {
   margin: 4px 0 0;
@@ -283,11 +264,10 @@
   margin: 2px -8px 0;
   padding: 5px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 13px;
   text-align: left;
 }
 .conflictRow > span:first-child {
@@ -303,7 +283,7 @@ button.conflictRow {
   cursor: pointer;
 }
 button.conflictRow:hover {
-  background: var(--rr-hover);
+  background: var(--rr-subtle);
 }
 .conflicts footer {
   display: flex;
@@ -314,32 +294,34 @@ button.conflictRow:hover {
   border-top: 1px solid var(--rr-border);
 }
 
-/* Facts */
+/* Who, where and how long. */
 .facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px 32px;
-  margin: 28px 0 0;
-  padding: 22px 0;
+  gap: 12px 32px;
+  margin: 20px 0 0;
+  padding: 16px 0;
   border: solid var(--rr-border);
   border-width: 1px 0;
 }
 .facts dt {
   color: var(--design-muted);
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 18px;
 }
 .facts dd {
   margin: 2px 0 0;
-  font-size: 15px;
   font-weight: 500;
-  line-height: 1.45;
+  line-height: 22px;
   overflow-wrap: anywhere;
 }
-
+/* The value's yellow reaches past its words, which stay under the name. */
+.facts dd > .chip {
+  margin-left: -4px;
+}
 .section > .facts {
   margin: 0;
-  padding: 10px 0 0;
+  padding: 8px 0 0;
   border: 0;
 }
 
@@ -348,7 +330,7 @@ button.conflictRow:hover {
   width: 100%;
   border-collapse: collapse;
   font-size: 15px;
-  line-height: 1.45;
+  line-height: 20px;
 }
 .charges th,
 .charges td {
@@ -366,10 +348,8 @@ button.conflictRow:hover {
 }
 .charges td:nth-child(2) {
   color: var(--design-muted);
-  font-size: 14px;
 }
 .charges td:last-child {
-  font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
 }
@@ -382,56 +362,55 @@ button.conflictRow:hover {
 .signatures {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 32px 40px;
+  gap: 32px;
   margin: 0;
-  padding: 28px 0 0;
+  padding: 24px 0 0;
   list-style: none;
 }
 .signatures li {
   display: grid;
-  gap: 2px;
 }
 .signatureLine {
   min-height: 36px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   padding-bottom: 4px;
-  border-bottom: 1px solid var(--rr-border-strong);
+  border-bottom: 1px solid var(--design-text);
   color: var(--design-muted);
   font-family: 'Dancing Script', var(--design-font);
   font-size: 28px;
   font-weight: 500;
-  line-height: 1.15;
+  line-height: 32px;
   overflow-wrap: anywhere;
 }
 .signatureLine[data-signed] {
   padding-right: 30px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23088358'/%3E%3Cpath d='M7 12.500l3.400 3.400L17 9' stroke='%23fff' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23d9f0e2'/%3E%3Cpath d='M7 12.5l3.4 3.4L17 9' stroke='%2310402a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     no-repeat right 2px center / 20px 20px;
-  color: var(--rr-hero);
+  color: var(--design-text);
 }
 .signatures strong {
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 20px;
 }
 .signatures li > span:last-child {
   color: var(--design-muted);
   font-size: 13px;
+  line-height: 18px;
 }
 
-/* Popovers */
+/* Something small beside a value, a button or the caret. */
 .popover {
   position: fixed;
   z-index: 60;
   width: min(300px, calc(100vw - 24px));
   overflow: auto;
-  border: 1px solid var(--rr-border);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--design-surface);
   box-shadow:
-    0 2px 4px rgb(19 52 129 / 6%),
-    0 16px 40px -8px rgb(19 52 129 / 22%);
+    0 0 0 1px var(--rr-border),
+    0 16px 40px rgb(22 24 29 / 0.16);
   color: var(--design-text);
-  font-family: var(--design-font);
-  font-size: 14px;
+  font: 400 15px/20px var(--design-font);
 }
 .pick {
   display: flex;
@@ -443,19 +422,17 @@ button.conflictRow:hover {
   flex: none;
   align-items: center;
   gap: 8px;
-  padding: 0 12px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--rr-border);
 }
 .pickSearch svg {
   flex: none;
-  width: 16px;
-  height: 16px;
   color: var(--design-muted);
 }
 .pickSearch input {
   flex: 1;
   min-width: 0;
-  height: 42px;
+  height: 44px;
   padding: 0;
   border: 0;
   background: none;
@@ -468,7 +445,7 @@ button.conflictRow:hover {
   outline: none;
 }
 .pickSearch input::placeholder {
-  color: #75839a;
+  color: var(--design-muted);
 }
 .pickList {
   flex: 1;
@@ -482,38 +459,29 @@ button.conflictRow:hover {
 .pickGroup {
   padding: 10px 8px 4px;
   color: var(--design-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 18px;
 }
 .pickOption {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 7px 8px;
-  border-radius: 8px;
-  line-height: 1.4;
+  padding: 8px;
+  border-radius: 9px;
   cursor: pointer;
 }
 .pickOption[aria-selected='true'] {
-  background: var(--rr-hover);
+  background: var(--rr-subtle);
 }
 .pickOption > span {
   flex: 1;
 }
-/* The colour the field has in the wording. */
-.pickOption > i {
-  flex: none;
-  align-self: center;
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-  background: var(--hue);
-}
 .pickOption small {
   overflow: hidden;
   color: var(--design-muted);
-  font-size: 12px;
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -522,29 +490,28 @@ button.conflictRow:hover {
   color: var(--design-muted);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .sheet {
-    padding: 28px 16px 40px;
-    border-radius: 12px;
+    padding: 28px 20px 32px;
   }
   .sheetTitle {
-    font-size: 25px;
-  }
-  .clause {
-    grid-template-columns: 28px minmax(0, 1fr);
+    font-size: 24px;
+    line-height: 32px;
   }
   .clause[data-on] {
     margin: 0 -10px;
-    padding: 14px 10px;
+    padding: 8px 10px;
   }
   .facts {
-    gap: 14px 16px;
-  }
-  .charges {
-    font-size: 14px;
+    gap: 12px 16px;
   }
   .charges td {
     padding-left: 10px;
+  }
+  /* A date stays on one line. */
+  .charges td:nth-child(2) {
+    font-size: 13px;
+    white-space: nowrap;
   }
   /* 16px keeps iOS from zooming in on a focused control. */
   .pickSearch input {
@@ -555,7 +522,6 @@ button.conflictRow:hover {
   .sheet {
     max-width: none;
     padding: 0;
-    border: 0;
     box-shadow: none;
   }
 }

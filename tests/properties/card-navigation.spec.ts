@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { formatAddress } from '../../src/lib/properties/format';
-import { signInTo } from '../lease-create/builder';
+import { signInTo } from '../lease-create/editor';
 
 // Every building must open its own page, and every section of it must open when it is asked for.
 // They used to stay on the page before in production builds: the detail segment suspended inside the

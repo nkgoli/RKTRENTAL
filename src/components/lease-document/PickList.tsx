@@ -1,8 +1,7 @@
 'use client';
 
 import { Fragment, useId, useMemo, useState } from 'react';
-import type { Hue } from '@/components/art/hues';
-import { Glyph } from '@/components/lease-builder/icons';
+import { Icon } from '@/components/shell/Icons';
 import { Popover, type Anchor } from './Popover';
 import styles from './document.module.css';
 
@@ -14,7 +13,6 @@ export type PickOption = {
   hint?: string;
   /** Extra words a search should match. */
   keywords?: string;
-  hue?: Hue;
 };
 
 const matches = (option: PickOption, words: string[]) => {
@@ -63,7 +61,7 @@ export function PickList({
       : found;
   }, [options, text]);
   const exact = options.some((option) => option.label.toLowerCase() === text.toLowerCase());
-  const entries: (Partial<Pick<PickOption, 'group' | 'hint' | 'hue'>> & {
+  const entries: (Partial<Pick<PickOption, 'group' | 'hint'>> & {
     key: string;
     label: string;
     run: () => void;
@@ -74,7 +72,6 @@ export function PickList({
       label: option.label,
       group: text ? undefined : option.group,
       hint: option.hint,
-      hue: option.hue,
       run: () => onPick(option),
     })),
     ...(create && onCreate && text && !exact
@@ -86,7 +83,7 @@ export function PickList({
   return (
     <Popover anchor={anchor} label={label} onClose={onClose} className={styles.pick}>
       <div className={styles.pickSearch}>
-        <Glyph name="search" />
+        <Icon name="search" size={18} />
         <input
           // The list opens to be typed into; focus goes back to the wording when it closes.
           autoFocus
@@ -138,7 +135,6 @@ export function PickList({
               onPointerDown={(event) => event.preventDefault()}
               onClick={entry.run}
             >
-              {entry.hue && <i data-hue={entry.hue} aria-hidden="true" />}
               <span>{entry.label}</span>
               {entry.hint && <small>{entry.hint}</small>}
             </li>

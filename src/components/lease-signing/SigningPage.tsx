@@ -6,7 +6,7 @@ import { HouseRocket } from '@/components/art/HouseRocket';
 import { Scene } from '@/components/art/Scene';
 import { celebrate } from '@/components/art/celebrate';
 import { cx } from '@/components/ui/cx';
-import { Glyph } from '@/components/lease-builder/icons';
+import { Glyph } from '@/components/lease-document/icons';
 import ws from '@/components/lease-document/workspace.module.css';
 import { agreementDocument } from '@/lib/esign/agreement-document';
 import { AgreementSheet } from './AgreementSheet';

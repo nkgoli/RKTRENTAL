@@ -16,17 +16,19 @@ export async function GET(request: NextRequest) {
   const to = params.get('to');
   const unitId = params.get('unit');
   const unit =
-    (to === 'property' || to === 'unit') && unitId
+    to && unitId
       ? await db.unit.findFirst({
           where: { id: unitId, organizationId: session.organizationId },
           select: { id: true, propertyId: true },
         })
       : null;
-  const location = unit
-    ? `/properties/${encodeURIComponent(unit.propertyId)}/leases?${new URLSearchParams({
-        ...(to === 'unit' ? { unit: unit.id } : {}),
-        notice,
-      })}`
-    : `/leases?tab=drafts&notice=${notice}`;
+  const location = !unit
+    ? `/leases?tab=drafts&notice=${notice}`
+    : to === 'leasing'
+      ? `/leasing?${new URLSearchParams({ home: unit.id, notice })}`
+      : `/properties/${encodeURIComponent(unit.propertyId)}/leases?${new URLSearchParams({
+          ...(to === 'unit' ? { unit: unit.id } : {}),
+          notice,
+        })}`;
   return new NextResponse(null, { status: 303, headers: { ...headers, Location: location } });
 }

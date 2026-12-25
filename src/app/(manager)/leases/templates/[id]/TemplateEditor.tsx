@@ -16,8 +16,8 @@ import { celebrate } from '@/components/art/celebrate';
 import { fieldHue } from '@/components/art/hues';
 import { StatePlate, plateHue } from '@/components/art/StatePlate';
 import { ConfirmDialog, Dialog, cx, useToast } from '@/components/ui';
-import { Glyph } from '@/components/lease-builder/icons';
-import { useBuilderShell } from '@/components/lease-builder/useBuilderShell';
+import { Glyph } from '@/components/lease-document/icons';
+import { useCover } from '@/components/look/cover';
 import { ConflictList, type ConflictActions } from '@/components/lease-document/Conflicts';
 import { Outline } from '@/components/lease-document/Outline';
 import { PickList, type PickOption } from '@/components/lease-document/PickList';
@@ -117,7 +117,8 @@ export function TemplateEditor({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const hydrated = useBuilderShell();
+  const root = useRef<HTMLDivElement>(null);
+  const hydrated = useCover(root);
   const narrow = useMedia('(max-width: 1100px)');
   const small = useMedia('(max-width: 820px)');
 
@@ -638,6 +639,7 @@ export function TemplateEditor({
 
   return (
     <div
+      ref={root}
       className={ws.page}
       data-focus="own"
       role="region"

@@ -2,7 +2,7 @@
 
 import { memo, type Ref } from 'react';
 import { RowMenu } from '@/components/ui';
-import { Glyph } from '@/components/lease-builder/icons';
+import { Glyph } from '@/components/lease-document/icons';
 import {
   ClauseEditor,
   type ClauseEditorEvents,

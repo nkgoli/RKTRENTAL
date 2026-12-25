@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
-import { builder, fits, signInTo } from '../lease-create/builder';
+import { editor, fits, signInTo } from '../lease-create/editor';
 import { days } from '../support/sample-lease';
 import { needsThrowawayDatabase } from '../throwaway-database';
 
@@ -147,7 +147,7 @@ for (const width of [1440, 390]) {
         `/leases/new?${scope}&property=${property}&unit=${unit}&renew=${current}`,
       );
       await renew.click();
-      await expect(builder(page)).toContainText('Renewal');
+      await expect(editor(page)).toContainText('The current lease ends');
     });
 
     test('a property and a home show current, draft and past leases', async ({ page }) => {
@@ -174,7 +174,7 @@ for (const width of [1440, 390]) {
         `/leases/new?propertyId=${property}&unitId=${unit}&property=${property}&unit=${unit}&draft=${draft}`,
       );
       await setup.click();
-      await expect(builder(page)).toBeVisible();
+      await expect(editor(page)).toBeVisible();
     });
 
     test('a home without leases offers to set one up', async ({ page }) => {
@@ -185,7 +185,7 @@ for (const width of [1440, 390]) {
       await expect(page.getByText('No leases yet', { exact: true })).toBeVisible();
       await fits(page);
       await page.getByRole('link', { name: 'Set up lease', exact: true }).click();
-      await expect(builder(page)).toBeVisible();
+      await expect(editor(page)).toBeVisible();
     });
   });
 }

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { hashPassword } from '../../src/lib/auth/password';
 import { nextLeaseStart } from '../../src/lib/leases/core';
 import { office, PASSWORD } from '../homes/office';
-import { fits, next, ready, seen, signInTo } from '../lease-create/builder';
+import { fits, ready, saved, seen, signInTo } from '../lease-create/editor';
 
 /** From a home without tenants to its next lease, and from a lease that ends to the next one. */
 const db = new PrismaClient();
@@ -119,10 +119,13 @@ for (const [width, height] of [
       await expect(row(page, 'To fill', '1B')).toContainText('Chosen · Today');
       await page.getByRole('button', { name: 'Write lease: Maple Court 1B' }).click();
       await expect(page).toHaveURL(new RegExp(`/leases/new\\?unit=${vacant}&tenant=`));
-      await ready(page, 'Term');
-      await expect(page.getByLabel('Start date')).toHaveValue(movesIn);
-      await next(page, 'Rent');
-      await expect(page.getByText('Draft saved', { exact: true })).toBeVisible();
+      await ready(page);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Maple Court 1B Priya Raman',
+      );
+      await expect(page.getByLabel('Starts')).toHaveValue(movesIn);
+      await page.getByLabel('Deposit', { exact: true }).fill('1750');
+      await saved(page);
       const draft = await db.lease.findFirstOrThrow({
         where: { organizationId, unitId: vacant, status: 'DRAFT' },
         include: { tenants: { include: { tenant: true } } },
@@ -130,7 +133,8 @@ for (const [width, height] of [
       expect(draft.tenants.map(({ tenant }) => tenant.name)).toEqual(['Priya Raman']);
       expect(day(draft.startDate)).toBe(movesIn);
 
-      await page.goto(`/leasing?home=${vacant}`);
+      await page.getByRole('link', { name: 'Close' }).click();
+      await expect(page).toHaveURL(new RegExp(`/leasing\\?home=${vacant}$`));
       await expect(home.getByText('Lease to finish')).toBeVisible();
       await expect(home.getByRole('link', { name: 'Open lease' })).toHaveAttribute(
         'href',
@@ -172,11 +176,10 @@ for (const [width, height] of [
       await page.goto('/dashboard');
       await expect(page.getByRole('region', { name: 'Now' })).toContainText('New lease agreed');
       await page.getByRole('link', { name: 'Write lease: Maple Court 1A' }).click();
-      await ready(page, 'Term');
+      await ready(page);
       const { endDate } = await db.lease.findUniqueOrThrow({ where: { id: ending.id } });
-      await expect(page.getByLabel('Start date')).toHaveValue(day(nextLeaseStart(endDate)));
-      await next(page, 'Rent');
-      await expect(page.getByRole('textbox', { name: 'Monthly rent' })).toHaveValue(/^1,?895/);
+      await expect(page.getByLabel('Starts')).toHaveValue(day(nextLeaseStart(endDate)));
+      await expect(page.getByLabel('Each month')).toHaveValue('$1,895');
     });
 
     test('many applicants stand side by side', async ({ page }) => {

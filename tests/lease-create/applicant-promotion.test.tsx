@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { emptyDraft } from '@/lib/lease-create/types';
-import type { LeaseBuilderProps } from '@/components/lease-builder/LeaseBuilder';
-import { PeopleStep } from '@/components/lease-builder/PeopleStep';
+import type { LeaseEditorProps } from '@/components/lease-editor/LeaseEditor';
+import { People } from '@/components/lease-editor/People';
 import { smallLease } from './small-lease';
 
 const mocks = vi.hoisted(() => ({
@@ -25,7 +25,8 @@ vi.mock('next/navigation', () => ({
   },
   redirect: vi.fn(),
 }));
-vi.mock('@/components/lease-builder', () => ({ LeaseBuilder: () => null, UnitPicker: () => null }));
+vi.mock('@/components/lease-editor/LeaseEditor', () => ({ LeaseEditor: () => null }));
+vi.mock('@/components/lease-editor/UnitPicker', () => ({ UnitPicker: () => null }));
 vi.mock('@/lib/auth/access', () => ({
   requireManagerRole: async () => ({ organizationId: 'org' }),
 }));
@@ -93,17 +94,17 @@ async function page(params: Record<string, string | string[]> = {}) {
   const result = await NewLeasePage({
     searchParams: Promise.resolve({ unit: 'unit', fresh: '1', ...params }),
   });
-  return result.props as LeaseBuilderProps;
+  return result.props as LeaseEditorProps;
 }
-const step = (props: LeaseBuilderProps, onReviewApplicants = vi.fn()) => {
+const people = (props: LeaseEditorProps, onReview = vi.fn()) => {
   const update = vi.fn();
   render(
-    <PeopleStep
+    <People
       {...props}
       update={update}
       errors={{}}
       applicationsHref={(id) => `/applications${id ? `?applicant=${id}` : ''}`}
-      onReviewApplicants={onReviewApplicants}
+      onReview={onReview}
     />,
   );
   return update;
@@ -141,8 +142,8 @@ describe('applicant-derived lease tenant identity', () => {
         select: expect.objectContaining({ promotedTenantId: true }),
       }),
     );
-    const update = step(props);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Original Applicant' }));
+    const update = people(props);
+    fireEvent.click(screen.getByRole('button', { name: 'Original Applicant' }));
     expect(update).toHaveBeenCalledWith({
       tenantIds: ['saved'],
       primaryTenantId: 'saved',
@@ -175,11 +176,11 @@ describe('applicant-derived lease tenant identity', () => {
       expect(props.draft.tenantIds).toEqual([]);
       expect(props.applicants?.[0].tenantId).toBeUndefined();
       expect(props.notice).toContain('isn’t a tenant yet');
-      const onReviewApplicants = vi.fn();
-      step(props, onReviewApplicants);
-      expect(screen.queryByRole('checkbox', { name: 'Original Applicant' })).toBeNull();
+      const onReview = vi.fn();
+      people(props, onReview);
+      expect(screen.queryByRole('button', { name: 'Original Applicant' })).toBeNull();
       fireEvent.click(screen.getByRole('link', { name: 'Review application' }));
-      expect(onReviewApplicants).toHaveBeenCalledWith('/applications?applicant=app');
+      expect(onReview).toHaveBeenCalledWith('/applications?applicant=app');
     },
   );
   it('preserves deliberate tenant selection, including an unpromoted same-email applicant', async () => {
@@ -197,7 +198,7 @@ describe('applicant-derived lease tenant identity', () => {
       'collision',
     ]);
   });
-  it('preserves saved draft selections and step despite applicant and tenant URL hints', async () => {
+  it('preserves saved draft selections despite applicant and tenant URL hints', async () => {
     mocks.draft.mockResolvedValue({
       leaseId: 'draft',
       unitId: 'unit',
@@ -210,8 +211,7 @@ describe('applicant-derived lease tenant identity', () => {
     const props = await page({ draft: 'draft', applicant: 'app', tenant: 'saved' });
     expect(props.draft.tenantIds).toEqual(['collision']);
     expect(props.draft.primaryTenantId).toBe('collision');
-    expect(props.step).toBe(2);
-    expect(props.furthestStep).toBe(4);
+    expect(props.savedAt).toBe('2026-01-01T00:00:00.000Z');
     expect(mocks.fresh).not.toHaveBeenCalled();
   });
   it('preserves renewal tenants despite applicant and tenant URL hints', async () => {

@@ -11,7 +11,7 @@ vi.mock('@/app/(manager)/owners/actions', () => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 
 import { ChooseOwner } from '@/components/owners/ChooseOwner';
-import { browserParts } from '../lease-builder/fixture';
+import { browserParts } from '../lease-editor/fixture';
 import { pressButton } from '../press';
 
 const person = (name: string) => ({

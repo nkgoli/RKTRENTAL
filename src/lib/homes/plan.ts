@@ -15,6 +15,28 @@ export function tileNumbers(numbers: readonly string[]): string[] {
     : numbers.map((number) => number.trim());
 }
 
+type Unit = {
+  id: string;
+  number: string;
+  isImplicit: boolean;
+  propertyId: string;
+  property: { name: string };
+};
+
+/** What homes are called: "Cedar Row 6", and a house by its own name. By the unit's id. */
+export function homeNames(units: readonly Unit[]): Map<string, { no: string; name: string }> {
+  const buildings = Map.groupBy(units, ({ propertyId }) => propertyId);
+  return new Map(
+    [...buildings.values()].flatMap((homes) => {
+      const numbers = tileNumbers(homes.map(({ number }) => number));
+      return homes.map(({ id, isImplicit, property }, index) => {
+        const no = isImplicit ? '' : numbers[index];
+        return [id, { no, name: no ? `${property.name} ${no}` : property.name }] as const;
+      });
+    }),
+  );
+}
+
 /** "3A" is on the third floor and "1204" on the twelfth. "7" says nothing. */
 export function floorFromNumber(number: string): number | null {
   const [, letters, digits] = /^(\d{1,2})[a-z]$|^(\d{3,4})$/i.exec(number) ?? [];

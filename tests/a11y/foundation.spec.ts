@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fits, seen } from '../lease-create/builder';
+import { fits, seen } from '../lease-create/editor';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/sign-in');

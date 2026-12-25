@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { plateHue, StatePlate } from '@/components/art/StatePlate';
 import { Button, cx, Dialog, useToast } from '@/components/ui';
-import { Glyph } from '@/components/lease-builder/icons';
+import { Glyph } from '@/components/lease-document/icons';
 import { TemplateSheet } from '@/components/lease-document/TemplateSheet';
 import { genericContent } from '@/lib/lease-create/generic-lease';
 import { LAW_CHECKED, stateLease } from '@/lib/lease-create/state-leases';

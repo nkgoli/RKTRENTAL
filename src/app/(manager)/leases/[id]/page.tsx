@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { HomeArt, homeKind } from '@/components/art/HomeArt';
 import { HouseRocket } from '@/components/art/HouseRocket';
 import type { Hue } from '@/components/art/hues';
-import { Glyph, type GlyphName } from '@/components/lease-builder/icons';
+import { Glyph, type GlyphName } from '@/components/lease-document/icons';
 import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
 import ws from '@/components/lease-document/workspace.module.css';
 import { FileLinks } from '@/components/lease-signing/FileLinks';

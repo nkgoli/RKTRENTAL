@@ -18,9 +18,9 @@ service (`createTenant`, `parseNewTenantInput`) is untouched so the approved-app
 work can use it. Profile editing, notes, move-in/out, status view, lease links and the
 `notice=added` confirmation on the profile are unchanged.
 
-## Lease wizard
+## Leases
 
-The wizard's general applicant picker and legacy applicant links use the approved application's
+The applicants listed while a lease is written, and older applicant links, use the approved application's
 saved `promotedTenantId`, scoped through the organization's tenant options. Changing the promoted
 contact's email and assigning the former email to another contact cannot change that selection.
 Approved but unpromoted applicants, review applicants and unavailable tenant associations offer

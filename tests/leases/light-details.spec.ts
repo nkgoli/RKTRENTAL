@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { fits, signInTo } from '../lease-create/builder';
+import { fits, signInTo } from '../lease-create/editor';
 import { days, inputDate, shortDate } from '../support/sample-lease';
 import { db, fixtureId, prepareLightFixtures, propertyId, term } from './light-fixtures';
 

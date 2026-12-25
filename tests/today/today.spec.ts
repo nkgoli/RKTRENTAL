@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
-import { fits, seen, signInTo } from '../lease-create/builder';
+import { fits, seen, signInTo } from '../lease-create/editor';
 import { office, PASSWORD } from '../homes/office';
 
 /** What waits when somebody comes in, and doing it from there. */

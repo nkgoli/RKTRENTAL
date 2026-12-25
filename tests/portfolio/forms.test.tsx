@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AddUnitForm } from '@/app/(manager)/properties/_components/UnitForm';
 import { AddPropertyForm } from '@/app/(manager)/properties/_components/PropertyForm';
 import { createPropertyAction, type FormState } from '@/app/(manager)/properties/actions';
-import { browserParts } from '../lease-builder/fixture';
+import { browserParts } from '../lease-editor/fixture';
 
 vi.mock('@/app/(manager)/properties/actions', () => ({
   createUnitAction: vi.fn(async () => ({

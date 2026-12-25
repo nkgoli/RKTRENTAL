@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fits, seen, signInTo } from '../lease-create/builder';
+import { fits, seen, signInTo } from '../lease-create/editor';
 
 const LIBRARY = '/leases/templates';
 const editor = (page: Page) => page.getByRole('region', { name: 'Lease template', exact: true });

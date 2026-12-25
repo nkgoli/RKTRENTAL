@@ -2,7 +2,7 @@
 
 ## One document
 
-A lease is one document from the first draft to the signed PDF. The builder, the signing
+A lease is one document from the first draft to the signed PDF. The editor, the signing
 page, the lease page and the PDF print the same page: the parties, home and term, rent and
 charges, numbered terms, house rules, disclosures, addendums and signatures. A sent lease is
 always read from the copy frozen when it was sent (`src/lib/esign/agreement-document.ts`),
@@ -11,13 +11,14 @@ recorded, including ticked options and free text.
 
 ## Sending
 
-The last step of the builder lists the signers and what still needs attention. It refuses
-to start or send a lease while a blank is empty or two terms contradict each other. The
-landlord's signer is the property's owner, who can be chosen or added right there; a tenant
-without an account gets one. "Start and send for signature" starts the lease and sends it; "Start
-without sending" only starts it, and the lease page can send it later. Everyone who has to
-sign is emailed, see [email](../notifications/email.md). The finished screen and the lease
-page say what became of each email and give a link to share when one is missing.
+"Send to sign" lists what is missing while a blank is empty or two terms contradict each
+other. After that it shows who signs, what is charged, the files that are signed with the
+lease, and amounts past the state's limits. The landlord's signer is the property's owner,
+who can be chosen or added right there; a tenant without an account gets one. "Send" starts
+the lease and sends it; "Start without sending" only starts it, and the lease page can send
+it later. Everyone who has to sign is emailed, see [email](../notifications/email.md). The
+editor and the lease page say what became of each email and give a link to share when one is
+missing.
 
 A lease nobody has fully signed or paid on can be taken back with "Edit lease". That retires
 the sent version, so everyone signs the new one.

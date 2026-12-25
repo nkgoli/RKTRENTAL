@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
-import { fits, signInTo } from '../lease-create/builder';
+import { fits, signInTo } from '../lease-create/editor';
 
 /** Every building with its homes, and adding one from anywhere. */
 const db = new PrismaClient();

@@ -2,7 +2,7 @@ import { LeaseAgreementList, leaseAgreements } from '@/components/lease-signing/
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Hue } from '@/components/art/hues';
-import { Glyph, type GlyphName } from '@/components/lease-builder/icons';
+import { Glyph, type GlyphName } from '@/components/lease-document/icons';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/RouteStates';
 import { requireTenantRole } from '@/lib/auth/access';

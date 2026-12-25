@@ -63,7 +63,7 @@ export function Wording({
   );
 }
 
-/** One numbered clause. `aside` holds a small tag or control at the end of the title row. */
+/** One numbered clause. `aside` holds a few words at the end of the title row. */
 export function Clause({
   number,
   title,
@@ -83,11 +83,11 @@ export function Clause({
 }) {
   return (
     <section className={styles.clause} data-clause={id} data-on={on || undefined}>
-      <span className={styles.number} aria-hidden="true">
-        {number}.
-      </span>
       <header className={styles.clauseHead}>
-        <h4 className={styles.clauseTitle}>{title}</h4>
+        <h4 className={styles.clauseTitle}>
+          <span aria-hidden="true">{number}. </span>
+          {title}
+        </h4>
         {aside}
       </header>
       <div className={styles.clauseBody}>{children}</div>

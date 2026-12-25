@@ -45,7 +45,7 @@ your initials.
   people who moved out left unpaid; the Past filter lists who owes most first.
 - **Owners** (`/owners`) — add whoever a property belongs to;
   they sign its leases. An owner can also be added from the property form, the
-  property's page or the last step of a lease. **Send invite** emails them a
+  property's page or while a lease is sent. **Send invite** emails them a
   link to choose a password, and so does the first lease they have to sign. A
   new email ends the old login. **Remove** is there until a property or a sent
   lease is theirs.
@@ -59,9 +59,15 @@ your initials.
   **Send offer**. The tenants agree or decline in the app. If they told you
   instead, press **Agreed** or **Declined**. After that, **Write lease** has
   the terms filled in.
-- **Leases** (`/leases`) — create a lease with the wizard (unit, tenants,
-  dates, rent, deposit, clauses), send it for e-signature, and follow who has
-  signed on the lease page. Everyone who has to sign is emailed a link; a
+- **Writing a lease** (`/leases/new`) — the lease is on the left, and what it
+  says about this home on the right: tenants, dates, rent, what is allowed,
+  clauses, utilities, fees. Both change together. Click a yellow value in the
+  lease to get to where it is set, or an underlined one to change it right
+  there. It saves by itself. **Send to sign** lists what is still missing;
+  then it shows who signs and what is charged. **Save as template**, **Reset to
+  template** and **Delete draft** are under **⋯**.
+- **Leases** (`/leases`) — every lease with its tenants, rent and dates. Follow
+  on its page who has signed. Everyone who has to sign is emailed a link; a
   tenant without a login chooses a password first. **Send reminder** emails
   whoever has not signed yet. In a sandbox nothing is sent: **View email**
   shows each email, link included.
@@ -73,7 +79,7 @@ your initials.
   they left, and no rent is owed for after it.
   A lease that starts or ends partway through a month charges rent for those
   days only, and a renewal shares the month with the lease before it. **Prorate
-  first month** and **Prorate last month** on the Rent step turn that off: then
+  first month** and **Prorate last month** beside the lease turn that off: then
   the first days are free, and the last month is due in full.
   A ledger begins with the first payment, or with the month you entered the
   lease in. **Add earlier rent** below it charges months from before that, up to

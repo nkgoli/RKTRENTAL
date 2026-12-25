@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { builder, clause, fits, goTo, next, openBuilder, signInTo } from '../lease-create/builder';
+import { clause, editor, fits, openLease, signInTo } from '../lease-create/editor';
 import { inputDate, sampleLease } from '../support/sample-lease';
 
 const signed = '/leases/seed-lease-maple-11';
@@ -122,17 +122,17 @@ test('a signed lease is renewed, not edited, and the renewal keeps its people', 
   await expect(page.getByText('Edit terms', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit lease' })).toHaveCount(0);
 
-  await openBuilder(page, 'renew=seed-lease-maple-11&fresh=1');
-  await expect(builder(page)).toContainText('Renewal');
+  await openLease(page, 'renew=seed-lease-maple-11&fresh=1');
+  await expect(editor(page)).toContainText('The current lease ends');
   const { nextStart } = await sampleLease();
-  await expect(page.getByLabel('Start date')).toHaveValue(inputDate(nextStart));
-  await next(page, 'Rent');
-  await page.getByLabel('Monthly rent').fill('1900.00');
+  await expect(page.getByLabel('Starts')).toHaveValue(inputDate(nextStart));
+  await expect(page.getByRole('list', { name: 'Selected tenants' })).toContainText('Alex Rivera');
+  await page.getByLabel('Each month').fill('1900.00');
+  await expect(clause(page, 'Rent')).toContainText('$1,900.00');
   // The deposit Alex paid is carried over, so it is not charged a second time.
   await expect(page.getByText('$1,850.00 already held')).toBeVisible();
-  await expect(page.getByTestId('charges-preview')).not.toContainText('Security deposit');
-  await next(page, 'People');
-  await expect(page.getByRole('list', { name: 'Selected tenants' })).toContainText('Alex Rivera');
-  await goTo(page, 'Agreement');
-  await expect(clause(page, 'Rent')).toContainText('$1,900.00');
+  const charged = (name: string) =>
+    page.getByRole('article').getByRole('row').filter({ hasText: name });
+  await expect(charged('Security deposit')).toContainText('Already held');
+  await expect(charged('Due at start')).toContainText('$1,900.00');
 });

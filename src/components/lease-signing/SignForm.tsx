@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { Glyph } from '@/components/lease-builder/icons';
+import { Glyph } from '@/components/lease-document/icons';
 import ws from '@/components/lease-document/workspace.module.css';
 import { cx } from '@/components/ui/cx';
 import { checkSignature, type SignatureErrors, type SignatureValues } from './useSigning';

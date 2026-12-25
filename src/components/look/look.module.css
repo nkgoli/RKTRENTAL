@@ -446,6 +446,11 @@
 .ghost:hover {
   background: var(--rr-subtle);
 }
+.ghost:disabled {
+  background: none;
+  color: #b4b7bf;
+  cursor: default;
+}
 .text {
   flex: none;
   padding: 0;

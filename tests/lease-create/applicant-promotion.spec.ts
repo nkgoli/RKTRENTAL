@@ -1,14 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { applicantWizardFixture } from '../applications/wizard-fixture';
-import { fits, next, openBuilder, ready, signInTo } from './builder';
+import { fits, openLease, ready, saved, signInTo } from './editor';
 
 const selected = (page: Page) => page.getByRole('list', { name: 'Selected tenants' });
-
-async function people(page: Page, query: string) {
-  await openBuilder(page, `${query}&fresh=1`);
-  await next(page, 'Rent');
-  await next(page, 'People');
-}
 
 for (const width of [1280, 390]) {
   test(`an applicant becomes the tenant they were promoted to at ${width}px`, async ({ page }) => {
@@ -33,41 +27,41 @@ for (const width of [1280, 390]) {
       await signInTo(page, '/dashboard');
 
       // Their contact email has changed since, and someone else has the old one.
-      await people(page, `unit=${fixture.unitId}`);
-      const applicants = page.getByRole('region', { name: 'Applicants for this unit' });
-      await applicants.getByRole('checkbox', { name: fixture.name, exact: true }).check();
-      await expect(selected(page)).toContainText(fixture.tenantName);
-      await expect(selected(page)).not.toContainText(fixture.collision.name);
+      await openLease(page, `unit=${fixture.unitId}&fresh=1`);
+      const applicants = page.getByRole('list', { name: 'Applicants' });
       for (const { applicantName } of fixture.pending) {
-        await expect(applicants.getByRole('checkbox', { name: applicantName })).toHaveCount(0);
+        await expect(applicants.getByRole('button', { name: applicantName })).toHaveCount(0);
         await expect(
           applicants.getByRole('link', { name: `Review ${applicantName}'s application` }),
         ).toBeVisible();
       }
       await fits(page);
+      await applicants.getByRole('button', { name: fixture.name, exact: true }).click();
+      await expect(selected(page)).toContainText(fixture.tenantName);
+      await expect(selected(page)).not.toContainText(fixture.collision.name);
 
-      // Leaving to review someone keeps the choice just made.
-      await applicants
-        .getByRole('link', { name: `Review ${unpromoted.applicantName}'s application` })
-        .focus();
+      // Leaving for the applications keeps the choice just made.
+      await page.getByRole('link', { name: 'Applications', exact: true }).focus();
       await page.keyboard.press('Enter');
-      await reviewed();
+      await expect(page).toHaveURL(
+        new RegExp(`/applications\\?propertyId=${fixture.propertyId}&unitId=${fixture.unitId}$`),
+      );
       const drafts = await fixture.drafts();
       expect(drafts).toHaveLength(1);
       expect(drafts[0].data).toMatchObject({
         draft: { tenantIds: [fixture.tenantId], primaryTenantId: fixture.tenantId },
       });
       await page.goto(`/leases/new?draft=${drafts[0].leaseId}`);
-      await ready(page, 'People');
+      await ready(page);
       await expect(selected(page)).toContainText(fixture.tenantName);
-      await expect(page.getByRole('status').first()).toHaveText('Draft saved');
+      await saved(page);
 
       // A link from their application picks the same person.
-      await people(page, `applicant=${fixture.applicationId}`);
+      await openLease(page, `applicant=${fixture.applicationId}&fresh=1`);
       await expect(selected(page)).toContainText(fixture.tenantName);
 
       // Someone not promoted yet is never matched by email; the notice leads to their application.
-      await people(page, `applicant=${unpromoted.id}`);
+      await openLease(page, `applicant=${unpromoted.id}&fresh=1`);
       await expect(selected(page)).toHaveCount(0);
       await page.getByRole('link', { name: 'Review application', exact: true }).focus();
       await page.keyboard.press('Enter');

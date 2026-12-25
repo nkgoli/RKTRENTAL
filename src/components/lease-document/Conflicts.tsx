@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Glyph } from '@/components/lease-builder/icons';
+import { Icon } from '@/components/shell/Icons';
 import { splitWording } from '@/lib/lease-create/fields';
 import type { Conflict, ConflictSide } from '@/lib/lease-create/conflicts';
 import { FieldChip } from './TemplateSheet';
@@ -50,7 +50,7 @@ export function ConflictNote({
   );
   return (
     <div className={styles.conflict} role="note" aria-label={`Conflict: ${conflict.subject}`}>
-      <Glyph name="alert" />
+      <Icon name="alert" />
       <strong>{conflict.subject}</strong>{' '}
       <span className={styles.conflictSide}>
         <Says text={here.says} look={look} /> <span>here</span>

@@ -1,4 +1,4 @@
-import { Glyph } from '@/components/lease-builder/icons';
+import { Glyph } from '@/components/lease-document/icons';
 import { LocalTime } from '@/components/lease-document/LocalTime';
 import { MailNote } from '@/components/mail/MailNote';
 import { Avatar } from '@/components/ui/Badge';

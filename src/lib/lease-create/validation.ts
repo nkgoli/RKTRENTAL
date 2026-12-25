@@ -163,6 +163,12 @@ export function validateDetails(draft: WizardDraft): WizardErrors {
     : {};
 }
 
+/** What the wording still lacks, by name while that is only a few. */
+export function missingText(blanks: string[], labels?: Record<string, string>): string {
+  const names = blanks.map((key) => fieldLabel(key, labels));
+  return names.length > 3 ? `${names.length} blanks to fill.` : `Missing: ${names.join(', ')}.`;
+}
+
 /** What is left to settle in the wording: a missing clause, blanks, or terms that disagree. */
 export function validateAgreement(draft: WizardDraft): WizardErrors {
   const agreement = agreementOf(draft);
@@ -173,14 +179,8 @@ export function validateAgreement(draft: WizardDraft): WizardErrors {
     return { agreement: 'Include at least one lease clause.' };
   if (included.some((term) => !term.title.trim() || !term.body.trim()))
     return { agreement: 'Give every clause a title and wording.' };
-  const names = blanks.map((key) => fieldLabel(key, draft.template?.labels));
   return {
-    ...(blanks.length
-      ? {
-          blanks:
-            names.length > 3 ? `${names.length} blanks to fill.` : `Missing: ${names.join(', ')}.`,
-        }
-      : {}),
+    ...(blanks.length ? { blanks: missingText(blanks, draft.template?.labels) } : {}),
     ...(conflicts.length
       ? {
           conflicts: `Conflicting terms: ${listText(conflicts.map((conflict) => conflict.subject))}.`,

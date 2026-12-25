@@ -166,7 +166,7 @@ export async function deleteDraftLeaseAction(
   const result = await deleteLeaseDraft(session.organizationId, leaseId);
   if (!result.ok && result.reason === 'ineligible') return { message: result.message };
   const query = new URLSearchParams({ notice: result.ok ? 'draft-deleted' : 'draft-gone' });
-  if (result.ok && (returnTo === 'property' || returnTo === 'unit')) {
+  if (result.ok && ['leasing', 'property', 'unit'].includes(returnTo)) {
     query.set('to', returnTo);
     query.set('unit', result.unitId);
   }

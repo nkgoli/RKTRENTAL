@@ -1,48 +1,105 @@
-import { Prisma } from '@prisma/client';
-import { DEPOSIT_BACK_DAYS } from './core';
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { centsToDecimal, EARLY_DAYS, owedCharges, settle, type Cents } from './core';
+import { toLedgerCharge, toLedgerPayment } from './store';
+
+/** A charge or a payment of a lease that has a deposit. */
+type Row = {
+  leaseId: string;
+  id: string;
+  amount: Prisma.Decimal;
+  description: string | null;
+} & (
+  | { charge: Prisma.ChargeGetPayload<object>['kind']; dueDate: Date; coversThrough: Date | null }
+  | {
+      charge: null;
+      status: 'SUCCEEDED' | 'REFUNDED';
+      paidAt: Date | null;
+      refundedAt: Date | null;
+      createdAt: Date;
+    }
+);
 
 /**
- * How much of each settled payment went to a deposit, which is held and not earned. By the ledger's own
- * rules: payments, in the order they came in, settle charges in the order they were due
- * (`computeBalance`), and what somebody got back when they left is off their deposit first
- * (`owedCharges`). For sums of what was earned:
- * `LEFT JOIN (${depositsIn(id)}) held ON held."paymentId" = p.id`.
+ * How much of each settled payment went to a deposit, which is held and not earned. It is what the
+ * ledger settles with it (`settle`), where what somebody got back when they left is off their deposit
+ * first (`owedCharges`). For sums of what was earned:
+ * `LEFT JOIN (${await depositsIn(id, client, now)}) held ON held."paymentId" = p.id`.
+ *
+ * A lease's rows are read up to the payment that left nothing open once every deposit was due: no later
+ * one can go to a deposit.
  */
-export const depositsIn = (organizationId: string) => Prisma.sql`
-  SELECT paid.id AS "paymentId",
-         SUM(LEAST(paid.until, due.until) - GREATEST(paid.since, due.since)) AS amount
-  FROM (
-    SELECT c."leaseId", c.kind, SUM(c.kept) OVER w AS until, SUM(c.kept) OVER w - c.kept AS since
-    FROM (
-      SELECT c.*, CASE c.kind WHEN 'DEPOSIT' THEN c.amount - LEAST(c.amount, GREATEST(0,
-          COALESCE(back.amount, 0) + c.amount - SUM(c.amount) OVER (
-            PARTITION BY c."leaseId", c.kind ORDER BY c."dueDate", c.description, c.id)))
-        ELSE c.amount END AS kept
-      FROM "Charge" c
-      LEFT JOIN (
-        SELECT p."leaseId", SUM(p.amount) AS amount
-        FROM "Payment" p
-        JOIN "Lease" l ON l.id = p."leaseId" AND l."organizationId" = p."organizationId"
-        WHERE p."organizationId" = ${organizationId}
-          AND p.status = 'REFUNDED'
-          AND l.status IN ('ENDED', 'TERMINATED')
-          AND (p."refundedAt" IS NULL OR p."refundedAt" >= CASE
-            WHEN l."moveOutDate" < l."endDate" OR l.term <> 'FIXED'
-              THEN COALESCE(l."moveOutDate", l."endDate")
-            ELSE l."endDate" END - make_interval(days => ${DEPOSIT_BACK_DAYS}::int))
+export async function depositsIn(
+  organizationId: string,
+  client: PrismaClient,
+  now: Date,
+): Promise<Prisma.Sql> {
+  const [rows, over] = await Promise.all([
+    client.$queryRaw<Row[]>`
+      WITH mine AS (
+        SELECT DISTINCT "leaseId" FROM "Charge"
+        WHERE "organizationId" = ${organizationId} AND kind = 'DEPOSIT' AND amount > 0
+      ), entry AS (
+        SELECT "leaseId", id, amount, description,
+               kind::text AS charge, "dueDate", "coversThrough",
+               NULL AS status, NULL::timestamp AS "paidAt", NULL::timestamp AS "refundedAt", "createdAt",
+               "dueDate" - make_interval(days => ${EARLY_DAYS}::int) AS at,
+               amount AS owed, (kind = 'DEPOSIT')::int AS deposit
+        FROM "Charge" JOIN mine USING ("leaseId")
+        WHERE "organizationId" = ${organizationId}
+        UNION ALL
+        SELECT "leaseId", id, amount, NULL, NULL, NULL, NULL,
+               status::text, "paidAt", "refundedAt", "createdAt",
+               COALESCE("paidAt", "createdAt"),
+               CASE status WHEN 'SUCCEEDED' THEN -amount ELSE 0 END, 0
+        FROM "Payment" JOIN mine USING ("leaseId")
+        WHERE "organizationId" = ${organizationId} AND status IN ('SUCCEEDED', 'REFUNDED')
+      ), clear AS (
+        SELECT "leaseId", MIN(at) AS at
+        FROM (
+          SELECT "leaseId", at, charge, SUM(owed) OVER w AS open,
+                 SUM(deposit) OVER (PARTITION BY "leaseId") - SUM(deposit) OVER w AS "toCome"
+          FROM entry WINDOW w AS (PARTITION BY "leaseId" ORDER BY at, charge NULLS LAST, id)
+        ) run
+        WHERE charge IS NULL AND open <= 0 AND "toCome" = 0
         GROUP BY 1
-      ) back ON back."leaseId" = c."leaseId"
-      WHERE c."organizationId" = ${organizationId}
-    ) c
-    WINDOW w AS (PARTITION BY c."leaseId" ORDER BY c."dueDate", CASE c.kind
-      WHEN 'RENT' THEN 0 WHEN 'DEPOSIT' THEN 1 WHEN 'LATE_FEE' THEN 2 ELSE 3 END, c.id)
-  ) due
-  JOIN (
-    SELECT p.id, p."leaseId", SUM(p.amount) OVER w AS until, SUM(p.amount) OVER w - p.amount AS since
-    FROM "Payment" p
-    WHERE p."organizationId" = ${organizationId} AND p.status = 'SUCCEEDED'
-    WINDOW w AS (PARTITION BY p."leaseId"
-      ORDER BY COALESCE(p."paidAt", p."createdAt"), p."createdAt", p.id)
-  ) paid ON paid."leaseId" = due."leaseId" AND paid.since < due.until AND paid.until > due.since
-  WHERE due.kind = 'DEPOSIT'
-  GROUP BY 1`;
+      )
+      SELECT entry.* FROM entry LEFT JOIN clear USING ("leaseId")
+      WHERE clear.at IS NULL OR entry.at <= clear.at OR status = 'REFUNDED'`,
+    client.lease.findMany({
+      where: {
+        organizationId,
+        status: { in: ['ENDED', 'TERMINATED'] },
+        charges: { some: { kind: 'DEPOSIT', amount: { gt: 0 } } },
+      },
+      select: {
+        id: true,
+        status: true,
+        startDate: true,
+        endDate: true,
+        moveOutDate: true,
+        term: true,
+        rentDueDay: true,
+        prorateLastMonth: true,
+      },
+    }),
+  ]);
+  const ended = new Map(over.map((lease) => [lease.id, lease]));
+  const held = new Map<string, Cents>();
+  for (const [leaseId, own] of Map.groupBy(rows, (row) => row.leaseId)) {
+    const charges = own.flatMap((row) =>
+      row.charge ? toLedgerCharge({ ...row, kind: row.charge }) : [],
+    );
+    const payments = own.flatMap((row) =>
+      row.charge ? [] : toLedgerPayment({ ...row, providerReference: null }),
+    );
+    const lease = ended.get(leaseId);
+    const owed = lease ? owedCharges(lease, charges, payments) : charges;
+    for (const [{ kind }, parts] of settle(owed, payments, now))
+      if (kind === 'DEPOSIT')
+        for (const { payment, cents } of parts)
+          held.set(payment.id!, (held.get(payment.id!) ?? 0) + cents);
+  }
+  return Prisma.sql`
+    SELECT * FROM unnest(${[...held.keys()]}::text[], ${[...held.values()].map(centsToDecimal)}::numeric[])
+      AS held("paymentId", amount)`;
+}

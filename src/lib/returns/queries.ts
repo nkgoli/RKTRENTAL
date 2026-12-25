@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
 import { addMonths, monthKey, monthStart, toCents } from '@/lib/ledger/core';
@@ -39,18 +39,20 @@ type ExpenseRow = { propertyId: string; category: ExpenseCategoryValue; month: s
 /**
  * Settled rent per property and month, summed in SQL (never row by row in
  * JS): a few hundred rows come back however many payments the ledger holds.
+ * `held` is what of them went to deposits (`depositsIn`).
  */
 export async function aggregateIncome(
   client: PrismaClient,
   organizationId: string,
   period: Range,
+  held: Prisma.Sql,
 ): Promise<IncomeRow[]> {
   const rows = await client.$queryRaw<{ propertyId: string; month: string; cents: bigint }[]>`
     SELECT u."propertyId" AS "propertyId",
            to_char(date_trunc('month', p."paidAt"), 'YYYY-MM') AS month,
            (SUM(p.amount - COALESCE(held.amount, 0)) * 100)::bigint AS cents
     FROM "Payment" p
-    LEFT JOIN (${depositsIn(organizationId)}) held ON held."paymentId" = p.id
+    LEFT JOIN (${held}) held ON held."paymentId" = p.id
     JOIN "Lease" l ON l.id = p."leaseId" AND l."organizationId" = p."organizationId"
     JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
     JOIN "Property" home ON home.id = u."propertyId" AND home."archivedAt" IS NULL
@@ -91,6 +93,7 @@ export async function aggregateExpenses(
 export async function firstRecords(
   client: PrismaClient,
   organizationId: string,
+  held: Prisma.Sql,
   propertyId: string | null = null,
 ): Promise<Map<string, string>> {
   const rows = await client.$queryRaw<{ propertyId: string; month: string }[]>`
@@ -98,7 +101,7 @@ export async function firstRecords(
     FROM (
       SELECT u."propertyId", p."paidAt" AS day
       FROM "Payment" p
-      LEFT JOIN (${depositsIn(organizationId)}) held ON held."paymentId" = p.id
+      LEFT JOIN (${held}) held ON held."paymentId" = p.id
       JOIN "Lease" l ON l.id = p."leaseId" AND l."organizationId" = p."organizationId"
       JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
       WHERE p."organizationId" = ${organizationId}
@@ -210,20 +213,23 @@ export async function loadReturnsOverview(
   client: PrismaClient = db,
   now = new Date(),
 ): Promise<ReturnsOverview> {
-  const properties = await client.property.findMany({
-    where: { organizationId, archivedAt: null },
-    include: { units: { select: { id: true, status: true } } },
-    orderBy: { name: 'asc' },
-  });
+  const [properties, held] = await Promise.all([
+    client.property.findMany({
+      where: { organizationId, archivedAt: null },
+      include: { units: { select: { id: true, status: true } } },
+      orderBy: { name: 'asc' },
+    }),
+    depositsIn(organizationId, client, now),
+  ]);
 
   const [incomeRows, everyCost, mortgages, first, leases] = await Promise.all([
-    aggregateIncome(client, organizationId, period),
+    aggregateIncome(client, organizationId, period, held),
     aggregateExpenses(client, organizationId, {
       start: period.start,
       end: costsUntil(period, now),
     }),
     listMortgages(organizationId, undefined, client),
-    firstRecords(client, organizationId),
+    firstRecords(client, organizationId, held),
     listActiveLeases(client, organizationId),
   ]);
   const loans = await loansByMonth(organizationId, mortgages, now, client);

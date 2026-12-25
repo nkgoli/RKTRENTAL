@@ -11,15 +11,14 @@
  * `estimates`, each labelled with its basis, and never feed the `actual` metrics.
  *
  * Accounting basis: cash receipts. Income is SUCCEEDED Payment rows dated (paidAt) inside
- * the period. Payment rows carry no classification, so each receipt is classified by
- * replaying the ledger's own settlement rule (ledger/core computeBalance: oldest charge
- * first, rent before deposit before late fee on the same due date) one payment at a time
- * in paidAt order. Only a receipt applied entirely to RENT charges is confirmed rent.
+ * the period. Payment rows carry no classification, so each receipt is classified by what
+ * the ledger settles with it (ledger/core settle: rent first, then deposits, then fees).
+ * Only a receipt applied entirely to RENT charges is confirmed rent.
  * Receipts spanning kinds are `mixed`; receipts with no charge to settle are `unapplied`.
  * Neither is ever labelled rent. Deposits are liabilities and are not income.
  */
 
-import type { ChargeKindName } from '@/lib/ledger/core';
+import { settle, type ChargeKindName } from '@/lib/ledger/core';
 import type { PaidLoans } from '@/lib/mortgages/core';
 import { cashInvestedCents, type Cents } from './core';
 
@@ -306,8 +305,6 @@ export const MAX_SOURCE_IDS = 500;
 
 // ------------------------------------------------------------------------------- allocation
 
-const KIND_ORDER: Record<ChargeKindName, number> = { RENT: 0, DEPOSIT: 1, LATE_FEE: 2, OTHER: 3 };
-
 const emptyApplied = (): ClassifiedReceipt['appliedCents'] => ({
   RENT: 0,
   DEPOSIT: 0,
@@ -316,51 +313,24 @@ const emptyApplied = (): ClassifiedReceipt['appliedCents'] => ({
   UNAPPLIED: 0,
 });
 
-/**
- * Applies each lease's settled payments, oldest first, to its charges oldest first — the
- * ledger's computeBalance order — and records where each payment's cents went. The total
- * applied to each charge equals computeBalance's allocation for the same rows.
- */
+/** What the ledger settled with each payment, by kind of charge, and what is left of it. */
 export function allocateReceipts(
   charges: ActualCharge[],
   payments: ActualPayment[],
+  asOf?: Date,
 ): Map<string, ClassifiedReceipt['appliedCents']> {
-  const out = new Map<string, ClassifiedReceipt['appliedCents']>();
-  const leaseIds = new Set(payments.map((p) => p.leaseId));
-  for (const leaseId of leaseIds) {
-    const queue = charges
-      .filter((c) => c.leaseId === leaseId)
-      .sort(
-        (a, b) =>
-          a.dueDate.getTime() - b.dueDate.getTime() ||
-          KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
-          (a.description ?? '').localeCompare(b.description ?? '') ||
-          a.id.localeCompare(b.id),
-      )
-      .map((c) => ({ kind: c.kind, left: c.amountCents }));
-    const ordered = payments
-      .filter((p) => p.leaseId === leaseId)
-      .sort(
-        (a, b) =>
-          (a.paidAt ?? a.createdAt).getTime() - (b.paidAt ?? b.createdAt).getTime() ||
-          a.createdAt.getTime() - b.createdAt.getTime() ||
-          a.id.localeCompare(b.id),
-      );
-    let index = 0;
-    for (const payment of ordered) {
-      const applied = emptyApplied();
-      let remaining = payment.amountCents;
-      while (remaining > 0 && index < queue.length) {
-        const charge = queue[index];
-        const take = Math.min(remaining, charge.left);
-        applied[charge.kind] += take;
-        charge.left -= take;
-        remaining -= take;
-        if (charge.left <= 0) index++;
+  const out = new Map(
+    payments.map(({ id, amountCents }) => [id, { ...emptyApplied(), UNAPPLIED: amountCents }]),
+  );
+  const chargesOf = Map.groupBy(charges, ({ leaseId }) => leaseId);
+  for (const [leaseId, paid] of Map.groupBy(payments, (payment) => payment.leaseId)) {
+    const received = paid.map((payment) => ({ ...payment, status: 'SUCCEEDED' as const }));
+    for (const [{ kind }, parts] of settle(chargesOf.get(leaseId) ?? [], received, asOf))
+      for (const { payment, cents } of parts) {
+        const applied = out.get(payment.id)!;
+        applied[kind] += cents;
+        applied.UNAPPLIED -= cents;
       }
-      applied.UNAPPLIED += remaining;
-      out.set(payment.id, applied);
-    }
   }
   return out;
 }
@@ -550,7 +520,7 @@ function recordedSince(
 /** Builds the actual-returns contract from scoped, already-loaded rows. */
 export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
   const { period, asOf, property } = input;
-  const allocations = allocateReceipts(input.charges, input.payments);
+  const allocations = allocateReceipts(input.charges, input.payments, asOf);
 
   const receipts: ClassifiedReceipt[] = input.payments
     .filter((p): p is ActualPayment & { paidAt: Date } => !!p.paidAt && inPeriod(p.paidAt, period))

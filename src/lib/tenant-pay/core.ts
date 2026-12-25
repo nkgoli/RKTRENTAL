@@ -154,23 +154,27 @@ export type AmountDue = {
   billingMonth: string | null;
 };
 
-/** Amount-due breakdown straight from the ledger: payments apply oldest first. */
+/** Amount-due breakdown straight from the ledger, with what each payment settles there. */
 export function buildAmountDue(charges: LedgerCharge[], payments: LedgerPayment[]): AmountDue {
   const balance = computeBalance(charges, payments);
   // The same charges in the same order.
   const left = computeBalance(charges, onItsWay(payments));
-  const lines = balance.allocations
-    .map((a, index) => ({
-      chargeId: a.charge.id,
-      kind: a.charge.kind,
-      label: chargeLabel(a.charge),
-      dueDate: a.charge.dueDate,
-      amountCents: a.charge.amountCents,
-      paidCents: a.paidCents,
-      outstandingCents: a.outstandingCents,
+  const open = balance.allocations
+    .map((allocation, index) => ({
+      ...allocation,
       leftCents: left.allocations[index].outstandingCents,
     }))
-    .filter((line) => line.outstandingCents > 0);
+    .filter(({ outstandingCents }) => outstandingCents > 0);
+  // More than one is told apart by its month.
+  const several = open.filter(({ charge }) => charge.kind === 'LATE_FEE').length > 1;
+  const lines = open.map(({ charge, ...cents }) => ({
+    chargeId: charge.id,
+    kind: charge.kind,
+    label: several && charge.kind === 'LATE_FEE' ? describeCharge(charge) : chargeLabel(charge),
+    dueDate: charge.dueDate,
+    amountCents: charge.amountCents,
+    ...cents,
+  }));
   const first = left.allocations.find((a) => a.outstandingCents > 0)?.charge;
   return {
     lines,

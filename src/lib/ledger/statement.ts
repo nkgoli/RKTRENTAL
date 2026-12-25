@@ -7,6 +7,7 @@ import { dateFormat } from '@/lib/date-format';
 import { goesOn, type LeaseSpan } from '@/lib/leases/current';
 import {
   addMonths,
+  compareCharges,
   computeBalance,
   isHeld,
   isPastGrace,
@@ -14,6 +15,7 @@ import {
   monthKey,
   owedCharges,
   monthStart,
+  settle,
   startOfUtcDay,
   type Cents,
   type ChargeKindName,
@@ -70,7 +72,6 @@ const KIND_LABEL: Record<ChargeKindName, string> = {
   DEPOSIT: 'Security deposit',
   OTHER: 'Fee',
 };
-const kindOrder: Record<ChargeKindName, number> = { RENT: 0, DEPOSIT: 1, LATE_FEE: 2, OTHER: 3 };
 const SETUP_LABEL: Record<string, string> = {
   deposit: 'Security deposit',
   'move-in-fee': 'Move-in fee',
@@ -161,13 +162,6 @@ export function describePaymentReference(providerReference?: string | null): str
   return 'Online payment';
 }
 
-const paymentTime = (p: LedgerPayment) => (p.paidAt ?? p.createdAt)?.getTime() ?? 0;
-
-const compareCharges = (a: LedgerCharge, b: LedgerCharge) =>
-  a.dueDate.getTime() - b.dueDate.getTime() ||
-  kindOrder[a.kind] - kindOrder[b.kind] ||
-  (a.description ?? '').localeCompare(b.description ?? '');
-
 /**
  * Rent charges the lease schedule implies for months after asOf that have no stored row: through the
  * lease end, and the next one where it goes on from month to month. Stored rent charges are never
@@ -185,38 +179,23 @@ export function scheduledRent(
   return missingRent(lease, charges, month, last).filter(({ dueDate }) => dueDate > today);
 }
 
-/** Applies settled payments to charges oldest-first, remembering which payment paid which charge. */
+/** Which payment paid which charge. With `asOf`, what is due later only gets what is left by then. */
 export function applyPayments(
   charges: LedgerCharge[],
   payments: LedgerPayment[],
+  asOf?: Date,
 ): Map<LedgerCharge, AppliedPayment[]> {
-  const queue = payments
-    .filter((p) => p.status === 'SUCCEEDED' && p.amountCents > 0)
-    .sort((a, b) => paymentTime(a) - paymentTime(b))
-    .map((p) => ({ payment: p, left: p.amountCents }));
-  const out = new Map<LedgerCharge, AppliedPayment[]>();
-  let cursor = 0;
-  for (const charge of charges.slice().sort(compareCharges)) {
-    const applied: AppliedPayment[] = [];
-    let need = charge.amountCents;
-    while (need > 0 && cursor < queue.length) {
-      const entry = queue[cursor];
-      const take = Math.min(need, entry.left);
-      if (take > 0) {
-        applied.push({
-          paymentId: entry.payment.id ?? '',
-          amountCents: take,
-          date: entry.payment.paidAt ?? entry.payment.createdAt ?? null,
-          method: paymentMethod(entry.payment),
-        });
-        entry.left -= take;
-        need -= take;
-      }
-      if (entry.left === 0) cursor += 1;
-    }
-    out.set(charge, applied);
-  }
-  return out;
+  return new Map(
+    [...settle(charges, payments, asOf)].map(([charge, parts]) => [
+      charge,
+      parts.map(({ payment, cents }) => ({
+        paymentId: payment.id ?? '',
+        amountCents: cents,
+        date: payment.paidAt ?? payment.createdAt ?? null,
+        method: paymentMethod(payment),
+      })),
+    ]),
+  );
 }
 
 export function statementStatus(input: {
@@ -244,7 +223,7 @@ export function buildLeaseStatement(input: {
   const charges = owedCharges(lease, input.charges, payments);
   const upcoming = scheduledRent(lease, charges, asOf);
   const everything = [...charges, ...upcoming];
-  const applied = applyPayments(everything, payments);
+  const applied = applyPayments(everything, payments, asOf);
   const rows = everything.sort(compareCharges).map((charge): StatementRow => {
     const list = applied.get(charge) ?? [];
     const paidCents = list.reduce((sum, a) => sum + a.amountCents, 0);

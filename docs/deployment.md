@@ -118,7 +118,8 @@ as healthy under Settings > Integrations after a test event.
 
 If a message about a bank payment never arrives, the server asks the provider
 for it: once an hour, about every payment that is still open after two days. The
-practice bank in a sandbox has the money after two days.
+practice bank in a sandbox has the money after two days. The same round adds the
+late fees of landlords who turned on **Automatic late fees**.
 
 ## Operations checklist
 

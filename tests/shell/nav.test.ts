@@ -31,6 +31,7 @@ describe('the places of the app', () => {
     ['/rent-comps', 'Leasing'],
     ['/owners', undefined],
     ['/notifications/automatic', undefined],
+    ['/payments/settings', undefined],
     ['/integrations', undefined],
     ['/more', undefined],
     ['/properties-old', undefined],
@@ -43,6 +44,8 @@ describe('the places of the app', () => {
     expect(findManagerPage('/leases/templates/abc')?.label).toBe('Templates');
     expect(findManagerPage('/notifications')?.label).toBe('Reminders');
     expect(findManagerPage('/notifications/automatic')?.label).toBe('Automatic emails');
+    expect(findManagerPage('/payments')?.label).toBe('Payments');
+    expect(findManagerPage('/payments/settings')?.label).toBe('Payment settings');
   });
 });
 

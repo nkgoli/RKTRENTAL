@@ -164,6 +164,12 @@ describe('emails that go out by themselves', () => {
     expect(rentDueMail({ ...mail, more: true }).text).toEqual([
       'Your January rent and other charges are due on January 15.',
     ]);
+    // Where a late fee comes by itself, it says how much and after which day.
+    const fee = { amount: '$75', after: day('2027-01-20') };
+    expect(rentDueMail({ ...mail, more: false, fee }).facts?.at(-1)).toEqual({
+      label: 'Late fee',
+      value: '$75 after January 20, 2027',
+    });
   });
 
   it('say what is unpaid once rent is late, and ask for an answer if it is not', () => {
@@ -176,6 +182,11 @@ describe('emails that go out by themselves', () => {
     expect(rentLateMail({ ...mail, more: true }).text[0]).toContain(
       '$2,000 is unpaid, including earlier charges and fees.',
     );
+    const text = (more: boolean) => rentLateMail({ ...mail, more, fee: '$75' }).text;
+    expect(text(false)).toEqual([
+      'It was due on January 15, and $2,000 is unpaid, including the late fee of $75.',
+    ]);
+    expect(text(true)[0]).toContain(', including the late fee of $75 and earlier charges.');
   });
 
   it('say how far a repair is, in the words of the tenant’s own page', () => {

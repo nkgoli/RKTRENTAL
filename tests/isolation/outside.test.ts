@@ -4,6 +4,7 @@ import twilio from 'twilio';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { POST as provider } from '@/app/api/webhooks/[provider]/route';
 import { POST as texts } from '@/app/api/webhooks/notifications/twilio/route';
+import { addDueLateFees } from '@/lib/ledger/automatic-fees';
 import { ensureRentCharges } from '@/lib/ledger/store';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
 import { sendDueNotices } from '@/lib/notifications/daily';
@@ -116,6 +117,7 @@ async function connected(word: string) {
         deposit: '0',
         rentDueDay,
         graceDays: 3,
+        lateFee: '60',
         status: 'ACTIVE',
       },
     });
@@ -305,6 +307,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what comes from outside
         job: 'news of bank payments',
         run: () => askAboutPayments({ now }),
         table: 'Payment',
+        says: '',
+      },
+      {
+        job: 'automatic late fees',
+        run: () => addDueLateFees({ now }),
+        table: 'Charge',
         says: '',
       },
     ])('$job stay with each landlord', async ({ run, table, says }) => {

@@ -23,6 +23,7 @@ const PAGES: Record<string, string[]> = {
     `${LEASE}/ledger`,
     '/leases/templates',
     '/payments',
+    '/payments/settings',
     '/maintenance',
     '/documents',
     '/owners',

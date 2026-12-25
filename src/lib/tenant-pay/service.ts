@@ -8,8 +8,11 @@ import {
   addMonths,
   centsToDecimal,
   chargeData,
+  computeBalance,
   ensureRentCharges,
+  feeTerms,
   homeLeases,
+  lateFeeKey,
   leaseTerms,
   lock,
   missingRent,
@@ -25,6 +28,8 @@ import {
   toLedgerPayment,
   type PaymentStatusName,
 } from '@/lib/ledger';
+import { lateFeesFrom } from '@/lib/ledger/automatic-fees';
+import { daysOfGrace, feeAhead, monthOf } from '@/lib/ledger/late-fees';
 import { RENT_DUE_DAYS } from '@/lib/notifications/kinds';
 import { paymentsProvider } from '@/lib/providers';
 import type { PaymentResult, PaymentsProvider } from '@/lib/providers/types';
@@ -92,8 +97,8 @@ export type TenantPayView = {
   propertyName: string;
   unitLabel: string;
   graceDays: number;
-  /** What the lease charges after them; zero where it charges nothing. */
-  lateFeeCents: number;
+  /** What the first rent that is open costs more after a day; null once that is added. */
+  lateFee: { chargeId?: string; cents: number; after: Date; automatic: boolean } | null;
   amountDue: AmountDue;
   /** Goes back with the payment, see `payRent`. */
   asked: string;
@@ -227,14 +232,16 @@ async function chargeNextRent(
   const { lease, rent } = next;
   const daysLeft = (rent.dueDate.getTime() - now.getTime()) / 86_400_000;
   const waits = accounts.some((account) => {
-    const { dueDate, pendingCents } = account.due;
+    const { lines, pendingCents } = account.due;
     // Money on its way to this lease can be meant for this rent.
     if (account.lease.id === lease.id && pendingCents > 0) return true;
-    if (!dueDate) return false;
-    // An old balance comes first until the days in which the rent is announced.
-    if (isOver(account)) return daysLeft > RENT_DUE_DAYS;
-    // So does whatever is due before it. What is due with it, like a deposit, is paid with it.
-    return dueDate < rent.dueDate;
+    // What is due with it, like a deposit, is paid with it.
+    const before = lines.filter(
+      (line) => line.leftCents > 0 && (isOver(account) || line.dueDate < rent.dueDate),
+    );
+    // Rent from before comes first, and other balances until the days in which this is announced.
+    if (!isOver(account) && before.some(({ kind }) => kind === 'RENT')) return true;
+    return before.length > 0 && daysLeft > RENT_DUE_DAYS;
   });
   if (waits) return null;
   // Serialised per lease (same advisory lock the ledger uses): concurrent page loads in
@@ -267,6 +274,19 @@ function rentAhead(accounts: Account[], now: Date): TenantPayView['next'] {
     })
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
   return next ?? null;
+}
+
+/** What the lease adds to the first rent that is open, unless it has. */
+function lateFeeOf({ lease, ledger }: Account, automatic: boolean): TenantPayView['lateFee'] {
+  const terms = feeTerms(lease);
+  const { charges, payments } = ledger;
+  const rent = computeBalance(charges, onItsWay(payments)).allocations.find(
+    ({ charge, outstandingCents }) => outstandingCents > 0 && monthOf(charge),
+  );
+  const added = rent && lateFeeKey(lease.id, monthOf(rent.charge)!);
+  if (!rent || charges.some(({ description }) => description === added)) return null;
+  const fee = feeAhead(terms, rent);
+  return fee && { chargeId: rent.charge.id, ...fee, automatic };
 }
 
 /** What should have been paid by now, less what is on its way. */
@@ -313,12 +333,13 @@ export async function loadTenantPayView(
     accounts.at(-1)!;
   const { lease, due } = account;
   const others = accounts.filter((other) => other.lease.id !== lease.id);
-  const [methodRows, autopay] = await Promise.all([
+  const [methodRows, autopay, automatic] = await Promise.all([
     client.paymentMethod.findMany({
       where: { organizationId, tenantId },
       orderBy: { createdAt: 'asc' },
     }),
     client.autopaySetting.count({ where: { organizationId, tenantId, enabled: true } }),
+    lateFeesFrom(organizationId, client).then(Boolean),
   ]);
   const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
   return {
@@ -327,8 +348,8 @@ export async function loadTenantPayView(
     tenantName: tenant?.name ?? 'Tenant',
     propertyName: lease.unit.property.name,
     unitLabel: lease.unit.isImplicit ? '' : lease.unit.number,
-    graceDays: lease.graceDays,
-    lateFeeCents: toCents(lease.lateFee),
+    graceDays: daysOfGrace(feeTerms(lease)),
+    lateFee: isOver(account) ? null : lateFeeOf(account, automatic),
     amountDue: due,
     asked: askedFor(due),
     over: isOver(account),

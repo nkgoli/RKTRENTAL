@@ -23,17 +23,21 @@ export function depositLimit(state: string | null | undefined, rent: number) {
   return { ...cap, amount: Math.floor(cap.months * rent * 100) / 100 };
 }
 
-function capAmount(cap: LateFeeCap, rent: number): number {
-  const share = cap.percent === undefined ? [] : [Math.floor(cap.percent * rent) / 100];
+function capAmount(cap: LateFeeCap, rent: number, unpaid = rent): number {
+  const of = cap.ofUnpaid ? unpaid : rent;
+  const share = cap.percent === undefined ? [] : [Math.floor(cap.percent * of) / 100];
   const flat = cap.flatOver && rent > cap.flatOver.rent ? cap.flatOver.flat : cap.flat;
   const limits = [...share, ...(flat === undefined ? [] : [flat])];
   return cap.take === 'greater' ? Math.max(...limits) : Math.min(...limits);
 }
 
-/** The most a late fee can be for this rent, or null when the state sets no limit we know of. */
-export function lateFeeLimit(state: string | null | undefined, rent: number) {
+/**
+ * The most a late fee can be for this rent, or null when the state sets no limit we know of. Where the
+ * limit is a share of what is unpaid, it is lower once part of the rent is there.
+ */
+export function lateFeeLimit(state: string | null | undefined, rent: number, unpaid = rent) {
   const cap = stateLaw(state)?.lateFeeCap;
-  return cap && rent > 0 ? { ...cap, amount: capAmount(cap, rent) } : null;
+  return cap && rent > 0 ? { ...cap, amount: capAmount(cap, rent, unpaid) } : null;
 }
 
 const LAW_OF = 'The law where the Premises are located';

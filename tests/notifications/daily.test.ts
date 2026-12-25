@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   channel: vi.fn(),
   request: vi.fn(),
   send: vi.fn(),
+  bank: vi.fn(async () => {}),
+  fees: vi.fn(async () => {}),
   after: vi.fn(),
   wait: vi.fn(async () => {}),
 }));
@@ -17,6 +19,8 @@ vi.mock('@/lib/mail/channel', () => ({
   mailChannel: mocks.channel,
   sessionChannel: mocks.request,
 }));
+vi.mock('@/lib/ledger/unanswered', () => ({ askAboutPayments: mocks.bank }));
+vi.mock('@/lib/ledger/automatic-fees', () => ({ addDueLateFees: mocks.fees }));
 vi.mock('@/lib/notifications/run', () => ({ sendNotices: mocks.send, UNDO_MS: 60_000 }));
 vi.mock('@/lib/notifications/settings', () => ({
   organizationsWithNotices: mocks.organizations,
@@ -82,6 +86,26 @@ it('looks a minute after the start and then every hour, one round at a time', as
   await vi.advanceTimersByTimeAsync(3_600_000);
   expect(mocks.organizations).toHaveBeenCalledTimes(2);
   finish();
+});
+
+it('knows what was paid before it adds late fees, and both before it writes to anybody', async () => {
+  vi.useFakeTimers({ now: at('16:00:00') });
+  const steps: string[] = [];
+  const breaks = (step: string) => async () => {
+    steps.push(step);
+    throw new Error(`${step} are down`);
+  };
+  mocks.bank.mockImplementationOnce(breaks('payments'));
+  mocks.fees.mockImplementationOnce(breaks('late fees'));
+  mocks.organizations.mockImplementationOnce(breaks('emails'));
+  startDailyNotices();
+  await vi.advanceTimersByTimeAsync(60_000);
+  // One that fails doesn't stop the others, and all are tried again an hour later.
+  expect(steps).toEqual(['payments', 'late fees', 'emails']);
+  expect(errors).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  for (const step of [mocks.bank, mocks.fees, mocks.organizations])
+    expect(step).toHaveBeenCalledTimes(2);
 });
 
 it('runs in a server, not while the app is built or at the edge', async () => {

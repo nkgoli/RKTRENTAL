@@ -5,7 +5,8 @@ import { useOptimistic, useState, useTransition } from 'react';
 import { setNoticeAction } from '@/app/(manager)/notifications/automatic/actions';
 import { LocalTime } from '@/components/lease-document/LocalTime';
 import { MailNote } from '@/components/mail/MailNote';
-import { Icon, type IconName } from '@/components/shell/Icons';
+import { Setting, SettingList, Tile } from '@/components/settings/Settings';
+import type { IconName } from '@/components/shell/Icons';
 import {
   Alert,
   Avatar,
@@ -24,20 +25,11 @@ import { initials } from '@/lib/properties/format';
 import styles from './Automatic.module.css';
 
 /** Its icon, in the color that its heading has. */
-const LOOKS: Record<NoticeKind, [icon: IconName, mark: string]> = {
-  RENT_DUE: ['money', 'soon'],
-  RENT_LATE: ['bell', 'late'],
-  REPAIR_UPDATE: ['fix', 'fix'],
-  LEASE_RENEWAL: ['file', 'ends'],
-};
-
-const Tile = ({ kind }: { kind: NoticeKind }) => {
-  const [icon, mark] = LOOKS[kind];
-  return (
-    <span className={styles.tile} data-mark={mark} aria-hidden="true">
-      <Icon name={icon} />
-    </span>
-  );
+const LOOKS: Record<NoticeKind, { icon: IconName; mark: string }> = {
+  RENT_DUE: { icon: 'money', mark: 'soon' },
+  RENT_LATE: { icon: 'bell', mark: 'late' },
+  REPAIR_UPDATE: { icon: 'fix', mark: 'fix' },
+  LEASE_RENEWAL: { icon: 'file', mark: 'ends' },
 };
 
 /** One switch for each email that can go out by itself, a look at it, and the ones that did. */
@@ -81,38 +73,31 @@ export function AutomaticEmails({
           {problem} <Link href="/integrations#payment-reminders">Set up email</Link>
         </Alert>
       )}
-      <Card flush>
-        <ul className={styles.kinds} aria-label="Automatic emails">
-          {NOTICE_KINDS.map((kind) => {
-            const { label, when } = NOTICES[kind];
-            const active = on.includes(kind);
-            return (
-              <li key={kind}>
-                <Tile kind={kind} />
-                <span className={styles.kind}>
-                  <strong>{label}</strong> <span className={styles.dot}>· </span>
-                  <span className={styles.when}>{when}</span>
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Preview ${label.toLowerCase()}`}
-                  onClick={() => setShown(kind)}
-                >
-                  Preview
-                </Button>
-                <Switch
-                  on={active}
-                  label={label}
-                  disabled={!active && mode === 'off'}
-                  onChange={(next) => turn(kind, next)}
-                />
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
+      <SettingList label="Automatic emails">
+        {NOTICE_KINDS.map((kind) => {
+          const { label, when } = NOTICES[kind];
+          const active = on.includes(kind);
+          return (
+            <Setting key={kind} {...LOOKS[kind]} name={label} when={when}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Preview ${label.toLowerCase()}`}
+                onClick={() => setShown(kind)}
+              >
+                Preview
+              </Button>
+              <Switch
+                on={active}
+                label={label}
+                disabled={!active && mode === 'off'}
+                onChange={(next) => turn(kind, next)}
+              />
+            </Setting>
+          );
+        })}
+      </SettingList>
 
       <section className={styles.history} aria-labelledby="automatic-history">
         <header>
@@ -175,7 +160,7 @@ function Row({ kind, subject, recipient, tenant, mail }: SentNotice) {
       </th>
       <td data-cell="sub">
         <span className={styles.subject}>
-          <Tile kind={kind} />
+          <Tile {...LOOKS[kind]} small />
           <span>
             {subject}
             {mail.problem && <small>{mail.problem}</small>}

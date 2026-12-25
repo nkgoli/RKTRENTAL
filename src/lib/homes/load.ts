@@ -119,12 +119,13 @@ function rentNow(
   const withSent = computeBalance(charges, onItsWay(payments), now);
   const rent = monthRent(lease.id, month, charges);
   const dueCents = rent.reduce((sum, { amountCents }) => sum + amountCents, 0);
-  const unpaid = computeBalance(charges, payments)
-    .allocations.filter(({ charge }) => rent.includes(charge))
-    .reduce((sum, { outstandingCents }) => sum + outstandingCents, 0);
+  const paidFor = (some: LedgerCharge[], money: LedgerPayment[], asOf?: Date) => {
+    const applied = applyPayments(charges, money, asOf);
+    return some.reduce((sum, charge) => sum + cents(applied.get(charge)), 0);
+  };
   const sums = {
     dueCents,
-    gotCents: dueCents - unpaid,
+    gotCents: paidFor(rent, payments),
     owesCents: withSent.outstandingCents,
     lateSince: null,
   };
@@ -137,10 +138,12 @@ function rentNow(
     return { ...sums, state: 'late', openCents: late, lateSince: day(since!.charge.dueDate) };
   }
   // Rent of this month that only comes due later in it is no more than due.
-  const ahead = Math.max(0, unpaid - open.outstandingCents);
-  const sentCents = open.outstandingCents - withSent.outstandingCents;
-  if (withSent.outstandingCents + ahead > 0)
-    return { ...sums, state: 'due', openCents: withSent.outstandingCents + ahead };
+  const ahead = rent.filter(({ dueDate }) => dueDate > now);
+  const openAhead = (money: LedgerPayment[]) =>
+    ahead.reduce((sum, { amountCents }) => sum + amountCents, 0) - paidFor(ahead, money, now);
+  const openCents = withSent.outstandingCents + openAhead(onItsWay(payments));
+  if (openCents > 0) return { ...sums, state: 'due', openCents };
+  const sentCents = open.outstandingCents + openAhead(payments);
   if (sentCents > 0) return { ...sums, state: 'way', openCents: sentCents };
   return { ...sums, state: dueCents > 0 ? 'paid' : 'none', openCents: 0 };
 }
@@ -345,8 +348,8 @@ export async function loadHomes(
     const stay = home.filter((other) => other === lease || shareTenants(other, lease));
     const marks = stay.map((own) => {
       const ledger = ledgers.get(own.id)!;
-      const settled = applyPayments(ledger.charges, ledger.payments);
-      const sent = applyPayments(ledger.charges, onItsWay(ledger.payments));
+      const settled = applyPayments(ledger.charges, ledger.payments, now);
+      const sent = applyPayments(ledger.charges, onItsWay(ledger.payments), now);
       return months.map((key) => monthMark(own, ledger, key, settled, sent, now));
     });
     // Another lease of the home can still have rent this month, before this one took over.

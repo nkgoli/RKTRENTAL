@@ -47,7 +47,7 @@ beforeEach(() => {
       rentCents: 165000,
       outstandingCents: 165000,
       status: 'LATE',
-      lateFeeEligible: true,
+      lateFeeCents: 7500,
       lateFeeApplied: false,
       lastPaymentId: null,
     })),
@@ -131,6 +131,7 @@ describe('rent-roll row menu targeting', () => {
     await user.click(within(panel(1)).getByRole('button', { name: 'Add late fee' }));
     const dialog = screen.getByRole('dialog', { name: 'Add late fee for Lily Dixon?' });
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(dialog.textContent).toContain('Adds $75 for October 2026.');
     await user.click(within(dialog).getByRole('button', { name: 'Add late fee' }));
     await waitFor(() => expect(mocks.lateFee).toHaveBeenCalledOnce());
     const form = mocks.lateFee.mock.calls[0][0] as FormData;

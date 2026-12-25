@@ -23,6 +23,7 @@ import { activateLease } from '@/lib/leases/service';
 import { sendOffer } from '@/lib/leasing/offers';
 import { chooseApplicant } from '@/lib/leasing/applicants';
 import { addMonths, ensureRentCharges, monthKey } from '@/lib/ledger';
+import { setLateFees } from '@/lib/ledger/automatic-fees';
 import { PaymentReminders } from '@/lib/notifications/reminders';
 import { setNotice } from '@/lib/notifications/settings';
 import { recordReport } from '@/lib/screening/review';
@@ -626,6 +627,7 @@ export async function completeLandlord(
   });
   for (const kind of ['RENT_LATE', 'REPAIR_UPDATE'] as const)
     await setNotice(boss, kind, true, { client, now: first(-1) });
+  await setLateFees(organizationId, true, { client, now: first(-1) });
   const offer = async (leaseId: string) => {
     const terms = { rent: amount(1_550), until: day(eve(15)) };
     await sendOffer(sender, leaseId, terms, channel, { client, now });

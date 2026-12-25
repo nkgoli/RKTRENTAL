@@ -12,7 +12,7 @@
  *   Charge.description, so planning is idempotent.
  * - Only SUCCEEDED payments settle charges. PENDING payments are tracked separately; FAILED and
  *   REFUNDED payments never count.
- * - Payments settle the oldest charge first (rent before late fee within the same due date).
+ * - Payments settle rent first, then deposits, then fees (`settle`).
  */
 
 import { goesOn, lastDay, rentPeriods, type LeaseTermName } from '@/lib/leases/current';
@@ -555,7 +555,7 @@ export function owedCharges<
     }
   };
   giveBack('DEPOSIT', ({ amountCents }) => amountCents);
-  giveBack('RENT', (charge) => rentAfterLeaving(lease, charge));
+  if (!taken) giveBack('RENT', (charge) => rentAfterLeaving(lease, charge));
   return owed.map((charge) => {
     const returnedCents = returned.get(charge);
     return returnedCents
@@ -594,106 +594,115 @@ export type LeaseBalance = {
 
 const kindOrder: Record<ChargeKindName, number> = { RENT: 0, DEPOSIT: 1, LATE_FEE: 2, OTHER: 3 };
 
+type Due = Pick<LedgerCharge, 'id' | 'kind' | 'dueDate' | 'amountCents' | 'description'>;
+type Money = Pick<LedgerPayment, 'id' | 'status' | 'amountCents' | 'paidAt' | 'createdAt'>;
+
+/** The order that charges come due in, and what comes first of those due on one day. */
+export const compareCharges = (a: Due, b: Due): number =>
+  a.dueDate.getTime() - b.dueDate.getTime() ||
+  kindOrder[a.kind] - kindOrder[b.kind] ||
+  (a.description ?? '').localeCompare(b.description ?? '') ||
+  (a.id ?? '').localeCompare(b.id ?? '');
+
+const cameAt = ({ paidAt, createdAt }: Money) => (paidAt ?? createdAt)?.getTime() ?? 0;
+
 export function settledCents(payments: LedgerPayment[]): Cents {
   return payments.reduce((sum, p) => (p.status === 'SUCCEEDED' ? sum + p.amountCents : sum), 0);
 }
 
-/** Applies settled payments to charges oldest-first and returns what each charge still owes. */
+/** Rent that is paid this many days ahead goes to that rent, whatever else is open. */
+export const EARLY_DAYS = 10;
+
+type Open<C> = { charge: C; at: number; left: Cents };
+const left = (open: Open<unknown>[]) => open.reduce((sum, one) => sum + one.left, 0);
+
+/** What a payment pays for, one after the other. */
+function inTurn<C extends Due>(all: Open<C>[], at: number, cents: Cents): Open<C>[] {
+  const open = all.filter((one) => one.left > 0);
+  const due = open.filter((one) => one.at <= at);
+  const ahead = open.filter((one) => one.at > at);
+  const rent = due.filter(({ charge }) => charge.kind === 'RENT');
+  const deposits = due.filter(({ charge }) => charge.kind === 'DEPOSIT');
+  const fees = due.filter(({ charge }) => charge.kind === 'LATE_FEE' || charge.kind === 'OTHER');
+  const spare = cents - left(rent);
+  const next = ahead.findIndex(({ charge }) => charge.kind === 'RENT');
+  if (next < 0 || spare === left(deposits) + left(fees))
+    return [...rent, ...deposits, ...fees, ...ahead];
+  const [until, later] = [ahead.slice(0, next + 1), ahead.slice(next + 1)];
+  if (spare >= left(deposits) + left(until))
+    return [...rent, ...deposits, ...until, ...fees, ...later];
+  if (ahead[next].at - at > EARLY_DAYS * DAY_MS) return [...rent, ...deposits, ...fees, ...ahead];
+  const between = ahead.slice(0, next);
+  return [...rent, ahead[next], ...deposits, ...fees, ...between, ...later];
+}
+
+/**
+ * Which payments pay for what. Each of them, as it comes in, goes to rent that is due, the oldest first,
+ * then to deposits, then to fees, and then to whatever comes due next. The next rent is before all of
+ * these in the last days ahead of it, and before the fees where the money is enough for it. Only a
+ * payment of exactly what is open besides the rent is for that.
+ *
+ * So a fee that nobody paid never makes a later rent short, and one that was paid stays paid. With
+ * `asOf`, what is not due by then only gets what is left of all the payments.
+ */
+export function settle<C extends Due, P extends Money>(
+  charges: readonly C[],
+  payments: readonly P[],
+  asOf?: Date,
+): Map<C, { payment: P; cents: Cents }[]> {
+  const settled = new Map<C, { payment: P; cents: Cents }[]>();
+  const open = [...charges].sort(compareCharges).map((charge): Open<C> => {
+    assertCents(charge.amountCents);
+    settled.set(charge, []);
+    return { charge, at: charge.dueDate.getTime(), left: charge.amountCents };
+  });
+  const until = asOf?.getTime() ?? Infinity;
+  const due = open.filter(({ at }) => at <= until);
+  const money = payments
+    .filter(({ status, amountCents }) => status === 'SUCCEEDED' && amountCents > 0)
+    .map((payment) => ({ payment, at: cameAt(payment), cents: payment.amountCents }))
+    .sort(
+      (a, b) =>
+        a.at - b.at ||
+        (a.payment.createdAt?.getTime() ?? 0) - (b.payment.createdAt?.getTime() ?? 0) ||
+        (a.payment.id ?? '').localeCompare(b.payment.id ?? ''),
+    );
+  const pay = (from: (typeof money)[number], turns: Open<C>[]) => {
+    for (const turn of turns) {
+      const cents = Math.min(from.cents, turn.left);
+      if (cents <= 0) continue;
+      settled.get(turn.charge)!.push({ payment: from.payment, cents });
+      from.cents -= cents;
+      turn.left -= cents;
+    }
+  };
+  for (const one of money) pay(one, inTurn(due, one.at, one.cents));
+  const later = open.filter(({ at }) => at > until);
+  for (const one of money) pay(one, later);
+  return settled;
+}
+
+/** What each charge still owes, in the order they came due. */
 export function computeBalance(
   charges: LedgerCharge[],
   payments: LedgerPayment[],
   asOf?: Date,
 ): LeaseBalance {
-  const due = charges
-    .filter((c) => !asOf || c.dueDate.getTime() <= asOf.getTime())
-    .slice()
-    .sort(
-      (a, b) =>
-        a.dueDate.getTime() - b.dueDate.getTime() ||
-        kindOrder[a.kind] - kindOrder[b.kind] ||
-        (a.description ?? '').localeCompare(b.description ?? ''),
-    );
-  const total = settledCents(payments);
-  let remaining = total;
-  const allocations = due.map((charge) => {
-    assertCents(charge.amountCents);
-    const paid = Math.min(remaining, charge.amountCents);
-    remaining -= paid;
-    return { charge, paidCents: paid, outstandingCents: charge.amountCents - paid };
+  const due = charges.filter(({ dueDate }) => !asOf || dueDate <= asOf);
+  const allocations = [...settle(due, payments)].map(([charge, parts]) => {
+    const paidCents = parts.reduce((sum, { cents }) => sum + cents, 0);
+    return { charge, paidCents, outstandingCents: charge.amountCents - paidCents };
   });
   const chargedCents = due.reduce((sum, c) => sum + c.amountCents, 0);
-  const paidCents = total - remaining;
+  const paidCents = allocations.reduce((sum, allocation) => sum + allocation.paidCents, 0);
   return {
     chargedCents,
     paidCents,
     outstandingCents: chargedCents - paidCents,
-    creditCents: remaining,
+    creditCents: settledCents(payments) - paidCents,
     pendingCents: payments.reduce((s, p) => (p.status === 'PENDING' ? s + p.amountCents : s), 0),
     allocations,
   };
-}
-
-// ---------------------------------------------------------------------------------------- late fees
-
-export type LateFeeDecision =
-  | { eligible: true; fee: NewCharge }
-  | {
-      eligible: false;
-      reason: 'no-fee' | 'no-rent-charge' | 'paid' | 'in-grace' | 'already-applied';
-    };
-
-/**
- * Whether a late fee may be added for the given month. The fee is the lease's flat late fee, charged
- * at most once per rent month, only when rent for that month is still unpaid after the grace period.
- */
-export function assessLateFee(
-  lease: LeaseTerms,
-  month: string,
-  charges: LedgerCharge[],
-  payments: LedgerPayment[],
-  asOf: Date,
-): LateFeeDecision {
-  if (lease.lateFeeCents <= 0) return { eligible: false, reason: 'no-fee' };
-  const rentDesc = rentKey(lease.id, month);
-  const feeDesc = lateFeeKey(lease.id, month);
-  const rent = charges.find((c) => c.description === rentDesc);
-  if (!rent) return { eligible: false, reason: 'no-rent-charge' };
-  if (charges.some((c) => c.description === feeDesc))
-    return { eligible: false, reason: 'already-applied' };
-  if (!isPastGrace(rent.dueDate, lease.graceDays, asOf))
-    return { eligible: false, reason: 'in-grace' };
-  const allocation = computeBalance(charges, payments, asOf).allocations.find(
-    (a) => a.charge.description === rentDesc,
-  );
-  if (!allocation || allocation.outstandingCents <= 0) return { eligible: false, reason: 'paid' };
-  return {
-    eligible: true,
-    fee: {
-      leaseId: lease.id,
-      kind: 'LATE_FEE',
-      amountCents: lease.lateFeeCents,
-      dueDate: startOfUtcDay(asOf),
-      description: feeDesc,
-    },
-  };
-}
-
-/** Late fees for every rent month that is past grace and unpaid (used by the batch job). */
-export function planLateFees(
-  lease: LeaseTerms,
-  charges: LedgerCharge[],
-  payments: LedgerPayment[],
-  asOf: Date,
-): NewCharge[] {
-  const months = charges
-    .filter((c) => c.kind === 'RENT' && c.description?.startsWith(`rent:${lease.id}:`))
-    .map((c) => (c.description as string).slice(-7));
-  const out: NewCharge[] = [];
-  for (const month of months) {
-    const decision = assessLateFee(lease, month, charges, payments, asOf);
-    if (decision.eligible) out.push(decision.fee);
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------------------------------- rent roll

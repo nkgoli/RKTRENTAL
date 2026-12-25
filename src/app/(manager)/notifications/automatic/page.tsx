@@ -20,11 +20,14 @@ export default async function AutomaticEmailsPage({
 }) {
   const session = await requireManagerRole();
   const { organizationId } = session;
-  const [channel, on, total, { name }, query] = await Promise.all([
+  const [channel, on, total, { name, lateFeesFrom }, query] = await Promise.all([
     sessionChannel(session),
     noticeSettings(organizationId),
     countNotices(organizationId),
-    db.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { name: true } }),
+    db.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { name: true, lateFeesFrom: true },
+    }),
     searchParams,
   ]);
   const page = pageFrom(query.page, total);
@@ -42,7 +45,7 @@ export default async function AutomaticEmailsPage({
       <ReminderTabs current="automatic" />
       <AutomaticEmails
         on={NOTICE_KINDS.filter((kind) => on[kind])}
-        samples={noticeSamples(name)}
+        samples={noticeSamples(name, lateFeesFrom !== null)}
         mode={channel.mode}
         problem={channel.mode === 'off' ? channel.reason : undefined}
         sent={sent}

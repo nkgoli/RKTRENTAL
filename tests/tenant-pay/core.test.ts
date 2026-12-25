@@ -89,6 +89,13 @@ describe('amount due from the ledger', () => {
       ['Late fee', 7_500],
     ]);
     expect(chargeLabel(charges[1])).toBe('Late fee');
+    // With one from another month, each is named after its own.
+    const another = { ...charges[1], id: 'later', description: 'late-fee:lease-1:2026-12' };
+    expect(buildAmountDue([...charges, another], []).lines.map(({ label }) => label)).toEqual([
+      'November rent',
+      'November late fee',
+      'December late fee',
+    ]);
   });
 
   it('never asks again for what is on its way', () => {

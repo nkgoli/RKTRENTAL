@@ -26,7 +26,9 @@ Not settled:
   sources disagreed about Arkansas.
 - The Kentucky and Tennessee landlord-tenant acts apply only in some places.
 - Fees are starting amounts, not each state's limits. Late fees are checked against the limit where
-  a state sets one.
+  a state sets one, in the lease and again when one is charged. In Colorado, Connecticut, Hawaii,
+  Maryland, Minnesota, Tennessee and Virginia the limit is a share of the rent that is missing
+  (`ofUnpaid` in `src/lib/lease-create/state-law.ts`), elsewhere of the whole rent.
 
 ## General wording kept
 

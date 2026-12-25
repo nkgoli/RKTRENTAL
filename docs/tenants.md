@@ -25,8 +25,10 @@ Everything starts here, and the arrow at the top of every other page leads back.
 
 ## Paying rent (`/pay`)
 
-- See what is due and when, the day until which there is no late fee, and your
-  receipts. Once you are paid up, the next rent can be paid early.
+- See what is due and when, what a late fee would be and after which day, and
+  your receipts. Once you are paid up, the next rent can be paid early.
+- A payment goes to rent first, then to your deposit, then to fees and other
+  charges.
 - Cash, checks and other money you gave your manager directly are among the
   receipts once they are entered, with how you paid.
 - Add a card or bank account (ACH) payment method using the provider's

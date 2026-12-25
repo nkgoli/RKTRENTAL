@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { correctLateFees } from './automatic-fees';
 import { centsToDecimal, refundRef, toCents, type Cents, type PaymentStatusName } from './core';
 import { lock } from './store';
 
@@ -40,12 +41,13 @@ const allowedFrom: Record<PaymentStatusName, PaymentStatusName[]> = {
   PENDING: [],
 };
 
-/** Puts the provider's word about a payment on the ledger; says how many payments that changed. */
-export async function settlePayment(
+type OnePayment = { organizationId: string; providerReference: string };
+
+async function setStatus(
   client: PrismaClient | Prisma.TransactionClient,
-  { organizationId, providerReference }: { organizationId: string; providerReference: string },
+  { organizationId, providerReference }: OnePayment,
   status: PaymentStatusName,
-  now = new Date(),
+  now: Date,
 ): Promise<number> {
   const { count } = await client.payment.updateMany({
     where: { organizationId, providerReference, status: { in: allowedFrom[status] } },
@@ -55,6 +57,25 @@ export async function settlePayment(
       ...(status === 'REFUNDED' ? { refundedAt: now } : {}),
     },
   });
+  return count;
+}
+
+/** Puts the provider's word about a payment on the ledger; says how many payments that changed. */
+export async function settlePayment(
+  client: PrismaClient,
+  { organizationId, providerReference }: OnePayment,
+  status: PaymentStatusName,
+  now = new Date(),
+): Promise<number> {
+  const count = await setStatus(client, { organizationId, providerReference }, status, now);
+  if (count && status === 'SUCCEEDED') {
+    // It may have failed before, and the rent looked late.
+    const { leaseId } = await client.payment.findFirstOrThrow({
+      where: { organizationId, providerReference },
+      select: { leaseId: true },
+    });
+    await correctLateFees(organizationId, leaseId, client);
+  }
   return count;
 }
 
@@ -90,7 +111,7 @@ async function postRefund(
     const leftCents = toCents(payment.amount);
     const more = totalCents - earlier.reduce((sum, { amount }) => sum + toCents(amount), 0);
     if (more <= 0 || payment.status === 'REFUNDED') return 0;
-    if (more >= leftCents) return settlePayment(tx, where, 'REFUNDED', now);
+    if (more >= leftCents) return setStatus(tx, where, 'REFUNDED', now);
     await tx.payment.update({
       where: { id },
       // Nothing goes back that hasn't arrived, even if that news is still under way.

@@ -40,7 +40,12 @@ const fixture = () => ({
   propertyName: 'Source property',
   unitLabel: '7',
   graceDays: 5,
-  lateFeeCents: 5000,
+  lateFee: {
+    chargeId: 'november',
+    cents: 5000,
+    after: new Date('2026-11-06'),
+    automatic: false,
+  } as { chargeId: string; cents: number; after: Date; automatic: boolean } | null,
   passFees: false,
   methods: [],
   over: false,
@@ -106,8 +111,38 @@ it('says one untouched rent once, and turns red after the grace period', async (
   );
 });
 
-it('speaks of no late fee where the lease has none', async () => {
-  const view = { ...fixture(), lateFeeCents: 0 };
+it('names the late fee, and the day after which the app adds it by itself', async () => {
+  const view = fixture();
+  Object.assign(view.lateFee!, { automatic: true });
+  const said = async () => wordsOf(await see(view));
+  expect(await said()).toContain('Due November 1$50 late fee after November 6');
+  // It is added some hours later.
+  vi.setSystemTime(new Date('2026-11-07T02:00:00Z'));
+  expect(await said()).toContain('Due November 1Grace period ended November 6');
+  vi.setSystemTime(new Date('2026-11-01T12:00:00Z'));
+  // An older fee is due before this rent.
+  view.amountDue.lines.unshift({
+    ...november(),
+    chargeId: 'fee',
+    kind: 'LATE_FEE',
+    label: 'Late fee',
+    dueDate: new Date('2026-10-07'),
+    paidCents: 0,
+    outstandingCents: 7500,
+    leftCents: 7500,
+  });
+  view.amountDue.dueDate = new Date('2026-10-07');
+  expect(await said()).toContain('Due October 7Late fee$75');
+  expect(await said()).toContain('November rent$500 paid$50 late fee after November 6$2,060.47');
+  // Without days of grace, a manager's own fee isn't spoken of.
+  view.graceDays = 0;
+  expect(await said()).toContain('$50 late fee after');
+  Object.assign(view.lateFee!, { automatic: false });
+  expect(await said()).not.toMatch(/late fee after|No late fee/);
+});
+
+it('speaks of no late fee where none can come', async () => {
+  const view = { ...fixture(), lateFee: null };
   expect(wordsOf(await see(view))).toContain('Due November 1November rent');
   vi.setSystemTime(new Date('2026-11-07T12:00:00Z'));
   const late = await see(view);
@@ -155,7 +190,7 @@ it('offers to save a payment method when everything is paid, and to look again w
 });
 
 it('takes what is left from somebody who moved out, without the things of a running lease', async () => {
-  const view = { ...fixture(), over: true };
+  const view = { ...fixture(), over: true, lateFee: null };
   view.amountDue.lines.push({
     ...november(),
     chargeId: 'fee',

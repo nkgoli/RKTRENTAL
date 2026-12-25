@@ -7,7 +7,6 @@ import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import type { PaymentsProvider } from '@/lib/providers/types';
 import {
   assertCents,
-  assessLateFee,
   centsToDecimal,
   chargeData,
   computeBalance,
@@ -17,7 +16,6 @@ import {
   monthRent,
   monthStart,
   addMonths,
-  planLateFees,
   planOwnerPayout,
   planRefund,
   planRentCharges,
@@ -26,7 +24,6 @@ import {
   rentStatus,
   toCents,
   type Cents,
-  type LateFeeDecision,
   type LeaseTerms,
   type LedgerCharge,
   type LedgerPayment,
@@ -36,6 +33,7 @@ import {
   type RentStatus,
 } from './core';
 import { cameIn } from './held-deposit';
+import { assessLateFee, type FeeLease, type LateFeeDecision } from './late-fees';
 
 type Tx = Prisma.TransactionClient;
 type Client = PrismaClient;
@@ -77,6 +75,14 @@ export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
   prorateFirstMonth: lease.prorateFirstMonth,
   prorateLastMonth: lease.prorateLastMonth,
 });
+
+/** The state of a lease's home, whose law limits what can be charged. */
+export const homeState = {
+  unit: { select: { property: { select: { state: true } } } },
+} satisfies Prisma.LeaseInclude;
+export const feeTerms = (
+  lease: LeaseRow & { unit: { property: { state: string } } },
+): FeeLease => ({ ...leaseTerms(lease), state: lease.unit.property.state });
 
 /** The leases of a home, to find the one that comes after another, and whether it is for the same tenants. */
 export const homeLeases = {
@@ -201,6 +207,15 @@ export async function leasesBehind(
     .map((row) => row.leaseId);
 }
 
+/** Nobody is asked for rent under a lease that is still waiting for its first signatures. */
+export const inForce = {
+  OR: [
+    { agreements: { none: {} } },
+    { agreements: { some: { signedAt: { not: null } } } },
+    { payments: { some: { status: 'SUCCEEDED' } } },
+  ],
+} satisfies Prisma.LeaseWhereInput;
+
 /** Serialises writers for one key for the rest of the transaction (Postgres advisory lock). */
 export async function lock(tx: Tx, key: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
@@ -253,20 +268,6 @@ export async function ensureRentCharges(
   });
 }
 
-async function loadLeaseLedger(tx: Tx, organizationId: string, leaseId: string) {
-  const lease = await tx.lease.findFirst({ where: { id: leaseId, organizationId } });
-  if (!lease) throw new Error('Lease not found');
-  const [charges, payments] = await Promise.all([
-    tx.charge.findMany({ where: { organizationId, leaseId } }),
-    tx.payment.findMany({ where: { organizationId, leaseId } }),
-  ]);
-  return {
-    lease: leaseTerms(lease),
-    charges: charges.map(toLedgerCharge),
-    payments: payments.map(toLedgerPayment),
-  };
-}
-
 /** Adds the lease's late fee for one rent month if it is due. Returns the decision either way. */
 export async function applyLateFee(
   input: { organizationId: string; leaseId: string; month: string; asOf: Date },
@@ -275,44 +276,22 @@ export async function applyLateFee(
   const { organizationId, leaseId, month, asOf } = input;
   return client.$transaction(async (tx) => {
     await lock(tx, `lease:${leaseId}`);
-    const { lease, charges, payments } = await loadLeaseLedger(tx, organizationId, leaseId);
-    const decision = assessLateFee(lease, month, charges, payments, asOf);
+    const lease = await tx.lease.findFirst({
+      where: { id: leaseId, organizationId },
+      omit: agreementText,
+      include: { ...homeState, charges: true, payments: true },
+    });
+    if (!lease) throw new Error('Lease not found');
+    const decision = assessLateFee(
+      feeTerms(lease),
+      month,
+      lease.charges.map(toLedgerCharge),
+      lease.payments.map(toLedgerPayment),
+      asOf,
+    );
     if (decision.eligible)
       await tx.charge.create({ data: chargeData(organizationId, decision.fee) });
     return decision;
-  });
-}
-
-/** Batch version: assess every active lease. Idempotent because each fee has a per-month key. */
-export async function applyAllLateFees(
-  organizationId: string,
-  asOf: Date,
-  client: Client = db,
-): Promise<number> {
-  return client.$transaction(async (tx) => {
-    await lock(tx, `ledger:${organizationId}`);
-    const leases = await tx.lease.findMany({
-      where: { organizationId, status: 'ACTIVE' },
-      omit: agreementText,
-    });
-    let created = 0;
-    for (const row of leases) {
-      const [charges, payments] = await Promise.all([
-        tx.charge.findMany({ where: { organizationId, leaseId: row.id } }),
-        tx.payment.findMany({ where: { organizationId, leaseId: row.id } }),
-      ]);
-      const fees = planLateFees(
-        leaseTerms(row),
-        charges.map(toLedgerCharge),
-        payments.map(toLedgerPayment),
-        asOf,
-      );
-      for (const fee of fees) {
-        await tx.charge.create({ data: chargeData(organizationId, fee) });
-        created += 1;
-      }
-    }
-    return created;
   });
 }
 
@@ -607,8 +586,8 @@ export type RentRollRow = {
   rentCents: Cents;
   status: RentStatus;
   outstandingCents: Cents;
+  /** What a late fee added now comes to; 0 where none can be. */
   lateFeeCents: Cents;
-  lateFeeEligible: boolean;
   lateFeeApplied: boolean;
   lastPaymentId: string | null;
   lastPaymentCents: Cents;
@@ -678,7 +657,7 @@ export async function loadPaymentsOverview(
   let lateCount = 0;
   let openCount = 0;
   for (const lease of leases) {
-    const terms = leaseTerms(lease);
+    const terms = feeTerms(lease);
     const charges = lease.charges.map(toLedgerCharge);
     const payments = lease.payments.map(toLedgerPayment);
     const rent = monthRent(lease.id, month, charges);
@@ -727,8 +706,7 @@ export async function loadPaymentsOverview(
       rentCents,
       status,
       outstandingCents: due.outstandingCents,
-      lateFeeCents: terms.lateFeeCents,
-      lateFeeEligible: decision.eligible,
+      lateFeeCents: decision.eligible ? decision.fee.amountCents : 0,
       lateFeeApplied: Boolean(lateFee?.amountCents),
       lastPaymentId: last?.id ?? null,
       lastPaymentCents: last?.amountCents ?? 0,

@@ -50,6 +50,8 @@ export type DepositCap = Source & {
 /** The most a late fee can be: a share of the monthly rent, a flat amount, or both. */
 export type LateFeeCap = Source & {
   percent?: number;
+  /** The share is of what is unpaid, and not of the whole rent. */
+  ofUnpaid?: true;
   flat?: number;
   /** A higher flat limit above this rent. */
   flatOver?: { rent: number; flat: number };

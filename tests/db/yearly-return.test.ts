@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
+import { depositsIn } from '@/lib/ledger/deposits';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics/queries';
 import { returnsOf } from '@/lib/money/books';
 import { loadMoney } from '@/lib/money/load';
@@ -286,7 +287,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
     it('begins with the first rent or cost', () =>
       rolledBack(prisma, async (client) => {
         const { organizationId, propertyId, spend } = await start(client);
-        const first = () => firstRecords(client, organizationId, propertyId);
+        const held = await depositsIn(organizationId, client, now);
+        const first = () => firstRecords(client, organizationId, held, propertyId);
         expect(await first()).toEqual(new Map([[propertyId, '2026-10']]));
         await spend('12.00', '2026-08-31');
         expect(await first()).toEqual(new Map([[propertyId, '2026-08']]));
@@ -303,9 +305,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
             postalCode: '78701',
           },
         });
-        expect(await firstRecords(client, organizationId)).toEqual(await first());
-        expect(await firstRecords(client, organizationId, empty.id)).toEqual(new Map());
-        expect(await firstRecords(client, organizationId, other.propertyId)).toEqual(new Map());
+        expect(await firstRecords(client, organizationId, held)).toEqual(await first());
+        expect(await firstRecords(client, organizationId, held, empty.id)).toEqual(new Map());
+        expect(await firstRecords(client, organizationId, held, other.propertyId)).toEqual(new Map());
       }));
   },
 );

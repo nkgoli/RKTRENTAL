@@ -79,7 +79,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the next rent (PostgreS
           paidAt: new Date(at),
         },
       });
-    const owe = (leaseId: string, amount: string, due: string, kind: 'DEPOSIT' | 'OTHER') =>
+    const owe = (
+      leaseId: string,
+      amount: string,
+      due: string,
+      kind: 'DEPOSIT' | 'LATE_FEE' | 'OTHER',
+    ) =>
       client.charge.create({ data: { organizationId, leaseId, amount, dueDate: day(due), kind } });
     const view = async (now: string) =>
       (await loadTenantPayView(organizationId, id, new Date(now), client))!;
@@ -201,6 +206,21 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the next rent (PostgreS
       cents: 185_000,
       also: 7_000,
     });
+  });
+
+  it('is there in those days for somebody with a fee from before, and comes before it', async () => {
+    const alex = await renter();
+    const id = await alex.lease({ startDate: '2026-01-01' });
+    await alex.asked('2026-12-20T15:00:00Z');
+    await alex.pay(id, '1850.00', '2026-12-20');
+    await alex.owe(id, '75.00', '2026-12-07', 'LATE_FEE');
+    await alex.owe(id, '20.00', '2026-12-10', 'OTHER');
+    const fees = { leaseId: id, due: '2026-12-07', cents: 9_500 };
+    expect(await alex.asked('2026-12-28T16:00:00Z')).toMatchObject(fees);
+    expect(await alex.asked('2026-12-29T16:00:00Z')).toMatchObject({ ...fees, cents: 194_500 });
+    await alex.pay(id, '1850.00', '2026-12-29');
+    const { amountDue } = await alex.view('2026-12-29T16:00:00Z');
+    expect(amountDue.lines.map(({ kind }) => kind)).toEqual(['LATE_FEE', 'OTHER']);
   });
 
   it('waits for a bank transfer to arrive', async () => {

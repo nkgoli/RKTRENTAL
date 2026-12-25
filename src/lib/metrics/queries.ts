@@ -77,6 +77,7 @@ export async function loadPropertyWorkspaceReturns(
     },
   });
   if (!property) return null;
+  const held = await depositsIn(organizationId, client, now);
 
   // Settled rent per unit and month, and expenses per category and month,
   // summed in SQL so the row count is bounded by units x months.
@@ -86,7 +87,7 @@ export async function loadPropertyWorkspaceReturns(
              to_char(date_trunc('month', p."paidAt"), 'YYYY-MM') AS month,
              (SUM(p.amount - COALESCE(held.amount, 0)) * 100)::bigint AS cents
       FROM "Payment" p
-      LEFT JOIN (${depositsIn(organizationId)}) held ON held."paymentId" = p.id
+      LEFT JOIN (${held}) held ON held."paymentId" = p.id
       JOIN "Lease" l ON l.id = p."leaseId" AND l."organizationId" = p."organizationId"
       JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
       WHERE p."organizationId" = ${organizationId}
@@ -106,7 +107,7 @@ export async function loadPropertyWorkspaceReturns(
         AND e."occurredOn" < ${isoDay(costsUntil(period, now))}::date
       GROUP BY 1, 2`,
     listMortgages(organizationId, propertyId, client),
-    firstRecords(client, organizationId, propertyId),
+    firstRecords(client, organizationId, held, propertyId),
   ]);
   const loans = await loansByMonth(organizationId, mortgages, now, client);
 

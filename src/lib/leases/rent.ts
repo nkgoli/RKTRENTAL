@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { fitLateFees } from '@/lib/ledger/automatic-fees';
 import {
   centsToDecimal,
   computeBalance,
@@ -50,6 +51,8 @@ export async function fitRent(
       where: { id: charge.id },
       data: { amount: centsToDecimal(amountCents), coversThrough },
     });
+  // What was paid in time can be all of it now.
+  if (cut.length) await fitLateFees(tx, organizationId, lease.id);
   return paid;
 }
 

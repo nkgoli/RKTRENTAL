@@ -221,6 +221,8 @@ model Organization {
   /// What applicants are measured by, the same for everybody: income in months of rent, and a credit score.
   minIncomeTimes      Decimal?             @db.Decimal(4, 2)
   minCreditScore      Int?
+  /// The app adds late fees by itself, for rent that turns late after this. It doesn't while this is empty.
+  lateFeesFrom        DateTime?
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   users               User[]
@@ -732,6 +734,8 @@ model Charge {
   /// The last day that rent is for, when it is not for the whole month.
   coversThrough  DateTime?    @db.Date
   description    String?
+  /// A late fee that the app added by itself. It goes again if the rent turns out to have been there in time.
+  automatic      Boolean      @default(false)
   createdAt      DateTime     @default(now())
 
   @@index([organizationId, leaseId, dueDate])

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const managerPages = [
   '/dashboard', '/properties', '/tenants', '/leases', '/leases/new', '/applications',
-  '/payments', '/money', '/money?property=all', '/returns', '/roi-analysis', '/rent-comps', '/maintenance', '/documents', '/integrations',
+  '/payments', '/payments/settings', '/money', '/money?property=all', '/returns', '/roi-analysis', '/rent-comps', '/maintenance', '/documents', '/integrations',
 ];
 const tenantPages = ['/home', '/pay', '/lease', '/repairs', '/repairs/new'];
 

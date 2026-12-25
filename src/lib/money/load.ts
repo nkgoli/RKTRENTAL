@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { monthKey } from '@/lib/ledger/core';
+import { depositsIn } from '@/lib/ledger/deposits';
 import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
 import { mortgageViews } from '@/lib/mortgages/view';
 import { aheadOf } from '@/lib/returns/ahead';
@@ -32,7 +33,9 @@ export async function loadMoney(
       },
       orderBy: { name: 'asc' },
     }),
-    aggregateIncome(client, organizationId, EVER),
+    depositsIn(organizationId, client, now).then((held) =>
+      aggregateIncome(client, organizationId, EVER, held),
+    ),
     aggregateExpenses(client, organizationId, EVER),
     listMortgages(organizationId, undefined, client),
     listActiveLeases(client, organizationId),

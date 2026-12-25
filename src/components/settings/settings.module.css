@@ -1,0 +1,65 @@
+/* What can be switched on, one line each. */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px var(--rr-card-pad);
+}
+.list li + li {
+  border-top: 1px solid var(--rr-border);
+}
+.what {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--design-muted);
+}
+.what strong {
+  color: var(--design-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.tile,
+.small {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+.tile svg {
+  width: 18px;
+  height: 18px;
+}
+.small {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+.small svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 640px) {
+  .list li {
+    gap: 10px;
+  }
+  .what strong,
+  .when {
+    display: block;
+  }
+  .when::first-letter {
+    text-transform: uppercase;
+  }
+  .dot {
+    display: none;
+  }
+}

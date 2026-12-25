@@ -4,44 +4,6 @@
   gap: var(--rr-gap);
   min-width: 0;
 }
-.kinds {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.kinds li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px var(--rr-card-pad);
-}
-.kinds li + li {
-  border-top: 1px solid var(--rr-border);
-}
-.kind {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--design-muted);
-}
-.kind strong {
-  color: var(--design-text);
-  font-size: 15px;
-  font-weight: 600;
-}
-.tile {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-}
-.tile svg {
-  width: 18px;
-  height: 18px;
-}
 .history {
   display: grid;
   gap: 12px;
@@ -88,15 +50,6 @@
 .subject small {
   color: var(--rr-bad);
 }
-.subject .tile {
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-}
-.subject .tile svg {
-  width: 16px;
-  height: 16px;
-}
 .table time {
   white-space: nowrap;
 }
@@ -116,25 +69,12 @@
 }
 
 @media (max-width: 640px) {
-  .kinds li {
-    gap: 10px;
-  }
-  .kind strong,
-  .when {
-    display: block;
-  }
-  .when::first-letter {
-    text-transform: uppercase;
-  }
-  .dot {
-    display: none;
-  }
   .subject {
     margin-top: 6px;
     color: var(--design-text);
   }
   /* In line with the name above it. */
-  .subject .tile {
+  .subject > :first-child {
     margin-inline: 2px;
   }
   .date {

@@ -4,9 +4,10 @@ import {
 } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
 import {
-  assessLateFee, centsToDecimal, computeBalance, monthKey, addMonths, rentDueDate,
+  centsToDecimal, computeBalance, monthKey, addMonths, rentDueDate,
   rentKey, type LedgerCharge, type LedgerPayment,
 } from '../../src/lib/ledger/core';
+import { assessLateFee } from '../../src/lib/ledger/late-fees';
 import { planSetupCharges, type SetupFees } from '../../src/lib/ledger/lease-setup';
 import { feesFromDraft } from '../../src/lib/lease-create/fees';
 import { asJson, storedTerms } from '../../src/lib/lease-create/lease-terms';
@@ -227,7 +228,7 @@ async function seedDatabase() {
       if (late) {
         const decision = assessLateFee({ id: lease.id, startDate: lease.startDate, endDate: lease.endDate,
           monthlyRentCents: lease.rentCents, lateFeeCents: 7500, graceDays: 5,
-          rentDueDay: storedLease.rentDueDay ?? 1, status: 'ACTIVE', term: 'FIXED' }, month,
+          rentDueDay: storedLease.rentDueDay ?? 1, status: 'ACTIVE', term: 'FIXED', state: 'TX' }, month,
         localCharges, localPayments, day(dueDate, 6));
         if (decision.eligible) {
           feeCents = decision.fee.amountCents;

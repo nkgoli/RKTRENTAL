@@ -2,6 +2,7 @@ import type { Charge, Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { recordLeaseEvents } from '@/lib/leases/events';
 import { formatDate } from '@/lib/properties/format';
+import { correctLateFees } from './automatic-fees';
 import { centsToDecimal, toCents, type Cents } from './core';
 import { describeCharge, formatMoney, isReservedDescription } from './statement';
 import { lockLedger } from './store';
@@ -60,9 +61,9 @@ export async function changeCharge(
   { amountCents, was, reason }: Change & { amountCents: Cents },
   { client = db }: Options = {},
 ): Promise<void> {
-  await client.$transaction(async (tx) => {
+  const leaseId = await client.$transaction(async (tx) => {
     const charge = await openCharge(tx, editor.organizationId, id, was);
-    if (amountCents === was) return;
+    if (amountCents === was) return null;
     const original = charge.originalAmount ? toCents(charge.originalAmount) : was;
     await tx.charge.update({
       where: { id },
@@ -75,7 +76,9 @@ export async function changeCharge(
       ? `changed: ${formatMoney(was)} → ${formatMoney(amountCents)}`
       : `waived: ${formatMoney(was)}`;
     await note(tx, editor, charge, said, reason);
+    return charge.leaseId;
   });
+  if (leaseId) await correctLateFees(editor.organizationId, leaseId, client);
 }
 
 /** Takes a charge off that a manager had added by hand. */
@@ -85,11 +88,13 @@ export async function removeCharge(
   { was, reason }: Change,
   { client = db }: Options = {},
 ): Promise<void> {
-  await client.$transaction(async (tx) => {
+  const leaseId = await client.$transaction(async (tx) => {
     const charge = await openCharge(tx, editor.organizationId, id, was);
     if (isReservedDescription(charge.description ?? ''))
       throw new ChargeChangeError('The lease charges this. Waive it instead.');
     await tx.charge.delete({ where: { id } });
     await note(tx, editor, charge, `removed: ${formatMoney(was)}`, reason);
+    return charge.leaseId;
   });
+  await correctLateFees(editor.organizationId, leaseId, client);
 }

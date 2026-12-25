@@ -38,7 +38,7 @@ All of them are off until a manager turns them on, one by one, under **Reminders
 - A tenant turns all of them off with **Email notices** in their account menu. That also turns off payment reminders by email, and it stays that way if they get another login.
 - Answers go to the manager who turned the email on; about a repair, to the one who changed its status.
 
-The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run` within the same hours.
+The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run` within the same hours. Late fees that are added automatically come with the same hourly look, at any time of the day, and with that call.
 
 ## Turn it on
 

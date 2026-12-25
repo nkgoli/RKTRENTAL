@@ -3,15 +3,18 @@ import {
   computeBalance,
   graceEnd,
   isOverdue,
+  lateFeeKey,
   onItsWay,
   planRentCharges,
   startOfUtcDay,
   type ChargeAllocation,
+  type Cents,
   type LeaseTerms,
   type LedgerCharge,
   type LedgerPayment,
   type RentSchedule,
 } from '@/lib/ledger/core';
+import { feeAhead, monthOf, type FeeLease } from '@/lib/ledger/late-fees';
 import { LATE_NEWS_DAYS, LEASE_END_DAYS, RENT_DUE_DAYS } from './kinds';
 import { validEmail } from './reminder-content';
 
@@ -68,13 +71,15 @@ export type NoticeLedger = {
   terms: RentSchedule;
   charges: StoredCharge[];
   payments: LedgerPayment[];
+  /** The lease once more, where the app adds its late fees by itself. */
+  fees?: FeeLease | null;
 };
 export type RentNotice = {
   /** What the email is remembered by, so that it goes out once. */
   key: string;
   due: Date;
-  cents: number;
-  /** Something besides this rent is part of the amount. */
+  cents: Cents;
+  /** Something besides this rent, and the late fee for it, is part of the amount. */
   more: boolean;
 };
 
@@ -92,9 +97,9 @@ const askedFor = ({ moveOutDate }: LeaseTerms, charges: LedgerCharge[]) =>
 
 /** Rent that is due today or in the next days, with whatever else is due on that day. */
 export function rentDueSoon(
-  { terms, charges, payments }: NoticeLedger,
+  { terms, charges, payments, fees }: NoticeLedger,
   now: Date,
-): RentNotice | null {
+): (RentNotice & { fee?: { cents: Cents; after: Date } }) | null {
   const until = daysAfter(now, RENT_DUE_DAYS);
   // The ledger adds a month's rent when the month begins. That is too late to announce it.
   const ahead = planRentCharges(terms, charges, payments, until);
@@ -105,11 +110,13 @@ export function rentDueSoon(
   if (!rent) return null;
   const { dueDate: due, description, id } = rent.charge;
   const cents = total(soon.filter(({ charge }) => charge.dueDate.getTime() === due.getTime()));
+  const fee = fees && monthOf(rent.charge) && feeAhead(fees, rent);
   return {
     key: `rent_due:${description ?? id}`,
     due,
     cents,
     more: cents > rent.outstandingCents,
+    ...(fee && { fee }),
   };
 }
 
@@ -123,7 +130,7 @@ export function rentTurnedLate(
   { terms, charges, payments }: NoticeLedger,
   since: Date,
   now: Date,
-): (RentNotice & { lateFrom: Date }) | null {
+): (RentNotice & { lateFrom: Date; feeCents?: Cents }) | null {
   const asked = askedFor(terms, charges);
   const late = unpaid(asked, payments, now).filter(({ charge }) =>
     isOverdue(charge, terms.graceDays, now),
@@ -141,7 +148,18 @@ export function rentTurnedLate(
   );
   if (!unpaid(asked, atTheTime, now).some(({ charge }) => charge === rent.charge)) return null;
   const cents = total(late);
-  return { key: `rent_late:${id}`, due, cents, more: cents > rent.outstandingCents, lateFrom };
+  const month = monthOf(rent.charge);
+  const feeCents = total(
+    late.filter(({ charge }) => month && charge.description === lateFeeKey(terms.id, month)),
+  );
+  return {
+    key: `rent_late:${id}`,
+    due,
+    cents,
+    more: cents > rent.outstandingCents + feeCents,
+    lateFrom,
+    ...(feeCents > 0 && { feeCents }),
+  };
 }
 
 /** A lease in its last days that nobody has given notice for. */

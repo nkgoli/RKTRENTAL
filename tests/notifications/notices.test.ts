@@ -98,6 +98,25 @@ describe('rent that is due soon', () => {
     expect(with_(paid(185_000, 'FAILED'))?.cents).toBe(185_000);
   });
 
+  it('says what a late fee comes to, and after which day, where the app adds them', () => {
+    const fees = { ...terms, state: 'TX' };
+    const january = charge('2027-01-01');
+    const fee = (over: Partial<NoticeLedger>) => soon('2026-12-29', { fees, ...over })?.fee;
+    expect(fee({})).toEqual({ cents: 7_500, after: day('2027-01-06') });
+    // By then they know that a part of it is paid. Virginia counts what is left.
+    const payments = [paid(185_000), paid(150_000)];
+    expect(fee({ fees: { ...fees, state: 'VA' }, charges: [december, january], payments })).toEqual(
+      { cents: 3_500, after: day('2027-01-06') },
+    );
+    // Connecticut gives nine days.
+    expect(fee({ fees: { ...fees, state: 'CT' } })).toEqual({
+      cents: 5_000,
+      after: day('2027-01-10'),
+    });
+    expect(fee({ fees: { ...fees, lateFeeCents: 0 } })).toBeUndefined();
+    expect(fee({ fees: null })).toBeUndefined();
+  });
+
   it('leaves older debts to the email about late rent', () => {
     expect(soon('2026-12-29', { payments: [] })).toMatchObject({ cents: 185_000, more: false });
   });
@@ -194,6 +213,29 @@ describe('rent that turned late', () => {
       more: true,
     });
     expect(late('2026-12-09', { charges })?.cents).toBe(387_400);
+  });
+
+  it('tells the late fee for this rent from other charges', () => {
+    const fee = (due: string, month: string) =>
+      charge(due, {
+        kind: 'LATE_FEE',
+        amountCents: 7_500,
+        description: `late-fee:lease:${month}`,
+      });
+    const own = [december, fee('2026-12-07', '2026-12')];
+    expect(late('2026-12-07', { charges: own })).toMatchObject({
+      cents: 192_500,
+      feeCents: 7_500,
+      more: false,
+    });
+    const older = [...own, fee('2026-11-07', '2026-11')];
+    expect(late('2026-12-07', { charges: older })).toMatchObject({
+      cents: 200_000,
+      feeCents: 7_500,
+      more: true,
+    });
+    expect(late('2026-12-07', { charges: [december, older[2]] })).toMatchObject({ more: true });
+    expect(late('2026-12-07', { charges: [december, older[2]] })?.feeCents).toBeUndefined();
   });
 
   it('leaves alone what was late before the emails were turned on', () => {

@@ -70,6 +70,7 @@ export async function loadCollectionSeries(
   propertyId?: string,
 ): Promise<CollectionMonth[]> {
   const months = monthsBack(now, length);
+  const held = await depositsIn(organizationId, client, now);
   const [leases, received, charges] = await Promise.all([
     client.lease.findMany({
       where: {
@@ -91,7 +92,7 @@ export async function loadCollectionSeries(
       SELECT to_char(p."paidAt", 'YYYY-MM') AS month,
              (SUM(p.amount - COALESCE(held.amount, 0)) * 100)::bigint AS cents
       FROM "Payment" p
-      LEFT JOIN (${depositsIn(organizationId)}) held ON held."paymentId" = p.id
+      LEFT JOIN (${held}) held ON held."paymentId" = p.id
       JOIN "Lease" l ON l.id = p."leaseId" AND l."organizationId" = p."organizationId"
       JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
       JOIN "Property" pr ON pr.id = u."propertyId" AND pr."organizationId" = u."organizationId"

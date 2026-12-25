@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { cx } from '@/components/ui/cx';
 import { Alert } from '@/components/ui/Feedback';
 import { requireTenantRole } from '@/lib/auth/access';
-import { graceEnd, isPastGrace } from '@/lib/ledger/core';
+import { startOfUtcDay } from '@/lib/ledger/core';
 import {
   formatUsd,
   loadTenantPayView,
@@ -72,10 +72,17 @@ function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
   const day = (date: Date) => nearDay(date, now);
   const { mark } = rentState(pay, now);
   const [only] = lines;
-  const grace =
-    dueDate && !pay.over && pay.graceDays > 0 && pay.lateFeeCents > 0
-      ? graceEnd(dueDate, pay.graceDays)
-      : null;
+  const fee = pay.lateFee && (pay.lateFee.automatic || pay.graceDays > 0) ? pay.lateFee : null;
+  const later =
+    fee &&
+    (startOfUtcDay(now) > fee.after
+      ? `Grace period ended ${day(fee.after)}`
+      : fee.automatic
+        ? `${formatUsd(fee.cents)} late fee after ${day(fee.after)}`
+        : `No late fee if paid by ${day(fee.after)}`);
+  // It is about the rent. Something else can be due before that.
+  const first = lines.find(({ leftCents }) => leftCents > 0);
+  const own = fee && fee.chargeId !== first?.chargeId ? fee.chargeId : null;
   // One rent that nothing was paid on yet is said by the heading and the amount.
   const itemized = lines.length > 1 || pendingCents > 0 || only?.paidCents > 0;
   return (
@@ -88,14 +95,7 @@ function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
       <h2 id="due">{lines.length === 1 ? only.label : 'Balance'}</h2>
       <p className={styles.sum}>{formatUsd(totalDueCents)}</p>
       {dueDate && <p>Due {day(dueDate)}</p>}
-      {dueDate && grace && (
-        <p>
-          {isPastGrace(dueDate, pay.graceDays, now)
-            ? 'Grace period ended '
-            : 'No late fee if paid by '}
-          {day(grace)}
-        </p>
-      )}
+      {later && !own && <p>{later}</p>}
       {itemized && (
         <Facts>
           {lines.map((line, index) => (
@@ -105,6 +105,7 @@ function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
                 <>
                   {line.label}
                   {line.paidCents > 0 && <small>{formatUsd(line.paidCents)} paid</small>}
+                  {own && own === line.chargeId && <small>{later}</small>}
                 </>
               }
             >

@@ -277,6 +277,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
     },
     lateFeeCap: {
       percent: 5,
+      ofUnpaid: true,
       flat: 50,
       take: 'greater',
       cite: 'Colo. Rev. Stat. § 38-12-105(1)',
@@ -347,6 +348,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
     },
     lateFeeCap: {
       percent: 5,
+      ofUnpaid: true,
       flat: 50,
       take: 'lesser',
       cite: 'Conn. Gen. Stat. § 47a-15a',
@@ -596,6 +598,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
     },
     lateFeeCap: {
       percent: 8,
+      ofUnpaid: true,
       cite: 'Haw. Rev. Stat. § 521-21(f)',
       url: 'https://www.capitol.hawaii.gov/hrscurrent/vol12_ch0501-0588/HRS0521/HRS_0521-0021.htm',
     },
@@ -957,6 +960,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
     },
     lateFeeCap: {
       percent: 5,
+      ofUnpaid: true,
       cite: 'Md. Code Ann., Real Prop. § 8-208(d)',
       url: 'https://mgaleg.maryland.gov/2026RS/Statute_Web/grp/8-208.pdf',
     },
@@ -1151,6 +1155,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
     },
     lateFeeCap: {
       percent: 8,
+      ofUnpaid: true,
       cite: 'Minn. Stat. § 504B.177',
       url: 'https://www.revisor.mn.gov/statutes/cite/504B.177',
     },
@@ -1930,6 +1935,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
     },
     lateFeeCap: {
       percent: 10,
+      ofUnpaid: true,
       cite: 'Tenn. Code Ann. § 66-28-201',
       url: 'https://law.justia.com/codes/tennessee/title-66/chapter-28/part-2/section-66-28-201/',
     },
@@ -2118,6 +2124,7 @@ export const STATE_LAW: Record<StateCode, StateLaw> = {
     },
     lateFeeCap: {
       percent: 10,
+      ofUnpaid: true,
       cite: 'Va. Code Ann. § 55.1-1204',
       url: 'https://law.lis.virginia.gov/vacode/title55.1/chapter12/section55.1-1204/',
     },

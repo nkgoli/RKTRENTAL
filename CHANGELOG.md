@@ -6,7 +6,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ### A new layout
 
-- The app has four places: **Today**, **Homes**, **Money** and **Leasing**. They are at the top, and at the bottom on a phone. Owners, reminders, automatic emails and connected services are in the menu under your initials. Every address from before still works.
+- The app has four places: **Today**, **Homes**, **Money** and **Leasing**. They are at the top, and at the bottom on a phone. Owners, reminders, automatic emails, payment settings and connected services are in the menu under your initials. Every address from before still works.
 - **Today** takes the place of Home. It lists what waits for you, with the button that sees to it: late rent, repairs nobody has yet, applicants, leases to finish or to sign. **Coming up** has the next 30 days. What you have done stays on the list with a check.
 - **Homes** shows every building floor by floor, each home in the color of its rent, its lease or its repairs. Click a number above to see only those homes, or switch to a list.
 - A home opens beside the page: its tenants, the rent of the last twelve months, the lease, repairs and files. Record a payment, write down a repair or send a reminder without leaving it.
@@ -145,6 +145,17 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Add earlier rent** below a lease's ledger charges months from before the ledger began. A lease that was entered without a payment only had the current month's rent.
 - When the start of a running lease moves, its unpaid deposit and fees are due on the new day. They used to stay on the old one.
 - New migrations `20261223170000_changed_charges` and `20261223171000_template_item_index`. The second only renames an index, so that the database matches the schema.
+
+### Late fees
+
+- Late fees can be added automatically. The switch is under **Payments → Payment settings** and starts off. The day after the grace period, rent that isn't there gets the fee its lease names, once for each month. Rent that was late before you turned it on is left to you.
+- **Late fees by lease** below the switch lists what each lease charges, and after how many days.
+- A late fee is never more than the state allows, and never comes earlier: where the lease says something else, both are listed. **Add late fee** keeps to it too; it took the lease's amount whatever the state said.
+- An automatic fee is taken back when a payment that came in on time is entered later, and lowered when part of the rent was there and the state counts only the rest. One you waived or changed stays as you left it. The lease's activity says what was added or taken back, and why.
+- Tenants know ahead: the Pay page and the email about rent that is due say how much the fee is and from when. The email about late rent says how much of it is the fee.
+- A payment goes to rent first, then to deposits, then to fees and other charges. It used to go to whatever was oldest, so a late fee nobody had paid made the next month's rent late too.
+- A tenant with an unpaid fee can pay the next rent from three days before it is due. The Pay page only asked for the fee until then.
+- New migration `20261225230000_automatic_late_fees`.
 
 ### Applicants and documents
 

@@ -1,10 +1,13 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { goesOn, nextStart } from '@/lib/leases/current';
+import { lateFeesFrom } from '@/lib/ledger/automatic-fees';
 import { formatUsd } from '@/lib/ledger/core';
 import {
   homeLeases,
+  inForce,
   ensureRentCharges,
+  feeTerms,
   rentSchedule,
   toLedgerCharge,
   toLedgerPayment,
@@ -182,17 +185,9 @@ async function leaseNotices(
   answers: (...ids: (string | null | undefined)[]) => string | undefined,
 ): Promise<Notice[]> {
   await ensureRentCharges(organizationId, now, client);
+  const addsFees = Boolean(await lateFeesFrom(organizationId, client));
   const leases = await client.lease.findMany({
-    where: {
-      organizationId,
-      status: 'ACTIVE',
-      // Nobody is asked for rent under a lease that is still waiting for its first signatures.
-      OR: [
-        { agreements: { none: {} } },
-        { agreements: { some: { signedAt: { not: null } } } },
-        { payments: { some: { status: 'SUCCEEDED' } } },
-      ],
-    },
+    where: { organizationId, status: 'ACTIVE', ...inForce },
     select: {
       id: true,
       status: true,
@@ -209,7 +204,13 @@ async function leaseNotices(
       prorateLastMonth: true,
       noticeGivenAt: true,
       moveOutDate: true,
-      unit: { select: { ...home.select, leases: homeLeases } },
+      unit: {
+        select: {
+          ...home.select,
+          property: { select: { name: true, state: true } },
+          leases: homeLeases,
+        },
+      },
       offers: { select: { id: true }, take: 1 },
       tenants: { orderBy: [{ isPrimary: 'desc' }, { tenantId: 'asc' }], select: { tenant } },
       charges: true,
@@ -231,6 +232,7 @@ async function leaseNotices(
         createdAt: row.createdAt,
       })),
       payments: lease.payments.map(toLedgerPayment),
+      fees: addsFees ? feeTerms(lease) : null,
     },
   }));
   const notices: Notice[] = [];
@@ -241,12 +243,14 @@ async function leaseNotices(
       if (!rent) continue;
       const { tenants, place } = about(lease);
       const { key, due, cents, more } = rent;
+      const fee = rent.fee && { amount: formatUsd(rent.fee.cents), after: rent.fee.after };
       notices.push({
         kind: 'RENT_DUE',
         eventKey: key,
         tenants,
         replyTo: answers(on.RENT_DUE.by),
-        content: (reader) => rentDueMail({ ...reader, place, due, amount: formatUsd(cents), more }),
+        content: (reader) =>
+          rentDueMail({ ...reader, place, due, amount: formatUsd(cents), more, fee }),
       });
     }
 
@@ -267,7 +271,8 @@ async function leaseNotices(
       : [];
     for (const { lease, rent } of late) {
       const { tenants, place } = about(lease);
-      const { key, due, cents, more, lateFrom } = rent;
+      const { key, due, cents, more, lateFrom, feeCents } = rent;
+      const fee = feeCents ? formatUsd(feeCents) : undefined;
       notices.push({
         kind: 'RENT_LATE',
         eventKey: key,
@@ -280,7 +285,7 @@ async function leaseNotices(
           ),
         replyTo: answers(on.RENT_LATE.by),
         content: (reader) =>
-          rentLateMail({ ...reader, place, due, amount: formatUsd(cents), more }),
+          rentLateMail({ ...reader, place, due, amount: formatUsd(cents), more, fee }),
       });
     }
   }

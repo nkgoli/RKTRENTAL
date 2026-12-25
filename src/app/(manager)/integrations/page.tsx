@@ -233,7 +233,7 @@ export default async function Page({
             <ProviderCard key={provider.provider} provider={provider} />
           ))}
         </div>
-        <AutoSaveSettings group="payments" title="Payment settings">
+        <AutoSaveSettings group="payments" title="Payouts and fees">
           <div className="form-row">
             <SelectField
               label="Payout account"

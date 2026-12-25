@@ -220,12 +220,15 @@ export const rentDueMail = ({
   due,
   amount,
   more,
+  fee,
   ...notice
 }: Notice & {
   due: Date;
   amount: string;
   /** Something besides the rent is due that day, like a deposit. */
   more: boolean;
+  /** What is added once it is late. */
+  fee?: { amount: string; after: Date };
 }): MailContent => ({
   subject: `Rent for ${notice.place} is due ${dayText(due)}`,
   heading: `Rent is due ${dayText(due)}`,
@@ -236,30 +239,37 @@ export const rentDueMail = ({
     { label: 'Home', value: notice.place },
     { label: 'To pay', value: amount },
     { label: 'Due', value: dateText(due) },
+    ...(fee ? [{ label: 'Late fee', value: `${fee.amount} after ${dateText(fee.after)}` }] : []),
   ],
   note: 'Already paid? You can ignore this email.',
   mark: 'soon',
   ...ending(notice, 'Pay rent', '/pay'),
 });
 
+const including = (fee: string | undefined, more: boolean) => {
+  if (fee) return `, including the late fee of ${fee}${more ? ' and earlier charges' : ''}`;
+  return more ? ', including earlier charges and fees' : '';
+};
+
 /** Rent that was not paid in time. */
 export const rentLateMail = ({
   due,
   amount,
   more,
+  fee,
   ...notice
 }: Notice & {
   due: Date;
   /** Everything that is overdue. */
   amount: string;
-  /** Something besides this rent is part of it. */
+  /** Something besides this rent and its late fee is part of it. */
   more: boolean;
+  /** The late fee for it, which is part of the amount. */
+  fee?: string;
 }): MailContent => ({
   subject: `Rent for ${notice.place} is late`,
   heading: 'Your rent is late',
-  text: [
-    `It was due on ${dayText(due)}, and ${amount} is unpaid${more ? ', including earlier charges and fees' : ''}.`,
-  ],
+  text: [`It was due on ${dayText(due)}, and ${amount} is unpaid${including(fee, more)}.`],
   facts: [
     { label: 'Home', value: notice.place },
     { label: 'Unpaid', value: amount },

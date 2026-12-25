@@ -30,9 +30,9 @@ The bar has four places. On a phone they are at the bottom of the screen.
 **Find** (press `/`) looks for people, homes, files and pages. **Add** records a
 payment, a repair or a cost, adds tenants, starts a lease or adds a home,
 wherever you are.
-Owners, reminders, automatic emails and connected services are in the menu under
-your initials. **Your details** there has your name, your company and the number
-your tenants can call from their home page.
+Owners, reminders, automatic emails, payment settings and connected services are
+in the menu under your initials. **Your details** there has your name, your
+company and the number your tenants can call from their home page.
 
 ## Day to day
 
@@ -133,6 +133,15 @@ your tenants can call from their home page.
   **Edit**. **Waive** takes it down to nothing and keeps it on the ledger, so it
   isn't charged again; **Remove** is there for what you added yourself. What it
   was and your reason are in the lease's activity, which tenants don't see.
+  A payment goes to rent first, then to deposits, then to fees and other
+  charges.
+- **Payment settings** (`/payments/settings`) — **Automatic late fees** adds the
+  fee a lease names the day after its grace period, once for each month whose
+  rent isn't there. Rent that is late already when you turn it on is yours to
+  charge: **Add late fee** is in the **⋯** of its row on the rent roll. **Late
+  fees by lease** lists the days and the amount that count, and what the lease
+  says where the state allows less or gives more time. Enter a payment with the
+  day you received it: if that was in time, the fee goes away again.
 - **Reminders** (`/notifications`) — **Overdue rent** writes to the tenants of
   one lease after you have seen the text. **Automatic** turns on emails that
   go out by themselves: rent due, rent late, repair updates and a lease that

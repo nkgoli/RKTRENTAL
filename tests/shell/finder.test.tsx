@@ -100,6 +100,7 @@ it.each([
   ['people', ['/tenants', '/owners']],
   ['templates', ['/leases/templates']],
   ['rent roll', ['/payments']],
+  ['late fees', ['/payments/settings']],
   ['maintenance', ['/maintenance']],
   ['  LEASE  templ', ['/leases/templates']],
 ])('knows the pages by other words too: "%s"', async (typed, pages) => {

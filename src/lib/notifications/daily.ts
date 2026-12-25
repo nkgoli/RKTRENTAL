@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { addDueLateFees } from '@/lib/ledger/automatic-fees';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
 import { mailChannel } from '@/lib/mail/channel';
 import { sendNotices } from './run';
@@ -38,10 +39,16 @@ async function round() {
   if (busy) return;
   busy = true;
   try {
-    // First, so that nobody is reminded of rent that has arrived.
+    // First, so that nobody is charged a fee for rent that has arrived, or reminded of it.
     await askAboutPayments();
   } catch (error) {
     console.error('Bank payments could not be checked', error);
+  }
+  try {
+    // Before the emails, which say what is unpaid.
+    await addDueLateFees();
+  } catch (error) {
+    console.error('Late fees could not be added', error);
   }
   try {
     await sendDueNotices();

@@ -52,6 +52,16 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
   for every ledger, list, reminder and the tenant portal: rent due after the last day is not owed, a
   deposit that was given back is not asked for again (its row reads **Returned**), and a lease that
   was called off before it began owes nothing.
+- A payment settles rent that is due first, the oldest before the rest, then deposits, then fees and
+  other charges, then whatever comes due next (`settle` in `src/lib/ledger/core.ts`, which also says
+  when the next rent comes before these). A fee nobody paid never makes a later rent short.
+- Late fees keep to the law of the home's state (`src/lib/ledger/late-fees.ts`): `lateFeeFor` is the
+  lease's fee or the state's limit, `daysOfGrace` the lease's days or the state's. A manager adds one
+  by hand (`assessLateFee`). With `Organization.lateFeesFrom` set, the hourly round adds them
+  (`src/lib/ledger/automatic-fees.ts`) for rent that turned late since then, at most two weeks ago,
+  and marks them `Charge.automatic`. What counts is the money that was there on the last day, by the
+  date it was received: `correctLateFees` runs after every change to a payment or a charge, and takes
+  back or lowers a fee that wasn't earned after all. What a manager waived or changed stays.
 - Money that is on its way from a bank (`PENDING`) is not deducted from a balance until it arrives.
   Nobody is asked for it again: the tenant's pages and the automatic emails ask for what it leaves
   over (`onItsWay`), and `payRent` in `src/lib/tenant-pay/service.ts` takes one payment at a time for

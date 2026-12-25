@@ -51,6 +51,9 @@ keepsLandlordsApart([
       { send: (of) => [form({ month: of.month.paid })] },
     ],
   }),
+  suite('payments/settings', () => import('@/app/(manager)/payments/settings/actions'), {
+    setLateFeesAction: { send: () => [false] },
+  }),
   suite('returns', () => import('@/app/(manager)/returns/actions'), {
     saveExpenseAction: [
       {

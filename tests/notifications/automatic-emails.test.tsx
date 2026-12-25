@@ -28,7 +28,7 @@ const show = (over: Partial<Parameters<typeof AutomaticEmails>[0]> = {}) =>
   render(
     <AutomaticEmails
       on={['RENT_DUE']}
-      samples={noticeSamples('Harbor Homes', new Date('2026-12-22T12:00:00Z'))}
+      samples={noticeSamples('Harbor Homes', false, new Date('2026-12-22T12:00:00Z'))}
       mode="live"
       sent={[]}
       {...over}
@@ -108,6 +108,14 @@ describe('the emails that go out by themselves', () => {
     expect(frame.srcdoc).toContain('Harbor Homes');
     await userEvent.click(screen.getByRole('button', { name: /close/i }));
     expect(screen.queryByTitle('Example of lease ending')).toBeNull();
+  });
+
+  it('names the late fee in the examples where one is added automatically', () => {
+    const now = new Date('2026-12-22T12:00:00Z');
+    const [without, withFees] = [false, true].map((on) => noticeSamples('Harbor Homes', on, now));
+    expect(without.RENT_DUE + without.RENT_LATE).not.toMatch(/fee/i);
+    expect(withFees.RENT_DUE).toContain('$75 after January 6, 2027');
+    expect(withFees.RENT_LATE).toContain('$1,925 is unpaid, including the late fee of $75.');
   });
 
   it('lists what became of the ones that were sent', () => {

@@ -129,6 +129,13 @@ export const MANAGER_PAGES: ManagerPage[] = [
     words: 'notices',
   },
   {
+    label: 'Payment settings',
+    href: '/payments/settings',
+    icon: 'money',
+    place: 'account',
+    words: 'automatic late fees',
+  },
+  {
     label: 'Connected services',
     href: '/integrations',
     icon: 'plug',

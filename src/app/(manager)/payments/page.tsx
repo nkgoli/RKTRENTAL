@@ -158,7 +158,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
         meta={`${overview.rows.length} active ${overview.rows.length === 1 ? 'lease' : 'leases'}`}
         actions={[
           { label: 'Reminders', href: `/notifications?${scopeQuery(scope)}` },
-          { label: 'Payment settings', href: '/integrations' },
+          { label: 'Payment settings', href: '/payments/settings' },
           {
             label: 'Record payment',
             icon: 'plus',
@@ -335,11 +335,11 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                             Send late-rent reminder
                           </Link>
                         )}
-                        {row.status === 'LATE' && row.lateFeeEligible && (
+                        {row.status === 'LATE' && row.lateFeeCents > 0 && (
                           <ConfirmButton
                             label="Add late fee"
                             title={`Add late fee for ${row.tenantName}?`}
-                            description="Adds the lease late fee to this month’s tenant ledger."
+                            description={`Adds ${formatUsd(row.lateFeeCents)} for ${monthLabel(month)}.`}
                             confirmLabel="Add late fee"
                             action={applyLateFeeAction}
                             fields={{

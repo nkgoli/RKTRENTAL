@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assessLateFee,
   centsToDecimal,
   computeBalance,
   formatUsd,
   isPastGrace,
   owedCents,
   owedCharges,
-  planLateFees,
   planOwnerPayout,
   lateRentCents,
   percentPaid,
   planRefund,
   planRentCharges,
   rentStatus,
+  settle,
   takesPayment,
   toCents,
   type RentSchedule,
@@ -166,89 +165,138 @@ describe('balances and payments', () => {
   });
 });
 
-describe('grace period and late fees', () => {
-  const charges = [asCharge(planRentCharges(lease, [], [], d('2026-10-14'))[0])];
+describe('what a payment pays for', () => {
+  type Kind = LedgerCharge['kind'];
+  const charge = (kind: Kind, amountCents: number, dueDate: string): LedgerCharge => ({
+    leaseId: 'L1',
+    kind,
+    amountCents,
+    dueDate: d(dueDate),
+    description: `${kind} ${dueDate}`,
+  });
+  const october = charge('RENT', 185000, '2026-10-01');
+  const fee = charge('LATE_FEE', 7500, '2026-10-07');
+  const november = charge('RENT', 185000, '2026-11-01');
+  /** What is open on each charge once these were paid: [cents, day]. */
+  const open = (charges: LedgerCharge[], paid: [number, string][], asOf?: string) =>
+    computeBalance(
+      charges,
+      paid.map(([cents, day]) => pay(cents, 'SUCCEEDED', day)),
+      asOf ? d(asOf) : undefined,
+    ).allocations.map(({ outstandingCents }) => outstandingCents);
 
+  it('is rent before anything else, so that an old fee never makes it short', () => {
+    const paid: [number, string][] = [
+      [185000, '2026-10-09'],
+      [185000, '2026-11-01'],
+    ];
+    expect(open([october, fee, november], paid)).toEqual([0, 7500, 0]);
+    // Also where it was paid some days early, and by two people.
+    const halves: [number, string][] = [paid[0], [92500, '2026-10-24'], [92500, '2026-10-31']];
+    expect(open([october, fee, november], halves)).toEqual([0, 7500, 0]);
+  });
+
+  it('is a fee for good once that is paid', () => {
+    expect(open([october, fee, november], [[192500, '2026-10-09']])).toEqual([0, 0, 185000]);
+    // Exactly the fee, a few days before the next rent.
+    const paid: [number, string][] = [
+      [185000, '2026-10-09'],
+      [7500, '2026-10-29'],
+    ];
+    expect(open([october, fee, november], paid)).toEqual([0, 0, 185000]);
+    expect(open([october, fee, november], [...paid, [100000, '2026-11-01']])).toEqual([
+      0, 0, 85000,
+    ]);
+  });
+
+  it('is a deposit after the rent and before fees', () => {
+    const deposit = charge('DEPOSIT', 150000, '2026-10-01');
+    const lockout = charge('OTHER', 4000, '2026-10-05');
+    const all = [october, deposit, lockout, fee, november];
+    expect(open(all, [[200000, '2026-10-02']])).toEqual([0, 135000, 4000, 7500, 185000]);
+    const paid: [number, string][] = [
+      [200000, '2026-10-02'],
+      [185000, '2026-11-01'],
+    ];
+    expect(open(all, paid)).toEqual([0, 135000, 4000, 7500, 0]);
+    expect(open(all, [...paid, [140000, '2026-11-20']])).toEqual([0, 0, 0, 6500, 0]);
+  });
+
+  it('is the next rent, however early, where the money is enough for it', () => {
+    const first: [number, string] = [185000, '2026-10-02'];
+    const all = [october, fee, november];
+    expect(open(all, [first, [185000, '2026-10-15']])).toEqual([0, 7500, 0]);
+    expect(open(all, [first, [190000, '2026-10-15']])).toEqual([0, 2500, 0]);
+    // With less, and more than ten days to go, the fee was meant as well.
+    expect(open(all, [first, [184999, '2026-10-15']])).toEqual([0, 0, 7501]);
+    // A deposit still comes before it.
+    const deposit = charge('DEPOSIT', 150000, '2026-10-01');
+    expect(open([...all, deposit], [first, [185000, '2026-10-15']])).toEqual([0, 0, 0, 157500]);
+    // What comes due before it is not passed over.
+    const pet = charge('DEPOSIT', 30000, '2026-10-20');
+    expect(open([...all, pet], [first, [215000, '2026-10-15']])).toEqual([0, 7500, 0, 0]);
+    expect(open([...all, pet], [first, [200000, '2026-10-15']])).toEqual([0, 0, 0, 22500]);
+  });
+
+  it('is what comes due next with what is left of it', () => {
+    const later = charge('LATE_FEE', 7500, '2026-11-20');
+    expect(open([october, november, later], [[375000, '2026-10-02']])).toEqual([0, 0, 2500]);
+  });
+
+  it('counts what is not due yet only once everything due is paid', () => {
+    const paid = [pay(185000, 'SUCCEEDED', '2026-10-09'), pay(185000, 'SUCCEEDED', '2026-10-29')];
+    const charges = [october, fee, november];
+    const before = computeBalance(charges, paid, d('2026-10-30'));
+    expect(before).toMatchObject({ outstandingCents: 0, creditCents: 177500 });
+    const shares = [...settle(charges, paid, d('2026-10-30')).values()].map((parts) =>
+      parts.map(({ cents }) => cents),
+    );
+    expect(shares).toEqual([[185000], [7500], [177500]]);
+    const after = computeBalance(charges, paid, d('2026-11-01'));
+    expect(after.allocations.map(({ outstandingCents }) => outstandingCents)).toEqual([0, 7500, 0]);
+  });
+
+  it('adds up to the same whatever it goes to', () => {
+    let seed = 7;
+    const upTo = (count: number) => (seed = (seed * 48_271) % 2_147_483_647) % count;
+    const day = () => new Date(d('2026-01-01').getTime() + upTo(300) * 86_400_000);
+    for (let round = 0; round < 300; round++) {
+      const charges = Array.from({ length: 1 + upTo(12) }, (_, index): LedgerCharge => ({
+        id: `c${index}`,
+        leaseId: 'L1',
+        kind: (['RENT', 'RENT', 'DEPOSIT', 'LATE_FEE', 'OTHER'] as const)[upTo(5)],
+        amountCents: upTo(4) * 5000,
+        dueDate: day(),
+      }));
+      const payments = Array.from({ length: upTo(12) }, (_, index): LedgerPayment => ({
+        id: `p${index}`,
+        leaseId: 'L1',
+        amountCents: (1 + upTo(6)) * 2500,
+        status: 'SUCCEEDED',
+        paidAt: day(),
+      }));
+      const asOf = [undefined, day()][upTo(2)];
+      const due = charges.filter(({ dueDate }) => !asOf || dueDate <= asOf);
+      const [charged, paid] = [due, payments].map((all) =>
+        all.reduce((sum, { amountCents }) => sum + amountCents, 0),
+      );
+      expect(computeBalance(charges, payments, asOf)).toMatchObject({
+        outstandingCents: Math.max(0, charged - paid),
+        creditCents: Math.max(0, paid - charged),
+      });
+      for (const [{ amountCents }, parts] of settle(charges, payments, asOf)) {
+        const cents = parts.reduce((sum, part) => sum + part.cents, 0);
+        expect(cents).toBeLessThanOrEqual(amountCents);
+      }
+    }
+  });
+});
+
+describe('grace period', () => {
   it('treats the grace day itself as on time', () => {
     expect(isPastGrace(d('2026-10-01'), 5, d('2026-10-06'))).toBe(false);
     expect(isPastGrace(d('2026-10-01'), 5, d('2026-10-07'))).toBe(true);
     expect(isPastGrace(d('2026-10-01'), 0, d('2026-10-01'))).toBe(false);
-  });
-
-  it('refuses a fee during the grace period', () => {
-    expect(assessLateFee(lease, '2026-10', charges, [], d('2026-10-06'))).toEqual({
-      eligible: false,
-      reason: 'in-grace',
-    });
-  });
-
-  it('assesses the lease late fee after the grace period', () => {
-    const decision = assessLateFee(lease, '2026-10', charges, [], d('2026-10-14'));
-    expect(decision).toEqual({
-      eligible: true,
-      fee: {
-        leaseId: 'L1',
-        kind: 'LATE_FEE',
-        amountCents: 7500,
-        dueDate: d('2026-10-14'),
-        description: 'late-fee:L1:2026-10',
-      },
-    });
-  });
-
-  it('uses the grace days from the lease terms', () => {
-    const strict = { ...lease, graceDays: 0 };
-    expect(assessLateFee(strict, '2026-10', charges, [], d('2026-10-02')).eligible).toBe(true);
-    const generous = { ...lease, graceDays: 15 };
-    expect(assessLateFee(generous, '2026-10', charges, [], d('2026-10-14')).eligible).toBe(false);
-  });
-
-  it('charges at most one fee per rent month', () => {
-    const first = assessLateFee(lease, '2026-10', charges, [], d('2026-10-14'));
-    if (!first.eligible) throw new Error('expected eligible');
-    const withFee = [...charges, asCharge(first.fee)];
-    expect(assessLateFee(lease, '2026-10', withFee, [], d('2026-10-20'))).toEqual({
-      eligible: false,
-      reason: 'already-applied',
-    });
-    expect(planLateFees(lease, withFee, [], d('2026-10-20'))).toEqual([]);
-  });
-
-  it('skips fees once rent is paid, or when the lease has no fee', () => {
-    expect(assessLateFee(lease, '2026-10', charges, [pay(185000)], d('2026-10-14'))).toEqual({
-      eligible: false,
-      reason: 'paid',
-    });
-    expect(
-      assessLateFee({ ...lease, lateFeeCents: 0 }, '2026-10', charges, [], d('2026-10-14')),
-    ).toEqual({ eligible: false, reason: 'no-fee' });
-    expect(assessLateFee(lease, '2026-09', charges, [], d('2026-10-14'))).toEqual({
-      eligible: false,
-      reason: 'no-rent-charge',
-    });
-  });
-
-  it('still assesses a fee when a partial payment leaves rent unpaid', () => {
-    expect(assessLateFee(lease, '2026-10', charges, [pay(100000)], d('2026-10-14')).eligible).toBe(
-      true,
-    );
-  });
-
-  it('batch-plans one fee for each overdue month', () => {
-    const all = planRentCharges(lease, [], [pay(1, 'SUCCEEDED', '2026-08-02')], d('2026-10-14'));
-    const planned = planLateFees(lease, all.map(asCharge), [], d('2026-10-14'));
-    expect(planned.map((f) => f.description)).toEqual([
-      'late-fee:L1:2026-08',
-      'late-fee:L1:2026-09',
-      'late-fee:L1:2026-10',
-    ]);
-  });
-
-  it('adds the fee to the amount owed', () => {
-    const decision = assessLateFee(lease, '2026-10', charges, [], d('2026-10-14'));
-    if (!decision.eligible) throw new Error('expected eligible');
-    const balance = computeBalance([...charges, asCharge(decision.fee)], [pay(185000)]);
-    expect(balance.outstandingCents).toBe(7500);
   });
 });
 
@@ -382,8 +430,8 @@ describe('late rent', () => {
       ],
       [pay(100000), pay(35000)],
     );
-    expect(lateRentCents(allocations, 5, d('2026-10-03'))).toBe(150000 + 7500);
-    expect(lateRentCents(allocations, 5, d('2026-10-07'))).toBe(150000 + 7500 + 185000);
+    expect(lateRentCents(allocations, 5, d('2026-10-03'))).toBe(50000 + 7500);
+    expect(lateRentCents(allocations, 5, d('2026-10-07'))).toBe(50000 + 7500 + 185000);
   });
 });
 
@@ -538,7 +586,11 @@ describe('what is left of a lease that is over', () => {
     // One that stopped with its end date is over then, whenever they handed in the keys.
     expect(owedCents({ ...on, term: 'FIXED' }, rents, [], asOf)).toBe(185000);
     // Nobody moved out of one that was renewed, and what it charged was before the renewal began.
-    expect(owedCents({ ...on, moveOutDate: null }, rents, [], asOf)).toBe(555000);
+    const renewed = { ...on, moveOutDate: null };
+    expect(owedCents(renewed, rents, [], asOf)).toBe(555000);
+    // What somebody got back meanwhile was no rent for the days after they left.
+    const back = pay(20000, 'REFUNDED', '2026-08-12');
+    expect(owedCents(renewed, rents, [back], asOf)).toBe(555000);
   });
 
   it('does not ask for a deposit again that was given back', () => {

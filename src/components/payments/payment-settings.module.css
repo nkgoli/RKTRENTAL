@@ -1,0 +1,43 @@
+/* What the app does about rent by itself. */
+.page {
+  display: grid;
+  gap: var(--rr-gap);
+  min-width: 0;
+}
+.leases {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.name {
+  color: var(--design-text);
+  text-decoration: none;
+}
+.fee {
+  font-weight: 600;
+}
+.word {
+  display: none;
+}
+/* What the lease says, where the law of its state says something else. */
+.grace small,
+.fee small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+@media (max-width: 640px) {
+  .leases td.fee[data-cell] {
+    text-align: right;
+  }
+  .leases td.grace[data-cell] {
+    color: var(--design-muted);
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .word {
+    display: inline;
+  }
+}

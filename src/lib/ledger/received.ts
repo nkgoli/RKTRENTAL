@@ -4,6 +4,7 @@ import { agreementText } from '@/lib/leases/core';
 import { nextStart, spanOf } from '@/lib/leases/current';
 import { recordLeaseEvents } from '@/lib/leases/events';
 import { formatDate, unitLabel } from '@/lib/properties/format';
+import { correctLateFees } from './automatic-fees';
 import {
   centsToDecimal,
   ledgerReach,
@@ -116,7 +117,7 @@ export async function recordReceived(
     throw new PaymentInputError('Nothing is owed on this lease.', 'leaseId');
   const adds = rentAdded(lease, payments, input, now);
   if (adds) return { adds };
-  return recordPayment(
+  const saved = await recordPayment(
     {
       organizationId,
       leaseId,
@@ -129,6 +130,8 @@ export async function recordReceived(
     },
     client,
   );
+  await correctLateFees(organizationId, leaseId, client);
+  return saved;
 }
 
 /** Only what somebody entered, while the money is still there. */
@@ -156,7 +159,7 @@ export async function changeReceived(
   input: Input,
   { client = db, now = new Date() }: Options = {},
 ): Promise<SavedPayment> {
-  return client.$transaction(async (tx) => {
+  const changed = await client.$transaction(async (tx) => {
     const row = await tx.payment.findFirst({
       where: changeable(organizationId, paymentId),
       include: { lease: { omit: agreementText, include: withLedger } },
@@ -164,7 +167,7 @@ export async function changeReceived(
     if (!row) throw new PaymentInputError(GONE);
     const others = row.lease.payments.filter(({ id }) => id !== row.id).map(toLedgerPayment);
     const adds = rentAdded(row.lease, others, input, now);
-    if (adds) return { adds };
+    if (adds) return { adds, leaseId: null };
     const before = toLedgerPayment(row);
     const { amountCents, paidWith, checkNumber, note } = input;
     // The same day keeps its time, and so its place among that day's payments.
@@ -183,8 +186,11 @@ export async function changeReceived(
       await recordLeaseEvents(tx, organizationId, row.leaseId, [
         { kind: 'NOTE', actorName: name, message: `Payment changed: ${was} → ${is}` },
       ]);
-    return { paymentId, duplicate: false };
+    return { adds: null, leaseId: row.leaseId };
   });
+  if (changed.adds) return { adds: changed.adds };
+  await correctLateFees(organizationId, changed.leaseId, client);
+  return { paymentId, duplicate: false };
 }
 
 /** Takes a payment off that never was one. The lease's activity keeps what it said. */

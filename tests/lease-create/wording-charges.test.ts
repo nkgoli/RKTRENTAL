@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   addMonths,
-  assessLateFee,
   formatUsd,
   monthKey,
   rentDueDate,
   rentKey,
-  type LeaseTerms,
   type LedgerCharge,
 } from '@/lib/ledger/core';
+import { assessLateFee, type FeeLease } from '@/lib/ledger/late-fees';
 import { previewScheduledCharges } from '@/lib/ledger/lease-setup';
 import { feesFromDraft } from '@/lib/lease-create/fees';
 import { amountText, longDate, ordinal } from '@/lib/lease-create/format';
@@ -156,7 +155,7 @@ describe('the lease says what the ledger charges', () => {
     expect(wording(draft).get('late-fee')).toContain(
       'within 6 days after it is due, Tenant will pay one late fee of $60.00',
     );
-    const terms: LeaseTerms = {
+    const terms: FeeLease = {
       id: 'lease',
       status: 'ACTIVE',
       startDate: new Date('2027-03-01'),
@@ -166,6 +165,7 @@ describe('the lease says what the ledger charges', () => {
       graceDays: 6,
       rentDueDay: 1,
       term: 'FIXED',
+      state: null,
     };
     const rent: LedgerCharge = {
       id: 'rent',

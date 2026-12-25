@@ -130,6 +130,7 @@ const pages: Record<string, Page | Page[] | Nobodys> = {
     { send: (of) => ({ query: { ...place(of), record: of.payment.check } }) },
     { send: (of) => ({ query: { record: of.payment.bank } }) },
   ],
+  '/payments/settings': {},
   '/properties': [
     {},
     { send: (of) => ({ query: { home: of.unit.signed } }) },

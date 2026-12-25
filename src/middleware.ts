@@ -4,7 +4,7 @@ import { SESSION_COOKIE, verifySessionToken } from '@/lib/auth/session';
 
 export async function middleware(request: NextRequest) {
   // Whoever has one of these links can use it, so it must not travel on or be kept.
-  if (/^\/(?:apply|welcome|recover)\//.test(request.nextUrl.pathname)) {
+  if (/^\/(?:apply|welcome|recover|sign-up)\//.test(request.nextUrl.pathname)) {
     const response = NextResponse.next();
     response.headers.set('Cache-Control', 'private, no-store');
     response.headers.set('Referrer-Policy', 'no-referrer');
@@ -85,6 +85,7 @@ export const config = {
     '/apply/:path*',
     '/welcome/:path+',
     '/recover/:path+',
+    '/sign-up/:path+',
     '/dashboard/:path*',
     '/find/:path*',
     '/properties/:path*',

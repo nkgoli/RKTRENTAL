@@ -12,13 +12,11 @@ const mocks = vi.hoisted(() => ({
   redirect: vi.fn((href: string): never => {
     throw new Error(`redirect:${href}`);
   }),
-  WrongPassword: class extends Error {},
 }));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
 vi.mock('@/lib/auth/accounts', () => ({
   readInvite: mocks.read,
   acceptInvite: mocks.accept,
-  WrongPasswordError: mocks.WrongPassword,
   landingPage: mocks.landing,
 }));
 vi.mock('@/lib/auth/server-session', () => ({
@@ -28,6 +26,7 @@ vi.mock('@/lib/auth/server-session', () => ({
 vi.mock('@/app/(auth)/sign-in/actions', () => ({ signInAction: vi.fn() }));
 import WelcomePage from '@/app/(auth)/welcome/[token]/page';
 import { chooseFirstPasswordAction } from '@/app/(auth)/welcome/[token]/actions';
+import { WrongPasswordError } from '@/lib/auth/first-password';
 
 const alex = {
   id: 'alex',
@@ -90,7 +89,7 @@ describe('the page an invite opens', () => {
 
   it('asks whoever has a password already for that one', async () => {
     mocks.read.mockResolvedValue({ user: alex, used: false, known: true });
-    mocks.accept.mockRejectedValue(new mocks.WrongPassword());
+    mocks.accept.mockRejectedValue(new WrongPasswordError());
     await show();
     const own = screen.getByLabelText('Your password') as HTMLInputElement;
     expect(own.autocomplete).toBe('current-password');
@@ -140,9 +139,15 @@ describe('the page an invite opens', () => {
   });
 
   it('warns whoever is signed in that this signs them out', async () => {
-    mocks.session.mockResolvedValue({ subjectId: 'jordan', name: 'Jordan Mills' });
+    const jordan = { subjectId: 'jordan', name: 'Jordan Mills', email: 'jordan@example.test' };
+    mocks.session.mockResolvedValue(jordan);
     await show();
     expect(screen.getByText('This signs Jordan Mills out.')).toBeTruthy();
+    cleanup();
+    // The same person, in another of their accounts.
+    mocks.session.mockResolvedValue({ ...jordan, email: 'Alex@example.test' });
+    await show();
+    expect(screen.queryByText(/signs .* out/)).toBeNull();
   });
 
   it('tells nothing about a link that does not hold', async () => {

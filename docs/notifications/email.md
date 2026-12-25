@@ -10,11 +10,13 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 | Lease to sign  | Every tenant and the owner who has not signed    | A lease is sent for signature, or **Email signers** / **Send reminder** on its page |
 | Signed lease   | Everyone who signed, and the manager who sent it | The last signature                                                                  |
 | Password reset | Whoever asks for it                              | **Forgot password?** on the sign-in page                                            |
+| Sign-up        | Whoever asks for an account                      | **Create an account** on the sign-in page                                           |
 | Test           | The manager who asks for it                      | **Send test email** in Integrations                                                 |
 
 - A tenant without a login gets one when their lease is sent. The same email lets them choose a password and then opens the lease. An owner without a password is let in the same way.
 - Whoever sends a lease is not emailed about signing it themselves.
 - Answers go to the manager who sent the invite or the lease.
+- A sign-up email goes out once a minute and five times a day at most to the same address. Nothing that was typed in the form is in it, and the app keeps no copy.
 
 ## Emails that go out by themselves
 

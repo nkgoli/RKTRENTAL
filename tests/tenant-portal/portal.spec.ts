@@ -196,8 +196,9 @@ test('a manager says at which number tenants can call', async ({ browser, page }
   const change = async (from: string, to: string) => {
     const menu = office.getByRole('button', { name: 'Account menu · JM' });
     await menu.click();
-    await office.getByRole('button', { name: `Your phone ${from}` }).click();
-    const dialog = office.getByRole('dialog', { name: 'Your phone' });
+    await office.getByRole('button', { name: /^Your details/ }).click();
+    const dialog = office.getByRole('dialog', { name: 'Your details' });
+    await expect(dialog.getByRole('textbox', { name: 'Phone' })).toHaveValue(from);
     await dialog.getByRole('textbox', { name: 'Phone' }).fill(to);
     await dialog.getByRole('button', { name: 'Save' }).click();
     return { dialog, menu };

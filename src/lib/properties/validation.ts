@@ -10,6 +10,7 @@ export type UnitStatusValue = (typeof UNIT_STATUSES)[number];
 
 export const IMPLICIT_UNIT_NUMBER = 'Whole property';
 export const MAX_UNITS_ON_CREATE = 200;
+const MAX_NAME = 120;
 
 export type PropertyInput = {
   roiInputs?: PropertyRoiInputs;
@@ -86,16 +87,16 @@ export function parsePropertyInput(
   if (!roi.success) Object.assign(errors, roi.errors);
   const maxYear = (opts.now ?? new Date()).getFullYear() + 2;
 
-  const name = text(raw, 'name');
-  if (!name) errors.name = 'Property name is required';
-  else if (name.length > 120) errors.name = 'Property name must be 120 characters or fewer';
-
   const type = text(raw, 'type') as PropertyTypeValue;
   if (!PROPERTY_TYPES.includes(type)) errors.type = 'Choose a property type';
 
   const street = text(raw, 'street');
   if (!street) errors.street = 'Street address is required';
   else if (street.length > 200) errors.street = 'Street address is too long';
+
+  // A home that was given no name goes by its street address.
+  const name = text(raw, 'name') || street.slice(0, MAX_NAME);
+  if (name.length > MAX_NAME) errors.name = `Use ${MAX_NAME} characters or fewer`;
 
   const city = text(raw, 'city');
   if (!city) errors.city = 'City is required';

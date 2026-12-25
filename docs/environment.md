@@ -35,6 +35,12 @@ ROCKETRENTAL_SMTP_PORT=587
 ROCKETRENTAL_SMTP_USER=
 ROCKETRENTAL_SMTP_PASSWORD=
 ROCKETRENTAL_SMTP_FROM=
+# Whether landlords can open an account of their own at /sign-up. They can in a sandbox, unless this
+# is closed. In live use set it to open; email has to work for it.
+ROCKETRENTAL_SIGN_UP=
+# What they agree to then: https addresses of your terms of use and your privacy policy.
+ROCKETRENTAL_TERMS_URL=
+ROCKETRENTAL_PRIVACY_URL=
 # Set to 1 only when intentionally seeding demo passwords outside development.
 SEED_DEMO_PASSWORDS=
 # Optional Stripe test key; leave empty to use mock payments.

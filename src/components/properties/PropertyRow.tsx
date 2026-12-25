@@ -24,7 +24,8 @@ export function PropertyRow({
     <>
       <strong>{property.name}</strong>
       <span>
-        {property.street}, {property.city}, {property.state}
+        {property.name !== property.street && `${property.street}, `}
+        {property.city}, {property.state}
         {'\u00a0'}
         {property.postalCode}
       </span>

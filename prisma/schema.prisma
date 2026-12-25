@@ -275,6 +275,21 @@ model User {
   @@index([organizationId, role])
 }
 
+/// Somebody who asked for an account of their own, until they open the link in the email.
+model SignUp {
+  id        String   @id @default(cuid())
+  /// The link's secret is only in the email.
+  tokenHash String   @unique
+  email     String
+  name      String
+  company   String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
 model Property {
   roiAnalyses            RoiAnalysisState[]
   id                     String               @id @default(cuid())

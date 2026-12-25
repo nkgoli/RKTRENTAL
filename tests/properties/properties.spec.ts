@@ -31,7 +31,7 @@ async function addProperty(
   await page.goto('/properties/new');
   const form = page.locator('main form');
   await expect(form).toBeVisible({ timeout: 15_000 });
-  await form.getByLabel('Property name').fill(name);
+  await form.getByLabel(/^Name/).fill(name);
   await form.getByRole('combobox', { name: 'Type', exact: true }).selectOption({ label: type });
   await form.getByLabel('Street address').fill('77 Test Lane');
   await form.getByLabel('City').fill('Austin');
@@ -53,12 +53,15 @@ test('add a property, add a unit, open the unit', async ({ page }) => {
     timeout: 15_000,
   });
   const blank = page.locator('main form');
+  await blank
+    .getByRole('combobox', { name: 'Type', exact: true })
+    .selectOption({ label: 'Multi-unit building' });
   await blank.getByRole('button', { name: 'Save property' }).click();
   await expect(blank.getByText('Enter at least 1 unit.')).toBeVisible();
   await blank.getByLabel('Number of units').fill('1');
   await blank.getByRole('button', { name: 'Save property' }).click();
-  await expect(blank.getByText('Property name is required')).toBeVisible();
-  await expect(blank.getByLabel('Property name')).toBeFocused();
+  await expect(blank.getByText('Street address is required')).toBeVisible();
+  await expect(blank.getByLabel('Street address')).toBeFocused();
   await expect(blank.getByLabel('Number of units')).toHaveValue('1');
 
   await addProperty(page, name, 'Multi-unit building');

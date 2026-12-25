@@ -17,6 +17,19 @@ import NotFound from '@/app/not-found';
 beforeEach(() => {
   getSession.mockReset();
   redirect.mockReset();
+  return () => vi.unstubAllEnvs();
+});
+
+it('leads new landlords to an account of their own where that is possible', async () => {
+  getSession.mockResolvedValue(null);
+  const signIn = async () =>
+    renderToStaticMarkup(await SignInPage({ searchParams: Promise.resolve({}) }));
+  vi.stubEnv('ROCKETRENTAL_SANDBOX', 'true');
+  expect(await signIn()).toContain('New landlord? <a href="/sign-up">Create an account</a>');
+  vi.stubEnv('ROCKETRENTAL_SIGN_UP', 'closed');
+  const closed = await signIn();
+  expect(closed).toContain('Need an account? Ask your property manager.');
+  expect(closed).not.toContain('/sign-up');
 });
 
 it('keeps the credential error and safe next destination on the sign-in page', async () => {

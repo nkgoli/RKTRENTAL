@@ -80,7 +80,7 @@ export function PropertyForm({
     }
     return next;
   }, empty);
-  const [type, setType] = useState(initial?.type ?? 'MULTI_UNIT');
+  const [type, setType] = useState(initial?.type ?? 'SINGLE_UNIT');
   const [added, setAdded] = useState<OwnerOption[]>([]);
   const [adding, setAdding] = useState(false);
   const [values, setValues] = useState<Record<string, string>>(() =>
@@ -158,33 +158,8 @@ export function PropertyForm({
           />
         )}
         {state.message && !state.ok && <Alert tone="warning">{state.message}</Alert>}
-        <section className={styles.basicsSection} aria-labelledby={`${formId}-basics`}>
-          <h2 id={`${formId}-basics`}>Property details</h2>
-          <FormRow>
-            <Field label="Property name">
-              <Input
-                {...inputProps('name')}
-                placeholder="e.g. Oak Terrace"
-                required
-                aria-invalid={!!e.name}
-                aria-describedby={e.name ? `${formId}-name-error` : undefined}
-              />
-              <FieldError id={`${formId}-name-error`} message={e.name} />
-            </Field>
-            <Field label="Type">
-              <Select
-                name="type"
-                aria-invalid={!!e.type}
-                aria-describedby={e.type ? `${formId}-type-error` : undefined}
-                value={type}
-                onChange={(ev) => setType(ev.target.value)}
-              >
-                <option value="MULTI_UNIT">Multi-unit building</option>
-                <option value="SINGLE_UNIT">Single-unit home</option>
-              </Select>
-              <FieldError id={`${formId}-type-error`} message={e.type} />
-            </Field>
-          </FormRow>
+        <section className={styles.basicsSection} aria-label="Property details">
+          {initial && <h2>Property details</h2>}
           <Field label="Street address">
             <Input
               {...inputProps('street')}
@@ -227,30 +202,48 @@ export function PropertyForm({
               />
               <FieldError id={`${formId}-postalCode-error`} message={e.postalCode} />
             </Field>
-          </FormRow>
-          <FormRow columns={3}>
-            {initial ? (
-              <Field label="Units">
-                <Input value={initial.unitCount} readOnly />
-              </Field>
-            ) : type === 'MULTI_UNIT' ? (
-              <Field label="Number of units">
-                <Input
-                  {...inputProps('unitCount')}
-                  type="number"
-                  min={1}
-                  required
-                  placeholder="e.g. 12"
-                  aria-invalid={!!e.unitCount}
-                  aria-describedby={e.unitCount ? `${formId}-unitCount-error` : undefined}
-                />
-                <FieldError id={`${formId}-unitCount-error`} message={e.unitCount} />
-              </Field>
-            ) : (
-              <Field label="Units">
-                <Input value="1" disabled readOnly />
-              </Field>
-            )}
+            <Field label="Type">
+              <Select
+                name="type"
+                aria-invalid={!!e.type}
+                aria-describedby={e.type ? `${formId}-type-error` : undefined}
+                value={type}
+                onChange={(ev) => setType(ev.target.value)}
+              >
+                <option value="SINGLE_UNIT">Single-unit home</option>
+                <option value="MULTI_UNIT">Multi-unit building</option>
+              </Select>
+              <FieldError id={`${formId}-type-error`} message={e.type} />
+            </Field>
+            {type === 'MULTI_UNIT' &&
+              (initial ? (
+                <Field label="Units">
+                  <Input value={initial.unitCount} readOnly />
+                </Field>
+              ) : (
+                <Field label="Number of units">
+                  <Input
+                    {...inputProps('unitCount')}
+                    type="number"
+                    min={1}
+                    required
+                    placeholder="e.g. 12"
+                    aria-invalid={!!e.unitCount}
+                    aria-describedby={e.unitCount ? `${formId}-unitCount-error` : undefined}
+                  />
+                  <FieldError id={`${formId}-unitCount-error`} message={e.unitCount} />
+                </Field>
+              ))}
+            <Field label="Name" optional>
+              {/* Without one it goes by its street address. */}
+              <Input
+                {...inputProps('name')}
+                placeholder={values.street?.trim()}
+                aria-invalid={!!e.name}
+                aria-describedby={e.name ? `${formId}-name-error` : undefined}
+              />
+              <FieldError id={`${formId}-name-error`} message={e.name} />
+            </Field>
             <Field label="Year built" optional>
               <Input
                 {...inputProps('yearBuilt')}

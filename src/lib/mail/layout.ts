@@ -2,8 +2,8 @@
 export type MailContent = {
   subject: string;
   heading: string;
-  /** Who reads it. */
-  name: string;
+  /** Who reads it. Left out where only somebody else says so. */
+  name?: string;
   /** One paragraph each. */
   text: string[];
   facts?: { label: string; value: string }[];
@@ -44,13 +44,15 @@ const escaped = (value: string) =>
     (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[sign]!,
   );
 
+const hello = ({ name }: MailContent) => (name ? `Hello ${line(name)},` : 'Hello,');
+
 export const mailSubject = (content: MailContent) => line(content.subject);
 
 /** `keepLink: false` leaves a private link out, for the copy that is stored. */
 export function mailText(content: MailContent, { keepLink = true } = {}): string {
   const { action, facts = [], note, footer } = content;
   return [
-    `Hello ${line(content.name)},`,
+    hello(content),
     ...content.text.map(line),
     facts.map(({ label, value }) => `${line(label)}: ${line(value)}`).join('\n'),
     action &&
@@ -94,7 +96,7 @@ export function mailHtml(content: MailContent): string {
 <h1 style="margin:0;font:700 28px/34px ${FONT};letter-spacing:-0.02em;color:${ink};">${escaped(content.heading)}</h1>
 </td></tr>
 <tr><td style="padding:${mark ? 24 : 16}px 24px 28px;background:#ffffff;border-radius:0 0 14px 14px;">
-${paragraph(`Hello ${escaped(content.name)},`)}
+${paragraph(escaped(hello(content)))}
 ${content.text.map((value) => paragraph(escaped(value))).join('\n')}
 ${rows && `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-top:${LINE};">${rows}</table>`}
 ${

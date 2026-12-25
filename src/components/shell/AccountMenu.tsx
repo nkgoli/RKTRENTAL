@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { signOutAction } from '@/app/(auth)/sign-out/actions';
+import type { OwnDetails } from '@/lib/auth/own-details';
 import styles from './account-menu.module.css';
-import { YourPhone } from './YourPhone';
+import { YourDetails } from './YourDetails';
 
 function SignOutButton() {
   const { pending } = useFormStatus();
@@ -20,7 +21,7 @@ export function AccountMenu({
   name,
   description,
   links = [],
-  phone,
+  details,
   several,
   children,
 }: {
@@ -29,15 +30,15 @@ export function AccountMenu({
   description?: string;
   /** The account's own pages. */
   links?: { label: string; href: string }[];
-  /** A manager's number for their tenants. Nobody else has one. */
-  phone?: string | null;
+  /** What a manager says about themselves. Nobody else can change it here. */
+  details?: OwnDetails;
   /** They have other accounts to go to. */
   several?: boolean;
   /** Settings of their own, above signing out. */
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const [phoning, setPhoning] = useState(false);
+  const [telling, setTelling] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -89,18 +90,18 @@ export function AccountMenu({
             </ul>
           )}
           {children}
-          {phone !== undefined && (
+          {details && (
             <button
               type="button"
-              className={styles.phone}
+              className={styles.details}
               onClick={() => {
                 // This entry goes with the menu. The dialog gives the focus back to the trigger.
                 trigger.current?.focus();
                 setOpen(false);
-                setPhoning(true);
+                setTelling(true);
               }}
             >
-              Your phone <small>{phone ?? 'Add'}</small>
+              Your details {!details.phone && <small>Add your phone</small>}
             </button>
           )}
           {several && (
@@ -113,9 +114,7 @@ export function AccountMenu({
           </form>
         </div>
       )}
-      {phone !== undefined && (
-        <YourPhone phone={phone} open={phoning} close={() => setPhoning(false)} />
-      )}
+      {details && <YourDetails details={details} open={telling} close={() => setTelling(false)} />}
     </div>
   );
 }

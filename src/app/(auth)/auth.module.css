@@ -71,6 +71,12 @@
   font-weight: 600;
 }
 
+.field small {
+  color: var(--design-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
 .field input {
   width: 100%;
   min-width: 0;
@@ -270,6 +276,20 @@
   line-height: 1.65;
 }
 
+.footnote a,
+.legal a {
+  color: var(--design-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.legal {
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .password {
   position: relative;
   min-width: 0;
@@ -322,6 +342,17 @@
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .waiting {
+    animation: waiting 1.6s ease-in-out infinite;
+  }
+  @keyframes waiting {
+    50% {
+      opacity: 0.45;
+    }
   }
 }
 

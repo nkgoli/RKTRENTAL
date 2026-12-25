@@ -12,7 +12,7 @@ vi.mock('@/app/(manager)/properties/actions', () => ({
     message: 'Please fix the highlighted fields.',
   })),
   createPropertyAction: vi.fn(async () => ({
-    errors: { name: 'Enter a property name.' },
+    errors: { street: 'Street address is required' },
     message: 'Please fix the highlighted fields.',
   })),
   setPropertyArchivedAction: vi.fn(),
@@ -24,7 +24,7 @@ vi.mock('@/app/(manager)/owners/actions', () => ({
 }));
 beforeEach(() => {
   vi.mocked(createPropertyAction).mockReset().mockResolvedValue({
-    errors: { name: 'Enter a property name.' },
+    errors: { street: 'Street address is required' },
     message: 'Please fix the highlighted fields.',
   });
 });
@@ -43,11 +43,7 @@ describe('property and unit form validation', () => {
     render(<AddPropertyForm owners={[]} onCancel={cancel} />);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(cancel).toHaveBeenCalledOnce();
-    const input = screen.getByRole('textbox', { name: 'Property name' });
-    // Reach the server action instead of the local required-unit validation.
-    fireEvent.change(screen.getByRole('spinbutton', { name: /Number of units/ }), {
-      target: { value: '4' },
-    });
+    const input = screen.getByRole('textbox', { name: 'Street address' });
     fireEvent.submit(input.closest('form')!);
     await waitFor(() => expect(createPropertyAction).toHaveBeenCalledOnce());
     try {
@@ -56,7 +52,7 @@ describe('property and unit form validation', () => {
         expect(input.closest('form')?.getAttribute('aria-busy')).toBe('true');
       });
     } finally {
-      await act(async () => finish({ errors: { name: 'Enter a property name.' } }));
+      await act(async () => finish({ errors: { street: 'Street address is required' } }));
     }
     await waitFor(() =>
       expect(
@@ -79,29 +75,35 @@ describe('property and unit form validation', () => {
     expect(input.value).toBe('6A');
   });
 
-  it('associates property validation and retains the single-family unit explanation', async () => {
+  it('starts with a single home, says what is missing and keeps what was typed', async () => {
     render(<AddPropertyForm owners={[]} onCancel={() => {}} />);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Type' }), {
-      target: { value: 'SINGLE_UNIT' },
-    });
-    // A single-unit home has one unit: the count is fixed at 1 (no explanatory hint).
-    const units = screen.getByRole('textbox', { name: 'Units' }) as HTMLInputElement;
-    expect(units.value).toBe('1');
-    expect(units.disabled).toBe(true);
-    expect(screen.queryByText('A single-unit home has one unit.')).toBeNull();
-    const input = screen.getByRole('textbox', { name: 'Property name' });
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Type' }).value).toBe(
+      'SINGLE_UNIT',
+    );
+    // It has one unit: nothing to count.
+    expect(screen.queryByLabelText(/units/i)).toBeNull();
+    const input = screen.getByRole('textbox', { name: 'Street address' });
     fireEvent.change(screen.getByRole('textbox', { name: 'City' }), {
       target: { value: 'Retained city' },
     });
     fireEvent.submit(input.closest('form')!);
     await waitFor(() => expect(input.getAttribute('aria-invalid')).toBe('true'));
     expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
-      'Enter a property name.',
+      'Street address is required',
     );
     await waitFor(() => expect(document.activeElement).toBe(input));
     expect((screen.getByRole('textbox', { name: 'City' }) as HTMLInputElement).value).toBe(
       'Retained city',
     );
+  });
+
+  it('shows the street address as the name it will have', () => {
+    render(<AddPropertyForm owners={[]} onCancel={() => {}} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Street address' }), {
+      target: { value: '12 Oak St ' },
+    });
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: /^Name/ });
+    expect(name).toMatchObject({ placeholder: '12 Oak St', value: '', required: false });
   });
 
   it('takes a new owner without leaving the property', async () => {

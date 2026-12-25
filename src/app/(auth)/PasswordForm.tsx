@@ -6,27 +6,31 @@ import { Button } from '@/components/ui/Button';
 import { useEarly } from '@/components/ui/early';
 import { passwordProblem } from '@/lib/auth/recovery-fields';
 import { ENTER_PASSWORD } from '@/lib/auth/sign-in';
-import { chooseFirstPasswordAction, type WelcomeState } from './actions';
-import styles from '../../auth.module.css';
+import styles from './auth.module.css';
+import type { PasswordState } from './enter';
 
 /** The first password. One field is enough: it can be shown, and a wrong one can be reset. */
-export function WelcomeForm({
+export function PasswordForm({
+  open,
   token,
   email,
   known,
   lease,
+  submit,
+  again,
 }: {
+  open: (previous: PasswordState, form: FormData) => Promise<PasswordState>;
   token: string;
   email: string;
   /** They have a password for this email, and enter it in place of choosing one. */
   known: boolean;
   /** The lease they were asked to sign, to go on to. */
   lease?: string;
+  submit: string;
+  /** Where they get another link, once this one has died. */
+  again: { label: string; href: string };
 }) {
-  const [state, action, pending] = useActionState<WelcomeState, FormData>(
-    chooseFirstPasswordAction,
-    { attempt: 0 },
-  );
+  const [state, action, pending] = useActionState<PasswordState, FormData>(open, { attempt: 0 });
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [checked, setChecked] = useState<string>();
@@ -61,7 +65,7 @@ export function WelcomeForm({
       {known && <input type="hidden" name="known" value="1" />}
       {state.error && (
         <p className={styles.error} role="alert" tabIndex={-1} ref={alert}>
-          {state.error} {state.stale && <Link href="/recover">Get a new link</Link>}
+          {state.error} {state.stale && <Link href={again.href}>{again.label}</Link>}
         </p>
       )}
       <div className={styles.field}>
@@ -118,7 +122,7 @@ export function WelcomeForm({
         </p>
       </div>
       <Button type="submit" variant="primary" block disabled={pending} aria-busy={pending}>
-        {pending ? 'One moment…' : lease ? 'Continue to the lease' : 'Continue'}
+        {pending ? 'One moment…' : submit}
       </Button>
     </form>
   );

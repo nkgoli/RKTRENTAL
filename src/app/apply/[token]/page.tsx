@@ -34,7 +34,7 @@ export default async function ApplyPage({ params }: { params: Promise<{ token: s
       title={isImplicit ? property.name : number}
       word={isImplicit || number.length > 6}
       mark="plain"
-      under={isImplicit ? property.street : property.name}
+      under={isImplicit ? property.street !== property.name && property.street : property.name}
       status={isImplicit ? property.city : `${property.street}, ${property.city}`}
     />
   );

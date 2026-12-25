@@ -1,15 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaClient, type UserRole } from '@prisma/client';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  acceptInvite,
-  inviteTenant,
-  readInvite,
-  tenantLogin,
-  WrongPasswordError,
-} from '@/lib/auth/accounts';
+import { acceptInvite, inviteTenant, readInvite, tenantLogin } from '@/lib/auth/accounts';
 import { accountsFor, describeAccounts } from '@/lib/auth/choose';
 import { authenticateCredentials, CredentialAttemptLimiter } from '@/lib/auth/credentials';
+import { WrongPasswordError } from '@/lib/auth/first-password';
 import { accountsOf, usersWith } from '@/lib/auth/logins';
 import { hashPassword } from '@/lib/auth/password';
 import {

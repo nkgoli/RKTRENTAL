@@ -32,6 +32,19 @@ Somebody can rent from one landlord, own a property with another and rent out ho
 
 No landlord is told that somebody has an account with another one.
 
+## Accounts of one's own
+
+`/sign-up` is for landlords; tenants and owners are invited. `sign-up.ts` holds all of it:
+
+- `signUpMode` says whether anybody can. A sandbox lets them unless `ROCKETRENTAL_SIGN_UP=closed`. In live use it takes `ROCKETRENTAL_SIGN_UP=open` and a mail server that is set up.
+- Whoever asks gets an email with a link that works once, for 24 hours. Until they follow it and choose a password there is no account, only a row in `SignUp` with their name, email and company and the SHA-256 of the link's secret. Rows that have run out are removed when the next person asks.
+- The form answers everybody alike, before the email is looked up. Whoever has a landlord's account already is told so in the email, which leads to signing in.
+- An address gets one email a minute and five a day at most. The form also counts by email and address of the visitor, in memory, like signing in does. Nothing that was typed is in the email, so nobody can send words of their own to a stranger with it.
+- `/sign-up/[token]` creates the organization and its manager and signs them in. A tenant or owner who opens an account enters the password they have, as with a second landlord's invite.
+- A sandbox sends nothing: `/sign-up/[token]/email` shows the email to whoever asked for it.
+
+`ROCKETRENTAL_TERMS_URL` and `ROCKETRENTAL_PRIVACY_URL` are the pages the form says they agree to. Have both before strangers can sign up.
+
 ## Password recovery
 
 `/recover` accepts an email address and returns the same conditional inbox confirmation for known, unknown and rate-limited accounts. Account lookup and delivery run with Next's `after()` callback, outside the public response. The request limiter allows five requests per email or IP in fifteen minutes using the existing process-local limiter; multi-instance deployments also need an edge/shared limiter.

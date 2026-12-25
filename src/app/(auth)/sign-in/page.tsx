@@ -1,6 +1,8 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { roleHome } from '@/lib/auth/policy';
 import { getSession } from '@/lib/auth/server-session';
+import { signUpMode } from '@/lib/auth/sign-up';
 import { AuthCard } from '../AuthCard';
 import styles from '../auth.module.css';
 import { SignInForm } from './SignInForm';
@@ -38,7 +40,15 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
         invalid={params.error === 'invalid'}
         email={params.email?.slice(0, 254) ?? ''}
       />
-      <p className={styles.footnote}>Need an account? Ask your property manager.</p>
+      <p className={styles.footnote}>
+        {signUpMode() === 'off' ? (
+          'Need an account? Ask your property manager.'
+        ) : (
+          <>
+            New landlord? <Link href="/sign-up">Create an account</Link>
+          </>
+        )}
+      </p>
     </AuthCard>
   );
 }

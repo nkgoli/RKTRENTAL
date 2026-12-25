@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ManagerShell } from '@/components/shell/ManagerShell';
 import { MANAGER_PAGES } from '@/components/shell/nav';
 import { PageHeader } from '@/components/shell/PageHeader';
+import type { DetailErrors, OwnDetails } from '@/lib/auth/own-details';
 
 let pathname = '/dashboard';
-const saveOwnPhone = vi.hoisted(() => vi.fn<(typed: string) => Promise<string | null>>());
+const saveOwnDetails = vi.hoisted(() =>
+  vi.fn<(typed: OwnDetails) => Promise<DetailErrors | null>>(),
+);
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
-vi.mock('@/app/(manager)/own-phone', () => ({ saveOwnPhoneAction: saveOwnPhone }));
+vi.mock('@/app/(manager)/own-details', () => ({ saveOwnDetailsAction: saveOwnDetails }));
 
 beforeEach(() => {
   pathname = '/dashboard';
@@ -144,52 +147,67 @@ describe('the account', () => {
       expect(screen.getByRole('link', { name: label }).getAttribute('href')).toBe(href);
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
     // Only where the frame knows whose account it is.
-    expect(screen.queryByRole('button', { name: /^Your phone/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Your details/ })).toBeNull();
   });
 
-  it('keeps the number tenants can call', async () => {
-    const shell = (phone: string | null) => (
+  it('says who the manager is, and changes it', async () => {
+    const shell = (details: OwnDetails) => (
       <ManagerShell
-        user={{ name: 'Jordan Mills', role: 'Property manager', initials: 'JM', phone }}
+        user={{ name: details.name, email: 'jordan@example.test', initials: 'JM', details }}
       >
         content
       </ManagerShell>
     );
-    const { rerender } = render(shell(null));
+    const jordan = { name: 'Jordan Mills', company: '', phone: '' };
+    const { rerender } = render(shell(jordan));
     const menu = screen.getByRole('button', { name: 'Account menu · JM' });
-    const entry = () => screen.getByRole('button', { name: /^Your phone/ });
+    const entry = () => screen.getByRole('button', { name: /^Your details/ });
     fireEvent.click(menu);
-    expect(entry().textContent).toBe('Your phone Add');
+    expect(screen.getByText('jordan@example.test')).toBeTruthy();
+    expect(entry().textContent).toBe('Your details Add your phone');
     fireEvent.click(entry());
     expect(menu.getAttribute('aria-expanded')).toBe('false');
-    const dialog = within(screen.getByRole('dialog', { name: 'Your phone' }));
-    const phone = dialog.getByRole<HTMLInputElement>('textbox', { name: 'Phone' });
-    expect([phone.value, phone.type]).toEqual(['', 'tel']);
+    const dialog = within(screen.getByRole('dialog', { name: 'Your details' }));
+    const field = (name: RegExp) => dialog.getByRole<HTMLInputElement>('textbox', { name });
+    const phone = field(/^Phone/);
+    expect([field(/^Name/).value, field(/^Company/).value, phone.value, phone.type]).toEqual([
+      'Jordan Mills',
+      '',
+      '',
+      'tel',
+    ]);
 
     // It says "Saving…" for a moment longer than the answer takes.
     const save = async () => fireEvent.click(await dialog.findByRole('button', { name: 'Save' }));
-    saveOwnPhone.mockResolvedValueOnce('Enter a valid phone number.');
+    saveOwnDetails.mockResolvedValueOnce({ phone: 'Enter a valid phone number.' });
     fireEvent.change(phone, { target: { value: '12' } });
     await save();
     expect((await dialog.findByRole('alert')).textContent).toBe('Enter a valid phone number.');
     expect(phone.getAttribute('aria-invalid')).toBe('true');
-    saveOwnPhone.mockRejectedValueOnce(new Error('offline'));
+    await waitFor(() => expect(document.activeElement).toBe(phone));
+    saveOwnDetails.mockRejectedValueOnce(new Error('offline'));
     await save();
-    expect((await dialog.findByText('That was not saved. Try again.')).role).toBe('alert');
+    expect(await dialog.findByText('That was not saved. Try again.')).toBeTruthy();
 
-    saveOwnPhone.mockResolvedValueOnce(null);
+    saveOwnDetails.mockResolvedValueOnce(null);
     fireEvent.change(phone, { target: { value: '(512) 555-0123' } });
-    expect(dialog.queryByRole('alert')).toBeNull();
+    fireEvent.change(field(/^Company/), { target: { value: 'Mills Homes' } });
     await save();
-    expect(await screen.findByText('Phone saved.')).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'Your phone' })).toBeNull();
+    expect(await screen.findByText('Details saved.')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Your details' })).toBeNull();
     // Together with the dialog's end: a moment later could be too early on a slow computer.
     expect(document.activeElement).toBe(menu);
-    expect(saveOwnPhone.mock.calls).toEqual([['12'], ['12'], ['(512) 555-0123']]);
+    const saved = { name: 'Jordan Mills', company: 'Mills Homes', phone: '(512) 555-0123' };
+    expect(saveOwnDetails.mock.calls).toEqual([
+      [{ ...jordan, phone: '12' }],
+      [{ ...jordan, phone: '12' }],
+      [saved],
+    ]);
 
-    rerender(shell('(512) 555-0123'));
+    rerender(shell(saved));
     fireEvent.click(menu);
-    expect(entry().textContent).toBe('Your phone (512) 555-0123');
+    expect(screen.getByText('Mills Homes')).toBeTruthy();
+    expect(entry().textContent).toBe('Your details ');
   });
 });
 

@@ -1,7 +1,10 @@
 # Manager help
 
 Sign in at `/sign-in` with your manager account (in the demo seed:
-`jordan.mills@rocketrental.example`).
+`jordan.mills@rocketrental.example`). **Create an account** there opens one of
+your own: your name, your email, a link in your inbox and a password. It is
+offered in a sandbox, and in live use where sign-up is
+[open](deployment.md#environment-variables).
 
 ## Finding your way
 
@@ -26,8 +29,8 @@ The bar has four places. On a phone they are at the bottom of the screen.
 **Find** (press `/`) looks for people, homes, files and pages. **Add** records a
 payment, a repair or a cost, starts a lease or adds a home, wherever you are.
 Owners, reminders, automatic emails and connected services are in the menu under
-your initials. **Your phone** there is the number your tenants can call from
-their home page.
+your initials. **Your details** there has your name, your company and the number
+your tenants can call from their home page.
 
 ## Day to day
 
@@ -36,7 +39,8 @@ their home page.
   transfer, with the day you received it. **New repair** takes one a tenant
   phoned in: urgent, to do, booked for a day with somebody, or done already.
   What a finished repair cost is recorded as an expense of the property.
-- **Properties** — **Add** > **Home** adds a property. Its own page (from a
+- **Properties** — **Add** > **Home** adds a property. The address is enough: it
+  is called that until you give it a name. Its own page (from a
   home's menu, or the building's name) has its units, listed and market rent,
   documents and history. Archive units you no longer manage.
 - **Tenants** (`/tenants`) — keep tenant contact and emergency-contact

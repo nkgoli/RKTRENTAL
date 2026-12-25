@@ -24,8 +24,12 @@ export function formatBytes(bytes: number): string {
 type Address = { street: string; city: string; state: string; postalCode: string };
 const cityOf = (p: Address) => `${p.city} ${p.state} ${p.postalCode}`;
 export const formatAddress = (p: Address) => `${p.street}, ${cityOf(p)}`;
-/** The same on a page, where it may only wrap in front of the city. */
-export const addressLine = (p: Address) => `${p.street}, ${cityOf(p).replace(/ /g, '\u00a0')}`;
+/**
+ * The same under a home's name, where it may only wrap in front of the city. A home that goes by
+ * its street address has said that already.
+ */
+export const addressLine = (p: Address & { name: string }) =>
+  `${p.name === p.street ? '' : `${p.street}, `}${cityOf(p).replace(/ /g, '\u00a0')}`;
 
 export const propertyTypeLabel = (type: string) =>
   type === 'MULTI_UNIT' ? 'Multi-unit building' : 'Single-unit home';

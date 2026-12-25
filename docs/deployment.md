@@ -36,6 +36,8 @@ is set deliberately — leave it unset in production.
 | `ROCKETRENTAL_APP_URL` | for email | Public `https` address of the app; links in emails start with it |
 | `REMINDERS_LIVE_ENABLED` | for email | `true` to really send email and texts |
 | `ROCKETRENTAL_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM` | for email | Mail server; see [Email](notifications/email.md) |
+| `ROCKETRENTAL_SIGN_UP` | no | `open` lets landlords open an account of their own at `/sign-up`; email has to work for it. Without it they can't |
+| `ROCKETRENTAL_TERMS_URL`, `ROCKETRENTAL_PRIVACY_URL` | with sign-up | `https` addresses of your terms of use and privacy policy; the sign-up form links to them |
 | `STRIPE_SECRET_KEY` | no | Stripe **test** key (`sk_test_...`); live keys are refused by design |
 | `STRIPE_WEBHOOK_SECRET` | with Stripe | Verifies `POST /api/webhooks/stripe` |
 | `MOCK_WEBHOOK_SECRET` | dev/e2e only | Verifies `POST /api/webhooks/mock`; that endpoint is disabled in production |

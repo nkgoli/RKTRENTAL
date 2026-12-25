@@ -2,11 +2,13 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { landingPage, readInvite } from '@/lib/auth/accounts';
+import { sameEmail } from '@/lib/auth/email';
 import { getSession } from '@/lib/auth/server-session';
 import { AuthCard } from '../../AuthCard';
 import styles from '../../auth.module.css';
+import { PasswordForm } from '../../PasswordForm';
 import { SignInForm } from '../../sign-in/SignInForm';
-import { WelcomeForm } from './WelcomeForm';
+import { chooseFirstPasswordAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -48,15 +50,21 @@ export default async function WelcomePage({
       </AuthCard>
     );
   }
+  const lease = /^\/sign\/leases\/([^/]+)$/.exec(next)?.[1];
   return (
     <AuthCard title={`Welcome, ${user.tenant?.name ?? user.name}`}>
-      <WelcomeForm
+      <PasswordForm
+        open={chooseFirstPasswordAction}
         token={token}
         email={user.email}
         known={known}
-        lease={/^\/sign\/leases\/([^/]+)$/.exec(next)?.[1]}
+        lease={lease}
+        submit={lease ? 'Continue to the lease' : 'Continue'}
+        again={{ href: '/recover', label: 'Get a new link' }}
       />
-      {session && <p className={styles.footnote}>This signs {session.name} out.</p>}
+      {session && !sameEmail(session.email, user.email) && (
+        <p className={styles.footnote}>This signs {session.name} out.</p>
+      )}
     </AuthCard>
   );
 }

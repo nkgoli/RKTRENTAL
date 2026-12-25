@@ -13,6 +13,7 @@ import { unitLabel } from '@/lib/properties/format';
 import { lockTenantContacts } from '@/lib/tenants/identity';
 import { authenticateCredentials } from './credentials';
 import { emailIs, sameEmail } from './email';
+import { hashFor, takePassword } from './first-password';
 import { inUse, lockEmail, usersWith } from './logins';
 import { hashPassword } from './password';
 import { roleHome } from './policy';
@@ -316,9 +317,6 @@ export async function readInvite(
   return { user, used: false, known: (await usersWith(user.email, client)).some(inUse) };
 }
 
-/** Somebody has a password for this email already, and that was not it. */
-export class WrongPasswordError extends Error {}
-
 /**
  * Opens the account and says who that is, or null when the link no longer holds. Whoever has no
  * password yet chooses one; whoever has one for another landlord's account enters that, and it opens
@@ -332,14 +330,12 @@ export async function acceptInvite(
     authenticate?: typeof authenticateCredentials;
   } = {},
 ): Promise<SessionIdentity | null> {
-  const { client = db, authenticate = authenticateCredentials } = options;
+  const { client = db, authenticate = authenticateCredentials, hash = hashPassword } = options;
   const invite = await readInvite(token, options);
   if (!invite || invite.used) return null;
   const { user, known } = invite;
-  if (!known && (password.length < 12 || password.length > 128)) return null;
-  const [login] = known ? await authenticate(user.email, password) : [];
-  if (known && !login) throw new WrongPasswordError();
-  const chosen = known ? null : await (options.hash ?? hashPassword)(password);
+  const given = await takePassword(user.email, password, known, { authenticate, hash });
+  if (!given) return null;
   const now = options.now ?? Date.now();
   // Hashing takes a moment, in which the link can run out.
   if (!verifyRecoveryToken(token, user, { ...options, now, purpose: 'account-invite' }))
@@ -348,13 +344,7 @@ export async function acceptInvite(
   const name = user.tenant?.name ?? user.name;
   const opened = await client.$transaction(async (tx) => {
     await lockEmail(tx, user.email);
-    const accounts = await usersWith(user.email, tx);
-    // The one they gave the password of, unless that has changed since.
-    const source = accounts.find(
-      ({ id, updatedAt }) => id === login?.subjectId && updatedAt.getTime() === login.authVersion,
-    );
-    // With one email there is one password, so nobody chooses a second one at the same moment.
-    const passwordHash = login ? source?.passwordHash : accounts.some(inUse) ? null : chosen;
+    const passwordHash = hashFor(await usersWith(user.email, tx), given);
     if (!passwordHash) return false;
     // One of two people with the same link wins; the other finds an account that has a password.
     const { count } = await tx.user.updateMany({
@@ -377,7 +367,7 @@ export async function acceptInvite(
     name,
     role: user.role as AuthRole,
     ...(user.role === 'TENANT' && user.tenant ? { tenantId: user.tenant.id } : {}),
-    ...(login ? { several: true } : {}),
+    ...(known ? { several: true } : {}),
   };
 }
 

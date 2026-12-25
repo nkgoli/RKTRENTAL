@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -197,11 +197,14 @@ describe('session cookie transport', () => {
   });
 
   it('uses the shared cookie security policy wherever a browser is signed in', () => {
-    const source = (file: string) => readFileSync(path.join(process.cwd(), 'src', file), 'utf8');
+    const root = path.join(process.cwd(), 'src');
+    const source = (file: string) => readFileSync(path.join(root, file), 'utf8');
     expect(source('lib/auth/server-session.ts')).toContain('secure: sessionCookieSecure()');
-    for (const action of ['sign-in/actions.ts', 'welcome/[token]/actions.ts']) {
-      expect(source(`app/(auth)/${action}`)).toContain('startSession(');
-      expect(source(`app/(auth)/${action}`)).not.toContain('createSessionToken');
-    }
+    // Nothing else makes the token a browser is signed in with.
+    const makers = readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+      .filter((file) => source(file).includes('createSessionToken('))
+      .map((file) => file.split(path.sep).join('/'));
+    expect(makers.sort()).toEqual(['lib/auth/server-session.ts', 'lib/auth/session.ts']);
   });
 });

@@ -32,7 +32,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The page of a building or home in Payments, Repairs, Leases, Files and Applications has the same heading as the page of all of them, and **Show all** leads there.
 - Tenants have one page that leads everywhere, without a menu. At the top is how they stand with the rent, in its color: late, due, on its way or paid, with the button to pay it. Below are the lease, repairs, payments and files.
 - A tenant reports a repair on one page: what it is, where, what happened, photos, how soon, and whether somebody can come in while they are out. They see the day once one is booked.
-- Tenants call or write to you from the top of their page. The number is **Your phone**, in the menu under your initials.
+- Tenants call or write to you from the top of their page. The number is under **Your details**, in the menu under your initials.
 - The offer of a new lease opens on the tenant's page. Declining it is asked once more.
 - A receipt is named after the rent it paid. One that came in a month late had the wrong month. A move-in fee is called that now, instead of by a technical name.
 - The next rent a tenant sees is less what they have paid ahead.
@@ -71,10 +71,15 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ### Signing in
 
+- Landlords open an account of their own: name, email, a link in their inbox, a password, and they are in. **Create an account** is on the sign-in page. It works in a sandbox; in live use set `ROCKETRENTAL_SIGN_UP=open`, once email works and you have terms of use and a privacy policy to link to.
+- A new home needs its address only. It is called that until it gets a name, and it is a single home unless you say otherwise.
+- **Your details**, in the menu under your initials, has your name and your company beside the phone number for your tenants. Changing them signs nobody out.
 - One email and one password open several accounts: the home somebody rents, the properties they own with somebody else, homes of their own. Signing in asks which one, unless the link they came from says so, and **Switch account** in the menu goes on to another.
 - A tenant or owner can be invited although another landlord has an account for the same email. That was refused, for a reason neither of them could see. Whoever has a password already enters it instead of choosing another.
 - A new password counts for all accounts of that email and signs them out everywhere.
 - A link to one view of a page, like only the late rents, opens that view after signing in. It used to open the page without it.
+- Between signing in and the first page there is only the app's name. It stood on top of gray boxes for a page that never came.
+- New migration `20261225120000_sign_up`.
 
 ### Sample data
 

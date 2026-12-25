@@ -89,12 +89,12 @@ it('returns to a validated Returns & ROI address for the same property only', as
 });
 it('retains validation errors without writing or navigating', async () => {
   const invalid = data();
-  invalid.set('name', '');
+  invalid.set('street', '');
   const result = await savePropertyPageAction({}, invalid);
-  expect(result.errors?.name).toBeTruthy();
+  expect(result.errors?.street).toBeTruthy();
   expect(result.destination).toBeUndefined();
   expect(mocks.update).not.toHaveBeenCalled();
-  invalid.set('name', 'Valid');
+  invalid.set('street', 'Valid');
   invalid.set('changedBasics', '["organizationId"]');
   expect((await savePropertyPageAction({}, invalid)).ok).not.toBe(true);
   expect(mocks.update).not.toHaveBeenCalled();

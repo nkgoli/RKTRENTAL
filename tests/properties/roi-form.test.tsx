@@ -29,7 +29,8 @@ function fill(name: string, value: string) {
   fireEvent.change(screen.getByLabelText(name, { exact: true }), { target: { value } });
 }
 function basics() {
-  fill('Property name', 'Optional ROI fixture');
+  fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Optional ROI fixture' } });
+  fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'MULTI_UNIT' } });
   fill('Street address', '1 Synthetic Lane');
   fill('City', 'Austin');
   fill('State', 'TX');
@@ -107,7 +108,7 @@ it('prefills the combined edit form and distinguishes clear, zero and unchanged 
       }}
     />,
   );
-  expect((screen.getByLabelText('Property name') as HTMLInputElement).value).toBe('Saved home');
+  expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Saved home');
   expect((screen.getByLabelText('Purchase price ($)') as HTMLInputElement).value).toBe('100000');
   expect((screen.getByLabelText('Other income ($ / month)') as HTMLInputElement).value).toBe('0');
   fill('Scheduled rent ($ / month)', '0');
@@ -135,6 +136,7 @@ it('provides Cancel navigation without submitting the form', () => {
 
 it('starts multi-unit count blank, requires a positive count, and opens optional ROI sections', async () => {
   render(<PropertyForm owners={[]} cancelHref="/properties" />);
+  fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'MULTI_UNIT' } });
   const units = screen.getByLabelText(/Number of units/) as HTMLInputElement;
   expect(units.value).toBe('');
   expect(units.min).toBe('1');
@@ -143,6 +145,5 @@ it('starts multi-unit count blank, requires a positive count, and opens optional
   await waitFor(() => expect(units.getAttribute('aria-invalid')).toBe('true'));
   expect(createPropertyAction).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'SINGLE_UNIT' } });
-  expect((screen.getByLabelText(/Units/) as HTMLInputElement).value).toBe('1');
-  expect((screen.getByLabelText(/Units/) as HTMLInputElement).disabled).toBe(true);
+  expect(screen.queryByLabelText(/units/i)).toBeNull();
 });

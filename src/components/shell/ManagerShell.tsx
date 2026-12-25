@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import type { OwnDetails } from '@/lib/auth/own-details';
 import { cx } from '../ui/cx';
 import { Dots } from '../ui/Dots';
 import { ToastProvider } from '../ui/Toast';
@@ -19,13 +20,13 @@ import { Count, WaitingContext } from './waiting';
 
 export type ManagerUser = {
   name: string;
-  role: string;
+  email: string;
   initials: string;
-  phone?: string | null;
+  details?: OwnDetails;
   several?: boolean;
 };
 
-const defaultUser: ManagerUser = { name: 'Jordan Mills', role: 'Property manager', initials: 'JM' };
+const defaultUser: ManagerUser = { name: 'Jordan Mills', email: '', initials: 'JM' };
 const ACCOUNT = MANAGER_PAGES.filter(({ place, hidden }) => place === 'account' && !hidden);
 
 /** Pages that head themselves inside the frame of the others. */
@@ -120,9 +121,9 @@ export function ManagerShell({
           <AccountMenu
             initials={user.initials}
             name={user.name}
-            description={user.role}
+            description={user.details?.company || user.email}
             links={ACCOUNT}
-            phone={user.phone}
+            details={user.details}
             several={user.several}
           />
         </header>

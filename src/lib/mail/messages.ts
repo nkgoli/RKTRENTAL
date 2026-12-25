@@ -23,6 +23,29 @@ export const testMail = ({
   from,
 });
 
+/**
+ * To somebody who asked for an account of their own. Nobody knows yet that it was them, so nothing
+ * they typed is in it: with a form like that, others could write to whomever they like.
+ */
+export const signUpMail = ({ url }: { url: string }): MailContent => ({
+  subject: 'Finish creating your account',
+  heading: 'Finish creating your account',
+  text: ['Confirm your email, and you’re in.'],
+  action: { label: 'Continue', url, private: true },
+  note: 'This link is only for you. It works once, for 24 hours. If you didn’t ask for an account, ignore this email.',
+  from: 'RocketRental',
+});
+
+/** To somebody who asked for one although they have one. */
+export const haveAccountMail = ({ url }: { url: string }): MailContent => ({
+  subject: 'You already have an account',
+  heading: 'You already have an account',
+  text: ['Sign in with this email. If you forgot your password, choose a new one there.'],
+  action: { label: 'Sign in', url },
+  note: 'If you didn’t ask for an account, ignore this email.',
+  from: 'RocketRental',
+});
+
 const ONLY_YOU = 'This link is only for you. It works once, for 7 days.';
 
 /** A login for a tenant, on its own. */

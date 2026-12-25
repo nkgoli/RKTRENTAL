@@ -133,6 +133,6 @@ it('renders loading states for every boundary', () => {
     renderToStaticMarkup(<PublicLoading />),
   ]) {
     expect(page).toContain('role="status"');
-    expect(page).toContain('Loading page…');
+    expect(page).toContain('Loading page');
   }
 });

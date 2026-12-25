@@ -1,14 +1,13 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import ws from '@/components/lease-document/workspace.module.css';
-import { ActionGlyph, ToastProvider } from '@/components/ui';
+import { CopyMailLink } from '@/components/mail/CopyMailLink';
+import { KeptMail } from '@/components/mail/KeptMail';
+import { ToastProvider } from '@/components/ui';
 import { requireManagerRole } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import type { MailKind } from '@/lib/mail/send';
 import { NOTICE_KINDS } from '@/lib/notifications/kinds';
 import { isSandboxEnabled } from '@/lib/providers/sandbox';
-import { CopyMailLink } from './CopyMailLink';
-import styles from './mail.module.css';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -39,27 +38,9 @@ export default async function SandboxMailPage({ params }: { params: Promise<{ id
   const link = /^https?:\/\/\S+$/m.exec(mail.body)?.[0];
   return (
     <ToastProvider>
-      <div className={ws.page}>
-        <header className={ws.bar}>
-          <span className={styles.icon} aria-hidden="true">
-            <ActionGlyph name="mail" />
-          </span>
-          <div className={styles.about}>
-            <h1>{mail.subject}</h1>
-            <p>To {mail.recipient}</p>
-          </div>
-          <span className={styles.badge}>
-            <span className="badge warning">Sandbox · not sent</span>
-          </span>
-          {link && <CopyMailLink link={link} />}
-        </header>
-        <iframe
-          className={styles.mail}
-          title={mail.subject}
-          srcDoc={mail.html}
-          sandbox="allow-popups allow-popups-to-escape-sandbox"
-        />
-      </div>
+      <KeptMail subject={mail.subject} recipient={mail.recipient} html={mail.html}>
+        {link && <CopyMailLink link={link} />}
+      </KeptMail>
     </ToastProvider>
   );
 }

@@ -48,7 +48,7 @@ describe('parsePropertyInput', () => {
     const r = parsePropertyInput(
       {
         ...valid,
-        name: '  ',
+        name: 'x'.repeat(121),
         type: 'HOUSE',
         state: 'Texas',
         postalCode: '7870',
@@ -66,6 +66,14 @@ describe('parsePropertyInput', () => {
         'yearBuilt',
       ]);
     }
+  });
+
+  it('takes the street address for a name when there is none', () => {
+    const unnamed = parsePropertyInput({ ...valid, name: '  ' }, { now });
+    expect(unnamed).toMatchObject({ ok: true, data: { name: '12 Oak St', street: '12 Oak St' } });
+    // Without either, only the address is missing.
+    const neither = parsePropertyInput({ ...valid, name: '', street: '' }, { now });
+    expect(neither).toEqual({ ok: false, errors: { street: 'Street address is required' } });
   });
 
   it('accepts ZIP+4 and rejects a future year built', () => {

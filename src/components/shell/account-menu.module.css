@@ -54,7 +54,7 @@
   list-style: none;
 }
 .links a,
-.phone,
+.details,
 .out {
   display: flex;
   align-items: center;
@@ -69,15 +69,15 @@
   cursor: pointer;
 }
 .links a:hover,
-.phone:hover,
+.details:hover,
 .out:hover {
   background: var(--rr-subtle);
 }
-.phone {
+.details {
   justify-content: space-between;
   gap: 12px;
 }
-.phone small {
+.details small {
   overflow: hidden;
   color: var(--design-muted);
   font-size: 13px;

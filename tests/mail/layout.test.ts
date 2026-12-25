@@ -52,6 +52,12 @@ describe('an email', () => {
     expect(mailHtml(short)).not.toMatch(/undefined|Home<|only for you/);
   });
 
+  it('greets nobody by a name that only somebody else gave', () => {
+    const unnamed = { ...content, name: undefined };
+    expect(mailText(unnamed)).toMatch(/^Hello,\n\nJordan Mills sent/);
+    expect(mailHtml(unnamed)).toContain('>Hello,</p>');
+  });
+
   it('has no button for somebody who can’t use one, and ends with how to stop it', () => {
     const footer = 'To stop these emails, turn them off.';
     const plain = { ...content, action: undefined, footer };

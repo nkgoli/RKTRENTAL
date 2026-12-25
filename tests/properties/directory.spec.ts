@@ -66,10 +66,9 @@ for (const width of [1280, 390]) {
       await signInTo(page, '/tenants');
       let form = await openForm(page);
       await form.getByLabel('City', { exact: true }).fill('Kept city');
-      await form.getByLabel('Number of units').fill('2');
       await form.getByRole('button', { name: 'Save property', exact: true }).click();
-      await expect(form.getByText('Property name is required', { exact: true })).toBeVisible();
-      await expect(form.getByLabel('Property name')).toBeFocused();
+      await expect(form.getByText('Street address is required', { exact: true })).toBeVisible();
+      await expect(form.getByLabel('Street address')).toBeFocused();
       await expect(form.getByLabel('City', { exact: true })).toHaveValue('Kept city');
       await form.getByRole('button', { name: 'Save property', exact: true }).focus();
       await page.keyboard.press('Shift+Tab');
@@ -84,7 +83,7 @@ for (const width of [1280, 390]) {
       const type = width === 390 ? 'SINGLE_UNIT' : 'MULTI_UNIT';
       form = await openForm(page);
       const name = `${madeHere} ${type} ${Date.now()}`;
-      await form.getByLabel('Property name', { exact: true }).fill(name);
+      await form.getByLabel(/^Name/).fill(name);
       await form.getByRole('combobox', { name: 'Type', exact: true }).selectOption(type);
       await form.getByLabel('Street address', { exact: true }).fill('73 Test Lane');
       await form.getByLabel('City', { exact: true }).fill('Austin');

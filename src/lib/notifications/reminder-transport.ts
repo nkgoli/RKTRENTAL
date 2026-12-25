@@ -159,12 +159,54 @@ export function callbackUrl(env: Record<string, string | undefined> = process.en
   return url.toString();
 }
 
+type Environment = Record<string, string | undefined>;
+
+/** A setting of the one mail server or phone number that a prefix stands for. */
+const setting = (env: Environment, prefix: string) => (key: string) => {
+  const value = env[`${prefix}_${key}`];
+  if (!value) throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
+  return value;
+};
+
+function mailServer(env: Environment, prefix: string): ReminderTransport {
+  const get = setting(env, prefix);
+  const from = get('SMTP_FROM');
+  const port = Number(get('SMTP_PORT'));
+  if (!validEmail(from) || ![465, 587].includes(port))
+    throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
+  return new SmtpReminderTransport(
+    nodemailer.createTransport({
+      host: get('SMTP_HOST'),
+      port,
+      secure: port === 465,
+      requireTLS: true,
+      auth: { user: get('SMTP_USER'), pass: get('SMTP_PASSWORD') },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+    }),
+    from,
+  );
+}
+
+const mock: ReminderTransport = {
+  name: 'mock',
+  send: async () => ({ status: 'MOCK_RECORDED' }),
+};
+
+/** The mail server set up for everybody, for an email that comes from no landlord. */
+export function sharedMail(env: Environment = process.env): ReminderTransport {
+  if (isSandboxEnabled(env)) return mock;
+  if (env.REMINDERS_LIVE_ENABLED !== 'true') throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
+  return mailServer(env, 'ROCKETRENTAL');
+}
+
 /** Connection metadata selects the provider; secrets are read only from the server environment. */
 export async function reminderTransport(
   organizationId: string,
   channel: Channel,
   client: PrismaClient,
-  env: Record<string, string | undefined> = process.env,
+  env: Environment = process.env,
 ): Promise<ReminderTransport> {
   const rows = await client.providerConnection.findMany({
     where: { organizationId, kind: channel },
@@ -173,44 +215,19 @@ export async function reminderTransport(
   if (isSandboxEnabled(env)) {
     if (connected.some((r) => r.provider !== 'mock'))
       throw new ReminderError('SANDBOX_LIVE_PROVIDER_BLOCKED', 503);
-    return { name: 'mock', send: async () => ({ status: 'MOCK_RECORDED' }) };
+    return mock;
   }
   const provider = channel === 'EMAIL' ? 'smtp' : 'twilio';
   if (env.REMINDERS_LIVE_ENABLED !== 'true') throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
-  let prefix: unknown;
   // An organization without a mail server of its own uses the one set up for everybody.
-  if (channel === 'EMAIL' && !connected.length) prefix = 'ROCKETRENTAL';
-  else {
-    if (connected.length !== 1 || connected[0].provider !== provider)
-      throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
-    prefix = (connected[0].settings as Record<string, unknown> | null)?.credentialPrefix;
-    if (typeof prefix !== 'string' || !/^RR_REMINDER_[A-Z0-9_]+$/.test(prefix))
-      throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
-  }
-  const get = (key: string) => {
-    const value = env[`${prefix}_${key}`];
-    if (!value) throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
-    return value;
-  };
-  if (channel === 'EMAIL') {
-    const from = get('SMTP_FROM');
-    const port = Number(get('SMTP_PORT'));
-    if (!validEmail(from) || ![465, 587].includes(port))
-      throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
-    return new SmtpReminderTransport(
-      nodemailer.createTransport({
-        host: get('SMTP_HOST'),
-        port,
-        secure: port === 465,
-        requireTLS: true,
-        auth: { user: get('SMTP_USER'), pass: get('SMTP_PASSWORD') },
-        connectionTimeout: 10_000,
-        greetingTimeout: 10_000,
-        socketTimeout: 20_000,
-      }),
-      from,
-    );
-  }
+  if (channel === 'EMAIL' && !connected.length) return sharedMail(env);
+  if (connected.length !== 1 || connected[0].provider !== provider)
+    throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
+  const prefix = (connected[0].settings as Record<string, unknown> | null)?.credentialPrefix;
+  if (typeof prefix !== 'string' || !/^RR_REMINDER_[A-Z0-9_]+$/.test(prefix))
+    throw new ReminderError('TRANSPORT_UNCONFIGURED', 503);
+  if (channel === 'EMAIL') return mailServer(env, prefix);
+  const get = setting(env, prefix);
   const accountSid = get('TWILIO_ACCOUNT_SID');
   const from = get('TWILIO_FROM');
   if (!/^AC[0-9a-f]{32}$/i.test(accountSid) || !validPhone(from))

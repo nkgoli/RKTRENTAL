@@ -484,7 +484,7 @@ export async function payRent(
     const { ledger } = await openAccount(tx, lease);
     const charges = ledger.charges.filter(({ id }) => seen.has(id));
     const due = buildAmountDue(charges, ledger.payments);
-    const paid = checkAmount({ ledger, due }, { amountCents });
+    const paid = checkAmount({ ledger, due }, { amountCents, method });
     if (paid) return paid;
     const { id, status } = await provider.charge({
       organizationId,
@@ -530,17 +530,21 @@ export async function payRent(
 }
 
 /**
- * Throws when that much can't be paid, or something else is due by now. Once nothing is left, a
- * second submit gets the payment that the first one made instead of hearing that nothing is due.
+ * Throws when that much can't be paid, or something else is due by now. A second submit gets the
+ * payment that the first one made instead: once nothing is left, and for a bank payment also when
+ * less is left than it was for. One that still fits can be a roommate's share.
  */
 function checkAmount(
   { ledger, due }: Pick<Account, 'ledger' | 'due'>,
-  { amountCents, asked }: { amountCents: number; asked?: string },
+  { amountCents, method, asked }: { amountCents: number; method: PayMethodType; asked?: string },
 ): Paid | null {
   const [last] = ledger.payments
     .filter(({ status }) => status === 'SUCCEEDED' || status === 'PENDING')
     .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
-  if (due.totalDueCents <= 0 && last?.id && last.amountCents === amountCents)
+  const sentAgain =
+    due.totalDueCents <= 0 ||
+    (method === 'ach' && last?.status === 'PENDING' && amountCents > due.totalDueCents);
+  if (sentAgain && last?.id && last.amountCents === amountCents)
     return { id: last.id, status: last.status, duplicate: true };
   if (due.totalDueCents > 0 && asked !== undefined && asked !== askedFor(due))
     throw new TenantPayError('The amount due has changed');

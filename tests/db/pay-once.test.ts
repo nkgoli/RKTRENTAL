@@ -202,6 +202,28 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
     expect(await twice.asked()).toEqual([HALF, HALF, '2026-12-01']);
   });
 
+  it('takes most of the rent once when it is sent twice', async () => {
+    const MOST = 100_000;
+    const provider = new Provider(2);
+    const { alex, pay, asked, opened, payments } = await roommates(provider);
+    const page = await opened();
+    const press = () => pay(alex, MOST, { page });
+    // Both have seen all of it, but less than that is left when the second one gets its turn.
+    const answers = await Promise.all([press(), press()]);
+    expect(duplicates(answers)).toEqual([false, true]);
+    expect(answers[0].paymentId).toBe(answers[1].paymentId);
+    // So it is when the same request comes once more after that.
+    expect(await press()).toMatchObject({ duplicate: true, paymentId: answers[0].paymentId });
+    expect(provider.amounts).toEqual([MOST]);
+    expect(await payments()).toEqual([[MOST, 'PENDING']]);
+    expect(await asked()).toEqual([RENT - MOST, MOST, '2026-12-01']);
+    // A card is another payment, whichever of the two comes first.
+    await expect(pay(alex, MOST, { method: 'card' })).rejects.toThrow('more than the amount due');
+    const card = await roommates();
+    await card.pay(card.alex, MOST, { method: 'card' });
+    await expect(card.pay(card.alex, MOST)).rejects.toThrow('more than the amount due');
+  });
+
   it('leaves the ledger open while the provider takes its time', async () => {
     const provider = new Provider(2);
     const { organizationId, leaseId, alex, sam, pay, asked, payments } = await roommates(provider);

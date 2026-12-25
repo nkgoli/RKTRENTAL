@@ -151,8 +151,10 @@ export function MoreMenu({
       <ul
         className={styles.menu}
         onClick={() => {
-          root.current!.open = false;
-          root.current!.querySelector('summary')?.focus();
+          // What was picked can have taken the menu away with it.
+          if (!root.current) return;
+          root.current.open = false;
+          root.current.querySelector('summary')?.focus();
         }}
       >
         {children}

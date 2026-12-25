@@ -85,6 +85,17 @@ export function withAmount(field: TextField, value: string): Partial<WizardDraft
   return { [field]: value, ...(charged ? { [charged]: !isNothing(value) } : {}) };
 }
 
+/** Pets allowed, with the deposit that goes with them, or not. */
+export function withPets(
+  { options: chosen, petDeposit }: Pick<WizardDraft, 'options' | 'petDeposit'>,
+  allowed: boolean,
+): Partial<WizardDraft> {
+  const options = chosen.filter((option) => option !== 'pets-allowed');
+  return allowed
+    ? { options: [...options, 'pets-allowed'], ...withAmount('petDeposit', petDeposit) }
+    : { options };
+}
+
 /** What to show in an amount's field; a fee that is not charged reads as blank. */
 export function amountOf(draft: WizardDraft, field: TextField): string {
   const charged = SWITCHES[field];

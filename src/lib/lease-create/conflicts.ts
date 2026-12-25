@@ -1,6 +1,7 @@
 import { SUBJECTS, type Said, type Subject } from './conflict-subjects';
 import { fillWording, isLeaseField } from './fields';
 import { listText } from './format';
+import { FEE_FIELDS } from './template-content';
 import {
   CONDITION_LABELS,
   canMeet,
@@ -220,13 +221,9 @@ export function findConflicts(
   return conflicts.filter(({ id }) => !ignored.includes(id));
 }
 
-const FEES: Record<string, keyof TemplateFees> = {
-  late_fee: 'lateFee',
-  move_in_fee: 'moveInFee',
-  pet_deposit: 'petDeposit',
-  returned_payment_fee: 'returnedPaymentFee',
-  key_fee: 'keyFee',
-};
+const FEES: Record<string, keyof TemplateFees> = Object.fromEntries(
+  FEE_FIELDS.map(([fee, , field]) => [field, fee]),
+);
 const amount = (text: string | undefined) => Number((text ?? '').replace(/[^\d.]/g, '')) > 0;
 const leaseSubjects = SUBJECTS.filter(({ field }) => field && isLeaseField(field));
 

@@ -11,7 +11,7 @@ import { planSetupCharges, type SetupFees } from '../../src/lib/ledger/lease-set
 import { feesFromDraft } from '../../src/lib/lease-create/fees';
 import { asJson, storedTerms } from '../../src/lib/lease-create/lease-terms';
 import {
-  createTemplate, ensureStandardTemplate, getTemplate, setTemplateProperties,
+  chooseTemplates, createTemplate, ensureStandardTemplate, getTemplate,
 } from '../../src/lib/lease-create/template-service';
 import { STEP } from '../../src/lib/lease-create/types';
 import { validateReview } from '../../src/lib/lease-create/validation';
@@ -89,7 +89,7 @@ async function seedDatabase() {
   await ensureStandardTemplate(organizationId, prisma);
   const { id: templateId } = await createTemplate(organizationId, { kind: 'state', state: 'TX' }, 'Jordan Mills', prisma);
   await createTemplate(organizationId, { kind: 'state', state: 'CA' }, 'Jordan Mills', prisma);
-  await setTemplateProperties(organizationId, templateId, propertyRows.map((row) => row.id!), prisma);
+  await chooseTemplates(organizationId, Object.fromEntries(propertyRows.map((row) => [row.id!, templateId])), prisma);
   await prisma.leaseTemplate.updateMany({ where: { organizationId }, data: { createdAt: new Date('2021-01-01T00:00:00.000Z') } });
   const template = (await getTemplate(organizationId, templateId, prisma))!;
 

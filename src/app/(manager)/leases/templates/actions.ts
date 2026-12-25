@@ -1,19 +1,22 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { requireManagerRole } from '@/lib/auth/access';
 import {
   TemplateError,
+  chooseTemplates,
   createTemplate,
   deleteTemplate,
+  listTemplates,
   publishTemplate,
+  readyTemplate,
   saveTemplateDraft,
-  setTemplateProperties,
   templateVersion,
   templateVersions,
   type DraftSaved,
   type PublishResult,
+  type ReadyMade,
   type TemplateConflict,
+  type TemplateList,
   type TemplateSource,
   type VersionSummary,
 } from '@/lib/lease-create/template-service';
@@ -21,27 +24,36 @@ import type { TemplateContent } from '@/lib/lease-create/templates';
 
 type Failed = { error: string };
 
-const LIBRARY = '/leases/templates';
-
 function failed(error: unknown, fallback: string): Failed {
   if (error instanceof TemplateError) return { error: error.message };
   console.error(error);
   return { error: fallback };
 }
 
-/** Creates a template and, when properties are given, makes it their default. */
+/** Everything the page shows, loaded again after a change. */
+export async function loadTemplatesAction(): Promise<TemplateList> {
+  const session = await requireManagerRole();
+  return listTemplates(session.organizationId);
+}
+
 export async function createTemplateAction(
   source: TemplateSource,
-  propertyIds: string[] = [],
 ): Promise<{ id: string } | Failed> {
   const session = await requireManagerRole();
   try {
-    const { id } = await createTemplate(session.organizationId, source, session.name);
-    if (propertyIds.length) await setTemplateProperties(session.organizationId, id, propertyIds);
-    revalidatePath(LIBRARY);
-    return { id };
+    return await createTemplate(session.organizationId, source, session.name);
   } catch (error) {
     return failed(error, 'The template could not be created.');
+  }
+}
+
+/** The template a lease is started from when a ready-made one is used as it is. */
+export async function readyTemplateAction(source: ReadyMade): Promise<{ id: string } | Failed> {
+  const session = await requireManagerRole();
+  try {
+    return await readyTemplate(session.organizationId, source, session.name);
+  } catch (error) {
+    return failed(error, 'The template could not be added.');
   }
 }
 
@@ -69,12 +81,10 @@ export async function publishTemplateAction(
 ): Promise<PublishResult | Failed> {
   const session = await requireManagerRole();
   try {
-    const result = await publishTemplate(session.organizationId, id, {
+    return await publishTemplate(session.organizationId, id, {
       revision: Number(revision),
       by: session.name,
     });
-    if ('template' in result) revalidatePath(LIBRARY);
-    return result;
   } catch (error) {
     return failed(error, 'The template could not be published.');
   }
@@ -103,14 +113,13 @@ export async function templateVersionAction(
   }
 }
 
-export async function setTemplatePropertiesAction(
-  id: string,
-  propertyIds: string[],
+/** Which template each of these properties uses; null leaves it to the property's state. */
+export async function chooseTemplatesAction(
+  choices: Record<string, string | null>,
 ): Promise<{ ok: true } | Failed> {
   const session = await requireManagerRole();
   try {
-    await setTemplateProperties(session.organizationId, id, propertyIds);
-    revalidatePath(LIBRARY);
+    await chooseTemplates(session.organizationId, choices);
     return { ok: true };
   } catch (error) {
     return failed(error, 'The properties could not be updated.');
@@ -121,7 +130,6 @@ export async function deleteLeaseTemplateAction(id: string): Promise<{ ok: true 
   const session = await requireManagerRole();
   try {
     await deleteTemplate(session.organizationId, id);
-    revalidatePath(LIBRARY);
     return { ok: true };
   } catch (error) {
     return failed(error, 'The template could not be deleted.');

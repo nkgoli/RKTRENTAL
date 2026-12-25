@@ -44,18 +44,3 @@
   display: block;
   overflow: visible;
 }
-
-.plate {
-  display: block;
-}
-.plate rect {
-  fill: var(--hue-tint);
-}
-.plate text {
-  fill: var(--hue-ink);
-  font-family: var(--design-heading-font);
-  font-size: 34px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-anchor: middle;
-}

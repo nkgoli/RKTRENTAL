@@ -20,7 +20,9 @@ import type { Change } from '@/components/lease-editor/useWording';
 import { ToastProvider } from '@/components/ui';
 import { agreementOf } from '@/lib/lease-create/agreement';
 import { settle } from '@/lib/lease-create/draft-model';
+import type { TemplateItem } from '@/lib/lease-create/templates';
 import type { WizardDraft } from '@/lib/lease-create/types';
+import { smallLease } from '../lease-create/small-lease';
 import { browserParts, editorProps, leaseDraft, withTenant } from './fixture';
 
 const draft = leaseDraft({ startDate: '2035-01-15' });
@@ -239,6 +241,30 @@ describe('living here', () => {
     expect(
       agreementOf(latest)?.terms.filter((term) => term.id.startsWith('smoke-free')),
     ).toHaveLength(1);
+  });
+
+  it('has no switch for what another clause already settles', () => {
+    const own = (id: string, title: string, body: string): TemplateItem => ({
+      id,
+      section: 'CLAUSE',
+      title,
+      body,
+      order: 50,
+      required: false,
+      includeWhen: 'ALWAYS',
+    });
+    const template = smallLease([
+      own('porch', 'Smoking', 'Tenant may smoke on the porch only.'),
+      own('garden', 'Garden', 'Tenant waters the garden.'),
+    ]);
+    render(<Live part={living} start={settle({ ...draft, template })} />);
+    expect(screen.queryByRole('switch', { name: 'Smoking' })).toBeNull();
+    expect(isOn('Subletting')).toBe(true);
+    cleanup();
+    // Without that clause there is a yes or no again.
+    const without = { porch: { included: false } };
+    render(<Live part={living} start={settle({ ...draft, template, termOverrides: without })} />);
+    expect(isOn('Smoking')).toBe(true);
   });
 
   it('gives each utility one payer', () => {

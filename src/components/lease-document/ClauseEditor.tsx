@@ -105,15 +105,14 @@ export function ClauseEditor({
             wording.current?.focus('start');
           }}
         />
-        {active ? (
+        {tag && <div className={styles.tag}>{tag}</div>}
+        {active && (
           <div className={styles.tools} role="toolbar" aria-label={`${name} tools`}>
             {tools}
           </div>
-        ) : (
-          tag
         )}
       </div>
-      <div className={doc.clauseBody} data-bold={item.bold || undefined}>
+      <div className={cx(doc.clauseBody, styles.blockBody)} data-bold={item.bold || undefined}>
         {titleProblem && (
           <p className={styles.problem} id={`title-problem-${item.id}`}>
             {titleProblem}

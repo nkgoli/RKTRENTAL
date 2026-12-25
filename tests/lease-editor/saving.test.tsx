@@ -14,7 +14,15 @@ vi.mock('@/components/upload', () => ({ FileUploader: () => <div>Upload files</d
 
 import { LeaseEditor, type LeaseEditorProps } from '@/components/lease-editor/LeaseEditor';
 import { ToastProvider } from '@/components/ui';
-import { browserParts, editorProps, leaseDraft, savedAgain, tenant, withTenant } from './fixture';
+import {
+  browserParts,
+  editorProps,
+  leaseDraft,
+  pageButton,
+  savedAgain,
+  tenant,
+  withTenant,
+} from './fixture';
 
 const show = (overrides: Partial<LeaseEditorProps> = {}) =>
   render(
@@ -241,7 +249,7 @@ describe('deleting the draft', () => {
     });
     await becomes('Deleting…');
     for (const name of ['Undo', 'Redo', 'Send to sign'])
-      expect(screen.getByRole('button', { name })).toHaveProperty('disabled', true);
+      expect(pageButton(name)).toHaveProperty('disabled', true);
     expect(screen.getByRole('complementary').closest('[inert]')).toBeTruthy();
     close();
     await new Promise((resolve) => setTimeout(resolve, 900));

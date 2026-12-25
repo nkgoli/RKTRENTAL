@@ -120,17 +120,24 @@ export function SelectField({
   shows,
   className,
   value,
+  autoFocus,
   onChange,
   children,
 }: Omit<FieldProps, 'note'> & {
   value: string | number;
+  autoFocus?: boolean;
   onChange: (value: string) => void;
   children: ReactNode;
 }) {
   return (
     <Field label={label} error={error} shows={shows} className={className}>
       {(control) => (
-        <select {...control} value={value} onChange={(event) => onChange(event.target.value)}>
+        <select
+          {...control}
+          value={value}
+          autoFocus={autoFocus}
+          onChange={(event) => onChange(event.target.value)}
+        >
           {children}
         </select>
       )}

@@ -402,6 +402,14 @@ describe('starting a lease', () => {
     expect(fees('NY', '800').lateFee).toBe('40.00');
   });
 
+  it('is due on the 1st unless its template says another day', () => {
+    const defaultFees = { lateFee: '', graceDays: 5, moveInFee: '', petDeposit: '' };
+    expect(startingFees({ defaultFees }, 'TX', '1500').rentDueDay).toBe(1);
+    expect(
+      startingFees({ defaultFees: { ...defaultFees, rentDueDay: 15 } }, 'TX', '1500').rentDueDay,
+    ).toBe(15);
+  });
+
   const source = {
     unitId: 'unit',
     endDate: day('2028-02-29'),

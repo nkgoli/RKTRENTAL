@@ -9,7 +9,7 @@ import {
   splitWording,
   usesOldPartyNames,
 } from '@/lib/lease-create/fields';
-import { templateConflicts } from '@/lib/lease-create/conflicts';
+import { statementsOf, templateConflicts } from '@/lib/lease-create/conflicts';
 import { CLAUSE_LIBRARY, GENERIC_ITEMS, GENERIC_VALUES, genericContent } from '@/lib/lease-create/generic-lease';
 import {
   applyState,
@@ -19,17 +19,21 @@ import {
   stateLaw,
   stateLease,
 } from '@/lib/lease-create/state-leases';
+import { sampleContext, usualConditions } from '@/lib/lease-create/preview';
 import {
   LIMITS,
   cleanContent,
+  cleanFees,
   contentFields,
   contentFromLease,
   contentProblems,
   finishContent,
   sameContent,
+  usualValues,
 } from '@/lib/lease-create/template-content';
 import {
   addReady,
+  addUsual,
   changedItem,
   clauseSuggestions,
   duplicateItem,
@@ -39,12 +43,13 @@ import {
   insertItem,
   moveItem,
   placeItem,
+  readyIn,
   removeItem,
   setValue,
   updateItem,
   withModernPartyNames,
 } from '@/lib/lease-create/template-edits';
-import type { TemplateContent, TemplateSection } from '@/lib/lease-create/templates';
+import { resolveTerms, type TemplateContent, type TemplateSection } from '@/lib/lease-create/templates';
 import { STATE_CODES, STATE_NAMES } from '@/lib/lease-create/us-states';
 
 const lease = (...entries: [string, TemplateSection?][]): TemplateContent => ({
@@ -280,6 +285,29 @@ describe('editing a template', () => {
     expect(addReady(swapped, limits).items.map((item) => item.id)).toEqual(covered.items.map((item) => item.id));
   });
 
+  it('puts a clause of the general lease where the general lease has it', () => {
+    const general = genericContent('General');
+    for (const slug of ['parking', 'insurance', 'utilities-landlord', 'quiet-hours', 'rent']) {
+      const without = removeItem(general, slug);
+      expect(ids(addUsual(without, slug, slug)), slug).toEqual(ids(general));
+    }
+    // Among other clauses it goes after the nearest one it follows there, or first.
+    const short = lease(['subletting'], ['own'], ['no-smoking', 'RULE']);
+    expect(ids(addUsual(short, 'parking', 'x'))).toEqual(['subletting', 'x', 'own', 'no-smoking']);
+    expect(ids(addUsual(short, 'rent', 'x'))).toEqual(['x', 'subletting', 'own', 'no-smoking']);
+    expect(addUsual(short, 'zebra', 'x')).toBe(short);
+  });
+
+  it('knows a ready-made clause by its name or its title', () => {
+    const items = [
+      { id: 'lease.parking', title: 'Where to park' },
+      { id: 'made-up', title: ' renters insurance ' },
+    ];
+    expect(readyIn(items, 'parking')).toBe(items[0]);
+    expect(readyIn(items, 'insurance')).toBe(items[1]);
+    expect(readyIn(items, 'subletting')).toBeUndefined();
+  });
+
   it('changes Lessor and Lessee to Landlord and Tenant, except in the federal lead warning', () => {
     const old = {
       ...start,
@@ -319,6 +347,21 @@ describe('stored content', () => {
     expect(new Set(ids(content)).size).toBe(3);
     expect(content.items.every((item) => item.includeWhen === 'ALWAYS')).toBe(true);
     expect(contentProblems(content).map((problem) => problem.part)).toContain('graceDays');
+  });
+
+  it('keeps a due day and pets only where they differ from most leases', () => {
+    expect(cleanFees({})).toEqual({
+      lateFee: '75', graceDays: 5, moveInFee: '', petDeposit: '', returnedPaymentFee: '', keyFee: '',
+    });
+    expect(cleanFees({ rentDueDay: 5, petsAllowed: true })).toMatchObject({ rentDueDay: 5, petsAllowed: true });
+    for (const rentDueDay of [0, 1, 29, 2.5, 'soon', null])
+      expect(cleanFees({ rentDueDay }), String(rentDueDay)).not.toHaveProperty('rentDueDay');
+    for (const petsAllowed of [false, 'yes', 1])
+      expect(cleanFees({ petsAllowed }), String(petsAllowed)).not.toHaveProperty('petsAllowed');
+    // So a template saved before these existed is still the same one.
+    const before = genericContent('General');
+    expect(sameContent(before, { ...before, defaultFees: { ...before.defaultFees, rentDueDay: 1 } })).toBe(true);
+    expect(sameContent(before, { ...before, defaultFees: { ...before.defaultFees, rentDueDay: 5 } })).toBe(false);
   });
 
   it('reports what stops a lease from being published, by clause', () => {
@@ -369,5 +412,54 @@ describe('stored content', () => {
     expect(content.values).toMatchObject({ guest_max_days: '10', gate_code: '1234' });
     expect(JSON.stringify(content)).not.toContain('Rex');
     expect(contentProblems(content)).toEqual([]);
+  });
+});
+
+describe('the usual terms of a template', () => {
+  const fees = { lateFee: '50', graceDays: 3, moveInFee: '', petDeposit: '250', keyFee: '0' };
+
+  it('are what the wording says, and only what is charged', () => {
+    expect(usualValues({ ...fees, rentDueDay: 15 })).toEqual({
+      rent_due_day: '15th',
+      grace_period_days: '3',
+      late_fee: '$50.00',
+      pet_deposit: '$250.00',
+    });
+    // An amount that is not one, or days nobody can read, say nothing.
+    expect(usualValues({ ...fees, lateFee: 'a lot', petDeposit: '', graceDays: -1 })).toEqual({ rent_due_day: '1st' });
+  });
+
+  it('decide which clauses a new lease has', () => {
+    const usual = usualConditions({ defaultFees: fees });
+    const has = (...conditions: Parameters<typeof usual.has>[0][]) => conditions.map((one) => usual.has(one));
+    expect(has('NO_PETS', 'LATE_FEE')).toEqual([true, true]);
+    // A deposit for pets nobody may keep is not charged.
+    expect(has('PETS_ALLOWED', 'PET_DEPOSIT', 'KEY_FEE', 'MOVE_IN_FEE', 'RETURNED_FEE')).toEqual(Array(5).fill(false));
+    const pets = usualConditions({ defaultFees: { ...fees, petsAllowed: true, lateFee: '' } });
+    expect([pets.has('PETS_ALLOWED'), pets.has('PET_DEPOSIT'), pets.has('NO_PETS'), pets.has('LATE_FEE')])
+      .toEqual([true, true, false, false]);
+  });
+
+  it('show in the preview, whose dates follow the due day', () => {
+    const content = { ...genericContent('General'), defaultFees: { ...fees, rentDueDay: 5 } };
+    const terms = (defaultFees: TemplateContent['defaultFees']) =>
+      resolveTerms({ ...content, id: 'lease', version: 1 }, sampleContext(usualConditions({ defaultFees }), defaultFees))
+        .filter((term) => term.included).map((term) => term.body).join('\n');
+    const later = terms(content.defaultFees);
+    expect(later).toContain('due in advance on the 5th day of each month');
+    expect(later).toContain('one late fee of $50.00');
+    // A lease that starts on the due day has no part of a month to pay for.
+    expect(later).toMatch(/begins on \w+ 5, 2027 and ends on \w+ 4, 2028/);
+    expect(terms(fees)).toMatch(/begins on \w+ 1, 2027 and ends on \w+ \d+, 2028/);
+  });
+
+  it('can be switched off in every state’s lease: smoking and subletting each have one clause', () => {
+    for (const code of [null, ...STATE_CODES]) {
+      const { items } = code ? stateLease(code) : genericContent('General');
+      for (const [subject, slug] of [['Smoking', 'smoke-free'], ['Subletting', 'subletting']]) {
+        const say = items.filter((item) => statementsOf(item.title, item.body).has(subject));
+        expect(say.map((item) => item.id), `${code} ${subject}`).toEqual([slug]);
+      }
+    }
   });
 });

@@ -56,6 +56,10 @@ export type TemplateFees = {
   petDeposit: string;
   returnedPaymentFee?: string;
   keyFee?: string;
+  /** The day rent is due, unless that is the 1st. */
+  rentDueDay?: number;
+  /** Leases start with pets allowed. */
+  petsAllowed?: true;
 };
 /** Everything a manager edits, publishes and restores. */
 export type TemplateContent = {

@@ -33,6 +33,7 @@ export const usd = (cents: number) =>
         currency: 'USD',
         maximumFractionDigits: 0,
       });
+export const homesText = (count: number) => `${count} ${count === 1 ? 'home' : 'homes'}`;
 /** Where there is little room: without the cents, unless there is nothing else. */
 export const dollars = (cents: number) =>
   usd(Math.abs(cents) < 100 ? cents : Math.round(cents / 100) * 100);

@@ -1,8 +1,6 @@
 'use client';
 
 import { memo, type Ref } from 'react';
-import { RowMenu } from '@/components/ui';
-import { Glyph } from '@/components/lease-document/icons';
 import {
   ClauseEditor,
   type ClauseEditorEvents,
@@ -11,13 +9,14 @@ import {
 } from '@/components/lease-document/ClauseEditor';
 import { ConditionTag } from '@/components/lease-document/TemplateSheet';
 import ws from '@/components/lease-document/workspace.module.css';
-import type { ContentProblem } from '@/lib/lease-create/template-content';
+import { Icon } from '@/components/shell/Icons';
+import { RowMenu } from '@/components/ui';
 import {
   CONDITION_LABELS,
   type IncludeWhen,
   type TemplateItem,
 } from '@/lib/lease-create/templates';
-import styles from './template-editor.module.css';
+import styles from './template.module.css';
 
 const CONDITION_GROUPS: [string, IncludeWhen[]][] = [
   ['Term', ['FIXED_TERM', 'MONTH_TO_MONTH', 'AUTO_RENEW', 'NO_AUTO_RENEW']],
@@ -52,7 +51,7 @@ const CONDITION_GROUPS: [string, IncludeWhen[]][] = [
   ['Utilities and contact', ['TENANT_UTILITIES', 'LANDLORD_UTILITIES', 'LANDLORD_PHONE']],
 ];
 
-export type ClauseAction = 'up' | 'down' | 'add' | 'duplicate' | 'bold' | 'required' | 'delete';
+type ClauseAction = 'up' | 'down' | 'add' | 'duplicate' | 'bold' | 'required' | 'delete';
 export type ClauseEvents = Omit<ClauseEditorEvents, 'change'> & {
   change: (
     id: string,
@@ -62,11 +61,8 @@ export type ClauseEvents = Omit<ClauseEditorEvents, 'change'> & {
   action: (id: string, action: ClauseAction) => void;
 };
 
-export const problemFor = (problems: ContentProblem[], id: string, part: 'title' | 'body') =>
-  problems.find((problem) => problem.itemId === id && problem.part === part)?.message;
-
 /** A clause of a template, with when it applies and where it stands. */
-export const ClauseBlock = memo(function ClauseBlock({
+export const Clause = memo(function Clause({
   ref,
   item,
   first,
@@ -80,17 +76,18 @@ export const ClauseBlock = memo(function ClauseBlock({
   last: boolean;
   on: ClauseEvents;
 }) {
+  const { id, title, includeWhen, bold, required } = item;
   return (
     <ClauseEditor
       ref={ref}
       item={item}
       on={on}
       {...state}
-      tag={<ConditionTag condition={item.includeWhen} />}
+      tag={<ConditionTag condition={includeWhen} />}
       onKeyDown={(event) => {
         if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
         event.preventDefault();
-        on.action(item.id, event.key === 'ArrowUp' ? 'up' : 'down');
+        on.action(id, event.key === 'ArrowUp' ? 'up' : 'down');
       }}
       tools={
         <>
@@ -99,18 +96,18 @@ export const ClauseBlock = memo(function ClauseBlock({
             className={ws.tool}
             // Keeps the caret in the wording, where the field will go.
             onPointerDown={(event) => event.preventDefault()}
-            onClick={(event) => on.field(item.id, event.currentTarget)}
+            onClick={(event) => on.field(id, event.currentTarget)}
           >
-            <Glyph name="field" />
+            <Icon name="plus" />
             Field
           </button>
-          <label className={styles.whenSelect}>
-            {item.includeWhen !== 'ALWAYS' && <span>If</span>}
+          <label className={styles.when}>
+            {includeWhen !== 'ALWAYS' && <span>If</span>}
             <select
               aria-label="Included when"
-              value={item.includeWhen}
+              value={includeWhen}
               onChange={(event) =>
-                on.change(item.id, { includeWhen: event.target.value as IncludeWhen })
+                on.change(id, { includeWhen: event.target.value as IncludeWhen })
               }
             >
               <option value="ALWAYS">{CONDITION_LABELS.ALWAYS}</option>
@@ -126,36 +123,32 @@ export const ClauseBlock = memo(function ClauseBlock({
             </select>
           </label>
           <RowMenu
-            label={`More for ${item.title.trim() || `Clause ${state.number}`}`}
+            label={`More for ${title.trim() || `Clause ${state.number}`}`}
             className={ws.blockMenu}
           >
-            <button type="button" disabled={first} onClick={() => on.action(item.id, 'up')}>
+            <button type="button" disabled={first} onClick={() => on.action(id, 'up')}>
               Move up
             </button>
-            <button type="button" disabled={last} onClick={() => on.action(item.id, 'down')}>
+            <button type="button" disabled={last} onClick={() => on.action(id, 'down')}>
               Move down
             </button>
-            <button type="button" onClick={() => on.action(item.id, 'add')}>
+            <button type="button" onClick={() => on.action(id, 'add')}>
               Add clause below
             </button>
-            <button type="button" onClick={() => on.action(item.id, 'duplicate')}>
+            <button type="button" onClick={() => on.action(id, 'duplicate')}>
               Duplicate
             </button>
             <button
               type="button"
-              aria-pressed={Boolean(item.bold)}
-              onClick={() => on.action(item.id, 'bold')}
+              aria-pressed={Boolean(bold)}
+              onClick={() => on.action(id, 'bold')}
             >
-              {item.bold ? 'Regular type' : 'Bold type'}
+              {bold ? 'Regular type' : 'Bold type'}
             </button>
-            <button
-              type="button"
-              aria-pressed={item.required}
-              onClick={() => on.action(item.id, 'required')}
-            >
-              {item.required ? 'Make optional' : 'Make required'}
+            <button type="button" aria-pressed={required} onClick={() => on.action(id, 'required')}>
+              {required ? 'Make optional' : 'Make required'}
             </button>
-            <button type="button" className="danger" onClick={() => on.action(item.id, 'delete')}>
+            <button type="button" className="danger" onClick={() => on.action(id, 'delete')}>
               Delete
             </button>
           </RowMenu>

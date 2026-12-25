@@ -11,8 +11,9 @@ import { coerceDraft, fieldsFromTerms, homeFields, settle, snapshotTerms } from 
 import { startingFees } from './fees';
 import { namesInOrder, onlyOccupants } from './format';
 import { leaseRecords, recordFields, storedDraft } from './lease-terms';
-import { defaultTemplate, listTemplates } from './template-service';
+import { defaultTemplate, getTemplate, listTemplates } from './template-service';
 import { emptyDraft, type WizardDraft } from './types';
+import { withPets } from './value-sources';
 import { endOptionDates } from './validation';
 
 /** What a new lease starts with, so there is as little as possible left to type. */
@@ -82,12 +83,15 @@ export async function newLeaseDraft(
     unitId,
     tenants = [],
     from,
+    templateId,
   }: {
     unitId: string;
     /** Those it is for. The first one is the main contact. */
     tenants?: { id: string; name: string }[];
     /** The day they want to move in; it starts no earlier than the home is free. */
     from?: string;
+    /** The wording it was asked for with, in place of the property's own. */
+    templateId?: string;
   },
   client: PrismaClient = db,
 ): Promise<WizardDraft> {
@@ -95,7 +99,9 @@ export async function newLeaseDraft(
     where: { id: unitId, organizationId },
     include: withHome,
   });
-  const template = await usualTemplate(client, organizationId, unit);
+  const template =
+    (templateId && (await getTemplate(organizationId, templateId, client))) ||
+    (await usualTemplate(client, organizationId, unit));
   const rent = unit.listedRent?.toString() ?? '';
   const today = parseLeaseDate(dateInput(new Date()))!;
   // The last lease there is on this home, if somebody still lives there then.
@@ -113,20 +119,19 @@ export async function newLeaseDraft(
   const wanted = parseLeaseDate(from ?? '');
   const tenantIds = tenants.map(({ id }) => id);
   const primaryTenantId = tenantIds[0] ?? '';
-  return settle(
-    emptyDraft({
-      ...features(unit),
-      ...(await habits(client, organizationId, unit)),
-      startDate: dateInput(wanted && wanted > free ? wanted : free),
-      options: ['auto-renew'],
-      monthlyRent: rent,
-      deposit: rent,
-      tenantIds,
-      primaryTenantId,
-      tenantNames: namesInOrder(tenants, tenantIds, primaryTenantId),
-      ...(template ? { template, ...startingFees(template, unit.property.state, rent) } : {}),
-    }),
-  );
+  const draft = emptyDraft({
+    ...features(unit),
+    ...(await habits(client, organizationId, unit)),
+    startDate: dateInput(wanted && wanted > free ? wanted : free),
+    options: ['auto-renew'],
+    monthlyRent: rent,
+    deposit: rent,
+    tenantIds,
+    primaryTenantId,
+    tenantNames: namesInOrder(tenants, tenantIds, primaryTenantId),
+    ...(template ? { template, ...startingFees(template, unit.property.state, rent) } : {}),
+  });
+  return settle(template?.defaultFees.petsAllowed ? { ...draft, ...withPets(draft, true) } : draft);
 }
 
 export type RenewalSource = {

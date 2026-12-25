@@ -66,6 +66,19 @@ your initials.
   there. It saves by itself. **Send to sign** lists what is still missing;
   then it shows who signs and what is charged. **Save as template**, **Reset to
   template** and **Delete draft** are under **⋯**.
+- **Templates** (`/leases/templates`) — the wording leases start from. **Yours**
+  lists your own and how many homes each is for; **By state** has a ready lease
+  for every state. Click one to read it. **Use** starts a lease from it, and
+  **Make it yours** makes a template of it that you can change. **Change**,
+  beside **Properties**, picks the ones whose leases start from it. A property
+  nobody picked one for goes by its state.
+- **Editing a template** — like writing a lease, with what its leases have in
+  common on the right: the day rent is due, the late fee, pets, smoking,
+  subletting, clauses, other fees and your state's rules. It saves by itself.
+  New leases use it once you press **Publish**, which lists what is missing or
+  contradicts itself first. **Preview** shows it as a finished lease.
+  **Versions**, under **⋯**, has all that were published; **Restore** brings
+  one back. Leases that exist already keep their wording.
 - **Leases** (`/leases`) — every lease with its tenants, rent and dates. Follow
   on its page who has signed. Everyone who has to sign is emailed a link; a
   tenant without a login chooses a password first. **Send reminder** emails

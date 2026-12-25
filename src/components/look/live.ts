@@ -29,13 +29,23 @@ export function useLive<Data>(given: Data, load: () => Promise<Data>) {
   useEffect(() => {
     loaded.current = Date.now();
     const again = () => {
-      if (document.hidden || Date.now() - loaded.current < OLD_MS) return;
       loaded.current = Date.now();
       // Without a connection it stays as it was.
       load().then(setData, () => {});
     };
-    document.addEventListener('visibilitychange', again);
-    return () => document.removeEventListener('visibilitychange', again);
+    const seen = () => {
+      if (!document.hidden && Date.now() - loaded.current >= OLD_MS) again();
+    };
+    // The browser's Back can bring the page as it was before something changed elsewhere.
+    const shown = ({ persisted }: PageTransitionEvent) => {
+      if (persisted) again();
+    };
+    document.addEventListener('visibilitychange', seen);
+    window.addEventListener('pageshow', shown);
+    return () => {
+      document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('pageshow', shown);
+    };
   }, [given, load]);
   return [data, reload] as const;
 }

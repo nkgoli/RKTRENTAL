@@ -58,6 +58,32 @@ export function insertItem(
 /** A clause that came with a template, whichever template's id it carries now. */
 export const isSlug = (id: string, slug: string): boolean => id.split('.').pop() === slug;
 
+const READY: NewItem[] = [...GENERIC_ITEMS, ...CLAUSE_LIBRARY];
+const titled = ({ title }: Pick<TemplateItem, 'title'>) => title.trim().toLowerCase();
+
+/** A ready-made clause in some wording, whatever its id or its title have become. */
+export function readyIn<Item extends Pick<TemplateItem, 'id' | 'title'>>(
+  items: Item[],
+  slug: string,
+): Item | undefined {
+  const usual = READY.find((item) => isSlug(item.id, slug));
+  return (
+    items.find((item) => isSlug(item.id, slug)) ??
+    (usual && items.find((item) => titled(item) === titled(usual)))
+  );
+}
+
+/** Adds a clause of the general lease after the one it follows there. */
+export function addUsual(content: TemplateContent, slug: string, id: string): TemplateContent {
+  const at = GENERIC_ITEMS.findIndex((item) => isSlug(item.id, slug));
+  if (at < 0) return content;
+  const ready = GENERIC_ITEMS[at];
+  const before = GENERIC_ITEMS.slice(0, at)
+    .filter((item) => item.section === ready.section)
+    .flatMap((item) => readyIn(content.items, item.id) ?? []);
+  return insertItem(content, { ...ready, id }, before.at(-1)?.id ?? null);
+}
+
 /** Adds a ready-made clause, in the place of the one it cannot stand beside when there is one. */
 export function addReady(
   content: TemplateContent,
@@ -149,7 +175,7 @@ export function changedItem(
 
 /** The ready-made clause that states a field, such as the late fee. */
 export const clauseWithField = (field: string): NewItem | undefined =>
-  [...GENERIC_ITEMS, ...CLAUSE_LIBRARY].find((item) => item.body.includes(`{{${field}}}`));
+  READY.find((item) => item.body.includes(`{{${field}}}`));
 
 export const setAside = (content: TemplateContent, id: string): TemplateContent => ({
   ...content,

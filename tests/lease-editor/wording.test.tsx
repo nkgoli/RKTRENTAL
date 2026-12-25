@@ -23,7 +23,15 @@ import { LeaseEditor, type LeaseEditorProps } from '@/components/lease-editor/Le
 import { ToastProvider } from '@/components/ui';
 import type { TemplateItem } from '@/lib/lease-create/templates';
 import { smallLease } from '../lease-create/small-lease';
-import { browserParts, editorProps, leaseDraft, savedAgain, tenant, withTenant } from './fixture';
+import {
+  browserParts,
+  editorProps,
+  leaseDraft,
+  pageButton as button,
+  savedAgain,
+  tenant,
+  withTenant,
+} from './fixture';
 
 const clause = (id: string, title: string, body: string): TemplateItem => ({
   id,
@@ -54,7 +62,6 @@ const paper = () => within(screen.getByRole('article'));
 const wording = (title: string) => paper().getByRole('textbox', { name: `${title} wording` });
 const gone = (title: string) =>
   expect(paper().queryByRole('textbox', { name: `${title} wording` })).toBeNull();
-const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const press = (name: string | RegExp) => fireEvent.click(button(name));
 /** The dialog that sends the lease only opens once nothing is left to do. */
 const sending = () => screen.queryByRole('dialog', { name: 'Send to sign' });

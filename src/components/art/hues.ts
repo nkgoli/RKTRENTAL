@@ -1,6 +1,4 @@
 import type { MaintenanceStatus } from '@prisma/client';
-import { knownField, type FieldGroup } from '@/lib/lease-create/fields';
-import type { TemplateSection } from '@/lib/lease-create/templates';
 
 /** The bright set. Every hue has a solid, a tint and an ink that reads on white and on its tint. */
 export const HUES = ['blue', 'coral', 'mint', 'grape', 'sun', 'pink', 'aqua'] as const;
@@ -16,28 +14,6 @@ export function hashOf(seed: string): number {
 
 /** The same thing always gets the same hue, so people and homes are recognised by it. */
 export const hueOf = (seed: string): Hue => HUES[hashOf(seed) % HUES.length];
-
-/** In a lease, a field is coloured by what it is about: people pink, dates grape, money mint. */
-export const GROUP_HUES: Record<FieldGroup, Hue> = {
-  Parties: 'pink',
-  Term: 'grape',
-  'Rent & fees': 'mint',
-  Home: 'aqua',
-  'Local rules': 'coral',
-  'House rules': 'blue',
-};
-
-/** A field a manager made has no group, so it takes the app's own blue. */
-export const fieldHue = (key: string): Hue => {
-  const group = knownField(key)?.group;
-  return group ? GROUP_HUES[group] : 'blue';
-};
-
-export const SECTION_HUES: Record<TemplateSection, Hue> = {
-  CLAUSE: 'blue',
-  RULE: 'grape',
-  DISCLOSURE: 'coral',
-};
 
 /** A repair has one colour for where it is, on the manager's board and on the tenant's card. */
 export const REPAIR_HUES: Partial<Record<MaintenanceStatus, Hue>> = {

@@ -79,7 +79,7 @@ describe('the head of a page', () => {
       ['/returns', 'Portfolio returns', 'Money'],
       ['/rent-analysis/property-1', 'Rent analysis', 'Leasing'],
       ['/rent-comps', 'Rent comps', 'Leasing'],
-      ['/leases/templates', 'Lease templates', 'Leasing'],
+      ['/leases', 'Leases', 'Leasing'],
       ['/owners', 'Owners', null],
     ]) {
       pathname = path!;
@@ -99,6 +99,8 @@ describe('the head of a page', () => {
       '/properties/maple/leases',
       '/roi-analysis',
       '/leases/new',
+      '/leases/templates',
+      '/leases/templates/abc',
     ]) {
       pathname = path;
       rerender(ui());

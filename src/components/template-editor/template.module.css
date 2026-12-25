@@ -1,0 +1,279 @@
+/* What only a template has. The frame is lease-document's, the panel's parts are lease-editor's. */
+
+/* ---------- The panel ---------- */
+.named {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 12px;
+}
+.usual {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* ---------- When a clause applies ---------- */
+.when {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding-left: 10px;
+  border-radius: 9px;
+  background: var(--design-surface);
+  box-shadow: inset 0 0 0 1px var(--rr-ring);
+  color: var(--design-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.when:hover {
+  box-shadow: inset 0 0 0 1px #a9adb6;
+}
+.when > span {
+  color: var(--design-muted);
+  font-weight: 400;
+}
+.when select:not([multiple]):not([size]) {
+  max-width: 168px;
+  /* No wider than what is chosen. */
+  field-sizing: content;
+  height: 32px;
+  min-height: 0;
+  padding: 0 28px 0 0;
+  border: 0;
+  background-color: transparent;
+  background-position-x: right 9px;
+  background-size: 13px;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.when select:focus-visible {
+  outline: none;
+}
+.when:focus-within {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 1px;
+}
+
+/* ---------- Between two clauses ---------- */
+.slot {
+  position: relative;
+}
+/* A thin target; the plus shows on hover. */
+.insert {
+  position: absolute;
+  z-index: 1;
+  top: -7px;
+  right: -16px;
+  left: -16px;
+  display: grid;
+  place-items: center;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.12s 0.08s;
+}
+.insert:hover {
+  opacity: 1;
+}
+.insert::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--design-primary);
+}
+.insert span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--design-primary);
+  color: #fff;
+}
+.insert svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ---------- Contents ---------- */
+.contents {
+  display: grid;
+  gap: 12px;
+}
+.contents > p {
+  margin: 0;
+}
+.contents header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.contents h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+.contents header > span {
+  flex: 1;
+}
+.contents header > button {
+  margin-right: -8px;
+}
+.contents ol {
+  margin: 0 -12px;
+  padding: 0;
+  list-style: none;
+}
+.contents li {
+  position: relative;
+}
+.contents li[data-drop]::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  right: 12px;
+  left: 12px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--design-primary);
+}
+.contents li[data-drop='before']::after {
+  top: -1px;
+}
+.contents li[data-drop='after']::after {
+  bottom: -1px;
+}
+.contents li > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--design-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.contents li > button:is(:hover, [aria-current]) {
+  background: var(--rr-subtle);
+}
+.contents li > button[aria-current] {
+  font-weight: 600;
+}
+.contents li > button > span:first-child {
+  flex: none;
+  width: 24px;
+  font-weight: 400;
+}
+.contents li > button > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contents li svg {
+  flex: none;
+  color: var(--design-muted);
+  cursor: grab;
+  opacity: 0;
+}
+.contents li > button:is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+.flag {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rr-bad);
+}
+.flag[data-tone='warn'] {
+  background: var(--ends, #ffc83a);
+}
+
+/* ---------- Versions ---------- */
+/* The rows reach past the text, so every version starts under the heading. */
+.versions {
+  display: grid;
+  gap: 2px;
+  margin: 0 -12px;
+  padding: 0;
+  list-style: none;
+}
+.versions button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--design-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.versions button:hover {
+  background: var(--rr-subtle);
+}
+.versions button[aria-current] {
+  background: var(--rr-subtle);
+  box-shadow: inset 0 0 0 1px var(--rr-ring);
+}
+.versions button > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.versions b,
+.versions small {
+  display: block;
+}
+.versions b {
+  font-weight: 600;
+}
+.versions small {
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@media (max-width: 900px) {
+  .when {
+    flex: 1;
+    min-width: 0;
+  }
+  .when select:not([multiple]):not([size]) {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+  .insert {
+    display: none;
+  }
+  .contents li > button {
+    min-height: 44px;
+  }
+}

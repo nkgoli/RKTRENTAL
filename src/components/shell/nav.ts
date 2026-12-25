@@ -30,6 +30,8 @@ export type ManagerPage = {
   words?: string;
   /** Stays reachable and titled, but is offered under another entry. */
   hidden?: boolean;
+  /** Fills the frame by itself, like a place. */
+  whole?: boolean;
 };
 
 export const MANAGER_PAGES: ManagerPage[] = [
@@ -93,8 +95,8 @@ export const MANAGER_PAGES: ManagerPage[] = [
     href: '/leases/templates',
     icon: 'file',
     place: 'leasing',
-    title: 'Lease templates',
     words: 'lease states',
+    whole: true,
   },
   {
     label: 'Rent analysis',

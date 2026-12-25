@@ -1,5 +1,6 @@
 import { parseMoney } from '@/lib/leases/core';
 import { fieldsIn, isLeaseField } from './fields';
+import { amountText, ordinal } from './format';
 import {
   INCLUDE_WHEN,
   SECTIONS,
@@ -15,13 +16,26 @@ import { stateCode } from './us-states';
 
 export const LIMITS = { items: 100, name: 120, title: 160, body: 4000, value: 300, label: 60 } as const;
 
+/** A template's usual amounts, each with the field that states it in the wording. */
 export const FEE_FIELDS = [
-  ['lateFee', 'Late fee'],
-  ['returnedPaymentFee', 'Returned payment'],
-  ['moveInFee', 'Move-in fee'],
-  ['petDeposit', 'Pet deposit'],
-  ['keyFee', 'Key replacement'],
-] as const satisfies [keyof TemplateFees, string][];
+  ['lateFee', 'Late fee', 'late_fee'],
+  ['returnedPaymentFee', 'Returned payment', 'returned_payment_fee'],
+  ['moveInFee', 'Move-in fee', 'move_in_fee'],
+  ['petDeposit', 'Pet deposit', 'pet_deposit'],
+  ['keyFee', 'Key replacement', 'key_fee'],
+] as const satisfies [keyof TemplateFees, string, string][];
+
+/** Whether an amount is more than nothing. */
+export const isCharged = (amount = ''): boolean => Number(parseMoney(amount) ?? 0) > 0;
+
+/** What the usual terms say in the wording. The lease's other fields are each lease's own. */
+export const usualValues = (fees: TemplateFees): Record<string, string> => ({
+  rent_due_day: ordinal(fees.rentDueDay ?? 1),
+  ...(fees.graceDays >= 0 ? { grace_period_days: String(fees.graceDays) } : {}),
+  ...Object.fromEntries(
+    FEE_FIELDS.filter(([fee]) => isCharged(fees[fee])).map(([fee, , field]) => [field, amountText(fees[fee])]),
+  ),
+});
 
 const record = (raw: unknown): Record<string, unknown> =>
   raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -38,6 +52,7 @@ const textMap = (raw: unknown, max: number): Record<string, string> =>
 export function cleanFees(raw: unknown): TemplateFees {
   const fees = record(raw);
   const grace = Number(fees.graceDays ?? 5);
+  const due = Number(fees.rentDueDay);
   return {
     lateFee: text(fees.lateFee ?? '75', 20).trim(),
     graceDays: Number.isFinite(grace) ? grace : -1,
@@ -45,6 +60,9 @@ export function cleanFees(raw: unknown): TemplateFees {
     petDeposit: text(fees.petDeposit, 20).trim(),
     returnedPaymentFee: text(fees.returnedPaymentFee, 20).trim(),
     keyFee: text(fees.keyFee, 20).trim(),
+    // Only what differs: most templates have neither.
+    ...(Number.isInteger(due) && due > 1 && due <= 28 ? { rentDueDay: due } : {}),
+    ...(fees.petsAllowed === true ? { petsAllowed: true } : {}),
   };
 }
 

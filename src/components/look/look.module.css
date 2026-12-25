@@ -381,8 +381,18 @@
   text-align: left;
   cursor: pointer;
 }
-.menu :is(a, button):hover {
+.menu :is(a, button):not(:disabled):hover {
   background: var(--rr-subtle);
+}
+.menu :disabled {
+  color: var(--design-muted);
+  cursor: default;
+}
+/* Why it cannot be done, or how many there are. */
+.menu small {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 400;
 }
 .sec {
   padding: 16px 24px;

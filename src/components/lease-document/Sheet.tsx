@@ -11,14 +11,17 @@ export function Sheet({
   children,
   className,
   headingLevel: Heading = 'h2',
+  small,
 }: {
   title?: string;
   children: ReactNode;
   className?: string;
   headingLevel?: 'h1' | 'h2';
+  /** Where it stands beside something else. */
+  small?: boolean;
 }) {
   return (
-    <article className={cx(styles.sheet, className)}>
+    <article className={cx(styles.sheet, className)} data-small={small || undefined}>
       <Heading className={styles.sheetTitle}>{title}</Heading>
       {children}
     </article>
@@ -168,7 +171,7 @@ export function SignatureLines({ signers }: { signers: SheetSigner[] }) {
             <span className={styles.signatureLine} data-signed={signer.signedAt ? '' : undefined}>
               {signer.signature}
             </span>
-            <strong>{signer.name}</strong>
+            {signer.name && <strong>{signer.name}</strong>}
             <span>
               {signer.role}
               {signer.signedAt && (

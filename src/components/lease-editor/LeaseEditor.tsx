@@ -360,6 +360,11 @@ export function LeaseEditor(props: LeaseEditorProps) {
     const control = (event.target as Element).closest('[data-shows]');
     if (control) setShows(control.getAttribute('data-shows') ?? '');
   };
+  const undoing = [
+    ['Undo', 'undo', canUndo, wording.back],
+    ['Redo', 'redo', canRedo, wording.forward],
+  ] as const;
+  const erasable = leaseId && !props.sent;
   const parts = { draft, update, errors };
   const fill = (keys: string[]) =>
     keys.map((key) => (
@@ -397,26 +402,19 @@ export function LeaseEditor(props: LeaseEditorProps) {
         </h1>
         {!outcome && (
           <div className={cx(ws.history, styles.wide)}>
-            <button
-              type="button"
-              className={look.ghost}
-              aria-label="Undo"
-              title="Undo"
-              disabled={!canUndo || working}
-              onClick={wording.back}
-            >
-              <Icon name="undo" size={18} />
-            </button>
-            <button
-              type="button"
-              className={look.ghost}
-              aria-label="Redo"
-              title="Redo"
-              disabled={!canRedo || working}
-              onClick={wording.forward}
-            >
-              <Icon name="redo" size={18} />
-            </button>
+            {undoing.map(([label, icon, can, go]) => (
+              <button
+                key={label}
+                type="button"
+                className={look.ghost}
+                aria-label={label}
+                title={label}
+                disabled={!can || working}
+                onClick={go}
+              >
+                <Icon name={icon} size={18} />
+              </button>
+            ))}
           </div>
         )}
         <span
@@ -429,33 +427,43 @@ export function LeaseEditor(props: LeaseEditorProps) {
         </span>
         {!outcome && (
           <>
-            {(own || (leaseId && !props.sent)) && (
-              <div inert={working}>
-                <MoreMenu>
-                  {own && (
-                    <>
-                      <li>
-                        <button type="button" onClick={() => setOpen('template')}>
-                          Save as template
-                        </button>
-                      </li>
-                      <li>
-                        <button type="button" onClick={reset}>
-                          Reset to template
-                        </button>
-                      </li>
-                    </>
-                  )}
-                  {leaseId && !props.sent && (
+            <div inert={working} className={own || erasable ? undefined : styles.narrow}>
+              <MoreMenu>
+                {undoing.map(([label, , can, go]) => (
+                  <li key={label} className={styles.narrow}>
+                    <button type="button" disabled={!can} onClick={go}>
+                      {label}
+                    </button>
+                  </li>
+                ))}
+                <li className={styles.narrow}>
+                  <button type="button" onClick={() => setOpen('preview')}>
+                    Preview
+                  </button>
+                </li>
+                {own && (
+                  <>
                     <li>
-                      <button type="button" onClick={() => setOpen('delete')}>
-                        Delete draft
+                      <button type="button" onClick={() => setOpen('template')}>
+                        Save as template
                       </button>
                     </li>
-                  )}
-                </MoreMenu>
-              </div>
-            )}
+                    <li>
+                      <button type="button" onClick={reset}>
+                        Reset to template
+                      </button>
+                    </li>
+                  </>
+                )}
+                {erasable && (
+                  <li>
+                    <button type="button" onClick={() => setOpen('delete')}>
+                      Delete draft
+                    </button>
+                  </li>
+                )}
+              </MoreMenu>
+            </div>
             <button
               type="button"
               className={cx('btn btn-secondary', styles.wide)}

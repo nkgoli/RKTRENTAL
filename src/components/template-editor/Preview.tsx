@@ -1,49 +1,53 @@
 'use client';
 
-import { useMemo } from 'react';
-import { cx } from '@/components/ui';
+import { useMemo, useState } from 'react';
 import { Facts, Sheet, SignatureLines, TermsView } from '@/components/lease-document/Sheet';
 import { FieldChip } from '@/components/lease-document/TemplateSheet';
+import { Toggle } from '@/components/lease-editor/controls';
+import styles from '@/components/lease-editor/editor.module.css';
+import look from '@/components/look/look.module.css';
+import { cx } from '@/components/ui/cx';
 import { fieldLabel } from '@/lib/lease-create/fields';
 import {
   PREVIEW_CHOICES,
   PREVIEW_SWITCHES,
   conditionsUsed,
   sampleContext,
+  usualConditions,
 } from '@/lib/lease-create/preview';
 import {
   CONDITION_LABELS,
   canMeet,
   resolveTerms,
   type IncludeWhen,
-  type ResolvedTerm,
   type TemplateContent,
 } from '@/lib/lease-create/templates';
-import ws from '@/components/lease-document/workspace.module.css';
 
 /** The lease as a tenant would read it, for a made-up home and tenant. */
-export function usePreview(content: TemplateContent, on: ReadonlySet<IncludeWhen>) {
-  return useMemo(() => {
-    const context = sampleContext(on);
+export function usePreview(content: TemplateContent) {
+  const { defaultFees } = content;
+  const usual = useMemo(() => usualConditions({ defaultFees }), [defaultFees]);
+  const [picked, setPicked] = useState({ usual, on: usual });
+  // New usual terms make another example.
+  const on: ReadonlySet<IncludeWhen> = picked.usual === usual ? picked.on : usual;
+  const example = useMemo(() => {
+    const context = sampleContext(on, defaultFees);
     const terms = resolveTerms({ ...content, id: 'preview', version: 0 }, context).filter(
       (term) => term.included,
     );
     return { terms, values: context.values ?? {} };
-  }, [content, on]);
+  }, [content, defaultFees, on]);
+  return { ...example, on, set: (next: Set<IncludeWhen>) => setPicked({ usual, on: next }) };
 }
+type Preview = ReturnType<typeof usePreview>;
 
 export function PreviewSheet({
   content,
-  terms,
-  values,
-  on,
+  preview: { terms, values, on },
 }: {
   content: TemplateContent;
-  terms: ResolvedTerm[];
-  values: Record<string, string>;
-  on: ReadonlySet<IncludeWhen>;
+  preview: Preview;
 }) {
-  const monthly = on.has('MONTH_TO_MONTH');
   return (
     <Sheet>
       <Facts
@@ -53,7 +57,7 @@ export function PreviewSheet({
           ['Home', values.property_address],
           [
             'Term',
-            monthly
+            on.has('MONTH_TO_MONTH')
               ? `Month to month from ${values.start_date}`
               : `${values.start_date} to ${values.end_date}`,
           ],
@@ -78,12 +82,10 @@ export function PreviewSheet({
 /** Switches for the situations this lease has wording for. */
 export function PreviewOptions({
   content,
-  on,
-  onChange,
+  preview: { on, set: onChange },
 }: {
   content: TemplateContent;
-  on: ReadonlySet<IncludeWhen>;
-  onChange: (on: Set<IncludeWhen>) => void;
+  preview: Preview;
 }) {
   const used = conditionsUsed(content);
   const picked = PREVIEW_CHOICES.flatMap(({ options }) =>
@@ -105,11 +107,11 @@ export function PreviewOptions({
     onChange(next);
   };
   return (
-    <div className={ws.panelInner}>
-      <section className={ws.group}>
-        <h2 className={ws.panelTitle}>Example lease</h2>
+    <>
+      <section className={styles.sec} aria-label="Example lease">
+        <h2>Example lease</h2>
         {choices.map(({ label, options }) => (
-          <div key={label} className={ws.choice} role="radiogroup" aria-label={label}>
+          <div key={label} className={cx(look.seg, look.wide)} role="radiogroup" aria-label={label}>
             {options.map((option) => (
               <label key={option}>
                 <input
@@ -125,31 +127,23 @@ export function PreviewOptions({
         ))}
       </section>
       {switches.length > 0 && (
-        <section className={ws.group}>
-          {switches.map((condition) => {
-            const checked = on.has(condition);
-            return (
-              <button
-                key={condition}
-                type="button"
-                role="switch"
-                aria-checked={checked}
-                className={ws.switchRow}
-                onClick={() =>
-                  set(
-                    condition,
-                    !checked,
-                    PREVIEW_SWITCHES.filter((other) => !canMeet(other, condition)),
-                  )
-                }
-              >
-                {CONDITION_LABELS[condition]}
-                <span className={cx('switch', checked && 'on')} aria-hidden="true" />
-              </button>
-            );
-          })}
+        <section className={styles.sec} aria-label="Also in it">
+          {switches.map((condition) => (
+            <Toggle
+              key={condition}
+              label={CONDITION_LABELS[condition]}
+              on={on.has(condition)}
+              onChange={(holds) =>
+                set(
+                  condition,
+                  holds,
+                  PREVIEW_SWITCHES.filter((other) => !canMeet(other, condition)),
+                )
+              }
+            />
+          ))}
         </section>
       )}
-    </div>
+    </>
   );
 }

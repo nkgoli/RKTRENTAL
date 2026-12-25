@@ -4,6 +4,7 @@ import { useId, type ReactNode } from 'react';
 import look from '@/components/look/look.module.css';
 import { cx } from '@/components/ui/cx';
 import type { Agreement } from '@/lib/lease-create/agreement';
+import { statementsOf } from '@/lib/lease-create/conflicts';
 import { leaseLimits } from '@/lib/lease-create/fees';
 import { amountText } from '@/lib/lease-create/format';
 import {
@@ -16,7 +17,13 @@ import {
 import { isSlug } from '@/lib/lease-create/template-edits';
 import { conditionReason, type TemplateSection } from '@/lib/lease-create/templates';
 import type { WizardDraft } from '@/lib/lease-create/types';
-import { amountOf, typedValue, withAmount, withLeaseValue } from '@/lib/lease-create/value-sources';
+import {
+  amountOf,
+  typedValue,
+  withAmount,
+  withLeaseValue,
+  withPets,
+} from '@/lib/lease-create/value-sources';
 import { Chip, Chips, Fold, LimitNote, TextField, Toggle, type PartProps } from './controls';
 import type { Change, Wording } from './useWording';
 import styles from './editor.module.css';
@@ -59,11 +66,12 @@ const typed = ({ draft, update }: Pick<PartProps, 'draft' | 'update'>, key: stri
 });
 
 type Standard = { on: boolean; set: (on: boolean) => void } | null;
+type Given = { draft: WizardDraft; agreement: Agreement | null; change: Change };
 
 /** A clause every lease can have or do without. Null where it doesn't apply to this lease. */
 function standard(
   slug: string,
-  { draft, agreement, change }: { draft: WizardDraft; agreement: Agreement | null; change: Change },
+  { draft, agreement, change }: Given,
   section: TemplateSection = 'CLAUSE',
 ): Standard {
   if (!agreement) return null;
@@ -85,6 +93,15 @@ function standard(
   };
 }
 
+/** A clause that forbids something. Where another one has its own say, there is no yes or no. */
+const forbids = (subject: string, slug: string, given: Given): Standard =>
+  given.agreement?.terms.some(
+    (term) =>
+      term.included && !isSlug(term.id, slug) && statementsOf(term.title, term.source).has(subject),
+  )
+    ? null
+    : standard(slug, given);
+
 type HomeProps = PartProps & { agreement: Agreement | null; change: Change };
 
 /** What the tenant may do in the home. */
@@ -93,8 +110,8 @@ export function Living({ draft, update, errors, agreement, change }: HomeProps) 
   const pets = draft.options.includes('pets-allowed');
   const deposit = pets && draft.petDepositEnabled;
   // The clause forbids it, so allowing it takes the clause out.
-  const smokeFree = standard('smoke-free', { draft, agreement, change });
-  const subletting = standard('subletting', { draft, agreement, change });
+  const smokeFree = forbids('Smoking', 'smoke-free', { draft, agreement, change });
+  const subletting = forbids('Subletting', 'subletting', { draft, agreement, change });
   return (
     <section className={styles.sec} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>Living here</h2>
@@ -102,17 +119,7 @@ export function Living({ draft, update, errors, agreement, change }: HomeProps) 
         label="Pets"
         on={pets}
         shows="PETS_ALLOWED NO_PETS"
-        onChange={(on) => {
-          const options = draft.options.filter((option) => option !== 'pets-allowed');
-          update(
-            on
-              ? {
-                  options: [...options, 'pets-allowed'],
-                  ...withAmount('petDeposit', draft.petDeposit),
-                }
-              : { options },
-          );
-        }}
+        onChange={(on) => update(withPets(draft, on))}
       />
       {pets && (
         <>

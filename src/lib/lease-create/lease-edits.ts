@@ -12,7 +12,7 @@ import {
 } from './templates';
 import type { WizardDraft } from './types';
 import { stateCode } from './us-states';
-import { withLeaseValue } from './value-sources';
+import { withLeaseValue, withPets } from './value-sources';
 
 /** Every change one lease can make to its wording. Each returns a new draft, or the same one unchanged. */
 
@@ -190,6 +190,7 @@ export function setTermValue(draft: WizardDraft, key: string, value: string): Wi
 }
 
 const FEES = [
+  ['rentDueDay'],
   ['lateFee', 'lateFeeEnabled'],
   ['graceDays'],
   ['moveInFee', 'moveInFeeEnabled'],
@@ -211,12 +212,16 @@ export function chooseTemplate(draft: WizardDraft, template: TemplateDefinition)
   const carried = Object.entries(draft.termOverrides).filter(([, override]) =>
     override.section ? !titles.has((override.title ?? '').trim().toLowerCase()) : false,
   );
-  return settle({
+  const next: WizardDraft = {
     ...draft,
     ...Object.fromEntries(fees.flat().map((key) => [key, starting[key]])),
     template,
     // A newer version of the same template still has the clauses that were edited here.
     termOverrides:
       current?.id === template.id ? draft.termOverrides : Object.fromEntries(carried),
-  });
+  };
+  const pets = draft.options.includes('pets-allowed');
+  const allowed = Boolean(template.defaultFees.petsAllowed);
+  const chosen = current && pets !== Boolean(current.defaultFees.petsAllowed);
+  return settle(chosen || pets === allowed ? next : { ...next, ...withPets(next, allowed) });
 }

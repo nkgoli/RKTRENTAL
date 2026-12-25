@@ -207,21 +207,34 @@ export type TemplateSummary = TemplateDefinition & {
   /** Edits that are not published yet. */
   hasDraft: boolean;
   updatedAt: string;
+  /** How many homes start their next lease from it. */
+  homes: number;
 };
 export type TemplateProperty = {
   id: string;
   name: string;
   state: string;
+  /** The one that was chosen for it. */
   defaultLeaseTemplateId: string | null;
+  homes: number;
+  /** The one its next lease starts from. */
+  template: { id: string; name: string } | null;
+  /** The one it would start from without a choice of its own. */
+  usual: string | null;
+};
+export type TemplateList = {
+  templates: TemplateSummary[];
+  properties: TemplateProperty[];
+  standardId: string;
 };
 
-/** Every template, with drafts of new ones, and the property each one is the default for. */
+/** Every template, with drafts of new ones, and where each one is used. */
 export async function listTemplates(
   organizationId: string,
   client: PrismaClient = db,
-): Promise<{ templates: TemplateSummary[]; properties: TemplateProperty[]; standardId: string }> {
+): Promise<TemplateList> {
   const standard = await ensureStandardTemplate(organizationId, client);
-  const [rows, properties] = await Promise.all([
+  const [rows, found] = await Promise.all([
     client.leaseTemplate.findMany({
       where: { organizationId },
       include: { ...include, _count: { select: { leases: true } } },
@@ -229,10 +242,26 @@ export async function listTemplates(
     }),
     client.property.findMany({
       where: { organizationId, archivedAt: null },
-      select: { id: true, name: true, state: true, defaultLeaseTemplateId: true },
+      select: {
+        id: true,
+        name: true,
+        state: true,
+        defaultLeaseTemplateId: true,
+        _count: { select: { units: { where: { status: { not: 'ARCHIVED' } } } } },
+      },
       orderBy: { name: 'asc' },
     }),
   ]);
+  const properties = found.map(({ _count, ...property }): TemplateProperty => {
+    const starts = defaultTemplate(rows, property, standard.id);
+    const own = { ...property, defaultLeaseTemplateId: null };
+    return {
+      ...property,
+      homes: _count.units,
+      template: starts ? { id: starts.id, name: starts.name } : null,
+      usual: defaultTemplate(rows, own, standard.id)?.id ?? null,
+    };
+  });
   return {
     standardId: standard.id,
     properties,
@@ -243,6 +272,9 @@ export async function listTemplates(
       usageCount: row._count.leases,
       hasDraft: row.draft !== null,
       updatedAt: (row.draftSavedAt ?? row.updatedAt).toISOString(),
+      homes: properties
+        .filter(({ template }) => template?.id === row.id)
+        .reduce((sum, { homes }) => sum + homes, 0),
     })),
   };
 }
@@ -313,12 +345,20 @@ export async function templateForEditing(
   };
 }
 
+/** A lease that comes with the app: for one state, or for any. */
+export type ReadyMade = { kind: 'general' } | { kind: 'state'; state: string };
 export type TemplateSource =
-  | { kind: 'general' }
-  | { kind: 'state'; state: string }
+  | ReadyMade
   | { kind: 'copy'; templateId: string }
   | { kind: 'content'; content: unknown }
   | { kind: 'blank' };
+
+function readyMade(source: ReadyMade): TemplateContent {
+  if (source.kind === 'general') return genericContent('General lease');
+  const state = stateCode(source.state);
+  if (!state) throw new TemplateError('Choose a state.');
+  return stateLease(state);
+}
 
 /** "Texas lease", then "Texas lease 2", so two templates never share a name. */
 async function freeName(tx: Tx, organizationId: string, wanted: string): Promise<string> {
@@ -355,12 +395,8 @@ export async function createTemplate(
       });
     }
     let content: TemplateContent;
-    if (source.kind === 'general') content = genericContent('General lease');
-    else if (source.kind === 'state') {
-      const state = stateCode(source.state);
-      if (!state) throw new TemplateError('Choose a state.');
-      content = stateLease(state);
-    } else if (source.kind === 'copy') {
+    if (source.kind === 'general' || source.kind === 'state') content = readyMade(source);
+    else if (source.kind === 'copy') {
       const row = await tx.leaseTemplate.findFirst({
         where: { id: source.templateId, organizationId },
         include,
@@ -379,6 +415,26 @@ export async function createTemplate(
     const { id } = await insertTemplate(tx, organizationId, content, by);
     return { id };
   });
+}
+
+/** A template that reads exactly like a ready-made lease: the one there is, or a new one. */
+export async function readyTemplate(
+  organizationId: string,
+  source: ReadyMade,
+  by: string | null,
+  client: PrismaClient = db,
+): Promise<{ id: string }> {
+  const { items, ...wanted } = finishContent(cleanContent(readyMade(source)));
+  const rows = await client.leaseTemplate.findMany({
+    where: { organizationId, state: wanted.state, version: { gt: 0 } },
+    include,
+    orderBy: { createdAt: 'asc' },
+  });
+  const rest = (content: Omit<TemplateContent, 'items'>) => ({ ...content, name: '', items: [] });
+  const same = rows.find(
+    (row) => sameWording(row.items, items) && sameContent(rest(rowContent(row)), rest(wanted)),
+  );
+  return same ? { id: same.id } : createTemplate(organizationId, source, by, client);
 }
 
 /** Someone else saved first; their work is returned so the manager can choose. */
@@ -517,31 +573,33 @@ export async function templateVersion(
   return rowContent(row);
 }
 
-/** Makes this the default for exactly these properties; the rest go back to the automatic choice. */
-export async function setTemplateProperties(
+/**
+ * The template each of these properties starts its next lease from. Without one of its own (null) it
+ * goes by its state again.
+ */
+export async function chooseTemplates(
   organizationId: string,
-  templateId: string,
-  propertyIds: string[],
+  choices: Record<string, string | null>,
   client: PrismaClient = db,
 ): Promise<void> {
+  const wanted = [...new Set(Object.values(choices))];
+  const ids = wanted.filter((id) => id !== null);
   await client.$transaction(async (tx) => {
-    const template = await tx.leaseTemplate.findFirst({
-      where: { id: templateId, organizationId },
+    const templates = await tx.leaseTemplate.findMany({
+      where: { organizationId, id: { in: ids } },
       select: { version: true },
     });
-    if (!template) throw notFound();
-    if (template.version === 0 && propertyIds.length)
+    if (templates.length !== ids.length) throw notFound();
+    if (templates.some(({ version }) => version === 0))
       throw new TemplateError('Publish this template before using it for a property.');
-    const ids = [...new Set(propertyIds)];
-    const { count } = await tx.property.updateMany({
-      where: { organizationId, id: { in: ids } },
-      data: { defaultLeaseTemplateId: templateId },
-    });
-    if (count !== ids.length) throw new TemplateError('Property not found.');
-    await tx.property.updateMany({
-      where: { organizationId, defaultLeaseTemplateId: templateId, id: { notIn: ids } },
-      data: { defaultLeaseTemplateId: null },
-    });
+    for (const defaultLeaseTemplateId of wanted) {
+      const chosen = Object.keys(choices).filter((id) => choices[id] === defaultLeaseTemplateId);
+      const { count } = await tx.property.updateMany({
+        where: { organizationId, id: { in: chosen } },
+        data: { defaultLeaseTemplateId },
+      });
+      if (count !== chosen.length) throw new TemplateError('Property not found.');
+    }
   });
 }
 

@@ -1,3 +1,4 @@
+import { screen } from '@testing-library/react';
 import type { LeaseEditorProps } from '@/components/lease-editor/LeaseEditor';
 import { settle } from '@/lib/lease-create/draft-model';
 import { emptyDraft, type WizardDraft } from '@/lib/lease-create/types';
@@ -19,6 +20,14 @@ export const browserParts = () => {
   HTMLDialogElement.prototype.close = function () {
     this.removeAttribute('open');
   };
+};
+
+/** A button of the page. What a phone has in the menu as well is not counted. */
+export const pageButton = (name: string | RegExp) => {
+  const all = screen.getAllByRole<HTMLButtonElement>('button', { name });
+  const inPlace = all.filter((one) => !one.closest('[class*="narrow"]'));
+  if (inPlace.length !== 1) throw new Error(`${inPlace.length} buttons are named ${name}`);
+  return inPlace[0];
 };
 
 /** A lease with nothing left to fill in once it has a tenant. */

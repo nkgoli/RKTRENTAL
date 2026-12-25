@@ -440,8 +440,9 @@ button.pick:hover b {
   width: 100%;
 }
 
-/* On a phone one side shows at a time. */
-.which {
+/* On a phone one side shows at a time, and the menu has what the bar has no room for. */
+.which,
+.narrow {
   display: none;
 }
 
@@ -478,6 +479,9 @@ button.pick:hover b {
   /* There is room for the home and the one thing to do. */
   .wide {
     display: none;
+  }
+  .narrow {
+    display: block;
   }
   /* Read out, though there is no room to show it. */
   .status {

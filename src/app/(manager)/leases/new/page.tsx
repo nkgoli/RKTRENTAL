@@ -8,7 +8,8 @@ import { tenantProblem } from '@/lib/esign/signers';
 import { homeNames } from '@/lib/homes/plan';
 import { findOpenDraft, loadLeaseDraft } from '@/lib/lease-create/drafts';
 import { newLeaseDraft, renewalDraft } from '@/lib/lease-create/start';
-import { listTemplates } from '@/lib/lease-create/template-service';
+import { getTemplate, listTemplates } from '@/lib/lease-create/template-service';
+import { stateCode } from '@/lib/lease-create/us-states';
 import { dateInput } from '@/lib/leases/core';
 import { monthlySince } from '@/lib/leases/current';
 import { leasesDb } from '@/lib/leases/queries';
@@ -28,6 +29,8 @@ type Search = {
   tenant?: string | string[];
   /** The day they want to move in. */
   from?: string;
+  /** Whose wording it starts with. */
+  template?: string;
   fresh?: string;
 };
 
@@ -93,7 +96,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
   }
 
   const renewId = saved ? saved.renewId : (search.renew ?? null);
-  const [{ units, tenants }, source, applicant] = await Promise.all([
+  const [{ units, tenants }, source, applicant, wording] = await Promise.all([
     leasesDb(organizationId).formOptions(),
     renewId
       ? db.lease.findFirst({
@@ -104,6 +107,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
     search.applicant
       ? db.application.findFirst({ where: { id: search.applicant, organizationId } })
       : null,
+    search.template ? getTemplate(organizationId, search.template) : null,
   ]);
   if (!saved && renewId && source?.status !== 'ACTIVE') notFound();
 
@@ -114,7 +118,11 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
     !saved && !search.fresh && unit
       ? await findOpenDraft(organizationId, renewId ? { renewId } : { unitId: unit.id })
       : null;
-  if (!unit || openDraft)
+  if (!unit || openDraft) {
+    // A state's lease is for the homes there, where there are any.
+    const local = (entry: (typeof units)[number]) =>
+      stateCode(entry.property.state) === stateCode(wording?.state);
+    const near = wording?.state && units.some(local);
     return (
       <UnitPicker
         initialUnit={openDraft ? unit?.id : undefined}
@@ -126,19 +134,22 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
           tenants: asked,
           from: search.from,
           renew: renewId ?? undefined,
+          template: wording ? { id: wording.id, name: wording.name } : undefined,
         }}
         units={await pickerUnits(
           organizationId,
           units.filter(
             (entry) =>
               (!search.property || entry.propertyId === search.property) &&
-              (!renewId || entry.id === unitId),
+              (!renewId || entry.id === unitId) &&
+              (!near || local(entry) || entry.id === unitId),
           ),
           names,
           openDraft,
         )}
       />
     );
+  }
 
   // An email address is contact data anyone can edit; only a promoted application makes a tenant.
   const promoted = (application: { status: string; promotedTenantId: string | null }) =>
@@ -170,6 +181,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
             unitId: unit.id,
             tenants: chosen,
             from: search.from,
+            templateId: wording?.id,
           })),
     listTemplates(organizationId),
     db.lease.findMany({
@@ -246,7 +258,8 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
             Number(Boolean(b.tenantId)) - Number(Boolean(a.tenantId)) ||
             Number(b.status === 'Approved') - Number(a.status === 'Approved'),
         )}
-      templates={templates}
+      // One that was never published has no wording to start with yet.
+      templates={templates.filter(({ version }) => version > 0)}
       leaseId={saved?.leaseId ?? null}
       renewId={renewId}
       draft={draft}

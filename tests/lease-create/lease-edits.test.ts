@@ -22,7 +22,7 @@ import { leaseSummary, moveInCharges } from '@/lib/lease-create/lease-summary';
 import { stateLease } from '@/lib/lease-create/state-leases';
 import type { TemplateContent, TemplateDefinition } from '@/lib/lease-create/templates';
 import { emptyDraft, type WizardDraft } from '@/lib/lease-create/types';
-import { amountOf, typedValue, withAmount } from '@/lib/lease-create/value-sources';
+import { amountOf, typedValue, withAmount, withPets } from '@/lib/lease-create/value-sources';
 import { smallLease } from './small-lease';
 
 const template = (content: TemplateContent, id = 'lease', version = 1): TemplateDefinition => ({
@@ -235,6 +235,49 @@ describe('writing the lease with another template', () => {
     expect(chooseTemplate(edited, { ...general, version: 2 }).termOverrides).toEqual(
       edited.termOverrides,
     );
+  });
+});
+
+describe('a template with its own due day, or where pets are allowed', () => {
+  const plain = template(genericContent('Plain'), 'plain');
+  const own = template(
+    {
+      ...genericContent('Own'),
+      defaultFees: { ...plain.defaultFees, rentDueDay: 5, petsAllowed: true, petDeposit: '300' },
+    },
+    'own',
+  );
+  const pets = (draft: WizardDraft) => [draft.options.includes('pets-allowed'), draft.petDepositEnabled];
+
+  it('sets both on the lease, and takes both back', () => {
+    const chosen = chooseTemplate(ready({ template: null }), own);
+    expect(chosen).toMatchObject({ rentDueDay: 5, petDeposit: '300' });
+    expect(pets(chosen)).toEqual([true, true]);
+    expect(agreementOf(chosen)!.conflicts).toEqual([]);
+    const back = chooseTemplate(chosen, plain);
+    expect(back.rentDueDay).toBe(1);
+    expect(pets(back)).toEqual([false, false]);
+  });
+
+  it('leaves what this lease was given by hand', () => {
+    const chosen = chooseTemplate(ready({ template: null }), plain);
+    const byHand = settle({ ...chosen, rentDueDay: 10, ...withPets(chosen, true) });
+    const moved = chooseTemplate(byHand, template(genericContent('Third'), 'third'));
+    expect(moved.rentDueDay).toBe(10);
+    expect(pets(moved)[0]).toBe(true);
+    const forbidden = settle({ ...chooseTemplate(chosen, own), options: ['auto-renew'] });
+    expect(pets(chooseTemplate(forbidden, own))[0]).toBe(false);
+  });
+
+  it('charges the deposit that goes with pets, if there is one', () => {
+    const none = { options: ['auto-renew' as const], petDeposit: '' };
+    expect(withPets(none, true)).toEqual({
+      options: ['auto-renew', 'pets-allowed'],
+      petDeposit: '',
+      petDepositEnabled: false,
+    });
+    expect(withPets({ ...none, petDeposit: '250' }, true)).toMatchObject({ petDepositEnabled: true });
+    expect(withPets({ options: ['pets-allowed'], petDeposit: '250' }, false)).toEqual({ options: [] });
   });
 });
 

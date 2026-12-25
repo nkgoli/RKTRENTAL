@@ -28,7 +28,8 @@ const headsItself = (pathname: string) =>
     !/^\/properties\/(?:new|archived)$/.test(pathname) &&
     !pathname.endsWith('/edit')) ||
   pathname === '/roi-analysis' ||
-  pathname === '/leases/new';
+  pathname === '/leases/new' ||
+  pathname.startsWith('/leases/templates/');
 
 export function ManagerShell({
   children,
@@ -120,7 +121,7 @@ export function ManagerShell({
         {finding && <Finder close={shut} />}
         <main className={styles.main} id="main-content" tabIndex={-1}>
           <PageHeaderContext.Provider value={setOverride}>
-            {place?.href === pathname ? (
+            {place?.href === pathname || (page?.whole && page.href === pathname) ? (
               <WaitingContext.Provider value={setCounted}>
                 <RoleNotice role="manager" />
                 {children}

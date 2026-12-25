@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import {
+  chooseTemplates,
   createTemplate,
   defaultTemplate,
   deleteTemplate,
@@ -9,14 +10,15 @@ import {
   getTemplate,
   listTemplates,
   publishTemplate,
+  readyTemplate,
   saveTemplateDraft,
-  setTemplateProperties,
   templateForEditing,
   templateVersion,
   templateVersions,
 } from '@/lib/lease-create/template-service';
 import { GENERIC_ITEMS } from '@/lib/lease-create/generic-lease';
 import { STANDARD_V2_ITEMS } from '@/lib/lease-create/standard-v2';
+import { newLeaseDraft } from '@/lib/lease-create/start';
 import {
   contextFromDraft,
   createTermsSnapshot,
@@ -284,12 +286,21 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('lease template persiste
     await expect(
       createTemplate(mine.organizationId, { kind: 'copy', templateId: theirs.id }, by, prisma),
     ).rejects.toThrow('not found');
+    // Neither their property nor their template can be chosen, and then nothing at all is.
+    for (const [propertyId, templateId, message] of [
+      [other.propertyId, id, 'Property not found'],
+      [mine.propertyId, theirs.id, 'Template not found'],
+    ])
+      await expect(
+        chooseTemplates(mine.organizationId, { [propertyId]: templateId }, prisma),
+      ).rejects.toThrow(message);
     await expect(
-      setTemplateProperties(mine.organizationId, id, [other.propertyId], prisma),
+      chooseTemplates(mine.organizationId, { [mine.propertyId]: null, [other.propertyId]: null }, prisma),
     ).rejects.toThrow('Property not found');
-    expect(
-      (await prisma.property.findUniqueOrThrow({ where: { id: other.propertyId } })).defaultLeaseTemplateId,
-    ).toBe(theirs.id);
+    const chosen = async (where: { id: string }) =>
+      (await prisma.property.findUniqueOrThrow({ where })).defaultLeaseTemplateId;
+    expect(await chosen({ id: other.propertyId })).toBe(theirs.id);
+    expect(await chosen({ id: mine.propertyId })).toBe(id);
   });
 
   it('creates state leases and copies, and picks the right one for a property', async () => {
@@ -312,15 +323,106 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('lease template persiste
       return defaultTemplate(templates, properties[0], standardId)?.id;
     };
     expect(await choice()).toBe(standard.id);
-    await setTemplateProperties(organizationId, texas.id, [propertyId], prisma);
+    await chooseTemplates(organizationId, { [propertyId]: texas.id }, prisma);
     expect(await choice()).toBe(texas.id);
     // With no default of its own, a Texas property still gets the Texas lease.
-    await setTemplateProperties(organizationId, texas.id, [], prisma);
+    await chooseTemplates(organizationId, { [propertyId]: null }, prisma);
     expect(await choice()).toBe(texas.id);
     // Deleting the property's own template hands it back to the automatic choice.
-    await setTemplateProperties(organizationId, texas.id, [propertyId], prisma);
+    await chooseTemplates(organizationId, { [propertyId]: texas.id }, prisma);
     await deleteTemplate(organizationId, texas.id, prisma);
     expect((await prisma.property.findUniqueOrThrow({ where: { id: propertyId } })).defaultLeaseTemplateId).toBeNull();
     expect(await choice()).toBe(standard.id);
+  });
+
+  it('says which template each property starts from, and how many homes that is', async () => {
+    const { organizationId, propertyId } = await organization();
+    for (const number of ['2', '3'])
+      await prisma.unit.create({ data: { organizationId, propertyId, number } });
+    // Homes that are no longer rented out do not count.
+    await prisma.unit.create({ data: { organizationId, propertyId, number: 'Old', status: 'ARCHIVED' } });
+    const standard = await ensureStandardTemplate(organizationId, prisma);
+    const texas = await createTemplate(organizationId, { kind: 'state', state: 'TX' }, by, prisma);
+    const now = async () => {
+      const { templates, properties } = await listTemplates(organizationId, prisma);
+      const homes = (id: string) => templates.find((one) => one.id === id)!.homes;
+      return { property: properties[0], homes: [homes(standard.id), homes(texas.id)] };
+    };
+    expect(await now()).toMatchObject({
+      property: {
+        homes: 3,
+        template: { id: standard.id, name: 'Standard residential lease' },
+        usual: texas.id,
+        defaultLeaseTemplateId: standard.id,
+      },
+      homes: [3, 0],
+    });
+    await chooseTemplates(organizationId, { [propertyId]: null }, prisma);
+    expect(await now()).toMatchObject({
+      property: { template: { id: texas.id }, usual: texas.id, defaultLeaseTemplateId: null },
+      homes: [0, 3],
+    });
+  });
+
+  it('gives no property a template that was never published', async () => {
+    const { organizationId, propertyId } = await organization();
+    const { id } = await createTemplate(organizationId, { kind: 'blank' }, by, prisma);
+    await expect(chooseTemplates(organizationId, { [propertyId]: id }, prisma)).rejects.toThrow(
+      'Publish this template before using it for a property.',
+    );
+    const blank = (await listTemplates(organizationId, prisma)).templates.find((one) => one.id === id)!;
+    expect(blank).toMatchObject({ name: 'Untitled lease', version: 0, hasDraft: true, homes: 0 });
+    // The next one has a name of its own.
+    const second = await createTemplate(organizationId, { kind: 'blank' }, by, prisma);
+    expect((await openTemplate(organizationId, second.id)).content.name).toBe('Untitled lease 2');
+  });
+
+  it('writes a lease from a ready-made one without collecting copies', async () => {
+    const { organizationId, unitId } = await organization();
+    await ensureStandardTemplate(organizationId, prisma);
+    const count = () => prisma.leaseTemplate.count({ where: { organizationId } });
+    const ohio = await readyTemplate(organizationId, { kind: 'state', state: 'OH' }, by, prisma);
+    expect(await count()).toBe(2);
+    expect(await readyTemplate(organizationId, { kind: 'state', state: 'OH' }, by, prisma)).toEqual(ohio);
+    expect(await count()).toBe(2);
+    const draft = await newLeaseDraft(organizationId, { unitId, templateId: ohio.id }, prisma);
+    expect(draft.template).toMatchObject({ id: ohio.id, name: 'Ohio lease' });
+
+    // Once it says something else, the ready-made one is a template of its own again.
+    const { content, revision } = await openTemplate(organizationId, ohio.id);
+    await saveTemplateDraft(
+      organizationId, ohio.id, { content: edit(content, content.items[0].id, 'Ours.'), revision, by }, prisma,
+    );
+    await publishTemplate(organizationId, ohio.id, { revision: revision + 1, by }, prisma);
+    const next = await readyTemplate(organizationId, { kind: 'state', state: 'OH' }, by, prisma);
+    expect(next.id).not.toBe(ohio.id);
+    expect((await getTemplate(organizationId, next.id, prisma))?.name).toBe('Ohio lease 2');
+    await expect(
+      readyTemplate(organizationId, { kind: 'state', state: 'Atlantis' }, by, prisma),
+    ).rejects.toThrow('Choose a state');
+  });
+
+  it('starts leases on the template’s due day, with pets where it allows them', async () => {
+    const { organizationId, unitId, propertyId } = await organization();
+    await ensureStandardTemplate(organizationId, prisma);
+    const { id } = await createTemplate(organizationId, { kind: 'general' }, by, prisma);
+    const { content, revision } = await openTemplate(organizationId, id);
+    const defaultFees = { ...content.defaultFees, rentDueDay: 5, petsAllowed: true as const, petDeposit: '300' };
+    await saveTemplateDraft(organizationId, id, { content: { ...content, defaultFees }, revision, by }, prisma);
+    await publishTemplate(organizationId, id, { revision: revision + 1, by }, prisma);
+    expect((await getTemplate(organizationId, id, prisma))?.defaultFees).toMatchObject({
+      rentDueDay: 5, petsAllowed: true,
+    });
+
+    const usual = await newLeaseDraft(organizationId, { unitId }, prisma);
+    expect(usual).toMatchObject({ rentDueDay: 1, petDepositEnabled: false });
+    expect(usual.options).not.toContain('pets-allowed');
+    const asked = await newLeaseDraft(organizationId, { unitId, templateId: id }, prisma);
+    expect(asked).toMatchObject({ rentDueDay: 5, petDeposit: '300', petDepositEnabled: true });
+    expect(asked.options).toEqual(['auto-renew', 'pets-allowed']);
+    await chooseTemplates(organizationId, { [propertyId]: id }, prisma);
+    expect(await newLeaseDraft(organizationId, { unitId }, prisma)).toMatchObject({ rentDueDay: 5 });
+    // One that is gone, or was never there, leaves the property's own.
+    expect((await newLeaseDraft(organizationId, { unitId, templateId: 'nobody' }, prisma)).template?.id).toBe(id);
   });
 });

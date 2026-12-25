@@ -215,22 +215,17 @@ button.chip {
   margin-left: auto;
 }
 .conflicts {
-  display: flex;
-  flex-direction: column;
-  max-height: inherit;
+  display: grid;
+  gap: 12px;
 }
 .conflicts ul {
-  flex: 1;
-  min-height: 0;
   margin: 0;
   padding: 0;
-  overflow: auto;
   list-style: none;
 }
-.conflicts li {
-  padding: 12px 16px;
-}
 .conflicts li + li {
+  margin-top: 8px;
+  padding-top: 12px;
   border-top: 1px solid var(--rr-border);
 }
 .conflicts header {
@@ -287,11 +282,6 @@ button.conflictRow:hover {
 }
 .conflicts footer {
   display: flex;
-  flex: none;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--rr-border);
 }
 
 /* Who, where and how long. */
@@ -396,6 +386,52 @@ button.conflictRow:hover {
   color: var(--design-muted);
   font-size: 13px;
   line-height: 18px;
+}
+
+/* ---------- Beside a list ---------- */
+.sheet[data-small] {
+  padding: 24px;
+  font-size: 13px;
+  line-height: 21px;
+}
+[data-small] .sheetTitle {
+  font-size: 20px;
+  line-height: 26px;
+}
+[data-small] .section {
+  margin-top: 16px;
+}
+.sheetTitle + .section {
+  margin-top: 20px;
+}
+[data-small] .sheetTitle + .section {
+  margin-top: 10px;
+}
+[data-small] .sectionTitle {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+}
+[data-small] .clause {
+  padding: 5px 0;
+}
+[data-small] .clauseTitle {
+  font-size: 13px;
+  line-height: 21px;
+}
+[data-small] .wording {
+  margin: 0;
+}
+[data-small] .chip {
+  padding: 0 4px;
+}
+[data-small] .chip[data-tone='value'] {
+  padding: 0 1px;
+}
+[data-small] .signatures {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  padding-top: 8px;
 }
 
 /* Something small beside a value, a button or the caret. */

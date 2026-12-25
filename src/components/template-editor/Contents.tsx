@@ -1,20 +1,22 @@
 'use client';
 
 import { useMemo, useRef, useState, type DragEvent } from 'react';
-import { cx } from '@/components/ui';
-import { Glyph } from '@/components/lease-document/icons';
+import ws from '@/components/lease-document/workspace.module.css';
+import look from '@/components/look/look.module.css';
+import { Icon } from '@/components/shell/Icons';
+import { SearchInput } from '@/components/ui';
 import {
-  SECTION_TITLES,
   SECTIONS,
+  SECTION_TITLES,
   type TemplateItem,
   type TemplateSection,
 } from '@/lib/lease-create/templates';
-import styles from './workspace.module.css';
+import styles from './template.module.css';
 
-type OutlineItem = Pick<TemplateItem, 'id' | 'section' | 'title' | 'body'>;
+type Entry = Pick<TemplateItem, 'id' | 'section' | 'title' | 'body'>;
 
-/** The lease at a glance: find a clause, jump to it and, where that is possible, move or add one. */
-export function Outline({
+/** The lease at a glance: find a clause, go to it and, where that is possible, move or add one. */
+export function Contents({
   items,
   current,
   flagged,
@@ -23,7 +25,7 @@ export function Outline({
   onMove,
   onAdd,
 }: {
-  items: OutlineItem[];
+  items: Entry[];
   current: string | null;
   /** Clauses with something to fix, or that conflict with another one. */
   flagged?: ReadonlyMap<string, 'bad' | 'warn'>;
@@ -35,14 +37,14 @@ export function Outline({
   onAdd?: (section: TemplateSection, anchor: Element) => void;
 }) {
   const [query, setQuery] = useState('');
-  const dragging = useRef<OutlineItem | null>(null);
+  const dragging = useRef<Entry | null>(null);
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null);
   const words = useMemo(() => query.toLowerCase().split(/\s+/).filter(Boolean), [query]);
-  const matches = (item: OutlineItem) => {
+  const matches = (item: Entry) => {
     const text = `${item.title} ${item.body.replaceAll('_', ' ')}`.toLowerCase();
     return words.every((word) => text.includes(word));
   };
-  const over = (event: DragEvent<HTMLLIElement>, item: OutlineItem) => {
+  const over = (event: DragEvent<HTMLLIElement>, item: Entry) => {
     if (!dragging.current || dragging.current.section !== item.section) return;
     event.preventDefault();
     const box = event.currentTarget.getBoundingClientRect();
@@ -51,42 +53,38 @@ export function Outline({
       value?.id === item.id && value.after === after ? value : { id: item.id, after },
     );
   };
-  const found = items.some(matches);
   return (
-    <nav className={styles.outline} aria-label="Outline">
-      <div className={styles.outlineSearch}>
-        <Glyph name="search" />
-        <input
-          type="search"
-          value={query}
-          aria-label="Search clauses"
-          placeholder="Search"
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </div>
-      {!found && words.length > 0 && <p className={styles.outlineEmpty}>No matches</p>}
+    <nav className={styles.contents} aria-label="Contents">
+      <SearchInput
+        value={query}
+        aria-label="Search clauses"
+        placeholder="Search clauses"
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      {!items.some(matches) && words.length > 0 && <p className={look.mute}>Nothing found</p>}
       {SECTIONS.map((section) => {
         const list = items.filter((item) => item.section === section);
         const shown = list.filter(matches);
         if (!shown.length && (words.length || !onAdd)) return null;
+        const title = SECTION_TITLES[section];
         return (
           <section key={section}>
-            <header className={styles.outlineHead}>
-              <h2>{SECTION_TITLES[section]}</h2>
-              <span>{list.length}</span>
+            <header>
+              <h3>{title}</h3>
+              <span className={look.mute}>{list.length}</span>
               {onAdd && (
                 <button
                   type="button"
-                  className={styles.outlineAdd}
-                  aria-label={`Add to ${SECTION_TITLES[section].toLowerCase()}`}
+                  className={look.ghost}
+                  aria-label={`Add to ${title.toLowerCase()}`}
                   title="Add"
                   onClick={(event) => onAdd(section, event.currentTarget)}
                 >
-                  <Glyph name="plus" />
+                  <Icon name="plus" size={18} />
                 </button>
               )}
             </header>
-            <ol className={styles.outlineList}>
+            <ol>
               {shown.map((item) => {
                 const index = list.indexOf(item);
                 return (
@@ -100,7 +98,10 @@ export function Outline({
                       event.dataTransfer.setData('text/plain', item.title);
                     }}
                     onDragOver={(event) => over(event, item)}
-                    onDragLeave={() => setDrop((value) => (value?.id === item.id ? null : value))}
+                    onDragLeave={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                        setDrop((value) => (value?.id === item.id ? null : value));
+                    }}
                     onDragEnd={() => {
                       dragging.current = null;
                       setDrop(null);
@@ -118,10 +119,6 @@ export function Outline({
                   >
                     <button
                       type="button"
-                      className={cx(
-                        styles.outlineRow,
-                        current === item.id && styles.outlineCurrent,
-                      )}
                       aria-current={current === item.id || undefined}
                       onClick={() => onGo(item.id)}
                       onKeyDown={(event) => {
@@ -132,14 +129,14 @@ export function Outline({
                         onMove(item.id, event.key === 'ArrowUp' ? -1 : 1);
                       }}
                     >
-                      <span className={styles.outlineNumber}>{index + 1}</span>
-                      <span className={styles.outlineTitle}>{item.title.trim() || 'Untitled'}</span>
+                      <span className={look.mute}>{index + 1}</span>
+                      <span>{item.title.trim() || 'Untitled'}</span>
                       {flagged?.has(item.id) && (
-                        <span className={styles.outlineFlag} data-tone={flagged.get(item.id)}>
-                          <span className={styles.srOnly}>, needs attention</span>
+                        <span className={styles.flag} data-tone={flagged.get(item.id)}>
+                          <span className={ws.srOnly}>, needs attention</span>
                         </span>
                       )}
-                      {onPlace && <Glyph name="grip" className={styles.grip} />}
+                      {onPlace && <Icon name="grip" size={16} />}
                     </button>
                   </li>
                 );

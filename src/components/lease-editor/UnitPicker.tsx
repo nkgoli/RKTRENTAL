@@ -43,7 +43,13 @@ export function UnitPicker({
   units: PickerUnit[];
   backHref: string;
   /** What the lease was going to be started with. */
-  context?: { applicant?: string; tenants?: string[]; from?: string; renew?: string };
+  context?: {
+    applicant?: string;
+    tenants?: string[];
+    from?: string;
+    renew?: string;
+    template?: { id: string; name: string };
+  };
   /** The home it was going to be started for. */
   initialUnit?: string;
 }) {
@@ -62,12 +68,13 @@ export function UnitPicker({
   const asked = units.find((unit) => unit.id === initialUnit && unit.draft);
 
   const start = (unit: PickerUnit) => {
-    const { applicant, tenants = [], from, renew } = context;
+    const { applicant, tenants = [], from, renew, template } = context;
     const params = new URLSearchParams({ unit: unit.id });
     if (applicant) params.set('applicant', applicant);
     for (const tenant of tenants) params.append('tenant', tenant);
     if (from) params.set('from', from);
     if (renew) params.set('renew', renew);
+    if (template) params.set('template', template.id);
     if (unit.draft) params.set('fresh', '1');
     return `/leases/new?${params}`;
   };
@@ -87,7 +94,7 @@ export function UnitPicker({
           <Icon name="close" />
         </Link>
         <p className={ws.name}>
-          <b>New lease</b>
+          <b>New lease</b> {context.template && <span>{context.template.name}</span>}
         </p>
       </header>
       <div className={styles.picker}>

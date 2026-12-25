@@ -115,10 +115,30 @@ out of reach. It is one draft (`WizardDraft`) with two sides, and every change g
   A newer copy from somebody else is never overwritten without asking.
 - Without a home, or with a draft for it already, the page asks first (`UnitPicker.tsx`).
 
+## Templates
+
+- `/leases/templates` (`src/components/templates`) lists the landlord's own, the ones for most homes
+  first, and a lease for every state on a map (`StateMap.tsx`). What is open is in the address:
+  `?template=<id>` or `?new=TX`, `?new=any`. `?new=1` is the state with the most homes.
+- **Use** on a ready-made lease keeps it as a template first, unless there is one that reads exactly
+  the same (`readyTemplate`), because a lease points at the version it was written from.
+- A property has a template of its own (`defaultLeaseTemplateId`) or goes by its state
+  (`defaultTemplate`). `chooseTemplates` sets several at once; `null` gives one back to its state.
+- **The editor** (`/leases/templates/<id>`, `src/components/template-editor`) has the frame, the paper
+  and the controls of the lease editor. Fields each lease fills in are shown by their names, the usual
+  terms and the landlord's own values by what they say.
+- The usual terms are `TemplateContent.defaultFees`: fees, days until late, `rentDueDay` and
+  `petsAllowed`. The last two are only stored where they differ from the 1st and from no pets, so older
+  templates and their versions still compare as unchanged.
+- Smoking and subletting have no switch, here or in a lease, while another clause says something about
+  them (`statementsOf`).
+- Edits are saved as a draft with a revision, and leases use the published version. **Publish** stops
+  at what is unfinished and at clauses that contradict each other; those can be published anyway.
+
 ## Checks
 
 `tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/lease-editor`,
-`tests/lease-create`, `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,choose-applicants,renewal-offers,find,recorded-repairs}.test.ts`
-and the browser tests `tests/{today,homes,money,leasing,lease-create}/*.spec.ts`, which run at
-1440 px and at 390 px.
+`tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
+`tests/db/{today,homes,money,leasing,choose-applicants,renewal-offers,lease-template,find,recorded-repairs}.test.ts`
+and the browser tests `tests/{today,homes,money,leasing,lease-create,lease-templates}/*.spec.ts`, which
+run at 1440 px and at 390 px.

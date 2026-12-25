@@ -1,0 +1,261 @@
+import './mocks';
+import type { Office } from './landlord';
+import { form, get, keepsLandlordsApart, params, post, suite } from './suite';
+import type { Person } from './mix';
+
+/** Who may read what belongs to the lease that Tess and Oscar signed. */
+const parties: Person[] = ['manager', 'tenant', 'owner'];
+/** Who may read what belongs to Oscar's property. */
+const landlords: Person[] = ['manager', 'owner'];
+
+const pdf = () => new File(['%PDF-1.4\n%%EOF\n'], 'plain.pdf', { type: 'application/pdf' });
+const photo = () =>
+  new File([new Uint8Array([0xff, 0xd8, 0xff, 0xfe]), 'plain'], 'plain.jpg', {
+    type: 'image/jpeg',
+  });
+const read = (id: string, query: Record<string, string> = {}) =>
+  [get('/api/files/x', query), params({ id })] as [Request, { params: Promise<{ id: string }> }];
+
+const reads = [
+  { works: parties, send: (of: Office) => read(of.file.lease) },
+  { works: landlords, send: (of: Office) => read(of.file.id) },
+  { works: landlords, send: (of: Office) => read(of.file.photo) },
+];
+const setCover = {
+  send: (of: Office): [Request] => [
+    post('/api/files/cover', {
+      targetType: 'property',
+      targetId: of.property.court,
+      documentId: of.file.photo,
+    }),
+  ],
+};
+const reorder = {
+  send: (of: Office): [Request] => [
+    post('/api/files/reorder', {
+      targetType: 'property',
+      targetId: of.property.court,
+      orderedIds: [of.file.photo, of.file.cover],
+    }),
+  ],
+};
+const newFile = { fileName: 'new.pdf', mimeType: 'application/pdf', sizeBytes: 15, kind: 'OTHER' };
+
+keepsLandlordsApart([
+  suite('api/files', () => import('@/app/api/files/route'), {
+    GET: [
+      {
+        works: parties,
+        send: (of) => [get('/api/files', { targetType: 'lease', targetId: of.lease.signed })],
+      },
+      {
+        works: landlords,
+        send: (of) => [get('/api/files', { targetType: 'property', targetId: of.property.court })],
+      },
+      {
+        works: landlords,
+        send: (of) => [get('/api/files', { targetType: 'unit', targetId: of.unit.vacant })],
+      },
+    ],
+    POST: [
+      {
+        works: ['manager', 'tenant'],
+        send: (of) => [post('/api/files', form({ leaseId: of.lease.signed, file: pdf() }))],
+      },
+      {
+        send: (of) => [
+          post('/api/files', form({ unitId: of.unit.vacant, kind: 'PHOTO', file: photo() })),
+        ],
+      },
+    ],
+  }),
+  suite('api/files/[id]', () => import('@/app/api/files/[id]/route'), {
+    GET: [...reads, { works: parties, send: (of) => read(of.file.lease, { meta: '1' }) }],
+    DELETE: { send: (of) => read(of.file.photo) },
+    PATCH: {
+      send: (of) => [
+        post('/api/files/x', { kind: 'ADDENDUM' }, 'PATCH'),
+        params({ id: of.file.lease }),
+      ],
+    },
+  }),
+  suite('api/files/[id]/download', () => import('@/app/api/files/[id]/download/route'), {
+    GET: reads,
+  }),
+  suite('api/files/[id]/preview', () => import('@/app/api/files/[id]/preview/route'), {
+    GET: reads,
+  }),
+  suite('api/files/cover', () => import('@/app/api/files/cover/route'), {
+    POST: setCover,
+    PATCH: setCover,
+    PUT: setCover,
+  }),
+  suite('api/files/reorder', () => import('@/app/api/files/reorder/route'), {
+    POST: reorder,
+    PATCH: reorder,
+    PUT: reorder,
+  }),
+  suite('api/files/upload-url', () => import('@/app/api/files/upload-url/route'), {
+    POST: {
+      works: ['manager', 'tenant'],
+      send: (of) => [
+        post('/api/files/upload-url', {
+          ...newFile,
+          targetType: 'lease',
+          targetId: of.lease.signed,
+        }),
+      ],
+    },
+  }),
+  suite(
+    'api/files/upload-url/complete',
+    () => import('@/app/api/files/upload-url/complete/route'),
+    {
+      POST: [
+        {
+          works: ['manager', 'tenant'],
+          send: (of) => [
+            post('/api/files/upload-url/complete', {
+              ...newFile,
+              targetType: 'lease',
+              targetId: of.lease.signed,
+              storageKey: of.file.uploaded,
+            }),
+          ],
+        },
+      ],
+    },
+  ),
+  suite('find', () => import('@/app/(manager)/find/route'), {
+    POST: { send: () => [post('/find', { q: 'tess' })] },
+  }),
+  suite(
+    'leases/[id]/documents/rename',
+    () => import('@/app/(manager)/leases/[id]/documents/rename/route'),
+    {
+      POST: {
+        send: (of) => [
+          post('/leases/x/documents/rename', form({ id: of.file.lease, name: 'Lease.pdf' })),
+          params({ id: of.lease.signed }),
+        ],
+      },
+    },
+  ),
+  suite('leases/[id]/result', () => import('@/app/(manager)/leases/[id]/result/route'), {
+    GET: {
+      send: (of) => [
+        get('/leases/x/result', { saved: 'terms', scope: 'unit' }),
+        params({ id: of.lease.signed }),
+      ],
+    },
+  }),
+  suite('leases/draft-deleted', () => import('@/app/(manager)/leases/draft-deleted/route'), {
+    GET: {
+      send: (of) => [
+        get('/leases/draft-deleted', {
+          to: 'unit',
+          unit: of.unit.vacant,
+          notice: 'draft-deleted',
+        }),
+      ],
+    },
+  }),
+  suite('maintenance/form', () => import('@/app/(manager)/maintenance/form/route'), {
+    POST: [
+      {
+        send: (of) => [
+          post(
+            '/maintenance/form',
+            form({
+              title: 'Door squeaks',
+              description: 'In the hall',
+              priority: 'HIGH',
+              propertyId: of.property.court,
+              unitId: of.unit.signed,
+              tenantId: of.tenant.tess,
+              photo: photo(),
+            }),
+          ),
+        ],
+      },
+      {
+        send: (of) => [
+          post(
+            '/maintenance/form',
+            form({
+              requestId: of.repair,
+              title: 'Door squeaks',
+              description: 'In the hall',
+              priority: 'HIGH',
+              propertyId: of.property.court,
+            }),
+          ),
+        ],
+      },
+      {
+        send: (of) => [
+          post(
+            '/maintenance/form',
+            form({ operation: 'assign', requestId: of.repair, vendorId: of.vendor.wires }),
+          ),
+        ],
+      },
+    ],
+  }),
+  suite(
+    'maintenance/[id]/edit/data',
+    () => import('@/app/(manager)/maintenance/[id]/edit/data/route'),
+    {
+      POST: [
+        {
+          send: async (of) => [
+            post(
+              '/maintenance/x/edit/data',
+              form({
+                operation: 'save',
+                propertyId: of.property.court,
+                scopeUnitId: of.unit.signed,
+                title: 'Door squeaks',
+                description: 'In the hall',
+                priority: 'LOW',
+                status: 'IN_PROGRESS',
+                vendorId: of.vendor.wires,
+                tenantId: of.tenant.ned,
+                reportedOn: of.day.today,
+                updatedAt: of.repaired,
+              }),
+            ),
+            params({ id: of.repair }),
+          ],
+        },
+        {
+          send: (of) => [
+            post(
+              '/maintenance/x/edit/data',
+              form({
+                operation: 'comment',
+                propertyId: of.property.court,
+                scopeUnitId: of.unit.signed,
+                comment: 'On my way',
+              }),
+            ),
+            params({ id: of.repair }),
+          ],
+        },
+      ],
+    },
+  ),
+  suite('returns/export', () => import('@/app/(manager)/returns/export/route'), {
+    GET: [
+      { send: () => [get('/returns/export')] },
+      { send: (of) => [get('/returns/export', { property: of.property.court })] },
+    ],
+  }),
+  suite('tenants/result', () => import('@/app/(manager)/tenants/result/route'), {
+    // It only says again what it was told.
+    GET: {
+      works: [],
+      send: (of) => [get('/tenants/result', { tenantId: of.tenant.tess, notice: 'updated' })],
+    },
+  }),
+]);

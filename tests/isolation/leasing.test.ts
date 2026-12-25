@@ -1,0 +1,245 @@
+import './mocks';
+import { form, get, keepsLandlordsApart, params, post, suite } from './suite';
+
+const KEY = '3f0f6d8e-2b1c-4f5a-9d3e-6a7b8c9d0e1f';
+const report = { income: '5000', credit: '710', background: 'clear', evictions: 'clear' };
+
+keepsLandlordsApart([
+  suite('leasing', () => import('@/app/(manager)/leasing/actions'), {
+    loadLeasingAction: { send: (of) => [of.unit.vacant] },
+    loadMarketAction: { send: (of) => [of.unit.vacant], tells: /"lowCents"/ },
+    chooseAction: [
+      { send: (of) => [of.application.inReview, true] },
+      { send: (of) => [of.application.chosen, false] },
+    ],
+    screenAction: { send: (of) => [of.application.toScreen] },
+    saveReportAction: {
+      send: (of) => [of.application.toScreen, form({ ...report, agreed: 'on' })],
+    },
+    saveRulesAction: { send: () => [form({ income: '3', credit: '650' })] },
+    inviteAction: {
+      send: (of) => [
+        of.unit.vacant,
+        KEY,
+        form({ name: 'Nora New', email: 'nora@leasing.example' }),
+      ],
+    },
+    writeLeaseAction: [
+      { send: (of) => [of.unit.vacant, {}] },
+      { send: (of) => [of.unit.vacant, { [of.application.chosen]: of.tenant.zoe }] },
+    ],
+    sendOfferAction: {
+      send: (of) => [of.lease.ending, form({ rent: '1500', until: of.day.far })],
+    },
+    remindOfferAction: { send: (of) => [of.offer] },
+    answerOfferAction: { send: (of) => [of.offer, 'agreed'] },
+  }),
+  suite('applications', () => import('@/app/(manager)/applications/actions'), {
+    requestScreening: {
+      send: (of) => [
+        form({
+          applicationId: of.application.toScreen,
+          propertyId: of.property.court,
+          unitId: of.unit.vacant,
+        }),
+      ],
+    },
+    recordDecision: {
+      send: (of) => [
+        form({
+          applicationId: of.application.inReview,
+          decision: 'APPROVED',
+          reason: 'criteria-met',
+        }),
+      ],
+    },
+  }),
+  suite('applications/result', () => import('@/app/(manager)/applications/result/route'), {
+    // It only says again what it was told.
+    GET: {
+      works: [],
+      send: (of) => [
+        get('/applications/result', {
+          applicant: of.application.chosen,
+          propertyId: of.property.court,
+          unitId: of.unit.vacant,
+          notice: 'screening',
+        }),
+      ],
+    },
+  }),
+  suite(
+    'api/applications/[id]/promote',
+    () => import('@/app/api/applications/[id]/promote/route'),
+    {
+      POST: [
+        {
+          send: (of) => [
+            post('/api/applications/x/promote', {}),
+            params({ id: of.application.chosen }),
+          ],
+        },
+        {
+          send: (of) => [
+            post('/api/applications/x/promote', { existingTenantId: of.tenant.zoe }),
+            params({ id: of.application.chosen }),
+          ],
+        },
+      ],
+    },
+  ),
+  suite('api/applications/invitations', () => import('@/app/api/applications/invitations/route'), {
+    POST: {
+      send: (of) => [
+        post('/api/applications/invitations', {
+          fullName: 'Nora New',
+          email: 'nora@invitations.example',
+          propertyId: of.property.court,
+          unitId: of.unit.vacant,
+          requestKey: KEY,
+        }),
+      ],
+    },
+  }),
+  suite(
+    'api/applications/invitations/[id]',
+    () => import('@/app/api/applications/invitations/[id]/route'),
+    {
+      POST: [
+        {
+          send: (of) => [
+            post('/api/applications/invitations/x', {
+              intent: 'send',
+              generation: 1,
+              requestKey: KEY,
+            }),
+            params({ id: of.invitation.id }),
+          ],
+        },
+        {
+          send: (of) => [
+            post('/api/applications/invitations/x', {
+              intent: 'renew',
+              generation: 1,
+              requestKey: KEY,
+            }),
+            params({ id: of.invitation.expired }),
+          ],
+        },
+      ],
+    },
+  ),
+  suite('api/applications/submit', () => import('@/app/api/applications/submit/route'), {
+    POST: { nobodys: 'Whoever has the link of an invitation applies with it, without a login.' },
+  }),
+  suite('notifications', () => import('@/app/(manager)/notifications/actions'), {
+    openReminder: { send: (of) => [of.lease.signed] },
+    previewReminder: {
+      send: (of) => [
+        of.lease.signed,
+        'EMAIL',
+        { recipients: [{ tenantId: of.tenant.tess, subject: 'Rent', body: 'Please pay.' }] },
+      ],
+    },
+    dispatchReminder: { send: (of) => [of.preview, KEY] },
+    reminderHistory: { send: (of) => [of.lease.neighbor] },
+    reconcileReminder: { send: (of) => [of.attempt] },
+  }),
+  suite(
+    'notifications/automatic',
+    () => import('@/app/(manager)/notifications/automatic/actions'),
+    {
+      setNoticeAction: [{ send: () => ['RENT_DUE', true] }, { send: () => ['RENT_LATE', false] }],
+    },
+  ),
+  suite('api/notifications/outbox', () => import('@/app/api/notifications/outbox/route'), {
+    GET: { send: () => [] },
+  }),
+  suite('api/notifications/run', () => import('@/app/api/notifications/run/route'), {
+    POST: { send: () => [] },
+  }),
+  suite(
+    'api/payment-reminders/preview',
+    () => import('@/app/api/payment-reminders/preview/route'),
+    {
+      POST: {
+        send: (of) => [
+          post('/api/payment-reminders/preview', { leaseId: of.lease.signed, channel: 'EMAIL' }),
+        ],
+      },
+    },
+  ),
+  suite(
+    'api/payment-reminders/dispatch',
+    () => import('@/app/api/payment-reminders/dispatch/route'),
+    {
+      POST: {
+        send: (of) => [
+          post('/api/payment-reminders/dispatch', { previewId: of.preview, idempotencyKey: KEY }),
+        ],
+      },
+    },
+  ),
+  suite(
+    'api/payment-reminders/history',
+    () => import('@/app/api/payment-reminders/history/route'),
+    {
+      GET: {
+        send: (of) => [get('/api/payment-reminders/history', { leaseId: of.lease.neighbor })],
+      },
+    },
+  ),
+  suite(
+    'api/payment-reminders/reconcile',
+    () => import('@/app/api/payment-reminders/reconcile/route'),
+    {
+      POST: {
+        send: (of) => [post('/api/payment-reminders/reconcile', { attemptId: of.attempt })],
+      },
+    },
+  ),
+  suite('integrations', () => import('@/app/(manager)/integrations/actions'), {
+    connectAction: {
+      send: () => [form({ kind: 'SCREENING', provider: 'checkr', name: 'Checkr' })],
+    },
+    disconnectAction: {
+      send: () => [form({ kind: 'SCREENING', provider: 'transunion', name: 'TransUnion' })],
+    },
+    saveSettingsAction: {
+      send: () => [form({ group: 'comps', radiusMiles: '5', refresh: 'weekly' })],
+    },
+    saveSettingsInlineAction: {
+      send: () => [null, form({ group: 'comps', radiusMiles: '5', refresh: 'weekly' })],
+    },
+    testEmailAction: { send: () => [] },
+  }),
+  suite(
+    'components/workspace/panels/leasing',
+    () => import('@/components/workspace/panels/leasing/actions'),
+    {
+      saveApplicationSettingsAction: {
+        send: (of) => [
+          form({
+            propertyId: of.property.court,
+            unitId: of.unit.vacant,
+            defaultPackage: 'smartmove-basic',
+            applicantConsent: 'required-before-report',
+          }),
+        ],
+      },
+      createPropertyChargeAction: {
+        send: (of) => [
+          form({
+            propertyId: of.property.court,
+            unitId: of.unit.signed,
+            leaseId: of.lease.signed,
+            kind: 'OTHER',
+            description: 'New key',
+            amount: '20',
+            dueDate: of.day.today,
+          }),
+        ],
+      },
+    },
+  ),
+]);

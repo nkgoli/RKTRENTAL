@@ -467,6 +467,66 @@ describe('signed S3 transfer and safe responses', () => {
     expect(deleted).toEqual([upload.storageKey]);
   });
 
+  describe('an upload that has become a document', () => {
+    const tenant: FileActor = { ...manager, role: 'TENANT', tenantId: 'tenant-1' };
+    const completion = {
+      target: { kind: 'lease' as const, id: 'lease-1' },
+      fileName: 'notice.pdf',
+      mimeType: 'application/pdf',
+      kind: 'NOTICE' as const,
+      sizeBytes: PDF.byteLength,
+    };
+    async function uploaded() {
+      const repo = memoryRepo();
+      const objects = new Map<string, { body: Uint8Array; contentType: string }>();
+      const storage: StorageAdapter = {
+        driver: 'memory',
+        put: async () => {},
+        get: async (key) => objects.get(key) ?? null,
+        delete: async (key) => void objects.delete(key),
+        getSignedUrl: async () => 'https://storage.example.test/signed-put',
+      };
+      const files = new FileService(storage, repo, {
+        canAccessTarget: async () => true,
+        canAccessDocument: async () => true,
+      });
+      const { storageKey } = await files.createSignedUpload(tenant, completion);
+      objects.set(storageKey, { body: PDF, contentType: 'application/pdf' });
+      const complete = (actor = tenant, over: Partial<typeof completion> = {}) =>
+        files.completeSignedUpload(actor, { ...completion, ...over, storageKey });
+      return { repo, complete, isStored: () => objects.has(storageKey) };
+    }
+
+    it('is that document when it is completed again', async () => {
+      const { repo, complete, isStored } = await uploaded();
+      const document = await complete();
+      expect(await complete()).toEqual(document);
+      expect(repo.rows).toEqual([document]);
+      expect(isStored()).toBe(true);
+    });
+
+    it('is that document for both of two completions at once', async () => {
+      const { repo, complete, isStored } = await uploaded();
+      const { create } = repo;
+      // The other one was faster by a moment.
+      vi.spyOn(repo, 'create').mockImplementationOnce(async (input) => {
+        await create(input);
+        throw new Error('Unique constraint failed on the fields: (`storageKey`)');
+      });
+      expect(await complete()).toEqual(repo.rows[0]);
+      expect(repo.rows).toHaveLength(1);
+      expect(isStored()).toBe(true);
+    });
+
+    it('keeps its content when a later completion is wrong', async () => {
+      const { complete, isStored } = await uploaded();
+      await complete();
+      await complete(tenant, { sizeBytes: 1 });
+      await expect(complete({ ...manager, role: 'OWNER' })).rejects.toMatchObject({ status: 403 });
+      expect(isStored()).toBe(true);
+    });
+  });
+
   it('refuses to delete an upload key belonging to another target', async () => {
     const repo = memoryRepo();
     const deleted: string[] = [];

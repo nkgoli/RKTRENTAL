@@ -22,6 +22,8 @@ export interface DocumentRepository {
   create(input: Omit<StoredDocument, 'id' | 'createdAt'>): Promise<StoredDocument>;
   listByTarget(orgId: string, target: FileTarget): Promise<StoredDocument[]>;
   findById(orgId: string, id: string): Promise<StoredDocument | null>;
+  /** Whatever stands for a stored object, also what lists leave out. */
+  findByStorageKey(orgId: string, storageKey: string): Promise<StoredDocument | null>;
   delete(id: string): Promise<void>;
   deleteWithStorage?(document: StoredDocument, removeBytes: () => Promise<void>): Promise<void>;
   /** Optional fast photo count; falls back to listByTarget when omitted. */
@@ -312,17 +314,31 @@ export class FileService {
       );
     return { uploadUrl, storageKey };
   }
-  /** Verifies the uploaded object before recording it; every failed completion removes the object. */
+  /** The document an upload has become already. Its content has to stay. */
+  private async recordedUpload(
+    actor: FileActor,
+    storageKey: string,
+  ): Promise<StoredDocument | null> {
+    const recorded = await this.repo.findByStorageKey(actor.organizationId, storageKey);
+    if (recorded) await assertDocumentAccess(this.access, actor, recorded);
+    return recorded;
+  }
+  /**
+   * Verifies the uploaded object before recording it; a failed completion removes the object.
+   * Asked again about an upload it has recorded, it only answers with that document.
+   */
   async completeSignedUpload(
     actor: FileActor,
     input: CompleteSignedUploadInput,
   ): Promise<StoredDocument> {
     await assertTargetAccess(this.access, actor, input.target);
     this.assertSignedUploadKey(actor, input.target, input.storageKey);
+    const kind = input.kind ?? 'OTHER';
+    if (!KINDS.includes(kind)) throw new StorageError(`Unknown kind "${kind}"`, 'VALIDATION', 400);
+    assertUploadAllowed(actor, kind);
+    const before = await this.recordedUpload(actor, input.storageKey);
+    if (before) return before;
     try {
-      const kind = input.kind ?? 'OTHER';
-      if (!KINDS.includes(kind)) throw new StorageError(`Unknown kind "${kind}"`, 'VALIDATION', 400);
-      assertUploadAllowed(actor, kind);
       const { canonicalMime } = validateUploadMeta(input);
       const object = await this.storage.get(input.storageKey);
       if (!object) throw notFoundError('Uploaded file not found');
@@ -346,6 +362,9 @@ export class FileService {
         contentSha256: createHash('sha256').update(object.body).digest('hex'),
       });
     } catch (e) {
+      // The same completion may have come twice at once.
+      const meanwhile = await this.recordedUpload(actor, input.storageKey);
+      if (meanwhile) return meanwhile;
       await this.storage.delete(input.storageKey).catch(() => undefined);
       throw e;
     }
@@ -596,6 +615,13 @@ export async function createPrismaFileService(): Promise<FileService> {
     async findById(orgId, id) {
       const row = await db.document.findFirst({
         where: { id, organizationId: orgId },
+        include: agreementInclude,
+      });
+      return row ? { ...row, sizeBytes: Number(row.sizeBytes) } : null;
+    },
+    async findByStorageKey(orgId, storageKey) {
+      const row = await db.document.findFirst({
+        where: { storageKey, organizationId: orgId },
         include: agreementInclude,
       });
       return row ? { ...row, sizeBytes: Number(row.sizeBytes) } : null;

@@ -1,0 +1,116 @@
+import './mocks';
+import { payload } from '../analysis/fixture';
+import { form, keepsLandlordsApart, suite } from './suite';
+
+const expense = { category: 'UTILITIES', amount: '80', vendor: 'Plain Power' };
+const loan = { monthlyPayment: '900', lender: 'Plain Bank' };
+
+keepsLandlordsApart([
+  suite('money', () => import('@/app/(manager)/money/actions'), {
+    loadMoneyAction: { send: () => [] },
+    loadCostsAction: [
+      { send: (of) => [of.property.court, 'REPAIRS', of.month.late as `${number}-${number}`] },
+      { send: (of) => [null, 'REPAIRS', of.month.late as `${number}-${number}`] },
+    ],
+  }),
+  suite('payments', () => import('@/app/(manager)/payments/actions'), {
+    savePaymentAction: [
+      {
+        send: (of) => [
+          null,
+          form({
+            leaseId: of.lease.signed,
+            key: 'a'.repeat(24),
+            amount: '100',
+            date: of.day.today,
+            paidWith: 'CASH',
+          }),
+        ],
+      },
+      {
+        send: (of) => [
+          of.payment.check,
+          form({ leaseId: of.lease.signed, amount: '100', date: of.day.today, paidWith: 'CASH' }),
+        ],
+      },
+    ],
+    removePaymentAction: { send: (of) => [of.payment.check] },
+    settlePaymentAction: { send: (of) => [of.payment.bank, true] },
+    saveChargeAction: {
+      send: (of) => [of.charge.extra, form({ amount: '20', reason: 'Agreed', was: of.charge.was })],
+    },
+    removeChargeAction: {
+      send: (of) => [of.charge.extra, form({ amount: '0', reason: 'Agreed', was: of.charge.was })],
+    },
+    applyLateFeeAction: {
+      send: (of) => [form({ leaseId: of.lease.signed, month: of.month.late })],
+    },
+    refundPaymentAction: { send: (of) => [form({ paymentId: of.payment.card })] },
+    runPayoutsAction: [
+      { send: (of) => [form({ month: of.month.paid, propertyId: of.property.court })] },
+      { send: (of) => [form({ month: of.month.paid })] },
+    ],
+  }),
+  suite('returns', () => import('@/app/(manager)/returns/actions'), {
+    saveExpenseAction: [
+      {
+        send: (of) => [
+          null,
+          form({ ...expense, propertyId: of.property.court, occurredOn: of.day.today }),
+        ],
+      },
+      {
+        send: (of) => [
+          of.expense,
+          form({ ...expense, propertyId: of.property.house, occurredOn: of.day.today }),
+        ],
+      },
+    ],
+    removeExpenseAction: { send: (of) => [of.expense] },
+    saveMortgageAction: [
+      {
+        send: (of) => [
+          null,
+          form({ ...loan, propertyId: of.property.house, firstPaymentOn: of.day.today }),
+        ],
+      },
+      {
+        send: (of) => [
+          of.mortgage,
+          form({ ...loan, propertyId: of.property.court, firstPaymentOn: of.day.today }),
+        ],
+      },
+    ],
+    removeMortgageAction: { send: (of) => [of.mortgage] },
+  }),
+  suite('roi-analysis', () => import('@/app/(manager)/roi-analysis/actions'), {
+    loadAnalysisSelectionAction: { send: () => [] },
+    loadRoiDraftAction: { send: (of) => [of.property.court] },
+    loadSavedRoiAnalysisAction: { send: (of) => [of.property.court] },
+    loadActualReturnsAction: {
+      send: (of) => [
+        { propertyId: of.property.court, from: `${of.month.paid}-01`, to: of.day.today },
+      ],
+    },
+    saveRoiAnalysisAction: {
+      send: (of) => [
+        {
+          propertyId: of.property.court,
+          expectedRevision: 1,
+          status: 'DRAFT',
+          payload: payload(of.property.court),
+        },
+      ],
+    },
+  }),
+  suite('rent-comps', () => import('@/app/(manager)/rent-comps/actions'), {
+    applyRentAction: {
+      send: (of) => [
+        { ok: false, outcome: 'rejected', message: '' },
+        form({ unitId: of.unit.vacant, rent: '1600' }),
+      ],
+    },
+    // It only forgets what was looked up.
+    refreshCompsAction: { works: [], send: (of) => [form({ unitId: of.unit.vacant })] },
+  }),
+]);

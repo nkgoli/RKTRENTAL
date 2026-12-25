@@ -97,6 +97,9 @@ export function memoryRepo(): DocumentRepository & { rows: StoredDocument[] } {
     async findById(orgId, id) {
       return rows.find((r) => r.id === id && r.organizationId === orgId) ?? null;
     },
+    async findByStorageKey(orgId, storageKey) {
+      return rows.find((r) => r.storageKey === storageKey && r.organizationId === orgId) ?? null;
+    },
     async delete(id) {
       const i = rows.findIndex((r) => r.id === id);
       if (i >= 0) rows.splice(i, 1);

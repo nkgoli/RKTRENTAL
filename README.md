@@ -123,6 +123,12 @@ behind, so a database of your own is only used with
 migrations to the persistent local database before seeding; if that database
 is irreconcilable, run `npm run db:reset` and start the preview again.
 
+`tests/isolation` keeps landlords apart: with two of them on the same server,
+it tries every server action, route and page on the other one's data, signed in
+as each kind of user. A new action, route or page needs a case there, and a new
+table a row in `landlord.ts`; `npm test` names what is missing. The database
+tests run with `RUN_DB_INTEGRATION=1` and never commit.
+
 ## Scripts
 
 | Script                   | Purpose                                             |

@@ -1,0 +1,192 @@
+import './mocks';
+import { emptyDraft } from '@/lib/lease-create/types';
+import { startingFees } from '@/lib/lease-create/fees';
+import { addMonths } from '@/lib/ledger';
+import { smallLease } from '../lease-create/small-lease';
+import type { Office } from './landlord';
+import { form, keepsLandlordsApart, suite } from './suite';
+
+const firstOf = (of: Office, months: number) => `${addMonths(of.month.now, months)}-01`;
+const terms = (from: string, until: string) => ({
+  startDate: from,
+  endDate: until,
+  monthlyRent: '1450',
+  deposit: '1300',
+  lateFee: '50',
+  graceDays: '3',
+});
+
+/** A lease as somebody writes it who knows nothing about others but their ids. */
+const written = (of: Office, unitId: string, tenantId: string) => ({
+  ...emptyDraft(),
+  ...startingFees(smallLease(), 'TX', '1500'),
+  unitId,
+  tenantIds: [tenantId],
+  primaryTenantId: tenantId,
+  propertyAddress: '1 Plain Street, Austin, TX 78701',
+  propertyState: 'TX',
+  yearBuilt: 1990,
+  tenantNames: 'Nora New',
+  lessorName: 'Plain Homes',
+  lessorAddress: '2 Plain Street, Austin, TX 78701',
+  startDate: of.day.next,
+  monthlyRent: '1500',
+  deposit: '1500',
+  template: { ...smallLease(), id: of.template.published, version: 1 },
+});
+const step = { step: 5, furthestStep: 5 };
+/** The wording is in the lease. The template it comes from may be gone by then. */
+const keeps = ['template.published'];
+const wording = {
+  ...smallLease(),
+  name: 'Plain',
+  state: 'TX',
+  values: {},
+  labels: {},
+  ignored: [],
+};
+
+keepsLandlordsApart([
+  suite('leases', () => import('@/app/(manager)/leases/actions'), {
+    saveLeaseAction: [
+      {
+        send: (of) => [
+          {},
+          form({ renewId: of.lease.ending, ...terms(firstOf(of, 2), of.day.far) }),
+        ],
+      },
+      {
+        send: (of) => [
+          {},
+          form({
+            unitId: of.unit.empty,
+            tenantId: of.tenant.lone,
+            status: 'ACTIVE',
+            ...terms(of.day.next, of.day.far),
+          }),
+        ],
+      },
+    ],
+    editTermsAction: {
+      send: (of) => [
+        {},
+        form({ leaseId: of.lease.elsewhere, ...terms(firstOf(of, -5), of.day.far) }),
+      ],
+    },
+    editLeaseAction: { send: (of) => [{}, form({ leaseId: of.lease.begun })] },
+    activateLeaseAction: { send: (of) => [{}, form({ leaseId: of.lease.draft })] },
+    chargeFromAction: { send: (of) => [of.lease.over, firstOf(of, 0)] },
+    recordNoticeAction: {
+      send: (of) => [
+        {},
+        form({
+          leaseId: of.lease.neighbor,
+          noticeGivenAt: of.day.today,
+          moveOutDate: of.day.last,
+        }),
+      ],
+    },
+    deleteDraftLeaseAction: {
+      send: (of) => [{}, form({ leaseId: of.lease.draft, returnTo: 'unit' })],
+    },
+    removeLeaseAction: { send: (of) => [{}, form({ leaseId: of.lease.elsewhere })] },
+    terminateLeaseAction: {
+      send: (of) => [{}, form({ leaseId: of.lease.neighbor, left: of.day.today })],
+    },
+  }),
+  suite('leases/[id]', () => import('@/app/(manager)/leases/[id]/actions'), {
+    editDetailTermsAction: {
+      send: (of) => [
+        {},
+        form({ leaseId: of.lease.elsewhere, ...terms(firstOf(of, -5), of.day.far) }),
+      ],
+    },
+    recordDetailNoticeAction: {
+      send: (of) => [{}, form({ leaseId: of.lease.neighbor, noticeGivenAt: of.day.today })],
+    },
+    activateDetailLeaseAction: { send: (of) => [{}, form({ leaseId: of.lease.draft })] },
+    terminateDetailLeaseAction: { send: (of) => [{}, form({ leaseId: of.lease.neighbor })] },
+  }),
+  suite(
+    'leases/[id]/documentActions',
+    () => import('@/app/(manager)/leases/[id]/documentActions'),
+    {
+      renameLeaseDocumentAction: {
+        send: (of) => [form({ id: of.file.lease, leaseId: of.lease.signed, name: 'Lease.pdf' })],
+      },
+    },
+  ),
+  suite('leases/new', () => import('@/app/(manager)/leases/new/actions'), {
+    saveTemplateFromDraftAction: {
+      send: (of) => [{ name: 'Kept', draft: written(of, of.unit.draft, of.tenant.dana) }],
+    },
+    addStateTemplateAction: { send: () => ['TX'] },
+    newTenantAction: [
+      {
+        send: () => [
+          form({ name: 'Nora New', email: 'nora@leases.example', phone: '(512) 555-0147' }),
+        ],
+      },
+      // Somebody whom the other landlord knows as well.
+      {
+        send: (of) => [form({ name: 'Nora New', email: of.email.tess })],
+        tells: /already exists/,
+      },
+    ],
+    saveLeaseDraftAction: [
+      {
+        keeps,
+        send: (of) => [
+          {
+            ...step,
+            leaseId: of.lease.draft,
+            draft: written(of, of.unit.draft, of.tenant.dana),
+          },
+        ],
+      },
+      { keeps, send: (of) => [{ ...step, draft: written(of, of.unit.empty, of.tenant.lone) }] },
+      {
+        keeps,
+        send: (of) => [
+          {
+            ...step,
+            renewId: of.lease.ending,
+            draft: {
+              ...written(of, of.unit.ending, of.tenant.eve),
+              startDate: firstOf(of, 2),
+            },
+          },
+        ],
+      },
+    ],
+    startLeaseAction: {
+      keeps,
+      send: (of) => [
+        {
+          leaseId: of.lease.draft,
+          draft: written(of, of.unit.draft, of.tenant.dana),
+          send: true,
+        },
+      ],
+    },
+    prepareSigningAction: { send: (of) => [of.lease.sent] },
+    emailSignersAction: { send: (of) => [of.lease.sent] },
+    signingStatusAction: { send: (of) => [of.lease.sent], tells: /^"(?!not)/ },
+  }),
+  suite('leases/templates', () => import('@/app/(manager)/leases/templates/actions'), {
+    loadTemplatesAction: { send: () => [] },
+    createTemplateAction: [
+      { send: (of) => [{ kind: 'copy', templateId: of.template.published }] },
+      { send: () => [{ kind: 'blank' }] },
+    ],
+    readyTemplateAction: { send: () => [{ kind: 'general' }] },
+    saveTemplateDraftAction: {
+      send: (of) => [of.template.editing, wording, 1],
+    },
+    publishTemplateAction: { send: (of) => [of.template.editing, 1] },
+    templateVersionsAction: { send: (of) => [of.template.published] },
+    templateVersionAction: { send: (of) => [of.template.published, 1] },
+    chooseTemplatesAction: { send: (of) => [{ [of.property.house]: of.template.published }] },
+    deleteLeaseTemplateAction: { send: (of) => [of.template.editing] },
+  }),
+]);

@@ -107,6 +107,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - GitHub runs all tests again, on every push: the unit and database tests in one go, and the browser tests on a finished build. They used to fail on every push, for reasons that had nothing to do with the app.
 - `npm run test:e2e` refuses a database of your own unless `E2E_THROWAWAY_DATABASE=1` says it can be filled with test data.
+- New tests keep landlords apart. Two of them share a server, and every page, every action and every file address is tried on the other one's data, by managers, owners, tenants and strangers. Nothing of the other landlord can be seen or changed. Whatever is added to the app later has to be tried like that too, or the tests fail.
 
 ### Declined cards, lost answers and refunds
 
@@ -150,6 +151,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - An applicant who became a tenant can be reminded of overdue rent by email, like everybody else. They used to be left out as "opted out", though nobody had asked them. Those who are tenants already are included, unless they chose otherwise in their login.
 - Turning off **Email notices** lasts. A new login used to turn payment reminders on again.
 - A file is listed in **Documents** also when the upload window is closed right away. It used to appear only after reloading the page.
+- With files in S3, an upload that was confirmed twice lost its content, and the file could no longer be opened. The second time changes nothing now.
 - New migration `20261223172000_applicant_reminders`.
 
 ### Bank payments that are still clearing

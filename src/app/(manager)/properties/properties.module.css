@@ -16,8 +16,6 @@
 .propertyForm select {
   width: 100%;
   min-width: 0;
-  min-height: 36px;
-  border-radius: 7px;
 }
 .propertyForm [aria-invalid='true'] {
   border: 2px solid var(--design-danger);

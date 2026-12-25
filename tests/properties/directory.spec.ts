@@ -66,11 +66,11 @@ for (const width of [1280, 390]) {
       await signInTo(page, '/tenants');
       let form = await openForm(page);
       await form.getByLabel('City', { exact: true }).fill('Kept city');
-      await form.getByRole('button', { name: 'Save property', exact: true }).click();
+      await form.getByRole('button', { name: 'Add home', exact: true }).click();
       await expect(form.getByText('Street address is required', { exact: true })).toBeVisible();
       await expect(form.getByLabel('Street address')).toBeFocused();
       await expect(form.getByLabel('City', { exact: true })).toHaveValue('Kept city');
-      await form.getByRole('button', { name: 'Save property', exact: true }).focus();
+      await form.getByRole('button', { name: 'Add home', exact: true }).focus();
       await page.keyboard.press('Shift+Tab');
       await expect(form.getByRole('link', { name: 'Cancel', exact: true })).toBeFocused();
       await page.keyboard.press('Enter');
@@ -100,7 +100,7 @@ for (const width of [1280, 390]) {
         await route.continue();
       });
       await form
-        .getByRole('button', { name: 'Save property', exact: true })
+        .getByRole('button', { name: 'Add home', exact: true })
         .click({ noWaitAfter: true });
       await expect(form.getByRole('button', { name: 'Saving…', exact: true })).toBeDisabled();
       answer();

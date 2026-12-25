@@ -73,7 +73,7 @@ for (const [device, width] of [
       await page.getByLabel('ZIP').fill('78704');
       await seen(page);
       await fits(page);
-      await page.getByRole('button', { name: 'Save property' }).click();
+      await page.getByRole('button', { name: 'Add home' }).click();
       await expect(page.getByText('Home added')).toBeVisible();
       await expect(page).toHaveURL(/\/dashboard$/);
       await expect(steps.getByRole('listitem').first()).toHaveText('Your first homeDone');

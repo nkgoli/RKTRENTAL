@@ -47,7 +47,7 @@ it.each([false, true])(
       fill('Scheduled rent ($ / month)', '0');
       fill('Interest rate (%)', '5.5');
     }
-    fireEvent.submit(screen.getByRole('button', { name: 'Save property' }).closest('form')!);
+    fireEvent.submit(screen.getByRole('button', { name: 'Add home' }).closest('form')!);
     await waitFor(() => expect(createPropertyAction).toHaveBeenCalledOnce());
     const parsed = parsePropertyInput(vi.mocked(createPropertyAction).mock.calls[0][1]);
     expect(parsed.ok).toBe(true);
@@ -71,7 +71,7 @@ it('keeps invalid optional text and opens/focuses its labeled correction after s
   render(<PropertyForm owners={[]} cancelHref="/properties" />);
   basics();
   fill('Interest rate (%)', 'not a rate');
-  fireEvent.submit(screen.getByRole('button', { name: 'Save property' }).closest('form')!);
+  fireEvent.submit(screen.getByRole('button', { name: 'Add home' }).closest('form')!);
   const field = screen.getByLabelText('Interest rate (%)');
   await waitFor(() => expect(document.activeElement).toBe(field));
   expect((field as HTMLInputElement).value).toBe('not a rate');
@@ -141,7 +141,7 @@ it('starts multi-unit count blank, requires a positive count, and opens optional
   expect(units.value).toBe('');
   expect(units.min).toBe('1');
   expect(screen.getByLabelText('Purchase price ($)').closest('details')?.open).toBe(true);
-  fireEvent.submit(screen.getByRole('button', { name: 'Save property' }).closest('form')!);
+  fireEvent.submit(screen.getByRole('button', { name: 'Add home' }).closest('form')!);
   await waitFor(() => expect(units.getAttribute('aria-invalid')).toBe('true'));
   expect(createPropertyAction).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'SINGLE_UNIT' } });

@@ -2042,9 +2042,11 @@ h4 {
   align-items: baseline;
   gap: 6px;
 }
+/* Lower than the label beside it, so that it doesn't make the row any taller. */
 .field .optional {
   font-weight: 400;
   font-size: 12px;
+  line-height: 14px;
   color: var(--design-muted);
 }
 .field-error {

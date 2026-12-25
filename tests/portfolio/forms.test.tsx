@@ -56,7 +56,7 @@ describe('property and unit form validation', () => {
     }
     await waitFor(() =>
       expect(
-        (screen.getByRole('button', { name: 'Save property' }) as HTMLButtonElement).disabled,
+        (screen.getByRole('button', { name: 'Add home' }) as HTMLButtonElement).disabled,
       ).toBe(false),
     );
   });

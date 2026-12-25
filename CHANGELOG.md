@@ -86,6 +86,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Landlords open an account of their own: name, email, a link in their inbox, a password, and they are in. **Create an account** is on the sign-in page. It works in a sandbox; in live use set `ROCKETRENTAL_SIGN_UP=open`, once email works and you have terms of use and a privacy policy to link to.
 - **First steps** on Today lead a new landlord to the first home and its tenants.
 - A new home needs its address only. It is called that until it gets a name, and it is a single home unless you say otherwise.
+- Fields marked **Optional** line up with the ones beside them. They stood a pixel lower. The button for a new home says **Add home**.
 - **Your details**, in the menu under your initials, has your name and your company beside the phone number for your tenants. Changing them signs nobody out.
 - One email and one password open several accounts: the home somebody rents, the properties they own with somebody else, homes of their own. Signing in asks which one, unless the link they came from says so, and **Switch account** in the menu goes on to another.
 - A tenant or owner can be invited although another landlord has an account for the same email. That was refused, for a reason neither of them could see. Whoever has a password already enters it instead of choosing another.

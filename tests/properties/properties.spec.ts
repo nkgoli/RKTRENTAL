@@ -38,7 +38,7 @@ async function addProperty(
   await form.getByLabel('State').fill('TX');
   await form.getByLabel('ZIP').fill('78704');
   if (type === 'Multi-unit building') await form.getByLabel('Number of units').fill('1');
-  await form.getByRole('button', { name: 'Save property' }).click();
+  await form.getByRole('button', { name: 'Add home' }).click();
   await expect(page).toHaveURL(/\/properties\/[^/]+$/);
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 }
@@ -56,10 +56,10 @@ test('add a property, add a unit, open the unit', async ({ page }) => {
   await blank
     .getByRole('combobox', { name: 'Type', exact: true })
     .selectOption({ label: 'Multi-unit building' });
-  await blank.getByRole('button', { name: 'Save property' }).click();
+  await blank.getByRole('button', { name: 'Add home' }).click();
   await expect(blank.getByText('Enter at least 1 unit.')).toBeVisible();
   await blank.getByLabel('Number of units').fill('1');
-  await blank.getByRole('button', { name: 'Save property' }).click();
+  await blank.getByRole('button', { name: 'Add home' }).click();
   await expect(blank.getByText('Street address is required')).toBeVisible();
   await expect(blank.getByLabel('Street address')).toBeFocused();
   await expect(blank.getByLabel('Number of units')).toHaveValue('1');

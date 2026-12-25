@@ -301,7 +301,13 @@ export function PropertyForm({
             </a>
           )}
           <Button type="submit" variant="primary" disabled={saving}>
-            {saving ? 'Saving…' : roi ? 'Save and return to ROI' : 'Save property'}
+            {saving
+              ? 'Saving…'
+              : roi
+                ? 'Save and return to ROI'
+                : initial
+                  ? 'Save property'
+                  : 'Add home'}
           </Button>
         </div>
       </form>

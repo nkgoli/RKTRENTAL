@@ -13,6 +13,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: actions.refresh
 import { PaymentMethods, PayForm } from '@/app/(tenant)/pay/PayForm';
 import { PaymentNotice } from '@/app/(tenant)/pay/PaymentNotice';
 import { ToastProvider } from '@/components/ui/Toast';
+import { buildAmountDue } from '@/lib/tenant-pay/core';
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -147,6 +148,28 @@ describe('payment review and validation', () => {
     fireEvent.submit(amount.closest('form')!);
     expect(document.activeElement).toBe(amount);
     expect(actions.payRentAction).not.toHaveBeenCalled();
+  });
+
+  it('starts with what is left beside money on its way, and takes no more than that', () => {
+    const { totalDueCents } = buildAmountDue(
+      [{ leaseId: 'fixture', kind: 'RENT', amountCents: 185000, dueDate: new Date('2026-11-01') }],
+      [{ leaseId: 'fixture', amountCents: 50000, status: 'PENDING' }],
+    );
+    render(
+      <PayForm
+        leaseId="fixture"
+        asked="what-was-due"
+        totalDueCents={totalDueCents}
+        passFees={false}
+        methods={[]}
+      />,
+    );
+    const amount = screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount' });
+    expect(amount.value).toBe('1350.00');
+    expect(screen.getByRole('button', { name: 'Pay $1,350' })).toBeTruthy();
+    fireEvent.change(amount, { target: { value: '1350.01' } });
+    expect(screen.getByRole('alert').textContent).toBe('Enter an amount from $0.01 to $1,350.');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay' }).disabled).toBe(true);
   });
 
   it('keeps partial rent and provider total distinct with fees disabled', async () => {

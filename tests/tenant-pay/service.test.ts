@@ -9,6 +9,7 @@ import {
 } from '../../src/lib/ledger';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';
 import { dropAutopay, loadTenantPayView, payRent } from '../../src/lib/tenant-pay';
+import { createLandlord, d } from '../db/landlord';
 
 /**
  * Database-backed flow, mirroring tests/ledger/store.test.ts. Runs only with
@@ -220,6 +221,91 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
     const settled = await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
     expect(settled.status).toBe('SUCCEEDED');
     expect(settled.paidAt).not.toBeNull();
+  });
+
+  describe('a bank payment on its way', () => {
+    let landlord: Awaited<ReturnType<typeof createLandlord>>;
+    beforeAll(async () => {
+      landlord = await createLandlord(prisma, now);
+    });
+    afterAll(() => prisma.organization.delete({ where: { id: landlord.organizationId } }));
+
+    /** Somebody who owes $1,850 for October. */
+    async function tenant() {
+      const { organizationId } = landlord;
+      const { id: leaseId, tenantId } = await landlord.lease({
+        startDate: d('2026-10-01'),
+        endDate: d('2027-09-30'),
+      });
+      const pay = (amountCents: number, method: 'ach' | 'card' = 'ach') =>
+        payRent(
+          {
+            organizationId,
+            tenantId,
+            leaseId,
+            amountCents,
+            method,
+            providerToken: method === 'ach' ? 'tok_mock_bank_6789' : 'tok_mock_card_4242',
+          },
+          { client: prisma, provider, now },
+        );
+      /** What the Pay page lets them pay, and what it says is on its way. */
+      const due = async () => {
+        const { amountDue } = (await loadTenantPayView(organizationId, tenantId, now, prisma))!;
+        return [amountDue.totalDueCents, amountDue.pendingCents];
+      };
+      const payments = () =>
+        prisma.payment.findMany({ where: { leaseId }, orderBy: { createdAt: 'asc' } });
+      return { organizationId, pay, due, payments };
+    }
+
+    it('cannot be made a second time', async () => {
+      const { pay, due, payments } = await tenant();
+      expect(await due()).toEqual([185_000, 0]);
+      const first = await pay(185_000);
+      expect(first).toMatchObject({ status: 'PENDING', duplicate: false });
+      expect(await due()).toEqual([0, 185_000]);
+      expect(await pay(185_000)).toMatchObject({ paymentId: first.paymentId, duplicate: true });
+      await expect(pay(50_000)).rejects.toThrow(/Nothing is due/);
+      expect(await payments()).toHaveLength(1);
+    });
+
+    it.each([185_000, 100_000])(
+      'is made once when two submits arrive together: %i',
+      async (cents) => {
+        const { pay, due, payments } = await tenant();
+        const answers = await Promise.all([pay(cents), pay(cents)]);
+        expect(answers.map(({ duplicate }) => duplicate).sort()).toEqual([false, true]);
+        expect(answers[0].paymentId).toBe(answers[1].paymentId);
+        expect(await payments()).toHaveLength(1);
+        expect(await due()).toEqual([185_000 - cents, cents]);
+      },
+    );
+
+    it('leaves the rest to pay, and no more than that', async () => {
+      const { pay, due, payments } = await tenant();
+      await pay(100_000);
+      expect(await due()).toEqual([85_000, 100_000]);
+      // By card it is another payment, not the first one again.
+      await expect(pay(100_000, 'card')).rejects.toThrow(/more than the amount due/);
+      expect(await pay(85_000)).toMatchObject({ status: 'PENDING', duplicate: false });
+      expect(await due()).toEqual([0, 185_000]);
+      expect(await payments()).toHaveLength(2);
+    });
+
+    it('can be made again once the bank has sent it back', async () => {
+      const { organizationId, pay, due, payments } = await tenant();
+      await pay(185_000);
+      const [{ providerReference }] = await payments();
+      await applyPaymentWebhook(
+        { provider: 'mock', organizationId, eventType: 'payment.failed' },
+        JSON.stringify({ data: { providerReference } }),
+        prisma,
+      );
+      expect(await due()).toEqual([185_000, 0]);
+      expect(await pay(185_000)).toMatchObject({ status: 'PENDING', duplicate: false });
+      expect((await payments()).map(({ status }) => status)).toEqual(['FAILED', 'PENDING']);
+    });
   });
 
   it('says that autopay is gone until a tenant who had it on has read it', async () => {

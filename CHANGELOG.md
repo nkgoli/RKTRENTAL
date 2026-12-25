@@ -131,6 +131,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Tenants aren't asked again for money that is on its way from their bank. The Pay page and their home page used to show the full rent until the transfer cleared, days later, and would have taken it a second time.
 - If a transfer covers only part of what is due, the rest can be paid. If the bank sends it back, all of it is due again.
 - A lease takes one payment at a time. Roommates who press **Pay** at the same moment no longer both pay the full rent.
+- A bank payment for more than half of what is due that is sent twice says that it was already recorded. The second try used to say that the amount was wrong, as if nothing had been sent.
 - A payment the provider turns down says so, and that nothing was charged. It used to ask for another payment method.
 - If a payment goes through but the card can't be saved, the Pay page says just that. It used to say the payment had failed.
 

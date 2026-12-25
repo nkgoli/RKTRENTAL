@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { AnalysisPayload, ValidationIssue } from '@/lib/analysis';
 import { activeOverrides } from '@/lib/analysis/what-if';
 import type { ScenarioDraft } from '@/lib/analysis/scenarios';
+import { newId } from '@/lib/new-id';
 import { readPath } from './fields';
 import { CalculationAssumptions, inputFields } from './RoiScenarios';
 import styles from './analysis.module.css';
@@ -56,7 +57,7 @@ export function SavedCases({
 
   function add() {
     const index = drafts.length;
-    const id = crypto.randomUUID();
+    const id = newId();
     onDrafts([...drafts, { id, name: `Case ${index + 1}`, values: {} }]);
     setOpened((list) => [...list, id]);
     setTimeout(() => {

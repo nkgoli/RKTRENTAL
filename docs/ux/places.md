@@ -26,6 +26,8 @@ The same everywhere, and nothing else is colored (`src/styles/color.css`, `data-
 | `vacant`        | Gray stripes  | Nobody lives there                       |
 | `ink` / `plain` | Black / gray  | Chosen; everything else                  |
 
+The heading of an email has them too (`MARKS` in `src/lib/mail/layout.ts`).
+
 ## How a place works
 
 - **Its data** is loaded once on the server and kept by the page. `useLive` loads it again through a

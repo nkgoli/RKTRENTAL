@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileList } from '@/app/(manager)/properties/_components/Media';
+import { Icon } from '@/components/shell/Icons';
 import { FileUploader } from '@/components/upload';
 import { ConfirmDialog, useToast } from '@/components/ui';
 import type { PropertyDetail, UnitDetail } from '@/lib/properties/data';
@@ -84,7 +85,7 @@ export function WorkspaceMedia({ target, photos, files }: { target: Target; phot
               <button type="button" title="Move down" aria-label={`Move ${photo.name} down`} disabled={index === photos.length - 1} onClick={() => reorder(index, 1)}>↓</button>
             </>}
             <button type="button" aria-label={photo.isCover ? 'Current cover' : `Set cover · ${photo.name}`} disabled={photo.isCover} onClick={() => void persist(() => send('/api/files/cover', 'POST', { targetType: target.kind, targetId: target.id, documentId: photo.id }))}>{photo.isCover ? 'Current cover' : 'Set cover'}</button>
-            <button type="button" title="Remove photo" aria-label={`Remove ${photo.name}`} className={styles.remove} onClick={() => setRemoving(photo)}>Remove</button>
+            <button type="button" title="Remove photo" aria-label={`Remove ${photo.name}`} className={styles.remove} onClick={() => setRemoving(photo)}><Icon name="trash" size={18} /></button>
           </div>
         </div>
       </div>) : <p className={styles.empty}>No photos yet.</p>}

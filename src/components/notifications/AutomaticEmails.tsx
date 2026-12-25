@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useOptimistic, useState, useTransition } from 'react';
 import { setNoticeAction } from '@/app/(manager)/notifications/automatic/actions';
-import type { Hue } from '@/components/art/hues';
 import { LocalTime } from '@/components/lease-document/LocalTime';
 import { MailNote } from '@/components/mail/MailNote';
 import { Icon, type IconName } from '@/components/shell/Icons';
@@ -24,17 +23,18 @@ import { NOTICE_KINDS, NOTICES, type NoticeKind } from '@/lib/notifications/kind
 import { initials } from '@/lib/properties/format';
 import styles from './Automatic.module.css';
 
-const LOOKS: Record<NoticeKind, [icon: IconName, hue: Hue]> = {
-  RENT_DUE: ['money', 'mint'],
-  RENT_LATE: ['bell', 'coral'],
-  REPAIR_UPDATE: ['fix', 'sun'],
-  LEASE_RENEWAL: ['file', 'blue'],
+/** Its icon, in the color that its heading has. */
+const LOOKS: Record<NoticeKind, [icon: IconName, mark: string]> = {
+  RENT_DUE: ['money', 'soon'],
+  RENT_LATE: ['bell', 'late'],
+  REPAIR_UPDATE: ['fix', 'fix'],
+  LEASE_RENEWAL: ['file', 'ends'],
 };
 
 const Tile = ({ kind }: { kind: NoticeKind }) => {
-  const [icon, hue] = LOOKS[kind];
+  const [icon, mark] = LOOKS[kind];
   return (
-    <span className={styles.tile} data-hue={hue} aria-hidden="true">
+    <span className={styles.tile} data-mark={mark} aria-hidden="true">
       <Icon name={icon} />
     </span>
   );

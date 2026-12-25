@@ -795,7 +795,7 @@
   cursor: pointer;
 }
 .cellValue {
-  font-family: var(--design-font), Inter, Arial, sans-serif;
+  font-family: var(--design-font);
   font-weight: 500;
 }
 /* The break-even contour is a genuine reference line, so it is dashed. */
@@ -808,12 +808,12 @@
   pointer-events: none;
 }
 .tick {
-  font-family: var(--design-font), Inter, Arial, sans-serif;
+  font-family: var(--design-font);
   font-size: 12px;
   fill: var(--chart-axis);
 }
 .axisTitle {
-  font-family: var(--design-font), Inter, Arial, sans-serif;
+  font-family: var(--design-font);
   font-size: 12px;
   font-weight: 500;
   fill: var(--design-muted);

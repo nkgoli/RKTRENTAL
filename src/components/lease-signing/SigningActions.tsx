@@ -8,6 +8,7 @@ import {
   type SendState,
 } from '@/app/(manager)/leases/new/actions';
 import { useToast } from '@/components/ui';
+import { copyText } from '@/components/ui/copy';
 import { emailProblem, type EmailedSigner } from '@/lib/esign/signers';
 import styles from './signing.module.css';
 
@@ -24,12 +25,11 @@ export function CopySigningLink({
     <button
       type="button"
       className={className}
-      onClick={() =>
-        navigator.clipboard.writeText(`${window.location.origin}/sign/leases/${leaseId}`).then(
-          () => toast.success('Signing link copied'),
-          () => toast.error('The link could not be copied.'),
-        )
-      }
+      onClick={async () => {
+        if (await copyText(`${window.location.origin}/sign/leases/${leaseId}`))
+          toast.success('Signing link copied');
+        else toast.error('The link could not be copied.');
+      }}
     >
       Copy signing link
     </button>

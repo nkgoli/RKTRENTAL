@@ -18,6 +18,7 @@ import { endOptionDates } from '@/lib/lease-create/validation';
 import type { SamePerson } from '@/lib/leasing/applicants';
 import type { OfferMails } from '@/lib/leasing/offers';
 import type { Applicant, Rules } from '@/lib/leasing/types';
+import { newId } from '@/lib/new-id';
 import { initials } from '@/lib/properties/format';
 import { ReportFields } from '../applications/ReportFields';
 import look from '../look/look.module.css';
@@ -102,7 +103,7 @@ export function InviteForm({
 }) {
   const toast = useToast();
   // A second click sends no second email.
-  const [key] = useState(() => crypto.randomUUID());
+  const [key] = useState(newId);
   if (unavailable)
     return (
       <div className={look.form}>

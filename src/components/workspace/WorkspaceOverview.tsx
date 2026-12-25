@@ -123,7 +123,7 @@ export type NextStep = {
   detail?: string;
   linkLabel: string;
   href: string;
-  /** Full-document navigation (the Returns & ROI report). */
+  /** Full-document navigation (the Returns report). */
   document?: boolean;
 };
 
@@ -562,9 +562,9 @@ export function PropertyOverview({
           }}
           links={
             <>
-              {/* Same full-document navigation as the Returns & ROI tab. */}
+              {/* Same full-document navigation as the Returns tab. */}
               <a className={styles.stepLink} href={`${base}/returns`}>
-                Returns &amp; ROI
+                Returns
                 <Arrow />
               </a>
               <Link className={styles.stepLink} href={`${base}/listing`}>

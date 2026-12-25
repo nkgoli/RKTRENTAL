@@ -6,6 +6,7 @@ import {
   openReminder,
   previewReminder,
 } from '@/app/(manager)/notifications/actions';
+import { newId } from '@/lib/new-id';
 import look from '../look/look.module.css';
 import {
   errorMessage,
@@ -95,7 +96,7 @@ export function ReminderForm({
           body: String(data.get(`body-${tenantId}`) ?? ''),
         })),
       };
-      const operation = { leaseId: lease, previewId: '', key: crypto.randomUUID() };
+      const operation = { leaseId: lease, previewId: '', key: newId() };
       try {
         const preview = await previewReminder(lease, channel, draft);
         if (!preview.ok) return setProblem(errorMessage(preview.error));

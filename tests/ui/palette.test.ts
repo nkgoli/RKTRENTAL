@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { HUES } from '@/components/art/hues';
 
 const css = readFileSync(resolve(import.meta.dirname, '../../src/styles/globals.css'), 'utf8');
 const tokens = new Map(
@@ -40,12 +39,9 @@ describe('shared palette', () => {
     ['rr-warn', 'rr-warn-bg'],
     ['design-danger', 'rr-bad-bg'],
     ['chart-axis', 'design-surface'],
-    ...HUES.flatMap((hue) => [
-      [`hue-${hue}-ink`, `hue-${hue}-tint`],
-      ['design-muted', `hue-${hue}-tint`],
-      // Initials and icons sit on the solid in white; on yellow they are brown.
-      ...(hue === 'sun' ? [] : [['design-surface', `hue-${hue}`]]),
-    ]),
+    // What a color says (color.css, data-mark). Late is the only one with white words.
+    ...['paid', 'way', 'ends', 'soon', 'fix'].map((mark) => [`${mark}-ink`, mark]),
+    ['design-surface', 'late'],
   ])('keeps %s text readable on %s', (ink, surface) => {
     expect(contrast(ink, surface)).toBeGreaterThanOrEqual(4.5);
   });

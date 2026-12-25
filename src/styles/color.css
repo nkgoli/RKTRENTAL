@@ -42,45 +42,6 @@
   color: #fff;
 }
 
-/* The same colours by name. Without one, a part is gray. */
-:root {
-  --hue: var(--design-muted);
-  --hue-tint: var(--rr-subtle);
-  --hue-ink: var(--design-text);
-  /* What sits on the solid: white, except on yellow. */
-  --hue-on: #fff;
-}
-[data-hue='blue'] {
-  --hue: var(--hue-blue);
-  --hue-tint: var(--hue-blue-tint);
-  --hue-ink: var(--hue-blue-ink);
-  --hue-on: #fff;
-}
-[data-hue='coral'] {
-  --hue: var(--hue-coral);
-  --hue-tint: var(--hue-coral-tint);
-  --hue-ink: var(--hue-coral-ink);
-  --hue-on: #fff;
-}
-[data-hue='mint'] {
-  --hue: var(--hue-mint);
-  --hue-tint: var(--hue-mint-tint);
-  --hue-ink: var(--hue-mint-ink);
-  --hue-on: #fff;
-}
-[data-hue='grape'] {
-  --hue: var(--hue-grape);
-  --hue-tint: var(--hue-grape-tint);
-  --hue-ink: var(--hue-grape-ink);
-  --hue-on: #fff;
-}
-[data-hue='sun'] {
-  --hue: var(--hue-sun);
-  --hue-tint: var(--hue-sun-tint);
-  --hue-ink: var(--hue-sun-ink);
-  --hue-on: var(--ends-ink);
-}
-
 /* ---------- Page ---------- */
 body {
   background: var(--design-surface);
@@ -200,11 +161,13 @@ h3.eyebrow,
   color: var(--design-text);
   font-weight: 600;
 }
+.chip {
+  min-height: 36px;
+}
 .chip,
 .chip[aria-pressed='true'],
 .chip.active {
   align-items: center;
-  min-height: 36px;
   padding: 0 14px;
   border: 0;
   border-radius: 18px;
@@ -277,7 +240,9 @@ h3.eyebrow,
 .field :is(input, select, textarea):focus-visible {
   outline-offset: -1px;
 }
+/* As tall as the lists to choose from beside it. */
 .search {
+  min-height: var(--rr-field);
   border-radius: var(--rr-control-radius);
 }
 

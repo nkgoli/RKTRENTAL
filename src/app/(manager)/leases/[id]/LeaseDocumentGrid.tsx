@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import type { Hue } from '@/components/art/hues';
 import { FileLinks } from '@/components/lease-signing/FileLinks';
 import { Alert, Badge, Button, ConfirmDialog, Dialog, RowMenu, useToast } from '@/components/ui';
 import { FileUploader, type UploadedDocument } from '@/components/upload';
@@ -24,13 +23,9 @@ export type LeaseDocumentItem = {
   kept?: boolean;
 };
 
-/** What kind of file it is, in its color. A picture is gray. */
-const fileLook = (mimeType: string): [type: string, hue?: Hue] =>
-  mimeType === 'application/pdf'
-    ? ['PDF', 'coral']
-    : mimeType.startsWith('image/')
-      ? ['IMG']
-      : ['DOC', 'blue'];
+/** What kind of file it is. */
+const fileType = (mimeType: string) =>
+  mimeType === 'application/pdf' ? 'PDF' : mimeType.startsWith('image/') ? 'IMG' : 'DOC';
 const kindText = (kind: string) =>
   ({ lease: 'Lease', addendum: 'Addendum', inspection: 'Inspection', id: 'ID' })[kind] ??
   kind.charAt(0).toUpperCase() + kind.slice(1);
@@ -54,7 +49,6 @@ function DocumentRow({
   const [name, setName] = useState(document.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [type, hue] = fileLook(document.mimeType);
 
   const ask = (what: 'rename' | 'delete') => {
     setName(document.name);
@@ -100,8 +94,8 @@ function DocumentRow({
 
   return (
     <article className={styles.fileRow}>
-      <span className={styles.fileType} data-hue={hue} aria-hidden="true">
-        {type}
+      <span className={styles.fileType} aria-hidden="true">
+        {fileType(document.mimeType)}
       </span>
       <div className={styles.fileMeta}>
         <strong>{document.name}</strong>

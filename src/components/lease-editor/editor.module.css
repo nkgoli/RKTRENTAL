@@ -517,6 +517,10 @@ button.pick:hover b {
 .search > :first-child {
   flex: 1 1 240px;
 }
+/* The switch is as tall as the field beside it. */
+.search > [role='group'] > button {
+  height: 38px;
+}
 .homes {
   margin: 0;
   padding: 0;

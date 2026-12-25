@@ -10,6 +10,7 @@ import {
 } from '@/app/(manager)/notifications/actions';
 import { Dots } from '@/components/ui/Dots';
 import { Steps } from '@/components/ui/Feedback';
+import { newId } from '@/lib/new-id';
 import { formatDate } from '@/lib/properties/format';
 import {
   errorMessage,
@@ -290,7 +291,7 @@ export function ReminderWorkspace({
   async function send(original?: Pending) {
     if (lock.current || (!preview && !original)) return;
     lock.current = true;
-    const operation = original ?? { leaseId, previewId: preview!.id, key: crypto.randomUUID() };
+    const operation = original ?? { leaseId, previewId: preview!.id, key: newId() };
     setPending(operation);
     setBusy('send');
     setError('');

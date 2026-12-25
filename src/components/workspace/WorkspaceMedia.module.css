@@ -8,9 +8,9 @@
 .photoFooter { display: grid; gap: 8px; padding: 10px; }
 .photoName { overflow-wrap: anywhere; font-size: 13px; font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.actions button { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; min-width: 36px; padding: 5px 8px; border: 1px solid var(--rr-border); border-radius: 6px; background: var(--design-surface); color: var(--design-primary); font: 600 12px/1.2 var(--design-font); cursor: pointer; }
+.actions button { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; min-width: 36px; padding: 5px 8px; border: 1px solid var(--rr-ring); border-radius: 9px; background: var(--design-surface); color: var(--design-primary); font: 600 12px/1.2 var(--design-font); cursor: pointer; }
 /* At the end of every photo, whatever stands before it. */
-.actions button.remove { margin-left: auto; color: var(--design-danger); border-color: var(--design-danger); }
+.actions button.remove { margin-left: auto; padding: 0; color: var(--design-danger); }
 .actions button:disabled { opacity: .4; cursor: default; }
 .actions button:focus-visible { outline: 3px solid var(--design-primary); outline-offset: 2px; }
 .empty { grid-column: 1 / -1; color: var(--design-muted); font-size: 13px; }

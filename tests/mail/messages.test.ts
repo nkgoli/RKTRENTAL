@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   inviteMail,
   leaseEndMail,
+  offerMail,
   ownerInviteMail,
   rentDueMail,
   rentLateMail,
@@ -218,6 +219,19 @@ describe('emails that go out by themselves', () => {
     expect(leaseEndMail({ ...mail, continues: true }).text).toContain(
       'Without a new lease, it goes on month to month.',
     );
+  });
+
+  it('have the color of what they are about', () => {
+    const mail = { ...reader, place: lease.place };
+    const rent = { ...mail, due, amount: '$1,850', more: false };
+    const repair = { ...mail, requestId: 'leak', title: 'Leaking tap', vendor: null };
+    const next = { rent: '$1,895', starts: due, ends: day('2028-01-14'), again: false };
+    expect(rentDueMail(rent).mark).toBe('soon');
+    expect(rentLateMail(rent).mark).toBe('late');
+    expect(repairMail({ ...repair, status: 'ASSIGNED' }).mark).toBe('fix');
+    expect(leaseEndMail({ ...mail, ends: due, continues: false }).mark).toBe('ends');
+    expect(offerMail({ ...mail, ...from, ...next }).mark).toBe('ends');
+    expect(asked().mark).toBeUndefined();
   });
 
   it('have no button and no switch for somebody without a login', () => {

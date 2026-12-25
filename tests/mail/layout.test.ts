@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { mailHtml, mailSubject, mailText, type MailContent } from '@/lib/mail/layout';
 
@@ -67,6 +69,21 @@ describe('an email', () => {
     expect(stored).not.toContain('secret');
     const open = { ...content, action: { ...content.action, private: false } };
     expect(mailText(open, { keepLink: false })).toContain(content.action.url);
+  });
+
+  it('has the colors of the app, and only for what they mean there', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/styles/globals.css'), 'utf8');
+    const token = (name: string) => new RegExp(`--${name}: (#[\\da-f]{6});`).exec(css)![1];
+    /** The styles of the cell around the heading, and of the heading. */
+    const heading = (html: string) => /<td style="([^"]*)">\n<h1 style="([^"]*)"/.exec(html)!;
+    for (const mark of ['late', 'soon', 'ends', 'fix'] as const) {
+      const [, band, words] = heading(mailHtml({ ...content, mark }));
+      expect(band).toContain(`background:${token(mark)};`);
+      expect(words).toContain(`color:${mark === 'late' ? '#ffffff' : token(`${mark}-ink`)};`);
+    }
+    const [, band, words] = heading(mailHtml(content));
+    expect(band).toContain('background:#ffffff;');
+    expect(words).toContain(`color:${token('design-text')};`);
   });
 
   it('shows names as they are typed and never as markup, links or more headers', () => {

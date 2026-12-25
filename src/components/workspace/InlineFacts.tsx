@@ -290,7 +290,7 @@ export function PropertyFactsCard({
   ownerName?: string;
   /** Formatted monthly rent roll, e.g. "$21,400 / month". */
   rentRoll?: string;
-  /** Quiet "→" links under the list (Returns & ROI, pricing). */
+  /** Quiet "→" links under the list (returns, pricing). */
   links?: ReactNode;
   footer?: ReactNode;
 }) {

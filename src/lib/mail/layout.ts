@@ -16,8 +16,8 @@ export type MailContent = {
   };
   /** What to know about the link. */
   note?: string;
-  /** The stripe under the heading. */
-  hue?: keyof typeof STRIPES;
+  /** What the heading's color says. Without one it is black on white. */
+  mark?: keyof typeof MARKS;
   /** Who it comes from, as the reader knows them. */
   from: string;
   /** Under all of it: how to stop emails that nobody pressed a button for. */
@@ -25,14 +25,16 @@ export type MailContent = {
 };
 
 /** The app's own colors (styles/globals.css); mail programs read no style sheets. */
-const STRIPES = {
-  blue: '#5b8cff',
-  coral: '#ff8a6b',
-  grape: '#a384f5',
-  mint: '#3fcf9f',
-  sun: '#ffb327',
+const MARKS = {
+  late: ['#cf3319', '#ffffff'],
+  soon: ['#ffefc4', '#523b00'],
+  ends: ['#ffc83a', '#3a2900'],
+  fix: ['#e5defa', '#38246f'],
 };
-const FONT = "Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const INK = '#16181d';
+const MUTED = '#5b5f69';
+const LINE = '1px solid #e5e6ea';
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 /** Names come from forms and imports; in an email each stays on its own line. */
 const line = (value: string) => value.replace(/\s+/g, ' ').trim();
@@ -62,14 +64,15 @@ export function mailText(content: MailContent, { keepLink = true } = {}): string
 }
 
 export function mailHtml(content: MailContent): string {
-  const { action, facts = [], note, footer } = content;
+  const { action, facts = [], mark, note, footer } = content;
+  const [paper, ink] = mark ? MARKS[mark] : ['#ffffff', INK];
   const paragraph = (value: string, style = '') =>
-    `<p style="margin:0 0 16px;font:400 16px/1.55 ${FONT};color:#17233a;${style}">${value}</p>`;
+    `<p style="margin:0 0 16px;font:400 16px/24px ${FONT};color:${INK};${style}">${value}</p>`;
   const rows = facts
     .map(
-      ({ label, value }, index) =>
-        `<tr><td valign="top" style="padding:${index ? 0 : 14}px 0 14px 16px;width:76px;font:400 14px/1.45 ${FONT};color:#51627a;">${escaped(label)}</td>` +
-        `<td valign="top" style="padding:${index ? 0 : 14}px 16px 14px 12px;font:600 14px/1.45 ${FONT};color:#17233a;">${escaped(value)}</td></tr>`,
+      ({ label, value }) =>
+        `<tr><td valign="top" style="padding:12px 16px 12px 0;border-bottom:${LINE};font:400 15px/20px ${FONT};color:${MUTED};">${escaped(label)}</td>` +
+        `<td valign="top" align="right" style="padding:12px 0;border-bottom:${LINE};font:600 15px/20px ${FONT};color:${INK};text-align:right;">${escaped(value)}</td></tr>`,
     )
     .join('');
   return `<!doctype html>
@@ -81,30 +84,29 @@ export function mailHtml(content: MailContent): string {
 <meta name="supported-color-schemes" content="light">
 <title>${escaped(content.subject)}</title>
 </head>
-<body style="margin:0;padding:0;background:#f4f7fd;">
+<body style="margin:0;padding:0;background:#f3f4f6;">
 <div style="display:none;max-height:0;overflow:hidden;">${escaped(content.text[0] ?? note ?? '')}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f7fd;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f4f6;">
 <tr><td align="center" style="padding:28px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:540px;text-align:left;">
-<tr><td style="padding:24px 28px 26px;background:#133481;border-radius:18px 18px 0 0;">
-<p style="margin:0 0 22px;font:600 15px/1 ${FONT};color:#b4f1ff;">RocketRental</p>
-<h1 style="margin:0;font:600 26px/1.2 Outfit,${FONT};letter-spacing:-0.02em;color:#ffffff;">${escaped(content.heading)}</h1>
+<tr><td style="padding:20px 24px;background:#ffffff;border-radius:14px 14px 0 0;font:700 17px/24px ${FONT};letter-spacing:-0.01em;color:${INK};">RocketRental</td></tr>
+<tr><td style="padding:${mark ? '24px' : '4px 24px 0'};background:${paper};">
+<h1 style="margin:0;font:700 28px/34px ${FONT};letter-spacing:-0.02em;color:${ink};">${escaped(content.heading)}</h1>
 </td></tr>
-<tr><td height="6" style="height:6px;font-size:0;line-height:0;background:${STRIPES[content.hue ?? 'blue']};">&nbsp;</td></tr>
-<tr><td style="padding:28px;background:#ffffff;border-radius:0 0 18px 18px;">
+<tr><td style="padding:${mark ? 24 : 16}px 24px 28px;background:#ffffff;border-radius:0 0 14px 14px;">
 ${paragraph(`Hello ${escaped(content.name)},`)}
 ${content.text.map((value) => paragraph(escaped(value))).join('\n')}
-${rows && `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 24px;background:#f4f7fd;border-radius:12px;">${rows}</table>`}
+${rows && `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-top:${LINE};">${rows}</table>`}
 ${
   action
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 0;"><tr><td style="background:#245bea;border-radius:12px;">
-<a href="${escaped(action.url)}" target="_blank" rel="noopener" style="display:inline-block;padding:15px 24px;font:600 16px/1.2 ${FONT};color:#ffffff;text-decoration:none;">${escaped(action.label)}</a>
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 0;"><tr><td align="center" style="background:${INK};border-radius:10px;">
+<a href="${escaped(action.url)}" target="_blank" rel="noopener" style="display:block;padding:14px 20px;font:600 16px/20px ${FONT};color:#ffffff;text-decoration:none;">${escaped(action.label)}</a>
 </td></tr></table>`
     : ''
 }
-${note ? paragraph(escaped(note), 'margin:20px 0 0;font-size:14px;color:#51627a;') : ''}
+${note ? paragraph(escaped(note), `margin:20px 0 0;font-size:14px;color:${MUTED};`) : ''}
 </td></tr>
-<tr><td style="padding:18px 28px 0;font:400 13px/1.5 ${FONT};color:#51627a;">${[content.from, footer ?? ''].filter(Boolean).map(escaped).join('<br>')}</td></tr>
+<tr><td style="padding:18px 24px 0;font:400 13px/20px ${FONT};color:${MUTED};">${[content.from, footer ?? ''].filter(Boolean).map(escaped).join('<br>')}</td></tr>
 </table>
 </td></tr>
 </table>

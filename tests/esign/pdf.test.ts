@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
 import {
   PDFArray,
   PDFDict,
@@ -152,18 +153,22 @@ function evidence(name: string, bytes: Uint8Array) {
 
 type Line = { page: number; text: string; font: string; size: number; x: number; y: number };
 
-/** The lines on every page, in reading order: their logical text, type size and place. */
-function printedLines(pdf: PDFDocument): Line[] {
-  return pdf.getPages().flatMap((page, index) => {
+/** What every page draws, as the file spells it. */
+const drawings = (pdf: PDFDocument) =>
+  pdf.getPages().map((page) => {
     const content = page.node.Contents();
     const streams = content instanceof PDFArray ? content.asArray() : [content!];
-    const drawing = streams
+    return streams
       .map((reference) => {
         const stream = pdf.context.lookup(reference) as PDFRawStream;
         return new TextDecoder().decode(decodePDFRawStream(stream).decode());
       })
       .join('\n');
-    return [...drawing.matchAll(/\/ActualText <FEFF([0-9A-F]*)>([\s\S]*?)EMC/g)].map(
+  });
+/** The lines on every page, in reading order: their logical text, type size and place. */
+const printedLines = (pdf: PDFDocument): Line[] =>
+  drawings(pdf).flatMap((drawing, index) =>
+    [...drawing.matchAll(/\/ActualText <FEFF([0-9A-F]*)>([\s\S]*?)EMC/g)].map(
       ([, text, glyphs]) => {
         const [, font, size] = /\/(\S+) ([\d.]+) Tf/.exec(glyphs) ?? [];
         const [, x, y] = /1 0 0 1 (\S+) (\S+) Tm/.exec(glyphs) ?? [];
@@ -178,9 +183,8 @@ function printedLines(pdf: PDFDocument): Line[] {
           y: Number(y),
         };
       },
-    );
-  });
-}
+    ),
+  );
 const FOOTER = 36;
 /** What the pages say between their footers, with every line break read as a space. */
 const printedText = (pdf: PDFDocument) =>
@@ -233,6 +237,24 @@ function currentLease(change: (snapshot: typeof leaseSnapshot) => void = () => {
 }
 
 describe('immutable signed agreement PDF', () => {
+  it('has the colors of the lease on screen', async () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/styles/globals.css'), 'utf8');
+    const screen = ['design-text', 'design-muted', 'rr-border'].map(
+      (name) => new RegExp(`--${name}: #([\\da-f]{6});`).exec(css)![1],
+    );
+    const hex = (part: string) =>
+      Math.round(Number(part) * 255)
+        .toString(16)
+        .padStart(2, '0');
+    const pdf = await PDFDocument.load(await buildSignedAgreementPdf(currentLease()));
+    const used = drawings(pdf).flatMap((drawing) =>
+      [...drawing.matchAll(/([\d.]+) ([\d.]+) ([\d.]+) (?:rg|RG)\b/g)].map(([, ...parts]) =>
+        parts.map(hex).join(''),
+      ),
+    );
+    expect([...new Set(used)].sort()).toEqual(screen.sort());
+  });
+
   it('prints every agreed term, then who signed and how', async () => {
     const agreement = example();
     const bytes = await buildSignedAgreementPdf(agreement);

@@ -66,7 +66,8 @@ it('has the new rent beside the old one, and takes a yes', async () => {
   expect(answer).toHaveBeenCalledExactlyOnceWith('o1', 'agreed');
   const said = await within(box()).findByRole('status');
   expect(said.textContent).toBe('Agreed');
-  await waitFor(() => expect(document.activeElement).toBe(said));
+  // Together with the answer: a moment later could be too early on a slow phone.
+  expect(document.activeElement).toBe(said);
   expect(within(box()).getByText('The lease to sign comes next.')).toBeTruthy();
   expect(within(box()).queryByRole('button', { name: 'See the offer' })).toBeNull();
 });

@@ -77,23 +77,6 @@
   --soon-ink: #523b00;
   --fix: #e5defa;
   --fix-ink: #38246f;
-  /* The same colours by name (components/art/hues): a solid, a tint for surfaces, and an ink that
-     reads on white and on its tint. */
-  --hue-blue: #2f62b8;
-  --hue-blue-tint: #d8e6fc;
-  --hue-blue-ink: #143466;
-  --hue-coral: #cf3319;
-  --hue-coral-tint: #fdece8;
-  --hue-coral-ink: #8f2310;
-  --hue-mint: #1f7a4c;
-  --hue-mint-tint: #d9f0e2;
-  --hue-mint-ink: #10402a;
-  --hue-grape: #6a4fc4;
-  --hue-grape-tint: #e5defa;
-  --hue-grape-ink: #38246f;
-  --hue-sun: #ffc83a;
-  --hue-sun-tint: #ffefc4;
-  --hue-sun-ink: #523b00;
   /* Money that comes in is green, what it costs is gray. The due line crosses the green bars. */
   --chart-1: #2c8a5b;
   --chart-2: #80848f;
@@ -1830,7 +1813,7 @@ h4 {
   border-radius: 12px;
   background: var(--design-surface);
   color: var(--design-text);
-  box-shadow: 0 16px 40px #17233a24;
+  box-shadow: 0 16px 40px rgb(22 24 29 / 0.14);
   overflow: hidden;
   display: none;
   flex-direction: column;
@@ -1846,7 +1829,7 @@ h4 {
   width: min(100% - 32px, 720px);
 }
 .dialog::backdrop {
-  background: #17233a24;
+  background: rgb(22 24 29 / 0.14);
   backdrop-filter: blur(2px);
 }
 .dialog-head {

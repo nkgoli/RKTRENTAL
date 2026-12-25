@@ -20,7 +20,6 @@ export const testMail = ({
   name,
   text: ['Invites and leases will arrive just like this one.'],
   action: { label: 'Open RocketRental', url },
-  hue: 'mint',
   from,
 });
 
@@ -48,7 +47,6 @@ export const inviteMail = ({
   facts: place ? [{ label: 'Home', value: place }] : [],
   action: { label: 'Choose a password', url, private: true },
   note: ONLY_YOU,
-  hue: 'blue',
   from,
 });
 
@@ -79,7 +77,6 @@ export const ownerInviteMail = ({
       : [],
     action: { label: 'Choose a password', url, private: true },
     note: ONLY_YOU,
-    hue: 'blue',
     from,
   };
 };
@@ -143,7 +140,6 @@ export function signMail({
     facts: facts(lease, yours),
     action: { label: 'Review and sign', url, private: opensLogin },
     note: opensLogin ? `You’ll choose a password first. ${ONLY_YOU}` : `Sign in with ${email}.`,
-    hue: kind === 'reminder' ? 'sun' : 'grape',
     from,
   };
 }
@@ -168,7 +164,6 @@ export const signedMail = ({
   text: [`${yours ? 'Your' : 'This'} lease is complete.`],
   facts: facts(lease, yours),
   action: { label: 'View the signed lease', url },
-  hue: 'mint',
   from,
 });
 
@@ -220,7 +215,7 @@ export const rentDueMail = ({
     { label: 'Due', value: dateText(due) },
   ],
   note: 'Already paid? You can ignore this email.',
-  hue: 'mint',
+  mark: 'soon',
   ...ending(notice, 'Pay rent', '/pay'),
 });
 
@@ -248,7 +243,7 @@ export const rentLateMail = ({
     { label: 'Due', value: dateText(due) },
   ],
   note: 'Already paid? Reply to this email.',
-  hue: 'coral',
+  mark: 'late',
   ...ending(notice, 'Pay rent', '/pay'),
 });
 
@@ -306,7 +301,7 @@ export function repairMail({
       { label: 'Home', value: notice.place },
       ...(doing ? [{ label: 'Vendor', value: doing }] : []),
     ],
-    hue: status === 'DONE' ? 'mint' : 'sun',
+    mark: 'fix',
     ...ending(notice, 'View repair', `/repairs#request-${requestId}`),
   };
 }
@@ -346,7 +341,7 @@ export const offerMail = ({
     { label: 'Ends', value: dateText(ends) },
   ],
   ...(origin && { action: { label: 'See the offer', url: `${origin}/home#offer` } }),
-  hue: 'blue',
+  mark: 'ends',
   from,
 });
 
@@ -370,6 +365,6 @@ export const leaseEndMail = ({
     { label: 'Home', value: notice.place },
     { label: 'Ends', value: dateText(ends) },
   ],
-  hue: 'blue',
+  mark: 'ends',
   ...ending(notice, 'View lease', '/lease'),
 });

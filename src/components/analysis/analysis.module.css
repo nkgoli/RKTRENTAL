@@ -363,7 +363,7 @@
 .confirm {
   position: fixed;
   inset: 0;
-  background: #17233a80;
+  background: rgb(22 24 29 / 0.42);
   z-index: 100;
   display: grid;
   place-items: center;

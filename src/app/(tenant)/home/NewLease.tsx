@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState, useTransition } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import look from '@/components/look/look.module.css';
 import { useAsked } from '@/components/shell/section';
 import { Alert, Button, Dialog } from '@/components/ui';
@@ -39,6 +39,13 @@ export function NewLease({
     setOpen(true);
   }, []);
   useAsked('#offer', show);
+  // The button that opened the dialog goes with the answer, so the focus moves on to the answer.
+  const shown = useRef(answer);
+  useLayoutEffect(() => {
+    if (answer === shown.current) return;
+    shown.current = answer;
+    said.current?.focus();
+  }, [answer]);
   const say = (what: Answer) =>
     start(async () => {
       try {
@@ -46,8 +53,6 @@ export function NewLease({
         if (refused) return setProblem(refused.problem);
         setAnswer(what);
         setOpen(false);
-        // The button that opened it is gone.
-        requestAnimationFrame(() => said.current?.focus());
       } catch {
         setProblem('That didn’t work. Try again.');
       }

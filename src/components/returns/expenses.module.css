@@ -1,10 +1,17 @@
 .head {
   flex-wrap: wrap;
 }
+/* As tall as the small button beside it. */
 .head > :global(.search) {
   flex: 0 1 240px;
   min-width: 0;
+  min-height: 34px;
   margin-left: auto;
+}
+@media (pointer: coarse) {
+  .head > :global(.search) {
+    min-height: 44px;
+  }
 }
 :global(.card.flush) > .head:has(+ .categories) {
   padding-bottom: 14px;

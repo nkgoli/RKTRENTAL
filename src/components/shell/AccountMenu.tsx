@@ -91,6 +91,8 @@ export function AccountMenu({
               type="button"
               className={styles.phone}
               onClick={() => {
+                // This entry goes with the menu. The dialog gives the focus back to the trigger.
+                trigger.current?.focus();
                 setOpen(false);
                 setPhoning(true);
               }}
@@ -104,15 +106,7 @@ export function AccountMenu({
         </div>
       )}
       {phone !== undefined && (
-        <YourPhone
-          phone={phone}
-          open={phoning}
-          close={() => {
-            setPhoning(false);
-            // The entry that opened it went with the menu.
-            requestAnimationFrame(() => trigger.current?.focus());
-          }}
-        />
+        <YourPhone phone={phone} open={phoning} close={() => setPhoning(false)} />
       )}
     </div>
   );

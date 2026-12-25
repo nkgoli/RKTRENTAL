@@ -1,4 +1,5 @@
 import { parseMoney } from '@/lib/leases/core';
+import { newId } from '@/lib/new-id';
 import { fieldsIn, isLeaseField } from './fields';
 import { amountText, ordinal } from './format';
 import {
@@ -67,7 +68,7 @@ export function cleanFees(raw: unknown): TemplateFees {
 }
 
 /** Clause ids are primary keys, so a new one always carries its template's id. */
-export const newItemId = (templateId: string, slug: string = crypto.randomUUID().slice(0, 8)): string =>
+export const newItemId = (templateId: string, slug: string = newId().slice(0, 8)): string =>
   `${templateId}.${slug}`;
 
 /**

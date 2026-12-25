@@ -456,12 +456,12 @@ export function CompsWorkbench(props: WorkbenchProps) {
                   </Link>
                 )}
                 {props.returnsHref && props.propertyId && (
-                  // Opens What if in Returns & ROI with this unit's suggested-rent change.
+                  // Opens What if in ROI analysis with this unit's suggested-rent change.
                   <Link
                     className="section-link"
                     href={rentWhatIfHref(props.propertyId, props.unitId, gap)}
                   >
-                    See the effect in Returns &amp; ROI →
+                    See the effect in ROI analysis →
                   </Link>
                 )}
               </>

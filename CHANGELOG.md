@@ -42,7 +42,12 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Find** looks for people, homes and files as well as pages. Press **/** to open it.
 - A repair can be booked for a day, and Today says who comes when. What a repair cost can be entered with it and becomes an expense of the property.
 - Every color means one thing: green is paid, blue on its way, red needs you, yellow is a lease that ends, purple a repair.
-- **Maintenance** is called **Repairs** on the manager's pages too.
+- Emails look like the app, with its colors: red for late rent, yellow for rent that is due or a lease that ends, purple for a repair.
+- The PDF of a signed lease is black on white like the lease on screen. A lease that is already signed keeps the file it has.
+- The icon in the browser's tab is the one at the top of the app.
+- What stands in one row is equally tall: the search on Tenants, on Files, in the expenses and among the homes for a new lease, and the chosen period of Portfolio returns on a phone, were a little off.
+- A photo's buttons fit in one row on a computer. A bin removes the photo.
+- **Maintenance** is called **Repairs** on the manager's pages too, and a property's **Returns & ROI** tab is **Returns**.
 - The chart of the rent that came in has moved from Home to **Returns**, where it follows the dates and the property you choose.
 - Three kinds of costs have shorter names: **Repairs**, **Management** and **Other**.
 - ROI analysis and Rent analysis list the properties to choose from line by line. Homes aren't drawn any more: one without a photo has a plain icon.
@@ -241,6 +246,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ### Small corrections
 
+- Reminders, invitations to apply, clauses of your own, new ROI cases and copied links also work when the app is opened at a plain `http` address, for example from a phone in the same network. They failed there without a message.
 - **Add unit** keeps what was typed when the unit number is taken. It used to empty the form.
 - **Show all** in a tenant's history really shows all notes. Only the twelve latest entries could be seen before.
 - In the lease builder, a long property name is shortened instead of the unit after it.

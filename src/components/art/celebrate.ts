@@ -1,5 +1,4 @@
-import { HUES } from './hues';
-
+const COLORS = ['#2f62b8', '#cf3319', '#1f7a4c', '#6a4fc4', '#ffc83a'];
 const LASTS = 1900;
 const GRAVITY = 0.0017;
 
@@ -32,8 +31,6 @@ export function celebrate(origin?: Element | null) {
     'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483000';
   document.body.append(canvas);
 
-  const tokens = getComputedStyle(document.documentElement);
-  const colors = HUES.map((hue) => tokens.getPropertyValue(`--hue-${hue}`).trim() || '#245bea');
   const box = origin?.getBoundingClientRect();
   const from = box
     ? { x: box.left + box.width / 2, y: box.top + box.height / 2 }
@@ -50,7 +47,7 @@ export function celebrate(origin?: Element | null) {
       size: 6 + Math.random() * 7,
       spin: Math.random() * Math.PI,
       turn: (Math.random() - 0.5) * 0.02,
-      color: colors[index % colors.length],
+      color: COLORS[index % COLORS.length],
       shape: (index % 3) as Piece['shape'],
     };
   });

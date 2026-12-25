@@ -410,8 +410,7 @@
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: var(--hue-tint);
-  color: var(--hue-ink);
+  background: var(--rr-subtle);
   font-size: 12px;
   font-weight: 700;
 }

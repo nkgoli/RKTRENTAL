@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 describe('overview actions', () => {
-  it('has one property editor and one scoped Returns & ROI workspace entry', () => {
+  it('has one property editor and one scoped Returns workspace entry', () => {
     nav.query = 'unit=u1';
     vi.stubGlobal(
       'ResizeObserver',
@@ -93,7 +93,7 @@ describe('overview actions', () => {
     expect(screen.getByRole('button', { name: 'Edit unit' })).toBeTruthy();
     expect(
       within(screen.getByRole('navigation', { name: 'Workspace sections' }))
-        .getByRole('link', { name: /Returns & ROI/ })
+        .getByRole('link', { name: 'Returns' })
         .getAttribute('href'),
     ).toBe('/properties/p1/returns?unit=u1');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(

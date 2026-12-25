@@ -1,4 +1,4 @@
-/* One column a status, each in its own colour (see .column[data-hue] in color.css). */
+/* One column a status. */
 .board {
   min-width: 0;
 }

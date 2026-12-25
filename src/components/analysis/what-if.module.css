@@ -299,7 +299,7 @@ button.linkButton,
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgb(23 35 58 / 0.4);
+  background: rgb(22 24 29 / 0.42);
   display: flex;
   align-items: flex-end;
   justify-content: center;

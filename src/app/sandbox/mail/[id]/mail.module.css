@@ -5,8 +5,7 @@
   width: 40px;
   height: 40px;
   border-radius: 11px;
-  background: var(--hue-blue-tint);
-  color: var(--hue-blue-ink);
+  background: var(--rr-subtle);
 }
 .icon svg {
   width: 20px;
@@ -40,7 +39,7 @@
   flex: 1;
   width: 100%;
   border: 0;
-  background: #f4f7fd;
+  background: var(--design-background);
 }
 
 @media (max-width: 640px) {

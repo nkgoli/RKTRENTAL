@@ -1,25 +1,24 @@
 .uploader {
   container-type: inline-size;
-  font-family: var(--design-font, Inter, system-ui, sans-serif);
-  color: var(--design-text, #17233a);
+  color: var(--design-text);
 }
 .uploader > :not(:first-child, :empty) {
   margin-top: 12px;
 }
 .dropzone {
-  border: 1.5px dashed #b6c2d9;
+  border: 1.5px dashed var(--rr-ring);
   border-radius: var(--design-radius);
-  background: var(--design-surface, #fff);
+  background: var(--design-surface);
   padding: 24px;
   text-align: center;
   cursor: pointer;
 }
 .dropzone:focus-visible {
-  outline: 3px solid var(--design-primary, #3e4fe5);
+  outline: 3px solid var(--design-primary);
   outline-offset: 2px;
 }
 .dragging {
-  border-color: var(--design-primary, #3e4fe5);
+  border-color: var(--design-primary);
   background: var(--rr-primary-tint);
 }
 .dropTitle {
@@ -28,27 +27,30 @@
 }
 .dropHint {
   margin: 6px 0 14px;
-  color: var(--design-muted, #58677d);
+  color: var(--design-muted);
   font-size: 12px;
 }
 .dropHint > span {
   display: block;
 }
-/* An outline pill: the step or form around the drop zone keeps the one primary action. */
-.browseButton {
-  background: var(--design-surface, #fff);
-  color: var(--design-primary, #3e4fe5);
-  border: 1px solid var(--design-primary, #3e4fe5);
-  border-radius: 999px;
-  padding: 8px 18px;
-  min-height: 36px;
+/* Outlined: the step or form around the drop zone keeps the one primary action. */
+.browseButton,
+.actions button {
+  border: 1px solid var(--rr-ring);
+  border-radius: 9px;
+  background: var(--design-surface);
+  color: var(--design-text);
   font: inherit;
-  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
-.browseButton:hover {
-  background: var(--rr-primary-tint, #eef0fd);
+.browseButton {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+:is(.browseButton, .actions button):hover:not(:disabled) {
+  border-color: var(--design-primary);
 }
 .input {
   position: absolute;
@@ -61,13 +63,13 @@
 .counter {
   margin-bottom: 0;
   font-size: 13px;
-  color: var(--design-muted, #58677d);
+  color: var(--design-muted);
 }
 .status {
   font-size: 13px;
 }
 .error {
-  color: var(--design-danger, #b4233f);
+  color: var(--design-danger);
   font-size: 13px;
   margin-bottom: 0;
 }
@@ -85,7 +87,7 @@
   border: 1px solid var(--rr-border);
   border-radius: var(--design-radius);
   padding: 10px 12px;
-  background: var(--design-surface, #fff);
+  background: var(--design-surface);
 }
 .thumbnail {
   width: 56px;
@@ -101,7 +103,7 @@
   place-items: center;
   border-radius: 8px;
   background: var(--rr-primary-tint);
-  color: var(--design-primary, #3e4fe5);
+  color: var(--design-primary);
   font-size: 11px;
   font-weight: 700;
   flex: none;
@@ -119,7 +121,7 @@
   font-weight: 600;
 }
 .meta {
-  color: var(--design-muted, #58677d);
+  color: var(--design-muted);
   font-size: 12px;
 }
 .progress {
@@ -132,14 +134,9 @@
   gap: 6px;
 }
 .actions button {
-  font: inherit;
-  font-size: 12px;
-  border: 1px solid var(--rr-border-strong);
-  background: #fff;
-  border-radius: 7px;
-  padding: 5px 10px;
-  min-height: 36px;
-  cursor: pointer;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
 }
 @media (pointer: coarse) {
   .actions button,
@@ -154,7 +151,7 @@
 .coverBadge {
   font-size: 12px;
   font-weight: 700;
-  color: var(--design-primary, #3e4fe5);
+  color: var(--design-primary);
   align-self: center;
 }
 

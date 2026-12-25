@@ -63,15 +63,14 @@ type Face = 'regular' | 'bold' | 'script';
 type Style = { size: number; leading: number; face?: Face; ink?: RGB };
 type FactsLook = { columns?: number; label?: Style; value?: Style; gap?: number };
 
-const INK = rgb(0.09, 0.14, 0.23);
-const MUTED = rgb(0.32, 0.38, 0.48);
-const NAVY = rgb(0.07, 0.2, 0.5);
-const BLUE = rgb(0.14, 0.36, 0.92);
-const RULE = rgb(0.86, 0.89, 0.94);
+/** The colors of the lease on screen (styles/globals.css): words, labels and lines. */
+const INK = rgb(22 / 255, 24 / 255, 29 / 255);
+const MUTED = rgb(91 / 255, 95 / 255, 105 / 255);
+const RULE = rgb(229 / 255, 230 / 255, 234 / 255);
 
 const STYLES = {
-  title: { size: 25, leading: 32, face: 'bold', ink: NAVY },
-  heading: { size: 14.5, leading: 20, face: 'bold', ink: NAVY },
+  title: { size: 25, leading: 32, face: 'bold' },
+  heading: { size: 14.5, leading: 20, face: 'bold' },
   strong: { size: 10.5, leading: 15.5, face: 'bold' },
   body: { size: 10.5, leading: 15.5 },
   /** Several states ask for their notices in 12-point type, some of them in bold. */
@@ -79,10 +78,10 @@ const STYLES = {
   label: { size: 8.5, leading: 13, ink: MUTED },
   small: { size: 9, leading: 13.5, ink: MUTED },
   /** The signature record holds many short values. */
-  recordTitle: { size: 11.5, leading: 16, face: 'bold', ink: NAVY },
+  recordTitle: { size: 11.5, leading: 16, face: 'bold' },
   recordLabel: { size: 8, leading: 11.5, ink: MUTED },
   recordValue: { size: 9.5, leading: 13.5 },
-  signature: { size: 24, leading: 30, face: 'script', ink: NAVY },
+  signature: { size: 24, leading: 30, face: 'script' },
 } satisfies Record<string, Style>;
 
 const PAGE = { width: 612, height: 792 };
@@ -317,8 +316,9 @@ export async function buildSignedAgreementPdf(
   const chargeTable = (rows: LeaseCharge[]) => {
     for (const [index, row] of rows.entries()) {
       const style = row.total ? STYLES.strong : STYLES.body;
+      const muted = row.total ? style : { ...style, ink: MUTED };
       const names = wrap(row.label, 190, style);
-      const when = wrap(row.when, 170, STYLES.body);
+      const when = wrap(row.when, 170, muted);
       const height = style.leading * Math.max(names.length, when.length) + 9;
       room(height);
       if (index) rule(y);
@@ -326,7 +326,7 @@ export async function buildSignedAgreementPdf(
       y -= 4;
       lines(names, LEFT, style);
       y = top - 4;
-      lines(when, LEFT + 204, { ...STYLES.body, ink: MUTED });
+      lines(when, LEFT + 204, muted);
       y = top - 4;
       lines([row.amount], RIGHT - widthOf(row.amount, style), style);
       y = top - height;
@@ -335,11 +335,12 @@ export async function buildSignedAgreementPdf(
 
   // ---- The lease
   addPage();
-  page!.drawRectangle({ x: LEFT, y: y + 4, width: 34, height: 4, color: BLUE });
-  y -= 10;
   lines(['Residential lease'], LEFT, STYLES.title);
-  y -= 10;
+  y -= 12;
+  rule(y);
+  y -= 14;
   facts(summary.facts);
+  rule(y);
   if (summary.charges.length) {
     heading('Rent and charges', 60);
     chargeTable(summary.charges);

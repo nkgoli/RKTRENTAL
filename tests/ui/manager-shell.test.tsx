@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ManagerShell } from '@/components/shell/ManagerShell';
 import { MANAGER_PAGES } from '@/components/shell/nav';
@@ -181,7 +181,8 @@ describe('the account', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Phone saved.')).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Your phone' })).toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(menu));
+    // Together with the dialog's end: a moment later could be too early on a slow computer.
+    expect(document.activeElement).toBe(menu);
     expect(saveOwnPhone.mock.calls).toEqual([['12'], ['12'], ['(512) 555-0123']]);
 
     rerender(shell('(512) 555-0123'));

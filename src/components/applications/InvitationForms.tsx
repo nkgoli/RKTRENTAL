@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { copyText } from '@/components/ui/copy';
 import styles from './invitations.module.css';
 
 async function post(url: string, body: unknown) {
@@ -92,12 +93,8 @@ export function InvitationDelivery({
               className="btn btn-secondary"
               disabled={!link}
               onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(link!);
-                  setCopied(true);
-                } catch {
-                  setError('Select and copy the private link above.');
-                }
+                if (await copyText(link!)) setCopied(true);
+                else setError('Select and copy the private link above.');
               }}
             >
               Copy link

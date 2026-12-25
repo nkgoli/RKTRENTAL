@@ -15,7 +15,7 @@ body {
   flex: none;
 }
 
-/* Page header: primary eyebrow, medium Outfit title, muted meta line, pill actions. */
+/* Page header: eyebrow, title, muted meta line, actions. */
 .topbar {
   gap: 16px;
   padding: 20px 16px 16px;

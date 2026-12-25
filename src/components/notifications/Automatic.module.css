@@ -37,8 +37,6 @@
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: var(--hue-tint);
-  color: var(--hue-ink);
 }
 .tile svg {
   width: 18px;
@@ -114,7 +112,7 @@
   height: min(620px, 62vh);
   border: 1px solid var(--rr-border);
   border-radius: 14px;
-  background: #f4f7fd;
+  background: var(--design-background);
 }
 
 @media (max-width: 640px) {

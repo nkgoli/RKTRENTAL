@@ -166,19 +166,21 @@ describe('the account', () => {
     const phone = dialog.getByRole<HTMLInputElement>('textbox', { name: 'Phone' });
     expect([phone.value, phone.type]).toEqual(['', 'tel']);
 
+    // It says "Saving…" for a moment longer than the answer takes.
+    const save = async () => fireEvent.click(await dialog.findByRole('button', { name: 'Save' }));
     saveOwnPhone.mockResolvedValueOnce('Enter a valid phone number.');
     fireEvent.change(phone, { target: { value: '12' } });
-    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    await save();
     expect((await dialog.findByRole('alert')).textContent).toBe('Enter a valid phone number.');
     expect(phone.getAttribute('aria-invalid')).toBe('true');
     saveOwnPhone.mockRejectedValueOnce(new Error('offline'));
-    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    await save();
     expect((await dialog.findByText('That was not saved. Try again.')).role).toBe('alert');
 
     saveOwnPhone.mockResolvedValueOnce(null);
     fireEvent.change(phone, { target: { value: '(512) 555-0123' } });
     expect(dialog.queryByRole('alert')).toBeNull();
-    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    await save();
     expect(await screen.findByText('Phone saved.')).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Your phone' })).toBeNull();
     // Together with the dialog's end: a moment later could be too early on a slow computer.

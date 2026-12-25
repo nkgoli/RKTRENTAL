@@ -97,12 +97,21 @@ it('keeps the question when the answer was refused or did not arrive', async () 
   expect((await within(dialog).findByRole('alert')).textContent).toContain(
     'There is a newer offer.',
   );
+  // The answer is there a moment before the buttons can be used again.
+  const ready = () =>
+    waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Agree' })).toHaveProperty(
+        'disabled',
+        false,
+      ),
+    );
+  await ready();
   answer.mockRejectedValueOnce(new Error('offline'));
   await press(dialog, 'Agree');
   await waitFor(() =>
     expect(within(dialog).getByRole('alert').textContent).toContain('That didn’t work. Try again.'),
   );
-  expect(within(dialog).getByRole('button', { name: 'Agree' })).toHaveProperty('disabled', false);
+  await ready();
   // Opened again it starts anew.
   await press(dialog, 'Close');
   expect(within(await see()).queryByRole('alert')).toBeNull();

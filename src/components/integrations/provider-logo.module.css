@@ -1,9 +1,8 @@
 ﻿.logo {
   align-items: center;
-  background: linear-gradient(135deg, #e8eefc 0%, #cfdafa 100%);
-  border: 1px solid #c3d1f6;
+  background: var(--rr-subtle);
   border-radius: 12px;
-  color: #1e3a8a;
+  color: var(--design-text);
   display: inline-grid;
   flex: none;
   font-family: var(--design-heading-font);
@@ -16,7 +15,6 @@
 }
 
 .connected {
-  background: linear-gradient(135deg, #1e3a8a 0%, #2f4fae 100%);
-  border-color: #1e3a8a;
+  background: var(--design-primary);
   color: #fff;
 }

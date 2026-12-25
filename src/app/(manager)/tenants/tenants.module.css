@@ -249,7 +249,7 @@
   font-weight: 500;
 }
 .timelineToggle {
-  margin: 12px 0 -8px -15px;
+  margin: 12px 0 -8px calc(-1 * var(--btn-edge));
 }
 .paymentToggle {
   display: none;

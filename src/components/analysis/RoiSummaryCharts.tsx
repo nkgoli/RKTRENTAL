@@ -399,7 +399,7 @@ export function SummaryMilestones({ result }: { result: ProjectionResult }) {
     <section className={`card ${s.plainCard}`} aria-labelledby={`${id}-title`}>
       <div className={s.plainHead}>
         <h2 id={`${id}-title`}>Milestones</h2>
-        <span className="badge info">Projected</span>
+        <span className="badge">Projected</span>
       </div>
       <div className="table-region" role="region" tabIndex={0} aria-label="Milestones">
         <table className={`table ${s.plainTable}`}>
@@ -445,7 +445,7 @@ export function NetCashFlowYears({ result }: { result: ProjectionResult }) {
     : rows[0].cashFlow >= 0
       ? { text: 'Positive from Y1', tone: 'success' }
       : turn != null
-        ? { text: `Break-even Y${rows[turn].year}`, tone: 'info' }
+        ? { text: `Break-even Y${rows[turn].year}`, tone: 'neutral' }
         : { text: `Below $0 through Y${rows.length}`, tone: 'danger' };
   return (
     <section className={`card ${s.plainCard}`} aria-labelledby={`${id}-title`}>

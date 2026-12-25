@@ -42,6 +42,10 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Find** looks for people, homes and files as well as pages. Press **/** to open it.
 - A repair can be booked for a day, and Today says who comes when. What a repair cost can be entered with it and becomes an expense of the property.
 - Every color means one thing: green is paid, blue on its way, red needs you, yellow is a lease that ends, purple a repair.
+- Labels use the same colors. An ordinary repair, an empty home, a draft and rent that is only due are gray; they were blue or yellow.
+- The filter, period or year you have chosen has a black ring on every page. It was gray in one place and black in another.
+- Rent comps, ROI analysis and connected services have the new look too.
+- On a property's **Payments** tab, **Record payment** is the main button.
 - Emails look like the app, with its colors: red for late rent, yellow for rent that is due or a lease that ends, purple for a repair.
 - The PDF of a signed lease is black on white like the lease on screen. A lease that is already signed keeps the file it has.
 - The icon in the browser's tab is the one at the top of the app.

@@ -32,8 +32,8 @@ function statusLabel(scope: WorkspaceScope) {
 const statusTone: Record<string, BadgeTone> = {
   Active: 'success',
   Occupied: 'success',
-  Vacant: 'warning',
-  Turnover: 'info',
+  Vacant: 'neutral',
+  Turnover: 'neutral',
   Archived: 'neutral',
 };
 

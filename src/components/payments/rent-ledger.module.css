@@ -11,6 +11,17 @@
   .actions {
     justify-content: flex-start;
   }
+  /* More than two stand in two columns. */
+  .actions:has(> :nth-child(3)) {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: stretch;
+    gap: 8px;
+    width: 100%;
+  }
+  .actions:has(> :nth-child(3)) > * {
+    padding-inline: 8px;
+  }
 }
 /* Quiet inset: Balance due beside Last payment. */
 .facts {
@@ -359,7 +370,7 @@
 @media (max-width: 640px) {
   /* Below the link, their words start at the same edge. */
   .footer :global(.btn-ghost) {
-    margin-left: -15px;
+    margin-left: calc(-1 * var(--btn-edge));
   }
   .facts {
     gap: 8px;

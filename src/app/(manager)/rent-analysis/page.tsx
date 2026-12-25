@@ -195,7 +195,7 @@ export default async function RentAnalysisPage({
               <h3>Every unit vs saved market rent</h3>
               {!!unitCount && (
                 <div className={styles.badges}>
-                  {below > 0 && <Badge tone="info">{below} below market</Badge>}
+                  {below > 0 && <Badge>{below} below market</Badge>}
                   {atMarket > 0 && <Badge>{atMarket} at market</Badge>}
                   {above > 0 && <Badge tone="warning">{above} above market</Badge>}
                   {notSet > 0 && <Badge>{notSet} not set</Badge>}

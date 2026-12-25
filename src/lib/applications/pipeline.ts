@@ -162,7 +162,7 @@ export function invitationDeliveryState(
   const attempt = latest?.generation === row.generation ? latest : undefined;
   switch (attempt?.status) {
     case undefined:
-      return { key: 'not-sent', label: 'Not sent yet', tone: 'info' };
+      return { key: 'not-sent', label: 'Not sent yet', tone: 'neutral' };
     case 'MOCK_RECORDED':
       return { key: 'sandbox', label: 'Sandbox recorded · no email sent', tone: 'neutral' };
     case 'ACCEPTED':

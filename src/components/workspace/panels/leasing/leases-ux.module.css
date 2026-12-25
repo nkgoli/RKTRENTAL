@@ -14,7 +14,7 @@
   margin-left: 4px;
   padding: 1px 8px;
   border-radius: 99px;
-  background: #edf1f8;
+  background: var(--rr-subtle);
   font: 500 12px/1.5 var(--design-font);
 }
 .sectionEmpty {

@@ -28,6 +28,9 @@ The same everywhere, and nothing else is colored (`src/styles/color.css`, `data-
 
 The heading of an email has them too (`MARKS` in `src/lib/mail/layout.ts`).
 
+Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `warning` yellow, and
+`neutral` is everything else, such as an ordinary repair, a draft or an empty home.
+
 ## How a place works
 
 - **Its data** is loaded once on the server and kept by the page. `useLive` loads it again through a

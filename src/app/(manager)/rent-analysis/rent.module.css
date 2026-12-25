@@ -71,6 +71,10 @@
   justify-content: flex-end;
   gap: 12px;
 }
+/* As tall as the field beside it. */
+.toolbar > :global(.btn) {
+  min-height: var(--rr-field);
+}
 .unitForm {
   flex: 0 1 280px;
   min-width: 0;
@@ -111,7 +115,7 @@
 }
 /* The button's text ends on the page's line. */
 .notice :global(.btn-ghost) {
-  margin-right: -15px;
+  margin-right: calc(-1 * var(--btn-edge));
 }
 .unitsFoot {
   padding: 16px var(--rr-card-pad);
@@ -138,7 +142,7 @@
     gap: 0;
   }
   .notice :global(.btn-ghost) {
-    margin: 0 0 -8px -15px;
+    margin: 0 0 -8px calc(-1 * var(--btn-edge));
   }
   .workspace {
     gap: 16px;

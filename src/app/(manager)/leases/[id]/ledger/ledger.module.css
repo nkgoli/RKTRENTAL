@@ -82,7 +82,7 @@
 }
 @media (max-width: 640px) {
   .caption :global(.btn-ghost) {
-    margin-left: -15px;
+    margin-left: calc(-1 * var(--btn-edge));
   }
   .scopeBar {
     align-items: flex-start;

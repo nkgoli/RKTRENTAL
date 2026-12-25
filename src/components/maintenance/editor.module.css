@@ -368,8 +368,8 @@
   margin-left: 4px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #e9ebf0;
-  color: #3a465c;
+  background: var(--rr-subtle);
+  color: var(--design-text);
   font-family: var(--design-font);
   font-size: 12px;
   font-weight: 600;

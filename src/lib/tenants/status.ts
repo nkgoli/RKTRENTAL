@@ -10,11 +10,11 @@ export const STATUS_LABEL: Record<TenantStatus, string> = {
   PROSPECT: 'No lease',
 };
 
-export const STATUS_TONE: Record<TenantStatus, 'success' | 'danger' | 'neutral' | 'info'> = {
+export const STATUS_TONE: Record<TenantStatus, 'success' | 'danger' | 'neutral'> = {
   CURRENT: 'success',
   LATE: 'danger',
   PAST: 'neutral',
-  PROSPECT: 'info',
+  PROSPECT: 'neutral',
 };
 
 type LeaseStatusLike = 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { initials, unitLabel } from '@/lib/properties/format';
 import { maintenanceFormHref } from '@/lib/maintenance/navigation';
+import { priorityTones } from '@/components/maintenance/editor-view';
 import { withRequestPhotos } from '@/components/maintenance/request-photos';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ScopeLine } from '@/components/workspace/ScopeLine';
@@ -38,8 +39,6 @@ function RequestTicket({
   returnTo: string;
   request: MaintenanceBoardRequest;
 }) {
-  const priorityTone =
-    request.priority === 'URGENT' ? 'danger' : request.priority === 'HIGH' ? 'warning' : 'info';
   const { property } = request;
   const vendor = request.vendor?.name ?? request.vendorName;
   return (
@@ -59,7 +58,7 @@ function RequestTicket({
           </span>
         </div>
         <div className="row between">
-          <Badge tone={priorityTone}>
+          <Badge tone={priorityTones[request.priority]}>
             {request.priority[0] + request.priority.slice(1).toLowerCase()}
           </Badge>
           <span>

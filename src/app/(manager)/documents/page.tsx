@@ -55,7 +55,7 @@ const KIND_LABELS: Record<LibraryDocumentKind, string> = {
 
 const TYPE_TONES: Record<'pdf' | 'img' | 'doc', BadgeTone> = {
   pdf: 'danger',
-  img: 'info',
+  img: 'neutral',
   doc: 'neutral',
 };
 
@@ -82,7 +82,7 @@ function kindFromParam(value?: string): KindFilter {
 }
 
 function plural(count: number, word: string) {
-  return `${count} ${word}${count === 1 ? '' : 's'}`;
+  return `${count.toLocaleString('en-US')} ${word}${count === 1 ? '' : 's'}`;
 }
 
 function documentsHref(filters: SearchParams, overrides: Partial<SearchParams> = {}) {
@@ -743,7 +743,7 @@ export default async function DocumentsPage({
               {photos.length ? (
                 <div className={styles.photoGrid}>
                   <Gallery>
-                    {photos.map((photo, index) => {
+                    {photos.map((photo) => {
                       const property = documentProperty(photo);
                       const unit = documentUnit(photo);
                       return (
@@ -758,7 +758,7 @@ export default async function DocumentsPage({
                             }
                             aria-label={`Open ${property?.name ?? 'property'} photo · ${photo.name}`}
                           >
-                            <PhotoImage photo={photo} index={index} />
+                            <PhotoImage photo={photo} />
                           </Link>
                           <div className={styles.documentPhotoMeta}>
                             <Dots

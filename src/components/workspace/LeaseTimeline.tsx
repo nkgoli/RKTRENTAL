@@ -9,7 +9,7 @@ import styles from './LeaseTimeline.module.css';
 const statusTone: Record<SegmentKind, BadgeTone> = {
   current: 'success',
   next: 'info',
-  draft: 'warning',
+  draft: 'neutral',
   past: 'neutral',
   vacant: 'neutral',
 };

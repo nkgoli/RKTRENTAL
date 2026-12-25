@@ -85,9 +85,9 @@
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  border: 1px solid #e8ecf3;
+  border: 1px solid var(--rr-border);
   border-radius: 99px;
-  background: #f8fafc;
+  background: var(--rr-subtle);
   color: var(--design-text);
   font-size: 13px;
   font-weight: 600;
@@ -105,17 +105,17 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: var(--rr-border-strong);
 }
 .pill[data-status='APPROVED'] .pillDot,
 .pill[data-status='REVIEW'] .pillDot {
-  background: #16a36a;
+  background: var(--rr-ok);
 }
 .pill[data-status='SCREENING'] .pillDot {
-  background: #d98a40;
+  background: var(--ends);
 }
 .pill[data-status='DECLINED'] .pillDot {
-  background: #dc2626;
+  background: var(--late);
 }
 .groupActions {
   display: flex;
@@ -131,7 +131,7 @@
     justify-content: flex-start;
   }
   .headerActions > :global(.btn-ghost):first-child {
-    margin-left: -15px;
+    margin-left: calc(-1 * var(--btn-edge));
   }
 }
 .emptyCard {

@@ -13,16 +13,17 @@
   font-weight: 500;
 }
 .connection {
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--rr-warn-bg, #fffaeb);
-  color: var(--rr-warn, #b54708);
-  font-size: 0.8125rem;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--rr-warn-bg);
+  color: var(--rr-warn);
+  font-size: 13px;
   font-weight: 600;
+  line-height: 18px;
 }
 .connected {
-  background: var(--rr-ok-bg, #ecfdf3);
-  color: var(--rr-ok, #067647);
+  background: var(--rr-ok-bg);
+  color: var(--rr-ok);
 }
 .tenantChip {
   display: inline-flex;

@@ -411,7 +411,7 @@ a.card:hover {
   font-size: 12px;
   font-weight: 500;
   background: var(--rr-subtle);
-  color: #475569;
+  color: var(--design-text);
 }
 .badge::before {
   content: '';
@@ -445,7 +445,7 @@ a.card:hover {
   height: 32px;
   border-radius: 50%;
   background: var(--rr-subtle);
-  color: #475569;
+  color: var(--design-text);
   font-weight: 600;
   font-size: 12px;
   flex: none;
@@ -473,7 +473,7 @@ a.card:hover {
   color: var(--design-muted);
   padding: 8px var(--rr-card-pad);
   border-bottom: 1px solid var(--rr-border);
-  background: #f8fafc;
+  background: var(--design-surface);
 }
 .table td {
   padding: 8px var(--rr-card-pad);
@@ -566,7 +566,7 @@ a.card:hover {
   font: inherit;
   font-size: 13px;
   font-weight: 500;
-  color: #334155;
+  color: var(--design-text);
 }
 button.chip {
   cursor: pointer;
@@ -600,7 +600,7 @@ button.chip {
   gap: 6px;
   font-size: 13px;
   font-weight: 500;
-  color: #334155;
+  color: var(--design-text);
 }
 .field input:not([type='file']),
 .field select,
@@ -640,7 +640,7 @@ button.chip {
   width: 36px;
   height: 20px;
   border-radius: 999px;
-  background: #cbd5e1;
+  background: #c5c8cf;
   position: relative;
   flex: none;
 }
@@ -719,18 +719,9 @@ button.switch:disabled {
 .photo {
   border-radius: var(--design-radius);
   aspect-ratio: 4/3;
-  background: #e2e8f0;
+  background: var(--rr-subtle);
   position: relative;
   overflow: hidden;
-}
-.photo.b {
-  background: #dce3ed;
-}
-.photo.c {
-  background: #dde3ea;
-}
-.photo.d {
-  background: #e9edf2;
 }
 .photo.wide {
   aspect-ratio: 16/9;
@@ -752,12 +743,11 @@ button.switch:disabled {
   gap: 12px;
 }
 .upload {
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed var(--rr-ring);
   border-radius: var(--design-radius);
   padding: 24px;
   text-align: center;
   color: var(--design-muted);
-  background: #f8fafc;
 }
 .upload strong {
   color: var(--design-primary);
@@ -780,7 +770,7 @@ button.switch:disabled {
   height: 36px;
   border-radius: 6px;
   background: var(--rr-subtle);
-  color: #475569;
+  color: var(--design-text);
   font-size: 11px;
   font-weight: 600;
   flex: none;
@@ -950,7 +940,7 @@ button.switch:disabled {
 }
 .kpi .note {
   font-size: 12px;
-  color: #5b6477;
+  color: var(--design-muted);
   font-weight: 500;
 }
 .trend {
@@ -961,7 +951,7 @@ button.switch:disabled {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  background: #e8f4ee;
+  background: var(--rr-ok-bg);
   color: var(--rr-ok);
 }
 .trend.warm {
@@ -1253,7 +1243,7 @@ button.switch:disabled {
     flex-basis: 100%;
   }
   .pager > p + .btn-ghost {
-    margin-left: -15px;
+    margin-left: calc(-1 * var(--btn-edge));
   }
   .table td {
     white-space: nowrap;
@@ -1691,12 +1681,8 @@ h4 {
   }
 }
 
-/* Chips as toggles: active state is a tint, not a filled pill. */
 .chip[aria-current],
 .chip[aria-pressed='true'] {
-  background: var(--rr-primary-tint);
-  color: var(--design-primary);
-  border-color: #a5b7ee;
   font-weight: 600;
 }
 

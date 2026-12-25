@@ -43,10 +43,10 @@
   min-height: 38px;
   align-items: center;
   padding: 8px 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
-  background: #f8fafc;
-  color: #17142b;
+  border: 1px solid var(--rr-border);
+  border-radius: var(--rr-control-radius);
+  background: var(--rr-subtle);
+  color: var(--design-text);
   font-size: 14px;
   font-weight: 400;
 }

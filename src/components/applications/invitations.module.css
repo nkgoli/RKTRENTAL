@@ -47,7 +47,7 @@
 .field textarea {
   width: 100%;
   min-height: var(--rr-control);
-  border: 1px solid #c3c9d4;
+  border: 1px solid var(--rr-border-strong);
   border-radius: var(--rr-control-radius);
   padding: 7px 14px;
   background: var(--design-surface);

@@ -11,26 +11,21 @@ type FileItem = {
   caption?: string | null;
 };
 
-const shades = ['', 'b', 'c', 'd'] as const;
-
 export const previewUrl = (id: string) => `/api/files/${id}/preview`;
 export const downloadUrl = (id: string) => `/api/files/${id}/download`;
 
 /** A photo tile. HEIC can't render in most browsers, so it falls back to the caption. */
 export function PhotoImage({
   photo,
-  index = 0,
   wide,
   style,
 }: {
   photo: FileItem;
-  index?: number;
   wide?: boolean;
   style?: React.CSSProperties;
 }) {
-  const shade = shades[index % shades.length];
   return (
-    <div className={['photo', shade, wide ? 'wide' : ''].filter(Boolean).join(' ')} style={style}>
+    <div className={wide ? 'photo wide' : 'photo'} style={style}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={previewUrl(photo.id)}

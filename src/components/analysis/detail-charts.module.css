@@ -232,9 +232,9 @@
   background: var(--rr-hover);
 }
 .toggle button[type][aria-pressed='true'] {
-  background: var(--design-primary);
-  border-color: var(--design-primary);
-  color: #fff;
+  border-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--design-primary);
+  font-weight: 600;
 }
 .toggle button[type]:disabled {
   opacity: 0.5;
@@ -475,9 +475,9 @@
   background: var(--rr-hover);
 }
 .years button[type][aria-pressed='true'] {
-  background: var(--design-primary);
-  border-color: var(--design-primary);
-  color: #fff;
+  border-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--design-primary);
+  font-weight: 600;
 }
 .years .clear[type] {
   min-width: 0;
@@ -738,7 +738,7 @@
   box-sizing: border-box;
   min-height: 36px;
   padding: 6px 10px;
-  border: 1px solid #c3c9d4;
+  border: 1px solid var(--rr-border-strong);
   border-radius: 12px;
   font-size: 14px;
   background: white;

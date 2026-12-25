@@ -137,8 +137,7 @@
   padding: 12px 14px;
   background: var(--rr-warn-bg);
   color: var(--rr-warn);
-  border: 1px solid var(--rr-warn);
-  border-radius: 8px;
+  border-radius: 12px;
   margin: 12px 0;
 }
 .roiNeeded p {

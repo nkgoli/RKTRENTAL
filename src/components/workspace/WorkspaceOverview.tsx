@@ -118,7 +118,6 @@ export function PaymentsSummary({
 
 export type NextStep = {
   eyebrow: string;
-  tone: 'danger' | 'primary' | 'accent';
   heading: string;
   detail?: string;
   linkLabel: string;
@@ -142,7 +141,7 @@ function NextSteps({ steps, className }: { steps: NextStep[]; className?: string
       <ul className={styles.steps}>
         {steps.map((step) => (
           <li key={step.eyebrow}>
-            <p className={`eyebrow ${styles[step.tone]}`}>{step.eyebrow}</p>
+            <p className="eyebrow">{step.eyebrow}</p>
             <h4>
               <Dots items={step.heading} />
             </h4>
@@ -448,7 +447,6 @@ export function propertyNextSteps(
     const urgent = signals?.repairs.urgent ?? 0;
     steps.push({
       eyebrow: 'Repairs',
-      tone: 'danger',
       heading: plural(repairs, 'open repair'),
       detail: first ? (urgent ? `${urgent} urgent · ${where}` : where) : undefined,
       linkLabel: 'Open repairs',
@@ -460,7 +458,6 @@ export function propertyNextSteps(
     const first = firstExpiring(units, today);
     steps.push({
       eyebrow: 'Renewals',
-      tone: 'primary',
       heading: `${plural(expiring, 'lease')} expiring soon`,
       detail: first
         ? `${first.tenant?.name ?? 'No tenant'}, ${unitName(first)} · ${shortDate(first.leaseEnd)}`
@@ -483,7 +480,6 @@ export function propertyNextSteps(
       : 'No open applications';
     steps.push({
       eyebrow: 'Vacancy',
-      tone: 'accent',
       heading,
       detail: open.length === 1 ? appDetail : `${unitName(unit)} · ${appDetail}`,
       ...(apps
@@ -670,7 +666,6 @@ export function unitNextSteps(
     const urgent = signals?.repairs.urgent ?? 0;
     steps.push({
       eyebrow: 'Repairs',
-      tone: 'danger',
       heading: plural(unit.openRepairs, 'open repair'),
       detail: first ? (urgent ? `${urgent} urgent · ${first.title}` : first.title) : undefined,
       linkLabel: 'Open repairs',
@@ -680,7 +675,6 @@ export function unitNextSteps(
   if (!lease) {
     steps.push({
       eyebrow: 'Lease',
-      tone: 'primary',
       heading: 'Create a lease for this unit',
       linkLabel: 'Create lease',
       href: `/leases/new?unit=${unit.id}`,
@@ -692,7 +686,6 @@ export function unitNextSteps(
     // Time left is the band's "Lease ends" figure; the step only names the date.
     steps.push({
       eyebrow: 'Renewal',
-      tone: 'primary',
       heading: `Lease ends ${formatDate(lease.endDate)}`,
       linkLabel: 'Review lease',
       href: `/leases/${lease.id}?propertyId=${unit.property.id}&unitId=${unit.id}`,
@@ -703,7 +696,6 @@ export function unitNextSteps(
   if (rentGap != null && rentGap > 0) {
     steps.push({
       eyebrow: 'Pricing',
-      tone: 'accent',
       heading: `${formatMoney(rentGap)} below market rent`,
       detail: `Listed ${formatMoney(unit.listedRent)} · market ${formatMoney(unit.marketRent)}`,
       linkLabel: 'Review pricing',
@@ -713,7 +705,6 @@ export function unitNextSteps(
     const apps = signals.applicants[unit.id];
     steps.push({
       eyebrow: 'Vacancy',
-      tone: 'accent',
       heading: plural(apps.count, 'applicant'),
       detail: `${apps.first.name} applied ${shortDate(apps.first.appliedAt)} · ${applicantStatus[apps.first.status] ?? 'open'}`,
       linkLabel: 'Review applicants',

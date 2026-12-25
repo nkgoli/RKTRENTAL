@@ -20,9 +20,9 @@ export function statusStep(status: Status) {
 }
 
 export const statusTones: Record<Status, BadgeTone> = {
-  NEW: 'info',
+  NEW: 'neutral',
   ASSIGNED: 'info',
-  IN_PROGRESS: 'warning',
+  IN_PROGRESS: 'info',
   DONE: 'success',
   CANCELLED: 'neutral',
 };

@@ -57,7 +57,7 @@ function ProviderCard({ provider }: { provider: ProviderView }) {
             </p>
           </div>
         </div>
-        {provider.connected ? (
+        {provider.connected && (
           <Badge tone={provider.status === 'ERROR' ? 'danger' : 'success'}>
             {provider.status === 'ERROR'
               ? 'Error'
@@ -65,8 +65,6 @@ function ProviderCard({ provider }: { provider: ProviderView }) {
                 ? 'Sandbox'
                 : 'Connected'}
           </Badge>
-        ) : (
-          <Badge tone="info">Available</Badge>
         )}
       </div>
       {provider.connected ? (

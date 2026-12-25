@@ -68,7 +68,7 @@ export const renewalDue = (unit: Pick<OverviewUnit, 'leaseEnd' | 'followed'>, to
 
 export type UnitStatusView = {
   label: string;
-  tone: 'success' | 'warning' | 'info' | 'neutral';
+  tone: 'success' | 'warning' | 'neutral';
 };
 
 /** Occupied units whose active lease ends inside the renewal window read "Renewal due". */
@@ -77,8 +77,8 @@ export function unitStatusView(unit: OverviewUnit, today: Date): UnitStatusView 
     if (renewalDue(unit, today)) return { label: 'Renewal due', tone: 'warning' };
     return { label: 'Occupied', tone: 'success' };
   }
-  if (unit.status === 'VACANT') return { label: 'Vacant', tone: 'warning' };
-  if (unit.status === 'TURNOVER') return { label: 'Turnover', tone: 'info' };
+  if (unit.status === 'VACANT') return { label: 'Vacant', tone: 'neutral' };
+  if (unit.status === 'TURNOVER') return { label: 'Turnover', tone: 'neutral' };
   return { label: unit.status.charAt(0) + unit.status.slice(1).toLowerCase(), tone: 'neutral' };
 }
 

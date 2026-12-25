@@ -76,7 +76,7 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
 
 ## Actions
 
-- Property/unit: Create a charge (primary), Record payment, Reminders & history, Settings, row
+- Property/unit: Settings, Reminders & history, Create a charge, Record payment (primary), row
   selection with "Record payment for selected" and per-row Details (applied payments).
 - Lease: Record payment and a trailing-arrow link to the unit/property Payments for charges and
   reminders. New charges are for ACTIVE leases only.

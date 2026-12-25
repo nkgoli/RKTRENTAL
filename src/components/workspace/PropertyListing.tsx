@@ -48,7 +48,7 @@ export async function PropertyListing({
               <td className="num" data-cell="amount">{formatMoney(comparisonRent)}<small className={styles.rentKind}>{unit.currentRent == null ? 'Listed' : 'Current lease'}</small></td>
               <td className={`num ${styles.market}`} data-cell="meta">{unit.marketRent == null ? <span className="muted">Not set</span> : formatMoney(unit.marketRent)}</td>
               <td className={`num ${styles.gap} ${gap && gap > 0 ? styles.positive : gap && gap < 0 ? styles.negative : ''}`} data-cell="sub">{gap == null || gap === 0 ? '—' : `${gap > 0 ? '+' : '−'}${formatMoney(Math.abs(gap))}`}</td>
-              <td data-cell="status"><Badge tone={unit.status === 'OCCUPIED' ? 'success' : unit.status === 'VACANT' ? 'info' : 'warning'}>{statusLabel}</Badge></td>
+              <td data-cell="status"><Badge tone={unit.status === 'OCCUPIED' ? 'success' : 'neutral'}>{statusLabel}</Badge></td>
               <td className="end" data-cell="hide"><Link className="btn btn-ghost btn-sm" aria-label={`See comps for unit ${unit.number}`} href={`/properties/${property.id}/listing?unit=${unit.id}`}>→</Link></td>
             </tr>;
           })}

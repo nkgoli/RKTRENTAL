@@ -62,7 +62,7 @@ export const STATUS_PILL: Record<StatementStatus, { tone: BadgeTone; label: stri
   PARTIAL: { tone: 'warning', label: 'Partially paid' },
   // Late always means unpaid past the lease's grace period.
   LATE: { tone: 'danger', label: 'Late · past grace' },
-  DUE: { tone: 'info', label: 'Due' },
+  DUE: { tone: 'neutral', label: 'Due' },
   SCHEDULED: { tone: 'neutral', label: 'Scheduled' },
   RETURNED: { tone: 'neutral', label: 'Returned' },
   WAIVED: { tone: 'neutral', label: 'Waived' },

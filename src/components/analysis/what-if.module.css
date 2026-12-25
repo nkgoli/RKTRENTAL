@@ -106,7 +106,7 @@ button.close {
   min-height: 38px;
   width: 100%;
   padding: 6px 10px;
-  border: 1px solid #c3c9d4;
+  border: 1px solid var(--rr-border-strong);
   border-radius: 10px;
   font: inherit;
   background: var(--design-surface);

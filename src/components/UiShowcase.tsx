@@ -191,9 +191,9 @@ export function UiShowcase() {
           </Card>
           <Gallery>
             <PhotoTile caption="Kitchen" />
-            <PhotoTile caption="Living room" shade="b" />
-            <PhotoTile caption="Bedroom" shade="c" />
-            <PhotoTile caption="Bath" shade="d" />
+            <PhotoTile caption="Living room" />
+            <PhotoTile caption="Bedroom" />
+            <PhotoTile caption="Bath" />
           </Gallery>
         </div>
       </Section>

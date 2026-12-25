@@ -37,12 +37,6 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-/* Period choices are the app's chip toggles. */
-.chips button[aria-pressed='true'] {
-  background: var(--design-primary);
-  border-color: var(--design-primary);
-  color: #fff;
-}
 /* The two months and Apply are one line of equal height. */
 .custom {
   display: flex;
@@ -55,7 +49,7 @@
 .custom input {
   height: var(--rr-control);
   padding: 0 12px;
-  border: 1px solid #c3c9d4;
+  border: 1px solid var(--rr-border-strong);
   border-radius: var(--rr-control-radius);
   font: inherit;
   font-size: 14px;
@@ -161,8 +155,7 @@
   margin-top: 16px;
   padding: 12px 14px;
   background: var(--rr-warn-bg);
-  border: 1px solid var(--rr-warn);
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .needed ul {
   margin: 0;

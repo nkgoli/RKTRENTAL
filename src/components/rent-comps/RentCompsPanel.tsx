@@ -108,7 +108,7 @@ export async function RentCompsPanel({
               {unit.squareFeet ? ` · ${unit.squareFeet.toLocaleString('en-US')} sqft` : ''}
             </p>
             <div className={styles.subjectFacts}>
-              <Badge tone={unit.status === 'VACANT' ? 'warning' : 'info'}>
+              <Badge tone={unit.status === 'OCCUPIED' ? 'success' : 'neutral'}>
                 {status ?? 'Archived'}
               </Badge>
               <span>

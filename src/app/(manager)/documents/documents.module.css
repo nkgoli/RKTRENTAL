@@ -73,7 +73,7 @@
 }
 
 .filterFoot > :global(.btn-ghost) {
-  margin-right: -15px;
+  margin-right: calc(-1 * var(--btn-edge));
 }
 
 /* ---------- Panels ---------- */

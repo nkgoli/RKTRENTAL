@@ -1,7 +1,9 @@
 ﻿import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { RequestActions } from '@/components/maintenance/RequestDetails';
+import { priorityTones, statusTones } from '@/components/maintenance/editor-view';
 import { maintenanceFormHref } from '@/lib/maintenance/navigation';
+import { Badge } from '@/components/ui/Badge';
 import { Table } from '@/components/ui/Table';
 import {
   MaintenanceFilters,
@@ -20,19 +22,6 @@ import styles from './operations.module.css';
 function statusLabel(status: MaintenanceBoardRequest['status']) {
   const words = status.replaceAll('_', ' ').toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-function statusTone(status: MaintenanceBoardRequest['status']) {
-  if (status === 'DONE') return 'success';
-  if (status === 'CANCELLED') return '';
-  if (status === 'NEW') return 'info';
-  return 'warning';
-}
-
-function priorityTone(priority: MaintenanceBoardRequest['priority']) {
-  if (priority === 'URGENT') return 'danger';
-  if (priority === 'HIGH') return 'warning';
-  return '';
 }
 
 function priorityLabel(priority: MaintenanceBoardRequest['priority']) {
@@ -146,14 +135,14 @@ export function PropertyMaintenanceList({
                       </Link>
                     </td>
                     <td data-cell="amount">
-                      <span className={`badge ${priorityTone(request.priority)}`}>
+                      <Badge tone={priorityTones[request.priority]}>
                         {priorityLabel(request.priority)}
-                      </span>
+                      </Badge>
                     </td>
                     <td data-cell="status">
-                      <span className={`badge ${statusTone(request.status)}`}>
+                      <Badge tone={statusTones[request.status]}>
                         {statusLabel(request.status)}
-                      </span>
+                      </Badge>
                     </td>
                     <td data-cell="sub">
                       {request.vendor?.name ?? request.vendorName ?? 'Unassigned'}

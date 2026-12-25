@@ -36,17 +36,9 @@ export function FileRow({
   );
 }
 
-export function PhotoTile({
-  caption,
-  shade,
-  wide,
-}: {
-  caption?: string;
-  shade?: 'a' | 'b' | 'c' | 'd';
-  wide?: boolean;
-}) {
+export function PhotoTile({ caption, wide }: { caption?: string; wide?: boolean }) {
   return (
-    <div className={cx('photo', shade && shade !== 'a' && shade, wide && 'wide')}>
+    <div className={cx('photo', wide && 'wide')}>
       {caption && <span className="caption">{caption}</span>}
     </div>
   );

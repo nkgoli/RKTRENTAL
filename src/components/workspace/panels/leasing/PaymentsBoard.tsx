@@ -51,7 +51,7 @@ export type RecordTarget = { open: boolean; leaseId?: string };
 
 const unitPill: Record<BoardUnit['status'], { tone: BadgeTone; label: string }> = {
   LATE: { tone: 'danger', label: 'Late' },
-  DUE: { tone: 'info', label: 'Due' },
+  DUE: { tone: 'neutral', label: 'Due' },
   CURRENT: { tone: 'success', label: 'Current' },
   ENDED: { tone: 'neutral', label: 'Ended' },
 };
@@ -179,8 +179,16 @@ export function PaymentsBoard({
 
   const actions = (
     <>
+      <Button href="/integrations" variant="secondary" size="sm">
+        Settings
+      </Button>
+      {remindersHref && (
+        <Button href={remindersHref} variant="secondary" size="sm">
+          Reminders &amp; history
+        </Button>
+      )}
       <Button
-        variant="primary"
+        variant="secondary"
         size="sm"
         disabled={activeGroups.length === 0}
         onClick={() => {
@@ -191,20 +199,12 @@ export function PaymentsBoard({
         Create a charge
       </Button>
       <Button
-        variant="secondary"
+        variant="primary"
         size="sm"
         disabled={payableGroups.length === 0}
         onClick={() => setPayment({ leaseId: defaultPayable })}
       >
         Record payment
-      </Button>
-      {remindersHref && (
-        <Button href={remindersHref} variant="secondary" size="sm">
-          Reminders &amp; history
-        </Button>
-      )}
-      <Button href="/integrations" variant="ghost" size="sm">
-        Settings
       </Button>
     </>
   );

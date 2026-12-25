@@ -376,7 +376,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
                   </td>
                   <td>
                     {row.status && (
-                      <Badge tone={row.status === 'leased' ? 'success' : 'info'}>
+                      <Badge tone={row.status === 'leased' ? 'success' : 'neutral'}>
                         {row.status === 'leased' ? 'Leased' : 'Listed'}
                       </Badge>
                     )}
@@ -511,7 +511,7 @@ export function CompsWorkbench(props: WorkbenchProps) {
                 <h3>{props.unitLabel} against nearby comps</h3>
                 {props.filterSummary && <p className={styles.caption}>{props.filterSummary}</p>}
               </div>
-              <Badge tone={summary ? 'info' : 'warning'}>
+              <Badge tone={summary ? 'neutral' : 'warning'}>
                 {summary ? countComps(summary.count) : 'No comps'}
               </Badge>
             </div>

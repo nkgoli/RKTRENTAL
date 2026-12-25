@@ -36,7 +36,10 @@
 }
 /* The button's text ends on the card's line. */
 .subjectActions :global(.btn-ghost) {
-  margin-right: -15px;
+  margin-right: calc(-1 * var(--btn-edge));
+}
+.subjectActions > :last-child {
+  justify-self: end;
 }
 /* Comp filters share the subject card, under a hairline. */
 .subjectFilters {
@@ -305,7 +308,10 @@
     max-width: none;
   }
   .subjectActions :global(.btn-ghost) {
-    margin: 0 0 0 -15px;
+    margin: 0 0 0 calc(-1 * var(--btn-edge));
+  }
+  .subjectActions > :last-child {
+    justify-self: start;
   }
   .filterFields {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -41,7 +41,7 @@ export function leaseStatusBadge(
       };
     return { tone: 'success', label };
   }
-  return { tone: lease.status === 'DRAFT' ? 'info' : 'neutral', label };
+  return { tone: 'neutral', label };
 }
 
 export type AgreementState = {

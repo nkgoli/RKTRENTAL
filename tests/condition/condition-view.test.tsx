@@ -296,9 +296,11 @@ describe('photos from a phone', () => {
     );
     expect(screen.queryByText('Sending…')).toBeNull();
     expect(actions.loadConditionAction).toHaveBeenCalledTimes(1);
-    const free = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(free);
-    expect(free.defaultPrevented).toBe(false);
+    await waitFor(() => {
+      const free = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(free);
+      expect(free.defaultPrevented).toBe(false);
+    });
   });
 
   it('can be sent again when the connection was lost, or left out', async () => {

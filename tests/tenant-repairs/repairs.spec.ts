@@ -77,8 +77,8 @@ test('Alex reports a repair with a photo, then follows the manager status change
   await page.screenshot({ path: 'test-results/tenant-repair-form.png', fullPage: true });
   await page.getByRole('button', { name: 'Send', exact: true }).click();
 
-  await expect(page).toHaveURL(/\/repairs\?notice=submitted/);
   await expect(page.getByText('Repair reported.')).toBeVisible();
+  await expect(page).toHaveURL(/\/repairs$/);
   const card = page.locator('article').filter({ hasText: title });
   await expect(card.getByRole('heading', { name: title, exact: true })).toBeVisible();
   for (const words of ['Received', 'Power', 'Bathroom', `${title}. It started on Monday.`])

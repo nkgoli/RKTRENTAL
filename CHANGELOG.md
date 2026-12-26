@@ -415,6 +415,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Show all** in a tenant's history really shows all notes. Only the twelve latest entries could be seen before.
 - In the lease builder, a long property name is shortened instead of the unit after it.
 - A text field with a mistake in it has a red frame, as lists and notes do. Only the words below it were red.
+- What came of a payment or a repair report is said once. When a tenant's page loaded again, which phones do by themselves, it said "Payment of $1,850 submitted" once more, confetti included.
 - On a phone, **Review reminder** next to a late charge no longer runs into **Details**.
 - A column of the repair board says **None on this page** when its repairs are on another page. It used to say "No requests".
 - Home counts occupied homes the way the property pages do, so the total and the list below it agree.

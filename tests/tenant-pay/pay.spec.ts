@@ -176,7 +176,6 @@ test('one native payment reaches its receipt and a retry cannot charge again', a
       return events.map((event) => event.defaultPrevented);
     });
   expect(prevented).toEqual([false, true]);
-  await expect(page).toHaveURL(/notice=paid#payment-result$/);
   await expect(page.getByText('Payment received.')).toBeVisible();
   expect(await prisma.payment.count({ where: paidHere })).toBe(1);
   expect(posts).toBe(1);
@@ -208,7 +207,6 @@ test('native failure returns visible focused feedback without charging or auto r
     .getByRole('dialog', { name: 'Confirm payment' })
     .getByRole('button', { name: /^Pay \$/ })
     .click();
-  await expect(page).toHaveURL(/notice=payment-failed#payment-result$/);
   await expect(page.locator('#payment-result').getByRole('alert')).toContainText(
     'Nothing was charged.',
   );
@@ -257,7 +255,7 @@ test('a bank account is added, paid with and removed', async ({ page }) => {
   await page.screenshot({ path: 'test-results/tenant-pay-no-method.png', fullPage: true });
 
   await add(page, 'bank account', '6789');
-  await expect(page).toHaveURL(/\/pay\?method=[^&]+&notice=method-added/);
+  await expect(page).toHaveURL(/\/pay\?method=[^&]+$/);
   await expect(page.getByRole('radio', { name: /^Bank transfer.+••••6789/ })).toBeChecked();
   await sendFromBank(page, '500.00');
   await expect(page.getByText('Bank payment started.')).toBeVisible();
@@ -284,7 +282,6 @@ test('a declined card can be followed by another one', async ({ page }) => {
   await add(page, 'card', '0002');
   await expect(page.getByRole('radio', { name: /••••0002/ })).toBeChecked();
   await confirmPayment(page);
-  await expect(page).toHaveURL(/notice=failed-declined#payment-result$/);
   await expect(page.locator('#payment-result').getByRole('alert')).toContainText(
     'The payment didn’t go through: declined by the bank. Nothing was charged.',
   );
@@ -307,7 +304,6 @@ test('partial ACH payment navigates directly to pending receipt feedback', async
   await signIn(page);
   await page.goto('/pay');
   await sendFromBank(page, '500.00');
-  await expect(page).toHaveURL(/notice=pending#payment-result$/);
   await expect(page.getByText('Bank payment started.')).toBeVisible();
   await expect(receipts(page).first()).toContainText('On its way $500');
   const payments = await prisma.payment.findMany({ where: paidHere });
@@ -315,6 +311,14 @@ test('partial ACH payment navigates directly to pending receipt feedback', async
   expect(payments[0].status).toBe('PENDING');
   expect(Number(payments[0].amount)).toBe(500);
   await page.screenshot({ path: 'test-results/tenant-pay-pending.png', fullPage: true });
+
+  // It is said once: a phone loads the page again by itself.
+  await expect(page).toHaveURL(/\/pay#payment-result$/);
+  await page.reload();
+  await expect(receipts(page).first()).toContainText('On its way $500');
+  await expect(page.getByRole('button', { name: /^Pay \$/ })).toBeEnabled();
+  await expect(page.getByText('Bank payment started.')).toHaveCount(0);
+  await expect(page.getByText(/^Payment of .+ submitted$/)).toHaveCount(0);
 });
 
 test('nobody is asked again for money that is on its way', async ({ page, context }) => {

@@ -44,6 +44,14 @@ export function TenantShell({
   const title = tenantTitle(pathname);
   const bar = useRef<HTMLElement>(null);
   useSection(pathname);
+  // What just happened is said once. A phone loads the page again by itself, days later.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const said = url.searchParams.get('notice');
+    if (!said || said === 'role') return;
+    url.searchParams.delete('notice');
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
   // A line under the bar only where something has gone under it.
   useEffect(() => {
     const mark = () => bar.current?.toggleAttribute('data-over', window.scrollY > 0);

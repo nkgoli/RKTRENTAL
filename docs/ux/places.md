@@ -328,7 +328,8 @@ They are drawn for a phone and stay one column on a larger screen.
   `providerOf` (`src/lib/payments/provider.ts`) says who takes a landlord's payments, and with what.
   A credit card says what it costs on top (`src/lib/payments/card-fee.ts`).
 - **Paying, reporting and commenting** are plain forms. The server answers with a redirect to the page
-  that says what came of it (`?notice=`), so a reload never sends anything twice.
+  that says what came of it (`?notice=`), so a reload never sends anything twice. The shell takes
+  `notice` out of the address, so a reload doesn't say it twice either.
 - **A slow phone** shows a form before its script is there. `useEarly` (`src/components/ui/early.ts`)
   hands over what was entered by then. A form that keeps its answers in state needs it.
 - **A repair** has no columns for what it is, where, and whether somebody may come in. They head its

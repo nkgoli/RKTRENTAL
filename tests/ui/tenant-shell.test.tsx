@@ -34,6 +34,7 @@ const links = () =>
 beforeEach(() => {
   pathname = '/home';
   window.scrollY = 0;
+  window.history.replaceState(null, '', '/');
 });
 afterEach(cleanup);
 
@@ -49,6 +50,22 @@ describe('the bar above a tenant’s pages', () => {
     expect(bar().getByText('Alex Rivera')).toBeTruthy();
     expect(bar().getByRole('switch', { name: 'Email notices' })).toBeTruthy();
     expect(bar().getByRole('button', { name: 'Sign out' })).toBeTruthy();
+  });
+
+  it('doesn’t say again what just happened when the page loads once more', () => {
+    for (const [address, then] of [
+      ['/pay?notice=paid#payment-result', '/pay#payment-result'],
+      ['/pay?method=added&notice=method-added', '/pay?method=added'],
+      ['/pay?now=1', '/pay?now=1'],
+      // This one stays until it is dismissed.
+      ['/home?notice=role', '/home?notice=role'],
+    ]) {
+      window.history.replaceState({ router: 'its own' }, '', address);
+      show();
+      expect(window.location.href.replace(window.location.origin, '')).toBe(then);
+      expect(window.history.state).toEqual({ router: 'its own' });
+      cleanup();
+    }
   });
 
   it('says how much is unread', () => {

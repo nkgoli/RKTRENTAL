@@ -137,14 +137,20 @@ test('a tenant knows what late rent costs before it is late, and after', async (
   await fits(page);
 
   await page.context().clearCookies();
-  const late = await rented(dueOn(-9, -10, -11, -12));
+  const due = dueOn(-9, -10, -11, -12);
+  const late = await rented(due);
   await since(late.organizationId, day(-30));
   await signInTo(page, '/payments', late.manager, PASSWORD);
   await round(page);
   await page.context().clearCookies();
   await signInTo(page, '/pay', late.tenant, PASSWORD);
-  await expect(page.getByText('$1,925').first()).toBeVisible();
-  await expect(page.getByText('Late fee', { exact: true })).toBeVisible();
+  const balance = page.getByRole('region', { name: 'Balance' });
+  await expect(balance).toContainText('$1,925');
+  await expect(balance.getByText('Late fee', { exact: true })).toBeVisible();
+  // Once the next month has begun, its rent is on the ledger. It isn't due yet.
+  await expect(balance.getByText(/^Another \$1,850 is due [A-Z][a-z]+ \d+$/)).toHaveCount(
+    due.getUTCMonth() === today.getUTCMonth() ? 0 : 1,
+  );
   await seen(page);
   await fits(page);
 });

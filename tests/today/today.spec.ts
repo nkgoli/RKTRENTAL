@@ -38,7 +38,10 @@ for (const [width, height] of [
     const rows = (group: string) => page.getByRole('region', { name: group }).getByRole('listitem');
     await expect(rows('Now')).toHaveCount(2);
     await expect(rows('Now').nth(0)).toContainText('No heat');
-    await expect(rows('Now').nth(1)).toContainText(/\$3,\d\d\d(\.\d\d)? late/);
+    // Two months of rent. On the first, this month's isn't late yet.
+    const late =
+      new Date().getUTCDate() === 1 ? /\$1,\d{3}(\.\d\d)? late/ : /\$3,\d{3}(\.\d\d)? late/;
+    await expect(rows('Now').nth(1)).toContainText(late);
     const month = page.getByRole('complementary', { name: / rent$/ });
     await expect(month).toContainText('of $5,550');
     await check(page);

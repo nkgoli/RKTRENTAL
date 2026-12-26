@@ -60,6 +60,7 @@ const fixture = () => ({
   over: false,
   autopay: { homes: [], next: [], covers: false, failed: false } as TenantPayView['autopay'],
   alsoDueCents: 0,
+  later: [] as TenantPayView['later'],
   settled: { dueDate: new Date('2026-10-01'), way: false },
   next: { dueDate: new Date('2026-12-01'), amountCents: 256047 },
   amountDue: {
@@ -99,6 +100,41 @@ it('asks for what is left, and says what it is made of', async () => {
   expect(html).toContain('data-mark="soon"');
   expect(text).not.toContain('Autopay');
   expect(text).not.toContain('None yet');
+});
+
+it('says when something is due that can wait', async () => {
+  const view = fixture();
+  view.later = [
+    { dueDate: new Date('2026-11-23'), cents: 256047 },
+    { dueDate: new Date('2026-12-15'), cents: 4000 },
+  ];
+  expect(wordsOf(await see({ ...view, alsoDueCents: 12500 }))).toContain(
+    'On its way−$250Another $2,560.47 is due November 23Another $40 is due December 15' +
+      'Another $125 is due after this',
+  );
+  // With all that can be paid by hand it is one of the lines.
+  const next = {
+    ...november(),
+    ...{ chargeId: 'december', label: 'December rent', dueDate: new Date('2026-11-23') },
+    ...{ paidCents: 0, outstandingCents: 256047, leftCents: 256047 },
+  };
+  const all = async () => {
+    const open = { ...view.amountDue, lines: [november(), next], totalDueCents: 437094 };
+    return wordsOf(await see({ ...view, open }, undefined, '1'));
+  };
+  const text = await all();
+  expect(text).toContain(
+    'Balance$4,370.94Due November 1No late fee if paid by November 6' +
+      'November rent$500 paid$2,060.47December rentDue November 23$2,560.47On its way',
+  );
+  expect(text).not.toContain('Another');
+  // From that day on it is due like the rest.
+  vi.setSystemTime(new Date('2026-11-23T12:00:00Z'));
+  expect(await all()).toContain('December rent$2,560.47');
+  // The day above says it for all that is due on it.
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
+  next.dueDate = november().dueDate;
+  expect(await all()).toContain('December rent$2,560.47');
 });
 
 it('says one untouched rent once, and turns red after the grace period', async () => {

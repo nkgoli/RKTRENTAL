@@ -211,10 +211,14 @@ test('a deposit from before the app doesn’t cover all of it', async ({ page })
   const { propertyId } = morgan;
   await db.property.update({ where: { id: propertyId }, data: { state: 'FL', city: 'Miami' } });
   // Closed before there were statements: nothing has been begun for this one.
-  const yesterday = new Date(Date.parse(new Date().toISOString().slice(0, 10)) - 86_400_000);
+  // It was yesterday, or today on the first: they owe the rent of this month.
+  const yesterday = Date.parse(new Date().toISOString().slice(0, 10)) - 86_400_000;
   await db.lease.update({
     where: { id: leaseId },
-    data: { status: 'TERMINATED', moveOutDate: yesterday },
+    data: {
+      status: 'TERMINATED',
+      moveOutDate: new Date(Math.max(yesterday, first(0).getTime())),
+    },
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await signInTo(page, `/leases/${leaseId}/deposit`, morgan.email, PASSWORD);

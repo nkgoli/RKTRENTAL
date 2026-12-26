@@ -123,6 +123,18 @@ export function Deposit({ deposit, now }: { deposit: TenantDeposit; now: Date })
   );
 }
 
+/** What is due besides what is asked for. */
+export const Besides = ({ pay, now }: { pay: TenantPayView; now: Date }) => (
+  <>
+    {pay.later.map(({ dueDate, cents }) => (
+      <p key={dueDate.getTime()}>
+        Another {formatUsd(cents)} is due {nearDay(dueDate, now)}
+      </p>
+    ))}
+    {pay.alsoDueCents > 0 && <p>Another {formatUsd(pay.alsoDueCents)} is due after this</p>}
+  </>
+);
+
 /** How they stand with the rent, and the button to pay it where there is something to pay. */
 export function Rent({
   pay,
@@ -151,7 +163,7 @@ export function Rent({
           const text = autopayText(payment, now);
           return <p key={text}>{text}</p>;
         })}
-      {pay.alsoDueCents > 0 && <p>Another {formatUsd(pay.alsoDueCents)} is due after this</p>}
+      <Besides pay={pay} now={now} />
       {link && state.pay && (
         <a className="btn btn-primary" href={TENANT.pay}>
           {state.pay}

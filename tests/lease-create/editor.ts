@@ -70,8 +70,9 @@ export async function sign(page: Page, name: string) {
 
 /** Nothing on the page as it stands breaks the accessibility rules. */
 export async function seen(page: Page) {
-  // The title arrives after the page itself.
+  // The title arrives after the page itself, and the page after its outline.
   await expect(page).toHaveTitle(/\S/);
+  await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
   // A button that was just turned on is still changing color.
   await page.evaluate(() =>
     Promise.all(

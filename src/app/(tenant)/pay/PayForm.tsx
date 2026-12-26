@@ -28,7 +28,7 @@ export function PayForm({
   asked: string;
   /** The most that can be paid. */
   totalDueCents: number;
-  /** What it starts with: less than that where autopay pays the rest. */
+  /** What it starts with: less than that where the rest can wait, or autopay pays it. */
   askedCents?: number;
   /** What a credit card costs on top, in hundredths of a percent. */
   feeRate: number;

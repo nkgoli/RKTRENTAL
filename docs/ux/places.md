@@ -315,7 +315,8 @@ They are drawn for a phone and stay one column on a larger screen.
 - **How the rent stands** is worked out once, by `rentState` (`src/lib/tenant-pay/state.ts`): the
   color, the words and the button. It is on Home and, while nothing is due, on Payments.
   `loadTenantPayView` has the last rent that is paid (`settled`) and the next one, less what was paid
-  ahead (`next`).
+  ahead (`next`). While something is due, what is due after it isn't asked for but named with its day
+  (`later`), and can be paid by hand with it (`open`).
 - **Receipts** are named after what they paid, by the order in which the ledger settles charges
   (`buildReceipts`).
 - **Autopay** (`/pay/autopay?home=<unit>`) is one form for one home. `agreement`

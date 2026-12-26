@@ -76,6 +76,10 @@
 .rent .facts :is(dt, small) {
   color: inherit;
 }
+/* What comes after the rows isn't about the last of them. */
+.rent .facts + p {
+  margin-top: 12px;
+}
 
 /* The rent of a lease, and what comes after it: that breaks in the middle where it has to. */
 .price {

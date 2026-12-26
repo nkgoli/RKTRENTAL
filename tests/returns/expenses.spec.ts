@@ -206,13 +206,14 @@ test('a category narrows the list down, and goes along to other pages and ranges
     },
   );
 
-  await page.getByRole('link', { name: 'YTD', exact: true }).click();
-  await expect(page).toHaveURL(/category=TAXES&period=YTD$/);
+  // Not this year's: that one has no taxes yet when it has just begun.
+  await page.getByRole('link', { name: '2Y', exact: true }).click();
+  await expect(page).toHaveURL(/category=TAXES&period=2Y$/);
   await expect.poll(kinds).toEqual(['Property taxes']);
   await page.getByRole('combobox', { name: 'Property' }).selectOption({ label: 'Maple Court' });
-  await expect(page).toHaveURL(/period=YTD&category=TAXES&property=seed-property-maple$/);
+  await expect(page).toHaveURL(/period=2Y&category=TAXES&property=seed-property-maple$/);
   await bars.getByRole('link', { name: 'Property taxes, show all' }).click();
-  await expect(page).toHaveURL(/period=YTD&property=seed-property-maple$/);
+  await expect(page).toHaveURL(/period=2Y&property=seed-property-maple$/);
   await expect.poll(async () => (await kinds()).length).toBeGreaterThan(1);
 });
 

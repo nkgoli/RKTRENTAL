@@ -53,6 +53,7 @@ const pay = () => ({
   graceDays: 5,
   over: false,
   alsoDueCents: 0,
+  later: [] as { dueDate: Date; cents: number }[],
   autopay: {
     homes: [],
     next: [] as { who: string | null; cents: number; on: Date }[],
@@ -216,6 +217,10 @@ describe('a tenant’s home', () => {
     // What another lease of theirs is owed is said as well.
     expect(wordsOf(await seeHome({ ...home(), pay: { ...pay(), alsoDueCents: 7_500 } }))).toContain(
       'Another $75 is due after this',
+    );
+    const later = [{ dueDate: day('2026-11-23'), cents: 198_000 }];
+    expect(wordsOf(await seeHome({ ...home(), pay: { ...pay(), later } }))).toContain(
+      '$1,980 was due November 1Another $1,980 is due November 23Pay November',
     );
   });
 

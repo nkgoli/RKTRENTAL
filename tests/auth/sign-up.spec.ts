@@ -131,8 +131,10 @@ for (const [device, width] of [
       });
       expect(lease).toMatchObject({ status: 'ACTIVE', eSignStatus: 'SIGNED_ELSEWHERE' });
       expect(lease.documents.map(({ name }) => name)).toEqual(['Whitfield lease.pdf']);
-      // The deposit is held. Rent begins with the next month.
-      expect(lease.charges.map(({ kind }) => kind)).toEqual(['DEPOSIT']);
+      // The deposit is held. Rent begins with the next first of a month, and that can be today.
+      expect(lease.charges.map(({ kind }) => kind).toSorted()).toEqual(
+        new Date().getUTCDate() === 1 ? ['DEPOSIT', 'RENT'] : ['DEPOSIT'],
+      );
       expect(lease.payments.map(({ amount }) => Number(amount))).toEqual([1500]);
       expect(await client.user.count({ where: { email: dana, role: 'TENANT' } })).toBe(1);
       const view = page.getByRole('link', { name: 'View', exact: true });

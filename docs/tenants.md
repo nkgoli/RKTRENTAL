@@ -27,6 +27,8 @@ Everything starts here, and the arrow at the top of every other page leads back.
 
 - See what is due and when, what a late fee would be and after which day, and
   your receipts. Once you are paid up, the next rent can be paid early.
+- When something is late, the page asks for that and says when the next rent is
+  due. To pay both at once, change the amount.
 - A payment goes to rent first, then to your deposit, then to fees and other
   charges.
 - Cash, checks and other money you gave your manager directly are among the

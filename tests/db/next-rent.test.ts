@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
+import { rentState } from '@/lib/tenant-pay';
 import { loadTenantPayView, payRent } from '@/lib/tenant-pay/service';
 import { savedMethod } from './landlord';
 
@@ -223,6 +224,139 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the next rent (PostgreS
     await alex.pay(id, '1850.00', '2026-12-29');
     const { amountDue } = await alex.view('2026-12-29T16:00:00Z');
     expect(amountDue.lines.map(({ kind }) => kind)).toEqual(['LATE_FEE', 'OTHER']);
+  });
+
+  describe('that the ledger has since the first, and is due later in the month', () => {
+    /** Due on the 23rd. December's is late, and had a fee. */
+    async function late() {
+      const alex = await renter();
+      const id = await alex.lease({ startDate: '2026-12-23', rentDueDay: 23 });
+      await alex.asked('2026-12-23T15:00:00Z');
+      await alex.owe(id, '75.00', '2026-12-29', 'LATE_FEE');
+      const seen = async (now: string) => {
+        const { amountDue, later, open } = await alex.view(now);
+        return {
+          asks: amountDue.totalDueCents,
+          due: amountDue.dueDate?.toISOString().slice(0, 10),
+          kinds: amountDue.lines.map(({ kind }) => kind),
+          later: later.map(({ dueDate, cents }) => [dueDate.toISOString().slice(0, 10), cents]),
+          open: open.totalDueCents,
+        };
+      };
+      return { ...alex, leaseId: id, seen };
+    }
+    const january = ['2027-01-23', 185_000];
+
+    it('waits until that day for whoever is late with rent', async () => {
+      const { leaseId, pay, seen, view } = await late();
+      for (const now of ['2027-01-01T00:00:00Z', '2027-01-20T15:00:00Z', '2027-01-22T23:59:59Z']) {
+        expect(await seen(now)).toEqual({
+          asks: 192_500,
+          due: '2026-12-23',
+          kinds: ['RENT', 'LATE_FEE'],
+          later: [january],
+          open: 377_500,
+        });
+        const page = await view(now);
+        expect(rentState(page, new Date(now))).toEqual({
+          mark: 'late',
+          title: '$1,925 is late',
+          line: 'December rent and late fee',
+          pay: 'Pay $1,925',
+        });
+      }
+      expect(await seen('2027-01-23T00:00:00Z')).toMatchObject({
+        asks: 377_500,
+        due: '2026-12-23',
+        kinds: ['RENT', 'LATE_FEE', 'RENT'],
+        later: [],
+      });
+      // Once they aren't late any more it is the next rent, as for everybody else.
+      await pay(leaseId, '1925.00', '2027-01-02');
+      expect(await seen('2027-01-02T15:00:00Z')).toEqual({
+        asks: 185_000,
+        due: '2027-01-23',
+        kinds: ['RENT'],
+        later: [],
+        open: 185_000,
+      });
+    });
+
+    it('is asked for with a fee in the days in which it is announced', async () => {
+      const { leaseId, pay, seen } = await late();
+      await pay(leaseId, '1850.00', '2026-12-30');
+      const fee = { asks: 7_500, due: '2026-12-29', kinds: ['LATE_FEE'], open: 192_500 };
+      expect(await seen('2027-01-05T15:00:00Z')).toEqual({ ...fee, later: [january] });
+      expect(await seen('2027-01-19T23:59:59Z')).toEqual({ ...fee, later: [january] });
+      expect(await seen('2027-01-20T00:00:00Z')).toEqual({
+        ...fee,
+        asks: 192_500,
+        kinds: ['LATE_FEE', 'RENT'],
+        later: [],
+      });
+      // What is on its way for it is said, so what it is for is there too.
+      await pay(leaseId, '1000.00', '2027-01-15', 'PENDING');
+      expect(await seen('2027-01-15T15:00:00Z')).toEqual({
+        asks: 92_500,
+        due: '2026-12-29',
+        kinds: ['LATE_FEE', 'RENT'],
+        later: [],
+        open: 92_500,
+      });
+    });
+
+    it('is listed by its day with whatever else can wait', async () => {
+      const { leaseId, owe, pay, seen } = await late();
+      await owe(leaseId, '40.00', '2027-01-23', 'OTHER');
+      await owe(leaseId, '20.00', '2027-02-10', 'OTHER');
+      expect(await seen('2027-01-05T15:00:00Z')).toMatchObject({
+        asks: 192_500,
+        later: [
+          ['2027-01-23', 189_000],
+          ['2027-02-10', 2_000],
+        ],
+        open: 383_500,
+      });
+      // On the day of the rent it is the rent that counts.
+      await pay(leaseId, '1925.00', '2027-01-06');
+      await owe(leaseId, '30.00', '2027-01-25', 'OTHER');
+      expect(await seen('2027-01-23T00:00:00Z')).toMatchObject({
+        asks: 189_000,
+        kinds: ['RENT', 'OTHER'],
+        later: [
+          ['2027-01-25', 3_000],
+          ['2027-02-10', 2_000],
+        ],
+      });
+    });
+
+    it('is what they are asked for when nothing is due before it', async () => {
+      const { leaseId, owe, pay, seen } = await late();
+      await pay(leaseId, '1925.00', '2026-12-30');
+      await owe(leaseId, '40.00', '2027-01-15', 'OTHER');
+      const all = { due: '2027-01-15', kinds: ['OTHER', 'RENT'], later: [] };
+      expect(await seen('2027-01-05T15:00:00Z')).toEqual({ ...all, asks: 189_000, open: 189_000 });
+      // Also with a part of it on its way.
+      await pay(leaseId, '1000.00', '2027-01-14', 'PENDING');
+      expect(await seen('2027-01-05T15:00:00Z')).toEqual({ ...all, asks: 89_000, open: 89_000 });
+    });
+
+    it('can still be paid with the rest', async () => {
+      const { id: tenantId, leaseId, view } = await late();
+      const now = new Date('2027-01-05T15:00:00Z');
+      const by = { organizationId, tenantId };
+      const { asked, open } = await view(now.toISOString());
+      const paymentMethodId = await savedMethod(client, by, { type: 'card' });
+      const paid = await payRent(
+        { ...by, leaseId, asked, amountCents: open.totalDueCents, paymentMethodId },
+        { client, provider: new MockPaymentsProvider(), now },
+      );
+      expect(paid).toMatchObject({ status: 'SUCCEEDED', duplicate: false });
+      expect((await view(now.toISOString())).settled).toEqual({
+        dueDate: day('2027-01-23'),
+        way: false,
+      });
+    });
   });
 
   it('waits for a bank transfer to arrive', async () => {

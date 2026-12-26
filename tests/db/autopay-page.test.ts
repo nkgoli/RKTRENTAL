@@ -185,6 +185,73 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what tenants see of aut
       expect(later.autopay).toMatchObject({ failed: false, covers: true });
     }));
 
+  it('what it pays of a later rent, while an earlier one is late', () =>
+    rolledBack(prisma, async (client) => {
+      const h = await landlord(client);
+      const now = at('01-05T18:00');
+      // Rent is due on the 23rd, and December's isn't there.
+      const lease = await h.lease({ startDate: d('2026-12-23'), rentDueDay: 23 });
+      await h.view(lease.tenantId, at('12-23T18:00'));
+      const before = await h.view(lease.tenantId, now);
+      expect(seen(before, now)).toEqual({
+        title: 'December is late',
+        asks: RENT,
+        open: 2 * RENT,
+        next: [],
+      });
+      expect(before.later).toEqual([{ dueDate: d('2027-01-23'), cents: RENT }]);
+      await h.autopay(lease, { since: now, agreedAt: now });
+      const view = await h.view(lease.tenantId, now);
+      expect(seen(view, now)).toEqual({
+        title: 'December is late',
+        asks: RENT,
+        open: 2 * RENT,
+        next: [[null, RENT, '2027-01-23']],
+      });
+      expect(view.autopay.covers).toBe(false);
+      // That it is going to be paid says when it is due.
+      expect(view.later).toEqual([]);
+      expect(view.amountDue.lines.map(({ dueDate }) => day(dueDate))).toEqual(['2026-12-23']);
+      // What it pays for another home is for that one.
+      const other = await h.lease({ startDate: d('2027-01-23'), rentDueDay: 23 });
+      const { organizationId } = h;
+      await client.leaseTenant.create({
+        data: { organizationId, leaseId: other.id, tenantId: lease.tenantId },
+      });
+      const { unitId } = other;
+      await client.autopay.updateMany({ where: { tenantId: lease.tenantId }, data: { unitId } });
+      const both = await h.view(lease.tenantId, now);
+      expect(both.autopay.next).toMatchObject([{ leaseId: other.id, cents: RENT }]);
+      expect(both.leaseId).toBe(lease.id);
+      expect(both.later).toEqual(before.later);
+    }));
+
+  it('the rent and not what is due after it, while a fee is open', () =>
+    rolledBack(prisma, async (client) => {
+      const h = await landlord(client);
+      const { organizationId } = h;
+      const lease = await h.lease();
+      await h.autopay(lease);
+      const now = at('12-30T18:00');
+      await h.view(lease.tenantId, now);
+      const owe = (kind: 'LATE_FEE' | 'OTHER', amount: string, dueDate: Date) =>
+        client.charge.create({
+          data: {
+            ...{ organizationId, leaseId: lease.id, kind, amount, dueDate },
+            description: `${kind} ${amount}`,
+          },
+        });
+      await owe('LATE_FEE', '75.00', d('2026-12-07'));
+      await owe('OTHER', '40.00', d('2027-01-10'));
+      const view = await h.view(lease.tenantId, now);
+      expect(seen(view, now)).toMatchObject({
+        asks: 7_500,
+        open: RENT + 11_500,
+        next: [[null, RENT, '2027-01-01']],
+      });
+      expect(view.later).toEqual([{ dueDate: d('2027-01-10'), cents: 4_000 }]);
+    }));
+
   it('what it would be once they agree to the higher rent', () =>
     rolledBack(prisma, async (client) => {
       const h = await landlord(client);

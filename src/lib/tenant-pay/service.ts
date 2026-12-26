@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { loadAutopay, type AutopayHome, type PlannedPayment } from '@/lib/autopay/load';
-import { asPayments } from '@/lib/autopay/plan';
+import { asPayments, daysAfter } from '@/lib/autopay/plan';
 import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
 import { currentLease, isFormerLease } from '@/lib/leases/current';
@@ -24,6 +24,7 @@ import {
   rentDueDate,
   rentSchedule,
   settledCents,
+  startOfUtcDay,
   toCents,
   toLedgerCharge,
   toLedgerPayment,
@@ -51,6 +52,7 @@ import {
   lastRentPaid,
   validatePayAmount,
   type AmountDue,
+  type DueLine,
   type PayMethodType,
   type Receipt,
 } from './core';
@@ -125,9 +127,11 @@ export type TenantPayView = {
   graceDays: number;
   /** What the first rent that is asked for costs more after a day; null once that is added. */
   lateFee: { chargeId?: string; cents: number; after: Date; automatic: boolean } | null;
-  /** What is asked for: neither what is on its way, nor what autopay is going to pay. */
+  /** What is asked for: not what is on its way, what autopay is going to pay, or what can wait. */
   amountDue: AmountDue;
-  /** What they can pay by hand: also what autopay would. */
+  /** What can wait, by the day it is due. What autopay is going to pay of it is left out. */
+  later: { dueDate: Date; cents: number }[];
+  /** What they can pay by hand: also what autopay would, and what can wait. */
   open: AmountDue;
   autopay: {
     /** The homes they rent, each with its autopay. */
@@ -316,21 +320,60 @@ function lateFeeOf({ lease, ledger }: Account, automatic: boolean): TenantPayVie
   return fee && { chargeId: rent.charge.id, ...fee, automatic };
 }
 
+const sameDay =
+  (day: Date) =>
+  ({ dueDate }: { dueDate: Date }) =>
+    dueDate.getTime() === day.getTime();
+
+/**
+ * What is due apart from what can wait. The ledger has a month's rent since the first, whatever day it is
+ * due on. While something else is due, it is asked for in the days in which rent is announced, and only
+ * from its own day on when there is rent from before. What money is on its way for stays with it.
+ */
+function inTime(due: AmountDue, now: Date): { asks: AmountDue; later: DueLine[] } {
+  const today = startOfUtcDay(now);
+  const open = due.lines.filter(({ leftCents }) => leftCents > 0);
+  const rentIsDue = open.some(({ kind, dueDate }) => kind === 'RENT' && dueDate <= today);
+  const until = rentIsDue ? today : daysAfter(today, RENT_DUE_DAYS);
+  // When nothing is due by then, what comes next is what they are asked for.
+  if (!due.dueDate || due.dueDate > until) return { asks: due, later: [] };
+  const later = open.filter(
+    ({ dueDate, leftCents, outstandingCents }) => dueDate > until && leftCents === outstandingCents,
+  );
+  const asks = {
+    ...due,
+    lines: due.lines.filter((line) => !later.includes(line)),
+    totalDueCents: later.reduce((cents, line) => cents - line.leftCents, due.totalDueCents),
+  };
+  return { asks, later };
+}
+
 /**
  * An account without what autopay is going to pay: that is not asked for, just like what is on its way.
- * Only rent that the ledger has by now can be part of it.
+ * Only rent that is asked for by now can be part of it.
  */
-function withAutopay(account: Account, planned: PlannedPayment[]) {
+function withAutopay(account: Account, planned: PlannedPayment[], now: Date) {
   const { lease, ledger, due } = account;
+  const asked = inTime(due, now);
   const covered = planned.filter(
     ({ leaseId, dueDate }) =>
       leaseId === lease.id &&
-      due.lines.some((line) => line.kind === 'RENT' && line.dueDate.getTime() === dueDate.getTime()),
+      asked.asks.lines.filter(sameDay(dueDate)).some(({ kind }) => kind === 'RENT'),
   );
-  if (!covered.length) return { ...account, asks: due, covered };
+  if (!covered.length) return { ...account, ...asked, covered };
   const payments = [...ledger.payments, ...asPayments(covered)];
-  const asks = { ...buildAmountDue(ledger.charges, payments), pendingCents: due.pendingCents };
-  return { ...account, ledger: { ...ledger, payments }, asks, covered };
+  const left = { ...buildAmountDue(ledger.charges, payments), pendingCents: due.pendingCents };
+  return { ...account, ...inTime(left, now), ledger: { ...ledger, payments }, covered };
+}
+
+/** What can wait, day by day, less what is going to be paid of it. */
+function byDay(later: DueLine[], planned: PlannedPayment[]): TenantPayView['later'] {
+  const days = new Map(later.map(({ dueDate }) => [dueDate.getTime(), dueDate]));
+  return [...days.values()].flatMap((dueDate) => {
+    const open = later.filter(sameDay(dueDate)).reduce((sum, line) => sum + line.leftCents, 0);
+    const paid = planned.filter(sameDay(dueDate)).reduce((sum, { cents }) => sum + cents, 0);
+    return open > paid ? [{ dueDate, cents: open - paid }] : [];
+  });
 }
 
 /** What should have been paid by now, less what is on its way. */
@@ -360,7 +403,7 @@ export async function loadTenantPayView(
     );
   const homes = await loadAutopay(organizationId, tenantId, now, { client });
   const planned = homes.flatMap((home) => home.planned);
-  const asked = accounts.map((account) => withAutopay(account, planned));
+  const asked = accounts.map((account) => withAutopay(account, planned, now));
   // What has been owed longest comes first, so a balance from before a renewal is still payable.
   // What is left of a lease that is over comes last: it never stands in the way of the rent.
   const firstOf = (dayOf: (account: (typeof asked)[number]) => Date | null) =>
@@ -376,9 +419,8 @@ export async function loadTenantPayView(
     asked.find(({ lease }) => lease.id === current?.id) ??
     asked.find(({ due }) => due.pendingCents > 0) ??
     asked.at(-1)!;
-  const { lease, due, asks, covered } = account;
+  const { lease, due, asks, later, covered } = account;
   const others = asked.filter((other) => other.lease.id !== lease.id);
-  const [later] = planned;
   const provider = await providerOf(organizationId, { client });
   const [methods, unconfirmed, automatic, rateIn] = await Promise.all([
     savedMethods({ organizationId, tenantId }, provider, client),
@@ -396,6 +438,10 @@ export async function loadTenantPayView(
     graceDays: daysOfGrace(feeTerms(lease)),
     lateFee: isOver(account) ? null : lateFeeOf(account, automatic),
     amountDue: asks,
+    later: byDay(
+      later,
+      planned.filter(({ leaseId }) => leaseId === lease.id),
+    ),
     open: due,
     asked: askedFor(due),
     over: isOver(account),
@@ -409,7 +455,7 @@ export async function loadTenantPayView(
       homes,
       next: covered.length
         ? covered
-        : planned.filter(({ dueDate }) => dueDate.getTime() === later.dueDate.getTime()),
+        : planned.filter(({ dueDate }) => dueDate.getTime() === planned[0].dueDate.getTime()),
       covers: covered.length > 0,
       failed: asks.lines.some(
         ({ kind, leftCents, dueDate }) =>

@@ -21,7 +21,7 @@ import {
   type TenantPayView,
 } from '@/lib/tenant-pay';
 import { Fact, Facts } from '../_components/Facts';
-import { Payments, Rent, Section } from '../_components/parts';
+import { Besides, Payments, Rent, Section } from '../_components/parts';
 import styles from '../tenant.module.css';
 import { PayForm } from './PayForm';
 import { PaymentNotice } from './PaymentNotice';
@@ -136,6 +136,9 @@ function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
                 <>
                   {line.label}
                   {line.paidCents > 0 && <small>{formatUsd(line.paidCents)} paid</small>}
+                  {dueDate && line.dueDate > dueDate && line.dueDate > startOfUtcDay(now) && (
+                    <small>Due {day(line.dueDate)}</small>
+                  )}
                   {feeOf && feeOf === line.chargeId && <small>{later}</small>}
                 </>
               }
@@ -159,7 +162,7 @@ function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
           ))}
         </Facts>
       )}
-      {pay.alsoDueCents > 0 && <p>Another {formatUsd(pay.alsoDueCents)} is due after this</p>}
+      <Besides pay={pay} now={now} />
     </section>
   );
 }
@@ -258,6 +261,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
       : {
           ...loaded,
           amountDue: loaded.open,
+          later: [],
           autopay: { ...loaded.autopay, next: [], covers: false },
         };
   const open = view.amountDue.totalDueCents > 0;

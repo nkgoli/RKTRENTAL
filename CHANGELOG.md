@@ -235,6 +235,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Tenants know ahead: the Pay page and the email about rent that is due say how much the fee is and from when. The email about late rent says how much of it is the fee.
 - A payment goes to rent first, then to deposits, then to fees and other charges. It used to go to whatever was oldest, so a late fee nobody had paid made the next month's rent late too.
 - A tenant with an unpaid fee can pay the next rent from three days before it is due. The Pay page only asked for the fee until then.
+- A tenant who is late is asked for what is due now. Rent due on the 23rd used to be asked for with it from the first of that month. Their pages say when the next one is due, and all of it can still be paid at once.
 - New migration `20261225230000_automatic_late_fees`.
 
 ### Listings

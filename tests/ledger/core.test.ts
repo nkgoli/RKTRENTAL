@@ -611,6 +611,28 @@ describe('what is left of a lease that is over', () => {
     expect(owedCents(lease, [january, deposit], [paid, back], asOf)).toBe(150000);
   });
 
+  it('has nothing left of a deposit once it is settled, but what was taken off it', () => {
+    const by = { depositReturnId: 'return' };
+    const settled = { ...deposit, ...by };
+    const september = charge('RENT', 185000, '2026-09-01');
+    const paid = pay(185000, 'SUCCEEDED', '2026-09-01');
+    const held = { ...pay(150000, 'REFUNDED', '2026-10-05'), ...by };
+    // They left on September 12, and none of this is rent that went back.
+    expect(owedCharges(over, [settled, september], [paid, held])).toEqual([
+      { ...settled, amountCents: 0, returnedCents: 150000 },
+      september,
+    ]);
+    const cleaning = { ...charge('OTHER', 30000, '2026-10-05'), ...by };
+    const kept = (cents: number) => ({ ...pay(cents, 'SUCCEEDED', '2026-10-05'), ...by });
+    const all = [settled, september, cleaning];
+    expect(owedCents(over, all, [paid, held, kept(30000)], asOf)).toBe(0);
+    // It took more than was held.
+    expect(owedCents(over, all, [paid, kept(20000)], asOf)).toBe(10000);
+    // Nobody had ever paid it, and nobody is asked to any more.
+    expect(owedCents(over, [settled, september], [paid], asOf)).toBe(0);
+    expect(owedCents(over, [deposit, september], [paid], asOf)).toBe(150000);
+  });
+
   it('knows a payment that was made twice from the deposit', () => {
     const owed = (refundedAt: string | null) =>
       owedCents(

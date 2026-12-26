@@ -5,6 +5,7 @@
 import {
   computeBalance,
   formatUsd,
+  isFromDeposit,
   monthKey,
   onItsWay,
   type ChargeKindName,
@@ -198,7 +199,7 @@ export type Receipt = {
   /** What the card cost on top. */
   cardFeeCents: number;
   status: PaymentStatusName;
-  statusLabel: 'Paid' | 'On its way' | 'Failed' | 'Refunded';
+  statusLabel: 'Paid' | 'On its way' | 'Failed' | 'Refunded' | 'Settled';
   date: Date;
   /** "Autopay", or "Check 1042" where the manager said so. What they noted about it stays with them. */
   method?: string;
@@ -224,16 +225,25 @@ export function buildReceipts(ledgers: Ledger[], limit = 6): Receipt[] {
       return payments.map((payment): Receipt => {
         const names = covered.get(payment.id ?? '');
         const counts = payment.status === 'SUCCEEDED' || payment.status === 'PENDING';
+        const settled = payment.status === 'REFUNDED' && Boolean(payment.depositReturnId);
         const reason = payment.status === 'FAILED' && failureText(payment.failure);
         return {
           paymentId: payment.id,
-          label: names ? namesOf(names) : counts ? 'Paid ahead' : 'Payment',
+          label: names
+            ? namesOf(names)
+            : counts
+              ? 'Paid ahead'
+              : settled
+                ? 'Security deposit'
+                : 'Payment',
           amountCents: payment.amountCents,
           cardFeeCents: payment.cardFeeCents ?? 0,
           status: payment.status,
-          statusLabel: STATUS_LABEL[payment.status],
+          statusLabel: settled ? 'Settled' : STATUS_LABEL[payment.status],
           date: payment.paidAt ?? payment.createdAt ?? new Date(0),
-          ...(payment.autopayRunId || (payment.paidWith && payment.paidWith !== 'OTHER')
+          ...(payment.autopayRunId ||
+          isFromDeposit(payment) ||
+          (payment.paidWith && payment.paidWith !== 'OTHER')
             ? { method: paymentMethod(payment) }
             : {}),
           ...(reason ? { reason } : {}),

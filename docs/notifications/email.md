@@ -15,6 +15,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 | Link to apply  | Whoever asks for it                              | **Apply** on the page of a home that is listed                                      |
 | Question       | Whoever listed the home                          | Somebody asks one on its page                                                       |
 | Application    | Whoever invited them or listed the home          | Somebody applies                                                                    |
+| Condition      | Managers, or the tenants who have a login        | The other side confirms how a home was at a move-in or move-out                     |
 | Test           | The manager who asks for it                      | **Send test email** in Integrations                                                 |
 
 - A tenant without a login gets one when their lease is sent. The same email lets them choose a password and then opens the lease. An owner without a password is let in the same way.
@@ -112,6 +113,7 @@ Every email is a row in `EmailDelivery`: who it went to, its text, and `status` 
 | `src/lib/notifications/notices.ts`, `run.ts`  | What goes out by itself: the rules, and what is due                    |
 | `src/lib/autopay/mail.ts`                     | What a tenant hears about their autopay                                |
 | `src/lib/listings/{apply,news}.ts`            | The link to apply, and what a landlord hears about a listing           |
+| `src/lib/condition/news.ts`                   | What both sides hear about a move-in or move-out                       |
 | `src/lib/mail/batch.ts`                       | Sends all of these, each once, and tries again what failed             |
 | `src/lib/notifications/daily.ts`              | The hourly look, started by `src/instrumentation.ts`                   |
 | `src/lib/notifications/reminder-transport.ts` | The SMTP connection                                                    |

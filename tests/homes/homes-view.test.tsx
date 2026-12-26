@@ -33,7 +33,7 @@ import { follow } from '@/components/shell/go';
 import { ToastProvider } from '@/components/ui';
 import type { Homes } from '@/lib/homes/types';
 import { pressButton } from '../press';
-import { building, home, homesOf, repair, today, TODAY, until, vacant } from './sample';
+import { building, condition, home, homesOf, repair, today, TODAY, until, vacant } from './sample';
 
 const late = home('2b', {
   people: [{ id: 'dana', name: 'Dana Das', phone: '(512) 555-0142', email: 'dana@example.com' }],
@@ -284,6 +284,51 @@ describe('one home', () => {
       'Leasing2 applicants',
       'LeasingNo applicants',
     ]);
+  });
+
+  it('leads to how it was when somebody moved in or out', () => {
+    const alex = { id: 'alex', name: 'Alex Rivera', phone: null, email: null };
+    const homes = homesOf(
+      building([
+        home('1a', {
+          people: [alex],
+          condition: [
+            condition('MOVE_IN', { LANDLORD: TODAY, TENANT: TODAY }),
+            condition('MOVE_OUT', { TENANT: TODAY }),
+            condition('MOVE_IN', null, { leaseId: 'lease-2', who: ['Mia Chen', 'Sam Reed'] }),
+          ],
+        }),
+        vacant('1b', { condition: [condition('MOVE_OUT')] }),
+        home('2a'),
+      ]),
+    );
+    const { unmount } = show('/properties?home=1a', homes);
+    const section = panel('Maple Court 1A')
+      .getByRole('heading', { name: 'Condition' })
+      .closest('section')!;
+    // Whose it is only has to be said of those who don't live there yet.
+    expect(section.textContent).toBe(
+      'ConditionMove-inConfirmedMove-outWaiting for youMove-inMia Chen, Sam ReedNot started',
+    );
+    expect(
+      within(section)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual([
+      '/leases/lease-1/condition?at=move-in',
+      '/leases/lease-1/condition?at=move-out',
+      '/leases/lease-2/condition?at=move-in',
+    ]);
+    unmount();
+    // The home is free again; they left a few days ago.
+    const free = show('/properties?home=1b', homes);
+    expect(
+      panel('Maple Court 1B').getByRole('heading', { name: 'Condition' }).closest('section')!
+        .textContent,
+    ).toBe('ConditionMove-outAlex Rivera12 photos, 3 notes');
+    free.unmount();
+    show('/properties?home=2a', homes);
+    expect(panel('Maple Court 2A').queryByRole('heading', { name: 'Condition' })).toBeNull();
   });
 
   it('takes tenants who have signed a lease already, once it is free', async () => {

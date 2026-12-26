@@ -24,7 +24,7 @@ const managerRoutes = [
   '/more',
 ];
 
-const tenantRoutes = ['/home', '/pay', '/lease', '/repairs'];
+const tenantRoutes = ['/home', '/pay', '/lease', '/condition', '/deposit', '/repairs'];
 
 function matchesRoute(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);

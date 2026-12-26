@@ -17,7 +17,7 @@ export async function requireActor(): Promise<FileActor | Response> {
   if (!session) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   return actorFromSession(session);
 }
-const TARGETS: FileTargetKind[] = ['lease', 'property', 'unit', 'expense'];
+const TARGETS: FileTargetKind[] = ['lease', 'property', 'unit', 'expense', 'deduction'];
 
 export function parseTarget(params: URLSearchParams): FileTarget | Response {
   const kind = params.get('targetType') ?? params.get('kind');
@@ -91,7 +91,7 @@ export function publicDocument(d: StoredDocument) {
 }
 export function fileResponse(
   body: Uint8Array,
-  d: StoredDocument,
+  d: Pick<StoredDocument, 'name' | 'mimeType'>,
   disposition: 'inline' | 'attachment',
 ): Response {
   const encoded = encodeURIComponent(d.name);

@@ -65,6 +65,8 @@ export type LedgerCharge = {
   description?: string | null;
   /** What `owedCharges` took off it because it was given back. */
   returnedCents?: Cents;
+  /** The return that settled this deposit, or that this was taken off. */
+  depositReturnId?: string | null;
 };
 
 export type LedgerPayment = {
@@ -90,6 +92,8 @@ export type LedgerPayment = {
   checkNumber?: string | null;
   /** For managers: a tenant never sees it. */
   note?: string | null;
+  /** The return that settled a deposit: this was held until then, or it is what was kept of it. */
+  depositReturnId?: string | null;
 };
 
 export type NewCharge = {
@@ -233,6 +237,14 @@ export const heldPaymentRef = (leaseId: string) => manualPaymentRef(`${leaseId}$
 export const isHeld = ({ providerReference }: { providerReference?: string | null }) =>
   Boolean(providerReference?.endsWith(HELD));
 export const refundRef = (paymentId: string, key: string) => `refund:${paymentId}:${key}`;
+/** What was held of a payment until its deposit was settled, once that is a payment of its own. */
+export const settledRef = (paymentId: string, returnId: string) =>
+  `deposit:${paymentId}:${returnId}`;
+/** What was kept of a deposit, on one of the leases it paid for. */
+export const keptRef = (returnId: string, leaseId: string) => `kept:${returnId}:${leaseId}`;
+/** Either of the two: money that was here already, and not sent by anybody. */
+export const isFromDeposit = ({ providerReference }: Pick<LedgerPayment, 'providerReference'>) =>
+  /^(deposit|kept):/.test(providerReference ?? '');
 
 // ---------------------------------------------------------------------------------------- charges
 
@@ -507,6 +519,13 @@ export function ledgerReach(
 /** A deposit can go back this many days before the last day, or before the move-out is recorded. */
 export const DEPOSIT_BACK_DAYS = 30;
 
+/** Nothing is owed on a deposit once it is settled, also where some of it was never paid. */
+export const isSettled = ({
+  kind,
+  depositReturnId,
+}: Pick<LedgerCharge, 'kind' | 'depositReturnId'>) =>
+  kind === 'DEPOSIT' && Boolean(depositReturnId);
+
 type EndedLease = Pick<
   LeaseTerms,
   'status' | 'startDate' | 'endDate' | 'moveOutDate' | 'term' | 'rentDueDay' | 'prorateLastMonth'
@@ -537,12 +556,12 @@ function rentAfterLeaving(
 export function owedCharges<
   T extends Pick<
     LedgerCharge,
-    'id' | 'kind' | 'dueDate' | 'coversThrough' | 'amountCents' | 'description'
+    'id' | 'kind' | 'dueDate' | 'coversThrough' | 'amountCents' | 'description' | 'depositReturnId'
   >,
 >(
   lease: EndedLease,
   charges: T[],
-  payments: Pick<LedgerPayment, 'status' | 'amountCents' | 'refundedAt'>[],
+  payments: Pick<LedgerPayment, 'status' | 'amountCents' | 'refundedAt' | 'depositReturnId'>[],
 ): (T & Pick<LedgerCharge, 'returnedCents'>)[] {
   if (lease.status !== 'ENDED' && lease.status !== 'TERMINATED') return charges;
   const last = startOfUtcDay(lastDay(lease));
@@ -550,7 +569,13 @@ export function owedCharges<
   const since = last.getTime() - DEPOSIT_BACK_DAYS * DAY_MS;
   // Nobody is asked for money because an old refund doesn't say when it was.
   let givenBack = payments
-    .filter((p) => p.status === 'REFUNDED' && (p.refundedAt?.getTime() ?? since) >= since)
+    .filter(
+      (p) =>
+        p.status === 'REFUNDED' &&
+        // What was held is off its deposit already, as a whole.
+        !p.depositReturnId &&
+        (p.refundedAt?.getTime() ?? since) >= since,
+    )
     .reduce((sum, p) => sum + p.amountCents, 0);
   const taken = goesOn(lease) && !lease.moveOutDate;
   const owed = charges.filter(
@@ -567,10 +592,10 @@ export function owedCharges<
       givenBack -= cents;
     }
   };
-  giveBack('DEPOSIT', ({ amountCents }) => amountCents);
+  giveBack('DEPOSIT', (charge) => (isSettled(charge) ? 0 : charge.amountCents));
   if (!taken) giveBack('RENT', (charge) => rentAfterLeaving(lease, charge));
   return owed.map((charge) => {
-    const returnedCents = returned.get(charge);
+    const returnedCents = isSettled(charge) ? charge.amountCents : returned.get(charge);
     return returnedCents
       ? { ...charge, amountCents: charge.amountCents - returnedCents, returnedCents }
       : charge;

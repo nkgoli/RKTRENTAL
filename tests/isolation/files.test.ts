@@ -21,6 +21,9 @@ const reads = [
   { works: landlords, send: (of: Office) => read(of.file.id) },
   { works: landlords, send: (of: Office) => read(of.file.photo) },
   { works: landlords, send: (of: Office) => read(of.file.receipt) },
+  // How a home was is seen by both sides, what a deposit pays for only once they are told.
+  { works: parties, send: (of: Office) => read(of.file.sink) },
+  { works: landlords, send: (of: Office) => read(of.file.bill) },
 ];
 const setCover = {
   send: (of: Office): [Request] => [
@@ -61,6 +64,10 @@ keepsLandlordsApart([
         works: landlords,
         send: (of) => [get('/api/files', { targetType: 'expense', targetId: of.expense })],
       },
+      {
+        works: landlords,
+        send: (of) => [get('/api/files', { targetType: 'deduction', targetId: of.deduction })],
+      },
     ],
     POST: [
       {
@@ -77,11 +84,23 @@ keepsLandlordsApart([
           post('/api/files', form({ targetType: 'expense', targetId: of.expense, file: pdf() })),
         ],
       },
+      {
+        send: (of) => [
+          post(
+            '/api/files',
+            form({ targetType: 'deduction', targetId: of.deduction, file: pdf() }),
+          ),
+        ],
+      },
     ],
   }),
   suite('api/files/[id]', () => import('@/app/api/files/[id]/route'), {
     GET: [...reads, { works: parties, send: (of) => read(of.file.lease, { meta: '1' }) }],
-    DELETE: [{ send: (of) => read(of.file.photo) }, { send: (of) => read(of.file.receipt) }],
+    DELETE: [
+      { send: (of) => read(of.file.photo) },
+      { send: (of) => read(of.file.receipt) },
+      { send: (of) => read(of.file.bill) },
+    ],
     PATCH: {
       send: (of) => [
         post('/api/files/x', { kind: 'ADDENDUM' }, 'PATCH'),

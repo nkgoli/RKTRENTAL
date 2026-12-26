@@ -519,11 +519,72 @@ export async function completeLandlord(
     data: { ...own, propertyId: court, label: `Guess of ${word}`, values: {} },
   });
 
+  // What a home was like as they moved in, and as somebody else moved out.
+  const conditionAt = async (leaseId: string, at: 'MOVE_IN' | 'MOVE_OUT') =>
+    (await client.conditionReport.create({ data: { ...own, leaseId, at } })).id;
+  const roomIn = async (reportId: string, name: string, position = 0) =>
+    (
+      await client.conditionRoom.create({
+        data: { ...own, reportId, name: `${name} ${word}`, position },
+      })
+    ).id;
+  const seenIn = async (roomId: string, who: typeof tess | null, text: string | null) =>
+    (
+      await client.conditionEntry.create({
+        data: {
+          ...{ ...own, roomId, text },
+          ...(who
+            ? { side: 'TENANT', by: who.name, byId: who.id }
+            : { side: 'LANDLORD', by: manager.name, byId: manager.id }),
+        },
+      })
+    ).id;
+  const movedIn = await conditionAt(signed, 'MOVE_IN');
+  const kitchen = await roomIn(movedIn, 'Kitchen');
+  const balcony = await roomIn(movedIn, 'Balcony', 1);
+  const seen = {
+    note: await seenIn(kitchen, null, `Scratch of ${word}`),
+    photo: await seenIn(kitchen, null, null),
+    hers: await seenIn(kitchen, tess, `Stain of ${word}`),
+    herPhoto: await seenIn(kitchen, tess, null),
+  };
+  const movedOut = await conditionAt(gone, 'MOVE_OUT');
+  const hall = await roomIn(movedOut, 'Hall');
+  await seenIn(hall, null, `Door of ${word} is broken`);
+  // His deposit, which nobody has given back yet.
+  const { id: depositReturn } = await client.depositReturn.create({
+    data: {
+      ...own,
+      leaseId: gone,
+      within: '30 days',
+      held: amount(1_300),
+      interest: amount(110),
+      sendTo: `9 ${word} Road, Austin, TX 78702`,
+      sendToBy: `Gus ${word}`,
+      sendToOn: ago(9),
+      replyTo: `100 ${word} Street`,
+    },
+  });
+  const { id: deduction } = await client.depositDeduction.create({
+    data: {
+      ...own,
+      returnId: depositReturn,
+      what: `Door for ${word}`,
+      amount: amount(260),
+      roomId: hall,
+    },
+  });
+
   // Files. What is in them has the word as well.
   const storage = createStorageAdapter();
   const file = async (
     target:
-      { leaseId: string } | { propertyId: string } | { unitId: string } | { expenseId: string },
+      | { leaseId: string }
+      | { propertyId: string }
+      | { unitId: string }
+      | { expenseId: string }
+      | { conditionEntryId: string }
+      | { depositDeductionId: string },
     kind: 'LEASE' | 'ID' | 'PHOTO' | 'RECEIPT',
     over: Partial<Prisma.DocumentUncheckedCreateInput> = {},
     picture?: Buffer,
@@ -560,16 +621,17 @@ export async function completeLandlord(
   const room = await file({ unitId: units.vacant }, 'PHOTO', { sortOrder: 0 });
   const leak = await file({ unitId: units.signed }, 'PHOTO', { sortOrder: 0 });
   const receipt = await file({ expenseId: expense }, 'RECEIPT');
-  // One that can be looked at. Where it was taken is nobody's business.
-  const view = await file(
-    { unitId: units.vacant },
-    'PHOTO',
-    { sortOrder: 1 },
-    await sharp({ create: { width: 60, height: 40, channels: 3, background: '#7799aa' } })
-      .withExif({ IFD0: { ImageDescription: `Window of ${word}` } })
-      .jpeg()
-      .toBuffer(),
-  );
+  const bill = await file({ depositDeductionId: deduction }, 'RECEIPT');
+  // Some that can be looked at. Where they were taken is nobody's business.
+  const picture = await sharp({
+    create: { width: 60, height: 40, channels: 3, background: '#7799aa' },
+  })
+    .withExif({ IFD0: { ImageDescription: `Window of ${word}` } })
+    .jpeg()
+    .toBuffer();
+  const view = await file({ unitId: units.vacant }, 'PHOTO', { sortOrder: 1 }, picture);
+  const sink = await file({ conditionEntryId: seen.photo }, 'PHOTO', {}, picture);
+  await file({ conditionEntryId: seen.herPhoto }, 'PHOTO', {}, picture);
   // One that has just been uploaded, and that the app doesn't know of yet.
   const uploaded = `org/${organizationId}/lease/${signed}/${randomUUID()}-new.pdf`;
   await storage.put(uploaded, Buffer.from('%PDF-1.4\n%%EOF\n'), 'application/pdf');
@@ -821,9 +883,13 @@ export async function completeLandlord(
       view: view.id,
       leak: leak.id,
       receipt: receipt.id,
+      bill: bill.id,
+      sink: sink.id,
       key: paper.storageKey,
       uploaded,
     },
+    condition: { report: movedIn, room: kitchen, empty: balcony, ...seen },
+    deduction,
     listing: { ...asks, landlord: landlordSlug, home: homeSlug, photo: toLet.home.photos[0].id },
     question: question!,
     vendor: { pipes: vendor, wires: otherVendor },

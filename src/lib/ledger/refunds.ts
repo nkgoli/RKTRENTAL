@@ -36,6 +36,8 @@ export async function fitRefunds(
 ): Promise<boolean> {
   const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
   if (payment.status !== 'SUCCEEDED' && payment.status !== 'REFUNDED') return false;
+  // What was held of a deposit went with its statement.
+  if (payment.depositReturnId) return false;
   const { organizationId, leaseId } = payment;
   const parts = await partsOf(tx, paymentId);
   const apart = sumOf(parts.map(({ amount }) => amount));
@@ -139,6 +141,7 @@ export async function refundPayment(
         include: { paymentMethod: true },
       });
       if (!row) throw new Error('Payment not found');
+      if (row.depositReturnId) throw new Error('Payment belongs to a settled deposit');
       if (await tx.payment.findUnique({ where: { providerReference: reference } }))
         return DUPLICATE;
       const plan = planRefund(

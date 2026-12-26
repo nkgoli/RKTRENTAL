@@ -95,7 +95,12 @@ export function actualReturnsService(
       loans,
     ] = await Promise.all([
       client.charge.findMany({
-        where: { organizationId, leaseId: { in: leaseIds } },
+        where: {
+          organizationId,
+          leaseId: { in: leaseIds },
+          // Nothing goes to a deposit any more once it is settled.
+          NOT: { kind: 'DEPOSIT', depositReturnId: { not: null } },
+        },
         select: {
           id: true,
           leaseId: true,
@@ -120,6 +125,7 @@ export function actualReturnsService(
           organizationId,
           leaseId: { in: leaseIds },
           status: { in: ['PENDING', 'FAILED', 'REFUNDED'] },
+          depositReturnId: null,
           OR: [{ paidAt: inPeriod }, { paidAt: null, createdAt: inPeriod }],
         },
         select: { status: true, amount: true },

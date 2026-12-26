@@ -1,4 +1,5 @@
 import { PrismaClient, type ExpenseCategory, type Prisma } from '@prisma/client';
+import { fillCondition } from '../scripts/demo-seed/condition';
 import { picturePng, type SceneName } from '../scripts/demo-seed/image';
 import type { Hue } from '../scripts/demo-seed/looks';
 import { hashPassword } from '../src/lib/auth/password';
@@ -488,11 +489,24 @@ async function main() {
   const storage = createStorageAdapter(process.env);
   for (const { id, body, mimeType } of files) await storage.put(`seed/${id}`, body, mimeType);
   const copies = await sampleCopies(days, files, storage);
-  if (!earlier)
+  if (!earlier) {
     await prisma.$transaction((tx) => createSample(tx, days, files, copies), {
       maxWait: 10_000,
       timeout: 120_000,
     });
+    // Alex and the landlord went through the home a day after the lease began.
+    await fillCondition(
+      {
+        leaseId: 'seed-lease-maple-11',
+        at: 'MOVE_IN',
+        on: days.before(alexTerm(days).startDate, -1, '15:20'),
+        confirmed: ['LANDLORD', 'TENANT'],
+        hue: 'mint',
+      },
+      { organizationId, id: 'seed-jordan-mills', name: 'Jordan Mills' },
+      { client: prisma, storage },
+    );
+  }
 
   await ensureStandardTemplate(organizationId, prisma);
   await setConnections();

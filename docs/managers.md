@@ -125,6 +125,14 @@ company and the number your tenants can call from their home page.
   lease in. **Add earlier rent** below it charges months from before that, up to
   a year back. Move the start of a running lease, and its deposit and fees are
   due on the new day, unless they are paid.
+- **Moving in and out** — **Condition** on a home, or on the page of its lease,
+  keeps how the home was when somebody moved in and how it is when they leave,
+  with photos and notes for each room. The rooms are there already; rename,
+  remove or add some. Tenants with a login add theirs on the same page. Press
+  **Confirm** when it is right: the other side is emailed, and once both have
+  confirmed, nothing can be changed any more. Whatever is added before that takes
+  both confirmations back. At a move-out the photos from the move-in stand beside
+  the new ones. **PDF** has all of it, with who added what and when.
 - **Applications** (`/applications`) — review applications, confirm the
   applicant's screening consent, then run screening. A current FCRA consent
   is required before the screening provider can be contacted.

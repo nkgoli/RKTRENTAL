@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { ConditionLine } from '@/lib/condition/core';
 import { wordsOf } from '../support/line';
 
 const fixture = vi.hoisted(() => ({
@@ -21,6 +22,9 @@ const fixture = vi.hoisted(() => ({
   owners: [] as { id: string; name: string; email: string }[],
   /** The emails about it, newest first. */
   mails: [] as Record<string, unknown>[],
+  /** The condition reports of those who live there. */
+  condition: [] as ConditionLine[],
+  asked: [] as unknown[],
 }));
 const rowProps = vi.hoisted(() => [] as Record<string, unknown>[]);
 // Records what the server page hands the client ledger rows (it must stay serializable).
@@ -48,6 +52,12 @@ vi.mock('@/lib/db/client', () => ({
   },
 }));
 vi.mock('@/lib/mail/channel', () => ({ sessionChannel: async () => ({ mode: fixture.mode }) }));
+vi.mock('@/lib/condition/load', () => ({
+  conditionOf: async (...asked: unknown[]) => {
+    fixture.asked.push(asked);
+    return fixture.condition;
+  },
+}));
 vi.mock('@/lib/esign/service', () => ({
   SIGNED_LEASE_NAME: 'Signed lease agreement.pdf',
   sentCopyIsCurrent: async () => fixture.current,
@@ -191,6 +201,8 @@ beforeEach(() => {
     reopenable: false,
     mode: 'off',
     mails: [],
+    condition: [],
+    asked: [],
   });
   fixture.lease = {
     id: 'lease-1',
@@ -503,6 +515,40 @@ describe('lease workspace', () => {
     expect(html).not.toContain('Edit lease terms');
     expect(html).not.toContain('Upload lease document');
     expect(html).not.toContain('terminate lease');
+  });
+
+  it('leads to how the home was as they moved in and out', async () => {
+    expect(await render()).not.toContain('id="lease-condition"');
+    const line = { leaseId: 'lease-1', who: ['Alex Rivera'], due: false };
+    fixture.condition = [
+      {
+        ...line,
+        at: 'MOVE_IN',
+        progress: {
+          at: 'MOVE_IN',
+          photos: 12,
+          notes: 1,
+          confirmed: { LANDLORD: '2025-12-02', TENANT: null },
+          closed: false,
+        },
+      },
+      { ...line, at: 'MOVE_OUT', progress: null },
+    ];
+    const html = await render();
+    const section = html.slice(html.indexOf('id="lease-condition"'));
+    expect(text(section)).toContain('Condition Move-in Waiting for tenant Move-out Not started');
+    expect(section).toContain('href="/leases/lease-1/condition?at=move-in"');
+    expect(section).toContain('href="/leases/lease-1/condition?at=move-out"');
+    expect(fixture.asked.at(-1)).toEqual([
+      { organizationId: 'org-1', side: 'LANDLORD', id: 'user-owner' },
+      'lease-1',
+    ]);
+    // A draft has nobody in it yet, and the other tabs have no place for it.
+    fixture.asked = [];
+    await render({ tab: 'payments' });
+    fixture.lease.status = 'DRAFT';
+    await render();
+    expect(fixture.asked).toEqual([]);
   });
 
   it('heads the lease with its term, place, rent, payments state and an expiry warning', async () => {

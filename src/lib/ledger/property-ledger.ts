@@ -33,6 +33,8 @@ export type PaymentHistoryEntry = {
   date: Date | null;
   amountCents: Cents;
   status: LedgerPayment['status'];
+  /** It was held until its deposit was settled, or it is what was kept of that. */
+  ofDeposit: boolean;
   /** Why it failed: "Not enough money". */
   reason: string | null;
   method: string;
@@ -154,6 +156,7 @@ export function paymentHistory(
       date: p.paidAt ?? p.createdAt ?? null,
       amountCents: p.amountCents,
       status: p.status,
+      ofDeposit: Boolean(p.depositReturnId),
       reason: p.status === 'FAILED' ? failureText(p.failure) : null,
       method: paymentMethod(p),
       reference: describePayment(p),

@@ -4,6 +4,8 @@ import look from '@/components/look/look.module.css';
 import { TENANT } from '@/components/shell/nav';
 import { cx } from '@/components/ui/cx';
 import { requireTenantRole } from '@/lib/auth/access';
+import { conditionOf } from '@/lib/condition/load';
+import { personOf } from '@/lib/condition/store';
 import { formatDate } from '@/lib/properties/format';
 import { formatUsd, nearDay } from '@/lib/tenant-pay';
 import {
@@ -14,7 +16,7 @@ import {
   type FormerHomeView,
   type TenantHomeView,
 } from '@/lib/tenant-portal';
-import { Payments, Rent, Section, ToSign } from '../_components/parts';
+import { Conditions, Payments, Rent, Section, ToSign } from '../_components/parts';
 import styles from '../tenant.module.css';
 import { NewLease } from './NewLease';
 
@@ -153,6 +155,8 @@ export default async function TenantHomePage() {
   const toSign = leases.filter(({ state }) => state?.mine);
   if (!home && !toSign.length)
     return <EmptyState title="No active lease yet" action="Check again" href={TENANT.home} />;
+  const person = personOf(session);
+  const condition = home && person ? await conditionOf(person, home.leaseId, { now }) : [];
   const signed = leases.some(
     ({ lease, state }) => lease.id === home?.leaseId && !state?.open && state?.action,
   );
@@ -162,6 +166,7 @@ export default async function TenantHomePage() {
     <>
       {home && <Rent pay={home.pay} now={now} link />}
       <ToSign rows={toSign} now={now} />
+      <Conditions lines={condition} />
       {current &&
         (current.offer ? (
           <NewLease

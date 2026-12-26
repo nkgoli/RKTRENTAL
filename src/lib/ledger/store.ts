@@ -139,6 +139,7 @@ export const toLedgerCharge = (row: {
   dueDate: Date;
   coversThrough: Date | null;
   description: string | null;
+  depositReturnId: string | null;
 }): LedgerCharge => ({
   id: row.id,
   leaseId: row.leaseId,
@@ -148,6 +149,7 @@ export const toLedgerCharge = (row: {
   dueDate: row.dueDate,
   coversThrough: row.coversThrough,
   description: row.description,
+  depositReturnId: row.depositReturnId,
 });
 
 export const toLedgerPayment = (row: {
@@ -166,6 +168,7 @@ export const toLedgerPayment = (row: {
   paidWith?: LedgerPayment['paidWith'];
   checkNumber?: string | null;
   note?: string | null;
+  depositReturnId: string | null;
 }): LedgerPayment => ({
   id: row.id,
   leaseId: row.leaseId,
@@ -182,6 +185,7 @@ export const toLedgerPayment = (row: {
   paidWith: row.paidWith,
   checkNumber: row.checkNumber,
   note: row.note,
+  depositReturnId: row.depositReturnId,
 });
 
 /**
@@ -198,7 +202,13 @@ export async function leasesBehind(
   const [charged, paid] = await Promise.all([
     client.charge.groupBy({
       by: ['leaseId'],
-      where: { organizationId, lease, dueDate: { lte: asOf } },
+      where: {
+        organizationId,
+        lease,
+        dueDate: { lte: asOf },
+        // Nothing is owed on a deposit that is settled.
+        NOT: { kind: 'DEPOSIT', depositReturnId: { not: null } },
+      },
       _sum: { amount: true },
     }),
     client.payment.groupBy({

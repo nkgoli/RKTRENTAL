@@ -1,0 +1,163 @@
+import { PDFDocument } from 'pdf-lib';
+import sharp from 'sharp';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Entry } from '@/lib/condition/core';
+import { conditionPdf } from '@/lib/condition/pdf';
+import type { WebPicture } from '@/lib/storage/pictures';
+import { drawings, printedLines, printedText } from '../support/pdf';
+
+vi.mock('@/lib/db/client', () => ({ db: {} }));
+
+const NOW = new Date('2026-12-26T09:30:00Z');
+let picture: WebPicture;
+beforeAll(async () => {
+  const { data, info } = await sharp({
+    create: { width: 500, height: 312, channels: 3, background: '#fc8' },
+  })
+    .jpeg()
+    .toBuffer({ resolveWithObject: true });
+  picture = { body: data, width: info.width, height: info.height };
+});
+
+let count = 0;
+const entry = (over: Partial<Entry>): Entry => ({
+  id: `entry-${count++}`,
+  by: 'Jordan Mills',
+  side: 'LANDLORD',
+  on: '2026-01-02T15:00:00.000Z',
+  mine: false,
+  text: null,
+  photo: null,
+  ...over,
+});
+const room = (name: string, entries: Entry[], before: Entry[] = []) => ({
+  id: name,
+  name,
+  entries,
+  before,
+});
+const content = (over: Partial<Parameters<typeof conditionPdf>[0]> = {}) => ({
+  at: 'MOVE_IN' as const,
+  home: 'Maple Court 4B',
+  address: 'Maple Court, 214 Maple Ave, Unit 4B, Austin, TX 78704',
+  landlord: 'Harbor Homes LLC',
+  tenants: ['Alex Rivera', 'Zoë García'],
+  day: '2026-01-01',
+  report: { rooms: [], confirmed: { LANDLORD: null, TENANT: null } },
+  ...over,
+});
+const write = async (
+  over: Partial<Parameters<typeof conditionPdf>[0]>,
+  photos: Record<string, WebPicture> = {},
+) => PDFDocument.load(await conditionPdf(content(over), new Map(Object.entries(photos)), NOW));
+const images = (pdf: PDFDocument) =>
+  drawings(pdf).flatMap((page) => page.match(/\/Image\S* Do/g) ?? []).length;
+
+describe('a condition report as a PDF', () => {
+  it('says which home it is about, and lists each room with who saw what when', async () => {
+    const pdf = await write(
+      {
+        report: {
+          rooms: [
+            room('Kitchen', [
+              entry({ text: 'Small chip in the counter', by: 'Alex Rivera', side: 'TENANT' }),
+              entry({ photo: 'photo-1' }),
+              entry({ photo: 'photo-2', on: '2026-01-03T15:00:00.000Z' }),
+            ]),
+            room('Bathroom', []),
+          ],
+          confirmed: { LANDLORD: null, TENANT: null },
+        },
+      },
+      { 'photo-1': picture, 'photo-2': picture },
+    );
+    expect(pdf.getTitle()).toBe('Move-in condition, Maple Court 4B');
+    expect(pdf.getCreationDate()).toEqual(NOW);
+    const text = printedText(pdf);
+    for (const words of [
+      'Move-in condition',
+      'Maple Court, 214 Maple Ave, Unit 4B, Austin, TX 78704',
+      'January 1, 2026',
+      'Harbor Homes LLC',
+      'Alex Rivera and Zoë García',
+      'Small chip in the counter Alex Rivera, Jan 2, 2026',
+      'Jordan Mills, Jan 3, 2026',
+      'Bathroom Nothing added',
+    ])
+      expect(text).toContain(words);
+    expect(images(pdf)).toBe(2);
+    // Photos first, two to a row; what was written comes under them.
+    const lines = printedLines(pdf);
+    const y = (words: string) => lines.find((line) => line.text === words)!.y;
+    expect(y('Jordan Mills, Jan 2, 2026')).toBe(y('Jordan Mills, Jan 3, 2026'));
+    expect(y('Small chip in the counter')).toBeLessThan(y('Jordan Mills, Jan 2, 2026'));
+  });
+
+  it('puts the end of a stay beside its beginning', async () => {
+    const pdf = await write(
+      {
+        at: 'MOVE_OUT',
+        day: '2026-12-31',
+        report: {
+          rooms: [
+            room(
+              'Kitchen',
+              [entry({ text: 'Oven cleaned', on: '2026-12-20T15:00:00.000Z' })],
+              [entry({ photo: 'photo-1' }), entry({ text: 'Small chip' })],
+            ),
+            room('Entry', [entry({ text: 'Key is missing' })]),
+          ],
+          confirmed: { LANDLORD: null, TENANT: null },
+        },
+      },
+      { 'photo-1': picture },
+    );
+    const lines = printedLines(pdf);
+    const all = (words: string) => lines.filter((line) => line.text === words);
+    const [then, now] = [all('Move-in')[0], all('Move-out').find(({ size }) => size > 9)!];
+    expect(then.y).toBe(now.y);
+    const [cleaned] = all('Oven cleaned');
+    expect(cleaned.x).toBe(now.x);
+    expect(all('Small chip')[0].x).toBe(then.x);
+    // Nobody wrote anything down about the entry as they moved in.
+    const [nothing] = all('Nothing added');
+    expect(nothing.x).toBe(then.x);
+    expect(nothing.y).toBeCloseTo(all('Key is missing')[0].y, -1);
+    expect(images(pdf)).toBe(1);
+  });
+
+  it('names who confirmed it, and leaves a line for whoever has not', async () => {
+    const landlord = { by: 'Jordan Mills', on: '2026-01-02T18:20:00.000Z' };
+    const half = printedText(
+      await write({ report: { rooms: [], confirmed: { LANDLORD: landlord, TENANT: null } } }),
+    );
+    expect(half).toContain('Signatures Jordan Mills Landlord, January 2, 2026, 18:20:00 UTC');
+    expect(half).toContain('Tenant Date');
+    const both = printedText(
+      await write({
+        report: {
+          rooms: [],
+          confirmed: { LANDLORD: landlord, TENANT: { by: 'Alex Rivera', on: landlord.on } },
+        },
+      }),
+    );
+    expect(both).toContain('Confirmed Jordan Mills');
+    expect(both).toContain('Alex Rivera Tenant, January 2, 2026, 18:20:00 UTC');
+    expect(both).not.toMatch(/Signatures|Date$/);
+  });
+
+  it('says so when a photo can’t be opened, and writes what the fonts have', async () => {
+    const text = printedText(
+      await write({
+        day: null,
+        report: {
+          rooms: [room('Kitchen', [entry({ photo: 'gone' }), entry({ text: 'Oven 🔥 broken' })])],
+          confirmed: { LANDLORD: null, TENANT: null },
+        },
+      }),
+    );
+    expect(text).toContain('This photo can’t be opened. Jordan Mills, Jan 2, 2026');
+    expect(text).toContain('Oven \ufffd broken');
+    expect(text).not.toContain('Move-in Landlord');
+  });
+});

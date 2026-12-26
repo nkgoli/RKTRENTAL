@@ -72,7 +72,10 @@ test('manager reviews lease tabs, Alex Rivera detail, and uploads a lease docume
   const response = await page.request.get(href!);
   expect(response.ok()).toBe(true);
   expect(response.headers()['content-disposition']).toContain('attachment');
-  await page.request.delete(href!.replace('/download', ''));
+  // Other tests look at this lease as well.
+  const { origin } = new URL(page.url());
+  const gone = await page.request.delete(href!.replace('/download', ''), { headers: { origin } });
+  expect(gone.ok()).toBe(true);
 });
 
 test('lease pages require a manager session', async ({ page }) => {

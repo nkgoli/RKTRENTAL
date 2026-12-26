@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { FileAccess } from './access';
 import { assertDocumentAccess, assertTargetAccess } from './access';
 import type {
@@ -60,6 +60,8 @@ const HOLDS = {
   property: 'propertyId',
   unit: 'unitId',
   expense: 'expenseId',
+  condition: 'conditionEntryId',
+  deduction: 'depositDeductionId',
 } as const satisfies Record<FileTarget['kind'], keyof StoredDocument>;
 
 export function targetMatches(doc: StoredDocument, target: FileTarget): boolean {
@@ -152,15 +154,18 @@ export const TENANT_UPLOAD_KINDS: readonly DocumentKindValue[] = [
   'OTHER',
 ];
 
-/** What is uploaded, if somebody like this may upload it there. A cost has receipts and nothing else. */
+/**
+ * What is uploaded, if somebody like this may upload it there. A cost has receipts and nothing else, and
+ * so has what a deposit paid for. Photos of a room come by a way of their own (`condition/store.ts`).
+ */
 function kindFor(
   actor: FileActor,
   target: FileTarget,
   asked: DocumentKindValue | undefined,
 ): DocumentKindValue {
-  const ofCost = target.kind === 'expense';
+  const ofCost = target.kind === 'expense' || target.kind === 'deduction';
   const kind = asked ?? (ofCost ? 'RECEIPT' : 'OTHER');
-  if (!KINDS.includes(kind) || (kind === 'RECEIPT') !== ofCost)
+  if (!KINDS.includes(kind) || (kind === 'RECEIPT') !== ofCost || target.kind === 'condition')
     throw new StorageError(`Unknown kind "${kind}"`, 'VALIDATION', 400);
   assertUploadAllowed(actor, kind);
   return kind;
@@ -503,6 +508,8 @@ export class FileService {
     const document = await this.getDocument(actor, id);
     if (document.agreementFiles?.length)
       throw new StorageError('Agreement documents must be retained', 'FORBIDDEN', 403);
+    if (document.conditionEntryId)
+      throw new StorageError('Remove this photo where the condition is', 'FORBIDDEN', 403);
     if (this.repo.deleteWithStorage)
       return this.repo.deleteWithStorage(document, () => this.storage.delete(document.storageKey));
     await this.storage.delete(document.storageKey);
@@ -538,12 +545,22 @@ export async function createPrismaFileService(): Promise<FileService> {
       },
     },
   } as const;
+  /** What a deposit paid for keeps its files once its tenants have been told. */
+  const holdOpen = async (tx: Prisma.TransactionClient, deductionId: string) => {
+    const [found] = await tx.$queryRaw<{ sentAt: Date | null }[]>`
+      SELECT r."sentAt" FROM "DepositReturn" r
+      JOIN "DepositDeduction" d ON d."returnId" = r.id
+      WHERE d.id = ${deductionId} FOR UPDATE OF r`;
+    if (!found || found.sentAt)
+      throw new StorageError('This statement was sent. Reopen it first', 'FORBIDDEN', 403);
+  };
   const repo: DocumentRepository = {
     async create(input) {
       const { agreementFiles: _references, ...data } = input;
       void _references;
-      const row = await db.document.create({
-        data: { ...data, sizeBytes: BigInt(input.sizeBytes) },
+      const row = await db.$transaction(async (tx) => {
+        if (input.depositDeductionId) await holdOpen(tx, input.depositDeductionId);
+        return tx.document.create({ data: { ...data, sizeBytes: BigInt(input.sizeBytes) } });
       });
       return { ...row, sizeBytes: Number(row.sizeBytes) };
     },
@@ -654,6 +671,9 @@ export async function createPrismaFileService(): Promise<FileService> {
         const references = await tx.leaseAgreementFile.count({ where: { documentId: document.id } });
         if (references)
           throw new StorageError('Agreement documents must be retained', 'FORBIDDEN', 403);
+        if (document.depositDeductionId) await holdOpen(tx, document.depositDeductionId);
+        if (await tx.depositReturn.count({ where: { letterId: document.id } }))
+          throw new StorageError('A deposit statement that was sent must be retained', 'FORBIDDEN', 403);
         const shown = await copiesOf(tx, document.organizationId, document.id);
         await removeBytes();
         await tx.document.delete({ where: { id: document.id } });

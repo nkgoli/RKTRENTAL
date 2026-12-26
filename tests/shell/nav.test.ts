@@ -95,6 +95,7 @@ describe('the bar above a tenant’s page', () => {
     ['/pay/autopay', 'Autopay', '/pay'],
     ['/pay/methods', 'Payment methods', '/pay'],
     ['/pay/methods/test', 'Payment methods', '/pay'],
+    ['/condition', 'Condition', '/home'],
     ['/lease', 'Lease', '/home'],
     ['/repairs', 'Repairs', '/home'],
     ['/repairs/new', 'Report a repair', '/home'],

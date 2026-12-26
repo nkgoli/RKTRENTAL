@@ -7,8 +7,17 @@ const loaders = vi.hoisted(() => ({
   former: vi.fn(),
   lease: vi.fn(),
   agreements: vi.fn(),
+  condition: vi.fn(),
 }));
-vi.mock('@/lib/auth/access', () => ({ requireTenantRole: async () => ({ tenantId: 'own' }) }));
+vi.mock('@/lib/auth/access', () => ({
+  requireTenantRole: async () => ({
+    organizationId: 'org',
+    role: 'TENANT',
+    tenantId: 'own',
+    name: 'Live Tenant',
+  }),
+}));
+vi.mock('@/lib/condition/load', () => ({ conditionOf: loaders.condition }));
 vi.mock('@/lib/tenant-portal', async (original) => ({
   ...(await original<typeof import('@/lib/tenant-portal')>()),
   loadTenantHome: loaders.home,
@@ -21,6 +30,7 @@ vi.mock('@/components/lease-signing/LeaseAgreementList', () => ({
 vi.mock('@/app/(tenant)/home/actions', () => ({ answerOfferAction: vi.fn() }));
 import Home from '@/app/(tenant)/home/page';
 import Lease from '@/app/(tenant)/lease/page';
+import { condition } from '../homes/sample';
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
 const term = { start: day('2026-01-01'), end: day('2026-12-31'), monthly: null as Date | null };
@@ -164,6 +174,7 @@ beforeEach(() => {
   loaders.former.mockResolvedValue(null);
   loaders.lease.mockResolvedValue(lease());
   loaders.agreements.mockResolvedValue([]);
+  loaders.condition.mockResolvedValue([]);
 });
 
 describe('a tenant’s home', () => {
@@ -357,6 +368,41 @@ describe('a tenant’s home', () => {
     );
   });
 
+  it('asks for photos around a move, for as long as there is something to do', async () => {
+    const seen = async (...lines: ReturnType<typeof condition>[]) => {
+      loaders.condition.mockResolvedValue(lines);
+      const html = await seeHome();
+      // It stands right under the rent.
+      return [wordsOf(html).split('Pay November')[1].split('LeaseOpen')[0], html] as const;
+    };
+    const [words, html] = await seen(condition('MOVE_IN', null));
+    expect(words).toBe('Move-in conditionNot startedAdd photos');
+    expect(html).toContain('href="/condition?lease=lease-1&amp;at=move-in"');
+    expect(loaders.condition).toHaveBeenCalledWith(
+      { organizationId: 'org', side: 'TENANT', id: 'own', name: 'Live Tenant' },
+      'lease',
+      { now: new Date() },
+    );
+    const by = '2026-11-03';
+    expect((await seen(condition('MOVE_IN')))[0]).toBe(
+      'Move-in condition12 photos, 3 notesAdd photos',
+    );
+    // Long after the move, but somebody waits for them.
+    const later = { due: false };
+    expect((await seen(condition('MOVE_IN', { LANDLORD: by }, later)))[0]).toBe(
+      'Move-in conditionWaiting for youReview',
+    );
+    expect((await seen(condition('MOVE_OUT', { TENANT: by })))[0]).toBe(
+      'Move-out conditionOpenWaiting for your landlord',
+    );
+    for (const nothing of [
+      condition('MOVE_IN', {}, later),
+      condition('MOVE_IN', { TENANT: by }, later),
+      condition('MOVE_IN', { TENANT: by, LANDLORD: by }),
+    ])
+      expect((await seen(nothing))[0]).toBe('');
+  });
+
   it('shows somebody who moved out what is left to pay and their papers, not the home', async () => {
     const owing = {
       ...pay(),
@@ -396,6 +442,11 @@ describe('a tenant’s home', () => {
     expect(html).toContain('href="/lease?lease=left#documents"');
     left.pay = { ...paid(), over: true };
     expect(wordsOf(await seeHome(null))).toContain('All paidLease');
+    loaders.condition.mockResolvedValue([condition('MOVE_OUT', { LANDLORD: '2026-09-02' })]);
+    expect(wordsOf(await seeHome(null))).toContain(
+      'All paidMove-out conditionWaiting for youReviewLease',
+    );
+    expect(loaders.condition.mock.lastCall![1]).toBe('left');
   });
 });
 
@@ -423,6 +474,18 @@ describe('a tenant’s lease', () => {
       'href="/api/files/other/download" aria-label="Download Other document.txt"',
     );
     expect(html).not.toContain('id="photos"');
+  });
+
+  it('leads to how the home was as they moved in and out', async () => {
+    const by = '2026-11-03';
+    loaders.condition.mockResolvedValue([
+      condition('MOVE_IN', { TENANT: by, LANDLORD: by }, { due: false }),
+      condition('MOVE_OUT', null),
+    ]);
+    const html = await seeLease();
+    expect(wordsOf(html)).toContain('ConditionMove-inConfirmedMove-outNot startedFiles');
+    expect(html).toContain('href="/condition?lease=lease-1&amp;at=move-in"');
+    expect(html).toContain('href="/condition?lease=lease-1&amp;at=move-out"');
   });
 
   it('has who lives there, a notice, a number to call and photos when there are any', async () => {

@@ -1,5 +1,6 @@
 import type { DocumentKind, PrismaClient } from '@prisma/client';
 import { inShort, tenantAutopays } from '@/lib/autopay/office';
+import { conditionsIn } from '@/lib/condition/load';
 import { db } from '@/lib/db/client';
 import {
   addMonths,
@@ -216,6 +217,7 @@ export async function loadHomes(
     reminders,
     offers,
     autopays,
+    conditions,
   ] = await Promise.all([
     client.charge.findMany({ where: onLease }),
     client.payment.findMany({
@@ -299,6 +301,7 @@ export async function loadHomes(
       client,
       leaseIds: unitIds && leases.flatMap(({ id, status }) => (status === 'ACTIVE' ? id : [])),
     }),
+    conditionsIn(organizationId, ids, { client, now }),
   ]);
   const renewed = await draftRenewalSources(
     organizationId,
@@ -438,6 +441,7 @@ export async function loadHomes(
             bookedFor: repair.bookedFor && day(repair.bookedFor),
           })),
           draft: draftOf.get(unit.id) ?? null,
+          condition: conditions.get(unit.id) ?? [],
           ...wantedBy(unit.id, home),
           files: papers.slice(0, 6).map(({ id, name }) => ({ id, name })),
           photos: photosOf.get(unit.id) ?? 0,

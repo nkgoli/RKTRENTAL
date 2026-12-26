@@ -89,6 +89,19 @@ If your lease continues month to month after its end date, this page says since
 when, and the rent goes on until you move out or your next lease starts. For a
 month in which your lease starts or ends, you usually pay for those days only.
 
+## Moving in and out (`/condition`)
+
+Keep how your home is on the day you get the keys, and again when you give them
+back. **Home** leads there around both days, and **Your lease** at any time.
+
+- Add photos and notes to each room. Your manager adds theirs to the same page,
+  and everything says who added it and when.
+- Press **Confirm** when you agree with what is there. If anybody adds something
+  after that, both of you confirm again. Once you both have, nothing can be
+  changed any more.
+- When you leave, the photos from the day you moved in are beside the new ones.
+  **PDF** saves all of it.
+
 ## Repairs (`/repairs`)
 
 - **Report a repair** asks on one page what it is, where, what happened and how
@@ -107,6 +120,7 @@ month in which your lease starts or ends, you usually pay for those days only.
 You are emailed when a lease is ready to sign and when everyone has signed it.
 Your manager can also email or text you about overdue rent, and can turn on
 emails about rent that is due or late, news of your repairs and the end of
-your lease. **Email notices** in your account menu stops those; the emails you
+your lease. One comes when your manager has confirmed how your home was as you
+moved in or out. **Email notices** in your account menu stops those; the emails you
 need to sign in or to sign a lease still come, and so does what you have to know
 about your autopay. In sandbox/demo deployments nothing is emailed.

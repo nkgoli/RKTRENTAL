@@ -8,6 +8,7 @@ type Row = {
   id: string;
   amount: Prisma.Decimal;
   description: string | null;
+  depositReturnId: string | null;
 } & (
   | { charge: Prisma.ChargeGetPayload<object>['kind']; dueDate: Date; coversThrough: Date | null }
   | {
@@ -26,7 +27,7 @@ type Row = {
  * `LEFT JOIN (${await depositsIn(id, client, now)}) held ON held."paymentId" = p.id`.
  *
  * A lease's rows are read up to the payment that left nothing open once every deposit was due: no later
- * one can go to a deposit.
+ * one can go to a deposit. Nothing is held on a lease whose deposit is settled.
  */
 export async function depositsIn(
   organizationId: string,
@@ -38,8 +39,9 @@ export async function depositsIn(
       WITH mine AS (
         SELECT DISTINCT "leaseId" FROM "Charge"
         WHERE "organizationId" = ${organizationId} AND kind = 'DEPOSIT' AND amount > 0
+          AND "depositReturnId" IS NULL
       ), entry AS (
-        SELECT "leaseId", id, amount, description,
+        SELECT "leaseId", id, amount, description, "depositReturnId",
                kind::text AS charge, "dueDate", "coversThrough",
                NULL AS status, NULL::timestamp AS "paidAt", NULL::timestamp AS "refundedAt", "createdAt",
                "dueDate" - make_interval(days => ${EARLY_DAYS}::int) AS at,
@@ -47,7 +49,7 @@ export async function depositsIn(
         FROM "Charge" JOIN mine USING ("leaseId")
         WHERE "organizationId" = ${organizationId}
         UNION ALL
-        SELECT "leaseId", id, amount, NULL, NULL, NULL, NULL,
+        SELECT "leaseId", id, amount, NULL, "depositReturnId", NULL, NULL, NULL,
                status::text, "paidAt", "refundedAt", "createdAt",
                COALESCE("paidAt", "createdAt"),
                CASE status WHEN 'SUCCEEDED' THEN -amount ELSE 0 END, 0
@@ -69,7 +71,7 @@ export async function depositsIn(
       where: {
         organizationId,
         status: { in: ['ENDED', 'TERMINATED'] },
-        charges: { some: { kind: 'DEPOSIT', amount: { gt: 0 } } },
+        charges: { some: { kind: 'DEPOSIT', amount: { gt: 0 }, depositReturnId: null } },
       },
       select: {
         id: true,

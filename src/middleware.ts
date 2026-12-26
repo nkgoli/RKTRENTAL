@@ -109,6 +109,8 @@ export const config = {
     '/home/:path*',
     '/pay/:path*',
     '/lease/:path*',
+    '/condition/:path*',
+    '/deposit/:path*',
     '/repairs/:path*',
     '/api/:path*',
   ],

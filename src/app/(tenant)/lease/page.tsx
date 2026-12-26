@@ -6,6 +6,9 @@ import { TENANT } from '@/components/shell/nav';
 import { cx } from '@/components/ui/cx';
 import { Dots } from '@/components/ui/Dots';
 import { requireTenantRole } from '@/lib/auth/access';
+import { AT_NAME, conditionPath, progressText } from '@/lib/condition/core';
+import { conditionOf } from '@/lib/condition/load';
+import { personOf } from '@/lib/condition/store';
 import { homeName } from '@/lib/homes/plan';
 import { ordinal } from '@/lib/lease-create/format';
 import { hasStarted, pastEndDate } from '@/lib/leases/current';
@@ -15,7 +18,7 @@ import { callTo } from '@/lib/phone';
 import { formatBytes, formatDate, wholeDays } from '@/lib/properties/format';
 import { canPreview, loadTenantLease, type TenantLeaseView } from '@/lib/tenant-portal';
 import { Fact, Facts } from '../_components/Facts';
-import { Section, ToSign } from '../_components/parts';
+import { LANDLORD, Section, ToSign } from '../_components/parts';
 import { Photo } from '../_components/Photo';
 import styles from '../tenant.module.css';
 
@@ -171,6 +174,8 @@ export default async function TenantLeasePage({
     leaseAgreements(session),
   ]);
   const now = new Date();
+  const person = personOf(session);
+  const condition = view && person ? await conditionOf(person, view.leaseId, { now }) : [];
   const others = leases.filter(({ lease, state }) => !state?.open && lease.id !== view?.leaseId);
   return (
     <>
@@ -182,6 +187,20 @@ export default async function TenantLeasePage({
             state={leases.find(({ lease }) => lease.id === view.leaseId)?.state ?? null}
             now={now}
           />
+          {condition.length > 0 && (
+            <Section title="Condition">
+              {condition.map((line) => (
+                <p key={line.at} className={look.line}>
+                  <a className={styles.name} href={conditionPath('TENANT', line)}>
+                    {AT_NAME[line.at]}
+                  </a>
+                  <span className={look.mute}>
+                    {progressText(line.progress, 'TENANT', LANDLORD)}
+                  </span>
+                </p>
+              ))}
+            </Section>
+          )}
           <Documents documents={view.documents} />
           {view.photos.length > 0 && (
             <Section id="photos" title="Photos">

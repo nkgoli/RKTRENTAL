@@ -40,6 +40,8 @@ export type PaymentView = {
   dateLabel: string;
   amountCents: number;
   status: PaymentHistoryEntry['status'];
+  /** Held until its deposit was settled, or kept of that. */
+  ofDeposit?: boolean;
   /** Why it failed. */
   reason?: string | null;
   method: string;
@@ -59,6 +61,12 @@ export const PAYMENT_PILL: Record<PaymentView['status'], { tone: BadgeTone; labe
   REFUNDED: { tone: 'neutral', label: 'Refunded' },
 };
 
+/** Of a deposit, what was held is settled, and what paid for something is kept. */
+export const paymentPill = ({ status, ofDeposit }: Pick<PaymentView, 'status' | 'ofDeposit'>) =>
+  ofDeposit
+    ? { ...PAYMENT_PILL[status], label: status === 'REFUNDED' ? 'Settled' : 'Kept' }
+    : PAYMENT_PILL[status];
+
 export const STATUS_PILL: Record<StatementStatus, { tone: BadgeTone; label: string }> = {
   PAID: { tone: 'success', label: 'Paid' },
   PARTIAL: { tone: 'warning', label: 'Partially paid' },
@@ -67,11 +75,14 @@ export const STATUS_PILL: Record<StatementStatus, { tone: BadgeTone; label: stri
   DUE: { tone: 'neutral', label: 'Due' },
   SCHEDULED: { tone: 'neutral', label: 'Scheduled' },
   RETURNED: { tone: 'neutral', label: 'Returned' },
+  SETTLED: { tone: 'neutral', label: 'Settled' },
   WAIVED: { tone: 'neutral', label: 'Waived' },
 };
 
-const isSettled = (row: Pick<LedgerRowView, 'status'>) =>
-  row.status === 'PAID' || row.status === 'RETURNED' || row.status === 'WAIVED';
+/** A deposit's statement says what became of it. */
+export const isOver = ({ status }: Pick<LedgerRowView, 'status'>) =>
+  status === 'RETURNED' || status === 'SETTLED' || status === 'WAIVED';
+const isSettled = (row: Pick<LedgerRowView, 'status'>) => row.status === 'PAID' || isOver(row);
 
 export const ledgerDate = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -191,6 +202,7 @@ export const toPaymentViews = (payments: PaymentHistoryEntry[]): PaymentView[] =
     dateLabel: p.date ? ledgerDate(p.date) : 'Unknown date',
     amountCents: p.amountCents,
     status: p.status,
+    ofDeposit: p.ofDeposit,
     reason: p.reason,
     method: p.method,
     reference: p.reference,

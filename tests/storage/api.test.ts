@@ -21,6 +21,14 @@ const lookup: TargetLookup = {
   async expenseExists({ expenseId, organizationId }) {
     return expenseId === 'expense-1' && organizationId === 'org-1';
   },
+  async conditionExists({ entryId, organizationId, tenantId }) {
+    if (entryId !== 'entry-1' || organizationId !== 'org-1') return false;
+    return tenantId === undefined || tenantId === 'tenant-1';
+  },
+  async deductionExists({ deductionId, organizationId, tenantId }) {
+    if (deductionId !== 'paint-1' || organizationId !== 'org-1') return false;
+    return tenantId === undefined || tenantId === 'tenant-1';
+  },
 };
 const session = {
   subjectId: 'u1',

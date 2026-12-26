@@ -1,3 +1,4 @@
+import { AT_NAME, conditionPath } from '@/lib/condition/core';
 import {
   bookedDay,
   faceOf,
@@ -93,6 +94,7 @@ const RANKS = [
   'asked',
   'sign',
   'answered',
+  'confirm',
   'ended',
   'write',
   'draft',
@@ -154,6 +156,17 @@ function tasksAt(
     else if (bookedFor && bookedFor < today)
       waits('visited', 'repairs', bookedFor, { ...visit, act: act('Done', 'DONE') });
     else if (soon(bookedFor)) comes('visit', 'repairs', bookedFor, visit);
+  }
+
+  for (const line of home.condition) {
+    const { confirmed, closed } = line.progress ?? { confirmed: null, closed: true };
+    if (!closed && confirmed?.TENANT && !confirmed.LANDLORD)
+      waits('confirm', 'leases', confirmed.TENANT, {
+        key: `condition:${line.leaseId}:${line.at}`,
+        what: `${AT_NAME[line.at]} condition to confirm`,
+        where: [building.name, line.who[0]].filter(Boolean),
+        act: { label: 'Review', href: conditionPath('LANDLORD', line) },
+      });
   }
 
   if (home.state === 'late') {

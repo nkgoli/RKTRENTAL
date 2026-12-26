@@ -17,6 +17,7 @@ export type MailKind =
   | 'RENEWAL_OFFER'
   | 'LISTING_QUESTION'
   | 'APPLICATION'
+  | 'CONDITION'
   | 'AUTOPAY'
   | 'TEST'
   | NoticeKind;

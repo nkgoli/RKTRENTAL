@@ -179,6 +179,18 @@ describe('seeded database audit', () => {
         for (const { id } of photos) for (const size of Object.keys(PHOTO_WIDTHS) as PhotoSize[])
           expect(await storage.get(photoKey(organizationId, id, size)), `${id}-${size}`).not.toBeNull();
       }
+      // The last to move in and the next to leave have walked through their homes.
+      const conditions = await db.conditionReport.findMany({ where: { organizationId },
+        include: { rooms: { include: { entries: { include: { photo: true } } } } } });
+      expect(conditions.filter((report) => report.at === 'MOVE_IN')).toHaveLength(6);
+      expect(conditions.filter((report) => report.landlordOn && !report.tenantOn)).toHaveLength(1);
+      for (const { rooms, landlordOn, tenantOn } of conditions) {
+        const entries = rooms.flatMap((room) => room.entries);
+        expect(entries.filter((entry) => entry.photo)).toHaveLength(4);
+        expect(entries.filter((entry) => entry.text).length).toBeGreaterThanOrEqual(3);
+        for (const day of [landlordOn, tenantOn, ...entries.map((entry) => entry.createdAt)])
+          expect((day ?? now).getTime()).toBeLessThanOrEqual(now.getTime());
+      }
       let nextDocument = 0;
       await Promise.all(Array.from({ length: 24 }, async () => {
         while (nextDocument < documents.length) {
@@ -186,7 +198,11 @@ describe('seeded database audit', () => {
           const file = await storage.get(document.storageKey);
           expect(file, `Missing stored file for ${document.id}`).not.toBeNull();
           expect(file!.body.byteLength).toBe(Number(document.sizeBytes));
-          if (document.kind === 'PHOTO') {
+          if (document.conditionEntryId) {
+            // The app keeps these the way it keeps the photos of a phone.
+            expect(document.mimeType).toBe('image/jpeg');
+            expect(Array.from(file!.body.slice(0, 3))).toEqual([255, 216, 255]);
+          } else if (document.kind === 'PHOTO') {
             expect(Number(document.sizeBytes)).toBeGreaterThan(1_500);
             expect(Number(document.sizeBytes)).toBeLessThan(40_000);
             expect(document.mimeType).toBe('image/png');

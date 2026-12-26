@@ -32,6 +32,8 @@ async function openCharge(
   const charge = found && (await tx.charge.findFirst({ where }));
   if (!charge || toCents(charge.amount) !== was)
     throw new ChargeChangeError('This charge has changed. Reload the page.');
+  if (charge.depositReturnId)
+    throw new ChargeChangeError('This is on the deposit statement. Reopen it to change this.');
   return charge;
 }
 

@@ -136,11 +136,26 @@ describe('owner and tenant document access', () => {
     const expenseExists = vi.fn(
       async ({ ownerId }: { ownerId?: string }) => ownerId === owner.subjectId,
     );
-    const access = createFileAccess({ leaseExists, propertyExists, unitExists, expenseExists });
+    const conditionExists = vi.fn(
+      async ({ ownerId }: { ownerId?: string }) => ownerId === owner.subjectId,
+    );
+    const deductionExists = vi.fn(
+      async ({ ownerId }: { ownerId?: string }) => ownerId === owner.subjectId,
+    );
+    const access = createFileAccess({
+      leaseExists,
+      propertyExists,
+      unitExists,
+      expenseExists,
+      conditionExists,
+      deductionExists,
+    });
     expect(await access.canAccessTarget(owner, { kind: 'lease', id: 'lease-1' })).toBe(true);
     expect(await access.canAccessTarget(owner, { kind: 'property', id: 'property-1' })).toBe(true);
     expect(await access.canAccessTarget(owner, { kind: 'unit', id: 'unit-1' })).toBe(true);
     expect(await access.canAccessTarget(owner, { kind: 'expense', id: 'expense-1' })).toBe(true);
+    expect(await access.canAccessTarget(owner, { kind: 'condition', id: 'entry-1' })).toBe(true);
+    expect(await access.canAccessTarget(owner, { kind: 'deduction', id: 'paint-1' })).toBe(true);
     expect(leaseExists).toHaveBeenCalledWith({
       leaseId: 'lease-1',
       organizationId: 'org-1',
@@ -156,6 +171,8 @@ describe('owner and tenant document access', () => {
       propertyExists: async () => true,
       unitExists: async () => true,
       expenseExists: async () => true,
+      conditionExists: async () => true,
+      deductionExists: async () => true,
     });
     const adapter = {
       driver: 'memory',
@@ -209,6 +226,8 @@ describe('owner and tenant document access', () => {
       propertyExists: async () => false,
       unitExists: async () => false,
       expenseExists: async () => false,
+      conditionExists: async () => false,
+      deductionExists: async () => false,
     });
     const files = new FileService(
       {

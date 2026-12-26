@@ -9,8 +9,10 @@ import {
   addMonths,
   compareCharges,
   computeBalance,
+  isFromDeposit,
   isHeld,
   isPastGrace,
+  isSettled,
   missingRent,
   monthKey,
   owedCharges,
@@ -26,7 +28,7 @@ import {
 } from './core';
 
 export type StatementStatus =
-  'PAID' | 'PARTIAL' | 'LATE' | 'DUE' | 'SCHEDULED' | 'RETURNED' | 'WAIVED';
+  'PAID' | 'PARTIAL' | 'LATE' | 'DUE' | 'SCHEDULED' | 'RETURNED' | 'SETTLED' | 'WAIVED';
 
 export type AppliedPayment = {
   paymentId: string;
@@ -38,6 +40,7 @@ export type AppliedPayment = {
 export type StatementRow = {
   /** Stored charge id, or the deterministic rent key for a scheduled charge that has no row yet. */
   key: string;
+  /** Of one that can be changed: what is on a deposit's statement can't be. */
   chargeId: string | null;
   kind: ChargeKindName;
   /** True when derived from the lease schedule rather than stored. */
@@ -138,6 +141,7 @@ export function paymentMethod(payment: PaymentSource): string {
   if (payment.autopayRunId) return 'Autopay';
   if (payment.paymentMethodId) return 'Online payment';
   if (isHeld(payment)) return 'Paid earlier';
+  if (isFromDeposit(payment)) return 'Deposit';
   return !providerReference || providerReference.startsWith('manual:')
     ? 'Cash or check'
     : 'Online payment';
@@ -160,7 +164,7 @@ export function describePaymentReference(providerReference?: string | null): str
   const label = month ? monthAndYear(monthStart(`${month[1]}-${month[2]}`)) : '';
   if (/^(?:seed|manual):.+:\d{4}-\d{2}(?::catch-up)?$/.test(ref) || /^mock-payment-.+-\d{4}-\d{2}$/.test(ref))
     return `Rent · ${label}`;
-  if (isHeld({ providerReference })) return 'Deposit';
+  if (isHeld({ providerReference }) || isFromDeposit({ providerReference })) return 'Deposit';
   if (/:setup$/.test(ref)) return 'Move-in payment';
   if (ref.startsWith('demo-returned:')) return label ? `Returned payment · ${label}` : 'Returned payment';
   if (ref.startsWith('refund:')) return 'Refund';
@@ -237,7 +241,7 @@ export function buildLeaseStatement(input: {
     const returnedCents = charge.returnedCents ?? 0;
     return {
       key: charge.id ?? charge.description ?? `${charge.leaseId}:${charge.dueDate.toISOString()}`,
-      chargeId: charge.id ?? null,
+      chargeId: (!charge.depositReturnId && charge.id) || null,
       kind: charge.kind,
       derived: !charge.id,
       typeLabel: chargeTypeLabel(charge),
@@ -250,17 +254,19 @@ export function buildLeaseStatement(input: {
       paidCents: paidCents + returnedCents,
       returnedCents,
       balanceCents: charge.amountCents - paidCents,
-      status: charge.amountCents
-        ? statementStatus({
-            amountCents: charge.amountCents,
-            paidCents,
-            dueDate: charge.dueDate,
-            graceDays: lease.graceDays,
-            asOf,
-          })
-        : returnedCents > 0
-          ? 'RETURNED'
-          : 'WAIVED',
+      status: isSettled(charge)
+        ? 'SETTLED'
+        : charge.amountCents
+          ? statementStatus({
+              amountCents: charge.amountCents,
+              paidCents,
+              dueDate: charge.dueDate,
+              graceDays: lease.graceDays,
+              asOf,
+            })
+          : returnedCents > 0
+            ? 'RETURNED'
+            : 'WAIVED',
       applied: list,
     };
   });

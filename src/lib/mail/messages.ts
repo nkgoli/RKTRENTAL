@@ -440,6 +440,44 @@ export function repairMail({
   };
 }
 
+/** To the other side, once somebody has said that the photos and notes of a home are right. */
+export function conditionMail({
+  who,
+  at,
+  amount,
+  both,
+  landlord,
+  path,
+  ...notice
+}: Notice & {
+  who: string;
+  /** "Move-in" or "Move-out". */
+  at: string;
+  /** "12 photos, 3 notes". */
+  amount: string;
+  /** Everybody has said so by now. */
+  both: boolean;
+  /** The reader is the landlord. */
+  landlord: boolean;
+  path: string;
+}): MailContent {
+  return {
+    subject: `${at} condition of ${notice.place}`,
+    heading: both ? `${at} condition confirmed` : `Check the ${at.toLowerCase()} condition`,
+    text: [
+      both
+        ? `${who} confirmed it, too. The photos and notes can’t change any more.`
+        : `${who} confirmed it. Look at the photos and notes, add what is missing, and confirm it as well.`,
+    ],
+    facts: [
+      { label: 'Home', value: notice.place },
+      { label: at, value: amount },
+    ],
+    mark: both ? 'paid' : 'soon',
+    ...(landlord ? button : ending)(notice, both ? 'View' : 'Review', path),
+  };
+}
+
 /** A new lease for those whose lease ends. */
 export const offerMail = ({
   manager,

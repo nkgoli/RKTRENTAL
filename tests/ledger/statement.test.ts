@@ -6,12 +6,14 @@ import {
   ChargeInputError,
   createCharge,
   describeCharge,
+  describePaymentReference,
   formatMoney,
   isReservedDescription,
   periodLabel,
   summarizeUnits,
   type LedgerGroup,
   loadPropertyLedger,
+  paymentMethod,
   scheduledRent,
   statementStatus,
   type RentSchedule,
@@ -100,6 +102,54 @@ describe('a deposit that was given back', () => {
       balanceCents: 0,
     });
     expect(balanceCents).toBe(0);
+  });
+});
+
+describe('a deposit that was settled', () => {
+  const by = { depositReturnId: 'return' };
+  const over: RentSchedule = { ...lease, status: 'ENDED', moveOutDate: d('2026-05-31') };
+  const { rows, balanceCents } = buildLeaseStatement({
+    lease: over,
+    charges: [
+      rent('2026-05'),
+      {
+        ...{ id: 'dep', leaseId: 'L1', kind: 'DEPOSIT', amountCents: 100_000, ...by },
+        ...{ dueDate: d('2026-05-01'), description: 'setup:deposit:L1' },
+      },
+      {
+        ...{ id: 'door', leaseId: 'L1', kind: 'OTHER', amountCents: 30_000, ...by },
+        ...{ dueDate: d('2026-06-20'), description: 'New door' },
+      },
+    ],
+    payments: [
+      pay('p', 342_500, '2026-05-01'),
+      {
+        ...pay('held', 100_000, '2026-05-01', 'deposit:p:return'),
+        ...{ status: 'REFUNDED', refundedAt: d('2026-06-20'), ...by },
+      },
+      { ...pay('kept', 30_000, '2026-06-20', 'kept:return:L1'), ...by },
+    ],
+    asOf,
+  });
+
+  it('says so, and has what was taken off it as paid', () => {
+    expect(rows.map((r) => [r.description, r.status, r.chargeId])).toEqual([
+      ['May rent', 'PAID', 'c-2026-05'],
+      ['Security deposit', 'SETTLED', null],
+      ['New door', 'PAID', null],
+    ]);
+    expect(balanceCents).toBe(0);
+  });
+
+  it('comes from the deposit, not from somebody who paid', () => {
+    const { applied } = rows[2];
+    expect(applied.map(({ paymentId, amountCents }) => [paymentId, amountCents])).toEqual([
+      ['kept', 30_000],
+    ]);
+    for (const providerReference of ['deposit:p:return', 'kept:return:L1']) {
+      expect(paymentMethod({ providerReference })).toBe('Deposit');
+      expect(describePaymentReference(providerReference)).toBe('Deposit');
+    }
   });
 });
 

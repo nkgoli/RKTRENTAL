@@ -1,7 +1,7 @@
 # File and document storage
 
-Documents/photos attached to exactly one lease, property, unit or expense (`Document` in
-`prisma/schema.prisma`). Limits: PDF, JPG/JPEG, PNG, HEIC/HEIF, DOC, DOCX, max
+Documents/photos attached to exactly one lease, property, unit, expense, entry of a condition
+report or deduction from a deposit (`Document` in `prisma/schema.prisma`). Limits: PDF, JPG/JPEG, PNG, HEIC/HEIF, DOC, DOCX, max
 25 MB; extension, MIME and magic bytes are all checked (`validation.ts`).
 
 ## Configuration (env, no secrets in repo)
@@ -41,6 +41,13 @@ managers within their organization; owners only files of their own properties,
 with the receipts of what was spent on them; tenants only files of their own
 lease; other roles denied. Tests inject a stub `FileAccess`/`TargetLookup`
 (see `tests/storage/`), so no TODO hook remains — swap the stub there.
+
+## Photos of a move-in or move-out
+
+`POST /api/condition` (`room`, `file`) keeps a photo as a JPEG of at most 2000 pixels, upright
+and without its EXIF data, as an entry of a [condition report](../../../docs/ux/places.md#moving-in-and-out).
+Both sides of that lease can open it like any other file. It can't be sent or deleted through
+`/api/files`: `src/lib/condition/store.ts` knows until when a report can be changed.
 
 ## Photos for everybody
 

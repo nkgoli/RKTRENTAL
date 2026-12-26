@@ -11,7 +11,7 @@ import { MAX_FILE_BYTES } from '@/lib/storage/types';
 
 export const runtime = 'nodejs';
 
-/** GET /api/files?targetType=lease|property|unit|expense&targetId=... — list files for a target. */
+/** GET /api/files?targetType=lease|property|unit|expense|deduction&targetId=... — list files for a target. */
 export async function GET(request: Request) {
   try {
     const actor = await requireActor();

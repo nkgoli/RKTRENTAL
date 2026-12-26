@@ -6,6 +6,7 @@ import { leaseLedger } from '@/lib/ledger/property-ledger';
 import { recordReceived, removeReceived } from '@/lib/ledger/received';
 import { homeLeases, ownerPayouts, toLedgerCharge } from '@/lib/ledger/store';
 import { openTenantAccount } from '@/lib/auth/accounts';
+import { addNote, removeEntry, startReport } from '@/lib/condition/store';
 import { bringInLease, isRemovable, leavingWith, removeBroughtIn } from '@/lib/leases/bring-in';
 import type { SignedLease } from '@/lib/leases/bring-in-fields';
 import { chargeFrom, earlierStarts } from '@/lib/leases/monthly';
@@ -376,6 +377,17 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases signed elsewhere
       await expect(removeBroughtIn(organizationId, id, { client })).rejects.toThrow('in use');
       await removeReceived({ organizationId, name: 'Jordan Mills' }, rent, { client });
 
+      // So does what somebody has kept of the day they moved in. Looking at it doesn't.
+      const jordan = { organizationId, side: 'LANDLORD', id: 'jordan', name: 'Jordan' } as const;
+      const report = await startReport(jordan, id, 'MOVE_IN', { client, now });
+      expect(await isRemovable(organizationId, id, client)).toBe(true);
+      const { id: room } = await client.conditionRoom.findFirstOrThrow({
+        where: { reportId: report },
+      });
+      const note = await addNote(jordan, room, 'Scratch on the door', { client, now });
+      expect(await isRemovable(organizationId, id, client)).toBe(false);
+      await removeEntry(jordan, note, { client, now });
+
       const gone: string[] = [];
       const removed = await removeBroughtIn(organizationId, id, {
         client,
@@ -387,6 +399,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases signed elsewhere
       expect(await client.lease.count({ where })).toBe(0);
       expect(await client.charge.count({ where })).toBe(0);
       expect(await client.payment.count({ where })).toBe(0);
+      expect(await client.conditionReport.count({ where })).toBe(0);
       expect((await client.tenant.findMany({ where })).map(({ name }) => name)).toEqual([
         'Kim Cole',
       ]);

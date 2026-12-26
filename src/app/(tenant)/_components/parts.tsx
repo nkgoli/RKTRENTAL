@@ -3,6 +3,7 @@ import type { leaseAgreements } from '@/components/lease-signing/LeaseAgreementL
 import look from '@/components/look/look.module.css';
 import { TENANT } from '@/components/shell/nav';
 import { cx } from '@/components/ui/cx';
+import { AT_NAME, conditionPath, progressText, type ConditionLine } from '@/lib/condition/core';
 import { homeName } from '@/lib/homes/plan';
 import {
   autopayText,
@@ -36,6 +37,46 @@ export function Section({
       {children}
     </section>
   );
+}
+
+/** Who has to confirm it, too. */
+export const LANDLORD = 'your landlord';
+
+/** The photos and notes of their move, for as long as there is something to do about them. */
+export function Conditions({ lines }: { lines: readonly ConditionLine[] }) {
+  return lines
+    .filter(({ due, progress }) => {
+      if (progress?.closed) return false;
+      return due || Boolean(progress?.confirmed.LANDLORD && !progress.confirmed.TENANT);
+    })
+    .map((line) => {
+      const { at, progress } = line;
+      const title = `${AT_NAME[at]} condition`;
+      const href = conditionPath('TENANT', line);
+      const state = <span className={look.mute}>{progressText(progress, 'TENANT', LANDLORD)}</span>;
+      // Their part is done.
+      if (progress?.confirmed.TENANT)
+        return (
+          <Section
+            key={at}
+            title={title}
+            side={
+              <a className={look.text} href={href} aria-label={`Open the ${title.toLowerCase()}`}>
+                Open
+              </a>
+            }
+          >
+            <p className={look.line}>{state}</p>
+          </Section>
+        );
+      return (
+        <Section key={at} title={title} side={state}>
+          <a className={cx('btn btn-secondary', styles.wide)} href={href}>
+            {progress?.confirmed.LANDLORD ? 'Review' : 'Add photos'}
+          </a>
+        </Section>
+      );
+    });
 }
 
 /** How they stand with the rent, and the button to pay it where there is something to pay. */

@@ -540,7 +540,11 @@ export default async function TenantDetailPage({
                       </td>
                       <td data-cell="status">
                         <Badge tone={PAYMENT_TONE[payment.status]}>
-                          {PAYMENT_LABEL[payment.status]}
+                          {!payment.depositReturnId
+                            ? PAYMENT_LABEL[payment.status]
+                            : payment.status === 'REFUNDED'
+                              ? 'Settled'
+                              : 'Kept'}
                         </Badge>
                       </td>
                     </tr>

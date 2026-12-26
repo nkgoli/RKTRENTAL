@@ -3,6 +3,7 @@ import {
   foldSettledRows,
   monthRangeLabel,
   paidDateLabel,
+  paymentPill,
   nextCharges,
   recentLedgerRows,
   STATUS_PILL,
@@ -63,6 +64,18 @@ describe('ledger view helpers', () => {
     expect(visible.map((r) => r.key)).toEqual(['2026-08']);
     expect(settled?.label).toBe('June – July 2026 · 2 charges · all settled');
     expect(recentLedgerRows([row('2026-06', 'RETURNED')])).toEqual([]);
+  });
+
+  it('folds a deposit that is settled, and says what became of its money', () => {
+    const settled = row('2026-06', 'SETTLED', { type: 'Security deposit', balanceCents: 0 });
+    const folded = foldSettledRows([row('2026-08', 'PAID'), row('2026-07', 'PAID'), settled]);
+    expect(folded.visible.map((r) => r.key)).toEqual(['2026-08']);
+    expect(folded.settled?.label).toBe('June – July 2026 · 2 charges · all settled');
+    expect(paidDateLabel(settled)).toBeUndefined();
+    const label = (status: 'REFUNDED' | 'SUCCEEDED', ofDeposit: boolean) =>
+      paymentPill({ status, ofDeposit }).label;
+    expect([label('REFUNDED', true), label('SUCCEEDED', true)]).toEqual(['Settled', 'Kept']);
+    expect([label('REFUNDED', false), label('SUCCEEDED', false)]).toEqual(['Refunded', 'Received']);
   });
 
   it('folds a waived charge as well, which nobody is asked for', () => {

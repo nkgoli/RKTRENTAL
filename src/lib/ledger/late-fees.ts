@@ -132,7 +132,7 @@ function sentBy(payments: LedgerPayment[], day: Date): Sent[] {
     if (status === 'FAILED') return [];
     if (status === 'REFUNDED' && !(refundedAt && refundedAt >= over)) return [];
     // A part that went back is a payment of its own, with the day on which it did.
-    const [, first] = /^refund:([^:]+):/.exec(payment.providerReference ?? '') ?? [];
+    const [, first] = /^(?:refund|deposit):([^:]+):/.exec(payment.providerReference ?? '') ?? [];
     const { providerReference: by, paidAt, createdAt } = byId.get(first) ?? payment;
     const [sentAt] = [paidAt, createdAt]
       .filter((at) => at instanceof Date)

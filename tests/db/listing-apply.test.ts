@@ -15,7 +15,7 @@ import {
 } from '@/lib/notifications/reminder-transport';
 import { d } from './landlord';
 import { listingLandlord, type ListingLandlord } from './listing-landlord';
-import { rolledBack } from './rolled-back';
+import { keepsGoing, rolledBack } from './rolled-back';
 
 const env = {
   APPLICATIONS_INVITATION_SECRET: 'synthetic-invitation-secret-at-least-32-characters',
@@ -24,19 +24,6 @@ const env = {
 };
 const grace = { name: 'Grace Turner', email: 'grace@example.com' };
 const DAY = 86_400_000;
-
-/** An email that is there already is refused, which would end the transaction all of it runs in. */
-const keepsGoing = (client: PrismaClient) => {
-  const mails = new Proxy(client.emailDelivery, {
-    get: (target, name) =>
-      name === 'create'
-        ? (args: never) => client.$transaction((tx) => tx.emailDelivery.create(args))
-        : Reflect.get(target, name),
-  });
-  return new Proxy(client, {
-    get: (target, name) => (name === 'emailDelivery' ? mails : Reflect.get(target, name)),
-  });
-};
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applying by a page (PostgreSQL)', () => {
   const prisma = new PrismaClient();

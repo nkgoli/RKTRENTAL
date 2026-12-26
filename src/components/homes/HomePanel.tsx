@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { AT_NAME, conditionPath, progressText } from '@/lib/condition/core';
 import {
   autopayStatus,
   fullDay,
@@ -210,6 +211,7 @@ export function HomePanel({
         ))}
         {!home.repairs.length && <Line mute>None open</Line>}
       </section>
+      {home.condition.length > 0 && <Condition home={home} />}
       {(home.files.length > 0 || home.photos > 0) && (
         <section className={look.sec}>
           <h2>Files</h2>
@@ -349,6 +351,29 @@ function Year({ home, month }: { home: Home; month: string }) {
         );
       })}
     </ol>
+  );
+}
+
+/** The photos and notes of a move. Whose it is only has to be said of others than who lives there. */
+function Condition({ home }: { home: Home }) {
+  const here = home.people.map(({ name }) => name).join();
+  return (
+    <section className={look.sec}>
+      <h2>Condition</h2>
+      {home.condition.map((line) => (
+        <Line key={`${line.leaseId}${line.at}`}>
+          <span>
+            <a className={look.text} href={conditionPath('LANDLORD', line)}>
+              {AT_NAME[line.at]}
+            </a>
+            {line.who.join() !== here && (
+              <small className={styles.whose}>{line.who.join(', ')}</small>
+            )}
+          </span>
+          <span className={look.mute}>{progressText(line.progress, 'LANDLORD', 'tenant')}</span>
+        </Line>
+      ))}
+    </section>
   );
 }
 

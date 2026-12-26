@@ -213,6 +213,42 @@ describe('receipts', () => {
     ]);
   });
 
+  it('say what became of a deposit', () => {
+    const by = { depositReturnId: 'return' };
+    const cleaning = charge({
+      ...{ id: 'cleaning', kind: 'OTHER', amountCents: 20_000, ...by },
+      ...{ dueDate: d('2026-11-20'), description: 'Cleaning' },
+    });
+    const receipts = buildReceipts([
+      {
+        charges: [october, cleaning],
+        payments: [
+          payment({ id: 'rent', amountCents: 185_000, paidAt: d('2026-10-01') }),
+          payment({
+            ...{ id: 'held', status: 'REFUNDED', amountCents: 150_000, ...by },
+            ...{ paidAt: d('2026-10-01'), providerReference: 'deposit:rent:return' },
+          }),
+          payment({
+            ...{ id: 'kept', amountCents: 20_000, ...by },
+            ...{ paidAt: d('2026-11-20'), providerReference: 'kept:return:lease-1' },
+          }),
+        ],
+      },
+    ]);
+    expect(
+      receipts.map(({ paymentId, label, statusLabel, method }) => [
+        paymentId,
+        label,
+        statusLabel,
+        method,
+      ]),
+    ).toEqual([
+      ['kept', 'Cleaning', 'Paid', 'Deposit'],
+      ['rent', 'October rent', 'Paid', undefined],
+      ['held', 'Security deposit', 'Settled', 'Deposit'],
+    ]);
+  });
+
   it('say how the money was handed over, where that is known, and never what was noted', () => {
     const receipts = buildReceipts([
       {

@@ -263,6 +263,9 @@ describe('a late fee the app adds', () => {
     });
     expect(cents([october, november], [inFull, rest, part])).toEqual([]);
     expect(cents([october, november], [inFull, rest])).toEqual([FEE]);
+    // So did what was held of it until a deposit was settled.
+    const held = { ...part, providerReference: 'deposit:whole:return', depositReturnId: 'return' };
+    expect(cents([october, november], [inFull, rest, held])).toEqual([]);
   });
 
   it('is for part of the rent too, unless no more is missing than the fee', () => {

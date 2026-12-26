@@ -275,6 +275,29 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('listings (PostgreSQL)',
       expect(await client.listing.count({ where: { organizationId } })).toBe(0);
     }));
 
+  it('leaves no copies when one of them can’t be stored', () =>
+    test(async ({ client, organizationId, unitId, photo, says, storage, jordan }) => {
+      const photos = [await photo('Door.jpg'), await photo('Garden.jpg')];
+      const before = storage.keys();
+      let small = 0;
+      const full = {
+        ...storage,
+        put: async (key: string, body: Uint8Array) => {
+          if (key.endsWith('-small.jpg') && ++small === 2) throw new Error('The disk is full.');
+          await storage.put(key, body);
+        },
+      };
+      await expect(
+        saveListing({ organizationId, subjectId: jordan.id }, unitId, says({ photos }), {
+          client,
+          now,
+          storage: full,
+        }),
+      ).rejects.toThrow('The disk is full.');
+      expect(storage.keys()).toEqual(before);
+      expect(await client.listing.count({ where: { organizationId } })).toBe(0);
+    }));
+
   it('is only for homes of the landlord', () =>
     test(async ({ client, organizationId, unitId, property, list }) => {
       const other = await listingLandlord(client, now);

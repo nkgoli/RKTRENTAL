@@ -1,6 +1,6 @@
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
-export type FileTargetKind = 'lease' | 'property' | 'unit' | 'expense';
+export type FileTargetKind = 'lease' | 'property' | 'unit' | 'expense' | 'condition' | 'deduction';
 export interface FileTarget {
   kind: FileTargetKind;
   id: string;
@@ -61,6 +61,10 @@ export interface StoredDocument {
   propertyId: string | null;
   unitId: string | null;
   expenseId?: string | null;
+  /** A photo of a room, as somebody moved in or out. */
+  conditionEntryId?: string | null;
+  /** What shows the cost of something taken off a deposit. */
+  depositDeductionId?: string | null;
   kind: DocumentKindValue;
   name: string;
   storageKey: string;

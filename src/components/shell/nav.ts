@@ -170,6 +170,7 @@ export const TENANT = {
   autopay: '/pay/autopay',
   methods: '/pay/methods',
   lease: '/lease',
+  condition: '/condition',
   repairs: '/repairs',
   report: '/repairs/new',
 } as const;
@@ -180,6 +181,7 @@ export function tenantTitle(pathname: string): string | null {
     [TENANT.report, 'Report a repair'],
     [TENANT.repairs, 'Repairs'],
     [TENANT.lease, 'Lease'],
+    [TENANT.condition, 'Condition'],
     [TENANT.autopay, 'Autopay'],
     [TENANT.methods, 'Payment methods'],
     [TENANT.pay, 'Payments'],

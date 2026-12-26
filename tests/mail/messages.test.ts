@@ -10,6 +10,7 @@ import {
   autopayOffMail,
   autopayOnMail,
   autopayPaidMail,
+  conditionMail,
   inviteMail,
   leaseEndMail,
   offerMail,
@@ -220,6 +221,51 @@ describe('emails about a home that is offered', () => {
         ...['Review:\nhttps://rentals.example/leasing?home=unit', 'RocketRental'],
       ].join('\n\n'),
     );
+  });
+});
+
+describe('emails about how a home was', () => {
+  const told = (over: Partial<Parameters<typeof conditionMail>[0]> = {}) =>
+    conditionMail({
+      ...{ name: 'Alex Rivera', place: 'Maple Court 4B', from: 'Harbor Homes' },
+      ...{ origin: 'https://rentals.example', path: '/condition?lease=l1&at=move-in' },
+      ...{ who: 'Jordan Mills', at: 'Move-in', amount: '12 photos, 3 notes' },
+      ...{ both: false, landlord: false, ...over },
+    });
+
+  it('ask the other side to look at it', () => {
+    expect(told()).toMatchObject({
+      subject: 'Move-in condition of Maple Court 4B',
+      heading: 'Check the move-in condition',
+      name: 'Alex Rivera',
+      text: [
+        'Jordan Mills confirmed it. Look at the photos and notes, add what is missing, and confirm it as well.',
+      ],
+      facts: [
+        { label: 'Home', value: 'Maple Court 4B' },
+        { label: 'Move-in', value: '12 photos, 3 notes' },
+      ],
+      action: { label: 'Review', url: 'https://rentals.example/condition?lease=l1&at=move-in' },
+      footer: expect.stringContaining('Email notices'),
+      mark: 'soon',
+      from: 'Harbor Homes',
+    });
+  });
+
+  it('say when both have confirmed it', () => {
+    const done = told({
+      ...{ who: 'Alex Rivera', at: 'Move-out', both: true, landlord: true, name: 'Jordan Mills' },
+      path: '/leases/l1/condition?at=move-out',
+    });
+    expect(done).toMatchObject({
+      subject: 'Move-out condition of Maple Court 4B',
+      heading: 'Move-out condition confirmed',
+      text: ['Alex Rivera confirmed it, too. The photos and notes can’t change any more.'],
+      action: { label: 'View', url: 'https://rentals.example/leases/l1/condition?at=move-out' },
+      mark: 'paid',
+    });
+    // Managers have no switch for these.
+    expect(done).not.toHaveProperty('footer');
   });
 });
 

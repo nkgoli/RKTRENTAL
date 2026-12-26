@@ -1,0 +1,122 @@
+'use client';
+
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Icon } from '../shell/Icons';
+import styles from './viewer.module.css';
+
+/** Which of the photos in a strip is the one that is seen. */
+export const placeIn = ({ scrollLeft, clientWidth }: HTMLElement) =>
+  clientWidth ? Math.round(scrollLeft / clientWidth) : 0;
+
+export type Viewed = {
+  id: string;
+  picture: ReactNode;
+  /** Said under it. */
+  about?: ReactNode;
+  /** What can be done with it, beside the cross. */
+  tool?: ReactNode;
+};
+
+/** Photos over the whole screen. They are loaded once somebody wants to see them. */
+export function Viewer({
+  photos,
+  start,
+  onClose,
+}: {
+  photos: Viewed[];
+  /** The id of the one to begin with, or null while it is closed. */
+  start: string | null;
+  onClose: () => void;
+}) {
+  const viewer = useRef<HTMLDialogElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  const [opened, setOpened] = useState(false);
+  const count = photos.length;
+  if (start !== null && !opened) setOpened(true);
+
+  const go = (place: number, smooth: boolean) => {
+    const box = strip.current!;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box.scrollTo({
+      left: place * box.clientWidth,
+      behavior: smooth && !calm ? 'smooth' : 'instant',
+    });
+    setAt(place);
+  };
+  useEffect(() => {
+    if (start === null) return viewer.current!.close();
+    viewer.current!.showModal();
+    const frame = requestAnimationFrame(() => {
+      const all = Array.from(strip.current!.children) as HTMLElement[];
+      const place = all.findIndex(({ dataset }) => dataset.photo === start);
+      go(Math.max(0, place), false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [start]);
+  const step = (by: 1 | -1) => {
+    const place = at + by;
+    if (place >= 0 && place < count) go(place, true);
+  };
+  const shown = photos.at(Math.min(at, count - 1));
+
+  return (
+    <dialog
+      ref={viewer}
+      className={styles.viewer}
+      aria-label="Photos"
+      onClose={onClose}
+      onKeyDown={(event) => {
+        const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key] as 1 | -1 | undefined;
+        if (!by) return;
+        // The strip would move a little by itself.
+        event.preventDefault();
+        step(by);
+      }}
+    >
+      <header>
+        <span aria-live="polite">
+          {Math.min(at + 1, count)} / {count}
+        </span>
+        {shown?.tool}
+        <button type="button" aria-label="Close" onClick={() => viewer.current!.close()}>
+          <Icon name="close" size={24} weight={2} />
+        </button>
+      </header>
+      <button
+        type="button"
+        className={styles.back}
+        aria-label="Previous photo"
+        disabled={at === 0}
+        onClick={() => step(-1)}
+      >
+        <Icon name="left" size={28} weight={2} />
+      </button>
+      <div
+        ref={strip}
+        className={styles.large}
+        role="group"
+        aria-label="Photo"
+        tabIndex={0}
+        onScroll={({ currentTarget }) => setAt(placeIn(currentTarget))}
+      >
+        {opened &&
+          photos.map(({ id, picture }) => (
+            <div key={id} data-photo={id}>
+              {picture}
+            </div>
+          ))}
+      </div>
+      <button
+        type="button"
+        className={styles.next}
+        aria-label="Next photo"
+        disabled={at >= count - 1}
+        onClick={() => step(1)}
+      >
+        <Icon name="right" size={28} weight={2} />
+      </button>
+      {shown?.about && <footer>{shown.about}</footer>}
+    </dialog>
+  );
+}

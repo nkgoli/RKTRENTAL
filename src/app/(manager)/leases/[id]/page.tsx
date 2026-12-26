@@ -19,6 +19,8 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Alert, Avatar, Badge, Dots, cx } from '@/components/ui';
 import { workspaceTabHref } from '@/components/workspace/routes';
 import { requireManagerRole } from '@/lib/auth/access';
+import { AT_NAME, conditionPath, progressText } from '@/lib/condition/core';
+import { conditionOf } from '@/lib/condition/load';
 import { signerMails } from '@/lib/esign/notify';
 import { SIGNED_LEASE_NAME } from '@/lib/esign/service';
 import { loadLeaseDraft } from '@/lib/lease-create/drafts';
@@ -177,6 +179,10 @@ export default async function LeaseDetailPage({
     !lease.payments.length;
 
   const activeTab = LEASE_TABS.find((tab) => tab.key === query.tab)?.key ?? 'overview';
+  const condition =
+    activeTab === 'overview' && lease.status !== 'DRAFT'
+      ? await conditionOf({ organizationId, side: 'LANDLORD', id: session.subjectId }, lease.id)
+      : [];
   // Derive scope from the authorized lease, never from caller-supplied IDs.
   const scoped = Boolean(query.propertyId || query.unitId);
   const returnScope = query.unitId ? 'unit' : scoped ? 'property' : undefined;
@@ -451,6 +457,23 @@ export default async function LeaseDetailPage({
           <p className="muted">{addressLine(property)}</p>
         </div>
       </section>
+      {condition.length > 0 && (
+        <section aria-labelledby="lease-condition">
+          <CardHead title="Condition" id="lease-condition" />
+          <dl className="kv">
+            {condition.map((line) => (
+              <div key={line.at}>
+                <dt>{AT_NAME[line.at]}</dt>
+                <dd>
+                  <a className={look.text} href={conditionPath('LANDLORD', line)}>
+                    {progressText(line.progress, 'LANDLORD', 'tenant')}
+                  </a>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       {!isDraft && documents}
     </aside>
   );

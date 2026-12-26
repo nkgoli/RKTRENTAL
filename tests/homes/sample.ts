@@ -1,7 +1,28 @@
+import type { At, ConditionLine, Side } from '@/lib/condition/core';
 import type { Building, Home, HomeLease, Homes, OpenRepair } from '@/lib/homes/types';
 import type { Today } from '@/lib/today/tasks';
 
 export const TODAY = '2026-12-24';
+
+/** A report on what a home was like, with a few photos, confirmed by these. */
+export const condition = (
+  at: At,
+  confirmed: Partial<Record<Side, string>> | null = {},
+  over: Partial<ConditionLine> = {},
+): ConditionLine => ({
+  at,
+  leaseId: 'lease-1',
+  who: ['Alex Rivera'],
+  due: true,
+  progress: confirmed && {
+    at,
+    photos: 12,
+    notes: 3,
+    confirmed: { LANDLORD: null, TENANT: null, ...confirmed },
+    closed: Boolean(confirmed.LANDLORD && confirmed.TENANT),
+  },
+  ...over,
+});
 
 /** A let home whose December rent of $1,850 is in, unless a test says otherwise. */
 export const home = (id: string, over: Partial<Home> = {}): Home => ({
@@ -33,6 +54,7 @@ export const home = (id: string, over: Partial<Home> = {}): Home => ({
   starts: null,
   draft: null,
   repairs: [],
+  condition: [],
   applicants: 0,
   applied: null,
   chosen: null,

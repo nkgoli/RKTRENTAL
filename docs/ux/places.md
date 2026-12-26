@@ -178,6 +178,25 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   itself, it would be a new one each time the server draws it, and a form sent before its scripts have
   loaded would never be answered.
 
+## Moving in and out
+
+- A `ConditionReport` belongs to a lease and a move (`MOVE_IN` or `MOVE_OUT`), a `ConditionRoom` to a
+  report, and a `ConditionEntry`, a photo or a note, to a room. Landlord and tenant write in the same
+  report: `/leases/<lease>/condition` and `/condition?lease=<lease>` show one screen
+  (`src/components/condition`).
+- **Who may** is in `src/lib/condition/store.ts`. A move-in belongs to the first lease of somebody's
+  stay and a move-out to the last: a renewal is no move (`src/lib/leases/tenancy.ts`).
+- Opening the page around the day of the move makes the report, with the rooms the home has
+  (`roomsOf`), or with those of the move-in when somebody leaves. At any other time **Start** does it.
+- Every change raises `version` and takes both confirmations back. Whoever confirms says which version
+  they have seen, so nobody confirms something they haven't. Once both have, the report is closed.
+- Photos are sent one by one while the page stays usable (`uploads.ts`); one that didn't arrive can be
+  sent again.
+- The PDF is drawn when it is asked for (`src/lib/condition/pdf.ts`), with the tools that signed leases
+  are drawn with (`src/lib/pdf/paper.ts`).
+- Today asks for a confirmation once the tenant has given theirs. Homes, the page of the lease and the
+  tenant's **Home** show how far a report is (`progressText`).
+
 ## Writing a lease
 
 `/leases/new` (`src/components/lease-editor`) covers the frame: `useCover` puts everything behind it
@@ -253,10 +272,10 @@ for a phone and stay one column on a larger screen.
 
 ## Checks
 
-`tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/listings`, `tests/lease-editor`,
-`tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,choose-applicants,renewal-offers,lease-template,find,recorded-repairs}.test.ts`
-and the browser tests `tests/{today,homes,money,leasing,listings,lease-create,lease-templates}/*.spec.ts`, which
-run at 1440 px and at 390 px. The tenant's pages have `tests/{tenant-portal,tenant-pay,tenant-repairs}`,
+`tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/listings`, `tests/condition`,
+`tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,choose-applicants,renewal-offers,lease-template,find,recorded-repairs}.test.ts`
+and the browser tests `tests/{today,homes,money,leasing,listings,condition,lease-create,lease-templates}/*.spec.ts`,
+which run at 1440 px and at 390 px. The tenant's pages have `tests/{tenant-portal,tenant-pay,tenant-repairs}`,
 and `tests/layout/lines.spec.ts` measures at three widths that everything on them stands on the same
 two lines.

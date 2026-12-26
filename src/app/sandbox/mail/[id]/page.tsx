@@ -24,6 +24,7 @@ const SHOWN: MailKind[] = [
   'RENEWAL_OFFER',
   'LISTING_QUESTION',
   'APPLICATION',
+  'CONDITION',
   'AUTOPAY',
   'TEST',
   ...NOTICE_KINDS,

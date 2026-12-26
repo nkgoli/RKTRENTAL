@@ -26,6 +26,7 @@ import { planApplications } from './applications';
 import { assertDemoTarget } from './guard';
 import { demoDraft, type Held } from './leases';
 import { planListing } from './listings';
+import { fillCondition, planConditions } from './condition';
 import { homeKind, HUES, hueOf, type Hue } from './looks';
 import { planNext } from './next';
 import {
@@ -482,8 +483,13 @@ async function seedDatabase() {
       photos: { createMany: { data: copies } }, questions: { createMany: { data: questions } } } });
   }
 
+  const conditions = planConditions(plan, now, hueOf);
+  for (const condition of conditions)
+    await fillCondition(condition, { organizationId, id: 'seed-jordan-mills', name: 'Jordan Mills' },
+      { client: prisma, storage });
+
   const elapsed = Math.round(performance.now() - started);
-  console.log(`Demo seed ${seed}: ${properties.length} properties, ${plan.units.length} units, ${plan.leases.length} leases, ${payments.length} payments, ${groups.length} application groups, ${applications.length} applicants, ${maintenance.length} maintenance requests, ${photos.length} photos, ${free.length} listings in ${elapsed} ms.`);
+  console.log(`Demo seed ${seed}: ${properties.length} properties, ${plan.units.length} units, ${plan.leases.length} leases, ${payments.length} payments, ${groups.length} application groups, ${applications.length} applicants, ${maintenance.length} maintenance requests, ${photos.length} photos, ${free.length} listings, ${conditions.length} condition reports in ${elapsed} ms.`);
   console.log(`Pictures: ${photos.filter((photo) => photo.propertyId).length} property, ${photos.filter((photo) => photo.unitId).length} unit, ${photoAttachments.length} maintenance across ${maintenancePhotoTargets.length} requests (${Math.round(maintenancePhotoTargets.length / maintenance.length * 100)}%).`);
   console.log(`Charges: ${charges.length}; expenses: ${expenses.length}; partial deposit refunds: ${Math.min(refunds.length, 8)}.`);
   console.log('Property | Year | Leases | Charges | Payments | Groups | Applicants');

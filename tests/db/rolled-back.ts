@@ -40,3 +40,16 @@ export async function rolledBack(
       if (error !== undo) throw error;
     });
 }
+
+/** An email that is there already is refused, which would end the transaction all of it runs in. */
+export const keepsGoing = (client: PrismaClient) => {
+  const mails = new Proxy(client.emailDelivery, {
+    get: (target, name) =>
+      name === 'create'
+        ? (args: never) => client.$transaction((tx) => tx.emailDelivery.create(args))
+        : Reflect.get(target, name),
+  });
+  return new Proxy(client, {
+    get: (target, name) => (name === 'emailDelivery' ? mails : Reflect.get(target, name)),
+  });
+};

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Home, Homes, OpenRepair } from '@/lib/homes/types';
 import { ago, ahead, tasksOf, waitingIn, withDone, type Task, type Today } from '@/lib/today/tasks';
-import { building, home, homesOf, repair, today, TODAY, until, vacant } from '../homes/sample';
+import {
+  building,
+  condition,
+  home,
+  homesOf,
+  repair,
+  today,
+  TODAY,
+  until,
+  vacant,
+} from '../homes/sample';
 
 const office = (homes: Home[], over: Partial<Today> = {}) => today(homesOf(building(homes)), over);
 const listed = (homes: Home[], over?: Partial<Today>) => tasksOf(office(homes, over));
@@ -126,6 +136,43 @@ describe('what waits', () => {
       where: ['Maple Court', 'Listing'],
       act: { href: '/leasing?home=1a' },
     });
+  });
+
+  it('is a move that the tenants have confirmed and the landlord has not', () => {
+    const by = '2026-12-22';
+    const { now, next } = listed([
+      home('1a', {
+        ...until('2026-12-20'),
+        condition: [
+          condition('MOVE_IN', { TENANT: by, LANDLORD: by }),
+          condition('MOVE_OUT', { TENANT: by }, { leaseId: 'l-1a', who: ['Dana Das', 'Bo Lind'] }),
+        ],
+      }),
+      // Somebody who has just left, from a home that is free by now.
+      vacant('1b', { condition: [condition('MOVE_OUT', { TENANT: TODAY }, { leaseId: 'l-1b' })] }),
+      home('2a', { condition: [condition('MOVE_IN', { LANDLORD: by })] }),
+      home('2b', { condition: [condition('MOVE_IN'), condition('MOVE_OUT', null)] }),
+      // Their deposit was settled first.
+      home('2c', {
+        condition: [
+          condition(
+            'MOVE_OUT',
+            {},
+            { progress: { ...condition('MOVE_OUT', { TENANT: by }).progress!, closed: true } },
+          ),
+        ],
+      }),
+    ]);
+    expect(lines(now)).toEqual([
+      '1A | Move-out condition to confirm | Tuesday | Review',
+      '1B | Move-out condition to confirm | Today | Review',
+      '1A | Lease ended | Sunday | Renew',
+    ]);
+    expect(now[0]).toMatchObject({
+      where: ['Maple Court', 'Dana Das'],
+      act: { href: '/leases/l-1a/condition?at=move-out' },
+    });
+    expect(next).toEqual([]);
   });
 
   it('is a reminder no more on the day one went out', () => {

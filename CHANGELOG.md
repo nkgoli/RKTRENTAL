@@ -103,6 +103,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Insurance and HOA dues of the sample homes repeat by themselves, and one of their repairs has a receipt.
 - The sample loans have amounts and rates that fit their payments, and all buildings but one a value, so **Taxes** shows a year that is nearly complete.
 - Two vacant homes are listed, with photos and a question each. The large demo lists every vacant home.
+- The sample tenant has a report on how the home was at the move-in. The large demo has more of them, not all confirmed yet.
 - `npm run db:seed` leaves sample data that is there already alone. It used to put back whatever had been changed. To start over, run `npm run db:reset` first, or `scripts\start.ps1 -ResetDatabase` on Windows.
 - **Renewals ahead** on Home reads **1 day** for a lease that ends tomorrow and **Ends today** on its last day. It used to say "1 days" and "0 days".
 
@@ -216,6 +217,16 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The page closes by itself once a lease for the home is signed.
 - A photo that is deleted is gone from the listing as well.
 - New migration `20261227060000_listings`.
+
+### Moving in and out
+
+- **Condition** keeps how a home was when somebody moved in, and how it is when they leave: photos and notes, room by room. The rooms are there already.
+- Tenants add theirs on their phone, on the same page. Everything says who added it and when.
+- Both sides confirm it. After that nothing can be changed any more, and whatever is added before takes the confirmations back.
+- At a move-out the photos from the move-in stand beside the new ones.
+- The other side is emailed about a confirmation, and Today lists what waits for yours.
+- **PDF** has all of it, for both sides.
+- New migration `20261227120000_condition_and_deposits`.
 
 ### Applicants and documents
 

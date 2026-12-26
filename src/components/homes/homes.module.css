@@ -180,6 +180,14 @@
   line-height: 16px;
 }
 
+/* Under the link that is about them. */
+.whose {
+  display: block;
+  margin-top: 2px;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
 .bad {
   color: var(--late);
 }

@@ -11,8 +11,9 @@ import { formatMoney } from '@/lib/ledger/statement';
 import { wholeDays } from '@/lib/properties/format';
 import {
   foldSettledRows,
+  isOver,
   paidDateLabel,
-  PAYMENT_PILL,
+  paymentPill,
   STATUS_PILL,
   type LastPaymentView,
   type LedgerRowView,
@@ -132,7 +133,7 @@ function PaymentHistory({
       </summary>
       <ul className={styles.historyList} aria-label={`Payments on ${group.heading}`}>
         {payments.map((p) => {
-          const pill = PAYMENT_PILL[p.status];
+          const pill = paymentPill(p);
           const { entry } = p;
           return (
             <li key={p.id} data-status={p.status}>
@@ -461,11 +462,13 @@ function ChargeDetail({ row, group }: { row: LedgerRowView; group: RentLedgerGro
             {row.originalCents !== undefined && <small>Was {formatMoney(row.originalCents)}</small>}
           </dd>
         </div>
-        <div>
-          <dt>Paid</dt>
-          <dd>{formatMoney(row.paidCents)}</dd>
-        </div>
-        {row.returnedCents ? (
+        {row.status !== 'SETTLED' && (
+          <div>
+            <dt>Paid</dt>
+            <dd>{formatMoney(row.paidCents)}</dd>
+          </div>
+        )}
+        {row.returnedCents && row.status !== 'SETTLED' ? (
           <div>
             <dt>Returned</dt>
             <dd>{formatMoney(row.returnedCents)}</dd>
@@ -479,7 +482,7 @@ function ChargeDetail({ row, group }: { row: LedgerRowView; group: RentLedgerGro
       {row.derived && (
         <p className={styles.note}>Scheduled from the lease; it becomes a charge when due.</p>
       )}
-      {row.status !== 'RETURNED' && row.status !== 'WAIVED' && (
+      {!isOver(row) && (
         <>
           <h3 className={styles.appliedTitle}>Payments applied</h3>
           {row.applied.length === 0 ? (

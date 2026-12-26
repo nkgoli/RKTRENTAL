@@ -3,6 +3,7 @@ import { FROM_LISTING } from '@/lib/applications/invitation-policy';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
 import type { MailContent } from '@/lib/mail/layout';
+import { managersToTell } from '@/lib/mail/managers';
 import { applicationMail, questionMail } from '@/lib/mail/messages';
 import { publicOrigin } from '@/lib/mail/origin';
 import { sendMail } from '@/lib/mail/send';
@@ -18,22 +19,11 @@ export type NewsOptions = {
   origin?: string | null;
 };
 
-/** Whoever offered the home or invited them; once they left, all who run the company. */
-async function readers(organizationId: string, first: string | null, client: PrismaClient) {
-  const managers = await client.user.findMany({
-    where: { organizationId, role: 'MANAGER', passwordHash: { not: null } },
-    select: { id: true, email: true, emailNotificationsEnabled: true },
-  });
-  const own = managers.filter(({ id }) => id === first);
-  return (own.length ? own : managers).flatMap(({ email, emailNotificationsEnabled }) =>
-    emailNotificationsEnabled ? email : [],
-  );
-}
-
 async function tell(
   about: {
     organizationId: string;
     unitId: string;
+    /** Whoever offered the home or invited them. */
     first: string | null;
     eventKey: string;
     kind: 'LISTING_QUESTION' | 'APPLICATION';
@@ -54,7 +44,7 @@ async function tell(
       },
     });
     const written = content(homeName(unit), url);
-    for (const recipient of await readers(organizationId, first, client))
+    for (const recipient of await managersToTell(organizationId, first, client))
       await sendMail(
         { ...mail, organizationId, recipient, content: written },
         { client, env, transport },

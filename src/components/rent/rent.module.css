@@ -370,90 +370,6 @@
   margin-top: 16px;
 }
 
-/* ---------- The photos over the whole screen ---------- */
-.viewer {
-  width: 100vw;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  background: #101216;
-  color: #ffffff;
-}
-.viewer::backdrop {
-  background: #101216;
-}
-.viewer header {
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 64px;
-  padding: 0 12px 0 24px;
-  font-weight: 600;
-}
-.viewer button {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-}
-.viewer button:hover:not(:disabled) {
-  background: rgb(255 255 255 / 0.16);
-}
-.viewer :is(button, .large):focus-visible {
-  outline-color: #ffffff;
-}
-.viewer .large:focus-visible {
-  outline-offset: -4px;
-}
-.viewer button:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-.viewer > button {
-  position: absolute;
-  top: calc(50% - 24px);
-  z-index: 1;
-}
-.back {
-  left: 16px;
-}
-.next {
-  right: 16px;
-}
-.large {
-  display: flex;
-  height: 100%;
-  overflow-x: auto;
-  overscroll-behavior: contain;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-}
-.large > div {
-  flex: 0 0 100%;
-  height: 100%;
-  padding: 64px 80px 32px;
-  scroll-snap-align: center;
-  scroll-snap-stop: always;
-}
-.large img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
 @media (max-width: 900px) {
   .page {
     padding-inline: 16px;
@@ -558,11 +474,5 @@
   .phone:global(.btn) {
     width: 46px;
     padding: 0;
-  }
-  .large > div {
-    padding: 64px 0 32px;
-  }
-  .viewer > button {
-    display: none;
   }
 }

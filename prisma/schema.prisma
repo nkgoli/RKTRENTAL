@@ -270,6 +270,8 @@ model Organization {
   repeatingCosts      RepeatingCost[]
   mortgages           Mortgage[]
   listings            Listing[]
+  conditionReports    ConditionReport[]
+  depositReturns      DepositReturn[]
 }
 
 model User {
@@ -496,6 +498,8 @@ model Lease {
   reminderPreviews  PaymentReminderPreview[]
   draft             LeaseDraft?
   offers            RenewalOffer[]
+  conditionReports  ConditionReport[]
+  depositReturn     DepositReturn?
 
   @@unique([id, organizationId])
   @@index([organizationId, unitId, status])
@@ -696,6 +700,13 @@ model Document {
   /// The cost a receipt is for.
   expenseId        String?
   expense          Expense?          @relation(fields: [expenseId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// Where a photo of a home's condition stands.
+  conditionEntryId String?
+  conditionEntry   ConditionEntry?   @relation(fields: [conditionEntryId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// What a receipt or a photo shows the cost of.
+  depositDeductionId String?
+  depositDeduction DepositDeduction? @relation(fields: [depositDeductionId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  depositLetterOf  DepositReturn?
   kind             DocumentKind
   name             String
   storageKey       String            @unique
@@ -711,10 +722,12 @@ model Document {
   agreementFiles   LeaseAgreementFile[]
 
   @@unique([id, organizationId])
+  @@unique([conditionEntryId, organizationId])
   @@index([organizationId, leaseId])
   @@index([organizationId, propertyId])
   @@index([organizationId, unitId])
   @@index([organizationId, expenseId])
+  @@index([depositDeductionId])
 }
 
 model TenantNote {
@@ -763,9 +776,13 @@ model Charge {
   description    String?
   /// A late fee that the app added by itself. It goes again if the rent turns out to have been there in time.
   automatic      Boolean      @default(false)
+  /// With this one, the deposit that was charged is settled. Anything else is what was taken off it.
+  depositReturnId String?
+  depositReturn  DepositReturn? @relation(fields: [depositReturnId, organizationId], references: [id, organizationId], onDelete: NoAction)
   createdAt      DateTime     @default(now())
 
   @@index([organizationId, leaseId, dueDate])
+  @@index([depositReturnId])
 }
 
 model Payment {
@@ -800,10 +817,14 @@ model Payment {
   /// Autopay took it.
   autopayRunId      String?
   autopayRun        AutopayRun?   @relation(fields: [autopayRunId, organizationId], references: [id, organizationId], onDelete: NoAction)
+  /// Refunded: what was held until its deposit was settled. Succeeded: what the landlord kept of that.
+  depositReturnId   String?
+  depositReturn     DepositReturn? @relation(fields: [depositReturnId, organizationId], references: [id, organizationId], onDelete: NoAction)
   createdAt         DateTime      @default(now())
 
   @@unique([autopayRunId, organizationId])
   @@index([organizationId, leaseId, createdAt])
+  @@index([depositReturnId])
 }
 
 model MaintenanceRequest {
@@ -1380,4 +1401,139 @@ model LoanInterest {
   updatedAt      DateTime @updatedAt
 
   @@unique([mortgageId, year])
+}
+
+/// When it was looked at: as its tenants moved in, or as they left.
+enum ConditionAt {
+  MOVE_IN
+  MOVE_OUT
+}
+
+enum ConditionSide {
+  LANDLORD
+  TENANT
+}
+
+/// What a home looked like, room by room. Both sides add to it, and both confirm it. With that it is closed.
+model ConditionReport {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// The first lease of somebody's stay, or the last.
+  leaseId        String
+  lease          Lease           @relation(fields: [leaseId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  at             ConditionAt
+  /// When each side confirmed it, and who did. Whatever changes afterwards takes that back.
+  landlordOn     DateTime?
+  landlordBy     String?
+  tenantOn       DateTime?
+  tenantBy       String?
+  /// Goes up with each change, so that nobody confirms what they haven't seen.
+  version        Int             @default(1)
+  createdAt      DateTime        @default(now())
+  rooms          ConditionRoom[]
+
+  @@unique([id, organizationId])
+  @@unique([leaseId, at])
+}
+
+model ConditionRoom {
+  id             String             @id @default(cuid())
+  organizationId String
+  reportId       String
+  report         ConditionReport    @relation(fields: [reportId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  name           String
+  position       Int
+  /// The same room as they moved in.
+  beforeId       String?
+  before         ConditionRoom?     @relation("SameRoom", fields: [beforeId, organizationId], references: [id, organizationId], onDelete: NoAction)
+  after          ConditionRoom[]    @relation("SameRoom")
+  createdAt      DateTime           @default(now())
+  entries        ConditionEntry[]
+  deductions     DepositDeduction[]
+
+  @@unique([id, organizationId])
+  @@index([reportId, position])
+  @@index([beforeId])
+}
+
+/// A photo of a room, or a few words about it.
+model ConditionEntry {
+  id             String        @id @default(cuid())
+  organizationId String
+  roomId         String
+  room           ConditionRoom @relation(fields: [roomId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// Who added it. Only that tenant, or any manager of the landlord, can take it away again.
+  side           ConditionSide
+  by             String
+  byId           String
+  /// Null for a photo.
+  text           String?
+  photo          Document?
+  createdAt      DateTime      @default(now())
+
+  @@unique([id, organizationId])
+  @@index([roomId, createdAt])
+}
+
+/// What becomes of a deposit after its tenants have left: a draft until it is sent to them.
+model DepositReturn {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// The last lease of their stay.
+  leaseId        String
+  lease          Lease              @relation(fields: [leaseId, organizationId], references: [id, organizationId])
+  /// How long their lease gives for it, as it says there.
+  within         String?
+  /// What is held, where the ledger knows of no deposit.
+  held           Decimal?           @db.Decimal(12, 2)
+  interest       Decimal?           @db.Decimal(12, 2)
+  /// Where the tenants want it, and who of them said so when.
+  sendTo         String?
+  sendToBy       String?
+  sendToOn       DateTime?
+  /// The landlord's own address in the letter.
+  replyTo        String?
+  paidWith       PaidWith?
+  checkNumber    String?
+  /// The day it was settled.
+  settledOn      DateTime?          @db.Date
+  sentAt         DateTime?
+  sentBy         String?
+  /// What was sent, as it was then (`src/lib/deposits/core.ts`).
+  statement      Json?
+  letterId       String?
+  letter         Document?          @relation(fields: [letterId, organizationId], references: [id, organizationId], onDelete: NoAction)
+  /// The landlord was told that it is due soon.
+  remindedAt     DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  deductions     DepositDeduction[]
+  charges        Charge[]
+  payments       Payment[]
+
+  @@unique([id, organizationId])
+  @@unique([leaseId, organizationId])
+  @@unique([letterId, organizationId])
+  @@index([organizationId, sentAt])
+}
+
+/// What the landlord takes off a deposit, besides what is unpaid on the ledger.
+model DepositDeduction {
+  id             String         @id @default(cuid())
+  organizationId String
+  returnId       String
+  depositReturn  DepositReturn  @relation(fields: [returnId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  what           String
+  amount         Decimal        @db.Decimal(12, 2)
+  /// Its photos go into the letter.
+  roomId         String?
+  room           ConditionRoom? @relation(fields: [roomId, organizationId], references: [id, organizationId], onDelete: NoAction)
+  files          Document[]
+  createdAt      DateTime       @default(now())
+
+  @@unique([id, organizationId])
+  @@index([returnId, createdAt])
+  @@index([roomId])
 }

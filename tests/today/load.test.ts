@@ -16,6 +16,7 @@ vi.mock('@/lib/db/client', () => ({
 
 import { loadToday, waitingFor } from '@/lib/today/load';
 import { building, home, homesOf, vacant } from '../homes/sample';
+import { helper, manager } from '../support/team';
 
 const late = (count: number) =>
   homesOf(
@@ -27,7 +28,10 @@ const late = (count: number) =>
   );
 let visit = 0;
 /** Everybody is somebody else, so that no test finds what another left behind. */
-const viewer = (organizationId = `org-${++visit}`) => ({ organizationId, subjectId: 'jordan' });
+const viewer = (organizationId = `org-${++visit}`) => ({
+  ...manager(organizationId),
+  subjectId: 'jordan',
+});
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -56,6 +60,7 @@ it('counts the same as the page that has just been loaded', async () => {
   mocks.trouble.mockResolvedValue('The last email failed.');
   mocks.online.mockResolvedValue({ step: 'details', due: '2027-01-15' });
   expect(await loadToday(me)).toEqual({
+    who: { role: 'MANAGER', areas: ['REPAIRS', 'LEASING', 'MONEY'] },
     homes: late(1),
     toSign: [],
     trouble: 'The last email failed.',
@@ -113,6 +118,36 @@ it('keeps the count of one manager from the next', async () => {
   expect(await waitingFor({ ...me, subjectId: 'kim' })).toBe(5);
   expect(await waitingFor(viewer())).toBe(5);
   expect(await waitingFor(me)).toBe(2);
+});
+
+it('is no helper’s business how far the company is set up', async () => {
+  const books = { ...helper('org-books', 'MONEY'), subjectId: 'kim' };
+  mocks.trouble.mockResolvedValue('The last email failed.');
+  mocks.online.mockResolvedValue({ step: 'details', due: null });
+  mocks.homes.mockResolvedValue(homesOf(building([vacant('1A')])));
+  expect(await loadToday(books)).toMatchObject({
+    who: { role: 'HELPER', areas: ['MONEY'] },
+    trouble: null,
+    online: null,
+    starting: false,
+  });
+  expect(mocks.homes).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ organizationId: 'org-books', role: 'HELPER', areas: ['MONEY'] }),
+    expect.any(Date),
+    expect.anything(),
+  );
+  for (const mock of [mocks.trouble, mocks.online, mocks.lease])
+    expect(mock).not.toHaveBeenCalled();
+});
+
+it('counts anew for a helper who was given something else to do', async () => {
+  const kim = { ...helper('org-kim', 'MONEY'), subjectId: 'kim' };
+  expect(await waitingFor(kim)).toBe(2);
+  mocks.homes.mockResolvedValue(late(4));
+  expect(await waitingFor(kim)).toBe(2);
+  await waitingFor({ ...kim, areas: ['REPAIRS'] });
+  expect(mocks.homes).toHaveBeenCalledTimes(2);
+  expect(mocks.homes.mock.lastCall![0]).toMatchObject({ areas: ['REPAIRS'] });
 });
 
 it('tries again when it could not be counted', async () => {

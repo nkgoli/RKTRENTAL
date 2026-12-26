@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/auth/access', () => ({ requireManagerRole: vi.fn(async () => ({ organizationId: 'org-1' })) }));
+vi.mock('@/lib/auth/access', () => ({ requireArea: vi.fn(async () => ({ organizationId: 'org-1', role: 'MANAGER' })) }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn((url: string) => { throw new Error(`redirect:${url}`); }) }));
 
 import PropertyDocumentsPage from '@/app/(manager)/properties/[id]/documents/page';

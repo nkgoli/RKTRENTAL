@@ -9,6 +9,7 @@ export function actorFromSession(s: AuthSession): FileActor {
     subjectId: s.subjectId,
     organizationId: s.organizationId,
     role: s.role,
+    areas: s.areas,
     tenantId: s.tenantId,
   };
 }

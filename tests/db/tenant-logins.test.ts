@@ -288,13 +288,15 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in Postgr
     await expect((await office()).invite(free.id)).rejects.toThrow('Tenant not found.');
   });
 
-  check('let tenants and owners in by an emailed link, and never a manager', async () => {
+  check('let everybody in by an emailed link whom somebody can have invited', async () => {
     const o = await office();
     const open = async (name: string, role: UserRole) =>
       readInvite(inviteUrl(await o.user(name, role), '').split('/welcome/')[1]!, { client });
     expect(await open('olive', 'OWNER')).toMatchObject({ used: false });
-    expect(await open('morgan', 'MANAGER')).toBeNull();
+    expect(await open('morgan', 'MANAGER')).toMatchObject({ used: false });
     expect(await open('ada', 'ADMIN')).toBeNull();
+    // Somebody who helps with nothing is off the team.
+    expect(await open('gone', 'HELPER')).toBeNull();
     // A tenant’s account with no tenant leads nowhere.
     expect(await open('lost', 'TENANT')).toBeNull();
     expect(await readInvite('made-up', { client })).toBeNull();

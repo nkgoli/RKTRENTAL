@@ -16,6 +16,7 @@ export function LoginCard({
   name,
   login,
   mode,
+  setUp,
   editHref,
 }: {
   tenantId: string;
@@ -23,6 +24,8 @@ export function LoginCard({
   login: TenantLogin;
   /** Whether emails go out, are only kept in a sandbox, or are not set up. */
   mode: MailChannel['mode'];
+  /** They may set emails up themselves. */
+  setUp: boolean;
   /** Where the email on file is changed. */
   editHref: string;
 }) {
@@ -49,9 +52,11 @@ export function LoginCard({
       );
     if (mode === 'off')
       return (
-        <Button href="/integrations#payment-reminders" variant="secondary" size="sm">
-          Set up email
-        </Button>
+        setUp && (
+          <Button href="/integrations#payment-reminders" variant="secondary" size="sm">
+            Set up email
+          </Button>
+        )
       );
     return (
       <Button

@@ -30,7 +30,7 @@ vi.mock('@/lib/expenses/repeats', () => ({
 }));
 vi.mock('@/app/(manager)/returns/actions', () => ({}));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'org' }),
+  requireArea: async () => ({ organizationId: 'org', role: 'MANAGER' }),
 }));
 vi.mock('@/lib/properties/data', () => ({
   propertiesDb: (org: string) => {

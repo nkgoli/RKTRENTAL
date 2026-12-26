@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
+import { WayTo } from '@/components/shell/WayTo';
 import { Avatar, Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
@@ -179,9 +180,11 @@ export function PaymentsBoard({
 
   const actions = (
     <>
-      <Button href="/payments/settings" variant="secondary" size="sm">
-        Settings
-      </Button>
+      <WayTo page="/payments/settings">
+        <Button href="/payments/settings" variant="secondary" size="sm">
+          Settings
+        </Button>
+      </WayTo>
       {remindersHref && (
         <Button href={remindersHref} variant="secondary" size="sm">
           Reminders &amp; history
@@ -225,11 +228,21 @@ export function PaymentsBoard({
               <ul className={styles.tenantList} aria-label="Tenants on the active lease">
                 {tenants.map((t) => (
                   <li key={t.id}>
-                    <Link href={`/tenants/${t.id}`} className={styles.tenantChip}>
-                      <Avatar initials={t.initials} size="sm" />
-                      {t.name}
-                      <span aria-hidden="true">›</span>
-                    </Link>
+                    <WayTo
+                      page={`/tenants/${t.id}`}
+                      instead={
+                        <span className={styles.tenantChip}>
+                          <Avatar initials={t.initials} size="sm" />
+                          {t.name}
+                        </span>
+                      }
+                    >
+                      <Link href={`/tenants/${t.id}`} className={styles.tenantChip}>
+                        <Avatar initials={t.initials} size="sm" />
+                        {t.name}
+                        <span aria-hidden="true">›</span>
+                      </Link>
+                    </WayTo>
                   </li>
                 ))}
               </ul>
@@ -277,7 +290,9 @@ export function PaymentsBoard({
         {groups.length === 0 && (
           <p className={styles.empty}>
             No leases in this {unitId ? 'unit' : 'property'} yet.{' '}
-            <Link href="/leases/new">Create a lease</Link> to start charging rent.
+            <WayTo page="/leases/new">
+              <Link href="/leases/new">Create a lease</Link> to start charging rent.
+            </WayTo>
           </p>
         )}
         {summary && summary.units.length > 0 && (

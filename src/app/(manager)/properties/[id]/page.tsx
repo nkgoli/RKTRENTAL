@@ -1,7 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import { Alert, NoticeToast } from '@/components/ui';
 import { UnitOverview, PropertyOverview } from '@/components/workspace/WorkspaceOverview';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireTeam } from '@/lib/auth/access';
+import { may, runsAll } from '@/lib/auth/areas';
 import { propertiesDb } from '@/lib/properties/data';
 import { listWorkspacePhotos } from '@/lib/storage/service';
 import { loadPaymentsMonth, loadWorkspaceTimeline } from '@/lib/workspace/timeline-data';
@@ -15,20 +16,21 @@ export default async function PropertyOverviewPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<WorkspaceSearch>;
 }) {
-  const [session, { id }, query] = await Promise.all([requireManagerRole(), params, searchParams]);
+  const [session, { id }, query] = await Promise.all([requireTeam(), params, searchParams]);
   if (first(query.tab) !== undefined) redirect(legacyTabDestination(id, query));
   const unitId = first(query.unit);
   const data = propertiesDb(session.organizationId);
   const [property, owners, unit] = await Promise.all([
     loadProperty(session.organizationId, id),
-    unitId ? Promise.resolve([]) : data.listOwners(),
+    // Whoever runs the company says whose a property is.
+    unitId || !runsAll(session) ? Promise.resolve([]) : data.listOwners(),
     unitId ? data.getUnit(id, unitId) : Promise.resolve(null),
   ]);
   if (!property || (unitId && !unit)) notFound();
   const scope = { propertyId: id, unitId: unit && !unit.isImplicit ? unit.id : undefined };
   const [timeline, payments, signals] = await Promise.all([
-    loadWorkspaceTimeline(session.organizationId, scope),
-    loadPaymentsMonth(session.organizationId, scope),
+    may(session, 'LEASING') ? loadWorkspaceTimeline(session.organizationId, scope) : undefined,
+    may(session, 'MONEY') ? loadPaymentsMonth(session.organizationId, scope) : undefined,
     data.getOverviewSignals(id, scope.unitId),
   ]);
 
@@ -42,6 +44,7 @@ export default async function PropertyOverviewPage({
       unit.photos.length === 0;
     return (
       <UnitOverview
+        who={session}
         unit={{ ...unit, photos }}
         canDelete={canDelete}
         timeline={timeline}
@@ -70,6 +73,7 @@ export default async function PropertyOverviewPage({
         </Alert>
       )}
       <PropertyOverview
+        who={session}
         property={{ ...property, photos }}
         owners={owners}
         timeline={timeline}

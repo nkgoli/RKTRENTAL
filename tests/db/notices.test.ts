@@ -45,7 +45,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
     const organizationId = `notices-${randomUUID()}`;
     if (client === database) organizations.push(organizationId);
     await client.organization.create({ data: { id: organizationId, name: 'Harbor Homes' } });
-    const user = (name: string, role: 'MANAGER' | 'TENANT', over = {}) =>
+    const user = (name: string, role: 'MANAGER' | 'HELPER' | 'TENANT', over = {}) =>
       client.user.create({
         data: {
           organizationId,
@@ -677,6 +677,30 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
       });
       expect(mail.send.mock.calls[0][0].body).toContain(`/repairs#request-${h.request.id}`);
       expect((await h.sent())[0].eventKey).toBe(`repair-update:${event.id}`);
+    });
+
+    it('are answered by the helper who did it, for as long as repairs are their work', async () => {
+      const h = await leak();
+      const mail = server();
+      const answered = () => mail.send.mock.lastCall![0].replyTo;
+      const hank = await h.user('Hank', 'HELPER', { areas: ['REPAIRS'] });
+      await h.change('ASSIGNED', noon, hank.id);
+      await h.run(later(noon, UNDO_MS), mail.channel);
+      expect(answered()).toBe(hank.email);
+      // The books are Hank's work now: whoever turned the emails on answers.
+      await h.client.user.update({ where: { id: hank.id }, data: { areas: ['MONEY'] } });
+      await h.change('IN_PROGRESS', later(noon, 2 * UNDO_MS), hank.id);
+      await h.run(later(noon, 3 * UNDO_MS), mail.channel);
+      expect(answered()).toBe(h.jordan.email);
+      // Jordan only finds tenants from now on, so it is whoever runs the company.
+      await h.client.user.update({
+        where: { id: h.jordan.id },
+        data: { role: 'HELPER', areas: ['LEASING'] },
+      });
+      await h.change('DONE', later(noon, 4 * UNDO_MS), hank.id);
+      await h.run(later(noon, 5 * UNDO_MS), mail.channel);
+      expect(answered()).toBe(h.first.email);
+      expect(mail.send).toHaveBeenCalledTimes(3);
     });
 
     it('say only where it stands, and nothing about a slip', async () => {

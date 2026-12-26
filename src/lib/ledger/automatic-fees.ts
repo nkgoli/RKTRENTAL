@@ -192,7 +192,7 @@ export async function fitLateFees(
     tx,
     organizationId,
     leaseId,
-    notes.map((message) => ({ kind: 'NOTE', message })),
+    notes.map((message) => ({ kind: 'NOTE', area: 'MONEY', message })),
   );
   return fees.length;
 }

@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { PropertyMaintenanceList } from '@/components/workspace/panels/operations/PropertyMaintenanceList';
 import { Button } from '@/components/ui/Button';
 import { maintenanceFormHref } from '@/lib/maintenance/navigation';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import {
   listMaintenancePage,
   listVendors,
@@ -27,7 +27,7 @@ export default async function PropertyMaintenancePage({
   searchParams: Promise<WorkspaceSearch>;
 }) {
   const [session, { id: propertyId }, queryParams] = await Promise.all([
-    requireManagerRole(),
+    requireArea('REPAIRS'),
     params,
     searchParams,
   ]);

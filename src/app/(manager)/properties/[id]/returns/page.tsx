@@ -4,7 +4,7 @@ import { enterDueCosts, listRepeating } from '@/lib/expenses/repeats';
 import { repeatingView } from '@/lib/expenses/view';
 import { mortgageViews } from '@/lib/mortgages/view';
 import { ReturnsWorkspace } from '@/components/workspace/ReturnsWorkspace';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics';
 import { listMortgages } from '@/lib/mortgages/service';
 import { propertiesDb } from '@/lib/properties/data';
@@ -19,7 +19,7 @@ export default async function PropertyReturnsPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<WorkspaceSearch>;
 }) {
-  const [session, { id }, query] = await Promise.all([requireManagerRole(), params, searchParams]);
+  const [session, { id }, query] = await Promise.all([requireArea('MONEY'), params, searchParams]);
   const unitId = first(query.unit);
   // Keep both report scopes in the workspace so its tabs, unit switcher and
   // browser history stay available. The report links to property-wide analysis.

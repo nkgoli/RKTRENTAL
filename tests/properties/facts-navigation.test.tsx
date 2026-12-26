@@ -29,7 +29,6 @@ it('offers one dedicated property editor in the header and read-only property fa
         units={[]}
       />
       <PropertyFactsCard
-        propertyId="saved-home"
         initial={{
           name: 'Saved home',
           type: 'MULTI_UNIT',
@@ -38,13 +37,11 @@ it('offers one dedicated property editor in the header and read-only property fa
           state: 'TX',
           postalCode: '78701',
           yearBuilt: 2001,
-          ownerId: null,
         }}
-        owners={[]}
         address="1 Main"
         typeLabel="Multi-unit"
         unitSummary="2 units"
-        ownerName="No owner"
+        owner="No owner"
       />
     </>,
   );

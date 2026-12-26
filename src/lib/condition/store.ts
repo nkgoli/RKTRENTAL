@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { AREAS, may, type Area } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { ONE_AT_A_TIME, lock } from '@/lib/ledger/store';
@@ -33,16 +34,21 @@ type Files = Options & { storage?: Pick<StorageAdapter, 'put' | 'delete'> };
 export type Person = {
   organizationId: string;
   side: Side;
-  /** Of a manager's login, or of the tenant. */
+  /** Of the login of somebody on the team, or of the tenant. */
   id: string;
   name: string;
 };
 
+/** Everybody on the team looks at reports. What becomes of a deposit is for some `areas` only. */
 export function personOf(
-  session: Pick<AuthSession, 'organizationId' | 'role' | 'subjectId' | 'tenantId' | 'name'>,
+  session: Pick<
+    AuthSession,
+    'organizationId' | 'role' | 'areas' | 'subjectId' | 'tenantId' | 'name'
+  >,
+  areas: readonly Area[] = AREAS,
 ): Person | null {
   const { organizationId, role, subjectId, tenantId, name } = session;
-  if (role === 'MANAGER') return { organizationId, side: 'LANDLORD', id: subjectId, name };
+  if (may(session, ...areas)) return { organizationId, side: 'LANDLORD', id: subjectId, name };
   if (role === 'TENANT' && tenantId) return { organizationId, side: 'TENANT', id: tenantId, name };
   return null;
 }

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { EmptyState } from '@/components/RouteStates';
 import { db } from '@/lib/db/client';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
+import { listedFor } from '@/lib/storage/lists';
 import { agreementText } from '@/lib/leases/core';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ScopeLine } from '@/components/workspace/ScopeLine';
@@ -212,7 +213,7 @@ export default async function DocumentsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const params = await searchParams;
   const kind = kindFromParam(params.kind);
   const sort = sortFromParam(params.sort);
@@ -221,8 +222,7 @@ export default async function DocumentsPage({
 
   const [rows, leaseTargets, propertyTargets, unitTargets] = await Promise.all([
     db.document.findMany({
-      // Receipts are with their costs.
-      where: { organizationId: session.organizationId, expenseId: null },
+      where: { organizationId: session.organizationId, ...listedFor(session) },
       include: {
         lease: {
           omit: agreementText,

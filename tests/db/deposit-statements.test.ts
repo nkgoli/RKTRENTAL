@@ -35,6 +35,7 @@ import { loadTaxes } from '@/lib/taxes/load';
 import { printedText } from '../support/pdf';
 import { byCheck, depositOn, drafts, leave, now, read, send, year } from './deposit-landlord';
 import { d } from './landlord';
+import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
 import { phonePhoto, stayLandlord, type StayLandlord } from './stay-landlord';
 
@@ -304,13 +305,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposit statements', ()
         ['REFUNDED', 1850, 'deposit'],
         ['SUCCEEDED', 180, 'kept'],
       ]);
-      const [event] = await client.leaseEvent.findMany({
-        where: { leaseId: lease.id, message: { startsWith: 'Deposit' } },
-      });
-      expect(event).toMatchObject({
-        actorName: 'Jordan Mills',
-        message: 'Deposit statement sent · $1,820.00 returned',
-      });
+      expect(
+        await notesOn(client, { leaseId: lease.id, message: { startsWith: 'Deposit' } }),
+      ).toMatchObject([
+        { actorName: 'Jordan Mills', message: 'Deposit statement sent · $1,820.00 returned' },
+      ]);
 
       // It stays as it is.
       await expect(send(h, client, lease.id)).rejects.toThrow('This statement was sent already.');

@@ -30,9 +30,9 @@ The bar has four places. On a phone they are at the bottom of the screen.
 **Find** (press `/`) looks for people, homes, files and pages. **Add** records a
 payment, a repair or a cost, adds tenants, starts a lease or adds a home,
 wherever you are.
-Owners, reminders, automatic emails, payment settings and connected services are
-in the menu under your initials. **Your details** there has your name, your
-company and the number your tenants can call from their home page.
+Your team, owners, reminders, automatic emails, payment settings and connected
+services are in the menu under your initials. **Your details** there has your
+name, your company and the number your tenants can call from their home page.
 
 ## Day to day
 
@@ -64,6 +64,15 @@ company and the number your tenants can call from their home page.
   link to choose a password, and so does the first lease they have to sign. A
   new email ends the old login. **Remove** is there until a property or a sent
   lease is theirs.
+- **Team** (`/team`) — add whoever helps you: **Everything** makes them a manager
+  like you, **Only some** gives them **Repairs**, **Leasing** or **Money**, or
+  two of these. They are emailed a link to choose a password. Then they see every
+  home, and of each only what belongs to their work: who does repairs sees who
+  lives there and how to call them, not what they pay. Settings, owners and this
+  team stay with managers, and a lease is still signed by the owner of the
+  property. **Edit** changes what they can open from the next page on; they stay
+  signed in. **Remove** ends their login at once, and what they did keeps their
+  name. Nobody can change their own access, or that of the first manager.
 - **Listing a home** — open the home in Leasing and press **List**. Choose
   photos that are there already or add some, enter what moving in costs, and
   press **Publish**. Everybody can see the page from then on without signing in.

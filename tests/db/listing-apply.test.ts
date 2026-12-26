@@ -13,6 +13,7 @@ import {
   type ReminderTransport,
   type TransportMessage,
 } from '@/lib/notifications/reminder-transport';
+import { manager } from '../support/team';
 import { d } from './landlord';
 import { listingLandlord, type ListingLandlord } from './listing-landlord';
 import { keepsGoing, rolledBack } from './rolled-back';
@@ -237,7 +238,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applying by a page (Pos
       expect(again.application).not.toBe(application);
       // Both stay, and only the new one is about today.
       expect(await client.application.count({ where: { organizationId } })).toBe(2);
-      const { openings } = await loadLeasing(organizationId, new Date(), { client });
+      const { openings } = await loadLeasing(manager(organizationId), new Date(), { client });
       const opening = openings.find(({ home }) => home.id === unitId)!;
       expect(opening.applicants.map(({ id }) => id)).toEqual([again.application]);
     }));
@@ -267,7 +268,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applying by a page (Pos
   it('shows in Leasing who asked for the link', () =>
     test(async ({ client, send, organizationId, unitId }) => {
       await send();
-      const { openings } = await loadLeasing(organizationId, new Date(), { client });
+      const { openings } = await loadLeasing(manager(organizationId), new Date(), { client });
       expect(openings.find(({ home }) => home.id === unitId)!.invited).toMatchObject([
         { name: 'Grace Turner', asked: true },
       ]);

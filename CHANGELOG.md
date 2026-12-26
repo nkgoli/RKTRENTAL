@@ -95,6 +95,17 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Between signing in and the first page there is only the app's name. It stood on top of gray boxes for a page that never came.
 - New migration `20261225120000_sign_up`.
 
+### Team
+
+- Somebody who helps gets a login of their own, under **Team** in the menu under your initials. They can do everything, or one or more of three things: **Repairs**, **Leasing** and **Money**. They choose their password from an email.
+- A helper sees their own work and nothing else. The menu, **Add**, **Find**, Today, the homes, a tenant's page and a lease leave out the rest, and its pages and files don't open for them. Whoever only does repairs sees no rent, no lease and no applicant.
+- What somebody may do can be changed while they work, without signing them out. **Remove** ends their login at once. What they did keeps their name.
+- Leases are signed by the property's owner, also when a helper sends them. The first manager always has everything.
+- Owners who should run things too are added with the email they have. They sign in once more, with the same password.
+- Managers and helpers turn off their own emails with **Email notices** in the menu under their initials.
+- Tenants' answers to the emails about a repair go to whoever changed its status, for as long as repairs are their work.
+- New migration `20261227180000_team`.
+
 ### Sample data
 
 - The sample portfolio is dated around the day it is added: leases end over the coming year, and twelve months of rent, expenses and repairs lead up to today. Nearly all of its leases used to end on December 31, 2026, which would have emptied it on January 1.
@@ -105,6 +116,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Two vacant homes are listed, with photos and a question each. The large demo lists every vacant home.
 - The sample tenant has a report on how the home was at the move-in. The large demo has more of them, not all confirmed yet.
 - The large demo has deposit statements of the last to leave, one of them still open.
+- Both samples have a helper for repairs, Robin Hale.
 - `npm run db:seed` leaves sample data that is there already alone. It used to put back whatever had been changed. To start over, run `npm run db:reset` first, or `scripts\start.ps1 -ResetDatabase` on Windows.
 - **Renewals ahead** on Home reads **1 day** for a lease that ends tomorrow and **Ends today** on its last day. It used to say "1 days" and "0 days".
 
@@ -112,7 +124,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - GitHub runs all tests again, on every push: the unit and database tests in one go, and the browser tests on a finished build. They used to fail on every push, for reasons that had nothing to do with the app.
 - `npm run test:e2e` refuses a database of your own unless `E2E_THROWAWAY_DATABASE=1` says it can be filled with test data.
-- New tests keep landlords apart. Two of them share a server, and every page, every action and every file address is tried on the other one's data, by managers, owners, tenants and strangers. Nothing of the other landlord can be seen or changed. Whatever is added to the app later has to be tried like that too, or the tests fail.
+- New tests keep landlords apart. Two of them share a server, and every page, every action and every file address is tried on the other one's data, by managers, helpers, owners, tenants and strangers. Nothing of the other landlord can be seen or changed. Within a landlord's own data each kind of helper is tried the same way: no page, action or file tells them of work that isn't theirs. Whatever is added to the app later has to be tried like that too, or the tests fail.
 
 ### Paying online
 

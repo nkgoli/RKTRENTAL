@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ save: vi.fn(), update: vi.fn(), tell: vi.fn() }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: vi.fn(async () => ({ organizationId: 'org', role: 'MANAGER' })),
+  requireArea: vi.fn(async () => ({ organizationId: 'org', role: 'MANAGER' })),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/maintenance/service', () => ({

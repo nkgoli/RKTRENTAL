@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { loadWorkspaceScope, scopeFilterFrom, scopeQuery } from '@/lib/workspace/scope';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ReminderWorkspace } from '@/components/notifications/ReminderWorkspace';
@@ -14,7 +14,7 @@ export default async function RemindersPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [actor, query] = await Promise.all([requireManagerRole(), searchParams]);
+  const [actor, query] = await Promise.all([requireArea('MONEY'), searchParams]);
   const scope = scopeFilterFrom(query);
   const workspace =
     scope.propertyId || scope.unitId ? await loadWorkspaceScope(actor.organizationId, scope) : null;

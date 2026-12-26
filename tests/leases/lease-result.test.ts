@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   activate: vi.fn(),
   terminate: vi.fn(),
 }));
-vi.mock('@/lib/auth/access', () => ({ requireManagerRole: mocks.manager }));
+vi.mock('@/lib/auth/access', () => ({ requireArea: mocks.manager }));
 vi.mock('@/lib/db/client', () => ({ db: { lease: { findFirst: mocks.find } } }));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect, notFound: mocks.notFound }));
 vi.mock('@/app/(manager)/leases/actions', () => ({

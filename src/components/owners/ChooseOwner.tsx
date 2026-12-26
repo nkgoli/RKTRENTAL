@@ -3,7 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { chooseOwnerAction, type OwnerChoice } from '@/app/(manager)/owners/actions';
+import { useMember } from '@/components/shell/member';
 import { Avatar, Button, Dialog, SearchInput } from '@/components/ui';
+import { mayOpen } from '@/lib/auth/areas';
 import type { SavedOwner } from '@/lib/owners/service';
 import { initials } from '@/lib/properties/format';
 import { OwnerDialog } from './OwnerDialog';
@@ -23,7 +25,10 @@ export const ownersMatching = <T extends { name: string; email: string }>(
   });
 };
 
-/** Says who owns a property where that is missing: somebody known, or somebody new. */
+/**
+ * Says who owns a property where that is missing: somebody known, or somebody new. Only for whoever
+ * runs the company.
+ */
 export function ChooseOwner({
   property,
   owners,
@@ -37,6 +42,7 @@ export function ChooseOwner({
   onChosen?: (choice: OwnerChoice) => void;
 }) {
   const router = useRouter();
+  const theirs = mayOpen(useMember(), '/owners');
   const [view, setView] = useState<'closed' | 'list' | 'new'>('closed');
   const [added, setAdded] = useState<SavedOwner[]>([]);
   const [query, setQuery] = useState('');
@@ -62,6 +68,7 @@ export function ChooseOwner({
       }
     });
 
+  if (!theirs) return null;
   return (
     <>
       <button type="button" className={className} onClick={() => setView('list')}>

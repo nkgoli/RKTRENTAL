@@ -6,14 +6,30 @@ The seed sets the Jordan Mills manager and Alex Rivera tenant demo password hash
 
 Set `ROCKETRENTAL_AUTH_SECRET` to a random value of at least 32 characters for a deployed environment.
 
-## Logins for tenants and owners
+## Who may do what
 
-A manager's account can do far more than sign a lease, so an emailed link only ever opens the account of a tenant or an owner. `accounts.ts` holds all of it:
+`User.role` is `MANAGER`, `HELPER`, `OWNER` or `TENANT`. A manager may do everything. A helper may do what is in their `areas`: `REPAIRS`, `LEASING`, `MONEY`, one or several. `areas.ts` is the one place that says what belongs to which:
+
+- `PAGES` lists every page of the team with its areas, `'managers'` or `'team'` for all of them. `opensTo` and `mayOpen` read it, and so do the middleware, the bar, the menus and **Find**. A page folder that is missing in it is refused.
+- Every page, server action and API route starts with a guard from `access.ts` of its own: `requireArea('MONEY')` (one of those named is enough), `requireTeam()` or `requireManagerRole()`. `tests/auth/areas.test.ts` compares each page's guard with the table.
+- `may(who, 'MONEY')` decides within a page. What somebody may not see is left out on the server, before it is sent to the browser: `homesFor` (`src/lib/homes/seen.ts`), `listedFor` (`src/lib/storage/lists.ts`), `organizationTenants(…, { money })`.
+- `WayTo` and `forWhom` show a link only to whoever can open the page.
+- A note on a lease has an `area` when it isn't for everybody who can open the lease: what was paid, changed or waived has `MONEY`.
+- `tests/isolation` tries every action and every page as each of them. `work.ts` there says for every table and column whose work it is; what a helper must not be told is looked for in each answer.
+
+What the browser keeps says who somebody is; their role and areas are read from the database with every request, so a change counts from the next page on. It doesn't touch `updatedAt` and so signs nobody out, except an owner who joins the team.
+
+`src/lib/team/service.ts` adds, changes, invites and removes them (`/team`). Nobody changes their own access or that of the manager who has been there longest, so there always is one. Removing somebody takes their email, phone, password and areas; the row stays, with the name that their work is signed with. Whoever owns a property needs all access, and becomes a plain owner again when removed.
+
+## Logins by invite
+
+An emailed link opens the account of a tenant, an owner or somebody on the team, as long as nobody has chosen its password. `accounts.ts` holds all of it:
 
 - `openTenantAccount` gives a tenant an account without a password, from the email on file. At one landlord an email belongs to one account; one somebody else there signs in with is refused.
 - `inviteTenant` emails the link to choose a password. Sending a lease does the same as part of the lease email (`src/lib/esign/notify.ts`), for the owner too.
 - `/welcome/[token]` sets the password, signs the person in and goes to the lease that waits for them. Opening the page changes nothing, so a mail scanner can't use the link up.
 - `tenantLogin` is what the tenant's page shows: no login, invited or active.
+- Helpers and further managers are invited when they are added to the team (`inviteMember`). A helper without areas is let in nowhere.
 - Owners are accounts from the start, because a lease is signed with one. `src/lib/owners/service.ts` adds, changes, invites and removes them. A changed name or phone leaves their sessions and links alone; a new email takes their password away.
 
 The link is an HMAC token with a purpose of its own, `account-invite`: it can't reset a password, and a reset link can't open an account. It lasts seven days and is bound to the account's `updatedAt` and to its having no password. Choosing a password, a changed email or any other change to the account ends it. Two people using the same link at once can't both succeed.
@@ -34,7 +50,7 @@ No landlord is told that somebody has an account with another one.
 
 ## Accounts of one's own
 
-`/sign-up` is for landlords; tenants and owners are invited. `sign-up.ts` holds all of it:
+`/sign-up` is for landlords; everybody else is invited. `sign-up.ts` holds all of it:
 
 - `signUpMode` says whether anybody can. A sandbox lets them unless `ROCKETRENTAL_SIGN_UP=closed`. In live use it takes `ROCKETRENTAL_SIGN_UP=open` and a mail server that is set up.
 - Whoever asks gets an email with a link that works once, for 24 hours. Until they follow it and choose a password there is no account, only a row in `SignUp` with their name, email and company and the SHA-256 of the link's secret. Rows that have run out are removed when the next person asks.

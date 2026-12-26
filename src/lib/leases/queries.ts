@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { isSigned } from '@/lib/esign/types';
 import { homeLeases } from '@/lib/ledger/store';
@@ -61,13 +61,15 @@ export function leasesDb(organizationId: string, client: PrismaClient = db, now 
         select: { id: true, startDate: true },
       });
     },
-    detail(id: string) {
+    /** With `files`, only those of its files. */
+    detail(id: string, files: Prisma.DocumentWhereInput = {}) {
       return client.lease.findFirst({
         where: { id, organizationId },
         include: {
           ...leaseInclude,
           unit: { include: { property: true, leases: homeLeases } },
           documents: {
+            where: files,
             orderBy: { createdAt: 'desc' },
             include: { _count: { select: { agreementFiles: true } } },
           },

@@ -2,21 +2,37 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { PrismaClient } from '@prisma/client';
+import { leads, mayOpen, opensTo } from '../../src/lib/auth/areas';
 import { hashPassword } from '../../src/lib/auth/password';
 import { signInTo } from '../lease-create/editor';
 import { completeLandlord, type Office } from './landlord';
-import { at, mixed, mixes, watched, type Person } from './mix';
+import {
+  asMember,
+  at,
+  HELPERS,
+  helpers,
+  isHelper,
+  mixed,
+  mixes,
+  watched,
+  type Helper,
+  type Person,
+} from './mix';
 import { secretsIn, secretsOf, sumsOf, type Secrets } from './secrets';
+import { closedTo } from './work';
 
 /**
  * Every page of the finished app, asked for with the ids of another landlord in every place of its
  * address that takes one. What it says, and what its scripts are given, holds nothing of theirs.
+ * A landlord's helpers are told nothing of the work of others either, and led to none of it.
  */
 type Page = {
   /** Its address, and what is asked for behind the question mark. */
   send?: (of: Office) => { path?: string; query?: Record<string, string> };
   /** The manager, unless others are named. */
   works?: Person[];
+  /** The helpers for whom it works as well, where the table of the team's pages doesn't say so. */
+  by?: Helper[];
 };
 /** Has nothing of a landlord, or is meant for whoever has the link to it. */
 type Nobodys = { nobodys: string };
@@ -230,10 +246,12 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
     { works: ['owner'], send: (of) => ({ path: `/sign/leases/${of.lease.sent}` }) },
     {
       works: ['manager', 'tenant', 'owner'],
+      by: ['leasing'],
       send: (of) => ({ path: `/sign/leases/${of.lease.signed}` }),
     },
   ],
   '/taxes': [{}, { send: (of) => ({ query: { property: of.property.court } }) }],
+  '/team': {},
   '/tenants': [
     {},
     { send: (of) => ({ query: { property: of.property.court } }) },
@@ -249,11 +267,13 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
 };
 
 const PASSWORD = 'NeverMixed#2026';
-const everybody: Person[] = ['manager', 'tenant', 'neighbor', 'owner'];
+const everybody: Person[] = ['manager', ...helpers, 'tenant', 'neighbor', 'owner'];
 const client = new PrismaClient();
 let ours: Office;
 let theirs: Office;
 let secrets: Secrets;
+/** What each helper of theirs is not to be told. */
+const closed = new Map<Person, Secrets>();
 let before: Map<string, string>;
 let signedOut: APIRequestContext;
 const signedIn = new Map<string, APIRequestContext>();
@@ -291,12 +311,19 @@ test.beforeAll(async ({ browser, playwright, baseURL }) => {
   for (const who of everybody) await as(theirs, who).get('/');
   await as(theirs, 'manager').get('/payments');
   secrets = await secretsOf(client, theirs);
+  for (const who of helpers) closed.set(who, await closedTo(client, theirs, HELPERS[who]));
   before = await sumsOf(client, [theirs.organizationId]);
 });
 test.afterAll(async () => {
   await Promise.all([...signedIn.values(), signedOut].map((one) => one?.dispose()));
   await client.$disconnect();
 });
+
+/** Where a page leads. It says so more than once: its scripts are told as well. */
+const waysIn = (page: string) =>
+  [...page.matchAll(/<(?:a|form)\b[^>]*?\s(?:href|action)="([^"]*)"/g)].map(([, way]) =>
+    way.replaceAll('&amp;', '&'),
+  );
 
 /** What a page says to somebody, and what of theirs is in it other than what was asked for. */
 async function look(name: string, { send }: Page, with_: APIRequestContext, of: Office) {
@@ -311,6 +338,7 @@ async function look(name: string, { send }: Page, with_: APIRequestContext, of: 
     status: response.status(),
     told: secretsIn(text, secrets, sent),
     taken: [...taken],
+    sent,
     text,
   };
 }
@@ -345,7 +373,12 @@ for (const [name, given] of Object.entries(pages)) {
   }
   for (const [n, page] of [given].flat().entries())
     test(`${name}${n ? ` ${n + 1}` : ''}`, async () => {
-      const { works = ['manager'] } = page;
+      const { path: address = name } = page.send?.(theirs) ?? {};
+      const {
+        works: named = ['manager'],
+        by = helpers.filter((who) => mayOpen(asMember(who), address)),
+      } = page;
+      const works = named.includes('manager') ? [...named, ...by] : named;
       let taken: string[] = [];
       for (const who of everybody) {
         const seen = await look(name, page, as(theirs, who), theirs);
@@ -356,6 +389,15 @@ for (const [name, given] of Object.entries(pages)) {
         // The frame around every page has their name. What was asked for comes on top of it.
         if (works.includes(who))
           expect(seen.told.length, `their own ${who}`).toBeGreaterThan(taken.length ? 1 : 0);
+        if (!isHelper(who)) continue;
+        expect(
+          secretsIn(seen.text, closed.get(who)!, seen.sent),
+          `is not the work of their own ${who}`,
+        ).toEqual([]);
+        const ways = waysIn(seen.text).filter((way) => !leads(asMember(who), way));
+        expect(ways, `leads their own ${who} to somebody else’s work`).toEqual([]);
+        if (opensTo(address) && !works.includes(who))
+          expect(seen.text, `their own ${who}`).toContain('/dashboard?notice=role');
       }
 
       const nothing = async (who: string, with_: APIRequestContext, of: Office) => {
@@ -366,7 +408,7 @@ for (const [name, given] of Object.entries(pages)) {
         });
       };
       await nothing('somebody who is not signed in', signedOut, theirs);
-      for (const who of ['manager', 'tenant', 'owner'] as const)
+      for (const who of ['manager', 'tenant', 'owner', ...works.filter(isHelper)] as const)
         await nothing(`the ${who} of another landlord`, as(ours, who), theirs);
       for (const who of works)
         for (const some of mixes(taken))

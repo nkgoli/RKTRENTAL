@@ -1,7 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import { LeaseEditor } from '@/components/lease-editor/LeaseEditor';
 import { UnitPicker } from '@/components/lease-editor/UnitPicker';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
+import { runsAll } from '@/lib/auth/areas';
 import { tenantsWithTakenEmail } from '@/lib/auth/accounts';
 import { db } from '@/lib/db/client';
 import { tenantProblem } from '@/lib/esign/signers';
@@ -79,7 +80,7 @@ async function pickerUnits(
 }
 
 export default async function NewLeasePage({ searchParams }: { searchParams: Promise<Search> }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const { organizationId, subjectId } = session;
   const search = await searchParams;
   const asked = [search.tenant ?? []].flat();
@@ -205,7 +206,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
           select: { name: true, email: true, role: true },
         })
       : null,
-    unit.property.ownerId ? [] : propertiesDb(organizationId).listOwners(),
+    unit.property.ownerId || !runsAll(session) ? [] : propertiesDb(organizationId).listOwners(),
     db.tenant.findMany({
       where: { organizationId, userId: { not: null } },
       select: {

@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { may } from '../auth/areas';
 import type { AuthSession } from '../auth/session';
 import { z } from 'zod';
 import { runningLease } from '../leases/current';
@@ -17,7 +18,7 @@ import {
   type ValidationIssue,
 } from './contract';
 
-type Manager = Pick<AuthSession, 'organizationId' | 'role'>;
+type Manager = Pick<AuthSession, 'organizationId' | 'role' | 'areas'>;
 export type AnalysisFailure = {
   ok: false;
   code: 'FORBIDDEN' | 'NOT_FOUND' | 'INVALID' | 'MISSING_DATA' | 'CONFLICT' | 'UNSUPPORTED_VERSION';
@@ -50,7 +51,7 @@ export type SaveAnalysisRequest = z.infer<typeof SaveSchema>;
 /** Trusted server session only. Never accept organizationId/role from a client body. */
 export function analysisService(session: Manager, db: PrismaClient) {
   const organizationId = session.organizationId;
-  const allowed = session.role === 'MANAGER' && !!organizationId.trim();
+  const allowed = may(session, 'MONEY') && !!organizationId.trim();
   const propertyWhere = (id: string) => ({ id, organizationId, archivedAt: null });
   async function authorized(id: string) {
     return (

@@ -1,6 +1,7 @@
 import type { EmailDelivery, PrismaClient } from '@prisma/client';
 import {
   AccountError,
+  EmailTakenError,
   holderOf,
   invitesTo,
   loginOf,
@@ -80,9 +81,6 @@ export async function listOwnerRows(
 }
 
 export type SavedOwner = { id: string; name: string; email: string };
-
-/** Somebody else here signs in with the email that was given. */
-export class EmailTakenError extends AccountError {}
 
 /** Adds an owner, or changes how one is reached when `ownerId` says whom. */
 export async function saveOwner(

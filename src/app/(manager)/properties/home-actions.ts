@@ -1,6 +1,6 @@
 'use server';
 
-import { requireManagerRole, requireManagerWriteRole } from '@/lib/auth/access';
+import { requireArea, requireTeam } from '@/lib/auth/access';
 import { inviteTenant } from '@/lib/auth/accounts';
 import { inviteResult } from '@/lib/auth/invite-result';
 import type { AuthSession } from '@/lib/auth/session';
@@ -16,7 +16,7 @@ import type { Today } from '@/lib/today/tasks';
 
 /** The homes as they stand now, and what waits, after something was saved. */
 export async function loadTodayAction(): Promise<Today> {
-  return loadToday(await requireManagerRole());
+  return loadToday(await requireTeam());
 }
 
 /** Adds a repair to a home, or saves how far one is. */
@@ -24,7 +24,7 @@ export async function saveRepairAction(
   target: { unitId: string } | { requestId: string },
   data: FormData,
 ): Promise<{ saved: true; requestId: string } | { problems: RepairProblems; message?: string }> {
-  const session = await requireManagerRole();
+  const session = await requireArea('REPAIRS');
   const parsed = parseRepairInput(data, new Date());
   if (!parsed.ok) return { problems: parsed.problems };
   try {
@@ -66,7 +66,7 @@ export async function addTenantsAction(
   | { saved: true; leaseId: string; emails: string[] }
   | { problems: SignedLeaseProblems; message?: string }
 > {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   const parsed = parseSignedLease(data, new Date());
   if (!parsed.ok) return { problems: parsed.problems };
   try {

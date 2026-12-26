@@ -31,7 +31,7 @@ vi.mock('@/lib/db/client', () => ({
   },
 }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'org' }),
+  requireArea: async () => ({ organizationId: 'org', role: 'MANAGER' }),
 }));
 vi.mock('@/lib/integrations/service', () => ({ loadIntegrations: mocks.integrations }));
 vi.mock('@/components/workspace/ScopeLine', () => ({ ScopeLine: () => null }));

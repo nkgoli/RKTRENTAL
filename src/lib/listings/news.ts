@@ -3,10 +3,10 @@ import { FROM_LISTING } from '@/lib/applications/invitation-policy';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
 import type { MailContent } from '@/lib/mail/layout';
-import { managersToTell } from '@/lib/mail/managers';
 import { applicationMail, questionMail } from '@/lib/mail/messages';
 import { publicOrigin } from '@/lib/mail/origin';
 import { sendMail } from '@/lib/mail/send';
+import { teamToTell } from '@/lib/mail/team';
 import { ReminderError, type ReminderTransport } from '@/lib/notifications/reminder-transport';
 
 /** What a landlord hears about a home that is offered. In the app it waits under Leasing as well. */
@@ -44,7 +44,7 @@ async function tell(
       },
     });
     const written = content(homeName(unit), url);
-    for (const recipient of await managersToTell(organizationId, first, client))
+    for (const recipient of await teamToTell(organizationId, ['LEASING'], first, client))
       await sendMail(
         { ...mail, organizationId, recipient, content: written },
         { client, env, transport },

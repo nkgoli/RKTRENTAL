@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   ADD,
+  addable,
   findManagerPage,
+  forWhom,
   MANAGER_PAGES,
+  pagesIn,
   placeOf,
   PLACES,
+  placesOf,
   tenantBack,
   tenantTitle,
 } from '@/components/shell/nav';
+import { AREAS, mayOpen, type Area } from '@/lib/auth/areas';
+
+const manager = { role: 'MANAGER' };
+const helper = (...areas: Area[]) => ({ role: 'HELPER', areas });
 
 describe('the places of the app', () => {
   it('has four, and each has a page of its own', () => {
@@ -55,6 +63,98 @@ describe('the places of the app', () => {
     expect(findManagerPage('/notifications/automatic')?.label).toBe('Automatic emails');
     expect(findManagerPage('/payments')?.label).toBe('Payments');
     expect(findManagerPage('/payments/settings')?.label).toBe('Payment settings');
+  });
+});
+
+describe('the app of a helper', () => {
+  const menu = (...areas: Area[]) => {
+    const who = helper(...areas);
+    return Object.fromEntries(
+      placesOf(who).map(({ key, label }) => [label, pagesIn(key, who).map((page) => page.label)]),
+    );
+  };
+
+  it.each<[Area[], Record<string, string[]>]>([
+    [['REPAIRS'], { Today: ['Today'], Homes: ['Homes'], Repairs: ['Repairs'] }],
+    [
+      ['LEASING'],
+      {
+        Today: ['Today'],
+        Homes: ['Homes', 'Tenants', 'Files'],
+        Leasing: ['Leasing', 'Applications', 'Leases', 'Templates', 'Rent analysis'],
+      },
+    ],
+    [
+      ['MONEY'],
+      {
+        Today: ['Today'],
+        Homes: ['Homes', 'Payments'],
+        Money: ['Money', 'Returns', 'ROI analysis', 'Taxes'],
+      },
+    ],
+    [
+      ['REPAIRS', 'LEASING'],
+      {
+        Today: ['Today'],
+        Homes: ['Homes', 'Tenants', 'Files'],
+        Repairs: ['Repairs'],
+        Leasing: ['Leasing', 'Applications', 'Leases', 'Templates', 'Rent analysis'],
+      },
+    ],
+    [
+      ['REPAIRS', 'MONEY'],
+      {
+        Today: ['Today'],
+        Homes: ['Homes', 'Payments', 'Repairs'],
+        Money: ['Money', 'Returns', 'ROI analysis', 'Taxes'],
+      },
+    ],
+  ])('has the places and pages of what they work on: %s', (areas, pages) => {
+    expect(menu(...areas)).toEqual(pages);
+  });
+
+  it('has no settings, and is the whole app for whoever does everything', () => {
+    const account = (who: { role: string; areas?: Area[] }) =>
+      pagesIn('account', who).map(({ label }) => label);
+    expect(account(manager)).toEqual([
+      'Team',
+      'Owners',
+      'Reminders',
+      'Automatic emails',
+      'Payment settings',
+      'Connected services',
+    ]);
+    expect(account(helper('MONEY'))).toEqual(['Reminders']);
+    expect(account(helper('REPAIRS', 'LEASING'))).toEqual([]);
+    expect(placesOf(manager)).toEqual(PLACES);
+    expect(placesOf(helper(...AREAS))).toEqual(PLACES);
+  });
+
+  it('puts repairs where the menu has them', () => {
+    const repairs = helper('REPAIRS');
+    expect(placeOf('/maintenance/new', placesOf(repairs))?.label).toBe('Repairs');
+    expect(placeOf('/properties/maple', placesOf(repairs))?.label).toBe('Homes');
+    expect(placeOf('/maintenance/new', placesOf(helper('REPAIRS', 'MONEY')))?.label).toBe('Homes');
+  });
+
+  it('offers to add what they work on', () => {
+    const add = (...areas: Area[]) => addable(helper(...areas)).map(({ label }) => label);
+    expect(add('REPAIRS')).toEqual(['Repair']);
+    expect(add('LEASING')).toEqual(['Tenant', 'Lease']);
+    expect(add('MONEY')).toEqual(['Payment', 'Cost']);
+    expect(add(...AREAS)).toEqual(['Payment', 'Repair', 'Cost', 'Tenant', 'Lease']);
+    expect(addable(manager)).toEqual(ADD);
+  });
+
+  it('leads only where they can go', () => {
+    const links = [{ href: '/leases/1' }, { href: '/leases/1/ledger' }, { href: 'tel:5125550100' }];
+    expect(forWhom(manager, links)).toEqual(links);
+    expect(forWhom(helper('MONEY'), links)).toEqual(links.slice(1));
+    for (const areas of [['REPAIRS'], ['LEASING'], ['MONEY']] as Area[][]) {
+      const who = helper(...areas);
+      for (const { href } of [...placesOf(who), ...addable(who), ...pagesIn('account', who)])
+        expect(mayOpen(who, href), `${areas}: ${href}`).toBe(true);
+    }
   });
 });
 

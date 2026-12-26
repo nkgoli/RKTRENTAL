@@ -347,6 +347,7 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
                   id: primary(current)!.id,
                   name: primary(current)!.name,
                   email: primary(current)!.email,
+                  phone: primary(current)!.phone,
                 }
               : null,
           }

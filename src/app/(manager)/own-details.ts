@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireManagerWriteRole } from '@/lib/auth/access';
+import { requireTeam } from '@/lib/auth/access';
 import {
   detailErrors,
   saveOwnDetails,
@@ -9,9 +9,9 @@ import {
   type OwnDetails,
 } from '@/lib/auth/own-details';
 
-/** Keeps what a manager typed about themselves, or says what is wrong with it. */
+/** Keeps what somebody on the team typed about themselves, or says what is wrong with it. */
 export async function saveOwnDetailsAction(typed: OwnDetails): Promise<DetailErrors | null> {
-  const session = await requireManagerWriteRole();
+  const session = await requireTeam();
   const plain = (value: unknown) => String(value).replace(/\s+/g, ' ').trim();
   const details = {
     name: plain(typed.name),

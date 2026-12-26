@@ -9,6 +9,7 @@ import { db } from '@/lib/db/client';
 import { currentLease, runningLease } from '@/lib/leases/current';
 import { enteredByManager, reportedAt, residentsOf, type Reported } from './reported';
 import { directScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
+import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { actorFromSession } from '@/lib/storage/http';
 import { createPrismaFileService } from '@/lib/storage/service';
@@ -22,7 +23,7 @@ export class MaintenanceError extends Error {
 }
 
 const manager = (session: AuthSession) => {
-  if (session.role !== 'MANAGER' && session.role !== 'OWNER')
+  if (!may(session, 'REPAIRS') && session.role !== 'OWNER')
     throw new MaintenanceError('Manager access required');
 };
 const required = (value: string, label: string, max: number) => {
@@ -360,7 +361,7 @@ async function ownedRequest(session: AuthSession, requestId: string) {
   if (!request) throw new MaintenanceError('Repair not found');
   if (session.role === 'TENANT' && (!session.tenantId || request.tenantId !== session.tenantId))
     throw new MaintenanceError('Repair not found');
-  if (!['TENANT', 'MANAGER', 'OWNER'].includes(session.role))
+  if (!['TENANT', 'OWNER'].includes(session.role) && !may(session, 'REPAIRS'))
     throw new MaintenanceError('Access denied');
   return request;
 }

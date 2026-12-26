@@ -73,6 +73,7 @@ async function seedDatabase() {
     listingSlug: slugOf(company), minIncomeTimes: 3, minCreditScore: 650 } });
   await prisma.user.createMany({ data: [
     { id: 'seed-jordan-mills', organizationId, name: 'Jordan Mills', email: 'jordan.mills@example.com', phone: '(512) 555-0100', role: 'MANAGER', passwordHash: await hashPassword('JordanDemo#2026') },
+    { id: 'seed-robin-hale', organizationId, name: 'Robin Hale', email: 'robin.hale@example.com', phone: '(512) 555-0101', role: 'HELPER', areas: ['REPAIRS'], passwordHash: await hashPassword('RobinDemo#2026') },
     { id: 'seed-harbor-owner', organizationId, name: 'Demo Holdings LLC', email: 'owner@example.com', role: 'OWNER' },
   ] });
 

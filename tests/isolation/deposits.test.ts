@@ -21,7 +21,7 @@ const seen = async (of: Office): Promise<[string, string, FormData]> => {
 };
 
 keepsLandlordsApart([
-  suite('deposit', () => import('@/components/deposit/actions'), {
+  suite('deposit', () => import('@/components/deposit/actions'), ['books'], {
     loadDepositAction: [{ send: (of) => [of.lease.gone] }, { send: (of) => [of.lease.settled] }],
     saveDeductionAction: [
       { send: (of) => [of.lease.gone, null, lamp({ room: of.condition.hall })] },
@@ -40,7 +40,7 @@ keepsLandlordsApart([
     sendStatementAction: { send: seen },
     reopenStatementAction: { send: (of) => [of.lease.settled] },
   }),
-  suite('api/deposits/[id]', () => import('@/app/api/deposits/[id]/route'), {
+  suite('api/deposits/[id]', () => import('@/app/api/deposits/[id]/route'), ['books'], {
     GET: {
       tells: /%PDF-1/,
       send: (of) => [get('/api/deposits/x'), params({ id: of.lease.gone })],

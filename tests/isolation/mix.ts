@@ -2,6 +2,14 @@ import type { Office } from './landlord';
 
 export type Person = keyof Office['user'];
 
+/** Those who help the landlord with a part of the work, and what that is. */
+export const HELPERS = { repairs: 'REPAIRS', leasing: 'LEASING', books: 'MONEY' } as const;
+export type Helper = keyof typeof HELPERS;
+export const isHelper = (person: Person): person is Helper => person in HELPERS;
+export const helpers = Object.keys(HELPERS) as Helper[];
+/** As the app sees them. */
+export const asMember = (helper: Helper) => ({ role: 'HELPER', areas: [HELPERS[helper]] });
+
 type Tree = { [name: string]: string | Tree };
 export const at = (office: Office, place: string) =>
   place.split('.').reduce<unknown>((node, name) => (node as Tree)[name], office) as string;

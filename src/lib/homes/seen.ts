@@ -1,0 +1,68 @@
+import { may, type Member } from '@/lib/auth/areas';
+import type { Home, HomeLease, Homes } from './types';
+
+/** Of a lease that isn't theirs to work with, only who comes and goes. */
+const comesAndGoes = ({ id, from, leaves, next }: HomeLease): HomeLease => ({
+  id,
+  from,
+  leaves,
+  next: next && !next.same ? { ...next, to: null } : null,
+  to: null,
+  monthly: null,
+  offer: null,
+});
+
+/**
+ * A home as somebody on the team sees it. Everybody knows who lives there, who comes and goes, and
+ * what it looks like. What belongs to an area they don't have is left out, as if there were none.
+ */
+export function homeFor(who: Member, home: Home): Home {
+  const [money, leasing, repairs] = [may(who, 'MONEY'), may(who, 'LEASING'), may(who, 'REPAIRS')];
+  return {
+    id: home.id,
+    no: home.no,
+    name: home.name,
+    people: home.people,
+    starts: home.starts,
+    condition: home.condition,
+    photos: home.photos,
+
+    rentCents: money || leasing ? home.rentCents : 0,
+
+    // Nobody hears that rent is paid who may not hear that it is late.
+    state: money || home.state === 'vacant' ? home.state : 'none',
+    openCents: money ? home.openCents : 0,
+    lateSince: money ? home.lateSince : null,
+    owesCents: money ? home.owesCents : 0,
+    reminded: money ? home.reminded : null,
+    dueCents: money ? home.dueCents : 0,
+    gotCents: money ? home.gotCents : 0,
+    year: money ? home.year : [],
+    autopay: money ? home.autopay : [],
+    deposits: money ? home.deposits : [],
+
+    lease: leasing ? home.lease : home.lease && comesAndGoes(home.lease),
+    draft: leasing ? home.draft : null,
+    applicants: leasing ? home.applicants : 0,
+    applied: leasing ? home.applied : null,
+    chosen: leasing ? home.chosen : null,
+    listed: leasing ? home.listed : null,
+    asked: leasing ? home.asked : null,
+    // What a deposit was spent on is in the letter about it.
+    files: leasing ? home.files.filter(({ letter }) => money || !letter) : [],
+
+    repairs: repairs ? home.repairs : [],
+  };
+}
+
+export const homesFor = (who: Member, homes: Homes): Homes => ({
+  ...homes,
+  buildings: homes.buildings.map((building) => ({
+    ...building,
+    homes: building.homes.map(({ row, column, ...home }) => ({
+      ...homeFor(who, home),
+      row,
+      column,
+    })),
+  })),
+});

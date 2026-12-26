@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/Button';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
 import { Progress } from '@/components/ui/Feedback';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
+import { may } from '@/lib/auth/areas';
 import { forMonth, tenantAutopays } from '@/lib/autopay/office';
 import { RecordPayment } from '@/components/payments/RecordPayment';
 import { ScopeLine } from '@/components/workspace/ScopeLine';
@@ -92,7 +93,7 @@ function filterRows(rows: RentRollRow[], filter: string) {
 }
 
 export default async function PaymentsPage({ searchParams }: { searchParams: SearchParams }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   const params = await searchParams;
   const now = new Date();
   const month = parseMonthInput(params.month) ? (params.month as string) : monthKey(now);
@@ -126,6 +127,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
   // The form opens over the list as it is.
   const recordHref = (leaseId: string) =>
     `/payments?month=${month}${filterQuery}${scopeSuffix}&size=${size}&page=${page}&record=${leaseId}`;
+  // A lease and its ledger are one page for those who work with leases.
+  const leasing = may(session, 'LEASING');
+  const ledgerHref = (leaseId: string) =>
+    leasing ? `/leases/${leaseId}?tab=payments` : `/leases/${leaseId}/ledger`;
   const returnFields = (
     <>
       <input type="hidden" name="month" value={month} />
@@ -295,7 +300,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                           <strong>
                             <Link
                               className="row-anchor"
-                              href={`/leases/${row.leaseId}?tab=payments`}
+                              href={ledgerHref(row.leaseId)}
                               style={{ color: 'inherit' }}
                             >
                               {row.tenantName}
@@ -343,7 +348,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                         </Button>
                       )}
                       <RowMenu label={`Actions for ${row.tenantName}`}>
-                        <Link href={`/leases/${row.leaseId}?tab=payments`}>Open ledger</Link>
+                        <Link href={ledgerHref(row.leaseId)}>Open ledger</Link>
                         {row.status === 'LATE' && (
                           // Opens the review only: /notifications rechecks the balance and
                           // contacts, and nothing is sent until the manager confirms there.

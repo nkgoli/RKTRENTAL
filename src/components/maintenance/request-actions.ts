@@ -1,6 +1,6 @@
 import type { MaintenancePriority, MaintenanceStatus } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import {
   editRequestDetails,
@@ -36,7 +36,7 @@ export async function createRequest(
   propertyId?: string,
   selectedUnitId?: string,
 ): Promise<RequestActionResult> {
-  const session = await requireManagerRole();
+  const session = await requireArea('REPAIRS');
   try {
     const unitId = formValue(form, 'unitId');
     if (selectedUnitId && selectedUnitId !== unitId)
@@ -88,7 +88,7 @@ export async function updateRequest(
   propertyId?: string,
   unitId?: string,
 ): Promise<RequestActionResult> {
-  const session = await requireManagerRole();
+  const session = await requireArea('REPAIRS');
   try {
     const requestId = formValue(form, 'requestId');
     const request = await db.maintenanceRequest.findFirst({
@@ -135,7 +135,7 @@ export async function saveRequestDetails(
   propertyId: string,
   unitId?: string,
 ): Promise<RequestActionResult> {
-  const session = await requireManagerRole();
+  const session = await requireArea('REPAIRS');
   try {
     await editRequestDetails(
       session,

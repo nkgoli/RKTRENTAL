@@ -18,7 +18,8 @@ import { Icon, type IconKey } from '@/components/shell/Icons';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Alert, Avatar, Badge, Dots, cx } from '@/components/ui';
 import { workspaceTabHref } from '@/components/workspace/routes';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
+import { may, runsAll } from '@/lib/auth/areas';
 import { AT_NAME, conditionPath, progressText } from '@/lib/condition/core';
 import { conditionOf } from '@/lib/condition/load';
 import { depositPath, isoDay } from '@/lib/deposits/core';
@@ -45,6 +46,7 @@ import { termsLocked } from '@/lib/leases/service';
 import { sessionChannel } from '@/lib/mail/channel';
 import { propertiesDb } from '@/lib/properties/data';
 import { addressLine, formatDate, initials, unitName, wholeDays } from '@/lib/properties/format';
+import { listedFor } from '@/lib/storage/lists';
 import { EditTermsForm, FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
 import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
 import { EditLeaseButton } from './EditLeaseButton';
@@ -110,13 +112,15 @@ export default async function LeaseDetailPage({
     record?: string;
   }>;
 }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const [{ id }, query] = await Promise.all([params, searchParams]);
+  // Whoever only finds the tenants sees what a lease says, and not what is paid on it.
+  const books = may(session, 'MONEY');
   // The property Payments tab runs the same catch-up, so both read identical stored rent charges.
-  const recording = query.record !== undefined;
-  if (!query.tab || query.tab === 'overview' || query.tab === 'payments' || recording)
+  const recording = books && query.record !== undefined;
+  if (books && (!query.tab || query.tab === 'overview' || query.tab === 'payments' || recording))
     await ensureRentCharges(session.organizationId, new Date());
-  const lease = await leasesDb(session.organizationId).detail(id);
+  const lease = await leasesDb(session.organizationId).detail(id, listedFor(session));
   if (!lease) notFound();
   const now = new Date();
   const property = lease.unit.property;
@@ -149,12 +153,14 @@ export default async function LeaseDetailPage({
       text: `${d.name} uploaded`,
       icon: 'file' as const,
     })),
-    ...lease.events.map((e) => ({
-      date: e.createdAt,
-      text: eventText(e),
-      by: e.kind === 'NOTE' ? e.actorName : null,
-      icon: EVENT_ICONS[e.kind],
-    })),
+    ...lease.events
+      .filter(({ area }) => !area || may(session, area))
+      .map((e) => ({
+        date: e.createdAt,
+        text: eventText(e),
+        by: e.kind === 'NOTE' ? e.actorName : null,
+        icon: EVENT_ICONS[e.kind],
+      })),
     // A lease from before its steps were kept has at most notes.
     ...(lease.events.some(({ kind }) => kind !== 'NOTE')
       ? []
@@ -181,12 +187,13 @@ export default async function LeaseDetailPage({
     !lease.charges.length &&
     !lease.payments.length;
 
-  const activeTab = LEASE_TABS.find((tab) => tab.key === query.tab)?.key ?? 'overview';
+  const tabs = LEASE_TABS.filter((tab) => tab.key !== 'payments' || books);
+  const activeTab = tabs.find((tab) => tab.key === query.tab)?.key ?? 'overview';
   const [condition, deposit] =
     activeTab === 'overview' && lease.status !== 'DRAFT'
       ? await Promise.all([
           conditionOf({ organizationId, side: 'LANDLORD', id: session.subjectId }, lease.id),
-          depositOf(organizationId, lease.id, { now }),
+          books ? depositOf(organizationId, lease.id, { now }) : null,
         ])
       : [[], null];
   // Derive scope from the authorized lease, never from caller-supplied IDs.
@@ -238,7 +245,7 @@ export default async function LeaseDetailPage({
     (await isRemovable(organizationId, lease.id));
   const leaving = removable ? await leavingWith(organizationId, lease.id) : [];
   const owners =
-    activeTab === 'agreement' && lease.status === 'ACTIVE' && !property.ownerId
+    activeTab === 'agreement' && lease.status === 'ACTIVE' && !property.ownerId && runsAll(session)
       ? await propertiesDb(organizationId).listOwners()
       : null;
   const status = leaseStatusBadge(lease, now, next);
@@ -331,26 +338,28 @@ export default async function LeaseDetailPage({
             detail: nextRent ? `Due ${formatDate(nextRent.date)}` : undefined,
           },
         ]
-      : [
-          {
-            label: ledger.balanceCents < 0 ? 'Credit' : 'Balance due',
-            value: usd(Math.abs(ledger.balanceCents)),
-            detail: late
-              ? 'Past due'
-              : lastPayment
-                ? `Last paid ${lastPayment.dateLabel}`
-                : 'No payments yet',
-            late: Boolean(late),
-          },
-          {
-            label: 'Next charge',
-            value: first ? usd(upcoming.reduce((sum, row) => sum + row.amountCents, 0)) : '—',
-            // Several are named in the list below.
-            detail: first
-              ? `${first.type === 'Rent' || upcoming.length > 1 ? '' : `${first.description} · `}Due ${first.dateLabel}`
-              : 'Nothing scheduled',
-          },
-        ]),
+      : !books
+        ? []
+        : [
+            {
+              label: ledger.balanceCents < 0 ? 'Credit' : 'Balance due',
+              value: usd(Math.abs(ledger.balanceCents)),
+              detail: late
+                ? 'Past due'
+                : lastPayment
+                  ? `Last paid ${lastPayment.dateLabel}`
+                  : 'No payments yet',
+              late: Boolean(late),
+            },
+            {
+              label: 'Next charge',
+              value: first ? usd(upcoming.reduce((sum, row) => sum + row.amountCents, 0)) : '—',
+              // Several are named in the list below.
+              detail: first
+                ? `${first.type === 'Rent' || upcoming.length > 1 ? '' : `${first.description} · `}Due ${first.dateLabel}`
+                : 'Nothing scheduled',
+            },
+          ]),
   ];
   const activityList = (items: typeof activities) => (
     <ol className={styles.timeline}>
@@ -554,7 +563,7 @@ export default async function LeaseDetailPage({
         back={{ href: backHref, label: scoped ? `${property.name} leases` : 'Leases' }}
         meta={`${tenantLine} · ${termLine} · ${money(lease.monthlyRent)}/mo`}
         actions={[
-          ...(takesPayment(lease.status, ledger.balanceCents)
+          ...(books && takesPayment(lease.status, ledger.balanceCents)
             ? [{ label: 'Record payment', href: recordHref }]
             : []),
           ...(active
@@ -635,7 +644,7 @@ export default async function LeaseDetailPage({
 
         {/* Document links avoid the reproduced stalled client section transition. */}
         <LeaseSectionNavigation activeTab={activeTab} className={cx('tabs', styles.tabs)}>
-          {LEASE_TABS.map((tab) => (
+          {tabs.map((tab) => (
             <a
               key={tab.key}
               href={tabHref(tab.key)}
@@ -657,7 +666,10 @@ export default async function LeaseDetailPage({
         <div className={styles.panel} id={`lease-${activeTab}`}>
           {activeTab === 'overview' && (
             <>
-              <dl className={styles.figures} aria-label="Lease figures">
+              <dl
+                className={cx(styles.figures, figures.length === 2 && styles.pair)}
+                aria-label="Lease figures"
+              >
                 {figures.map(({ label, value, detail, late }) => (
                   <div key={label}>
                     <dt>{label}</dt>
@@ -670,34 +682,36 @@ export default async function LeaseDetailPage({
               </dl>
               <div className="split">
                 <div className="col">
-                  <section className="card" aria-labelledby="lease-charges">
-                    <CardHead title="Charges" id="lease-charges">
-                      <GoLink href={tabHref('payments')}>View rent ledger</GoLink>
-                    </CardHead>
-                    {ledgerNotes}
-                    <RentLedgerRows
-                      groups={[
-                        {
-                          id: lease.id,
-                          heading: `${title} · recent charges`,
-                          meta: '',
-                          balanceCents: ledger.balanceCents,
-                          active,
-                          rows: recentLedgerRows(ledgerRows),
-                        },
-                      ]}
-                      groupHeadings={false}
-                      compact
-                      emptyText={
-                        lease.status === 'DRAFT'
-                          ? 'No charges until the lease starts.'
-                          : active
-                            ? undefined
-                            : 'No charges.'
-                      }
-                      reminderHrefs={reminderHrefs}
-                    />
-                  </section>
+                  {books && (
+                    <section className="card" aria-labelledby="lease-charges">
+                      <CardHead title="Charges" id="lease-charges">
+                        <GoLink href={tabHref('payments')}>View rent ledger</GoLink>
+                      </CardHead>
+                      {ledgerNotes}
+                      <RentLedgerRows
+                        groups={[
+                          {
+                            id: lease.id,
+                            heading: `${title} · recent charges`,
+                            meta: '',
+                            balanceCents: ledger.balanceCents,
+                            active,
+                            rows: recentLedgerRows(ledgerRows),
+                          },
+                        ]}
+                        groupHeadings={false}
+                        compact
+                        emptyText={
+                          lease.status === 'DRAFT'
+                            ? 'No charges until the lease starts.'
+                            : active
+                              ? undefined
+                              : 'No charges.'
+                        }
+                        reminderHrefs={reminderHrefs}
+                      />
+                    </section>
+                  )}
                   {isDraft && documents}
                   <section className="card" aria-labelledby="lease-activity-card">
                     <CardHead title="Activity" id="lease-activity-card">
@@ -738,6 +752,7 @@ export default async function LeaseDetailPage({
                     listed={Boolean(paper)}
                     archiveStatus={sent?.archiveStatus ?? null}
                     uploadHref={tabHref('documents')}
+                    ownerless={!property.ownerId}
                     chooseOwner={
                       owners && (
                         <ChooseOwner

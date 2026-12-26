@@ -13,7 +13,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@/components/shell/PageHeader', () => ({ PageHeader: ({ title, back }: { title: string; back: { href: string; label: string } }) => <header><h1>{title}</h1><a href={back.href}>Back to {back.label}</a></header> }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'own' }),
+  requireTeam: async () => ({ organizationId: 'own', role: 'MANAGER' }),
+  requireManagerRole: async () => ({ organizationId: 'own', role: 'MANAGER' }),
 }));
 vi.mock('next/navigation', () => ({
   redirect: mocks.redirect,

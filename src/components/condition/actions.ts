@@ -22,7 +22,7 @@ import type { Answer } from '../look/act';
 /** What both sides do with a report. Each action finds out for itself whether they may. */
 
 async function saved(run: (person: Person) => Promise<unknown>): Promise<Answer> {
-  const person = personOf(await requireRole('MANAGER', 'TENANT'));
+  const person = personOf(await requireRole('MANAGER', 'HELPER', 'TENANT'));
   if (!person) return { message: 'This is gone. Reload the page.' };
   try {
     await run(person);
@@ -37,7 +37,7 @@ export async function loadConditionAction(
   leaseId: string,
   at: string,
 ): Promise<ConditionView | null> {
-  const person = personOf(await requireRole('MANAGER', 'TENANT'));
+  const person = personOf(await requireRole('MANAGER', 'HELPER', 'TENANT'));
   const which = atFrom(at);
   return person && which && loadCondition(person, String(leaseId), which);
 }

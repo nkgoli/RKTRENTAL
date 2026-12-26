@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { may } from '@/lib/auth/areas';
 import { getSession } from '@/lib/auth/server-session';
 import { PaymentReminders } from './reminders';
 import { ReminderError } from './reminder-transport';
@@ -16,8 +17,7 @@ export async function reminderApi(
 ) {
   const session = await getSession();
   if (!session) return Response.json({ error: 'AUTH_REQUIRED' }, { status: 401 });
-  if (session.role !== 'MANAGER')
-    return Response.json({ error: 'MANAGER_REQUIRED' }, { status: 403 });
+  if (!may(session, 'MONEY')) return Response.json({ error: 'MANAGER_REQUIRED' }, { status: 403 });
   try {
     return Response.json(await work(session), { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {

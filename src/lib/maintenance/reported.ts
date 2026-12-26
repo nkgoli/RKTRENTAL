@@ -33,6 +33,9 @@ export const residentsOf = (leases: { tenants: { tenant: Resident }[] }[]): Resi
   ).values(),
 ];
 
+/** Everybody on the landlord's side who enters one, or once did. */
+const LANDLORDS = ['MANAGER', 'HELPER', 'OWNER'];
+
 /**
  * What a tenant sent says itself who sent it and when; a manager can put right only what a manager
  * entered. Before that was possible, a request with a tenant was always the tenant's own.
@@ -43,5 +46,5 @@ export const enteredByManager = (request: {
 }): boolean =>
   !request.tenantId ||
   request.events.some(
-    ({ kind, actor }) => kind === 'CREATED' && ['MANAGER', 'OWNER'].includes(actor?.role ?? ''),
+    ({ kind, actor }) => kind === 'CREATED' && LANDLORDS.includes(actor?.role ?? ''),
   );

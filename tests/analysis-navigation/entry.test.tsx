@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({
 }));
 const mocks = vi.hoisted(() => ({ properties: vi.fn(), facts: vi.fn(), leases: vi.fn() }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'authorized-org', role: 'MANAGER' }),
+  requireArea: async () => ({ organizationId: 'authorized-org', role: 'MANAGER' }),
 }));
 vi.mock('@/lib/db/client', () => ({
   db: { property: { findFirst: mocks.facts }, lease: { findMany: mocks.leases } },

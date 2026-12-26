@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { requireManagerRole, requireManagerWriteRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { deleteLeaseDraft } from '@/lib/lease-create/delete-draft';
 import { parseTerms } from '@/lib/leases/core';
 import { removeBroughtIn } from '@/lib/leases/bring-in';
@@ -30,7 +30,7 @@ export async function saveLeaseAction(
   _prev: LeaseFormState,
   form: FormData,
 ): Promise<LeaseFormState> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const parsed = parseTerms(form);
   if (!parsed.ok) return { message: 'Please fix the highlighted fields.', errors: parsed.errors };
   const renewId = String(form.get('renewId') ?? '');
@@ -58,7 +58,7 @@ export async function editTermsAction(
   _prev: LeaseFormState,
   form: FormData,
 ): Promise<LeaseFormState> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const leaseId = String(form.get('leaseId') ?? '');
   const parsed = parseTerms(form);
   if (!parsed.ok) return { message: 'Please fix the highlighted fields.', errors: parsed.errors };
@@ -77,7 +77,7 @@ export async function editLeaseAction(
   _prev: LeaseFormState,
   form: FormData,
 ): Promise<LeaseFormState> {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   const leaseId = String(form.get('leaseId') ?? '');
   try {
     await reopenLease(session.organizationId, leaseId, session.name);
@@ -92,7 +92,7 @@ export async function activateLeaseAction(
   _prev: LeaseFormState,
   form: FormData,
 ): Promise<LeaseFormState> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const leaseId = String(form.get('leaseId') ?? '');
   try {
     await activateLease(session.organizationId, leaseId);
@@ -109,7 +109,7 @@ export async function chargeFromAction(
   leaseId: string,
   from: string,
 ): Promise<{ message?: string }> {
-  const { organizationId, name } = await requireManagerWriteRole();
+  const { organizationId, name } = await requireArea('LEASING', 'MONEY');
   try {
     await chargeFrom(organizationId, String(leaseId), String(from), name);
   } catch (error) {
@@ -125,7 +125,7 @@ export async function recordNoticeAction(
   _prev: LeaseFormState,
   form: FormData,
 ): Promise<LeaseFormState> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const leaseId = String(form.get('leaseId') ?? '');
   const noticeGivenAt = parseIsoDate(String(form.get('noticeGivenAt') ?? ''));
   const moveOutText = String(form.get('moveOutDate') ?? '');
@@ -161,7 +161,7 @@ export async function deleteDraftLeaseAction(
   _prev: DeleteDraftState,
   form: FormData,
 ): Promise<DeleteDraftState> {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   const leaseId = String(form.get('leaseId') ?? '');
   const returnTo = String(form.get('returnTo') ?? '');
   const result = await deleteLeaseDraft(session.organizationId, leaseId);
@@ -181,7 +181,7 @@ export async function removeLeaseAction(
   _prev: DeleteDraftState,
   form: FormData,
 ): Promise<DeleteDraftState> {
-  const { organizationId } = await requireManagerWriteRole();
+  const { organizationId } = await requireArea('LEASING');
   let unit: string;
   try {
     ({ unitId: unit } = await removeBroughtIn(organizationId, String(form.get('leaseId') ?? '')));
@@ -198,7 +198,7 @@ export async function terminateLeaseAction(
   _prev: LeaseFormState,
   form: FormData,
 ): Promise<LeaseFormState> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const leaseId = String(form.get('leaseId') ?? '');
   const day = form.get('left');
   const left = day === null ? undefined : parseIsoDate(String(day));

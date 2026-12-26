@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { saveGroupSettings } from '@/lib/integrations/service';
 import { SettingsError } from '@/lib/integrations/settings';
@@ -12,7 +12,7 @@ const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim
 
 /** Saves the org-wide screening defaults from the property Applications tab and returns to it. */
 export async function saveApplicationSettingsAction(data: FormData) {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const propertyId = text(data, 'propertyId');
   const unitId = text(data, 'unitId') || undefined;
   const back = (notice: string): never =>
@@ -33,7 +33,7 @@ export async function saveApplicationSettingsAction(data: FormData) {
 
 /** Adds a one-off charge from the property Payments tab; access is enforced by createCharge. */
 export async function createPropertyChargeAction(data: FormData) {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   const propertyId = text(data, 'propertyId');
   const unitId = text(data, 'unitId') || undefined;
   const back = (notice: string): never =>

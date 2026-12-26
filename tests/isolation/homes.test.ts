@@ -1,5 +1,6 @@
 import './mocks';
 import type { Office } from './landlord';
+import { helpers } from './mix';
 import { form, keepsLandlordsApart, suite } from './suite';
 
 const property = {
@@ -31,7 +32,7 @@ const signedLease = (of: Office) => ({
 });
 
 keepsLandlordsApart([
-  suite('properties', () => import('@/app/(manager)/properties/actions'), {
+  suite('properties', () => import('@/app/(manager)/properties/actions'), [], {
     createPropertyAction: {
       send: (of) => [{}, form({ ...property, unitCount: '2', ownerId: of.user.owner })],
     },
@@ -75,10 +76,11 @@ keepsLandlordsApart([
       send: (of) => [form({ propertyId: of.property.court, unitId: of.unit.empty })],
     },
   }),
-  suite('properties/home-actions', () => import('@/app/(manager)/properties/home-actions'), {
-    loadTodayAction: { send: () => [] },
+  suite('properties/home-actions', () => import('@/app/(manager)/properties/home-actions'), [], {
+    loadTodayAction: { by: helpers, send: () => [] },
     saveRepairAction: [
       {
+        by: ['repairs'],
         send: (of) => [
           { unitId: of.unit.signed },
           form({
@@ -92,6 +94,7 @@ keepsLandlordsApart([
         ],
       },
       {
+        by: ['repairs'],
         send: (of) => [
           { requestId: of.repair },
           form({
@@ -103,9 +106,12 @@ keepsLandlordsApart([
         ],
       },
     ],
-    addTenantsAction: { send: (of) => [of.unit.empty, form(signedLease(of))] },
+    addTenantsAction: {
+      by: ['leasing'],
+      send: (of) => [of.unit.empty, form(signedLease(of))],
+    },
   }),
-  suite('maintenance', () => import('@/app/(manager)/maintenance/actions'), {
+  suite('maintenance', () => import('@/app/(manager)/maintenance/actions'), ['repairs'], {
     createMaintenanceAction: {
       send: (of) => [
         form({ ...repair, unitId: of.unit.signed, tenantId: of.tenant.tess, photo: photo() }),
@@ -127,6 +133,7 @@ keepsLandlordsApart([
   suite(
     'properties/[id]/maintenance',
     () => import('@/app/(manager)/properties/[id]/maintenance/actions'),
+    ['repairs'],
     {
       createPropertyMaintenanceAction: {
         send: (of) => [
@@ -165,7 +172,7 @@ keepsLandlordsApart([
       },
     },
   ),
-  suite('owners', () => import('@/app/(manager)/owners/actions'), {
+  suite('owners', () => import('@/app/(manager)/owners/actions'), [], {
     saveOwnerAction: [
       { send: () => [null, form({ name: 'Nora New', email: 'nora@owners.example' })] },
       {
@@ -179,7 +186,20 @@ keepsLandlordsApart([
     removeOwnerAction: { send: (of) => [of.user.newOwner] },
     chooseOwnerAction: { send: (of) => [of.property.court, of.user.otherOwner] },
   }),
-  suite('tenants', () => import('@/app/(manager)/tenants/actions'), {
+  suite('team', () => import('@/app/(manager)/team/actions'), [], {
+    saveMemberAction: [
+      { send: () => [null, form({ name: 'Nora New', email: 'nora@team.example', area: 'MONEY' })] },
+      {
+        send: (of) => [
+          of.user.repairs,
+          form({ name: 'Nora New', email: 'nora@team.example', access: 'ALL' }),
+        ],
+      },
+    ],
+    inviteMemberAction: { send: (of) => [of.user.newHelper] },
+    removeMemberAction: { send: (of) => [of.user.repairs] },
+  }),
+  suite('tenants', () => import('@/app/(manager)/tenants/actions'), ['leasing'], {
     updateTenantAction: {
       send: (of) => [
         of.tenant.tess,
@@ -199,7 +219,7 @@ keepsLandlordsApart([
       send: (of) => [of.tenant.ned, form({ leaseId: of.lease.neighbor, left: of.day.today })],
     },
   }),
-  suite('own-details', () => import('@/app/(manager)/own-details'), {
+  suite('own-details', () => import('@/app/(manager)/own-details'), helpers, {
     saveOwnDetailsAction: {
       send: () => [{ name: 'Nora New', company: 'Plain Homes', phone: '(512) 555-0149' }],
     },

@@ -54,7 +54,8 @@ export async function secretsOf(
     organizationId,
   );
   const amounts = sums.map(({ sum }) => sum).filter((sum) => Number(sum) > 100);
-  return { word: word.toLowerCase(), ids: ids.map(({ id }) => id), amounts };
+  const inTexts = word.toLowerCase();
+  return { word: inTexts, texts: [inTexts], ids: ids.map(({ id }) => id), amounts };
 }
 export type Secrets = Awaited<ReturnType<typeof secretsOf>>;
 
@@ -64,7 +65,7 @@ export function secretsIn(text: string, secrets: Secrets, sent: Iterable<string>
   for (const one of sent) if (one) rest = rest.replaceAll(one, '');
   const plain = rest.toLowerCase().replaceAll(',', '');
   return [
-    ...(plain.includes(secrets.word) ? [secrets.word] : []),
+    ...secrets.texts.filter((one) => plain.includes(one.replaceAll(',', ''))),
     ...secrets.ids.filter((id) => rest.includes(id)),
     ...secrets.amounts.filter((sum) =>
       [sum, sum.replace('.', '')].some((one) =>

@@ -8,7 +8,9 @@ import {
   faceOf,
   kindsOf,
   lastDayOf,
-  LOOKS,
+  lookFrom,
+  lookIn,
+  looksOf,
   MONTHLY,
   monthName,
   monthYear,
@@ -25,7 +27,8 @@ import look from '../look/look.module.css';
 import { useLive } from '../look/live';
 import { MoreMenu } from '../look/Panel';
 import { Icon } from '../shell/Icons';
-import { MANAGER_PAGES } from '../shell/nav';
+import { useMember } from '../shell/member';
+import { pagesIn } from '../shell/nav';
 import { useWaiting } from '../shell/waiting';
 import { cx } from '../ui/cx';
 import { useBeside } from './beside';
@@ -33,10 +36,6 @@ import styles from './homes.module.css';
 
 const ADDRESS = ['look', 'only', 'view', 'home', 'form', 'add'] as const;
 const LOOK_NAMES: Record<Look, string> = { rent: 'Rent', leases: 'Leases', repairs: 'Repairs' };
-/** The same as whole lists. */
-const LISTS = MANAGER_PAGES.filter(
-  ({ place, href }) => place === 'homes' && href !== '/properties',
-);
 const PUT_AWAY = { label: 'Archived', href: '/properties/archived' };
 /** With more homes than this, a list is easier to read than the buildings. */
 const MANY = 200;
@@ -61,7 +60,14 @@ export function HomesView({
   useWaiting(waitingIn(tasksOf(today).now));
   const address = useAddress(ADDRESS);
   const { values, show } = address;
-  const seen: Look = LOOKS.find((name) => name === values.look) ?? 'rent';
+  const who = useMember();
+  const looks = looksOf(who);
+  const seen = lookFrom(who, values.look);
+  /** The same as whole lists. */
+  const lists = [
+    ...pagesIn('homes', who).filter(({ href }) => href !== '/properties'),
+    ...(archived ? [PUT_AWAY] : []),
+  ];
   const counts = countsOf(homes, seen);
   const only = counts.find(({ kind }) => kind === values.only)?.kind;
   const all = allHomes(homes);
@@ -77,33 +83,40 @@ export function HomesView({
     reload,
   });
   const shown = (one: Home) => !only || kindsOf(one, seen, homes.today).includes(only);
+  const more = lists.length > 0 && (
+    <MoreMenu>
+      {lists.map(({ label, href }) => (
+        <li key={href}>
+          <a href={href}>{label}</a>
+        </li>
+      ))}
+    </MoreMenu>
+  );
 
   return (
     <div className={look.body}>
       <div className={look.main}>
         <div className={look.top}>
           <h1>Homes</h1>
-          <div className={look.side}>
-            <div className={look.seg} role="group" aria-label="Show">
-              {LOOKS.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  aria-pressed={name === seen}
-                  onClick={() => show({ look: name === 'rent' ? '' : name, only: '' })}
-                >
-                  {LOOK_NAMES[name]}
-                </button>
-              ))}
+          {looks.length > 1 ? (
+            <div className={look.side}>
+              <div className={look.seg} role="group" aria-label="Show">
+                {looks.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={name === seen}
+                    onClick={() => show({ look: lookIn(who, name), only: '' })}
+                  >
+                    {LOOK_NAMES[name]}
+                  </button>
+                ))}
+              </div>
+              {more}
             </div>
-            <MoreMenu>
-              {[...LISTS, ...(archived ? [PUT_AWAY] : [])].map(({ label, href }) => (
-                <li key={href}>
-                  <a href={href}>{label}</a>
-                </li>
-              ))}
-            </MoreMenu>
-          </div>
+          ) : (
+            more
+          )}
         </div>
         <div className={look.tools}>
           <div className={cx(look.chips, styles.counts)} role="group" aria-label="Filter">
@@ -146,13 +159,7 @@ export function HomesView({
           </div>
         </div>
         {list ? (
-          <HomeList
-            homes={all.filter(shown)}
-            month={homes.month}
-            today={homes.today}
-            open={values.home}
-            follow={follow}
-          />
+          <HomeList homes={all.filter(shown)} all={homes} open={values.home} follow={follow} />
         ) : (
           <div className={styles.street}>
             {homes.buildings.map((one) => (
@@ -252,35 +259,40 @@ function Block({
 
 function HomeList({
   homes,
-  month,
-  today,
+  all,
   open,
   follow,
 }: {
   homes: Home[];
-  month: string;
-  today: string;
+  all: Homes;
   open: string;
   follow: Follow;
 }) {
+  const { month, today } = all;
+  const looks = looksOf(useMember());
+  const [money, leases] = [looks.includes('rent'), looks.includes('leases')];
   return (
     <table className={styles.list}>
       <thead>
         <tr>
           <th scope="col">Home</th>
           <th scope="col">Tenant</th>
-          <th scope="col" className={look.num}>
-            Rent
-          </th>
-          <th scope="col">{monthName(month)}</th>
-          <th scope="col" className={look.num}>
-            Lease ends
-          </th>
+          {(money || leases) && (
+            <th scope="col" className={look.num}>
+              Rent
+            </th>
+          )}
+          {money && <th scope="col">{monthName(month)}</th>}
+          {leases && (
+            <th scope="col" className={look.num}>
+              Lease ends
+            </th>
+          )}
+          {!money && looks.includes('repairs') && <th scope="col">Repairs</th>}
         </tr>
       </thead>
       <tbody>
         {homes.map((home) => {
-          const face = faceOf(home, 'rent', today);
           const last = lastDayOf(home);
           return (
             <tr key={home.id} data-on={home.id === open || undefined}>
@@ -295,16 +307,32 @@ function HomeList({
                 </a>
               </th>
               <td>{home.people.map(({ name }) => name).join(', ')}</td>
-              <td className={cx(look.num, styles.far)}>{usd(home.rentCents)}</td>
-              <td>
-                <span className={styles.stands}>
-                  <span className={look.dot} data-mark={face.mark} />
-                  {standsAs(home)}
-                </span>
-              </td>
-              <td className={cx(look.num, styles.far)}>
-                {home.lease ? (last ? monthYear(last) : MONTHLY) : ''}
-              </td>
+              {(money || leases) && (
+                <td className={cx(look.num, styles.far)}>{usd(home.rentCents)}</td>
+              )}
+              {money && (
+                <td>
+                  <span className={styles.stands}>
+                    <span className={look.dot} data-mark={faceOf(home, 'rent', today).mark} />
+                    {standsAs(home)}
+                  </span>
+                </td>
+              )}
+              {leases && (
+                <td className={cx(look.num, money && styles.far)}>
+                  {home.lease ? (last ? monthYear(last) : MONTHLY) : ''}
+                </td>
+              )}
+              {!money && looks.includes('repairs') && (
+                <td className={cx(leases && styles.far)}>
+                  {home.repairs.length > 0 && (
+                    <span className={styles.stands}>
+                      <span className={look.dot} data-mark={faceOf(home, 'repairs', today).mark} />
+                      {statusOf(home, 'repairs', all)}
+                    </span>
+                  )}
+                </td>
+              )}
             </tr>
           );
         })}

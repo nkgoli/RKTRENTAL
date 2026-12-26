@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { requireManagerWriteRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { applicationsRedirectUrl } from '@/lib/screening/redirect';
 import { decideOn, orderReport } from '@/lib/screening/review';
 import { scopeFilterFrom } from '@/lib/workspace/scope';
@@ -28,7 +28,7 @@ function showResult(formData: FormData, applicationId: string, notice: string): 
 }
 
 export async function requestScreening(formData: FormData) {
-  const { organizationId } = await requireManagerWriteRole();
+  const { organizationId } = await requireArea('LEASING');
   const applicationId = value(formData, 'applicationId');
   if (!applicationId) throw new Error('Application is required');
   await orderReport(organizationId, applicationId);
@@ -36,7 +36,7 @@ export async function requestScreening(formData: FormData) {
 }
 
 export async function recordDecision(formData: FormData) {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   const applicationId = value(formData, 'applicationId');
   const decision = value(formData, 'decision');
   const reason = value(formData, 'reason');

@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { applyLateFee, monthKey, refundPayment, runOwnerPayouts } from '@/lib/ledger';
 import { ChargeChangeError, changeCharge, removeCharge } from '@/lib/ledger/charges';
 import {
@@ -43,7 +43,7 @@ export async function savePaymentAction(
   paymentId: string | null,
   data: FormData,
 ): Promise<SavePaymentResult> {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   const now = new Date();
   const leaseId = text(data, 'leaseId');
   const parsed = parsePaymentInput(data, now);
@@ -71,7 +71,7 @@ export async function savePaymentAction(
 }
 
 export async function removePaymentAction(paymentId: string): Promise<{ message?: string }> {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   try {
     await removeReceived(session, paymentId);
     return {};
@@ -86,7 +86,7 @@ export async function settlePaymentAction(
   paymentId: string,
   received: boolean,
 ): Promise<{ result: string } | { problem: string }> {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   try {
     const settled = await settleUnanswered(session, paymentId, received);
     if (!settled.byBank)
@@ -115,7 +115,7 @@ export async function saveChargeAction(
   chargeId: string,
   data: FormData,
 ): Promise<SaveChargeResult> {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   const parsed = parseChargeInput(data);
   if (!parsed.ok) return { problems: parsed.problems };
   const was = Number(text(data, 'was'));
@@ -127,7 +127,7 @@ export async function removeChargeAction(
   chargeId: string,
   data: FormData,
 ): Promise<SaveChargeResult> {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   const parsed = parseChargeInput(data);
   if (!parsed.ok) return { problems: parsed.problems };
   const { reason } = parsed.data;
@@ -137,7 +137,7 @@ export async function removeChargeAction(
 }
 
 export async function applyLateFeeAction(data: FormData) {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   const month = text(data, 'month');
   const decision = await applyLateFee({
     organizationId: session.organizationId,
@@ -153,7 +153,7 @@ export async function applyLateFeeAction(data: FormData) {
 }
 
 export async function refundPaymentAction(data: FormData) {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   let notice: string;
   try {
     const { duplicate } = await refundPayment({
@@ -170,7 +170,7 @@ export async function refundPaymentAction(data: FormData) {
 }
 
 export async function runPayoutsAction(data: FormData) {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   const month = text(data, 'month') || monthKey(new Date());
   // With one property on screen, only its amount was confirmed.
   const result = await runOwnerPayouts(session.organizationId, month, {

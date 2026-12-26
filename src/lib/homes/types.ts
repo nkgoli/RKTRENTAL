@@ -116,7 +116,12 @@ export type Home = {
   listed: string | null;
   /** How many asked something about it and still wait, and since when. */
   asked: { count: number; since: string } | null;
-  files: { id: string; name: string }[];
+  files: {
+    id: string;
+    name: string;
+    /** It says what became of a deposit. */
+    letter?: true;
+  }[];
   photos: number;
 };
 

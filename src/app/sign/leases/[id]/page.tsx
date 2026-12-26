@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { SigningPage } from '@/components/lease-signing/SigningPage';
 import { ToastProvider } from '@/components/ui';
+import { onTeam } from '@/lib/auth/areas';
 import { accountsFor } from '@/lib/auth/choose';
 import { accountsOf } from '@/lib/auth/logins';
 import { buildLeaseAccessWhere, choosePath } from '@/lib/auth/policy';
@@ -51,7 +52,7 @@ export default async function SignLeasePage({ params }: { params: Promise<{ id: 
         leaseId={id}
         place={unitLabel(lease.unit.property, lease.unit)}
         back={
-          session.role === 'MANAGER'
+          onTeam(session)
             ? { href: `/leases/${id}?tab=agreement`, label: 'Back to lease' }
             : { href: '/sign', label: 'Back to leases' }
         }

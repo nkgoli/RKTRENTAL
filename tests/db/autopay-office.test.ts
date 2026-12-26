@@ -5,6 +5,7 @@ import { stopAutopay } from '@/lib/autopay/settings';
 import { loadHomes } from '@/lib/homes/load';
 import { allHomes } from '@/lib/homes/look';
 import { organizationTenants } from '@/lib/tenants/queries';
+import { manager } from '../support/team';
 import { agreed, at, autopayLandlord, due, RENT } from './autopay-landlord';
 import { d } from './landlord';
 import { rolledBack } from './rolled-back';
@@ -95,7 +96,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what managers see of au
       expect(await first(lease.tenantId)).toEqual({ on: '2027-01-01', cents: 105_000 });
       expect(day(forMonth(await h.all(agreed), lease.id, '2027-01') as Date)).toBe('2026-12-27');
       // In the panel of the home, in the order in which they are listed.
-      const [home] = allHomes(await loadHomes(organizationId, agreed, { client }));
+      const [home] = allHomes(await loadHomes(manager(organizationId), agreed, { client }));
       expect(home.autopay).toEqual(
         home.people.map(({ id }) =>
           id === casey
@@ -156,7 +157,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what managers see of au
       ]);
       expect(forMonth(await h.all(agreed), lease.id, '2027-01')).toBeNull();
       const home = async (now: Date) =>
-        allHomes(await loadHomes(h.organizationId, now, { client }))[0].autopay;
+        allHomes(await loadHomes(manager(h.organizationId), now, { client }))[0].autopay;
       const short = [{ person: tenantId, next: { on: '2027-01-01', cents: RENT }, trouble: null }];
       expect(await home(agreed)).toEqual(short);
       expect(await home(at('12-31T15:00'))).toEqual(short);

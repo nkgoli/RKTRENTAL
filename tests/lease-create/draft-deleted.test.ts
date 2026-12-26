@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const findFirst = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'org' }),
+  requireArea: async () => ({ organizationId: 'org', role: 'MANAGER' }),
 }));
 vi.mock('@/lib/db/client', () => ({ db: { unit: { findFirst } } }));
 

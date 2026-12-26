@@ -1,3 +1,4 @@
+import { accessText, type Access } from '@/lib/auth/areas';
 import type { MailContent } from './layout';
 
 /** What the app's emails say. */
@@ -103,6 +104,24 @@ export const ownerInviteMail = ({
     from,
   };
 };
+
+/** A login for somebody who helps a landlord, or runs the company with them. */
+export const teamInviteMail = ({
+  name,
+  access,
+  url,
+  manager,
+  from,
+}: Sender & { name: string; access: Access; url: string }): MailContent => ({
+  subject: `Your login for ${from}`,
+  heading: 'Set up your login',
+  name,
+  text: [`${manager} invited you to RocketRental, to help with their rentals.`],
+  facts: [{ label: 'Access', value: accessText(access) }],
+  action: { label: 'Choose a password', url, private: true },
+  note: ONLY_YOU,
+  from,
+});
 
 type LeaseFacts = {
   place: string;

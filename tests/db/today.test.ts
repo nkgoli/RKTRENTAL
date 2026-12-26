@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { smallLease } from '../lease-create/small-lease';
+import { manager } from '../support/team';
 import { createDraft, createHome } from './home';
 import { createLandlord, d } from './landlord';
 import { rolledBack } from './rolled-back';
@@ -84,14 +85,14 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('Today (PostgreSQL)', ()
       await client.lease.update({ where: { id: calledOff.id }, data: { status: 'TERMINATED' } });
 
       const seen = async (id: string) =>
-        (await readToday({ organizationId, subjectId: id }, now, client)).toSign;
+        (await readToday({ ...manager(organizationId), subjectId: id }, now, client)).toSign;
       expect(await seen(jordan.id)).toEqual([
         { lease: first.id, home: first.unitId, who: 'First Fox', sent: '2026-12-20' },
         { lease: later.id, home: later.unitId, who: 'Later Lee', sent: '2026-12-23' },
       ]);
       expect((await seen(kim.id)).map(({ who }) => who)).toEqual(['For Kim']);
       const { now: waits } = tasksOf(
-        await readToday({ organizationId, subjectId: jordan.id }, now, client),
+        await readToday({ ...manager(organizationId), subjectId: jordan.id }, now, client),
       );
       expect(waits.map(({ what, where, act }) => [what, where.at(-1), act])).toEqual([
         ['Lease to sign', 'First Fox', { label: 'Sign', href: `/sign/leases/${first.id}` }],
@@ -108,7 +109,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('Today (PostgreSQL)', ()
         endDate: '2028-01-14',
       });
       const { organizationId } = h;
-      const viewer = { organizationId, subjectId: h.owner.id };
+      const viewer = { ...manager(organizationId), subjectId: h.owner.id };
       const seen = await readToday(viewer, now, client);
       const home = seen.homes.buildings[0].homes.find(({ id }) => id === h.unit.id);
       expect(home?.draft).toMatchObject({ id: leaseId, from: '2027-01-15', who: 'Tom Tenant' });

@@ -1,0 +1,74 @@
+/* Who works for the landlord: the list, and the form for one of them. */
+.table td:last-child p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  white-space: normal;
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.login {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--design-muted);
+  white-space: nowrap;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.access {
+  display: grid;
+  gap: 12px;
+}
+.access legend {
+  margin-bottom: 6px;
+}
+.areas {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.areas label {
+  align-items: flex-start;
+}
+/* Level with the first of the two lines beside it. */
+.areas input {
+  margin-top: 4px;
+}
+.areas span {
+  display: grid;
+}
+.areas small,
+.note {
+  color: var(--design-muted);
+  font-size: 13px;
+}
+.note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .table [data-cell='sub'] {
+    margin-top: 8px;
+  }
+  .login {
+    justify-items: end;
+  }
+  /* With a line under the badge, the badge is level with the name. */
+  .table tr:has(.login > :nth-child(2)) > :is([data-cell='title'], [data-cell='status']) {
+    align-self: center;
+  }
+}

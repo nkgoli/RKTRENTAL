@@ -1,10 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { may, type Area } from '@/lib/auth/areas';
 import type { Look } from '@/lib/homes/look';
 import type { Homes } from '@/lib/homes/types';
 import type { Address } from '../look/address';
 import { useGo } from '../shell/go';
+import { useMember } from '../shell/member';
 import { HomePanel, type HomeForm } from './HomePanel';
 import { HomePicker, type Added } from './HomePicker';
 
@@ -12,11 +14,15 @@ type Name = 'home' | 'form' | 'add';
 /** The panel that is open, and nothing else, is what Back closes. */
 const SHUT = { home: '', form: '', add: '' };
 
-const isForm = (value: string): value is HomeForm['kind'] =>
-  value === 'payment' || value === 'repair' || value === 'reminder' || value === 'tenants';
+/** Whose it is to write something down. */
+const FORMS: Record<HomeForm['kind'], Area> = {
+  payment: 'MONEY',
+  reminder: 'MONEY',
+  repair: 'REPAIRS',
+  tenants: 'LEASING',
+};
 /** What a home is chosen for first. */
-const isAdded = (value: string): value is Added =>
-  value === 'payment' || value === 'repair' || value === 'tenants';
+const isAdded = (kind: HomeForm['kind']): kind is Added => kind !== 'reminder';
 
 /** The home that is open beside a place, or the choice of one that something is added to. */
 export function useBeside<Names extends string>({
@@ -42,12 +48,27 @@ export function useBeside<Names extends string>({
   reload: () => Promise<void>;
 }) {
   type Changes = Parameters<typeof show>[0];
-  const [form, setForm] = useState<HomeForm | null>(() =>
-    isForm(values.form) ? { kind: values.form, home: values.home } : null,
+  const who = useMember();
+  /** A form that an address asks for, if it is theirs. */
+  const formIn = useCallback(
+    (value: string): HomeForm['kind'] | null => {
+      const kind = value in FORMS ? (value as HomeForm['kind']) : null;
+      return kind && may(who, FORMS[kind]) ? kind : null;
+    },
+    [who],
   );
+  const formOf = useCallback(
+    (value: string, home: string): HomeForm | null => {
+      const kind = formIn(value);
+      return kind && { kind, home };
+    },
+    [formIn],
+  );
+  const [form, setForm] = useState(() => formOf(values.form, values.home));
   const building = homes.buildings.find((one) => one.homes.some(({ id }) => id === values.home));
   const home = building?.homes.find(({ id }) => id === values.home);
-  const adding = isAdded(values.add) ? values.add : null;
+  const asked = formIn(values.add);
+  const adding = asked && isAdded(asked) ? asked : null;
 
   // Only what was asked for by a link; it is not asked again after reloading.
   useEffect(() => {
@@ -57,13 +78,13 @@ export function useBeside<Names extends string>({
   const go = useCallback(
     (query: URLSearchParams) => {
       const next = Object.fromEntries(names.map((name) => [name, query.get(name) ?? '']));
-      const { home: id, form: kind } = next;
+      const { home: id } = next;
       if (!id && !next.add) return false;
-      setForm(isForm(kind) ? { kind, home: id } : null);
+      setForm(formOf(next.form, id));
       (window.history.state?.opened ? show : open)({ ...next, form: '' } as Changes);
       return true;
     },
-    [names, open, show],
+    [formOf, names, open, show],
   );
   useGo('/properties', go);
 

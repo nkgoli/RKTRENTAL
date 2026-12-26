@@ -20,6 +20,7 @@ import { leaseTerms, toLedgerCharge } from '@/lib/ledger/store';
 import { smallLease } from '../lease-create/small-lease';
 import { createDraft, createHome, type Home } from './home';
 import { createOldLeases, oldLease } from './old-lease';
+import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent lease', () => {
@@ -419,12 +420,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
       const agreements = () =>
         client.leaseAgreement.findMany({ where: { leaseId }, orderBy: { version: 'asc' } });
       expect((await agreements()).map((sent) => Boolean(sent.supersededAt))).toEqual([true]);
-      expect(await client.leaseEvent.findFirst({ where: { leaseId, kind: 'NOTE' } })).toMatchObject(
-        {
-          actorName: 'Olive Owner',
-          message: 'Back to a draft for changes',
-        },
-      );
+      expect(await notesOn(client, { leaseId, kind: 'NOTE' })).toMatchObject([
+        { actorName: 'Olive Owner', message: 'Back to a draft for changes' },
+      ]);
       // It opens in the builder as it was, and says there is a copy to keep.
       expect(await loadLeaseDraft(h.organizationId, leaseId, client)).toMatchObject({
         sent: true,

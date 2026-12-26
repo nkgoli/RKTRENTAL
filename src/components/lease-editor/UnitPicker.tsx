@@ -6,6 +6,7 @@ import ws from '@/components/lease-document/workspace.module.css';
 import { useCover } from '@/components/look/cover';
 import look from '@/components/look/look.module.css';
 import { Icon } from '@/components/shell/Icons';
+import { WayTo } from '@/components/shell/WayTo';
 import { SearchInput, cx } from '@/components/ui';
 import { byNumber } from '@/lib/homes/plan';
 import styles from './editor.module.css';
@@ -191,11 +192,13 @@ export function UnitPicker({
                 <p className={look.mute} role="status">
                   No homes yet
                 </p>
-                <div className={styles.ways}>
-                  <Link className="btn btn-primary" href="/properties/new">
-                    Add a home
-                  </Link>
-                </div>
+                <WayTo page="/properties/new">
+                  <div className={styles.ways}>
+                    <Link className="btn btn-primary" href="/properties/new">
+                      Add a home
+                    </Link>
+                  </div>
+                </WayTo>
               </>
             )}
           </>

@@ -1,10 +1,11 @@
 import { findLeaseAccess } from '@/lib/auth/access';
+import { onTeam } from '@/lib/auth/areas';
 import { getSession } from '@/lib/auth/server-session';
 
 export async function GET(_request: Request, { params }: { params: Promise<{ leaseId: string }> }) {
   const session = await getSession();
   if (!session) return Response.json({ error: 'Unauthorized' }, { status: 401 });
-  if (session.role !== 'TENANT' && session.role !== 'MANAGER' && session.role !== 'OWNER') {
+  if (session.role !== 'TENANT' && session.role !== 'OWNER' && !onTeam(session)) {
     return Response.json({ error: 'Forbidden' }, { status: 403 });
   }
 

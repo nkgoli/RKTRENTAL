@@ -50,6 +50,7 @@ export function SignaturesCard({
   listed = true,
   archiveStatus,
   uploadHref,
+  ownerless = false,
   chooseOwner,
 }: {
   leaseId: string;
@@ -64,7 +65,9 @@ export function SignaturesCard({
   listed?: boolean;
   archiveStatus: string | null;
   uploadHref: string;
-  /** Finds somebody to sign for the landlord, while the property has no owner. */
+  /** The property has no owner, and so nobody to sign for the landlord. */
+  ownerless?: boolean;
+  /** Finds somebody. Not for a helper: whoever runs the company says whose a property is. */
   chooseOwner?: ReactNode;
 }) {
   const { kind, badge, signers, signedOn, changed } = signature;
@@ -87,7 +90,7 @@ export function SignaturesCard({
         </p>
       )}
       {kind === 'ELSEWHERE' && <p className={styles.note}>Signed outside the app</p>}
-      {send && chooseOwner && <p className={styles.note}>No owner on this property.</p>}
+      {send && ownerless && <p className={styles.note}>No owner on this property.</p>}
       {kind === 'NOT_SENT' && changed && (
         <p className={styles.note}>The lease changed after it was sent.</p>
       )}
@@ -120,7 +123,9 @@ export function SignaturesCard({
           <CopySigningLink leaseId={leaseId} className="btn btn-secondary btn-sm" />
         )}
         {send &&
-          (chooseOwner ?? (
+          (ownerless ? (
+            chooseOwner
+          ) : (
             <SendForSignature
               leaseId={leaseId}
               label={kind === 'NOT_SENT' && !changed ? 'Send for signature' : 'Send again'}

@@ -316,6 +316,47 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       expect(await db.paymentReminderAttempt.count({ where: { previewId: p.id } })).toBe(0);
     });
 
+    it('lets a helper who keeps the books send what they looked at, for as long as they do', async () => {
+      const { lease } = await fixture();
+      const { id } = await db.user.create({
+        data: {
+          organizationId: org,
+          name: 'Synthetic Helper',
+          email: 'helper@example.invalid',
+          role: 'HELPER',
+          areas: ['MONEY'],
+        },
+      });
+      const work = (areas: ReminderActor['areas']) =>
+        db.user.update({ where: { id }, data: { areas } });
+      const helper: ReminderActor = { ...actor, subjectId: id, role: 'HELPER', areas: ['MONEY'] };
+      const transport = mock();
+      const s = service(transport);
+      const refused = { code: 'MANAGER_REQUIRED', status: 403 };
+      // Neither with other work, nor with what an old session still says.
+      const repairs = { ...helper, areas: ['REPAIRS' as const] };
+      await expect(s.preview(repairs, lease.id, 'EMAIL')).rejects.toMatchObject(refused);
+      await work(['REPAIRS', 'LEASING']);
+      await expect(s.preview(helper, lease.id, 'EMAIL')).rejects.toMatchObject(refused);
+      await expect(s.history(helper, lease.id)).rejects.toMatchObject(refused);
+      await work(['MONEY']);
+
+      const preview = await s.preview(helper, lease.id, 'EMAIL');
+      expect(preview.managerId).toBe(id);
+      // What somebody else looked at is theirs to send.
+      await expect(s.dispatch(actor, preview.id, key())).rejects.toMatchObject({
+        code: 'PREVIEW_NOT_FOUND',
+      });
+      await work(['LEASING']);
+      await expect(s.dispatch(helper, preview.id, key())).rejects.toMatchObject(refused);
+      expect(transport.send).not.toHaveBeenCalled();
+      await work(['MONEY']);
+      const { attempts } = await s.dispatch(helper, preview.id, key());
+      expect(attempts.map(({ status }) => status)).toEqual(['MOCK_RECORDED', 'MOCK_RECORDED']);
+      expect(await s.history(helper, lease.id)).toHaveLength(1);
+      expect(await s.history(actor, lease.id)).toHaveLength(1);
+    });
+
     it('enforces manager-only access and organization isolation for every operation', async () => {
       const { lease } = await fixture();
       const s = service();

@@ -141,7 +141,7 @@ describe('seeded database audit', () => {
           lease.tenants.map(({ tenant }) => [tenant.email, sentAt]));
       }
       // Leasing has a home at each step to its next tenants, and leases that end, were offered and are written.
-      const leasing = await loadLeasing(organizationId, now, { client: db });
+      const leasing = await loadLeasing({ role: 'MANAGER', organizationId }, now, { client: db });
       expect(leasing.rules).toEqual({ incomeTimes: 3, credit: 650 });
       const steps = (group: 'fill' | 'renew') => new Set(rowsOf(leasing, group).map((row) => row.at));
       expect(steps('fill')).toEqual(new Set([0, 1, 2, 3, 4]));

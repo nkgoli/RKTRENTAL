@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { WayTo } from './shell/WayTo';
 import { cx } from './ui/cx';
 import styles from './route-states.module.css';
 
@@ -31,10 +32,10 @@ export function EmptyState({
         <span>{title}</span>
         {description && <span className="muted"> {description}</span>}
         {action && href && (
-          <>
+          <WayTo page={href}>
             {' '}
             <Link href={href}>{action} →</Link>
-          </>
+          </WayTo>
         )}
       </p>
     );
@@ -47,11 +48,13 @@ export function EmptyState({
       <Heading>{title}</Heading>
       {description && <p>{description}</p>}
       {action && href && (
-        <div className={styles.actions}>
-          <Link className={`btn btn-${variant}`} href={href}>
-            {action}
-          </Link>
-        </div>
+        <WayTo page={href}>
+          <div className={styles.actions}>
+            <Link className={`btn btn-${variant}`} href={href}>
+              {action}
+            </Link>
+          </div>
+        </WayTo>
       )}
     </section>
   );

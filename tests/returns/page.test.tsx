@@ -7,7 +7,7 @@ import { bucketSeries, monthsIn, resolvePeriod, yearlyTotals } from '@/lib/retur
 const mocks = vi.hoisted(() => ({ overview: vi.fn(), period: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'org' }),
+  requireArea: async () => ({ organizationId: 'org', role: 'MANAGER' }),
 }));
 vi.mock('@/lib/returns/queries', () => ({
   loadReturnsOverview: mocks.overview,

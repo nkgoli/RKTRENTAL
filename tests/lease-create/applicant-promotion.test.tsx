@@ -28,7 +28,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/lease-editor/LeaseEditor', () => ({ LeaseEditor: () => null }));
 vi.mock('@/components/lease-editor/UnitPicker', () => ({ UnitPicker: () => null }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'org' }),
+  requireArea: async () => ({ organizationId: 'org', role: 'MANAGER' }),
 }));
 vi.mock('@/lib/auth/accounts', () => ({ tenantsWithTakenEmail: mocks.taken }));
 vi.mock('@/lib/mail/channel', () => ({ sessionChannel: mocks.channel }));

@@ -17,7 +17,7 @@ const server = vi.hoisted(() => ({ load: vi.fn(), session: vi.fn() }));
 vi.mock('@/components/condition/actions', () => actions);
 vi.mock('@/lib/condition/load', () => ({ loadCondition: server.load }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => server.session('MANAGER'),
+  requireTeam: async () => server.session('MANAGER'),
   requireTenantRole: async () => server.session('TENANT'),
 }));
 vi.mock('next/navigation', () => ({

@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../ui/cx';
 import { follow } from './go';
 import { Icon } from './Icons';
-import { ADD } from './nav';
+import { useMember } from './member';
+import { addable } from './nav';
 import styles from './shell.module.css';
 
 /** Payment, repair, cost, lease or home, from every page. */
@@ -13,6 +14,7 @@ export function AddMenu({ phone }: { phone?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const all = addable(useMember());
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: PointerEvent) => {
@@ -21,6 +23,28 @@ export function AddMenu({ phone }: { phone?: boolean }) {
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [open]);
+  const className = cx(phone ? styles.plus : 'btn btn-primary');
+  const face = (
+    <>
+      <Icon name="plus" size={phone ? 22 : 18} weight={2.2} />
+      {!phone && 'Add'}
+    </>
+  );
+  // One thing needs no list to be chosen from.
+  const [one] = all;
+  if (all.length === 1)
+    return (
+      <div className={styles.add}>
+        <a
+          className={className}
+          href={one.href}
+          aria-label={`Add ${one.label.toLowerCase()}`}
+          onClick={(event) => follow(event, one.href)}
+        >
+          {face}
+        </a>
+      </div>
+    );
   return (
     <div
       className={styles.add}
@@ -39,18 +63,17 @@ export function AddMenu({ phone }: { phone?: boolean }) {
       <button
         ref={trigger}
         type="button"
-        className={cx(phone ? styles.plus : 'btn btn-primary')}
+        className={className}
         aria-label={phone ? 'Add' : undefined}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
       >
-        <Icon name="plus" size={phone ? 22 : 18} weight={2.2} />
-        {!phone && 'Add'}
+        {face}
       </button>
       {open && (
         <ul className={styles.menu} id={id}>
-          {ADD.map(({ key, label, href, icon }) => (
+          {all.map(({ key, label, href, icon }) => (
             <li key={key}>
               <a
                 href={href}

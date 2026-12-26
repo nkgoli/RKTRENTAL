@@ -1,5 +1,5 @@
 import { PaymentsPanel, tabScope } from '@/components/workspace/panels/leasing';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { first, type WorkspaceSearch } from '../routing';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,7 @@ export default async function PropertyPaymentsPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<WorkspaceSearch>;
 }) {
-  const [session, { id }, query] = await Promise.all([requireManagerRole(), params, searchParams]);
+  const [session, { id }, query] = await Promise.all([requireArea('MONEY'), params, searchParams]);
   const scope = tabScope(id, query);
   return (
     <PaymentsPanel

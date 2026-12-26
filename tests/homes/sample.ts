@@ -136,6 +136,7 @@ export const homesOf = (...buildings: Building[]): Homes => ({
 });
 
 export const today = (homes: Homes, over: Partial<Today> = {}): Today => ({
+  who: { role: 'MANAGER' },
   homes,
   toSign: [],
   trouble: null,

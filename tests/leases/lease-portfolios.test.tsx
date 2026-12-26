@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { LeaseListItem } from '@/lib/leases/queries';
 const fixture = vi.hoisted(() => ({ leases: [] as LeaseListItem[] }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'org' }),
+  requireArea: async () => ({ organizationId: 'org', role: 'MANAGER' }),
 }));
 vi.mock('@/lib/db/client', () => ({
   db: { $queryRaw: async () => [{ leaseId: 'lease-22', renewId: 'lease-0' }] },

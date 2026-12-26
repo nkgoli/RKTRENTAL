@@ -12,6 +12,8 @@ import {
 } from '@/components/ui';
 import { SummaryBand, type SummaryStat } from '@/components/ui/SummaryBand';
 import { cx } from '@/components/ui/cx';
+import { may, runsAll, type Member } from '@/lib/auth/areas';
+import { callTo } from '@/lib/phone';
 import {
   bedBath,
   formatDate,
@@ -22,6 +24,7 @@ import {
 import type { SavedOwner } from '@/lib/owners/service';
 import type { OverviewSignals, PropertyDetail, UnitDetail } from '@/lib/properties/data';
 import { ArchiveButton } from '@/app/(manager)/properties/_components/PropertyForm';
+import { ChooseOwner } from '@/components/owners/ChooseOwner';
 import { DeleteUnitControl } from '@/components/units/DeleteUnitControl';
 import { daysBetween, type Timeline } from '@/lib/workspace/timeline';
 import type { PaymentsMonth } from '@/lib/workspace/timeline-data';
@@ -116,6 +119,15 @@ export function PaymentsSummary({
   );
 }
 
+/** The figures of somebody who doesn't keep the books: the first is the one that counts most. */
+function Figures({ stats: [first, ...rest] }: { stats: SummaryStat[] }) {
+  return (
+    first && (
+      <SummaryBand eyebrow={first.label} value={first.value} detail={first.detail} stats={rest} />
+    )
+  );
+}
+
 export type NextStep = {
   eyebrow: string;
   heading: string;
@@ -180,17 +192,25 @@ function termOf(unit: OverviewUnit, timeline?: Timeline) {
   return { start, end };
 }
 
-function Configuration({ unit, href }: { unit: PropertyDetail['units'][number]; href: string }) {
+function Configuration({
+  unit,
+  href,
+  edits,
+}: {
+  unit: PropertyDetail['units'][number];
+  href: string;
+  edits: boolean;
+}) {
   return (
     <Dots
       items={[
-        unit.bedrooms == null && unit.bathrooms == null ? (
-          <Link key="add" href={href}>
-            Add details
-          </Link>
-        ) : (
-          bedBath(unit)
-        ),
+        unit.bedrooms == null && unit.bathrooms == null
+          ? edits && (
+              <Link key="add" href={href}>
+                Add details
+              </Link>
+            )
+          : bedBath(unit),
         unit.squareFeet && `${unit.squareFeet.toLocaleString('en-US')} sqft`,
       ]}
     />
@@ -207,7 +227,12 @@ type UnitRowView = {
   applicants: string | null;
 };
 
-function PhoneUnitRow({ row, today }: { row: UnitRowView; today: Date }) {
+/** A tenant's name, which leads somebody who works with leases to their page. */
+function TenantName({ tenant, links }: { tenant: { id: string; name: string }; links: boolean }) {
+  return links ? <Link href={`/tenants/${tenant.id}`}>{tenant.name}</Link> : tenant.name;
+}
+
+function PhoneUnitRow({ row, today, who }: { row: UnitRowView; today: Date; who: Member }) {
   const { unit } = row;
   const days = unit.leaseEnd ? daysBetween(today, unit.leaseEnd) : null;
   const renewal = row.status.label === 'Renewal due' && days != null;
@@ -218,7 +243,7 @@ function PhoneUnitRow({ row, today }: { row: UnitRowView; today: Date }) {
           <Link href={row.href}>{unitName(unit)}</Link>
           <span aria-hidden="true"> · </span>
           {unit.tenant ? (
-            <Link href={`/tenants/${unit.tenant.id}`}>{unit.tenant.name}</Link>
+            <TenantName tenant={unit.tenant} links={may(who, 'LEASING')} />
           ) : (
             <span>No tenant</span>
           )}
@@ -226,7 +251,7 @@ function PhoneUnitRow({ row, today }: { row: UnitRowView; today: Date }) {
         <p className={styles.caption}>
           <Dots
             items={[
-              row.rent,
+              may(who, 'MONEY', 'LEASING') && row.rent,
               unit.tenant && unit.monthly
                 ? 'month to month'
                 : unit.tenant && unit.leaseEnd
@@ -244,24 +269,30 @@ function PhoneUnitRow({ row, today }: { row: UnitRowView; today: Date }) {
 }
 
 function PropertyUnits({
+  who,
   property,
   page: pageParam,
   timeline,
   signals,
   today,
 }: {
+  who: Member;
   property: PropertyDetail;
   page?: string;
   timeline?: Timeline;
   signals?: OverviewSignals;
   today: Date;
 }) {
-  const all = activeUnits(property.units);
+  // Until when a home is let is for those who work with leases, what for also for the books.
+  const [leasing, rents] = [may(who, 'LEASING'), may(who, 'LEASING', 'MONEY')];
+  const all = activeUnits(property.units).map((unit) =>
+    leasing ? unit : { ...unit, leaseStart: null, leaseEnd: null, monthly: null },
+  );
   const page = pageFrom(pageParam, all.length);
   const view = (unit: PropertyDetail['units'][number]): UnitRowView => {
     const term = termOf(unit, timeline);
     const vacant = unit.status !== 'OCCUPIED';
-    const apps = signals?.applicants[unit.id];
+    const apps = leasing ? signals?.applicants[unit.id] : undefined;
     const applicants = apps
       ? `${plural(apps.count, 'applicant')} · ${applicantStatus[apps.first.status] ?? 'open'}`
       : null;
@@ -302,11 +333,13 @@ function PropertyUnits({
       <div className="card-header">
         <h3>Units</h3>
         <div className={styles.unitActions}>
-          <Link className={styles.stepLink} href={`/properties/${property.id}/leases`}>
-            Lease history
-            <Arrow />
-          </Link>
-          {!property.archived && <AddUnitDialog propertyId={property.id} />}
+          {leasing && (
+            <Link className={styles.stepLink} href={`/properties/${property.id}/leases`}>
+              Lease history
+              <Arrow />
+            </Link>
+          )}
+          {!property.archived && runsAll(who) && <AddUnitDialog propertyId={property.id} />}
         </div>
       </div>
       {all.length === 0 && <p className={`muted ${styles.phoneEmpty}`}>No active units yet.</p>}
@@ -317,7 +350,7 @@ function PropertyUnits({
             aria-label={priority.length ? 'Units needing attention' : 'Units'}
           >
             {phoneTop.map((row) => (
-              <PhoneUnitRow key={row.unit.id} row={row} today={today} />
+              <PhoneUnitRow key={row.unit.id} row={row} today={today} who={who} />
             ))}
           </ul>
           {phoneRest.length > 0 && (
@@ -325,7 +358,7 @@ function PropertyUnits({
               <summary>{plural(phoneRest.length, 'more unit')}</summary>
               <ul className={styles.phoneList}>
                 {phoneRest.map((row) => (
-                  <PhoneUnitRow key={row.unit.id} row={row} today={today} />
+                  <PhoneUnitRow key={row.unit.id} row={row} today={today} who={who} />
                 ))}
               </ul>
             </details>
@@ -343,20 +376,26 @@ function PropertyUnits({
             <tr>
               <th scope="col">Unit</th>
               <th scope="col">Tenant</th>
-              <th scope="col" className="num">
-                Rent / month
-              </th>
-              <th scope="col">Lease term</th>
-              <th scope="col" className={styles.left}>
-                Time left
-              </th>
+              {rents && (
+                <th scope="col" className="num">
+                  Rent / month
+                </th>
+              )}
+              {leasing && (
+                <>
+                  <th scope="col">Lease term</th>
+                  <th scope="col" className={styles.left}>
+                    Time left
+                  </th>
+                </>
+              )}
               <th scope="col">Status</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="muted">
+                <td colSpan={3 + (rents ? 1 : 0) + (leasing ? 2 : 0)} className="muted">
                   No active units yet.
                 </td>
               </tr>
@@ -368,7 +407,7 @@ function PropertyUnits({
                     <strong>{row.unit.isImplicit ? 'Whole property' : row.unit.number}</strong>
                   </Link>
                   <small className={styles.unitConfiguration}>
-                    <Configuration unit={row.unit} href={row.href} />
+                    <Configuration unit={row.unit} href={row.href} edits={runsAll(who)} />
                   </small>
                 </td>
                 <td>
@@ -377,17 +416,21 @@ function PropertyUnits({
                       <span className={styles.personMark} aria-hidden="true">
                         {initials(row.unit.tenant.name)}
                       </span>
-                      <Link href={`/tenants/${row.unit.tenant.id}`}>{row.unit.tenant.name}</Link>
+                      <TenantName tenant={row.unit.tenant} links={leasing} />
                     </span>
                   ) : (
                     <span className="muted">No tenant</span>
                   )}
                 </td>
-                <td className="num">{row.rent}</td>
-                <td className={cx(styles.term, row.unit.status !== 'OCCUPIED' && 'muted')}>
-                  <Dots items={wholeDays(row.term)} />
-                </td>
-                <td className={styles.left}>{row.left}</td>
+                {rents && <td className="num">{row.rent}</td>}
+                {leasing && (
+                  <>
+                    <td className={cx(styles.term, row.unit.status !== 'OCCUPIED' && 'muted')}>
+                      <Dots items={wholeDays(row.term)} />
+                    </td>
+                    <td className={styles.left}>{row.left}</td>
+                  </>
+                )}
                 <td>
                   <Badge tone={row.status.tone}>{row.status.label}</Badge>
                 </td>
@@ -431,6 +474,7 @@ function ArchiveRow({ property }: { property: PropertyDetail }) {
 
 /** Up to three live next steps: open repairs, expiring leases and vacancy. */
 export function propertyNextSteps(
+  who: Member,
   property: PropertyDetail,
   today: Date,
   signals?: OverviewSignals,
@@ -438,7 +482,7 @@ export function propertyNextSteps(
   const base = `/properties/${property.id}`;
   const units = activeUnits(property.units);
   const steps: NextStep[] = [];
-  const repairs = property.stats.openRepairs;
+  const repairs = may(who, 'REPAIRS') && property.stats.openRepairs;
   if (repairs) {
     const first = signals?.repairs.first;
     const where = first
@@ -453,6 +497,7 @@ export function propertyNextSteps(
       href: `${base}/maintenance`,
     });
   }
+  if (!may(who, 'LEASING')) return steps;
   const expiring = property.stats.expiringLeases;
   if (expiring) {
     const first = firstExpiring(units, today);
@@ -494,6 +539,7 @@ export function propertyNextSteps(
 }
 
 export function PropertyOverview({
+  who,
   property,
   owners = [],
   timeline,
@@ -501,6 +547,7 @@ export function PropertyOverview({
   signals,
   unitsPage,
 }: {
+  who: Member;
   property: PropertyDetail;
   owners?: SavedOwner[];
   timeline?: Timeline;
@@ -513,39 +560,58 @@ export function PropertyOverview({
   const units = live.map((unit) => ({ ...unit, leaseEnd: termOf(unit, timeline).end }));
   const multiUnit = live.some((unit) => !unit.isImplicit);
   const occupancyPct = live.length ? Math.round((property.stats.occupied / live.length) * 100) : 0;
-  const steps = propertyNextSteps(property, today, signals);
+  const steps = propertyNextSteps(who, property, today, signals);
   const base = `/properties/${property.id}`;
+  const [money, leasing] = [may(who, 'MONEY'), may(who, 'LEASING')];
+  const stats: SummaryStat[] = [
+    {
+      label: 'Occupancy',
+      value: `${occupancyPct}%`,
+      detail: occupancyDetail(units, property.stats.occupied),
+    },
+  ];
+  if (leasing)
+    stats.push({
+      label: 'Leases expiring soon',
+      value: property.stats.expiringLeases,
+      detail: expiringDetail(firstExpiring(units, today)),
+      href: `${base}/leases`,
+    });
 
   return (
     <div className={styles.page}>
       <div className={styles.band}>
-        <PaymentsSummary
-          payments={payments}
-          today={today}
-          href={`${base}/payments`}
-          reminderHref={`/notifications?propertyId=${property.id}`}
-          stats={[
-            {
-              label: 'Occupancy',
-              value: `${occupancyPct}%`,
-              detail: occupancyDetail(units, property.stats.occupied),
-            },
-            {
-              label: 'Leases expiring soon',
-              value: property.stats.expiringLeases,
-              detail: expiringDetail(firstExpiring(units, today)),
-              href: `${base}/leases`,
-            },
-          ]}
-        />
+        {money ? (
+          <PaymentsSummary
+            payments={payments}
+            today={today}
+            href={`${base}/payments`}
+            reminderHref={`/notifications?propertyId=${property.id}`}
+            stats={stats}
+          />
+        ) : (
+          <Figures stats={stats} />
+        )}
       </div>
       {steps.length > 0 && <NextSteps steps={steps} className={styles.stepsArea} />}
       <div className={`${styles.detailsArea} ${steps.length ? '' : styles.detailsWide}`}>
         <PropertyFactsCard
-          propertyId={property.id}
-          owners={owners}
-          ownerName={property.owner?.name}
-          rentRoll={`${formatMoney(property.stats.monthlyRent)} / month`}
+          owner={
+            leasing
+              ? (property.owner?.name ??
+                (runsAll(who) ? (
+                  <ChooseOwner
+                    property={{ id: property.id, name: property.name }}
+                    owners={owners}
+                  />
+                ) : (
+                  '—'
+                )))
+              : undefined
+          }
+          rentRoll={
+            money || leasing ? `${formatMoney(property.stats.monthlyRent)} / month` : undefined
+          }
           initial={{
             name: property.name,
             type: property.type,
@@ -554,26 +620,32 @@ export function PropertyOverview({
             state: property.state,
             postalCode: property.postalCode,
             yearBuilt: property.yearBuilt,
-            ownerId: property.owner?.id ?? null,
           }}
           links={
-            <>
-              {/* Same full-document navigation as the Returns tab. */}
-              <a className={styles.stepLink} href={`${base}/returns`}>
-                Returns
-                <Arrow />
-              </a>
-              <Link className={styles.stepLink} href={`${base}/listing`}>
-                Market rent
-                <Arrow />
-              </Link>
-            </>
+            (money || leasing) && (
+              <>
+                {/* Same full-document navigation as the Returns tab. */}
+                {money && (
+                  <a className={styles.stepLink} href={`${base}/returns`}>
+                    Returns
+                    <Arrow />
+                  </a>
+                )}
+                {leasing && (
+                  <Link className={styles.stepLink} href={`${base}/listing`}>
+                    Market rent
+                    <Arrow />
+                  </Link>
+                )}
+              </>
+            )
           }
         />
       </div>
       <div className={styles.unitsArea}>
         {multiUnit ? (
           <PropertyUnits
+            who={who}
             property={property}
             page={unitsPage}
             timeline={timeline}
@@ -589,23 +661,56 @@ export function PropertyOverview({
           )
         )}
       </div>
-      <div className={styles.archiveArea}>
-        <ArchiveRow property={property} />
-      </div>
+      {runsAll(who) && (
+        <div className={styles.archiveArea}>
+          <ArchiveRow property={property} />
+        </div>
+      )}
     </div>
   );
 }
 
-function UnitLeaseSummary({ unit }: { unit: UnitDetail }) {
+function UnitLeaseSummary({ unit, who }: { unit: UnitDetail; who: Member }) {
   const current = unit.currentLease;
+  const leasing = may(who, 'LEASING');
   if (!current) {
     return (
       <div className={styles.emptyLease}>
         <strong>No active lease on this unit.</strong>
-        <Link className="btn btn-primary btn-sm" href={`/leases/new?unit=${unit.id}`}>
-          Create lease
-        </Link>
+        {leasing && (
+          <Link className="btn btn-primary btn-sm" href={`/leases/new?unit=${unit.id}`}>
+            Create lease
+          </Link>
+        )}
       </div>
+    );
+  }
+  // Whoever works on neither the lease nor the rent wants to reach them.
+  if (!may(who, 'LEASING', 'MONEY') && current.tenant) {
+    const { name, phone, email } = current.tenant;
+    return (
+      <dl className={styles.detailsList}>
+        <div>
+          <dt>Name</dt>
+          <dd>{name}</dd>
+        </div>
+        {phone && (
+          <div>
+            <dt>Phone</dt>
+            <dd>
+              <a href={callTo(phone)}>{phone}</a>
+            </dd>
+          </div>
+        )}
+        {email && (
+          <div>
+            <dt>Email</dt>
+            <dd>
+              <a href={`mailto:${email}`}>{email}</a>
+            </dd>
+          </div>
+        )}
+      </dl>
     );
   }
   // Time left is the band's "Lease ends" figure, so it is not repeated here.
@@ -616,44 +721,53 @@ function UnitLeaseSummary({ unit }: { unit: UnitDetail }) {
           <dt>Tenant</dt>
           <dd>
             {current.tenant ? (
-              <Link href={`/tenants/${current.tenant.id}`}>{current.tenant.name}</Link>
+              <TenantName tenant={current.tenant} links={leasing} />
             ) : (
               'Tenant not assigned'
             )}
           </dd>
         </div>
-        <div>
-          <dt>Term</dt>
-          <dd>
-            {current.monthly
-              ? `Month to month since ${formatDate(current.monthly)}`
-              : leaseTerm(current.startDate, current.endDate)}
-          </dd>
-        </div>
-        <div>
-          <dt>Rent</dt>
-          <dd>{formatMoney(current.monthlyRent)} / month</dd>
-        </div>
-        <div>
-          <dt>Deposit</dt>
-          <dd>{formatMoney(current.deposit)}</dd>
-        </div>
+        {leasing && (
+          <div>
+            <dt>Term</dt>
+            <dd>
+              {current.monthly
+                ? `Month to month since ${formatDate(current.monthly)}`
+                : leaseTerm(current.startDate, current.endDate)}
+            </dd>
+          </div>
+        )}
+        {may(who, 'LEASING', 'MONEY') && (
+          <>
+            <div>
+              <dt>Rent</dt>
+              <dd>{formatMoney(current.monthlyRent)} / month</dd>
+            </div>
+            <div>
+              <dt>Deposit</dt>
+              <dd>{formatMoney(current.deposit)}</dd>
+            </div>
+          </>
+        )}
       </dl>
-      <div className={styles.detailsLinks}>
-        <Link
-          className={styles.stepLink}
-          href={`/leases/${current.id}?propertyId=${unit.property.id}&unitId=${unit.id}`}
-          aria-label="View lease"
-        >
-          View lease
-          <Arrow />
-        </Link>
-      </div>
+      {leasing && (
+        <div className={styles.detailsLinks}>
+          <Link
+            className={styles.stepLink}
+            href={`/leases/${current.id}?propertyId=${unit.property.id}&unitId=${unit.id}`}
+            aria-label="View lease"
+          >
+            View lease
+            <Arrow />
+          </Link>
+        </div>
+      )}
     </>
   );
 }
 
 export function unitNextSteps(
+  who: Member,
   unit: UnitDetail,
   today: Date,
   signals?: OverviewSignals,
@@ -661,7 +775,7 @@ export function unitNextSteps(
   const base = `/properties/${unit.property.id}`;
   const lease = unit.currentLease;
   const steps: NextStep[] = [];
-  if (unit.openRepairs) {
+  if (unit.openRepairs && may(who, 'REPAIRS')) {
     const first = signals?.repairs.first;
     const urgent = signals?.repairs.urgent ?? 0;
     steps.push({
@@ -672,6 +786,7 @@ export function unitNextSteps(
       href: `${base}/maintenance?unit=${unit.id}`,
     });
   }
+  if (!may(who, 'LEASING')) return steps;
   if (!lease) {
     steps.push({
       eyebrow: 'Lease',
@@ -715,12 +830,14 @@ export function unitNextSteps(
 }
 
 export function UnitOverview({
+  who,
   unit,
   canDelete,
   timeline,
   payments,
   signals,
 }: {
+  who: Member;
   unit: UnitDetail;
   canDelete: boolean;
   timeline?: Timeline;
@@ -730,56 +847,59 @@ export function UnitOverview({
   const today = timeline?.today ?? new Date();
   const currentLease = unit.currentLease;
   const base = `/properties/${unit.property.id}`;
-  const steps = unitNextSteps(unit, today, signals);
+  const steps = unitNextSteps(who, unit, today, signals);
+  const [money, leasing] = [may(who, 'MONEY'), may(who, 'LEASING')];
+  const rents = money || leasing;
   // Rent and deposit live in the Lease terms card; the band carries time left and repairs.
-  const repairs: SummaryStat = {
-    label: 'Open repairs',
-    value: unit.openRepairs,
-    href: `${base}/maintenance?unit=${unit.id}`,
-  };
-  const stats: SummaryStat[] = currentLease
-    ? [
-        {
-          ...(currentLease.monthly
-            ? {
-                label: 'Lease',
-                value: 'Month to month',
-                detail: `Since ${formatDate(currentLease.monthly)}`,
-              }
-            : {
-                label: 'Lease ends',
-                value: timeLeft(currentLease.endDate, today),
-                detail: formatDate(currentLease.endDate),
-              }),
-          href: `${base}/leases?unit=${unit.id}`,
-        },
-        repairs,
-      ]
-    : [
-        {
-          label: 'Asking rent',
-          value: formatMoney(unit.listedRent),
-          detail: unit.marketRent != null ? `Market ${formatMoney(unit.marketRent)}` : undefined,
-        },
-        repairs,
-      ];
+  const stats: SummaryStat[] = [];
+  if (currentLease && leasing)
+    stats.push({
+      ...(currentLease.monthly
+        ? {
+            label: 'Lease',
+            value: 'Month to month',
+            detail: `Since ${formatDate(currentLease.monthly)}`,
+          }
+        : {
+            label: 'Lease ends',
+            value: timeLeft(currentLease.endDate, today),
+            detail: formatDate(currentLease.endDate),
+          }),
+      href: `${base}/leases?unit=${unit.id}`,
+    });
+  if (!currentLease && rents)
+    stats.push({
+      label: 'Asking rent',
+      value: formatMoney(unit.listedRent),
+      detail: unit.marketRent != null ? `Market ${formatMoney(unit.marketRent)}` : undefined,
+    });
+  if (may(who, 'REPAIRS'))
+    stats.push({
+      label: 'Open repairs',
+      value: unit.openRepairs,
+      href: `${base}/maintenance?unit=${unit.id}`,
+    });
 
   return (
     <div className={styles.page}>
       <div className={styles.band}>
-        <PaymentsSummary
-          payments={payments}
-          today={today}
-          href={`${base}/payments?unit=${unit.id}`}
-          reminderHref={`/notifications?propertyId=${unit.property.id}&unitId=${unit.id}`}
-          stats={stats}
-        />
+        {money ? (
+          <PaymentsSummary
+            payments={payments}
+            today={today}
+            href={`${base}/payments?unit=${unit.id}`}
+            reminderHref={`/notifications?propertyId=${unit.property.id}&unitId=${unit.id}`}
+            stats={stats}
+          />
+        ) : (
+          <Figures stats={stats} />
+        )}
       </div>
       {steps.length > 0 && <NextSteps steps={steps} className={styles.stepsArea} />}
       <div className={`${styles.detailsArea} ${steps.length ? '' : styles.detailsWide}`}>
         <Card className={styles.detailsPanel} id="lease-terms">
-          <CardHeader title="Lease terms" />
-          <UnitLeaseSummary unit={unit} />
+          <CardHeader title={rents ? 'Lease terms' : 'Tenant'} />
+          <UnitLeaseSummary unit={unit} who={who} />
         </Card>
       </div>
       <div className={styles.unitsArea}>
@@ -794,19 +914,23 @@ export function UnitOverview({
             bedrooms: unit.bedrooms,
             bathrooms: unit.bathrooms,
             squareFeet: unit.squareFeet,
-            listedRent: unit.listedRent,
-            marketRent: unit.marketRent,
+            listedRent: rents ? unit.listedRent : null,
+            marketRent: rents ? unit.marketRent : null,
             floor: unit.floor,
             amenities: unit.amenities,
           }}
+          rents={rents}
+          edits={runsAll(who)}
           footer={
-            <DeleteUnitControl
-              propertyId={unit.property.id}
-              unitId={unit.id}
-              unitLabel={unitName(unit)}
-              disabled={unit.isImplicit || !canDelete}
-              implicit={unit.isImplicit}
-            />
+            runsAll(who) && (
+              <DeleteUnitControl
+                propertyId={unit.property.id}
+                unitId={unit.id}
+                unitLabel={unitName(unit)}
+                disabled={unit.isImplicit || !canDelete}
+                implicit={unit.isImplicit}
+              />
+            )
           }
         />
       </div>

@@ -5,7 +5,7 @@ const { updateMany, revalidatePath } = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
 }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'org-1' }),
+  requireArea: async () => ({ organizationId: 'org-1' }),
 }));
 vi.mock('@/lib/db/client', () => ({ db: { document: { updateMany } } }));
 vi.mock('next/cache', () => ({ revalidatePath }));

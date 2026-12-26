@@ -37,10 +37,16 @@ Auth is the session cookie from `src/lib/auth`; unauthenticated requests get 401
 
 `access.ts` defines the small `FileAccess` interface. Production wiring
 (`createPrismaFileAccess`) reuses `buildLeaseAccessWhere` from the auth policy:
-managers within their organization; owners only files of their own properties,
-with the receipts of what was spent on them; tenants only files of their own
-lease; other roles denied. Tests inject a stub `FileAccess`/`TargetLookup`
+managers within their organization; helpers what belongs to their work; owners
+only files of their own properties, with the receipts of what was spent on them;
+tenants only files of their own lease; other roles denied. Tests inject a stub `FileAccess`/`TargetLookup`
 (see `tests/storage/`), so no TODO hook remains — swap the stub there.
+
+For a helper, `areasOf` says whose work a file is: a lease's files and the papers of
+a building are leasing, photos of a repair are repairs, receipts and the letter
+about a deposit are money. What a home looks like, and how it was at a move, all of
+them see. `KEPT_BY` says where they can add, arrange and delete files. Lists leave
+out what somebody can't open (`listedFor` in `lists.ts`).
 
 ## Photos of a move-in or move-out
 
@@ -51,7 +57,7 @@ Both sides of that lease can open it like any other file. It can't be sent or de
 
 ## Receipts for what a deposit paid for
 
-A manager adds and deletes files of a [deduction](../../../docs/ux/places.md#returning-a-deposit)
+A manager, or a helper who keeps the books, adds and deletes files of a [deduction](../../../docs/ux/places.md#returning-a-deposit)
 until its statement is sent. From then on nobody can, unless it is reopened, and the tenants of
 that lease can open them.
 

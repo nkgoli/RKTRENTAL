@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import { loadCostsAction } from '@/app/(manager)/money/actions';
+import { mayOpen } from '@/lib/auth/areas';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
 import { INTERVAL_RATES } from '@/lib/expenses/repeating';
 import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
@@ -25,6 +26,7 @@ import { cashInvestedCents } from '@/lib/returns/core';
 import look from '../look/look.module.css';
 import { Door, Panel } from '../look/Panel';
 import { Icon } from '../shell/Icons';
+import { useMember } from '../shell/member';
 import { cx } from '../ui/cx';
 import { CostForm, LoanForm, RepeatingForm, type Entered } from './forms';
 import styles from './money.module.css';
@@ -286,13 +288,17 @@ function EachMonth({
 
 /** What was paid for it, and how much of that was borrowed. */
 function Price({ books, one }: { books: Books[]; one?: Books }) {
+  const who = useMember();
+  // Where it is changed, by those who can.
+  const at = one && `/properties/${one.id}/edit`;
+  const editHref = at && mayOpen(who, at) ? at : null;
   const known = books.filter(({ purchase }) => purchase.purchasePriceCents);
   if (!known.length)
-    return one ? (
+    return editHref ? (
       <section className={look.sec}>
         <div className={look.head}>
           <h2>Purchase price</h2>
-          <a className={look.text} href={`/properties/${one.id}/edit`}>
+          <a className={look.text} href={editHref}>
             Add
           </a>
         </div>
@@ -307,8 +313,8 @@ function Price({ books, one }: { books: Books[]; one?: Books }) {
     <section className={look.sec}>
       <div className={look.head}>
         <h2>Purchase price</h2>
-        {one ? (
-          <a className={look.text} href={`/properties/${one.id}/edit`}>
+        {editHref ? (
+          <a className={look.text} href={editHref}>
             {signed(price)}
           </a>
         ) : (

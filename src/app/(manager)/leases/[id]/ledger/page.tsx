@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { PageHeader } from '@/components/shell/PageHeader';
+import { WayTo } from '@/components/shell/WayTo';
 import { AutoSubmitSelect, Badge, Button, Dots } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { workspaceTabHref } from '@/components/workspace/routes';
@@ -8,7 +9,7 @@ import { RentLedgerRows } from '@/components/payments/RentLedger';
 import { toLastPayment, toLedgerRows, toPaymentViews } from '@/components/payments/ledger-view';
 import { ReminderWorkspace } from '@/components/notifications/ReminderWorkspace';
 import { loadReminderChannels, loadReminderChoices } from '@/components/notifications/server';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { isSigned } from '@/lib/esign/types';
 import { ensureRentCharges, leaseLedger, periodLabel, takesPayment } from '@/lib/ledger';
@@ -38,7 +39,7 @@ export default async function LeaseLedgerPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ term?: string; record?: string }>;
 }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const now = new Date();
   await ensureRentCharges(session.organizationId, now);
@@ -184,9 +185,11 @@ export default async function LeaseLedgerPage({
         <section className="card" aria-labelledby="charge-ledger">
           <div className="card-header">
             <h2 id="charge-ledger">Charge ledger</h2>
-            <a href={leaseHref}>
-              Lease workspace <span aria-hidden="true">→</span>
-            </a>
+            <WayTo page={leaseHref}>
+              <a href={leaseHref}>
+                Lease workspace <span aria-hidden="true">→</span>
+              </a>
+            </WayTo>
           </div>
           {uncharged.length > 0 && (
             <UnchargedRent leaseId={lease.id} placeLabel={title} starts={uncharged} />

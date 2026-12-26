@@ -45,6 +45,18 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - **A place heads itself.** All other pages get their heading, their way back and their buttons from
   the frame (`ManagerShell`, `PageHeader`).
 
+## Who sees what
+
+- A manager sees everything. A helper has areas, one or more of repairs, leasing and money
+  (`/team`). `PAGES` in `src/lib/auth/areas.ts` says whose each page is. The bar, **Add**, **Find**
+  and the links on a page ask it (`WayTo`), so nobody is shown a way that is closed to them.
+- **Today** and **Homes** are for the whole team. `homesFor` (`src/lib/homes/seen.ts`) takes out of
+  every home what isn't theirs before it leaves the server: rent, leases or repairs. They look at
+  the homes for what is their work, and open them with the first of it (`looksOf`).
+- **Repairs** stands in the bar, after Homes, for whoever does repairs and doesn't keep the books.
+- The pages of a tenant, a lease and a building leave out the parts that aren't theirs. A note about
+  money (`LeaseEvent.area`) is only shown to whoever keeps the books.
+
 ## Homes
 
 - `src/lib/homes/load.ts` reads all homes of a landlord in one go; `look.ts` says what is on a tile
@@ -293,9 +305,9 @@ for a phone and stay one column on a larger screen.
 ## Checks
 
 `tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/listings`, `tests/condition`, `tests/deposits`,
-`tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,renewal-offers,lease-template,find,recorded-repairs}.test.ts`
-and the browser tests `tests/{today,homes,money,leasing,listings,condition,deposits,lease-create,lease-templates}/*.spec.ts`,
+`tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,renewal-offers,lease-template,find,recorded-repairs,team,helper-lists}.test.ts`
+and the browser tests `tests/{today,homes,money,leasing,listings,condition,deposits,team,lease-create,lease-templates}/*.spec.ts`,
 which run at 1440 px and at 390 px. The tenant's pages have `tests/{tenant-portal,tenant-pay,tenant-repairs}`,
 and `tests/layout/lines.spec.ts` measures at three widths that everything on them stands on the same
 two lines.

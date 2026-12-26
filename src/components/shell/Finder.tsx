@@ -1,13 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { may, mayOpen, type Member } from '@/lib/auth/areas';
 import type { Found, Hit } from '@/lib/find/search';
 import look from '../look/look.module.css';
 import { cx } from '../ui/cx';
 import styles from './finder.module.css';
 import { follow } from './go';
 import { Icon, type IconName } from './Icons';
-import { ADD, MANAGER_PAGES } from './nav';
+import { useMember } from './member';
+import { addable, MANAGER_PAGES } from './nav';
 
 type Row = Pick<Hit, 'key' | 'title' | 'sub' | 'href' | 'tab' | 'no' | 'mark'> & { icon: IconName };
 const NOTHING: Found = { people: [], homes: [], files: [], one: null };
@@ -28,11 +30,11 @@ const PAGES: (Row & { words: string })[] = MANAGER_PAGES.filter(({ hidden }) => 
 );
 
 /** What can be added: to the home that was found, or anywhere. */
-function adding(one: Found['one'], words: string[]): Row[] {
+function adding(one: Found['one'], words: string[], who: Member): Row[] {
   const row = { no: '', mark: 'plain' as const };
   if (one)
     return [
-      ...(one.lives
+      ...(one.lives && may(who, 'MONEY')
         ? [
             {
               ...row,
@@ -44,22 +46,29 @@ function adding(one: Found['one'], words: string[]): Row[] {
             },
           ]
         : []),
-      {
-        ...row,
-        key: 'repair',
-        icon: 'fix',
-        title: 'Repair',
-        sub: one.name,
-        href: `/properties?home=${one.id}&form=repair&look=repairs`,
-      },
+      ...(may(who, 'REPAIRS')
+        ? [
+            {
+              ...row,
+              key: 'repair',
+              icon: 'fix' as const,
+              title: 'Repair',
+              sub: one.name,
+              href: `/properties?home=${one.id}&form=repair&look=repairs`,
+            },
+          ]
+        : []),
     ];
-  return ADD.filter(({ label }) =>
-    words.every((word) => `new add ${label}`.toLowerCase().includes(word)),
-  ).map(({ key, label, href, icon }) => ({ ...row, key, title: label, sub: '', href, icon }));
+  return addable(who)
+    .filter(({ label }) => words.every((word) => `new add ${label}`.toLowerCase().includes(word)))
+    .map(({ key, label, href, icon }) => ({ ...row, key, title: label, sub: '', href, icon }));
 }
 
 /** People, homes, files and pages by name, over whatever is open. */
 export function Finder({ close }: { close: () => void }) {
+  const who = useMember();
+  const pages = PAGES.filter(({ href }) => mayOpen(who, href));
+  const what = may(who, 'LEASING') ? 'erson, home or file' : 'erson or home';
   const dialog = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState('');
   /** The last answer, and what it was an answer to. */
@@ -113,12 +122,11 @@ export function Finder({ close }: { close: () => void }) {
         { name: 'Files', rows: found.files },
         {
           name: 'Go to',
-          rows: PAGES.filter((page) => words.every((word) => page.words.includes(word))).slice(
-            0,
-            4,
-          ),
+          rows: pages
+            .filter((page) => words.every((word) => page.words.includes(word)))
+            .slice(0, 4),
         },
-        { name: 'Add', rows: adding(found.one, words) },
+        { name: 'Add', rows: adding(found.one, words, who) },
       ].filter(({ rows }) => rows.length)
     : [];
   const none = asked && !groups.length && answer.to === asked;
@@ -177,8 +185,8 @@ export function Finder({ close }: { close: () => void }) {
             autoFocus
             type="text"
             role="searchbox"
-            aria-label="Find a person, home or file"
-            placeholder="Person, home or file"
+            aria-label={`Find a p${what}`}
+            placeholder={`P${what}`}
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
@@ -200,7 +208,7 @@ export function Finder({ close }: { close: () => void }) {
         {!asked && (
           <section aria-label="Go to" className={styles.pages}>
             <h2>Go to</h2>
-            {PAGES.map((page) => row(page))}
+            {pages.map((page) => row(page))}
           </section>
         )}
         <p className={none ? styles.nil : 'sr-only'} role="status">

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { requireRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { inviteTenant } from '@/lib/auth/accounts';
 import { inviteResult } from '@/lib/auth/invite-result';
 import type { InviteResult } from '@/lib/mail/status';
@@ -58,7 +58,7 @@ export async function updateTenantAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const session = await requireRole('MANAGER');
+  const session = await requireArea('LEASING');
   const parsed = parseTenantInput(formData);
   if (!parsed.ok) return { errors: parsed.errors, values: values(formData) };
 
@@ -76,7 +76,7 @@ export async function addNoteAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const session = await requireRole('MANAGER');
+  const session = await requireArea('LEASING');
   const parsed = parseNoteInput(formData);
   if (!parsed.ok) return { errors: parsed.errors, values: values(formData) };
   try {
@@ -90,7 +90,7 @@ export async function addNoteAction(
 
 /** Emails a tenant the link to choose a password. `move` gives them a login with a new email. */
 export async function inviteTenantAction(tenantId: string, move = false): Promise<InviteResult> {
-  const session = await requireRole('MANAGER');
+  const session = await requireArea('LEASING');
   return inviteResult(session, (channel) =>
     inviteTenant(session, String(tenantId), channel, { move: move === true }),
   );
@@ -101,7 +101,7 @@ async function leaseAction(
   formData: FormData,
   run: (organizationId: string, leaseId: string) => Promise<void>,
 ) {
-  const session = await requireRole('MANAGER');
+  const session = await requireArea('LEASING');
   const leaseId = String(formData.get('leaseId') ?? '');
   let message: string | undefined;
   try {

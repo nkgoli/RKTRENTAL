@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Alert } from '@/components/ui';
 import { EmptyState } from '@/components/RouteStates';
+import { WayTo } from '@/components/shell/WayTo';
 import { workspaceTabHref } from '@/components/workspace/routes';
 import { parseFilters, type CompFilters } from '@/lib/comps/core';
 import {
@@ -121,8 +122,11 @@ export async function RentAnalysisComps({
             <div>
               <strong>Comps unavailable</strong>
               <br />
-              {failure} Check the rent comps provider in{' '}
-              <Link href="/integrations">Integrations</Link>.
+              {failure}
+              <WayTo page="/integrations">
+                {' '}
+                Check the rent comps provider in <Link href="/integrations">Integrations</Link>.
+              </WayTo>
             </div>
           </Alert>
         )}

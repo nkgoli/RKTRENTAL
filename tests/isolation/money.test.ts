@@ -10,14 +10,14 @@ const loan = { monthlyPayment: '900', lender: 'Plain Bank' };
 vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_none');
 
 keepsLandlordsApart([
-  suite('money', () => import('@/app/(manager)/money/actions'), {
+  suite('money', () => import('@/app/(manager)/money/actions'), ['books'], {
     loadMoneyAction: { send: () => [] },
     loadCostsAction: [
       { send: (of) => [of.property.court, 'REPAIRS', of.month.late as `${number}-${number}`] },
       { send: (of) => [null, 'REPAIRS', of.month.late as `${number}-${number}`] },
     ],
   }),
-  suite('payments', () => import('@/app/(manager)/payments/actions'), {
+  suite('payments', () => import('@/app/(manager)/payments/actions'), ['books'], {
     savePaymentAction: [
       {
         send: (of) => [
@@ -55,13 +55,13 @@ keepsLandlordsApart([
       { send: (of) => [form({ month: of.month.paid })] },
     ],
   }),
-  suite('payments/settings', () => import('@/app/(manager)/payments/settings/actions'), {
+  suite('payments/settings', () => import('@/app/(manager)/payments/settings/actions'), [], {
     setOnlineAction: { send: () => [false] },
     setCardsAction: { send: () => [false] },
     setCardFeeAction: { send: () => [false] },
     setLateFeesAction: { send: () => [false] },
   }),
-  suite('returns', () => import('@/app/(manager)/returns/actions'), {
+  suite('returns', () => import('@/app/(manager)/returns/actions'), ['books'], {
     saveExpenseAction: [
       {
         send: (of) => [
@@ -112,7 +112,7 @@ keepsLandlordsApart([
     ],
     removeMortgageAction: { send: (of) => [of.mortgage] },
   }),
-  suite('taxes', () => import('@/app/(manager)/taxes/actions'), {
+  suite('taxes', () => import('@/app/(manager)/taxes/actions'), ['books'], {
     loadTaxesAction: { send: () => [] },
     saveInterestAction: {
       send: (of) => [
@@ -127,8 +127,7 @@ keepsLandlordsApart([
       ],
     },
   }),
-  suite('roi-analysis', () => import('@/app/(manager)/roi-analysis/actions'), {
-    loadAnalysisSelectionAction: { send: () => [] },
+  suite('roi-analysis', () => import('@/app/(manager)/roi-analysis/actions'), ['books'], {
     loadRoiDraftAction: { send: (of) => [of.property.court] },
     loadSavedRoiAnalysisAction: { send: (of) => [of.property.court] },
     loadActualReturnsAction: {
@@ -147,7 +146,7 @@ keepsLandlordsApart([
       ],
     },
   }),
-  suite('rent-comps', () => import('@/app/(manager)/rent-comps/actions'), {
+  suite('rent-comps', () => import('@/app/(manager)/rent-comps/actions'), ['leasing'], {
     applyRentAction: {
       send: (of) => [
         { ok: false, outcome: 'rejected', message: '' },

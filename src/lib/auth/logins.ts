@@ -1,8 +1,9 @@
-import type { Prisma, PrismaClient, UserRole } from '@prisma/client';
+import type { Area, Prisma, PrismaClient, UserRole } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { areasOf, onTeam } from './areas';
 import { emailIs } from './email';
 import { verifyPasswordHash } from './password';
-import type { AuthRole, SessionIdentity } from './session';
+import { AUTH_ROLES, type SessionIdentity } from './session';
 
 /**
  * One email can open several accounts, each with another landlord: somebody's own homes, and the one
@@ -15,6 +16,7 @@ export type LoginUser = {
   email: string;
   name: string;
   role: UserRole;
+  areas?: Area[];
   passwordHash: string | null;
   updatedAt: Date;
   tenant: { id: string } | null;
@@ -24,12 +26,13 @@ export type LoginUser = {
 const MOST = 50;
 const NOBODYS_HASH = `scrypt$16384$8$1$${'0'.repeat(32)}$${'0'.repeat(128)}`;
 /** The accounts that can be signed in to, a landlord's own first. */
-const ROLES: AuthRole[] = ['MANAGER', 'OWNER', 'TENANT', 'ADMIN'];
-const rank = ({ role }: Pick<LoginUser, 'role'>) => ROLES.indexOf(role as AuthRole);
+const rank = ({ role }: Pick<LoginUser, 'role'>) => AUTH_ROLES.indexOf(role);
 
-/** A tenant's account leads somewhere only while a tenant is linked to it. */
-export const leadsSomewhere = (user: Pick<LoginUser, 'role' | 'tenant'>) =>
-  rank(user) >= 0 && (user.role !== 'TENANT' || user.tenant !== null);
+/** A tenant's account leads somewhere only while a tenant is linked to it, a helper's while they help. */
+export const leadsSomewhere = (user: Pick<LoginUser, 'role' | 'areas' | 'tenant'>) =>
+  rank(user) >= 0 &&
+  (user.role !== 'TENANT' || user.tenant !== null) &&
+  (user.role !== 'HELPER' || onTeam(user));
 /** Somebody chose a password for it, and gets in with it. */
 export const inUse = (user: LoginUser) => user.passwordHash !== null && leadsSomewhere(user);
 
@@ -50,18 +53,25 @@ export async function lockEmail(tx: Prisma.TransactionClient, email: string): Pr
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
 }
 
+/** Who somebody is once they are signed in. */
+export const identityOf = (
+  user: Omit<LoginUser, 'passwordHash'>,
+  { several }: { several: boolean },
+): SessionIdentity => ({
+  subjectId: user.id,
+  organizationId: user.organizationId,
+  authVersion: user.updatedAt.getTime(),
+  email: user.email,
+  name: user.name,
+  role: user.role,
+  ...(user.role === 'HELPER' ? { areas: areasOf(user) } : {}),
+  ...(user.tenant ? { tenantId: user.tenant.id } : {}),
+  ...(several ? { several } : {}),
+});
+
 function identities(users: readonly LoginUser[]): SessionIdentity[] {
   const open = users.filter(leadsSomewhere).sort((a, b) => rank(a) - rank(b));
-  return open.map((user) => ({
-    subjectId: user.id,
-    organizationId: user.organizationId,
-    authVersion: user.updatedAt.getTime(),
-    email: user.email,
-    name: user.name,
-    role: user.role as AuthRole,
-    ...(user.tenant ? { tenantId: user.tenant.id } : {}),
-    ...(open.length > 1 ? { several: true } : {}),
-  }));
+  return open.map((user) => identityOf(user, { several: open.length > 1 }));
 }
 
 /** The accounts a password opens. Finding that there are none takes as long. */

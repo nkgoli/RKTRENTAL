@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { useMember } from '@/components/shell/member';
+import { mayOpen } from '@/lib/auth/areas';
 import type { WorkspaceTab } from './Workspace';
 import { workspaceTabHref } from './routes';
 import styles from './Workspace.module.css';
@@ -22,6 +24,8 @@ export function WorkspaceTabs({ propertyId, unitId, activeTab }: { propertyId: s
   const [fade, setFade] = useState(false);
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const who = useMember();
+  const theirs = tabs.filter((tab) => mayOpen(who, workspaceTabHref(propertyId, tab.key)));
   const selectedUnit = searchParams.get('unit') ?? unitId;
   const base = `/properties/${propertyId}`;
   const routeTab = pathname === base ? 'overview' : pathname.startsWith(`${base}/`)
@@ -43,7 +47,7 @@ export function WorkspaceTabs({ propertyId, unitId, activeTab }: { propertyId: s
     return () => { el.removeEventListener('scroll', update); observer.disconnect(); };
   }, [selected]);
   return <nav ref={nav} className={`tabs ${styles.tabs} ${fade ? styles.tabsFade : ''}`} aria-label="Workspace sections">
-    {tabs.map((tab) => {
+    {theirs.map((tab) => {
       // Production RSC transitions to this report can remain pending after a
       // successful response. Use the same document navigation as its range
       // controls; retain native keyboard/history behavior and the scoped URL.

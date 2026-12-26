@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { Workspace } from '@/components/workspace/Workspace';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireTeam } from '@/lib/auth/access';
 import { listWorkspacePhotos } from '@/lib/storage/service';
 import { addressLine } from '@/lib/properties/format';
 import { previewUrl } from '../_components/Media';
@@ -17,7 +17,7 @@ export default async function PropertyWorkspaceLayout({
   children: ReactNode;
   params: Promise<{ id: string }>;
 }) {
-  const [session, { id }] = await Promise.all([requireManagerRole(), params]);
+  const [session, { id }] = await Promise.all([requireTeam(), params]);
   const property = await loadProperty(session.organizationId, id);
   if (!property) notFound();
   const units = property.units.map((unit) => ({

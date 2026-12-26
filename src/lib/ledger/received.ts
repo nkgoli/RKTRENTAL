@@ -198,7 +198,12 @@ export async function changeReceived(
     ];
     if (was !== is)
       await recordLeaseEvents(tx, organizationId, row.leaseId, [
-        { kind: 'NOTE', actorName: name, message: `Payment changed: ${was} → ${is}` },
+        {
+          kind: 'NOTE',
+          area: 'MONEY',
+          actorName: name,
+          message: `Payment changed: ${was} → ${is}`,
+        },
       ]);
     return { adds: null, leaseId: row.leaseId };
   });
@@ -222,6 +227,7 @@ export async function removeReceived(
     await recordLeaseEvents(tx, organizationId, row.leaseId, [
       {
         kind: 'NOTE',
+        area: 'MONEY',
         actorName: name,
         message: `Payment removed: ${paymentSummary(toLedgerPayment(row))}`,
       },

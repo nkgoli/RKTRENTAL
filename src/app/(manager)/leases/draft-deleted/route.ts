@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 
 const NOTICES = ['draft-deleted', 'draft-gone', 'lease-removed'];
@@ -10,7 +10,7 @@ const NOTICES = ['draft-deleted', 'draft-gone', 'lease-removed'];
  * never taken from the caller.
  */
 export async function GET(request: NextRequest) {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const headers = { 'Cache-Control': 'no-store', Vary: 'RSC' };
   if (request.headers.get('rsc') === '1') return new NextResponse(null, { status: 204, headers });
   const params = request.nextUrl.searchParams;

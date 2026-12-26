@@ -1,6 +1,6 @@
 import styles from '@/components/maintenance/issue-form.module.css';
 import { notFound } from 'next/navigation';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { listMaintenanceOptions } from '@/lib/maintenance';
 import { maintenanceReturn, returnLabel } from '@/lib/maintenance/navigation';
 import { MaintenanceIssueForm } from '@/components/maintenance/MaintenanceIssueForm';
@@ -16,7 +16,7 @@ export default async function NewRequestPage({
     returnTo?: string;
   }>;
 }) {
-  const [session, params] = await Promise.all([requireManagerRole(), searchParams]);
+  const [session, params] = await Promise.all([requireArea('REPAIRS'), searchParams]);
   const { properties, vendors } = await listMaintenanceOptions(session.organizationId);
   const property = params.propertyId
     ? properties.find((p) => p.id === params.propertyId)

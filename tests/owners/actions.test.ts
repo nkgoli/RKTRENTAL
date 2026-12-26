@@ -30,9 +30,8 @@ import {
   removeOwnerAction,
   saveOwnerAction,
 } from '@/app/(manager)/owners/actions';
-import { AccountError } from '@/lib/auth/accounts';
+import { AccountError, EmailTakenError } from '@/lib/auth/accounts';
 import { MailPaceError } from '@/lib/mail/pace';
-import { EmailTakenError } from '@/lib/owners/service';
 
 const session = { organizationId: 'org', subjectId: 'manager', name: 'Jordan', role: 'MANAGER' };
 const olive = { id: 'olive', name: 'Olive', email: 'olive@example.test' };

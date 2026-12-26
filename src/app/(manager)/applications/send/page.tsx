@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { notFound } from 'next/navigation';
-import { requireManagerWriteRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { invitationLinkConfigurationError } from '@/lib/applications/link-config';
 import { InvitePerson } from '@/components/applications/InvitePerson';
@@ -11,7 +11,7 @@ export default async function SendApplicationPage({
 }: {
   searchParams: Promise<{ propertyId?: string; unitId?: string }>;
 }) {
-  const [session, query] = await Promise.all([requireManagerWriteRole(), searchParams]);
+  const [session, query] = await Promise.all([requireArea('LEASING'), searchParams]);
   const properties = await db.property.findMany({
     where: { organizationId: session.organizationId, archivedAt: null },
     select: {

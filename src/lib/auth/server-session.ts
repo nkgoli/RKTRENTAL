@@ -1,12 +1,13 @@
 import { cookies } from 'next/headers';
 import { db } from '@/lib/db/client';
+import { areasOf } from './areas';
 import {
   createSessionToken,
+  isAuthRole,
   SESSION_COOKIE,
   SESSION_TTL_SECONDS,
   sessionCookieSecure,
   verifySessionToken,
-  type AuthRole,
   type AuthSession,
   type SessionIdentity,
 } from './session';
@@ -17,13 +18,10 @@ type SessionUser = {
   email: string;
   name: string;
   role: string;
+  areas?: readonly string[];
   updatedAt: Date;
   tenant: { id: string } | null;
 };
-
-function isAuthRole(role: string): role is AuthRole {
-  return role === 'MANAGER' || role === 'OWNER' || role === 'TENANT' || role === 'ADMIN';
-}
 
 /** Reconcile the signed token with current user state; User.updatedAt acts as the revocation version. */
 export function hydrateCurrentSession(token: AuthSession, user: SessionUser | null): AuthSession | null {
@@ -33,7 +31,8 @@ export function hydrateCurrentSession(token: AuthSession, user: SessionUser | nu
     user.organizationId !== token.organizationId ||
     user.updatedAt.getTime() !== token.authVersion ||
     !isAuthRole(user.role) ||
-    (user.role === 'TENANT' && !user.tenant?.id)
+    (user.role === 'TENANT' && !user.tenant?.id) ||
+    (user.role === 'HELPER' && !areasOf(user).length)
   )
     return null;
   const tenantId = user.role === 'TENANT' ? user.tenant!.id : undefined;
@@ -42,6 +41,7 @@ export function hydrateCurrentSession(token: AuthSession, user: SessionUser | nu
     email: user.email,
     name: user.name,
     role: user.role,
+    areas: user.role === 'HELPER' ? areasOf(user) : undefined,
     ...(tenantId ? { tenantId } : { tenantId: undefined }),
   };
 }
@@ -77,6 +77,7 @@ export async function getSession(): Promise<AuthSession | null> {
         email: true,
         name: true,
         role: true,
+        areas: true,
         updatedAt: true,
         tenant: { select: { id: true } },
       },

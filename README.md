@@ -93,10 +93,11 @@ printed at start-up and again if the app fails to start, so a server-side
 
 ## Demo accounts (dev only)
 
-| Account | Email                               | Password          |
-| ------- | ----------------------------------- | ----------------- |
-| Manager | `jordan.mills@rocketrental.example` | `JordanDemo#2026` |
-| Tenant  | `alex.rivera@email.com`             | `AlexDemo#2026`   |
+| Account          | Email                               | Password          |
+| ---------------- | ----------------------------------- | ----------------- |
+| Manager          | `jordan.mills@rocketrental.example` | `JordanDemo#2026` |
+| Helper (repairs) | `robin.hale@rocketrental.example`   | `RobinDemo#2026`  |
+| Tenant           | `alex.rivera@email.com`             | `AlexDemo#2026`   |
 
 Demo passwords are seeded only when `NODE_ENV` is not `production`. To seed
 them intentionally elsewhere, set `SEED_DEMO_PASSWORDS=1`; never enable that

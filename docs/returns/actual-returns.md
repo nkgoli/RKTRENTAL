@@ -18,22 +18,22 @@ presented as actual results.
 
 All are exported from `@/lib/returns`; the pure module is `@/lib/returns/actual` (browser-safe:
 it imports only types). The session must be the trusted server session from
-`requireManagerRole()`; only `MANAGER` is allowed. The organization always comes from the
+`requireArea('MONEY')`; a manager is allowed, and a helper who keeps the books. The organization always comes from the
 session; an `organizationId` in the request body is ignored. Suggested action for the UI task
 (in `src/app/(manager)/…/actions.ts`, outside this module's paths):
 
 ```ts
 'use server';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { actualReturnsService } from '@/lib/returns/actual-service';
 
 export async function loadActualReturnsAction(request: unknown) {
-  return actualReturnsService(await requireManagerRole(), db).load(request);
+  return actualReturnsService(await requireArea('MONEY'), db).load(request);
 }
 ```
 
-Failures are `{ ok: false, code }`: `FORBIDDEN` (non-manager or empty organization),
+Failures are `{ ok: false, code }`: `FORBIDDEN` (whoever doesn't keep the books, or an empty organization),
 `NOT_FOUND` (identical for absent, archived and other organizations' properties) and
 `INVALID` with `issues: { path: 'propertyId' | 'from' | 'to', message }[]`. Database errors
 propagate; they are never disguised as missing data. DTOs are plain JSON (ISO strings, numbers).

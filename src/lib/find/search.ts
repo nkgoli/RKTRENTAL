@@ -1,8 +1,10 @@
 import type { PrismaClient } from '@prisma/client';
+import { may, mayOpen, type Viewer } from '@/lib/auth/areas';
 import { db } from '@/lib/db/client';
-import { allHomes, faceOf, type Mark } from '@/lib/homes/look';
+import { allHomes, faceOf, looksOf, type Mark } from '@/lib/homes/look';
 import { loadHomes } from '@/lib/homes/load';
 import type { Home } from '@/lib/homes/types';
+import { listedFor } from '@/lib/storage/lists';
 
 /** One thing that was found: a home's number in its colour, what it is, and where it leads. */
 export type Hit = {
@@ -31,12 +33,17 @@ const insensitive = 'insensitive' as const;
 /** A home opens beside the others; anybody else has a page. */
 const openHome = (id: string) => `/properties?home=${id}`;
 
-/** People, homes and files whose names have every word somebody typed. */
+/**
+ * People, homes and files whose names have every word somebody typed. Only what they can open is
+ * looked for.
+ */
 export async function search(
-  organizationId: string,
+  who: Viewer,
   typed: string,
   { now = new Date(), client = db }: { now?: Date; client?: PrismaClient } = {},
 ): Promise<Found> {
+  const { organizationId } = who;
+  const leasing = may(who, 'LEASING');
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
   if (!words.length) return NOTHING;
   // What stands for any letters in the database is a letter like the others here.
@@ -50,6 +57,8 @@ export async function search(
     client.tenant.findMany({
       where: {
         organizationId,
+        // Whoever moved out is only found on their own page.
+        ...(!leasing && { leases: { some: { lease: { status: 'ACTIVE' } } } }),
         OR: [
           named,
           { email: has(typed) },
@@ -68,27 +77,33 @@ export async function search(
       orderBy: { name: 'asc' },
       take: 40,
     }),
-    client.application.findMany({
-      where: {
-        organizationId,
-        status: { in: ['SUBMITTED', 'SCREENING', 'REVIEW'] },
-        promotedTenantId: null,
-        AND: words.map((word) => ({ applicantName: has(word) })),
-      },
-      select: {
-        id: true,
-        applicantName: true,
-        unit: { select: { number: true, isImplicit: true, property: { select: { name: true } } } },
-      },
-      orderBy: { appliedAt: 'desc' },
-      take: LIMIT,
-    }),
-    client.user.findMany({
-      where: { organizationId, role: 'OWNER', ...named },
-      select: { id: true, name: true },
-      orderBy: { name: 'asc' },
-      take: LIMIT,
-    }),
+    leasing
+      ? client.application.findMany({
+          where: {
+            organizationId,
+            status: { in: ['SUBMITTED', 'SCREENING', 'REVIEW'] },
+            promotedTenantId: null,
+            AND: words.map((word) => ({ applicantName: has(word) })),
+          },
+          select: {
+            id: true,
+            applicantName: true,
+            unit: {
+              select: { number: true, isImplicit: true, property: { select: { name: true } } },
+            },
+          },
+          orderBy: { appliedAt: 'desc' },
+          take: LIMIT,
+        })
+      : [],
+    mayOpen(who, '/owners')
+      ? client.user.findMany({
+          where: { organizationId, role: 'OWNER', ...named },
+          select: { id: true, name: true },
+          orderBy: { name: 'asc' },
+          take: LIMIT,
+        })
+      : [],
     client.property.findMany({
       where: { organizationId, archivedAt: null },
       select: {
@@ -102,18 +117,27 @@ export async function search(
       },
       orderBy: { name: 'asc' },
     }),
-    client.document.findMany({
-      where: { organizationId, kind: { notIn: ['PHOTO', 'ID', 'RECEIPT'] }, ...named },
-      select: { id: true, name: true, unitId: true, lease: { select: { unitId: true } } },
-      orderBy: { createdAt: 'desc' },
-      take: LIMIT,
-    }),
-    client.leaseTemplate.findMany({
-      where: { organizationId, ...named },
-      select: { id: true, name: true },
-      orderBy: { name: 'asc' },
-      take: LIMIT,
-    }),
+    leasing
+      ? client.document.findMany({
+          where: {
+            organizationId,
+            kind: { notIn: ['PHOTO', 'ID', 'RECEIPT'] },
+            ...listedFor(who),
+            ...named,
+          },
+          select: { id: true, name: true, unitId: true, lease: { select: { unitId: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: LIMIT,
+        })
+      : [],
+    leasing
+      ? client.leaseTemplate.findMany({
+          where: { organizationId, ...named },
+          select: { id: true, name: true },
+          orderBy: { name: 'asc' },
+          take: LIMIT,
+        })
+      : [],
   ]);
 
   // Those who live somewhere come first; most people who moved out are looked for on purpose.
@@ -145,16 +169,17 @@ export async function search(
   ];
   const homes = new Map(
     shown.length
-      ? allHomes(await loadHomes(organizationId, now, { unitIds: shown, client })).map((home) => [
+      ? allHomes(await loadHomes(who, now, { unitIds: shown, client })).map((home) => [
           home.id,
           home,
         ])
       : [],
   );
   const today = now.toISOString().slice(0, 10);
+  const [look] = looksOf(who);
   const plate = (home: Home | undefined): Pick<Hit, 'no' | 'mark' | 'icon'> => ({
     no: home?.no ?? '',
-    mark: home ? faceOf(home, 'rent', today).mark : 'plain',
+    mark: home ? faceOf(home, look, today).mark : 'plain',
     icon: 'home',
   });
   const plain = (icon: Hit['icon']) => ({ no: '', mark: 'plain' as const, icon });
@@ -197,8 +222,8 @@ export async function search(
       ...homeIds.flatMap((id): Hit[] => {
         const home = homes.get(id);
         if (!home) return [];
-        const who = home.people.map(({ name }) => name).join(', ') || 'Vacant';
-        return [{ key: id, ...plate(home), title: home.name, sub: who, href: openHome(id) }];
+        const names = home.people.map(({ name }) => name).join(', ') || 'Vacant';
+        return [{ key: id, ...plate(home), title: home.name, sub: names, href: openHome(id) }];
       }),
     ].slice(0, LIMIT),
     files: [

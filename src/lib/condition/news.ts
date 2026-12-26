@@ -2,9 +2,9 @@ import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
 import type { OpenChannel } from '@/lib/mail/channel';
-import { managersToTell } from '@/lib/mail/managers';
 import { conditionMail } from '@/lib/mail/messages';
 import { sendMail } from '@/lib/mail/send';
+import { teamToTell } from '@/lib/mail/team';
 import { noticeRecipients } from '@/lib/notifications/notices';
 import { amountOf, AT_NAME, AT_WORD } from './core';
 import type { Person } from './store';
@@ -58,7 +58,10 @@ export async function tellConfirmed(
   const landlord = side === 'TENANT';
   const page = landlord ? `/leases/${leaseId}/condition?` : `/condition?lease=${leaseId}&`;
   const readers = landlord
-    ? (await managersToTell(organizationId, null, client)).map((email) => ({ email, name: '' }))
+    ? (await teamToTell(organizationId, ['LEASING', 'REPAIRS'], null, client)).map((email) => ({
+        email,
+        name: '',
+      }))
     : noticeRecipients(lease.tenants.map(({ tenant }) => tenant)).filter(({ login }) => login);
   for (const { name, email: recipient } of readers)
     await sendMail(

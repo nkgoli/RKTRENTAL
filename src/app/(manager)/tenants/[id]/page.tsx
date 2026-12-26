@@ -16,7 +16,8 @@ import {
   Pagination,
   Table,
 } from '@/components/ui';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
+import { may, mayOpen } from '@/lib/auth/areas';
 import { tenantLogin } from '@/lib/auth/accounts';
 import { inShort, tenantAutopays } from '@/lib/autopay/office';
 import { autopayStatus } from '@/lib/homes/look';
@@ -31,6 +32,7 @@ import { sessionChannel } from '@/lib/mail/channel';
 import { listTenantRequests } from '@/lib/maintenance';
 import { statusLabels } from '@/lib/maintenance/editor';
 import { maintenanceFormHref } from '@/lib/maintenance/navigation';
+import { listedFor } from '@/lib/storage/lists';
 import { formatBytes, formatDate, formatMoney, initials } from '@/lib/tenants/format';
 import { organizationTenants, type TenantDetail } from '@/lib/tenants/queries';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/tenants/status';
@@ -167,14 +169,19 @@ export default async function TenantDetailPage({
   params: Params;
   searchParams: SearchParams;
 }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const { id } = await params;
   const raw = await searchParams;
   const now = new Date();
-  const recording = raw.record !== undefined;
+  // Not everybody who finds the tenants keeps the books, or looks after the repairs.
+  const [money, fixes] = [may(session, 'MONEY'), may(session, 'REPAIRS')];
+  const recording = money && raw.record !== undefined;
   // The form offers what is owed, so this month's rent has to be there.
   if (recording) await ensureRentCharges(session.organizationId, now);
-  const detail = await organizationTenants(session.organizationId).detail(id);
+  const detail = await organizationTenants(session.organizationId, undefined, now, {
+    money,
+    files: listedFor(session),
+  }).detail(id);
   if (!detail) notFound();
 
   const { tenant, leases, currentLease, nextLease, owes } = detail;
@@ -218,11 +225,14 @@ export default async function TenantDetailPage({
   const [login, channel, repairs, autopays] = await Promise.all([
     tenantLogin(session.organizationId, tenant.id),
     sessionChannel(session),
-    listTenantRequests(session.organizationId, tenant.id, REPAIRS + 1),
-    tenantAutopays(session.organizationId, now, {
-      leaseIds: leases.flatMap(({ id, status }) => (status === 'ACTIVE' ? id : [])),
-    }),
+    fixes ? listTenantRequests(session.organizationId, tenant.id, REPAIRS + 1) : [],
+    money
+      ? tenantAutopays(session.organizationId, now, {
+          leaseIds: leases.flatMap(({ id, status }) => (status === 'ACTIVE' ? id : [])),
+        })
+      : [],
   ]);
+  const repairing = fixes && (Boolean(activeLease) || repairs.length > 0);
   const own = autopays.find(
     (one) => one.tenantId === tenant.id && one.unitId === activeLease?.unitId,
   );
@@ -324,36 +334,38 @@ export default async function TenantDetailPage({
             />
           </p>
         </div>
-        <div className={styles.balance}>
-          <p className={styles.meta}>Outstanding balance</p>
-          <strong className={detail.balanceCents > 0 ? styles.dangerText : undefined}>
-            {formatMoney(detail.balanceCents / 100)}
-          </strong>
-          {owes.map(({ lease, cents }) => (
-            <Link key={lease.id} className={styles.link} href={`/leases/${lease.id}/ledger`}>
-              {owes.length > 1
-                ? [
-                    homesOwed > 1 && unitLabel(lease),
-                    homesOwed < owes.length && spanLabel(spanOf(lease, now, nextStart(lease))),
-                    formatMoney(cents / 100),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
-                : 'Open ledger'}{' '}
-              →
-            </Link>
-          ))}
-        </div>
+        {money && (
+          <div className={styles.balance}>
+            <p className={styles.meta}>Outstanding balance</p>
+            <strong className={detail.balanceCents > 0 ? styles.dangerText : undefined}>
+              {formatMoney(detail.balanceCents / 100)}
+            </strong>
+            {owes.map(({ lease, cents }) => (
+              <Link key={lease.id} className={styles.link} href={`/leases/${lease.id}/ledger`}>
+                {owes.length > 1
+                  ? [
+                      homesOwed > 1 && unitLabel(lease),
+                      homesOwed < owes.length && spanLabel(spanOf(lease, now, nextStart(lease))),
+                      formatMoney(cents / 100),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : 'Open ledger'}{' '}
+                →
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
       <JumpLinks label="Tenant profile sections">
         <a href="#lease-summary">Lease</a>
-        <a href="#payment-history">Payments</a>
+        {money && <a href="#payment-history">Payments</a>}
         <a href="#tenant-documents">Documents</a>
         <a href="#move-dates">Move dates</a>
         <a href="#contact">Contact</a>
         {login && <a href="#login">Login</a>}
-        {(activeLease || repairs.length > 0) && <a href="#tenant-repairs">Repairs</a>}
+        {repairing && <a href="#tenant-repairs">Repairs</a>}
         <a href="#tenant-history">History</a>
       </JumpLinks>
 
@@ -468,98 +480,100 @@ export default async function TenantDetailPage({
             )}
           </Card>
 
-          <Card flush id="payment-history">
-            <div className="card-header">
-              <h2>Payment history</h2>
-              <div className={styles.actions}>
-                {canPay && (
-                  <Button
-                    size="sm"
-                    href={`${profileHref}&payPage=${payPage}&record=1`}
-                    scroll={false}
-                  >
-                    Record payment
-                  </Button>
-                )}
-                <Link
-                  className={styles.link}
-                  href={
-                    currentLease
-                      ? `/properties/${currentLease.unit.property.id}/payments?unit=${encodeURIComponent(currentLease.unitId)}`
-                      : '/payments'
-                  }
-                >
-                  Open ledger →
-                </Link>
-              </div>
-            </div>
-            <PaymentHistory count={payments.length} total={allPayments.length}>
-              <Table mobile="cards" className={styles.payments}>
-                <thead>
-                  <tr>
-                    <th scope="col">Date</th>
-                    <th scope="col">Description</th>
-                    <th scope="col" className="num">
-                      Amount
-                    </th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payments.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className={styles.muted}>
-                        No payments recorded.
-                      </td>
-                    </tr>
+          {money && (
+            <Card flush id="payment-history">
+              <div className="card-header">
+                <h2>Payment history</h2>
+                <div className={styles.actions}>
+                  {canPay && (
+                    <Button
+                      size="sm"
+                      href={`${profileHref}&payPage=${payPage}&record=1`}
+                      scroll={false}
+                    >
+                      Record payment
+                    </Button>
                   )}
-                  {payments.map(({ payment, lease }) => (
-                    <tr key={payment.id}>
-                      <th scope="row" data-cell="meta">
-                        {formatDate(payment.paidAt ?? payment.createdAt)}
+                  <Link
+                    className={styles.link}
+                    href={
+                      currentLease
+                        ? `/properties/${currentLease.unit.property.id}/payments?unit=${encodeURIComponent(currentLease.unitId)}`
+                        : '/payments'
+                    }
+                  >
+                    Open ledger →
+                  </Link>
+                </div>
+              </div>
+              <PaymentHistory count={payments.length} total={allPayments.length}>
+                <Table mobile="cards" className={styles.payments}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      <th scope="col">Description</th>
+                      <th scope="col" className="num">
+                        Amount
                       </th>
-                      <td data-cell="title">
-                        <Dots
-                          items={[
-                            homes > 1 && unitLabel(lease),
-                            <Link key="lease" href={`/leases/${lease.id}`}>
-                              {describePayment(payment)}
-                            </Link>,
-                            ...[failureText(payment.failure), payment.note]
-                              .filter(Boolean)
-                              .map((said) => (
-                                <span key={said} className={styles.muted}>
-                                  {said}
-                                </span>
-                              )),
-                          ]}
-                        />
-                      </td>
-                      <td data-cell="amount" className="num">
-                        {formatMoney(payment.amount)}
-                      </td>
-                      <td data-cell="status">
-                        <Badge tone={PAYMENT_TONE[payment.status]}>
-                          {!payment.depositReturnId
-                            ? PAYMENT_LABEL[payment.status]
-                            : payment.status === 'REFUNDED'
-                              ? 'Settled'
-                              : 'Kept'}
-                        </Badge>
-                      </td>
+                      <th scope="col">Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </Table>
-            </PaymentHistory>
-            <Pagination
-              page={payPage}
-              total={allPayments.length}
-              size={PAYMENTS}
-              noun="payments"
-              href={(p) => `${profileHref}&payPage=${p}#payment-history`}
-            />
-          </Card>
+                  </thead>
+                  <tbody>
+                    {payments.length === 0 && (
+                      <tr>
+                        <td colSpan={4} className={styles.muted}>
+                          No payments recorded.
+                        </td>
+                      </tr>
+                    )}
+                    {payments.map(({ payment, lease }) => (
+                      <tr key={payment.id}>
+                        <th scope="row" data-cell="meta">
+                          {formatDate(payment.paidAt ?? payment.createdAt)}
+                        </th>
+                        <td data-cell="title">
+                          <Dots
+                            items={[
+                              homes > 1 && unitLabel(lease),
+                              <Link key="lease" href={`/leases/${lease.id}`}>
+                                {describePayment(payment)}
+                              </Link>,
+                              ...[failureText(payment.failure), payment.note]
+                                .filter(Boolean)
+                                .map((said) => (
+                                  <span key={said} className={styles.muted}>
+                                    {said}
+                                  </span>
+                                )),
+                            ]}
+                          />
+                        </td>
+                        <td data-cell="amount" className="num">
+                          {formatMoney(payment.amount)}
+                        </td>
+                        <td data-cell="status">
+                          <Badge tone={PAYMENT_TONE[payment.status]}>
+                            {!payment.depositReturnId
+                              ? PAYMENT_LABEL[payment.status]
+                              : payment.status === 'REFUNDED'
+                                ? 'Settled'
+                                : 'Kept'}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </PaymentHistory>
+              <Pagination
+                page={payPage}
+                total={allPayments.length}
+                size={PAYMENTS}
+                noun="payments"
+                href={(p) => `${profileHref}&payPage=${p}#payment-history`}
+              />
+            </Card>
+          )}
 
           <Card id="tenant-documents" className={styles.stack}>
             <div className="card-header">
@@ -702,11 +716,12 @@ export default async function TenantDetailPage({
               name={tenant.name}
               login={login}
               mode={channel.mode}
+              setUp={mayOpen(session, '/integrations')}
               editHref={`${profileHref}&edit=1#edit-profile`}
             />
           )}
 
-          {(activeLease || repairs.length > 0) && (
+          {repairing && (
             <Card id="tenant-repairs">
               <div className="card-header">
                 <h2>Repairs</h2>

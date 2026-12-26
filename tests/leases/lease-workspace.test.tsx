@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { Area, Member } from '@/lib/auth/areas';
 import type { ConditionLine } from '@/lib/condition/core';
 import { isoDay, type DepositLine } from '@/lib/deposits/core';
 import { wordsOf } from '../support/line';
@@ -28,6 +29,10 @@ const fixture = vi.hoisted(() => ({
   /** What is held of theirs, or what became of it. */
   deposit: null as (DepositLine & { recorded: boolean }) | null,
   asked: [] as unknown[],
+  /** Who looks at the lease. */
+  who: { role: 'MANAGER' } as Member,
+  /** The rent that has come due is posted. */
+  post: vi.fn(),
 }));
 const rowProps = vi.hoisted(() => [] as Record<string, unknown>[]);
 // Records what the server page hands the client ledger rows (it must stay serializable).
@@ -42,7 +47,11 @@ vi.mock('@/components/payments/RentLedger', async (original) => {
   };
 });
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'org-1', subjectId: 'user-owner' }),
+  requireArea: async () => ({
+    organizationId: 'org-1',
+    subjectId: 'user-owner',
+    ...fixture.who,
+  }),
 }));
 vi.mock('@/lib/db/client', () => ({
   db: {
@@ -94,7 +103,7 @@ vi.mock('@/lib/leases/queries', () => ({
 }));
 vi.mock('@/lib/ledger', async (original) => ({
   ...(await original<typeof import('@/lib/ledger')>()),
-  ensureRentCharges: vi.fn(),
+  ensureRentCharges: fixture.post,
 }));
 vi.mock('@/components/shell/PageHeader', () => ({
   PageHeader: ({
@@ -213,7 +222,9 @@ beforeEach(() => {
     condition: [],
     deposit: null,
     asked: [],
+    who: { role: 'MANAGER' },
   });
+  fixture.post.mockReset();
   fixture.lease = {
     id: 'lease-1',
     organizationId: 'org-1',
@@ -967,5 +978,109 @@ describe('lease workspace', () => {
     expect(html).not.toContain('No charges due yet.');
     // An ended lease cannot take a new payment from here.
     expect(html).not.toContain('record=1');
+  });
+});
+
+describe('for a helper who finds the tenants', () => {
+  const helper = (...areas: Area[]): Member => ({ role: 'HELPER', areas });
+  const note = (message: string, area: Area | null) => ({
+    kind: 'NOTE',
+    area,
+    tenant: null,
+    actorName: 'Jordan Mills',
+    message,
+    createdAt: day('2025-12-05'),
+  });
+  beforeEach(() => {
+    fixture.lease.charges = [
+      {
+        id: 'charge-1',
+        leaseId: 'lease-1',
+        kind: 'RENT',
+        amount: '1850.00',
+        originalAmount: null,
+        dueDate: day('2025-12-01'),
+        coversThrough: null,
+        description: 'rent:lease-1:2025-12',
+        automatic: false,
+        createdAt: day('2025-12-01'),
+      },
+    ];
+    fixture.lease.payments = [
+      {
+        id: 'payment-1',
+        leaseId: 'lease-1',
+        amount: '612.34',
+        status: 'SUCCEEDED',
+        paidAt: day('2025-12-03'),
+        createdAt: day('2025-12-03'),
+        paidWith: 'CHECK',
+        checkNumber: '1042',
+      },
+    ];
+    fixture.lease.events = [
+      note('Payment removed: $22.00 · Zelle · Dec 3, 2025', 'MONEY'),
+      note('Back to a draft for changes', null),
+    ];
+    fixture.deposit = {
+      leaseId: 'lease-1',
+      who: ['Alex Rivera'],
+      left: null,
+      due: null,
+      cents: 210_000,
+      short: 0,
+      sent: null,
+      recorded: true,
+    };
+  });
+  const tabs = (html: string) =>
+    [...html.matchAll(/<a [^>]*href="[^"]*tab=(\w+)[^"]*"/g)].map(([, tab]) => tab);
+
+  it('says what was agreed, and nothing of what was paid', async () => {
+    fixture.who = helper('LEASING');
+    // Also not where an address asks for it.
+    for (const query of [{}, { tab: 'payments' }, { record: '1' }]) {
+      const html = await render(query);
+      const words = text(html);
+      expect(tabs(html)).not.toContain('payments');
+      expect(html).not.toMatch(
+        /id="lease-(charges|deposit)"|\/ledger|record=1|payments\?|\/deposit/,
+      );
+      expect(words).not.toMatch(
+        /612\.34|1042|22\.00|2,100|Balance|Past due|Last paid|Next charge/i,
+      );
+      expect(words).toContain('Monthly rent $1,850');
+      expect(words).toContain('Late fee $75');
+      expect(words).toContain('Back to a draft for changes');
+      // What the lease says, once: the late fee is among the terms.
+      expect(words.match(/Late fee/g)).toHaveLength(1);
+    }
+    expect(text(await render({ tab: 'activity' }))).not.toContain('Payment removed');
+    // Nothing is worked out or posted for a page that doesn't show it.
+    expect(fixture.post).not.toHaveBeenCalled();
+    expect(fixture.asked).toEqual(
+      expect.not.arrayContaining([['org-1', 'lease-1', { now: expect.any(Date) }]]),
+    );
+  });
+
+  it('is the whole page for one who keeps the books as well', async () => {
+    fixture.who = helper('LEASING', 'MONEY');
+    const theirs = await render();
+    fixture.who = { role: 'MANAGER' };
+    expect(theirs).toBe(await render());
+    expect(theirs).toContain('id="lease-charges"');
+    expect(theirs).toContain('id="lease-deposit"');
+    expect(text(theirs)).toContain('Payment removed: $22.00');
+    expect(fixture.post).toHaveBeenCalledTimes(2);
+  });
+
+  it('says that nobody owns the property, which only a manager can put right', async () => {
+    fixture.lease.eSignStatus = 'NOT_SENT';
+    (fixture.lease.unit as { property: { ownerId: string | null } }).property.ownerId = null;
+    fixture.owners = [{ id: 'olive', name: 'Olive Tran', email: 'olive@example.com' }];
+    fixture.who = helper('LEASING', 'MONEY', 'REPAIRS');
+    const { beside } = await agreementTab();
+    expect(beside).toContain('No owner on this property.');
+    expect(beside).not.toMatch(/Choose an owner|Olive|Send for signature/);
   });
 });

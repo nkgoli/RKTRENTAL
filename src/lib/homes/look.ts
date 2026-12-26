@@ -1,3 +1,4 @@
+import { may, type Area, type Member } from '@/lib/auth/areas';
 import { dateFormat } from '@/lib/date-format';
 import { formatUsd } from '@/lib/ledger/core';
 import { byNumber } from './plan';
@@ -6,6 +7,17 @@ import type { Autopay, Building, Home, Homes, MonthMark } from './types';
 /** What the homes are looked at for. */
 export const LOOKS = ['rent', 'leases', 'repairs'] as const;
 export type Look = (typeof LOOKS)[number];
+const WHOSE: Record<Look, Area> = { rent: 'MONEY', leases: 'LEASING', repairs: 'REPAIRS' };
+/** What somebody looks at them for. The first is what they see at first. */
+export const looksOf = (who: Member): Look[] => LOOKS.filter((look) => may(who, WHOSE[look]));
+/** What stands for it in an address: nothing for the one they see at first. */
+export const lookIn = (who: Member, look: Look): Look | '' =>
+  look === looksOf(who)[0] ? '' : look;
+/** What an address says they look at. */
+export const lookFrom = (who: Member, value: string): Look => {
+  const looks = looksOf(who);
+  return looks.find((look) => look === value) ?? looks[0];
+};
 
 /** A colour, by what it means. It is the same everywhere in the app. */
 export type Mark = 'paid' | 'way' | 'late' | 'ends' | 'soon' | 'fix' | 'vacant' | 'plain' | 'ink';

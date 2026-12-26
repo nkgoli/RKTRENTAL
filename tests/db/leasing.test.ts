@@ -4,6 +4,7 @@ import { chooseApplicant, saveRules } from '@/lib/leasing/applicants';
 import { loadLeasing } from '@/lib/leasing/load';
 import { rowOf } from '@/lib/leasing/steps';
 import { recordReport } from '@/lib/screening/review';
+import { manager } from '../support/team';
 import { createLandlord, d } from './landlord';
 import { rolledBack } from './rolled-back';
 
@@ -28,7 +29,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leasing (PostgreSQL)', 
     rolledBack(prisma, async (client) => {
       const landlord = await createLandlord(client, now);
       const { organizationId } = landlord;
-      const load = (asked?: string) => loadLeasing(organizationId, now, { client, asked });
+      const load = (asked?: string) => loadLeasing(manager(organizationId), now, { client, asked });
       const row = async (unitId: string, asked?: string) => {
         const { openings, today } = await load(asked);
         const opening = openings.find(({ home }) => home.id === unitId);

@@ -14,7 +14,7 @@ import { lockTenantContacts } from '@/lib/tenants/identity';
 import { authenticateCredentials } from './credentials';
 import { emailIs, sameEmail } from './email';
 import { hashFor, takePassword } from './first-password';
-import { inUse, lockEmail, usersWith } from './logins';
+import { identityOf, inUse, leadsSomewhere, lockEmail, usersWith } from './logins';
 import { hashPassword } from './password';
 import { roleHome } from './policy';
 import {
@@ -28,6 +28,8 @@ import type { AuthRole, SessionIdentity } from './session';
 
 /** Why somebody cannot be given a login, in words a manager can act on. */
 export class AccountError extends Error {}
+/** Somebody else here signs in with the email that was given. */
+export class EmailTakenError extends AccountError {}
 
 /* ------------------------------------------------------------------------ Where a login stands */
 
@@ -209,9 +211,9 @@ export async function followContactEmail(
 
 /* --------------------------------------------------------------------------------- Inviting */
 
-/** Only tenants and owners are let in by an emailed link; a manager's account can do far more. */
+/** An emailed link lets somebody in once, to choose the password their account never had. */
 export const canBeInvited = (user: Pick<User, 'role' | 'passwordHash'>) =>
-  !user.passwordHash && (user.role === 'TENANT' || user.role === 'OWNER');
+  !user.passwordHash && user.role !== 'ADMIN';
 
 /** The link that opens an account, and then the lease it was sent for. */
 export const inviteUrl = (
@@ -307,7 +309,7 @@ export async function readInvite(
     where: { id: claims.subjectId, organizationId: claims.organizationId },
     include: invited,
   });
-  if (!user || (user.role === 'TENANT' ? !user.tenant : user.role !== 'OWNER')) return null;
+  if (!user || user.role === 'ADMIN' || !leadsSomewhere(user)) return null;
   // As it was when the link was made: whoever holds it was invited, whatever happened since.
   const asInvited = { ...user, passwordHash: null, updatedAt: new Date(claims.authVersion) };
   const options = { now, secret, purpose } as const;
@@ -359,16 +361,7 @@ export async function acceptInvite(
     return count === 1;
   });
   if (!opened) return null;
-  return {
-    subjectId: user.id,
-    organizationId: user.organizationId,
-    authVersion: updatedAt.getTime(),
-    email: user.email,
-    name,
-    role: user.role as AuthRole,
-    ...(user.role === 'TENANT' && user.tenant ? { tenantId: user.tenant.id } : {}),
-    ...(known ? { several: true } : {}),
-  };
+  return identityOf({ ...user, name, updatedAt }, { several: known });
 }
 
 /**

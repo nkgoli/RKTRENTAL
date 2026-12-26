@@ -1,6 +1,7 @@
 'use server';
 
 import { z } from 'zod';
+import { may } from '@/lib/auth/areas';
 import { getSession } from '@/lib/auth/server-session';
 import { PaymentReminders } from '@/lib/notifications/reminders';
 import { ReminderError } from '@/lib/notifications/reminder-transport';
@@ -19,7 +20,7 @@ const id = z.string().min(1).max(100);
 async function requireReminderActor() {
   const actor = await getSession();
   if (!actor) throw new ReminderError('AUTH_REQUIRED', 401);
-  if (actor.role !== 'MANAGER') throw new ReminderError('MANAGER_REQUIRED', 403);
+  if (!may(actor, 'MONEY')) throw new ReminderError('MANAGER_REQUIRED', 403);
   return actor;
 }
 async function result<T>(work: () => Promise<unknown>): Promise<Result<T>> {

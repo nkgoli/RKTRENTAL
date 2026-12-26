@@ -17,6 +17,7 @@ import { sendNotices } from '@/lib/notifications/run';
 import { setNotice } from '@/lib/notifications/settings';
 import { loadTenantPayView } from '@/lib/tenant-pay';
 import { createLandlord, d } from './landlord';
+import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
 
 const at = (time: string) => new Date(`2026-${time}:00.000Z`);
@@ -58,8 +59,8 @@ async function landlordWithFees(client: PrismaClient, on: Date | null = at('11-2
       now,
     });
   const said = async (leaseId: string) =>
-    (await client.leaseEvent.findMany({ where: { leaseId }, orderBy: { createdAt: 'asc' } })).map(
-      ({ actorName, message }) => (actorName ? `${actorName}: ${message}` : message),
+    (await notesOn(client, { leaseId })).map(({ actorName, message }) =>
+      actorName ? `${actorName}: ${message}` : message,
     );
   return { ...h, editor, lease, round, rent, fee, cents, record, said };
 }

@@ -4,6 +4,7 @@ import { takeAutopay } from '@/lib/autopay/take';
 import { computeBalance, toLedgerCharge, toLedgerPayment } from '@/lib/ledger';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
 import { createLandlord, d } from './landlord';
+import { notesOn } from './notes';
 
 /** December and January, in UTC. */
 export const at = (time: string) => new Date(`${time < '06' ? 2027 : 2026}-${time}:00.000Z`);
@@ -75,8 +76,8 @@ export async function autopayLandlord(client: PrismaClient) {
       .outstandingCents;
   };
   const said = async (leaseId: string) =>
-    (
-      await client.leaseEvent.findMany({ where: { leaseId, message: { startsWith: 'Autopay' } } })
-    ).map(({ message }) => message);
+    (await notesOn(client, { leaseId, message: { startsWith: 'Autopay' } })).map(
+      ({ message }) => message,
+    );
   return { ...h, provider, charge, lease, method, autopay, round, paid, runs, open, said };
 }

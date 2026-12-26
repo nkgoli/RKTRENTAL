@@ -14,6 +14,7 @@ export const metadata: Metadata = { title: 'Accounts' };
 
 const KIND: Record<AuthRole, { label: string; icon: IconName }> = {
   MANAGER: { label: 'Landlord', icon: 'homes' },
+  HELPER: { label: 'Helper', icon: 'tenants' },
   OWNER: { label: 'Owner', icon: 'leasing' },
   TENANT: { label: 'Tenant', icon: 'home' },
   ADMIN: { label: 'Administrator', icon: 'user' },

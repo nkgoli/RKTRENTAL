@@ -1,13 +1,13 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 
 export type DocumentActionState = { ok?: boolean; message?: string; name?: string };
 
 export async function renameLeaseDocumentAction(form: FormData): Promise<DocumentActionState> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const id = String(form.get('id') ?? '');
   const leaseId = String(form.get('leaseId') ?? '');
   const name = String(form.get('name') ?? '')

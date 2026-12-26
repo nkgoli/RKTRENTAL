@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { getManagerInvitation, invitationMessage } from '@/lib/applications/invitations';
 import {
@@ -24,7 +24,7 @@ function utc(value: Date) {
 }
 
 export default async function InvitationPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const row = await getManagerInvitation(session, (await params).id).catch((error) => {
     if (error instanceof InvitationError && error.status === 404) notFound();
     throw error;

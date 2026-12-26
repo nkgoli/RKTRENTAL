@@ -6,6 +6,7 @@ import { chargeFrom } from '@/lib/leases/monthly';
 import { activateLease, updateLeaseTerms } from '@/lib/leases/service';
 import { loadTenantPayView } from '@/lib/tenant-pay';
 import { createLandlord, d } from './landlord';
+import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
 
 const now = new Date('2026-12-22T15:00:00.000Z');
@@ -74,9 +75,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases entered after th
       // The tenant is asked for all of it.
       const view = await loadTenantPayView(h.organizationId, h.tenantId, now, client);
       expect(view!.amountDue.totalDueCents).toBe(3 * 185_000 + 100_000 + 15_000);
-      const said = await client.leaseEvent.findMany({
-        where: { leaseId: h.leaseId, kind: 'NOTE' },
-      });
+      const said = await notesOn(client, { leaseId: h.leaseId, kind: 'NOTE' });
       expect(said.map(({ message, actorName }) => [message, actorName])).toEqual([
         ['Rent added for Oct 2026 – Nov 2026', 'Jordan Mills'],
       ]);

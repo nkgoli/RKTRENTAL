@@ -26,6 +26,6 @@ $env:DEMO_SEED_VERIFY = '1'
 npm run test -- scripts/demo-seed/database.test.ts
 ```
 
-Demo manager login: `jordan.mills@example.com` / `JordanDemo#2026`.
+Demo manager login: `jordan.mills@example.com` / `JordanDemo#2026`. Robin Hale helps with repairs only: `robin.hale@example.com` / `RobinDemo#2026`.
 
 The seed prints total and per-type picture counts, elapsed time, and a per-property, per-year table of leases, charges, payments, application groups, and applicants. Years use lease start dates, charge due dates, payment paid dates (or creation dates for unpaid rows), and group/application dates. Re-running with the same seed and date recreates the same property, unit, tenant, lease, charge, applicant, maintenance, and document IDs and content. Server-generated metadata such as `updatedAt` can differ between runs.

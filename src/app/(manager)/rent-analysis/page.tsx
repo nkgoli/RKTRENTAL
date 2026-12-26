@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 
 import { resolveRentSelection, rentGap, loadRentProperties } from '@/lib/analysis/rent';
@@ -32,7 +32,7 @@ export default async function RentAnalysisPage({
 }: {
   searchParams: Promise<Search>;
 }) {
-  const [session, query] = await Promise.all([requireManagerRole(), searchParams]);
+  const [session, query] = await Promise.all([requireArea('LEASING'), searchParams]);
   const properties = await loadRentProperties(session, db);
   const resolved = resolveRentSelection(properties, first(query.property), first(query.unit));
   if (resolved.kind === 'invalid')

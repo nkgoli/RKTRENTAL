@@ -15,18 +15,24 @@ beforeEach(() => {
   mocks.search.mockResolvedValue({ people: [], homes: [], files: [], one: null });
 });
 
-it('looks for what a manager typed, and keeps nothing of it', async () => {
+it.each([
+  { role: 'MANAGER', organizationId: 'org' },
+  { role: 'HELPER', areas: ['REPAIRS'], organizationId: 'org' },
+])('looks for what %j typed, and keeps nothing of it', async (session) => {
+  mocks.session.mockResolvedValue(session);
   const answer = await ask(JSON.stringify({ q: '  alex ' }));
   expect(answer.status).toBe(200);
   expect(answer.headers.get('Cache-Control')).toBe('private, no-store');
   expect(await answer.json()).toEqual({ people: [], homes: [], files: [], one: null });
-  expect(mocks.search).toHaveBeenCalledExactlyOnceWith('org', 'alex');
+  // Who it is says what they may find.
+  expect(mocks.search).toHaveBeenCalledExactlyOnceWith(session, 'alex');
 });
 
 it.each([
   null,
   { role: 'TENANT', organizationId: 'org' },
   { role: 'OWNER', organizationId: 'org' },
+  { role: 'HELPER', areas: [], organizationId: 'org' },
 ])('is not for %j', async (session) => {
   mocks.session.mockResolvedValue(session);
   expect((await ask(JSON.stringify({ q: 'alex' }))).status).toBe(401);

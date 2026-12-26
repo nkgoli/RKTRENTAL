@@ -138,6 +138,7 @@ export async function sendStatement(
       await recordLeaseEvents(tx, organizationId, last.id, [
         {
           kind: 'NOTE',
+          area: 'MONEY',
           actorName: name,
           message: [
             'Deposit statement sent',
@@ -274,7 +275,7 @@ export async function reopenStatement(
       },
     });
     await recordLeaseEvents(tx, organizationId, last.id, [
-      { kind: 'NOTE', actorName: name, message: 'Deposit statement reopened' },
+      { kind: 'NOTE', area: 'MONEY', actorName: name, message: 'Deposit statement reopened' },
     ]);
   }, ONE_AT_A_TIME);
 }

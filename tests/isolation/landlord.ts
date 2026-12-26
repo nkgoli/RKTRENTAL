@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { analysisService } from '@/lib/analysis/service';
 import { createInvitation, manageInvitation } from '@/lib/applications/invitations';
 import { invitationLink } from '@/lib/applications/invitation-policy';
+import type { Area } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import type { Person } from '@/lib/condition/store';
 import { sendStatement } from '@/lib/deposits/send';
@@ -84,6 +85,18 @@ export async function completeLandlord(
   const otherOwner = await user('OWNER', 'Otto');
   const { id: newOwner } = await client.user.create({
     data: { ...own, role: 'OWNER', ...contact('Ophelia') },
+  });
+  const helper = async (name: string, area: Area) => {
+    const data = { ...own, role: 'HELPER' as const, areas: [area], ...contact(name), passwordHash };
+    return (await client.user.create({ data })).id;
+  };
+  const helpers = {
+    repairs: await helper('Hank', 'REPAIRS'),
+    leasing: await helper('Hope', 'LEASING'),
+    books: await helper('Hugh', 'MONEY'),
+  };
+  const { id: newHelper } = await client.user.create({
+    data: { ...own, role: 'HELPER', areas: ['REPAIRS'], ...contact('Hazel') },
   });
   const boss = { ...own, role: 'MANAGER' as const, subjectId: manager.id };
   const sender = { ...boss, name: manager.name, email: manager.email };
@@ -891,9 +904,11 @@ export async function completeLandlord(
     word,
     user: {
       manager: manager.id,
+      ...helpers,
       owner: owner.id,
       otherOwner: otherOwner.id,
       newOwner,
+      newHelper,
       tenant: tess.account!.id,
       neighbor: ned.account!.id,
     },

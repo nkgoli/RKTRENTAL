@@ -4,8 +4,6 @@ import { useActionState, useState, type ReactNode } from 'react';
 import { Action, Alert, Badge, Button, Card, CardHeader, Input, Select } from '@/components/ui';
 import { updateUnitAction, type FormState } from '@/app/(manager)/properties/actions';
 import { FieldError } from '@/app/(manager)/properties/_components/FieldError';
-import { ChooseOwner } from '@/components/owners/ChooseOwner';
-import type { SavedOwner } from '@/lib/owners/service';
 import { formatMoney } from '@/lib/properties/format';
 import styles from './WorkspaceOverview.module.css';
 
@@ -192,6 +190,8 @@ export function UnitFactsCard({
   implicit,
   hasActiveLease,
   initial,
+  rents = true,
+  edits = true,
   footer,
 }: {
   propertyId: string;
@@ -199,6 +199,10 @@ export function UnitFactsCard({
   implicit: boolean;
   hasActiveLease: boolean;
   initial: UnitFactsValues;
+  /** What it is let for is somebody's to know. */
+  rents?: boolean;
+  /** They change it here. */
+  edits?: boolean;
   footer?: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
@@ -207,7 +211,7 @@ export function UnitFactsCard({
       <CardHeader
         title="Unit facts"
         action={
-          editing ? undefined : (
+          editing || !edits ? undefined : (
             <Action
               icon="edit"
               text="Edit"
@@ -237,10 +241,14 @@ export function UnitFactsCard({
           <dd>{initial.squareFeet ? `${initial.squareFeet.toLocaleString('en-US')} sqft` : '—'}</dd>
           <dt>Floor</dt>
           <dd>{initial.floor ?? '—'}</dd>
-          <dt>Listed rent</dt>
-          <dd>{formatMoney(initial.listedRent)}</dd>
-          <dt>Market rent</dt>
-          <dd>{formatMoney(initial.marketRent)}</dd>
+          {rents && (
+            <>
+              <dt>Listed rent</dt>
+              <dd>{formatMoney(initial.listedRent)}</dd>
+              <dt>Market rent</dt>
+              <dd>{formatMoney(initial.marketRent)}</dd>
+            </>
+          )}
           <dt>Amenities</dt>
           <dd>
             {initial.amenities.length
@@ -262,7 +270,6 @@ export type PropertyFactsValues = {
   state: string;
   postalCode: string;
   yearBuilt: number | null;
-  ownerId: string | null;
 };
 
 /**
@@ -270,24 +277,20 @@ export type PropertyFactsValues = {
  * entry, so they are not repeated here.
  */
 export function PropertyFactsCard({
-  propertyId,
   initial,
-  owners,
+  owner,
   unitSummary,
-  ownerName,
   rentRoll,
   links,
   footer,
 }: {
-  propertyId: string;
   initial: PropertyFactsValues;
-  /** Who can be chosen while the property has no owner. */
-  owners: SavedOwner[];
+  /** Whose it is, or how to say so. Left out for somebody whose work that isn't. */
+  owner?: ReactNode;
   /** @deprecated Shown in the workspace header. */ address?: string;
   /** @deprecated Shown in the workspace header. */ typeLabel?: string;
   /** Optional; the overview shows units in its header eyebrow and units card instead. */
   unitSummary?: string;
-  ownerName?: string;
   /** Formatted monthly rent roll, e.g. "$21,400 / month". */
   rentRoll?: string;
   /** Quiet "→" links under the list (returns, pricing). */
@@ -308,14 +311,12 @@ export function PropertyFactsCard({
             <dd>{unitSummary}</dd>
           </div>
         )}
-        <div>
-          <dt>Owner</dt>
-          <dd>
-            {ownerName ?? (
-              <ChooseOwner property={{ id: propertyId, name: initial.name }} owners={owners} />
-            )}
-          </dd>
-        </div>
+        {owner !== undefined && (
+          <div>
+            <dt>Owner</dt>
+            <dd>{owner}</dd>
+          </div>
+        )}
         {rentRoll && (
           <div>
             <dt>Rent roll</dt>

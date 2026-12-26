@@ -27,7 +27,7 @@ vi.mock('@/lib/deposits/load', () => ({
 }));
 vi.mock('@/lib/mail/channel', () => ({ sessionChannel: async () => ({ mode: server.mode }) }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => server.session('MANAGER'),
+  requireArea: async () => server.session('MANAGER'),
   requireTenantRole: async () => server.session('TENANT'),
 }));
 vi.mock('next/navigation', () => ({

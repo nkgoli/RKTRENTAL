@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 
 /**
  * Finish application actions with a document navigation. On this Next version,
@@ -8,7 +8,7 @@ import { requireManagerRole } from '@/lib/auth/access';
  * the browser then follows this same-origin 303 to the existing review URL.
  */
 export async function GET(request: NextRequest) {
-  await requireManagerRole();
+  await requireArea('LEASING');
   if (request.headers.get('rsc') === '1') {
     return new NextResponse(null, {
       status: 204,

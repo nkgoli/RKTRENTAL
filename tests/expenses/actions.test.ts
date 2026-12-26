@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   change: vi.fn(),
   stop: vi.fn(),
 }));
-vi.mock('@/lib/auth/access', () => ({ requireManagerRole: mocks.session }));
+vi.mock('@/lib/auth/access', () => ({ requireArea: mocks.session }));
 vi.mock('@/lib/expenses/service', () => ({
   saveExpense: mocks.save,
   removeExpense: mocks.remove,

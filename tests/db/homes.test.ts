@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { allHomes } from '@/lib/homes/look';
 import { loadHomes } from '@/lib/homes/load';
+import { manager } from '../support/team';
 import { createLandlord, d } from './landlord';
 import { rolledBack } from './rolled-back';
 
@@ -27,7 +28,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
     rolledBack(prisma, async (client) => {
       const landlord = await createLandlord(client, now);
       const see = async (unitId: string, day = now) =>
-        allHomes(await loadHomes(landlord.organizationId, day, { client })).find(
+        allHomes(await loadHomes(manager(landlord.organizationId), day, { client })).find(
           ({ id }) => id === unitId,
         )!;
       await run({ ...landlord, client, see });
@@ -328,9 +329,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
       const other = await createLandlord(client, now);
       const theirs = await other.home();
       expect(await see(theirs)).toBeUndefined();
-      const only = await loadHomes(organizationId, now, { unitIds: [here, theirs], client });
+      const only = await loadHomes(manager(organizationId), now, {
+        unitIds: [here, theirs],
+        client,
+      });
       expect(allHomes(only).map(({ id }) => id)).toEqual([here]);
       await client.property.updateMany({ where: { organizationId }, data: { archivedAt: now } });
-      expect((await loadHomes(organizationId, now, { client })).buildings).toEqual([]);
+      expect((await loadHomes(manager(organizationId), now, { client })).buildings).toEqual([]);
     }));
 });

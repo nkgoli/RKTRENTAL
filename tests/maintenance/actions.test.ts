@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   tell: vi.fn(),
 }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: vi.fn(async () => ({ organizationId: 'org', role: 'MANAGER' })),
+  requireArea: vi.fn(async () => ({ organizationId: 'org', role: 'MANAGER' })),
 }));
 vi.mock('@/lib/db/client', () => ({
   db: { unit: { findFirst: mocks.unit }, maintenanceRequest: { findFirst: mocks.request } },

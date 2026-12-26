@@ -7,6 +7,7 @@ import type { OpenChannel } from '@/lib/mail/channel';
 import type { TransportMessage, TransportResult } from '@/lib/notifications/reminder-transport';
 import { loadTenantHome } from '@/lib/tenant-portal';
 import { createLandlord, d } from './landlord';
+import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
 
 const NOW = new Date('2026-12-24T15:00:00.000Z');
@@ -85,12 +86,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('renewal offers', () => 
       send: (rent: string, until: string, channel = server({ status: 'ACCEPTED' }).channel) =>
         sendOffer(sender, lease.id, { rent, until }, channel, { client, now: NOW }),
       notes: async () =>
-        (
-          await client.leaseEvent.findMany({
-            where: { leaseId: lease.id, kind: 'NOTE' },
-            orderBy: { createdAt: 'asc' },
-          })
-        ).map(({ message }) => message),
+        (await notesOn(client, { leaseId: lease.id, kind: 'NOTE' })).map(({ message }) => message),
     };
   }
 

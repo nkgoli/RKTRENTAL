@@ -29,8 +29,12 @@ vi.mock('@/app/(manager)/notifications/actions', () => ({
 }));
 
 import { HomesView } from '@/components/homes/HomesView';
+import { NoHomes } from '@/components/homes/NoHomes';
 import { follow } from '@/components/shell/go';
+import { MemberContext } from '@/components/shell/member';
 import { ToastProvider } from '@/components/ui';
+import type { Area, Member } from '@/lib/auth/areas';
+import { homesFor } from '@/lib/homes/seen';
 import type { Homes } from '@/lib/homes/types';
 import { pressButton } from '../press';
 import {
@@ -93,12 +97,19 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function show(address = '/properties', homes: Homes = all) {
+function show(address = '/properties', homes: Homes = all, who: Member = { role: 'MANAGER' }) {
   window.history.replaceState(null, '', address);
   return render(
-    <ToastProvider>
-      <HomesView today={today(homes)} vendors={['Keyline Services']} email archived={0} />
-    </ToastProvider>,
+    <MemberContext.Provider value={who}>
+      <ToastProvider>
+        <HomesView
+          today={today(homesFor(who, homes), { who })}
+          vendors={['Keyline Services']}
+          email
+          archived={0}
+        />
+      </ToastProvider>
+    </MemberContext.Provider>,
   );
 }
 const address = () => window.location.pathname + window.location.search;
@@ -691,5 +702,130 @@ describe('Add and Find', () => {
     expect(box.getByRole('button', { name: /1B/ })).toBeTruthy();
     await userEvent.type(box.getByRole('searchbox'), 'x');
     expect(box.getByRole('status').textContent).toBe('Nothing found');
+  });
+});
+
+describe('for a helper', () => {
+  const helper = (...areas: Area[]): Member => ({ role: 'HELPER', areas });
+  /** What the panel has below the name of the home. */
+  const sections = (name: string) =>
+    panel(name)
+      .getAllByRole('heading', { level: 2 })
+      .slice(1)
+      .map((heading) => heading.textContent);
+  const more = (name: string) =>
+    within(panel(name).getByText('Details').closest('ul')!)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+  const looks = () =>
+    within(screen.queryByRole('group', { name: 'Show' }) ?? document.createElement('i'))
+      .queryAllByRole('button')
+      .map((button) => button.textContent);
+  /** Kim leaves, and it is said who comes next. */
+  const leaving = home('1a', {
+    lease: {
+      ...ending.lease!,
+      leaves: '2027-01-10',
+      next: { id: 'l3', from: '2027-01-15', to: '2028-01-14', same: false, who: 'Mia Chen' },
+    },
+    repairs: [repair('heat', { title: 'No heat', urgent: true })],
+  });
+  const homes = homesOf(building([leaving, late, empty]));
+
+  it('who does repairs, homes are about their repairs', async () => {
+    show('/properties?home=1a', homes, helper('REPAIRS'));
+    expect(looks()).toEqual([]);
+    expect(tile(/1A/).getAttribute('data-mark')).toBe('late');
+    expect(tile(/2B/).getAttribute('aria-label')).toBe('Maple Court 2B, Dana Das, No repairs');
+    expect(document.body.textContent).not.toMatch(/\$\d/);
+    const one = 'Maple Court 1A';
+    expect(buttons(panel(one)).slice(1, 3)).toEqual(['Assign', 'New']);
+    expect(sections(one)).toEqual(['Moves', 'Repairs']);
+    expect(more(one)).toEqual(['Details', 'All repairs', 'Photos']);
+    // Who lives there and how to reach them, without the page about them.
+    expect(panel(one).getByRole('link', { name: 'Call Alex Rivera' })).toBeTruthy();
+    expect(panel(one).queryByRole('link', { name: 'Alex Rivera' })).toBeNull();
+    // Nobody lives here, and it can still need a repair.
+    await userEvent.click(tile(/1B/));
+    expect(buttons(panel('Maple Court 1B')).slice(1, 2)).toEqual(['New repair']);
+    expect(sections('Maple Court 1B')).toEqual(['Repairs']);
+  });
+
+  it('who keeps the books, homes are about the rent', async () => {
+    show('/properties?home=2b', homes, helper('MONEY'));
+    expect(looks()).toEqual([]);
+    const one = 'Maple Court 2B';
+    expect(buttons(panel(one)).slice(1, 3)).toEqual(['Record payment', 'Send reminder']);
+    expect(sections(one)).toEqual(['Rent']);
+    expect(more(one)).toEqual(['Details', 'Payments', 'Photos']);
+    expect(document.body.textContent).not.toMatch(/No heat|applicant/i);
+    await userEvent.click(tile(/1B/));
+    // Nothing to be done about it: the way to its page stands there by itself, and not in a menu.
+    expect(sections('Maple Court 1B')).toEqual(['Asking rent']);
+    const [details, ...others] = panel('Maple Court 1B').getAllByRole('link');
+    expect(details.textContent).toBe('Details');
+    expect(details.getAttribute('href')).toMatch(/^\/properties\/\w+\?unit=1b$/);
+    expect(others).toEqual([]);
+    expect(panel('Maple Court 1B').queryByLabelText(/^More about/)).toBeNull();
+  });
+
+  it('who finds tenants, homes are about the leases', async () => {
+    show('/properties?home=1b', homes, helper('LEASING'));
+    expect(looks()).toEqual([]);
+    expect(buttons(panel('Maple Court 1B')).slice(1, 3)).toEqual([
+      'Add tenants',
+      'Open in Leasing',
+    ]);
+    await userEvent.click(tile(/2B/));
+    const one = 'Maple Court 2B';
+    expect(panel(one).getByRole('link', { name: 'Dana Das' }).getAttribute('href')).toBe(
+      '/tenants/dana',
+    );
+    expect(sections(one)).toEqual(['Rent', 'Lease']);
+    expect(more(one)).toEqual(['Details', 'All leases', 'Moving out', 'Photos']);
+    // What it rents for, and not how the rent stands.
+    expect(panel(one).getByText('$1,850 a month')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/late|997/i);
+  });
+
+  it('with two kinds of work, homes can be looked at for both', async () => {
+    show('/properties', homes, helper('REPAIRS', 'LEASING'));
+    expect(looks()).toEqual(['Leases', 'Repairs']);
+    await userEvent.click(screen.getByRole('button', { name: 'Repairs' }));
+    expect(address()).toBe('/properties?look=repairs');
+    await userEvent.click(screen.getByRole('button', { name: 'Leases' }));
+    expect(address()).toBe('/properties');
+  });
+
+  it.each([
+    ['/properties?home=2b&form=payment', 'REPAIRS', 'Amount'],
+    ['/properties?home=2b&form=repair', 'MONEY', 'What'],
+    ['/properties?home=1b&form=tenants', 'MONEY', 'Name'],
+  ] as const)('a link to %s opens the home alone', (link, area, field) => {
+    show(link, homes, helper(area));
+    const [, id] = /home=(\w+)/.exec(link)!;
+    const box = panel(`Maple Court ${id.toUpperCase()}`);
+    expect(box.queryByRole('textbox', { name: new RegExp(`^${field}`) })).toBeNull();
+    expect(box.getByText('Details')).toBeTruthy();
+  });
+
+  it.each([
+    ['payment', 'REPAIRS'],
+    ['repair', 'LEASING'],
+    ['tenants', 'MONEY'],
+  ] as const)('there is no %s to add with only %s', (adding, area) => {
+    show(`/properties?add=${adding}`, homes, helper(area));
+    noPanel();
+  });
+
+  it('there is no home to add where there is none', () => {
+    render(<NoHomes who={helper('REPAIRS', 'LEASING', 'MONEY')} />);
+    expect(screen.getByRole('heading', { name: 'No homes yet' })).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    cleanup();
+    render(<NoHomes who={{ role: 'MANAGER' }} />);
+    expect(screen.getByRole('link', { name: 'Add a home' }).getAttribute('href')).toBe(
+      '/properties/new',
+    );
   });
 });

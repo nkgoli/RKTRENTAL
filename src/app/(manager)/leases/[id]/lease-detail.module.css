@@ -116,6 +116,9 @@
   border-radius: var(--rr-card-radius);
   background: var(--rr-border);
 }
+.pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 /* Rows shared by the figures beside each other: a long name moves all their amounts. */
 .figures > div {
   display: grid;

@@ -10,6 +10,7 @@ import { openHome, openHomes } from '@/lib/listings/offered';
 import { photoKey } from '@/lib/listings/photos';
 import { askQuestion, markAnswered, questionsOn, removeQuestion } from '@/lib/listings/questions';
 import { closeListing, listingDraft, saveListing } from '@/lib/listings/store';
+import { manager } from '../support/team';
 import { d } from './landlord';
 import { listingLandlord, type ListingLandlord } from './listing-landlord';
 import { rolledBack } from './rolled-back';
@@ -405,8 +406,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('listings (PostgreSQL)',
       const { client, organizationId, unitId, lease, list, home } = at;
       const day = later(6);
       const seen = async () => {
-        const homes = await loadHomes(organizationId, day, { client });
-        const { openings, page, today } = await loadLeasing(organizationId, day, { client });
+        const homes = await loadHomes(manager(organizationId), day, { client });
+        const { openings, page, today } = await loadLeasing(manager(organizationId), day, {
+          client,
+        });
         const opening = openings.find((one) => one.home.id === unitId);
         const { listed, asked } = allHomes(homes).find(({ id }) => id === unitId)!;
         return { listed, asked, page, opening, row: opening && rowOf(opening, today) };
@@ -448,7 +451,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('listings (PostgreSQL)',
       const taken = await home();
       await lease({ unitId: taken, signedAt: d('2025-08-20') });
       const inLeasing = async () =>
-        (await loadLeasing(organizationId, day, { client })).openings.some(
+        (await loadLeasing(manager(organizationId), day, { client })).openings.some(
           (one) => one.home.id === taken && one.group === 'fill',
         );
       expect(await inLeasing()).toBe(false);

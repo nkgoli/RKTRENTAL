@@ -9,6 +9,7 @@ import { SummaryBand } from '@/components/ui/SummaryBand';
 import { useToast } from '@/components/ui/Toast';
 import { EmptyState } from '@/components/RouteStates';
 import { RentDistribution } from '@/components/rent-comps/RentDistribution';
+import { WayTo } from '@/components/shell/WayTo';
 import { MAP, dollars, mapPins, suggestRent, summarize, type CompRow } from '@/lib/comps/core';
 import { rentWhatIfHref } from '@/lib/analysis/what-if-entry';
 import { applyRentAction, type ApplyState } from './actions';
@@ -46,7 +47,9 @@ export function CompsSource({
         {sourceLabel(providerName)} · Synced {syncedAt}
         {cached ? ' · Cached' : ''}
       </span>
-      <Link href="/integrations#comps-providers">Manage source</Link>
+      <WayTo page="/integrations">
+        <Link href="/integrations#comps-providers">Manage source</Link>
+      </WayTo>
     </p>
   );
 }
@@ -457,12 +460,14 @@ export function CompsWorkbench(props: WorkbenchProps) {
                 )}
                 {props.returnsHref && props.propertyId && (
                   // Opens What if in ROI analysis with this unit's suggested-rent change.
-                  <Link
-                    className="section-link"
-                    href={rentWhatIfHref(props.propertyId, props.unitId, gap)}
-                  >
-                    See the effect in ROI analysis →
-                  </Link>
+                  <WayTo page="/roi-analysis">
+                    <Link
+                      className="section-link"
+                      href={rentWhatIfHref(props.propertyId, props.unitId, gap)}
+                    >
+                      See the effect in ROI analysis →
+                    </Link>
+                  </WayTo>
                 )}
               </>
             }

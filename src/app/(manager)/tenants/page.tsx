@@ -14,7 +14,8 @@ import {
   SearchField,
   AutoSubmitSelect,
 } from '@/components/ui';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
+import { may } from '@/lib/auth/areas';
 import { formatDate, formatMoney, initials } from '@/lib/tenants/format';
 import { organizationTenants } from '@/lib/tenants/queries';
 import {
@@ -55,18 +56,22 @@ function href(params: { q?: string; property?: string; status?: StatusFilter; pa
 }
 
 export default async function TenantsPage({ searchParams }: { searchParams: SearchParams }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const raw = await searchParams;
+  // Who is behind, and who can pay online, is for whoever keeps the books.
+  const money = may(session, 'MONEY');
+  const filters = STATUS_FILTERS.filter((one) => one !== 'late' || money);
   const q = first(raw.q)?.trim() || undefined;
   const property = first(raw.property) || undefined;
-  const status = parseStatusFilter(first(raw.status));
+  const asked = parseStatusFilter(first(raw.status));
+  const status = filters.includes(asked) ? asked : 'all';
   const page = Math.max(1, Number.parseInt(first(raw.page) ?? '1', 10) || 1);
-  const view = first(raw.view) === 'status' ? 'status' : 'directory';
+  const view = money && first(raw.view) === 'status' ? 'status' : 'directory';
   const period = first(raw.period) === 'upcoming' ? 'upcoming' : 'current';
   // Legacy `?add=1` links (old bookmarks, lease builder) land on Applications, never a form.
   if (first(raw.add) === '1') redirect(applicationsHref(property));
 
-  const tenants = organizationTenants(session.organizationId);
+  const tenants = organizationTenants(session.organizationId, undefined, undefined, { money });
   const [listing, stats, properties, setupRows] = await Promise.all([
     tenants.list({ q, propertyId: property, status, page, pageSize: PAGE_SIZE }),
     tenants.stats(),
@@ -84,6 +89,10 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
       : `/tenants?${new URLSearchParams({ view: 'status', ...(q ? { q } : {}), ...(property ? { property } : {}), ...(first(raw.needsPaymentMethod) === '1' ? { needsPaymentMethod: '1' } : {}), period })}`;
   const detailHref = (id: string) => `/tenants/${id}?${new URLSearchParams({ returnTo })}`;
   const filtered = Boolean(q || property || status !== 'all');
+  const moves = [
+    { label: 'Move-ins (30 days)', value: stats.moveIns30 },
+    { label: 'Ending in 60 days', value: stats.endingSoon, href: '/leases?tab=expiring' },
+  ];
 
   return (
     <div className={styles.scope}>
@@ -100,13 +109,15 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
         ]}
       />
 
-      <PeopleTabs
-        current={view === 'status' ? 'status' : 'tenants'}
-        hrefs={{
-          tenants: href({ q, property }),
-          status: `/tenants?${new URLSearchParams({ view: 'status', ...(q ? { q } : {}), ...(property ? { property } : {}) })}`,
-        }}
-      />
+      {money && (
+        <PeopleTabs
+          current={view === 'status' ? 'status' : 'tenants'}
+          hrefs={{
+            tenants: href({ q, property }),
+            status: `/tenants?${new URLSearchParams({ view: 'status', ...(q ? { q } : {}), ...(property ? { property } : {}) })}`,
+          }}
+        />
+      )}
 
       {view === 'status' ? (
         <StatusView
@@ -120,35 +131,34 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
         />
       ) : (
         <>
-          <SummaryBand
-            label="Tenant balances"
-            eyebrow="Tenant balances"
-            value={formatMoney(stats.outstandingCents / 100)}
-            detail={`open across ${stats.owingTenants} ${stats.owingTenants === 1 ? 'tenant' : 'tenants'}`}
-            footer={
-              <Link className="btn btn-secondary btn-sm" href="/payments?filter=open">
-                Review open balances →
-              </Link>
-            }
-            stats={[
-              { label: 'Active tenants', value: stats.activeTenants },
-              { label: 'Move-ins (30 days)', value: stats.moveIns30 },
-              {
-                label: 'Ending in 60 days',
-                value: stats.endingSoon,
-                href: '/leases?tab=expiring',
-              },
-              ...(stats.pastOwedCents > 0
-                ? [
-                    {
-                      label: 'Past tenants owe',
-                      value: formatMoney(stats.pastOwedCents / 100),
-                      href: href({ status: 'past' }),
-                    },
-                  ]
-                : []),
-            ]}
-          />
+          {money ? (
+            <SummaryBand
+              label="Tenant balances"
+              eyebrow="Tenant balances"
+              value={formatMoney(stats.outstandingCents / 100)}
+              detail={`open across ${stats.owingTenants} ${stats.owingTenants === 1 ? 'tenant' : 'tenants'}`}
+              footer={
+                <Link className="btn btn-secondary btn-sm" href="/payments?filter=open">
+                  Review open balances →
+                </Link>
+              }
+              stats={[
+                { label: 'Active tenants', value: stats.activeTenants },
+                ...moves,
+                ...(stats.pastOwedCents > 0
+                  ? [
+                      {
+                        label: 'Past tenants owe',
+                        value: formatMoney(stats.pastOwedCents / 100),
+                        href: href({ status: 'past' }),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          ) : (
+            <SummaryBand eyebrow="Active tenants" value={stats.activeTenants} stats={moves} />
+          )}
           <Card>
             <div className="card-header">
               <h2>
@@ -186,7 +196,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
               </label>
             </form>
             <nav className={cx('chips', styles.chips)} aria-label="Filter by status">
-              {STATUS_FILTERS.map((s) => (
+              {filters.map((s) => (
                 <Link
                   key={s}
                   className="chip"
@@ -221,9 +231,11 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                     <th scope="col">Tenant</th>
                     <th scope="col">Property / unit</th>
                     <th scope="col">Lease end</th>
-                    <th scope="col" className="num">
-                      Balance
-                    </th>
+                    {money && (
+                      <th scope="col" className="num">
+                        Balance
+                      </th>
+                    )}
                     <th scope="col">Status</th>
                     <th scope="col" className="end">
                       Actions
@@ -264,9 +276,11 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                           <span className={styles.muted}>—</span>
                         )}
                       </td>
-                      <td data-cell="amount" className="num">
-                        {row.balanceCents ? formatMoney(row.balanceCents / 100) : '—'}
-                      </td>
+                      {money && (
+                        <td data-cell="amount" className="num">
+                          {row.balanceCents ? formatMoney(row.balanceCents / 100) : '—'}
+                        </td>
+                      )}
                       <td data-cell="status">
                         <Badge tone={STATUS_TONE[row.status]}>
                           {row.status === 'PAST' ? 'Past' : STATUS_LABEL[row.status]}
@@ -278,7 +292,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Sear
                             Open profile
                           </Link>
                           {row.lease && <Link href={`/leases/${row.lease.id}`}>Open lease</Link>}
-                          {row.lease && (
+                          {money && row.lease && (
                             <Link
                               href={`/leases/${row.owes[0]?.leaseId ?? row.lease.id}?tab=payments`}
                             >

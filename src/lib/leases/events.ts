@@ -1,4 +1,4 @@
-import type { LeaseEventKind, Prisma, PrismaClient } from '@prisma/client';
+import type { Area, LeaseEventKind, Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { homeLeases, lockLedger, rentSchedule } from '@/lib/ledger/store';
 import { goesOn } from './current';
@@ -12,6 +12,8 @@ export type LeaseEventInput = {
   tenantId?: string | null;
   actorName?: string | null;
   message?: string | null;
+  /** Whose news it is, where it isn't for everybody who works with leases. */
+  area?: Area;
   createdAt?: Date;
 };
 
@@ -31,6 +33,7 @@ export async function recordLeaseEvents(
       tenantId: event.tenantId ?? null,
       actorName: event.actorName ?? null,
       message: event.message ?? null,
+      area: event.area ?? null,
       ...(event.createdAt ? { createdAt: event.createdAt } : {}),
     })),
   });

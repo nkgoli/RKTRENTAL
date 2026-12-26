@@ -49,6 +49,7 @@ const note = (
   recordLeaseEvents(tx, organizationId, charge.leaseId, [
     {
       kind: 'NOTE',
+      area: 'MONEY',
       actorName: name,
       message: [
         `${describeCharge(charge)} ${said}`,

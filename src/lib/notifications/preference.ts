@@ -19,7 +19,7 @@ export async function emailNotices(
   return (user?.emailNotificationsEnabled ?? true) && (user?.tenant?.emailRemindersEnabled ?? true);
 }
 
-/** Turns them on or off for a tenant, and the payment reminders a manager sends by email as well. */
+/** Turns them on or off. For a tenant, the payment reminders sent to them by email go with them. */
 export async function setEmailNotices(
   { organizationId, subjectId }: Person,
   on: boolean,

@@ -10,6 +10,9 @@ import {
   finds,
   kindsOf,
   lastDayOf,
+  lookFrom,
+  lookIn,
+  looksOf,
   repairStatus,
   shortDay,
   statusOf,
@@ -23,6 +26,27 @@ const face = (one: Home, look: 'rent' | 'leases' | 'repairs') => {
   const { mark, value, icon, who } = faceOf(one, look, TODAY);
   return [mark, value, icon, who];
 };
+
+describe('what somebody looks at the homes for', () => {
+  const helper = (...areas: string[]) => ({ role: 'HELPER', areas });
+
+  it('is what they work on, and an address names only what they don’t see at first', () => {
+    const manager = { role: 'MANAGER' };
+    expect(looksOf(manager)).toEqual(['rent', 'leases', 'repairs']);
+    expect(looksOf(helper('REPAIRS', 'LEASING'))).toEqual(['leases', 'repairs']);
+    expect(looksOf(helper('REPAIRS'))).toEqual(['repairs']);
+    expect([lookIn(manager, 'rent'), lookIn(manager, 'leases')]).toEqual(['', 'leases']);
+    expect(lookIn(helper('LEASING', 'REPAIRS'), 'leases')).toBe('');
+  });
+
+  it('is what they see at first when an address asks for something else', () => {
+    expect(lookFrom({ role: 'MANAGER' }, 'repairs')).toBe('repairs');
+    expect(lookFrom({ role: 'MANAGER' }, '')).toBe('rent');
+    expect(lookFrom(helper('REPAIRS', 'LEASING'), 'rent')).toBe('leases');
+    expect(lookFrom(helper('REPAIRS', 'LEASING'), 'repairs')).toBe('repairs');
+    expect(lookFrom(helper('MONEY'), 'constructor')).toBe('rent');
+  });
+});
 
 describe('amounts and days', () => {
   it('leaves out cents that say nothing', () => {

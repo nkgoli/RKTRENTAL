@@ -1,9 +1,11 @@
 import { Suspense, type ReactNode } from 'react';
 import { ManagerShell } from '@/components/shell/ManagerShell';
 import { Count } from '@/components/shell/waiting';
+import { onTeam } from '@/lib/auth/areas';
 import { ownDetails } from '@/lib/auth/own-details';
 import { getSession } from '@/lib/auth/server-session';
 import type { AuthSession } from '@/lib/auth/session';
+import { emailNotices } from '@/lib/notifications/preference';
 import { initials } from '@/lib/properties/format';
 import { waitingFor } from '@/lib/today/load';
 
@@ -15,19 +17,23 @@ async function Waiting({ session }: { session: AuthSession }) {
 
 export default async function ManagerLayout({ children }: { children: ReactNode }) {
   const session = await getSession();
-  const details = session?.role === 'MANAGER' ? await ownDetails(session) : null;
+  const mine = onTeam(session) ? session : null;
+  const [details, notices] = mine ? await Promise.all([ownDetails(mine), emailNotices(mine)]) : [];
   const user = session
     ? {
+        role: session.role,
+        areas: session.areas,
         name: session.name,
         email: session.email,
         initials: initials(session.name),
         details: details ?? undefined,
+        emailNotices: notices,
         several: session.several,
       }
     : undefined;
-  const waiting = session?.role === 'MANAGER' && (
+  const waiting = mine && (
     <Suspense fallback={null}>
-      <Waiting session={session} />
+      <Waiting session={mine} />
     </Suspense>
   );
   return (

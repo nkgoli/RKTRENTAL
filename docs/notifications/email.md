@@ -4,28 +4,29 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 
 ## What is emailed
 
-| Email          | To                                               | When                                                                                |
-| -------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| Login invite   | A tenant or an owner                             | **Send invite** on the tenant's page or in the list of owners                       |
-| Lease to sign  | Every tenant and the owner who has not signed    | A lease is sent for signature, or **Email signers** / **Send reminder** on its page |
-| Signed lease   | Everyone who signed, and the manager who sent it | The last signature                                                                  |
-| Password reset | Whoever asks for it                              | **Forgot password?** on the sign-in page                                            |
-| Sign-up        | Whoever asks for an account                      | **Create an account** on the sign-in page                                           |
-| Autopay        | The tenant who uses it                           | It is turned on, changed or off; it has paid, or couldn't; the rent goes up         |
-| Link to apply  | Whoever asks for it                              | **Apply** on the page of a home that is listed                                      |
-| Question       | Whoever listed the home                          | Somebody asks one on its page                                                       |
-| Application    | Whoever invited them or listed the home          | Somebody applies                                                                    |
-| Condition      | Managers, or the tenants who have a login        | The other side confirms how a home was at a move-in or move-out                     |
-| Deposit        | Every tenant on the lease                        | **Send** on their deposit statement                                                 |
-| Deposit due    | Every manager                                    | A week before the last day to return a deposit                                      |
-| Test           | The manager who asks for it                      | **Send test email** in Integrations                                                 |
+| Email          | To                                               | When                                                                                   |
+| -------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| Login invite   | A tenant, an owner or somebody on the team       | **Send invite** on the tenant's page or in the list of owners; being added to the team |
+| Lease to sign  | Every tenant and the owner who has not signed    | A lease is sent for signature, or **Email signers** / **Send reminder** on its page    |
+| Signed lease   | Everyone who signed, and whoever sent it         | The last signature                                                                     |
+| Password reset | Whoever asks for it                              | **Forgot password?** on the sign-in page                                               |
+| Sign-up        | Whoever asks for an account                      | **Create an account** on the sign-in page                                              |
+| Autopay        | The tenant who uses it                           | It is turned on, changed or off; it has paid, or couldn't; the rent goes up            |
+| Link to apply  | Whoever asks for it                              | **Apply** on the page of a home that is listed                                         |
+| Question       | Whoever listed the home                          | Somebody asks one on its page                                                          |
+| Application    | Whoever invited them or listed the home          | Somebody applies                                                                       |
+| Condition      | Leasing and repairs, or the tenants with a login | The other side confirms how a home was at a move-in or move-out                        |
+| Deposit        | Every tenant on the lease                        | **Send** on their deposit statement                                                    |
+| Deposit due    | Whoever keeps the books                          | A week before the last day to return a deposit                                         |
+| Test           | The manager who asks for it                      | **Send test email** in Integrations                                                    |
 
 - A tenant without a login gets one when their lease is sent. The same email lets them choose a password and then opens the lease. An owner without a password is let in the same way.
 - Whoever sends a lease is not emailed about signing it themselves.
-- Answers go to the manager who sent the invite or the lease.
+- What concerns repairs, leasing or the books goes to all managers and to the helpers whose work it is (`teamToTell` in `src/lib/mail/team.ts`). Each of them can turn **Email notices** off in their account menu; invites, passwords and leases to sign still arrive.
+- Answers go to whoever sent the invite or the lease.
 - Nobody has to turn the autopay emails on, and **Email notices** in the tenant's account menu stops only the one that says it has paid. What went wrong is told for as long as that rent is open, up to 30 days. A higher rent is announced once, when it is known, with a button to confirm the new amount.
 - A sign-up email goes out once a minute and five times a day at most to the same address. Nothing that was typed in the form is in it, and the app keeps no copy.
-- Questions and applications go to every manager once whoever listed the home has left. An answer to a question goes straight to the person who asked.
+- Questions and applications go to everybody who works on leasing once whoever listed the home has left. An answer to a question goes straight to the person who asked.
 - A deposit statement isn't emailed to tenants who turned **Email notices** off. They, and whoever else no email reached, are named on its page, and **Print letter** is there for them.
 - The reminder about a deposit goes out once, by itself, within the hours below. If it can't get out, it is tried again every hour until the last day.
 
@@ -47,7 +48,7 @@ All of them are off until a manager turns them on, one by one, under **Reminders
 - A repair's email waits a minute, so a wrong status can be put right first. It goes only to a tenant who still lives there.
 - One email per person and event, however often the server looks. Tenants without a login get it without the button.
 - A tenant turns all of them off with **Email notices** in their account menu. That also turns off payment reminders by email, and it stays that way if they get another login.
-- Answers go to the manager who turned the email on; about a repair, to the one who changed its status.
+- Answers go to the manager who turned the email on; about a repair, to whoever changed its status. Nobody gets them whose work it isn't any more: then it is the manager who has been there longest.
 
 The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run` within the same hours. Autopay takes the rent with the same look, within the same hours. Late fees that are added automatically come with it at any time of the day. That call does both too, and sends the reminders about deposits.
 
@@ -76,7 +77,7 @@ An organization can use a mail server of its own. Give it one connected `Provide
 
 ## Sandbox
 
-With `ROCKETRENTAL_SANDBOX=true` nothing leaves the app. Each email is kept as its reader would have seen it, and **View email** next to the person opens it, link included, so the whole way can be tried: send a lease, open the email, choose a password, sign. Only the organization's managers can open these, and password resets are never shown there.
+With `ROCKETRENTAL_SANDBOX=true` nothing leaves the app. Each email is kept as its reader would have seen it, and **View email** next to the person opens it, link included, so the whole way can be tried: send a lease, open the email, choose a password, sign. Only the organization's managers can open these, because they can hold an invite: a helper reads **Kept, not sent** instead. Password resets are never shown there.
 
 Without `ROCKETRENTAL_APP_URL`, links start with the address the manager is using.
 

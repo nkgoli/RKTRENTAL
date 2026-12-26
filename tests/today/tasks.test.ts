@@ -165,8 +165,8 @@ describe('what waits', () => {
       }),
     ]);
     expect(lines(now)).toEqual([
-      '1A | Move-out condition to confirm | Tuesday | Review',
-      '1B | Move-out condition to confirm | Today | Review',
+      '1A | Condition to confirm | Tuesday | Review',
+      '1B | Condition to confirm | Today | Review',
       '1A | Lease ended | Sunday | Renew',
     ]);
     expect(now[0]).toMatchObject({

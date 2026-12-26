@@ -9,7 +9,7 @@ const { setNotices, toast } = vi.hoisted(() => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
-vi.mock('@/app/(tenant)/email-notices', () => ({ setEmailNoticesAction: setNotices }));
+vi.mock('@/components/shell/email-notices', () => ({ setEmailNoticesAction: setNotices }));
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => toast }));
 afterEach(cleanup);
 

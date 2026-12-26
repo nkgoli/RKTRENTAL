@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   revalidate: vi.fn(),
 }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: vi.fn(async () => ({
+  requireArea: vi.fn(async () => ({
     organizationId: 'org-session',
     subjectId: 'manager-1',
     name: 'Manager One',
@@ -19,7 +19,7 @@ vi.mock('@/lib/comps/service', () => ({
   clearUnitComps: mocks.clear,
 }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }));
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { applyRentAction, refreshCompsAction } from '../../src/app/(manager)/rent-comps/actions';
 
 function form(values: Record<string, string>) {
@@ -30,11 +30,11 @@ function form(values: Record<string, string>) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(requireManagerRole).mockResolvedValue({
+  vi.mocked(requireArea).mockResolvedValue({
     organizationId: 'org-session',
     subjectId: 'manager-1',
     name: 'Manager One',
-  } as Awaited<ReturnType<typeof requireManagerRole>>);
+  } as Awaited<ReturnType<typeof requireArea>>);
   mocks.units.mockResolvedValue([{ id: 'u-4b' }]);
   mocks.apply.mockResolvedValue({ ok: true, rent: 2100 });
 });
@@ -99,7 +99,7 @@ describe('recoverable market rent application', () => {
       const redirect = Object.assign(new Error('NEXT_REDIRECT'), {
         digest: `NEXT_REDIRECT;replace;${path};307;`,
       });
-      vi.mocked(requireManagerRole).mockRejectedValueOnce(redirect);
+      vi.mocked(requireArea).mockRejectedValueOnce(redirect);
       await expect(applyRentAction({}, form({ unitId: 'u-4b', rent: '2100' }))).rejects.toBe(
         redirect,
       );
@@ -111,11 +111,11 @@ describe('recoverable market rent application', () => {
 
 describe('comps actions authorization and revalidation', () => {
   it('denies both mutations before accessing data when the manager gate rejects', async () => {
-    vi.mocked(requireManagerRole).mockRejectedValueOnce(new Error('Forbidden'));
+    vi.mocked(requireArea).mockRejectedValueOnce(new Error('Forbidden'));
     await expect(applyRentAction({}, form({ unitId: 'u', rent: '2100' }))).rejects.toThrow(
       'Forbidden',
     );
-    vi.mocked(requireManagerRole).mockRejectedValueOnce(new Error('Forbidden'));
+    vi.mocked(requireArea).mockRejectedValueOnce(new Error('Forbidden'));
     await expect(refreshCompsAction(form({ unitId: 'u' }))).rejects.toThrow('Forbidden');
     expect(mocks.apply).not.toHaveBeenCalled();
     expect(mocks.clear).not.toHaveBeenCalled();

@@ -1,3 +1,5 @@
+import type { Area } from './areas';
+
 export const SESSION_COOKIE = 'rr_session';
 export const SESSION_TTL_SECONDS = 60 * 60 * 8;
 
@@ -6,7 +8,8 @@ export function sessionCookieSecure(env: Record<string, string | undefined> = pr
   return env.ROCKETRENTAL_AUTH_COOKIE_SECURE !== 'false';
 }
 
-export type AuthRole = 'MANAGER' | 'OWNER' | 'TENANT' | 'ADMIN';
+export const AUTH_ROLES = ['MANAGER', 'HELPER', 'OWNER', 'TENANT', 'ADMIN'] as const;
+export type AuthRole = (typeof AUTH_ROLES)[number];
 
 export type SessionIdentity = {
   subjectId: string;
@@ -16,6 +19,8 @@ export type SessionIdentity = {
   email: string;
   name: string;
   role: AuthRole;
+  /** What a helper may work on. The server reads it anew each time, so a change counts at once. */
+  areas?: Area[];
   tenantId?: string;
   /** Their password opens other accounts as well. */
   several?: boolean;
@@ -64,9 +69,8 @@ async function importSigningKey(secret: string): Promise<CryptoKey> {
   );
 }
 
-function isAuthRole(value: unknown): value is AuthRole {
-  return value === 'MANAGER' || value === 'OWNER' || value === 'TENANT' || value === 'ADMIN';
-}
+export const isAuthRole = (value: unknown): value is AuthRole =>
+  AUTH_ROLES.some((role) => role === value);
 
 function isSession(value: unknown, nowSeconds: number): value is AuthSession {
   if (!value || typeof value !== 'object') return false;

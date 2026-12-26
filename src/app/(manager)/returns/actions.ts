@@ -1,6 +1,6 @@
 'use server';
 
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import {
   ExpenseError,
   parseExpenseInput,
@@ -19,7 +19,7 @@ export async function saveExpenseAction(
   expenseId: string | null,
   data: FormData,
 ): Promise<{ saved: true; id: string } | { problems: ExpenseProblems; message?: string }> {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('MONEY');
   const parsed = parseExpenseInput(data);
   if (!parsed.ok) return { problems: parsed.problems };
   try {
@@ -32,7 +32,7 @@ export async function saveExpenseAction(
 }
 
 export async function removeExpenseAction(expenseId: string): Promise<void> {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('MONEY');
   await removeExpense(organizationId, String(expenseId));
 }
 
@@ -41,7 +41,7 @@ export async function saveRepeatingAction(
   repeatingId: string | null,
   data: FormData,
 ): Promise<{ saved: true } | { problems: RepeatingProblems; message?: string }> {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('MONEY');
   const parsed = parseRepeatingInput(data, startOfUtcDay(new Date()));
   if (!parsed.ok) return { problems: parsed.problems };
   try {
@@ -54,7 +54,7 @@ export async function saveRepeatingAction(
 }
 
 export async function stopRepeatingAction(repeatingId: string): Promise<void> {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('MONEY');
   await stopRepeating(organizationId, String(repeatingId));
 }
 
@@ -63,7 +63,7 @@ export async function saveMortgageAction(
   mortgageId: string | null,
   data: FormData,
 ): Promise<{ saved: true } | { problems: MortgageProblems; message?: string }> {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('MONEY');
   const propertyId = String(data.get('propertyId') ?? '');
   const parsed = parseMortgageInput(data);
   const nowhere = propertyId ? {} : { propertyId: 'Choose a property.' };
@@ -84,6 +84,6 @@ export async function saveMortgageAction(
 }
 
 export async function removeMortgageAction(mortgageId: string): Promise<void> {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('MONEY');
   await removeMortgage(organizationId, String(mortgageId));
 }

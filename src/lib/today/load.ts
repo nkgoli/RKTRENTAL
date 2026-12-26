@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import type { PrismaClient } from '@prisma/client';
+import { areasOf, type Area } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { loadHomes } from '@/lib/homes/load';
@@ -9,7 +10,7 @@ import { emailTrouble } from '@/lib/notifications/history';
 import { onlineStep } from '@/lib/payments/accounts';
 import { tasksOf, waitingIn, type Today } from './tasks';
 
-type Viewer = Pick<AuthSession, 'organizationId' | 'subjectId'>;
+type Viewer = Pick<AuthSession, 'organizationId' | 'subjectId' | 'role' | 'areas'>;
 
 /** Leases that were sent out and wait for the signature of whoever is looking. */
 async function leasesToSign(
@@ -67,14 +68,17 @@ export async function readToday(
   now = new Date(),
   client: PrismaClient = db,
 ): Promise<Today> {
+  const { organizationId, role } = viewer;
+  // What the company is still to set up is for whoever runs it.
+  const runsIt = role === 'MANAGER';
   const [homes, toSign, trouble, online] = await Promise.all([
-    loadHomes(viewer.organizationId, now, { client }),
+    loadHomes(viewer, now, { client }),
     leasesToSign(viewer, client),
-    emailTrouble(viewer),
-    onlineStep(viewer.organizationId, { client }),
+    runsIt ? emailTrouble(viewer) : null,
+    runsIt ? onlineStep(organizationId, { client }) : null,
   ]);
-  const starting = await nothingRented(viewer.organizationId, homes, client);
-  return { homes, toSign, trouble, starting, online };
+  const starting = runsIt && (await nothingRented(organizationId, homes, client));
+  return { who: { role, areas: areasOf(viewer) }, homes, toSign, trouble, starting, online };
 }
 
 const KEEP_MS = 20_000;
@@ -83,11 +87,16 @@ type Kept = Map<string, { at: number; count: Promise<number> }>;
 const global = globalThis as unknown as { waitingKept?: Kept };
 const kept = (global.waitingKept ??= new Map());
 
-/** What waits for a manager, once for each time it is asked for. */
-const load = cache((organizationId: string, subjectId: string) => {
-  const today = readToday({ organizationId, subjectId });
+/** Whose Today it is. Somebody who may do something else from now on has another one. */
+const asked = ({ organizationId, subjectId, role, areas }: Viewer) =>
+  [organizationId, subjectId, role, areasOf({ role, areas }).join()] as const;
+
+/** What waits for somebody on the team, once for each time it is asked for. */
+const load = cache((...[organizationId, subjectId, role, areas]: ReturnType<typeof asked>) => {
+  const today = readToday({ organizationId, subjectId, role, areas: areas.split(',') as Area[] });
   const count = today.then((loaded) => waitingIn(tasksOf(loaded).now));
-  const [key, mine] = [`${organizationId}/${subjectId}`, { at: Date.now(), count }];
+  const key = [organizationId, subjectId, role, areas].join('/');
+  const mine = { at: Date.now(), count };
   for (const [old, { at }] of kept) if (at < mine.at - KEEP_MS) kept.delete(old);
   kept.set(key, mine);
   count.catch(() => {
@@ -96,15 +105,14 @@ const load = cache((organizationId: string, subjectId: string) => {
   return { today, count };
 });
 
-export const loadToday = ({ organizationId, subjectId }: Viewer): Promise<Today> =>
-  load(organizationId, subjectId).today;
+export const loadToday = (viewer: Viewer): Promise<Today> => load(...asked(viewer)).today;
 
 /**
  * How much waits, for the frame around every page. It comes from the same homes as Today, so that
  * both say the same, and is kept for a moment: most pages don't need the homes for anything else.
  */
-export async function waitingFor({ organizationId, subjectId }: Viewer): Promise<number> {
-  const known = kept.get(`${organizationId}/${subjectId}`);
+export async function waitingFor(viewer: Viewer): Promise<number> {
+  const known = kept.get(asked(viewer).join('/'));
   if (known && known.at > Date.now() - KEEP_MS) return known.count;
-  return load(organizationId, subjectId).count;
+  return load(...asked(viewer)).count;
 }

@@ -2,8 +2,19 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { attempt, begin, db, end, keepFiles, ORIGIN, type Outcome } from './frame';
 import { completeLandlord, type Office } from './landlord';
-import { at, mixed, mixes, watched, type Person } from './mix';
+import {
+  at,
+  HELPERS,
+  helpers,
+  isHelper,
+  mixed,
+  mixes,
+  watched,
+  type Helper,
+  type Person,
+} from './mix';
 import { secretsIn, secretsOf, type Secrets } from './secrets';
+import { closedTo } from './work';
 
 type Work = (...args: never[]) => unknown;
 
@@ -12,6 +23,8 @@ type Case<Args extends unknown[]> = {
   send: (of: Office) => Args | Promise<Args>;
   /** The manager, unless others are named. Nobody, where there is nothing to be seen of it. */
   works?: Person[];
+  /** The helpers for whom it works as it does for the manager, if not those of the whole suite. */
+  by?: Helper[];
   /** What only they are told, where that has no name and no odd amount in it. */
   tells?: RegExp;
   /** An id that is written down as it was sent. Nothing of its owner's is ever looked up with it. */
@@ -29,13 +42,16 @@ type Cases<Module> = {
 type Suite = {
   file: string;
   load: () => Promise<object>;
+  by: Helper[];
   cases: Record<string, Case<unknown[]> | Case<unknown[]>[] | Nobodys>;
 };
 export const suite = <Module extends object>(
   file: string,
   load: () => Promise<Module>,
+  /** The helpers whose work this is, besides the manager. */
+  by: Helper[],
   cases: NoInfer<Cases<Module>>,
-): Suite => ({ file, load, cases: cases as unknown as Suite['cases'] });
+): Suite => ({ file, load, by, cases: cases as unknown as Suite['cases'] });
 
 export function form(fields: Record<string, string | File | (string | File)[]>) {
   const data = new FormData();
@@ -63,8 +79,8 @@ export const params = <T>(values: T) => ({ params: Promise.resolve(values) });
 /** What somebody can type who has met them: it may stand on our books. */
 const TYPED = /^email\./;
 
-const everybody: Person[] = ['manager', 'tenant', 'neighbor', 'owner', 'otherOwner'];
-/** Of another landlord: one of each kind. */
+const everybody: Person[] = ['manager', ...helpers, 'tenant', 'neighbor', 'owner', 'otherOwner'];
+/** Of another landlord: one of each kind, and the helpers whose work it is. */
 const strangers: Person[] = ['manager', 'tenant', 'owner'];
 /** All that an answer says, whatever its order, and whatever it called new things. */
 const parts = (answer: string) =>
@@ -80,15 +96,18 @@ const tables = (names: string[]) => names.filter((name) => !name.includes('/'));
  */
 export function keepsLandlordsApart(suites: Suite[], now = new Date()) {
   describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('each landlord alone', () => {
-    const all = suites.flatMap(({ file, load, cases }) =>
+    const all = suites.flatMap(({ file, load, by: whose, cases }) =>
       Object.entries(cases).flatMap(([name, given]) =>
         'nobodys' in given
           ? []
-          : [given].flat().map(({ works = ['manager'], keeps = [], ...rest }, n, { length }) => ({
-              ...{ file, load, name, works, keeps, ...rest },
-              title: length > 1 ? `${name} ${n + 1}` : name,
-              alone: undefined as Outcome | undefined,
-            })),
+          : [given]
+              .flat()
+              .map(({ works = ['manager'], by, keeps = [], ...rest }, n, { length }) => ({
+                ...{ file, load, name, keeps, ...rest },
+                works: works.includes('manager') ? [...works, ...(by ?? whose)] : works,
+                title: length > 1 ? `${name} ${n + 1}` : name,
+                alone: undefined as Outcome | undefined,
+              })),
       ),
     );
     type One = (typeof all)[number];
@@ -96,6 +115,8 @@ export function keepsLandlordsApart(suites: Suite[], now = new Date()) {
     let ours: Office;
     let theirs: Office | undefined;
     let secrets: Secrets;
+    /** What each helper of theirs is not to be told. */
+    const closed = new Map<Person, Secrets>();
 
     async function run(one: One, as: Person | null, whose: Office, sent: Office) {
       const { office, taken } = watched(sent);
@@ -121,6 +142,7 @@ export function keepsLandlordsApart(suites: Suite[], now = new Date()) {
       theirs = await completeLandlord(db, 'Bramblewick', now);
       await keepFiles();
       secrets = await secretsOf(db, theirs);
+      for (const who of helpers) closed.set(who, await closedTo(db, theirs, HELPERS[who]));
     }, 120_000);
     afterAll(end);
 
@@ -164,18 +186,24 @@ export function keepsLandlordsApart(suites: Suite[], now = new Date()) {
             expect(crashed, answer).toBe(false);
             if (tells) expect(answer).toMatch(tells);
             else expect(seen, `it does nothing for their own ${who}: ${answer}`).not.toEqual([]);
+            if (isHelper(who))
+              expect(
+                secretsIn(answer, closed.get(who)!, sent),
+                `is not the work of their own ${who}: ${answer.slice(0, 500)}`,
+              ).toEqual([]);
           }
 
           const outsiders: [string, Ran][] = [
             ['somebody who is not signed in', await run(one, null, them, them)],
           ];
-          for (const who of strangers)
+          const others = [...strangers, ...works.filter(isHelper)];
+          for (const who of others)
             outsiders.push([`the ${who} of another landlord`, await run(one, who, ours, them)]);
           for (const [who, ran] of outsiders) {
             expectNothing(ran, who);
             if (tells) expect(ran.answer, who).not.toMatch(tells);
           }
-          for (const who of strangers.filter((person) => works.includes(person)))
+          for (const who of others.filter((person) => works.includes(person)))
             for (const some of mixes(outsiders[0][1].taken))
               expectNothing(
                 await run(one, who, ours, mixed(ours, them, some)),

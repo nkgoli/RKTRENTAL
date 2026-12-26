@@ -1,6 +1,6 @@
 'use server';
 
-import { requireManagerRole, requireRole } from '@/lib/auth/access';
+import { requireArea, requireRole } from '@/lib/auth/access';
 import { personOf, type Person } from '@/lib/condition/store';
 import {
   DepositError,
@@ -23,8 +23,8 @@ import type { Answer } from '../look/act';
 type Refused<Problems> = { problems: Problems; message?: string };
 
 const landlord = async () => {
-  const session = await requireManagerRole();
-  return { session, person: personOf(session)! };
+  const session = await requireArea('MONEY');
+  return { session, person: personOf(session, ['MONEY'])! };
 };
 
 async function saved(run: () => Promise<unknown>): Promise<Answer> {
@@ -93,7 +93,8 @@ export async function saveOwnAddressAction(leaseId: string, address: string): Pr
 
 /** Where the letter goes. Both sides can say that. */
 export async function saveForwardingAction(leaseId: string, address: string): Promise<Answer> {
-  const person: Person | null = personOf(await requireRole('MANAGER', 'TENANT'));
+  const session = await requireRole('MANAGER', 'HELPER', 'TENANT');
+  const person: Person | null = personOf(session, ['MONEY']);
   if (!person) return { message: GONE };
   return saved(async () => sayWhere(person, String(leaseId), parseAddress(address)));
 }

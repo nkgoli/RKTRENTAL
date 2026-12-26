@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   fee: vi.fn(),
   payout: vi.fn(),
 }));
-vi.mock('@/lib/auth/access', () => ({ requireManagerRole: mocks.session }));
+vi.mock('@/lib/auth/access', () => ({ requireArea: mocks.session }));
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => {
     throw new Error(url);

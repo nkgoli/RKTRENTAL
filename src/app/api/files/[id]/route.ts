@@ -1,3 +1,4 @@
+import { may } from '@/lib/auth/areas';
 import { createPrismaFileService } from '@/lib/storage/service';
 import { errorResponse, fileResponse, publicDocument, requireActor } from '@/lib/storage/http';
 import { db } from '@/lib/db/client';
@@ -37,7 +38,7 @@ export async function DELETE(_request: Request, { params }: Ctx) {
 export async function PATCH(request: Request, { params }: Ctx) {
   const actor = await requireActor();
   if (actor instanceof Response) return actor;
-  if (actor.role !== 'MANAGER' && actor.role !== 'ADMIN')
+  if (!may(actor, 'LEASING') && actor.role !== 'ADMIN')
     return Response.json({ error: 'Forbidden' }, { status: 403 });
   const { kind } = (await request.json().catch(() => ({}))) as { kind?: unknown };
   if (kind !== 'LEASE' && kind !== 'ADDENDUM' && kind !== 'DISCLOSURE' && kind !== 'OTHER')

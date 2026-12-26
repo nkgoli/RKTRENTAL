@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Icon } from '@/components/shell/Icons';
+import { WayTo } from '@/components/shell/WayTo';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmailLink } from '@/components/ui/EmailLink';
 import { Alert, Steps } from '@/components/ui/Feedback';
@@ -619,7 +620,9 @@ export function MaintenanceEditor({
                 <div>
                   <dt>Reported by</dt>
                   <dd>
-                    <a href={`/tenants/${record.reporter.id}`}>{record.reporter.name}</a>
+                    <WayTo page={`/tenants/${record.reporter.id}`} instead={record.reporter.name}>
+                      <a href={`/tenants/${record.reporter.id}`}>{record.reporter.name}</a>
+                    </WayTo>
                   </dd>
                 </div>
               )}

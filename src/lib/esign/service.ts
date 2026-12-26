@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { db } from '@/lib/db/client';
 import { AccountError, openTenantAccount } from '@/lib/auth/accounts';
+import { may } from '@/lib/auth/areas';
 import { emailIs } from '@/lib/auth/email';
 import type { AuthSession } from '@/lib/auth/session';
 import type { FileActor } from '@/lib/storage/types';
@@ -521,7 +522,7 @@ async function accessibleAgreement(
   const agreement = await latestAgreement(tx, session.organizationId, leaseId);
   if (!agreement) throw denied();
   const party = agreement.parties.find((candidate) => candidate.userId === user.id);
-  if (!party && (forSigning || user.role !== 'MANAGER')) throw denied();
+  if (!party && (forSigning || !may(user, 'LEASING'))) throw denied();
   if (
     party &&
     ((party.role === 'OWNER' &&

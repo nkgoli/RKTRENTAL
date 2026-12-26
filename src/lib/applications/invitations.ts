@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { lastLeases } from '@/lib/leasing/applicants';
 import { titleOf } from '@/lib/listings/offered';
@@ -27,11 +28,11 @@ import {
 } from './invitation-policy';
 import { unitLabel } from '@/lib/properties/format';
 
-export type Manager = Pick<AuthSession, 'role' | 'organizationId' | 'subjectId'>;
-/** Only managers invite. */
+export type Manager = Pick<AuthSession, 'role' | 'areas' | 'organizationId' | 'subjectId'>;
+/** Only managers invite, and helpers who find the tenants for them. */
 export function invitedBy(actor: Manager): InvitedBy {
-  const { role, organizationId, subjectId } = actor;
-  if (role !== 'MANAGER' || !organizationId || !subjectId)
+  const { organizationId, subjectId } = actor;
+  if (!may(actor, 'LEASING') || !organizationId || !subjectId)
     throw new InvitationError('Manager access required.', 403);
   return { organizationId, createdBy: subjectId };
 }

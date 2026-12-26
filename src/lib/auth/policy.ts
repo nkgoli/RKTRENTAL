@@ -1,28 +1,6 @@
 import type { Prisma } from '@prisma/client';
+import { may, mayOpen, TEAM_ROUTES, type Member } from './areas';
 import type { AuthRole, AuthSession } from './session';
-
-const managerRoutes = [
-  '/dashboard',
-  '/find',
-  '/properties',
-  '/money',
-  '/taxes',
-  '/leasing',
-  '/tenants',
-  '/owners',
-  '/leases',
-  '/applications',
-  '/payments',
-  '/returns',
-  '/rent-comps',
-  '/maintenance',
-  '/documents',
-  '/integrations',
-  '/notifications',
-  '/rent-analysis',
-  '/roi-analysis',
-  '/more',
-];
 
 const tenantRoutes = ['/home', '/pay', '/lease', '/condition', '/deposit', '/repairs'];
 
@@ -31,18 +9,25 @@ function matchesRoute(pathname: string, prefix: string): boolean {
 }
 
 export function requiredRoleForRoute(pathname: string): 'MANAGER' | 'TENANT' | null {
-  if (managerRoutes.some((prefix) => matchesRoute(pathname, prefix))) return 'MANAGER';
+  if (TEAM_ROUTES.some((prefix) => matchesRoute(pathname, prefix))) return 'MANAGER';
   if (tenantRoutes.some((prefix) => matchesRoute(pathname, prefix))) return 'TENANT';
   return null;
 }
 
+/** A helper is let through to the manager's pages. Each of them says itself whether it is theirs. */
 export function canAccessRole(
   role: AuthRole | undefined,
   requiredRole: 'MANAGER' | 'TENANT',
 ): boolean {
-  if (requiredRole === 'MANAGER') return role === 'MANAGER';
+  if (requiredRole === 'MANAGER') return role === 'MANAGER' || role === 'HELPER';
   return role === 'TENANT';
 }
+
+/** A page of the team that turns a helper away. */
+export const isClosedTo = (who: Member, page: string): boolean =>
+  who.role === 'HELPER' &&
+  requiredRoleForRoute(page.split(/[?#]/)[0]) === 'MANAGER' &&
+  !mayOpen(who, page);
 
 /** Only managers may perform writes through manager-only actions. */
 export function canWriteAsRole(role: AuthRole | undefined): boolean {
@@ -51,7 +36,7 @@ export function canWriteAsRole(role: AuthRole | undefined): boolean {
 
 export function roleHome(role: AuthRole): string {
   if (role === 'TENANT') return '/home';
-  if (role === 'MANAGER') return '/dashboard';
+  if (role === 'MANAGER' || role === 'HELPER') return '/dashboard';
   if (role === 'OWNER') return '/sign';
   return '/sign-out';
 }
@@ -84,7 +69,7 @@ export function safeRedirectTarget(candidate: string | null | undefined, role: A
 
 export function buildLeaseAccessWhere(
   session: Pick<AuthSession, 'role' | 'organizationId' | 'tenantId'> &
-    Partial<Pick<AuthSession, 'subjectId'>>,
+    Partial<Pick<AuthSession, 'subjectId' | 'areas'>>,
   leaseId: string,
 ): Prisma.LeaseWhereInput | null {
   if (session.role === 'TENANT') {
@@ -100,7 +85,7 @@ export function buildLeaseAccessWhere(
       },
     };
   }
-  if (session.role === 'MANAGER') {
+  if (may(session, 'LEASING')) {
     return { id: leaseId, organizationId: session.organizationId };
   }
   if (session.role === 'OWNER' && session.subjectId) {

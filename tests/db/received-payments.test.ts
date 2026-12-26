@@ -15,6 +15,7 @@ import {
   removeReceived,
 } from '@/lib/ledger/received';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
+import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
 
 /** Cash, checks and Zelle that a manager enters: recorded, put right and taken off again. */
@@ -79,9 +80,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('received payments (Post
     const record = (change: Partial<PaymentInput> & { addsFrom?: string } = {}, key = 'key-1') =>
       recordReceived(organizationId, { leaseId: lease.id, key }, { ...check, ...change }, options);
     const events = async () =>
-      (await client.leaseEvent.findMany({ where: { organizationId }, orderBy: { id: 'asc' } })).map(
-        ({ actorName, message }) => [actorName, message],
-      );
+      (await notesOn(client, { organizationId })).map(({ actorName, message }) => [
+        actorName,
+        message,
+      ]);
     const rent = async () =>
       (
         await client.charge.findMany({
@@ -255,7 +257,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('received payments (Post
       const paymentId = idOf(await record());
       await removeReceived(manager, paymentId, options);
       expect(await client.payment.count({ where: { organizationId } })).toBe(0);
-      expect(await client.leaseEvent.findMany({ where: { organizationId } })).toMatchObject([
+      expect(await notesOn(client, { organizationId })).toMatchObject([
         { leaseId: lease.id, kind: 'NOTE' },
       ]);
       expect(await events()).toEqual([

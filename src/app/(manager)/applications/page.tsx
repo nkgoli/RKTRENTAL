@@ -18,7 +18,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { scopeFilterFrom, unitScopeWhere } from '@/lib/workspace/scope';
 import { db } from '@/lib/db/client';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { usd } from '@/lib/homes/look';
 import { reportFacts, rulesOf } from '@/lib/leasing/applicants';
 import { incomeTimes, shortOf } from '@/lib/leasing/steps';
@@ -90,7 +90,7 @@ export default async function ApplicationsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const [session, params] = await Promise.all([requireManagerRole(), searchParams]);
+  const [session, params] = await Promise.all([requireArea('LEASING'), searchParams]);
   const q = params.q?.trim().slice(0, 100) ?? '';
   const status = statuses.includes(params.status as ApplicationStatus)
     ? (params.status as ApplicationStatus)

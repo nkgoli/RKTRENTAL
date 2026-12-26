@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { notFound } from 'next/navigation';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { leaseResult } from '../feedback';
 
 /** Finish successful lease actions through Next's document-navigation fallback. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const { id } = await params;
   const lease = await db.lease.findFirst({
     where: { id, organizationId: session.organizationId },

@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   channel: vi.fn(),
 }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'org', subjectId: 'me', name: 'Morgan' }),
+  requireArea: async () => ({ organizationId: 'org', subjectId: 'me', name: 'Morgan' }),
 }));
 vi.mock('@/lib/esign/service', () => ({
   signingProblem: mocks.problem,

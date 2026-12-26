@@ -18,8 +18,11 @@ function withoutRequest(request: string): string | null {
   return `${pathname}${searchParams.size ? `?${searchParams}` : ''}${hash}`;
 }
 
-/** Adds an entry to the books, puts it right or removes it. Rendered only while it is open. */
-export function EntryDialog<Problems extends object>({
+/** Adds an entry, puts it right or removes it. Rendered only while it is open. */
+export function EntryDialog<
+  Problems extends object,
+  Saved extends { saved: true } = { saved: true },
+>({
   noun,
   id,
   request,
@@ -28,6 +31,8 @@ export function EntryDialog<Problems extends object>({
   onSave,
   onRemove,
   afterwards,
+  tell,
+  size,
   onClose,
   children,
 }: {
@@ -40,10 +45,13 @@ export function EntryDialog<Problems extends object>({
   /** Said before it is removed. */
   removing?: string;
   ending?: Ending;
-  onSave: SaveEntry<Problems>;
+  onSave: SaveEntry<Problems, Saved>;
   onRemove: (id: string) => Promise<void>;
   /** A way to what was saved, when it can't be seen from here. */
   afterwards?: (data: FormData) => ToastInput['action'];
+  /** What to say when there is more to it than that it was saved. */
+  tell?: (saved: Saved) => ToastInput | null;
+  size?: 'sm' | 'md';
   onClose: () => void;
   children: (problems: Partial<Problems>) => ReactNode;
 }) {
@@ -63,10 +71,11 @@ export function EntryDialog<Problems extends object>({
     if (address) window.history.replaceState(null, '', address);
     onClose();
   };
-  const done = (result: string, action?: ToastInput['action']) => {
+  const done = (result: string, action?: ToastInput['action'], more?: ToastInput | null) => {
     onClose();
     // With a way to follow it stays a little longer.
-    toast.push({ message: result, tone: 'success', action, duration: action && 10_000 });
+    const said = { message: result, tone: 'success', action, duration: action && 10_000 } as const;
+    toast.push(more ?? said);
     // By the router here: a refresh right after replaceState never reaches the page.
     const address = withoutRequest(request);
     if (address) router.replace(address, { scroll: false });
@@ -78,7 +87,8 @@ export function EntryDialog<Problems extends object>({
     onSave,
     onRemove,
     ending,
-    onSaved: (data) => done(`${Noun} ${id ? 'saved' : 'added'}`, afterwards?.(data)),
+    onSaved: (data, saved) =>
+      done(`${Noun} ${id ? 'saved' : 'added'}`, afterwards?.(data), tell?.(saved)),
     onRemoved: (words) => done(words.done),
   });
 
@@ -89,6 +99,7 @@ export function EntryDialog<Problems extends object>({
         open
         onClose={close}
         title={`${id ? 'Edit' : 'Add'} ${noun}`}
+        size={size}
         footer={
           <>
             {id && (

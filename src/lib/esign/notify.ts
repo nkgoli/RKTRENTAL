@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { canBeInvited, inviteUrl } from '@/lib/auth/accounts';
+import { may } from '@/lib/auth/areas';
 import { db } from '@/lib/db/client';
 import { listText } from '@/lib/lease-create/format';
 import { agreementText } from '@/lib/leases/core';
@@ -156,7 +157,7 @@ export async function emailSigners(
   );
 }
 
-/** Tells everyone who signed, and the manager who sent the lease, that it is complete. */
+/** Tells everyone who signed, and whoever sent the lease, that it is complete. */
 export async function emailEveryoneSigned(
   organizationId: string,
   agreementId: string,
@@ -179,20 +180,23 @@ export async function emailEveryoneSigned(
       },
     }),
   ]);
-  const manager = users.find(({ id }) => id === agreement.sentById);
+  const signed = new Set(agreement.parties.map((party) => party.userId));
+  // Whoever sent it may not work with leases any more.
+  const readers = users.filter((user) => signed.has(user.id) || may(user, 'LEASING'));
+  const sender = readers.find(({ id }) => id === agreement.sentById);
   await Promise.all(
-    users.map((user) =>
+    readers.map((user) =>
       sendMail(
         {
           organizationId,
           eventKey: `lease-signed:${agreementId}`,
           kind: 'LEASE_SIGNED',
           recipient: user.email,
-          replyTo: manager && manager.id !== user.id ? manager.email : undefined,
+          replyTo: sender && sender.id !== user.id ? sender.email : undefined,
           content: signedMail({
             name: user.name,
             yours: user.role === 'TENANT',
-            url: `${channel.origin}${user.role === 'MANAGER' ? '' : '/sign'}/leases/${agreement.leaseId}`,
+            url: `${channel.origin}${may(user, 'LEASING') ? '' : '/sign'}/leases/${agreement.leaseId}`,
             from: organization.name,
             ...factsOf(agreement),
           }),

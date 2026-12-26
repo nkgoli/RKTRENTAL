@@ -1,9 +1,10 @@
 import { redirect } from 'next/navigation';
 import { HomesView } from '@/components/homes/HomesView';
+import { NoHomes } from '@/components/homes/NoHomes';
 import { draftNotice } from '@/components/lease-create/draft-notice';
-import { EmptyState } from '@/components/RouteStates';
 import { NoticeToast } from '@/components/ui';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireTeam } from '@/lib/auth/access';
+import { may, mayOpen } from '@/lib/auth/areas';
 import { db } from '@/lib/db/client';
 import { sessionChannel } from '@/lib/mail/channel';
 import { listVendors } from '@/lib/maintenance';
@@ -12,7 +13,7 @@ import { loadToday } from '@/lib/today/load';
 type Search = Record<'add' | 'filter' | 'notice', string | string[] | undefined>;
 
 export default async function HomesPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const session = await requireManagerRole();
+  const session = await requireTeam();
   const { organizationId } = session;
   const { add, filter, notice } = await searchParams;
   // Addresses from before the homes had a page of their own.
@@ -21,9 +22,11 @@ export default async function HomesPage({ searchParams }: { searchParams: Promis
   if (filter === 'vacancies') redirect('/properties?only=vacant');
   const [today, vendors, mail, archived] = await Promise.all([
     loadToday(session),
-    listVendors(organizationId),
+    may(session, 'REPAIRS') ? listVendors(organizationId) : [],
     sessionChannel(session),
-    db.property.count({ where: { organizationId, archivedAt: { not: null } } }),
+    mayOpen(session, '/properties/archived')
+      ? db.property.count({ where: { organizationId, archivedAt: { not: null } } })
+      : 0,
   ]);
   const message = notice === 'property-archived' ? 'Property archived' : draftNotice(notice);
   return (
@@ -37,13 +40,7 @@ export default async function HomesPage({ searchParams }: { searchParams: Promis
           archived={archived}
         />
       ) : (
-        <EmptyState
-          headingLevel={1}
-          title="No homes yet"
-          action="Add a home"
-          href="/properties/new"
-          variant="primary"
-        />
+        <NoHomes who={session} />
       )}
     </>
   );

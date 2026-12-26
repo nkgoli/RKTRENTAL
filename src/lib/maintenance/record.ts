@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { centsToDecimal } from '@/lib/ledger/core';
@@ -41,7 +42,7 @@ export async function recordRepair(
   input: RepairInput,
   { now = new Date(), client = db } = {},
 ): Promise<{ requestId: string; changed: boolean }> {
-  if (session.role !== 'MANAGER') throw new RepairInputError('Manager access required');
+  if (!may(session, 'REPAIRS')) throw new RepairInputError('Manager access required');
   const { organizationId } = session;
   const { title, stage, day, costCents } = input;
   return client.$transaction(async (tx) => {

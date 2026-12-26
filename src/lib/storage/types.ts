@@ -1,3 +1,6 @@
+import type { Area } from '@/lib/auth/areas';
+import type { AuthRole } from '@/lib/auth/session';
+
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 export type FileTargetKind = 'lease' | 'property' | 'unit' | 'expense' | 'condition' | 'deduction';
@@ -50,7 +53,9 @@ export const ALLOWED_EXTENSIONS = Object.values(ALLOWED_TYPES).flatMap((t) => t.
 export interface FileActor {
   subjectId: string;
   organizationId: string;
-  role: 'MANAGER' | 'OWNER' | 'TENANT' | 'ADMIN';
+  role: AuthRole;
+  /** What a helper may work on. */
+  areas?: Area[];
   tenantId?: string;
 }
 
@@ -75,8 +80,17 @@ export interface StoredDocument {
   caption?: string | null;
   contentSha256?: string | null;
   agreementFiles?: AgreementFileReference[];
+  /** Set on a photo of a repair. */
+  maintenancePhoto?: { id: string } | null;
+  /** Set on the letter that says what became of a deposit. */
+  depositLetterOf?: { id: string } | null;
   createdAt: Date;
 }
+/** A file before it is kept. What it is shown with comes later. */
+export type NewDocument = Omit<
+  StoredDocument,
+  'id' | 'createdAt' | 'maintenancePhoto' | 'depositLetterOf'
+>;
 
 export interface AgreementFileReference {
   agreementId: string;

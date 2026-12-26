@@ -362,6 +362,47 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about a lease', 
     expect(later).toMatchObject({ status: 'SIGNED', id: agreement.id });
   });
 
+  check('reach the helper who sent it, who can’t sign for the landlord', async () => {
+    const r = await running();
+    const { organizationId } = r;
+    const hope = await client.user.create({
+      data: {
+        organizationId,
+        role: 'HELPER',
+        areas: ['LEASING'],
+        name: 'Hope',
+        email: `hope-${randomUUID().slice(0, 8)}@example.test`,
+        passwordHash: 'scrypt$hash',
+      },
+    });
+    const agreement = await sendLeaseForSignature(organizationId, r.leaseId, client, {
+      sentById: hope.id,
+      invites: true,
+    });
+    // They read what they sent. Whoever owns the home signs it.
+    const read = async () => readSigningAgreement(await session(hope.id), r.leaseId, client);
+    expect((await read()).id).toBe(agreement.id);
+    await expect(sign(hope, r.leaseId)).rejects.toMatchObject({ status: 404 });
+    await expect(sign(r.manager, r.leaseId)).rejects.toMatchObject({ status: 404 });
+    const ana = await client.user.findFirstOrThrow({ where: { email: r.ana.email } });
+    for (const one of [r.owner, r.account, ana]) await sign(one, r.leaseId);
+
+    const works = (area: string) =>
+      client.$executeRaw`UPDATE "User" SET areas = ARRAY[${area}]::"Area"[] WHERE id = ${hope.id}`;
+    const told = async () => {
+      // As if nobody had been written to: the same email twice would end this transaction.
+      await client.emailDelivery.deleteMany({ where: { organizationId } });
+      await emailEveryoneSigned(organizationId, agreement.id, sandbox, { client });
+      return (await r.mails(hope.email)).map(({ body }) => body);
+    };
+    // Leases are somebody else's work by now.
+    await works('MONEY');
+    expect(await told()).toEqual([]);
+    await expect(read()).rejects.toMatchObject({ status: 404 });
+    await works('LEASING');
+    expect(await told()).toEqual([expect.stringContaining(`${origin}/leases/${r.leaseId}`)]);
+  });
+
   check('stop when the lease is called off, and nobody is asked to sign it', async () => {
     const r = await running();
     await r.send();

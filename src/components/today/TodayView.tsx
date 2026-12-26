@@ -1,14 +1,22 @@
 'use client';
 
-import { useId, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import {
+  Fragment,
+  useId,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { loadTodayAction } from '@/app/(manager)/properties/home-actions';
 import {
   allHomes,
   countsOf,
   dollars,
-  LOOKS,
-  markOf,
-  kindsOf,
+  faceOf,
+  lookFrom,
+  lookIn,
+  looksOf,
   monthName,
   type Look,
   type Mark,
@@ -22,6 +30,7 @@ import { useAddress } from '../look/address';
 import { useLive } from '../look/live';
 import look from '../look/look.module.css';
 import { Icon } from '../shell/Icons';
+import { useMember } from '../shell/member';
 import { useWaiting } from '../shell/waiting';
 import { cx } from '../ui/cx';
 import { FirstSteps } from './FirstSteps';
@@ -61,8 +70,9 @@ export function TodayView({
 }) {
   const [today, reload] = useLive(given, loadTodayAction);
   const { homes } = today;
+  const who = useMember();
   const address = useAddress(ADDRESS);
-  const seen: Look = LOOKS.find((name) => name === address.values.look) ?? 'rent';
+  const seen = lookFrom(who, address.values.look);
   const { openHome, follow, beside } = useBeside({
     names: ADDRESS,
     address,
@@ -84,11 +94,12 @@ export function TodayView({
         key={task.key}
         task={task}
         on={task.home?.id === address.values.home}
-        follow={(id) => follow(id, { look: task.look === 'rent' ? '' : task.look })}
+        look={lookIn(who, task.look)}
+        follow={(id) => follow(id, { look: lookIn(who, task.look) })}
         start={() => {
           const { act, home } = task;
           if (home && act && 'form' in act)
-            openHome(home.id, act.form, { look: task.look === 'rent' ? '' : task.look });
+            openHome(home.id, act.form, { look: lookIn(who, task.look) });
         }}
       />
     ));
@@ -156,12 +167,15 @@ function Group({
 }
 
 function Row({
-  task: { key, home, look: seen, mark, what, where, when, act, done },
+  task: { key, home, mark, what, where, when, act, done },
+  look: seen,
   on,
   follow,
   start,
 }: {
   task: Task;
+  /** As it stands in an address. */
+  look: string;
   on: boolean;
   follow: ReturnType<typeof useBeside>['follow'];
   start: () => void;
@@ -190,7 +204,7 @@ function Row({
           className={look.open}
           data-home={home.id}
           aria-current={on ? 'true' : undefined}
-          href={`/dashboard?${new URLSearchParams({ home: home.id, ...(seen !== 'rent' && { look: seen }) })}`}
+          href={`/dashboard?${new URLSearchParams({ home: home.id, ...(seen && { look: seen }) })}`}
           onClick={follow(home.id)}
         >
           {row}
@@ -221,8 +235,42 @@ function Row({
   );
 }
 
-/** How the month's rent, the leases and the repairs stand. */
+/** How the month's rent, the leases and the repairs stand, of what somebody looks after. */
 function Sums({ homes }: { homes: Homes }) {
+  const [first, ...others] = looksOf(useMember());
+  const all = allHomes(homes);
+  const title = first === 'rent' ? `${monthName(homes.month)} rent` : SUMS[first].title;
+  return (
+    <aside className={styles.sums} aria-label={title}>
+      {all.length <= MANY && <Street homes={homes} look={first} />}
+      <h2 className={cx(first !== 'rent' && styles.lead)}>{title}</h2>
+      {first === 'rent' ? (
+        <Rent homes={homes} />
+      ) : (
+        <Legend look={first} rows={SUMS[first].rows(homes)} first />
+      )}
+      {others.map((one) =>
+        one === 'rent' ? null : (
+          <Fragment key={one}>
+            <h2 className={styles.also}>{SUMS[one].title}</h2>
+            <Legend look={one} rows={SUMS[one].rows(homes)} />
+          </Fragment>
+        ),
+      )}
+    </aside>
+  );
+}
+
+const SUMS = {
+  leases: {
+    title: 'Leases',
+    rows: (homes: Homes) =>
+      countsOf(homes, 'leases').filter(({ kind }) => kind === 'ends' || kind === 'soon'),
+  },
+  repairs: { title: 'Repairs', rows: (homes: Homes) => countsOf(homes, 'repairs') },
+};
+
+function Rent({ homes }: { homes: Homes }) {
   const all = allHomes(homes);
   const sum = (pick: (home: (typeof all)[number]) => number) =>
     all.reduce((total, home) => total + pick(home), 0);
@@ -237,38 +285,34 @@ function Sums({ homes }: { homes: Homes }) {
           ? null
           : sum(({ state, openCents }) => (state === count.kind ? openCents : 0)),
   }));
-  const leases = countsOf(homes, 'leases').filter(({ kind }) => kind === 'ends' || kind === 'soon');
-  const title = `${monthName(homes.month)} rent`;
   return (
-    <aside className={styles.sums} aria-label={title}>
-      {all.length <= MANY && <Street homes={homes} />}
-      <h2>{title}</h2>
+    <>
       <p className={styles.got}>
         <b>{dollars(got)}</b>
         {due > 0 && <span className={look.mute}>of {dollars(due)}</span>}
       </p>
       <Legend look="rent" rows={rent} />
-      <h2 className={styles.also}>Leases</h2>
-      <Legend look="leases" rows={leases} />
-      <h2 className={styles.also}>Repairs</h2>
-      <Legend look="repairs" rows={countsOf(homes, 'repairs')} />
-    </aside>
+    </>
   );
 }
 
 function Legend({
   look: seen,
   rows,
+  first,
 }: {
   look: Look;
   rows: { kind: string; mark: Mark; label: string; count: number; cents?: number | null }[];
+  /** There is no rent above it. */
+  first?: boolean;
 }) {
+  const asked = lookIn(useMember(), seen);
   return (
-    <ul className={styles.legend}>
+    <ul className={cx(styles.legend, first && styles.first)}>
       {rows.map(({ kind, mark, label, count, cents }) => (
         <li key={kind}>
           <a
-            href={`${HOMES}?${new URLSearchParams({ ...(seen !== 'rent' && { look: seen }), only: kind })}`}
+            href={`${HOMES}?${new URLSearchParams({ ...(asked && { look: asked }), only: kind })}`}
           >
             <span className={look.dot} data-mark={mark} />
             <b className={look.num}>{count}</b>
@@ -281,8 +325,8 @@ function Legend({
   );
 }
 
-/** Every home as a small tile, in the colour of its rent. */
-function Street({ homes }: { homes: Homes }) {
+/** Every home as a small tile, in the colour of its rent, or of what they look after. */
+function Street({ homes, look: seen }: { homes: Homes; look: Look }) {
   return (
     <a className={styles.street} href={HOMES} aria-label="All homes">
       {homes.buildings.map(({ id, columns, homes: inside }) => (
@@ -290,7 +334,7 @@ function Street({ homes }: { homes: Homes }) {
           {inside.map((home) => (
             <i
               key={home.id}
-              data-mark={markOf(kindsOf(home, 'rent', homes.today)[0] ?? null)}
+              data-mark={faceOf(home, seen, homes.today).mark}
               style={{ gridRow: home.row, gridColumn: home.column }}
             />
           ))}

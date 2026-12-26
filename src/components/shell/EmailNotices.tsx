@@ -1,12 +1,12 @@
 'use client';
 
 import { useOptimistic, useTransition } from 'react';
-import { setEmailNoticesAction } from '@/app/(tenant)/email-notices';
 import { Switch } from '../ui/Forms';
 import { useToast } from '../ui/Toast';
 import styles from './account-menu.module.css';
+import { setEmailNoticesAction } from './email-notices';
 
-/** A tenant's own say in the emails they get about rent, repairs and the end of their lease. */
+/** Somebody's own say in the emails they get without having asked for them. */
 export function EmailNotices({ on: saved }: { on: boolean }) {
   const toast = useToast();
   const [on, show] = useOptimistic(saved);

@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { yearFrom } from '@/lib/taxes/core';
 import { taxFiles } from '@/lib/taxes/download';
 import { loadTaxes } from '@/lib/taxes/load';
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 /** The year for the tax return as one file. */
 export async function GET(request: Request) {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('MONEY');
   const taxes = await loadTaxes(organizationId);
   const year = yearFrom(new URL(request.url).searchParams.get('year') ?? '', taxes);
   const file = Readable.from(zip(taxFiles(organizationId, taxes, year)));

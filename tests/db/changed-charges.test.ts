@@ -8,6 +8,7 @@ import { homeLeases } from '@/lib/ledger/store';
 import { chargeFrom } from '@/lib/leases/monthly';
 import { fitRent } from '@/lib/leases/rent';
 import { createLandlord, d } from './landlord';
+import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
 
 const now = new Date('2026-12-22T15:00:00.000Z');
@@ -29,12 +30,9 @@ async function unpaid(client: PrismaClient) {
   const change = (id: string, was: number, amountCents: number, reason: string | null = null) =>
     changeCharge(editor, id, { was, amountCents, reason }, { client });
   const said = async () =>
-    (
-      await client.leaseEvent.findMany({
-        where: { leaseId: lease.id },
-        orderBy: { createdAt: 'asc' },
-      })
-    ).map(({ message, actorName }) => `${actorName}: ${message}`);
+    (await notesOn(client, { leaseId: lease.id })).map(
+      ({ message, actorName }) => `${actorName}: ${message}`,
+    );
   const statement = async (at = now) =>
     leaseLedger(
       await client.lease.findUniqueOrThrow({

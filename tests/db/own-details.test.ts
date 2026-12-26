@@ -1,11 +1,11 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type UserRole } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { detailErrors, ownDetails, saveOwnDetails } from '../../src/lib/auth/own-details';
 import { managerContact } from '../../src/lib/tenant-portal/contact';
 import { rolledBack } from './rolled-back';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
-  'what a manager says about themselves (PostgreSQL)',
+  'what somebody on the team says about themselves (PostgreSQL)',
   () => {
     const client = new PrismaClient();
     afterAll(() => client.$disconnect());
@@ -15,7 +15,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         const { id: organizationId } = await client.organization.create({
           data: { name: 'Jordan' },
         });
-        const add = async (name: string, role: 'MANAGER' | 'TENANT' | 'OWNER', day: number) => {
+        const add = async (name: string, role: UserRole, day: number) => {
           const { id } = await client.user.create({
             data: {
               organizationId,
@@ -73,6 +73,41 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
 
         await saveOwnDetails(jordan, own, client);
         expect(await contact()).toEqual(nobody);
+      }));
+
+    it('is a helper’s own name and phone, never what the company is called', () =>
+      rolledBack(client, async (client) => {
+        // They have the company's own name, which is still not theirs to change.
+        const { id: organizationId } = await client.organization.create({
+          data: { name: 'Harper' },
+        });
+        const { id: subjectId } = await client.user.create({
+          data: {
+            organizationId,
+            name: 'Harper',
+            role: 'HELPER',
+            areas: ['REPAIRS'],
+            email: 'harper@own-details.test',
+          },
+        });
+        const harper = { subjectId, organizationId };
+        const version = async () =>
+          (await client.user.findUniqueOrThrow({ where: { id: subjectId } })).updatedAt;
+        const before = await version();
+        expect(await ownDetails(harper, client)).toEqual({
+          name: 'Harper',
+          company: 'Harper',
+          phone: '',
+        });
+        const asked = { name: 'Harper Lane', company: 'Lane Homes', phone: '(512) 555-0177' };
+        await saveOwnDetails(harper, asked, client);
+        expect(await ownDetails(harper, client)).toEqual({ ...asked, company: 'Harper' });
+        await saveOwnDetails(harper, { ...asked, company: '' }, client);
+        expect(await ownDetails(harper, client)).toEqual({ ...asked, company: 'Harper' });
+        expect(await version()).toEqual(before);
+        // Tenants write to a manager, and to nobody else on the team.
+        const contact = await managerContact(organizationId, client);
+        expect(contact).toMatchObject({ email: null, phone: null });
       }));
   },
 );

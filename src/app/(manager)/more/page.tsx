@@ -1,33 +1,34 @@
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Icon } from '@/components/shell/Icons';
-import { MANAGER_PAGES, PLACES } from '@/components/shell/nav';
-import { requireManagerRole } from '@/lib/auth/access';
+import { pagesIn, placesOf } from '@/components/shell/nav';
+import { requireTeam } from '@/lib/auth/access';
 import { signOutAction } from '@/app/(auth)/sign-out/actions';
 import styles from './more.module.css';
 
-const GROUPS = [...PLACES, { key: 'account', label: 'Account' }];
+const ACCOUNT = { key: 'account', label: 'Account' } as const;
 
-/** Every page of the app, under the place it belongs to. */
+/** Every page somebody has, under the place it belongs to. */
 export default async function MorePage() {
-  await requireManagerRole();
+  const session = await requireTeam();
+  const groups = [...placesOf(session), ACCOUNT]
+    .map((group) => ({ ...group, pages: pagesIn(group.key, session) }))
+    .filter(({ pages }) => pages.length);
   return (
     <>
       <PageHeader title="All sections" />
       <div className={styles.groups}>
-        {GROUPS.map(({ key, label: name }) => (
+        {groups.map(({ key, label: name, pages }) => (
           <section key={key} aria-labelledby={`more-${key}`}>
             <h2 id={`more-${key}`}>{name}</h2>
             <ul>
-              {MANAGER_PAGES.filter(({ place, hidden }) => place === key && !hidden).map(
-                ({ href, icon, label }) => (
-                  <li key={href}>
-                    <a href={href}>
-                      <Icon name={icon} />
-                      {label}
-                    </a>
-                  </li>
-                ),
-              )}
+              {pages.map(({ href, icon, label }) => (
+                <li key={href}>
+                  <a href={href}>
+                    <Icon name={icon} />
+                    {label}
+                  </a>
+                </li>
+              ))}
             </ul>
           </section>
         ))}

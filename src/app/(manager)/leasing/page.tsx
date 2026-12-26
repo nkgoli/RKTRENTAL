@@ -1,8 +1,8 @@
+import { NoHomes } from '@/components/homes/NoHomes';
 import { LeasingView } from '@/components/leasing/LeasingView';
-import { EmptyState } from '@/components/RouteStates';
 import { draftNotice } from '@/components/lease-create/draft-notice';
 import { NoticeToast } from '@/components/ui';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { loadLeasing } from '@/lib/leasing/load';
 
 export default async function LeasingPage({
@@ -10,21 +10,9 @@ export default async function LeasingPage({
 }: {
   searchParams: Promise<{ home?: string | string[]; notice?: string }>;
 }) {
-  const [{ organizationId }, { home, notice }] = await Promise.all([
-    requireManagerRole(),
-    searchParams,
-  ]);
-  const leasing = await loadLeasing(organizationId, new Date(), { asked: [home].flat()[0] });
-  if (!leasing.any)
-    return (
-      <EmptyState
-        headingLevel={1}
-        title="No homes yet"
-        action="Add a home"
-        href="/properties/new"
-        variant="primary"
-      />
-    );
+  const [session, { home, notice }] = await Promise.all([requireArea('LEASING'), searchParams]);
+  const leasing = await loadLeasing(session, new Date(), { asked: [home].flat()[0] });
+  if (!leasing.any) return <NoHomes who={session} />;
   const message = draftNotice(notice);
   return (
     <>

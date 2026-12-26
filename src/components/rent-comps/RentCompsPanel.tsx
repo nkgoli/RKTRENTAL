@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Alert, Badge, Card } from '@/components/ui';
 import { EmptyState } from '@/components/RouteStates';
+import { WayTo } from '@/components/shell/WayTo';
 import { parseFilters } from '@/lib/comps/core';
 import {
   buildCompsHref,
@@ -159,8 +160,11 @@ export async function RentCompsPanel({
           <div>
             <strong>Comps unavailable</strong>
             <br />
-            {failure} Check the rent comps provider in{' '}
-            <Link href="/integrations">Integrations</Link>.
+            {failure}
+            <WayTo page="/integrations">
+              {' '}
+              Check the rent comps provider in <Link href="/integrations">Integrations</Link>.
+            </WayTo>
           </div>
         </Alert>
       ) : (

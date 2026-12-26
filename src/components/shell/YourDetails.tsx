@@ -8,8 +8,9 @@ import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Field, Input } from '../ui/Forms';
 import { useToast } from '../ui/Toast';
+import { useMember } from './member';
 
-/** Where a manager says who they are, and at which number tenants reach them. */
+/** Where somebody says who they are, and at which number tenants reach whoever runs the company. */
 export function YourDetails({
   details,
   open,
@@ -20,6 +21,7 @@ export function YourDetails({
   close: () => void;
 }) {
   const toast = useToast();
+  const runsIt = useMember().role === 'MANAGER';
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const [problems, setProblems] = useState<DetailErrors & { form?: string }>({});
@@ -81,10 +83,17 @@ export function YourDetails({
           <Field label="Name" error={problems.name}>
             <Input {...field('name')} autoComplete="name" required maxLength={100} />
           </Field>
-          <Field label="Company" optional error={problems.company}>
-            <Input {...field('company')} autoComplete="organization" maxLength={120} />
-          </Field>
-          <Field label="Phone" optional hint="Shown to your tenants." error={problems.phone}>
+          {runsIt && (
+            <Field label="Company" optional error={problems.company}>
+              <Input {...field('company')} autoComplete="organization" maxLength={120} />
+            </Field>
+          )}
+          <Field
+            label="Phone"
+            optional
+            hint={runsIt ? 'Shown to your tenants.' : undefined}
+            error={problems.phone}
+          >
             <Input {...field('phone')} type="tel" autoComplete="tel" maxLength={40} />
           </Field>
         </form>

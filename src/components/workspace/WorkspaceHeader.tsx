@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useMember } from '@/components/shell/member';
 import { ActionGlyph, Badge, Cover } from '@/components/ui';
 import { Dots } from '@/components/ui/Dots';
 import type { BadgeTone } from '@/components/ui';
+import { mayOpen } from '@/lib/auth/areas';
 import type { WorkspaceScope, WorkspaceUnit } from './Workspace';
 import { UnitSwitcher } from './UnitSwitcher';
 import styles from './Workspace.module.css';
@@ -80,6 +82,8 @@ export function WorkspaceHeader({
   const title = unit ? `${current.propertyName} · ${unit}` : current.propertyName;
   const status = statusLabel(current);
   const multiUnit = isMultiUnit(scope);
+  const editHref = `/properties/${scope.propertyId}/edit`;
+  const edits = mayOpen(useMember(), editHref);
 
   return (
     <header className={styles.header} data-workspace-header="true">
@@ -119,14 +123,12 @@ export function WorkspaceHeader({
         </div>
         <div className={styles.headerActions}>
           {multiUnit && <UnitSwitcher propertyName={scope.propertyName} units={units} />}
-          <Link
-            className="btn btn-secondary"
-            href={`/properties/${scope.propertyId}/edit`}
-            aria-label="Edit property"
-          >
-            <ActionGlyph name="edit" />
-            <span>Edit property</span>
-          </Link>
+          {edits && (
+            <Link className="btn btn-secondary" href={editHref} aria-label="Edit property">
+              <ActionGlyph name="edit" />
+              <span>Edit property</span>
+            </Link>
+          )}
         </div>
       </div>
     </header>

@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthSession } from '../../src/lib/auth/session';
 
@@ -19,8 +17,10 @@ vi.mock('../../src/lib/db/client', () => ({ db: {} }));
 
 import {
   findLeaseAccess,
+  requireArea,
   requireManagerRole,
   requireManagerWriteRole,
+  requireTeam,
 } from '../../src/lib/auth/access';
 
 const ownerSession: AuthSession = {
@@ -51,20 +51,9 @@ describe('OWNER manager access guards', () => {
     expect(mocks.redirect).toHaveBeenCalledWith('/sign?notice=role');
   });
 
-  it('wires the applications page and mutations through the manager guards', () => {
-    const page = readFileSync(
-      path.join(process.cwd(), 'src/app/(manager)/applications/page.tsx'),
-      'utf8',
-    );
-    const actions = readFileSync(
-      path.join(process.cwd(), 'src/app/(manager)/applications/actions.ts'),
-      'utf8',
-    );
-
-    expect(page).toContain('requireManagerRole');
-    expect(page).not.toMatch(/getSession|OWNER/);
-    expect(actions).toContain('requireManagerWriteRole');
-    expect(actions).not.toMatch(/getSession|OWNER/);
+  it('refuses an OWNER session for what the team works on', async () => {
+    await expect(requireTeam()).rejects.toThrow('redirect:/sign');
+    await expect(requireArea('REPAIRS', 'LEASING', 'MONEY')).rejects.toThrow('redirect:/sign');
   });
 
   it('does not return an owner lease through the shared API access guard', async () => {

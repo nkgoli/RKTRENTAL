@@ -22,6 +22,7 @@ vi.mock('next/navigation', () => ({
 import { PropertyOverview, UnitOverview, propertyNextSteps } from '@/components/workspace/WorkspaceOverview';
 import { wordsOf } from '../support/line';
 
+const manager = { role: 'MANAGER' };
 const period = resolvePeriod('12M', new Date('2026-10-15T00:00:00.000Z'));
 const metrics = computeScopedReturns({
   property: { purchasePriceCents: 30_000_000, downPaymentCents: 6_000_000, loans: { '2026-10': 900_000 }, first: '2024-03' },
@@ -132,7 +133,7 @@ describe('property and unit workspace render', () => {
   });
 
   it('renders the property overview grid from its supplied record', () => {
-    const html = renderToStaticMarkup(<PropertyOverview property={property} />);
+    const html = renderToStaticMarkup(<PropertyOverview who={manager} property={property} />);
 
     expect(html).toContain('Property details');
     // The workspace header owns the address and type; the details card does not repeat them.
@@ -167,7 +168,7 @@ describe('property and unit workspace render', () => {
       ],
       stats: { ...property.stats, openRepairs: 2, expiringLeases: 1 },
     } as unknown as PropertyDetail;
-    const steps = propertyNextSteps(live, new Date('2026-10-22T00:00:00.000Z'), {
+    const steps = propertyNextSteps(manager, live, new Date('2026-10-22T00:00:00.000Z'), {
       repairs: { open: 2, urgent: 1, first: { title: 'Kitchen sink leak', unitNumber: '4B', priority: 'URGENT' } },
       applicants: { 'unit-2': { count: 1, first: { name: 'Rohan Das', appliedAt: new Date('2026-10-11T00:00:00.000Z'), status: 'SCREENING' } } },
     });
@@ -178,13 +179,13 @@ describe('property and unit workspace render', () => {
     ]);
     expect(steps[2].href).toBe('/properties/property-1/applications?unit=unit-2');
     const soon = new Date(Date.now() + 20 * 86_400_000);
-    const html = renderToStaticMarkup(<PropertyOverview property={{ ...live, units: [{ ...live.units[0], leaseEnd: soon }, live.units[1]] }} />);
+    const html = renderToStaticMarkup(<PropertyOverview who={manager} property={{ ...live, units: [{ ...live.units[0], leaseEnd: soon }, live.units[1]] }} />);
     expect(html).toContain('Renewal due');
     expect(html).toContain('$1,600 asking');
   });
 
   it('renders one lease card, read-only unit facts and empty-state next steps', () => {
-    const html = renderToStaticMarkup(<UnitOverview unit={unit} canDelete />);
+    const html = renderToStaticMarkup(<UnitOverview who={manager} unit={unit} canDelete />);
 
     expect(html).toContain('Lease terms');
     expect(html).not.toContain('Current lease');

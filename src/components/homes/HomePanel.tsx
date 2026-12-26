@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { may } from '@/lib/auth/areas';
 import { AT_NAME, conditionPath, progressText } from '@/lib/condition/core';
 import { depositPath, depositState } from '@/lib/deposits/core';
 import {
@@ -28,6 +29,7 @@ import { initials } from '@/lib/properties/format';
 import look from '../look/look.module.css';
 import { Door, MoreMenu, Panel } from '../look/Panel';
 import { Icon } from '../shell/Icons';
+import { useMember } from '../shell/member';
 import { cx } from '../ui/cx';
 import styles from './homes.module.css';
 import { PaymentForm } from './PaymentForm';
@@ -46,6 +48,16 @@ export type HomeForm = {
 type Start = (kind: HomeForm['kind'], repair?: Pick<HomeForm, 'repair' | 'stage'>) => void;
 
 const write = (people: Person[]) => `mailto:${people.flatMap(({ email }) => email ?? [])}`;
+
+/** What of a home is theirs to look after. */
+function useAreas() {
+  const who = useMember();
+  return {
+    money: may(who, 'MONEY'),
+    leasing: may(who, 'LEASING'),
+    repairs: may(who, 'REPAIRS'),
+  };
+}
 
 /** Everything about one home, beside the page it was opened from. */
 export function HomePanel({
@@ -75,6 +87,7 @@ export function HomePanel({
   close: () => void;
 }) {
   const { today } = homes;
+  const { money, leasing, repairs } = useAreas();
   const vacant = home.state === 'vacant';
   const start: Start = (kind, repair) => setForm({ kind, home: home.id, ...repair });
   const done = async () => {
@@ -83,6 +96,7 @@ export function HomePanel({
   };
   const cancel = () => setForm(null);
   const here = `${usePathname()}?home=${home.id}`;
+  const details = `/properties/${building.id}?unit=${home.id}`;
   return (
     <Panel label={home.name} step={form ? `${form.kind}${form.repair ?? ''}` : ''} close={close}>
       <Door
@@ -110,29 +124,39 @@ export function HomePanel({
           done={done}
           cancel={cancel}
         />
+      ) : vacant && !leasing && !repairs ? (
+        <div className={look.acts}>
+          <a className="btn btn-secondary" href={details}>
+            Details
+          </a>
+        </div>
       ) : (
         <div className={look.acts}>
           <Acts home={home} seen={seen} today={today} start={start} />
           <MoreMenu label={`More about ${home.name}`}>
             <li>
-              <a href={`/properties/${building.id}?unit=${home.id}`}>Details</a>
+              <a href={details}>Details</a>
             </li>
-            {home.lease && (
+            {money && home.lease && (
               <li>
                 <a href={`/leases/${home.lease.id}/ledger`}>Payments</a>
               </li>
             )}
-            <li>
-              <a href={`/properties/${building.id}/leases?unit=${home.id}`}>All leases</a>
-            </li>
-            {home.people.length > 0 && (
+            {leasing && (
+              <li>
+                <a href={`/properties/${building.id}/leases?unit=${home.id}`}>All leases</a>
+              </li>
+            )}
+            {leasing && home.people.length > 0 && (
               <li>
                 <a href={movesOf(home)}>Moving out</a>
               </li>
             )}
-            <li>
-              <a href={`/properties/${building.id}/maintenance?unit=${home.id}`}>All repairs</a>
-            </li>
+            {repairs && (
+              <li>
+                <a href={`/properties/${building.id}/maintenance?unit=${home.id}`}>All repairs</a>
+              </li>
+            )}
             <li>
               <a href={`/properties/${building.id}/media?unit=${home.id}`}>Photos</a>
             </li>
@@ -147,9 +171,7 @@ export function HomePanel({
                 {initials(person.name)}
               </span>
               <span>
-                <b>
-                  <a href={`/tenants/${person.id}`}>{person.name}</a>
-                </b>
+                <b>{leasing ? <a href={`/tenants/${person.id}`}>{person.name}</a> : person.name}</b>
                 <small>{person.phone || person.email}</small>
               </span>
               {person.phone && (
@@ -174,44 +196,56 @@ export function HomePanel({
           ))}
         </section>
       )}
-      <section className={look.sec}>
-        <div className={look.head}>
-          <h2>{vacant ? 'Asking rent' : 'Rent'}</h2>
-          <span className={look.mute}>
-            {home.rentCents ? `${usd(home.rentCents)} a month` : 'Not set'}
-          </span>
-        </div>
-        {!vacant && <Year home={home} month={homes.month} />}
-        {home.autopay.map((autopay) => (
-          <Line key={autopay.person}>
-            <span>{payerOf(home, autopay)}</span>
-            <span className={autopay.trouble === 'failed' ? styles.bad : look.mute}>
-              {autopayStatus(autopay, today)}
+      {(money || leasing) && (
+        <section className={look.sec}>
+          <div className={look.head}>
+            <h2>{vacant ? 'Asking rent' : 'Rent'}</h2>
+            <span className={look.mute}>
+              {home.rentCents ? `${usd(home.rentCents)} a month` : 'Not set'}
             </span>
-          </Line>
-        ))}
-      </section>
-      {vacant ? (
-        <Leasing home={home} today={today} />
-      ) : (
-        home.lease && <Lease home={home} today={today} />
+          </div>
+          {!vacant && money && <Year home={home} month={homes.month} />}
+          {home.autopay.map((autopay) => (
+            <Line key={autopay.person}>
+              <span>{payerOf(home, autopay)}</span>
+              <span className={autopay.trouble === 'failed' ? styles.bad : look.mute}>
+                {autopayStatus(autopay, today)}
+              </span>
+            </Line>
+          ))}
+        </section>
       )}
-      <section className={look.sec}>
-        <div className={look.head}>
-          <h2>Repairs</h2>
-          <button type="button" className={look.text} onClick={() => start('repair')}>
-            New
-          </button>
-        </div>
-        {home.repairs.map((repair) => (
-          <Repair
-            key={repair.id}
-            repair={repair}
-            open={() => start('repair', { repair: repair.id })}
-          />
-        ))}
-        {!home.repairs.length && <Line mute>None open</Line>}
-      </section>
+      {vacant
+        ? leasing && <Leasing home={home} today={today} />
+        : home.lease &&
+          (leasing ? (
+            <Lease home={home} today={today} />
+          ) : (
+            (home.lease.leaves || home.lease.next) && (
+              <section className={look.sec}>
+                <h2>Moves</h2>
+                <Moves home={home} today={today} />
+              </section>
+            )
+          ))}
+      {repairs && (
+        <section className={look.sec}>
+          <div className={look.head}>
+            <h2>Repairs</h2>
+            <button type="button" className={look.text} onClick={() => start('repair')}>
+              New
+            </button>
+          </div>
+          {home.repairs.map((repair) => (
+            <Repair
+              key={repair.id}
+              repair={repair}
+              open={() => start('repair', { repair: repair.id })}
+            />
+          ))}
+          {!home.repairs.length && <Line mute>None open</Line>}
+        </section>
+      )}
       {home.condition.length > 0 && <Condition home={home} />}
       {home.deposits.length > 0 && (
         <section className={look.sec}>
@@ -263,9 +297,10 @@ function Acts({
   today: string;
   start: Start;
 }) {
+  const { money, leasing, repairs } = useAreas();
   const main = 'btn btn-primary';
   const other = 'btn btn-secondary';
-  const leasing = (label = 'Open in Leasing') => (
+  const inLeasing = (label = 'Open in Leasing') => (
     <a className={main} href={`/leasing?home=${home.id}`}>
       {label}
     </a>
@@ -281,15 +316,17 @@ function Acts({
     </a>
   );
   if (home.state === 'vacant')
-    return (
+    return leasing ? (
       <>
-        {leasing()}
+        {inLeasing()}
         {!home.starts && (
           <button type="button" className={other} onClick={() => start('tenants')}>
             Add tenants
           </button>
         )}
       </>
+    ) : (
+      repairs && repair(main)
     );
   if (seen === 'repairs') {
     const waiting = home.repairs.find(({ status, bookedFor }) => status === 'NEW' && !bookedFor);
@@ -319,8 +356,15 @@ function Acts({
             Finish lease
           </a>
         ) : (
-          leasing(home.lease.leaves || home.lease.offer ? undefined : 'Offer renewal')
+          inLeasing(home.lease.leaves || home.lease.offer ? undefined : 'Offer renewal')
         )}
+        {message}
+      </>
+    );
+  if (!money)
+    return (
+      <>
+        {repairs && repair(other)}
         {message}
       </>
     );
@@ -336,8 +380,10 @@ function Acts({
         <button type="button" className={other} onClick={() => start('reminder')}>
           Send reminder
         </button>
-      ) : (
+      ) : repairs ? (
         repair(other)
+      ) : (
+        message
       )}
     </>
   );
@@ -427,24 +473,7 @@ function Lease({ home, today }: { home: Home; today: string }) {
           <span>{`Since ${fullDay(monthly ?? from)}`}</span>
         </Line>
       )}
-      {leaves && (
-        <Line>
-          <span>{leaves < today ? 'Moved out' : 'Moves out'}</span>
-          <span className={look.mute}>{fullDay(leaves)}</span>
-        </Line>
-      )}
-      {next && (
-        <Line>
-          <a className={look.text} href={`/leases/${next.id}`}>
-            {next.same ? 'Renewed' : 'Next tenant'}
-          </a>
-          <span className={look.mute}>
-            {next.same && next.to
-              ? `Until ${fullDay(next.to)}`
-              : `From ${shortDay(next.from, today)}`}
-          </span>
-        </Line>
-      )}
+      <Moves home={home} today={today} />
       {!next && home.draft && (
         <Line>
           <a className={look.text} href={`/leases/new?draft=${home.draft.id}`}>
@@ -468,6 +497,39 @@ function Lease({ home, today }: { home: Home; today: string }) {
         </Line>
       )}
     </section>
+  );
+}
+
+/** When those who live there leave, and who comes after them. */
+function Moves({ home, today }: { home: Home; today: string }) {
+  const { leasing } = useAreas();
+  const { leaves, next } = home.lease!;
+  const after = next && (next.same ? 'Renewed' : 'Next tenant');
+  return (
+    <>
+      {leaves && (
+        <Line>
+          <span>{leaves < today ? 'Moved out' : 'Moves out'}</span>
+          <span className={look.mute}>{fullDay(leaves)}</span>
+        </Line>
+      )}
+      {next && (
+        <Line>
+          {leasing ? (
+            <a className={look.text} href={`/leases/${next.id}`}>
+              {after}
+            </a>
+          ) : (
+            <span>{next.who}</span>
+          )}
+          <span className={look.mute}>
+            {next.same && next.to
+              ? `Until ${fullDay(next.to)}`
+              : `From ${shortDay(next.from, today)}`}
+          </span>
+        </Line>
+      )}
+    </>
   );
 }
 

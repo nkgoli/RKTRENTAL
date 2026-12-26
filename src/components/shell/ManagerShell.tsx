@@ -1,33 +1,37 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { leads, type Member } from '@/lib/auth/areas';
 import type { OwnDetails } from '@/lib/auth/own-details';
 import { cx } from '../ui/cx';
 import { Dots } from '../ui/Dots';
 import { ToastProvider } from '../ui/Toast';
 import { AccountMenu } from './AccountMenu';
 import { AddMenu } from './AddMenu';
+import { EmailNotices } from './EmailNotices';
 import { Finder } from './Finder';
 import focus from './focus.module.css';
 import { Icon } from './Icons';
-import { findManagerPage, MANAGER_PAGES, placeOf, PLACES, type Place } from './nav';
+import { MemberContext, useMember } from './member';
+import { findManagerPage, forWhom, pagesIn, placeOf, placesOf, type Place } from './nav';
 import { PageHeaderContext, type PageHeaderConfig } from './PageHeader';
 import { RoleNotice } from './RoleNotice';
 import { useSection } from './section';
 import styles from './shell.module.css';
 import { Count, WaitingContext } from './waiting';
 
-export type ManagerUser = {
+export type ManagerUser = Partial<Member> & {
   name: string;
   email: string;
   initials: string;
   details?: OwnDetails;
+  /** Whether they get the emails that go out by themselves. */
+  emailNotices?: boolean;
   several?: boolean;
 };
 
 const defaultUser: ManagerUser = { name: 'Jordan Mills', email: '', initials: 'JM' };
-const ACCOUNT = MANAGER_PAGES.filter(({ place, hidden }) => place === 'account' && !hidden);
 
 /** Pages that head themselves inside the frame of the others. */
 const headsItself = (pathname: string) =>
@@ -49,7 +53,10 @@ export function ManagerShell({
   waiting?: ReactNode;
 }) {
   const pathname = usePathname() ?? '';
-  const place = placeOf(pathname);
+  const { role = 'MANAGER', areas } = user;
+  const who = useMemo((): Member => ({ role, areas }), [role, areas]);
+  const places = placesOf(who);
+  const place = placeOf(pathname, places);
   const page = findManagerPage(pathname);
   const [finding, setFinding] = useState(false);
   const [override, setOverride] = useState<PageHeaderConfig | null>(null);
@@ -92,79 +99,92 @@ export function ManagerShell({
   );
   const tab = (one: Place) => (
     <a key={one.key} href={one.href} aria-current={current(one)}>
-      <Icon name={one.key} size={22} />
+      <Icon name={one.icon} size={22} />
       {one.label}
       {one.key === 'today' && count}
     </a>
   );
 
+  const notice = <RoleNotice role={role === 'HELPER' ? 'helper' : 'manager'} />;
+
   return (
-    <ToastProvider offset="tabbar">
-      <a className={focus.skip} href="#main-content">
-        Skip to main content
-      </a>
-      <div className={cx(styles.app, focus.scope)}>
-        <header className={styles.bar}>
-          <a className={styles.mark} href="/dashboard" aria-label="RocketRental">
-            <Icon name="brand" size={32} />
-          </a>
-          <nav className={styles.places} aria-label="Main">
-            {PLACES.map((one) => (
-              <a key={one.key} href={one.href} aria-current={current(one)}>
-                {one.label}
-                {one.key === 'today' && count}
-              </a>
-            ))}
-          </nav>
-          {find}
-          <AddMenu />
-          <AccountMenu
-            initials={user.initials}
-            name={user.name}
-            description={user.details?.company || user.email}
-            links={ACCOUNT}
-            details={user.details}
-            several={user.several}
-          />
-        </header>
-        {finding && <Finder close={shut} />}
-        <main className={styles.main} id="main-content" tabIndex={-1}>
-          <PageHeaderContext.Provider value={setOverride}>
-            {place?.href === pathname || (page?.whole && page.href === pathname) ? (
-              <WaitingContext.Provider value={setCounted}>
-                <RoleNotice role="manager" />
-                {children}
-              </WaitingContext.Provider>
-            ) : (
-              <>
-                {!headsItself(pathname) && (
-                  <Heading
-                    {...override}
-                    title={override?.title ?? page?.title ?? page?.label ?? 'RocketRental'}
-                    back={override?.back ?? (page && place)}
-                    actions={override?.actions ?? page?.actions}
-                  />
-                )}
-                <div className={cx('page', headsItself(pathname) && styles.alone)}>
-                  <RoleNotice role="manager" />
+    <MemberContext.Provider value={who}>
+      <ToastProvider offset="tabbar">
+        <a className={focus.skip} href="#main-content">
+          Skip to main content
+        </a>
+        <div className={cx(styles.app, focus.scope)}>
+          <header className={styles.bar}>
+            <a className={styles.mark} href="/dashboard" aria-label="RocketRental">
+              <Icon name="brand" size={32} />
+            </a>
+            <nav className={styles.places} aria-label="Main">
+              {places.map((one) => (
+                <a key={one.key} href={one.href} aria-current={current(one)}>
+                  {one.label}
+                  {one.key === 'today' && count}
+                </a>
+              ))}
+            </nav>
+            {find}
+            <AddMenu />
+            <AccountMenu
+              initials={user.initials}
+              name={user.name}
+              description={user.details?.company || user.email}
+              links={pagesIn('account', who)}
+              details={user.details}
+              several={user.several}
+            >
+              {user.emailNotices !== undefined && <EmailNotices on={user.emailNotices} />}
+            </AccountMenu>
+          </header>
+          {finding && <Finder close={shut} />}
+          <main className={styles.main} id="main-content" tabIndex={-1}>
+            <PageHeaderContext.Provider value={setOverride}>
+              {page?.whole && page.href === pathname ? (
+                <WaitingContext.Provider value={setCounted}>
+                  {notice}
                   {children}
-                </div>
-              </>
-            )}
-          </PageHeaderContext.Provider>
-        </main>
-        <nav className={styles.tabs} aria-label="Tabs">
-          {PLACES.slice(0, 2).map(tab)}
-          <AddMenu phone />
-          {PLACES.slice(2).map(tab)}
-        </nav>
-      </div>
-    </ToastProvider>
+                </WaitingContext.Provider>
+              ) : (
+                <>
+                  {!headsItself(pathname) && (
+                    <Heading
+                      {...override}
+                      title={override?.title ?? page?.title ?? page?.label ?? 'RocketRental'}
+                      back={
+                        override?.back && leads(who, override.back.href)
+                          ? override.back
+                          : place?.href === pathname
+                            ? undefined
+                            : place
+                      }
+                      actions={override?.actions ?? page?.actions}
+                    />
+                  )}
+                  <div className={cx('page', headsItself(pathname) && styles.alone)}>
+                    {notice}
+                    {children}
+                  </div>
+                </>
+              )}
+            </PageHeaderContext.Provider>
+          </main>
+          <nav className={styles.tabs} aria-label="Tabs">
+            {places.slice(0, 2).map(tab)}
+            <AddMenu phone />
+            {places.slice(2).map(tab)}
+          </nav>
+        </div>
+      </ToastProvider>
+    </MemberContext.Provider>
   );
 }
 
 /** The way back, what the page is, and what can be done on it. */
-function Heading({ title, meta, back, actions = [] }: PageHeaderConfig & { title: string }) {
+function Heading({ title, meta, back, actions: all = [] }: PageHeaderConfig & { title: string }) {
+  const actions = forWhom(useMember(), all);
   return (
     <header className="topbar">
       <div className="topbar-head">

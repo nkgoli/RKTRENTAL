@@ -8,6 +8,7 @@ import { chargeFrom } from '@/lib/leases/monthly';
 import { createLease, terminateLease, updateLeaseTerms, type Terms } from '@/lib/leases/service';
 import { moveOutTenant } from '@/lib/tenants/service';
 import { createLandlord, d } from './landlord';
+import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
 
 const now = new Date('2027-01-05T15:00:00.000Z');
@@ -370,10 +371,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         expect(await h.rent(lease.id)).toEqual([FIRST_HALF, SECOND_HALF, FEBRUARY]);
         await h.post(later);
         expect(await h.rent(lease.id)).toHaveLength(3);
-        const { events } = await client.lease.findUniqueOrThrow({
-          where: { id: lease.id },
-          include: { events: true },
-        });
+        const events = await notesOn(client, { leaseId: lease.id });
         expect(events.at(-1)?.message).toBe('Kept month to month, rent from Jan 16, 2027');
 
         // From the next month on, and the days in between later.

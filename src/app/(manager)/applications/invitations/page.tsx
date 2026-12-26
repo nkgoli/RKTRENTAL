@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { db } from '@/lib/db/client';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { Pagination, PAGE_SIZE, pageFrom } from '@/components/ui/Pagination';
 import { Badge, Dots } from '@/components/ui';
 import { EmptyState } from '@/components/RouteStates';
@@ -16,7 +16,7 @@ export default async function InvitationsPage({
 }: {
   searchParams: Promise<{ page?: string; propertyId?: string; unitId?: string }>;
 }) {
-  const [session, query] = await Promise.all([requireManagerRole(), searchParams]);
+  const [session, query] = await Promise.all([requireArea('LEASING'), searchParams]);
   const scope = scopeFilterFrom(query);
   const where = { organizationId: session.organizationId, ...unitScopeWhere(scope) };
   const total = await db.applicationInvitation.count({ where });

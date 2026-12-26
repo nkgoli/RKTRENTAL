@@ -22,7 +22,9 @@ const { client, asked, manager } = await vi.hoisted(async () => {
   return { client, asked, manager: { organizationId: '' } };
 });
 vi.mock('@/lib/db/client', () => ({ db: client }));
-vi.mock('@/lib/auth/access', () => ({ requireManagerRole: async () => manager }));
+vi.mock('@/lib/auth/access', () => ({
+  requireArea: async () => ({ ...manager, role: 'MANAGER' }),
+}));
 
 const now = new Date('2026-12-24T15:00:00.000Z');
 
@@ -68,7 +70,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
     const property = () => propertiesDb(manager.organizationId);
 
     it.each<[string, () => Promise<unknown>]>([
-      ['Today and Homes', () => loadToday({ ...manager, subjectId: 'manager' })],
+      ['Today and Homes', () => loadToday({ ...manager, role: 'MANAGER', subjectId: 'manager' })],
       ['Properties', () => property().listProperties()],
       ['Tenants', () => tenants().list({})],
       ['who is moving in', () => tenants().setupRows()],

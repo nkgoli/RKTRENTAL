@@ -1,6 +1,6 @@
 'use server';
 
-import { requireManagerRole, requireManagerWriteRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { tenantsWithTakenEmail } from '@/lib/auth/accounts';
 import type { AuthSession } from '@/lib/auth/session';
 import { emailSigners } from '@/lib/esign/notify';
@@ -35,7 +35,7 @@ import { parseTenantInput, type FieldErrors } from '@/lib/tenants/validation';
 type TemplateResult = { template: TemplateDefinition } | { error: string };
 
 async function addTemplate(source: TemplateSource): Promise<TemplateResult> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   try {
     const { id } = await createTemplate(session.organizationId, source, session.name);
     const template = await getTemplate(session.organizationId, id);
@@ -71,7 +71,7 @@ export const addStateTemplateAction = async (state: string): Promise<TemplateRes
 export async function newTenantAction(
   data: FormData,
 ): Promise<{ tenant: TenantOption } | { errors: FieldErrors }> {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   const { organizationId } = session;
   const parsed = parseTenantInput(data);
   if (!parsed.ok) return { errors: parsed.errors };
@@ -110,7 +110,7 @@ export async function saveLeaseDraftAction(input: {
   draft: unknown;
   basedOn?: string | null;
 }): Promise<SaveLeaseResult> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   try {
     const result = await saveLeaseDraft(session.organizationId, {
       leaseId: input.leaseId || undefined,
@@ -174,7 +174,7 @@ export async function startLeaseAction(input: {
   send: boolean;
   basedOn?: string | null;
 }): Promise<StartLeaseResult> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const { organizationId } = session;
   const leaseId = String(input.leaseId ?? '');
   const refuse = (message: string, errors: Record<string, string> = {}) =>
@@ -213,7 +213,7 @@ export async function startLeaseAction(input: {
 export type SendState = { ok?: boolean; message?: string; emailed?: EmailedSigner[] };
 
 export async function prepareSigningAction(leaseId: string): Promise<SendState> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   try {
     return { ok: true, ...(await send(session, leaseId, await sessionChannel(session))) };
   } catch (error) {
@@ -224,7 +224,7 @@ export async function prepareSigningAction(leaseId: string): Promise<SendState> 
 
 /** Emails everyone who has not signed yet: their first email, or a reminder. */
 export async function emailSignersAction(leaseId: string): Promise<SendState> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const channel = await sessionChannel(session);
   if (channel.mode === 'off') return { message: channel.reason };
   if (!(await sentCopyIsCurrent(session.organizationId, leaseId)))
@@ -235,7 +235,7 @@ export async function emailSignersAction(leaseId: string): Promise<SendState> {
 }
 
 export async function signingStatusAction(leaseId: string): Promise<string> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const envelope = await getLeaseSignStatus(session.organizationId, leaseId);
   return envelope.status;
 }

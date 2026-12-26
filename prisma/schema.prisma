@@ -12,6 +12,14 @@ enum UserRole {
   OWNER
   TENANT
   ADMIN
+  HELPER
+}
+
+/// What a helper may work on. See `src/lib/auth/areas.ts` for the pages of each.
+enum Area {
+  REPAIRS
+  LEASING
+  MONEY
 }
 
 enum PropertyType {
@@ -284,6 +292,8 @@ model User {
   phone                     String?
   passwordHash              String?
   role                      UserRole
+  /// Of a helper, and of nobody else. None: they are off the team, and only their name is kept.
+  areas                     Area[]             @default([])
   createdAt                 DateTime           @default(now())
   updatedAt                 DateTime           @updatedAt
   ownedProperties           Property[]         @relation("PropertyOwner")
@@ -755,6 +765,8 @@ model LeaseEvent {
   tenant         Tenant?        @relation(fields: [tenantId, organizationId], references: [id, organizationId])
   actorName      String?
   message        String?
+  /// Whose news it is, where it isn't for everybody who works with leases.
+  area           Area?
   createdAt      DateTime       @default(now())
 
   @@index([organizationId, leaseId, createdAt])

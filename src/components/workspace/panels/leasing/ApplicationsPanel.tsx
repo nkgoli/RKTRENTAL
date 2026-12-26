@@ -3,6 +3,7 @@ import {
   applicationStatusLabels as labels,
   applicationStatusTone,
 } from '@/app/(manager)/applications/status';
+import { WayTo } from '@/components/shell/WayTo';
 import { Badge } from '@/components/ui/Badge';
 import { Dots } from '@/components/ui/Dots';
 import { Button } from '@/components/ui/Button';
@@ -123,9 +124,11 @@ export async function ApplicationsPanel({
               {hideArchived ? 'Show archived' : 'Hide archived'}
             </Link>
           )}
-          <Link className="btn btn-ghost btn-sm" href="/integrations#screening-providers">
-            Application settings
-          </Link>
+          <WayTo page="/integrations">
+            <Link className="btn btn-ghost btn-sm" href="/integrations#screening-providers">
+              Application settings
+            </Link>
+          </WayTo>
         </div>
         <Button
           href={`/leases/new?${new URLSearchParams({ property: scope.propertyId!, ...(scope.unitId ? { unit: scope.unitId } : {}) })}`}

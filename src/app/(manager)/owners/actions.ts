@@ -1,18 +1,12 @@
 'use server';
 
 import { requireManagerRole } from '@/lib/auth/access';
-import { AccountError } from '@/lib/auth/accounts';
+import { AccountError, EmailTakenError } from '@/lib/auth/accounts';
 import { inviteResult } from '@/lib/auth/invite-result';
 import { db } from '@/lib/db/client';
 import type { LandlordSigner } from '@/lib/esign/signers';
 import type { InviteResult } from '@/lib/mail/status';
-import {
-  EmailTakenError,
-  inviteOwner,
-  removeOwner,
-  saveOwner,
-  type SavedOwner,
-} from '@/lib/owners/service';
+import { inviteOwner, removeOwner, saveOwner, type SavedOwner } from '@/lib/owners/service';
 import { parseOwnerInput } from '@/lib/owners/validation';
 import { propertiesDb } from '@/lib/properties/data';
 

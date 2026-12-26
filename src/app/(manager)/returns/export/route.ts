@@ -1,4 +1,4 @@
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { enterDueCosts } from '@/lib/expenses/repeats';
 import {
   buildReturnsCsv,
@@ -9,7 +9,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   await enterDueCosts({ organizationId: session.organizationId });
   const url = new URL(request.url);
   const period = await resolveReturnsPeriod(

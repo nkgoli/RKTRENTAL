@@ -1,15 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { may } from '@/lib/auth/areas';
 import type { FileAccess } from './access';
-import { assertDocumentAccess, assertTargetAccess } from './access';
+import { assertDocumentAccess, assertTargetAccess, hiddenFrom } from './access';
 import type {
   DocumentKindValue,
   FileActor,
   FileTarget,
+  NewDocument,
   StorageAdapter,
   StoredDocument,
 } from './types';
-import { notFoundError, StorageError, validationError } from './types';
+import { forbiddenError, notFoundError, StorageError, validationError } from './types';
 import { removeStored } from './remove';
 import { sanitizeFileName, validateUpload, validateUploadMeta } from './validation';
 import {
@@ -20,7 +22,7 @@ import {
 } from './photo-limits';
 
 export interface DocumentRepository {
-  create(input: Omit<StoredDocument, 'id' | 'createdAt'>): Promise<StoredDocument>;
+  create(input: NewDocument): Promise<StoredDocument>;
   listByTarget(orgId: string, target: FileTarget): Promise<StoredDocument[]>;
   findById(orgId: string, id: string): Promise<StoredDocument | null>;
   /** Whatever stands for a stored object, also what lists leave out. */
@@ -35,10 +37,7 @@ export interface DocumentRepository {
    * the target) and throw the photo-limit StorageError when full. FileService
    * falls back to its own per-target lock when this is not implemented.
    */
-  createPhotoWithinLimit?(
-    input: Omit<StoredDocument, 'id' | 'createdAt'>,
-    max: number,
-  ): Promise<StoredDocument>;
+  createPhotoWithinLimit?(input: NewDocument, max: number): Promise<StoredDocument>;
   /** Optional single-row update used by photo ordering/cover fallbacks. */
   update?(
     id: string,
@@ -66,6 +65,15 @@ const HOLDS = {
 
 export function targetMatches(doc: StoredDocument, target: FileTarget): boolean {
   return doc[HOLDS[target.kind]] === target.id;
+}
+
+/** What a file is on. It is always on one thing. */
+function targetOf(doc: StoredDocument): FileTarget {
+  for (const kind of Object.keys(HOLDS) as FileTarget['kind'][]) {
+    const id = doc[HOLDS[kind]];
+    if (id) return { kind, id };
+  }
+  throw forbiddenError();
 }
 
 /** Photos attached to a repair belong to its maintenance request, not the workspace gallery. */
@@ -173,6 +181,9 @@ function kindFor(
 
 function assertUploadAllowed(actor: FileActor, kind: DocumentKindValue): void {
   if (actor.role === 'OWNER') throw new StorageError('Owners have read-only access', 'FORBIDDEN', 403);
+  // Whoever may add photos of a home need not be allowed to add its papers.
+  if (actor.role === 'HELPER' && !['PHOTO', 'RECEIPT'].includes(kind) && !may(actor, 'LEASING'))
+    throw forbiddenError();
   if (actor.role === 'TENANT' && !TENANT_UPLOAD_KINDS.includes(kind))
     throw new StorageError('Tenants cannot upload this document kind', 'FORBIDDEN', 403);
 }
@@ -247,7 +258,7 @@ export class FileService {
     actor: FileActor,
     target: FileTarget,
     kind: DocumentKindValue,
-    input: Omit<StoredDocument, 'id' | 'createdAt'>,
+    input: NewDocument,
   ): Promise<StoredDocument> {
     if (kind !== 'PHOTO') return this.repo.create(input);
     const max = photoLimitForTarget(target, this.env);
@@ -397,9 +408,7 @@ export class FileService {
     await assertTargetAccess(this.access, actor, target);
     await this.beforeList?.(actor, target);
     const documents = await this.repo.listByTarget(actor.organizationId, target);
-    const visible =
-      actor.role === 'TENANT' ? documents.filter((doc) => doc.kind !== 'ID') : documents;
-    return sortPhotos(visible);
+    return sortPhotos(documents.filter((doc) => !hiddenFrom(actor, doc)));
   }
 
   private async photosForTarget(
@@ -503,9 +512,12 @@ export class FileService {
     return { document, body: obj.body, signedUrl: null };
   }
   async delete(actor: FileActor, id: string): Promise<void> {
-    if (actor.role !== 'MANAGER')
+    if (actor.role !== 'MANAGER' && actor.role !== 'HELPER')
       throw new StorageError('Forbidden', 'FORBIDDEN', 403);
     const document = await this.getDocument(actor, id);
+    // A helper may look at more than they may take away.
+    if (actor.role === 'HELPER')
+      await assertTargetAccess(this.access, actor, targetOf(document));
     if (document.agreementFiles?.length)
       throw new StorageError('Agreement documents must be retained', 'FORBIDDEN', 403);
     if (document.conditionEntryId)
@@ -537,6 +549,8 @@ export async function createPrismaFileService(): Promise<FileService> {
     }),
   });
   const agreementInclude = {
+    maintenancePhoto: { select: { id: true } },
+    depositLetterOf: { select: { id: true } },
     agreementFiles: {
       include: {
         agreement: {

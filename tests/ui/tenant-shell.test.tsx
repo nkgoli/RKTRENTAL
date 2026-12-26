@@ -6,7 +6,7 @@ import { TenantShell } from '@/components/shell/TenantShell';
 let pathname = '/home';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
-vi.mock('@/app/(tenant)/email-notices', () => ({ setEmailNoticesAction: vi.fn() }));
+vi.mock('@/components/shell/email-notices', () => ({ setEmailNoticesAction: vi.fn() }));
 
 const manager = { name: 'Jordan Mills', email: 'jordan@example.test', phone: '(512) 555-0100' };
 const show = (over: Partial<Parameters<typeof TenantShell>[0]> = {}) =>

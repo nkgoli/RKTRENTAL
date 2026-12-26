@@ -42,7 +42,14 @@ function Thumbnail({ photo }: { photo: Photo }) {
   </div>;
 }
 
-export function WorkspaceMedia({ target, photos, files }: { target: Target; photos: Photo[]; files: File[] }) {
+export function WorkspaceMedia({ target, photos, files, arranges = true }: {
+  target: Target;
+  photos: Photo[];
+  /** Null for somebody who only sees the photos. */
+  files: File[] | null;
+  /** They add photos, arrange them and take them away. */
+  arranges?: boolean;
+}) {
   const router = useRouter();
   const [mode, setMode] = useState<'photo' | 'document'>('photo');
   const [error, setError] = useState('');
@@ -79,29 +86,29 @@ export function WorkspaceMedia({ target, photos, files }: { target: Target; phot
         <Thumbnail photo={photo} />
         <div className={styles.photoFooter}>
           <span className={styles.photoName}>{photo.caption ?? photo.name}</span>
-          <div className={styles.actions}>
+          {arranges && <div className={styles.actions}>
             {!photo.isCover && <>
               <button type="button" title="Move up" aria-label={`Move ${photo.name} up`} disabled={index === 0 || photos[index - 1]?.isCover} onClick={() => reorder(index, -1)}>↑</button>
               <button type="button" title="Move down" aria-label={`Move ${photo.name} down`} disabled={index === photos.length - 1} onClick={() => reorder(index, 1)}>↓</button>
             </>}
             <button type="button" aria-label={photo.isCover ? 'Current cover' : `Set cover · ${photo.name}`} disabled={photo.isCover} onClick={() => void persist(() => send('/api/files/cover', 'POST', { targetType: target.kind, targetId: target.id, documentId: photo.id }))}>{photo.isCover ? 'Current cover' : 'Set cover'}</button>
             <button type="button" title="Remove photo" aria-label={`Remove ${photo.name}`} className={styles.remove} onClick={() => setRemoving(photo)}><Icon name="trash" size={18} /></button>
-          </div>
+          </div>}
         </div>
       </div>) : <p className={styles.empty}>No photos yet.</p>}
     </div>
 
-    <div>
+    {files && <div>
       <h4>{target.kind === 'property' ? 'Property documents' : 'Unit documents'}</h4>
       <FileList files={files} empty="No documents yet." />
-    </div>
+    </div>}
 
-    <div className={styles.upload} id="photos">
+    {arranges && <div className={styles.upload} id="photos">
       <div className={styles.uploadHeader}>
-        <div role="group" aria-label="Upload type" className="segmented">
+        {files && <div role="group" aria-label="Upload type" className="segmented">
           <button type="button" aria-pressed={mode === 'photo'} onClick={() => setMode('photo')}>Photos</button>
           <button type="button" aria-pressed={mode === 'document'} onClick={() => setMode('document')}>Documents</button>
-        </div>
+        </div>}
         {max !== null && <span className={styles.count}>{photos.length} of {max} photos</span>}
       </div>
       {mode === 'photo' ? <FileUploader
@@ -109,7 +116,7 @@ export function WorkspaceMedia({ target, photos, files }: { target: Target; phot
         kind="photo" target={target} max={max ?? undefined} showCounter={false}
         existingCount={photos.length} onUploaded={() => { toast.success('Photo uploaded'); router.refresh(); }}
       /> : <FileUploader kind="document" target={target} onUploaded={() => { toast.success('Document uploaded'); router.refresh(); }} />}
-    </div>
+    </div>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <ConfirmDialog open={!!removing} onClose={() => { if (!pending) setRemoving(null); }} title={`Remove ${removing?.caption ?? removing?.name ?? 'photo'}?`} description={removing?.isCover ? 'This will permanently remove the cover photo from this property or unit.' : 'This will permanently remove this photo. It cannot be undone.'} confirmLabel={pending ? 'Removing…' : 'Remove photo'} pending={pending} onConfirm={async () => {
       if (!removing || pending) return;

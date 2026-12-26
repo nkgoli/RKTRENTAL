@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
+import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import {
   hash,
@@ -19,7 +20,7 @@ import {
   type TransportResult,
 } from './reminder-transport';
 
-export type ReminderActor = Pick<AuthSession, 'subjectId' | 'organizationId' | 'role'>;
+export type ReminderActor = Pick<AuthSession, 'subjectId' | 'organizationId' | 'role' | 'areas'>;
 type Tx = Prisma.TransactionClient;
 type TransportFactory = (
   organizationId: string,
@@ -42,12 +43,18 @@ async function transaction<T>(client: PrismaClient, work: (tx: Tx) => Promise<T>
   }
 }
 
-async function authorize(actor: ReminderActor, client: PrismaClient) {
-  if (actor.role !== 'MANAGER') throw new ReminderError('MANAGER_REQUIRED', 403);
-  const manager = await client.user.findFirst({
-    where: { id: actor.subjectId, organizationId: actor.organizationId, role: 'MANAGER' },
+/** Whether they look after the rent at this moment, whatever their session says. */
+async function keepsBooks({ subjectId, organizationId }: ReminderActor, client: Tx) {
+  const user = await client.user.findFirst({
+    where: { id: subjectId, organizationId },
+    select: { role: true, areas: true },
   });
-  if (!manager) throw new ReminderError('MANAGER_REQUIRED', 403);
+  return may(user, 'MONEY');
+}
+
+async function authorize(actor: ReminderActor, client: PrismaClient) {
+  if (!may(actor, 'MONEY') || !(await keepsBooks(actor, client)))
+    throw new ReminderError('MANAGER_REQUIRED', 403);
 }
 
 async function loadLease(tx: Tx, organizationId: string, leaseId: string) {
@@ -209,9 +216,7 @@ export class PaymentReminders {
             payments: { orderBy: { id: 'asc' } },
           },
         });
-        const manager = await tx.user.findFirst({
-          where: { id: actor.subjectId, organizationId: actor.organizationId, role: 'MANAGER' },
-        });
+        const allowed = await keepsBooks(actor, tx);
         const reviewed = lease
           ? restoreReminderReview(reminderContent(lease, preview.channel, now), operation.snapshot)
           : null;
@@ -225,7 +230,7 @@ export class PaymentReminders {
         const stale =
           attempt.provider !== transport.name ||
           !lease ||
-          !manager ||
+          !allowed ||
           preview.expiresAt <= now ||
           !reviewed ||
           reviewed.fingerprint !== operation.fingerprint ||

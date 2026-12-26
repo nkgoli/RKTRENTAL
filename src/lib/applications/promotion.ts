@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { db } from '@/lib/db/client';
+import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { lockTenantContacts, matchingTenantContacts } from '@/lib/tenants/identity';
 import { validEmail } from '@/lib/notifications/reminder-content';
@@ -17,7 +18,7 @@ export class PromotionError extends Error {
 export const promotionInput = z
   .object({ existingTenantId: z.string().min(1).max(100).optional() })
   .strict();
-type Actor = Pick<AuthSession, 'role' | 'organizationId' | 'subjectId'>;
+type Actor = Pick<AuthSession, 'role' | 'areas' | 'organizationId' | 'subjectId'>;
 export type PromotionResult =
   | { status: 'promoted'; tenantId: string; reused: boolean }
   | {
@@ -32,7 +33,7 @@ export async function promoteApplication(
   raw: unknown,
   client: PrismaClient = db,
 ): Promise<PromotionResult> {
-  if (actor.role !== 'MANAGER' || !actor.organizationId || !actor.subjectId)
+  if (!may(actor, 'LEASING') || !actor.organizationId || !actor.subjectId)
     throw new PromotionError('Manager access required.', 403);
   const input = promotionInput.parse(raw);
   const organizationId = actor.organizationId;

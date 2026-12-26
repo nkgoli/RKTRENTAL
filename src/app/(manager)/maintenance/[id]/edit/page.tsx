@@ -1,5 +1,5 @@
 ﻿import { notFound } from 'next/navigation';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { listVendors } from '@/lib/maintenance';
 import { getMaintenanceEditor } from '@/lib/maintenance/service';
 import { serializeMaintenanceEditor } from '@/lib/maintenance/editor';
@@ -13,7 +13,11 @@ export default async function EditRequestPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ propertyId?: string; unitId?: string; returnTo?: string }>;
 }) {
-  const [session, { id }, query] = await Promise.all([requireManagerRole(), params, searchParams]);
+  const [session, { id }, query] = await Promise.all([
+    requireArea('REPAIRS'),
+    params,
+    searchParams,
+  ]);
   const request = await getMaintenanceEditor(session.organizationId, id, {
     propertyId: query.propertyId,
     unitId: query.unitId,

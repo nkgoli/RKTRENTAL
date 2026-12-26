@@ -1,12 +1,18 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { AREAS, type Area } from '../../src/lib/auth/areas';
 import { createFileAccess, type TargetLookup } from '../../src/lib/storage/access';
 import { createStorageAdapter } from '../../src/lib/storage/config';
 import { LocalStorageAdapter } from '../../src/lib/storage/local';
 import { S3StorageAdapter } from '../../src/lib/storage/s3';
 import { FileService } from '../../src/lib/storage/service';
-import { MAX_FILE_BYTES, type FileActor } from '../../src/lib/storage/types';
+import {
+  MAX_FILE_BYTES,
+  type FileActor,
+  type FileTarget,
+  type StoredDocument,
+} from '../../src/lib/storage/types';
 import { validateUpload, validateUploadMeta } from '../../src/lib/storage/validation';
 import { DOCX, HEIC, JPG, PDF, PNG, memoryRepo } from './helpers';
 
@@ -176,9 +182,102 @@ describe('the receipts of a cost', () => {
       { kind: 'property', id: 'prop-1' },
       { kind: 'unit', id: 'unit-1' },
     ] as const)
-      await expect(
-        svc.upload(manager, { target, kind: 'RECEIPT', ...bill }),
-      ).rejects.toMatchObject({ status: 400 });
+      await expect(svc.upload(manager, { target, kind: 'RECEIPT', ...bill })).rejects.toMatchObject(
+        { status: 400 },
+      );
+  });
+});
+
+describe('a helper and the files', () => {
+  const helper = (...areas: Area[]): FileActor => ({
+    subjectId: 'u4',
+    organizationId: 'org-1',
+    role: 'HELPER',
+    areas,
+  });
+  const file = (over: Partial<StoredDocument>): StoredDocument => ({
+    id: 'file',
+    organizationId: 'org-1',
+    kind: 'OTHER',
+    leaseId: null,
+    propertyId: null,
+    unitId: null,
+    name: 'file',
+    storageKey: 'org/org-1/file',
+    mimeType: 'application/pdf',
+    sizeBytes: 1,
+    createdAt: new Date(0),
+    ...over,
+  });
+  const [lease, home] = [{ leaseId: 'lease-1' }, { unitId: 'unit-1' }];
+  const one = { id: 'one' };
+
+  /** Whose file it is, by the first letters of the areas: R, L, M. */
+  it.each<[string, Partial<StoredDocument>, string]>([
+    ['the lease', { ...lease, kind: 'LEASE' }, 'L'],
+    ['somebody’s ID', { ...lease, kind: 'ID' }, 'L'],
+    ['a photo on the lease', { ...lease, kind: 'PHOTO' }, 'L'],
+    ['the letter about a deposit', { ...lease, kind: 'NOTICE', depositLetterOf: one }, 'M'],
+    ['a paper of the building', { propertyId: 'prop-1' }, 'L'],
+    ['a photo of the building', { propertyId: 'prop-1', kind: 'PHOTO' }, 'RLM'],
+    ['a photo of the home', { ...home, kind: 'PHOTO' }, 'RLM'],
+    ['a photo of a repair', { ...home, kind: 'PHOTO', maintenancePhoto: one }, 'R'],
+    ['a receipt', { expenseId: 'expense-1', kind: 'RECEIPT' }, 'M'],
+    ['what a deposit paid for', { depositDeductionId: 'paint-1', kind: 'RECEIPT' }, 'M'],
+    ['a photo of the move', { conditionEntryId: 'entry-1', kind: 'PHOTO' }, 'RLM'],
+  ])('sees %s when it belongs to their work', async (_what, over, whose) => {
+    const doc = file(over);
+    for (const area of AREAS)
+      expect(await access.canAccessDocument(helper(area), doc), area).toBe(whose.includes(area[0]));
+    expect(await access.canAccessDocument(manager, doc)).toBe(true);
+    // Nobody sees more for having two areas than they would with each of them.
+    expect(await access.canAccessDocument(helper('REPAIRS', 'LEASING'), doc)).toBe(
+      /[RL]/.test(whose),
+    );
+    expect(await access.canAccessDocument(helper(), doc)).toBe(false);
+    const elsewhere = { ...helper(...AREAS), organizationId: 'org-2' };
+    expect(await access.canAccessDocument(elsewhere, doc)).toBe(false);
+  });
+
+  it.each<[FileTarget['kind'], string, string]>([
+    ['lease', 'lease-1', 'L'],
+    ['property', 'prop-1', 'RL'],
+    ['unit', 'unit-1', 'RL'],
+    ['expense', 'expense-1', 'M'],
+    ['deduction', 'paint-1', 'M'],
+    ['condition', 'entry-1', 'RLM'],
+  ])('adds files to a %s when it belongs to their work', async (kind, id, whose) => {
+    for (const area of AREAS)
+      expect(await access.canAccessTarget(helper(area), { kind, id }), area).toBe(
+        whose.includes(area[0]),
+      );
+    expect(await access.canAccessTarget(helper(...AREAS), { kind, id: 'else' })).toBe(false);
+  });
+
+  it('who has only the repairs adds photos of a home, and no papers', async () => {
+    const svc = await service();
+    const target = { kind: 'unit', id: 'unit-1' } as const;
+    const photo = { target, kind: 'PHOTO', fileName: 'a.png', mimeType: 'image/png', body: PNG };
+    const paper = { target, fileName: 'a.pdf', mimeType: 'application/pdf', body: PDF };
+    const [repairs, leasing, books] = AREAS.map((area) => helper(area));
+    const added = await svc.upload(repairs, photo as Parameters<typeof svc.upload>[1]);
+    await expect(svc.upload(repairs, paper)).rejects.toMatchObject({ status: 403 });
+    await expect(
+      svc.upload(books, photo as Parameters<typeof svc.upload>[1]),
+    ).rejects.toMatchObject({ status: 403 });
+    const plan = await svc.upload(leasing, paper);
+    // Lists leave out what they can't open.
+    const listed = async (who: FileActor) => (await svc.list(who, target)).map(({ id }) => id);
+    expect((await listed(leasing)).sort()).toEqual([added.id, plan.id].sort());
+    expect(await listed(repairs)).toEqual([added.id]);
+    await expect(svc.getDocument(repairs, plan.id)).rejects.toMatchObject({ status: 403 });
+    // Whoever keeps the books looks at the photo, but it isn't theirs to take away.
+    expect((await svc.getDocument(books, added.id)).id).toBe(added.id);
+    await expect(svc.delete(books, added.id)).rejects.toMatchObject({ status: 403 });
+    await expect(svc.delete(repairs, plan.id)).rejects.toMatchObject({ status: 403 });
+    await svc.delete(repairs, added.id);
+    await svc.delete(leasing, plan.id);
+    expect(await listed(manager)).toEqual([]);
   });
 });
 

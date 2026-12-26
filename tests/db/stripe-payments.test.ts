@@ -11,6 +11,7 @@ import { loadTenantPayView, payRent } from '@/lib/tenant-pay';
 import { startStripe, type StripeStandIn } from '../support/stripe';
 import { d } from './landlord';
 import { connected, stripeLandlord } from './stripe-landlord';
+import { notesOn } from './notes';
 
 /** January's rent isn't offered yet five days later. */
 const NOW = new Date('2026-12-05T15:00:00.000Z');
@@ -94,8 +95,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('rent through Stripe (Po
         ({ last4 }) => last4,
       );
     const method = (id: string) => client.paymentMethod.findUniqueOrThrow({ where: { id } });
-    const notes = async () =>
-      (await client.leaseEvent.findMany({ where: { leaseId } })).map(({ message }) => message);
+    const notes = async () => (await notesOn(client, { leaseId })).map(({ message }) => message);
     /** Paid with a card, and arrived. */
     const paid = async (amountCents = RENT) => {
       const { id } = await one.add('visa');

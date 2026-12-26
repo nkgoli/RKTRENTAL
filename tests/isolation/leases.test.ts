@@ -47,7 +47,7 @@ const wording = {
 };
 
 keepsLandlordsApart([
-  suite('leases', () => import('@/app/(manager)/leases/actions'), {
+  suite('leases', () => import('@/app/(manager)/leases/actions'), ['leasing'], {
     saveLeaseAction: [
       {
         send: (of) => [
@@ -75,7 +75,10 @@ keepsLandlordsApart([
     },
     editLeaseAction: { send: (of) => [{}, form({ leaseId: of.lease.begun })] },
     activateLeaseAction: { send: (of) => [{}, form({ leaseId: of.lease.draft })] },
-    chargeFromAction: { send: (of) => [of.lease.over, firstOf(of, 0)] },
+    chargeFromAction: {
+      by: ['leasing', 'books'],
+      send: (of) => [of.lease.over, firstOf(of, 0)],
+    },
     recordNoticeAction: {
       send: (of) => [
         {},
@@ -94,7 +97,7 @@ keepsLandlordsApart([
       send: (of) => [{}, form({ leaseId: of.lease.neighbor, left: of.day.today })],
     },
   }),
-  suite('leases/[id]', () => import('@/app/(manager)/leases/[id]/actions'), {
+  suite('leases/[id]', () => import('@/app/(manager)/leases/[id]/actions'), ['leasing'], {
     editDetailTermsAction: {
       send: (of) => [
         {},
@@ -110,13 +113,14 @@ keepsLandlordsApart([
   suite(
     'leases/[id]/documentActions',
     () => import('@/app/(manager)/leases/[id]/documentActions'),
+    ['leasing'],
     {
       renameLeaseDocumentAction: {
         send: (of) => [form({ id: of.file.lease, leaseId: of.lease.signed, name: 'Lease.pdf' })],
       },
     },
   ),
-  suite('leases/new', () => import('@/app/(manager)/leases/new/actions'), {
+  suite('leases/new', () => import('@/app/(manager)/leases/new/actions'), ['leasing'], {
     saveTemplateFromDraftAction: {
       send: (of) => [{ name: 'Kept', draft: written(of, of.unit.draft, of.tenant.dana) }],
     },
@@ -173,7 +177,7 @@ keepsLandlordsApart([
     emailSignersAction: { send: (of) => [of.lease.sent] },
     signingStatusAction: { send: (of) => [of.lease.sent], tells: /^"(?!not)/ },
   }),
-  suite('leases/templates', () => import('@/app/(manager)/leases/templates/actions'), {
+  suite('leases/templates', () => import('@/app/(manager)/leases/templates/actions'), ['leasing'], {
     loadTemplatesAction: { send: () => [] },
     createTemplateAction: [
       { send: (of) => [{ kind: 'copy', templateId: of.template.published }] },

@@ -1,7 +1,7 @@
 import './mocks';
 import type { Office } from './landlord';
+import { helpers, type Helper, type Person } from './mix';
 import { form, get, keepsLandlordsApart, params, post, suite } from './suite';
-import type { Person } from './mix';
 
 /** Who may read what belongs to the lease that Tess and Oscar signed. */
 const parties: Person[] = ['manager', 'tenant', 'owner'];
@@ -18,18 +18,23 @@ const photo = () =>
 const read = (id: string, query: Record<string, string> = {}) =>
   [get('/api/files/x', query), params({ id })] as [Request, { params: Promise<{ id: string }> }];
 
+/** Papers are for leasing and receipts for the books. Anybody on the team sees what a home looks like. */
+const papers: Helper[] = ['leasing'];
+const receipts: Helper[] = ['books'];
+const pictures: Helper[] = ['repairs', 'leasing'];
 const reads = [
-  { works: parties, send: (of: Office) => read(of.file.lease) },
-  { works: landlords, send: (of: Office) => read(of.file.id) },
-  { works: landlords, send: (of: Office) => read(of.file.photo) },
-  { works: landlords, send: (of: Office) => read(of.file.receipt) },
+  { works: parties, by: papers, send: (of: Office) => read(of.file.lease) },
+  { works: landlords, by: papers, send: (of: Office) => read(of.file.id) },
+  { works: landlords, by: helpers, send: (of: Office) => read(of.file.photo) },
+  { works: landlords, by: receipts, send: (of: Office) => read(of.file.receipt) },
   // How a home was is seen by both sides, what a deposit pays for only once they are told.
-  { works: parties, send: (of: Office) => read(of.file.sink) },
-  { works: landlords, send: (of: Office) => read(of.file.bill) },
-  { works: settled, send: (of: Office) => read(of.file.cleaner) },
-  { works: settled, send: (of: Office) => read(of.file.letter), tells: /%PDF-1/ },
+  { works: parties, by: helpers, send: (of: Office) => read(of.file.sink) },
+  { works: landlords, by: receipts, send: (of: Office) => read(of.file.bill) },
+  { works: settled, by: receipts, send: (of: Office) => read(of.file.cleaner) },
+  { works: settled, by: receipts, send: (of: Office) => read(of.file.letter), tells: /%PDF-1/ },
 ];
 const setCover = {
+  by: pictures,
   send: (of: Office): [Request] => [
     post('/api/files/cover', {
       targetType: 'property',
@@ -39,6 +44,7 @@ const setCover = {
   ],
 };
 const reorder = {
+  by: pictures,
   send: (of: Office): [Request] => [
     post('/api/files/reorder', {
       targetType: 'property',
@@ -50,45 +56,54 @@ const reorder = {
 const newFile = { fileName: 'new.pdf', mimeType: 'application/pdf', sizeBytes: 15, kind: 'OTHER' };
 
 keepsLandlordsApart([
-  suite('api/files', () => import('@/app/api/files/route'), {
+  suite('api/files', () => import('@/app/api/files/route'), [], {
     GET: [
       {
         works: parties,
+        by: papers,
         send: (of) => [get('/api/files', { targetType: 'lease', targetId: of.lease.signed })],
       },
       {
         works: landlords,
+        by: pictures,
         send: (of) => [get('/api/files', { targetType: 'property', targetId: of.property.court })],
       },
       {
         works: landlords,
+        by: pictures,
         send: (of) => [get('/api/files', { targetType: 'unit', targetId: of.unit.vacant })],
       },
       {
         works: landlords,
+        by: receipts,
         send: (of) => [get('/api/files', { targetType: 'expense', targetId: of.expense })],
       },
       {
         works: landlords,
+        by: receipts,
         send: (of) => [get('/api/files', { targetType: 'deduction', targetId: of.deduction })],
       },
     ],
     POST: [
       {
         works: ['manager', 'tenant'],
+        by: papers,
         send: (of) => [post('/api/files', form({ leaseId: of.lease.signed, file: pdf() }))],
       },
       {
+        by: pictures,
         send: (of) => [
           post('/api/files', form({ unitId: of.unit.vacant, kind: 'PHOTO', file: photo() })),
         ],
       },
       {
+        by: receipts,
         send: (of) => [
           post('/api/files', form({ targetType: 'expense', targetId: of.expense, file: pdf() })),
         ],
       },
       {
+        by: receipts,
         send: (of) => [
           post(
             '/api/files',
@@ -98,40 +113,45 @@ keepsLandlordsApart([
       },
     ],
   }),
-  suite('api/files/[id]', () => import('@/app/api/files/[id]/route'), {
-    GET: [...reads, { works: parties, send: (of) => read(of.file.lease, { meta: '1' }) }],
+  suite('api/files/[id]', () => import('@/app/api/files/[id]/route'), [], {
+    GET: [
+      ...reads,
+      { works: parties, by: papers, send: (of) => read(of.file.lease, { meta: '1' }) },
+    ],
     DELETE: [
-      { send: (of) => read(of.file.photo) },
-      { send: (of) => read(of.file.receipt) },
-      { send: (of) => read(of.file.bill) },
+      { by: pictures, send: (of) => read(of.file.photo) },
+      { by: receipts, send: (of) => read(of.file.receipt) },
+      { by: receipts, send: (of) => read(of.file.bill) },
     ],
     PATCH: {
+      by: papers,
       send: (of) => [
         post('/api/files/x', { kind: 'ADDENDUM' }, 'PATCH'),
         params({ id: of.file.lease }),
       ],
     },
   }),
-  suite('api/files/[id]/download', () => import('@/app/api/files/[id]/download/route'), {
+  suite('api/files/[id]/download', () => import('@/app/api/files/[id]/download/route'), [], {
     GET: reads,
   }),
-  suite('api/files/[id]/preview', () => import('@/app/api/files/[id]/preview/route'), {
+  suite('api/files/[id]/preview', () => import('@/app/api/files/[id]/preview/route'), [], {
     GET: reads,
   }),
-  suite('api/files/cover', () => import('@/app/api/files/cover/route'), {
+  suite('api/files/cover', () => import('@/app/api/files/cover/route'), [], {
     POST: setCover,
     PATCH: setCover,
     PUT: setCover,
   }),
-  suite('api/files/reorder', () => import('@/app/api/files/reorder/route'), {
+  suite('api/files/reorder', () => import('@/app/api/files/reorder/route'), [], {
     POST: reorder,
     PATCH: reorder,
     PUT: reorder,
   }),
-  suite('api/files/upload-url', () => import('@/app/api/files/upload-url/route'), {
+  suite('api/files/upload-url', () => import('@/app/api/files/upload-url/route'), [], {
     POST: [
       {
         works: ['manager', 'tenant'],
+        by: papers,
         send: (of) => [
           post('/api/files/upload-url', {
             ...newFile,
@@ -141,6 +161,7 @@ keepsLandlordsApart([
         ],
       },
       {
+        by: receipts,
         send: (of) => [
           post('/api/files/upload-url', {
             ...{ ...newFile, kind: 'RECEIPT' },
@@ -153,10 +174,12 @@ keepsLandlordsApart([
   suite(
     'api/files/upload-url/complete',
     () => import('@/app/api/files/upload-url/complete/route'),
+    [],
     {
       POST: [
         {
           works: ['manager', 'tenant'],
+          by: papers,
           send: (of) => [
             post('/api/files/upload-url/complete', {
               ...newFile,
@@ -169,12 +192,13 @@ keepsLandlordsApart([
       ],
     },
   ),
-  suite('find', () => import('@/app/(manager)/find/route'), {
+  suite('find', () => import('@/app/(manager)/find/route'), helpers, {
     POST: { send: () => [post('/find', { q: 'tess' })] },
   }),
   suite(
     'leases/[id]/documents/rename',
     () => import('@/app/(manager)/leases/[id]/documents/rename/route'),
+    ['leasing'],
     {
       POST: {
         send: (of) => [
@@ -184,26 +208,36 @@ keepsLandlordsApart([
       },
     },
   ),
-  suite('leases/[id]/result', () => import('@/app/(manager)/leases/[id]/result/route'), {
-    GET: {
-      send: (of) => [
-        get('/leases/x/result', { saved: 'terms', scope: 'unit' }),
-        params({ id: of.lease.signed }),
-      ],
+  suite(
+    'leases/[id]/result',
+    () => import('@/app/(manager)/leases/[id]/result/route'),
+    ['leasing'],
+    {
+      GET: {
+        send: (of) => [
+          get('/leases/x/result', { saved: 'terms', scope: 'unit' }),
+          params({ id: of.lease.signed }),
+        ],
+      },
     },
-  }),
-  suite('leases/draft-deleted', () => import('@/app/(manager)/leases/draft-deleted/route'), {
-    GET: {
-      send: (of) => [
-        get('/leases/draft-deleted', {
-          to: 'unit',
-          unit: of.unit.vacant,
-          notice: 'draft-deleted',
-        }),
-      ],
+  ),
+  suite(
+    'leases/draft-deleted',
+    () => import('@/app/(manager)/leases/draft-deleted/route'),
+    ['leasing'],
+    {
+      GET: {
+        send: (of) => [
+          get('/leases/draft-deleted', {
+            to: 'unit',
+            unit: of.unit.vacant,
+            notice: 'draft-deleted',
+          }),
+        ],
+      },
     },
-  }),
-  suite('maintenance/form', () => import('@/app/(manager)/maintenance/form/route'), {
+  ),
+  suite('maintenance/form', () => import('@/app/(manager)/maintenance/form/route'), ['repairs'], {
     POST: [
       {
         send: (of) => [
@@ -248,6 +282,7 @@ keepsLandlordsApart([
   suite(
     'maintenance/[id]/edit/data',
     () => import('@/app/(manager)/maintenance/[id]/edit/data/route'),
+    ['repairs'],
     {
       POST: [
         {
@@ -288,16 +323,16 @@ keepsLandlordsApart([
       ],
     },
   ),
-  suite('returns/export', () => import('@/app/(manager)/returns/export/route'), {
+  suite('returns/export', () => import('@/app/(manager)/returns/export/route'), ['books'], {
     GET: [
       { send: () => [get('/returns/export')] },
       { send: (of) => [get('/returns/export', { property: of.property.court })] },
     ],
   }),
-  suite('taxes/export', () => import('@/app/(manager)/taxes/export/route'), {
+  suite('taxes/export', () => import('@/app/(manager)/taxes/export/route'), ['books'], {
     GET: { send: () => [get('/taxes/export')] },
   }),
-  suite('tenants/result', () => import('@/app/(manager)/tenants/result/route'), {
+  suite('tenants/result', () => import('@/app/(manager)/tenants/result/route'), [], {
     // It only says again what it was told.
     GET: {
       works: [],

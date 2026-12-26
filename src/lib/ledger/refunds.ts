@@ -103,6 +103,7 @@ export async function fitRefunds(
         organizationId,
         leaseId,
         kind: 'NOTE',
+        area: 'MONEY',
         message: `Refund didn’t go through: ${formatMoney(known - back)}`,
       },
     });

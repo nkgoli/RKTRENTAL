@@ -2,7 +2,7 @@ import './mocks';
 import sharp from 'sharp';
 import { db } from './frame';
 import type { Office } from './landlord';
-import type { Person } from './mix';
+import { helpers, type Person } from './mix';
 import { form, get, keepsLandlordsApart, params, post, suite } from './suite';
 
 /** Both sides of the lease that Tess has signed. */
@@ -20,7 +20,7 @@ const seen = async (of: Office): Promise<[string, number]> => {
 };
 
 keepsLandlordsApart([
-  suite('condition', () => import('@/components/condition/actions'), {
+  suite('condition', () => import('@/components/condition/actions'), helpers, {
     loadConditionAction: [
       { works: both, send: (of) => [of.lease.signed, 'move-in'] },
       { works: both, send: (of) => [of.lease.signed, 'move-out'] },
@@ -42,7 +42,7 @@ keepsLandlordsApart([
     ],
     confirmReportAction: { works: both, send: seen },
   }),
-  suite('api/condition', () => import('@/app/api/condition/route'), {
+  suite('api/condition', () => import('@/app/api/condition/route'), helpers, {
     POST: {
       works: both,
       send: async (of) => [
@@ -50,7 +50,7 @@ keepsLandlordsApart([
       ],
     },
   }),
-  suite('api/condition/[id]', () => import('@/app/api/condition/[id]/route'), {
+  suite('api/condition/[id]', () => import('@/app/api/condition/[id]/route'), helpers, {
     GET: {
       works: both,
       send: (of) => [get('/api/condition/x'), params({ id: of.condition.report })],

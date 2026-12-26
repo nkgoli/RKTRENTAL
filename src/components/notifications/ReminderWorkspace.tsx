@@ -8,6 +8,7 @@ import {
   reconcileReminder,
   reminderHistory,
 } from '@/app/(manager)/notifications/actions';
+import { WayTo } from '@/components/shell/WayTo';
 import { Dots } from '@/components/ui/Dots';
 import { Steps } from '@/components/ui/Feedback';
 import { newId } from '@/lib/new-id';
@@ -412,7 +413,10 @@ export function ReminderWorkspace({
 
       {error && (
         <div className={styles.alert} role="alert">
-          {error} <Link href="/integrations#payment-reminders">Email and text setup</Link>
+          {error}{' '}
+          <WayTo page="/integrations">
+            <Link href="/integrations#payment-reminders">Email and text setup</Link>
+          </WayTo>
         </div>
       )}
       {notice && (
@@ -517,7 +521,9 @@ export function ReminderWorkspace({
                     </strong>
                     {channelState.mode !== 'sandbox' && <p>{channelState.message}</p>}
                     {channelState.mode === 'unavailable' && (
-                      <Link href="/integrations#payment-reminders">Email and text setup</Link>
+                      <WayTo page="/integrations">
+                        <Link href="/integrations#payment-reminders">Email and text setup</Link>
+                      </WayTo>
                     )}
                   </div>
                   <fieldset className={styles.recipients} disabled={blocked}>
@@ -559,7 +565,10 @@ export function ReminderWorkspace({
                           {e.reason === 'OPTED_OUT'
                             ? 'opted out · ask the tenant to review their preferences; do not override consent'
                             : 'missing or invalid contact · update tenant details (SMS needs a +country code)'}
-                          . <Link href={`/tenants/${e.tenantId}`}>Open tenant</Link>
+                          .{' '}
+                          <WayTo page={`/tenants/${e.tenantId}`}>
+                            <Link href={`/tenants/${e.tenantId}`}>Open tenant</Link>
+                          </WayTo>
                         </li>
                       ))}
                     </ul>

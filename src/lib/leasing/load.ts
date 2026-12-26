@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { FROM_LISTING } from '@/lib/applications/invitation-policy';
 import { invitationLinkConfigurationError } from '@/lib/applications/link-config';
 import { invitationDeliveryState, stageOf, stageSelect } from '@/lib/applications/pipeline';
+import type { Viewer } from '@/lib/auth/areas';
 import { db } from '@/lib/db/client';
 import { isSigned } from '@/lib/esign/types';
 import { loadHomes } from '@/lib/homes/load';
@@ -95,11 +96,12 @@ const INVITED = {
  * home is among them even if its lease has a while to run.
  */
 export async function loadLeasing(
-  organizationId: string,
+  who: Viewer,
   now = new Date(),
   { asked, client = db }: { asked?: string; client?: PrismaClient } = {},
 ): Promise<Leasing> {
-  const homes = await loadHomes(organizationId, now, { client });
+  const { organizationId } = who;
+  const homes = await loadHomes(who, now, { client });
   const { today } = homes;
   const buildingOf = new Map(
     homes.buildings.flatMap(({ id, name, homes: own }) =>

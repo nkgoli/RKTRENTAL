@@ -1,20 +1,11 @@
-import { EmptyState } from '@/components/RouteStates';
+import { NoHomes } from '@/components/homes/NoHomes';
 import { TaxView } from '@/components/taxes/TaxView';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { loadTaxes } from '@/lib/taxes/load';
 
 export default async function TaxesPage() {
-  const { organizationId } = await requireManagerRole();
-  const taxes = await loadTaxes(organizationId);
-  if (!taxes.books.length)
-    return (
-      <EmptyState
-        headingLevel={1}
-        title="No homes yet"
-        action="Add a home"
-        href="/properties/new"
-        variant="primary"
-      />
-    );
+  const session = await requireArea('MONEY');
+  const taxes = await loadTaxes(session.organizationId);
+  if (!taxes.books.length) return <NoHomes who={session} />;
   return <TaxView taxes={taxes} />;
 }

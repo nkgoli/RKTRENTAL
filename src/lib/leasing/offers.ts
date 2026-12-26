@@ -1,4 +1,5 @@
 import type { OfferAnswer, Prisma, PrismaClient } from '@prisma/client';
+import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import type { Offer } from '@/lib/homes/types';
@@ -271,7 +272,7 @@ export async function remindOffer(
   return mails;
 }
 
-type Answering = Pick<AuthSession, 'role' | 'organizationId' | 'subjectId' | 'name'> & {
+type Answering = Pick<AuthSession, 'role' | 'areas' | 'organizationId' | 'subjectId' | 'name'> & {
   tenantId?: string | null;
 };
 
@@ -286,7 +287,7 @@ export async function answerOffer(
   { client = db, now = new Date() }: Options = {},
 ): Promise<void> {
   const { organizationId, subjectId } = who;
-  const manager = who.role === 'MANAGER';
+  const manager = may(who, 'LEASING');
   await client.$transaction(async (tx) => {
     const offer = await lastOffer(tx, organizationId, offerId);
     const lease = await openLease(tx, organizationId, offer.leaseId);

@@ -6,9 +6,9 @@ import { startOfUtcDay } from '@/lib/ledger/core';
 import { formatMoney } from '@/lib/ledger/statement';
 import { sendDueMails, type DueMail, type MailRun } from '@/lib/mail/batch';
 import { mailChannel, type OpenChannel, type Sender } from '@/lib/mail/channel';
-import { managersToTell } from '@/lib/mail/managers';
 import { depositDueMail, depositMail } from '@/lib/mail/messages';
 import { sendMail } from '@/lib/mail/send';
+import { teamToTell } from '@/lib/mail/team';
 import { depositPath, howPaid, type Statement } from './core';
 import { demandOf } from './law';
 import { readersOf, statementKey, statementTenants } from './readers';
@@ -142,9 +142,9 @@ export async function remindOfDeposits({
         { client, env },
       );
       if (channel.mode === 'off') continue;
-      const managers = await managersToTell(organizationId, null, client);
+      const team = await teamToTell(organizationId, ['MONEY'], null, client);
       const mails = due.flatMap(({ id, leaseId, day, deposit }) =>
-        managers.map((recipient): DueMail => ({
+        team.map((recipient): DueMail => ({
           kind: 'DEPOSIT',
           eventKey: `deposit-due:${id}`,
           recipient,

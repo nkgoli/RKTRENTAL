@@ -27,9 +27,12 @@ vi.mock('@/app/(manager)/notifications/actions', () => ({
 }));
 
 import { follow } from '@/components/shell/go';
+import { MemberContext } from '@/components/shell/member';
 import { WaitingContext } from '@/components/shell/waiting';
 import { TodayView } from '@/components/today/TodayView';
 import { ToastProvider } from '@/components/ui';
+import type { Area } from '@/lib/auth/areas';
+import { homesFor } from '@/lib/homes/seen';
 import type { Today } from '@/lib/today/tasks';
 import { pressButton } from '../press';
 import { building, home, homesOf, repair, today, TODAY, until, vacant } from '../homes/sample';
@@ -66,11 +69,13 @@ afterEach(() => {
 
 const show = (given: Today = all) =>
   render(
-    <ToastProvider>
-      <WaitingContext.Provider value={mocks.tell}>
-        <TodayView today={given} vendors={['Keyline Services']} email />
-      </WaitingContext.Provider>
-    </ToastProvider>,
+    <MemberContext.Provider value={given.who}>
+      <ToastProvider>
+        <WaitingContext.Provider value={mocks.tell}>
+          <TodayView today={given} vendors={['Keyline Services']} email />
+        </WaitingContext.Provider>
+      </ToastProvider>
+    </MemberContext.Provider>,
   );
 const address = () => window.location.pathname + window.location.search;
 const group = (name: string) => within(screen.getByRole('region', { name }));
@@ -321,5 +326,86 @@ describe('Today', () => {
     mocks.load.mockResolvedValue(today(homesOf(building([home('1a')]))));
     await comeBack(6);
     expect(mocks.tell).toHaveBeenLastCalledWith(0);
+  });
+});
+
+describe('Today, for a helper', () => {
+  const showTo = (...areas: Area[]) => {
+    const who = { role: 'HELPER', areas };
+    const theirs = today(homesFor(who, all.homes), { who });
+    mocks.load.mockResolvedValue(theirs);
+    return show(theirs);
+  };
+  const sums = () => {
+    const box = within(screen.getByRole('complementary'));
+    return {
+      titles: box.getAllByRole('heading').map((heading) => heading.textContent),
+      rows: box
+        .getAllByRole('listitem')
+        .map((row) => [row.textContent, within(row).getByRole('link').getAttribute('href')]),
+    };
+  };
+
+  it('who does repairs, is what is broken', async () => {
+    showTo('REPAIRS');
+    expect(rows('Now')).toEqual([['1ANo heatMaple Court · Alex Rivera', 'Today', 'Assign']]);
+    expect(screen.queryByRole('region', { name: 'Coming up' })).toBeNull();
+    // What they look at first needs no name in the address.
+    expect(sums()).toEqual({
+      titles: ['Repairs'],
+      rows: [
+        ['1Urgent', '/properties?only=urgent'],
+        ['0Open', '/properties?only=open'],
+      ],
+    });
+    expect(document.body.textContent).not.toMatch(/\$|rent|lease|applicant/i);
+    await userEvent.click(screen.getByRole('link', { name: /^1A/ }));
+    expect(address()).toBe('/dashboard?home=1a');
+    expect(panel('Maple Court 1A').getByText('1 open')).toBeTruthy();
+  });
+
+  it('who keeps the books, is the rent', () => {
+    showTo('MONEY');
+    expect(rows('Now')).toEqual([['2B$997.50 lateMaple Court · Alex Rivera', '19 days', 'Remind']]);
+    expect(sums()).toEqual({
+      titles: ['December rent'],
+      rows: [
+        ['2Paid$4,553', '/properties?only=paid'],
+        ['0On its way$0', '/properties?only=way'],
+        ['1Late$998', '/properties?only=late'],
+        ['1Vacant', '/properties?only=vacant'],
+      ],
+    });
+  });
+
+  it('who finds tenants, is the leases and who applied', () => {
+    showTo('LEASING');
+    expect(rows('Now')).toEqual([
+      ['1B5 applicantsMaple Court · $1,850 a month', 'Yesterday', 'Compare'],
+    ]);
+    expect(rows('Coming up')).toEqual([
+      ['2ALease endsMaple Court · Alex Rivera', 'Thu, Dec 31', 'Renew'],
+    ]);
+    expect(sums()).toEqual({
+      titles: ['Leases'],
+      rows: [
+        ['1End by February', '/properties?only=ends'],
+        ['0End by May', '/properties?only=soon'],
+      ],
+    });
+    expect(document.body.textContent).not.toMatch(/late|997|No heat/i);
+  });
+
+  it('with two kinds of work, is both, with the first of them on top', () => {
+    showTo('REPAIRS', 'LEASING');
+    expect(sums()).toEqual({
+      titles: ['Leases', 'Repairs'],
+      rows: [
+        ['1End by February', '/properties?only=ends'],
+        ['0End by May', '/properties?only=soon'],
+        ['1Urgent', '/properties?look=repairs&only=urgent'],
+        ['0Open', '/properties?look=repairs&only=open'],
+      ],
+    });
   });
 });

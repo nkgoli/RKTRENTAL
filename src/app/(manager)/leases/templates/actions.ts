@@ -1,6 +1,6 @@
 'use server';
 
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import {
   TemplateError,
   chooseTemplates,
@@ -32,14 +32,14 @@ function failed(error: unknown, fallback: string): Failed {
 
 /** Everything the page shows, loaded again after a change. */
 export async function loadTemplatesAction(): Promise<TemplateList> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   return listTemplates(session.organizationId);
 }
 
 export async function createTemplateAction(
   source: TemplateSource,
 ): Promise<{ id: string } | Failed> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   try {
     return await createTemplate(session.organizationId, source, session.name);
   } catch (error) {
@@ -49,7 +49,7 @@ export async function createTemplateAction(
 
 /** The template a lease is started from when a ready-made one is used as it is. */
 export async function readyTemplateAction(source: ReadyMade): Promise<{ id: string } | Failed> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   try {
     return await readyTemplate(session.organizationId, source, session.name);
   } catch (error) {
@@ -63,7 +63,7 @@ export async function saveTemplateDraftAction(
   content: TemplateContent,
   revision: number,
 ): Promise<DraftSaved | TemplateConflict | Failed> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   try {
     return await saveTemplateDraft(session.organizationId, id, {
       content,
@@ -79,7 +79,7 @@ export async function publishTemplateAction(
   id: string,
   revision: number,
 ): Promise<PublishResult | Failed> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   try {
     return await publishTemplate(session.organizationId, id, {
       revision: Number(revision),
@@ -93,7 +93,7 @@ export async function publishTemplateAction(
 export async function templateVersionsAction(
   id: string,
 ): Promise<{ versions: VersionSummary[] } | Failed> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   try {
     return { versions: await templateVersions(session.organizationId, id) };
   } catch (error) {
@@ -105,7 +105,7 @@ export async function templateVersionAction(
   id: string,
   version: number,
 ): Promise<{ content: TemplateContent } | Failed> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   try {
     return { content: await templateVersion(session.organizationId, id, Number(version)) };
   } catch (error) {
@@ -117,7 +117,7 @@ export async function templateVersionAction(
 export async function chooseTemplatesAction(
   choices: Record<string, string | null>,
 ): Promise<{ ok: true } | Failed> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   try {
     await chooseTemplates(session.organizationId, choices);
     return { ok: true };
@@ -127,7 +127,7 @@ export async function chooseTemplatesAction(
 }
 
 export async function deleteLeaseTemplateAction(id: string): Promise<{ ok: true } | Failed> {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   try {
     await deleteTemplate(session.organizationId, id);
     return { ok: true };

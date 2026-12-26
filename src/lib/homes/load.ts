@@ -1,4 +1,5 @@
 import type { DocumentKind, PrismaClient } from '@prisma/client';
+import type { Viewer } from '@/lib/auth/areas';
 import { inShort, tenantAutopays } from '@/lib/autopay/office';
 import { conditionsIn } from '@/lib/condition/load';
 import { depositLines } from '@/lib/deposits/load';
@@ -37,6 +38,7 @@ import {
 } from '@/lib/leases/current';
 import { openParts, openSince } from '@/lib/listings/offered';
 import { floorPlan, tileNumbers } from './plan';
+import { homesFor } from './seen';
 import type { Draft, Home, HomeLease, Homes, MonthMark } from './types';
 
 const day = (date: Date) => date.toISOString().slice(0, 10);
@@ -186,14 +188,19 @@ function leaseOf(
 
 const FILES: DocumentKind[] = ['LEASE', 'ADDENDUM', 'DISCLOSURE', 'NOTICE', 'INSPECTION', 'OTHER'];
 
+type Which = { unitIds?: string[]; client?: PrismaClient };
+
 /**
- * Every home a manager looks after, in its building and on its floor, with what its tile and its
- * panel show. With `unitIds`, only these homes; their buildings then hold no others.
+ * Every home of a landlord, in its building and on its floor, with what its tile and its panel show
+ * to whoever looks. With `unitIds`, only these homes; their buildings then hold no others.
  */
-export async function loadHomes(
+export const loadHomes = async (who: Viewer, now = new Date(), which: Which = {}): Promise<Homes> =>
+  homesFor(who, await readHomes(who.organizationId, now, which));
+
+async function readHomes(
   organizationId: string,
-  now = new Date(),
-  { unitIds, client = db }: { unitIds?: string[]; client?: PrismaClient } = {},
+  now: Date,
+  { unitIds, client = db }: Which,
 ): Promise<Homes> {
   await ensureRentCharges(organizationId, now, client);
   const month = monthKey(now);
@@ -282,7 +289,13 @@ export async function loadHomes(
         kind: { in: FILES },
         OR: [{ unitId: { in: ids } }, { leaseId: onLease.leaseId }],
       },
-      select: { id: true, name: true, unitId: true, leaseId: true },
+      select: {
+        id: true,
+        name: true,
+        unitId: true,
+        leaseId: true,
+        depositLetterOf: { select: { id: true } },
+      },
       orderBy: { createdAt: 'desc' },
     }),
     client.document.groupBy({
@@ -448,7 +461,11 @@ export async function loadHomes(
           condition: conditions.get(unit.id) ?? [],
           deposits: deposits.get(unit.id) ?? [],
           ...wantedBy(unit.id, home),
-          files: papers.slice(0, 6).map(({ id, name }) => ({ id, name })),
+          files: papers.slice(0, 6).map(({ id, name, depositLetterOf }) => ({
+            id,
+            name,
+            ...(depositLetterOf && { letter: true }),
+          })),
           photos: photosOf.get(unit.id) ?? 0,
           ...(lease
             ? rented(home, lease)

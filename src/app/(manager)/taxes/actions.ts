@@ -1,6 +1,6 @@
 'use server';
 
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import type { Taxes } from '@/lib/taxes/core';
 import { saveBuilding, saveInterest } from '@/lib/taxes/entries';
 import {
@@ -16,7 +16,7 @@ type Answer<Problems> = { saved: true } | { problems: Problems; message?: string
 
 /** Everything as it stands now, after something was saved. */
 export async function loadTaxesAction(): Promise<Taxes> {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('MONEY');
   return loadTaxes(organizationId);
 }
 
@@ -25,7 +25,7 @@ export async function saveInterestAction(
   _: string | null,
   data: FormData,
 ): Promise<Answer<InterestProblems>> {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('MONEY');
   return answer(parseInterest(data, new Date().getUTCFullYear()), (input) =>
     saveInterest(organizationId, input),
   );
@@ -36,7 +36,7 @@ export async function saveBuildingAction(
   propertyId: string | null,
   data: FormData,
 ): Promise<Answer<BuildingProblems>> {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('MONEY');
   return answer(parseBuilding(data), (input) =>
     saveBuilding(organizationId, String(propertyId), input),
   );

@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
+import { mayOpen } from '@/lib/auth/areas';
 import { allHomes, faceOf, finds, repairStatus, usd } from '@/lib/homes/look';
 import type { Home, Homes } from '@/lib/homes/types';
 import look from '../look/look.module.css';
 import { Door, Panel } from '../look/Panel';
 import { Icon } from '../shell/Icons';
+import { useMember } from '../shell/member';
 import { Field, Input } from '../ui';
 import { cx } from '../ui/cx';
 import styles from './homes.module.css';
@@ -41,6 +43,7 @@ export function HomePicker({
   pick: (home: string) => void;
   close: () => void;
 }) {
+  const who = useMember();
   const [typed, setTyped] = useState('');
   const list = useRef<HTMLUListElement>(null);
   const field = useId();
@@ -93,7 +96,7 @@ export function HomePicker({
           </a>
         </div>
       )}
-      {adding === 'tenants' && (
+      {adding === 'tenants' && mayOpen(who, '/properties/new') && (
         <div className={styles.elsewhere}>
           <Link className={look.text} href="/properties/new">
             Add a home

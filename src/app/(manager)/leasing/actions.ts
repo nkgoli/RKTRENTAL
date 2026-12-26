@@ -1,7 +1,7 @@
 'use server';
 
 import { invitePerson, InviteError } from '@/lib/leasing/invite';
-import { requireManagerRole, requireManagerWriteRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { PromotionError } from '@/lib/applications/promotion';
 import {
   chooseApplicant,
@@ -56,12 +56,11 @@ function refused<Field extends string>(error: unknown): Refused<Field> {
 
 /** How far everything is now. The home that is open is always among them. */
 export async function loadLeasingAction(open: string): Promise<Leasing> {
-  const { organizationId } = await requireManagerRole();
-  return loadLeasing(organizationId, new Date(), { asked: String(open) });
+  return loadLeasing(await requireArea('LEASING'), new Date(), { asked: String(open) });
 }
 
 export async function loadMarketAction(unitId: string): Promise<Market | null> {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('LEASING');
   return loadMarket(organizationId, String(unitId));
 }
 
@@ -69,7 +68,7 @@ export async function chooseAction(
   applicationId: string,
   chosen: boolean,
 ): Promise<{ saved: true } | Refused> {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   try {
     await chooseApplicant(session, String(applicationId), chosen === true);
     return { saved: true };
@@ -80,7 +79,7 @@ export async function chooseAction(
 
 /** Orders a report from the screening provider. */
 export async function screenAction(applicationId: string): Promise<{ saved: true } | Refused> {
-  const { organizationId } = await requireManagerWriteRole();
+  const { organizationId } = await requireArea('LEASING');
   try {
     await orderReport(organizationId, String(applicationId));
     return { saved: true };
@@ -96,7 +95,7 @@ export async function saveReportAction(
   applicationId: string,
   data: FormData,
 ): Promise<{ saved: true } | Refused<ReportField>> {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   const income = text(data, 'income');
   const credit = text(data, 'credit');
   const monthly = income ? parseMoney(income) : null;
@@ -124,7 +123,7 @@ export type RuleField = 'income' | 'credit';
 export async function saveRulesAction(
   data: FormData,
 ): Promise<{ saved: true } | Refused<RuleField>> {
-  const { organizationId } = await requireManagerWriteRole();
+  const { organizationId } = await requireArea('LEASING');
   const number = (name: string) => {
     const value = text(data, name);
     return value ? Number(value) : null;
@@ -145,7 +144,7 @@ export async function inviteAction(
   requestKey: string,
   data: FormData,
 ): Promise<{ saved: true; mail: 'sent' | 'test' | 'none'; id: string } | Refused<InviteField>> {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   try {
     const invited = await invitePerson(session, {
       unitId: String(unitId),
@@ -164,7 +163,7 @@ export async function writeLeaseAction(
   unitId: string,
   known: Record<string, string>,
 ): Promise<{ href: string } | { ask: SamePerson } | Refused> {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   try {
     return await leaseForChosen(
       session,
@@ -183,7 +182,7 @@ export async function sendOfferAction(
   leaseId: string,
   data: FormData,
 ): Promise<Offered | Refused<OfferField>> {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   const terms = { rent: text(data, 'rent'), until: text(data, 'until') };
   try {
     const mails = await sendOffer(session, String(leaseId), terms, await sessionChannel(session));
@@ -194,7 +193,7 @@ export async function sendOfferAction(
 }
 
 export async function remindOfferAction(offerId: string): Promise<Offered | Refused> {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   try {
     return {
       saved: true,
@@ -210,7 +209,7 @@ export async function answerOfferAction(
   offerId: string,
   answer: 'agreed' | 'declined',
 ): Promise<{ saved: true } | Refused> {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   try {
     await answerOffer(session, String(offerId), answer === 'agreed' ? 'AGREED' : 'DECLINED');
     return { saved: true };
@@ -221,7 +220,7 @@ export async function answerOfferAction(
 
 /** What the form of a home's listing starts with. */
 export async function loadListingAction(unitId: string): Promise<ListingDraft | null> {
-  const { organizationId } = await requireManagerRole();
+  const { organizationId } = await requireArea('LEASING');
   return listingDraft(organizationId, String(unitId));
 }
 
@@ -230,7 +229,7 @@ export async function saveListingAction(
   unitId: string,
   data: FormData,
 ): Promise<{ saved: true; href: string } | Refused<ListingField>> {
-  const session = await requireManagerWriteRole();
+  const session = await requireArea('LEASING');
   const listing = parseListing(data);
   if (!listing.ok) return { problems: listing.problems };
   try {
@@ -241,7 +240,7 @@ export async function saveListingAction(
 }
 
 export async function closeListingAction(unitId: string): Promise<{ saved: true }> {
-  const { organizationId } = await requireManagerWriteRole();
+  const { organizationId } = await requireArea('LEASING');
   await closeListing(organizationId, String(unitId));
   return { saved: true };
 }
@@ -250,7 +249,7 @@ export async function answerQuestionAction(
   id: string,
   answered: boolean,
 ): Promise<{ saved: true } | Refused> {
-  const { organizationId } = await requireManagerWriteRole();
+  const { organizationId } = await requireArea('LEASING');
   try {
     await markAnswered(organizationId, String(id), answered === true);
     return { saved: true };
@@ -260,7 +259,7 @@ export async function answerQuestionAction(
 }
 
 export async function removeQuestionAction(id: string): Promise<{ saved: true }> {
-  const { organizationId } = await requireManagerWriteRole();
+  const { organizationId } = await requireArea('LEASING');
   await removeQuestion(organizationId, String(id));
   return { saved: true };
 }

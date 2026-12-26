@@ -3,7 +3,13 @@
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
-export function RoleNotice({ role }: { role: 'tenant' | 'manager' }) {
+const WORDS = {
+  tenant: "That page is for property managers. You're signed in as a tenant.",
+  manager: "That page is for tenants. You're signed in as a property manager.",
+  helper: 'You don’t have access to that page.',
+};
+
+export function RoleNotice({ role }: { role: keyof typeof WORDS }) {
   const pathname = usePathname();
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -12,11 +18,7 @@ export function RoleNotice({ role }: { role: 'tenant' | 'manager' }) {
   if (!visible) return null;
   return (
     <div className="alert row between" role="status">
-      <p>
-        {role === 'tenant'
-          ? "That page is for property managers. You're signed in as a tenant."
-          : "That page is for tenants. You're signed in as a property manager."}
-      </p>
+      <p>{WORDS[role]}</p>
       <button
         type="button"
         className="btn btn-ghost"

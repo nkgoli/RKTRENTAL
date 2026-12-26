@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { may, type Area } from '@/lib/auth/areas';
 import { daysAfter, takenOn } from '@/lib/autopay/plan';
 import { leaseAutopays, workingTurns, type LeaseAutopay } from '@/lib/autopay/store';
 import { dollars, settingsPath } from '@/lib/autopay/words';
@@ -86,21 +87,23 @@ export async function sendNotices(
   { client = db, now = new Date(), requestId, provider }: RunOptions = {},
 ): Promise<MailRun> {
   const on = await noticeSettings(organizationId, client);
-  const [organization, managers] = await Promise.all([
+  const [organization, team] = await Promise.all([
     client.organization.findUniqueOrThrow({
       where: { id: organizationId },
       select: { name: true },
     }),
     client.user.findMany({
-      where: { organizationId, role: 'MANAGER' },
+      where: { organizationId, role: { in: ['MANAGER', 'HELPER'] } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: { id: true, email: true },
+      select: { id: true, email: true, role: true, areas: true },
     }),
   ]);
-  /** Whom an answer goes to: the first of these who is still a manager here, else anyone who is. */
-  const answers = (...ids: (string | null | undefined)[]) =>
-    (ids.map((id) => managers.find((manager) => manager.id === id)).find(Boolean) ?? managers[0])
-      ?.email;
+  /** Whom an answer goes to: the first of these whose work this still is, else whoever runs it all. */
+  const answers: Answers = (area, ...ids) =>
+    (
+      ids.map((id) => team.find((one) => one.id === id && may(one, area))).find(Boolean) ??
+      team.find(({ role }) => role === 'MANAGER')
+    )?.email;
 
   const live = channel.mode === 'live';
   const notices: Notice[] = [];
@@ -115,7 +118,7 @@ export async function sendNotices(
         until: live ? new Date(now.getTime() - UNDO_MS) : now,
         live,
         requestId,
-        answers: (actorId) => answers(actorId, on.REPAIR_UPDATE!.by),
+        answers: (actorId) => answers('REPAIRS', actorId, on.REPAIR_UPDATE!.by),
       })),
     );
 
@@ -144,13 +147,14 @@ export async function sendNotices(
 }
 
 type On = Awaited<ReturnType<typeof noticeSettings>>;
+type Answers = (area: Area, ...ids: (string | null | undefined)[]) => string | undefined;
 
 async function leaseNotices(
   client: PrismaClient,
   organizationId: string,
   on: On,
   now: Date,
-  answers: (...ids: (string | null | undefined)[]) => string | undefined,
+  answers: Answers,
   provider?: PaymentsProvider,
 ): Promise<Notice[]> {
   await ensureRentCharges(organizationId, now, client);
@@ -219,7 +223,7 @@ async function leaseNotices(
       const { place } = about(lease);
       const feeRate = rateIn(lease.unit.property.state);
       const { key: eventKey, due, cents, more, autopayCents } = rent;
-      const replyTo = answers(on.RENT_DUE.by);
+      const replyTo = answers('MONEY', on.RENT_DUE.by);
       const paying = turns.filter(
         (turn) => turn.cents > 0 && turn.dueDate.getTime() === due.getTime(),
       );
@@ -299,7 +303,7 @@ async function leaseNotices(
             ({ recipient, createdAt, preview }) =>
               preview.leaseId === lease.id && recipient === email && createdAt >= lateFrom,
           ),
-        replyTo: answers(on.RENT_LATE.by),
+        replyTo: answers('MONEY', on.RENT_LATE.by),
         content: (reader) =>
           rentLateMail({ ...reader, place, due, amount: formatUsd(cents), more, fee }),
       });
@@ -317,7 +321,7 @@ async function leaseNotices(
         kind: 'LEASE_RENEWAL',
         eventKey: `lease-renewal:${lease.id}:${ends.toISOString().slice(0, 10)}`,
         tenants,
-        replyTo: answers(on.LEASE_RENEWAL.by),
+        replyTo: answers('LEASING', on.LEASE_RENEWAL.by),
         content: (reader) => leaseEndMail({ ...reader, place, ends, continues }),
       });
     }

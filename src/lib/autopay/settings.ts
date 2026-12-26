@@ -99,6 +99,7 @@ export async function setAutopay(
     await recordLeaseEvents(tx, organizationId, home.leaseId, [
       {
         kind: 'NOTE',
+        area: 'MONEY',
         tenantId,
         actorName: name,
         message: `Autopay ${on ? 'changed' : 'turned on'} by ${name}: ${amount} a month, ${whenText(daysBefore)}`,
@@ -126,6 +127,7 @@ export async function stopAutopay(
       await recordLeaseEvents(tx, organizationId, home.leaseId, [
         {
           kind: 'NOTE',
+          area: 'MONEY',
           tenantId,
           actorName: name,
           message: `Autopay turned off by ${name}`,

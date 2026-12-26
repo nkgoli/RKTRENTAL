@@ -58,7 +58,6 @@ describe('overview actions', () => {
         <WorkspaceHeader scope={scope} units={units} />
         <WorkspaceTabs propertyId="p1" />
         <PropertyFactsCard
-          propertyId="p1"
           initial={{
             name: 'Cedar Row',
             type: 'MULTI_UNIT',
@@ -67,13 +66,11 @@ describe('overview actions', () => {
             state: 'TX',
             postalCode: '78702',
             yearBuilt: 2000,
-            ownerId: null,
           }}
-          owners={[]}
           address="9 Cedar Row"
           typeLabel="Multi-unit"
           unitSummary="2 units"
-          ownerName="No owner"
+          owner="No owner"
         />
         <UnitFactsCard
           propertyId="p1"

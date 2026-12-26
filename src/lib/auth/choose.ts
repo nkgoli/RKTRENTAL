@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
 import { findTenantLeaseForPortal } from '@/lib/tenant-portal/service';
+import { mayOpen } from './areas';
 import { buildLeaseAccessWhere, canAccessRole, requiredRoleForRoute } from './policy';
 import type { AuthRole, SessionIdentity } from './session';
 
@@ -28,6 +29,7 @@ export async function accountsFor(
     return accounts.filter((_, index) => theirs[index]);
   }
   const role = requiredRoleForRoute(pathname);
+  if (role === 'MANAGER') return accounts.filter((account) => mayOpen(account, pathname));
   return role ? accounts.filter((account) => canAccessRole(account.role, role)) : [];
 }
 

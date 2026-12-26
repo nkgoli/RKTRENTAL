@@ -1,5 +1,6 @@
 import type { PropertySelectionResult } from './service';
 import type { PrismaClient } from '@prisma/client';
+import { may } from '../auth/areas';
 import type { AuthSession } from '../auth/session';
 
 export type RentProperty = Extract<PropertySelectionResult, { ok: true }>['data'][number];
@@ -9,7 +10,7 @@ export async function loadRentProperties(
   session: AuthSession,
   db: PrismaClient,
 ): Promise<RentProperty[]> {
-  if (session.role !== 'MANAGER' || !session.organizationId.trim()) return [];
+  if (!may(session, 'LEASING') || !session.organizationId.trim()) return [];
   const rows = await db.property.findMany({
     where: { organizationId: session.organizationId, archivedAt: null },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],

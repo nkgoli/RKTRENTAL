@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { canAccessRole, choosePath, requiredRoleForRoute, roleHome } from '@/lib/auth/policy';
+import {
+  canAccessRole,
+  choosePath,
+  isClosedTo,
+  requiredRoleForRoute,
+  roleHome,
+} from '@/lib/auth/policy';
 import { SESSION_COOKIE, verifySessionToken } from '@/lib/auth/session';
 
 export async function middleware(request: NextRequest) {
@@ -29,9 +35,15 @@ export async function middleware(request: NextRequest) {
 
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const session = await verifySessionToken(token);
-  if (session && canAccessRole(session.role, requiredRole)) return NextResponse.next();
-
   const { pathname, searchParams } = request.nextUrl;
+  if (
+    session &&
+    canAccessRole(session.role, requiredRole) &&
+    // Whoever has no other account hears from the page itself that it isn't theirs.
+    !(session.several && isClosedTo(session, pathname))
+  )
+    return NextResponse.next();
+
   const query = new URLSearchParams(searchParams);
   // Next.js adds this one to its own requests.
   query.delete('_rsc');
@@ -94,6 +106,8 @@ export const config = {
     '/leasing/:path*',
     '/tenants/:path*',
     '/owners/:path*',
+    '/team/:path*',
+    '/sandbox/:path*',
     '/leases/:path*',
     '/applications/:path*',
     '/payments/:path*',

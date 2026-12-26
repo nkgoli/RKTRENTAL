@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import type { MaintenancePriority, MaintenanceStatus } from '@prisma/client';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import {
   getMaintenanceEditor,
   MaintenanceError,
@@ -12,7 +12,7 @@ import { repairChanged } from '@/lib/notifications/repair-news';
 import { updateRequest } from '@/components/maintenance/request-actions';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('REPAIRS');
   const { id } = await params;
   const form = await request.formData();
   const value = (name: string) => String(form.get(name) ?? '').trim();

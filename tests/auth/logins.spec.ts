@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
 import { createDraft, createHome } from '../db/home';
 import { fits, ready, seen, sign, signInTo } from '../lease-create/editor';
+import { choosePassword, desktop, device, openEmail, phone } from './by-email';
 
 /** Logins and leases by email, as a sandbox has them: nothing leaves, every email can be opened. */
 
@@ -11,8 +12,6 @@ const client = new PrismaClient();
 test.afterAll(() => client.$disconnect());
 
 const PASSWORD = { manager: 'MorganDemo#2026', owner: 'OliveDemo#2026', tenant: 'NiaDemo#2026' };
-const desktop = { width: 1280, height: 900 };
-const phone = { width: 390, height: 844 };
 
 /** A landlord per test: what people signed has to stay, and no other test comes across it. */
 async function office() {
@@ -32,45 +31,6 @@ async function office() {
     data: { organizationId, name: 'Nia Newcomer', email: address('nia') },
   });
   return { home, manager, nia: { ...nia, email: nia.email! }, address };
-}
-
-/** Somebody else, on a device of their own. */
-const device = async (browser: Browser, viewport = desktop) =>
-  (await browser.newContext({ viewport })).newPage();
-
-/** Opens a kept email from the page that lists it, and says where its button leads. */
-async function openEmail(view: Locator, subject: string | RegExp, button: string) {
-  const [mail] = await Promise.all([view.page().waitForEvent('popup'), view.click()]);
-  await expect(mail.getByRole('heading', { level: 1 })).toHaveText(subject);
-  const link = mail.frameLocator('iframe').getByRole('link', { name: button });
-  await expect(link).toBeVisible();
-  const href = (await link.getAttribute('href'))!;
-  await mail.setViewportSize(phone);
-  await seen(mail);
-  await fits(mail);
-  // The email itself, as a phone shows it.
-  const id = new URL(mail.url()).pathname.split('/').at(-1);
-  const { html } = await client.emailDelivery.findUniqueOrThrow({ where: { id } });
-  await mail.setContent(html!);
-  await seen(mail);
-  await fits(mail);
-  await mail.close();
-  return href;
-}
-
-async function choosePassword(page: Page, link: string, name: string, password: string) {
-  await page.goto(link);
-  await expect(page.getByRole('heading', { name: `Welcome, ${name}` })).toBeVisible();
-  await seen(page);
-  await fits(page);
-  const field = page.getByLabel('Choose a password');
-  await field.fill('short');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(field).toBeFocused();
-  await expect(field).toHaveAttribute('aria-invalid', 'true');
-  await field.fill(password);
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page).not.toHaveURL(/\/welcome\//);
 }
 
 /** In the dialog that shows who signs. */
@@ -107,11 +67,13 @@ test('a new tenant and the owner sign a lease from their emails', async ({ page,
   const signers = page.getByRole('list', { name: 'Signers' });
   const emailTo = (name: string) => signers.getByRole('link', { name: `View email to ${name}` });
   const forNia = await openEmail(
+    client,
     emailTo(nia.name),
     `Your lease for ${place} is ready to sign`,
     'Review and sign',
   );
   const forOlive = await openEmail(
+    client,
     emailTo(owner.name),
     `The lease for ${place} is ready to sign`,
     'Review and sign',
@@ -141,6 +103,7 @@ test('a new tenant and the owner sign a lease from their emails', async ({ page,
   await expect(latest).not.toHaveAttribute('href', first);
   await expect(latest).toHaveAccessibleName(`View email to ${owner.name}`);
   const reminder = await openEmail(
+    client,
     latest,
     `Reminder: the lease for ${place} is ready to sign`,
     'Review and sign',
@@ -188,6 +151,7 @@ test('a tenant is invited from their page, and invited again when their email ch
   await login.getByRole('button', { name: 'Send invite' }).click();
   await expect(login).toContainText('Invited');
   const invite = await openEmail(
+    client,
     login.getByRole('link', { name: `View email to ${nia.name}` }),
     /^Your login for /,
     'Choose a password',
@@ -275,6 +239,7 @@ test('an owner is added, given a property and invited, and starts over with a ne
     await fits(page);
   }
   const invite = await openEmail(
+    client,
     row(zoe.name).getByRole('link', { name: `View email to ${zoe.name}` }),
     `Your login for ${property.name}`,
     'Choose a password',
@@ -346,6 +311,7 @@ test('one email and one password open the homes of two landlords', async ({ page
     const login = landlord.locator('#login');
     await login.getByRole('button', { name: 'Send invite' }).click();
     const link = await openEmail(
+      client,
       login.getByRole('link', { name: `View email to ${nia.name}` }),
       /^Your login for /,
       'Choose a password',
@@ -437,6 +403,7 @@ test('a manager sees whether email works', async ({ page }) => {
   const channels = page.getByRole('region', { name: 'Email and texts' });
   await channels.getByRole('button', { name: 'Send test email' }).click();
   const link = await openEmail(
+    client,
     channels.getByRole('link', { name: 'View email to you' }),
     'Test email from RocketRental',
     'Open RocketRental',

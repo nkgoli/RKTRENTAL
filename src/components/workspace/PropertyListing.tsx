@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { WayTo } from '@/components/shell/WayTo';
 import { Badge, Card, CardHeader, Dots, Table } from '@/components/ui';
 import type { PropertyDetail } from '@/lib/properties/data';
 import type { PropertyWorkspaceReturns } from '@/lib/metrics/queries';
@@ -27,13 +28,17 @@ export async function PropertyListing({
     </section>;
   }
 
-  if (!units.length) return <EmptyState title="No units to compare yet" action="Add unit" href={`/properties/${property.id}#add-unit`} />;
+  // Whoever can change a property adds its homes.
+  const edits = `/properties/${property.id}/edit`;
+  if (!units.length) return <WayTo page={edits} instead={<EmptyState title="No units to compare yet" />}>
+    <EmptyState title="No units to compare yet" action="Add unit" href={`/properties/${property.id}#add-unit`} />
+  </WayTo>;
 
   const hasConfiguration = units.some((unit) => unit.bedrooms != null || unit.bathrooms != null);
   const priced = units.filter((unit) => unit.marketRent != null).length;
   return <Card flush>
     <CardHeader title="Market rent by unit" action={<span className={styles.count}>{priced} of {units.length} with market rent</span>} />
-    {!hasConfiguration && <p className={styles.intro}><Link href={`/properties/${property.id}#units`}>Add unit details →</Link></p>}
+    {!hasConfiguration && <WayTo page={edits}><p className={styles.intro}><Link href={`/properties/${property.id}#units`}>Add unit details →</Link></p></WayTo>}
     <div className={styles.tableWrap} role="region" aria-label="Market rent by unit table" tabIndex={0}>
       <Table mobile="cards" aria-label="Market rent by unit">
         <thead><tr><th scope="col">Unit</th>{hasConfiguration && <th scope="col">Configuration</th>}<th scope="col" className="num">Current / listed</th><th scope="col" className="num">Market rent</th><th scope="col" className="num">Gap / month</th><th scope="col">Status</th><th scope="col" aria-label="Compare rentals" /></tr></thead>

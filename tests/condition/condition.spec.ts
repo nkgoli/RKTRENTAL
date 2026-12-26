@@ -162,7 +162,7 @@ test('both sides walk through a home as somebody moves in and out', async ({ pag
 
   // It waits on Today, and the last one to confirm is asked once more.
   await page.goto('/dashboard');
-  const task = page.getByRole('listitem').filter({ hasText: 'Move-in condition to confirm' });
+  const task = page.getByRole('listitem').filter({ hasText: 'Condition to confirm' });
   await task.getByRole('link', { name: /^Review/ }).click();
   await expect(room(page, 'Bathroom').getByText('Loose tile behind the door')).toBeVisible();
   await confirm(page).click();

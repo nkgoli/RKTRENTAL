@@ -1,24 +1,24 @@
 # Applicant invitations and submission
 
-Managers invite somebody from a home in **Leasing**, from **Applications → Invite** or from the property's Applications tab. One press makes the invitation and sends its email (`invitePerson` in `src/lib/leasing/invite.ts`). Property and unit context carries into the form and is checked again on the server. An invitation needs a full name, one valid email address, and a unit belonging to an active property in the manager's organization. Inviting the same person to the same home again sends the email again, with a new link if the old one has expired.
+Managers, and helpers who do the leasing, invite somebody from a home in **Leasing**, from **Applications → Invite** or from the property's Applications tab. One press makes the invitation and sends its email (`invitePerson` in `src/lib/leasing/invite.ts`). Property and unit context carries into the form and is checked again on the server. An invitation needs a full name, one valid email address, and a unit belonging to an active property in their organization. Inviting the same person to the same home again sends the email again, with a new link if the old one has expired.
 
 Somebody who sees a home on its [public page](../ux/places.md#listings) invites themselves: **Apply** there asks for a name and an email address and sends the same invitation to it. `createdBy` is `listing` then. The page has no **Apply** as long as email or the settings below are missing. At most 60 of these emails leave a day for one home.
 
 ## Routes and behavior
 
-| Route                                      | Purpose                                                                                |
-| ------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `/leasing?home=…`                          | Inviting somebody to the home that is open                                             |
-| `/applications/send?propertyId=…&unitId=…` | Inviting somebody to any home, with validated preselection                             |
-| `/applications/invitations/[id]`           | Private manager preview, copy, intentional send/retry, status and expired-link renewal |
-| `/applications/invitations`                | Paginated invitation history with property/unit filters                                |
-| `/applications` and property Applications  | Recent invitations, saved drafts and submission status alongside existing reviews      |
-| `/apply/[token]`                           | Public, invitation-scoped form, saved draft and submission receipt                     |
-| `/apply/[token]/email`                     | Sandbox only: the email somebody would have got who asked for a link                   |
-| `/rent/[landlord]/[home]/apply`            | Public: asking for a link to apply                                                     |
-| `POST /api/applications/invitations`       | Authenticated manager creation                                                         |
-| `POST /api/applications/invitations/[id]`  | Authenticated manager send or renewal                                                  |
-| `POST /api/applications/submit`            | Token-authorized draft save or submission                                              |
+| Route                                      | Purpose                                                                           |
+| ------------------------------------------ | --------------------------------------------------------------------------------- |
+| `/leasing?home=…`                          | Inviting somebody to the home that is open                                        |
+| `/applications/send?propertyId=…&unitId=…` | Inviting somebody to any home, with validated preselection                        |
+| `/applications/invitations/[id]`           | Private preview, copy, intentional send/retry, status and expired-link renewal    |
+| `/applications/invitations`                | Paginated invitation history with property/unit filters                           |
+| `/applications` and property Applications  | Recent invitations, saved drafts and submission status alongside existing reviews |
+| `/apply/[token]`                           | Public, invitation-scoped form, saved draft and submission receipt                |
+| `/apply/[token]/email`                     | Sandbox only: the email somebody would have got who asked for a link              |
+| `/rent/[landlord]/[home]/apply`            | Public: asking for a link to apply                                                |
+| `POST /api/applications/invitations`       | Creation, for whoever does the leasing                                            |
+| `POST /api/applications/invitations/[id]`  | Send or renewal, for whoever does the leasing                                     |
+| `POST /api/applications/submit`            | Token-authorized draft save or submission                                         |
 
 `ApplicationInvitation` is separate from `Application`. Invitations and saved drafts do not enter screening, household, lease or submitted-application counts. On submission, a transaction creates exactly one `SUBMITTED` application and links it to the invitation. Existing single-applicant grouping and review behavior remains intact. The applicant may correct their full name; email and unit are bound to the invitation. To submit, they give a phone number, the day they want to move in and their monthly income; a saved draft can leave these out. Nothing else is asked.
 
@@ -53,12 +53,12 @@ No invitation UI labels SMTP acceptance as delivered. There is no delivery webho
 
 ## Access and replay protections
 
-- Every manager read/write requires the current manager role and organization scope. Owner, tenant and admin roles cannot invoke these manager operations. Unit/property membership and active-property status are checked server-side; composite database foreign keys enforce organization membership.
+- Every read/write of the landlord's side requires the manager role or the leasing area (`requireArea('LEASING')`) as it is now, and organization scope. Other helpers and the owner, tenant and admin roles cannot invoke these operations. Unit/property membership and active-property status are checked server-side; composite database foreign keys enforce organization membership.
 - Tokens contain 32 cryptographically random bytes, expose no applicant or scope identifiers, and expire after seven days. The lookup uses a SHA-256 hash; recoverable copies are authenticated ciphertext. A token authorizes only that invitation. Treat the link as a bearer secret and share it only with its applicant.
 - Public pages disable caching, indexing and referrer propagation. Configure reverse-proxy/access-log redaction for `/apply/*` and avoid collecting these URLs in analytics. Applicant POSTs carry the token in the JSON body.
 - Request keys and unique constraints protect creation and send replays. The same normalized email/unit pair returns the existing invitation, including after submission. This version supports one invitation/application cycle per email/unit pair; it does not start a second application cycle for that pair.
 - Database row locks serialize saves, submissions, renewals and send claims. Submitted data cannot be changed by a late draft. Repeated/concurrent submissions return the existing receipt. A committed send claim precedes the external transport call; process failure never triggers a blind resend.
-- An expired, unsubmitted link can be renewed by a manager. Renewal increments its generation and invalidates the old token. Old-generation sends and repeated renewal requests are rejected. A pending/uncertain send blocks renewal as well.
+- An expired, unsubmitted link can be renewed by whoever does the leasing. Renewal increments its generation and invalidates the old token. Old-generation sends and repeated renewal requests are rejected. A pending/uncertain send blocks renewal as well.
 - Successful/sandbox sends have a one-minute resend interval. Each link generation permits at most ten email attempts, including unavailable/failed attempts. The valid link remains available for copying at that limit.
 - JSON schemas reject injected organization, unit, email and consent fields on applicant submission. Same-origin checks apply to all POST endpoints. Invalid, expired and inactive public links share a generic unavailable page.
 

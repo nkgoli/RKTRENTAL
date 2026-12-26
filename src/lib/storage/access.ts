@@ -1,3 +1,4 @@
+import { AREAS, may, type Area } from '@/lib/auth/areas';
 import { buildLeaseAccessWhere } from '@/lib/auth/policy';
 import type { FileActor, FileTarget, StoredDocument } from './types';
 import { forbiddenError } from './types';
@@ -35,10 +36,36 @@ export interface TargetLookup {
 }
 type Who = { organizationId: string; tenantId?: string; ownerId?: string };
 
+/** Where a helper adds files, arranges them and takes them away. */
+const KEPT_BY: Record<FileTarget['kind'], readonly Area[]> = {
+  lease: ['LEASING'],
+  property: ['LEASING', 'REPAIRS'],
+  unit: ['LEASING', 'REPAIRS'],
+  expense: ['MONEY'],
+  deduction: ['MONEY'],
+  condition: AREAS,
+};
+
+/** Whose work a file belongs to. What a home looks like, everybody on the team sees. */
+function areasOf(doc: StoredDocument): readonly Area[] {
+  if (doc.expenseId || doc.depositDeductionId || doc.depositLetterOf) return ['MONEY'];
+  if (doc.maintenancePhoto) return ['REPAIRS'];
+  if (doc.conditionEntryId) return AREAS;
+  return doc.leaseId || doc.kind !== 'PHOTO' ? ['LEASING'] : AREAS;
+}
+
+/** What is kept from somebody, although they see others at the same place. */
+export const hiddenFrom = (actor: FileActor, doc: StoredDocument): boolean =>
+  actor.role === 'HELPER'
+    ? !may(actor, ...areasOf(doc))
+    : // Documents are attached to a shared lease, so ID files cannot be safely exposed to
+      // co-tenants until the schema records which tenant uploaded each one.
+      actor.role === 'TENANT' && doc.kind === 'ID';
+
 /** Pure rule over a TargetLookup — the unit-tested core. */
 export function createFileAccess(lookup: TargetLookup): FileAccess {
-  async function canAccessTarget(actor: FileActor, target: FileTarget): Promise<boolean> {
-    if (actor.role === 'MANAGER' || actor.role === 'OWNER') {
+  async function isTheirs(actor: FileActor, target: FileTarget): Promise<boolean> {
+    if (['MANAGER', 'HELPER', 'OWNER'].includes(actor.role)) {
       if (actor.role === 'OWNER' && !actor.subjectId) return false;
       const ownerId = actor.role === 'OWNER' ? actor.subjectId : undefined;
       if (target.kind === 'lease')
@@ -91,20 +118,20 @@ export function createFileAccess(lookup: TargetLookup): FileAccess {
     return false; // ADMIN and unknown roles get no file access, matching the lease API.
   }
   return {
-    canAccessTarget,
+    async canAccessTarget(actor, target) {
+      if (actor.role === 'HELPER' && !may(actor, ...KEPT_BY[target.kind])) return false;
+      return isTheirs(actor, target);
+    },
     async canAccessDocument(actor, doc) {
-      if (doc.organizationId !== actor.organizationId) return false;
-      // Documents are attached to a shared lease, so ID files cannot be safely exposed to
-      // co-tenants until the schema records which tenant uploaded each one.
-      if (actor.role === 'TENANT' && doc.kind === 'ID') return false;
-      if (doc.leaseId) return canAccessTarget(actor, { kind: 'lease', id: doc.leaseId });
-      if (doc.propertyId) return canAccessTarget(actor, { kind: 'property', id: doc.propertyId });
-      if (doc.unitId) return canAccessTarget(actor, { kind: 'unit', id: doc.unitId });
-      if (doc.expenseId) return canAccessTarget(actor, { kind: 'expense', id: doc.expenseId });
+      if (doc.organizationId !== actor.organizationId || hiddenFrom(actor, doc)) return false;
+      if (doc.leaseId) return isTheirs(actor, { kind: 'lease', id: doc.leaseId });
+      if (doc.propertyId) return isTheirs(actor, { kind: 'property', id: doc.propertyId });
+      if (doc.unitId) return isTheirs(actor, { kind: 'unit', id: doc.unitId });
+      if (doc.expenseId) return isTheirs(actor, { kind: 'expense', id: doc.expenseId });
       if (doc.conditionEntryId)
-        return canAccessTarget(actor, { kind: 'condition', id: doc.conditionEntryId });
+        return isTheirs(actor, { kind: 'condition', id: doc.conditionEntryId });
       if (doc.depositDeductionId)
-        return canAccessTarget(actor, { kind: 'deduction', id: doc.depositDeductionId });
+        return isTheirs(actor, { kind: 'deduction', id: doc.depositDeductionId });
       return false;
     },
   };

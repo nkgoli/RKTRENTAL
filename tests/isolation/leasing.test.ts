@@ -5,7 +5,7 @@ const KEY = '3f0f6d8e-2b1c-4f5a-9d3e-6a7b8c9d0e1f';
 const report = { income: '5000', credit: '710', background: 'clear', evictions: 'clear' };
 
 keepsLandlordsApart([
-  suite('leasing', () => import('@/app/(manager)/leasing/actions'), {
+  suite('leasing', () => import('@/app/(manager)/leasing/actions'), ['leasing'], {
     loadLeasingAction: { send: (of) => [of.unit.vacant] },
     loadMarketAction: { send: (of) => [of.unit.vacant], tells: /"lowCents"/ },
     loadListingAction: { send: (of) => [of.unit.vacant] },
@@ -13,7 +13,12 @@ keepsLandlordsApart([
       {
         send: (of) => [
           of.unit.vacant,
-          form({ rent: '1800', text: 'As good as new.', showsAddress: 'on', photos: of.file.view }),
+          form({
+            rent: '1800',
+            text: 'As good as new.',
+            showsAddress: 'on',
+            photos: of.file.view,
+          }),
         ],
       },
       // One that has none yet.
@@ -48,7 +53,7 @@ keepsLandlordsApart([
     remindOfferAction: { send: (of) => [of.offer] },
     answerOfferAction: { send: (of) => [of.offer, 'agreed'] },
   }),
-  suite('applications', () => import('@/app/(manager)/applications/actions'), {
+  suite('applications', () => import('@/app/(manager)/applications/actions'), ['leasing'], {
     requestScreening: {
       send: (of) => [
         form({
@@ -68,7 +73,7 @@ keepsLandlordsApart([
       ],
     },
   }),
-  suite('applications/result', () => import('@/app/(manager)/applications/result/route'), {
+  suite('applications/result', () => import('@/app/(manager)/applications/result/route'), [], {
     // It only says again what it was told.
     GET: {
       works: [],
@@ -85,6 +90,7 @@ keepsLandlordsApart([
   suite(
     'api/applications/[id]/promote',
     () => import('@/app/api/applications/[id]/promote/route'),
+    ['leasing'],
     {
       POST: [
         {
@@ -102,22 +108,28 @@ keepsLandlordsApart([
       ],
     },
   ),
-  suite('api/applications/invitations', () => import('@/app/api/applications/invitations/route'), {
-    POST: {
-      send: (of) => [
-        post('/api/applications/invitations', {
-          fullName: 'Nora New',
-          email: 'nora@invitations.example',
-          propertyId: of.property.court,
-          unitId: of.unit.vacant,
-          requestKey: KEY,
-        }),
-      ],
+  suite(
+    'api/applications/invitations',
+    () => import('@/app/api/applications/invitations/route'),
+    ['leasing'],
+    {
+      POST: {
+        send: (of) => [
+          post('/api/applications/invitations', {
+            fullName: 'Nora New',
+            email: 'nora@invitations.example',
+            propertyId: of.property.court,
+            unitId: of.unit.vacant,
+            requestKey: KEY,
+          }),
+        ],
+      },
     },
-  }),
+  ),
   suite(
     'api/applications/invitations/[id]',
     () => import('@/app/api/applications/invitations/[id]/route'),
+    ['leasing'],
     {
       POST: [
         {
@@ -143,10 +155,10 @@ keepsLandlordsApart([
       ],
     },
   ),
-  suite('api/applications/submit', () => import('@/app/api/applications/submit/route'), {
+  suite('api/applications/submit', () => import('@/app/api/applications/submit/route'), [], {
     POST: { nobodys: 'Whoever has the link of an invitation applies with it, without a login.' },
   }),
-  suite('notifications', () => import('@/app/(manager)/notifications/actions'), {
+  suite('notifications', () => import('@/app/(manager)/notifications/actions'), ['books'], {
     openReminder: { send: (of) => [of.lease.signed] },
     previewReminder: {
       send: (of) => [
@@ -155,26 +167,29 @@ keepsLandlordsApart([
         { recipients: [{ tenantId: of.tenant.tess, subject: 'Rent', body: 'Please pay.' }] },
       ],
     },
-    dispatchReminder: { send: (of) => [of.preview, KEY] },
+    // Only whoever has looked at a reminder sends it, and this one was the manager.
+    dispatchReminder: { by: [], send: (of) => [of.preview, KEY] },
     reminderHistory: { send: (of) => [of.lease.neighbor] },
     reconcileReminder: { send: (of) => [of.attempt] },
   }),
   suite(
     'notifications/automatic',
     () => import('@/app/(manager)/notifications/automatic/actions'),
+    [],
     {
       setNoticeAction: [{ send: () => ['RENT_DUE', true] }, { send: () => ['RENT_LATE', false] }],
     },
   ),
-  suite('api/notifications/outbox', () => import('@/app/api/notifications/outbox/route'), {
+  suite('api/notifications/outbox', () => import('@/app/api/notifications/outbox/route'), [], {
     GET: { send: () => [] },
   }),
-  suite('api/notifications/run', () => import('@/app/api/notifications/run/route'), {
+  suite('api/notifications/run', () => import('@/app/api/notifications/run/route'), [], {
     POST: { send: () => [] },
   }),
   suite(
     'api/payment-reminders/preview',
     () => import('@/app/api/payment-reminders/preview/route'),
+    ['books'],
     {
       POST: {
         send: (of) => [
@@ -186,6 +201,7 @@ keepsLandlordsApart([
   suite(
     'api/payment-reminders/dispatch',
     () => import('@/app/api/payment-reminders/dispatch/route'),
+    [],
     {
       POST: {
         send: (of) => [
@@ -197,6 +213,7 @@ keepsLandlordsApart([
   suite(
     'api/payment-reminders/history',
     () => import('@/app/api/payment-reminders/history/route'),
+    ['books'],
     {
       GET: {
         send: (of) => [get('/api/payment-reminders/history', { leaseId: of.lease.neighbor })],
@@ -206,13 +223,14 @@ keepsLandlordsApart([
   suite(
     'api/payment-reminders/reconcile',
     () => import('@/app/api/payment-reminders/reconcile/route'),
+    ['books'],
     {
       POST: {
         send: (of) => [post('/api/payment-reminders/reconcile', { attemptId: of.attempt })],
       },
     },
   ),
-  suite('integrations', () => import('@/app/(manager)/integrations/actions'), {
+  suite('integrations', () => import('@/app/(manager)/integrations/actions'), [], {
     connectAction: {
       send: () => [form({ kind: 'SCREENING', provider: 'checkr', name: 'Checkr' })],
     },
@@ -230,6 +248,7 @@ keepsLandlordsApart([
   suite(
     'components/workspace/panels/leasing',
     () => import('@/components/workspace/panels/leasing/actions'),
+    ['leasing'],
     {
       saveApplicationSettingsAction: {
         send: (of) => [
@@ -242,6 +261,7 @@ keepsLandlordsApart([
         ],
       },
       createPropertyChargeAction: {
+        by: ['books'],
         send: (of) => [
           form({
             propertyId: of.property.court,

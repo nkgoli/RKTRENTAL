@@ -8,6 +8,7 @@ import { MockPaymentsProvider } from '@/lib/providers/mock';
 import type { PaymentAnswer, PaymentsProvider } from '@/lib/providers/types';
 import { loadTenantPayView } from '@/lib/tenant-pay';
 import { createLandlord, d } from './landlord';
+import { notesOn } from './notes';
 
 /** Knows how these payments ended, and none of the others. */
 class Bank extends MockPaymentsProvider {
@@ -69,10 +70,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('bank payments (PostgreS
     const due = async () =>
       (await loadTenantPayView(organizationId, tenantId, now, client))!.amountDue.totalDueCents;
     const notes = async () =>
-      (await client.leaseEvent.findMany({ where: { leaseId } })).map(({ actorName, message }) => [
-        actorName,
-        message,
-      ]);
+      (await notesOn(client, { leaseId })).map(({ actorName, message }) => [actorName, message]);
     return { id, organizationId, reference, stored, due, notes };
   }
   const manager = { organizationId: '', name: 'Jordan Mills' };

@@ -21,6 +21,7 @@ const seedDemoPasswords =
   process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO_PASSWORDS === '1';
 const demoPasswords = {
   'seed-jordan-mills': 'JordanDemo#2026',
+  'seed-robin-hale': 'RobinDemo#2026',
   'seed-alex-rivera': 'AlexDemo#2026',
 };
 
@@ -550,6 +551,15 @@ async function createSample(
         name: 'Jordan Mills',
         phone: '(512) 555-0100',
         role: 'MANAGER',
+      },
+      {
+        id: 'seed-robin-hale',
+        organizationId,
+        email: 'robin.hale@rocketrental.example',
+        name: 'Robin Hale',
+        phone: '(512) 555-0101',
+        role: 'HELPER',
+        areas: ['REPAIRS'],
       },
       {
         id: 'seed-alex-rivera',

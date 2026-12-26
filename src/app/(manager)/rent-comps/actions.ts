@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { unstable_rethrow } from 'next/navigation';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { parseRent } from '@/lib/comps/core';
 import { COMPS_REVALIDATION_PATHS } from '@/lib/comps/navigation';
 import { applyMarketRent, clearUnitComps, listPricingUnits } from '@/lib/comps/service';
@@ -23,7 +23,7 @@ function revalidateCompsViews() {
 /** Sets the unit's market rent from the comps screen and records who applied it and when. */
 export async function applyRentAction(_prev: ApplyState, formData: FormData): Promise<ApplyState> {
   // Keep framework authentication/authorization redirects outside recoverable data errors.
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const unitId = String(formData.get('unitId') ?? '');
   try {
     if (!(await listPricingUnits(session.organizationId)).some((unit) => unit.id === unitId))
@@ -69,7 +69,7 @@ export async function applyRentAction(_prev: ApplyState, formData: FormData): Pr
 }
 
 export async function refreshCompsAction(formData: FormData) {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   clearUnitComps(session.organizationId, String(formData.get('unitId') ?? ''));
   revalidateCompsViews();
 }

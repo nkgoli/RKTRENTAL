@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/RouteStates';
 import { Avatar, Badge, Dots, KanbanBoard, KanbanColumn, Ticket } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import {
   listMaintenancePage,
   parseMaintenanceQuery,
@@ -95,7 +95,7 @@ export default async function MaintenancePage({
 }: {
   searchParams: Promise<{ propertyId?: string; unitId?: string } & MaintenanceListParams>;
 }) {
-  const [session, params] = await Promise.all([requireManagerRole(), searchParams]);
+  const [session, params] = await Promise.all([requireArea('REPAIRS'), searchParams]);
   const scope = scopeFilterFrom(params);
   const query = parseMaintenanceQuery(params);
   const list = await listMaintenancePage(session.organizationId, scope, query);

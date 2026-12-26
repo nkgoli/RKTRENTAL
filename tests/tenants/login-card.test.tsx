@@ -34,6 +34,7 @@ const show = (login: Partial<TenantLogin> = {}, mode: 'live' | 'sandbox' | 'off'
         name="Alex Wu"
         login={{ ...none, ...login }}
         mode={mode}
+        setUp
         editHref="/tenants/tenant/edit"
       />
     </ToastProvider>,

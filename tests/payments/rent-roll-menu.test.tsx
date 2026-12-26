@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 // read or written.
 const mocks = vi.hoisted(() => ({ overview: vi.fn(), lateFee: vi.fn(), refund: vi.fn() }));
 vi.mock('@/lib/auth/access', () => ({
-  requireManagerRole: async () => ({ organizationId: 'org' }),
+  requireArea: async () => ({ organizationId: 'org', role: 'MANAGER' }),
 }));
 vi.mock('@/components/workspace/ScopeLine', () => ({ ScopeLine: () => null }));
 vi.mock('@/lib/ledger', async (original) => ({

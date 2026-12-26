@@ -121,6 +121,7 @@ export async function settleUnanswered(
     await recordLeaseEvents(tx, organizationId, row.leaseId, [
       {
         kind: 'NOTE',
+        area: 'MONEY',
         actorName: name,
         message: `Payment marked as ${outcome}: ${paymentSummary(payment)}`,
       },

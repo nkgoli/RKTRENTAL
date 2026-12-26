@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Dots } from '@/components/ui/Dots';
 import { Alert } from '@/components/ui/Feedback';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { enterDueCosts, listRepeating } from '@/lib/expenses/repeats';
 import { repeatingView } from '@/lib/expenses/view';
 import { listMortgages } from '@/lib/mortgages/service';
@@ -58,7 +58,7 @@ type SearchParams = Promise<{
 }>;
 
 export default async function ReturnsPage({ searchParams }: { searchParams: SearchParams }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('MONEY');
   const params = await searchParams;
   const now = new Date();
   await enterDueCosts({ organizationId: session.organizationId, now });

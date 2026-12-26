@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ session: vi.fn(), save: vi.fn(), remove: vi.fn() }));
-vi.mock('@/lib/auth/access', () => ({ requireManagerRole: mocks.session }));
+vi.mock('@/lib/auth/access', () => ({ requireArea: mocks.session }));
 vi.mock('@/lib/mortgages/service', () => ({
   MortgageError: class extends Error {},
   saveMortgage: mocks.save,

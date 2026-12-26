@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ session: vi.fn(), money: vi.fn(), costs: vi.fn() }));
-vi.mock('@/lib/auth/access', () => ({ requireManagerRole: mocks.session }));
+vi.mock('@/lib/auth/access', () => ({ requireArea: mocks.session }));
 vi.mock('@/lib/money/load', () => ({ loadMoney: mocks.money }));
 vi.mock('@/lib/money/costs', () => ({ loadCosts: mocks.costs }));
 

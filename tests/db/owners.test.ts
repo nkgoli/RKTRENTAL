@@ -1,17 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaClient, type UserRole } from '@prisma/client';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { acceptInvite, landingPage, readInvite } from '@/lib/auth/accounts';
+import { acceptInvite, EmailTakenError, landingPage, readInvite } from '@/lib/auth/accounts';
 import { hashPassword } from '@/lib/auth/password';
 import { hydrateCurrentSession } from '@/lib/auth/server-session';
 import type { OpenChannel } from '@/lib/mail/channel';
-import {
-  EmailTakenError,
-  inviteOwner,
-  listOwnerRows,
-  removeOwner,
-  saveOwner,
-} from '@/lib/owners/service';
+import { inviteOwner, listOwnerRows, removeOwner, saveOwner } from '@/lib/owners/service';
 import { propertiesDb } from '@/lib/properties/data';
 import { rolledBack } from './rolled-back';
 

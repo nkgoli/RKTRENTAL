@@ -5,7 +5,7 @@ import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { scopeFilterFrom, scopeQuery, type ScopeFilter } from '@/lib/workspace/scope';
 import { Avatar, Badge, Card, Dots, Tabs } from '@/components/ui';
 import { Pagination } from '@/components/ui/Pagination';
-import { requireManagerRole } from '@/lib/auth/access';
+import { requireArea } from '@/lib/auth/access';
 import { isSigned } from '@/lib/esign/types';
 import { formatMoney, initials, unitName, wholeDays } from '@/lib/properties/format';
 import { endsWithin, isPastLease, nextLeases, nextStarts } from '@/lib/leases/current';
@@ -68,7 +68,7 @@ export default async function LeasesPage({
     notice?: string;
   }>;
 }) {
-  const session = await requireManagerRole();
+  const session = await requireArea('LEASING');
   const params = await searchParams;
   const tab: Tab = tabs.includes(params.tab as Tab) ? (params.tab as Tab) : 'active';
   const q = (params.q ?? '').trim();

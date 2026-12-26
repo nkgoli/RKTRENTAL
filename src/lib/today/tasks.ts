@@ -1,8 +1,10 @@
-import { AT_NAME, conditionPath } from '@/lib/condition/core';
+import { may, type Member } from '@/lib/auth/areas';
+import { conditionPath } from '@/lib/condition/core';
 import { depositPath } from '@/lib/deposits/core';
 import {
   bookedDay,
   faceOf,
+  looksOf,
   monthDay,
   movesOf,
   shortDay,
@@ -17,6 +19,8 @@ import type { RepairStage } from '@/lib/maintenance/stages';
 
 /** Everything that waits for the one who looks, and what comes next. */
 export type Today = {
+  /** Who that is, by what they may work on. */
+  who: Member;
   homes: Homes;
   /** Leases that wait for their own signature. */
   toSign: { lease: string; home: string; who: string; sent: string }[];
@@ -113,9 +117,11 @@ function tasksAt(
   home: Home,
   toSign: Today['toSign'],
   today: string,
+  worksOn: Member,
 ): { now: Task[]; next: Task[] } {
   const now: Task[] = [];
   const next: Task[] = [];
+  const looks = looksOf(worksOn);
   const { lease, starts, draft, chosen } = home;
   const who = home.people[0]?.name ?? '';
   const until = addDays(today, AHEAD_DAYS);
@@ -124,19 +130,23 @@ function tasksAt(
     Boolean(day && day >= today && day <= until);
 
   type About = Pick<Task, 'what'> & Partial<Task>;
-  const task = (key: string, look: Look, day: string, about: About): Task => ({
-    key: `${key}:${home.id}`,
-    rank: 0,
-    day,
-    home,
-    look,
-    mark: faceOf(home, look, today).mark,
-    where: [building.name, who].filter(Boolean),
-    when: '',
-    act: null,
-    done: null,
-    ...about,
-  });
+  const task = (key: string, about: Look, day: string, more: About): Task => {
+    // Who moves in or out is worth knowing also for whoever doesn't work with the leases.
+    const look = looks.includes(about) ? about : looks[0];
+    return {
+      key: `${key}:${home.id}`,
+      rank: 0,
+      day,
+      home,
+      look,
+      mark: faceOf(home, look, today).mark,
+      where: [building.name, who].filter(Boolean),
+      when: '',
+      act: null,
+      done: null,
+      ...more,
+    };
+  };
   /** `day`: since when. */
   const waits = (rank: Rank, look: Look, day: string, about: About) =>
     now.push(task(rank, look, day, { rank: RANKS.indexOf(rank), when: ago(day, today), ...about }));
@@ -162,10 +172,11 @@ function tasksAt(
 
   for (const line of home.condition) {
     const { confirmed, closed } = line.progress ?? { confirmed: null, closed: true };
-    if (!closed && confirmed?.TENANT && !confirmed.LANDLORD)
+    const theirs = may(worksOn, 'LEASING', 'REPAIRS');
+    if (theirs && !closed && confirmed?.TENANT && !confirmed.LANDLORD)
       waits('confirm', 'leases', confirmed.TENANT, {
         key: `condition:${line.leaseId}:${line.at}`,
-        what: `${AT_NAME[line.at]} condition to confirm`,
+        what: 'Condition to confirm',
         where: [building.name, line.who[0]].filter(Boolean),
         act: { label: 'Review', href: conditionPath('LANDLORD', line) },
       });
@@ -256,12 +267,13 @@ function tasksAt(
     }
   }
 
-  if (lease?.leaves && lease.leaves < today)
-    waits('ended', 'leases', lease.leaves, {
-      what: 'Moved out',
-      act: { label: 'Record', href: movesOf(home) },
-    });
-  else if (soon(lease?.leaves)) comes('out', 'leases', lease.leaves, { what: 'Moves out' });
+  if (lease?.leaves && lease.leaves < today) {
+    if (may(worksOn, 'LEASING'))
+      waits('ended', 'leases', lease.leaves, {
+        what: 'Moved out',
+        act: { label: 'Record', href: movesOf(home) },
+      });
+  } else if (soon(lease?.leaves)) comes('out', 'leases', lease.leaves, { what: 'Moves out' });
   const after = starts ?? (lease?.next && !lease.next.same ? lease.next : null);
   if (soon(after?.from))
     comes('in', 'leases', after!.from, {
@@ -272,7 +284,7 @@ function tasksAt(
 }
 
 /** What waits now, the most pressing first, and what comes in the next days, by its day. */
-export function tasksOf({ homes, toSign, trouble, starting, online }: Today): {
+export function tasksOf({ who, homes, toSign, trouble, starting, online }: Today): {
   now: Task[];
   next: Task[];
 } {
@@ -285,6 +297,7 @@ export function tasksOf({ homes, toSign, trouble, starting, online }: Today): {
           home,
           toSign.filter((one) => one.home === home.id),
           homes.today,
+          who,
         ),
       ),
   );
@@ -295,7 +308,7 @@ export function tasksOf({ homes, toSign, trouble, starting, online }: Today): {
       rank: RANKS.indexOf(key),
       day: '',
       home: null,
-      look: 'rent',
+      look: looksOf(who)[0],
       when: '',
       done: null,
       ...about,

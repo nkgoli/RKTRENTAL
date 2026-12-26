@@ -157,10 +157,15 @@ function owedOnce(people: Pick<TenantRow, 'owes'>[], counted: Set<string>): numb
   return total;
 }
 
+/** What of a lease's ledger is read: all of it, or nothing for somebody who doesn't keep the books. */
+const NOTHING = { id: { in: [] as string[] } };
+
 export function organizationTenants(
   organizationId: string,
   client: PrismaClient = db,
   now: Date = new Date(),
+  /** Without `money` nobody owes anything, and is late with nothing. */
+  { money = true, files = {} }: { money?: boolean; files?: Prisma.DocumentWhereInput } = {},
 ) {
   if (!organizationId.trim()) throw new Error('organizationId is required');
   const today = todayUtc(now);
@@ -184,7 +189,9 @@ export function organizationTenants(
     const balances = await balancesFor(
       client,
       organizationId,
-      tenants.flatMap((t) => t.leases.map((l) => l.lease)).filter((l) => l.status !== 'DRAFT'),
+      money
+        ? tenants.flatMap((t) => t.leases.map((l) => l.lease)).filter((l) => l.status !== 'DRAFT')
+        : [],
       today,
     );
 
@@ -361,11 +368,11 @@ export function organizationTenants(
                   unit: { include: { property: true, leases: homeLeases } },
                   // Repair photos stay on their maintenance request, not in the lease's documents.
                   documents: {
-                    where: { maintenancePhoto: { is: null } },
+                    where: { ...files, maintenancePhoto: { is: null } },
                     orderBy: { createdAt: 'desc' },
                   },
-                  charges: { where: { dueDate: { lte: today } } },
-                  payments: { orderBy: { createdAt: 'desc' } },
+                  charges: { where: money ? { dueDate: { lte: today } } : NOTHING },
+                  payments: { where: money ? {} : NOTHING, orderBy: { createdAt: 'desc' } },
                   tenants: { include: { tenant: true } },
                 },
               },

@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { goesOn, nextStarts, runsThrough } from '@/lib/leases/current';
 import { toCents } from '@/lib/ledger/core';
@@ -6,7 +7,7 @@ import { unsettled } from '@/lib/ledger/store';
 import { loanPayments } from '@/lib/mortgages/service';
 import { actualPeriod, computeActualReturns, type ActualReturns, type PeriodError } from './actual';
 
-type Manager = Pick<AuthSession, 'organizationId' | 'role'>;
+type Manager = Pick<AuthSession, 'organizationId' | 'role' | 'areas'>;
 
 export type ActualReturnsRequest = { propertyId: string; from: string; to: string };
 
@@ -23,7 +24,7 @@ const cents = (value: { toString(): string } | null) => (value === null ? null :
 
 /**
  * Recorded returns for one property and an explicit inclusive day range. Pass only a trusted
- * server session (requireManagerRole); the organization always comes from it, never from the
+ * server session (requireArea); the organization always comes from it, never from the
  * request. Every query is filtered by that organization. `now` is injectable for tests.
  */
 export function actualReturnsService(
@@ -32,7 +33,7 @@ export function actualReturnsService(
   now = () => new Date(),
 ) {
   const organizationId = session.organizationId;
-  const allowed = session.role === 'MANAGER' && !!organizationId?.trim();
+  const allowed = may(session, 'MONEY') && !!organizationId?.trim();
 
   async function load(request: unknown): Promise<ActualReturnsResult> {
     if (!allowed) return { ok: false, code: 'FORBIDDEN' };

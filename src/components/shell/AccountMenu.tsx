@@ -5,6 +5,7 @@ import { useFormStatus } from 'react-dom';
 import { signOutAction } from '@/app/(auth)/sign-out/actions';
 import type { OwnDetails } from '@/lib/auth/own-details';
 import styles from './account-menu.module.css';
+import { useMember } from './member';
 import { YourDetails } from './YourDetails';
 
 function SignOutButton() {
@@ -30,13 +31,14 @@ export function AccountMenu({
   description?: string;
   /** The account's own pages. */
   links?: { label: string; href: string }[];
-  /** What a manager says about themselves. Nobody else can change it here. */
+  /** What somebody on the team says about themselves. Nobody else can change it here. */
   details?: OwnDetails;
   /** They have other accounts to go to. */
   several?: boolean;
   /** Settings of their own, above signing out. */
   children?: ReactNode;
 }) {
+  const { role } = useMember();
   const [open, setOpen] = useState(false);
   const [telling, setTelling] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -101,7 +103,7 @@ export function AccountMenu({
                 setTelling(true);
               }}
             >
-              Your details {!details.phone && <small>Add your phone</small>}
+              Your details {role === 'MANAGER' && !details.phone && <small>Add your phone</small>}
             </button>
           )}
           {several && (

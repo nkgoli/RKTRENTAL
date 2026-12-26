@@ -618,6 +618,7 @@ try {
     Write-Host ''
     Info "RocketRental is running at $url (sign in at $url/sign-in)"
     Write-Host '  Manager: jordan.mills@rocketrental.example / JordanDemo#2026'
+    Write-Host '  Helper:  robin.hale@rocketrental.example / RobinDemo#2026'
     Write-Host '  Tenant:  alex.rivera@email.com / AlexDemo#2026'
     Write-Host "  Server log: $appLog"
     Write-Host "  Other logs: $LogDir"

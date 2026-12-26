@@ -1,3 +1,4 @@
+import { leads, may, mayOpen, type Area, type Member } from '@/lib/auth/areas';
 import type { IconName } from './Icons';
 
 export type ManagerAction = {
@@ -9,14 +10,23 @@ export type ManagerAction = {
 };
 
 /** The four places of the app. Everything else is reached from one of them, or from the account. */
-export type PlaceKey = 'today' | 'homes' | 'money' | 'leasing';
-export type Place = { key: PlaceKey; label: string; href: string };
+export type PlaceKey = 'today' | 'homes' | 'repairs' | 'money' | 'leasing';
+export type Place = { key: PlaceKey; label: string; href: string; icon: IconName };
 export const PLACES: Place[] = [
-  { key: 'today', label: 'Today', href: '/dashboard' },
-  { key: 'homes', label: 'Homes', href: '/properties' },
-  { key: 'money', label: 'Money', href: '/money' },
-  { key: 'leasing', label: 'Leasing', href: '/leasing' },
+  { key: 'today', label: 'Today', href: '/dashboard', icon: 'today' },
+  { key: 'homes', label: 'Homes', href: '/properties', icon: 'homes' },
+  { key: 'money', label: 'Money', href: '/money', icon: 'money' },
+  { key: 'leasing', label: 'Leasing', href: '/leasing', icon: 'leasing' },
 ];
+const REPAIRS: Place = { key: 'repairs', label: 'Repairs', href: '/maintenance', icon: 'fix' };
+
+/** The places somebody has. Repairs are one of them for whoever has no books to keep. */
+export function placesOf(who: Member): Place[] {
+  const own = PLACES.filter(({ href }) => mayOpen(who, href));
+  return may(who, 'REPAIRS') && !may(who, 'MONEY')
+    ? [...own.slice(0, 2), REPAIRS, ...own.slice(2)]
+    : own;
+}
 
 export type ManagerPage = {
   label: string;
@@ -35,13 +45,21 @@ export type ManagerPage = {
 };
 
 export const MANAGER_PAGES: ManagerPage[] = [
-  { label: 'Today', href: '/dashboard', icon: 'today', place: 'today', words: 'home dashboard' },
+  {
+    label: 'Today',
+    href: '/dashboard',
+    icon: 'today',
+    place: 'today',
+    words: 'home dashboard',
+    whole: true,
+  },
   {
     label: 'Homes',
     href: '/properties',
     icon: 'homes',
     place: 'homes',
     words: 'properties units buildings',
+    whole: true,
   },
   { label: 'Tenants', href: '/tenants', icon: 'tenants', place: 'homes', words: 'people renters' },
   {
@@ -59,7 +77,14 @@ export const MANAGER_PAGES: ManagerPage[] = [
     words: 'maintenance open requests',
   },
   { label: 'Files', href: '/documents', icon: 'file', place: 'homes', words: 'documents photos' },
-  { label: 'Money', href: '/money', icon: 'money', place: 'money', words: 'income costs loans' },
+  {
+    label: 'Money',
+    href: '/money',
+    icon: 'money',
+    place: 'money',
+    words: 'income costs loans',
+    whole: true,
+  },
   {
     label: 'Returns',
     href: '/returns',
@@ -83,7 +108,14 @@ export const MANAGER_PAGES: ManagerPage[] = [
     words: 'schedule e tax return depreciation mortgage interest 1098 receipts',
     whole: true,
   },
-  { label: 'Leasing', href: '/leasing', icon: 'leasing', place: 'leasing', words: 'vacant renew' },
+  {
+    label: 'Leasing',
+    href: '/leasing',
+    icon: 'leasing',
+    place: 'leasing',
+    words: 'vacant renew',
+    whole: true,
+  },
   {
     label: 'Applications',
     href: '/applications',
@@ -114,6 +146,14 @@ export const MANAGER_PAGES: ManagerPage[] = [
     words: 'market comps',
   },
   { label: 'Rent comps', href: '/rent-comps', icon: 'tag', place: 'leasing', hidden: true },
+  {
+    label: 'Team',
+    href: '/team',
+    icon: 'tenants',
+    place: 'account',
+    actions: [{ label: 'Add person', href: '/team?add=1', primary: true, icon: 'plus' }],
+    words: 'people helpers staff users access roles permissions logins',
+  },
   {
     label: 'Owners',
     href: '/owners',
@@ -153,15 +193,37 @@ export const MANAGER_PAGES: ManagerPage[] = [
   { label: 'All sections', href: '/more', icon: 'list', place: 'account', hidden: true },
 ];
 
+type Addable = {
+  key: string;
+  label: string;
+  href: string;
+  icon: IconName;
+  /** Whose it is to add. Homes are for whoever runs the company. */
+  area?: Area;
+};
 /** What can be added from anywhere. A payment, a repair or a tenant opens beside the homes. */
-export const ADD: { key: string; label: string; href: string; icon: IconName }[] = [
-  { key: 'payment', label: 'Payment', href: '/properties?add=payment', icon: 'money' },
-  { key: 'repair', label: 'Repair', href: '/properties?add=repair', icon: 'fix' },
-  { key: 'cost', label: 'Cost', href: '/money?add=cost', icon: 'file' },
-  { key: 'tenant', label: 'Tenant', href: '/properties?add=tenants', icon: 'tenants' },
-  { key: 'lease', label: 'Lease', href: '/leases/new', icon: 'leasing' },
+export const ADD: Addable[] = [
+  {
+    key: 'payment',
+    label: 'Payment',
+    href: '/properties?add=payment',
+    icon: 'money',
+    area: 'MONEY',
+  },
+  { key: 'repair', label: 'Repair', href: '/properties?add=repair', icon: 'fix', area: 'REPAIRS' },
+  { key: 'cost', label: 'Cost', href: '/money?add=cost', icon: 'file', area: 'MONEY' },
+  {
+    key: 'tenant',
+    label: 'Tenant',
+    href: '/properties?add=tenants',
+    icon: 'tenants',
+    area: 'LEASING',
+  },
+  { key: 'lease', label: 'Lease', href: '/leases/new', icon: 'leasing', area: 'LEASING' },
   { key: 'home', label: 'Home', href: '/properties/new', icon: 'homes' },
 ];
+export const addable = (who: Member): Addable[] =>
+  ADD.filter(({ href, area }) => (area ? may(who, area) : mayOpen(who, href)));
 
 /** The tenant's pages. Home leads to all of them. */
 export const TENANT = {
@@ -210,5 +272,22 @@ export function findManagerPage(pathname: string): ManagerPage | undefined {
 }
 
 /** The place an address belongs to; the account's own pages belong to none. */
-export const placeOf = (pathname: string): Place | undefined =>
-  PLACES.find(({ key }) => key === findManagerPage(pathname)?.place);
+export function placeOf(pathname: string, places: readonly Place[] = PLACES): Place | undefined {
+  const page = findManagerPage(pathname);
+  return (
+    places.find(({ href }) => href === page?.href) ?? places.find(({ key }) => key === page?.place)
+  );
+}
+
+/** What a place or the account offers somebody, itself included. */
+export function pagesIn(key: Place['key'] | 'account', who: Member): ManagerPage[] {
+  const places = placesOf(who);
+  return MANAGER_PAGES.filter(
+    ({ href, place, hidden }) =>
+      !hidden && mayOpen(who, href) && (placeOf(href, places)?.key ?? place) === key,
+  );
+}
+
+/** Links somebody can follow. */
+export const forWhom = <Link extends { href: string }>(who: Member, links: readonly Link[]) =>
+  links.filter(({ href }) => leads(who, href));

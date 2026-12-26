@@ -6,6 +6,8 @@ export default defineConfig({
   oxc: { jsx: { runtime: 'automatic' } },
   test: {
     environment: 'node',
+    // Like a demo, whatever this computer's own .env says. A test of the real thing says so.
+    env: { ROCKETRENTAL_SANDBOX: 'true' },
     // A test that takes a second here can take ten on a small machine that is busy.
     testTimeout: 20_000,
     hookTimeout: 20_000,

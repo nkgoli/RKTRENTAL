@@ -10,7 +10,7 @@ import { AccountMenu } from './AccountMenu';
 import { EmailNotices } from './EmailNotices';
 import focus from './focus.module.css';
 import { Icon } from './Icons';
-import { TENANT, tenantTitle } from './nav';
+import { tenantBack, tenantTitle } from './nav';
 import { RoleNotice } from './RoleNotice';
 import { useSection } from './section';
 import styles from './tenant-shell.module.css';
@@ -56,7 +56,11 @@ export function TenantShell({
       <div className={`${focus.scope} ${styles.shell}`}>
         <header className={styles.bar} ref={bar}>
           {title && (
-            <a className={`${look.ghost} ${styles.back}`} href={TENANT.home} aria-label="Back">
+            <a
+              className={`${look.ghost} ${styles.back}`}
+              href={tenantBack(pathname)}
+              aria-label="Back"
+            >
               <Icon name="left" size={22} weight={2} />
             </a>
           )}

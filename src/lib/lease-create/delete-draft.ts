@@ -91,7 +91,7 @@ export async function deleteLeaseDraft(
             charges: true,
             payments: true,
             reminderPreviews: true,
-            autopaySettings: true,
+            autopayRuns: true,
           },
         },
       },
@@ -118,7 +118,7 @@ export async function deleteLeaseDraft(
       charges: lease._count.charges,
       payments: lease._count.payments,
       reminders: lease._count.reminderPreviews,
-      autopay: lease._count.autopaySettings,
+      autopay: lease._count.autopayRuns,
       pinnedDocuments,
       dependentRenewals,
     });

@@ -20,6 +20,7 @@ export const home = (id: string, over: Partial<Home> = {}): Home => ({
   dueCents: 185_000,
   gotCents: 185_000,
   year: [...Array<'none'>(6).fill('none'), 'paid', 'slow', 'paid', 'paid', 'paid', 'paid'],
+  autopay: [],
   lease: {
     id: `l-${id}`,
     from: '2026-07-01',

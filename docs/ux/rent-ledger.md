@@ -67,6 +67,13 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
   over (`onItsWay`), and `payRent` in `src/lib/tenant-pay/service.ts` takes one payment at a time for
   a lease, and never more than that. A form pays only for what it showed: once that has changed, it
   takes nothing.
+- **Autopay** (`src/lib/autopay`) belongs to a tenant and a home, so it goes on with the next lease.
+  `planAutopay` says what it takes and when, from the ledger: the rent of one due day, once
+  (`AutopayRun`), less what is paid, never above `Autopay.upTo` and never what was due before
+  `Autopay.since`. Parts (`share`) go before whoever pays the rest. `takeAutopay` puts the payment on
+  the ledger as on its way before it asks the provider for the money, with a key of the run's own, so
+  nobody pays twice when a server stops in between. A payment that was declined isn't tried again.
+  Rent it was too late for (`MISSED`) gets no automatic late fee.
 - A bank payment has an end even if the provider's message about it got lost. The hourly round asks
   the provider about payments older than two days, and after a week without an answer the manager can
   settle them (`src/lib/ledger/unanswered.ts`, `tests/db/unanswered-payments.test.ts`).

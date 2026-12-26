@@ -1,5 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
+import { loadAutopay, type AutopayHome, type PlannedPayment } from '@/lib/autopay/load';
+import { asPayments } from '@/lib/autopay/plan';
 import { db } from '@/lib/db/client';
 import { activeIntegration } from '@/lib/integrations/active';
 import { agreementText } from '@/lib/leases/core';
@@ -85,7 +87,6 @@ const askedFor = ({ lines, pendingCents }: AmountDue) =>
 export type SavedMethod = {
   id: string;
   type: PayMethodType;
-  label: string;
   last4: string | null;
   provider: string;
 };
@@ -97,9 +98,22 @@ export type TenantPayView = {
   propertyName: string;
   unitLabel: string;
   graceDays: number;
-  /** What the first rent that is open costs more after a day; null once that is added. */
+  /** What the first rent that is asked for costs more after a day; null once that is added. */
   lateFee: { chargeId?: string; cents: number; after: Date; automatic: boolean } | null;
+  /** What is asked for: neither what is on its way, nor what autopay is going to pay. */
   amountDue: AmountDue;
+  /** What they can pay by hand: also what autopay would. */
+  open: AmountDue;
+  autopay: {
+    /** The homes they rent, each with its autopay. */
+    homes: AutopayHome[];
+    /** What it pays next: their own payment first, then what roommates pay of the same rent. */
+    next: PlannedPayment[];
+    /** That is for rent that is open by now, so it is left out of what is asked for. */
+    covers: boolean;
+    /** It couldn't get rent that is asked for. */
+    failed: boolean;
+  };
   /** Goes back with the payment, see `payRent`. */
   asked: string;
   /** The lease being paid is over: this is what is left of it. */
@@ -112,16 +126,12 @@ export type TenantPayView = {
   next: { dueDate: Date; amountCents: number } | null;
   receipts: Receipt[];
   methods: SavedMethod[];
-  /** They had switched autopay on and have yet to read that it is gone. It never took a payment. */
-  hadAutopay: boolean;
   passFees: boolean;
   providerName: string;
 };
 
-const methodLabel = (type: string, last4: string | null) =>
-  `${type === 'card' ? 'Card' : 'Bank transfer'}${last4 ? ` ••••${last4}` : ''}`;
-
-async function passProcessingFees(organizationId: string, client: Client): Promise<boolean> {
+/** Whether a card's fee comes on top of what a tenant pays with it. */
+export async function passProcessingFees(organizationId: string, client: Client): Promise<boolean> {
   try {
     const { settings } = await activeIntegration(organizationId, 'payments', [], (args) =>
       client.providerConnection.findMany(args),
@@ -130,6 +140,24 @@ async function passProcessingFees(organizationId: string, client: Client): Promi
   } catch {
     return true;
   }
+}
+
+/** The ways to pay that a tenant has saved. */
+export async function savedMethods(
+  organizationId: string,
+  tenantId: string,
+  client: Client = db,
+): Promise<SavedMethod[]> {
+  const methods = await client.paymentMethod.findMany({
+    where: { organizationId, tenantId },
+    orderBy: { createdAt: 'asc' },
+  });
+  return methods.map(({ id, type, last4, provider }) => ({
+    id,
+    type: type === 'card' ? 'card' : 'ach',
+    last4,
+    provider,
+  }));
 }
 
 const withHome = {
@@ -289,13 +317,26 @@ function lateFeeOf({ lease, ledger }: Account, automatic: boolean): TenantPayVie
   return fee && { chargeId: rent.charge.id, ...fee, automatic };
 }
 
-/** What should have been paid by now, less what is on its way. */
-function overdueCents(due: AmountDue, now: Date): number {
-  const owed = due.lines
-    .filter((line) => line.dueDate.getTime() <= now.getTime())
-    .reduce((sum, line) => sum + line.outstandingCents, 0);
-  return Math.max(0, owed - due.pendingCents);
+/**
+ * An account without what autopay is going to pay: that is not asked for, just like what is on its way.
+ * Only rent that the ledger has by now can be part of it.
+ */
+function withAutopay(account: Account, planned: PlannedPayment[]) {
+  const { lease, ledger, due } = account;
+  const covered = planned.filter(
+    ({ leaseId, dueDate }) =>
+      leaseId === lease.id &&
+      due.lines.some((line) => line.kind === 'RENT' && line.dueDate.getTime() === dueDate.getTime()),
+  );
+  if (!covered.length) return { ...account, asks: due, covered };
+  const payments = [...ledger.payments, ...asPayments(covered)];
+  const asks = { ...buildAmountDue(ledger.charges, payments), pendingCents: due.pendingCents };
+  return { ...account, ledger: { ...ledger, payments }, asks, covered };
 }
+
+/** What should have been paid by now, less what is on its way. */
+const overdueCents = (due: AmountDue, now: Date): number =>
+  due.lines.reduce((sum, line) => (line.dueDate <= now ? sum + line.leftCents : sum), 0);
 
 export async function loadTenantPayView(
   organizationId: string,
@@ -318,27 +359,29 @@ export async function loadTenantPayView(
         account.lease.id === ahead ? openAccount(client, account.lease) : account,
       ),
     );
+  const homes = await loadAutopay(organizationId, tenantId, now, { client });
+  const planned = homes.flatMap((home) => home.planned);
+  const asked = accounts.map((account) => withAutopay(account, planned));
   // What has been owed longest comes first, so a balance from before a renewal is still payable.
   // What is left of a lease that is over comes last: it never stands in the way of the rent.
-  const account =
-    accounts
-      .filter(({ due }) => due.dueDate)
+  const firstOf = (dayOf: (account: (typeof asked)[number]) => Date | null) =>
+    asked
+      .filter(dayOf)
       .sort(
         (a, b) =>
-          Number(isOver(a)) - Number(isOver(b)) ||
-          a.due.dueDate!.getTime() - b.due.dueDate!.getTime(),
-      )[0] ??
-    accounts.find(({ lease }) => lease.id === current?.id) ??
-    accounts.find(({ due }) => due.pendingCents > 0) ??
-    accounts.at(-1)!;
-  const { lease, due } = account;
-  const others = accounts.filter((other) => other.lease.id !== lease.id);
-  const [methodRows, autopay, automatic] = await Promise.all([
-    client.paymentMethod.findMany({
-      where: { organizationId, tenantId },
-      orderBy: { createdAt: 'asc' },
-    }),
-    client.autopaySetting.count({ where: { organizationId, tenantId, enabled: true } }),
+          Number(isOver(a)) - Number(isOver(b)) || dayOf(a)!.getTime() - dayOf(b)!.getTime(),
+      )[0];
+  const account =
+    firstOf(({ asks }) => asks.dueDate) ??
+    firstOf(({ due }) => due.dueDate) ??
+    asked.find(({ lease }) => lease.id === current?.id) ??
+    asked.find(({ due }) => due.pendingCents > 0) ??
+    asked.at(-1)!;
+  const { lease, due, asks, covered } = account;
+  const others = asked.filter((other) => other.lease.id !== lease.id);
+  const [later] = planned;
+  const [methods, automatic] = await Promise.all([
+    savedMethods(organizationId, tenantId, client),
     lateFeesFrom(organizationId, client).then(Boolean),
   ]);
   const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
@@ -350,21 +393,32 @@ export async function loadTenantPayView(
     unitLabel: lease.unit.isImplicit ? '' : lease.unit.number,
     graceDays: daysOfGrace(feeTerms(lease)),
     lateFee: isOver(account) ? null : lateFeeOf(account, automatic),
-    amountDue: due,
+    amountDue: asks,
+    open: due,
     asked: askedFor(due),
     over: isOver(account),
-    alsoDueCents: others.reduce((sum, other) => sum + overdueCents(other.due, now), 0),
+    alsoDueCents: others.reduce((sum, other) => sum + overdueCents(other.asks, now), 0),
     settled: lastRentPaid(accounts.map(({ ledger }) => ledger)),
     next: rentAhead(accounts, now),
     receipts: buildReceipts(accounts.map(({ ledger }) => ledger)),
-    methods: methodRows.map((m) => ({
-      id: m.id,
-      type: m.type === 'card' ? 'card' : 'ach',
-      label: methodLabel(m.type, m.last4),
-      last4: m.last4,
-      provider: m.provider,
-    })),
-    hadAutopay: autopay > 0,
+    methods,
+    autopay: {
+      homes,
+      next: covered.length
+        ? covered
+        : planned.filter(({ dueDate }) => dueDate.getTime() === later.dueDate.getTime()),
+      covers: covered.length > 0,
+      failed: asks.lines.some(
+        ({ kind, leftCents, dueDate }) =>
+          kind === 'RENT' &&
+          leftCents > 0 &&
+          homes.some(
+            ({ on, leaseIds }) =>
+              leaseIds.includes(lease.id) &&
+              on?.failed.some((day) => day.getTime() === dueDate.getTime()),
+          ),
+      ),
+    },
     passFees: await passProcessingFees(organizationId, client),
     providerName: 'mock',
   };
@@ -380,10 +434,10 @@ export type PayRentResult = {
 };
 
 /** How long the other payments for a lease wait for one, with the provider's answer to it. */
-const ONE_AT_A_TIME = { maxWait: 10_000, timeout: 60_000 };
+export const ONE_AT_A_TIME = { maxWait: 10_000, timeout: 60_000 };
 
 /** `requires_action` is a bank that wants its customer to confirm, and there is no page for that. */
-const POSTED_AS: Record<PaymentResult['status'], PaymentStatusName> = {
+export const POSTED_AS: Record<PaymentResult['status'], PaymentStatusName> = {
   succeeded: 'SUCCEEDED',
   pending: 'PENDING',
   failed: 'FAILED',
@@ -667,12 +721,4 @@ export async function addPaymentMethod(
     last4,
   });
   return { methodId };
-}
-
-/** Switches off what a tenant had switched on, once they have read that autopay is gone. */
-export async function dropAutopay(organizationId: string, tenantId: string, client: Client = db) {
-  await client.autopaySetting.updateMany({
-    where: { organizationId, tenantId, enabled: true },
-    data: { enabled: false },
-  });
 }

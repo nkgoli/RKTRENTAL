@@ -77,6 +77,8 @@ export type LedgerPayment = {
   refundedAt?: Date | null;
   createdAt?: Date;
   providerReference?: string | null;
+  /** Autopay made it. */
+  autopayRunId?: string | null;
   paidWith?: PaidWithName | null;
   /** Of a check or a money order. */
   checkNumber?: string | null;
@@ -266,7 +268,7 @@ function firstLedgerMonth(
 }
 
 /** Rent that comes from the lease, unlike what a manager entered by hand. */
-const isLeaseRent = ({ kind, description }: LedgerCharge) =>
+export const isLeaseRent = ({ kind, description }: LedgerCharge) =>
   kind === 'RENT' && /^(rent|prorated):/.test(description ?? '');
 
 /**

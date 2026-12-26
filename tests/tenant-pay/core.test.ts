@@ -233,6 +233,7 @@ describe('receipts', () => {
             note: 'Traded for work',
           }),
           payment({ id: 'before', paidAt: d('2026-10-02') }),
+          payment({ id: 'by itself', paidAt: d('2026-10-01'), autopayRunId: 'run' }),
         ],
       },
     ]);
@@ -241,6 +242,7 @@ describe('receipts', () => {
       'Cash',
       undefined,
       undefined,
+      'Autopay',
     ]);
     expect(JSON.stringify(receipts)).not.toMatch(/Bounced|Traded/);
   });

@@ -6,12 +6,19 @@ import look from '@/components/look/look.module.css';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { useEarly } from '@/components/ui/early';
-import { cardFeeCents, formatUsd, MOCK_TOKENS } from '@/lib/tenant-pay/core';
+import {
+  cardFeeCents,
+  formatUsd,
+  lastDigits,
+  MOCK_TOKENS,
+  parseAmountCents,
+} from '@/lib/tenant-pay/core';
 import type { SavedMethod } from '@/lib/tenant-pay/service';
 import { Fact, Facts } from '../_components/Facts';
 import styles from '../tenant.module.css';
 import { addPaymentMethodAction } from './actions';
 import { PayIcon } from './PayIcon';
+import { nameOf, optionsOf, PayWith } from './PayWith';
 
 function AddMethodButton({ type }: { type: 'ach' | 'card' }) {
   const { pending } = useFormStatus();
@@ -22,60 +29,26 @@ function AddMethodButton({ type }: { type: 'ach' | 'card' }) {
   );
 }
 
-type Option = {
-  key: string;
-  type: 'card' | 'ach';
-  title: string;
-  detail: string;
-  token?: string;
-  methodId?: string;
-};
-
-const nameOf = (type: Option['type']) => (type === 'card' ? 'Card' : 'Bank transfer (ACH)');
-
-function parseAmountCents(value: string): number {
-  const cleaned = value.replace(/[$,\s]/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return 0;
-  const [dollars, fraction = ''] = cleaned.split('.');
-  return Number(dollars) * 100 + Number(fraction.padEnd(2, '0'));
-}
-
 export function PayForm({
   leaseId,
   asked,
   totalDueCents,
+  askedCents = totalDueCents,
   passFees,
   methods,
 }: {
   leaseId: string;
   asked: string;
+  /** The most that can be paid. */
   totalDueCents: number;
+  /** What it starts with: less than that where autopay pays the rest. */
+  askedCents?: number;
   passFees: boolean;
   methods: SavedMethod[];
 }) {
-  const options = useMemo<Option[]>(() => {
-    const saved: Option[] = methods.map((m) => ({
-      key: `saved:${m.id}`,
-      type: m.type,
-      title: nameOf(m.type),
-      detail: `${m.label} · Saved`,
-      methodId: m.id,
-    }));
-    const mock: Option[] = (['ach', 'card'] as const).map((type) => ({
-      key: `mock:${type}`,
-      type,
-      title: nameOf(type),
-      detail:
-        type === 'card'
-          ? `${MOCK_TOKENS[type].detail}${passFees ? '' : ' · No fee'}`
-          : `${MOCK_TOKENS[type].detail} · No fee · 1–2 days`,
-      token: MOCK_TOKENS[type].token,
-    }));
-    return [...saved, ...mock];
-  }, [methods, passFees]);
-
+  const options = useMemo(() => optionsOf(methods, passFees), [methods, passFees]);
   const [selectedKey, setSelectedKey] = useState(options[0].key);
-  const [amount, setAmount] = useState((totalDueCents / 100).toFixed(2));
+  const [amount, setAmount] = useState((askedCents / 100).toFixed(2));
   const [adding, setAdding] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -144,36 +117,17 @@ export function PayForm({
               Add a payment method
             </button>
           </div>
-          <fieldset className={styles.options} aria-labelledby="payment-method-title">
-            {options.map((option) => {
-              const fee =
-                option.type === 'card' && passFees
-                  ? ` · +${formatUsd(feeOf(amountValid ? amountCents : totalDueCents))} fee (2.9%)`
-                  : '';
-              return (
-                <label key={option.key} className={styles.option}>
-                  <input
-                    type="radio"
-                    name="pay-option"
-                    value={option.key}
-                    checked={selectedKey === option.key}
-                    onChange={() => {
-                      setSelectedKey(option.key);
-                      setConfirming(false);
-                    }}
-                  />
-                  <PayIcon name={option.type} />
-                  <span>
-                    <b>{option.title}</b>
-                    <small>
-                      {option.detail}
-                      {fee}
-                    </small>
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
+          <PayWith
+            options={options}
+            selected={selected}
+            onSelect={(key) => {
+              setSelectedKey(key);
+              setConfirming(false);
+            }}
+            labelledBy="payment-method-title"
+            passFees={passFees}
+            cents={amountValid ? amountCents : totalDueCents}
+          />
           {!selected.methodId && (
             <label className="check">
               <input type="checkbox" name="saveMethod" />
@@ -283,10 +237,10 @@ export function PaymentMethods({ methods }: { methods: SavedMethod[] }) {
         <h2 id="payment-method-title">Payment methods</h2>
         {!methods.length && <span className={look.mute}>None saved</span>}
       </div>
-      {methods.map(({ id, type, label }) => (
+      {methods.map(({ id, type, last4 }) => (
         <p key={id} className={look.line}>
           <span>{nameOf(type)}</span>
-          <span className={look.mute}>{label}</span>
+          <span className={look.mute}>{lastDigits(last4)}</span>
         </p>
       ))}
       <Button className={styles.wide} onClick={() => setAdding(true)}>

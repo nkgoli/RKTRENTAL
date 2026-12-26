@@ -135,6 +135,13 @@ company and the number your tenants can call from their home page.
   was and your reason are in the lease's activity, which tenants don't see.
   A payment goes to rent first, then to deposits, then to fees and other
   charges.
+- **Autopay** — tenants turn it on themselves, on their Payments page, as soon
+  as you take payments online. It takes a month's rent on the day it is due or up
+  to five days before, or a part of it where people share the home, and never
+  more than they agreed to. The home, its row on the rent roll and the tenant's
+  page say what it takes next. **Autopay failed** means that they have to pay
+  that rent themselves; they were emailed about it. While payments aren't
+  connected it is **Paused**.
 - **Payment settings** (`/payments/settings`) — **Automatic late fees** adds the
   fee a lease names the day after its grace period, once for each month whose
   rent isn't there. Rent that is late already when you turn it on is yours to

@@ -54,6 +54,17 @@
   background: var(--design-surface);
   z-index: 2;
 }
+/* Under the status of rent that isn't paid. */
+.autopay,
+.failed {
+  display: block;
+  margin-top: 2px;
+  color: var(--design-muted);
+  white-space: nowrap;
+}
+.failed {
+  color: var(--late);
+}
 .pageSize {
   color: var(--design-muted);
   font-size: 13px;

@@ -406,9 +406,32 @@ export async function completeLandlord(
       brand: `Card of ${word}`,
     },
   });
-  await client.autopaySetting.create({
-    data: { ...own, leaseId: signed, tenantId: tess.id, paymentMethodId: savedCard, enabled: true },
+  // Her autopay. It has paid the rent of three months ago.
+  const { id: autopayId } = await client.autopay.create({
+    data: {
+      ...own,
+      tenantId: tess.id,
+      unitId: units.signed,
+      paymentMethodId: savedCard,
+      upTo: amount(1_500),
+      since: first(-4),
+      agreedAt: first(-4),
+    },
   });
+  const { id: autopayRunId } = await client.autopayRun.create({
+    data: {
+      ...own,
+      autopayId,
+      leaseId: signed,
+      dueDate: first(-3),
+      paymentMethodId: savedCard,
+      amount: amount(1_500),
+      cardFee: amount(40),
+      status: 'DONE',
+      createdAt: first(-3),
+    },
+  });
+  await client.payment.update({ where: { id: card }, data: { autopayRunId } });
   const { id: expense } = await client.expense.create({
     data: {
       ...own,

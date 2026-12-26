@@ -15,6 +15,7 @@ export type MailKind =
   | 'LEASE_SIGN'
   | 'LEASE_SIGNED'
   | 'RENEWAL_OFFER'
+  | 'AUTOPAY'
   | 'TEST'
   | NoticeKind;
 /** These can carry a link into somebody's account, so they are never part of a shared history. */

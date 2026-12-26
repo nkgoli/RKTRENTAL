@@ -3,12 +3,14 @@
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import {
+  autopayStatus,
   fullDay,
   lastDayOf,
   MONTH_MARKS,
   monthName,
   endsLaterBy,
   faceOf,
+  firstName,
   movesOf,
   repairStatus,
   shortDay,
@@ -16,7 +18,7 @@ import {
   usd,
   type Look,
 } from '@/lib/homes/look';
-import type { Building, Home, Homes, OpenRepair, Person } from '@/lib/homes/types';
+import type { Autopay, Building, Home, Homes, OpenRepair, Person } from '@/lib/homes/types';
 import { addMonths } from '@/lib/ledger/core';
 import type { RepairStage } from '@/lib/maintenance/stages';
 import { callTo } from '@/lib/phone';
@@ -178,6 +180,14 @@ export function HomePanel({
           </span>
         </div>
         {!vacant && <Year home={home} month={homes.month} />}
+        {home.autopay.map((autopay) => (
+          <Line key={autopay.person}>
+            <span>{payerOf(home, autopay)}</span>
+            <span className={autopay.trouble === 'failed' ? styles.bad : look.mute}>
+              {autopayStatus(autopay, today)}
+            </span>
+          </Line>
+        ))}
       </section>
       {vacant ? (
         <Leasing home={home} today={today} />
@@ -311,6 +321,12 @@ function Acts({
       )}
     </>
   );
+}
+
+/** "Autopay", and whose it is where several people live. */
+function payerOf({ people }: Home, { person }: Autopay): string {
+  const who = people.length > 1 && people.find(({ id }) => id === person);
+  return who ? `${firstName(who.name)}’s autopay` : 'Autopay';
 }
 
 const Line = ({ mute, children }: { mute?: boolean; children: ReactNode }) => (

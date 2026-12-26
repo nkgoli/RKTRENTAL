@@ -26,6 +26,8 @@ export type MailContent = {
 
 /** The app's own colors (styles/globals.css); mail programs read no style sheets. */
 const MARKS = {
+  paid: ['#d9f0e2', '#10402a'],
+  way: ['#d8e6fc', '#143466'],
   late: ['#cf3319', '#ffffff'],
   soon: ['#ffefc4', '#523b00'],
   ends: ['#ffc83a', '#3a2900'],

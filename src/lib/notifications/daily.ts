@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { runAutopay } from '@/lib/autopay/round';
 import { db } from '@/lib/db/client';
 import { addDueLateFees } from '@/lib/ledger/automatic-fees';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
@@ -43,6 +44,12 @@ async function round() {
     await askAboutPayments();
   } catch (error) {
     console.error('Bank payments could not be checked', error);
+  }
+  try {
+    // Before the late fees: nobody gets one for rent that is autopay's to pay today.
+    if (isDaytime(new Date())) await runAutopay();
+  } catch (error) {
+    console.error('Autopay failed', error);
   }
   try {
     // Before the emails, which say what is unpaid.

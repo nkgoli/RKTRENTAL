@@ -3,12 +3,7 @@
 import { redirect } from 'next/navigation';
 import { requireTenantRole } from '@/lib/auth/access';
 import { submitRent } from './submission';
-import {
-  addPaymentMethod,
-  dropAutopay,
-  TenantPayError,
-  type PayMethodType,
-} from '@/lib/tenant-pay';
+import { addPaymentMethod, TenantPayError, type PayMethodType } from '@/lib/tenant-pay';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
@@ -41,11 +36,4 @@ export async function addPaymentMethodAction(data: FormData) {
     if (error instanceof TenantPayError) back('method-failed');
     throw error;
   }
-}
-
-/** The tenant has read that autopay is gone. */
-export async function dismissAutopayAction() {
-  const session = await requireTenantRole();
-  if (session.tenantId) await dropAutopay(session.organizationId, session.tenantId);
-  redirect('/pay');
 }

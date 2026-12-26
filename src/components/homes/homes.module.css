@@ -180,6 +180,10 @@
   line-height: 16px;
 }
 
+.bad {
+  color: var(--late);
+}
+
 /* An open repair: a line of the panel that opens its form. */
 .repair {
   width: 100%;

@@ -235,7 +235,12 @@ export function organizationTenants(
           unit: { include: { property: true } },
           tenants: {
             include: {
-              tenant: { include: { paymentMethods: { where: { organizationId } } } },
+              tenant: {
+                include: {
+                  paymentMethods: { where: { organizationId } },
+                  autopays: { where: { organizationId, stoppedAt: null } },
+                },
+              },
             },
           },
         },
@@ -257,6 +262,7 @@ export function organizationTenants(
           unit: { id: lease.unit.id, number: lease.unit.number, isImplicit: lease.unit.isImplicit },
           tenant: { id: tenant.id, name: tenant.name, email: tenant.email, phone: tenant.phone },
           checklist: deriveSetupChecklist(tenant.paymentMethods),
+          autopay: tenant.autopays.some(({ unitId }) => unitId === lease.unitId),
         }));
       });
     },

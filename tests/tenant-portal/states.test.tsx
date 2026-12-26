@@ -29,7 +29,6 @@ vi.mock('@/app/(tenant)/home/actions', () => ({ answerOfferAction: vi.fn() }));
 vi.mock('@/app/(tenant)/pay/actions', () => ({
   addPaymentMethodAction: vi.fn(),
   payRentAction: vi.fn(),
-  dismissAutopayAction: vi.fn(),
 }));
 import Home from '@/app/(tenant)/home/page';
 import Lease from '@/app/(tenant)/lease/page';

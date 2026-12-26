@@ -1,4 +1,5 @@
 import type { DocumentKind, PrismaClient } from '@prisma/client';
+import { inShort, tenantAutopays } from '@/lib/autopay/office';
 import { db } from '@/lib/db/client';
 import {
   addMonths,
@@ -201,78 +202,92 @@ export async function loadHomes(
   const inHome = { organizationId, unitId: { in: ids } };
   const leases = await loadLeases(organizationId, ids, monthStart(months[0]), client);
   const onLease = { organizationId, leaseId: { in: leases.map(({ id }) => id) } };
-  const [charges, payments, repairs, drafts, applicants, files, photos, reminders, offers] =
-    await Promise.all([
-      client.charge.findMany({ where: onLease }),
-      client.payment.findMany({
-        where: { ...onLease, status: { in: ['SUCCEEDED', 'PENDING'] } },
-        orderBy: { createdAt: 'asc' },
-      }),
-      client.maintenanceRequest.findMany({
-        where: { ...inHome, status: { in: ['NEW', 'ASSIGNED', 'IN_PROGRESS'] } },
-        select: {
-          id: true,
-          unitId: true,
-          title: true,
-          priority: true,
-          status: true,
-          vendorName: true,
-          createdAt: true,
-          bookedFor: true,
+  const [
+    charges,
+    payments,
+    repairs,
+    drafts,
+    applicants,
+    files,
+    photos,
+    reminders,
+    offers,
+    autopays,
+  ] = await Promise.all([
+    client.charge.findMany({ where: onLease }),
+    client.payment.findMany({
+      where: { ...onLease, status: { in: ['SUCCEEDED', 'PENDING'] } },
+      orderBy: { createdAt: 'asc' },
+    }),
+    client.maintenanceRequest.findMany({
+      where: { ...inHome, status: { in: ['NEW', 'ASSIGNED', 'IN_PROGRESS'] } },
+      select: {
+        id: true,
+        unitId: true,
+        title: true,
+        priority: true,
+        status: true,
+        vendorName: true,
+        createdAt: true,
+        bookedFor: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    }),
+    client.lease.findMany({
+      where: { ...inHome, status: 'DRAFT', draft: { isNot: null } },
+      select: {
+        id: true,
+        unitId: true,
+        startDate: true,
+        updatedAt: true,
+        tenants: {
+          select: { tenant: { select: { name: true } } },
+          orderBy: { isPrimary: 'desc' },
+          take: 1,
         },
-        orderBy: { createdAt: 'desc' },
-      }),
-      client.lease.findMany({
-        where: { ...inHome, status: 'DRAFT', draft: { isNot: null } },
-        select: {
-          id: true,
-          unitId: true,
-          startDate: true,
-          updatedAt: true,
-          tenants: {
-            select: { tenant: { select: { name: true } } },
-            orderBy: { isPrimary: 'desc' },
-            take: 1,
-          },
-        },
-        orderBy: { updatedAt: 'asc' },
-      }),
-      client.application.findMany({
-        where: { ...inHome, status: { not: 'DECLINED' } },
-        select: {
-          unitId: true,
-          status: true,
-          applicantName: true,
-          appliedAt: true,
-          decidedAt: true,
-        },
-        orderBy: [{ decidedAt: 'asc' }, { id: 'asc' }],
-      }),
-      client.document.findMany({
-        where: {
-          organizationId,
-          kind: { in: FILES },
-          OR: [{ unitId: { in: ids } }, { leaseId: onLease.leaseId }],
-        },
-        select: { id: true, name: true, unitId: true, leaseId: true },
-        orderBy: { createdAt: 'desc' },
-      }),
-      client.document.groupBy({
-        by: ['unitId'],
-        where: { ...inHome, kind: 'PHOTO', maintenancePhoto: null },
-        _count: { _all: true },
-      }),
-      client.paymentReminderPreview.groupBy({
-        by: ['leaseId'],
-        where: {
-          ...onLease,
-          dispatchedAt: { gte: monthStart(addMonths(month, -1)) },
-          attempts: { some: { status: { notIn: ['FAILED', 'CANCELLED'] } } },
-        },
-        _max: { dispatchedAt: true },
-      }),
-      offersOn(organizationId, onLease.leaseId.in, client),
-    ]);
+      },
+      orderBy: { updatedAt: 'asc' },
+    }),
+    client.application.findMany({
+      where: { ...inHome, status: { not: 'DECLINED' } },
+      select: {
+        unitId: true,
+        status: true,
+        applicantName: true,
+        appliedAt: true,
+        decidedAt: true,
+      },
+      orderBy: [{ decidedAt: 'asc' }, { id: 'asc' }],
+    }),
+    client.document.findMany({
+      where: {
+        organizationId,
+        kind: { in: FILES },
+        OR: [{ unitId: { in: ids } }, { leaseId: onLease.leaseId }],
+      },
+      select: { id: true, name: true, unitId: true, leaseId: true },
+      orderBy: { createdAt: 'desc' },
+    }),
+    client.document.groupBy({
+      by: ['unitId'],
+      where: { ...inHome, kind: 'PHOTO', maintenancePhoto: null },
+      _count: { _all: true },
+    }),
+    client.paymentReminderPreview.groupBy({
+      by: ['leaseId'],
+      where: {
+        ...onLease,
+        dispatchedAt: { gte: monthStart(addMonths(month, -1)) },
+        attempts: { some: { status: { notIn: ['FAILED', 'CANCELLED'] } } },
+      },
+      _max: { dispatchedAt: true },
+    }),
+    offersOn(organizationId, onLease.leaseId.in, client),
+    tenantAutopays(organizationId, now, {
+      client,
+      leaseIds: unitIds && leases.flatMap(({ id, status }) => (status === 'ACTIVE' ? id : [])),
+    }),
+  ]);
   const renewed = await draftRenewalSources(
     organizationId,
     drafts.map(({ id }) => id),
@@ -368,6 +383,11 @@ export async function loadHomes(
       year: months.map(
         (_, index): MonthMark => marks.flatMap((own) => own[index] ?? []).at(-1) ?? 'none',
       ),
+      autopay: lease.tenants.flatMap(({ tenantId }) =>
+        autopays
+          .filter((one) => one.unitId === lease.unitId && one.tenantId === tenantId)
+          .map(inShort),
+      ),
       lease: leaseOf(lease, home, now, offers.get(lease.id) ?? null),
       starts: null,
     };
@@ -416,6 +436,7 @@ export async function loadHomes(
                 dueCents: 0,
                 gotCents: 0,
                 year: [],
+                autopay: [],
                 lease: null,
                 starts: starts && {
                   id: starts.id,

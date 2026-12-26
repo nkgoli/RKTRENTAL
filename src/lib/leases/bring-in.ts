@@ -120,7 +120,7 @@ export async function isRemovable(
       payments: { every: { providerReference: heldPaymentRef(leaseId), status: 'SUCCEEDED' } },
       agreements: { none: {} },
       reminderPreviews: { none: {} },
-      autopaySettings: { none: {} },
+      autopayRuns: { none: {} },
       offers: { none: {} },
       documents: { every: { agreementFiles: { none: {} } } },
     },

@@ -44,6 +44,7 @@ const withLedger = {
   ...homeState,
   charges: true,
   payments: true,
+  autopayRuns: { where: { status: 'MISSED' }, select: { dueDate: true } },
 } satisfies Prisma.LeaseInclude;
 type LedgerLease = Prisma.LeaseGetPayload<{
   omit: typeof agreementText;
@@ -52,7 +53,7 @@ type LedgerLease = Prisma.LeaseGetPayload<{
 
 const ledgerOf = (lease: LedgerLease) =>
   [
-    feeTerms(lease),
+    { ...feeTerms(lease), missed: lease.autopayRuns.map(({ dueDate }) => dueDate) },
     lease.charges.map((row): StoredCharge => ({
       ...toLedgerCharge(row),
       createdAt: row.createdAt,

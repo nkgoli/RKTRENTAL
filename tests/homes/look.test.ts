@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allHomes,
+  autopayStatus,
   countsOf,
   dollars,
   endsLaterBy,
@@ -15,7 +16,7 @@ import {
   sumOf,
   usd,
 } from '@/lib/homes/look';
-import type { Home } from '@/lib/homes/types';
+import type { Autopay, Home } from '@/lib/homes/types';
 import { building, home, homesOf, repair, TODAY, until, vacant } from './sample';
 
 const face = (one: Home, look: 'rent' | 'leases' | 'repairs') => {
@@ -76,6 +77,21 @@ describe('the rent of a home', () => {
       'Let from Dec 28',
     );
   });
+});
+
+it('says what autopay does next, or that it needs a look', () => {
+  const says = (over: Partial<Autopay> = {}) =>
+    autopayStatus(
+      { person: 'alex', next: { on: '2026-12-29', cents: 185_000 }, trouble: null, ...over },
+      TODAY,
+    );
+  expect(says()).toBe('$1,850 on Dec 29');
+  expect(says({ next: { on: '2027-01-01', cents: 92_550 } })).toBe('$925.50 on Jan 1, 2027');
+  // It is on, and no more rent is to come.
+  expect(says({ next: null })).toBe('On');
+  // What didn't work comes before what is next.
+  expect(says({ trouble: 'failed' })).toBe('Didn’t go through');
+  expect(says({ next: null, trouble: 'paused' })).toBe('Paused');
 });
 
 describe('the lease of a home', () => {

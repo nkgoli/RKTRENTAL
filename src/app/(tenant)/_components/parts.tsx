@@ -4,7 +4,14 @@ import look from '@/components/look/look.module.css';
 import { TENANT } from '@/components/shell/nav';
 import { cx } from '@/components/ui/cx';
 import { homeName } from '@/lib/homes/plan';
-import { formatUsd, nearDay, rentState, type Receipt, type TenantPayView } from '@/lib/tenant-pay';
+import {
+  autopayText,
+  formatUsd,
+  nearDay,
+  rentState,
+  type Receipt,
+  type TenantPayView,
+} from '@/lib/tenant-pay';
 import styles from '../tenant.module.css';
 
 /** A part of a page, with what goes beside its heading. */
@@ -36,26 +43,36 @@ export function Rent({
   pay,
   now,
   link = false,
+  children,
 }: {
   pay: TenantPayView;
   now: Date;
   link?: boolean;
+  /** Something to do about it, where nothing has to be paid. */
+  children?: ReactNode;
 }) {
   const state = rentState(pay, now);
   const { pendingCents, totalDueCents } = pay.amountDue;
+  // All of it is on its way, and that is said above.
+  const sent = state.mark === 'way' && !totalDueCents;
   return (
     <section className={styles.rent} data-mark={state.mark} aria-labelledby="rent">
       <h2 id="rent">{state.title}</h2>
       {state.line && <p>{state.line}</p>}
-      {/* A part of it: all of it is said above. */}
-      {pendingCents > 0 && totalDueCents > 0 && <p>{formatUsd(pendingCents)} is on its way</p>}
+      {pay.autopay.failed && <p>Autopay didn&rsquo;t go through</p>}
+      {pendingCents > 0 && !sent && <p>{formatUsd(pendingCents)} is on its way</p>}
+      {!sent &&
+        pay.autopay.next.map((payment) => {
+          const text = autopayText(payment, now);
+          return <p key={text}>{text}</p>;
+        })}
       {pay.alsoDueCents > 0 && <p>Another {formatUsd(pay.alsoDueCents)} is due after this</p>}
-      {pay.hadAutopay && link && <p>Autopay isn&rsquo;t available.</p>}
       {link && state.pay && (
         <a className="btn btn-primary" href={TENANT.pay}>
           {state.pay}
         </a>
       )}
+      {children}
     </section>
   );
 }

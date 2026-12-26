@@ -42,10 +42,36 @@ keepsLandlordsApart([
       works: tenants,
       send: () => [form({ method: 'card', providerToken: 'tok_plain_4242' })],
     },
-    dismissAutopayAction: { works: ['tenant'], send: () => [] },
   }),
   suite('pay/submit', () => import('@/app/(tenant)/pay/submit/route'), {
     POST: { works: ['tenant'], send: async (of) => [post('/pay/submit', await rent(of))] },
+  }),
+  suite('pay/autopay/submit', () => import('@/app/(tenant)/pay/autopay/submit/route'), {
+    POST: [
+      {
+        works: ['tenant'],
+        send: async (of) => {
+          const { monthlyRent } = await db.lease.findUniqueOrThrow({
+            where: { id: of.lease.signed },
+          });
+          return [
+            post(
+              '/pay/autopay/submit',
+              form({
+                home: of.unit.signed,
+                rent: String(Math.round(Number(monthlyRent) * 100)),
+                'pay-option': `saved:${of.method.card}`,
+                early: '1',
+              }),
+            ),
+          ];
+        },
+      },
+      {
+        works: ['tenant'],
+        send: (of) => [post('/pay/autopay/submit', form({ home: of.unit.signed, stop: 'yes' }))],
+      },
+    ],
   }),
   suite('lease/photos/[id]', () => import('@/app/(tenant)/lease/photos/[id]/route'), {
     GET: {

@@ -161,6 +161,7 @@ export const toLedgerPayment = (row: {
   refundedAt: Date | null;
   createdAt: Date;
   providerReference: string | null;
+  autopayRunId?: string | null;
   paidWith?: LedgerPayment['paidWith'];
   checkNumber?: string | null;
   note?: string | null;
@@ -173,6 +174,7 @@ export const toLedgerPayment = (row: {
   refundedAt: row.refundedAt,
   createdAt: row.createdAt,
   providerReference: row.providerReference,
+  autopayRunId: row.autopayRunId,
   paidWith: row.paidWith,
   checkNumber: row.checkNumber,
   note: row.note,

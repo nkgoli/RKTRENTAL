@@ -18,6 +18,8 @@ import {
 } from '@/components/ui';
 import { requireManagerRole } from '@/lib/auth/access';
 import { tenantLogin } from '@/lib/auth/accounts';
+import { inShort, tenantAutopays } from '@/lib/autopay/office';
+import { autopayStatus } from '@/lib/homes/look';
 import { ensureRentCharges } from '@/lib/ledger';
 import { payableLeases } from '@/lib/ledger/received';
 import { describePayment, spanLabel } from '@/lib/ledger/statement';
@@ -212,11 +214,18 @@ export default async function TenantDetailPage({
   const stay = stayOf(leases);
   const docLeases = leases.filter((l) => l.documents.length > 0);
   const documentCount = docLeases.reduce((count, lease) => count + lease.documents.length, 0);
-  const [login, channel, repairs] = await Promise.all([
+  const [login, channel, repairs, autopays] = await Promise.all([
     tenantLogin(session.organizationId, tenant.id),
     sessionChannel(session),
     listTenantRequests(session.organizationId, tenant.id, REPAIRS + 1),
+    tenantAutopays(session.organizationId, now, {
+      leaseIds: leases.flatMap(({ id, status }) => (status === 'ACTIVE' ? id : [])),
+    }),
   ]);
+  const own = autopays.find(
+    (one) => one.tenantId === tenant.id && one.unitId === activeLease?.unitId,
+  );
+  const autopay = own && inShort(own);
   const events = history(detail);
 
   return (
@@ -413,6 +422,14 @@ export default async function TenantDetailPage({
                       {wholeDays(listedTerm(currentLease, now, nextStart(currentLease)))}
                     </Link>
                   </dd>
+                  {autopay && (
+                    <>
+                      <dt>Autopay</dt>
+                      <dd className={autopay.trouble === 'failed' ? styles.dangerText : undefined}>
+                        {autopayStatus(autopay, now.toISOString().slice(0, 10))}
+                      </dd>
+                    </>
+                  )}
                   <dt>Occupants</dt>
                   <dd>{currentLease.occupants ?? '—'}</dd>
                   {currentLease.noticeGivenAt && (

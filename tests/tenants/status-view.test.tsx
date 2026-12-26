@@ -4,8 +4,8 @@ import { StatusView } from '@/app/(manager)/tenants/StatusView';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 describe('tenant status view', () => {
-  it('shows tracked payment facts without untracked checklist noise or false attention', () => {
-    const html = renderToStaticMarkup(
+  const list = (autopay: boolean) =>
+    renderToStaticMarkup(
       <StatusView
         q={undefined}
         period="current"
@@ -26,10 +26,18 @@ describe('tenant status view', () => {
               bankVerified: 'not-applicable',
               cardOnFile: 'incomplete',
             },
+            autopay,
           },
         ]}
       />,
     );
+
+  it('says who has autopay', () => {
+    expect(list(true)).toContain('Autopay · Bank added');
+  });
+
+  it('shows tracked payment facts without untracked checklist noise or false attention', () => {
+    const html = list(false);
     expect(html).toContain('Bank added');
     expect(html).not.toContain('Autopay');
     expect(html).toContain('Needs payment method · 0');

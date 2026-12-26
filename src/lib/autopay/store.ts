@@ -1,0 +1,189 @@
+import type { Prisma, PrismaClient } from '@prisma/client';
+import { homeName } from '@/lib/homes/plan';
+import { agreementText } from '@/lib/leases/core';
+import { currentLease, isPastLease, nextLeases } from '@/lib/leases/current';
+import { computeBalance, onItsWay, toCents, type Cents } from '@/lib/ledger/core';
+import type { PayMethodType } from '@/lib/tenant-pay/core';
+import {
+  homeLeases,
+  inForce,
+  rentSchedule,
+  toLedgerCharge,
+  toLedgerPayment,
+} from '@/lib/ledger/store';
+import {
+  daysAfter,
+  planAutopay,
+  type AutopayLedger,
+  type AutopayRule,
+  type AutopayTurn,
+} from './plan';
+
+export type Reader = PrismaClient | Prisma.TransactionClient;
+
+/** A home that a tenant pays rent for. */
+export type RentedHome = {
+  unitId: string;
+  /** "Cedar Row 6" */
+  name: string;
+  /** The lease that counts today. */
+  leaseId: string;
+  /** This one and the next, where there is one. */
+  leaseIds: string[];
+  /** When the last of them starts. */
+  startsOn: Date;
+  /** How many are on it. */
+  people: number;
+  /** For a month, and the higher one where the next lease changes it. */
+  rentCents: Cents;
+};
+
+export async function rentedHomes(
+  client: Reader,
+  organizationId: string,
+  tenantId: string,
+  now: Date,
+): Promise<RentedHome[]> {
+  const leases = await client.lease.findMany({
+    where: { organizationId, status: 'ACTIVE', tenants: { some: { tenantId } }, ...inForce },
+    select: {
+      id: true,
+      status: true,
+      unitId: true,
+      startDate: true,
+      endDate: true,
+      term: true,
+      monthlyRent: true,
+      tenants: { select: { tenantId: true } },
+      unit: {
+        select: {
+          number: true,
+          isImplicit: true,
+          propertyId: true,
+          property: { select: { name: true } },
+        },
+      },
+    },
+    orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
+  });
+  const next = nextLeases(leases);
+  const running = leases.filter((lease) => !isPastLease(lease, next.get(lease.id), now));
+  return [...Map.groupBy(running, ({ unitId }) => unitId)].map(([unitId, own]) => {
+    const lease = currentLease(own, now)!;
+    return {
+      unitId,
+      name: homeName(lease.unit),
+      leaseId: lease.id,
+      leaseIds: own.map(({ id }) => id),
+      startsOn: own.at(-1)!.startDate,
+      people: Math.max(...own.map(({ tenants }) => tenants.length)),
+      rentCents: Math.max(...own.map(({ monthlyRent }) => toCents(monthlyRent))),
+    };
+  });
+}
+
+export type AutopayMethod = { id: string; type: PayMethodType; last4: string | null };
+
+/** A lease with the autopay of its tenants, and what that takes. */
+export type LeaseAutopay = AutopayLedger & {
+  leaseId: string;
+  unitId: string;
+  rules: (AutopayRule & { method: AutopayMethod })[];
+  turns: AutopayTurn[];
+};
+
+/** What is open of the rent up to a due day. Money on its way counts as paid. */
+export const openRent = ({ charges, payments }: AutopayLedger, dueDate: Date): Cents =>
+  computeBalance(charges, onItsWay(payments)).allocations.reduce(
+    (sum, { charge, outstandingCents }) =>
+      charge.kind === 'RENT' && charge.dueDate <= dueDate ? sum + outstandingCents : sum,
+    0,
+  );
+
+export const methodOf = (row: {
+  id: string;
+  type: string;
+  last4: string | null;
+}): AutopayMethod => ({
+  id: row.id,
+  type: row.type === 'card' ? 'card' : 'ach',
+  last4: row.last4,
+});
+
+/** What was taken longer ago has nothing to do with rent that is still to be looked at. */
+const RUNS_SINCE_DAYS = 60;
+
+/**
+ * Every lease that somebody has autopay on for, with what it takes until a day. Of the leases that are
+ * asked for, also those without.
+ */
+export async function leaseAutopays(
+  client: Reader,
+  organizationId: string,
+  { now, until, leaseIds }: { now: Date; until: Date; leaseIds?: string[] },
+): Promise<LeaseAutopay[]> {
+  const autopays = await client.autopay.findMany({
+    where: {
+      organizationId,
+      stoppedAt: null,
+      ...(leaseIds && { unit: { leases: { some: { id: { in: leaseIds } } } } }),
+    },
+    include: {
+      runs: {
+        where: { dueDate: { gte: daysAfter(now, -RUNS_SINCE_DAYS) } },
+        select: { leaseId: true, dueDate: true },
+      },
+      paymentMethod: { select: { id: true, type: true, last4: true } },
+    },
+    orderBy: { id: 'asc' },
+  });
+  if (!autopays.length && !leaseIds) return [];
+  const leases = await client.lease.findMany({
+    where: {
+      organizationId,
+      status: 'ACTIVE',
+      ...(leaseIds
+        ? { id: { in: leaseIds } }
+        : {
+            unitId: { in: autopays.map(({ unitId }) => unitId) },
+            tenants: { some: { tenantId: { in: autopays.map(({ tenantId }) => tenantId) } } },
+          }),
+      ...inForce,
+    },
+    omit: agreementText,
+    include: {
+      unit: { select: { leases: homeLeases } },
+      tenants: { select: { tenantId: true } },
+      charges: true,
+      payments: true,
+    },
+    orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
+  });
+  return leases.flatMap((lease) => {
+    const rules = autopays
+      .filter(
+        ({ unitId, tenantId }) =>
+          unitId === lease.unitId && lease.tenants.some((entry) => entry.tenantId === tenantId),
+      )
+      .map(({ share, upTo, runs, paymentMethod, ...autopay }) => ({
+        id: autopay.id,
+        tenantId: autopay.tenantId,
+        since: autopay.since,
+        daysBefore: autopay.daysBefore,
+        shareCents: share && toCents(share),
+        upToCents: toCents(upTo),
+        method: methodOf(paymentMethod),
+        done: new Set(
+          runs.flatMap(({ leaseId, dueDate }) => (leaseId === lease.id ? dueDate.getTime() : [])),
+        ),
+      }));
+    if (!rules.length && !leaseIds) return [];
+    const ledger = {
+      terms: rentSchedule(lease),
+      charges: lease.charges.map(toLedgerCharge),
+      payments: lease.payments.map(toLedgerPayment),
+    };
+    const turns = planAutopay(ledger, rules, { now, until });
+    return [{ leaseId: lease.id, unitId: lease.unitId, ...ledger, rules, turns }];
+  });
+}

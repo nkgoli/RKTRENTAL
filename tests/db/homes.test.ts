@@ -218,6 +218,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
         applied: null,
         chosen: null,
         year: [],
+        autopay: [],
       });
       const applied = { organizationId, unitId };
       for (const [status, appliedAt] of [

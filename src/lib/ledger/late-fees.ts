@@ -27,6 +27,8 @@ import {
 export type FeeLease = LeaseTerms & {
   /** Where the home is. */
   state: string | null;
+  /** The due days of rent that autopay was to take, and the app couldn't. */
+  missed?: readonly Date[];
 };
 
 /** A charge, and what only its row knows. */
@@ -219,6 +221,8 @@ export function feesToAdd(
   return charges.flatMap((rent): NewCharge[] => {
     const month = monthOf(rent);
     if (!month || have.has(lateFeeKey(lease.id, month))) return [];
+    // That was no fault of the tenant's. A manager can still add one.
+    if (lease.missed?.some((day) => day.getTime() === rent.dueDate.getTime())) return [];
     if (!turnedLate(lease, rent.dueDate, adding)) return [];
     const day = lastDayToPay(lease, rent.dueDate);
     const amountCents = earnedFee(lease, { rent, day }, charges, payments);

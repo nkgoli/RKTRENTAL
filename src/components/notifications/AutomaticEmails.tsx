@@ -19,17 +19,18 @@ import {
   useToast,
 } from '@/components/ui';
 import type { MailChannel } from '@/lib/mail/channel';
-import type { SentNotice } from '@/lib/notifications/history';
+import type { SentKind, SentNotice } from '@/lib/notifications/history';
 import { NOTICE_KINDS, NOTICES, type NoticeKind } from '@/lib/notifications/kinds';
 import { initials } from '@/lib/properties/format';
 import styles from './Automatic.module.css';
 
 /** Its icon, in the color that its heading has. */
-const LOOKS: Record<NoticeKind, { icon: IconName; mark: string }> = {
+const LOOKS: Record<SentKind, { icon: IconName; mark: string }> = {
   RENT_DUE: { icon: 'money', mark: 'soon' },
   RENT_LATE: { icon: 'bell', mark: 'late' },
   REPAIR_UPDATE: { icon: 'fix', mark: 'fix' },
   LEASE_RENEWAL: { icon: 'file', mark: 'ends' },
+  AUTOPAY: { icon: 'repeat', mark: 'way' },
 };
 
 /** One switch for each email that can go out by itself, a look at it, and the ones that did. */

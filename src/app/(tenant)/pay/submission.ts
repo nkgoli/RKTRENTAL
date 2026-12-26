@@ -1,16 +1,8 @@
 import type { AuthSession } from '@/lib/auth/session';
-import { toCents } from '@/lib/ledger';
 import { payRent, TenantPayError, type PayMethodType } from '@/lib/tenant-pay';
+import { parseAmountCents } from '@/lib/tenant-pay/core';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
-
-/** Parses "1,850.50" style input into cents; returns null when it is not a positive amount. */
-function parseDollars(value: string): number | null {
-  const cleaned = value.replace(/[$,\s]/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
-  const cents = toCents(cleaned);
-  return cents > 0 ? cents : null;
-}
 
 const methodOf = (value: string): PayMethodType | null =>
   value === 'card' || value === 'ach' ? value : null;
@@ -18,7 +10,7 @@ const methodOf = (value: string): PayMethodType | null =>
 export async function submitRent(data: FormData, session: AuthSession): Promise<string> {
   if (!session.tenantId) return 'payment-failed';
   if (text(data, 'confirmPayment') !== 'yes') return 'review-required';
-  const cents = parseDollars(text(data, 'amount'));
+  const cents = parseAmountCents(text(data, 'amount'));
   if (!cents) return 'invalid-amount';
   const method = methodOf(text(data, 'method'));
   if (!method) return 'invalid-method';

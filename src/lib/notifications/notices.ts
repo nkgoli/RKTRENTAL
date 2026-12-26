@@ -1,3 +1,4 @@
+import { asPayments, type AutopayTurn } from '@/lib/autopay/plan';
 import { endsWithin, type LeaseTermName } from '@/lib/leases/current';
 import {
   computeBalance,
@@ -79,7 +80,7 @@ export type RentNotice = {
   key: string;
   due: Date;
   cents: Cents;
-  /** Something besides this rent, and the late fee for it, is part of the amount. */
+  /** Something besides this rent, and the late fee for it, is part of what is to pay. */
   more: boolean;
 };
 
@@ -95,27 +96,37 @@ const askedFor = ({ moveOutDate }: LeaseTerms, charges: LedgerCharge[]) =>
     ? charges.filter(({ kind, dueDate }) => kind !== 'RENT' || dueDate <= moveOutDate)
     : charges;
 
-/** Rent that is due today or in the next days, with whatever else is due on that day. */
+/**
+ * Rent that is due today or in the next days, with whatever else is due on that day. What autopay is
+ * going to pay for that day is left out of it: that can be all there is.
+ */
 export function rentDueSoon(
   { terms, charges, payments, fees }: NoticeLedger,
   now: Date,
-): (RentNotice & { fee?: { cents: Cents; after: Date } }) | null {
+  autopay: readonly AutopayTurn[] = [],
+): (RentNotice & { autopayCents?: Cents; fee?: { cents: Cents; after: Date } }) | null {
   const until = daysAfter(now, RENT_DUE_DAYS);
   // The ledger adds a month's rent when the month begins. That is too late to announce it.
   const ahead = planRentCharges(terms, charges, payments, until);
-  const soon = unpaid(askedFor(terms, [...charges, ...ahead]), payments, until).filter(
-    ({ charge }) => charge.dueDate >= startOfUtcDay(now),
-  );
-  const rent = soon.find(({ charge }) => charge.kind === 'RENT');
+  const asked = askedFor(terms, [...charges, ...ahead]);
+  const open = (paid: LedgerPayment[]) =>
+    unpaid(asked, paid, until).filter(({ charge }) => charge.dueDate >= startOfUtcDay(now));
+  const rent = open(payments).find(({ charge }) => charge.kind === 'RENT')?.charge;
   if (!rent) return null;
-  const { dueDate: due, description, id } = rent.charge;
-  const cents = total(soon.filter(({ charge }) => charge.dueDate.getTime() === due.getTime()));
-  const fee = fees && monthOf(rent.charge) && feeAhead(fees, rent);
+  const { dueDate: due, description, id } = rent;
+  const onDay = ({ dueDate }: { dueDate: Date }) => dueDate.getTime() === due.getTime();
+  const planned = autopay.filter(onDay);
+  const left = open([...payments, ...asPayments(planned)]).filter(({ charge }) => onDay(charge));
+  const cents = total(left);
+  const autopayCents = planned.reduce((sum, turn) => sum + turn.cents, 0);
+  const rest = left.find(({ charge }) => charge === rent);
+  const fee = fees && rest && monthOf(rent) && feeAhead(fees, rest);
   return {
     key: `rent_due:${description ?? id}`,
     due,
     cents,
-    more: cents > rent.outstandingCents,
+    more: cents > (rest?.outstandingCents ?? 0),
+    ...(autopayCents > 0 && { autopayCents }),
     ...(fee && { fee }),
   };
 }

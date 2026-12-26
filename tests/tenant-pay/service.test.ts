@@ -8,7 +8,7 @@ import {
   toLedgerPayment,
 } from '../../src/lib/ledger';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';
-import { dropAutopay, loadTenantPayView, payRent } from '../../src/lib/tenant-pay';
+import { loadTenantPayView, payRent } from '../../src/lib/tenant-pay';
 import { createLandlord, d } from '../db/landlord';
 
 /**
@@ -306,28 +306,5 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
       expect(await pay(185_000)).toMatchObject({ status: 'PENDING', duplicate: false });
       expect((await payments()).map(({ status }) => status)).toEqual(['FAILED', 'PENDING']);
     });
-  });
-
-  it('says that autopay is gone until a tenant who had it on has read it', async () => {
-    const method = await prisma.paymentMethod.findFirstOrThrow({
-      where: { organizationId: org, tenantId },
-    });
-    const hadAutopay = async () =>
-      (await loadTenantPayView(org, tenantId, now, prisma))?.hadAutopay;
-    expect(await hadAutopay()).toBe(false);
-    await prisma.autopaySetting.create({
-      data: {
-        organizationId: org,
-        tenantId,
-        leaseId,
-        paymentMethodId: method.id,
-        enabled: true,
-      },
-    });
-    expect(await hadAutopay()).toBe(true);
-    await dropAutopay(org, 'somebody-else', prisma);
-    expect(await hadAutopay()).toBe(true);
-    await dropAutopay(org, tenantId, prisma);
-    expect(await hadAutopay()).toBe(false);
   });
 });

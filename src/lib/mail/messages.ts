@@ -201,15 +201,21 @@ type Notice = {
   from: string;
 };
 
-/** What every one of these ends with. */
-const ending = ({ name, origin, from }: Notice, label: string, path: string) => ({
+/** Who it is from and for, and the one thing to do. */
+const button = ({ name, origin, from }: Notice, label: string, path: string) => ({
   name,
   from,
-  ...(origin && {
-    action: { label, url: `${origin}${path}` },
+  ...(origin && { action: { label, url: `${origin}${path}` } }),
+});
+/** What most of these end with. */
+const ending = (notice: Notice, label: string, path: string) => ({
+  ...button(notice, label, path),
+  ...(notice.origin && {
     footer: 'To stop these emails, turn off Email notices in your account menu.',
   }),
 });
+const monthText = (date: Date) =>
+  date.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
 const dayText = (date: Date) =>
   date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
 const dateText = (date: Date) =>
@@ -220,6 +226,7 @@ export const rentDueMail = ({
   due,
   amount,
   more,
+  autopay,
   fee,
   ...notice
 }: Notice & {
@@ -227,13 +234,15 @@ export const rentDueMail = ({
   amount: string;
   /** Something besides the rent is due that day, like a deposit. */
   more: boolean;
+  /** What somebody they live with pays of it by autopay. The amount is without it. */
+  autopay?: string;
   /** What is added once it is late. */
   fee?: { amount: string; after: Date };
 }): MailContent => ({
   subject: `Rent for ${notice.place} is due ${dayText(due)}`,
   heading: `Rent is due ${dayText(due)}`,
   text: [
-    `Your ${due.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' })} rent ${more ? 'and other charges are' : 'is'} due on ${dayText(due)}.`,
+    `Your ${monthText(due)} rent ${more ? 'and other charges are' : 'is'} due on ${dayText(due)}.${autopay ? ` Autopay pays ${autopay} of it.` : ''}`,
   ],
   facts: [
     { label: 'Home', value: notice.place },
@@ -400,4 +409,194 @@ export const leaseEndMail = ({
   ],
   mark: 'ends',
   ...ending(notice, 'View lease', '/lease'),
+});
+
+// -------------------------------------------------- to a tenant, about the autopay they turned on
+
+type Payment = {
+  /** Without the card's fee, which comes on top. */
+  amount: string;
+  cardFee?: string;
+  /** "Card ••••4242" */
+  method: string;
+};
+const paidWith = ({ cardFee, method }: Omit<Payment, 'amount'>) => [
+  ...(cardFee ? [{ label: 'Card fee', value: cardFee }] : []),
+  { label: 'Paid with', value: method },
+];
+const NOT_YOU = 'If you didn’t do this, reply to this email.';
+
+/** What they agreed to, to keep. */
+export const autopayOnMail = ({
+  agreement,
+  changed,
+  next,
+  settings,
+  ...notice
+}: Notice & {
+  agreement: string;
+  /** It was on before, in another way. */
+  changed: boolean;
+  next: { on: Date; amount: string; cardFee?: string } | null;
+  /** The page it is changed on. */
+  settings: string;
+}): MailContent => ({
+  subject: `Autopay ${changed ? 'changed' : 'is on'} for ${notice.place}`,
+  heading: changed ? 'Your autopay has changed' : 'Autopay is on',
+  text: [agreement],
+  facts: [
+    { label: 'Home', value: notice.place },
+    ...(next
+      ? [
+          { label: changed ? 'Next payment' : 'First payment', value: dateText(next.on) },
+          { label: 'Rent', value: next.amount },
+          ...(next.cardFee ? [{ label: 'Card fee', value: next.cardFee }] : []),
+        ]
+      : []),
+  ],
+  note: NOT_YOU,
+  ...button(notice, 'See autopay', settings),
+});
+
+/** They turned it off, or their lease has ended. */
+export const autopayOffMail = ({
+  ended,
+  sent,
+  ...notice
+}: Notice & {
+  ended: boolean;
+  /** What it took before that, and has yet to arrive. */
+  sent?: string;
+}): MailContent => ({
+  subject: `Autopay is off for ${notice.place}`,
+  heading: 'Autopay is off',
+  text: [
+    [
+      ended
+        ? 'Your lease has ended, so nothing more is taken.'
+        : 'From now on, you pay your rent yourself.',
+      ...(sent ? [`A payment of ${sent} is still on its way.`] : []),
+    ].join(' '),
+  ],
+  facts: [{ label: 'Home', value: notice.place }],
+  ...(!ended && { note: NOT_YOU }),
+  ...button(notice, 'See payments', '/pay'),
+});
+
+/** Rent it is going to pay in the next days. */
+export const autopayDueMail = ({
+  due,
+  on,
+  amount,
+  cardFee,
+  method,
+  left,
+  settings,
+  ...notice
+}: Notice &
+  Payment & {
+    due: Date;
+    on: Date;
+    /** What is due that day besides, for whoever pays it. */
+    left?: string;
+    settings: string;
+  }): MailContent => ({
+  subject: `Autopay pays ${amount} for ${notice.place} on ${dayText(on)}`,
+  heading: `Autopay pays ${amount} on ${dayText(on)}`,
+  text: [
+    `It is for your ${monthText(due)} rent. ${left ? `${left} is left to pay.` : 'You don’t have to do anything.'}`,
+  ],
+  facts: [
+    { label: 'Home', value: notice.place },
+    ...paidWith({ cardFee, method }),
+    ...(left ? [{ label: 'Left to pay', value: left }] : []),
+    { label: 'Due', value: dateText(due) },
+  ],
+  mark: left ? 'soon' : 'way',
+  ...(left ? ending(notice, 'Pay rent', '/pay') : ending(notice, 'See autopay', settings)),
+});
+
+/** Rent it has paid. From a bank, that takes some days. */
+export const autopayPaidMail = ({
+  due,
+  amount,
+  cardFee,
+  method,
+  arrived,
+  left,
+  ...notice
+}: Notice &
+  Payment & {
+    due: Date;
+    arrived: boolean;
+    /** What is open of the rent, for whoever pays it. */
+    left?: string;
+  }): MailContent => ({
+  subject: `Autopay ${arrived ? 'paid' : 'sent'} ${amount} for ${notice.place}`,
+  heading: `Autopay ${arrived ? 'paid' : 'sent'} ${amount}`,
+  text: [
+    `It is for your ${monthText(due)} rent.${arrived ? '' : ' From a bank, it takes a few days to arrive.'}`,
+  ],
+  facts: [
+    { label: 'Home', value: notice.place },
+    ...paidWith({ cardFee, method }),
+    ...(left ? [{ label: 'Left to pay', value: left }] : []),
+  ],
+  mark: arrived ? 'paid' : 'way',
+  ...ending(notice, 'See payments', '/pay'),
+});
+
+/** Rent it couldn't get. */
+export const autopayFailedMail = ({
+  due,
+  left,
+  method,
+  ...notice
+}: Notice & {
+  due: Date;
+  /** What is open of what it should have paid. */
+  left: string;
+  method: string;
+}): MailContent => ({
+  subject: `Autopay didn’t go through for ${notice.place}`,
+  heading: 'Autopay didn’t go through',
+  text: [
+    `Your ${monthText(due)} rent is still open. Autopay won’t try again for it, so please pay it yourself.`,
+  ],
+  facts: [
+    { label: 'Home', value: notice.place },
+    { label: 'To pay', value: left },
+    { label: 'Due', value: dateText(due) },
+    { label: 'Tried with', value: method },
+  ],
+  mark: 'late',
+  ...button(notice, 'Pay rent', '/pay'),
+});
+
+/** The rent is going to be more than they let it take. */
+export const autopayMoreMail = ({
+  due,
+  rent,
+  upTo,
+  settings,
+  ...notice
+}: Notice & {
+  /** When the first such rent is due. */
+  due: Date;
+  rent: string;
+  upTo: string;
+  settings: string;
+}): MailContent => ({
+  subject: `Your rent for ${notice.place} is going up`,
+  heading: 'Your rent is going up',
+  text: [
+    `Autopay only pays the ${upTo} you agreed to. Confirm the new amount, and it pays all of it.`,
+  ],
+  facts: [
+    { label: 'Home', value: notice.place },
+    { label: 'New rent', value: `${rent} a month` },
+    { label: 'Due', value: dateText(due) },
+  ],
+  mark: 'soon',
+  ...button(notice, 'Confirm new amount', settings),
 });

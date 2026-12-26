@@ -2,12 +2,17 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { sessionChannel, type MailChannel } from '@/lib/mail/channel';
+import type { MailKind } from '@/lib/mail/send';
 import { ADDRESS_FAULTS, mailStatus, type MailStatus } from '@/lib/mail/status';
-import { NOTICE_KINDS, type NoticeKind } from './kinds';
+import { NOTICE_KINDS } from './kinds';
 import { noticeSettings } from './settings';
 
+/** Those that can be turned off, and what a tenant is told about their own autopay. */
+const SENT_KINDS = [...NOTICE_KINDS, 'AUTOPAY'] as const satisfies MailKind[];
+export type SentKind = (typeof SENT_KINDS)[number];
+
 export type SentNotice = {
-  kind: NoticeKind;
+  kind: SentKind;
   subject: string;
   recipient: string;
   /** Whoever has the address today. */
@@ -18,7 +23,7 @@ export type SentNotice = {
 /** The automatic emails of an organization. Before they could be sent, they were only noted down. */
 const ofThem = (organizationId: string): Prisma.EmailDeliveryWhereInput => ({
   organizationId,
-  kind: { in: [...NOTICE_KINDS] },
+  kind: { in: [...SENT_KINDS] },
   OR: [{ status: { not: 'RECORDED' } }, { html: { not: null } }],
 });
 
@@ -68,7 +73,7 @@ export async function listNotices(
     client,
   );
   return rows.map((row) => ({
-    kind: row.kind as NoticeKind,
+    kind: row.kind as SentKind,
     subject: row.subject,
     recipient: row.recipient,
     tenant: holder(row.recipient),
@@ -95,10 +100,7 @@ export async function noticeTrouble(
     where: {
       organizationId,
       // Any email that arrived shows that its address, and the mail server, are in order.
-      OR: [
-        { kind: { in: [...NOTICE_KINDS] }, status: { not: 'RECORDED' } },
-        { status: 'ACCEPTED' },
-      ],
+      OR: [{ kind: { in: [...SENT_KINDS] }, status: { not: 'RECORDED' } }, { status: 'ACCEPTED' }],
       sentAt: { gte: new Date(now.getTime() - REFUSED_MS) },
     },
     orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],

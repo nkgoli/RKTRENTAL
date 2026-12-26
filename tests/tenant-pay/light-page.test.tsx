@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const load = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth/access', () => ({
@@ -14,14 +14,17 @@ vi.mock('@/app/(tenant)/pay/PayForm', () => ({
   PaymentMethods: () => <p>Add methods</p>,
 }));
 import Pay from '@/app/(tenant)/pay/page';
+import type { TenantPayView } from '@/lib/tenant-pay';
 import { wordsOf } from '../support/line';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-11-04T12:00:00Z'), toFake: ['Date'] });
 });
-const see = async (view: unknown, notice?: string) => {
-  load.mockResolvedValue(view);
-  return renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({ notice }) }));
+type View = ReturnType<typeof fixture>;
+/** All that is open is asked for, unless a test says otherwise. */
+const see = async (view: (View & { open?: unknown }) | null, notice?: string, now?: string) => {
+  load.mockResolvedValue(view && { open: view.amountDue, ...view });
+  return renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({ notice, now }) }));
 };
 
 const november = () => ({
@@ -49,7 +52,7 @@ const fixture = () => ({
   passFees: false,
   methods: [],
   over: false,
-  hadAutopay: false,
+  autopay: { homes: [], next: [], covers: false, failed: false } as TenantPayView['autopay'],
   alsoDueCents: 0,
   settled: { dueDate: new Date('2026-10-01'), way: false },
   next: { dueDate: new Date('2026-12-01'), amountCents: 256047 },
@@ -223,9 +226,133 @@ it.each([
   expect(await see(fixture(), notice)).toContain(text);
 });
 
-it('tells a tenant who had switched autopay on that nobody pays for them', async () => {
-  const html = await see({ ...fixture(), hadAutopay: true });
-  expect(html).toContain('Autopay isn’t available. Please pay here each month.');
-  expect(html).toContain('Got it');
-  expect(html).not.toContain('role="switch"');
+describe('with autopay', () => {
+  const day = (date: string) => new Date(`${date}T00:00:00Z`);
+  const one = {
+    unitId: 'unit-7',
+    name: 'Source property 7',
+    leaseId: 'fixture',
+    leaseIds: ['fixture'],
+    startsOn: day('2026-01-01'),
+    people: 1,
+    rentCents: 256047,
+    others: { cents: 0, all: false },
+    planned: [],
+  };
+  const first = [
+    {
+      daysBefore: 0,
+      on: day('2026-12-01'),
+      dueDate: day('2026-12-01'),
+      cents: 256047,
+      openCents: 256047,
+      rentCents: 256047,
+      monthlyCents: 256047,
+    },
+  ];
+  const next = { on: day('2026-12-01'), dueDate: day('2026-12-01'), cents: 256047 };
+  const on = {
+    daysBefore: 0,
+    shareCents: null,
+    upToCents: 256047,
+    method: { id: 'bank', type: 'ach' as const, last4: '6789' },
+    next,
+    wantedCents: null as number | null,
+    failed: [] as Date[],
+    paused: false,
+  };
+  const december = { ...november(), chargeId: 'december', label: 'December rent' };
+  /** November is paid, and December is autopay's to pay. */
+  const covered = () => ({
+    ...fixture(),
+    settled: { dueDate: day('2026-11-01'), way: false },
+    amountDue: {
+      dueDate: null,
+      totalDueCents: 0,
+      pendingCents: 0,
+      lines: [{ ...december, dueDate: day('2026-12-01'), paidCents: 0, leftCents: 0 }],
+    },
+    open: {
+      dueDate: day('2026-12-01'),
+      totalDueCents: 256047,
+      pendingCents: 0,
+      lines: [{ ...december, dueDate: day('2026-12-01'), paidCents: 0, leftCents: 256047 }],
+    },
+    autopay: {
+      homes: [{ ...one, on, first }],
+      next: [{ ...next, leaseId: 'fixture', who: null }],
+      covers: true,
+      failed: false,
+    },
+  });
+
+  it('offers it where there is rent to come', async () => {
+    const off = { ...one, on: null };
+    const with_ = (homes: TenantPayView['autopay']['homes']) => ({
+      ...fixture(),
+      autopay: { homes, next: [], covers: false, failed: false },
+    });
+    const html = await see(with_([{ ...off, first }]));
+    expect(wordsOf(html)).toContain('AutopayOffSet up autopay');
+    expect(html).toContain('href="/pay/autopay?home=unit-7"');
+    // Payments aren't connected, or they are moving out.
+    expect(wordsOf(await see(with_([{ ...off, first: [] }])))).not.toContain('Autopay');
+    // More than one home is told apart by its name.
+    const both = with_([
+      { ...off, first },
+      { ...one, unitId: 'loft', name: 'Loft', on, first },
+    ]);
+    expect(wordsOf(await see(both))).toContain(
+      'Autopay for Source property 7OffSet up autopay' +
+        'Autopay for LoftChangeOn the due dayBank transfer ••••6789',
+    );
+  });
+
+  it('asks for nothing that it is going to pay', async () => {
+    const html = await see(covered());
+    const text = wordsOf(html);
+    expect(text).toContain('November is paidAutopay: $2,560.47 on December 1Pay now');
+    expect(text).toContain('AutopayChangeOn the due dayBank transfer ••••6789Add methods');
+    expect(html).toContain('data-mark="paid"');
+    expect(html).not.toContain('Source amount');
+    // Somebody who wants to pay it now can.
+    const byHand = wordsOf(await see(covered(), undefined, '1'));
+    expect(byHand).toContain('December rent$2,560.47Due December 1');
+    expect(byHand).toContain('Source amount 256047');
+    expect(byHand).not.toContain('Autopay−');
+  });
+
+  it('asks for what is left besides it', async () => {
+    const view = covered();
+    const deposit = { ...november(), chargeId: 'deposit', kind: 'DEPOSIT', label: 'Pet deposit' };
+    Object.assign(view.amountDue, {
+      dueDate: day('2026-12-01'),
+      totalDueCents: 30000,
+      lines: [
+        { ...deposit, paidCents: 0, outstandingCents: 30000, leftCents: 30000 },
+        ...view.amountDue.lines.map((line) => ({ ...line, outstandingCents: 256047 })),
+      ],
+    });
+    expect(wordsOf(await see(view))).toContain(
+      'Balance$300Due December 1' +
+        'Pet deposit$300December rent$2,560.47AutopayDecember 1−$2,560.47',
+    );
+    // A roommate's part has their name.
+    const next = [{ ...view.autopay.next[0], who: 'Casey', cents: 100000 }];
+    expect(wordsOf(await see({ ...view, autopay: { ...view.autopay, next } }))).toContain(
+      'Casey’s autopayDecember 1−$1,000',
+    );
+  });
+
+  it('says when it didn’t work, and when the rent has gone up', async () => {
+    const failed = { ...covered().autopay, covers: false, failed: true };
+    expect(wordsOf(await see({ ...fixture(), autopay: failed }))).toContain(
+      'Autopay didn’t go throughAutopay: $2,560.47 on December 1',
+    );
+    const view = covered();
+    view.autopay.homes[0].on = { ...on, wantedCents: 270000 };
+    expect(wordsOf(await see(view))).toContain('Bank transfer ••••6789Raise to $2,700');
+    view.autopay.homes[0].on = { ...on, next: null as never, paused: true };
+    expect(wordsOf(await see(view))).toContain('AutopayChangePausedBank transfer ••••6789');
+  });
 });

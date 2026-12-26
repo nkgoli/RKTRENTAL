@@ -25,7 +25,7 @@ const SETTLED: Record<Exclude<PaymentOutcome, 'pending'>, PaymentStatusName> = {
 };
 
 /** Null while payments are not connected. */
-const providerOf = (organizationId: string, given?: PaymentsProvider) =>
+export const providerOf = (organizationId: string, given?: PaymentsProvider) =>
   given ? Promise.resolve(given) : paymentsProvider(organizationId).catch(() => null);
 
 /** Asks about every payment that can have an answer by now. */

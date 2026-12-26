@@ -295,6 +295,40 @@ describe('one home', () => {
     expect(lease!.textContent).toBe('LeaseOpenMonth to monthSince Oct 1, 2026');
   });
 
+  it('says when autopay pays, and whose it is where several people live', () => {
+    const next = { on: '2027-01-01', cents: 185_000 };
+    const [alex, sam] = ['Alex Rivera', 'Sam Lee'].map((name) => ({
+      ...late.people[0],
+      id: name,
+      name,
+    }));
+    const one = (over: object) => homesOf(building([home('2b', over)]));
+    const { unmount } = show(
+      '/properties?home=2b',
+      one({ people: [alex], autopay: [{ person: alex.id, next, trouble: null }] }),
+    );
+    const line = (name: string) =>
+      panel('Maple Court 2B').getByText(name, { exact: true }).parentElement!.textContent;
+    expect(line('Autopay')).toBe('Autopay$1,850 on Jan 1, 2027');
+    unmount();
+    const { unmount: close } = show(
+      '/properties?home=2b',
+      one({
+        people: [alex, sam],
+        autopay: [
+          { person: alex.id, next, trouble: 'failed' },
+          { person: sam.id, next: { ...next, cents: 80_000 }, trouble: null },
+        ],
+      }),
+    );
+    expect(line('Alex’s autopay')).toBe('Alex’s autopayDidn’t go through');
+    expect(line('Sam’s autopay')).toBe('Sam’s autopay$800 on Jan 1, 2027');
+    close();
+    // Nothing where nobody has it.
+    show('/properties?home=2b', one({ people: [alex] }));
+    expect(panel('Maple Court 2B').queryByText(/autopay/i)).toBeNull();
+  });
+
   it('says to those who do not see colours how each month went', () => {
     show('/properties?home=2a');
     const months = panel('Maple Court 2A').getAllByRole('listitem');

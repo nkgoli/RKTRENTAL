@@ -62,6 +62,9 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   charged and paid on the day before the lease (`holdDeposit`, reference `manual:<lease>:held`). It
   counts neither as income nor in a payout.
 - A lease can't begin before the last tenants of the home have left (`assertAfterOthers`).
+- Under the year of rent stands what each tenant's autopay takes next, or that it didn't go through.
+  `tenantAutopays` (`src/lib/autopay/office.ts`) says so here, on the rent roll and on the tenant's
+  page.
 - A repair is written down in one step (`src/lib/maintenance/record.ts`): urgent, to do, booked for a
   day, or done. `MaintenanceRequest.bookedFor` is the day somebody comes. A cost becomes an expense of
   the property in the same step.
@@ -175,6 +178,10 @@ for a phone and stay one column on a larger screen.
   ahead (`next`).
 - **Receipts** are named after what they paid, by the order in which the ledger settles charges
   (`buildReceipts`).
+- **Autopay** (`/pay/autopay?home=<unit>`) is one form for one home. `agreement`
+  (`src/lib/autopay/words.ts`) is what a tenant agrees to, in the same words on the page and in the
+  email. What it is going to pay isn't asked for on the other pages (`TenantPayView.autopay`), and can
+  still be paid by hand.
 - **Paying, reporting and commenting** are plain forms. The server answers with a redirect to the page
   that says what came of it (`?notice=`), so a reload never sends anything twice.
 - **A slow phone** shows a form before its script is there. `useEarly` (`src/components/ui/early.ts`)

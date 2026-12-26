@@ -55,14 +55,13 @@ describe('payment review and validation', () => {
       {
         id: 'mine',
         type: 'card' as const,
-        label: 'Card ••••4242',
         last4: '4242',
         provider: 'mock',
       },
     ];
     const { unmount } = render(<PaymentMethods methods={methods} />);
     expect(screen.queryByText('None saved')).toBeNull();
-    expect(screen.getByText('Card ••••4242')).toBeTruthy();
+    expect(screen.getByText('••••4242').previousSibling?.textContent).toBe('Card');
     unmount();
     const { container } = render(
       <PayForm

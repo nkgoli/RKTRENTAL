@@ -8,6 +8,16 @@ export type MonthMark = 'paid' | 'slow' | 'way' | 'late' | 'due' | 'none';
 
 export type Person = { id: string; name: string; phone: string | null; email: string | null };
 
+/** Of somebody who lives there. */
+export type Autopay = {
+  /** Theirs, see `people`. */
+  person: string;
+  /** What it takes next, and on which day. Null when no more rent is to come. */
+  next: { on: string; cents: Cents } | null;
+  /** It couldn't get rent that is still open; or payments aren't connected, so it takes nothing. */
+  trouble: 'failed' | 'paused' | null;
+};
+
 export type OpenRepair = {
   id: string;
   title: string;
@@ -83,6 +93,7 @@ export type Home = {
   gotCents: Cents;
   /** The last twelve months, this one last. */
   year: MonthMark[];
+  autopay: Autopay[];
   lease: HomeLease | null;
   /** Let again: the lease that starts on a vacant home. */
   starts: { id: string; from: string; who: string } | null;

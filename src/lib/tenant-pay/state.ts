@@ -22,6 +22,13 @@ export const nearDay = (date: Date, now: Date): string =>
 /** The next rent, before the ledger has it. */
 type Next = { dueDate: Date; amountCents: Cents } | null;
 
+/** "Autopay: $1,850 on January 1", also for somebody they live with. */
+export const autopayText = (
+  { who, cents, on }: { who: string | null; cents: Cents; on: Date },
+  now: Date,
+): string =>
+  `${who ? `${who}’s autopay` : 'Autopay'}: ${formatUsd(cents)} ${on <= startOfUtcDay(now) ? 'today' : `on ${nearDay(on, now)}`}`;
+
 export function rentState(
   {
     amountDue: { lines, totalDueCents, pendingCents },
@@ -29,6 +36,7 @@ export function rentState(
     over,
     settled,
     next,
+    autopay,
   }: {
     amountDue: Pick<AmountDue, 'lines' | 'totalDueCents' | 'pendingCents'>;
     graceDays: number;
@@ -36,6 +44,8 @@ export function rentState(
     over: boolean;
     settled: { dueDate: Date; way: boolean } | null;
     next: Next;
+    /** What it pays next is said below this. */
+    autopay?: { next: readonly unknown[] };
   },
   now: Date,
 ): RentState {
@@ -50,7 +60,9 @@ export function rentState(
       return pendingCents > 0
         ? { mark: 'way', title: `${sent} is on its way`, line: '', pay: null }
         : { mark: 'paid', title: 'All paid', line: '', pay: null };
-    const ahead = next && `Next: ${formatUsd(next.amountCents)} on ${day(next.dueDate)}`;
+    const ahead = autopay?.next.length
+      ? ''
+      : next && `Next: ${formatUsd(next.amountCents)} on ${day(next.dueDate)}`;
     if (!last) return { mark: 'plain', title: 'Nothing due', line: ahead ?? '', pay: null };
     return settled.way
       ? { mark: 'way', title: `${last} is on its way`, line: `${sent} from your bank`, pay: null }

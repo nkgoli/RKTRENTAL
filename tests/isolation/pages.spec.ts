@@ -125,6 +125,10 @@ const pages: Record<string, Page | Page[] | Nobodys> = {
   '/notifications/automatic': {},
   '/owners': {},
   '/pay': { works: ['tenant', 'neighbor'] },
+  '/pay/autopay': [
+    { works: ['tenant', 'neighbor'] },
+    { works: ['tenant'], send: (of) => ({ query: { home: of.unit.signed } }) },
+  ],
   '/payments': [
     {},
     { send: (of) => ({ query: { ...place(of), record: of.payment.check } }) },

@@ -101,7 +101,7 @@ export async function tenantLifecycleFixture(width: number) {
         client.screeningReport.count({ where: { organizationId, applicationId } }),
         client.charge.count({ where: { organizationId, lease: { unitId } } }),
         client.payment.count({ where: { organizationId, lease: { unitId } } }),
-        client.autopaySetting.count({ where: { organizationId, tenantId: tenantId ?? 'missing' } }),
+        client.autopay.count({ where: { organizationId, tenantId: tenantId ?? 'missing' } }),
       ]);
       return {
         tenantId,

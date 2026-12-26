@@ -2160,6 +2160,7 @@ h4 {
     grid-column: 2;
     grid-row: 1;
     justify-self: end;
+    text-align: right;
   }
   .table[data-mobile='cards'] [data-cell='meta'] {
     grid-column: 1;

@@ -42,8 +42,8 @@ function Lease({ home, now }: { home: TenantHomeView; now: Date }) {
       }
     >
       <p className={look.line}>
-        <span>{formatUsd(home.rentCents)} a month</span>
-        <span className={look.mute}>{until}</span>
+        <span className={styles.price}>{formatUsd(home.rentCents)} a month</span>
+        <span className={cx(look.mute, styles.until)}>{until}</span>
       </p>
       {next && (
         <p className={look.line}>

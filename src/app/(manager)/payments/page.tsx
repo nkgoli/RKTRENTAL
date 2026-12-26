@@ -14,6 +14,7 @@ import { SummaryBand } from '@/components/ui/SummaryBand';
 import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
 import { Progress } from '@/components/ui/Feedback';
 import { requireManagerRole } from '@/lib/auth/access';
+import { forMonth, tenantAutopays } from '@/lib/autopay/office';
 import { RecordPayment } from '@/components/payments/RecordPayment';
 import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { scopeFilterFrom, scopeQuery, unitScopeWhere } from '@/lib/workspace/scope';
@@ -103,7 +104,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
 
   // Idempotent: only creates rent charges that do not exist yet.
   await ensureRentCharges(session.organizationId, now);
-  const overview = await loadPaymentsOverview(session.organizationId, month, now, undefined, scope);
+  const [overview, autopays] = await Promise.all([
+    loadPaymentsOverview(session.organizationId, month, now, undefined, scope),
+    tenantAutopays(session.organizationId, now),
+  ]);
   const filtered = filterRows(overview.rows, filter);
   const size = [25, 50, 100].includes(Number(params.size)) ? Number(params.size) : 25;
   const page = pageFrom(params.page, filtered.length, size);
@@ -275,6 +279,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
               )}
               {rows.map((row) => {
                 const b = badgeOf(row);
+                const autopay =
+                  row.status === 'PAID' ? null : forMonth(autopays, row.leaseId, month);
                 return (
                   <tr key={row.leaseId} data-lease={row.leaseId} className="row-link">
                     <td data-cell="title">
@@ -312,6 +318,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                     </td>
                     <td data-cell="status">
                       <Badge tone={b.tone}>{b.label}</Badge>
+                      {autopay && (
+                        <small className={autopay === 'failed' ? styles.failed : styles.autopay}>
+                          {autopay === 'failed'
+                            ? 'Autopay failed'
+                            : `Autopay ${shortDate(autopay)}`}
+                        </small>
+                      )}
                     </td>
                     <td data-cell="actions" className="end">
                       {row.status !== 'PAID' && (

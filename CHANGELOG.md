@@ -206,8 +206,13 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ### Autopay
 
-- The autopay switch is gone from the tenant pages, and so is every mention of it for managers. It saved a choice, but nothing ever collected the rent.
-- Tenants who had it on are told on their home and Pay pages that it isn't available, until they press **Got it**. Their rent reads Pending or Late like any other and has **Record payment**.
+- Tenants can have their rent paid by itself. **Set up autopay** on their Payments page asks for the card or bank account and for the day: the one on which the rent is due, or 1, 3 or 5 days before. People who share a home can each pay a part.
+- It takes the rent of a month once, less what is paid by then, and never more than the tenant agreed to. When the rent goes up, they are asked to confirm the new amount. Deposits, fees and other charges stay theirs to pay.
+- An email keeps what they agreed to and says when autopay has paid. A payment that didn't go through is told as well and isn't tried again; the tenant pays that rent by hand.
+- Managers see on the home, the rent roll and the tenant's page what autopay takes next, or that it failed. Its payments are called **Autopay** wherever payments are listed.
+- Rent that autopay couldn't take because the server was off, or because payments weren't connected, gets no automatic late fee.
+- The switch from before is gone. It saved a choice, but nothing ever collected the rent. Nobody has autopay until they set it up.
+- New migration `20261226010000_autopay`.
 
 ### Automatic emails
 

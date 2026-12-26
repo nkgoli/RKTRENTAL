@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  autopayDueMail,
+  autopayFailedMail,
+  autopayMoreMail,
+  autopayOffMail,
+  autopayOnMail,
+  autopayPaidMail,
   inviteMail,
   leaseEndMail,
   offerMail,
@@ -164,6 +170,10 @@ describe('emails that go out by themselves', () => {
     expect(rentDueMail({ ...mail, more: true }).text).toEqual([
       'Your January rent and other charges are due on January 15.',
     ]);
+    // Somebody they live with pays a part by autopay.
+    expect(rentDueMail({ ...mail, more: false, autopay: '$925' }).text).toEqual([
+      'Your January rent is due on January 15. Autopay pays $925 of it.',
+    ]);
     // Where a late fee comes by itself, it says how much and after which day.
     const fee = { amount: '$75', after: day('2027-01-20') };
     expect(rentDueMail({ ...mail, more: false, fee }).facts?.at(-1)).toEqual({
@@ -256,5 +266,107 @@ describe('emails that go out by themselves', () => {
     });
     expect(mail).not.toHaveProperty('action');
     expect(mail).not.toHaveProperty('footer');
+  });
+});
+
+describe('emails about autopay', () => {
+  const day = (value: string) => new Date(`${value}T00:00:00Z`);
+  const reader = {
+    name: 'Alex Wu',
+    place: lease.place,
+    origin: 'https://rentals.example',
+    from: 'Harbor Homes',
+  };
+  const settings = '/pay/autopay?home=2a';
+  const due = day('2027-02-01');
+  const method = 'Card ••••4242';
+  const paid = { ...reader, due, amount: '$1,850', method };
+
+  it('hold what was agreed, and how it changed', () => {
+    const agreed = { ...reader, settings, agreement: 'You let Harbor Homes take your rent …' };
+    const next = { on: day('2027-01-29'), amount: '$1,850', cardFee: '$53.65' };
+    const on = autopayOnMail({ ...agreed, changed: false, next });
+    expect(on).toMatchObject({
+      subject: 'Autopay is on for Maple Court · Unit 2A',
+      heading: 'Autopay is on',
+      text: ['You let Harbor Homes take your rent …'],
+      facts: [
+        { label: 'Home', value: lease.place },
+        { label: 'First payment', value: 'January 29, 2027' },
+        { label: 'Rent', value: '$1,850' },
+        { label: 'Card fee', value: '$53.65' },
+      ],
+      note: 'If you didn’t do this, reply to this email.',
+      action: { label: 'See autopay', url: 'https://rentals.example/pay/autopay?home=2a' },
+    });
+    // It goes out whatever else is turned off.
+    expect(on).not.toHaveProperty('footer');
+    const changed = autopayOnMail({ ...agreed, changed: true, next: null });
+    expect(changed.heading).toBe('Your autopay has changed');
+    expect(changed.facts).toHaveLength(1);
+  });
+
+  it('say why it is off, and what is still on its way', () => {
+    const off = autopayOffMail({ ...reader, ended: false, sent: '$1,850' });
+    expect(off.text).toEqual([
+      'From now on, you pay your rent yourself. A payment of $1,850 is still on its way.',
+    ]);
+    expect(off.note).toBeTruthy();
+    const ended = autopayOffMail({ ...reader, ended: true });
+    expect(ended.text).toEqual(['Your lease has ended, so nothing more is taken.']);
+    expect(ended).not.toHaveProperty('note');
+  });
+
+  it('say what it pays, paid and couldn’t get', () => {
+    const soon = { ...paid, on: day('2027-01-29'), settings };
+    expect(autopayDueMail(soon)).toMatchObject({
+      heading: 'Autopay pays $1,850 on January 29',
+      text: ['It is for your February rent. You don’t have to do anything.'],
+      action: { label: 'See autopay' },
+      mark: 'way',
+    });
+    expect(autopayDueMail({ ...soon, left: '$300' })).toMatchObject({
+      text: ['It is for your February rent. $300 is left to pay.'],
+      facts: expect.arrayContaining([{ label: 'Left to pay', value: '$300' }]),
+      action: { label: 'Pay rent' },
+      mark: 'soon',
+    });
+    expect(autopayPaidMail({ ...paid, arrived: true, cardFee: '$53.65' })).toMatchObject({
+      heading: 'Autopay paid $1,850',
+      facts: [
+        { label: 'Home', value: lease.place },
+        { label: 'Card fee', value: '$53.65' },
+        { label: 'Paid with', value: method },
+      ],
+      footer: expect.stringContaining('Email notices'),
+      mark: 'paid',
+    });
+    expect(autopayPaidMail({ ...paid, arrived: false })).toMatchObject({
+      heading: 'Autopay sent $1,850',
+      text: ['It is for your February rent. From a bank, it takes a few days to arrive.'],
+      mark: 'way',
+    });
+    const failed = autopayFailedMail({ ...reader, due, method, left: '$1,850' });
+    expect(failed).toMatchObject({
+      subject: 'Autopay didn’t go through for Maple Court · Unit 2A',
+      facts: expect.arrayContaining([{ label: 'To pay', value: '$1,850' }]),
+      action: { label: 'Pay rent', url: 'https://rentals.example/pay' },
+      mark: 'late',
+    });
+    expect(failed).not.toHaveProperty('footer');
+  });
+
+  it('ask before they take more', () => {
+    expect(
+      autopayMoreMail({ ...reader, due, rent: '$1,950', upTo: '$1,850', settings }),
+    ).toMatchObject({
+      heading: 'Your rent is going up',
+      text: [
+        'Autopay only pays the $1,850 you agreed to. Confirm the new amount, and it pays all of it.',
+      ],
+      facts: expect.arrayContaining([{ label: 'New rent', value: '$1,950 a month' }]),
+      action: { label: 'Confirm new amount' },
+      mark: 'soon',
+    });
   });
 });

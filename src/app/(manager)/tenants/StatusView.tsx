@@ -156,6 +156,7 @@ export function StatusView({
                 ) : (
                   <span className={styles.setupSummary}>
                     {[
+                      row.autopay && 'Autopay',
                       row.checklist.bankAdded === 'complete' && 'Bank added',
                       row.checklist.cardOnFile === 'complete' && 'Card on file',
                     ]

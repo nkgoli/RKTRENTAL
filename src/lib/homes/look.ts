@@ -1,7 +1,7 @@
 import { dateFormat } from '@/lib/date-format';
 import { formatUsd } from '@/lib/ledger/core';
 import { byNumber } from './plan';
-import type { Building, Home, Homes, MonthMark } from './types';
+import type { Autopay, Building, Home, Homes, MonthMark } from './types';
 
 /** What the homes are looked at for. */
 export const LOOKS = ['rent', 'leases', 'repairs'] as const;
@@ -116,6 +116,9 @@ export const markOf = (kind: Kind | null): Mark => (kind ? MARKS[kind] : 'plain'
 
 /** The name they are known by in a list: the last one. */
 export const lastName = (name: string) => name.trim().split(/\s+/).at(-1) ?? '';
+
+/** The name they are called by. */
+export const firstName = (name: string) => name.trim().split(/\s+/)[0];
 
 /** What a home's tile shows. */
 export function faceOf(home: Home, look: Look, today: string): Face {
@@ -242,6 +245,12 @@ export const MONTH_MARKS: Record<MonthMark, { mark: Mark; label: string }> = {
   due: { mark: 'plain', label: 'Due' },
   none: { mark: 'plain', label: 'No rent' },
 };
+
+/** What somebody's autopay does next, or that it needs a look. */
+export function autopayStatus({ next, trouble }: Autopay, today: string): string {
+  if (trouble) return trouble === 'failed' ? 'Didn’t go through' : 'Paused';
+  return next ? `${usd(next.cents)} on ${shortDay(next.on, today)}` : 'On';
+}
 
 /** How a repair stands: when somebody comes, who has it, or that it is new. */
 export function repairStatus(repair: Home['repairs'][number]): string {

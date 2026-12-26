@@ -1,4 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { daysAfter, takenOn } from '@/lib/autopay/plan';
+import { leaseAutopays, type LeaseAutopay } from '@/lib/autopay/store';
+import { dollars, settingsPath } from '@/lib/autopay/words';
 import { db } from '@/lib/db/client';
 import { goesOn, nextStart } from '@/lib/leases/current';
 import { lateFeesFrom } from '@/lib/ledger/automatic-fees';
@@ -12,13 +15,22 @@ import {
   toLedgerCharge,
   toLedgerPayment,
 } from '@/lib/ledger/store';
+import { sendDueMails, type MailRun } from '@/lib/mail/batch';
 import type { OpenChannel } from '@/lib/mail/channel';
 import type { MailContent } from '@/lib/mail/layout';
-import { leaseEndMail, rentDueMail, rentLateMail, repairMail } from '@/lib/mail/messages';
-import { neverLeft, sendMail } from '@/lib/mail/send';
-import { ADDRESS_FAULTS, SERVER_FAULTS } from '@/lib/mail/status';
+import {
+  autopayDueMail,
+  leaseEndMail,
+  rentDueMail,
+  rentLateMail,
+  repairMail,
+} from '@/lib/mail/messages';
+import { providerOf } from '@/lib/ledger/unanswered';
 import { unitLabel } from '@/lib/properties/format';
-import type { NoticeKind } from './kinds';
+import type { PaymentsProvider } from '@/lib/providers/types';
+import { cardFeeCents, methodLabel } from '@/lib/tenant-pay/core';
+import { passProcessingFees } from '@/lib/tenant-pay/service';
+import { RENT_DUE_DAYS, type NoticeKind } from './kinds';
 import {
   endsSoon,
   noticeRecipients,
@@ -33,8 +45,6 @@ import { noticeSettings } from './settings';
 export const UNDO_MS = 60_000;
 /** Older changes of a repair are no longer news. */
 const REPAIR_NEWS_MS = 3 * 86_400_000;
-/** After so many failures in a row, it is the mail server and not the emails. */
-const GIVE_UP = 3;
 
 type Notice = {
   kind: NoticeKind;
@@ -45,18 +55,12 @@ type Notice = {
   replyTo?: string;
   content: (reader: { name: string; origin: string | null; from: string }) => MailContent;
 };
-export type NoticeRun = {
-  /** Emails that were due and had not gone out yet. */
-  considered: number;
-  sent: number;
-  /** What stopped it halfway. The rest would have failed as well, and is tried next time. */
-  stopped?: string;
-};
 type RunOptions = {
   client?: PrismaClient;
   now?: Date;
   /** Only the news of one repair. */
   requestId?: string;
+  provider?: PaymentsProvider;
 };
 
 const tenant = {
@@ -78,8 +82,8 @@ const home = {
 export async function sendNotices(
   organizationId: string,
   channel: OpenChannel,
-  { client = db, now = new Date(), requestId }: RunOptions = {},
-): Promise<NoticeRun> {
+  { client = db, now = new Date(), requestId, provider }: RunOptions = {},
+): Promise<MailRun> {
   const on = await noticeSettings(organizationId, client);
   const [organization, managers] = await Promise.all([
     client.organization.findUniqueOrThrow({
@@ -100,7 +104,7 @@ export async function sendNotices(
   const live = channel.mode === 'live';
   const notices: Notice[] = [];
   if (!requestId && (on.RENT_DUE || on.RENT_LATE || on.LEASE_RENEWAL))
-    notices.push(...(await leaseNotices(client, organizationId, on, now, answers)));
+    notices.push(...(await leaseNotices(client, organizationId, on, now, answers, provider)));
   if (on.REPAIR_UPDATE)
     notices.push(
       ...(await repairNotices(client, organizationId, {
@@ -119,60 +123,23 @@ export async function sendNotices(
       .filter(({ email }) => !notice.except?.(email))
       .map((reader) => ({ ...notice, reader })),
   );
-  if (!emails.length) return { considered: 0, sent: 0 };
-  const rows = await client.emailDelivery.findMany({
-    where: { organizationId, eventKey: { in: emails.map(({ eventKey }) => eventKey) } },
-    select: { eventKey: true, recipient: true, status: true, errorCode: true, sentAt: true },
-  });
-  const earlier = new Map(rows.map((row) => [`${row.eventKey} ${row.recipient}`, row]));
-  const before = ({ eventKey, reader }: (typeof emails)[number]) =>
-    earlier.get(`${eventKey} ${reader.email}`);
-  const fresh = emails.filter((email) => !before(email));
-  const again = emails
-    .flatMap((email) => {
-      const row = before(email);
-      return live && row && neverLeft(row) && !ADDRESS_FAULTS.includes(row.errorCode ?? '')
-        ? [{ ...email, tried: row.sentAt.getTime() }]
-        : [];
-    })
-    // Whichever has waited longest comes first, so that those which keep failing take turns.
-    .sort((a, b) => a.tried - b.tried);
-
-  const run: NoticeRun = { considered: fresh.length + again.length, sent: 0 };
-  let failures = 0;
-  // One that keeps failing comes last: it must not hold up the others.
-  for (const { kind, eventKey, reader, content, replyTo } of [...fresh, ...again]) {
-    const row = await sendMail(
-      {
-        organizationId,
-        eventKey,
-        kind,
-        recipient: reader.email,
-        replyTo,
-        content: content({
+  return sendDueMails(
+    organizationId,
+    channel,
+    emails.map(({ kind, eventKey, replyTo, content, reader }) => ({
+      kind,
+      eventKey,
+      replyTo,
+      recipient: reader.email,
+      content: () =>
+        content({
           name: reader.name,
           origin: reader.login ? channel.origin : null,
           from: organization.name,
         }),
-      },
-      { client, transport: channel.transport, again: true },
-    );
-    const code = row.errorCode ?? '';
-    if (row.status === 'ACCEPTED' || row.status === 'RECORDED') {
-      run.sent++;
-      failures = 0;
-    }
-    // "SENDING" is somebody else's, who runs this at the same moment.
-    else if (row.status !== 'SENDING' && !ADDRESS_FAULTS.includes(code)) {
-      failures++;
-      // One that may have arrived is never sent again, so no more than one is risked at a time.
-      if (row.status === 'UNCERTAIN' || SERVER_FAULTS.includes(code) || failures === GIVE_UP) {
-        run.stopped = code || row.status;
-        break;
-      }
-    }
-  }
-  return run;
+    })),
+    client,
+  );
 }
 
 type On = Awaited<ReturnType<typeof noticeSettings>>;
@@ -183,6 +150,7 @@ async function leaseNotices(
   on: On,
   now: Date,
   answers: (...ids: (string | null | undefined)[]) => string | undefined,
+  provider?: PaymentsProvider,
 ): Promise<Notice[]> {
   await ensureRentCharges(organizationId, now, client);
   const addsFees = Boolean(await lateFeesFrom(organizationId, client));
@@ -190,6 +158,7 @@ async function leaseNotices(
     where: { organizationId, status: 'ACTIVE', ...inForce },
     select: {
       id: true,
+      unitId: true,
       status: true,
       startDate: true,
       endDate: true,
@@ -212,7 +181,10 @@ async function leaseNotices(
         },
       },
       offers: { select: { id: true }, take: 1 },
-      tenants: { orderBy: [{ isPrimary: 'desc' }, { tenantId: 'asc' }], select: { tenant } },
+      tenants: {
+        orderBy: [{ isPrimary: 'desc' }, { tenantId: 'asc' }],
+        select: { tenantId: true, tenant },
+      },
       charges: true,
       payments: true,
     },
@@ -237,22 +209,64 @@ async function leaseNotices(
   }));
   const notices: Notice[] = [];
 
-  if (on.RENT_DUE)
+  if (on.RENT_DUE) {
+    const { autopays, passFees } = await autopayAhead(client, organizationId, now, provider);
     for (const { lease, ledger } of ledgers) {
-      const rent = rentDueSoon(ledger, now);
+      const { turns = [], rules = [] } = autopays.get(lease.id) ?? {};
+      const rent = rentDueSoon(ledger, now, turns);
       if (!rent) continue;
-      const { tenants, place } = about(lease);
-      const { key, due, cents, more } = rent;
+      const { place } = about(lease);
+      const { key: eventKey, due, cents, more, autopayCents } = rent;
+      const replyTo = answers(on.RENT_DUE.by);
+      const paying = turns.filter(
+        (turn) => turn.cents > 0 && turn.dueDate.getTime() === due.getTime(),
+      );
+      for (const turn of paying) {
+        const { method } = rules.find(({ id }) => id === turn.autopayId)!;
+        notices.push({
+          kind: 'RENT_DUE',
+          eventKey,
+          tenants: lease.tenants.flatMap((one) =>
+            one.tenantId === turn.tenantId ? [one.tenant] : [],
+          ),
+          replyTo,
+          content: (reader) =>
+            autopayDueMail({
+              ...reader,
+              place,
+              due,
+              on: takenOn(turn, now),
+              amount: formatUsd(turn.cents),
+              cardFee: dollars(method.type === 'card' ? cardFeeCents(turn.cents, passFees) : 0),
+              method: methodLabel(method.type, method.last4),
+              left: dollars(cents),
+              settings: settingsPath(lease.unitId),
+            }),
+        });
+      }
+      // The others are only asked for what is left.
+      if (!cents) continue;
       const fee = rent.fee && { amount: formatUsd(rent.fee.cents), after: rent.fee.after };
       notices.push({
         kind: 'RENT_DUE',
-        eventKey: key,
-        tenants,
-        replyTo: answers(on.RENT_DUE.by),
+        eventKey,
+        tenants: lease.tenants
+          .filter(({ tenantId }) => !paying.some((turn) => turn.tenantId === tenantId))
+          .map((one) => one.tenant),
+        replyTo,
         content: (reader) =>
-          rentDueMail({ ...reader, place, due, amount: formatUsd(cents), more, fee }),
+          rentDueMail({
+            ...reader,
+            place,
+            due,
+            amount: formatUsd(cents),
+            more,
+            autopay: dollars(autopayCents ?? 0),
+            fee,
+          }),
       });
     }
+  }
 
   if (on.RENT_LATE) {
     const late = ledgers.flatMap(({ lease, ledger }) => {
@@ -306,6 +320,25 @@ async function leaseNotices(
       });
     }
   return notices;
+}
+
+/** What autopay is going to pay of the rent that is announced. Nothing while payments aren't connected. */
+async function autopayAhead(
+  client: PrismaClient,
+  organizationId: string,
+  now: Date,
+  given?: PaymentsProvider,
+): Promise<{ autopays: Map<string, LeaseAutopay>; passFees: boolean }> {
+  const autopays = await leaseAutopays(client, organizationId, {
+    now,
+    until: daysAfter(now, RENT_DUE_DAYS),
+  });
+  if (!autopays.length || !(await providerOf(organizationId, given)))
+    return { autopays: new Map(), passFees: false };
+  return {
+    autopays: new Map(autopays.map((lease) => [lease.leaseId, lease])),
+    passFees: await passProcessingFees(organizationId, client),
+  };
 }
 
 const repairKey = (changeId: string) => `repair-update:${changeId}`;

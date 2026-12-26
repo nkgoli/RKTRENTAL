@@ -216,6 +216,11 @@ describe('a payment in a list', () => {
     expect(describePayment({ providerReference: 'manual:L1:abc' })).toBe('Recorded manually');
     expect(paymentMethod({ providerReference: 'manual:L1:abc' })).toBe('Cash or check');
     expect(paymentMethod({ providerReference: 'pi_1' })).toBe('Online payment');
+    // By itself, whether the provider has an answer yet or not.
+    for (const providerReference of ['pi_1', null]) {
+      const autopay = { providerReference, autopayRunId: 'run' };
+      expect([describePayment(autopay), paymentMethod(autopay)]).toEqual(['Autopay', 'Autopay']);
+    }
   });
 
   it('can be put right only when it was entered by hand and the money is there', () => {

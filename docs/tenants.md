@@ -43,6 +43,23 @@ Everything starts here, and the arrow at the top of every other page leads back.
 - After you move out, anything still owed stays here to be paid. No further
   rent is added.
 
+### Autopay (`/pay/autopay`)
+
+**Set up autopay** on that page pays your rent by itself.
+
+- Choose the card or bank account, and the day: the one on which the rent is
+  due, or 1, 3 or 5 days before. If you share the home, choose all of the rent
+  or your part of it.
+- It takes the rent of a month once, less what is paid by then, and never more
+  than you agreed to. The deposit, fees, other charges and rent from before you
+  turned it on are yours to pay.
+- An email keeps what you agreed to, and tells you each time it has paid. If a
+  payment doesn't go through, you get an email as well: pay that rent yourself,
+  because autopay doesn't try it again.
+- When your rent goes up, you are asked to confirm the new amount. Until you do,
+  autopay pays the old one and the rest is yours to pay.
+- **Change autopay** changes it or turns it off. It ends when you move out.
+
 ## Your lease (`/lease`)
 
 See the rent, the term, the deposit, who lives with you and who manages the
@@ -74,5 +91,5 @@ You are emailed when a lease is ready to sign and when everyone has signed it.
 Your manager can also email or text you about overdue rent, and can turn on
 emails about rent that is due or late, news of your repairs and the end of
 your lease. **Email notices** in your account menu stops those; the emails you
-need to sign in or to sign a lease still come. In sandbox/demo deployments
-nothing is emailed.
+need to sign in or to sign a lease still come, and so does what you have to know
+about your autopay. In sandbox/demo deployments nothing is emailed.

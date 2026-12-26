@@ -4,6 +4,7 @@ import twilio from 'twilio';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { POST as provider } from '@/app/api/webhooks/[provider]/route';
 import { POST as texts } from '@/app/api/webhooks/notifications/twilio/route';
+import { runAutopay } from '@/lib/autopay/round';
 import { addDueLateFees } from '@/lib/ledger/automatic-fees';
 import { ensureRentCharges } from '@/lib/ledger/store';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
@@ -122,6 +123,27 @@ async function connected(word: string) {
       },
     });
     await db.leaseTenant.create({ data: { ...own, leaseId, tenantId, isPrimary: true } });
+    if (name !== 'Una') continue;
+    // Her rent is due in the next days, and autopay pays it before that.
+    const { id: paymentMethodId } = await db.paymentMethod.create({
+      data: {
+        ...own,
+        tenantId,
+        provider: 'mock',
+        providerToken: `pm_of_${name}_${word}`,
+        type: 'ach',
+        last4: '6789',
+      },
+    });
+    await db.autopay.create({
+      data: {
+        ...{ ...own, tenantId, unitId, paymentMethodId },
+        daysBefore: 5,
+        upTo: '1400',
+        since: day(-40),
+        agreedAt: day(-40),
+      },
+    });
   }
   // The app has known these leases for some weeks: it says nothing of rent from before.
   for (const date of [day(-20), now]) await ensureRentCharges(of.organizationId, date, db);
@@ -309,6 +331,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what comes from outside
         table: 'Payment',
         says: '',
       },
+      { job: 'autopay', run: () => runAutopay({ now }), table: 'AutopayRun', says: '' },
       {
         job: 'automatic late fees',
         run: () => addDueLateFees({ now }),

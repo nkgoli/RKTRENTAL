@@ -41,7 +41,12 @@ const pay = () => ({
   graceDays: 5,
   over: false,
   alsoDueCents: 0,
-  hadAutopay: false,
+  autopay: {
+    homes: [],
+    next: [] as { who: string | null; cents: number; on: Date }[],
+    covers: false,
+    failed: false,
+  },
   amountDue: {
     totalDueCents: 198_000,
     pendingCents: 0,
@@ -200,16 +205,43 @@ describe('a tenant’s home', () => {
     );
   });
 
+  it('says what autopay pays next, and asks for nothing', async () => {
+    const seen = async (next: { who: string | null; cents: number; on: Date }[], more = {}) =>
+      wordsOf(
+        await seeHome({
+          ...home(),
+          pay: { ...paid(), ...more, autopay: { ...paid().autopay, next } },
+        }),
+      );
+    const own = { who: null, cents: 198_000, on: day('2026-12-01') };
+    expect(await seen([own])).toMatch(/^November is paidAutopay: \$1,980 on December 1Lease/);
+    expect(await seen([{ ...own, on: day('2026-11-04') }])).toContain('Autopay: $1,980 today');
+    // They share the rent, and one part of it is on its way.
+    const parts = [
+      { ...own, cents: 99_000 },
+      { who: 'Casey', cents: 49_000, on: day('2026-11-28') },
+    ];
+    const amountDue = { ...paid().amountDue, pendingCents: 50_000 };
+    expect(await seen(parts, { amountDue })).toMatch(
+      /^November is paid\$500 is on its wayAutopay: \$990 on December 1Casey’s autopay: \$490 on November 28Lease/,
+    );
+    // While all of the last rent is on its way, that is all there is to know.
+    const settled = { dueDate: day('2026-11-01'), way: true };
+    expect(
+      await seen([own], { settled, amountDue: { ...amountDue, pendingCents: 198_000 } }),
+    ).toMatch(/^November is on its way\$1,980 from your bankLease/);
+  });
+
   it('is quiet when everything is paid and nothing is broken', async () => {
     const html = await seeHome({
       ...home(),
-      pay: { ...paid(), receipts: [], hadAutopay: true },
+      pay: { ...paid(), receipts: [] },
       repairs: { open: [], any: false, report: true },
       files: [],
     });
     expect(wordsOf(html)).toBe(
       [
-        'November is paidNext: $1,980 on December 1Autopay isn’t available.',
+        'November is paidNext: $1,980 on December 1',
         'LeaseOpen$1,980 a monthEnds December 31',
         'RepairsNone openReport a repair',
         'PaymentsNone yet',

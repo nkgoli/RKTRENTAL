@@ -28,6 +28,13 @@ export function cardFeeCents(amountCents: number, passFees: boolean): number {
 
 export type PayMethodType = 'card' | 'ach';
 
+/** "••••6789", for a method that is named beside it. */
+export const lastDigits = (last4: string | null): string | null => last4 && `••••${last4}`;
+
+/** "Bank transfer ••••6789" */
+export const methodLabel = (type: string, last4: string | null): string =>
+  `${type === 'card' ? 'Card' : 'Bank transfer'}${last4 ? ` ••••${last4}` : ''}`;
+
 /**
  * Stand-ins for provider-hosted fields in development. In production these tokens come from
  * Stripe Elements / Plaid Link; the mock values let the whole flow run without real details.
@@ -61,6 +68,14 @@ export function validateProviderToken(
   if (type !== 'card' && type !== 'ach') throw new Error('Choose card or bank transfer');
   const digits = value.replace(/\D/g, '');
   return { token: value, last4: digits.slice(-4) || '••••' };
+}
+
+/** What somebody typed, "1,850.50", in cents; 0 where that is no amount. */
+export function parseAmountCents(value: string): number {
+  const cleaned = value.replace(/[$,\s]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return 0;
+  const [dollars, fraction = ''] = cleaned.split('.');
+  return Number(dollars) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
 export function validatePayAmount(amountCents: number, totalDueCents: number): number {
@@ -213,7 +228,7 @@ export type Receipt = {
   status: PaymentStatusName;
   statusLabel: 'Paid' | 'On its way' | 'Failed' | 'Refunded';
   date: Date;
-  /** "Check 1042", where the manager said so. What they noted about it stays with them. */
+  /** "Autopay", or "Check 1042" where the manager said so. What they noted about it stays with them. */
   method?: string;
 };
 
@@ -242,7 +257,7 @@ export function buildReceipts(ledgers: Ledger[], limit = 6): Receipt[] {
           status: payment.status,
           statusLabel: STATUS_LABEL[payment.status],
           date: payment.paidAt ?? payment.createdAt ?? new Date(0),
-          ...(payment.paidWith && payment.paidWith !== 'OTHER'
+          ...(payment.autopayRunId || (payment.paidWith && payment.paidWith !== 'OTHER')
             ? { method: paymentMethod(payment) }
             : {}),
         };

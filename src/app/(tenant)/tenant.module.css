@@ -77,6 +77,15 @@
   color: inherit;
 }
 
+/* The rent of a lease, and what comes after it: that breaks in the middle where it has to. */
+.price {
+  white-space: nowrap;
+}
+.until {
+  text-align: right;
+  text-wrap: balance;
+}
+
 /* A button of its own line. */
 .wide {
   width: 100%;
@@ -259,6 +268,9 @@
 .picks > label {
   justify-content: center;
   padding: 0;
+}
+.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 /* As tall as a finger. */
 .picks input {
@@ -452,16 +464,6 @@ button.photo {
 .notice {
   margin: 0 var(--rr-side) 16px;
 }
-.gone {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.gone > :last-child {
-  flex: none;
-}
 /* The button that finishes a page stays under the thumb. */
 .foot {
   position: sticky;
@@ -473,6 +475,18 @@ button.photo {
 }
 .foot :global(.btn) {
   height: 48px;
+}
+/* What finishes it stands at the end, and comes first for the keyboard. */
+.both {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 8px;
+}
+.both > :first-child {
+  flex: 2;
+}
+.both > :last-child {
+  flex: 1;
 }
 
 @media (min-width: 640px) {

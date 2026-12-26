@@ -22,7 +22,7 @@ const facts = {
   draft: { select: { data: true } },
   charges: { select: { description: true } },
   agreements: { where: { signedAt: { not: null } }, select: { id: true }, take: 1 },
-  _count: { select: { payments: true, reminderPreviews: true, autopaySettings: true } },
+  _count: { select: { payments: true, reminderPreviews: true, autopayRuns: true } },
 } satisfies Prisma.LeaseSelect;
 type Facts = Prisma.LeaseGetPayload<{ select: typeof facts }>;
 
@@ -46,7 +46,7 @@ function kept(leaseId: string, lease: Facts, now: Date): string | null {
   if (
     lease._count.payments ||
     lease._count.reminderPreviews ||
-    lease._count.autopaySettings ||
+    lease._count.autopayRuns ||
     lease.charges.some(({ description }) => !comesBack(leaseId, description, now))
   )
     return 'This lease has payment activity.';

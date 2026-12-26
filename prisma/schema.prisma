@@ -243,7 +243,8 @@ model Organization {
   providerConnections ProviderConnection[]
   webhookEvents       WebhookEvent[]
   paymentMethods      PaymentMethod[]
-  autopaySettings     AutopaySetting[]
+  autopays            Autopay[]
+  autopayRuns         AutopayRun[]
   payouts             Payout[]
   applications        Application[]
   applicationInvitations ApplicationInvitation[]
@@ -391,6 +392,7 @@ model Unit {
   applications        Application[]
   applicationInvitations ApplicationInvitation[]
   applicationGroups   ApplicationGroup[]
+  autopays            Autopay[]
 
   @@unique([propertyId, number])
   @@unique([id, organizationId])
@@ -420,7 +422,7 @@ model Tenant {
   leaseEvents                  LeaseEvent[]
   leases                       LeaseTenant[]
   paymentMethods               PaymentMethod[]
-  autopaySettings              AutopaySetting[]
+  autopays                     Autopay[]
   maintenanceRequests          MaintenanceRequest[]
 
   @@unique([id, organizationId])
@@ -470,7 +472,7 @@ model Lease {
   documents         Document[]
   charges           Charge[]
   payments          Payment[]
-  autopaySettings   AutopaySetting[]
+  autopayRuns       AutopayRun[]
   reminderPreviews  PaymentReminderPreview[]
   draft             LeaseDraft?
   offers            RenewalOffer[]
@@ -759,8 +761,12 @@ model Payment {
   checkNumber       String?
   /// For managers. The tenant never sees it.
   note              String?
+  /// Autopay took it.
+  autopayRunId      String?
+  autopayRun        AutopayRun?   @relation(fields: [autopayRunId, organizationId], references: [id, organizationId], onDelete: NoAction)
   createdAt         DateTime      @default(now())
 
+  @@unique([autopayRunId, organizationId])
   @@index([organizationId, leaseId, createdAt])
 }
 
@@ -913,30 +919,70 @@ model PaymentMethod {
   last4           String?
   brand           String?
   createdAt       DateTime         @default(now())
-  autopaySettings AutopaySetting[]
+  autopays        Autopay[]
+  autopayRuns     AutopayRun[]
 
   @@unique([id, organizationId])
   @@unique([provider, providerToken])
   @@index([organizationId, tenantId])
 }
 
-model AutopaySetting {
+/// A tenant lets the app take the rent for their home by itself. It goes on when the lease is renewed.
+model Autopay {
   id              String        @id @default(cuid())
   organizationId  String
   organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  leaseId         String
-  lease           Lease         @relation(fields: [leaseId, organizationId], references: [id, organizationId], onDelete: Cascade)
   tenantId        String
   tenant          Tenant        @relation(fields: [tenantId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  unitId          String
+  unit            Unit          @relation(fields: [unitId, organizationId], references: [id, organizationId], onDelete: Cascade)
   paymentMethodId String
-  paymentMethod   PaymentMethod @relation(fields: [paymentMethodId, organizationId], references: [id, organizationId])
-  enabled         Boolean       @default(false)
-  dayOfMonth      Int           @default(1)
+  paymentMethod   PaymentMethod @relation(fields: [paymentMethodId, organizationId], references: [id, organizationId], onDelete: NoAction)
+  /// How many days before the rent is due.
+  daysBefore      Int           @default(0)
+  /// A tenant's part of a month's rent, for those who share it. Empty: all of it.
+  share           Decimal?      @db.Decimal(12, 2)
+  /// The most it takes for a month: what they agreed to, or were told of early enough.
+  upTo            Decimal       @db.Decimal(12, 2)
+  /// Rent that was due before this is theirs to pay.
+  since           DateTime
+  /// When they last agreed to what is here.
+  agreedAt        DateTime
+  /// It is on while this is empty.
+  stoppedAt       DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
+  runs            AutopayRun[]
 
-  @@unique([leaseId, tenantId])
-  @@index([organizationId, enabled])
+  @@unique([id, organizationId])
+  @@unique([tenantId, unitId])
+  @@index([organizationId, stoppedAt])
+}
+
+/// What autopay did about the rent of one due day. There is one try for each.
+model AutopayRun {
+  id              String        @id @default(cuid())
+  organizationId  String
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  autopayId       String
+  autopay         Autopay       @relation(fields: [autopayId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  leaseId         String
+  lease           Lease         @relation(fields: [leaseId, organizationId], references: [id, organizationId], onDelete: NoAction)
+  dueDate         DateTime      @db.Date
+  paymentMethodId String
+  paymentMethod   PaymentMethod @relation(fields: [paymentMethodId, organizationId], references: [id, organizationId], onDelete: NoAction)
+  /// Of the rent, and what the card costs on top of it.
+  amount          Decimal       @db.Decimal(12, 2)
+  cardFee         Decimal       @default(0) @db.Decimal(12, 2)
+  /// STARTED (waiting for the provider's answer), DONE (its payment says how it ended), NOTHING (the rent
+  /// was paid already) or MISSED (it could not be tried).
+  status          String
+  createdAt       DateTime      @default(now())
+  payment         Payment?
+
+  @@unique([id, organizationId])
+  @@unique([autopayId, leaseId, dueDate])
+  @@index([organizationId, leaseId, dueDate])
 }
 
 model Payout {

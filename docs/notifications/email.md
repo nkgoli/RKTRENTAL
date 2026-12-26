@@ -11,11 +11,13 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 | Signed lease   | Everyone who signed, and the manager who sent it | The last signature                                                                  |
 | Password reset | Whoever asks for it                              | **Forgot password?** on the sign-in page                                            |
 | Sign-up        | Whoever asks for an account                      | **Create an account** on the sign-in page                                           |
+| Autopay        | The tenant who uses it                           | It is turned on, changed or off; it has paid, or couldn't; the rent goes up         |
 | Test           | The manager who asks for it                      | **Send test email** in Integrations                                                 |
 
 - A tenant without a login gets one when their lease is sent. The same email lets them choose a password and then opens the lease. An owner without a password is let in the same way.
 - Whoever sends a lease is not emailed about signing it themselves.
 - Answers go to the manager who sent the invite or the lease.
+- Nobody has to turn the autopay emails on, and **Email notices** in the tenant's account menu stops only the one that says it has paid. What went wrong is told for as long as that rent is open, up to 30 days. A higher rent is announced once, when it is known, with a button to confirm the new amount.
 - A sign-up email goes out once a minute and five times a day at most to the same address. Nothing that was typed in the form is in it, and the app keeps no copy.
 
 ## Emails that go out by themselves
@@ -30,7 +32,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 All of them are off until a manager turns them on, one by one, under **Reminders → Automatic**. **Preview** shows the email; **History** lists what was sent and why one failed. While some are on, the dashboard says when they can't get out, and which tenant's address was refused until it is corrected or an email arrives.
 
 - Turning one on doesn't bring up the past: rent that was late already, and repairs that changed before, are not emailed about.
-- Money on its way counts as paid. A tenant whom the manager has reminded by email since the rent became late gets no second one.
+- Money on its way counts as paid. When autopay is going to pay the rent, **Rent due** says how much and on which day, and asks only for what is left. A tenant whom the manager has reminded by email since the rent became late gets no second one.
 - Rent is announced as late within a week or not at all. Rent that was paid in time and is open again because that payment was refunded is not announced.
 - No rent is asked for under a lease that still waits for its first signatures, or for after a planned move-out. A lease that was renewed, has no end or has a move-out date is not announced as ending; one that continues month to month says so.
 - A repair's email waits a minute, so a wrong status can be put right first. It goes only to a tenant who still lives there.
@@ -38,7 +40,7 @@ All of them are off until a manager turns them on, one by one, under **Reminders
 - A tenant turns all of them off with **Email notices** in their account menu. That also turns off payment reminders by email, and it stays that way if they get another login.
 - Answers go to the manager who turned the email on; about a repair, to the one who changed its status.
 
-The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run` within the same hours. Late fees that are added automatically come with the same hourly look, at any time of the day, and with that call.
+The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run` within the same hours. Autopay takes the rent with the same look, within the same hours. Late fees that are added automatically come with it at any time of the day. That call does both too.
 
 ## Turn it on
 
@@ -103,7 +105,9 @@ Every email is a row in `EmailDelivery`: who it went to, its text, and `status` 
 | `src/lib/mail/send.ts`, `pace.ts`             | Sends one email, keeps what became of it, limits repeats               |
 | `src/lib/auth/accounts.ts`                    | Logins and invites; see [authentication](../../src/lib/auth/README.md) |
 | `src/lib/esign/notify.ts`                     | Who is emailed about a lease                                           |
-| `src/lib/notifications/notices.ts`, `run.ts`  | What goes out by itself: the rules, and sending what is due            |
+| `src/lib/notifications/notices.ts`, `run.ts`  | What goes out by itself: the rules, and what is due                    |
+| `src/lib/autopay/mail.ts`                     | What a tenant hears about their autopay                                |
+| `src/lib/mail/batch.ts`                       | Sends all of these, each once, and tries again what failed             |
 | `src/lib/notifications/daily.ts`              | The hourly look, started by `src/instrumentation.ts`                   |
 | `src/lib/notifications/reminder-transport.ts` | The SMTP connection                                                    |
 

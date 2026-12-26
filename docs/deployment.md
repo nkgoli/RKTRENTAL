@@ -119,7 +119,11 @@ as healthy under Settings > Integrations after a test event.
 If a message about a bank payment never arrives, the server asks the provider
 for it: once an hour, about every payment that is still open after two days. The
 practice bank in a sandbox has the money after two days. The same round adds the
-late fees of landlords who turned on **Automatic late fees**.
+late fees of landlords who turned on **Automatic late fees** and, from 15:00 UTC
+on, takes the rent that tenants pay by **autopay**. It needs a server that keeps
+running. Rent that autopay missed is made up for within five days; after that it
+is left to the tenant, who is told. Where the host stops the app between
+requests, call `POST /api/notifications/run` once a day, signed in as a manager.
 
 ## Operations checklist
 

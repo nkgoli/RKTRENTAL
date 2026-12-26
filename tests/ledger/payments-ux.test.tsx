@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ overview: vi.fn(), refund: vi.fn(), payable: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  overview: vi.fn(),
+  refund: vi.fn(),
+  payable: vi.fn(),
+  autopays: vi.fn(),
+}));
 vi.mock('@/lib/auth/access', () => ({
   requireManagerRole: async () => ({ organizationId: 'org' }),
 }));
@@ -13,6 +18,10 @@ vi.mock('@/lib/ledger', async (original) => ({
   loadPaymentsOverview: mocks.overview,
 }));
 vi.mock('@/lib/ledger/received', () => ({ payableLeases: mocks.payable }));
+vi.mock('@/lib/autopay/office', async (original) => ({
+  ...(await original<typeof import('@/lib/autopay/office')>()),
+  tenantAutopays: mocks.autopays,
+}));
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ refresh: vi.fn() }),
@@ -34,6 +43,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () {
     this.removeAttribute('open');
   };
+  mocks.autopays.mockResolvedValue([]);
   mocks.overview.mockResolvedValue({
     rows: ['PAID', 'LATE', 'PENDING'].map((status) => ({
       leaseId: status,
@@ -84,6 +94,39 @@ describe('payment rent roll actions', () => {
     expect(within(pending).getByRole('link', { name: 'Record payment' })).toBeTruthy();
     expect(within(paid).queryByRole('link', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Due' })).toBeNull();
+  });
+  it('says which open rent autopay takes, and which it couldn’t', async () => {
+    const dueDate = new Date('2026-10-01');
+    const one = (leaseId: string, over: object = {}) => ({
+      tenantId: `tenant-${leaseId}`,
+      unitId: `unit-${leaseId}`,
+      next: [{ leaseId, on: new Date('2026-09-28T10:00:00Z'), dueDate, cents: 150_000 }],
+      failed: [],
+      paused: false,
+      ...over,
+    });
+    const paid = [{ leaseId: 'PAID', dueDate }];
+    mocks.autopays.mockResolvedValue([
+      one('PAID', { next: [], failed: paid }),
+      one('LATE', { next: [], failed: [{ leaseId: 'LATE', dueDate }] }),
+      one('PENDING'),
+    ]);
+    const status = async (month: string) => {
+      const { container, unmount } = render(
+        await PaymentsPage({ searchParams: Promise.resolve({ month }) }),
+      );
+      const cells = [...container.querySelectorAll('td[data-cell="status"]')];
+      const says = cells.map((cell) => [...cell.children].map((part) => part.textContent));
+      unmount();
+      return says;
+    };
+    expect(await status('2026-10')).toEqual([
+      ['Paid'],
+      ['Late', 'Autopay failed'],
+      ['Pending', 'Autopay Sep 28'],
+    ]);
+    // The list of another month is about that month's rent.
+    expect(await status('2026-11')).toEqual([['Paid'], ['Late'], ['Pending']]);
   });
   it('does not call waived rent paid', async () => {
     const overview = await mocks.overview();

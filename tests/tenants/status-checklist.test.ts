@@ -26,6 +26,7 @@ describe('tenant setup checklist', () => {
     const findMany = vi.fn().mockResolvedValue([
       {
         id: 'lease-1',
+        unitId: 'unit-1',
         status: 'ACTIVE',
         startDate: new Date('2026-01-01'),
         endDate: new Date('2026-12-31'),
@@ -43,6 +44,7 @@ describe('tenant setup checklist', () => {
               email: 'alex@example.com',
               phone: null,
               paymentMethods: [{ type: 'ach' }],
+              autopays: [{ unitId: 'unit-1' }],
             },
           },
           {
@@ -52,6 +54,7 @@ describe('tenant setup checklist', () => {
               email: null,
               phone: null,
               paymentMethods: [{ type: 'card' }],
+              autopays: [{ unitId: 'another home' }],
             },
           },
         ],
@@ -63,12 +66,13 @@ describe('tenant setup checklist', () => {
       organizationId: 'org-1',
       status: { in: ['ACTIVE', 'DRAFT'] },
     });
-    expect(
-      findMany.mock.calls[0][0].include.tenants.include.tenant.include.paymentMethods.where
-        .organizationId,
-    ).toBe('org-1');
+    const { paymentMethods, autopays } =
+      findMany.mock.calls[0][0].include.tenants.include.tenant.include;
+    expect(paymentMethods.where).toEqual({ organizationId: 'org-1' });
+    expect(autopays.where).toEqual({ organizationId: 'org-1', stoppedAt: null });
     expect(rows).toHaveLength(2);
     expect(rows[0].checklist).toMatchObject({ bankAdded: 'complete', cardOnFile: 'incomplete' });
     expect(rows[1].checklist).toMatchObject({ bankAdded: 'incomplete', cardOnFile: 'complete' });
+    expect(rows.map(({ autopay }) => autopay)).toEqual([true, false]);
   });
 });

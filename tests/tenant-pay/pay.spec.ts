@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { signInTo } from '../lease-create/editor';
 import { days, monthName, undoSamplePayments } from '../support/sample-lease';
 
 /**
@@ -17,9 +18,10 @@ const nextRent = `${monthName(days.first(1))} rent`;
 test.use({ viewport: { width: 390, height: 844 } });
 /** Undoes what was paid here, so that every test, and whatever runs next, finds the seeded rent. */
 async function unpaid() {
-  await prisma.autopaySetting.deleteMany({ where: { leaseId: alexLease, tenantId: alexTenant } });
-  await prisma.paymentMethod.deleteMany({ where: { tenantId: alexTenant } });
   await undoSamplePayments();
+  await prisma.autopay.deleteMany({ where: { tenantId: alexTenant } });
+  await prisma.paymentMethod.deleteMany({ where: { tenantId: alexTenant } });
+  await prisma.emailDelivery.deleteMany({ where: { kind: 'AUTOPAY', recipient: tenantEmail } });
 }
 test.beforeEach(unpaid);
 test.afterAll(async () => {
@@ -78,32 +80,71 @@ test('Alex Rivera pays $1,850 by card with the mock provider', async ({ page }) 
   await expect(part(page, `${month} is paid`)).toContainText('Next: $1,850 on');
 });
 
-test('somebody who had autopay on is told once that it is gone', async ({ page }) => {
+test('autopay is turned on, changed and turned off', async ({ page, browser }) => {
+  // Without rent that is due by now, it has nothing to take at once, whatever day it is.
+  const { organizationId } = await prisma.lease.findUniqueOrThrow({ where: { id: alexLease } });
+  await prisma.payment.create({
+    data: { organizationId, leaseId: alexLease, amount: '1850.00', status: 'SUCCEEDED' },
+  });
+  const dueDay = `${monthName(days.first(1))} 1`;
+  const autopay = part(page, 'Autopay');
+  const mails = () =>
+    prisma.emailDelivery
+      .findMany({ where: { kind: 'AUTOPAY', recipient: tenantEmail }, orderBy: { sentAt: 'asc' } })
+      .then((rows) => rows.map(({ subject }) => subject.replace(/ for .*/, '')));
+
   await signIn(page);
   await page.goto('/pay');
-  await page.getByRole('button', { name: 'Add a payment method' }).click();
-  await page.getByRole('button', { name: /Add bank account/ }).click();
-  await expect(page.getByText('Payment method added.')).toBeVisible();
+  await expect(part(page, nextRent)).toContainText('$1,850');
+  await expect(autopay).toContainText('Off');
+  await autopay.getByRole('link', { name: 'Set up autopay' }).click();
+  await expect(page).toHaveURL(/\/pay\/autopay\?home=/);
+  // Alex lives alone, so there is nobody to share the rent with.
+  await expect(page.getByText('How much?')).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: /^Bank transfer/ })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Due day' })).toBeChecked();
+  await expect(page.getByText('First payment')).toBeVisible();
+  await expect(page.locator('dd', { hasText: '$1,850' })).toContainText(`$1,850 on ${dueDay}`);
+  await expect(page.getByText(/^You let .+ take your rent from your bank account/)).toBeVisible();
+  await page.getByRole('button', { name: 'Turn on autopay' }).click();
 
-  const { id, organizationId } = await prisma.paymentMethod.findFirstOrThrow({
-    where: { tenantId: alexTenant },
-  });
-  await prisma.autopaySetting.create({
-    data: {
-      organizationId,
-      leaseId: alexLease,
-      tenantId: alexTenant,
-      paymentMethodId: id,
-      enabled: true,
-    },
-  });
+  await expect(page.getByText('Autopay is on.')).toBeVisible();
+  await expect(part(page, `${month} is paid`)).toContainText(`Autopay: $1,850 on ${dueDay}`);
+  await expect(autopay).toContainText('On the due day');
+  await expect(page.getByRole('button', { name: /^Pay \$/ })).toHaveCount(0);
+  await page.goto('/home');
+  await expect(part(page, `${month} is paid`)).toContainText(`Autopay: $1,850 on ${dueDay}`);
+
+  // Whoever wants to pay sooner still can.
   await page.goto('/pay');
-  await expect(page.getByRole('switch')).toHaveCount(0);
-  await expect(page.getByText('Autopay isn’t available.')).toBeVisible();
-  await page.screenshot({ path: 'test-results/tenant-pay-autopay.png', fullPage: true });
-  await page.getByRole('button', { name: 'Got it' }).click();
-  await expect(page.getByText('Autopay isn’t available.')).toHaveCount(0);
-  await expect(part(page, rent)).toBeVisible();
+  await page.getByRole('link', { name: 'Pay now' }).click();
+  await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveValue('1850.00');
+
+  await autopay.getByRole('link', { name: 'Change autopay' }).click();
+  await page.getByRole('radio', { name: /^Card.+ fee/ }).check();
+  await expect(page.getByText('with the $53.65 card fee')).toBeVisible();
+  await expect(page.getByText(/from your card ••••4242 each month/)).toBeVisible();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Autopay saved.')).toBeVisible();
+  await expect(autopay).toContainText('Card ••••4242');
+
+  // The manager sees when it pays, beside the home and on the tenant's page.
+  const desk = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const office = await desk.newPage();
+  const next = new RegExp(`\\$1,850 on ${dueDay.slice(0, 3)} 1`);
+  await signInTo(office, '/properties?home=seed-unit-maple-11');
+  await expect(office.getByRole('complementary').getByText(next)).toBeVisible();
+  await office.goto(`/tenants/${alexTenant}`);
+  await expect(office.locator('dt', { hasText: /^Autopay$/ }).locator('+ dd')).toHaveText(next);
+  await desk.close();
+
+  await autopay.getByRole('link', { name: 'Change autopay' }).click();
+  await page.getByRole('button', { name: 'Turn off' }).click();
+  await expect(page.getByText('Autopay is off.')).toBeVisible();
+  await expect(autopay).toContainText('Off');
+  await expect(part(page, nextRent)).toContainText('$1,850');
+  // Each step is in an email of its own, for them to keep.
+  await expect.poll(mails).toEqual(['Autopay is on', 'Autopay changed', 'Autopay is off']);
 });
 
 test('one native payment reaches its receipt and a retry cannot charge again', async ({ page }) => {

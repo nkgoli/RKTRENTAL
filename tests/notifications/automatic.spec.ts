@@ -14,7 +14,14 @@ const PASSWORD = { manager: 'MorganDemo#2026', tenant: 'TomDemo#2026' };
 const DAY = 86_400_000;
 const widths = [1440, 820, 390];
 
-/** A landlord per test, whose tenant pays rent in two days and has reported a dripping tap. */
+/** In two days, or near it: rent can't be due after the 28th, and is announced for three days ahead. */
+function soon() {
+  const today = new Date(new Date().toISOString().slice(0, 10)).getTime();
+  const days = [2, 1, 3, 0].map((away) => new Date(today + away * DAY));
+  return days.find((date) => date.getUTCDate() <= 28)!;
+}
+
+/** A landlord per test, whose tenant pays rent soon and has reported a dripping tap. */
 async function office() {
   const { organizationId, account, tenant, property, unit } = await createHome(client);
   const manager = await client.user.create({
@@ -30,7 +37,7 @@ async function office() {
     where: { id: account.id },
     data: { passwordHash: await hashPassword(PASSWORD.tenant) },
   });
-  const due = new Date(new Date(new Date().toISOString().slice(0, 10)).getTime() + 2 * DAY);
+  const due = soon();
   await client.lease.create({
     data: {
       organizationId,

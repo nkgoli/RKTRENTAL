@@ -179,7 +179,7 @@ export function PaymentsBoard({
 
   const actions = (
     <>
-      <Button href="/integrations" variant="secondary" size="sm">
+      <Button href="/payments/settings" variant="secondary" size="sm">
         Settings
       </Button>
       {remindersHref && (
@@ -218,10 +218,7 @@ export function PaymentsBoard({
         actions={actions}
         notes={
           <div className={styles.ledgerNotes}>
-            <span
-              className={`${styles.connection} ${providerConnected ? styles.connected : ''}`}
-              title="Online payments"
-            >
+            <span className={`${styles.connection} ${providerConnected ? styles.connected : ''}`}>
               {providerLabel}
             </span>
             {!summary && tenants.length > 0 && (

@@ -191,7 +191,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('bank payments (PostgreS
     const { organizationId, lease, method } = await newLandlord();
     const { id: leaseId, tenantId } = await lease();
     const askedAt = new Date(now.getTime() - 90_000);
-    const { id } = await client.payment.create({
+    const { id, lease: its } = await client.payment.create({
       data: toAskFor({
         organizationId,
         leaseId,
@@ -201,6 +201,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('bank payments (PostgreS
         key: randomUUID(),
         now: askedAt,
       }),
+      include: { lease: { select: { unit: { select: { number: true } } } } },
     });
     const stored = () => client.payment.findUniqueOrThrow({ where: { id } });
     const provider = new Bank();
@@ -224,6 +225,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('bank payments (PostgreS
       organizationId,
       method: { token: expect.stringMatching(/^pm_/), customer: null, type: 'card' },
       money: { amountCents: RENT + 5_365, currency: 'usd' },
+      about: `Maple Court · Unit ${its.unit.number}`,
+      // They were there when they paid. Autopay's turns come without them.
+      present: true,
       key: (await stored()).requestKey,
     });
     expect(await stored()).toMatchObject({

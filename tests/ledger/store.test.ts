@@ -10,28 +10,29 @@ import {
   refundPayment,
   runOwnerPayouts,
   ownerPayouts,
-  referenceFromPayload,
+  readReport,
 } from '../../src/lib/ledger';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';
 
 const d = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const asOf = new Date('2026-10-14T15:00:00.000Z');
 
-describe('webhook payload parsing', () => {
-  it('reads the provider reference per provider and event type', () => {
-    expect(
-      referenceFromPayload('mock', 'payment.succeeded', '{"data":{"providerReference":"pay_1"}}'),
-    ).toBe('pay_1');
-    const stripe = (type: string) =>
-      referenceFromPayload(
-        'stripe',
-        type,
-        '{"data":{"object":{"id":"ch_1","payment_intent":"pi_1"}}}',
-      );
-    expect(stripe('payment_intent.succeeded')).toBe('ch_1');
-    expect(stripe('charge.refunded')).toBe('pi_1');
-    expect(referenceFromPayload('mock', 'payment.succeeded', 'not json')).toBeNull();
-    expect(referenceFromPayload('mock', 'payment.succeeded', '{}')).toBeNull();
+describe('a report from the test provider', () => {
+  it('says which payment it is about, and why no money came', () => {
+    const read = (data: object) => readReport(JSON.stringify({ data }));
+    expect(read({ providerReference: 'pay_1' })).toEqual({
+      reference: 'pay_1',
+      paymentId: null,
+      failure: null,
+    });
+    expect(read({ providerReference: 'pay_1', paymentId: 'mine', failure: 'money' })).toEqual({
+      reference: 'pay_1',
+      paymentId: 'mine',
+      failure: 'money',
+    });
+    expect(read({ providerReference: 'pay_1', failure: 'toString' })?.failure).toBeNull();
+    for (const text of ['not json', '{}', 'null', '{"data":{"providerReference":""}}'])
+      expect(readReport(text)).toBeNull();
   });
 });
 
@@ -311,92 +312,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('ledger store (PostgreSQ
     expect(
       await applyPaymentWebhook(event('customer.created'), body('customer.created'), prisma),
     ).toEqual({ kind: 'ignored' });
-  });
-
-  it('takes off only what the provider gave back', async () => {
-    const reference = `pi_${randomUUID()}`;
-    const { id } = await prisma.payment.create({
-      data: {
-        organizationId: org,
-        leaseId: L2,
-        amount: '100.00',
-        status: 'SUCCEEDED',
-        providerReference: reference,
-        paidAt: asOf,
-      },
-    });
-    /** Stripe says how much has gone back in all, of the payment and the card fee on top of it. */
-    const refunded = (amount_refunded: number, all = false, organizationId = org) =>
-      applyPaymentWebhook(
-        { provider: 'stripe', organizationId, eventType: 'charge.refunded' },
-        JSON.stringify({
-          data: {
-            object: { id: 'ch_1', payment_intent: reference, amount_refunded, refunded: all },
-          },
-        }),
-        prisma,
-      );
-    const rows = async () =>
-      (
-        await prisma.payment.findMany({
-          where: { OR: [{ id }, { providerReference: { startsWith: `refund:${id}:` } }] },
-          orderBy: { createdAt: 'asc' },
-        })
-      ).map(({ amount, status }) => [Number(amount), status]);
-
-    expect(await refunded(3000, false, 'someone-else')).toMatchObject({ updated: 0 });
-    expect(await refunded(3000)).toMatchObject({ status: 'REFUNDED', updated: 1 });
-    // Hearing of it again, or of an older one, changes nothing.
-    for (const cents of [3000, 1000]) expect(await refunded(cents)).toMatchObject({ updated: 0 });
-    expect(await rows()).toEqual([
-      [70, 'SUCCEEDED'],
-      [30, 'REFUNDED'],
-    ]);
-    await Promise.all([refunded(4500), refunded(4500)]);
-    // A refund made in the app is on the ledger before the provider reports it.
-    await refundPayment(
-      { organizationId: org, paymentId: id, amountCents: 500, idempotencyKey: 'part' },
-      { client: prisma, provider, now: asOf },
-    );
-    expect(await refunded(5000)).toMatchObject({ updated: 0 });
-    const parts = [
-      [50, 'SUCCEEDED'],
-      [30, 'REFUNDED'],
-      [15, 'REFUNDED'],
-      [5, 'REFUNDED'],
-    ];
-    expect(await rows()).toEqual(parts);
-    // All of it is back; the provider keeps the fee.
-    expect(await refunded(10000)).toMatchObject({ updated: 1 });
-    expect(await rows()).toEqual([[50, 'REFUNDED'], ...parts.slice(1)]);
-    expect(await refunded(10290, true)).toMatchObject({ updated: 0 });
-  });
-
-  it('gives nothing back that has not arrived', async () => {
-    const reference = `pi_${randomUUID()}`;
-    const { id } = await prisma.payment.create({
-      data: {
-        organizationId: org,
-        leaseId: L2,
-        amount: '100.00',
-        status: 'PENDING',
-        providerReference: reference,
-      },
-    });
-    const say = (eventType: string, object: object) =>
-      applyPaymentWebhook(
-        { provider: 'stripe', organizationId: org, eventType },
-        JSON.stringify({ data: { object } }),
-        prisma,
-      );
-    // The news come in the wrong order.
-    await say('charge.refunded', { payment_intent: reference, amount_refunded: 4000 });
-    await say('payment_intent.succeeded', { id: reference });
-    expect(await prisma.payment.findUniqueOrThrow({ where: { id } })).toMatchObject({
-      status: 'SUCCEEDED',
-      paidAt: expect.any(Date),
-      amount: expect.objectContaining({ d: [60] }),
-    });
   });
 
   it('does not let one organization update another organization payment', async () => {

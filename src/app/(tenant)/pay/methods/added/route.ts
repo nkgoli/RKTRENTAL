@@ -23,7 +23,9 @@ export async function GET(request: Request) {
     return seeOther(
       tell(
         back,
-        added ? { method: added.id, notice: 'method-added' } : { notice: 'method-failed' },
+        added
+          ? { method: added.id, notice: added.confirmUrl ? 'method-confirm' : 'method-added' }
+          : { notice: 'method-failed' },
       ),
     );
   } catch (error) {

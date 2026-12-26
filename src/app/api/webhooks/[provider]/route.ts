@@ -9,18 +9,13 @@ export const runtime = 'nodejs';
 
 export async function POST(request: Request, context: { params: Promise<{ provider: string }> }) {
   const { provider } = await context.params;
-  if (provider !== 'mock' && provider !== 'stripe')
+  if (provider !== 'mock' || process.env.NODE_ENV === 'production')
     return Response.json({ error: 'Unknown provider' }, { status: 404 });
-  const name = provider as WebhookProvider;
-  if (name === 'mock' && process.env.NODE_ENV === 'production')
-    return Response.json({ error: 'Unknown provider' }, { status: 404 });
-  const secret =
-    name === 'stripe' ? process.env.STRIPE_WEBHOOK_SECRET : process.env.MOCK_WEBHOOK_SECRET;
+  const name: WebhookProvider = provider;
+  const secret = process.env.MOCK_WEBHOOK_SECRET;
   if (!secret) return Response.json({ error: 'Webhook not configured' }, { status: 503 });
   const body = await request.text();
-  const signature = request.headers.get(
-    name === 'stripe' ? 'stripe-signature' : 'x-mock-signature',
-  );
+  const signature = request.headers.get('x-mock-signature');
   let verified: ReturnType<typeof verifyWebhook> | undefined;
   let healthKind: 'PAYMENTS' | 'SCREENING' = 'PAYMENTS';
   let healthProvider: string = name;

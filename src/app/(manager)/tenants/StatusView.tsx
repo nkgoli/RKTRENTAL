@@ -33,7 +33,10 @@ function href(
   return `/tenants?${params}`;
 }
 export function needsPaymentSetup(row: SetupRow) {
-  return row.checklist.bankAdded !== 'complete' && row.checklist.cardOnFile !== 'complete';
+  const { checklist } = row;
+  return Boolean(
+    checklist && checklist.bankAdded !== 'complete' && checklist.cardOnFile !== 'complete',
+  );
 }
 export function StatusView({
   rows,
@@ -64,6 +67,7 @@ export function StatusView({
     );
   });
   const attention = matching.filter(needsPaymentSetup).length;
+  const online = rows.some(({ checklist }) => checklist);
   const shown = needsPaymentMethod ? matching.filter(needsPaymentSetup) : matching;
   const current = pageFrom(page, shown.length, 10);
   const paged = paginate(shown, current, 10);
@@ -115,13 +119,15 @@ export function StatusView({
               {value === 'current' ? 'Current tenants' : 'Upcoming tenants'}
             </Link>
           ))}
-          <Link
-            className="chip"
-            href={href(q, property, period, 1, !needsPaymentMethod)}
-            aria-current={needsPaymentMethod ? 'true' : undefined}
-          >
-            Needs payment method · {attention}
-          </Link>
+          {(online || needsPaymentMethod) && (
+            <Link
+              className="chip"
+              href={href(q, property, period, 1, !needsPaymentMethod)}
+              aria-current={needsPaymentMethod ? 'true' : undefined}
+            >
+              Needs payment method · {attention}
+            </Link>
+          )}
         </div>
       </Card>
       <Card flush>
@@ -157,8 +163,8 @@ export function StatusView({
                   <span className={styles.setupSummary}>
                     {[
                       row.autopay && 'Autopay',
-                      row.checklist.bankAdded === 'complete' && 'Bank added',
-                      row.checklist.cardOnFile === 'complete' && 'Card on file',
+                      row.checklist?.bankAdded === 'complete' && 'Bank added',
+                      row.checklist?.cardOnFile === 'complete' && 'Card on file',
                     ]
                       .filter(Boolean)
                       .join(' · ')}

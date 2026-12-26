@@ -10,7 +10,7 @@ import {
   verifySessionToken,
   type AuthRole,
 } from '@/lib/auth/session';
-import { sumsOf, TABLES } from './secrets';
+import { secretsIn, secretsOf, sumsOf, TABLES } from './secrets';
 
 /**
  * The app on a real database, with a real sign-in, but without its server. Everything happens in one
@@ -229,6 +229,24 @@ export async function attempt(
   await sql('ROLLBACK TO SAVEPOINT attempt');
   if (changes.some((key) => key.includes(path.sep))) await putFilesBack();
   return { answer, crashed, changed, rowsNow: rowsNow.join('\n') };
+}
+
+type Landlord = { organizationId: string; word: string };
+/** What became of it, for the landlord it was about and for the other one. */
+export async function happens(
+  what: Work,
+  about: Landlord,
+  other: Landlord,
+  { as = null, sent = '' }: { /** Who is signed in. */ as?: string | null; sent?: string } = {},
+) {
+  const secrets = await secretsOf(db, other);
+  const ran = await attempt(as, what, [about.organizationId, other.organizationId]);
+  return {
+    answer: ran.answer,
+    changed: ran.changed(about.organizationId),
+    changedThere: ran.changed(other.organizationId),
+    learned: secretsIn(`${ran.answer}\n${ran.rowsNow}`, secrets, [sent]),
+  };
 }
 
 async function putFilesBack() {

@@ -99,7 +99,7 @@ export async function loadAutopay(
       until,
       leaseIds: homes.flatMap(({ leaseIds }) => leaseIds),
     }),
-    providerOf(organizationId, given),
+    providerOf(organizationId, { client, provider: given }),
   ]);
   const payment = (turn: AutopayTurn): NextPayment => ({
     on: takenOn(turn, now),

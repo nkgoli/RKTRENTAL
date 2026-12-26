@@ -1,10 +1,13 @@
 import type { ProviderKind } from '@prisma/client';
 
-export type IntegrationGroup = 'payments' | 'screening' | 'comps';
+/** Services that are connected one by one. Payments have a page of their own (`payments/accounts.ts`). */
+export type ProviderGroup = 'screening' | 'comps';
+/** What has settings. */
+export type IntegrationGroup = 'payments' | ProviderGroup;
 
 export type ProviderDefinition = {
   kind: ProviderKind;
-  group: IntegrationGroup;
+  group: ProviderGroup;
   provider: string;
   name: string;
   logo: string;
@@ -15,26 +18,6 @@ export type ProviderDefinition = {
 };
 
 export const PROVIDERS: ProviderDefinition[] = [
-  {
-    kind: 'PAYMENTS',
-    group: 'payments',
-    provider: 'stripe',
-    name: 'Stripe',
-    logo: 'S',
-    description: 'Card payments · payouts · refunds',
-    availableText: 'Collect card payments, send owner payouts and issue refunds.',
-    credentialEnv: 'STRIPE_SECRET_KEY',
-  },
-  {
-    kind: 'BANKING',
-    group: 'payments',
-    provider: 'plaid',
-    name: 'Plaid',
-    logo: 'P',
-    description: 'ACH bank transfer',
-    availableText: 'Let tenants pay rent by ACH bank transfer.',
-    credentialEnv: 'PLAID_SECRET',
-  },
   {
     kind: 'SCREENING',
     group: 'screening',
@@ -79,8 +62,4 @@ export const PROVIDERS: ProviderDefinition[] = [
 
 export function findProvider(kind: string, provider: string): ProviderDefinition | undefined {
   return PROVIDERS.find((item) => item.kind === kind && item.provider === provider);
-}
-
-export function providersFor(group: IntegrationGroup) {
-  return PROVIDERS.filter((item) => item.group === group);
 }

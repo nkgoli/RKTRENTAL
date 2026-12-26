@@ -133,14 +133,14 @@ export const MANAGER_PAGES: ManagerPage[] = [
     href: '/payments/settings',
     icon: 'money',
     place: 'account',
-    words: 'automatic late fees',
+    words: 'automatic late fees online stripe card fee bank',
   },
   {
     label: 'Connected services',
     href: '/integrations',
     icon: 'plug',
     place: 'account',
-    words: 'integrations settings payments screening',
+    words: 'integrations settings screening comps',
   },
   { label: 'All sections', href: '/more', icon: 'list', place: 'account', hidden: true },
 ];

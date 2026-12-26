@@ -4,7 +4,6 @@ import {
   chargeTypeLabel,
   describeCharge,
   isReservedDescription,
-  paymentsProviderLabel,
   planRentCharges,
   planSetupCharges,
   ensureLeaseSetupCharges,
@@ -275,13 +274,5 @@ describe('statement wording for move-in charges', () => {
     expect(chargeTypeLabel({ kind: 'DEPOSIT', description: setupKey('deposit', 'L9') })).toBe('Security deposit');
     expect(chargeTypeLabel({ kind: 'OTHER', description: setupKey('move-in-fee', 'L9') })).toBe('Move-in fee');
     expect(isReservedDescription(setupKey('deposit', 'L9'))).toBe(true);
-  });
-});
-
-describe('payments provider pill', () => {
-  it('calls the mock provider sandbox payments', () => {
-    expect(paymentsProviderLabel({ provider: 'mock' }, 'Mock payments')).toBe('Sandbox payments');
-    expect(paymentsProviderLabel({ provider: 'stripe' }, 'Stripe')).toBe('Stripe connected');
-    expect(paymentsProviderLabel(null, null)).toBe('No payments provider');
   });
 });

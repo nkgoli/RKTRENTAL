@@ -63,7 +63,11 @@ for (const [device, width] of [
 
       // The first home needs its address and nothing else.
       const steps = page.getByRole('region', { name: 'First steps' });
-      await expect(steps.getByRole('listitem')).toHaveText([/^Your first home/, 'Your tenants']);
+      await expect(steps.getByRole('listitem')).toHaveText([
+        /^Your first home/,
+        'Your tenants',
+        'Online payments',
+      ]);
       await seen(page);
       await fits(page);
       await steps.getByRole('link', { name: 'Add a home' }).click();
@@ -137,6 +141,7 @@ for (const [device, width] of [
       await expect(steps.getByRole('listitem')).toHaveText([
         'Your first homeDone',
         'Your tenantsDone',
+        'Online paymentsSet up',
       ]);
       await seen(page);
       await fits(page);

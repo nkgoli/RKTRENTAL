@@ -1,5 +1,5 @@
 /**
- * Pure tenant-pay rules: card-fee math, amount-due breakdowns and receipt shaping. Everything works on
+ * Pure tenant-pay rules: amount-due breakdowns, receipt shaping and what things are called. Everything works on
  * integer cents from the ledger, and never touches the database or the clock.
  */
 import {
@@ -14,26 +14,25 @@ import {
 } from '@/lib/ledger/core';
 import { applyPayments, describeCharge, isPartRent, paymentMethod } from '@/lib/ledger/statement';
 import { listText } from '@/lib/lease-create/format';
+import { own } from '@/lib/own';
 import { failureText } from '@/lib/payments/failures';
 import type { PaymentMethodType } from '@/lib/providers/types';
 
 export { formatUsd };
-
-/** Card processing fee passed to the tenant when the org passes fees on: 2.9% of the payment. */
-export const CARD_FEE_BPS = 290;
-
-export function cardFeeCents(amountCents: number, passFees: boolean): number {
-  if (!passFees || amountCents <= 0) return 0;
-  return Math.round((amountCents * CARD_FEE_BPS) / 10_000);
-}
 
 export type PayMethodType = PaymentMethodType;
 
 /** "••••6789", for a method that is named beside it. */
 export const lastDigits = (last4: string | null): string | null => last4 && `••••${last4}`;
 
+const CARDS: Record<string, string> = {
+  credit: 'Credit card',
+  debit: 'Debit card',
+  prepaid: 'Prepaid card',
+};
 /** What a method is called where a tenant chooses one, and which one it is: "Visa ••••4242". */
-export const nameOf = (type: PayMethodType) => (type === 'card' ? 'Card' : 'Bank transfer (ACH)');
+export const nameOf = ({ type, funding }: { type: PayMethodType; funding: string | null }) =>
+  type === 'card' ? (own(CARDS, funding ?? undefined) ?? 'Card') : 'Bank transfer (ACH)';
 export const detailOf = ({ brand, last4 }: { brand: string | null; last4: string | null }) =>
   [brand, lastDigits(last4)].filter(Boolean).join(' ');
 
@@ -196,6 +195,8 @@ export type Receipt = {
   /** What it paid for. */
   label: string;
   amountCents: number;
+  /** What the card cost on top. */
+  cardFeeCents: number;
   status: PaymentStatusName;
   statusLabel: 'Paid' | 'On its way' | 'Failed' | 'Refunded';
   date: Date;
@@ -228,6 +229,7 @@ export function buildReceipts(ledgers: Ledger[], limit = 6): Receipt[] {
           paymentId: payment.id,
           label: names ? namesOf(names) : counts ? 'Paid ahead' : 'Payment',
           amountCents: payment.amountCents,
+          cardFeeCents: payment.cardFeeCents ?? 0,
           status: payment.status,
           statusLabel: STATUS_LABEL[payment.status],
           date: payment.paidAt ?? payment.createdAt ?? new Date(0),

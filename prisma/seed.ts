@@ -587,6 +587,7 @@ async function createSample(tx: Prisma.TransactionClient, days: SampleDays, file
           providerToken: `pm_seed_${leaseId}-card`,
           type: 'card',
           last4: '4242',
+          funding: 'credit',
         });
 
       const owed = twoMonthsBehind.includes(home)
@@ -701,23 +702,15 @@ async function setConnections() {
   const connections = [
     {
       kind: 'PAYMENTS' as const,
-      provider: 'stripe',
-      status: process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_')
-        ? ('CONNECTED' as const)
-        : ('DISCONNECTED' as const),
-      settings: { mode: 'test' },
-    },
-    {
-      kind: 'PAYMENTS' as const,
       provider: 'mock',
       status: 'CONNECTED' as const,
       settings: { mode: 'development' },
     },
     {
-      kind: 'BANKING' as const,
-      provider: 'plaid',
+      kind: 'PAYMENTS' as const,
+      provider: 'settings',
       status: 'DISCONNECTED' as const,
-      settings: { mode: 'sandbox' },
+      settings: { takesCards: true, passProcessingFees: true },
     },
     {
       kind: 'SCREENING' as const,

@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
-export type WebhookProvider = 'mock' | 'stripe';
+/** Stripe's reports have a way of their own: `payments/reports.ts`. */
+export type WebhookProvider = 'mock';
 export type ParsedWebhook = {
   provider: WebhookProvider;
   externalEventId: string;
@@ -39,12 +40,7 @@ export function verifyWebhook(
   }
   if (!event || typeof event !== 'object') throw new Error('Webhook event invalid');
   const item = event as Record<string, unknown>;
-  const object =
-    provider === 'stripe'
-      ? (item.data as { object?: { metadata?: { organizationId?: unknown } } } | undefined)?.object
-      : undefined;
-  const organizationId =
-    provider === 'stripe' ? object?.metadata?.organizationId : item.organizationId;
+  const { organizationId } = item;
   if (
     typeof item.id !== 'string' ||
     !item.id ||

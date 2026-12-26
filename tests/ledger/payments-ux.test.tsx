@@ -61,6 +61,8 @@ beforeEach(() => {
       lateFeeEligible: status === 'LATE',
       lateFeeApplied: false,
       lastPaymentId: status === 'PAID' ? 'payment-paid' : null,
+      lastPaymentCents: status === 'PAID' ? 150_000 : 0,
+      lastCardFeeCents: status === 'PAID' ? 4_350 : 0,
     })),
     rentDueCents: 450000,
     rentPaidCents: 150000,
@@ -202,6 +204,9 @@ describe('payment rent roll actions', () => {
     await user.click(within(row).getByRole('button', { name: 'Refund' }));
     expect(mocks.refund).not.toHaveBeenCalled();
     const dialog = screen.getByRole('dialog', { name: 'Refund payment for PAID Tenant?' });
+    expect(dialog.textContent).toContain(
+      'The last payment of $1,500 goes back, with the $43.50 card fee.',
+    );
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
     await user.click(within(dialog).getByRole('button', { name: 'Refund payment' }));
     await waitFor(() => expect(mocks.refund).toHaveBeenCalledOnce());

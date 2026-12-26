@@ -8,7 +8,7 @@ import { autopayTerms, settingsPath } from '@/lib/autopay/words';
 import { startOfUtcDay } from '@/lib/ledger/core';
 import { own } from '@/lib/own';
 import { failureWords } from '@/lib/payments/failures';
-import type { SavedMethod } from '@/lib/payments/methods';
+import { askAboutMethods } from '@/lib/payments/methods';
 import {
   autopayText,
   detailOf,
@@ -25,6 +25,7 @@ import { Payments, Rent, Section } from '../_components/parts';
 import styles from '../tenant.module.css';
 import { PayForm } from './PayForm';
 import { PaymentNotice } from './PaymentNotice';
+import { CONFIRM_LATER, Unconfirmed } from './Unconfirmed';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,8 +70,9 @@ const notices: Record<string, Notice> = {
     tone: 'error',
     text: 'That payment method can’t be used. Choose another one. Nothing was charged.',
   },
-  unavailable: { tone: 'error', text: 'Online payments aren’t set up yet. Nothing was charged.' },
+  unavailable: { tone: 'error', text: 'Online payments are off. Nothing was charged.' },
   'method-added': { tone: 'success', text: 'Payment method added.' },
+  'method-confirm': { tone: 'success', text: CONFIRM_LATER },
   'method-failed': { tone: 'error', text: 'That payment method could not be added.' },
   'autopay-on': { tone: 'success', text: 'Autopay is on.' },
   'autopay-saved': { tone: 'success', text: 'Autopay saved.' },
@@ -206,12 +208,13 @@ function Autopay({ homes }: { homes: AutopayHome[] }) {
 }
 
 /** What they have saved, while there is nothing to pay. */
-function PaymentMethods({ methods }: { methods: SavedMethod[] }) {
+function PaymentMethods({ methods, unconfirmed }: TenantPayView) {
+  const some = methods.length + unconfirmed.length > 0;
   return (
     <Section
       title="Payment methods"
       side={
-        methods.length > 0 ? (
+        some ? (
           <a className={look.text} href={TENANT.methods} aria-label="Edit payment methods">
             Edit
           </a>
@@ -222,11 +225,12 @@ function PaymentMethods({ methods }: { methods: SavedMethod[] }) {
     >
       {methods.map((method) => (
         <p key={method.id} className={look.line}>
-          <span>{nameOf(method.type)}</span>
+          <span>{nameOf(method)}</span>
           <span className={look.mute}>{detailOf(method)}</span>
         </p>
       ))}
-      {!methods.length && (
+      <Unconfirmed methods={unconfirmed} />
+      {!some && (
         <a className={cx('btn btn-secondary', styles.wide)} href={TENANT.methods}>
           Add a payment method
         </a>
@@ -240,9 +244,10 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
   const { notice: code = '', now: byHand, method } = await searchParams;
   const notice = noticeFor(code);
   const now = new Date();
-  const loaded = session.tenantId
-    ? await loadTenantPayView(session.organizationId, session.tenantId, now)
-    : null;
+  const { organizationId, tenantId } = session;
+  // They can come from the page on which they confirm a bank account.
+  if (tenantId) await askAboutMethods({ organizationId, tenantId });
+  const loaded = tenantId ? await loadTenantPayView(organizationId, tenantId, now) : null;
   if (!loaded)
     return <EmptyState title="No active lease yet" action="Check again" href={TENANT.pay} />;
   const { homes } = loaded.autopay;
@@ -266,7 +271,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
           code={code}
           toastText={
             ['paid', 'pending'].includes(code) && view.receipts[0]
-              ? `Payment of ${formatUsd(view.receipts[0].amountCents)} submitted`
+              ? `Payment of ${formatUsd(view.receipts[0].amountCents + view.receipts[0].cardFeeCents)} submitted`
               : undefined
           }
         />
@@ -289,21 +294,22 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
           asked={view.asked}
           totalDueCents={view.open.totalDueCents}
           askedCents={view.amountDue.totalDueCents}
-          passFees={view.passFees}
+          feeRate={view.feeRate}
           methods={view.methods}
+          unconfirmed={view.unconfirmed}
           added={method}
-          bankTakes={online.bankTakes}
+          offer={online}
           back={byHand === undefined ? TENANT.pay : `${TENANT.pay}?now=1`}
         />
       )}
       {open && !online && (
         <Section title="Pay with">
           <p className={styles.said}>
-            Online payments aren&rsquo;t set up yet. Ask your property manager how to pay.
+            Online payments are off. Ask your property manager how to pay.
           </p>
         </Section>
       )}
-      {!open && online && !view.over && <PaymentMethods methods={view.methods} />}
+      {!open && online && !view.over && <PaymentMethods {...view} />}
       {open && <Autopay homes={homes} />}
       <Section
         id="receipts"
@@ -313,8 +319,15 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
         {view.receipts.length > 0 && (
           <Payments
             receipts={view.receipts}
-            detail={({ date, method: by, reason }) =>
-              [nearDay(date, now), by, reason].filter(Boolean).join(' · ')
+            detail={({ date, method: by, reason, cardFeeCents }) =>
+              [
+                nearDay(date, now),
+                by,
+                cardFeeCents > 0 && `${formatUsd(cardFeeCents)} card fee`,
+                reason,
+              ]
+                .filter(Boolean)
+                .join(' · ')
             }
           />
         )}

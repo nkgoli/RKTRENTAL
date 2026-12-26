@@ -1,4 +1,4 @@
-/* What the app does about rent by itself. */
+/* How rent comes in, and what the app does about it by itself. */
 .page {
   display: grid;
   gap: var(--rr-gap);
@@ -8,6 +8,17 @@
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+/* To a page of Stripe's. */
+.away {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+.away:hover {
+  color: var(--design-text);
 }
 .name {
   color: var(--design-text);

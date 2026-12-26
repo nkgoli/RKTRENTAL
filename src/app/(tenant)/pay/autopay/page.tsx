@@ -8,10 +8,12 @@ import { settingsPath } from '@/lib/autopay/words';
 import { db } from '@/lib/db/client';
 import { startOfUtcDay } from '@/lib/ledger/core';
 import { own } from '@/lib/own';
-import { savedMethods } from '@/lib/payments/methods';
+import { askAboutMethods, offerOf, savedMethods, unconfirmedMethods } from '@/lib/payments/methods';
 import { providerOf } from '@/lib/payments/provider';
-import { nearDay, passProcessingFees } from '@/lib/tenant-pay';
+import { cardFees } from '@/lib/payments/settings';
+import { nearDay } from '@/lib/tenant-pay';
 import styles from '../../tenant.module.css';
+import { CONFIRM_LATER } from '../Unconfirmed';
 import { AutopayForm } from './AutopayForm';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +23,7 @@ const problems: Record<Exclude<AutopayProblem, 'no-lease'> | 'failed' | 'method-
   amount: 'Enter an amount greater than zero and no more than the rent.',
   roommate: 'Someone you live with already pays all of it. Choose a part.',
   method: 'That payment method could not be used.',
-  unavailable: 'Payments aren’t set up yet. Ask your property manager.',
+  unavailable: 'Online payments are off. Ask your property manager.',
   failed: 'Autopay could not be saved. Try again.',
   'method-failed': 'That payment method could not be added.',
 };
@@ -35,14 +37,25 @@ export default async function AutopayPage({
   const { organizationId, tenantId } = await requireTenantRole();
   const { home: unitId, notice, method } = await searchParams;
   const now = new Date();
-  const homes = tenantId ? await loadAutopay(organizationId, tenantId, now) : [];
+  const [homes, provider] = await Promise.all([
+    tenantId ? loadAutopay(organizationId, tenantId, now) : [],
+    providerOf(organizationId),
+  ]);
   const home = unitId ? homes.find((one) => one.unitId === unitId) : homes[0];
   if (!tenantId || !home || (!home.on && !home.first.length))
-    return <EmptyState title="No rent to come" action="See payments" href={TENANT.pay} />;
-  const provider = await providerOf(organizationId);
-  const [methods, passFees, { name }] = await Promise.all([
+    return (
+      <EmptyState
+        title={provider ? 'No rent to come' : 'Online payments are off'}
+        action="See payments"
+        href={TENANT.pay}
+      />
+    );
+  // They can come from the page on which they confirm a bank account.
+  await askAboutMethods({ organizationId, tenantId });
+  const [methods, unconfirmed, rateIn, { name }] = await Promise.all([
     savedMethods({ organizationId, tenantId }, provider),
-    passProcessingFees(organizationId, db),
+    unconfirmedMethods({ organizationId, tenantId }, provider),
+    cardFees(organizationId),
     db.organization.findUniqueOrThrow({
       where: { id: organizationId },
       select: { name: true },
@@ -52,9 +65,9 @@ export default async function AutopayPage({
   const today = startOfUtcDay(now);
   return (
     <>
-      {problem && (
+      {(problem || notice === 'method-confirm') && (
         <div className={styles.notice}>
-          <Alert tone="error">{problem}</Alert>
+          <Alert tone={problem ? 'error' : 'success'}>{problem ?? CONFIRM_LATER}</Alert>
         </div>
       )}
       <AutopayForm
@@ -64,10 +77,11 @@ export default async function AutopayPage({
           day: payment.on <= today ? 'today' : `on ${nearDay(payment.on, now)}`,
         }))}
         methods={methods}
+        unconfirmed={unconfirmed}
         added={method}
-        bankTakes={provider?.bankTakes ?? ''}
+        offer={provider ? offerOf(provider) : { takes: [], bankTakes: '' }}
         back={settingsPath(home.unitId)}
-        passFees={passFees}
+        feeRate={rateIn(home.state)}
         landlord={name}
       />
     </>

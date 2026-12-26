@@ -18,6 +18,7 @@ vi.mock('@/lib/tenant-pay', async (original) => ({
   ...(await original<typeof import('@/lib/tenant-pay')>()),
   loadTenantPayView: async () => null,
 }));
+vi.mock('@/lib/payments/methods', () => ({ askAboutMethods: async () => false }));
 vi.mock('@/components/lease-signing/LeaseAgreementList', () => ({
   leaseAgreements: async () => [],
 }));
@@ -26,10 +27,6 @@ vi.mock('@/app/(tenant)/repairs/data', () => ({
   canReport: async () => false,
 }));
 vi.mock('@/app/(tenant)/home/actions', () => ({ answerOfferAction: vi.fn() }));
-vi.mock('@/app/(tenant)/pay/actions', () => ({
-  addPaymentMethodAction: vi.fn(),
-  payRentAction: vi.fn(),
-}));
 import Home from '@/app/(tenant)/home/page';
 import Lease from '@/app/(tenant)/lease/page';
 import Pay from '@/app/(tenant)/pay/page';

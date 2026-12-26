@@ -99,7 +99,7 @@ export function TodayView({
     <div className={cx(look.body, styles.today, !side && styles.alone)}>
       <h1 className={styles.day}>{day}</h1>
       <div className={styles.tasks}>
-        {starting && <FirstSteps homes={homes} rented={!today.starting} />}
+        {starting && <FirstSteps homes={homes} rented={!today.starting} online={today.online} />}
         {(waits.length > 0 || !starting) && (
           <Group title="Now" first={FIRST_NOW} none="All done">
             {rows(waits)}
@@ -156,7 +156,7 @@ function Group({
 }
 
 function Row({
-  task: { home, look: seen, mark, what, where, when, act, done },
+  task: { key, home, look: seen, mark, what, where, when, act, done },
   on,
   follow,
   start,
@@ -169,7 +169,11 @@ function Row({
   const row = (
     <>
       <span className={look.plate} data-mark={mark}>
-        {home ? home.no || <Icon name="home" size={20} /> : <Icon name="mail" size={20} />}
+        {home ? (
+          home.no || <Icon name="home" size={20} />
+        ) : (
+          <Icon name={key === 'mail' ? 'mail' : 'card'} size={20} />
+        )}
       </span>
       <span className={look.what}>
         <b>{what}</b>

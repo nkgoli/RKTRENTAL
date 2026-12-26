@@ -1,7 +1,8 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import type { Payer, PaymentMethodType, PaymentsProvider } from '@/lib/providers/types';
-import { providerBehind, providerOf, type Place } from './provider';
+import { askEach } from './ask-each';
+import { providerBehind, providerOf, typeOf, type Place } from './provider';
 
 /**
  * What tenants pay with. They add a bank account or a card on the provider's page, so its number never
@@ -14,17 +15,38 @@ export type SavedMethod = {
   last4: string | null;
   /** The bank, or the kind of card. */
   brand: string | null;
+  /** Whether a card is a credit, a debit or a prepaid card. */
+  funding: string | null;
 };
+
+/** What a tenant can add, and how long money from a bank is on its way. */
+export type MethodOffer = { takes: PaymentMethodType[]; bankTakes: string };
 
 type Options = { client?: PrismaClient; provider?: PaymentsProvider };
 type Tenant = { organizationId: string; tenantId: string };
 
-/** Those that work. Another provider, or another account there, can't use what was saved with them. */
-export const usable = (provider: PaymentsProvider | null) => ({
-  ...(provider && { provider: provider.name, accountId: provider.accountId }),
+export const offerOf = ({ takes, bankTakes }: PaymentsProvider): MethodOffer => ({
+  takes: [...takes],
+  bankTakes,
+});
+
+/** Another provider, or another account there, can't use what was saved with them. */
+const keptWith = ({ name, accountId }: PaymentsProvider) => ({
+  provider: name,
+  accountId,
   problem: null,
   removedAt: null,
 });
+
+/** Those that work (`works`, for the database). */
+export const usable = (provider: PaymentsProvider) => ({
+  ...keptWith(provider),
+  type: { in: [...provider.takes] },
+  confirmUrl: null,
+});
+
+const inOrder = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
+const shown = { id: true, type: true, last4: true, brand: true, funding: true };
 
 /** What they can pay with now. */
 export async function savedMethods(
@@ -35,13 +57,62 @@ export async function savedMethods(
   if (!provider) return [];
   const methods = await client.paymentMethod.findMany({
     where: { organizationId, tenantId, ...usable(provider) },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: { id: true, type: true, last4: true, brand: true },
+    orderBy: inOrder,
+    select: shown,
   });
-  return methods.map(({ type, ...method }) => ({
+  return methods.map((method) => ({ ...method, type: typeOf(method.type) }));
+}
+
+/** A bank account that they still have to confirm, and the page on which they do. */
+export type UnconfirmedMethod = SavedMethod & { confirmUrl: string };
+
+export async function unconfirmedMethods(
+  { organizationId, tenantId }: Tenant,
+  provider: PaymentsProvider | null,
+  client: PrismaClient = db,
+): Promise<UnconfirmedMethod[]> {
+  if (!provider) return [];
+  const methods = await client.paymentMethod.findMany({
+    where: { organizationId, tenantId, ...keptWith(provider), confirmUrl: { not: null } },
+    orderBy: inOrder,
+    select: { ...shown, confirmUrl: true },
+  });
+  return methods.map((method) => ({
     ...method,
-    type: type === 'card' ? 'card' : 'ach',
+    type: typeOf(method.type),
+    confirmUrl: method.confirmUrl!,
   }));
+}
+
+/**
+ * Asks about bank accounts that waited for the tenant to confirm them: one, all of a tenant's, or all
+ * there are. One that can't be confirmed any more, like after too many wrong tries, is of no use: they
+ * add it again. False when there was no answer to some.
+ */
+export async function askAboutMethods(
+  which: { organizationId?: string; tenantId?: string; setupId?: string },
+  { client = db, provider: given }: Options = {},
+): Promise<boolean> {
+  const waiting = await client.paymentMethod.findMany({
+    where: { ...which, confirmUrl: { not: null }, problem: null, removedAt: null },
+    select: { id: true, organizationId: true, provider: true, accountId: true, setupId: true },
+    orderBy: inOrder,
+  });
+  return askEach(
+    waiting,
+    ({ accountId }) => `${accountId}`,
+    async ({ id, organizationId, setupId, ...place }) => {
+      const provider =
+        setupId && (await providerBehind(organizationId, place, { client, provider: given }));
+      if (!provider) return;
+      const confirmed = await provider.confirmedMethod({ setupId });
+      if (confirmed === 'waits') return;
+      await client.paymentMethod.updateMany({
+        where: { id, confirmUrl: { not: null } },
+        data: confirmed === 'yes' ? { confirmUrl: null } : { problem: 'unusable' },
+      });
+    },
+  );
 }
 
 /** The tenant as somebody who pays. Only who has or had a lease does. */
@@ -60,17 +131,17 @@ async function payerOf(
   return tenant && { organizationId, tenantId, ...tenant };
 }
 
-/** The provider's page on which they add one. Null while nobody takes payments, or for a stranger. */
+/** The provider's page on which they add one. Null while nobody takes such payments, or for a stranger. */
 export async function addMethodPage(
   tenant: Tenant,
   { type, back, origin }: { type: PaymentMethodType; back: string; origin: () => string },
   { client = db, provider: given }: Options = {},
 ): Promise<string | null> {
   const [provider, payer] = await Promise.all([
-    providerOf(tenant.organizationId, given),
+    providerOf(tenant.organizationId, { client, provider: given }),
     payerOf(tenant, client),
   ]);
-  if (!provider || !payer) return null;
+  if (!provider?.takes.includes(type) || !payer) return null;
   // They stay the same person there, however much they add.
   const known = await client.paymentMethod.findFirst({
     where: {
@@ -91,10 +162,10 @@ export async function keepAddedMethod(
   tenant: Tenant,
   id: string,
   { client = db, provider: given }: Options = {},
-): Promise<{ id: string } | null> {
+): Promise<{ id: string; confirmUrl: string | null } | null> {
   const { organizationId, tenantId } = tenant;
   const [provider, payer] = await Promise.all([
-    providerOf(organizationId, given),
+    providerOf(organizationId, { client, provider: given }),
     payerOf(tenant, client),
   ]);
   const added = provider && payer && (await provider.addedMethod({ id, payer }));
@@ -113,7 +184,7 @@ export async function keepAddedMethod(
   return count
     ? client.paymentMethod.findUnique({
         where: { provider_providerToken: known },
-        select: { id: true },
+        select: { id: true, confirmUrl: true },
       })
     : null;
 }
@@ -140,7 +211,7 @@ export async function removeMethod(
   if (!outcome || outcome === 'autopay') return outcome;
   // It is gone from the app by now, whatever the provider says.
   try {
-    const provider = await providerBehind(organizationId, outcome, given);
+    const provider = await providerBehind(organizationId, outcome, { client, provider: given });
     await provider?.removeMethod({ token: outcome.providerToken });
   } catch (error) {
     console.error('A payment method is still at the provider', error);

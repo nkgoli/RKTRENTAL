@@ -28,7 +28,7 @@ for (const width of [1280, 390]) {
     await expect(review.getByRole('button', { name: 'Pay $500' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Pay $500' })).toBeFocused();
-    await page.getByRole('radio', { name: /^Card/ }).check();
+    await page.getByRole('radio', { name: /^Credit card/ }).check();
     await page.getByRole('button', { name: /^Pay \$/ }).click();
     await expect(review.getByRole('term')).toHaveText([
       'Pay with',
@@ -37,7 +37,7 @@ for (const width of [1280, 390]) {
       'Total charged',
     ]);
     await expect(review.getByRole('definition')).toContainText([
-      'Card',
+      'Credit card',
       '$500',
       '$14.50',
       '$514.50',

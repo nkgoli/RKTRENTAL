@@ -33,13 +33,13 @@ is set deliberately — leave it unset in production.
 | `DATABASE_URL` | yes | Postgres connection string, e.g. `postgresql://user:pass@host:5432/rocketrental?schema=public` |
 | `ROCKETRENTAL_AUTH_SECRET` | yes | Long random secret that signs session cookies |
 | `PORT` | no | HTTP port (default 3000) |
-| `ROCKETRENTAL_APP_URL` | for email | Public `https` address of the app; links in emails start with it |
+| `ROCKETRENTAL_APP_URL` | for email and Stripe | Public `https` address of the app; links in emails start with it, and people come back to it from Stripe's pages |
 | `REMINDERS_LIVE_ENABLED` | for email | `true` to really send email and texts |
 | `ROCKETRENTAL_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM` | for email | Mail server; see [Email](notifications/email.md) |
 | `ROCKETRENTAL_SIGN_UP` | no | `open` lets landlords open an account of their own at `/sign-up`; email has to work for it. Without it they can't |
 | `ROCKETRENTAL_TERMS_URL`, `ROCKETRENTAL_PRIVACY_URL` | with sign-up | `https` addresses of your terms of use and privacy policy; the sign-up form links to them |
-| `STRIPE_SECRET_KEY` | no | Stripe **test** key (`sk_test_...`); live keys are refused by design |
-| `STRIPE_WEBHOOK_SECRET` | with Stripe | Verifies `POST /api/webhooks/stripe` |
+| `STRIPE_SECRET_KEY` | for rent online | Stripe key: `sk_test_...` in a sandbox, `sk_live_...` for real money; see [Rent through Stripe](payments/stripe.md) |
+| `STRIPE_WEBHOOK_SECRET` | with Stripe | Verifies `POST /api/webhooks/stripe`; `npm run stripe:webhook` prints it |
 | `MOCK_WEBHOOK_SECRET` | dev/e2e only | Verifies `POST /api/webhooks/mock`; that endpoint is disabled in production |
 | `STORAGE_DRIVER` | no | `local` or `s3` (default: `s3` when `S3_BUCKET` is set, else `local`) |
 | `STORAGE_LOCAL_DIR` | no | Directory for `local` storage (default `.data/storage`) |
@@ -49,8 +49,8 @@ is set deliberately — leave it unset in production.
 | `ROCKETRENTAL_DB_PORT` | local only | Port of the embedded Postgres used by `db:local`/`preview` |
 | `SEED_DEMO_PASSWORDS` | no | Leave unset in production (see above) |
 
-`PLAID_SECRET`, `TRANSUNION_API_KEY`, `CHECKR_API_KEY`, `RENTRANGE_API_KEY`
-and `RENTOMETER_API_KEY` appear in Settings > Integrations as credential
+`TRANSUNION_API_KEY`, `CHECKR_API_KEY`, `RENTRANGE_API_KEY` and
+`RENTOMETER_API_KEY` appear in Settings > Integrations as credential
 references; those providers currently run through the sandbox adapters below.
 
 ## Postgres
@@ -79,16 +79,19 @@ disk — put it on a persistent volume, or prefer S3 for multi-instance hosts.
 
 ## Providers: sandbox vs live
 
-Payments, banking, screening, rent comps and email are provider-backed, and
-the default everywhere is **sandbox**:
+Payments, screening, rent comps and email are provider-backed, and the
+default everywhere is **sandbox**:
 
-- **Payments** — the mock provider by default; Stripe only when
-  `STRIPE_SECRET_KEY` starts with `sk_test_`. The adapter rejects live keys,
-  so this build cannot move real money.
-- **Screening** (TransUnion SmartMove, Checkr), **banking** (Plaid) and
-  **rent comps** (RentRange, Rentometer) — mock adapters return deterministic
-  sandbox results; the API keys above are recorded as credential references
-  in Settings > Integrations until live adapters are wired in.
+- **Payments** — test payments by default, with cards and bank accounts to
+  practice with. With a Stripe key, each landlord sets up an account of their
+  own under **Payments → Payment settings**, and rent goes straight there. A
+  sandbox takes test keys only, so it cannot move real money. Real money needs
+  `ROCKETRENTAL_SANDBOX=false`, a live key and the webhook below;
+  [Rent through Stripe](payments/stripe.md) has the steps.
+- **Screening** (TransUnion SmartMove, Checkr) and **rent comps** (RentRange,
+  Rentometer) — mock adapters return deterministic sandbox results; the API
+  keys above are recorded as credential references under **Connected services**
+  until live adapters are wired in.
 - **Email** — a sandbox keeps each message in the notification outbox
   (`EmailDelivery`) and sends nothing. With a mail server set up, login
   invites, leases to sign, signed leases and password resets are really
@@ -105,16 +108,19 @@ re-test charges, payouts and screening in its sandbox mode first.
 Payment and screening providers call back `POST /api/webhooks/<provider>`:
 
 - `POST /api/webhooks/stripe` with the `stripe-signature` header, verified
-  against `STRIPE_WEBHOOK_SECRET`.
+  against `STRIPE_WEBHOOK_SECRET`. `npm run stripe:webhook -- https://<your app>`
+  tells Stripe the address and which events to send, all of them from the
+  landlords' connected accounts, and prints the secret. An event only says what
+  to look at: the server asks Stripe how it stands now, so a delivery that comes
+  twice, late or in another order changes nothing. Stripe's dashboard shows
+  failed deliveries.
 - `POST /api/webhooks/mock` with the `x-mock-signature` header, verified
-  against `MOCK_WEBHOOK_SECRET`; returns 404 in production.
+  against `MOCK_WEBHOOK_SECRET`; returns 404 in production. A replayed event ID
+  is acknowledged as a duplicate instead of being applied twice, and events for
+  organizations without a connected provider are rejected.
 
 Signatures are HMAC-SHA256 over `<timestamp>.<body>` with a five-minute
-tolerance. Deliveries are idempotent: a replayed event ID is acknowledged as
-a duplicate instead of being applied twice, and events for organizations
-without a connected provider are rejected. Point the provider's sandbox
-webhook endpoint at your deployment's public URL and confirm deliveries show
-as healthy under Settings > Integrations after a test event.
+tolerance.
 
 If the provider's answer to a payment gets lost, or its message about one never
 arrives, the server asks for it once an hour: about every request that has had no
@@ -130,8 +136,10 @@ requests, call `POST /api/notifications/run` once a day, signed in as a manager.
 ## Operations checklist
 
 1. Set `DATABASE_URL` and a unique `ROCKETRENTAL_AUTH_SECRET`; keep all
-   provider keys in sandbox/test mode until go-live review.
+   provider keys in sandbox/test mode until go-live review. For rent online,
+   go through **Try it** in [Rent through Stripe](payments/stripe.md) first.
 2. Run migrations (automatic in the Docker entrypoint).
 3. Serve over HTTPS behind your proxy; the app trusts its session cookie.
 4. Persist `STORAGE_LOCAL_DIR` or use S3 storage.
-5. Watch Settings > Integrations for webhook/sync failures after deploy.
+5. Watch **Connected services** and Stripe's dashboard for failed webhooks after
+   deploy.

@@ -1,13 +1,7 @@
 import { NoticeToast } from '@/components/ui/Toast';
-import { activeIntegration } from '@/lib/integrations/active';
-import { findProvider } from '@/lib/integrations/catalog';
 import { db } from '@/lib/db/client';
-import {
-  ensureRentCharges,
-  loadPropertyLedger,
-  paymentsProviderLabel,
-  summarizeUnits,
-} from '@/lib/ledger';
+import { ensureRentCharges, loadPropertyLedger, summarizeUnits } from '@/lib/ledger';
+import { onlineLabel, providerOf } from '@/lib/payments/provider';
 import type { ScopeFilter } from '@/lib/workspace/scope';
 import { unitName } from '@/lib/properties/format';
 import {
@@ -49,9 +43,9 @@ export async function PaymentsPanel({
 }) {
   const now = new Date();
   await ensureRentCharges(organizationId, now);
-  const [ledger, { connection }, unitCount] = await Promise.all([
+  const [ledger, provider, unitCount] = await Promise.all([
     loadPropertyLedger(organizationId, scope, now),
-    activeIntegration(organizationId, 'payments', ['stripe', 'mock']),
+    providerOf(organizationId),
     scope.unitId || !scope.propertyId
       ? Promise.resolve(0)
       : db.unit.count({
@@ -60,9 +54,6 @@ export async function PaymentsPanel({
   ]);
   const summary = unitCount > 1 ? summarizeUnits(ledger.groups) : null;
   const message = notice ? notices[notice] : undefined;
-  const providerName = connection
-    ? (findProvider(connection.kind, connection.provider)?.name ?? connection.provider)
-    : null;
 
   const groups: BoardGroup[] = ledger.groups.map((group) => ({
     leaseId: group.leaseId,
@@ -108,8 +99,8 @@ export async function PaymentsPanel({
         balanceCents={ledger.balanceCents}
         lastPayment={toLastPayment(ledger.lastPayment)}
         endedBalanceCents={ledger.endedBalanceCents}
-        providerLabel={paymentsProviderLabel(connection, providerName)}
-        providerConnected={Boolean(providerName)}
+        providerLabel={onlineLabel(provider).text}
+        providerConnected={provider !== null}
         remindersHref={remindersHref}
         tenants={ledger.tenants}
         groups={groups}

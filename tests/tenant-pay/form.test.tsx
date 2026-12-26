@@ -18,17 +18,24 @@ beforeEach(() => {
   };
 });
 afterEach(cleanup);
-const bank = { id: 'bank', type: 'ach' as const, last4: '6789', brand: null };
-const card = { id: 'card', type: 'card' as const, last4: '4242', brand: 'Visa' };
+const bank = { id: 'bank', type: 'ach' as const, last4: '6789', brand: null, funding: null };
+const card = {
+  id: 'card',
+  type: 'card' as const,
+  last4: '4242',
+  brand: 'Visa',
+  funding: 'credit',
+};
 const renderPay = (change: Partial<ComponentProps<typeof PayForm>> = {}) =>
   render(
     <PayForm
       leaseId="isolated-demo-lease"
       asked="what-was-due"
       totalDueCents={185000}
-      passFees
+      feeRate={290}
       methods={[bank, card]}
-      bankTakes="up to 4 business days"
+      unconfirmed={[]}
+      offer={{ takes: ['ach', 'card'], bankTakes: 'up to 4 business days' }}
       back="/pay"
       {...change}
     />,
@@ -45,10 +52,13 @@ describe('payment review and validation', () => {
         'Add a bank accountNo fee · up to 4 business days',
         '/pay/methods/new?type=ach&back=%2Fpay%3Fnow%3D1',
       ],
-      ['Add a card2.9% fee', '/pay/methods/new?type=card&back=%2Fpay%3Fnow%3D1'],
+      [
+        'Add a cardNo fee for debit, 2.9% for credit',
+        '/pay/methods/new?type=card&back=%2Fpay%3Fnow%3D1',
+      ],
     ]);
     cleanup();
-    renderPay({ methods: [], passFees: false });
+    renderPay({ methods: [], feeRate: 0 });
     expect(screen.getByRole('link', { name: /^Add a card/ }).textContent).toBe('Add a cardNo fee');
   });
 
@@ -59,8 +69,8 @@ describe('payment review and validation', () => {
     expect(chosen()).toBe('bank');
     expect(
       screen.getAllByRole('radio').map((radio) => radio.closest('label')!.textContent),
-    ).toEqual(['Bank transfer (ACH)••••6789', 'CardVisa ••••4242 · +$53.65 fee (2.9%)']);
-    await userEvent.click(screen.getByRole('radio', { name: /^Card/ }));
+    ).toEqual(['Bank transfer (ACH)••••6789', 'Credit cardVisa ••••4242 · +$53.65 fee (2.9%)']);
+    await userEvent.click(screen.getByRole('radio', { name: /^Credit card/ }));
     expect(chosen()).toBe('card');
     // Another one can still be added.
     for (const name of ['Add a bank account', 'Add a card'])
@@ -147,7 +157,7 @@ describe('payment review and validation', () => {
       [{ leaseId: 'fixture', kind: 'RENT', amountCents: 185000, dueDate: new Date('2026-11-01') }],
       [{ leaseId: 'fixture', amountCents: 50000, status: 'PENDING' }],
     );
-    renderPay({ totalDueCents, passFees: false });
+    renderPay({ totalDueCents, feeRate: 0 });
     const amount = screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount' });
     expect(amount.value).toBe('1350.00');
     expect(screen.getByRole('button', { name: 'Pay $1,350' })).toBeTruthy();
@@ -157,9 +167,9 @@ describe('payment review and validation', () => {
   });
 
   it('keeps partial rent and provider total distinct with fees disabled', async () => {
-    renderPay({ totalDueCents: 97325, passFees: false });
+    renderPay({ totalDueCents: 97325, feeRate: 0 });
     const user = userEvent.setup();
-    await user.click(screen.getByRole('radio', { name: /^Card/ }));
+    await user.click(screen.getByRole('radio', { name: /^Credit card/ }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), {
       target: { value: '200.25' },
     });
@@ -201,7 +211,7 @@ describe('payment review and validation', () => {
       screen.getByRole('dialog', { name: 'Confirm payment' }),
       new Event('cancel', { cancelable: true }),
     );
-    await user.click(screen.getByRole('radio', { name: /^Card/ }));
+    await user.click(screen.getByRole('radio', { name: /^Credit card/ }));
     expect(screen.queryByRole('dialog', { name: 'Confirm payment' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Pay $1,029' }));
     expect(screen.getByRole('dialog', { name: 'Confirm payment' }).textContent).toContain(

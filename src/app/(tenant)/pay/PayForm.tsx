@@ -5,8 +5,9 @@ import look from '@/components/look/look.module.css';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { useEarly } from '@/components/ui/early';
-import type { SavedMethod } from '@/lib/payments/methods';
-import { cardFeeCents, detailOf, formatUsd, nameOf, parseAmountCents } from '@/lib/tenant-pay/core';
+import { cardFeeCents, percent } from '@/lib/payments/card-fee';
+import type { MethodOffer, SavedMethod, UnconfirmedMethod } from '@/lib/payments/methods';
+import { detailOf, formatUsd, nameOf, parseAmountCents } from '@/lib/tenant-pay/core';
 import { Fact, Facts } from '../_components/Facts';
 import styles from '../tenant.module.css';
 import { PayWith } from './PayWith';
@@ -16,10 +17,11 @@ export function PayForm({
   asked,
   totalDueCents,
   askedCents = totalDueCents,
-  passFees,
+  feeRate,
   methods,
+  unconfirmed,
   added,
-  bankTakes,
+  offer,
   back,
 }: {
   leaseId: string;
@@ -28,12 +30,14 @@ export function PayForm({
   totalDueCents: number;
   /** What it starts with: less than that where autopay pays the rest. */
   askedCents?: number;
-  passFees: boolean;
+  /** What a credit card costs on top, in hundredths of a percent. */
+  feeRate: number;
   methods: SavedMethod[];
+  unconfirmed: UnconfirmedMethod[];
   /** The one that they come back with. */
   added?: string;
-  /** How long money from a bank is on its way. */
-  bankTakes: string;
+  /** What they can add. */
+  offer: MethodOffer;
   /** This page, to come back to with a new one. */
   back: string;
 }) {
@@ -66,20 +70,20 @@ export function PayForm({
   const selected = methods.find(({ id }) => id === methodId) ?? methods.at(0);
   const amountCents = parseAmountCents(amount);
   const amountValid = amountCents > 0 && amountCents <= totalDueCents;
-  const feeOf = (cents: number) => cardFeeCents(cents, passFees);
-  const feeCents = amountValid && selected?.type === 'card' ? feeOf(amountCents) : 0;
+  const feeCents = amountValid && selected ? cardFeeCents(selected, amountCents, feeRate) : 0;
   const chargedCents = amountCents + feeCents;
   const payWith = (
     <PayWith
       methods={methods}
+      unconfirmed={unconfirmed}
       selected={selected}
       onSelect={(id) => {
         setMethodId(id);
         setConfirming(false);
       }}
-      passFees={passFees}
+      feeRate={feeRate}
       cents={amountValid ? amountCents : totalDueCents}
-      bankTakes={bankTakes}
+      offer={offer}
       back={back}
     />
   );
@@ -189,11 +193,13 @@ export function PayForm({
       >
         <Facts>
           <Fact name="Pay with">
-            {nameOf(selected.type)}
+            {nameOf(selected)}
             <small>{detailOf(selected)}</small>
           </Fact>
           <Fact name="Amount">{formatUsd(amountCents)}</Fact>
-          {feeCents > 0 && <Fact name="Card fee (2.9%)">{formatUsd(feeCents)}</Fact>}
+          {feeCents > 0 && (
+            <Fact name={`Card fee (${percent(feeRate)})`}>{formatUsd(feeCents)}</Fact>
+          )}
           <Fact name="Total charged">
             <b>{formatUsd(chargedCents)}</b>
           </Fact>

@@ -14,7 +14,6 @@ async function signIn(page: Page) {
 test('manager connects a provider and changes settings', async ({ page }) => {
   await signIn(page);
   await page.goto('/integrations');
-  await expect(page.getByRole('heading', { name: 'Payment providers' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Tenant screening providers' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Rent comps data providers' })).toBeVisible();
 

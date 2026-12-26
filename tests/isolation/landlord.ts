@@ -405,6 +405,7 @@ export async function completeLandlord(
       type: 'card',
       last4: '4242',
       brand: `Card of ${word}`,
+      funding: 'credit',
     },
   });
   const { id: savedBank } = await client.paymentMethod.create({
@@ -417,6 +418,10 @@ export async function completeLandlord(
       last4: '6789',
       brand: `Bank near ${word}`,
     },
+  });
+  // Stripe waits for the landlord's details. Until it has them, tenants make test payments.
+  await client.paymentAccount.create({
+    data: { ...own, provider: 'stripe', accountId: `acct_of_${word}`, live: false, checkedAt: now },
   });
   // Her autopay. It has paid the rent of three months ago.
   const { id: autopayId } = await client.autopay.create({
@@ -598,6 +603,14 @@ export async function completeLandlord(
       settings: { mode: 'mock', accountId: `account of ${word}` },
     })),
   });
+  await client.providerConnection.create({
+    data: {
+      ...own,
+      kind: 'PAYMENTS',
+      provider: 'settings',
+      settings: { takesCards: true, passProcessingFees: true },
+    },
+  });
   const { id: applicationGroupId } = await client.applicationGroup.create({
     data: { ...own, unitId: units.vacant },
   });
@@ -677,9 +690,9 @@ export async function completeLandlord(
   await client.webhookEvent.create({
     data: {
       ...own,
-      provider: 'stripe',
+      provider: 'mock',
       externalEventId: `evt_${randomUUID()}`,
-      eventType: 'payment_intent.succeeded',
+      eventType: 'payment.succeeded',
       payloadHash: word,
     },
   });

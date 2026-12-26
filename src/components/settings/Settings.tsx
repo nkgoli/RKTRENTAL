@@ -32,8 +32,8 @@ export const Setting = ({
   icon: IconName;
   mark: string;
   name: string;
-  /** When it happens, in a few words. */
-  when: string;
+  /** When it happens, or how, in a few words. */
+  when: ReactNode;
   /** Since when it does, where it matters. */
   since?: string | null;
   children: ReactNode;

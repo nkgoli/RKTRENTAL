@@ -242,6 +242,7 @@ model Organization {
   reminderPreviews    PaymentReminderPreview[]
   providerConnections ProviderConnection[]
   webhookEvents       WebhookEvent[]
+  paymentAccounts     PaymentAccount[]
   paymentMethods      PaymentMethod[]
   autopays            Autopay[]
   autopayRuns         AutopayRun[]
@@ -917,6 +918,35 @@ model WebhookEvent {
   @@index([organizationId, receivedAt])
 }
 
+/// A landlord's own account at the provider that takes their tenants' payments: the money goes there.
+/// One at a time takes new payments. What was paid or saved in one stays with it.
+model PaymentAccount {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider       String
+  /// Its id at the provider.
+  accountId      String       @unique
+  /// It takes real money. One made with a test key never does.
+  live           Boolean
+  /// Whether it can take cards, and money from banks: active, pending, restricted, rejected or unsupported.
+  cards          String       @default("pending")
+  bank           String       @default("pending")
+  /// The provider waits for details from the landlord, and until when it does.
+  needsDetails   Boolean      @default(true)
+  detailsDue     DateTime?
+  /// When it could take payments for the first time.
+  readyAt        DateTime?
+  checkedAt      DateTime?
+  /// The landlord takes no payments with it any more, from then on.
+  stoppedAt      DateTime?
+  /// It is closed, or the landlord disconnected the app from it: nobody can be asked about it now.
+  goneAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId])
+}
+
 // Only provider-issued tokens and display metadata; never card or bank account numbers.
 model PaymentMethod {
   id              String           @id @default(cuid())
@@ -933,6 +963,11 @@ model PaymentMethod {
   type            String
   last4           String?
   brand           String?
+  /// What a card is: credit, debit or prepaid. Only a credit card may cost a tenant a fee.
+  funding         String?
+  /// A bank account that the tenant has to confirm first, with two small deposits, and the page for it.
+  setupId         String?          @unique
+  confirmUrl      String?
   /// Why it can't be used any more, one of `src/lib/payments/failures.ts`.
   problem         String?
   removedAt       DateTime?

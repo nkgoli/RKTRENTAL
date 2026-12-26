@@ -4,10 +4,12 @@ const mocks = vi.hoisted(() => ({
   homes: vi.fn(),
   toSign: vi.fn(),
   trouble: vi.fn(),
+  online: vi.fn(),
   lease: vi.fn(),
 }));
 vi.mock('@/lib/homes/load', () => ({ loadHomes: mocks.homes }));
 vi.mock('@/lib/notifications/history', () => ({ emailTrouble: mocks.trouble }));
+vi.mock('@/lib/payments/accounts', () => ({ onlineStep: mocks.online }));
 vi.mock('@/lib/db/client', () => ({
   db: { leaseAgreementParty: { findMany: mocks.toSign }, lease: { findFirst: mocks.lease } },
 }));
@@ -32,6 +34,7 @@ beforeEach(() => {
   mocks.homes.mockReset().mockResolvedValue(late(2));
   mocks.toSign.mockReset().mockResolvedValue([]);
   mocks.trouble.mockReset().mockResolvedValue(null);
+  mocks.online.mockReset().mockResolvedValue(null);
   mocks.lease.mockReset().mockResolvedValue(null);
 });
 afterEach(() => vi.useRealTimers());
@@ -51,15 +54,19 @@ it('counts the same as the page that has just been loaded', async () => {
   expect(await waitingFor(me)).toBe(2);
   mocks.homes.mockResolvedValue(late(1));
   mocks.trouble.mockResolvedValue('The last email failed.');
+  mocks.online.mockResolvedValue({ step: 'details', due: '2027-01-15' });
   expect(await loadToday(me)).toEqual({
     homes: late(1),
     toSign: [],
     trouble: 'The last email failed.',
     starting: false,
+    online: { step: 'details', due: '2027-01-15' },
   });
-  expect(await waitingFor(me)).toBe(2);
+  // The rent, the email, and what Stripe wants to know.
+  expect(await waitingFor(me)).toBe(3);
   expect(mocks.homes).toHaveBeenCalledTimes(2);
   mocks.trouble.mockResolvedValue(null);
+  mocks.online.mockResolvedValue({ step: 'new', due: null });
   await loadToday(me);
   expect(await waitingFor(me)).toBe(1);
 });

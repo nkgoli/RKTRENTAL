@@ -144,6 +144,7 @@ tests run with `RUN_DB_INTEGRATION=1` and never commit.
 | `npm run db:migrate:dev` | Author a new migration                              |
 | `npm run db:seed`        | Add the demo portfolio, once per database           |
 | `npm run db:reset`       | Delete the embedded local database (never external) |
+| `npm run stripe:webhook` | Tell Stripe where to report payments, see the guide |
 | `npm run typecheck`      | `tsc --noEmit`                                      |
 | `npm run lint`           | ESLint (zero warnings allowed)                      |
 | `npm test`               | Vitest unit tests (`src/**`, `tests/**`)            |
@@ -158,6 +159,7 @@ tests run with `RUN_DB_INTEGRATION=1` and never commit.
 - [Deployment guide](docs/deployment.md) — environment variables, Postgres,
   S3-compatible storage, sandbox vs live providers, webhooks, Docker.
 - [Email](docs/notifications/email.md) — what is emailed, the mail server, and what to check when it fails.
+- [Rent through Stripe](docs/payments/stripe.md) — paying rent online into each landlord's own account, and what a card may cost.
 - [Manager help](docs/managers.md) — day-to-day work for property managers.
 - [Tenant help](docs/tenants.md) — paying rent and requesting repairs.
 - [Changelog](CHANGELOG.md) — release notes, including v1.0.0.

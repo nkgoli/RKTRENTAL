@@ -3,10 +3,10 @@ import type { LedgerCharge, LedgerPayment } from '../../src/lib/ledger/core';
 import {
   buildAmountDue,
   buildReceipts,
-  cardFeeCents,
   chargeLabel,
   detailOf,
   lastRentPaid,
+  nameOf,
   namesOf,
   validatePayAmount,
 } from '../../src/lib/tenant-pay/core';
@@ -28,16 +28,26 @@ const payment = (partial: Partial<LedgerPayment>): LedgerPayment => ({
   ...partial,
 });
 
-describe('card fee', () => {
-  it('is 2.9% rounded to cents only when fees are passed on', () => {
-    expect(cardFeeCents(185_000, true)).toBe(5_365);
-    expect(cardFeeCents(185_000, false)).toBe(0);
-    expect(cardFeeCents(0, true)).toBe(0);
-    expect(cardFeeCents(10_001, true)).toBe(290);
-  });
-});
-
 describe('a payment method', () => {
+  it('is called what it is, as far as that is known', () => {
+    const names = [
+      { type: 'card', funding: 'credit' },
+      { type: 'card', funding: 'debit' },
+      { type: 'card', funding: 'prepaid' },
+      { type: 'card', funding: null },
+      { type: 'card', funding: 'toString' },
+      { type: 'ach', funding: null },
+    ] as const;
+    expect(names.map(nameOf)).toEqual([
+      'Credit card',
+      'Debit card',
+      'Prepaid card',
+      'Card',
+      'Card',
+      'Bank transfer (ACH)',
+    ]);
+  });
+
   it('goes by its brand and its last digits, as far as they are known', () => {
     expect(detailOf({ brand: 'Visa', last4: '4242' })).toBe('Visa ••••4242');
     expect(detailOf({ brand: null, last4: '6789' })).toBe('••••6789');

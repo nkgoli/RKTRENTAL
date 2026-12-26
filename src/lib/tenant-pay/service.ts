@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { loadAutopay, type AutopayHome, type PlannedPayment } from '@/lib/autopay/load';
 import { asPayments } from '@/lib/autopay/plan';
 import { db } from '@/lib/db/client';
-import { activeIntegration } from '@/lib/integrations/active';
 import { agreementText } from '@/lib/leases/core';
 import { currentLease, isFormerLease } from '@/lib/leases/current';
 import {
@@ -19,6 +18,7 @@ import {
   missingRent,
   monthKey,
   onItsWay,
+  ONE_AT_A_TIME,
   owedCharges,
   planRentCharges,
   rentDueDate,
@@ -31,15 +31,23 @@ import {
 import { lateFeesFrom } from '@/lib/ledger/automatic-fees';
 import { daysOfGrace, feeAhead, monthOf } from '@/lib/ledger/late-fees';
 import { RENT_DUE_DAYS } from '@/lib/notifications/kinds';
+import { cardFeeCents } from '@/lib/payments/card-fee';
 import { isFailure, type Failure } from '@/lib/payments/failures';
-import { savedMethods, type SavedMethod } from '@/lib/payments/methods';
-import { askFor, ONE_AT_A_TIME, toAskFor } from '@/lib/payments/online';
+import {
+  offerOf,
+  savedMethods,
+  unconfirmedMethods,
+  type MethodOffer,
+  type SavedMethod,
+  type UnconfirmedMethod,
+} from '@/lib/payments/methods';
+import { askFor, toAskFor } from '@/lib/payments/online';
 import { providerOf, works } from '@/lib/payments/provider';
+import { cardFees } from '@/lib/payments/settings';
 import type { PaymentsProvider } from '@/lib/providers/types';
 import {
   buildAmountDue,
   buildReceipts,
-  cardFeeCents,
   lastRentPaid,
   validatePayAmount,
   type AmountDue,
@@ -143,22 +151,13 @@ export type TenantPayView = {
   next: { dueDate: Date; amountCents: number } | null;
   receipts: Receipt[];
   methods: SavedMethod[];
-  passFees: boolean;
-  /** Who takes payments in the app: only as a test, or for real. Null while nobody does. */
-  online: { test: boolean; bankTakes: string } | null;
+  /** Bank accounts that they still have to confirm before they can pay with them. */
+  unconfirmed: UnconfirmedMethod[];
+  /** What a credit card costs on top, in hundredths of a percent (`payments/card-fee.ts`). */
+  feeRate: number;
+  /** What they can pay with in the app, and whether it is only a test. Null while they can't. */
+  online: (MethodOffer & { test: boolean }) | null;
 };
-
-/** Whether a card's fee comes on top of what a tenant pays with it. */
-export async function passProcessingFees(organizationId: string, client: Client): Promise<boolean> {
-  try {
-    const { settings } = await activeIntegration(organizationId, 'payments', [], (args) =>
-      client.providerConnection.findMany(args),
-    );
-    return settings.passProcessingFees;
-  } catch {
-    return true;
-  }
-}
 
 const withHome = {
   unit: { include: { property: true, leases: homeLeases } },
@@ -380,10 +379,12 @@ export async function loadTenantPayView(
   const { lease, due, asks, covered } = account;
   const others = asked.filter((other) => other.lease.id !== lease.id);
   const [later] = planned;
-  const provider = await providerOf(organizationId);
-  const [methods, automatic] = await Promise.all([
+  const provider = await providerOf(organizationId, { client });
+  const [methods, unconfirmed, automatic, rateIn] = await Promise.all([
     savedMethods({ organizationId, tenantId }, provider, client),
+    unconfirmedMethods({ organizationId, tenantId }, provider, client),
     lateFeesFrom(organizationId, client).then(Boolean),
+    cardFees(organizationId, client),
   ]);
   const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
   return {
@@ -403,6 +404,7 @@ export async function loadTenantPayView(
     next: rentAhead(accounts, now),
     receipts: buildReceipts(accounts.map(({ ledger }) => ledger)),
     methods,
+    unconfirmed,
     autopay: {
       homes,
       next: covered.length
@@ -420,8 +422,8 @@ export async function loadTenantPayView(
           ),
       ),
     },
-    passFees: await passProcessingFees(organizationId, client),
-    online: provider && { test: provider.name === 'mock', bankTakes: provider.bankTakes },
+    feeRate: rateIn(lease.unit.property.state),
+    online: provider && { ...offerOf(provider), test: provider.test },
   };
 }
 
@@ -466,8 +468,8 @@ export async function payRent(
     not: 'DRAFT',
   });
   if (!lease) throw new TenantPayError('Lease not found', 'lease');
-  const provider = await providerOf(organizationId, given);
-  if (!provider) throw new TenantPayError('Payments aren’t set up yet', 'unavailable');
+  const provider = await providerOf(organizationId, { client, provider: given });
+  if (!provider) throw new TenantPayError('Online payments are off', 'unavailable');
   const method = await client.paymentMethod.findFirst({
     where: { id: paymentMethodId, organizationId, tenantId },
   });
@@ -479,7 +481,7 @@ export async function payRent(
   // second of two submits pay for it.
   const account = await openAccount(client, lease);
   let found = checkAmount(account, { amountCents, type, asked });
-  const passFees = await passProcessingFees(organizationId, client);
+  const rateIn = await cardFees(organizationId, client);
   const key = serverPaymentIdempotencyKey({
     organizationId,
     tenantId,
@@ -503,7 +505,7 @@ export async function payRent(
     const due = buildAmountDue(charges, ledger.payments);
     const paid = checkAmount({ ledger, due }, { amountCents, type });
     if (paid) return paid;
-    const feeCents = type === 'card' ? cardFeeCents(amountCents, passFees) : 0;
+    const feeCents = cardFeeCents(method, amountCents, rateIn(lease.unit.property.state));
     const { id } = await tx.payment.create({
       data: toAskFor({
         organizationId,

@@ -22,6 +22,15 @@ export type Today = {
   trouble: string | null;
   /** Nothing has been rented out here yet. */
   starting: boolean;
+  /** How far they are with taking rent online. Null where the server can't do that. */
+  online: OnlineStep | null;
+};
+
+export type OnlineStep = {
+  /** They have no account for it, Stripe waits for their details, or nothing is left to do. */
+  step: 'new' | 'details' | 'done';
+  /** The day by which Stripe needs them. */
+  due: string | null;
 };
 
 export type Act = { label: string } & (
@@ -87,6 +96,7 @@ const RANKS = [
   'write',
   'draft',
   'applicants',
+  'stripe',
   'mail',
 ] as const;
 type Rank = (typeof RANKS)[number];
@@ -227,7 +237,10 @@ function tasksAt(
 }
 
 /** What waits now, the most pressing first, and what comes in the next days, by its day. */
-export function tasksOf({ homes, toSign, trouble }: Today): { now: Task[]; next: Task[] } {
+export function tasksOf({ homes, toSign, trouble, starting, online }: Today): {
+  now: Task[];
+  next: Task[];
+} {
   const all = homes.buildings.flatMap((building) =>
     [...building.homes]
       .sort((a, b) => byNumber.compare(a.no, b.no))
@@ -241,19 +254,31 @@ export function tasksOf({ homes, toSign, trouble }: Today): { now: Task[]; next:
       ),
   );
   const now = all.flatMap((tasks) => tasks.now);
-  if (trouble)
+  const add = (key: 'stripe' | 'mail', about: Pick<Task, 'mark' | 'what' | 'where' | 'act'>) =>
     now.push({
-      key: 'mail',
-      rank: RANKS.indexOf('mail'),
+      key,
+      rank: RANKS.indexOf(key),
       day: '',
       home: null,
       look: 'rent',
+      when: '',
+      done: null,
+      ...about,
+    });
+  // One of the first steps says the same.
+  if (online?.step === 'details' && !starting)
+    add('stripe', {
+      mark: 'soon',
+      what: 'Stripe needs your details',
+      where: ['Online payments', online.due ? `By ${monthDay(online.due)}` : ''].filter(Boolean),
+      act: { label: 'Open', href: '/payments/settings' },
+    });
+  if (trouble)
+    add('mail', {
       mark: 'late',
       what: trouble,
       where: ['Automatic emails'],
-      when: '',
       act: { label: 'Open', href: '/notifications/automatic' },
-      done: null,
     });
   // Where they are alike, what has waited longest comes first.
   const inTurn = (a: Task, b: Task) => a.rank - b.rank || a.day.localeCompare(b.day);

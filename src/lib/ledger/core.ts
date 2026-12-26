@@ -71,6 +71,8 @@ export type LedgerPayment = {
   id?: string;
   leaseId: string;
   amountCents: Cents;
+  /** What a card cost the tenant on top. It isn't rent, so it settles nothing. */
+  cardFeeCents?: Cents;
   status: PaymentStatusName;
   paidAt?: Date | null;
   /** When it was given back. Older refunds don't say. */

@@ -230,7 +230,7 @@ export function organizationTenants(
     loadRows,
 
     async setupRows() {
-      const provider = await providerOf(organizationId);
+      const provider = await providerOf(organizationId, { client });
       const leases = await client.lease.findMany({
         where: { organizationId, status: { in: ['ACTIVE', 'DRAFT'] } },
         omit: agreementText,
@@ -240,7 +240,9 @@ export function organizationTenants(
             include: {
               tenant: {
                 include: {
-                  paymentMethods: { where: { organizationId, ...usable(provider) } },
+                  paymentMethods: {
+                    where: provider ? { organizationId, ...usable(provider) } : { id: { in: [] } },
+                  },
                   autopays: { where: { organizationId, stoppedAt: null } },
                 },
               },
@@ -264,7 +266,8 @@ export function organizationTenants(
           property: { id: lease.unit.property.id, name: lease.unit.property.name },
           unit: { id: lease.unit.id, number: lease.unit.number, isImplicit: lease.unit.isImplicit },
           tenant: { id: tenant.id, name: tenant.name, email: tenant.email, phone: tenant.phone },
-          checklist: deriveSetupChecklist(tenant.paymentMethods),
+          /** Null while no tenant can pay online. */
+          checklist: provider && deriveSetupChecklist(tenant.paymentMethods),
           autopay: tenant.autopays.some(({ unitId }) => unitId === lease.unitId),
         }));
       });

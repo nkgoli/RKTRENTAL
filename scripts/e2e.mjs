@@ -131,6 +131,10 @@ try {
       ...env,
       PORT: String(port),
       MOCK_WEBHOOK_SECRET: env.MOCK_WEBHOOK_SECRET ?? 'dev-webhook-secret',
+      // Of the stand-in for Stripe that tests/payments/online.spec.ts starts.
+      STRIPE_SECRET_KEY: 'sk_test_stand_in',
+      STRIPE_WEBHOOK_SECRET: 'whsec_stand_in',
+      STRIPE_API_BASE: `http://127.0.0.1:${Number(port) + 1000}`,
     },
     stdio: 'inherit',
     detached: process.platform !== 'win32',

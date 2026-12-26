@@ -11,7 +11,6 @@ import {
   saveGroupSettings,
 } from '@/lib/integrations/service';
 import { SettingsError } from '@/lib/integrations/settings';
-import type { IntegrationGroup } from '@/lib/integrations/catalog';
 import { sessionChannel } from '@/lib/mail/channel';
 import { MailPaceError } from '@/lib/mail/pace';
 import { mailStatus, type MailStatus } from '@/lib/mail/status';
@@ -65,12 +64,12 @@ export async function disconnectAction(form: FormData) {
 export async function saveSettingsAction(form: FormData) {
   const session = await requireManagerRole();
   const group = field(form, 'group');
-  if (group !== 'payments' && group !== 'screening' && group !== 'comps')
+  if (group !== 'screening' && group !== 'comps')
     throw new IntegrationError('Unknown settings group');
   await finish(async () => {
     await saveGroupSettings(
       session.organizationId,
-      group as IntegrationGroup,
+      group,
       Object.fromEntries(form.entries()),
       store,
     );
@@ -84,12 +83,12 @@ export async function saveSettingsInlineAction(
 ): Promise<{ ok: boolean; message: string }> {
   const session = await requireManagerRole();
   const group = field(form, 'group');
-  if (group !== 'payments' && group !== 'screening' && group !== 'comps')
+  if (group !== 'screening' && group !== 'comps')
     return { ok: false, message: 'Unknown settings group' };
   try {
     await saveGroupSettings(session.organizationId, group, Object.fromEntries(form.entries()), store);
     revalidatePath('/integrations');
-    const label = group === 'payments' ? 'Payment' : group === 'screening' ? 'Screening' : 'Rent comps';
+    const label = group === 'screening' ? 'Screening' : 'Rent comps';
     return { ok: true, message: `${label} settings updated` };
   } catch (error) {
     if (!(error instanceof IntegrationError || error instanceof SettingsError)) throw error;

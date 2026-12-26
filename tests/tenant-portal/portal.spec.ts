@@ -276,9 +276,9 @@ test('what somebody enters before a page is ready stays', async ({ page }) => {
     await expect(page.getByRole('radio', { name: answer, exact: true })).toBeChecked();
 
   const paying = await openSlowly(page, '/pay');
-  await page.getByRole('radio', { name: /^Card/ }).check();
+  await page.getByRole('radio', { name: /^Credit card/ }).check();
   await page.getByRole('textbox', { name: 'Amount' }).fill('100');
   await paying.ready();
   await page.getByRole('button', { name: 'Pay $102.90', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Confirm payment' })).toContainText('Card');
+  await expect(page.getByRole('dialog', { name: 'Confirm payment' })).toContainText('Credit card');
 });

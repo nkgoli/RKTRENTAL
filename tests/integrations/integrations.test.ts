@@ -41,14 +41,16 @@ describe('settings validation', () => {
   it('parses each group and rejects unsupported values', () => {
     expect(
       parseSettings('payments', {
+        // From before landlords had an account of their own.
         payoutAccount: 'operating-4082',
-        payoutSchedule: 'weekly',
-        passProcessingFees: 'false',
+        passProcessingFees: 'true',
+        takesCards: 'false',
       }),
-    ).toEqual({
-      payoutAccount: 'operating-4082',
-      payoutSchedule: 'weekly',
+    ).toEqual({ passProcessingFees: true, takesCards: false });
+    // Tenants can pay by card, and only pay its fee once the landlord says so.
+    expect(readSettings('payments', undefined)).toEqual({
       passProcessingFees: false,
+      takesCards: true,
     });
     expect(parseSettings('comps', { radiusMiles: '3', refresh: 'weekly' })).toEqual({
       radiusMiles: 3,
@@ -66,6 +68,11 @@ describe('settings validation', () => {
   });
 
   it('falls back to defaults for missing or invalid stored values', () => {
+    // Saved before cards could be switched off.
+    expect(readSettings('payments', { passProcessingFees: true })).toEqual({
+      takesCards: true,
+      passProcessingFees: true,
+    });
     expect(readSettings('comps', null)).toEqual({ radiusMiles: 2, refresh: 'daily' });
     expect(readSettings('comps', { radiusMiles: 42 })).toEqual({
       radiusMiles: 2,
@@ -116,19 +123,24 @@ describe('connections', () => {
     await expect(
       connectProvider(org, 'SCREENING', 'checkr', store, env({ NODE_ENV: 'production' })),
     ).rejects.toThrow(/CHECKR_API_KEY/);
-    await expect(connectProvider(org, 'SCREENING', 'nope', store, env())).rejects.toThrow(
-      IntegrationError,
-    );
+    for (const [kind, provider] of [
+      ['SCREENING', 'nope'],
+      // Rent goes to each landlord's own account, and that is set up under Payments.
+      ['PAYMENTS', 'stripe'],
+    ])
+      await expect(connectProvider(org, kind, provider, store, sandboxEnv())).rejects.toThrow(
+        IntegrationError,
+      );
   });
 
   it('disconnects without deleting and clears health', async () => {
     const { rows, store } = memoryStore();
-    await connectProvider(org, 'PAYMENTS', 'stripe', store, sandboxEnv());
-    await disconnectProvider(org, 'PAYMENTS', 'stripe', store);
+    await connectProvider(org, 'SCREENING', 'checkr', store, sandboxEnv());
+    await disconnectProvider(org, 'SCREENING', 'checkr', store);
     expect(rows[0].status).toBe('DISCONNECTED');
     expect(JSON.stringify(rows[0].settings)).not.toContain('health');
     const view = await loadIntegrations(org, store, env());
-    expect(view.groups.payments.find((p) => p.provider === 'stripe')?.connected).toBe(false);
+    expect(view.groups.screening.find((p) => p.provider === 'checkr')?.connected).toBe(false);
   });
 
   it('isolates organizations', async () => {
@@ -155,26 +167,26 @@ describe('group settings', () => {
 describe('health and outage alerts', () => {
   it('flags an outage after a failed webhook or sync, and clears it on success', async () => {
     const { store } = memoryStore();
-    await connectProvider(org, 'PAYMENTS', 'stripe', store, sandboxEnv());
+    await connectProvider(org, 'SCREENING', 'checkr', store, sandboxEnv());
     expect((await loadIntegrations(org, store, env())).outages).toHaveLength(0);
 
     await recordProviderHealth(
       org,
-      'PAYMENTS',
-      'stripe',
+      'SCREENING',
+      'checkr',
       { webhook: 'failed', error: 'timeout' },
       store,
     );
     let view = await loadIntegrations(org, store, env());
-    expect(view.outages.map((p) => p.provider)).toEqual(['stripe']);
+    expect(view.outages.map((p) => p.provider)).toEqual(['checkr']);
     expect(view.outages[0].health.label).toBe('Retrying');
     expect(view.outages[0].details.lastError).toBe('timeout');
 
-    await recordProviderHealth(org, 'PAYMENTS', 'stripe', { webhook: 'ok', sync: 'ok' }, store);
+    await recordProviderHealth(org, 'SCREENING', 'checkr', { webhook: 'ok', sync: 'ok' }, store);
     view = await loadIntegrations(org, store, env());
     expect(view.outages).toHaveLength(0);
 
-    await recordProviderHealth(org, 'PAYMENTS', 'stripe', { sync: 'failed' }, store);
+    await recordProviderHealth(org, 'SCREENING', 'checkr', { sync: 'failed' }, store);
     view = await loadIntegrations(org, store, env());
     expect(view.outages[0].health.label).toBe('Sync failed');
   });

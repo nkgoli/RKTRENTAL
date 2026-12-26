@@ -261,6 +261,43 @@ describe('Today', () => {
     ]);
   });
 
+  it('goes on to online payments, where the server can take them', () => {
+    const start = (homes: ReturnType<typeof homesOf>, online: Today['online']) => {
+      cleanup();
+      show({ ...today(homes), starting: true, online });
+      return rows('First steps').at(-1);
+    };
+    const house = homesOf(building([vacant('1b')]));
+    const step = (name: string) =>
+      group('First steps').getByRole('link', { name }).getAttribute('href');
+    // First a home, then what it costs to live there.
+    expect(start(homesOf(), { step: 'new', due: null })).toEqual(['Online payments']);
+    expect(start(house, { step: 'new', due: null })).toEqual(['Online payments', 'Set up']);
+    expect(step('Set up')).toBe('/payments/settings');
+    expect(start(house, { step: 'details', due: null })).toEqual(['Online payments', 'Continue']);
+    expect(step('Continue')).toBe('/payments/online');
+    // It is said once.
+    expect(screen.queryByText('Stripe needs your details')).toBeNull();
+    expect(start(house, { step: 'done', due: null })).toEqual(['Online payments', 'Done']);
+  });
+
+  it('says what keeps rent from coming in, and by when', () => {
+    show({ ...all, online: { step: 'details', due: '2027-01-15' } });
+    expect(rows('Now').at(-1)).toEqual([
+      'Stripe needs your detailsOnline payments · By Jan 15',
+      '',
+      'Open',
+    ]);
+    expect(
+      screen.getByRole('link', { name: 'Open: Stripe needs your details' }).getAttribute('href'),
+    ).toBe('/payments/settings');
+    for (const step of ['new', 'done'] as const) {
+      cleanup();
+      show({ ...all, online: { step, due: null } });
+      expect(screen.queryByText('Stripe needs your details')).toBeNull();
+    }
+  });
+
   it('says what keeps emails from going out', () => {
     show({ ...all, trouble: 'The last email failed.' });
     expect(rows('Now').at(-1)).toEqual(['The last email failed.Automatic emails', '', 'Open']);

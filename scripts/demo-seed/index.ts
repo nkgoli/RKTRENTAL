@@ -265,7 +265,7 @@ async function seedDatabase() {
   await createManyInChunks(charges, (data) => prisma.charge.createMany({ data }));
   await createManyInChunks(payments, (data) => prisma.payment.createMany({ data }));
   // The ledger's refund service applies the same status and balance rules as a manager refund.
-  const { refundPayment } = await import('../../src/lib/ledger/store');
+  const { refundPayment } = await import('../../src/lib/ledger/refunds');
   for (const paymentId of refunds.slice(0, 8)) {
     const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
     const lease = leaseRows.find((row) => row.id === payment.leaseId)!;

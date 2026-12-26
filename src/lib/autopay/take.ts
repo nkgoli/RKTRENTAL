@@ -1,12 +1,12 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { centsToDecimal, chargeData, missingRent, monthKey } from '@/lib/ledger/core';
-import { ensureRentCharges, lock, lockLedger } from '@/lib/ledger/store';
-import { askFor, ONE_AT_A_TIME, toAskFor } from '@/lib/payments/online';
+import { ensureRentCharges, homeState, lock, lockLedger, ONE_AT_A_TIME } from '@/lib/ledger/store';
+import { cardFeeCents } from '@/lib/payments/card-fee';
+import { askFor, toAskFor } from '@/lib/payments/online';
 import { providerOf, works } from '@/lib/payments/provider';
+import { cardFees } from '@/lib/payments/settings';
 import type { PaymentsProvider } from '@/lib/providers/types';
-import { cardFeeCents } from '@/lib/tenant-pay/core';
-import { passProcessingFees } from '@/lib/tenant-pay/service';
 import {
   beginsAt,
   DAYS_BEFORE,
@@ -72,7 +72,7 @@ async function start(
   { autopayId, leaseId, dueDate }: AutopayTurn,
 ): Promise<string | null> {
   const today = dayEverywhere(now);
-  const passFees = await passProcessingFees(organizationId, client);
+  const rateIn = await cardFees(organizationId, client);
   return client.$transaction(async (tx) => {
     // The same lock as for a payment that somebody makes by hand.
     await lock(tx, `pay:${leaseId}`);
@@ -87,9 +87,13 @@ async function start(
       (one) => one.autopayId === autopayId && one.dueDate.getTime() === dueDate.getTime(),
     );
     if (!turn || turn.on > today) return null;
-    const { agreedAt, paymentMethod: method } = await tx.autopay.findUniqueOrThrow({
+    const {
+      agreedAt,
+      paymentMethod: method,
+      unit: { property },
+    } = await tx.autopay.findUniqueOrThrow({
       where: { id: autopayId },
-      select: { agreedAt: true, paymentMethod: true },
+      select: { agreedAt: true, paymentMethod: true, ...homeState },
     });
     const { cents } = turn;
     const tooLate = dueDate < daysAfter(today, -MAKE_UP_DAYS);
@@ -123,7 +127,7 @@ async function start(
         paymentMethodId: method.id,
         autopayRunId: run.id,
         amountCents: cents,
-        feeCents: method.type === 'card' ? cardFeeCents(cents, passFees) : 0,
+        feeCents: cardFeeCents(method, cents, rateIn(property.state)),
         key: `autopay-${run.id}`,
         now,
         sentAt: turn.on < today ? new Date(Math.min(onTime, now.getTime())) : now,
@@ -139,7 +143,8 @@ export async function takeAutopay(
   { client = db, now = new Date(), provider: given, leaseIds }: Options = {},
 ): Promise<number> {
   if (!(await client.autopay.count({ where: { organizationId, stoppedAt: null } }))) return 0;
-  const job = { organizationId, client, now, provider: await providerOf(organizationId, given) };
+  const provider = await providerOf(organizationId, { client, provider: given });
+  const job = { organizationId, client, now, provider };
   if (!leaseIds) await stopEnded(job);
   await ensureRentCharges(organizationId, now, client);
   const today = dayEverywhere(now);

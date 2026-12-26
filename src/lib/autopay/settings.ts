@@ -63,7 +63,7 @@ export async function setAutopay(
   const all = { organizationId, unitId, tenantId: { not: tenantId }, share: null, stoppedAt: null };
   if (shareCents === null && (await client.autopay.count({ where: all })))
     throw new AutopayError('roommate');
-  const provider = await providerOf(organizationId, given);
+  const provider = await providerOf(organizationId, { client, provider: given });
   if (!provider) throw new AutopayError('unavailable');
   const upToCents = shareCents ?? rentCents;
   const data = {

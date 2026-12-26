@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
 import { leaseAfter } from '@/lib/leases/current';
-import { providerBehind, providerOf } from '@/lib/payments/provider';
+import { providerOf } from '@/lib/payments/provider';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import type { PaymentsProvider } from '@/lib/providers/types';
 import {
@@ -17,9 +17,7 @@ import {
   monthStart,
   addMonths,
   planOwnerPayout,
-  planRefund,
   planRentCharges,
-  refundRef,
   rentStartsOn,
   rentStatus,
   toCents,
@@ -156,6 +154,7 @@ export const toLedgerPayment = (row: {
   id: string;
   leaseId: string;
   amount: { toString(): string };
+  cardFee?: { toString(): string };
   status: LedgerPayment['status'];
   paidAt: Date | null;
   refundedAt: Date | null;
@@ -171,6 +170,7 @@ export const toLedgerPayment = (row: {
   id: row.id,
   leaseId: row.leaseId,
   amountCents: toCents(row.amount),
+  cardFeeCents: toCents(row.cardFee ?? 0),
   status: row.status,
   paidAt: row.paidAt,
   refundedAt: row.refundedAt,
@@ -221,6 +221,9 @@ export const inForce = {
     { payments: { some: { status: 'SUCCEEDED' } } },
   ],
 } satisfies Prisma.LeaseWhereInput;
+
+/** How long a transaction waits for its turn, and for a provider that has to answer in the middle of it. */
+export const ONE_AT_A_TIME = { maxWait: 10_000, timeout: 60_000 };
 
 /** Serialises writers for one key for the rest of the transaction (Postgres advisory lock). */
 export async function lock(tx: Tx, key: string) {
@@ -351,82 +354,6 @@ export async function recordPayment(
   }
 }
 
-/**
- * Refunds all or part of a settled payment. Provider-processed payments go through the
- * PaymentsProvider (idempotent on the same key); offline payments are only adjusted in the ledger.
- */
-export async function refundPayment(
-  input: {
-    organizationId: string;
-    paymentId: string;
-    amountCents?: Cents;
-    idempotencyKey: string;
-  },
-  options: { client?: Client; provider?: PaymentsProvider; now?: Date } = {},
-): Promise<{ refundedCents: Cents; duplicate: boolean }> {
-  const { client = db, now = new Date() } = options;
-  const { organizationId, paymentId, idempotencyKey } = input;
-  const row = await client.payment.findFirst({
-    where: { id: paymentId, organizationId },
-    include: { paymentMethod: true },
-  });
-  if (!row) throw new Error('Payment not found');
-  const amountCents = toCents(row.amount);
-  const plan = planRefund(
-    { id: row.id, amountCents, status: row.status },
-    input.amountCents,
-    idempotencyKey,
-  );
-  if (plan.kind === 'noop') return { refundedCents: 0, duplicate: true };
-
-  const external = row.providerReference && !row.providerReference.startsWith('manual:');
-  if (external) {
-    const provider = await providerBehind(organizationId, row.paymentMethod, options.provider);
-    if (!provider) throw new Error('Payments provider unavailable');
-    const { status } = await provider.refund({
-      chargeId: row.providerReference as string,
-      amountCents: plan.refundCents,
-      key: refundRef(paymentId, idempotencyKey),
-    });
-    if (status === 'failed') throw new Error('Payment was not refunded by the provider');
-  }
-
-  return client.$transaction(async (tx) => {
-    await lock(tx, `payment:${paymentId}`);
-    const current = await tx.payment.findFirstOrThrow({ where: { id: paymentId, organizationId } });
-    if (plan.kind === 'full') {
-      if (current.status !== 'SUCCEEDED') return { refundedCents: 0, duplicate: true };
-      await tx.payment.update({
-        where: { id: paymentId },
-        data: { status: 'REFUNDED', refundedAt: now },
-      });
-      return { refundedCents: plan.refundCents, duplicate: false };
-    }
-    const done = await tx.payment.findUnique({
-      where: { providerReference: plan.refundReference },
-    });
-    if (done) return { refundedCents: 0, duplicate: true };
-    if (current.status !== 'SUCCEEDED' || toCents(current.amount) !== amountCents)
-      throw new Error('Payment changed; reload and try again');
-    await tx.payment.update({
-      where: { id: paymentId },
-      data: { amount: centsToDecimal(plan.remainingCents) },
-    });
-    await tx.payment.create({
-      data: {
-        organizationId,
-        leaseId: current.leaseId,
-        amount: centsToDecimal(plan.refundCents),
-        status: 'REFUNDED',
-        providerReference: plan.refundReference,
-        paidAt: now,
-        refundedAt: now,
-      },
-    });
-    return { refundedCents: plan.refundCents, duplicate: false };
-  });
-}
-
 // ---------------------------------------------------------------------------------------- payouts
 
 export type OwnerPayoutRow = PayoutPlan & {
@@ -544,7 +471,8 @@ export async function unsentPayouts(
 /**
  * Sends the ready amount of every property, or of one, to its owner through the PaymentsProvider.
  * The provider call carries a deterministic idempotency key, so re-running with unchanged money
- * sends nothing twice.
+ * sends nothing twice. A provider that can't do that, like Stripe with the landlord's own account, has
+ * them pay the owner themselves: then this records that they did.
  */
 export async function runOwnerPayouts(
   organizationId: string,
@@ -552,27 +480,27 @@ export async function runOwnerPayouts(
   options: { client?: Client; provider?: PaymentsProvider; propertyId?: string } = {},
 ): Promise<{ sent: number; totalCents: Cents }> {
   const client = options.client ?? db;
-  const provider = await providerOf(organizationId, options.provider);
-  if (!provider) throw new Error('Payments provider unavailable');
+  const provider = await providerOf(organizationId, { client, provider: options.provider });
   let sent = 0;
   let totalCents = 0;
   for (const plan of await payoutPlans(organizationId, month, client)) {
     if (plan.readyCents <= 0) continue;
     if (options.propertyId && plan.propertyId !== options.propertyId) continue;
-    const result = await provider.payout({
-      money: { amountCents: plan.readyCents, currency: 'usd' },
-      key: plan.idempotencyKey,
-    });
+    const key = plan.idempotencyKey;
+    const money = { amountCents: plan.readyCents, currency: 'usd' } as const;
+    const result = provider?.payout
+      ? { by: provider.name, ...(await provider.payout({ money, key })) }
+      : { by: 'manual', id: `manual:${key}`, status: 'paid' };
     try {
       await client.payout.create({
         data: {
           organizationId,
           propertyId: plan.propertyId,
           month,
-          provider: provider.name,
+          provider: result.by,
           providerReference: result.id,
           amount: centsToDecimal(plan.readyCents),
-          status: result.status === 'succeeded' ? 'paid' : result.status,
+          status: result.status,
         },
       });
       sent += 1;
@@ -603,6 +531,8 @@ export type RentRollRow = {
   lateFeeApplied: boolean;
   lastPaymentId: string | null;
   lastPaymentCents: Cents;
+  /** What came on top of it for the card. A refund gives that back too. */
+  lastCardFeeCents: Cents;
   creditCents: Cents;
 };
 
@@ -722,6 +652,7 @@ export async function loadPaymentsOverview(
       lateFeeApplied: Boolean(lateFee?.amountCents),
       lastPaymentId: last?.id ?? null,
       lastPaymentCents: last?.amountCents ?? 0,
+      lastCardFeeCents: toCents(lease.payments.find(({ id }) => id === last?.id)?.cardFee ?? 0),
       creditCents: balance.creditCents,
     });
   }

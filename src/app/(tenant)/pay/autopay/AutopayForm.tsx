@@ -8,8 +8,9 @@ import { useEarly } from '@/components/ui/early';
 import type { AutopayHome, FirstPayment } from '@/lib/autopay/load';
 import { DAYS_BEFORE, partOf } from '@/lib/autopay/plan';
 import { agreement } from '@/lib/autopay/words';
-import type { SavedMethod } from '@/lib/payments/methods';
-import { cardFeeCents, formatUsd, parseAmountCents } from '@/lib/tenant-pay/core';
+import { cardFeeCents } from '@/lib/payments/card-fee';
+import type { MethodOffer, SavedMethod, UnconfirmedMethod } from '@/lib/payments/methods';
+import { formatUsd, parseAmountCents } from '@/lib/tenant-pay/core';
 import { Fact, Facts } from '../../_components/Facts';
 import styles from '../../tenant.module.css';
 import { PayWith } from '../PayWith';
@@ -21,22 +22,26 @@ export function AutopayForm({
   home: { unitId, on, people, rentCents, others },
   first,
   methods,
+  unconfirmed,
   added,
-  bankTakes,
+  offer,
   back,
-  passFees,
+  feeRate,
   landlord,
 }: {
   home: Pick<AutopayHome, 'unitId' | 'on' | 'people' | 'rentCents' | 'others'>;
   /** By how early it is taken, with its day in words. */
   first: (FirstPayment & { day: string })[];
   methods: SavedMethod[];
+  unconfirmed: UnconfirmedMethod[];
   /** The one that they come back with. */
   added?: string;
-  bankTakes: string;
+  /** What they can add. */
+  offer: MethodOffer;
   /** This page, to come back to with a new one. */
   back: string;
-  passFees: boolean;
+  /** What a credit card costs on top, in hundredths of a percent. */
+  feeRate: number;
   landlord: string;
 }) {
   const shareOf = others.all || !others.cents ? rentCents / people : rentCents - others.cents;
@@ -74,15 +79,16 @@ export function AutopayForm({
         ? next.cents
         : Math.min(partOf(shareCents, next.rentCents, next.monthlyCents), next.openCents)
       : 0;
-  const feeCents = method?.type === 'card' ? cardFeeCents(cents, passFees) : 0;
+  const feeCents = method ? cardFeeCents(method, cents, feeRate) : 0;
   const payWith = (
     <PayWith
       methods={methods}
+      unconfirmed={unconfirmed}
       selected={method}
       onSelect={setMethodId}
-      passFees={passFees}
+      feeRate={feeRate}
       cents={cents || rentCents}
-      bankTakes={bankTakes}
+      offer={offer}
       back={back}
     />
   );
@@ -180,7 +186,7 @@ export function AutopayForm({
               shareCents,
               upToCents: shareCents ?? rentCents,
               method,
-              passFees,
+              feeRate,
             })}
           </p>
         )}

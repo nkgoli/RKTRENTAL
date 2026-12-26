@@ -1,9 +1,10 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { centsToDecimal, toCents, type Cents } from '@/lib/ledger/core';
-import { lock } from '@/lib/ledger/store';
+import { lock, ONE_AT_A_TIME } from '@/lib/ledger/store';
+import { unitLabel } from '@/lib/properties/format';
 import type { PaymentAnswer, PaymentsProvider } from '@/lib/providers/types';
 import { endsMethod, type Failure } from './failures';
-import { providerBehind } from './provider';
+import { providerBehind, typeOf } from './provider';
 
 /**
  * Money that a provider is asked for. The payment is on the ledger first, as on its way: an answer that
@@ -11,9 +12,6 @@ import { providerBehind } from './provider';
  */
 
 type Reader = PrismaClient | Prisma.TransactionClient;
-
-/** How long somebody waits for the answer to a payment that is being asked for already. */
-export const ONE_AT_A_TIME = { maxWait: 10_000, timeout: 60_000 };
 
 /** A payment to put on the ledger, with all that it takes to ask for it, now or once more. */
 export const toAskFor = ({
@@ -53,7 +51,19 @@ export const unanswered = {
 } satisfies Prisma.PaymentWhereInput;
 
 const read = (client: Reader, id: string) =>
-  client.payment.findUniqueOrThrow({ where: { id }, include: { paymentMethod: true } });
+  client.payment.findUniqueOrThrow({
+    where: { id },
+    include: {
+      paymentMethod: true,
+      lease: {
+        select: {
+          unit: {
+            select: { number: true, isImplicit: true, property: { select: { name: true } } },
+          },
+        },
+      },
+    },
+  });
 type Asked = Awaited<ReturnType<typeof read>>;
 
 /** What the bank won't take money from again isn't offered to the tenant any more. */
@@ -62,9 +72,11 @@ export async function noteFailure(
   paymentMethodId: string | null,
   failure: Failure,
 ): Promise<void> {
-  if (paymentMethodId && endsMethod(failure))
-    await client.paymentMethod.update({
-      where: { id: paymentMethodId },
+  // Once a bank has taken money back, it doesn't let the landlord ask that account again. A card goes on.
+  const back = failure === 'returned';
+  if (paymentMethodId && (back || endsMethod(failure)))
+    await client.paymentMethod.updateMany({
+      where: { id: paymentMethodId, ...(back && { type: 'ach' }) },
       data: { problem: failure },
     });
 }
@@ -105,7 +117,10 @@ export async function askFor(
   const waits = ({ status, providerReference, requestKey }: Asked) =>
     status === 'PENDING' && !providerReference && requestKey !== null;
   if (!waits(before)) return before;
-  const provider = await providerBehind(before.organizationId, before.paymentMethod, given);
+  const provider = await providerBehind(before.organizationId, before.paymentMethod, {
+    client,
+    provider: given,
+  });
   if (!provider) throw new Error('Payments provider unavailable');
   let answer = null as PaymentAnswer | null;
   try {
@@ -116,12 +131,15 @@ export async function askFor(
       const { organizationId, paymentMethod: method, requestKey: key, askedAt } = payment;
       if (!waits(payment) || !method || !key || !askedAt) return payment;
       const { providerToken: token, customer } = method;
+      const { unit } = payment.lease;
       answer =
         now.getTime() - askedAt.getTime() < provider.remembersMs
           ? await provider.charge({
               paymentId,
               organizationId,
-              method: { token, customer, type: method.type === 'card' ? 'card' : 'ach' },
+              about: unitLabel(unit.property, unit),
+              present: !payment.autopayRunId,
+              method: { token, customer, type: typeOf(method.type) },
               money: {
                 amountCents: toCents(payment.amount) + toCents(payment.cardFee),
                 currency: 'usd',

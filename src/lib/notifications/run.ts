@@ -25,11 +25,12 @@ import {
   rentLateMail,
   repairMail,
 } from '@/lib/mail/messages';
+import { cardFeeCents } from '@/lib/payments/card-fee';
 import { providerOf } from '@/lib/payments/provider';
+import { cardFees } from '@/lib/payments/settings';
 import { unitLabel } from '@/lib/properties/format';
 import type { PaymentsProvider } from '@/lib/providers/types';
-import { cardFeeCents, methodLabel } from '@/lib/tenant-pay/core';
-import { passProcessingFees } from '@/lib/tenant-pay/service';
+import { methodLabel } from '@/lib/tenant-pay/core';
 import { RENT_DUE_DAYS, type NoticeKind } from './kinds';
 import {
   endsSoon,
@@ -210,12 +211,13 @@ async function leaseNotices(
   const notices: Notice[] = [];
 
   if (on.RENT_DUE) {
-    const { autopays, passFees } = await autopayAhead(client, organizationId, now, provider);
+    const { autopays, rateIn } = await autopayAhead(client, organizationId, now, provider);
     for (const { lease, ledger } of ledgers) {
       const { turns = [], rules = [] } = autopays.get(lease.id) ?? {};
       const rent = rentDueSoon(ledger, now, turns);
       if (!rent) continue;
       const { place } = about(lease);
+      const feeRate = rateIn(lease.unit.property.state);
       const { key: eventKey, due, cents, more, autopayCents } = rent;
       const replyTo = answers(on.RENT_DUE.by);
       const paying = turns.filter(
@@ -237,7 +239,7 @@ async function leaseNotices(
               due,
               on: takenOn(turn, now),
               amount: formatUsd(turn.cents),
-              cardFee: dollars(method.type === 'card' ? cardFeeCents(turn.cents, passFees) : 0),
+              cardFee: dollars(cardFeeCents(method, turn.cents, feeRate)),
               method: methodLabel(method.type, method.last4),
               left: dollars(cents),
               settings: settingsPath(lease.unitId),
@@ -328,18 +330,18 @@ async function autopayAhead(
   organizationId: string,
   now: Date,
   given?: PaymentsProvider,
-): Promise<{ autopays: Map<string, LeaseAutopay>; passFees: boolean }> {
+): Promise<{ autopays: Map<string, LeaseAutopay>; rateIn: (state: string) => number }> {
   const autopays = await leaseAutopays(client, organizationId, {
     now,
     until: daysAfter(now, RENT_DUE_DAYS),
   });
-  if (!autopays.length) return { autopays: new Map(), passFees: false };
-  const provider = await providerOf(organizationId, given);
+  if (!autopays.length) return { autopays: new Map(), rateIn: () => 0 };
+  const provider = await providerOf(organizationId, { client, provider: given });
   return {
     autopays: new Map(
       autopays.map((lease) => [lease.leaseId, { ...lease, turns: workingTurns(lease, provider) }]),
     ),
-    passFees: await passProcessingFees(organizationId, client),
+    rateIn: await cardFees(organizationId, client),
   };
 }
 

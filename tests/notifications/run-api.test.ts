@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   notices: vi.fn(),
   archives: vi.fn(),
   fees: vi.fn(),
+  accounts: vi.fn(),
+  methods: vi.fn(),
   payments: vi.fn(),
   autopay: vi.fn(),
   told: vi.fn(),
@@ -16,6 +18,8 @@ vi.mock('@/lib/mail/channel', () => ({ sessionChannel: mocks.channel }));
 vi.mock('@/lib/autopay/take', () => ({ takeAutopay: mocks.autopay }));
 vi.mock('@/lib/autopay/mail', () => ({ sendAutopayMails: mocks.told }));
 vi.mock('@/lib/ledger/automatic-fees', () => ({ addLateFees: mocks.fees }));
+vi.mock('@/lib/payments/accounts', () => ({ askAboutAccounts: mocks.accounts }));
+vi.mock('@/lib/payments/methods', () => ({ askAboutMethods: mocks.methods }));
 vi.mock('@/lib/ledger/unanswered', () => ({ askAboutPayments: mocks.payments }));
 vi.mock('@/lib/notifications/run', () => ({ sendNotices: mocks.notices }));
 vi.mock('@/lib/esign/archive', () => ({ runLeaseArchiveSweep: mocks.archives }));
@@ -56,7 +60,8 @@ describe('running what is due', () => {
       lateFees: 1,
       archives,
     });
-    expect(mocks.payments).toHaveBeenCalledExactlyOnceWith({ organizationId: 'org' });
+    for (const ask of [mocks.accounts, mocks.methods, mocks.payments])
+      expect(ask).toHaveBeenCalledExactlyOnceWith({ organizationId: 'org' });
     expect(mocks.autopay).toHaveBeenCalledExactlyOnceWith('org');
     expect(mocks.fees).toHaveBeenCalledExactlyOnceWith('org');
     expect(mocks.told).toHaveBeenCalledExactlyOnceWith('org', { mode: 'sandbox' });
@@ -115,6 +120,8 @@ describe('running what is due', () => {
     mocks.session.mockResolvedValue(role && { ...manager, role });
     expect((await POST()).status).toBe(role ? 403 : 401);
     expect(mocks.notices).not.toHaveBeenCalled();
+    expect(mocks.accounts).not.toHaveBeenCalled();
+    expect(mocks.methods).not.toHaveBeenCalled();
     expect(mocks.payments).not.toHaveBeenCalled();
     expect(mocks.autopay).not.toHaveBeenCalled();
     expect(mocks.fees).not.toHaveBeenCalled();

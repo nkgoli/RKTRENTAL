@@ -65,7 +65,7 @@ test('Alex Rivera pays $1,850 by card with the mock provider', async ({ page }) 
   await page.screenshot({ path: 'test-results/tenant-pay-screen.png', fullPage: true });
 
   // The passed-on fee is shown before paying.
-  await page.getByRole('radio', { name: /Card.+ fee \(2\.9%\)/ }).check();
+  await page.getByRole('radio', { name: /^Credit card.+ fee \(2\.9%\)/ }).check();
   await page.getByRole('button', { name: /Pay \$/ }).click();
   await expect(
     page.getByRole('dialog', { name: 'Confirm payment' }).getByRole('button', { name: /^Pay \$/ }),
@@ -127,7 +127,7 @@ test('autopay is turned on, changed and turned off', async ({ page, browser }) =
   await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveValue('1850.00');
 
   await autopay.getByRole('link', { name: 'Change autopay' }).click();
-  await page.getByRole('radio', { name: /^Card.+ fee/ }).check();
+  await page.getByRole('radio', { name: /^Credit card.+ fee/ }).check();
   await expect(page.getByText('with the $53.65 card fee')).toBeVisible();
   await expect(page.getByText(/from your card ••••4242 each month/)).toBeVisible();
   await page.getByRole('button', { name: 'Save' }).click();
@@ -156,7 +156,7 @@ test('autopay is turned on, changed and turned off', async ({ page, browser }) =
 test('one native payment reaches its receipt and a retry cannot charge again', async ({ page }) => {
   await signIn(page);
   await page.goto('/pay');
-  await page.getByRole('radio', { name: /^Card/ }).check();
+  await page.getByRole('radio', { name: /^Credit card/ }).check();
   await page.getByRole('button', { name: /^Pay \$/ }).click();
   let posts = 0;
   let sent = '';
@@ -250,7 +250,7 @@ test('a bank account is added, paid with and removed', async ({ page }) => {
   await page.goto('/pay');
   // There is something to pay with first, then something to send.
   await expect(part(page, rent)).toContainText('$1,850');
-  await expect(part(page, 'Pay with')).toContainText('Add a card2.9% fee');
+  await expect(part(page, 'Pay with')).toContainText('Add a cardNo fee for debit, 2.9% for credit');
   await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveCount(0);
   await seen(page);
   await fits(page);

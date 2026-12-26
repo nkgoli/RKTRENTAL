@@ -31,15 +31,6 @@ describe('webhook verification', () => {
     ).toThrow('timestamp');
   });
 
-  it('extracts organization metadata from verified Stripe events', () => {
-    const body = JSON.stringify({
-      id: 'evt_2',
-      type: 'payment_intent.succeeded',
-      data: { object: { metadata: { organizationId: 'org-2' } } },
-    });
-    expect(verifyWebhook('stripe', body, sign(body), secret, now).organizationId).toBe('org-2');
-  });
-
   it('rejects disconnected organizations and stores an event once', async () => {
     const events = new Map<string, ParsedWebhook>();
     const store: WebhookStore = {

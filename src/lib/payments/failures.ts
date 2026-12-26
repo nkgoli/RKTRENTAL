@@ -9,8 +9,10 @@ const TEXT = {
   closed: 'Account closed',
   stopped: 'Stopped by the account holder',
   unusable: 'Payment method no longer works',
+  limit: 'Over the payment limit',
   unconfirmed: 'Not confirmed with the bank',
   unsent: 'Never reached the bank',
+  returned: 'Taken back by the bank',
 } as const;
 export type Failure = keyof typeof TEXT;
 

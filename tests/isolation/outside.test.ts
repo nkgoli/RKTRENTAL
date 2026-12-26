@@ -11,19 +11,17 @@ import { askAboutPayments } from '@/lib/ledger/unanswered';
 import { sendDueNotices } from '@/lib/notifications/daily';
 import { NOTICE_KINDS } from '@/lib/notifications/kinds';
 import { setNotice } from '@/lib/notifications/settings';
-import { attempt, begin, db, end, keepFiles, ORIGIN } from './frame';
+import { begin, db, end, happens, keepFiles, ORIGIN } from './frame';
 import { completeLandlord } from './landlord';
-import { secretsIn, secretsOf } from './secrets';
 import { params } from './suite';
 
 /**
  * What nobody signed in asks for: what payment, screening and text message providers report, and
- * what the server does by itself for everybody.
+ * what the server does by itself for everybody. Stripe is in ./stripe.test.ts.
  */
 const SECRET = 'disposable-test-only-webhook-secret';
 const CALLBACK = `${ORIGIN}/api/webhooks/notifications/twilio`;
 vi.stubEnv('MOCK_WEBHOOK_SECRET', SECRET);
-vi.stubEnv('STRIPE_WEBHOOK_SECRET', SECRET);
 vi.stubEnv('REMINDERS_TWILIO_CALLBACK_URL', CALLBACK);
 
 /** During the day, when emails go out. */
@@ -50,7 +48,6 @@ async function connected(word: string) {
     data: (
       [
         ['PAYMENTS', 'mock', {}],
-        ['PAYMENTS', 'stripe', {}],
         ['SMS', 'twilio', { credentialPrefix: prefix }],
       ] as const
     ).map(([kind, name, settings]) => ({
@@ -177,23 +174,6 @@ type Connected = Awaited<ReturnType<typeof connected>>;
 let ours: Connected;
 let theirs: Connected;
 
-/** What became of it, for the landlord it was about and for the other one. */
-async function happens(
-  what: () => Promise<unknown>,
-  about: Connected,
-  other: Connected,
-  sent = '',
-) {
-  const secrets = await secretsOf(db, other);
-  const ran = await attempt(null, what, [about.organizationId, other.organizationId]);
-  return {
-    answer: ran.answer,
-    changed: ran.changed(about.organizationId),
-    changedThere: ran.changed(other.organizationId),
-    learned: secretsIn(`${ran.answer}\n${ran.rowsNow}`, secrets, [sent]),
-  };
-}
-
 /** Every kind of automatic email that each of the two landlords has sent. */
 async function emails() {
   await sendDueNotices({ now });
@@ -203,20 +183,17 @@ async function emails() {
   return NOTICE_KINDS.filter((name) => by(ours, name) && by(theirs, name)).join();
 }
 
-type Event = { kind: 'payment' | 'payout' | 'report'; from: 'mock' | 'stripe'; type: string };
+type Event = { kind: 'payment' | 'payout' | 'report'; type: string };
 const events: Event[] = [
-  { kind: 'payment', from: 'mock', type: 'payment.succeeded' },
-  { kind: 'payment', from: 'mock', type: 'payment.failed' },
-  { kind: 'payment', from: 'mock', type: 'payment.refunded' },
-  { kind: 'payment', from: 'stripe', type: 'payment_intent.succeeded' },
-  { kind: 'payment', from: 'stripe', type: 'payment_intent.payment_failed' },
-  { kind: 'payment', from: 'stripe', type: 'charge.refunded' },
-  { kind: 'payout', from: 'mock', type: 'payout.paid' },
-  { kind: 'payout', from: 'mock', type: 'payout.failed' },
-  { kind: 'report', from: 'mock', type: 'screening.completed' },
+  { kind: 'payment', type: 'payment.succeeded' },
+  { kind: 'payment', type: 'payment.failed' },
+  { kind: 'payment', type: 'payment.refunded' },
+  { kind: 'payout', type: 'payout.paid' },
+  { kind: 'payout', type: 'payout.failed' },
+  { kind: 'report', type: 'screening.completed' },
 ];
 /** The provider reports something of `whose`, and says that it is `of` this landlord. */
-function reported({ kind, from, type }: Event, of: Connected, whose: Connected) {
+function reported({ kind, type }: Event, of: Connected, whose: Connected) {
   const { organizationId } = of;
   const reference = whose.sent[kind];
   const body = JSON.stringify({
@@ -224,33 +201,24 @@ function reported({ kind, from, type }: Event, of: Connected, whose: Connected) 
     type,
     organizationId,
     data:
-      from === 'stripe'
+      kind === 'report'
         ? {
-            object: {
-              id: reference,
-              payment_intent: reference,
-              amount_refunded: 5_000,
-              metadata: { organizationId },
-            },
+            provider: 'transunion',
+            applicationId: whose.application.toScreen,
+            providerReference: reference,
+            status: 'complete',
+            creditScore: 700,
           }
-        : kind === 'report'
-          ? {
-              provider: 'transunion',
-              applicationId: whose.application.toScreen,
-              providerReference: reference,
-              status: 'complete',
-              creditScore: 700,
-            }
-          : { providerReference: reference },
+        : { providerReference: reference },
   });
   const at = Math.floor(Date.now() / 1_000);
   const sum = createHmac('sha256', SECRET).update(`${at}.${body}`).digest('hex');
-  const request = new Request(`${ORIGIN}/api/webhooks/${from}`, {
+  const request = new Request(`${ORIGIN}/api/webhooks/mock`, {
     method: 'POST',
     body,
-    headers: { [from === 'mock' ? 'x-mock-signature' : 'stripe-signature']: `t=${at},v1=${sum}` },
+    headers: { 'x-mock-signature': `t=${at},v1=${sum}` },
   });
-  return () => provider(request, params({ provider: from }));
+  return () => provider(request, params({ provider: 'mock' }));
 }
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what comes from outside', () => {
@@ -264,7 +232,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what comes from outside
   afterAll(end);
 
   describe('what a provider reports', () => {
-    it.each(events)('$from $type is about one landlord', async (event) => {
+    it.each(events)('$type is about one landlord', async (event) => {
       const table = { payment: 'Payment', payout: 'Payout', report: 'ScreeningReport' }[event.kind];
 
       const right = await happens(reported(event, theirs, theirs), theirs, ours);
@@ -273,12 +241,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what comes from outside
       expect(right).toMatchObject({ changedThere: [], learned: [] });
 
       // Theirs, but it says that it is ours.
-      const wrong = await happens(
-        reported(event, ours, theirs),
-        ours,
-        theirs,
-        theirs.sent[event.kind],
-      );
+      const wrong = await happens(reported(event, ours, theirs), ours, theirs, {
+        sent: theirs.sent[event.kind],
+      });
       expect(wrong.changed).not.toContain(table);
       expect(wrong).toMatchObject({ changedThere: [], learned: [] });
     });

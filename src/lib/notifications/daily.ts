@@ -4,6 +4,8 @@ import { db } from '@/lib/db/client';
 import { addDueLateFees } from '@/lib/ledger/automatic-fees';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
 import { mailChannel } from '@/lib/mail/channel';
+import { askAboutAccounts } from '@/lib/payments/accounts';
+import { askAboutMethods } from '@/lib/payments/methods';
 import { sendNotices } from './run';
 import { organizationsWithNotices } from './settings';
 
@@ -35,35 +37,30 @@ export async function sendDueNotices({
   }
 }
 
+/** In this order: each one goes by what the ones before it have found out. */
+const STEPS: readonly [trouble: string, step: () => Promise<unknown>][] = [
+  ['Payment accounts could not be checked', () => askAboutAccounts()],
+  ['Bank accounts could not be checked', () => askAboutMethods({})],
+  // Before the late fees and the emails: nobody is charged for rent that has arrived, or reminded of it.
+  ['Payments could not be checked', () => askAboutPayments()],
+  // Nobody gets a late fee for rent that is autopay's to pay today.
+  ['Autopay failed', async () => isDaytime(new Date()) && runAutopay()],
+  // The emails say what is unpaid.
+  ['Late fees could not be added', () => addDueLateFees()],
+  ['Automatic emails failed', () => sendDueNotices()],
+];
+
 let busy = false;
 async function round() {
   if (busy) return;
   busy = true;
-  try {
-    // First, so that nobody is charged a fee for rent that has arrived, or reminded of it.
-    await askAboutPayments();
-  } catch (error) {
-    console.error('Bank payments could not be checked', error);
-  }
-  try {
-    // Before the late fees: nobody gets one for rent that is autopay's to pay today.
-    if (isDaytime(new Date())) await runAutopay();
-  } catch (error) {
-    console.error('Autopay failed', error);
-  }
-  try {
-    // Before the emails, which say what is unpaid.
-    await addDueLateFees();
-  } catch (error) {
-    console.error('Late fees could not be added', error);
-  }
-  try {
-    await sendDueNotices();
-  } catch (error) {
-    console.error('Automatic emails failed', error);
-  } finally {
-    busy = false;
-  }
+  for (const [trouble, step] of STEPS)
+    try {
+      await step();
+    } catch (error) {
+      console.error(trouble, error);
+    }
+  busy = false;
 }
 
 /** Looks every hour for as long as the server runs: what fails is tried again, and sent only once. */

@@ -28,6 +28,8 @@ export type RentedHome = {
   unitId: string;
   /** "Cedar Row 6" */
   name: string;
+  /** The state that it is in. */
+  state: string;
   /** The lease that counts today. */
   leaseId: string;
   /** This one and the next, where there is one. */
@@ -62,7 +64,7 @@ export async function rentedHomes(
           number: true,
           isImplicit: true,
           propertyId: true,
-          property: { select: { name: true } },
+          property: { select: { name: true, state: true } },
         },
       },
     },
@@ -75,6 +77,7 @@ export async function rentedHomes(
     return {
       unitId,
       name: homeName(lease.unit),
+      state: lease.unit.property.state,
       leaseId: lease.id,
       leaseIds: own.map(({ id }) => id),
       startsOn: own.at(-1)!.startDate,
@@ -84,7 +87,12 @@ export async function rentedHomes(
   });
 }
 
-export type AutopayMethod = { id: string; type: PayMethodType; last4: string | null };
+export type AutopayMethod = {
+  id: string;
+  type: PayMethodType;
+  last4: string | null;
+  funding: string | null;
+};
 
 /** A lease with the autopay of its tenants, and what that takes. */
 export type LeaseAutopay = AutopayLedger & {
@@ -117,10 +125,12 @@ export const methodOf = (row: {
   id: string;
   type: string;
   last4: string | null;
+  funding: string | null;
 }): AutopayMethod => ({
   id: row.id,
   type: row.type === 'card' ? 'card' : 'ach',
   last4: row.last4,
+  funding: row.funding,
 });
 
 /** What was taken longer ago has nothing to do with rent that is still to be looked at. */

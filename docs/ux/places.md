@@ -182,6 +182,10 @@ for a phone and stay one column on a larger screen.
   (`src/lib/autopay/words.ts`) is what a tenant agrees to, in the same words on the page and in the
   email. What it is going to pay isn't asked for on the other pages (`TenantPayView.autopay`), and can
   still be paid by hand.
+- **What somebody pays with** is added on the provider's own page: `/pay/methods/new` leads there,
+  `/pay/methods/added` saves what they come back with, and both keep the page that asked (`?back=`).
+  `providerOf` (`src/lib/payments/provider.ts`) says who takes a landlord's payments, and with what.
+  A credit card says what it costs on top (`src/lib/payments/card-fee.ts`).
 - **Paying, reporting and commenting** are plain forms. The server answers with a redirect to the page
   that says what came of it (`?notice=`), so a reload never sends anything twice.
 - **A slow phone** shows a form before its script is there. `useEarly` (`src/components/ui/early.ts`)

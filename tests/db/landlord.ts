@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { ensureRentCharges } from '@/lib/ledger';
+import { changePaymentSettings } from '@/lib/payments/settings';
 
 export const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 
@@ -18,15 +19,20 @@ export const savedMethod = async (
         provider: 'mock',
         providerToken: `pm_${randomUUID()}`,
         type: 'ach',
+        ...(data.type === 'card' && { funding: 'credit' }),
         ...data,
       },
     })
   ).id;
 
-/** A landlord with as many homes, tenants and leases as a test asks for. `now` is when rent is posted. */
+/**
+ * A landlord with as many homes, tenants and leases as a test asks for, whose tenants pay the fee of a
+ * credit card. `now` is when rent is posted.
+ */
 export async function createLandlord(client: PrismaClient, now: Date) {
   const organizationId = `monthly-${randomUUID()}`;
   await client.organization.create({ data: { id: organizationId, name: 'Monthly' } });
+  await changePaymentSettings(organizationId, { passProcessingFees: true }, client);
   const property = await client.property.create({
     data: {
       organizationId,

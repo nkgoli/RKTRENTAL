@@ -55,6 +55,12 @@ export default defineConfig({
         url: `${baseURL}/sign-in`,
         reuseExistingServer: false,
         timeout: 120_000,
-        env: { MOCK_WEBHOOK_SECRET: process.env.MOCK_WEBHOOK_SECRET ?? 'dev-webhook-secret' },
+        env: {
+          MOCK_WEBHOOK_SECRET: process.env.MOCK_WEBHOOK_SECRET ?? 'dev-webhook-secret',
+          // Of the stand-in for Stripe that tests/payments/online.spec.ts starts.
+          STRIPE_SECRET_KEY: 'sk_test_stand_in',
+          STRIPE_WEBHOOK_SECRET: 'whsec_stand_in',
+          STRIPE_API_BASE: `http://127.0.0.1:${port + 1000}`,
+        },
       },
 });

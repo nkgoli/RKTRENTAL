@@ -1,5 +1,5 @@
 import type { Prisma, ProviderConnectionStatus, ProviderKind } from '@prisma/client';
-import { PROVIDERS, findProvider, providersFor, type IntegrationGroup } from './catalog';
+import { PROVIDERS, findProvider, type IntegrationGroup, type ProviderGroup } from './catalog';
 import { readHealth, summarizeHealth, type ConnectionHealth, type HealthSummary } from './health';
 import {
   GROUP_KIND,
@@ -48,7 +48,7 @@ export class IntegrationError extends Error {}
 
 export type ProviderView = {
   kind: ProviderKind;
-  group: IntegrationGroup;
+  group: ProviderGroup;
   provider: string;
   name: string;
   logo: string;
@@ -66,7 +66,7 @@ export type ProviderView = {
 };
 
 export type IntegrationsView = {
-  groups: Record<IntegrationGroup, ProviderView[]>;
+  groups: Record<ProviderGroup, ProviderView[]>;
   settings: SettingsByGroup;
   outages: ProviderView[];
 };
@@ -103,7 +103,6 @@ export async function loadIntegrations(
   });
 
   const groups = {
-    payments: views.filter((view) => view.group === 'payments'),
     screening: views.filter((view) => view.group === 'screening'),
     comps: views.filter((view) => view.group === 'comps'),
   };
@@ -185,7 +184,7 @@ export async function saveGroupSettings(
   input: Record<string, unknown>,
   store: ConnectionStore,
 ) {
-  if (!providersFor(group).length) throw new IntegrationError('Unknown settings group');
+  if (!Object.hasOwn(GROUP_KIND, group)) throw new IntegrationError('Unknown settings group');
   const settings = parseSettings(group, input) as Prisma.InputJsonObject;
   const key = { organizationId, kind: GROUP_KIND[group], provider: SETTINGS_PROVIDER };
   await store.upsert({

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
 import { allHomes } from '@/lib/homes/look';
 import type { Homes } from '@/lib/homes/types';
+import type { OnlineStep } from '@/lib/today/tasks';
 import look from '../look/look.module.css';
 import { follow } from '../shell/go';
 import { Icon, type IconKey } from '../shell/Icons';
@@ -11,7 +12,15 @@ import { cx } from '../ui/cx';
 import styles from './today.module.css';
 
 /** Where a landlord begins who has not rented out anything here yet. */
-export function FirstSteps({ homes, rented }: { homes: Homes; rented: boolean }) {
+export function FirstSteps({
+  homes,
+  rented,
+  online,
+}: {
+  homes: Homes;
+  rented: boolean;
+  online: OnlineStep | null;
+}) {
   const id = useId();
   const all = allHomes(homes);
   // With one home it is known already which one it is about.
@@ -40,6 +49,21 @@ export function FirstSteps({ homes, rented }: { homes: Homes; rented: boolean })
             Write lease
           </a>
         </Step>
+        {online && (
+          <Step
+            icon="card"
+            what="Online payments"
+            done={online.step === 'done'}
+            later={!all.length}
+          >
+            <a
+              className="btn btn-secondary"
+              href={online.step === 'details' ? '/payments/online' : '/payments/settings'}
+            >
+              {online.step === 'details' ? 'Continue' : 'Set up'}
+            </a>
+          </Step>
+        )}
       </ol>
     </section>
   );

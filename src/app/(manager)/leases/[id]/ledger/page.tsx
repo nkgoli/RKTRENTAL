@@ -11,15 +11,7 @@ import { loadReminderChannels, loadReminderChoices } from '@/components/notifica
 import { requireManagerRole } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { isSigned } from '@/lib/esign/types';
-import { activeIntegration } from '@/lib/integrations/active';
-import { findProvider } from '@/lib/integrations/catalog';
-import {
-  ensureRentCharges,
-  leaseLedger,
-  paymentsProviderLabel,
-  periodLabel,
-  takesPayment,
-} from '@/lib/ledger';
+import { ensureRentCharges, leaseLedger, periodLabel, takesPayment } from '@/lib/ledger';
 import { payableLeases } from '@/lib/ledger/received';
 import { formatMoney, spanLabel } from '@/lib/ledger/statement';
 import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
@@ -30,6 +22,7 @@ import { leaseStatusBadge } from '../lease-view';
 import { RentStartButton, UnchargedRent } from '../RentStart';
 import { ledgerSummary } from './ledger-summary';
 import styles from './ledger.module.css';
+import { onlineLabel, providerOf } from '@/lib/payments/provider';
 import { unitName } from '@/lib/properties/format';
 
 export const dynamic = 'force-dynamic';
@@ -70,8 +63,8 @@ export default async function LeaseLedgerPage({
   if (query.term && query.term !== lease.id && terms.some((t) => t.id === query.term))
     redirect(`/leases/${encodeURIComponent(query.term)}/ledger`);
 
-  const [{ connection }, choices, channels] = await Promise.all([
-    activeIntegration(session.organizationId, 'payments', ['stripe', 'mock']),
+  const [provider, choices, channels] = await Promise.all([
+    providerOf(session.organizationId),
     loadReminderChoices(session.organizationId, { unitId: lease.unitId }),
     loadReminderChannels(session.organizationId),
   ]);
@@ -86,11 +79,7 @@ export default async function LeaseLedgerPage({
   const next =
     lease.status === 'ACTIVE' ? await leasesDb(session.organizationId).next(lease) : null;
   const status = leaseStatusBadge(lease, now, next);
-  const sandbox = connection?.provider === 'mock';
-  const providerName = connection
-    ? (findProvider(connection.kind, connection.provider)?.name ?? connection.provider)
-    : null;
-  const providerLabel = paymentsProviderLabel(connection, providerName);
+  const online = onlineLabel(provider);
   const leaseHref = `/leases/${lease.id}`;
   const propertyPayments = workspaceTabHref(property.id, 'payments');
   const unitPayments = workspaceTabHref(property.id, 'payments', lease.unitId);
@@ -148,9 +137,7 @@ export default async function LeaseLedgerPage({
                 ? 'Active lease'
                 : status.label}
             </Badge>
-            <Badge tone={sandbox ? 'warning' : providerName ? 'success' : 'neutral'}>
-              {providerLabel}
-            </Badge>
+            <Badge tone={online.tone}>{online.text}</Badge>
           </span>
         </div>
 

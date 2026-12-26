@@ -102,5 +102,6 @@ export const today = (homes: Homes, over: Partial<Today> = {}): Today => ({
   toSign: [],
   trouble: null,
   starting: false,
+  online: null,
   ...over,
 });

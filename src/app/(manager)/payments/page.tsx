@@ -30,6 +30,7 @@ import {
   type RentStatus,
 } from '@/lib/ledger';
 import { payableLeases } from '@/lib/ledger/received';
+import { providerOf } from '@/lib/payments/provider';
 import { applyLateFeeAction, refundPaymentAction, runPayoutsAction } from './actions';
 
 import { parseMonthInput } from '@/lib/returns/period';
@@ -104,10 +105,14 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
 
   // Idempotent: only creates rent charges that do not exist yet.
   await ensureRentCharges(session.organizationId, now);
-  const [overview, autopays] = await Promise.all([
+  const [overview, autopays, provider] = await Promise.all([
     loadPaymentsOverview(session.organizationId, month, now, undefined, scope),
     tenantAutopays(session.organizationId, now),
+    providerOf(session.organizationId),
   ]);
+  // Only test payments are sent on from here. Else the owners get theirs by hand, and it is kept here.
+  const sendsPayouts = Boolean(provider?.payout);
+  const payoutLabel = sendsPayouts ? 'Send payouts' : 'Mark as sent';
   const filtered = filterRows(overview.rows, filter);
   const size = [25, 50, 100].includes(Number(params.size)) ? Number(params.size) : 25;
   const page = pageFrom(params.page, filtered.length, size);
@@ -369,7 +374,11 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                           <ConfirmButton
                             label="Refund"
                             title={`Refund payment for ${row.tenantName}?`}
-                            description="Refunds the most recent settled payment in full and updates the tenant ledger."
+                            description={`The last payment of ${formatUsd(row.lastPaymentCents)} goes back${
+                              row.lastCardFeeCents > 0
+                                ? `, with the ${formatUsd(row.lastCardFeeCents)} card fee`
+                                : ''
+                            }.`}
                             confirmLabel="Refund payment"
                             action={refundPaymentAction}
                             fields={{
@@ -420,11 +429,11 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
             </p>
           </div>
           <ConfirmButton
-            label="Send payouts"
+            label={payoutLabel}
             size="sm"
-            title="Send owner payouts?"
+            title={sendsPayouts ? 'Send owner payouts?' : 'Mark owner payouts as sent?'}
             description={`Records ${formatUsd(overview.payoutReadyCents)} in owner payouts for ${monthLabel(month)}.`}
-            confirmLabel="Send payouts"
+            confirmLabel={payoutLabel}
             tone="primary"
             disabled={overview.payoutReadyCents === 0}
             action={runPayoutsAction}

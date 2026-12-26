@@ -7,8 +7,6 @@ import {
   COMPS_RADII,
   COMPS_REFRESH,
   CONSENT_MODES,
-  PAYOUT_ACCOUNTS,
-  PAYOUT_SCHEDULES,
   SCREENING_PACKAGES,
 } from '@/lib/integrations/settings';
 import { Badge, Button, ConfirmButton, Dots, JumpLinks, NoticeToast } from '@/components/ui';
@@ -17,7 +15,6 @@ import { providerActivityAt, providerSyncState } from '@/components/integrations
 import styles from '@/components/integrations/integrations.module.css';
 import { ProviderLogo } from '@/components/integrations/ProviderLogo';
 import { connectAction, disconnectAction } from './actions';
-import { FeeSwitch } from './FeeSwitch';
 import { AutoSaveSettings } from './AutoSaveSettings';
 import { ChannelSetup } from '@/components/notifications/ChannelSetup';
 import { loadReminderChannels } from '@/components/notifications/server';
@@ -160,13 +157,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section
       className={styles.section}
-      id={
-        title === 'Payment providers'
-          ? 'payments-providers'
-          : title === 'Tenant screening providers'
-            ? 'screening-providers'
-            : 'comps-providers'
-      }
+      id={title === 'Tenant screening providers' ? 'screening-providers' : 'comps-providers'}
     >
       <h2>{title}</h2>
       {children}
@@ -187,8 +178,8 @@ export default async function Page({
     sessionChannel(session),
     noticeSettings(session.organizationId),
   ]);
-  const { payments, screening, comps } = view.settings;
-  const providers = [...view.groups.payments, ...view.groups.screening, ...view.groups.comps];
+  const { screening, comps } = view.settings;
+  const providers = [...view.groups.screening, ...view.groups.comps];
   const connected = providers.filter((provider) => provider.connected);
 
   return (
@@ -200,7 +191,6 @@ export default async function Page({
       />
       <JumpLinks label="Integration groups">
         <a href="#payment-reminders">Email and texts</a>
-        <a href="#payments-providers">Payments</a>
         <a href="#screening-providers">Screening</a>
         <a href="#comps-providers">Rent comps</a>
       </JumpLinks>
@@ -226,38 +216,6 @@ export default async function Page({
         </div>
       ))}
       <ChannelSetup channels={channels} mail={mail} automatic={Object.keys(notices).length} />
-
-      <Section title="Payment providers">
-        <div className="grid-2">
-          {view.groups.payments.map((provider) => (
-            <ProviderCard key={provider.provider} provider={provider} />
-          ))}
-        </div>
-        <AutoSaveSettings group="payments" title="Payouts and fees">
-          <div className="form-row">
-            <SelectField
-              label="Payout account"
-              name="payoutAccount"
-              options={PAYOUT_ACCOUNTS}
-              value={payments.payoutAccount}
-            />
-            <SelectField
-              label="Payout schedule"
-              name="payoutSchedule"
-              options={PAYOUT_SCHEDULES}
-              value={payments.payoutSchedule}
-            />
-          </div>
-          <div className={`row between ${styles.switchRow}`}>
-            <span>Pass processing fees to tenant</span>
-            <FeeSwitch
-              name="passProcessingFees"
-              initial={payments.passProcessingFees}
-              label="Pass processing fees to tenant"
-            />
-          </div>
-        </AutoSaveSettings>
-      </Section>
 
       <Section title="Tenant screening providers">
         <div className="grid-2">

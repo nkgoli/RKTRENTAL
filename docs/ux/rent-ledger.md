@@ -127,8 +127,9 @@ ledger (`?record=1`), a tenant (`?record=1`) and the property/unit Payments
   with the name of whoever did it. Online payments are changed by their provider only, except for
   **Settle** on a bank payment that has had no answer for a week: the bank is asked once more, and if
   it knows nothing either, the manager says whether the money arrived.
-- A refund the provider reports takes off only what went back: the payment keeps the rest, and the
-  returned part gets its own line (`postRefund` in `src/lib/ledger/webhooks.ts`).
+- A refund takes off only what went back, whether it was made here or at the provider: the payment
+  keeps the rest, and the returned part gets its own line, with its share of the card's fee
+  (`fitRefunds` in `src/lib/ledger/refunds.ts`). When a refund fails, that line goes away again.
 - Rules on the server: `src/lib/ledger/received.ts` (tests `tests/ledger/received.test.ts`,
   `tests/db/received-payments.test.ts`), what is typed: `src/lib/ledger/payment-input.ts`. The form
   itself: `tests/payments/payment-dialog.test.tsx` and `tests/payments/record-payment.spec.ts`.

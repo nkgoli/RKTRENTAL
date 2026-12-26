@@ -4,14 +4,6 @@ import type { IntegrationGroup } from './catalog';
 /** Group-level settings live in one ProviderConnection row per kind under this provider key. */
 export const SETTINGS_PROVIDER = 'settings';
 
-export const PAYOUT_ACCOUNTS = [
-  { value: 'operating-4082', label: 'Operating account •••• 4082' },
-  { value: 'add-account', label: 'Add another bank account' },
-] as const;
-export const PAYOUT_SCHEDULES = [
-  { value: 'monthly-18', label: 'Monthly · 18th' },
-  { value: 'weekly', label: 'Weekly' },
-] as const;
 export const SCREENING_PACKAGES = [
   { value: 'smartmove-plus', label: 'SmartMove Plus · full report' },
   { value: 'smartmove-basic', label: 'SmartMove Basic · credit' },
@@ -32,8 +24,12 @@ export const COMPS_REFRESH = [
 ] as const;
 
 export type PaymentSettings = {
-  payoutAccount: string;
-  payoutSchedule: string;
+  /** Tenants can pay by card, and not only from a bank account. */
+  takesCards: boolean;
+  /**
+   * A tenant who pays with a credit card pays what it costs on top. Off until the landlord says so: the
+   * card companies want to know about it a month before (docs/payments/stripe.md).
+   */
   passProcessingFees: boolean;
 };
 export type ScreeningSettings = { defaultPackage: string; applicantConsent: string };
@@ -46,11 +42,7 @@ export type SettingsByGroup = {
 };
 
 export const DEFAULT_SETTINGS: SettingsByGroup = {
-  payments: {
-    payoutAccount: 'operating-4082',
-    payoutSchedule: 'monthly-18',
-    passProcessingFees: true,
-  },
+  payments: { takesCards: true, passProcessingFees: false },
   screening: { defaultPackage: 'smartmove-plus', applicantConsent: 'required-before-report' },
   comps: { radiusMiles: 2, refresh: 'daily' },
 };
@@ -85,8 +77,7 @@ export function parseSettings(
   switch (group) {
     case 'payments':
       return {
-        payoutAccount: pick(PAYOUT_ACCOUNTS, input.payoutAccount, 'payout account'),
-        payoutSchedule: pick(PAYOUT_SCHEDULES, input.payoutSchedule, 'payout schedule'),
+        takesCards: bool(input.takesCards),
         passProcessingFees: bool(input.passProcessingFees),
       };
     case 'screening':

@@ -24,6 +24,8 @@ describe('test payments', () => {
     provider.charge({
       paymentId: 'payment-1',
       organizationId: 'org-1',
+      about: 'Maple Court · Unit 3A',
+      present: true,
       method: { token, customer: null, type },
       money: { amountCents, currency: 'usd' },
       key,
@@ -84,13 +86,20 @@ describe('test payments', () => {
     await expect(charge({ token: '4111111111111111', type: 'card' })).rejects.toThrow();
     for (const wrong of [{ key: '' }, { amountCents: 0 }, { amountCents: 10.5 }])
       await expect(charge(await add('card'), wrong)).rejects.toThrow();
-    await expect(provider.refund({ chargeId: 'charge_1', key: '' })).rejects.toThrow();
+    await expect(
+      provider.refund({ chargeId: 'charge_1', amountCents: 100, feeCents: 0, key: '' }),
+    ).rejects.toThrow();
   });
 
   it('give back, and pay owners', async () => {
-    expect(await provider.refund({ chargeId: 'charge_1', key: 'refund-1' })).toMatchObject({
-      status: 'succeeded',
-    });
+    expect(
+      await provider.refund({
+        chargeId: 'charge_1',
+        amountCents: 100,
+        feeCents: 0,
+        key: 'refund-1',
+      }),
+    ).toMatchObject({ status: 'succeeded' });
     const money = { amountCents: 185_000, currency: 'usd' as const };
     expect(await provider.payout({ money, key: 'payout-1' })).toMatchObject({ status: 'pending' });
   });

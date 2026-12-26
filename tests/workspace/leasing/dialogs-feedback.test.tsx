@@ -30,7 +30,12 @@ vi.mock('@/app/(manager)/payments/actions', () => ({
 vi.mock('@/lib/integrations/active', () => ({
   activeIntegration: async () => ({ connection: null }),
 }));
-vi.mock('@/lib/db/client', () => ({ db: { unit: { count: async () => 0 } } }));
+vi.mock('@/lib/db/client', () => ({
+  db: {
+    unit: { count: async () => 0 },
+    providerConnection: { findUnique: async () => null },
+  },
+}));
 vi.mock('@/lib/ledger', () => ({
   ensureRentCharges: vi.fn(),
   loadPropertyLedger: async () => ({

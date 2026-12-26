@@ -8,14 +8,17 @@ import type { MailRun } from '@/lib/mail/batch';
 import { sessionChannel } from '@/lib/mail/channel';
 import { isDaytime } from '@/lib/notifications/daily';
 import { sendNotices } from '@/lib/notifications/run';
+import { askAboutAccounts } from '@/lib/payments/accounts';
+import { askAboutMethods } from '@/lib/payments/methods';
 
 export const runtime = 'nodejs';
 
 /**
- * Asks how the payments ended that are on their way, takes the rent that is autopay's to pay, adds the
- * late fees and sends the automatic emails that are due, and stores signed leases that are still waiting
- * for their PDF. The server does all but the last by itself every hour; this is for schedulers and
- * impatience. At night, only a sandbox goes through the emails: there, nobody gets them.
+ * Asks how payment accounts, methods and payments stand that wait for an answer, takes the rent that is
+ * autopay's to pay, adds the late fees and sends the automatic emails that are due, and stores signed
+ * leases that are still waiting for their PDF. The server does all but the last by itself every hour; this
+ * is for schedulers and impatience. At night, only a sandbox goes through the emails: there, nobody gets
+ * them.
  */
 export async function POST() {
   const session = await getSession();
@@ -24,6 +27,8 @@ export async function POST() {
     return Response.json({ error: 'Manager access required' }, { status: 403 });
   const { organizationId } = session;
   // In this order: late fees are for what is unpaid, and so are the emails.
+  await askAboutAccounts({ organizationId });
+  await askAboutMethods({ organizationId });
   const payments = await askAboutPayments({ organizationId });
   const autopay = await takeAutopay(organizationId);
   const lateFees = await addLateFees(organizationId);

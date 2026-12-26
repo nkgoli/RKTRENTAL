@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { testPath } from '@/lib/payments/paths';
 import type {
+  CardFunding,
   Comparable,
   CompsProvider,
   CompsSearch,
@@ -23,16 +24,17 @@ const HOUR_MS = 3_600_000;
 /** How long the test bank takes. */
 const CLEARS_AFTER_MS = 48 * HOUR_MS;
 
-type TestMethod = { id: string; last4: string; says: string };
+type TestMethod = { id: string; last4: string; funding: CardFunding | null; says: string };
 /** What a tenant can add while payments are only tests. There is no bank behind any of it. */
 export const TEST_METHODS: Record<PaymentMethodType, TestMethod[]> = {
   ach: [
-    { id: 'bank', last4: '6789', says: 'Payments go through' },
-    { id: 'empty', last4: '2227', says: 'Payments come back' },
+    { id: 'bank', last4: '6789', funding: null, says: 'Payments go through' },
+    { id: 'empty', last4: '2227', funding: null, says: 'Payments come back' },
   ],
   card: [
-    { id: 'card', last4: '4242', says: 'Payments go through' },
-    { id: 'declined', last4: '0002', says: 'Payments are declined' },
+    { id: 'card', last4: '4242', funding: 'credit', says: 'Payments go through' },
+    { id: 'debit', last4: '5556', funding: 'debit', says: 'A debit card' },
+    { id: 'declined', last4: '0002', funding: 'credit', says: 'Payments are declined' },
   ],
 };
 
@@ -40,8 +42,11 @@ export const TEST_METHODS: Record<PaymentMethodType, TestMethod[]> = {
 export class MockPaymentsProvider implements PaymentsProvider {
   readonly name = 'mock';
   readonly accountId = null;
+  readonly test = true;
   readonly remembersMs = 23 * HOUR_MS;
   readonly bankTakes = '1–2 days';
+
+  constructor(readonly takes: readonly PaymentMethodType[] = ['ach', 'card']) {}
 
   async addMethod({ type, back }: Parameters<PaymentsProvider['addMethod']>[0]) {
     return testPath(type, back);
@@ -52,9 +57,22 @@ export class MockPaymentsProvider implements PaymentsProvider {
       const found = TEST_METHODS[type].find((method) => method.id === id);
       // Everybody has the same ones, and saves one of their own.
       const token = mockId(`pm_${id}`, `${payer.organizationId}:${payer.tenantId}`);
-      if (found) return { token, customer: null, type, last4: found.last4, brand: null };
+      if (found)
+        return {
+          token,
+          customer: null,
+          type,
+          last4: found.last4,
+          brand: null,
+          funding: found.funding,
+        };
     }
     return null;
+  }
+
+  /** There is nothing to confirm. */
+  async confirmedMethod() {
+    return 'yes' as const;
   }
 
   async removeMethod() {}
@@ -96,14 +114,14 @@ export class MockPaymentsProvider implements PaymentsProvider {
     amountCents,
     key,
   }: Parameters<PaymentsProvider['refund']>[0]): Promise<RefundAnswer> {
-    if (!chargeId || !key || (amountCents !== undefined && !positive(amountCents)))
+    if (!chargeId || !key || !positive(amountCents))
       throw new Error('Charge, amount and key required');
     return { id: mockId('refund', key), status: 'succeeded' };
   }
 
-  async payout({ money, key }: Parameters<PaymentsProvider['payout']>[0]): Promise<RefundAnswer> {
+  async payout({ money, key }: Parameters<NonNullable<PaymentsProvider['payout']>>[0]) {
     if (!key || !positive(money.amountCents)) throw new Error('Amount and key required');
-    return { id: mockId('payout', key), status: 'pending' };
+    return { id: mockId('payout', key), status: 'pending' as const };
   }
 }
 

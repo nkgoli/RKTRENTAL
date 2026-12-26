@@ -8,8 +8,14 @@ import { AutopayForm } from '@/app/(tenant)/pay/autopay/AutopayForm';
 type Props = ComponentProps<typeof AutopayForm>;
 const RENT = 185_000;
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
-const card = { id: 'card', type: 'card' as const, last4: '1881', brand: null };
-const bank = { id: 'bank', type: 'ach' as const, last4: '6789', brand: null };
+const card = {
+  id: 'card',
+  type: 'card' as const,
+  last4: '1881',
+  brand: null,
+  funding: 'credit',
+};
+const bank = { id: 'bank', type: 'ach' as const, last4: '6789', brand: null, funding: null };
 /** The next rent, on each day that it can be taken. */
 const first = (change = {}): Props['first'] =>
   [0, 1, 3, 5].map((daysBefore) => ({
@@ -36,9 +42,10 @@ const show = (change: Partial<Props['home']> = {}, props: Partial<Props> = {}) =
       home={{ ...home, ...change }}
       first={first()}
       methods={[card, bank]}
-      bankTakes="1–2 days"
+      unconfirmed={[]}
+      offer={{ takes: ['ach', 'card'], bankTakes: '1–2 days' }}
       back="/pay/autopay?home=home-1"
-      passFees
+      feeRate={290}
       landlord="Harbor Homes"
       {...props}
     />,
@@ -91,7 +98,7 @@ describe('the form that turns autopay on', () => {
   });
 
   it('lets people who share a home each pay a part', async () => {
-    show({ people: 2 }, { methods: [bank], passFees: false });
+    show({ people: 2 }, { methods: [bank], feeRate: 0 });
     expect(shown('All of it')).toBe(true);
     expect(screen.queryByLabelText('Your part')).toBeNull();
     await pick('A part');
@@ -126,7 +133,7 @@ describe('the form that turns autopay on', () => {
     // Part of the month, and some of it is paid.
     show(
       { people: 2 },
-      { first: first({ cents: 50_000, openCents: 50_000, rentCents: 92_500 }), passFees: false },
+      { first: first({ cents: 50_000, openCents: 50_000, rentCents: 92_500 }), feeRate: 0 },
     );
     expect(text()).toContain('First payment$500 on January 10');
     await pick('A part');
@@ -145,7 +152,7 @@ describe('the form that changes it', () => {
     daysBefore: 5,
     shareCents: 60_000,
     upToCents: 60_000,
-    method: { id: 'card', type: 'card', last4: '1881' },
+    method: { id: 'card', type: 'card', last4: '1881', funding: 'credit' },
     next: null,
     wantedCents: null,
     failed: [],

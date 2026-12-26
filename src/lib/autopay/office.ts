@@ -46,7 +46,7 @@ export async function tenantAutopays(
   );
   if (!rules.length) return [];
   const [provider, misses] = await Promise.all([
-    providerOf(organizationId, given),
+    providerOf(organizationId, { client, provider: given }),
     client.autopayRun.findMany({
       where: {
         organizationId,

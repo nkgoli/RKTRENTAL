@@ -8,6 +8,7 @@ import {
   toLedgerPayment,
 } from '../../src/lib/ledger';
 import { keepAddedMethod } from '../../src/lib/payments/methods';
+import { changePaymentSettings } from '../../src/lib/payments/settings';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';
 import { loadTenantPayView, payRent } from '../../src/lib/tenant-pay';
 import { createLandlord, d } from '../db/landlord';
@@ -26,6 +27,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
 
   beforeAll(async () => {
     await prisma.organization.create({ data: { id: org, name: 'Tenant pay test' } });
+    await changePaymentSettings(org, { passProcessingFees: true }, prisma);
     const property = await prisma.property.create({
       data: {
         organizationId: org,

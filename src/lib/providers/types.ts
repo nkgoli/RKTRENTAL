@@ -2,6 +2,7 @@ import type { Failure } from '@/lib/payments/failures';
 
 export type Money = { amountCents: number; currency: 'usd' };
 export type PaymentMethodType = 'card' | 'ach';
+export type CardFunding = 'credit' | 'debit' | 'prepaid';
 
 /** Somebody who pays rent. */
 export type Payer = {
@@ -21,6 +22,11 @@ export type AddedMethod = {
   last4: string | null;
   /** The bank, or the kind of card. */
   brand: string | null;
+  /** Of a card, where the provider knows. */
+  funding: CardFunding | null;
+  /** A bank account that they have to confirm first, with two small deposits: that, and the page for it. */
+  setupId?: string | null;
+  confirmUrl?: string | null;
 };
 
 /** What became of a payment. */
@@ -29,13 +35,31 @@ export type PaymentAnswer =
   /** No money has moved, or it went back. There may be no id for it. */
   | { id: string | null; status: 'failed'; failure: Failure };
 
-export type RefundAnswer = { id: string; status: 'pending' | 'succeeded' | 'failed' };
+/** How a payment stands by now. */
+export type PaymentNews = PaymentAnswer & {
+  /** What went back of it after it had arrived. Missing where the provider doesn't keep that. */
+  back?: {
+    /** By now, and with what a card cost on top. */
+    refundedCents: number;
+    /** How much of that was the card's fee, as far as it went back from here. */
+    feeCents: number;
+    /** The bank took all of it back, because the tenant says that they never agreed to it. */
+    taken: boolean;
+  };
+};
+
+/** One that was refused has no id. */
+export type RefundAnswer = { id: string | null; status: 'pending' | 'succeeded' | 'failed' };
 
 /** Takes the rent for one landlord. Each of these throws only where it got no answer. */
 export interface PaymentsProvider {
   readonly name: 'mock' | 'stripe';
   /** The landlord's account there. What was saved in one can't be used with another. */
   readonly accountId: string | null;
+  /** No money moves. */
+  readonly test: boolean;
+  /** What tenants can pay with now. */
+  readonly takes: readonly PaymentMethodType[];
   /** For how long it knows a request again. After that, asking once more could take the money twice. */
   readonly remembersMs: number;
   /** How long money from a bank is on its way. */
@@ -54,6 +78,8 @@ export interface PaymentsProvider {
   }): Promise<string>;
   /** What they added there. Null when it is not theirs, or when they changed their mind. */
   addedMethod(input: { id: string; payer: Payer }): Promise<AddedMethod | null>;
+  /** Whether they confirmed a bank account by now. "No" when they can't any more. */
+  confirmedMethod(input: { setupId: string }): Promise<'yes' | 'no' | 'waits'>;
   /** Forgets a method that they don't want to use any more. */
   removeMethod(input: { token: string }): Promise<void>;
 
@@ -61,6 +87,10 @@ export interface PaymentsProvider {
   charge(input: {
     paymentId: string;
     organizationId: string;
+    /** The home that it is for. */
+    about: string;
+    /** The tenant is here and asks for it. Autopay does without them. */
+    present: boolean;
     method: { token: string; customer: string | null; type: PaymentMethodType };
     money: Money;
     /** The same request has the same key: its money is taken once. */
@@ -72,10 +102,17 @@ export interface PaymentsProvider {
     customer: string | null;
     askedAt: Date;
   }): Promise<PaymentAnswer | null>;
-  /** How a payment ended that was on its way. Null when the provider doesn't know it. */
-  paymentStatus(input: { id: string; takenAt: Date; now: Date }): Promise<PaymentAnswer | null>;
-  refund(input: { chargeId: string; amountCents?: number; key: string }): Promise<RefundAnswer>;
-  payout(input: { money: Money; key: string }): Promise<RefundAnswer>;
+  /** How a payment stands now. Null when the provider doesn't know it. */
+  paymentStatus(input: { id: string; takenAt: Date; now: Date }): Promise<PaymentNews | null>;
+  refund(input: {
+    chargeId: string;
+    amountCents: number;
+    /** How much of it is the card's fee. */
+    feeCents: number;
+    key: string;
+  }): Promise<RefundAnswer>;
+  /** Sends a home's rent on to its owner. Only the test provider has this, and only pretends to. */
+  payout?(input: { money: Money; key: string }): Promise<{ id: string; status: 'pending' }>;
 }
 
 export type ScreeningState = 'pending' | 'complete' | 'failed';

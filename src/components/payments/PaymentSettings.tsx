@@ -1,51 +1,104 @@
 'use client';
 
 import Link from 'next/link';
-import { useOptimistic, useTransition } from 'react';
-import { setLateFeesAction } from '@/app/(manager)/payments/settings/actions';
+import { useOptimistic, useState, useTransition, type ComponentProps } from 'react';
+import {
+  setCardFeeAction,
+  setCardsAction,
+  setLateFeesAction,
+} from '@/app/(manager)/payments/settings/actions';
 import { Setting, SettingList } from '@/components/settings/Settings';
-import { Avatar, Card, Switch, Table, useToast } from '@/components/ui';
+import { Avatar, Card, ConfirmDialog, Switch, Table, useToast } from '@/components/ui';
 import type { LeaseFee } from '@/lib/ledger/automatic-fees';
 import { formatUsd } from '@/lib/ledger/core';
 import { initials } from '@/lib/properties/format';
+import { Away, OnlineSetting, tenants, type OnlineView } from './OnlineSetting';
 import styles from './payment-settings.module.css';
 
-/** What the app does about rent by itself, and what each lease says about it. */
+const CARD_RULES = 'https://docs.stripe.com/payments/cards/surcharge';
+
+/** How rent comes in, what the app does about it by itself, and what each lease says about that. */
 export function PaymentSettings({
+  online,
+  cards,
+  autopays,
   since,
   leases,
 }: {
+  online: OnlineView;
+  cards: {
+    /** Tenants can pay by card. */
+    taken: boolean;
+    /** They pay what a credit card costs. */
+    fee: boolean;
+    /** What that is where the landlord's homes are. */
+    feeTerms: { allowed: boolean; text: string };
+  };
+  /** How many tenants have autopay on, and how many of them with a card. */
+  autopays: { all: number; byCard: number };
   /** When late fees were switched on. */
   since: string | null;
   leases: LeaseFee[];
 }) {
-  const toast = useToast();
-  const [on, change] = useOptimistic(since !== null);
-  const [, start] = useTransition();
-  const turn = (next: boolean) =>
-    start(async () => {
-      change(next);
-      try {
-        const { problem } = await setLateFeesAction(next);
-        if (problem) toast.error(problem);
-        else toast.success(`Automatic late fees are ${next ? 'on' : 'off'}`);
-      } catch {
-        toast.error('That was not saved. Try again.');
-      }
-    });
-
   return (
     <div className={styles.page}>
       <SettingList label="Payment settings">
-        <Setting
+        <OnlineSetting online={online} cards={cards.taken} autopays={autopays.all} />
+        {online.state !== 'none' && (
+          <SwitchSetting
+            icon="card"
+            mark="plain"
+            name="Cards"
+            when="Stripe keeps 2.9% + 30¢"
+            on={cards.taken}
+            save={setCardsAction}
+            said={(on) => `Cards are ${on ? 'on' : 'off'}`}
+            ask={
+              autopays.byCard > 0 && {
+                before: false,
+                title: 'Turn off cards?',
+                description: `Autopay stops for ${tenants(autopays.byCard)} who pay${
+                  autopays.byCard === 1 ? 's' : ''
+                } by card.`,
+                confirmLabel: 'Turn off',
+              }
+            }
+          />
+        )}
+        {online.state !== 'none' && cards.taken && (
+          <SwitchSetting
+            icon="money"
+            mark="plain"
+            name="Tenants pay the card fee"
+            when={cards.feeTerms.text}
+            on={cards.fee && cards.feeTerms.allowed}
+            disabled={!cards.feeTerms.allowed}
+            save={setCardFeeAction}
+            said={(on) => `${on ? 'Tenants' : 'You'} pay the card fee`}
+            ask={{
+              before: true,
+              title: 'Let tenants pay the card fee?',
+              description: (
+                <>
+                  Visa asks for 30 days’ notice, given through Stripe, before you start.{' '}
+                  <Away href={CARD_RULES}>Stripe’s rules for card fees</Away>
+                </>
+              ),
+              confirmLabel: 'Turn on',
+              tone: 'primary',
+            }}
+          />
+        )}
+        <SwitchSetting
           icon="money"
           mark="late"
           name="Automatic late fees"
           when="the day after the grace period"
           since={since}
-        >
-          <Switch on={on} label="Automatic late fees" onChange={turn} />
-        </Setting>
+          on={since !== null}
+          save={setLateFeesAction}
+          said={(on) => `Automatic late fees are ${on ? 'on' : 'off'}`}
+        />
       </SettingList>
 
       {leases.length > 0 && (
@@ -73,6 +126,68 @@ export function PaymentSettings({
         </section>
       )}
     </div>
+  );
+}
+
+/** One that is just on or off. */
+function SwitchSetting({
+  on: saved,
+  disabled,
+  save,
+  said,
+  ask,
+  ...about
+}: Omit<ComponentProps<typeof Setting>, 'children'> & {
+  on: boolean;
+  disabled?: boolean;
+  save: (on: boolean) => Promise<{ problem?: string }>;
+  /** What is said once it is saved. */
+  said: (on: boolean) => string;
+  /** Asked before it is turned on, or off. */
+  ask?:
+    | false
+    | (Pick<
+        ComponentProps<typeof ConfirmDialog>,
+        'title' | 'description' | 'confirmLabel' | 'tone'
+      > & { before: boolean });
+}) {
+  const toast = useToast();
+  const [on, change] = useOptimistic(saved);
+  const [asking, setAsking] = useState(false);
+  const [pending, start] = useTransition();
+  const turn = (next: boolean) =>
+    start(async () => {
+      change(next);
+      try {
+        const { problem } = await save(next);
+        if (problem) toast.error(problem);
+        else toast.success(said(next));
+      } catch {
+        toast.error('That was not saved. Try again.');
+      }
+      setAsking(false);
+    });
+  return (
+    <Setting {...about}>
+      <Switch
+        on={on}
+        label={about.name}
+        disabled={disabled}
+        onChange={(next) => (ask && ask.before === next ? setAsking(true) : turn(next))}
+      />
+      {ask && (
+        <ConfirmDialog
+          open={asking}
+          onClose={() => setAsking(false)}
+          title={ask.title}
+          description={ask.description}
+          confirmLabel={pending ? 'Saving…' : ask.confirmLabel}
+          tone={ask.tone}
+          pending={pending}
+          onConfirm={() => turn(ask.before)}
+        />
+      )}
+    </Setting>
   );
 }
 

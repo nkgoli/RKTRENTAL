@@ -11,10 +11,11 @@ import {
   autopayPaidMail,
 } from '@/lib/mail/messages';
 import { validEmail } from '@/lib/notifications/reminder-content';
+import { cardFeeCents } from '@/lib/payments/card-fee';
 import { failureText } from '@/lib/payments/failures';
+import { cardFees } from '@/lib/payments/settings';
 import { unitLabel } from '@/lib/properties/format';
-import { cardFeeCents, methodLabel } from '@/lib/tenant-pay/core';
-import { passProcessingFees } from '@/lib/tenant-pay/service';
+import { methodLabel } from '@/lib/tenant-pay/core';
 import { daysAfter, nextTurn, takenOn } from './plan';
 import { leaseAutopays, methodOf, openRent } from './store';
 import { agreement, dollars, settingsPath } from './words';
@@ -64,8 +65,14 @@ export async function sendAutopayMails(
           },
         },
       },
-      unit: { select: { number: true, isImplicit: true, property: { select: { name: true } } } },
-      paymentMethod: { select: { id: true, type: true, last4: true } },
+      unit: {
+        select: {
+          number: true,
+          isImplicit: true,
+          property: { select: { name: true, state: true } },
+        },
+      },
+      paymentMethod: { select: { id: true, type: true, last4: true, funding: true } },
       runs: {
         where: { createdAt: since(FAILED_DAYS) },
         include: {
@@ -84,7 +91,7 @@ export async function sendAutopayMails(
     tenant.leases.flatMap(({ lease }) => (lease.unitId === unitId ? [lease] : [])),
   );
   const starts = leases.map(({ startDate }) => startDate.getTime());
-  const [organization, manager, passFees, ledgers] = await Promise.all([
+  const [organization, manager, rateIn, ledgers] = await Promise.all([
     client.organization.findUniqueOrThrow({
       where: { id: organizationId },
       select: { name: true },
@@ -94,7 +101,7 @@ export async function sendAutopayMails(
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { email: true },
     }),
-    passProcessingFees(organizationId, client),
+    cardFees(organizationId, client),
     leaseAutopays(client, organizationId, {
       now,
       until: daysAfter(new Date(Math.max(now.getTime(), ...starts)), AHEAD_DAYS),
@@ -135,7 +142,7 @@ export async function sendAutopayMails(
         mail(`autopay-on:${id}:${agreedAt.getTime()}`, () => {
           const method = methodOf(autopay.paymentMethod);
           const next = nextTurn(own);
-          const fee = next && method.type === 'card' ? cardFeeCents(next.cents, passFees) : 0;
+          const feeRate = rateIn(unit.property.state);
           return autopayOnMail({
             ...reader,
             settings,
@@ -145,12 +152,12 @@ export async function sendAutopayMails(
               shareCents: autopay.share && toCents(autopay.share),
               upToCents: toCents(autopay.upTo),
               method,
-              passFees,
+              feeRate,
             }),
             next: next && {
               on: takenOn(next, now),
               amount: formatUsd(next.cents),
-              cardFee: dollars(fee),
+              cardFee: dollars(cardFeeCents(method, next.cents, feeRate)),
             },
           });
         }),

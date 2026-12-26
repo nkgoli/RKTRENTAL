@@ -116,8 +116,30 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - A payment is on the ledger before the bank is asked for the money. If the answer gets lost, because a server stops or the line breaks, the app asks again with the same key: nobody is charged twice, and no payment is missing. Before, such a payment was nowhere to be seen.
 - Once a card turns out to have expired, or an account to be closed, it can't be chosen any more and doesn't count as a payment method on **People → Status**.
 - Without a payment provider, the Pay page says so and no longer shows a form that can't pay.
-- The connection to Stripe from before is out. It would have paid the rent of every landlord into one and the same account. It comes back with an account for each landlord.
 - New migration `20261226120000_online_payments`.
+
+### Rent through Stripe
+
+- Every landlord can have a Stripe account of their own, and rent goes straight into it. **Payments → Payment settings → Online payments** sets it up, says what Stripe still needs, and switches it off and on. The connection from before would have paid the rent of every landlord into one and the same account.
+- It is built and tested against a stand-in for Stripe, not with Stripe itself yet. [Rent through Stripe](docs/payments/stripe.md) says how to turn it on and what to try first. Without a key, a sandbox keeps its test payments.
+- Tenants add a bank account or a card on Stripe's page. When a bank can't confirm an account at once, a small deposit is on its way there, and **Payment methods** has the link to confirm it.
+- What happens at Stripe arrives in the ledger: a bank payment that is there or has failed, a refund made in Stripe's dashboard, money that a bank takes back weeks later, and a card or account that no longer works.
+- Real money is possible now, with a live key and the sandbox off. Until now, live keys were refused.
+- **Today** says when Stripe needs something from you, and by which day. For a new landlord, **Online payments** is the third of the first steps.
+- **Online payments** and the card fee are under **Payment settings**, no longer among the connected services. Bank connections through Plaid are gone from there: they were only a sample.
+- Owner payouts are marked as sent. Nothing sends them but the test provider of a sandbox.
+- **People → Status** says nothing about cards and bank accounts while nobody can pay online.
+- New command `npm run stripe:webhook`, and new migration `20261226200000_payment_accounts`.
+
+### Card fees
+
+- **Tenants pay the card fee** is off until you turn it on, and asks first: Visa wants to know 30 days ahead. It was on for everybody who had never touched it.
+- Only a credit card costs a tenant more. A debit or prepaid card never does, because the card companies forbid that. Payment methods are called **Credit card** and **Debit card** now.
+- The fee follows the state of the home: 2.9%, 2% in Oklahoma, and none in Connecticut, Maine and Massachusetts, where the law forbids it. It is rounded down, so it is never above its rate.
+- A refund gives as much of the fee back. It used to stay with the landlord.
+- Receipts say what the card cost on top of the rent.
+- **Cards** switches cards off, so that tenants pay from a bank account only. It says first whose autopay would stop.
+- New migration `20261226210000_card_fees`.
 
 ### Declined cards, lost answers and refunds
 

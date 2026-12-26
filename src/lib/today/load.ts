@@ -6,6 +6,7 @@ import { loadHomes } from '@/lib/homes/load';
 import { allHomes } from '@/lib/homes/look';
 import type { Homes } from '@/lib/homes/types';
 import { emailTrouble } from '@/lib/notifications/history';
+import { onlineStep } from '@/lib/payments/accounts';
 import { tasksOf, waitingIn, type Today } from './tasks';
 
 type Viewer = Pick<AuthSession, 'organizationId' | 'subjectId'>;
@@ -66,13 +67,14 @@ export async function readToday(
   now = new Date(),
   client: PrismaClient = db,
 ): Promise<Today> {
-  const [homes, toSign, trouble] = await Promise.all([
+  const [homes, toSign, trouble, online] = await Promise.all([
     loadHomes(viewer.organizationId, now, { client }),
     leasesToSign(viewer, client),
     emailTrouble(viewer),
+    onlineStep(viewer.organizationId, { client }),
   ]);
   const starting = await nothingRented(viewer.organizationId, homes, client);
-  return { homes, toSign, trouble, starting };
+  return { homes, toSign, trouble, starting, online };
 }
 
 const KEEP_MS = 20_000;

@@ -9,6 +9,7 @@ vi.mock('@/lib/tenant-pay', async (original) => ({
   ...(await original<typeof import('@/lib/tenant-pay')>()),
   loadTenantPayView: load,
 }));
+vi.mock('@/lib/payments/methods', () => ({ askAboutMethods: vi.fn() }));
 vi.mock('@/app/(tenant)/pay/PayForm', () => ({
   PayForm: ({ totalDueCents, back }: { totalDueCents: number; back: string }) => (
     <p>
@@ -52,9 +53,10 @@ const fixture = () => ({
     after: new Date('2026-11-06'),
     automatic: false,
   } as { chargeId: string; cents: number; after: Date; automatic: boolean } | null,
-  passFees: false,
-  online: { test: true, bankTakes: '1–2 days' } as TenantPayView['online'],
+  feeRate: 0,
+  online: { test: true, takes: ['ach', 'card'], bankTakes: '1–2 days' } as TenantPayView['online'],
   methods: [] as TenantPayView['methods'],
+  unconfirmed: [] as TenantPayView['unconfirmed'],
   over: false,
   autopay: { homes: [], next: [], covers: false, failed: false } as TenantPayView['autopay'],
   alsoDueCents: 0,
@@ -71,6 +73,7 @@ const fixture = () => ({
     label: `Source receipt ${i}`,
     date: new Date('2026-10-03'),
     amountCents: 50000,
+    cardFeeCents: i ? 0 : 1450,
     status,
     statusLabel: ['Paid', 'On its way', 'Failed', 'Refunded'][i],
     ...(i ? {} : { method: 'Check 1042' }),
@@ -87,7 +90,7 @@ it('asks for what is left, and says what it is made of', async () => {
     'November rent$500 paid$2,060.47On its way−$250',
     'Source amount 181047 back to /pay',
     'Receipts',
-    'Source receipt 0October 3 · Check 1042$500',
+    'Source receipt 0October 3 · Check 1042 · $14.50 card fee$500',
     'Source receipt 1October 3On its way $500',
     'Source receipt 2October 3 · Not enough moneyFailed $500',
     'Source receipt 3October 3Refunded $500',
@@ -198,12 +201,14 @@ it('offers to save a payment method when everything is paid, and to look again w
   expect(html).toContain('data-mark="paid"');
   expect(html).toContain('href="/pay/methods"');
   view.methods = [
-    { id: 'bank', type: 'ach', last4: '6789', brand: null },
-    { id: 'card', type: 'card', last4: '4242', brand: 'Visa' },
+    { id: 'bank', type: 'ach', last4: '6789', brand: null, funding: null },
+    { id: 'card', type: 'card', last4: '4242', brand: 'Visa', funding: 'credit' },
+    { id: 'debit', type: 'card', last4: '5556', brand: 'Visa', funding: 'debit' },
   ];
   const saved = wordsOf(await see(view));
   expect(saved).toContain(
-    'Payment methodsEditBank transfer (ACH)••••6789CardVisa ••••4242Receipts',
+    'Payment methodsEditBank transfer (ACH)••••6789Credit cardVisa ••••4242' +
+      'Debit cardVisa ••••5556Receipts',
   );
 });
 
@@ -239,7 +244,7 @@ it.each([
   ['failed-expired', 'The payment didn’t go through: card expired. Nothing was charged.'],
   ['payment-unconfirmed', 'The bank hasn’t answered yet. See your receipts before you pay again.'],
   ['invalid-method', 'That payment method can’t be used. Choose another one.'],
-  ['unavailable', 'Online payments aren’t set up yet. Nothing was charged.'],
+  ['unavailable', 'Online payments are off. Nothing was charged.'],
   ['method-added', 'Payment method added.'],
 ])('says what came of a payment or a payment method: %s', async (notice, text) => {
   expect(await see(fixture(), notice)).toContain(text);
@@ -256,7 +261,7 @@ it('still says what is due while nobody takes payments online', async () => {
   const text = wordsOf(await see(view));
   expect(text).toContain('November rent$1,810.47Due November 1');
   expect(text).toContain(
-    'Pay withOnline payments aren’t set up yet. Ask your property manager how to pay.Receipts',
+    'Pay withOnline payments are off. Ask your property manager how to pay.Receipts',
   );
   expect(text).not.toContain('Source amount');
   Object.assign(view.amountDue, { dueDate: null, lines: [], totalDueCents: 0, pendingCents: 0 });
@@ -268,6 +273,7 @@ describe('with autopay', () => {
   const one = {
     unitId: 'unit-7',
     name: 'Source property 7',
+    state: 'TX',
     leaseId: 'fixture',
     leaseIds: ['fixture'],
     startsOn: day('2026-01-01'),
@@ -292,7 +298,7 @@ describe('with autopay', () => {
     daysBefore: 0,
     shareCents: null,
     upToCents: 256047,
-    method: { id: 'bank', type: 'ach' as const, last4: '6789' },
+    method: { id: 'bank', type: 'ach' as const, last4: '6789', funding: null },
     next,
     wantedCents: null as number | null,
     failed: [] as Date[],

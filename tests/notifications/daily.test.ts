@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   channel: vi.fn(),
   request: vi.fn(),
   send: vi.fn(),
+  accounts: vi.fn(async () => {}),
+  methods: vi.fn(async () => {}),
   bank: vi.fn(async () => {}),
   fees: vi.fn(async () => {}),
   autopay: vi.fn(async () => {}),
@@ -20,6 +22,8 @@ vi.mock('@/lib/mail/channel', () => ({
   mailChannel: mocks.channel,
   sessionChannel: mocks.request,
 }));
+vi.mock('@/lib/payments/accounts', () => ({ askAboutAccounts: mocks.accounts }));
+vi.mock('@/lib/payments/methods', () => ({ askAboutMethods: mocks.methods }));
 vi.mock('@/lib/ledger/unanswered', () => ({ askAboutPayments: mocks.bank }));
 vi.mock('@/lib/autopay/round', () => ({ runAutopay: mocks.autopay }));
 vi.mock('@/lib/ledger/automatic-fees', () => ({ addDueLateFees: mocks.fees }));
@@ -97,6 +101,8 @@ it('pays, then adds late fees, and writes to people once both are done', async (
     steps.push(step);
     throw new Error(`${step} are down`);
   };
+  mocks.accounts.mockImplementationOnce(breaks('accounts'));
+  mocks.methods.mockImplementationOnce(breaks('methods'));
   mocks.bank.mockImplementationOnce(breaks('payments'));
   mocks.autopay.mockImplementationOnce(breaks('autopays'));
   mocks.fees.mockImplementationOnce(breaks('late fees'));
@@ -104,10 +110,11 @@ it('pays, then adds late fees, and writes to people once both are done', async (
   startDailyNotices();
   await vi.advanceTimersByTimeAsync(60_000);
   // One that fails doesn't stop the others, and all are tried again an hour later.
-  expect(steps).toEqual(['payments', 'autopays', 'late fees', 'emails']);
-  expect(errors).toHaveBeenCalledTimes(4);
+  expect(steps).toEqual(['accounts', 'methods', 'payments', 'autopays', 'late fees', 'emails']);
+  expect(errors).toHaveBeenCalledTimes(6);
   await vi.advanceTimersByTimeAsync(3_600_000);
-  for (const step of [mocks.bank, mocks.autopay, mocks.fees, mocks.organizations])
+  const { accounts, methods, bank, autopay, fees, organizations } = mocks;
+  for (const step of [accounts, methods, bank, autopay, fees, organizations])
     expect(step).toHaveBeenCalledTimes(2);
 });
 

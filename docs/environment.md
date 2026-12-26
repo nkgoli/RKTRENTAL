@@ -43,14 +43,13 @@ ROCKETRENTAL_TERMS_URL=
 ROCKETRENTAL_PRIVACY_URL=
 # Set to 1 only when intentionally seeding demo passwords outside development.
 SEED_DEMO_PASSWORDS=
-# Optional Stripe test key; leave empty to use mock payments.
+# Stripe key for rent paid online: sk_test_... in a sandbox, sk_live_... for real money. Without one,
+# tenants of a sandbox make test payments. See docs/payments/stripe.md.
 STRIPE_SECRET_KEY=
-# Optional Stripe webhook signing secret; leave empty without Stripe webhooks.
+# Printed once by: npm run stripe:webhook -- https://rent.example.com
 STRIPE_WEBHOOK_SECRET=
 # Local mock webhook signing placeholder; replace it if using that endpoint.
 MOCK_WEBHOOK_SECRET="dev-webhook-secret"
-# Optional Plaid credential reference; the current adapter remains mocked.
-PLAID_SECRET=
 # Optional TransUnion credential reference; the current adapter remains mocked.
 TRANSUNION_API_KEY=
 # Optional Checkr credential reference; the current adapter remains mocked.

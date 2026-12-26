@@ -118,8 +118,10 @@ company and the number your tenants can call from their home page.
   applicant's screening consent, then run screening. A current FCRA consent
   is required before the screening provider can be contacted.
 - **Payments** (`/payments`) — review charges and payments, refunds and
-  payouts. Charges, late fees and balances live on the lease ledger; provider
-  webhooks update payment status automatically (see the deployment guide).
+  payouts. Charges, late fees and balances live on the lease ledger. What is paid
+  online updates by itself, also when a bank answers days later. **Refund** in
+  the **⋯** of a row gives an online payment back, with the card's fee if there
+  was one.
   **Record payment** enters money that came in outside the app: cash, a
   check, Zelle, a money order or a bank transfer, with the day you received
   it, a check number and a note only managers see. It is also on the tenant,
@@ -143,8 +145,18 @@ company and the number your tenants can call from their home page.
   more than they agreed to. The home, its row on the rent roll and the tenant's
   page say what it takes next. **Autopay failed** means that they have to pay
   that rent themselves; they were emailed about it. While payments aren't
-  connected it is **Paused**.
-- **Payment settings** (`/payments/settings`) — **Automatic late fees** adds the
+  connected, or the card they chose isn't taken any more, it is **Paused**.
+- **Payment settings** (`/payments/settings`) — **Online payments** lets tenants
+  pay from a bank account or by card, into a Stripe account of your own. **Set
+  up** leads to Stripe, which asks who you are and where the money goes; the row
+  says when it is done, or what is missing. Whoever runs the server connects it
+  to Stripe first: [Rent through Stripe](payments/stripe.md).
+  **Cards** switches cards off, so that tenants pay from a bank account only.
+  **Tenants pay the card fee** adds 2.9% to a payment by credit card, as far as
+  the state allows: 2% in Oklahoma, nothing in Connecticut, Maine and
+  Massachusetts. It is off until you turn it on. Tell Visa 30 days before you
+  do, through Stripe. A debit card never costs more.
+  **Automatic late fees** adds the
   fee a lease names the day after its grace period, once for each month whose
   rent isn't there. Rent that is late already when you turn it on is yours to
   charge: **Add late fee** is in the **⋯** of its row on the rent roll. **Late
@@ -191,10 +203,10 @@ company and the number your tenants can call from their home page.
   of the old one and add the new one.
 - **Rent comps** (`/rent-comps`) — compare a unit's rent with nearby comps
   before setting market rent.
-- **Connected services** (`/integrations`) — connect or disconnect payment,
-  screening and comps providers, check their health, and review webhook
-  failures. Until you connect live credentials, everything runs in sandbox
-  mode and no real money or applicant data moves. **Email and texts** shows
+- **Connected services** (`/integrations`) — connect or disconnect screening
+  and comps providers, check their health, and review webhook failures. Until
+  you connect live credentials, they run in sandbox mode and no applicant data
+  moves. **Email and texts** shows
   whether email is live and sends you a test; [Email](notifications/email.md)
   explains the setup.
 
@@ -202,6 +214,6 @@ company and the number your tenants can call from their home page.
 
 - Start on Today: when **Now** says **All done**, nothing waits.
 - Keep provider errors from Connected services visible: a failed webhook means a
-  payment or screening result is still pending, not lost — providers retry.
+  screening result is still pending, not lost — providers retry.
 - Archive rather than delete: archived units keep their lease and document
   history for reporting.

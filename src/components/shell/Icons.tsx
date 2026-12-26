@@ -54,6 +54,12 @@ const drawings = {
   ),
   bell: <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" />,
   plug: <path d="M8 3v5M16 3v5M5 8h14v4a7 7 0 0 1-14 0zM12 19v3" />,
+  card: (
+    <path d="M4.5 5.5h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM2.5 10h19M6.5 14.5h4" />
+  ),
+  bank: (
+    <path d="M4 9.5L12 4l8 5.5zM6.5 9.5V17M10.2 9.5V17M13.8 9.5V17M17.5 9.5V17M4 20h16M5 17h14" />
+  ),
   chart: <path d="M4 21V12M10 21V7M16 21V3M2 21h20" />,
   trend: <path d="M3 18l6-7 4 3 8-9M15 5h6v6M3 22h18" />,
   form: (

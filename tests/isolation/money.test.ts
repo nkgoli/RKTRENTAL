@@ -1,9 +1,12 @@
 import './mocks';
+import { vi } from 'vitest';
 import { payload } from '../analysis/fixture';
 import { form, keepsLandlordsApart, suite } from './suite';
 
 const expense = { category: 'UTILITIES', amount: '80', vendor: 'Plain Power' };
 const loan = { monthlyPayment: '900', lender: 'Plain Bank' };
+// Whoever switches online payments off needs a server that knows Stripe. Nothing here asks it anything.
+vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_none');
 
 keepsLandlordsApart([
   suite('money', () => import('@/app/(manager)/money/actions'), {
@@ -52,6 +55,9 @@ keepsLandlordsApart([
     ],
   }),
   suite('payments/settings', () => import('@/app/(manager)/payments/settings/actions'), {
+    setOnlineAction: { send: () => [false] },
+    setCardsAction: { send: () => [false] },
+    setCardFeeAction: { send: () => [false] },
     setLateFeesAction: { send: () => [false] },
   }),
   suite('returns', () => import('@/app/(manager)/returns/actions'), {

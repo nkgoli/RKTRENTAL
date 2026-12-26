@@ -14,10 +14,6 @@
   margin-bottom: -8px;
   font-size: var(--rr-h3);
 }
-.switchRow {
-  font-size: 14px;
-  font-weight: 500;
-}
 .provider {
   display: grid;
   gap: 14px;

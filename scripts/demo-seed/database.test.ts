@@ -4,6 +4,9 @@ import { pipelineCounts, stageOf, stageSelect } from '../../src/lib/applications
 import { computeBalance, toCents } from '../../src/lib/ledger/core';
 import { loadLeasing } from '../../src/lib/leasing/load';
 import { rowsOf } from '../../src/lib/leasing/steps';
+import { PHOTO_WIDTHS, type PhotoSize } from '../../src/lib/listings/core';
+import { openHomes } from '../../src/lib/listings/offered';
+import { photoKey } from '../../src/lib/listings/photos';
 import { createStorageAdapter } from '../../src/lib/storage/config';
 import { photoLimits } from '../../src/lib/storage/photo-limits';
 
@@ -164,6 +167,18 @@ describe('seeded database audit', () => {
         }
       }
       const storage = createStorageAdapter(process.env);
+      // Every vacant home nobody has signed for yet is on the landlord's public page, with its photos.
+      const offered = (await openHomes('rocketrental-demo', db))!.homes;
+      const free = units.filter((unit) => unit.status === 'VACANT' && !leases.some((lease) =>
+        lease.unitId === unit.id && lease.status === 'ACTIVE' && lease.startDate > now));
+      expect(offered).toHaveLength(free.length);
+      expect(offered.length).toBeGreaterThan(1);
+      for (const { photos, rentCents } of offered) {
+        expect(rentCents).toBeGreaterThan(0);
+        expect(photos.length).toBeGreaterThanOrEqual(5);
+        for (const { id } of photos) for (const size of Object.keys(PHOTO_WIDTHS) as PhotoSize[])
+          expect(await storage.get(photoKey(organizationId, id, size)), `${id}-${size}`).not.toBeNull();
+      }
       let nextDocument = 0;
       await Promise.all(Array.from({ length: 24 }, async () => {
         while (nextDocument < documents.length) {

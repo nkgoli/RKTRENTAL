@@ -66,6 +66,10 @@ export function applicantFacts({ phone, monthlyIncome, moveInDate }: ApplicantFa
   return { phone, monthlyIncome: income, moveInDate: moveIn };
 }
 export type InvitationEnvironment = Record<string, string | undefined>;
+/** Whom an invitation comes from: one of the landlord's managers, or the page of the home. */
+export type InvitedBy = { organizationId: string; createdBy: string };
+/** They asked for the link themselves, on the page of the home. */
+export const FROM_LISTING = 'listing';
 export const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const NO_LINKS = 'Links to apply aren’t set up on this server.';
 /** Where the links lead. A sandbox without the setting has them open on its own computer. */

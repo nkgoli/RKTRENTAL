@@ -11,22 +11,23 @@ import {
 } from '@/lib/homes/look';
 import { byNumber } from '@/lib/homes/plan';
 import type { Home, Person } from '@/lib/homes/types';
+import type { Question } from '@/lib/listings/questions';
 import { ago } from '@/lib/today/tasks';
 import type { Applicant, Leasing, Opening, Paper, Rules } from './types';
 
 /** How far a home is on its way to new tenants, or a lease to the next one. */
 
 export const STEPS = {
-  fill: ['Listed', 'Applied', 'Chosen', 'Lease', 'Moving in'],
+  fill: ['Vacant', 'Applied', 'Chosen', 'Lease', 'Moving in'],
   renew: ['Ending', 'Offered', 'Agreed', 'Lease', 'Renewed'],
 } as const;
 export const TITLES = { fill: 'To fill', renew: 'To renew' } as const;
 
-type Living = Pick<Home, 'state' | 'lease' | 'draft'>;
+type Living = Pick<Home, 'state' | 'lease' | 'draft' | 'listed'>;
 
-/** Nobody lives there, or not for much longer. */
-export function isToFill({ state, lease, draft }: Living): boolean {
-  if (state === 'vacant' || !lease) return true;
+/** Nobody lives there, or not for much longer. What is still offered to everybody stays in sight. */
+export function isToFill({ state, lease, draft, listed }: Living): boolean {
+  if (state === 'vacant' || !lease || listed) return true;
   if (lease.next) return !lease.next.same;
   return Boolean(lease.leaves || (draft && !draft.renews));
 }
@@ -74,7 +75,10 @@ export const paperHref = ({ id, state }: Pick<Paper, 'id' | 'state'>) =>
 export type Act =
   | { kind: 'link'; label: string; href: string }
   /** Something to do in the panel, or without it. */
-  | { kind: 'invite' | 'compare' | 'offer' | 'write' | 'remind'; label: string };
+  | {
+      kind: 'list' | 'invite' | 'questions' | 'compare' | 'offer' | 'write' | 'remind';
+      label: string;
+    };
 
 export type Row = {
   opening: Opening;
@@ -96,7 +100,14 @@ export type Row = {
 
 type Stand = Pick<Row, 'at' | 'text' | 'status'> & { act?: Act | null; done?: string | null };
 
-function fillStand({ applicants, invited, paper, free }: Opening, today: string): Stand {
+const counted = (count: number, word: string) => `${count} ${count === 1 ? word : `${word}s`}`;
+export const waitingOf = (questions: readonly Question[]) =>
+  questions.filter(({ answered }) => !answered);
+
+function fillStand(
+  { applicants, invited, paper, free, listing, questions }: Opening,
+  today: string,
+): Stand {
   if (paper) {
     const { word, status } = paperText(paper);
     if (paper.state === 'signed') {
@@ -115,23 +126,32 @@ function fillStand({ applicants, invited, paper, free }: Opening, today: string)
     };
   const count = applicants.length;
   if (count) {
-    const text = `${count} ${count === 1 ? 'applicant' : 'applicants'}`;
+    const text = counted(count, 'applicant');
     const act: Act = { kind: 'compare', label: count === 1 ? 'Review' : 'Compare' };
     return { at: 1, text, status: text, act };
   }
+  const waiting = waitingOf(questions).length;
   const asked = invited.filter(({ state }) => state !== 'expired').length;
   const coming = free && free > today ? nearDay(free, today) : '';
+  const news = [
+    listing && 'Listed',
+    waiting ? counted(waiting, 'question') : asked ? `${asked} invited` : null,
+  ].filter(Boolean);
   return {
     at: 0,
-    text: asked
-      ? `${asked} invited`
+    text: news.length
+      ? news.join(' · ')
       : coming
         ? `From ${coming}`
         : free
           ? `Since ${nearDay(free, today)}`
           : 'Vacant',
     status: coming ? `Free ${coming}` : 'Vacant',
-    act: { kind: 'invite', label: 'Invite' },
+    act: waiting
+      ? { kind: 'questions', label: 'Answer' }
+      : listing
+        ? { kind: 'invite', label: 'Invite' }
+        : { kind: 'list', label: 'List' },
   };
 }
 

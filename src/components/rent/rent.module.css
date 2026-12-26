@@ -1,0 +1,568 @@
+/* What everybody sees: a landlord's homes, and each of them. */
+.page {
+  max-width: 1184px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 0 32px;
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 72px;
+}
+.bar a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bar a:first-child {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.bar a:hover,
+.place a:hover {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.bar a + a {
+  flex: none;
+  font-weight: 600;
+}
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 56px 0 28px;
+  color: var(--design-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.foot svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---------- Homes beside each other ---------- */
+.heading {
+  margin: 40px 0 28px;
+}
+.heading h1,
+.about h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 42px;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.heading p {
+  margin: 4px 0 0;
+  color: var(--design-muted);
+}
+.others {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.homes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 36px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home {
+  display: block;
+}
+.cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: 18px;
+  background: var(--way);
+  color: var(--way-ink);
+}
+.cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.4s;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .home:hover img {
+    transform: scale(1.03);
+  }
+}
+.when {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 5px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.when:not([data-mark]) {
+  background: var(--design-surface);
+  color: var(--design-text);
+}
+.home b,
+.home span span {
+  display: block;
+}
+.home b {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+}
+.home small {
+  color: var(--design-muted);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.home:hover .title {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.mute {
+  color: var(--design-muted);
+}
+
+/* ---------- Its photos ---------- */
+.gallery {
+  position: relative;
+}
+.strip {
+  display: grid;
+  gap: 8px;
+  height: clamp(300px, 40vw, 480px);
+  overflow: hidden;
+  border-radius: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.strip > a {
+  position: relative;
+  overflow: hidden;
+  background: var(--rr-subtle);
+}
+.strip > a:focus-visible {
+  outline-offset: -4px;
+}
+.strip img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.strip[data-shown='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.strip:is([data-shown='3'], [data-shown='4']) {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.strip[data-shown='5'] {
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.strip:is([data-shown='3'], [data-shown='4'], [data-shown='5']) > a:first-child {
+  grid-row: span 2;
+}
+.strip[data-shown='4'] > a:nth-child(4),
+.strip > a:nth-child(n + 6) {
+  display: none;
+}
+.count {
+  display: none;
+}
+.all {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+}
+
+/* ---------- One home ---------- */
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 344px;
+  gap: 32px 64px;
+  align-items: start;
+  margin-top: 32px;
+}
+.place {
+  margin: 4px 0 0;
+  color: var(--design-muted);
+  font-size: 16px;
+  line-height: 24px;
+}
+.place a {
+  color: var(--design-text);
+  font-weight: 600;
+}
+.size {
+  margin: 14px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 20px 24px;
+  margin: 28px 0 0;
+  padding: 22px 0;
+  border-block: 1px solid var(--rr-border);
+}
+.terms dt {
+  color: var(--design-muted);
+}
+.terms dd {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.features li {
+  padding: 7px 14px;
+  border-radius: 18px;
+  background: var(--rr-subtle);
+}
+.text {
+  max-width: 68ch;
+  margin: 24px 0 0;
+  font-size: 16px;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.card {
+  position: sticky;
+  top: 24px;
+  display: grid;
+  gap: 20px;
+  padding: 24px;
+  border: 1px solid var(--rr-border);
+  border-radius: 20px;
+}
+.price b {
+  display: block;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 38px;
+  letter-spacing: -0.025em;
+}
+.price span {
+  color: var(--design-muted);
+}
+.acts {
+  display: grid;
+  gap: 8px;
+}
+.acts :global(.btn) {
+  min-height: 46px;
+}
+
+/* ---------- Something to send ---------- */
+.narrow {
+  width: min(100%, 440px);
+  margin: 24px auto 0;
+}
+.about {
+  min-width: 0;
+}
+.which {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 28px;
+}
+.which img {
+  flex: none;
+  width: 84px;
+  height: 63px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.which span {
+  min-width: 0;
+}
+.which b {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.which:hover b {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.narrow h1 {
+  margin: 0 0 20px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 38px;
+  letter-spacing: -0.02em;
+}
+.form {
+  display: grid;
+  gap: 16px;
+}
+.form :global(.btn) {
+  min-height: 46px;
+  margin-top: 4px;
+}
+/* Out of sight, but not for a machine. */
+.trap {
+  position: absolute;
+  left: -9999px;
+}
+.sent {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.sent:focus {
+  outline: none;
+}
+.sent > span {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 8px;
+  border-radius: 16px;
+}
+.sent h1 {
+  margin: 0;
+}
+.sent p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sent :global(.btn) {
+  margin-top: 16px;
+}
+
+/* ---------- The photos over the whole screen ---------- */
+.viewer {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: #101216;
+  color: #ffffff;
+}
+.viewer::backdrop {
+  background: #101216;
+}
+.viewer header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 64px;
+  padding: 0 12px 0 24px;
+  font-weight: 600;
+}
+.viewer button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.viewer button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.16);
+}
+.viewer :is(button, .large):focus-visible {
+  outline-color: #ffffff;
+}
+.viewer .large:focus-visible {
+  outline-offset: -4px;
+}
+.viewer button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.viewer > button {
+  position: absolute;
+  top: calc(50% - 24px);
+  z-index: 1;
+}
+.back {
+  left: 16px;
+}
+.next {
+  right: 16px;
+}
+.large {
+  display: flex;
+  height: 100%;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.large > div {
+  flex: 0 0 100%;
+  height: 100%;
+  padding: 64px 80px 32px;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+.large img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+@media (max-width: 900px) {
+  .page {
+    padding-inline: 16px;
+  }
+  .bar {
+    min-height: 56px;
+  }
+  .heading {
+    margin: 16px 0 24px;
+  }
+  .heading h1,
+  .about h1 {
+    font-size: 26px;
+    line-height: 32px;
+  }
+  .foot {
+    padding-top: 40px;
+  }
+  /* One after the other, from edge to edge. */
+  .gallery {
+    margin-inline: -16px;
+  }
+  .strip,
+  .strip[data-shown] {
+    display: flex;
+    gap: 0;
+    height: auto;
+    overflow-x: auto;
+    border-radius: 0;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .strip[data-shown] > a,
+  .strip[data-shown] > a:nth-child(n) {
+    display: block;
+    flex: 0 0 100%;
+    aspect-ratio: 4 / 3;
+    max-height: 56dvh;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+  }
+  .all {
+    display: none;
+  }
+  .count {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: block;
+    padding: 4px 10px;
+    border-radius: 13px;
+    background: rgb(16 18 22 / 0.72);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+  .body {
+    display: block;
+    margin-top: 20px;
+  }
+  .terms {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 20px;
+    padding: 18px 0;
+  }
+  /* The price and what can be done stay in reach of the thumb. */
+  .page:has(.card) {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  .card {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 0;
+    background: var(--design-surface);
+  }
+  .far {
+    display: none;
+  }
+  .price b {
+    font-size: 20px;
+    line-height: 24px;
+  }
+  .price span {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .acts {
+    display: flex;
+  }
+  .acts :global(.btn-primary) {
+    order: 1;
+    min-width: 92px;
+  }
+  .phone:global(.btn) {
+    width: 46px;
+    padding: 0;
+  }
+  .large > div {
+    padding: 64px 0 32px;
+  }
+  .viewer > button {
+    display: none;
+  }
+}

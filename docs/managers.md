@@ -64,8 +64,19 @@ company and the number your tenants can call from their home page.
   link to choose a password, and so does the first lease they have to sign. A
   new email ends the old login. **Remove** is there until a property or a sent
   lease is theirs.
-- **Finding tenants** — open the home in Leasing. **Invite** emails somebody a
-  link to apply. Applicants stand side by side; what falls short of **Your
+- **Listing a home** — open the home in Leasing and press **List**. Choose
+  photos that are there already or add some, enter what moving in costs, and
+  press **Publish**. Everybody can see the page from then on without signing in.
+  **Copy link** and **Copy ad** are for wherever you advertise. **Public page**,
+  under **⋯**, has all the homes you offer. The form points out words like “no
+  kids” that can break fair housing law. People ask a question there, or have a
+  link to apply sent to their own inbox. You are emailed, and both wait at the
+  home: **Reply** opens your mail program, **Answered** marks a question as
+  done. The page closes by itself once a lease for the home is signed; **Close**
+  does it sooner.
+- **Finding tenants** — open the home in Leasing. Whoever saw your listing
+  applies there, and **Invite** emails somebody you know already a link to
+  apply. Applicants stand side by side; what falls short of **Your
   rules** is red. **Report** takes a screening report you got outside the app,
   once they have agreed to one. **Choose** whoever moves in, several if they
   move in together, then **Write lease**. Nobody is emailed until the lease is

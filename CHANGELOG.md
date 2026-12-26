@@ -11,7 +11,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Homes** shows every building floor by floor, each home in the color of its rent, its lease or its repairs. Click a number above to see only those homes, or switch to a list.
 - A home opens beside the page: its tenants, the rent of the last twelve months, the lease, repairs and files. Record a payment, write down a repair or send a reminder without leaving it.
 - **Money** shows what came in, what it cost and what is left, for a month or a year, for all homes and for each property. A property opens beside it with its last twelve months, purchase price, return, costs and loans. Costs and loans are added, changed and removed there. It used to lead to Returns, which is under **⋯** now.
-- **Leasing** lists the homes to find tenants for and the leases to renew, each with how far it is, from listed to moving in and from ending to renewed. Its button is the next step. A home opens beside the list with its applicants, the lease that comes next and the market rent. Applications, all leases and rent analysis are under **⋯**.
+- **Leasing** lists the homes to find tenants for and the leases to renew, each with how far it is, from vacant to moving in and from ending to renewed. Its button is the next step. A home opens beside the list with its applicants, the lease that comes next and the market rent. Applications, all leases and rent analysis are under **⋯**.
 - Applicants stand side by side with their income, credit, background, evictions and the day they want to move in. **Choose** takes one press and can be taken back until there is a lease. Two who are chosen move in together, and their incomes count together.
 - **Your rules** hold the lowest income and credit score you accept. What falls short is red, and choosing somebody anyway is recorded as an exception.
 - A screening report from outside the app can be written down, once the applicant has agreed to it. Without a screening provider nobody could be approved before.
@@ -102,6 +102,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The large demo has a home at every step to its next tenants, and leases at every step to be renewed.
 - Insurance and HOA dues of the sample homes repeat by themselves, and one of their repairs has a receipt.
 - The sample loans have amounts and rates that fit their payments, and all buildings but one a value, so **Taxes** shows a year that is nearly complete.
+- Two vacant homes are listed, with photos and a question each. The large demo lists every vacant home.
 - `npm run db:seed` leaves sample data that is there already alone. It used to put back whatever had been changed. To start over, run `npm run db:reset` first, or `scripts\start.ps1 -ResetDatabase` on Windows.
 - **Renewals ahead** on Home reads **1 day** for a lease that ends tomorrow and **Ends today** on its last day. It used to say "1 days" and "0 days".
 
@@ -204,6 +205,17 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - A payment goes to rent first, then to deposits, then to fees and other charges. It used to go to whatever was oldest, so a late fee nobody had paid made the next month's rent late too.
 - A tenant with an unpaid fee can pay the next rent from three days before it is due. The Pay page only asked for the fee until then.
 - New migration `20261225230000_automatic_late_fees`.
+
+### Listings
+
+- **List** in Leasing makes a page of a vacant home that everybody can open: photos, rent, deposit, move-in fee, the day it is free, pets and what it has. All homes you offer have one page as well.
+- Photos are the home's and the building's own, or added right there. What a camera wrote into them, such as where they were taken, isn't published.
+- **Copy link** and **Copy ad** are for wherever you advertise. Without **Show the address**, page and ad name only the city.
+- People ask a question on the page, or have a link to apply sent to their own inbox. Both wait in Today and Leasing, and you are emailed. An application somebody was invited to is emailed too; it only appeared in the app before.
+- The form points out words that can break fair housing law, such as “no kids” or “no Section 8”, and says when a deposit is above the state's limit.
+- The page closes by itself once a lease for the home is signed.
+- A photo that is deleted is gone from the listing as well.
+- New migration `20261227060000_listings`.
 
 ### Applicants and documents
 
@@ -322,7 +334,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - What you type into a search field stays there. The last letters used to disappear when the answer to the first ones arrived.
 - The page you clicked last opens, even when the one before it was still loading. The earlier page sometimes stayed in its place: **Edit property** showed the overview, choosing a unit showed the whole building, and a unit that was just saved was missing from the list.
 - A page stays as it is once it is there. Now and then it was drawn a second time while it was still loading, and anything typed by then was lost.
-- What is typed or chosen while a page is still loading stays: the email and password to sign in, the amount and the way to pay, the name and phone under a lease. They could be emptied, or go back to what was there.
+- What is typed or chosen while a page is still loading stays: the email and password to sign in, the amount and the way to pay, the name and phone under a lease, the terms of a lease and the days of a notice. They could be emptied, or go back to what was there.
 
 ### Speed
 

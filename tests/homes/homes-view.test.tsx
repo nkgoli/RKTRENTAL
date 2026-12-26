@@ -259,6 +259,33 @@ describe('one home', () => {
     expect(panel('Maple Court 1B').queryByText('2 applicants')).toBeNull();
   });
 
+  it('says that a vacant home is offered, and who asked about it', () => {
+    const listed = '2026-12-20';
+    const asked = { count: 1, since: TODAY };
+    const homes = homesOf(
+      building([
+        vacant('1a', { listed }),
+        vacant('1b', { listed, asked }),
+        vacant('2a', { listed, asked: { ...asked, count: 3 }, applicants: 2 }),
+        vacant('2b'),
+      ]),
+    );
+    const said = (id: string) => {
+      const { unmount } = show(`/properties?home=${id}`, homes);
+      const words = panel(`Maple Court ${id.toUpperCase()}`)
+        .getByRole('heading', { name: 'Leasing' })
+        .closest('section')!.textContent;
+      unmount();
+      return words;
+    };
+    expect(['1a', '1b', '2a', '2b'].map(said)).toEqual([
+      'LeasingListed Dec 20',
+      'Leasing1 question',
+      'Leasing2 applicants',
+      'LeasingNo applicants',
+    ]);
+  });
+
   it('takes tenants who have signed a lease already, once it is free', async () => {
     show('/properties?home=1b');
     await userEvent.click(panel('Maple Court 1B').getByRole('button', { name: 'Add tenants' }));

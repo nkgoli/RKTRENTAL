@@ -6,8 +6,8 @@ import look from '@/components/look/look.module.css';
 import { Door } from '@/components/look/Panel';
 import { Icon } from '@/components/shell/Icons';
 import { cx } from '@/components/ui/cx';
-import type { ApplicantFacts } from '@/lib/applications/invitation-policy';
-import { getApplicantInvitation } from '@/lib/applications/invitations';
+import { FROM_LISTING, type ApplicantFacts } from '@/lib/applications/invitation-policy';
+import { getApplicantInvitation, invitedHome } from '@/lib/applications/invitations';
 import { dateFormat } from '@/lib/date-format';
 
 export const dynamic = 'force-dynamic';
@@ -29,15 +29,19 @@ export default async function ApplyPage({ params }: { params: Promise<{ token: s
       </Page>
     );
   const { property, number, isImplicit } = row.unit;
-  const home = (
-    <Door
-      title={isImplicit ? property.name : number}
-      word={isImplicit || number.length > 6}
-      mark="plain"
-      under={isImplicit ? property.street !== property.name && property.street : property.name}
-      status={isImplicit ? property.city : `${property.street}, ${property.city}`}
-    />
-  );
+  // Whoever found it by its page knows no more than that says.
+  const home =
+    row.createdBy === FROM_LISTING ? (
+      <Door title={invitedHome(row)} word mark="plain" />
+    ) : (
+      <Door
+        title={isImplicit ? property.name : number}
+        word={isImplicit || number.length > 6}
+        mark="plain"
+        under={isImplicit ? property.street !== property.name && property.street : property.name}
+        status={isImplicit ? property.city : `${property.street}, ${property.city}`}
+      />
+    );
   if (row.submittedAt)
     return (
       <Page title="Application received" home={home}>

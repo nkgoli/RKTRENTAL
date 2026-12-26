@@ -59,8 +59,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leasing (PostgreSQL)', 
         text: 'Vacant',
         who: '$2,300 a month',
         mark: 'vacant',
-        act: { kind: 'invite' },
-        opening: { group: 'fill', askCents: 230_000, free: null, before: null },
+        act: { kind: 'list' },
+        opening: { group: 'fill', askCents: 230_000, free: null, before: null, listing: null },
       });
       const old = await lease({
         unitId,

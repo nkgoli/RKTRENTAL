@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { FROM_LISTING } from '@/lib/applications/invitation-policy';
 import { invitationLinkConfigurationError } from '@/lib/applications/link-config';
 import { invitationDeliveryState, stageOf, stageSelect } from '@/lib/applications/pipeline';
 import { db } from '@/lib/db/client';
@@ -9,6 +10,9 @@ import type { Home } from '@/lib/homes/types';
 import { nextLeaseStart } from '@/lib/leases/core';
 import { lastDay } from '@/lib/leases/current';
 import { toCents } from '@/lib/ledger/core';
+import { landlordHref } from '@/lib/listings/core';
+import { openListings } from '@/lib/listings/offered';
+import { questionsOn } from '@/lib/listings/questions';
 import { canOrderReport, connectionsOf } from '@/lib/screening/review';
 import { lastLeases, reportFacts, rulesOf } from './applicants';
 import { isToFill, isToRenew } from './steps';
@@ -120,8 +124,26 @@ export async function loadLeasing(
   const papers = listed.flatMap(({ home, group }) => nextOf(home, group) ?? []);
 
   const inHome = { organizationId, unitId: { in: toFill } };
-  const [last, units, applications, connections, invitations, leases, rules] = await Promise.all([
-    lastLeases(organizationId, ids, now, client),
+  const last = await lastLeases(organizationId, ids, now, client);
+  /** From when on somebody could be asked for a home. */
+  const sinceOf = (unitId: string) => last.get(unitId)?.startDate ?? new Date(0);
+  const [
+    organization,
+    listings,
+    questions,
+    units,
+    applications,
+    connections,
+    invitations,
+    leases,
+    rules,
+  ] = await Promise.all([
+    client.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { listingSlug: true },
+    }),
+    openListings(organizationId, toFill, client),
+    questionsOn(organizationId, toFill, sinceOf, client),
     client.unit.findMany({
       where: { organizationId, id: { in: ids } },
       select: { id: true, listedRent: true, marketRent: true },
@@ -138,6 +160,7 @@ export async function loadLeasing(
         id: true,
         unitId: true,
         applicantName: true,
+        createdBy: true,
         createdAt: true,
         submittedAt: true,
         expiresAt: true,
@@ -163,10 +186,11 @@ export async function loadLeasing(
     today,
     rules,
     noInvites: invitationLinkConfigurationError(),
+    page: organization.listingSlug && landlordHref(organization.listingSlug),
     any: homes.buildings.length > 0,
     openings: listed.map(({ home, group }): Opening => {
       const before = last.get(home.id);
-      const since = before?.startDate ?? new Date(0);
+      const since = sinceOf(home.id);
       const { listedRent, marketRent } = unitOf.get(home.id)!;
       const ask = listedRent ?? marketRent;
       const next = leaseOf.get(nextOf(home, group) ?? '');
@@ -206,11 +230,14 @@ export async function loadLeasing(
             return {
               id: row.id,
               name: row.applicantName,
+              asked: row.createdBy === FROM_LISTING,
               state: INVITED[invitationDeliveryState(row, attempt, now).key],
               sent: attempt ? day(attempt.createdAt) : null,
             };
           }),
         paper: next ? paperOf(next) : null,
+        listing: listings.get(home.id) ?? null,
+        questions: questions.get(home.id) ?? [],
       };
     }),
   };

@@ -16,12 +16,16 @@ import {
 } from '../../src/lib/lease-create/template-service';
 import { STEP } from '../../src/lib/lease-create/types';
 import { validateReview } from '../../src/lib/lease-create/validation';
+import { PHOTO_WIDTHS, slugOf } from '../../src/lib/listings/core';
+import { photoKey } from '../../src/lib/listings/photos';
 import { createStorageAdapter } from '../../src/lib/storage/config';
 import { photoLimits } from '../../src/lib/storage/photo-limits';
+import { webPictures, type WebPicture } from '../../src/lib/storage/pictures';
 import { picturePng, type SceneName } from './image';
 import { planApplications } from './applications';
 import { assertDemoTarget } from './guard';
 import { demoDraft, type Held } from './leases';
+import { planListing } from './listings';
 import { homeKind, HUES, hueOf, type Hue } from './looks';
 import { planNext } from './next';
 import {
@@ -30,6 +34,7 @@ import {
 } from './plan';
 
 const organizationId = 'seed-rocket-rental';
+const company = 'RocketRental Demo';
 const day = (date: Date, offset: number) => new Date(date.getTime() + offset * 86_400_000);
 const cents = (amount: number) => centsToDecimal(amount);
 const now = new Date();
@@ -62,8 +67,8 @@ async function seedDatabase() {
   assertNoLeaseOverlap(plan.leases);
   const random = prng(seed ^ 0x5f3759df);
   await resetDatabase();
-  await prisma.organization.create({ data: { id: organizationId, name: 'RocketRental Demo',
-    minIncomeTimes: 3, minCreditScore: 650 } });
+  await prisma.organization.create({ data: { id: organizationId, name: company,
+    listingSlug: slugOf(company), minIncomeTimes: 3, minCreditScore: 650 } });
   await prisma.user.createMany({ data: [
     { id: 'seed-jordan-mills', organizationId, name: 'Jordan Mills', email: 'jordan.mills@example.com', phone: '(512) 555-0100', role: 'MANAGER', passwordHash: await hashPassword('JordanDemo#2026') },
     { id: 'seed-harbor-owner', organizationId, name: 'Demo Holdings LLC', email: 'owner@example.com', role: 'OWNER' },
@@ -99,7 +104,7 @@ async function seedDatabase() {
   await prisma.leaseTemplate.updateMany({ where: { organizationId }, data: { createdAt: new Date('2021-01-01T00:00:00.000Z') } });
   const template = (await getTemplate(organizationId, templateId, prisma))!;
 
-  await prisma.unit.createMany({ data: plan.units.map((unit) => {
+  const homes = plan.units.map((unit) => {
     const property = properties.find((candidate) => candidate.slug === unit.propertySlug)!;
     const current = plan.leases.some((lease) => lease.unitId === unit.id && lease.status === 'ACTIVE' && lease.startDate <= now && lease.endDate >= now);
     const rent = listedRent(unit);
@@ -113,7 +118,8 @@ async function seedDatabase() {
       amenities: property.type === 'SINGLE_UNIT' ? ['Driveway parking', 'In-unit laundry'] : property.hasSharedLaundry ? ['Shared laundry', 'Assigned parking'] : ['In-unit laundry', 'Assigned parking'],
       hasBalconyPatio: property.type === 'SINGLE_UNIT' || unit.index % 3 === 0,
     };
-  }) });
+  });
+  await prisma.unit.createMany({ data: homes });
   await createManyInChunks(plan.tenants.map((tenant) => ({ organizationId, ...tenant })),
     (data) => prisma.tenant.createMany({ data }));
 
@@ -449,8 +455,35 @@ async function seedDatabase() {
   await prisma.document.createMany({ data: photos });
   if (photoAttachments.length) await prisma.maintenancePhoto.createMany({ data: photoAttachments });
 
+  // Every home that is free has a page for everybody: with its own photos, then those of the building.
+  const free = homes.filter(({ status }) => status === 'VACANT');
+  const copied = new Map<string, WebPicture[]>();
+  const sceneOf = new Map(payloads.map(({ key, scene, hue }) => [key, `${scene}:${hue}`]));
+  for (const [place, home] of free.entries()) {
+    const { propertySlug, index } = plan.units.find(({ id }) => id === home.id)!;
+    const { questions, ...listing } = planListing(
+      { ...home, propertySlug, index, inBuilding: !home.isImplicit }, place, now);
+    const own = photos.filter(({ unitId }) => unitId === home.id);
+    const building = photos.filter((photo) => photo.propertyId === home.propertyId).slice(0, 4);
+    // Not every page opens with a living room.
+    const shown = place % 2 ? [...building.slice(0, 1), ...own, ...building.slice(1)] : [...own, ...building];
+    const copies: Prisma.ListingPhotoCreateManyListingInput[] = [];
+    for (const [position, { id: documentId, storageKey }] of shown.entries()) {
+      const scene = sceneOf.get(storageKey)!;
+      if (!copied.has(scene))
+        copied.set(scene, (await webPictures(pictureBytes.get(scene)!, Object.values(PHOTO_WIDTHS)))!);
+      const [large, small] = copied.get(scene)!;
+      const id = `demo-listing-photo-${home.id}-${position}`;
+      await storage.put(photoKey(organizationId, id, 'large'), large!.body, 'image/jpeg');
+      await storage.put(photoKey(organizationId, id, 'small'), small!.body, 'image/jpeg');
+      copies.push({ id, documentId: documentId!, position, width: large!.width, height: large!.height });
+    }
+    await prisma.listing.create({ data: { ...listing, id: `demo-listing-${home.id}`, organizationId, unitId: home.id,
+      photos: { createMany: { data: copies } }, questions: { createMany: { data: questions } } } });
+  }
+
   const elapsed = Math.round(performance.now() - started);
-  console.log(`Demo seed ${seed}: ${properties.length} properties, ${plan.units.length} units, ${plan.leases.length} leases, ${payments.length} payments, ${groups.length} application groups, ${applications.length} applicants, ${maintenance.length} maintenance requests, ${photos.length} photos in ${elapsed} ms.`);
+  console.log(`Demo seed ${seed}: ${properties.length} properties, ${plan.units.length} units, ${plan.leases.length} leases, ${payments.length} payments, ${groups.length} application groups, ${applications.length} applicants, ${maintenance.length} maintenance requests, ${photos.length} photos, ${free.length} listings in ${elapsed} ms.`);
   console.log(`Pictures: ${photos.filter((photo) => photo.propertyId).length} property, ${photos.filter((photo) => photo.unitId).length} unit, ${photoAttachments.length} maintenance across ${maintenancePhotoTargets.length} requests (${Math.round(maintenancePhotoTargets.length / maintenance.length * 100)}%).`);
   console.log(`Charges: ${charges.length}; expenses: ${expenses.length}; partial deposit refunds: ${Math.min(refunds.length, 8)}.`);
   console.log('Property | Year | Leases | Charges | Payments | Groups | Applicants');

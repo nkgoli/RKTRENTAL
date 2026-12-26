@@ -10,6 +10,7 @@ import type {
   StoredDocument,
 } from './types';
 import { notFoundError, StorageError, validationError } from './types';
+import { removeStored } from './remove';
 import { sanitizeFileName, validateUpload, validateUploadMeta } from './validation';
 import {
   assertPhotoWithinLimit,
@@ -646,15 +647,20 @@ export async function createPrismaFileService(): Promise<FileService> {
       await db.document.delete({ where: { id } });
     },
     async deleteWithStorage(document, removeBytes) {
-      await db.$transaction(async (tx) => {
+      const { copiesOf } = await import('@/lib/listings/photos');
+      const copies = await db.$transaction(async (tx) => {
         if (document.leaseId)
           await tx.$queryRaw`SELECT "id" FROM "Lease" WHERE "id" = ${document.leaseId} FOR UPDATE`;
         const references = await tx.leaseAgreementFile.count({ where: { documentId: document.id } });
         if (references)
           throw new StorageError('Agreement documents must be retained', 'FORBIDDEN', 403);
+        const shown = await copiesOf(tx, document.organizationId, document.id);
         await removeBytes();
         await tx.document.delete({ where: { id: document.id } });
+        return shown;
       });
+      // Nobody may see it in a listing any more, either.
+      await removeStored(copies);
     },
   };
   return new FileService(

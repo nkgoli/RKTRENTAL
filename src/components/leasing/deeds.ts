@@ -3,8 +3,11 @@
 import { useState } from 'react';
 import {
   answerOfferAction,
+  answerQuestionAction,
   chooseAction,
+  closeListingAction,
   remindOfferAction,
+  removeQuestionAction,
   screenAction,
   writeLeaseAction,
   type Refused,
@@ -13,6 +16,7 @@ import type { Offer } from '@/lib/homes/types';
 import type { SamePerson } from '@/lib/leasing/applicants';
 import type { OfferMails } from '@/lib/leasing/offers';
 import type { Applicant } from '@/lib/leasing/types';
+import type { Question } from '@/lib/listings/questions';
 import { useToast } from '../ui';
 
 /** Which tenant an applicant is, by their application. */
@@ -84,6 +88,37 @@ export function useDeeds(
     answer: ({ id }: Offer, answer: 'agreed' | 'declined') =>
       run(id, () => answerOfferAction(id, answer), reload),
     offered: (mails: OfferMails) => mailed('Offer', mails),
+    close: (home: string) =>
+      run(
+        home,
+        () => closeListingAction(home),
+        () => {
+          toast.success('Listing closed');
+          return reload();
+        },
+      ),
+    /** Somebody has their answer. */
+    settle: ({ id }: Question) =>
+      run(
+        id,
+        () => answerQuestionAction(id, true),
+        () => {
+          toast.success('Marked as answered', {
+            label: 'Undo',
+            onClick: () => run(id, () => answerQuestionAction(id, false), reload),
+          });
+          return reload();
+        },
+      ),
+    forget: ({ id }: Question) =>
+      run(
+        id,
+        () => removeQuestionAction(id),
+        () => {
+          toast.success('Question removed');
+          return reload();
+        },
+      ),
   };
 }
 export type Deeds = ReturnType<typeof useDeeds>;

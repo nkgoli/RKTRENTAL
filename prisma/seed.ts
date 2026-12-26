@@ -1,14 +1,20 @@
 import { PrismaClient, type ExpenseCategory, type Prisma } from '@prisma/client';
-import { deflateSync } from 'node:zlib';
+import { picturePng, type SceneName } from '../scripts/demo-seed/image';
+import type { Hue } from '../scripts/demo-seed/looks';
 import { hashPassword } from '../src/lib/auth/password';
 import { buildLeasePdf } from '../src/lib/esign/pdf';
 import { monthKey, rentKey } from '../src/lib/ledger/core';
+import { PHOTO_WIDTHS, slugOf, type PhotoSize } from '../src/lib/listings/core';
+import { photoKey } from '../src/lib/listings/photos';
 import { createStorageAdapter } from '../src/lib/storage/config';
+import type { StorageAdapter } from '../src/lib/storage/types';
+import { webPictures } from '../src/lib/storage/pictures';
 import { ensureStandardTemplate } from '../src/lib/lease-create/template-service';
 import { sampleDays, type SampleDays } from './sample-days';
 
 const prisma = new PrismaClient();
 const organizationId = 'seed-rocket-rental';
+const company = 'RocketRental Demo';
 const seedDemoPasswords =
   process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO_PASSWORDS === '1';
 const demoPasswords = {
@@ -60,62 +66,11 @@ const emergencyContacts: Record<string, [string, string, string]> = {
   'Marcus Okafor': ['Ngozi Okafor', '(512) 555-0134', 'Mother'],
 };
 
-type Color = readonly [number, number, number];
-
-/** A small solid-colour gradient PNG so seeded cover photos render without binary fixtures. */
-function gradientPng(top: Color, bottom: Color): Uint8Array {
-  const width = 480;
-  const height = 300;
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc = (bytes: Buffer) => {
-    let c = 0xffffffff;
-    for (const byte of bytes) c = crcTable[(c ^ byte) & 0xff]! ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const out = Buffer.alloc(body.length + 8);
-    out.writeUInt32BE(data.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE(crc(body), body.length + 4);
-    return out;
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8;
-  header[9] = 2;
-  const rows: Buffer[] = [];
-  for (let y = 0; y < height; y++) {
-    const row = Buffer.alloc(1 + width * 3);
-    const t = y / (height - 1);
-    for (let x = 0; x < width; x++) {
-      for (let channel = 0; channel < 3; channel++) {
-        row[1 + x * 3 + channel] = Math.round(
-          top[channel]! + (bottom[channel]! - top[channel]!) * t,
-        );
-      }
-    }
-    rows.push(row);
-  }
-  return new Uint8Array(
-    Buffer.concat([
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      chunk('IHDR', header),
-      chunk('IDAT', deflateSync(Buffer.concat(rows))),
-      chunk('IEND', Buffer.alloc(0)),
-    ]),
-  );
-}
-
 type UnitSeed = {
   number: string;
   occupied: boolean;
   rent: number;
+  rooms?: { bedrooms: number; bathrooms: number; squareFeet: number };
   tenant?: string;
   email?: string;
 };
@@ -127,7 +82,7 @@ const maple: UnitSeed[] = [
   { number: '2A', occupied: true, rent: 1800, tenant: 'Priya Shah', email: 'priya.shah@example.com' },
   { number: '2B', occupied: true, rent: 1850 },
   { number: '2C', occupied: true, rent: 1800, tenant: 'Sam Patel' },
-  { number: '3A', occupied: false, rent: 1600 },
+  { number: '3A', occupied: false, rent: 1600, rooms: { bedrooms: 2, bathrooms: 1, squareFeet: 860 } },
   { number: '3B', occupied: true, rent: 2050 },
   { number: '3C', occupied: true, rent: 2050 },
   { number: '4A', occupied: true, rent: 2100 },
@@ -145,6 +100,7 @@ const harbor: UnitSeed[] = harborNumbers.map((number, index) => ({
   rent: index === 23 ? 2240 : 1750,
   ...(number === '12A' ? { tenant: 'Marcus Okafor', email: 'marcus.okafor@example.com' } : {}),
   ...(number === '5' ? { tenant: 'Sofia Nguyen', email: 'sofia.nguyen@example.com' } : {}),
+  ...(number === '22' ? { rooms: { bedrooms: 1, bathrooms: 1, squareFeet: 690 } } : {}),
   ...(number === '306' ? { tenant: 'Mina Patel', email: 'mina.patel@example.com' } : {}),
 }));
 const cedar: UnitSeed[] = Array.from({ length: 8 }, (_, index) => ({
@@ -246,7 +202,7 @@ const shortDate = (date: Date) =>
 const sampleRepairs = (days: SampleDays) =>
   [
     {
-      photo: [[191, 211, 225], [104, 140, 163]],
+      hue: 'blue',
       request: {
         id: 'seed-request-maple-4b',
         propertyId: 'seed-property-maple',
@@ -259,7 +215,7 @@ const sampleRepairs = (days: SampleDays) =>
       },
     },
     {
-      photo: [[228, 226, 204], [149, 151, 144]],
+      hue: 'sun',
       request: {
         id: 'seed-maint-light',
         propertyId: 'seed-property-elm',
@@ -271,7 +227,7 @@ const sampleRepairs = (days: SampleDays) =>
       },
     },
     {
-      photo: [[216, 224, 233], [143, 158, 176]],
+      hue: 'grape',
       request: {
         id: 'seed-maint-window',
         propertyId: 'seed-property-harbor',
@@ -285,7 +241,7 @@ const sampleRepairs = (days: SampleDays) =>
       },
     },
     {
-      photo: [[206, 223, 232], [126, 159, 175]],
+      hue: 'aqua',
       request: {
         id: 'seed-maint-ac',
         propertyId: 'seed-property-cedar',
@@ -299,7 +255,7 @@ const sampleRepairs = (days: SampleDays) =>
       },
     },
     {
-      photo: [[223, 223, 218], [159, 161, 157]],
+      hue: 'coral',
       request: {
         id: 'seed-maint-tile',
         propertyId: 'seed-property-maple',
@@ -313,7 +269,7 @@ const sampleRepairs = (days: SampleDays) =>
       },
     },
     {
-      photo: [[212, 221, 223], [123, 143, 149]],
+      hue: 'mint',
       request: {
         id: 'seed-maint-lock',
         propertyId: 'seed-property-harbor',
@@ -329,6 +285,54 @@ const sampleRepairs = (days: SampleDays) =>
     },
   ] as const;
 
+/** Two of the homes that are free have a page for everybody. */
+const sampleListings = (days: SampleDays) => [
+  {
+    unitId: 'seed-unit-maple-7',
+    slug: '2-bed-apartment-in-austin-m3ka',
+    since: days.ago(16, '10:00'),
+    says: {
+      deposit: 1600,
+      moveInFee: 150,
+      pets: 'CATS',
+      text: 'Third floor, with morning light in the living room and a kitchen big enough for a table.\n\nThe laundry is in the home, and one parking space comes with it. South Congress is a ten-minute walk away.',
+    },
+    photos: ['seed-doc-unit-3a-living', 'seed-doc-unit-3a-kitchen', 'seed-doc-unit-3a-bedroom', 'seed-doc-maple-cover', 'seed-doc-maple-lobby'],
+    questions: [
+      {
+        id: 'seed-question-rohan',
+        name: 'Rohan Das',
+        email: 'rohan.das@example.com',
+        text: 'Could I see the apartment on Saturday?',
+        createdAt: days.ago(6, '09:30'),
+        answeredAt: days.ago(5, '11:00'),
+      },
+    ],
+  },
+  {
+    unitId: 'seed-unit-harbor-22',
+    slug: '1-bed-apartment-in-austin-h7vq',
+    since: days.ago(4, '16:00'),
+    says: {
+      deposit: 1750,
+      freeOn: days.first(1),
+      pets: 'BOTH',
+      text: 'A corner loft on the sixth floor, with tall windows on two sides.\n\nThe gym and the roof deck are open every day.',
+    },
+    photos: ['seed-doc-harbor-22-living', 'seed-doc-harbor-22-kitchen', 'seed-doc-harbor-22-bedroom', 'seed-doc-harbor-cover'],
+    questions: [
+      {
+        id: 'seed-question-grace',
+        name: 'Grace Turner',
+        email: 'grace.turner@example.com',
+        phone: '(512) 555-0188',
+        text: 'Is the gym open in the evening, and does a parking space come with it?',
+        createdAt: days.ago(1, '18:20'),
+      },
+    ],
+  },
+] as const;
+
 type SampleFile = Omit<
   Prisma.DocumentCreateManyInput,
   'organizationId' | 'storageKey' | 'sizeBytes'
@@ -338,11 +342,21 @@ type SampleFile = Omit<
 function sampleFiles(days: SampleDays): SampleFile[] {
   const { startDate, endDate } = alexTerm(days);
   const checked = days.before(startDate, 11, '11:00');
-  const image = (top: Color, bottom: Color) => ({
+  const image = (scene: SceneName, hue: Hue) => ({
     kind: 'PHOTO' as const,
     mimeType: 'image/png',
-    body: gradientPng(top, bottom),
+    body: picturePng(scene, hue),
   });
+  const rooms = (id: string, unitId: string, hue: Hue) =>
+    (['living', 'kitchen', 'bedroom'] as const).map((room, index) => ({
+      id: `${id}-${room}`,
+      unitId,
+      name: `${room}.png`,
+      ...image(room, hue),
+      isCover: index === 0,
+      sortOrder: index,
+      createdAt: days.ago(20, '12:00'),
+    }));
   return [
     {
       id: 'seed-doc-alex-lease',
@@ -405,7 +419,7 @@ function sampleFiles(days: SampleDays): SampleFile[] {
       id: 'seed-doc-maple-cover',
       propertyId: 'seed-property-maple',
       name: 'maple-court-front.png',
-      ...image([201, 223, 255], [58, 94, 168]),
+      ...image('apartment', 'blue'),
       isCover: true,
       caption: 'Maple Court street view',
       createdAt: days.before(startDate, 183, '12:00'),
@@ -414,7 +428,7 @@ function sampleFiles(days: SampleDays): SampleFile[] {
       id: 'seed-doc-maple-lobby',
       propertyId: 'seed-property-maple',
       name: 'maple-court-lobby.png',
-      ...image([255, 226, 189], [168, 112, 58]),
+      ...image('entry', 'blue'),
       caption: 'Lobby',
       createdAt: days.before(startDate, 182, '12:00'),
     },
@@ -422,20 +436,46 @@ function sampleFiles(days: SampleDays): SampleFile[] {
       id: 'seed-doc-unit-4b-photo',
       unitId: 'seed-unit-maple-11',
       name: 'unit-4b-living-room.png',
-      ...image([214, 240, 214], [74, 140, 96]),
+      ...image('living', 'mint'),
       isCover: true,
       caption: 'Living room',
       createdAt: days.before(startDate, 16, '12:00'),
     },
-    ...sampleRepairs(days).map(({ photo, request: { id, unitId, createdAt } }) => ({
+    ...rooms('seed-doc-unit-3a', 'seed-unit-maple-7', 'coral'),
+    {
+      id: 'seed-doc-harbor-cover',
+      propertyId: 'seed-property-harbor',
+      name: 'harbor-view-lofts.png',
+      ...image('apartment', 'aqua'),
+      isCover: true,
+      createdAt: days.ago(20, '11:00'),
+    },
+    ...rooms('seed-doc-harbor-22', 'seed-unit-harbor-22', 'grape'),
+    ...sampleRepairs(days).map(({ hue, request: { id, unitId, createdAt } }) => ({
       id: `${id}-photo`,
       unitId,
       name: `${id}.png`,
-      ...image(photo[0], photo[1]),
+      ...image('repair', hue),
       createdAt,
     })),
   ];
 }
+
+/** The copies of the photos that everybody sees, and what the database knows of them. */
+async function sampleCopies(days: SampleDays, files: SampleFile[], storage: StorageAdapter) {
+  const copies: Prisma.ListingPhotoCreateManyListingInput[] = [];
+  for (const { photos } of sampleListings(days))
+    for (const [position, documentId] of photos.entries()) {
+      const id = `${documentId}-copy`;
+      const { body } = files.find((file) => file.id === documentId)!;
+      const [large, small] = (await webPictures(body, Object.values(PHOTO_WIDTHS)))!;
+      for (const [size, picture] of Object.entries({ large, small }))
+        await storage.put(photoKey(organizationId, id, size as PhotoSize), picture!.body, 'image/jpeg');
+      copies.push({ id, documentId, position, width: large!.width, height: large!.height });
+    }
+  return copies;
+}
+type SampleCopy = Awaited<ReturnType<typeof sampleCopies>>[number];
 
 async function main() {
   // Sample data that is there already is left as it is, with the days it was made for.
@@ -447,8 +487,9 @@ async function main() {
   const files = sampleFiles(days);
   const storage = createStorageAdapter(process.env);
   for (const { id, body, mimeType } of files) await storage.put(`seed/${id}`, body, mimeType);
+  const copies = await sampleCopies(days, files, storage);
   if (!earlier)
-    await prisma.$transaction((tx) => createSample(tx, days, files), {
+    await prisma.$transaction((tx) => createSample(tx, days, files, copies), {
       maxWait: 10_000,
       timeout: 120_000,
     });
@@ -464,15 +505,21 @@ async function main() {
   console.log(
     earlier
       ? `The sample data from ${written(earlier.createdAt, { month: 'long', year: 'numeric' })} is still there. To start over, delete it first: npm run db:reset, or scripts\\start.ps1 -ResetDatabase.`
-      : 'Seeded 4 properties, 45 units, 41 occupied leases, 4 applications, charges, payments and property payouts.',
+      : 'Seeded 4 properties, 45 units, 41 occupied leases, 2 listings, 4 applications, charges, payments and property payouts.',
   );
 }
 
-async function createSample(tx: Prisma.TransactionClient, days: SampleDays, files: SampleFile[]) {
+async function createSample(
+  tx: Prisma.TransactionClient,
+  days: SampleDays,
+  files: SampleFile[],
+  copies: SampleCopy[],
+) {
   await tx.organization.create({
     data: {
       id: organizationId,
-      name: 'RocketRental Demo',
+      name: company,
+      listingSlug: slugOf(company),
       minIncomeTimes: 3,
       minCreditScore: 650,
     },
@@ -549,6 +596,7 @@ async function createSample(tx: Prisma.TransactionClient, days: SampleDays, file
         floor: floorFor(slug, item.number, index),
         amenities: amenitiesByProperty[slug] ?? [],
         isImplicit: property.type === 'SINGLE_UNIT',
+        ...item.rooms,
       });
       if (!item.occupied) continue;
 
@@ -703,6 +751,26 @@ async function createSample(tx: Prisma.TransactionClient, days: SampleDays, file
       sizeBytes: body.byteLength,
     })),
   });
+  for (const { unitId, slug, since, says, photos, questions } of sampleListings(days))
+    await tx.listing.create({
+      data: {
+        ...says,
+        id: `seed-listing-${slug}`,
+        organizationId,
+        unitId,
+        slug,
+        openSince: since,
+        openedById: 'seed-jordan-mills',
+        phone: '(512) 555-0100',
+        createdAt: since,
+        photos: {
+          createMany: {
+            data: copies.filter(({ documentId }) => photos.some((id) => id === documentId)),
+          },
+        },
+        questions: { createMany: { data: [...questions] } },
+      },
+    });
   await tx.vendor.createMany({
     data: [
       { id: 'seed-vendor-northstar', name: 'Northstar Repairs', trade: 'General repairs' },

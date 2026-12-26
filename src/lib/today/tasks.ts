@@ -90,6 +90,7 @@ const RANKS = [
   'late',
   'visited',
   'repair',
+  'asked',
   'sign',
   'answered',
   'ended',
@@ -181,6 +182,12 @@ function tasksAt(
       where: [building.name, draft.who].filter(Boolean),
       when: `From ${monthDay(draft.from)}`,
       act: { label: 'Open', href: `/leases/new?draft=${draft.id}` },
+    });
+  if (home.asked && !starts && !lease?.next)
+    waits('asked', 'leases', home.asked.since, {
+      what: count(home.asked.count, 'question'),
+      where: [building.name, 'Listing'],
+      act: { label: 'Answer', href: leasing },
     });
   if (open && !draft && (!lease || lease.leaves)) {
     if (chosen)

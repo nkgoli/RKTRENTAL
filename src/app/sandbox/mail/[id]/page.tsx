@@ -22,6 +22,8 @@ const SHOWN: MailKind[] = [
   'LEASE_SIGN',
   'LEASE_SIGNED',
   'RENEWAL_OFFER',
+  'LISTING_QUESTION',
+  'APPLICATION',
   'AUTOPAY',
   'TEST',
   ...NOTICE_KINDS,

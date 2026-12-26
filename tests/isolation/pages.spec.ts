@@ -20,6 +20,11 @@ type Page = {
 };
 /** Has nothing of a landlord, or is meant for whoever has the link to it. */
 type Nobodys = { nobodys: string };
+/** Is there for everybody, and says of a landlord what they published and nothing else. */
+type Everybodys = {
+  everybodys: (listing: Office['listing']) => string;
+  shows: (keyof Office['listing'])[];
+};
 
 const home = (of: Office) => ({ property: of.property.court, unit: of.unit.signed });
 const place = (of: Office) => ({ propertyId: of.property.court, unitId: of.unit.signed });
@@ -34,7 +39,7 @@ const building = (name: string): Page[] => [
     }),
   },
 ];
-const pages: Record<string, Page | Page[] | Nobodys> = {
+const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
   '/': { nobodys: 'It leads to the first page of whoever asks.' },
   '/accounts': { nobodys: 'It lists the accounts of whoever asks.' },
   '/applications': {
@@ -51,6 +56,7 @@ const pages: Record<string, Page | Page[] | Nobodys> = {
     send: (of) => ({ query: toLet(of) }),
   },
   '/apply/[token]': { nobodys: 'Whoever has the link was invited.' },
+  '/apply/[token]/email': { nobodys: 'It shows an email that a sandbox doesn’t send.' },
   '/dashboard': {},
   '/documents': [
     {},
@@ -177,6 +183,22 @@ const pages: Record<string, Page | Page[] | Nobodys> = {
   '/recover': { nobodys: 'It knows nobody.' },
   '/recover/[token]': { nobodys: 'Whoever has the link has got it by email.' },
   '/rent-analysis': [{}, { send: (of) => ({ query: home(of) }) }],
+  '/rent/[landlord]': {
+    everybodys: ({ landlord }) => `/rent/${landlord}`,
+    shows: ['photo', 'rent'],
+  },
+  '/rent/[landlord]/[home]': {
+    everybodys: ({ landlord, home }) => `/rent/${landlord}/${home}`,
+    shows: ['photo', 'rent', 'deposit', 'fee'],
+  },
+  '/rent/[landlord]/[home]/apply': {
+    everybodys: ({ landlord, home }) => `/rent/${landlord}/${home}/apply`,
+    shows: ['photo', 'rent'],
+  },
+  '/rent/[landlord]/[home]/ask': {
+    everybodys: ({ landlord, home }) => `/rent/${landlord}/${home}/ask`,
+    shows: ['photo', 'rent'],
+  },
   '/rent-comps': [{}, { send: (of) => ({ query: { unit: of.unit.vacant } }) }],
   '/repairs': { works: ['tenant', 'neighbor'] },
   '/repairs/new': { works: ['tenant', 'neighbor'] },
@@ -283,6 +305,32 @@ async function look(name: string, { send }: Page, with_: APIRequestContext, of: 
 
 for (const [name, given] of Object.entries(pages)) {
   if ('nobodys' in given) continue;
+  if ('everybodys' in given) {
+    test(name, async () => {
+      const { everybodys, shows } = given;
+      const look = async (with_: APIRequestContext, listing: Office['listing']) => {
+        const response = await with_.get(everybodys(listing));
+        const told = secretsIn(await response.text(), secrets);
+        return { status: response.status() < 500, told: told.sort() };
+      };
+      // Their name stands on it as well.
+      const published = [secrets.word, ...shows.map((one) => theirs.listing[one])].sort();
+      const { landlord, home } = theirs.listing;
+      for (const with_ of [
+        signedOut,
+        as(ours, 'manager'),
+        as(ours, 'tenant'),
+        as(theirs, 'tenant'),
+      ]) {
+        expect(await look(with_, theirs.listing)).toEqual({ status: true, told: published });
+        // There is no such home at the address of another landlord.
+        expect(await look(with_, { ...ours.listing, home })).toEqual({ status: true, told: [] });
+        const { told } = await look(with_, { ...ours.listing, landlord });
+        expect(told).toEqual(name.includes('[home]') ? [secrets.word] : published);
+      }
+    });
+    continue;
+  }
   for (const [n, page] of [given].flat().entries())
     test(`${name}${n ? ` ${n + 1}` : ''}`, async () => {
       const { works = ['manager'] } = page;

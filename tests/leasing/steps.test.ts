@@ -13,7 +13,17 @@ import {
   type Row,
 } from '@/lib/leasing/steps';
 import { home, TODAY, until, vacant } from '../homes/sample';
-import { applicant, leasing, offer, paper, toFill, toRenew } from './sample';
+import {
+  applicant,
+  invitedAs,
+  leasing,
+  listed,
+  offer,
+  paper,
+  question,
+  toFill,
+  toRenew,
+} from './sample';
 
 const line = ({ at, text, status, who, act, done, mark }: Row) =>
   [at, text, status, who, act?.label ?? done ?? '', mark].join(' | ');
@@ -36,6 +46,8 @@ describe('which homes are in Leasing', () => {
       home('c', until('2027-05-31', null, '2027-05-31')),
       home('d', until('2027-01-31', next(false))),
       home('e', { ...until('2027-01-31'), draft: draft(false) }),
+      // Still offered to everybody, whoever lives there.
+      home('f', { listed: '2026-12-20' }),
     ]) {
       expect(isToFill(one), one.id).toBe(true);
       expect(isToRenew(one, TODAY), one.id).toBe(false);
@@ -61,11 +73,8 @@ describe('which homes are in Leasing', () => {
 });
 
 describe('how far a home is', () => {
-  it('goes from listed to moving in', () => {
-    const invited = [
-      { id: 'i1', name: 'Ann', state: 'sent' as const, sent: TODAY },
-      { id: 'i2', name: 'Bob', state: 'expired' as const, sent: null },
-    ];
+  it('goes from vacant to moving in', () => {
+    const invited = [invitedAs('ann'), invitedAs('bob', { state: 'expired', sent: null })];
     const chosen = applicant('mia', { chosen: '2026-12-23' });
     expect(
       said(
@@ -85,10 +94,10 @@ describe('how far a home is', () => {
         toFill('k', { paper: paper({ state: 'signed' }) }),
       ),
     ).toEqual([
-      '0 | Vacant | Vacant | $1,850 a month | Invite | vacant',
-      '0 | Since Oct 1 | Vacant | No rent set | Invite | vacant',
-      '0 | From Mar 1 | Free Mar 1 | $1,850 a month | Invite | ends',
-      '0 | 1 invited | Vacant | $1,850 a month | Invite | vacant',
+      '0 | Vacant | Vacant | $1,850 a month | List | vacant',
+      '0 | Since Oct 1 | Vacant | No rent set | List | vacant',
+      '0 | From Mar 1 | Free Mar 1 | $1,850 a month | List | ends',
+      '0 | 1 invited | Vacant | $1,850 a month | List | vacant',
       '1 | 1 applicant | 1 applicant | $1,850 a month | Review | vacant',
       '1 | 2 applicants | 2 applicants | $1,850 a month | Compare | vacant',
       '2 | Yesterday | Chosen | Mia Lee | Write lease | vacant',
@@ -96,6 +105,32 @@ describe('how far a home is', () => {
       '3 | Draft | Lease to finish | Mia Chen | Open lease | vacant',
       '3 | 1 of 3 signed | 1 of 3 signed | Mia Chen | Open lease | vacant',
       '4 | Feb 1 | Moves in Feb 1 | Mia Chen |  | paid',
+    ]);
+  });
+
+  it('says that everybody can see it, and who waits for an answer', () => {
+    const listing = listed();
+    const over = question('cy', { answered: true });
+    const invited = [invitedAs('ann'), invitedAs('bob')];
+    expect(
+      said(
+        toFill('a', { listing }),
+        toFill('b', { listing, free: '2026-10-01', invited }),
+        toFill('c', { listing, invited, questions: [question('dee'), over] }),
+        toFill('d', { listing, questions: [question('dee'), question('ed'), over] }),
+        // Closed since then, but they still wait.
+        toFill('e', { questions: [question('dee')] }),
+        toFill('f', { questions: [over] }),
+        toFill('g', { listing, questions: [question('dee')], applicants: [applicant('ann')] }),
+      ).map((line) => line.split(' | ').filter((_, index) => [0, 1, 4].includes(index))),
+    ).toEqual([
+      ['0', 'Listed', 'Invite'],
+      ['0', 'Listed · 2 invited', 'Invite'],
+      ['0', 'Listed · 1 question', 'Answer'],
+      ['0', 'Listed · 2 questions', 'Answer'],
+      ['0', '1 question', 'Answer'],
+      ['0', 'Vacant', 'List'],
+      ['1', '1 applicant', 'Review'],
     ]);
   });
 

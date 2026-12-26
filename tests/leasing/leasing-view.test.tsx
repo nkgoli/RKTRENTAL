@@ -39,7 +39,7 @@ import { ToastProvider } from '@/components/ui';
 import type { Leasing } from '@/lib/leasing/types';
 import { TODAY } from '../homes/sample';
 import { pressButton } from '../press';
-import { applicant, leasing, offer, paper, toFill, toRenew } from './sample';
+import { applicant, invitedAs, leasing, listed, offer, paper, toFill, toRenew } from './sample';
 
 const mia = applicant('mia');
 const bo = applicant('bo', {
@@ -120,7 +120,7 @@ describe('Leasing', () => {
     expect(words(screen.getAllByRole('heading'))).toEqual(['Leasing', 'To fill', 'To renew']);
     expect(rows('To fill')).toEqual([
       '1AMaple Court$1,850 a month | Applied · 2 applicants | Compare',
-      '1BMaple Court$1,850 a month | Listed · Since Oct 1 | Invite',
+      '1BMaple Court$1,850 a month | Vacant · Since Oct 1 | List',
     ]);
     expect(rows('To renew')).toEqual([
       '2AMaple CourtAlex Rivera | Ending · Jan 31 | Offer',
@@ -131,7 +131,7 @@ describe('Leasing', () => {
       screen.getAllByRole('button', { name: /: Maple Court/ }).map((one) => one.ariaLabel),
     ).toEqual([
       'Compare: Maple Court 1A',
-      'Invite: Maple Court 1B',
+      'List: Maple Court 1B',
       'Offer: Maple Court 2A',
       'Remind: Maple Court 2B',
     ]);
@@ -163,17 +163,25 @@ describe('Leasing', () => {
       return deeds(no);
     };
     const chosen = applicant('mia', { chosen: TODAY });
+    const listing = listed();
     expect(lets('1A', toFill('1a'))).toEqual([
+      ['List', 'Invite'],
+      ['Write lease', 'Add tenants', 'Applications', 'Details'],
+    ]);
+    expect(lets('1A', toFill('1a', { listing }))).toEqual([
       ['Invite', 'Write lease'],
       ['Add tenants', 'Applications', 'Details'],
     ]);
     expect(lets('1A', toFill('1a', { applicants: [mia] }))).toEqual([
       ['Invite'],
-      ['Write lease', 'Add tenants', 'Applications', 'Details'],
+      ['List', 'Write lease', 'Add tenants', 'Applications', 'Details'],
+    ]);
+    expect(lets('1A', toFill('1a', { listing, applicants: [mia] }))[1]).toEqual([
+      ...['Write lease', 'Add tenants', 'Applications', 'Details'],
     ]);
     expect(lets('1A', toFill('1a', { applicants: [chosen] }))).toEqual([
       ['Write lease'],
-      ['Invite', 'Add tenants', 'Applications', 'Details'],
+      ['Invite', 'List', 'Add tenants', 'Applications', 'Details'],
     ]);
     expect(lets('1A', toFill('1a', { paper: paper() }))).toEqual([
       ['Open lease'],
@@ -316,9 +324,8 @@ describe('the applicants of a home', () => {
 
 describe('inviting somebody', () => {
   it('sends one email, however often it is pressed', async () => {
-    show();
-    await pressButton('Invite: Maple Court 1B');
-    expect(address()).toBe('/leasing?home=1b');
+    show('/leasing?home=1b');
+    await userEvent.click(beside('1B').getByRole('button', { name: 'Invite' }));
     const name = beside('1B').getByLabelText('Full name');
     mocks.invite.mockResolvedValueOnce({ problems: { email: 'Enter an email address.' } });
     await userEvent.type(name, 'Priya Raman');
@@ -327,7 +334,7 @@ describe('inviting somebody', () => {
     await waitFor(() => expect(document.activeElement).toBe(email));
     await userEvent.type(email, 'priya@example.com');
     mocks.invite.mockResolvedValueOnce({ saved: true, id: 'inv', mail: 'test' });
-    const invited = [{ id: 'inv', name: 'Priya Raman', state: 'unsent' as const, sent: TODAY }];
+    const invited = [invitedAs('inv', { name: 'Priya Raman', state: 'unsent' })];
     mocks.load.mockResolvedValue(leasing([toFill('1b', { invited })]));
     await pressButton('Send invitation');
     const toast = (await screen.findByText('Invitation recorded, not sent')).closest('[role]')!;

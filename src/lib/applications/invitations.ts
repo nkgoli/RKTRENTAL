@@ -1,6 +1,10 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import type { AuthSession } from '@/lib/auth/session';
+import { lastLeases } from '@/lib/leasing/applicants';
+import { titleOf } from '@/lib/listings/offered';
+import { mailHtml, mailSubject, mailText, type MailContent } from '@/lib/mail/layout';
+import { applyMail } from '@/lib/mail/messages';
 import {
   boundedSend,
   reminderTransport,
@@ -11,6 +15,7 @@ import {
   applicantInput,
   createInvitationInput,
   createInvitationToken,
+  FROM_LISTING,
   invitationLink,
   invitationOrigin,
   InvitationError,
@@ -18,23 +23,28 @@ import {
   managerInvitationInput,
   tokenHash,
   type InvitationEnvironment,
+  type InvitedBy,
 } from './invitation-policy';
-import { unitName } from '@/lib/properties/format';
+import { unitLabel } from '@/lib/properties/format';
 
 export type Manager = Pick<AuthSession, 'role' | 'organizationId' | 'subjectId'>;
-function manager(actor: Manager) {
-  if (actor.role !== 'MANAGER' || !actor.organizationId || !actor.subjectId)
+/** Only managers invite. */
+export function invitedBy(actor: Manager): InvitedBy {
+  const { role, organizationId, subjectId } = actor;
+  if (role !== 'MANAGER' || !organizationId || !subjectId)
     throw new InvitationError('Manager access required.', 403);
+  return { organizationId, createdBy: subjectId };
 }
-const include = {
-  unit: { include: { property: true } },
+export const invitationParts = {
+  organization: { select: { name: true } },
+  unit: { include: { property: true, listing: { select: { showsAddress: true } } } },
   attempts: { orderBy: { createdAt: 'desc' as const }, take: 10 },
-};
+} satisfies Prisma.ApplicationInvitationInclude;
 export async function getManagerInvitation(actor: Manager, id: string, client: PrismaClient = db) {
-  manager(actor);
+  invitedBy(actor);
   const row = await client.applicationInvitation.findFirst({
     where: { id, organizationId: actor.organizationId },
-    include,
+    include: invitationParts,
   });
   if (!row) throw new InvitationError('Invitation not found.', 404);
   return row;
@@ -44,36 +54,47 @@ async function lock(tx: Prisma.TransactionClient, id: string, organizationId?: s
     await tx.$queryRaw`SELECT id FROM "ApplicationInvitation" WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`;
   else await tx.$queryRaw`SELECT id FROM "ApplicationInvitation" WHERE id = ${id} FOR UPDATE`;
 }
+/** Asked before the last tenants moved in: that was about another time the home was free. */
+async function isPast(
+  tx: Prisma.TransactionClient,
+  { organizationId, unitId, createdAt }: Prisma.ApplicationInvitationGetPayload<object>,
+) {
+  const last = (await lastLeases(organizationId, [unitId], new Date(), tx)).get(unitId);
+  return Boolean(last && createdAt < last.startDate);
+}
 export async function createInvitation(
   actor: Manager,
   raw: unknown,
   client: PrismaClient = db,
   env: InvitationEnvironment = process.env,
 ) {
-  manager(actor);
+  return addInvitation(invitedBy(actor), raw, client, env);
+}
+/** An invitation for somebody, or the one they have already. */
+export async function addInvitation(
+  { organizationId, createdBy }: InvitedBy,
+  raw: unknown,
+  client: PrismaClient = db,
+  env: InvitationEnvironment = process.env,
+) {
   const input = createInvitationInput.parse(raw);
   invitationOrigin(env);
   const token = createInvitationToken(env);
   return client.$transaction(async (tx) => {
     // Serialize duplicate creation for this organization; unique constraints remain the final guard.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${actor.organizationId}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${organizationId}))`;
     const unit = await tx.unit.findFirst({
       where: {
         id: input.unitId,
         propertyId: input.propertyId,
-        organizationId: actor.organizationId,
-        property: { archivedAt: null, organizationId: actor.organizationId },
+        organizationId,
+        property: { archivedAt: null, organizationId },
       },
     });
     if (!unit)
       throw new InvitationError('Choose a unit in an active property in your organization.', 404);
     const replay = await tx.applicationInvitation.findUnique({
-      where: {
-        organizationId_requestKey: {
-          organizationId: actor.organizationId,
-          requestKey: input.requestKey,
-        },
-      },
+      where: { organizationId_requestKey: { organizationId, requestKey: input.requestKey } },
     });
     if (replay) {
       if (
@@ -84,36 +105,70 @@ export async function createInvitation(
         throw new InvitationError('This request was already used. Reload the form.', 409);
       return replay;
     }
-    return tx.applicationInvitation.upsert({
-      where: {
-        organizationId_unitId_applicantEmail: {
-          organizationId: actor.organizationId,
-          unitId: unit.id,
-          applicantEmail: input.email,
-        },
-      },
-      update: {},
-      create: {
-        organizationId: actor.organizationId,
-        unitId: unit.id,
-        applicantName: input.fullName,
-        applicantEmail: input.email,
-        createdBy: actor.subjectId,
-        requestKey: input.requestKey,
-        ...token,
-        expiresAt: new Date(Date.now() + INVITATION_LIFETIME_MS),
+    const own = { organizationId, unitId: unit.id, applicantEmail: input.email };
+    const earlier = await tx.applicationInvitation.findUnique({
+      where: { organizationId_unitId_applicantEmail: own },
+    });
+    if (earlier && !(await isPast(tx, earlier))) return earlier;
+    const now = new Date();
+    const fresh = {
+      applicantName: input.fullName,
+      createdBy,
+      requestKey: input.requestKey,
+      ...token,
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + INVITATION_LIFETIME_MS),
+    };
+    if (!earlier) return tx.applicationInvitation.create({ data: { ...own, ...fresh } });
+    // It begins again. The application that came of it then stays as it is.
+    return tx.applicationInvitation.update({
+      where: { id: earlier.id },
+      data: {
+        ...fresh,
+        generation: { increment: 1 },
+        draftName: null,
+        draft: Prisma.DbNull,
+        draftSavedAt: null,
+        submittedAt: null,
+        applicationId: null,
       },
     });
   });
 }
+/** They asked for the link themselves, and may not know more of the home than its page says. */
+const asked = ({ createdBy }: Pick<InvitedBy, 'createdBy'>) => createdBy === FROM_LISTING;
+type InvitedTo = Pick<InvitedBy, 'createdBy'> & {
+  unit: Parameters<typeof titleOf>[0] & {
+    property: { name: string };
+    listing: { showsAddress: boolean } | null;
+  };
+};
+/** What the home is called for whoever applies. */
+export const invitedHome = (row: InvitedTo): string =>
+  asked(row)
+    ? titleOf(row.unit, row.unit.listing?.showsAddress ?? false)
+    : unitLabel(row.unit.property, row.unit);
+export const invitationMail = (
+  row: InvitedTo & { applicantName: string; expiresAt: Date; organization: { name: string } },
+  url: string,
+): MailContent =>
+  applyMail({
+    home: invitedHome(row),
+    url,
+    until: row.expiresAt,
+    invited: asked(row) ? undefined : row.applicantName,
+    from: row.organization.name,
+  });
 export function invitationMessage(
   row: Awaited<ReturnType<typeof getManagerInvitation>>,
   env: InvitationEnvironment = process.env,
 ) {
-  const location = `${row.unit.property.name} · ${row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number)}`;
+  const content = invitationMail(row, invitationLink(row.tokenCipher, env));
   return {
-    subject: `Your rental application for ${location}`,
-    body: `Hello ${row.applicantName},\n\nYou are invited to apply for ${location}.\n\nReview and submit your application: ${invitationLink(row.tokenCipher, env)}\n\nThis private link expires ${row.expiresAt.toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })}. Keep it private; anyone with this link can complete this application.\n\nSubmitting does not authorize screening or guarantee approval. If you did not expect this invitation, contact the property manager.`,
+    subject: mailSubject(content),
+    body: mailText(content),
+    html: mailHtml(content),
+    senderName: content.from,
   };
 }
 export async function manageInvitation(
@@ -124,14 +179,24 @@ export async function manageInvitation(
   env: InvitationEnvironment = process.env,
   transportFactory = reminderTransport,
 ) {
-  manager(actor);
+  return changeInvitation(invitedBy(actor), id, raw, client, env, transportFactory);
+}
+/** Sends its email, or gives it a new link once the old one has run out. */
+export async function changeInvitation(
+  { organizationId, createdBy }: InvitedBy,
+  id: string,
+  raw: unknown,
+  client: PrismaClient = db,
+  env: InvitationEnvironment = process.env,
+  transportFactory = reminderTransport,
+) {
   const input = managerInvitationInput.parse(raw);
   let transport: ReminderTransport | undefined;
   const prepared = await client.$transaction(async (tx) => {
-    await lock(tx, id, actor.organizationId);
+    await lock(tx, id, organizationId);
     const row = await tx.applicationInvitation.findFirst({
-      where: { id, organizationId: actor.organizationId },
-      include,
+      where: { id, organizationId },
+      include: invitationParts,
     });
     if (!row) throw new InvitationError('Invitation not found.', 404);
     const replay = await tx.applicationInvitationAttempt.findUnique({
@@ -186,7 +251,7 @@ export async function manageInvitation(
     const message = invitationMessage(row, env);
     let unavailable = false;
     try {
-      transport = await transportFactory(actor.organizationId, 'EMAIL', client, env);
+      transport = await transportFactory(organizationId, 'EMAIL', client, env);
     } catch {
       unavailable = true;
     }
@@ -195,7 +260,7 @@ export async function manageInvitation(
         invitationId: id,
         generation: row.generation,
         requestKey: input.requestKey,
-        createdBy: actor.subjectId,
+        createdBy,
         status: unavailable ? 'UNCONFIGURED' : 'SENDING',
         provider: transport?.name,
         errorCode: unavailable ? 'TRANSPORT_UNAVAILABLE' : null,
@@ -225,20 +290,16 @@ export async function getApplicantInvitation(token: string, client: PrismaClient
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const row = await client.applicationInvitation.findUnique({
     where: { tokenHash: tokenHash(token) },
-    include: {
-      unit: {
-        include: {
-          property: {
-            include: { _count: { select: { units: { where: { status: { not: 'ARCHIVED' } } } } } },
-          },
-        },
-      },
-    },
+    include: invitationParts,
   });
   if (!row || row.expiresAt <= new Date() || row.unit.property.archivedAt) return null;
   return row;
 }
-export async function completeInvitation(raw: unknown, client: PrismaClient = db) {
+/** Keeps what they filled in, or hands it in. `application` is there once it has just come of it. */
+export async function completeInvitation(
+  raw: unknown,
+  client: PrismaClient = db,
+): Promise<{ submitted: boolean; application?: string }> {
   const parsed = applicantInput.safeParse(raw);
   if (!parsed.success) {
     if (parsed.error.issues.some(({ path }) => path[0] === 'fullName'))
@@ -295,6 +356,6 @@ export async function completeInvitation(raw: unknown, client: PrismaClient = db
       data: { applicationId: application.id, submittedAt: new Date(), draftName: input.fullName },
     });
     // Screening consent is deliberately absent: submitting an application is not screening authorization.
-    return { submitted: true };
+    return { submitted: true, application: application.id };
   });
 }

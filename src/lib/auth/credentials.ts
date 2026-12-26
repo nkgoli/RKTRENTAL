@@ -15,6 +15,8 @@ type FailureBucket = { count: number; windowStartedAt: number; lockedUntil: numb
 export class CredentialAttemptLimiter {
   private readonly buckets = new Map<string, FailureBucket>();
 
+  constructor(private readonly most = MAX_FAILURES) {}
+
   isLocked(keys: string[], now: number): boolean {
     return keys.some((key) => {
       const bucket = this.buckets.get(key);
@@ -33,7 +35,7 @@ export class CredentialAttemptLimiter {
           ? { count: 0, windowStartedAt: now, lockedUntil: 0 }
           : current;
       bucket.count += 1;
-      if (bucket.count >= MAX_FAILURES) bucket.lockedUntil = now + LOCKOUT_MS;
+      if (bucket.count >= this.most) bucket.lockedUntil = now + LOCKOUT_MS;
       this.buckets.set(key, bucket);
     }
     if (this.buckets.size > 10_000) {

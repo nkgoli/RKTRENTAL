@@ -1,6 +1,8 @@
 import type { ApplicationStage } from '@/lib/applications/pipeline';
 import type { Building, Home } from '@/lib/homes/types';
 import type { Cents } from '@/lib/ledger/core';
+import type { OpenListing } from '@/lib/listings/offered';
+import type { Question } from '@/lib/listings/questions';
 
 /** What a check found: nothing, or something somebody has to look at. */
 export type Finding = 'clear' | 'review';
@@ -30,6 +32,8 @@ export type Applicant = {
 export type Invited = {
   id: string;
   name: string;
+  /** They asked for the link themselves, on the page of the home. */
+  asked: boolean;
   state: 'sent' | 'unsent' | 'failed' | 'unknown' | 'expired';
   /** The day of its last email. */
   sent: string | null;
@@ -61,6 +65,9 @@ export type Opening = {
   applicants: Applicant[];
   invited: Invited[];
   paper: Paper | null;
+  /** What everybody can see of it. */
+  listing: OpenListing | null;
+  questions: Question[];
 };
 
 /** What every applicant is measured by. Null: not at all. */
@@ -72,6 +79,8 @@ export type Leasing = {
   rules: Rules;
   /** Why nobody can be invited; empty when they can. */
   noInvites: string;
+  /** The page with all homes that are offered, once there was one. */
+  page: string | null;
   /** There are homes at all. */
   any: boolean;
   openings: Opening[];

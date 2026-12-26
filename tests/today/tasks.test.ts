@@ -106,6 +106,28 @@ describe('what waits', () => {
     expect([...now, ...soon]).toEqual([]);
   });
 
+  it('is a question about a home that is offered, until somebody has signed for it', () => {
+    const asked = { count: 2, since: '2026-12-21' };
+    const { now } = listed([
+      vacant('1a', { asked, applicants: 1, applied: TODAY }),
+      home('1b', { ...until('2027-04-30', null, '2027-04-30'), asked: { ...asked, count: 1 } }),
+      vacant('2a', { asked, starts: { id: 's', from: '2027-02-01', who: 'Mia Chen' } }),
+      home('2b', { repairs: [broken('tap')] }),
+      home('3a', until('2026-12-20')),
+    ]);
+    expect(lines(now)).toEqual([
+      '2B | tap | Sunday | Assign',
+      '1A | 2 questions | Monday | Answer',
+      '1B | 1 question | Monday | Answer',
+      '3A | Lease ended | Sunday | Renew',
+      '1A | 1 applicant | Today | Review',
+    ]);
+    expect(now[1]).toMatchObject({
+      where: ['Maple Court', 'Listing'],
+      act: { href: '/leasing?home=1a' },
+    });
+  });
+
   it('is a reminder no more on the day one went out', () => {
     const { now } = listed([
       late('3a', '2026-12-01', { reminded: TODAY }),

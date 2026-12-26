@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { mailHtml, mailText } from '@/lib/mail/layout';
 import {
+  applicationMail,
+  appliedMail,
+  applyMail,
   autopayDueMail,
   autopayFailedMail,
   autopayMoreMail,
@@ -10,6 +14,7 @@ import {
   leaseEndMail,
   offerMail,
   ownerInviteMail,
+  questionMail,
   rentDueMail,
   rentLateMail,
   repairMail,
@@ -145,6 +150,76 @@ it('shows a manager what an email looks like', () => {
     subject: 'Test email from RocketRental',
     heading: 'Your email works',
     action: { label: 'Open RocketRental', url },
+  });
+});
+
+describe('emails about a home that is offered', () => {
+  const home = '1 Maple St, Unit 3A';
+  const url = 'https://rentals.example/apply/secret';
+  const until = new Date('2027-01-02T12:00:00.000Z');
+
+  it('bring the link to apply, by name only to those the landlord invited', () => {
+    const asked = applyMail({ home, url, until, from: 'Harbor Homes' });
+    expect(asked).toMatchObject({
+      subject: 'Apply for 1 Maple St, Unit 3A',
+      text: ['Here is the link you asked for. It takes a few minutes.'],
+      action: { label: 'Start application', url, private: true },
+      note: expect.stringMatching(/^This link is only for you\. It works until January 2, 2027\./),
+    });
+    expect(asked.note).toMatch(/If you didn’t ask for it, ignore this email\.$/);
+    expect(mailText(asked)).toMatch(/^Hello,\n/);
+    const invited = applyMail({ home, url, until, from: 'Harbor Homes', invited: 'Grace Turner' });
+    expect(invited.text).toEqual([`You’re invited to apply for ${home}. It takes a few minutes.`]);
+    expect(invited.note).toMatch(/If you didn’t expect this, contact the property manager\.$/);
+    expect(mailText(invited)).toMatch(/^Hello Grace Turner,\n/);
+    // The copy that is kept leads nobody into it.
+    expect(mailText(asked, { keepLink: false })).not.toContain('secret');
+  });
+
+  it('tell whoever asks again that their application arrived', () => {
+    const on = new Date('2026-12-20T12:00:00.000Z');
+    const mail = appliedMail({ home, on, from: 'Harbor Homes' });
+    expect(mail).toMatchObject({
+      heading: 'You have applied already',
+      text: ['Your application for 1 Maple St, Unit 3A arrived on December 20, 2026.'],
+      note: 'If this wasn’t you, ignore this email.',
+    });
+    expect(mail.action).toBeUndefined();
+  });
+
+  it('bring the landlord a question with all it takes to answer', () => {
+    const asked = {
+      ...{ who: 'Grace <b>Turner</b>', email: 'grace@example.com', phone: '(512) 555-0188' },
+      ...{ text: 'Is there room for two cars?\n\nWe have a dog.', home: 'Maple Court 3A' },
+      url: 'https://rentals.example/leasing?home=unit',
+    };
+    const mail = questionMail(asked);
+    expect(mail).toMatchObject({
+      subject: 'Question about Maple Court 3A',
+      text: ['Is there room for two cars?', 'We have a dog.'],
+      facts: [
+        { label: 'Email', value: 'grace@example.com' },
+        { label: 'Phone', value: '(512) 555-0188' },
+      ],
+      action: { label: 'Open', url: asked.url },
+    });
+    // Anybody can write these. In the email they are words and nothing else.
+    expect(mailHtml(mail)).not.toContain('<b>');
+    expect(questionMail({ ...asked, phone: null }).facts).toHaveLength(1);
+  });
+
+  it('say who applied, as text alone too', () => {
+    const mail = applicationMail({
+      ...{ who: 'Grace Turner', home: 'Maple Court 3A' },
+      url: 'https://rentals.example/leasing?home=unit',
+    });
+    expect(mail.subject).toBe('New application for Maple Court 3A');
+    expect(mailText(mail)).toBe(
+      [
+        ...['Hello,', 'Grace Turner applied for Maple Court 3A.'],
+        ...['Review:\nhttps://rentals.example/leasing?home=unit', 'RocketRental'],
+      ].join('\n\n'),
+    );
   });
 });
 

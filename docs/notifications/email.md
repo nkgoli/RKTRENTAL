@@ -12,6 +12,9 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 | Password reset | Whoever asks for it                              | **Forgot password?** on the sign-in page                                            |
 | Sign-up        | Whoever asks for an account                      | **Create an account** on the sign-in page                                           |
 | Autopay        | The tenant who uses it                           | It is turned on, changed or off; it has paid, or couldn't; the rent goes up         |
+| Link to apply  | Whoever asks for it                              | **Apply** on the page of a home that is listed                                      |
+| Question       | Whoever listed the home                          | Somebody asks one on its page                                                       |
+| Application    | Whoever invited them or listed the home          | Somebody applies                                                                    |
 | Test           | The manager who asks for it                      | **Send test email** in Integrations                                                 |
 
 - A tenant without a login gets one when their lease is sent. The same email lets them choose a password and then opens the lease. An owner without a password is let in the same way.
@@ -19,6 +22,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 - Answers go to the manager who sent the invite or the lease.
 - Nobody has to turn the autopay emails on, and **Email notices** in the tenant's account menu stops only the one that says it has paid. What went wrong is told for as long as that rent is open, up to 30 days. A higher rent is announced once, when it is known, with a button to confirm the new amount.
 - A sign-up email goes out once a minute and five times a day at most to the same address. Nothing that was typed in the form is in it, and the app keeps no copy.
+- Questions and applications go to every manager once whoever listed the home has left. An answer to a question goes straight to the person who asked.
 
 ## Emails that go out by themselves
 
@@ -107,6 +111,7 @@ Every email is a row in `EmailDelivery`: who it went to, its text, and `status` 
 | `src/lib/esign/notify.ts`                     | Who is emailed about a lease                                           |
 | `src/lib/notifications/notices.ts`, `run.ts`  | What goes out by itself: the rules, and what is due                    |
 | `src/lib/autopay/mail.ts`                     | What a tenant hears about their autopay                                |
+| `src/lib/listings/{apply,news}.ts`            | The link to apply, and what a landlord hears about a listing           |
 | `src/lib/mail/batch.ts`                       | Sends all of these, each once, and tries again what failed             |
 | `src/lib/notifications/daily.ts`              | The hourly look, started by `src/instrumentation.ts`                   |
 | `src/lib/notifications/reminder-transport.ts` | The SMTP connection                                                    |

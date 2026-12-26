@@ -32,6 +32,7 @@ import {
   neverStarted,
   runsThrough,
 } from '@/lib/leases/current';
+import { openParts, openSince } from '@/lib/listings/offered';
 import { floorPlan, tileNumbers } from './plan';
 import type { Draft, Home, HomeLease, Homes, MonthMark } from './types';
 
@@ -205,6 +206,8 @@ export async function loadHomes(
   const [
     charges,
     payments,
+    listings,
+    questions,
     repairs,
     drafts,
     applicants,
@@ -217,6 +220,15 @@ export async function loadHomes(
     client.charge.findMany({ where: onLease }),
     client.payment.findMany({
       where: { ...onLease, status: { in: ['SUCCEEDED', 'PENDING'] } },
+      orderBy: { createdAt: 'asc' },
+    }),
+    client.listing.findMany({
+      where: { ...inHome, openSince: { not: null } },
+      select: { unitId: true, ...openParts },
+    }),
+    client.listingQuestion.findMany({
+      where: { organizationId, answeredAt: null, listing: { unitId: { in: ids } } },
+      select: { createdAt: true, listing: { select: { unitId: true } } },
       orderBy: { createdAt: 'asc' },
     }),
     client.maintenanceRequest.findMany({
@@ -319,6 +331,8 @@ export async function loadHomes(
     ]),
   );
   const applicantsOf = Map.groupBy(applicants, ({ unitId }) => unitId);
+  const questionsOf = Map.groupBy(questions, ({ listing }) => listing.unitId);
+  const listedOf = new Map(listings.map((listing) => [listing.unitId, openSince(listing)]));
   const remindedOf = new Map(reminders.map((row) => [row.leaseId, row._max.dispatchedAt]));
   const photosOf = new Map(photos.map((row) => [row.unitId, row._count._all]));
 
@@ -330,11 +344,11 @@ export async function loadHomes(
     return lease && hasStarted(lease, now) ? { home, lease } : { home, starts: lease };
   };
 
-  /** Who wants the home next. Whoever applied before its last lease began is history. */
+  /** Who wants the home next. Whoever applied or asked before its last lease began is history. */
   function wantedBy(
     unitId: string,
     home: LeaseRow[],
-  ): Pick<Home, 'applicants' | 'applied' | 'chosen'> {
+  ): Pick<Home, 'applicants' | 'applied' | 'chosen' | 'listed' | 'asked'> {
     const last = home.findLast((lease) => hasStarted(lease, now) && !neverStarted(lease));
     const since = last?.startDate ?? new Date(0);
     const all = (applicantsOf.get(unitId) ?? []).filter(({ appliedAt }) => appliedAt >= since);
@@ -342,7 +356,11 @@ export async function loadHomes(
       all.filter(({ status }) => (status === 'APPROVED') === picked),
     );
     const [first] = chosen;
+    const listed = listedOf.get(unitId);
+    const waiting = (questionsOf.get(unitId) ?? []).filter(({ createdAt }) => createdAt >= since);
     return {
+      listed: listed ? day(listed) : null,
+      asked: waiting.length ? { count: waiting.length, since: day(waiting[0].createdAt) } : null,
       applicants: open.length,
       applied: open.length
         ? day(new Date(Math.max(...open.map(({ appliedAt }) => appliedAt.getTime()))))

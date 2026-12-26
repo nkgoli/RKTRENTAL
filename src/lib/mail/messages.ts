@@ -221,6 +221,98 @@ const dayText = (date: Date) =>
 const dateText = (date: Date) =>
   date.toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 
+type Applying = {
+  /** The home they are for. */
+  home: string;
+  /** The landlord. */
+  from: string;
+};
+
+/**
+ * The link to apply for a home. Somebody who asked for it on the home's page gets no name in it:
+ * nobody knows yet that it was them, and with a form like that others could write to whomever they
+ * like.
+ */
+export const applyMail = ({
+  home,
+  url,
+  until,
+  invited,
+  from,
+}: Applying & {
+  url: string;
+  until: Date;
+  /** Their name, when the landlord invites them. */
+  invited?: string;
+}): MailContent => ({
+  subject: `Apply for ${home}`,
+  heading: `Apply for ${home}`,
+  name: invited,
+  text: [
+    invited
+      ? `You’re invited to apply for ${home}. It takes a few minutes.`
+      : 'Here is the link you asked for. It takes a few minutes.',
+  ],
+  action: { label: 'Start application', url, private: true },
+  note: `This link is only for you. It works until ${dateText(until)}. Applying starts no screening. ${
+    invited
+      ? 'If you didn’t expect this, contact the property manager.'
+      : 'If you didn’t ask for it, ignore this email.'
+  }`,
+  from,
+});
+
+/** To somebody who asked for that link although they have applied. */
+export const appliedMail = ({ home, on, from }: Applying & { on: Date }): MailContent => ({
+  subject: `You applied for ${home}`,
+  heading: 'You have applied already',
+  text: [`Your application for ${home} arrived on ${dateText(on)}.`],
+  note: 'If this wasn’t you, ignore this email.',
+  from,
+});
+
+/** To the landlord: somebody who saw a listing wants to know something. An answer goes to them. */
+export const questionMail = ({
+  who,
+  text,
+  email,
+  phone,
+  home,
+  url,
+}: {
+  who: string;
+  text: string;
+  email: string;
+  phone: string | null;
+  home: string;
+  url: string;
+}): MailContent => ({
+  subject: `Question about ${home}`,
+  heading: `${who} asks about ${home}`,
+  text: text.split(/\n+/),
+  facts: [{ label: 'Email', value: email }, ...(phone ? [{ label: 'Phone', value: phone }] : [])],
+  action: { label: 'Open', url },
+  note: `Reply to this email to answer ${who}.`,
+  from: 'RocketRental',
+});
+
+/** To the landlord: somebody has applied. */
+export const applicationMail = ({
+  who,
+  home,
+  url,
+}: {
+  who: string;
+  home: string;
+  url: string;
+}): MailContent => ({
+  subject: `New application for ${home}`,
+  heading: 'New application',
+  text: [`${who} applied for ${home}.`],
+  action: { label: 'Review', url },
+  from: 'RocketRental',
+});
+
 /** Rent that is due soon. */
 export const rentDueMail = ({
   due,

@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { act, type ReactElement } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -21,7 +24,7 @@ vi.mock('@/app/(manager)/leases/[id]/actions', () => ({
   terminateDetailLeaseAction: mocks.terminate,
 }));
 
-import { EditTermsForm, LeaseStatusActions } from '@/app/(manager)/leases/LeaseForms';
+import { EditTermsForm, LeaseStatusActions, NoticeForm } from '@/app/(manager)/leases/LeaseForms';
 import { RentStartButton, UnchargedRent } from '@/app/(manager)/leases/[id]/RentStart';
 import { ToastProvider } from '@/components/ui';
 import type { RentStart } from '@/lib/leases/monthly';
@@ -234,5 +237,56 @@ describe('the terms of a lease without an end', () => {
     render(<EditTermsForm leaseId="l1" values={values} />);
     expect(screen.getByLabelText('End date')).toHaveProperty('value', '2026-10-31');
     expect(end().type).toBe('date');
+  });
+});
+
+describe('typing before the page has loaded its script', () => {
+  /** The page as it arrives, filled in, and then with its script. */
+  const typedInto = async (form: ReactElement, typed: Record<string, string>) => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    const page = document.body.appendChild(document.createElement('div'));
+    page.innerHTML = renderToString(form);
+    const field = (name: string) => page.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+    for (const [name, value] of Object.entries(typed)) field(name).value = value;
+    const root = await act(async () => hydrateRoot(page, form));
+    return {
+      field,
+      done: async () => {
+        await act(async () => root.unmount());
+        page.remove();
+      },
+    };
+  };
+
+  it('changes the terms of a lease', async () => {
+    const values = {
+      ...{ startDate: '2026-10-15', endDate: '2027-10-14', monthlyRent: '1850', deposit: '1850' },
+      ...{ lateFee: '75', graceDays: 5 },
+    };
+    const { field, done } = await typedInto(<EditTermsForm leaseId="l1" values={values} />, {
+      monthlyRent: '1900',
+      graceDays: '3',
+    });
+    // Another change doesn't bring the old ones back.
+    fireEvent.change(field('lateFee'), { target: { value: '60' } });
+    expect(
+      ['startDate', 'endDate', 'monthlyRent', 'deposit', 'lateFee', 'graceDays'].map(
+        (name) => field(name).value,
+      ),
+    ).toEqual(['2026-10-15', '2027-10-14', '1900', '1850', '60', '3']);
+    await done();
+  });
+
+  it('changes when a tenant gave notice', async () => {
+    const { field, done } = await typedInto(
+      <NoticeForm leaseId="l1" noticeGivenAt="2026-12-22" moveOutDate="" />,
+      { noticeGivenAt: '2026-12-01' },
+    );
+    fireEvent.change(field('moveOutDate'), { target: { value: '2027-01-31' } });
+    expect([field('noticeGivenAt').value, field('moveOutDate').value]).toEqual([
+      '2026-12-01',
+      '2027-01-31',
+    ]);
+    await done();
   });
 });

@@ -29,7 +29,8 @@ Auth is the session cookie from `src/lib/auth`; unauthenticated requests get 401
   → signed PUT URL (S3 only; `501` on local, use server upload)
 - `GET /api/files?targetType=lease&targetId=…` — list
 - `GET /api/files/:id/preview` — inline; `GET /api/files/:id/download` — attachment
-  (S3: `302` to a signed GET URL; local: streamed)
+  (S3: `302` to a signed GET URL; local: streamed). `?small` on a photo's preview
+  sends a JPEG 320 pixels wide
 - `GET /api/files/:id?meta=1` — metadata; `DELETE /api/files/:id` — managers only
 
 ## Access
@@ -41,4 +42,13 @@ with the receipts of what was spent on them; tenants only files of their own
 lease; other roles denied. Tests inject a stub `FileAccess`/`TargetLookup`
 (see `tests/storage/`), so no TODO hook remains — swap the stub there.
 
-Run tests: `npx vitest run tests/storage`
+## Photos for everybody
+
+A photo that a manager puts in a [listing](../../../docs/ux/places.md#listings) is
+copied to `org/<organization>/listing/<photo>-small.jpg` and `-large.jpg` by
+`webPictures` (`pictures.ts`, with `sharp`), without its EXIF data.
+`/rent/<landlord>/<home>/photos/<photo>-large.jpg` serves the copy to everybody
+while the listing is open. Nothing else is public. Deleting the `Document`
+deletes its copies too.
+
+Run tests: `npx vitest run tests/storage tests/listings`

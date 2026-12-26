@@ -28,11 +28,16 @@ import styles from './leasing.module.css';
 
 type Answered<Field extends string, Saved = { saved: true }> = Promise<Saved | Refused<Field>>;
 
+/** On a button that was pressed: "Sending…" */
+const under = (verb: string) =>
+  verb.startsWith('Send') ? 'Sending…' : verb === 'Publish' ? 'Publishing…' : 'Saving…';
+
 /** A form inside the panel. */
-function SaveForm<Name extends string, Saved extends object = { saved: true }>({
+export function SaveForm<Name extends string, Saved extends object = { saved: true }>({
   noun,
   title,
   verb,
+  busy = false,
   onSave,
   onSaved,
   cancel,
@@ -44,6 +49,8 @@ function SaveForm<Name extends string, Saved extends object = { saved: true }>({
   title?: string;
   /** On its button. */
   verb: string;
+  /** Something has to be done first. */
+  busy?: boolean;
   onSave: (data: FormData) => Answered<Name, Saved>;
   onSaved: (saved: Saved) => void;
   /** For a form that was opened. */
@@ -80,8 +87,8 @@ function SaveForm<Name extends string, Saved extends object = { saved: true }>({
             Cancel
           </button>
         )}
-        <button type="submit" className="btn btn-primary" disabled={pending}>
-          {pending ? (verb.startsWith('Send') ? 'Sending…' : 'Saving…') : verb}
+        <button type="submit" className="btn btn-primary" disabled={pending || busy}>
+          {pending ? under(verb) : verb}
         </button>
       </div>
     </form>
@@ -93,11 +100,14 @@ type Opened = { done: () => void; cancel: () => void };
 /** Asks somebody by email to apply for a home. */
 export function InviteForm({
   unit,
+  person,
   unavailable,
   done,
   cancel,
 }: Opened & {
   unit: string;
+  /** Somebody who is known already. */
+  person?: { name: string; email: string };
   /** Why nobody can be invited. */
   unavailable: string;
 }) {
@@ -139,10 +149,23 @@ export function InviteForm({
       {(problems) => (
         <>
           <Field label="Full name" error={problems.name}>
-            <Input name="name" autoComplete="off" maxLength={120} required />
+            <Input
+              name="name"
+              autoComplete="off"
+              maxLength={120}
+              defaultValue={person?.name}
+              required
+            />
           </Field>
           <Field label="Email" error={problems.email}>
-            <Input name="email" type="email" autoComplete="off" maxLength={254} required />
+            <Input
+              name="email"
+              type="email"
+              autoComplete="off"
+              maxLength={254}
+              defaultValue={person?.email}
+              required
+            />
           </Field>
         </>
       )}

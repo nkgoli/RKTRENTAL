@@ -13,8 +13,6 @@ import {
   seen,
   sign,
   signInTo,
-  tenantEmail,
-  tenantPassword,
   terms,
   unfold,
 } from './editor';
@@ -30,6 +28,12 @@ const owner = {
 };
 /** A term of its own per run, so a database that is kept never has two leases overlap. */
 const year = 2100 + (Math.floor(Date.now() / 1000) % 3000);
+/** Somebody of its own as well: a lease that everybody has signed stays, and so do they. */
+const dana = {
+  name: `Dana Whitlock ${year}`,
+  email: `dana-${year}@example.test`,
+  password: 'DanaDemo#2026',
+};
 
 const picker = (page: Page) => page.getByRole('region', { name: 'New lease', exact: true });
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search homes' });
@@ -61,6 +65,17 @@ test('a lease is written, left, resumed, sent, and signed by both sides', async 
   browser,
 }) => {
   test.setTimeout(120_000);
+  const client = new PrismaClient();
+  const { organizationId } = await client.unit.findUniqueOrThrow({ where: { id: unitId } });
+  const { id: userId } = await client.user.create({
+    data: {
+      ...{ organizationId, name: dana.name, email: dana.email, role: 'TENANT' },
+      passwordHash: await hashPassword(dana.password),
+    },
+  });
+  await client.tenant.create({
+    data: { organizationId, userId, name: dana.name, email: dana.email },
+  });
   await signInTo(page, '/leases/new');
   await expect(picker(page)).not.toHaveAttribute('inert', '');
   // A search finds it whether or not an earlier run left it occupied, or left a draft.
@@ -85,8 +100,8 @@ test('a lease is written, left, resumed, sent, and signed by both sides', async 
   await terms(page).getByRole('textbox', { name: 'Move-in', exact: true }).fill('150');
   await expect(paper).toContainText('Prorated rent · February');
 
-  await addTenant(page, 'Alex Rivera');
-  await expect(title).toHaveText(`${place} Alex Rivera`);
+  await addTenant(page, dana.name);
+  await expect(title).toHaveText(`${place} ${dana.name}`);
   await unfold(page, 'Landlord');
   await expect(terms(page).getByRole('textbox', { name: 'Name' })).toHaveValue(owner.name);
   // Every lease needs one, and the seeded owner has none until a lease has given it.
@@ -120,7 +135,7 @@ test('a lease is written, left, resumed, sent, and signed by both sides', async 
   await seen(page);
   await page.getByRole('link', { name: 'Resume draft' }).click();
   await ready(page);
-  await expect(title).toHaveText(`${place} Alex Rivera`);
+  await expect(title).toHaveText(`${place} ${dana.name}`);
 
   await page.getByRole('button', { name: 'Your own' }).click();
   await page.keyboard.type('Move-in walkthrough');
@@ -141,7 +156,7 @@ test('a lease is written, left, resumed, sent, and signed by both sides', async 
   await expect(use).toHaveValue('ADDENDUM');
   await toSend(page).click();
   const signers = sending(page).getByRole('list', { name: 'Signers' });
-  await expect(signers).toContainText('Alex Rivera');
+  await expect(signers).toContainText(dana.name);
   await expect(signers).toContainText(owner.name);
   await expect(signers.getByText('Ready')).toHaveCount(2);
   const charges = sending(page).getByTestId('charges-preview');
@@ -162,7 +177,7 @@ test('a lease is written, left, resumed, sent, and signed by both sides', async 
   // Each side reads the same lease and signs it.
   const path = `/sign/leases/${leaseId}`;
   const tenant = await (await browser.newContext()).newPage();
-  await signInTo(tenant, path, tenantEmail, tenantPassword);
+  await signInTo(tenant, path, dana.email, dana.password);
   await expect(tenant).toHaveURL(new RegExp(`${path}$`));
   await expect(tenant.getByRole('article')).toContainText('walk through the home together');
   await expect(tenant.getByRole('article')).toContainText('$1,600.00');
@@ -170,10 +185,9 @@ test('a lease is written, left, resumed, sent, and signed by both sides', async 
     tenant.getByRole('article').getByRole('link', { name: `Download ${file}` }),
   ).toBeVisible();
   await seen(tenant);
-  await sign(tenant, 'Alex Rivera');
+  await sign(tenant, dana.name);
   await tenant.context().close();
 
-  const client = new PrismaClient();
   const { passwordHash } = await client.user.findUniqueOrThrow({ where: { id: owner.id } });
   try {
     await client.user.update({

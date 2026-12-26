@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
+import sharp from 'sharp';
 import { analysisService } from '@/lib/analysis/service';
 import { createInvitation, manageInvitation } from '@/lib/applications/invitations';
 import { invitationLink } from '@/lib/applications/invitation-policy';
@@ -24,6 +25,10 @@ import { sendOffer } from '@/lib/leasing/offers';
 import { chooseApplicant } from '@/lib/leasing/applicants';
 import { addMonths, ensureRentCharges, monthKey } from '@/lib/ledger';
 import { setLateFees } from '@/lib/ledger/automatic-fees';
+import { toCents } from '@/lib/ledger/core';
+import { openHome } from '@/lib/listings/offered';
+import { askQuestion } from '@/lib/listings/questions';
+import { saveListing } from '@/lib/listings/store';
 import { PaymentReminders } from '@/lib/notifications/reminders';
 import { setNotice } from '@/lib/notifications/settings';
 import { recordReport } from '@/lib/screening/review';
@@ -52,7 +57,13 @@ export async function completeLandlord(
   const ago = (days: number) => new Date(now.getTime() - days * DAY);
 
   const { id: organizationId } = await client.organization.create({
-    data: { name: `${word} Homes LLC`, minIncomeTimes: '2.50', minCreditScore: 620 },
+    data: {
+      name: `${word} Homes LLC`,
+      minIncomeTimes: '2.50',
+      minCreditScore: 620,
+      // Of two with one name, the second waits for the first, and these take some minutes.
+      listingSlug: `${word.toLowerCase()}-${randomUUID().slice(0, 8)}`,
+    },
   });
   const own = { organizationId };
   // An address is locked while somebody works with it, and tests stand side by side.
@@ -515,14 +526,17 @@ export async function completeLandlord(
       { leaseId: string } | { propertyId: string } | { unitId: string } | { expenseId: string },
     kind: 'LEASE' | 'ID' | 'PHOTO' | 'RECEIPT',
     over: Partial<Prisma.DocumentUncheckedCreateInput> = {},
+    picture?: Buffer,
   ) => {
     const [[key, id]] = Object.entries(target);
     const photo = kind === 'PHOTO';
     const name = `${kind.toLowerCase()} ${word}.${photo ? 'jpg' : 'pdf'}`;
     const storageKey = `org/${organizationId}/${key.slice(0, -2)}/${id}/${randomUUID()}-${name}`;
-    const body = photo
-      ? Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xfe]), Buffer.from(`Photo of ${word}`)])
-      : Buffer.from(`%PDF-1.4\n% ${kind} of ${word}\n%%EOF\n`);
+    const body =
+      picture ??
+      (photo
+        ? Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xfe]), Buffer.from(`Photo of ${word}`)])
+        : Buffer.from(`%PDF-1.4\n% ${kind} of ${word}\n%%EOF\n`));
     const mimeType = photo ? 'image/jpeg' : 'application/pdf';
     await storage.put(storageKey, body, mimeType);
     return client.document.create({
@@ -546,9 +560,46 @@ export async function completeLandlord(
   const room = await file({ unitId: units.vacant }, 'PHOTO', { sortOrder: 0 });
   const leak = await file({ unitId: units.signed }, 'PHOTO', { sortOrder: 0 });
   const receipt = await file({ expenseId: expense }, 'RECEIPT');
+  // One that can be looked at. Where it was taken is nobody's business.
+  const view = await file(
+    { unitId: units.vacant },
+    'PHOTO',
+    { sortOrder: 1 },
+    await sharp({ create: { width: 60, height: 40, channels: 3, background: '#7799aa' } })
+      .withExif({ IFD0: { ImageDescription: `Window of ${word}` } })
+      .jpeg()
+      .toBuffer(),
+  );
   // One that has just been uploaded, and that the app doesn't know of yet.
   const uploaded = `org/${organizationId}/lease/${signed}/${randomUUID()}-new.pdf`;
   await storage.put(uploaded, Buffer.from('%PDF-1.4\n%%EOF\n'), 'application/pdf');
+
+  // What everybody may see of the home that is free, and what somebody wants to know about it.
+  const asks = { rent: amount(1_900), deposit: amount(2_050), fee: amount(230) };
+  const offeredAt = await saveListing(
+    boss,
+    units.vacant,
+    {
+      rentCents: toCents(asks.rent),
+      depositCents: toCents(asks.deposit),
+      moveInFeeCents: toCents(asks.fee),
+      freeOn: null,
+      pets: 'CATS',
+      text: `Two rooms with a view of ${word}.`,
+      phone: '(512) 555-0145',
+      showsAddress: true,
+      photos: [view.id],
+    },
+    { client, now: ago(6), storage },
+  );
+  const [, , landlordSlug, homeSlug] = offeredAt.href.split('/');
+  const toLet = await openHome(landlordSlug, homeSlug, client);
+  if (!toLet?.home) throw new Error('The listing is not open.');
+  const question = await askQuestion(
+    toLet.listing,
+    { ...contact('Quinn'), text: `Is there parking at ${word}?` },
+    { client, now: ago(2) },
+  );
 
   // Repairs.
   const { id: vendor } = await client.vendor.create({
@@ -767,11 +818,14 @@ export async function completeLandlord(
       cover: cover.id,
       photo: photo.id,
       room: room.id,
+      view: view.id,
       leak: leak.id,
       receipt: receipt.id,
       key: paper.storageKey,
       uploaded,
     },
+    listing: { ...asks, landlord: landlordSlug, home: homeSlug, photo: toLet.home.photos[0].id },
+    question: question!,
     vendor: { pipes: vendor, wires: otherVendor },
     repair: repair.id,
     repaired: repair.updatedAt.toISOString(),

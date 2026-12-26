@@ -154,6 +154,30 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   takes the rent and the last day from an offer they agreed to.
 - The market rent comes from `src/lib/comps` and is loaded once a home is opened.
 
+### Listings
+
+- `/rent/<landlord>` has every home a landlord offers, `/rent/<landlord>/<home>` one of them
+  (`src/app/rent`, `src/components/rent`). Nobody has to sign in. Both addresses are made when the
+  first listing is published (`src/lib/listings/store.ts`) and stay the same after that.
+- A `Listing` is open until somebody signs a lease for the home, it is closed, or the home is archived.
+  `openSince` (`offered.ts`) works that out every time, so nothing has to run for it. A lease on paper
+  that had begun before the listing is the one of the tenants before.
+- `offered()` is all that leaves the app: what the manager filled in, the home's size and features, and
+  its address where that is shown. The rent is `Unit.listedRent`.
+- A photo in a listing is a copy (`src/lib/storage/pictures.ts`): upright, 640 and 1600 pixels wide and
+  without what the camera wrote into it, such as where it was taken. It has an address of its own and
+  goes when the photo it was made from is deleted. Files of the app still need a login.
+- A question (`ListingQuestion`) counts once a day per person and text, five a day per person and forty
+  per home. Today and Leasing show it until it is answered.
+- **Apply** makes an ordinary invitation with `createdBy: 'listing'` (`apply.ts`) and emails its link,
+  so whoever applies can read that inbox. Whoever has applied already is told so in the email and not
+  on the page. A sandbox shows the email at `/apply/<token>/email`.
+- `adWarnings` (`fair.ts`) points at words such as “no kids” or “no Section 8”. It never stops
+  anybody from publishing.
+- An action of a public form gets its home where the page is made (`SendPage.tsx`). Bound in the form
+  itself, it would be a new one each time the server draws it, and a form sent before its scripts have
+  loaded would never be answered.
+
 ## Writing a lease
 
 `/leases/new` (`src/components/lease-editor`) covers the frame: `useCover` puts everything behind it
@@ -229,10 +253,10 @@ for a phone and stay one column on a larger screen.
 
 ## Checks
 
-`tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/lease-editor`,
+`tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/listings`, `tests/lease-editor`,
 `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,choose-applicants,renewal-offers,lease-template,find,recorded-repairs}.test.ts`
-and the browser tests `tests/{today,homes,money,leasing,lease-create,lease-templates}/*.spec.ts`, which
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,choose-applicants,renewal-offers,lease-template,find,recorded-repairs}.test.ts`
+and the browser tests `tests/{today,homes,money,leasing,listings,lease-create,lease-templates}/*.spec.ts`, which
 run at 1440 px and at 390 px. The tenant's pages have `tests/{tenant-portal,tenant-pay,tenant-repairs}`,
 and `tests/layout/lines.spec.ts` measures at three widths that everything on them stands on the same
 two lines.

@@ -233,6 +233,8 @@ model Organization {
   minCreditScore      Int?
   /// The app adds late fees by itself, for rent that turns late after this. It doesn't while this is empty.
   lateFeesFrom        DateTime?
+  /// The first part of the address of its listings. It is given with the first one and stays.
+  listingSlug         String?              @unique
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   users               User[]
@@ -267,6 +269,7 @@ model Organization {
   expenses            Expense[]
   repeatingCosts      RepeatingCost[]
   mortgages           Mortgage[]
+  listings            Listing[]
 }
 
 model User {
@@ -409,6 +412,7 @@ model Unit {
   applicationInvitations ApplicationInvitation[]
   applicationGroups   ApplicationGroup[]
   autopays            Autopay[]
+  listing             Listing?
 
   @@unique([propertyId, number])
   @@unique([id, organizationId])
@@ -702,6 +706,7 @@ model Document {
   caption          String?
   createdAt        DateTime          @default(now())
   maintenancePhoto MaintenancePhoto?
+  listingPhotos    ListingPhoto[]
   contentSha256    String?
   agreementFiles   LeaseAgreementFile[]
 
@@ -1112,6 +1117,81 @@ model Application {
 }
 
 // Invitations do not enter screening, household or lease workflows until submitted.
+/// How a home is offered to everybody who has the address of its page. What it asks a month, and how
+/// large it is, are the home's own. The next time it is free, the same listing is opened again.
+model Listing {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  unitId         String
+  unit           Unit              @relation(fields: [unitId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// The last part of its address.
+  slug           String
+  /// Since when its page is there. Null while it isn't. It also ends once somebody signs for the home.
+  openSince      DateTime?
+  /// Who opened it, and hears about questions.
+  openedById     String?
+  deposit        Decimal?          @db.Decimal(12, 2)
+  moveInFee      Decimal?          @db.Decimal(12, 2)
+  /// The first day somebody can move in. Null: now.
+  freeOn         DateTime?         @db.Date
+  /// Null: nothing is said about them.
+  pets           ListingPets?
+  text           String?
+  phone          String?
+  showsAddress   Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  photos         ListingPhoto[]
+  questions      ListingQuestion[]
+
+  @@unique([id, organizationId])
+  @@unique([unitId, organizationId])
+  @@unique([organizationId, slug])
+}
+
+enum ListingPets {
+  NONE
+  CATS
+  DOGS
+  BOTH
+}
+
+/// A photo as everybody sees it: made from one of the home's or its property's, without what the
+/// camera wrote into that. Its files are at `org/<landlord>/listing/<id>-<size>.jpg`.
+model ListingPhoto {
+  id             String   @id @default(cuid())
+  organizationId String
+  listingId      String
+  listing        Listing  @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  documentId     String
+  document       Document @relation(fields: [documentId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  position       Int
+  width          Int
+  height         Int
+  createdAt      DateTime @default(now())
+
+  @@unique([listingId, documentId])
+  @@index([documentId])
+}
+
+/// What somebody who saw a listing wants to know.
+model ListingQuestion {
+  id             String    @id @default(cuid())
+  organizationId String
+  listingId      String
+  listing        Listing   @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  name           String
+  email          String
+  phone          String?
+  text           String
+  createdAt      DateTime  @default(now())
+  answeredAt     DateTime?
+
+  @@index([organizationId, answeredAt])
+  @@index([listingId, createdAt])
+}
+
 model ApplicationInvitation {
   id             String       @id @default(cuid())
   organizationId String
@@ -1120,6 +1200,7 @@ model ApplicationInvitation {
   unit           Unit         @relation(fields: [unitId, organizationId], references: [id, organizationId])
   applicantName  String
   applicantEmail String
+  /// The manager who invited them, or "listing" for somebody who asked for the link on its page.
   createdBy      String
   requestKey     String
   tokenHash      String       @unique

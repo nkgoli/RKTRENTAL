@@ -1,8 +1,8 @@
 import { deflateSync } from 'node:zlib';
 import { HOME_LOOKS, type HomeLook, type Hue } from './looks';
 
-const WIDTH = 640;
-const HEIGHT = 400;
+const WIDTH = 1280;
+const HEIGHT = 800;
 /** Painted at twice the size and averaged down, so edges come out smooth. */
 const OVER = 2;
 /** Scenes are described on a sheet of 240 × 150. */

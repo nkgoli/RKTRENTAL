@@ -22,6 +22,8 @@ const MORE = [
   { label: 'All leases', href: '/leases' },
   { label: 'Rent analysis', href: '/rent-analysis' },
 ];
+/** What only has to be seen in the panel. */
+const SEEN = ['compare', 'questions'];
 
 /** The homes that need tenants and the leases that end, each with how far it is. */
 export function LeasingView({ leasing: given }: { leasing: Leasing }) {
@@ -74,6 +76,13 @@ export function LeasingView({ leasing: given }: { leasing: Leasing }) {
                   <a href={href}>{label}</a>
                 </li>
               ))}
+              {leasing.page && (
+                <li>
+                  <a href={leasing.page} target="_blank">
+                    Public page
+                  </a>
+                </li>
+              )}
             </MoreMenu>
           </div>
         </div>
@@ -149,7 +158,10 @@ function Line({
     if (act?.kind === 'write') deeds.write(home.id);
     else if (act?.kind === 'remind') deeds.remind(home.lease!.offer!);
     else
-      see(home.id, act?.kind === 'compare' ? undefined : { kind: act!.kind as 'invite' | 'offer' });
+      see(
+        home.id,
+        SEEN.includes(act!.kind) ? undefined : { kind: act!.kind as 'list' | 'invite' | 'offer' },
+      );
   };
   return (
     <li className={styles.row}>
@@ -181,7 +193,7 @@ function Line({
           >
             {index === at && (
               <em>
-                <span className={styles.name}>{name} · </span>
+                {name !== text && <span className={styles.name}>{name} · </span>}
                 {text}
               </em>
             )}

@@ -41,11 +41,12 @@ for (const [width, height] of [
     }) => {
       const { email, vacant, organizationId } = await office(db);
       await signInTo(page, '/leasing', email, PASSWORD);
-      await expect(row(page, 'To fill', '1B')).toContainText('Listed · Vacant');
+      await expect(row(page, 'To fill', '1B')).toContainText('Vacant');
       await check(page);
 
-      await page.getByRole('button', { name: 'Invite: Maple Court 1B' }).click();
+      await row(page, 'To fill', '1B').getByRole('link').click();
       const home = beside(page, '1B');
+      await home.getByRole('button', { name: 'Invite' }).click();
       await home.getByRole('button', { name: 'Send invitation' }).click();
       await expect(home.getByRole('textbox', { name: 'Full name' })).toHaveAttribute(
         'aria-invalid',

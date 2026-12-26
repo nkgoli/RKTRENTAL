@@ -20,6 +20,9 @@ import {
 } from '@/lib/leasing/offers';
 import type { Leasing, Market } from '@/lib/leasing/types';
 import { parseMoney } from '@/lib/leases/core';
+import { ListingError, parseListing, type ListingField } from '@/lib/listings/core';
+import { markAnswered, removeQuestion } from '@/lib/listings/questions';
+import { closeListing, listingDraft, saveListing, type ListingDraft } from '@/lib/listings/store';
 import { sessionChannel } from '@/lib/mail/channel';
 import { orderReport, recordReport, ScreeningError } from '@/lib/screening/review';
 
@@ -40,6 +43,7 @@ function refused<Field extends string>(error: unknown): Refused<Field> {
     error instanceof ScreeningError ||
     error instanceof OfferError ||
     error instanceof InviteError ||
+    error instanceof ListingError ||
     error instanceof PromotionError
   ) {
     const field = 'field' in error ? (error.field as Field | undefined) : undefined;
@@ -213,4 +217,50 @@ export async function answerOfferAction(
   } catch (error) {
     return refused(error);
   }
+}
+
+/** What the form of a home's listing starts with. */
+export async function loadListingAction(unitId: string): Promise<ListingDraft | null> {
+  const { organizationId } = await requireManagerRole();
+  return listingDraft(organizationId, String(unitId));
+}
+
+/** Opens the page of a home to everybody, or changes what it says. */
+export async function saveListingAction(
+  unitId: string,
+  data: FormData,
+): Promise<{ saved: true; href: string } | Refused<ListingField>> {
+  const session = await requireManagerWriteRole();
+  const listing = parseListing(data);
+  if (!listing.ok) return { problems: listing.problems };
+  try {
+    return { saved: true, ...(await saveListing(session, String(unitId), listing.data)) };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+export async function closeListingAction(unitId: string): Promise<{ saved: true }> {
+  const { organizationId } = await requireManagerWriteRole();
+  await closeListing(organizationId, String(unitId));
+  return { saved: true };
+}
+
+export async function answerQuestionAction(
+  id: string,
+  answered: boolean,
+): Promise<{ saved: true } | Refused> {
+  const { organizationId } = await requireManagerWriteRole();
+  try {
+    await markAnswered(organizationId, String(id), answered === true);
+    return { saved: true };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+export async function removeQuestionAction(id: string): Promise<{ saved: true }> {
+  const { organizationId } = await requireManagerWriteRole();
+  await removeQuestion(organizationId, String(id));
+  return { saved: true };
 }

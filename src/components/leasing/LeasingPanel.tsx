@@ -10,14 +10,18 @@ import { onTime, paperHref, type Row } from '@/lib/leasing/steps';
 import type { Invited, Leasing, Paper } from '@/lib/leasing/types';
 import look from '../look/look.module.css';
 import { Door, MoreMenu, Panel } from '../look/Panel';
+import { useToast } from '../ui';
 import { Applicants } from './Applicants';
 import type { Deeds, Known } from './deeds';
 import { InviteForm, OfferForm, ReportForm, RulesForm, SamePersonForm } from './forms';
+import { Listing, Questions } from './Listing';
+import { ListingForm } from './ListingForm';
 import { MarketRent } from './MarketRent';
 
 /** What is being written down about a home. */
 export type LeasingForm =
-  | { kind: 'invite' | 'rules' | 'offer' }
+  | { kind: 'list' | 'rules' | 'offer' }
+  | { kind: 'invite'; person?: { id: string; name: string; email: string } }
   | { kind: 'report'; applicant: string }
   | { kind: 'same'; person: SamePerson; known: Known };
 
@@ -44,7 +48,9 @@ export function LeasingPanel({
 }) {
   const { opening, at, status, mark } = row;
   const { group, home, building, paper, applicants, invited, askCents, free, before } = opening;
+  const { listing, questions } = opening;
   const { lease } = home;
+  const toast = useToast();
   const fills = group === 'fill';
   const offer = (!fills && lease?.offer) || null;
   const [rent, setRent] = useState(() => usd(offer?.rentCents ?? home.rentCents).slice(1));
@@ -57,7 +63,9 @@ export function LeasingPanel({
       ? `report ${form.applicant}`
       : form.kind === 'same'
         ? `same ${form.person.application}`
-        : form.kind;
+        : form.kind === 'invite'
+          ? `invite ${form.person?.id ?? ''}`
+          : form.kind;
 
   const details = { label: 'Details', href: `/properties/${building.id}?unit=${home.id}` };
   // Who came with a signed lease is written down beside the homes.
@@ -66,6 +74,7 @@ export function LeasingPanel({
       ? [{ label: 'Add tenants', href: `/properties?home=${home.id}&form=tenants` }]
       : [];
   const invite = { label: 'Invite', act: () => setForm({ kind: 'invite' }) };
+  const list = { label: 'List', act: () => setForm({ kind: 'list' }) };
   const write = { label: 'Write lease', href: `/leases/new?unit=${home.id}` };
   const renew = { label: 'Write lease', href: `/leases/new?renew=${lease?.id}` };
   const leaving = { label: 'Moving out', href: movesOf(home) };
@@ -81,14 +90,16 @@ export function LeasingPanel({
         label: 'Applications',
         href: `/applications?${new URLSearchParams({ propertyId: building.id, unitId: home.id })}`,
       };
+      const unlisted = listing ? [] : [list];
       if (at === 2)
         return {
           main: [{ label: 'Write lease', act: () => deeds.write(home.id) }],
-          more: [invite, ...signed, all, details],
+          more: [invite, ...unlisted, ...signed, all, details],
         };
-      return at === 1
-        ? { main: [invite], more: [write, ...signed, all, details] }
-        : { main: [invite, write], more: [...signed, all, details] };
+      if (at === 1) return { main: [invite], more: [...unlisted, write, ...signed, all, details] };
+      return listing
+        ? { main: [invite, write], more: [...signed, all, details] }
+        : { main: [list, invite], more: [write, ...signed, all, details] };
     }
     if (!offer) return { main: [], more: [renew, leaving, details] };
     if (offer.answer === 'agreed') return { main: [renew], more: [change, leaving, details] };
@@ -135,7 +146,28 @@ export function LeasingPanel({
         status={status}
         close={close}
       />
-      {form?.kind === 'invite' && <InviteForm unit={home.id} unavailable={noInvites} {...opened} />}
+      {form?.kind === 'list' && (
+        <ListingForm
+          unit={home.id}
+          open={Boolean(listing)}
+          free={free}
+          today={today}
+          done={(href) => {
+            toast.success(listing ? 'Listing saved' : 'Listing published', { label: 'View', href });
+            return opened.done();
+          }}
+          cancel={opened.cancel}
+        />
+      )}
+      {form?.kind === 'invite' && (
+        <InviteForm
+          key={form.person?.id}
+          unit={home.id}
+          person={form.person}
+          unavailable={noInvites}
+          {...opened}
+        />
+      )}
       {form?.kind === 'rules' && <RulesForm rules={rules} {...opened} />}
       {applicant && <ReportForm key={applicant.id} applicant={applicant} {...opened} />}
       {form?.kind === 'same' && (
@@ -193,6 +225,24 @@ export function LeasingPanel({
       {fills ? paper && <NextLease paper={paper} today={today} /> : <Living home={home} />}
       {!fills && paper && <NextLease paper={paper} today={today} renews />}
       {offer && !paper && !offering && <Offered offer={offer} today={today} />}
+      {questions.length > 0 && (
+        <Questions
+          questions={questions}
+          home={listing?.home.title ?? 'your question'}
+          today={today}
+          deeds={deeds}
+          invite={({ id, name, email }) => setForm({ kind: 'invite', person: { id, name, email } })}
+        />
+      )}
+      {listing && form?.kind !== 'list' && (
+        <Listing
+          unit={home.id}
+          listing={listing}
+          today={today}
+          deeds={deeds}
+          edit={() => setForm({ kind: 'list' })}
+        />
+      )}
       {fills && !paper && invited.length > 0 && <Invitations invited={invited} today={today} />}
       <MarketRent
         home={home.id}
@@ -310,18 +360,20 @@ const INVITED: Record<Invited['state'], string> = {
   expired: 'Expired',
 };
 
-/** Those who were asked to apply and haven't yet. */
+/** Those who can apply and haven't yet. */
 function Invitations({ invited, today }: { invited: Invited[]; today: string }) {
   return (
     <section className={look.sec}>
       <h2>Invited</h2>
-      {invited.map(({ id, name, state, sent }) => (
+      {invited.map(({ id, name, asked, state, sent }) => (
         <div key={id} className={look.line}>
           <a className={look.text} href={`/applications/invitations/${id}`}>
             {name}
           </a>
           <span className={look.mute}>
-            {state === 'sent' && sent ? `Sent ${shortDay(sent, today)}` : INVITED[state]}
+            {state !== 'sent' || !sent
+              ? INVITED[state]
+              : `${asked ? 'From listing' : 'Sent'} ${shortDay(sent, today)}`}
           </span>
         </div>
       ))}

@@ -2,6 +2,8 @@
 
 Managers invite somebody from a home in **Leasing**, from **Applications → Invite** or from the property's Applications tab. One press makes the invitation and sends its email (`invitePerson` in `src/lib/leasing/invite.ts`). Property and unit context carries into the form and is checked again on the server. An invitation needs a full name, one valid email address, and a unit belonging to an active property in the manager's organization. Inviting the same person to the same home again sends the email again, with a new link if the old one has expired.
 
+Somebody who sees a home on its [public page](../ux/places.md#listings) invites themselves: **Apply** there asks for a name and an email address and sends the same invitation to it. `createdBy` is `listing` then. The page has no **Apply** as long as email or the settings below are missing. At most 60 of these emails leave a day for one home.
+
 ## Routes and behavior
 
 | Route                                      | Purpose                                                                                |
@@ -12,6 +14,8 @@ Managers invite somebody from a home in **Leasing**, from **Applications → Inv
 | `/applications/invitations`                | Paginated invitation history with property/unit filters                                |
 | `/applications` and property Applications  | Recent invitations, saved drafts and submission status alongside existing reviews      |
 | `/apply/[token]`                           | Public, invitation-scoped form, saved draft and submission receipt                     |
+| `/apply/[token]/email`                     | Sandbox only: the email somebody would have got who asked for a link                   |
+| `/rent/[landlord]/[home]/apply`            | Public: asking for a link to apply                                                     |
 | `POST /api/applications/invitations`       | Authenticated manager creation                                                         |
 | `POST /api/applications/invitations/[id]`  | Authenticated manager send or renewal                                                  |
 | `POST /api/applications/submit`            | Token-authorized draft save or submission                                              |

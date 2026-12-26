@@ -10,9 +10,11 @@ import {
   useState,
   type InputHTMLAttributes,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { Alert, Button } from '@/components/ui';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useEarly } from '@/components/ui/early';
 import { saveLeaseAction, type LeaseFormState } from './actions';
 import {
   activateDetailLeaseAction,
@@ -130,6 +132,35 @@ function FormFeedback({ state }: { state: LeaseFormState }) {
   ) : null;
 }
 
+/**
+ * What the fields of a form hold: what the server gave, again whenever it has something new, and
+ * what is typed since. That counts from the start, before the page has loaded its script.
+ */
+function useTyped<Values extends Record<string, string | number>>(
+  form: RefObject<HTMLFormElement | null>,
+  values: Values,
+) {
+  const [typed, setTyped] = useState(values);
+  const given = JSON.stringify(values);
+  const shown = useRef(given);
+  useEffect(() => {
+    if (shown.current === given) return;
+    shown.current = given;
+    setTyped(JSON.parse(given) as Values);
+  }, [given]);
+  useEarly(form, (early) =>
+    setTyped((now) => {
+      const held = Object.entries(now).map(([name, value]) => {
+        const text = early.get(name);
+        if (typeof text !== 'string') return [name, value];
+        return [name, typeof value === 'number' ? Number(text) : text];
+      });
+      return Object.fromEntries(held) as Values;
+    }),
+  );
+  return [typed, setTyped] as const;
+}
+
 export type TermValues = {
   startDate: string;
   endDate: string;
@@ -140,19 +171,19 @@ export type TermValues = {
 };
 
 export function TermFields({
+  form,
   values,
   errors = {},
   monthlyDueDay,
 }: {
+  form: RefObject<HTMLFormElement | null>;
   values: TermValues;
   errors?: Record<string, string>;
   /** Of a lease without an end, which goes from month to month: the day its rent is due. */
   monthlyDueDay?: number;
 }) {
   const fieldId = useId();
-  const [draft, setDraft] = useState(values);
-  const valuesKey = JSON.stringify(values);
-  useEffect(() => setDraft(JSON.parse(valuesKey)), [valuesKey]);
+  const [draft, setDraft] = useTyped(form, values);
   // The end date it is stored with only closes its first month.
   const firstMonthEnd =
     draft.startDate === values.startDate
@@ -292,8 +323,9 @@ export function NewLeaseForm({
   values: TermValues;
 }) {
   const [state, action, pending] = useActionState(saveLeaseAction, initial);
+  const form = useRef<HTMLFormElement>(null);
   return (
-    <form className="form" action={action} noValidate>
+    <form ref={form} className="form" action={action} noValidate>
       {renewId && <input type="hidden" name="renewId" value={renewId} />}
       {state.message && <Alert tone="warning">{state.message}</Alert>}
       {!renewId && (
@@ -326,7 +358,7 @@ export function NewLeaseForm({
           </div>
         </>
       )}
-      <TermFields values={values} errors={state.errors} />
+      <TermFields form={form} values={values} errors={state.errors} />
       {!renewId && (
         <label className="field">
           Lease status
@@ -367,12 +399,26 @@ export function EditTermsForm({
   const [round, setRound] = useState(0);
   const [cleared, setCleared] = useState<LeaseFormState | null>(null);
   const shown = state === cleared ? initial : state;
+  const form = useRef<HTMLFormElement>(null);
   return (
-    <form className="form" action={action} noValidate id="edit-terms" aria-label="Edit lease terms">
+    <form
+      ref={form}
+      className="form"
+      action={action}
+      noValidate
+      id="edit-terms"
+      aria-label="Edit lease terms"
+    >
       <input type="hidden" name="leaseId" value={leaseId} />
       <input type="hidden" name="returnScope" value={returnScope ?? ''} />
       <FormFeedback state={shown} />
-      <TermFields key={round} values={values} errors={shown.errors} monthlyDueDay={monthlyDueDay} />
+      <TermFields
+        key={round}
+        form={form}
+        values={values}
+        errors={shown.errors}
+        monthlyDueDay={monthlyDueDay}
+      />
       {signed && <p className={styles.formNote}>A change has to be signed by everyone again.</p>}
       <div className={styles.formActions}>
         <CloseButton
@@ -494,13 +540,14 @@ export function NoticeForm({
     saved ? { ok: true, message: leaseResultMessages.notice } : initial,
   );
   const fieldId = useId();
-  const [dates, setDates] = useState({ noticeGivenAt, moveOutDate });
-  useEffect(() => setDates({ noticeGivenAt, moveOutDate }), [noticeGivenAt, moveOutDate]);
+  const form = useRef<HTMLFormElement>(null);
+  const [dates, setDates] = useTyped(form, { noticeGivenAt, moveOutDate });
   // Cancel restores the recorded dates and clears the last result.
   const [cleared, setCleared] = useState<LeaseFormState | null>(null);
   const shown = state === cleared ? initial : state;
   return (
     <form
+      ref={form}
       className="form"
       action={action}
       noValidate

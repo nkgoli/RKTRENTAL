@@ -17,6 +17,7 @@ const suites: { dir: string; viewport?: { width: number; height: number } }[] = 
   { dir: 'money', viewport: { width: 1440, height: 900 } },
   { dir: 'taxes', viewport: { width: 1440, height: 900 } },
   { dir: 'leasing', viewport: { width: 1440, height: 900 } },
+  { dir: 'listings', viewport: { width: 1440, height: 900 } },
   { dir: 'properties' },
   { dir: 'tenants' },
   { dir: 'leases' },

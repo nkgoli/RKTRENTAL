@@ -106,6 +106,10 @@ export type Home = {
   applied: string | null;
   /** Whoever gets it next, and the day that was decided. */
   chosen: { who: string; on: string } | null;
+  /** The day its page was opened, as long as everybody can see it. */
+  listed: string | null;
+  /** How many asked something about it and still wait, and since when. */
+  asked: { count: number; since: string } | null;
   files: { id: string; name: string }[];
   photos: number;
 };

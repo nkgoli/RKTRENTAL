@@ -1,0 +1,111 @@
+/* What everybody sees of a home, while it is written down and once it is there. */
+.photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.photos > * {
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+}
+.photo {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--rr-subtle);
+  cursor: pointer;
+}
+.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Its number goes where the empty ring is. */
+.photo::after,
+.photo b {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.photo::after {
+  background: rgb(22 24 29 / 0.18);
+  box-shadow:
+    inset 0 0 0 2px #ffffff,
+    0 0 0 1px rgb(22 24 29 / 0.18);
+  content: '';
+}
+.photo b {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: var(--design-primary);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+.photo[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--design-surface),
+    0 0 0 4px var(--design-primary);
+}
+.add {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed #b4b7bf;
+  color: var(--design-muted);
+  cursor: pointer;
+}
+.add:hover {
+  border-color: var(--design-primary);
+  color: var(--design-text);
+}
+.add input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.add:focus-within {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
+}
+
+/* About as tall as what comes. */
+.ahead {
+  display: grid;
+  gap: 12px;
+}
+.ahead > span {
+  height: 66px;
+}
+.warned :global(.hint) {
+  color: var(--late);
+}
+
+/* ---------- What people ask ---------- */
+.question {
+  padding-top: 6px;
+}
+.question + .question {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rr-border);
+}
+.question p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.over p {
+  color: var(--design-muted);
+}

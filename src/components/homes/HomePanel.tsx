@@ -430,7 +430,7 @@ function Lease({ home, today }: { home: Home; today: string }) {
 
 /** How far a vacant home is on its way to new tenants. */
 function Leasing({ home, today }: { home: Home; today: string }) {
-  const { applicants, starts, draft, chosen } = home;
+  const { applicants, starts, draft, chosen, asked, listed } = home;
   return (
     <section className={look.sec}>
       <div className={look.head}>
@@ -444,7 +444,11 @@ function Leasing({ home, today }: { home: Home; today: string }) {
                 ? chosen.who
                 : applicants
                   ? `${applicants} ${applicants === 1 ? 'applicant' : 'applicants'}`
-                  : 'No applicants'}
+                  : asked
+                    ? `${asked.count} ${asked.count === 1 ? 'question' : 'questions'}`
+                    : listed
+                      ? `Listed ${shortDay(listed, today)}`
+                      : 'No applicants'}
         </span>
       </div>
     </section>

@@ -8,6 +8,20 @@ keepsLandlordsApart([
   suite('leasing', () => import('@/app/(manager)/leasing/actions'), {
     loadLeasingAction: { send: (of) => [of.unit.vacant] },
     loadMarketAction: { send: (of) => [of.unit.vacant], tells: /"lowCents"/ },
+    loadListingAction: { send: (of) => [of.unit.vacant] },
+    saveListingAction: [
+      {
+        send: (of) => [
+          of.unit.vacant,
+          form({ rent: '1800', text: 'As good as new.', showsAddress: 'on', photos: of.file.view }),
+        ],
+      },
+      // One that has none yet.
+      { send: (of) => [of.unit.empty, form({ rent: '1800', deposit: '1800' })] },
+    ],
+    closeListingAction: { send: (of) => [of.unit.vacant] },
+    answerQuestionAction: { send: (of) => [of.question, true] },
+    removeQuestionAction: { send: (of) => [of.question] },
     chooseAction: [
       { send: (of) => [of.application.inReview, true] },
       { send: (of) => [of.application.chosen, false] },

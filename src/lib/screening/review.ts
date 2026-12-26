@@ -4,7 +4,7 @@ import { currentScreeningConsent } from '@/lib/applications/pipeline';
 import { db } from '@/lib/db/client';
 import { screeningProvider } from '@/lib/providers';
 import { isSandboxEnabled } from '@/lib/providers/sandbox';
-import { recordDecision, type ApplicationDecision } from './decision-audit';
+import { recordDecision } from './decision-audit';
 import { syncApplicationGroupStatus } from './groups';
 import {
   applicationStatusForReport,
@@ -109,6 +109,8 @@ export async function orderReport(
       ...(report.creditScore === undefined ? {} : { creditScore: report.creditScore }),
       ...(report.background ? { background: report.background } : {}),
       ...(report.eviction ? { eviction: report.eviction } : {}),
+      ...(report.company ? { company: report.company } : {}),
+      ...(report.score ? { score: report.score } : {}),
     };
   }
 
@@ -205,26 +207,13 @@ export async function recordReport(
   });
 }
 
-/** Why somebody is approved, or not. An exception is one who falls short of the manager's rules. */
-export const APPROVAL_REASONS = ['criteria-met', 'criteria-exception'];
-export const DECLINE_REASONS = [
-  'credit-below-criteria',
-  'background-review',
-  'eviction-review',
-  'application-incomplete',
-];
-
-/** Approves or declines somebody whose screening is complete and who has agreed to it. */
-export async function decideOn(
+/** Approves somebody whose screening is complete and who has agreed to it. */
+export async function approve(
   actor: { organizationId: string; subjectId: string },
   applicationId: string,
-  decision: ApplicationDecision,
-  reason: string,
   { client = db, now = new Date() }: { client?: Client; now?: Date } = {},
 ): Promise<void> {
   const { organizationId } = actor;
-  if (!(decision === 'APPROVED' ? APPROVAL_REASONS : DECLINE_REASONS).includes(reason))
-    throw new Error('Choose a reason that matches the application decision');
   const application = await client.application.findFirst({
     where: { id: applicationId, organizationId },
     include: { consents: true, reports: { orderBy: { createdAt: 'desc' }, take: 1 } },
@@ -234,9 +223,14 @@ export async function decideOn(
   requireCurrentConsent(currentScreeningConsent(application.consents, providers, now), now);
   if (application.status !== 'REVIEW' || application.reports[0]?.status !== 'complete')
     throw new Error('A completed screening report is required before a decision');
-  requireApplicationTransition(application.status, decision);
   await recordDecision(
-    { applicationId, organizationId, actorId: actor.subjectId, decision, reason },
+    {
+      applicationId,
+      organizationId,
+      actorId: actor.subjectId,
+      decision: 'APPROVED',
+      reason: 'criteria-met',
+    },
     client,
     now,
   );

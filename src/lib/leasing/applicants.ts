@@ -4,7 +4,7 @@ import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { toCents } from '@/lib/ledger/core';
 import { neverStarted } from '@/lib/leases/current';
-import { decideOn, ScreeningError } from '@/lib/screening/review';
+import { approve, ScreeningError } from '@/lib/screening/review';
 import { syncApplicationGroupStatus } from '@/lib/screening/groups';
 import { shortOf } from './steps';
 import type { Finding, Rules } from './types';
@@ -117,8 +117,10 @@ export async function chooseApplicant(
     if (!one) throw new ScreeningError('Application not found.');
     if (chosen === (one.status === 'APPROVED')) return;
     if (chosen) {
+      if (one.status === 'DECLINED')
+        throw new ScreeningError('This application has been decided already.');
       if (one.status !== 'REVIEW') throw new ScreeningError('They have no screening report yet.');
-      await decideOn(actor, applicationId, 'APPROVED', 'criteria-met', { client: tx, now });
+      await approve(actor, applicationId, { client: tx, now });
     } else {
       await tx.application.update({
         where: { id: applicationId },
@@ -144,6 +146,7 @@ export async function chooseApplicant(
       await tx.application.update({
         where: { id },
         data: {
+          // An exception is one who falls short of the manager's rules.
           decisionReason: Object.values(short).some(Boolean)
             ? 'criteria-exception'
             : 'criteria-met',

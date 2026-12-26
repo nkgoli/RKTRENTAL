@@ -7,10 +7,10 @@ import { tellStatement } from '../../src/lib/deposits/news';
 import { sendStatement } from '../../src/lib/deposits/send';
 import { readStatement, saveDeduction, sayWhere } from '../../src/lib/deposits/store';
 import { homeName } from '../../src/lib/homes/plan';
-import { mailChannel } from '../../src/lib/mail/channel';
 import type { StorageAdapter } from '../../src/lib/storage/types';
 import { fillCondition, type SampleCondition } from './condition';
 import type { Hue } from './looks';
+import { keptChannel } from './mail';
 import type { PlannedLease } from './plan';
 import { receiptPdf } from './receipt';
 
@@ -162,12 +162,7 @@ export async function fillDeposit(
     where: { organizationId, leaseId, message: { startsWith: 'Deposit statement sent' } },
     data: { createdAt: now },
   });
-  // Nobody gets these emails: they are kept like all others of the sandbox.
-  const channel = await mailChannel(organizationId, 'http://localhost:3000', {
-    client,
-    env: { ROCKETRENTAL_SANDBOX: 'true' },
-  });
-  if (channel.mode !== 'sandbox') throw new Error('The sample emails would have been sent');
+  const channel = await keptChannel(organizationId, client);
   await tellStatement({ organizationId, email: manager.email }, returnId, channel, { client });
   await client.emailDelivery.updateMany({
     where: { organizationId, kind: 'DEPOSIT', eventKey: { startsWith: `deposit:${returnId}:` } },

@@ -19,9 +19,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leasing (PostgreSQL)', 
     run: (
       at: Awaited<ReturnType<typeof createLandlord>> & {
         client: PrismaClient;
-        load: (asked?: string) => ReturnType<typeof loadLeasing>;
+        load: (asked?: string, on?: Date) => ReturnType<typeof loadLeasing>;
         /** One home's row, or undefined where it isn't on the page. */
-        row: (unitId: string, asked?: string) => Promise<ReturnType<typeof rowOf> | undefined>;
+        row: (
+          unitId: string,
+          asked?: string,
+          on?: Date,
+        ) => Promise<ReturnType<typeof rowOf> | undefined>;
         apply: (unitId: string, name: string, on: string, more?: object) => Promise<string>;
       },
     ) => Promise<void>,
@@ -29,9 +33,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leasing (PostgreSQL)', 
     rolledBack(prisma, async (client) => {
       const landlord = await createLandlord(client, now);
       const { organizationId } = landlord;
-      const load = (asked?: string) => loadLeasing(manager(organizationId), now, { client, asked });
-      const row = async (unitId: string, asked?: string) => {
-        const { openings, today } = await load(asked);
+      const load = (asked?: string, on = now) =>
+        loadLeasing(manager(organizationId), on, { client, asked });
+      const row = async (unitId: string, asked?: string, on = now) => {
+        const { openings, today } = await load(asked, on);
         const opening = openings.find(({ home }) => home.id === unitId);
         return opening && rowOf(opening, today);
       };
@@ -100,7 +105,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leasing (PostgreSQL)', 
       const elena = await apply(unitId, 'Elena Vargas', '2026-12-18', {
         moveInDate: d('2027-01-15'),
       });
-      await apply(unitId, 'Tom Ashby', '2026-12-19', { monthlyIncome: '6000' });
+      const tom = await apply(unitId, 'Tom Ashby', '2026-12-19', { monthlyIncome: '6000' });
       await apply(unitId, 'Said No', '2026-12-19', { status: 'DECLINED' });
       const actor = { role: 'MANAGER', organizationId, subjectId: 'manager' } as const;
       await recordReport(
@@ -166,14 +171,57 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leasing (PostgreSQL)', 
         act: { href: `/leases/${next.id}` },
       });
       expect(await now_({ eSignStatus: 'DECLINED' })).toMatchObject({ at: 3, text: 'Declined' });
-      expect(await now_({ eSignStatus: 'SIGNED' })).toMatchObject({
+      // The home is gone, and Tom still waits for an answer.
+      expect(await now_({ eSignStatus: 'SIGNED', signedAt: d('2026-12-22') })).toMatchObject({
         at: 4,
         text: 'Jan 15',
         status: 'Moves in Jan 15',
         mark: 'paid',
-        act: null,
+        act: { kind: 'decline', label: 'Decline' },
+        opening: {
+          applicants: [{ name: 'Elena Vargas' }],
+          home: { leftOver: { people: [{ id: tom, name: 'Tom Ashby' }], since: '2026-12-22' } },
+        },
       });
       expect((await load()).any).toBe(true);
+      // It stays on the page until he has one, also once they have moved in.
+      const later = d('2027-01-20');
+      expect(await row(unitId, undefined, later)).toMatchObject({
+        at: 4,
+        status: 'Moved in Jan 15',
+        act: { kind: 'decline' },
+        opening: {
+          ...{ group: 'fill', before: null, applicants: [] },
+          paper: { id: next.id, state: 'signed' },
+          home: { leftOver: { people: [{ name: 'Tom Ashby' }] } },
+        },
+      });
+      await client.application.update({ where: { id: tom }, data: { status: 'DECLINED' } });
+      expect(await row(unitId)).toMatchObject({ at: 4, act: null });
+      expect(await row(unitId, undefined, later)).toBeUndefined();
+    }));
+
+  it('asks about those who wait for a home that was let to somebody else before', () =>
+    test(async ({ lease, row, apply }) => {
+      const { unitId, id } = await lease({
+        startDate: d('2026-12-15'),
+        endDate: d('2027-12-31'),
+        term: 'FIXED',
+        signedAt: d('2026-12-10'),
+      });
+      await apply(unitId, 'Tom Ashby', '2026-12-01');
+      // He comes too late for it, but may want it after them.
+      await apply(unitId, 'Mei Lin', '2026-12-20');
+      expect(await row(unitId)).toMatchObject({
+        at: 4,
+        status: 'Moved in Dec 15',
+        act: { kind: 'decline' },
+        opening: {
+          paper: { id },
+          applicants: [{ name: 'Mei Lin' }],
+          home: { applicants: 1, leftOver: { people: [{ name: 'Tom Ashby' }] } },
+        },
+      });
     }));
 
   it('takes a lease from its last months to the next one', () =>

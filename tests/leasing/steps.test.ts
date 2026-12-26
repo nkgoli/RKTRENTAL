@@ -76,6 +76,7 @@ describe('how far a home is', () => {
   it('goes from vacant to moving in', () => {
     const invited = [invitedAs('ann'), invitedAs('bob', { state: 'expired', sent: null })];
     const chosen = applicant('mia', { chosen: '2026-12-23' });
+    const leftOver = { people: [{ id: 'bo', name: 'Bo Lee' }], since: TODAY };
     expect(
       said(
         toFill('a'),
@@ -92,6 +93,14 @@ describe('how far a home is', () => {
         toFill('i', { paper: paper() }),
         toFill('j', { paper: paper({ state: 'sent', signed: 1, of: 3 }) }),
         toFill('k', { paper: paper({ state: 'signed' }) }),
+        // Somebody applied who didn't get it, before they moved in and after.
+        toFill('l', { paper: paper({ state: 'signed' }), home: vacant('l', { leftOver }) }),
+        toFill('m', {
+          paper: paper({ state: 'signed', from: TODAY }),
+          home: vacant('m', { leftOver }),
+        }),
+        // As long as nothing is signed, it isn't sure yet that they don't.
+        toFill('n', { paper: paper({ state: 'sent', of: 2 }), home: vacant('n', { leftOver }) }),
       ),
     ).toEqual([
       '0 | Vacant | Vacant | $1,850 a month | List | vacant',
@@ -105,6 +114,9 @@ describe('how far a home is', () => {
       '3 | Draft | Lease to finish | Mia Chen | Open lease | vacant',
       '3 | 1 of 3 signed | 1 of 3 signed | Mia Chen | Open lease | vacant',
       '4 | Feb 1 | Moves in Feb 1 | Mia Chen |  | paid',
+      '4 | Feb 1 | Moves in Feb 1 | Mia Chen | Decline | paid',
+      '4 | Dec 24 | Moved in Dec 24 | Mia Chen | Decline | paid',
+      '3 | Sent | Sent | Mia Chen | Open lease | vacant',
     ]);
   });
 

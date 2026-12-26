@@ -1,4 +1,5 @@
 import type { Failure } from '@/lib/payments/failures';
+import type { Company, Scale } from '@/lib/screening/letter';
 
 export type Money = { amountCents: number; currency: 'usd' };
 export type PaymentMethodType = 'card' | 'ach';
@@ -122,6 +123,9 @@ export type ScreeningReportResult = {
   creditScore?: number;
   background?: 'clear' | 'review';
   eviction?: 'clear' | 'review';
+  /** Who made it, and what its score means: whoever is declined over it has to be told. */
+  company?: Company;
+  score?: Scale;
 };
 export interface ScreeningProvider {
   readonly name: string;

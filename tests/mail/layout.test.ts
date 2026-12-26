@@ -52,6 +52,45 @@ describe('an email', () => {
     expect(mailHtml(short)).not.toMatch(/undefined|Home<|only for you/);
   });
 
+  it('says more under headings of their own, in the order they stand in', () => {
+    const letter = {
+      ...content,
+      parts: [
+        { heading: 'Why', list: ['Income below 3 times the rent', 'References'] },
+        {
+          heading: 'The report',
+          text: ['A company made it.', 'You can get a copy.'],
+          facts: [{ label: 'Company', value: 'Clearview' }],
+        },
+      ],
+      action: undefined,
+    };
+    expect(mailText(letter).split('\n\n').slice(1, 5)).toEqual([
+      'Jordan Mills sent you your lease.',
+      'Why\n- Income below 3 times the rent\n- References',
+      'The report\nA company made it.\nYou can get a copy.\nCompany: Clearview',
+      'Home: Maple Court · Unit 2A\nTerm: Jan 1, 2027 – Nov 30, 2027',
+    ]);
+    const html = mailHtml(letter);
+    const said = [...html.matchAll(/<(h2|p|li|td)\b[^>]*>([^<\n]+)</g)].map(
+      ([, tag, words]) => `${tag} ${words}`,
+    );
+    expect(said.slice(1, 10)).toEqual([
+      'p Hello Alex Wu,',
+      'p Jordan Mills sent you your lease.',
+      'h2 Why',
+      'li Income below 3 times the rent',
+      'li References',
+      'h2 The report',
+      'p A company made it.',
+      'p You can get a copy.',
+      'td Company',
+    ]);
+    // A list and a table are only there for what has one.
+    expect(html.match(/<ul /g)).toHaveLength(1);
+    expect(html.match(/border-top:1px/g)).toHaveLength(2);
+  });
+
   it('greets nobody by a name that only somebody else gave', () => {
     const unnamed = { ...content, name: undefined };
     expect(mailText(unnamed)).toMatch(/^Hello,\n\nJordan Mills sent/);
@@ -102,6 +141,12 @@ describe('an email', () => {
       text: [`${hostile} sent you your lease.`],
       facts: [{ label: 'Home', value: hostile }],
       from: hostile,
+      parts: [
+        {
+          ...{ heading: hostile, text: [hostile], list: [hostile] },
+          facts: [{ label: hostile, value: hostile }],
+        },
+      ],
       action: { label: 'Review and sign', url: 'https://rentals.example/?a=1&b="><script>' },
     };
     const html = mailHtml(mail);

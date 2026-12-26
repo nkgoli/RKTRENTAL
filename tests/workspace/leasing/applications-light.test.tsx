@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import ApplicationsPage from '@/app/(manager)/applications/page';
+import { ToastProvider } from '@/components/ui';
 import { ApplicationsPanel } from '@/components/workspace/panels/leasing/ApplicationsPanel';
-import { ReviewDecisionForm } from '@/app/(manager)/applications/ReviewForms';
+import type { Letter } from '@/lib/screening/letter';
 import { line } from '../../support/line';
 
 const mocks = vi.hoisted(() => ({
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   invitations: vi.fn(),
   invitationCount: vi.fn(),
   rules: vi.fn(),
+  mail: vi.fn(),
 }));
 vi.mock('@/lib/db/client', () => ({
   db: {
@@ -28,6 +30,7 @@ vi.mock('@/lib/db/client', () => ({
     providerConnection: { findMany: mocks.connections },
     applicationInvitation: { findMany: mocks.invitations, count: mocks.invitationCount },
     organization: { findUniqueOrThrow: mocks.rules },
+    emailDelivery: { findFirst: mocks.mail },
   },
 }));
 vi.mock('@/lib/auth/access', () => ({
@@ -38,10 +41,15 @@ vi.mock('@/components/workspace/ScopeLine', () => ({ ScopeLine: () => null }));
 vi.mock('@/components/shell/PageHeader', () => ({ PageHeader: () => null }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock('@/app/(manager)/applications/actions', () => ({
-  recordDecision: vi.fn(),
+  approveApplicant: vi.fn(),
   requestScreening: vi.fn(),
 }));
-vi.mock('@/app/(manager)/leasing/actions', () => ({ saveReportAction: vi.fn() }));
+vi.mock('@/app/(manager)/leasing/actions', () => ({
+  saveReportAction: vi.fn(),
+  declineFormAction: vi.fn(),
+  declineAction: vi.fn(),
+  sendLetterAction: vi.fn(),
+}));
 vi.mock('@/components/workspace/panels/leasing/actions', () => ({
   saveApplicationSettingsAction: vi.fn(),
 }));
@@ -96,6 +104,7 @@ beforeEach(() => {
   mocks.invitations.mockResolvedValue([]);
   mocks.invitationCount.mockResolvedValue(0);
   mocks.findFirst.mockResolvedValue(null);
+  mocks.mail.mockResolvedValue(null);
   mocks.rules.mockResolvedValue({ minIncomeTimes: '3.0', minCreditScore: 700 });
   mocks.integrations.mockResolvedValue({
     settings: {
@@ -105,68 +114,92 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/** The page as somebody with this address sees it. */
+const show = async (search: Record<string, string> = {}) =>
+  render(
+    <ToastProvider>
+      {await ApplicationsPage({ searchParams: Promise.resolve(search) })}
+    </ToastProvider>,
+  );
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+
 describe('light application review preserves eligibility and context', () => {
   it('offers promotion for already-approved applications and no unapproved applications', async () => {
     mocks.findMany.mockResolvedValue([
       { ...application(), status: 'APPROVED', consents: [], reports: [], promotedTenantId: null },
     ]);
-    render(await ApplicationsPage({ searchParams: Promise.resolve({ applicant: 'app' }) }));
+    await show({ applicant: 'app' });
     expect(screen.getByRole('button', { name: 'Promote to tenant' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Create lease' })).toBeNull();
+    // Nobody is declined after a yes, or told about an email that was never written.
+    expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
+    expect(mocks.mail).not.toHaveBeenCalled();
     cleanup();
     mocks.findMany.mockResolvedValue([{ ...application(), status: 'DECLINED' }]);
-    render(await ApplicationsPage({ searchParams: Promise.resolve({ applicant: 'app' }) }));
+    await show({ applicant: 'app' });
     expect(screen.queryByRole('button', { name: 'Promote to tenant' })).toBeNull();
   });
-  it('requires a written reason and confirmation before recording a decline', async () => {
-    const action = vi.fn().mockResolvedValue(undefined);
-    render(
-      <ReviewDecisionForm
-        action={action}
-        applicationId="app"
-        propertyId="property"
-        unitId="unit"
-      />,
-    );
-    expect((screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
-    fireEvent.change(screen.getByLabelText('Decision reason'), {
-      target: { value: 'credit-below-criteria' },
+
+  it('says when and why somebody was declined, with the letter they got', async () => {
+    const letter: Letter = {
+      ...{ to: 'Nina Park', home: 'Maple Court · Unit 3A', state: 'TX', from: 'Harbor Homes' },
+      ...{ reasons: ['income', 'other'], other: 'A shorter lease', company: null, score: null },
+      short: { incomeTimes: 3, credit: null },
+    };
+    const declined = {
+      ...{ ...application(), status: 'DECLINED', declineLetter: letter },
+      ...{ decidedAt: new Date('2026-12-20T10:00:00.000Z'), decisionReason: 'income, other' },
+    };
+    mocks.findMany.mockResolvedValue([declined]);
+    mocks.mail.mockResolvedValue({
+      ...{ id: 'm1', status: 'RECORDED', sentAt: new Date(), errorCode: null },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
-    expect(action).not.toHaveBeenCalled();
-    const dialog = screen.getByRole('dialog', { name: 'Decline this application?' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Decline application' }));
-    await waitFor(() => expect(action).toHaveBeenCalledOnce());
-    const data = action.mock.calls[0][0] as FormData;
-    expect(data.get('decision')).toBe('DECLINED');
-    expect(data.get('reason')).toBe('credit-below-criteria');
-    expect(data.get('unitId')).toBe('unit');
+    await show({ applicant: 'app' });
+    expect(screen.getByRole('heading', { name: 'Declined Dec 20, 2026' })).toBeTruthy();
+    expect(screen.getByText('Income, A shorter lease')).toBeTruthy();
+    expect(button('Letter')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View email to Nina Park' })).toBeTruthy();
+    expect(mocks.mail.mock.lastCall![0].where).toMatchObject({
+      ...{ organizationId: 'org', eventKey: 'decline:app' },
+    });
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
+    cleanup();
+
+    // From before there were letters.
+    mocks.findMany.mockResolvedValue([
+      { ...declined, declineLetter: null, decisionReason: 'background-review' },
+    ]);
+    await show({ applicant: 'app' });
+    expect(screen.getByText('Background')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Letter' })).toBeNull();
   });
+
   it.each(['consent', 'report', 'status'])(
-    'blocks decisions when %s is unavailable',
+    'approves nobody while %s is missing, but can decline them',
     async (gate) => {
       const app = application();
       if (gate === 'consent') app.consents = [];
       if (gate === 'report') app.reports[0].status = 'failed';
       if (gate === 'status') app.status = 'SCREENING';
       mocks.findMany.mockResolvedValue([app]);
-      render(await ApplicationsPage({ searchParams: Promise.resolve({ applicant: 'app' }) }));
-      expect(screen.queryByLabelText('Decision reason')).toBeNull();
-      expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(
-        true,
-      );
-      expect((screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement).disabled).toBe(
-        true,
-      );
-      if (gate === 'consent')
-        expect(
-          (screen.getByRole('button', { name: 'Run screening again' }) as HTMLButtonElement)
-            .disabled,
-        ).toBe(true);
+      await show({ applicant: 'app' });
+      expect(
+        screen.getByText('Approving needs a complete report and current consent.'),
+      ).toBeTruthy();
+      expect(button('Approve').disabled).toBe(true);
+      expect(button('Decline').disabled).toBe(false);
+      if (gate === 'consent') expect(button('Run screening again').disabled).toBe(true);
     },
   );
+
+  it('approves whoever has a report and has agreed to it', async () => {
+    mocks.findMany.mockResolvedValue([application()]);
+    await show({ applicant: 'app' });
+    expect(screen.queryByText(/^Approving needs/)).toBeNull();
+    expect(button('Approve').disabled).toBe(false);
+    expect(button('Decline').disabled).toBe(false);
+  });
 
   it('summarizes undecided applications only, from consent and report state', async () => {
     mocks.findMany.mockResolvedValue([
@@ -174,7 +207,7 @@ describe('light application review preserves eligibility and context', () => {
       { ...application(), id: 'new', status: 'SUBMITTED', consents: [], reports: [] },
       { ...application(), id: 'done', status: 'APPROVED', promotedTenantId: null },
     ]);
-    render(await ApplicationsPage({ searchParams: Promise.resolve({}) }));
+    await show();
     const band = screen.getByRole('region', { name: 'Applications at a glance' });
     expect(within(band).getByText('2 to review')).toBeTruthy();
     expect(
@@ -185,16 +218,9 @@ describe('light application review preserves eligibility and context', () => {
 
   it('retains filters on selection and only scope on action hidden fields', async () => {
     mocks.findMany.mockResolvedValue([application()]);
-    const { container } = render(
-      await ApplicationsPage({
-        searchParams: Promise.resolve({
-          q: 'Nina',
-          status: 'REVIEW',
-          propertyId: 'property',
-          unitId: 'unit',
-        }),
-      }),
-    );
+    const { container } = await show({
+      ...{ q: 'Nina', status: 'REVIEW', propertyId: 'property', unitId: 'unit' },
+    });
     // The selected applicant row (status filter tabs mark their own link with aria-current="page").
     const selection = container.querySelector('a[aria-current="true"]')!;
     expect(selection.getAttribute('href')).toContain(
@@ -206,7 +232,7 @@ describe('light application review preserves eligibility and context', () => {
     expect(
       container.querySelector('input[name="unitId"][type="hidden"]')?.getAttribute('value'),
     ).toBe('unit');
-    expect(screen.getByLabelText('Decision reason')).toBeTruthy();
+    expect(button('Approve').form!.contains(button('Decline'))).toBe(true);
   });
 });
 

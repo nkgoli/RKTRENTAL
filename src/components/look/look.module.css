@@ -326,6 +326,11 @@
 .sec + .acts {
   padding-top: 0;
 }
+/* Or with what comes after it. */
+.sec + .acts.apart {
+  padding-top: 16px;
+  border-top: 1px solid var(--rr-border);
+}
 .acts > :global(.btn) {
   flex: 1;
 }

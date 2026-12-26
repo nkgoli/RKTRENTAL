@@ -1,5 +1,7 @@
 export type ApplicationStatus = 'SUBMITTED' | 'SCREENING' | 'REVIEW' | 'APPROVED' | 'DECLINED';
 export type ReportStatus = 'pending' | 'complete' | 'failed';
+/** Nobody has decided on them. */
+export const OPEN: ApplicationStatus[] = ['SUBMITTED', 'SCREENING', 'REVIEW'];
 
 export type ConsentRecord = {
   consentedAt: Date;

@@ -97,6 +97,9 @@ function retainedSummary(value: Prisma.JsonValue | null): Prisma.InputJsonObject
     ...(record.eviction === 'clear' || record.eviction === 'review'
       ? { eviction: record.eviction }
       : {}),
+    // Who made it, and what its score means.
+    ...(record.company ? { company: record.company } : {}),
+    ...(record.score ? { score: record.score } : {}),
   };
 }
 

@@ -162,8 +162,9 @@ export async function closedTo(
     }
   }
   const only = (kind: keyof Found) => [...closed[kind]].filter((one) => !theirs[kind].has(one));
-  // What is a part of a text that they may read is no secret, nor what is put together from some.
-  const read = [...theirs.texts].sort((a, b) => b.length - a.length);
+  // What is a part of a text that they may read is no secret, nor what is put together from some,
+  // as the name of a home is: “Court · Unit 5A”.
+  const read = [...theirs.texts, 'unit'].sort((a, b) => b.length - a.length);
   const news = (text: string) =>
     !read.some((one) => one.includes(text)) &&
     /[a-z0-9]/.test(read.reduce((rest, one) => rest.replaceAll(one, ''), text));

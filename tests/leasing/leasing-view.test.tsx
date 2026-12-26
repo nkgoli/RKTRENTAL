@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   offer: vi.fn(),
   remind: vi.fn(),
   answer: vi.fn(),
+  declineForm: vi.fn(),
+  decline: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => window.location.pathname,
@@ -32,12 +34,14 @@ vi.mock('@/app/(manager)/leasing/actions', () => ({
   sendOfferAction: mocks.offer,
   remindOfferAction: mocks.remind,
   answerOfferAction: mocks.answer,
+  declineFormAction: mocks.declineForm,
+  declineAction: mocks.decline,
 }));
 
 import { LeasingView } from '@/components/leasing/LeasingView';
 import { ToastProvider } from '@/components/ui';
 import type { Leasing } from '@/lib/leasing/types';
-import { TODAY } from '../homes/sample';
+import { TODAY, vacant } from '../homes/sample';
 import { pressButton } from '../press';
 import { applicant, invitedAs, leasing, listed, offer, paper, toFill, toRenew } from './sample';
 
@@ -62,6 +66,12 @@ beforeEach(() => {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   })) as unknown as typeof window.matchMedia;
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
   mocks.load.mockResolvedValue(all);
   mocks.market.mockResolvedValue({
     ...{ count: 9, lowCents: 170_000, highCents: 200_000, sample: false },
@@ -72,6 +82,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** What the form for telling somebody no begins with. */
+const declining = (id: string, reason: string) => ({
+  ...{ id, email: `${id}@example.com`, asks: false },
+  letter: {
+    ...{ to: `${id[0].toUpperCase()}${id.slice(1)} Lee`, home: 'Maple Court · Unit 1A' },
+    ...{ state: 'TX', from: 'Harbor Homes', reasons: [reason], other: '' },
+    ...{ short: { incomeTimes: null, credit: null }, company: null, score: null },
+  },
+});
+const told = (...sent: string[]) => ({ sent, test: false, problems: [] });
 const show = (address = '/leasing', given: Leasing = all) => {
   window.history.replaceState(null, '', address);
   return render(
@@ -227,6 +247,7 @@ describe('the applicants of a home', () => {
       ['Moves in', 'Jan 15', 'Jan 15'],
       ['Applied', 'Dec 20', 'Dec 20'],
       ['', 'Choose', 'Report'],
+      ['', 'Decline', 'Decline'],
     ]);
     expect(beside('1A').getByRole('link', { name: 'Bo Lee' }).getAttribute('href')).toBe(
       '/applications?propertyId=maple&unitId=1a&applicant=bo',
@@ -243,7 +264,9 @@ describe('the applicants of a home', () => {
     const pair = { ...applicant('ben', { chosen: TODAY, incomeCents: 185_000 }) };
     mocks.load.mockResolvedValue(leasing([toFill('1a', { applicants: [chosen, pair, bo] })]));
     await pressButton('Choose: Mia Lee');
-    await waitFor(() => expect(cells('1A').at(-1)).toEqual(['', 'Chosen', 'Chosen', 'Report']));
+    await waitFor(() => expect(cells('1A').at(-2)).toEqual(['', 'Chosen', 'Chosen', 'Report']));
+    // Whoever is chosen isn’t turned down in the same breath.
+    expect(cells('1A').at(-1)).toEqual(['', '', '', 'Decline']);
     expect(sent(mocks.choose)).toEqual(['mia', true]);
     expect(mocks.load).toHaveBeenLastCalledWith('1a');
     expect(beside('1A').getByText('Together').parentElement!.textContent).toBe('Together5× rent');
@@ -298,6 +321,33 @@ describe('the applicants of a home', () => {
     expect(beside('1A').getByRole('button', { name: 'Invite' })).toBeTruthy();
   });
 
+  it('are declined one by one, and leave the table', async () => {
+    show('/leasing?home=1a');
+    mocks.declineForm.mockResolvedValue({ people: [declining('bo', 'income')], noMail: '' });
+    await pressButton('Decline: Bo Lee');
+    expect(sent(mocks.declineForm)).toEqual([['bo']]);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Decline Bo Lee' }));
+    mocks.decline.mockResolvedValue({ saved: true, mails: told('Bo Lee') });
+    mocks.load.mockResolvedValue(leasing([toFill('1a', { applicants: [mia] })]));
+    await userEvent.click(dialog.getByRole('button', { name: 'Decline and email' }));
+    await waitFor(() => expect(cells('1A')[0]).toEqual(['', 'Mia Lee']));
+    expect(sent(mocks.decline)).toEqual([['bo'], { reason: 'income', email: 'on' }]);
+    expect(mocks.load).toHaveBeenLastCalledWith('1a');
+    const toast = screen.getByText('Declined and emailed').closest('[role]')!;
+    expect(
+      within(toast as HTMLElement)
+        .getByRole('link', { name: 'View' })
+        .getAttribute('href'),
+    ).toBe('/applications?propertyId=maple&unitId=1a&applicant=bo');
+  });
+
+  it('have nothing to be declined for once all of them are chosen', () => {
+    const chosen = applicant('mia', { chosen: TODAY });
+    show('/leasing?home=1a', leasing([toFill('1a', { applicants: [chosen] })]));
+    expect(cells('1A').at(-1)).toEqual(['', 'Chosen']);
+    expect(beside('1A').queryByRole('button', { name: /^Decline/ })).toBeNull();
+  });
+
   it('are measured by rules that can be changed', async () => {
     show('/leasing?home=1a');
     await pressButton('Your rules');
@@ -319,6 +369,71 @@ describe('the applicants of a home', () => {
     cleanup();
     show('/leasing?home=1a', leasing([toFill('1a', { applicants: many.slice(1) })]));
     expect(beside('1A').queryByRole('region', { name: 'Applicants' })).toBeNull();
+  });
+});
+
+describe('those who were not chosen', () => {
+  const people = [
+    { id: 'bo', name: 'Bo Lee' },
+    { id: 'cy', name: 'Cy Lee' },
+  ];
+  /** Mia's lease is signed, and these still wait for an answer. */
+  const taken = (waiting: typeof people, from = '2027-01-15') =>
+    leasing([
+      toFill('1a', {
+        paper: paper({ state: 'signed', who: 'Mia Lee', from }),
+        home: vacant('1a', {
+          leftOver: waiting.length ? { people: waiting, since: '2026-12-22' } : null,
+        }),
+      }),
+    ]);
+
+  it('are declined together, from the list', async () => {
+    show('/leasing', taken(people));
+    expect(rows('To fill')).toEqual(['1AMaple CourtMia Lee | Moving in · Jan 15 | Decline']);
+    await pressButton('Decline: Maple Court 1A');
+    expect(address()).toBe('/leasing?home=1a');
+    // Opened, nothing is asked yet.
+    expect(mocks.declineForm).not.toHaveBeenCalled();
+    expect(part('Not chosen', '1A')).toEqual(['Bo LeeDecline', 'Cy LeeDecline']);
+    expect(beside('1A').getByRole('link', { name: 'Cy Lee' }).getAttribute('href')).toBe(
+      '/applications?propertyId=maple&unitId=1a&applicant=cy',
+    );
+    mocks.declineForm.mockResolvedValue({
+      ...{ people: [declining('bo', 'rented'), declining('cy', 'rented')], noMail: '' },
+    });
+    await pressButton('Decline all');
+    expect(sent(mocks.declineForm)).toEqual([['bo', 'cy']]);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Decline 2 applicants' }));
+    mocks.decline.mockResolvedValue({ saved: true, mails: told('Bo Lee', 'Cy Lee') });
+    mocks.load.mockResolvedValue(taken([]));
+    await userEvent.click(dialog.getByRole('button', { name: 'Decline and email' }));
+    await waitFor(() =>
+      expect(beside('1A').queryByRole('heading', { name: 'Not chosen' })).toBeNull(),
+    );
+    expect(sent(mocks.decline)).toEqual([['bo', 'cy'], { reason: 'rented', email: 'on' }]);
+    expect(rows('To fill')).toEqual(['1AMaple CourtMia Lee | Moving in · Jan 15 | ']);
+    expect(await screen.findByText('Declined and emailed')).toBeTruthy();
+  });
+
+  it('are declined one at a time as well', async () => {
+    show('/leasing?home=1a', taken(people));
+    mocks.declineForm.mockResolvedValue({ people: [declining('cy', 'rented')], noMail: '' });
+    await pressButton('Decline: Cy Lee');
+    expect(sent(mocks.declineForm)).toEqual([['cy']]);
+    expect(await screen.findByRole('dialog', { name: 'Decline Cy Lee' })).toBeTruthy();
+    cleanup();
+    // Of one there is no "all".
+    show('/leasing?home=1a', taken(people.slice(0, 1)));
+    expect(beside('1A').queryByRole('button', { name: 'Decline all' })).toBeNull();
+    expect(beside('1A').getByRole('button', { name: 'Decline: Bo Lee' })).toBeTruthy();
+  });
+
+  it('stay there after somebody else has moved in', () => {
+    show('/leasing?home=1a', taken(people, '2026-12-15'));
+    expect(rows('To fill')).toEqual(['1AMaple CourtMia Lee | Moving in · Dec 15 | Decline']);
+    expect(beside('1A').getByText('Moved in').parentElement!.textContent).toBe('Moved inDec 15');
+    expect(part('Not chosen', '1A')).toHaveLength(2);
   });
 });
 

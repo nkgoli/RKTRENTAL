@@ -183,6 +183,106 @@ for (const [width, height] of [
       await expect(page.getByLabel('Each month')).toHaveValue('$1,895');
     });
 
+    test('applicants are told no: one after their report, the others once it is let', async ({
+      page,
+    }) => {
+      const { email, vacant: unitId, organizationId, tenant, lease } = await office(db);
+      const ids = new Map<string, string>();
+      for (const [name, credit] of [
+        ['Ann Fox', 731],
+        ['Bo Li', null],
+        ['Cy Diaz', 588],
+      ] as const) {
+        const about = {
+          ...{ organizationId, unitId, applicantName: name, monthlyIncome: 6000 },
+          applicantEmail: `${name.split(' ')[0].toLowerCase()}-${organizationId}@example.test`,
+        };
+        const written = {
+          status: 'REVIEW' as const,
+          consents: {
+            create: { provider: 'outside', consentVersion: '1', consentedAt: new Date() },
+          },
+          reports: {
+            create: {
+              ...{ provider: 'outside', providerReference: `test:${organizationId}:${name}` },
+              ...{ status: 'complete', completedAt: new Date(), summary: { creditScore: credit } },
+            },
+          },
+        };
+        const { id } = await db.application.create({ data: { ...about, ...(credit && written) } });
+        ids.set(name, id);
+      }
+      await signInTo(page, `/leasing?home=${unitId}`, email, PASSWORD);
+      const home = beside(page, '1B');
+      await home.getByRole('button', { name: 'Decline: Cy Diaz' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Decline Cy Diaz' });
+      const letter = dialog.getByRole('region', { name: 'Letter' });
+      const decline = dialog.getByRole('button', { name: 'Decline and email' });
+      await expect(decline).toBeDisabled();
+      await dialog.getByRole('button', { name: 'Credit' }).click();
+      await expect(letter.getByRole('listitem')).toHaveText(['Credit history']);
+      await decline.click();
+      // The law wants the company named that made the report.
+      const company = dialog.getByRole('textbox', { name: 'Company' });
+      await expect(company).toBeFocused();
+      await expect(company).toHaveAttribute('aria-invalid', 'true');
+      await check(page);
+      await company.fill('Clearview Screening');
+      await dialog.getByRole('textbox', { name: 'Phone' }).fill('512-555-0100');
+      await dialog.getByRole('textbox', { name: 'Address' }).fill('100 Example St, Austin, TX');
+      await dialog
+        .getByRole('textbox', { name: 'What lowered it' })
+        .fill('Too many late payments\nBalances are high');
+      await expect(letter.getByRole('listitem')).toHaveText([
+        ...['Credit history', 'Too many late payments', 'Balances are high'],
+      ]);
+      await expect(letter).toContainText('Clearview Screening');
+      await check(page);
+      await decline.click();
+      await expect(page.getByText('Declined, email not sent')).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect(home.getByRole('columnheader')).toHaveText(['Ann Fox', 'Bo Li']);
+      expect(
+        await db.application.findUniqueOrThrow({ where: { id: ids.get('Cy Diaz') } }),
+      ).toMatchObject({ status: 'DECLINED', decisionReason: 'credit' });
+      const letters = () =>
+        db.emailDelivery.count({ where: { organizationId, kind: 'DECLINE', status: 'RECORDED' } });
+      expect(await letters()).toBe(1);
+
+      // Somebody else signs for it.
+      const inTenDays = new Date(`${day(new Date(Date.now() + 10 * 86_400_000))}T00:00:00Z`);
+      await lease({
+        ...{ unitId, tenantId: await tenant('Mia Chen'), signedAt: new Date() },
+        ...{ startDate: inTenDays, endDate: new Date(inTenDays.getTime() + 364 * 86_400_000) },
+        term: 'FIXED',
+      });
+      await page.goto('/dashboard');
+      await expect(page.getByRole('region', { name: 'Now' })).toContainText(
+        '2 applicants to decline',
+      );
+      await page.getByRole('link', { name: 'Decline: Maple Court 1B' }).click();
+      const left = home.locator('section').filter({ hasText: 'Not chosen' });
+      await expect(left.getByRole('link')).toHaveText(['Ann Fox', 'Bo Li']);
+      await check(page);
+      await left.getByRole('button', { name: 'Decline all' }).click();
+      const both = page.getByRole('dialog', { name: 'Decline 2 applicants' });
+      // Named once, it is there again.
+      await expect(both).toContainText('Clearview Screening');
+      await check(page);
+      const theirs = both.getByRole('region', { name: 'Letter' });
+      await expect(theirs).toContainText('The report');
+      await both.getByRole('button', { name: 'Bo Li' }).click();
+      await expect(theirs).toContainText('Hello Bo Li,');
+      await expect(theirs).not.toContainText('The report');
+      await both.getByRole('button', { name: 'Decline and email' }).click();
+      await expect(page.getByText('Declined, email not sent')).toBeVisible();
+      await expect(left).toHaveCount(0);
+      expect(await letters()).toBe(3);
+      expect(await db.application.count({ where: { organizationId, status: 'DECLINED' } })).toBe(3);
+      await page.goto('/dashboard');
+      await expect(page.getByRole('region', { name: 'Now' })).not.toContainText('to decline');
+    });
+
     test('many applicants stand side by side', async ({ page }) => {
       const { email, vacant: unitId, organizationId } = await office(db);
       for (const [index, name] of ['Ann Fox', 'Bo Li', 'Cy Diaz', 'Dee Montgomery'].entries())

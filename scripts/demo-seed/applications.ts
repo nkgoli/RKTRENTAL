@@ -1,6 +1,10 @@
 import { ApplicationStatus, Prisma } from '@prisma/client';
+import { unitLabel } from '../../src/lib/properties/format';
+import { sandboxReport } from '../../src/lib/providers/mock';
+import type { Letter } from '../../src/lib/screening/letter';
 import type { NextStep } from './next';
-import { fakePerson, listedRent, pickInt, prng, type PlannedLease, type PlannedTenant, type PlannedUnit } from './plan';
+import { company, fakePerson, listedRent, pickInt, prng, properties, type PlannedLease, type PlannedTenant,
+  type PlannedUnit } from './plan';
 
 const day = (date: Date, offset: number) => new Date(date.getTime() + offset * 86_400_000);
 const organizationId = 'seed-rocket-rental';
@@ -18,6 +22,15 @@ export type PlannedApplicationGroup = {
 
 /** The furthest-along application speaks for its household. */
 const statusRank: ApplicationStatus[] = ['APPROVED', 'REVIEW', 'SCREENING', 'SUBMITTED', 'DECLINED'];
+
+/** What everybody else who wanted a home was told once it was rented. */
+function letterTo(name: string, { propertySlug, number }: Pick<PlannedUnit, 'propertySlug' | 'number'>, at: Date): Letter {
+  const property = properties.find(({ slug }) => slug === propertySlug)!;
+  return { to: name, from: company, state: 'TX',
+    home: unitLabel(property, { number, isImplicit: property.type === 'SINGLE_UNIT' }),
+    reasons: ['rented'], other: '', short: { incomeTimes: null, credit: null },
+    company: sandboxReport(at).company, score: null };
+}
 
 export function planApplications(seed: number, now: Date, units: PlannedUnit[],
   leases: PlannedLease[], tenants: PlannedTenant[], steps = new Map<string, NextStep>()) {
@@ -54,8 +67,8 @@ export function planApplications(seed: number, now: Date, units: PlannedUnit[],
         monthlyIncome: Math.round(listedRent(unit) * (24 + (personIndex * 13) % 22) / 100) * 10,
         moveInDate: day(options.movesIn, options.open ? personIndex % 4 * 5 : 0),
         ...(decided ? { decidedAt: day(at, 7), decidedBy: 'Jordan Mills',
-          decisionReason: status === 'APPROVED' ? 'Demo household selected for next lease'
-            : 'Demo household not selected' } : {}) });
+          ...(status === 'APPROVED' ? { decisionReason: 'Demo household selected for next lease' }
+            : { decisionReason: 'rented', declineLetter: letterTo(person.name, unit, at) }) } : {}) });
       // The app takes a consent of a connected provider or of its sandbox, 'mock'.
       if (status !== 'SUBMITTED') consents.push({ id: `demo-consent-${applicationId}`,
         organizationId, applicationId, provider: 'mock', consentedAt: day(at, 1),
@@ -66,7 +79,8 @@ export function planApplications(seed: number, now: Date, units: PlannedUnit[],
         provider: 'mock', providerReference: `demo-screening:${applicationId}`,
         status: reportStatus,
         summary: reportStatus === 'invited' || reportStatus === 'pending' ? Prisma.JsonNull
-          : { creditScore: 640 + personIndex % 120, background: 'clear', eviction: 'clear' },
+          : { creditScore: 640 + personIndex % 120, background: 'clear', eviction: 'clear',
+            ...sandboxReport(day(at, 5)) },
         completedAt: reportStatus === 'invited' || reportStatus === 'pending' ? null : day(at, 5),
         createdAt: at });
     }
@@ -83,8 +97,9 @@ export function planApplications(seed: number, now: Date, units: PlannedUnit[],
       // A selected household mirrors the next lease's complete tenant membership (one in this portfolio).
       addGroup(unit, `${lease.id}-approved`, at, ['APPROVED'], { nextLeaseId: lease.id, tenant, movesIn: lease.startDate });
       const older = lease.startDate < day(now, -730);
-      const otherStatus: ApplicationStatus = older ? 'DECLINED'
-        : (lease.cycle % 3 === 0 ? 'DECLINED' : lease.cycle % 3 === 1 ? 'REVIEW' : 'SCREENING');
+      // While the home still waits for its new tenants, so do the others for an answer.
+      const otherStatus: ApplicationStatus = lease.startDate <= now || lease.cycle % 3 === 0 ? 'DECLINED'
+        : lease.cycle % 3 === 1 ? 'REVIEW' : 'SCREENING';
       addGroup(unit, `${lease.id}-other`, day(at, -3),
         Array.from({ length: pickInt(random, 1, 3) }, () => otherStatus),
         { nextLeaseId: lease.id, archived: older, movesIn: lease.startDate });

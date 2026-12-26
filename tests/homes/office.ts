@@ -53,6 +53,8 @@ export async function office(client: PrismaClient) {
     organizationId,
     propertyId,
     email,
+    tenant,
+    lease,
     ending: await rented('1A', 'Kim Lee', 1),
     vacant: await unit('1B', 'VACANT'),
     paid: await rented('2A', 'Alex Rivera', 8),

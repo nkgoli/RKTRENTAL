@@ -246,6 +246,15 @@ h3.eyebrow,
 .field :is(input, select, textarea):focus-visible {
   outline-offset: -1px;
 }
+/* The rules above name what they aren't for, which outweighs the one for all invalid fields. */
+.field
+  :is(
+    input:not([type='file']):not([type='checkbox']):not([type='radio']),
+    select,
+    textarea
+  )[aria-invalid='true'] {
+  border: 2px solid var(--rr-bad);
+}
 /* As tall as the lists to choose from beside it. */
 .search {
   min-height: var(--rr-field);

@@ -21,6 +21,7 @@ import { photoKey } from '../../src/lib/listings/photos';
 import { createStorageAdapter } from '../../src/lib/storage/config';
 import { photoLimits } from '../../src/lib/storage/photo-limits';
 import { webPictures, type WebPicture } from '../../src/lib/storage/pictures';
+import { letterKey, sendLetter } from '../../src/lib/screening/decline';
 import { picturePng, type SceneName } from './image';
 import { planApplications } from './applications';
 import { assertDemoTarget } from './guard';
@@ -28,16 +29,16 @@ import { demoDraft, type Held } from './leases';
 import { planListing } from './listings';
 import { fillCondition, planConditions } from './condition';
 import { fillDeposit, planDeposits } from './deposits';
+import { keptChannel } from './mail';
 import { homeKind, HUES, hueOf, type Hue } from './looks';
 import { fillMessages, planMessages } from './messages';
 import { planNext } from './next';
 import {
-  assertNoLeaseOverlap, listedRent, pickInt, planPortfolio, prng, properties,
+  assertNoLeaseOverlap, company, listedRent, pickInt, planPortfolio, prng, properties,
   propertyId,
 } from './plan';
 
 const organizationId = 'seed-rocket-rental';
-const company = 'RocketRental Demo';
 const day = (date: Date, offset: number) => new Date(date.getTime() + offset * 86_400_000);
 const cents = (amount: number) => centsToDecimal(amount);
 const now = new Date();
@@ -499,6 +500,14 @@ async function seedDatabase() {
   const deposits = planDeposits(plan, now, hueOf);
   for (const deposit of deposits) await fillDeposit(deposit, manager, { client: prisma, storage });
   await fillMessages(messages, manager, { client: prisma, storage });
+  // Whoever didn't get a home lately has been emailed about it.
+  const channel = await keptChannel(organizationId, prisma);
+  for (const { id, status, decidedAt } of applications) {
+    if (status !== 'DECLINED' || decidedAt! < day(now, -90)) continue;
+    await sendLetter({ ...manager, subjectId: manager.id }, id!, channel, { client: prisma });
+    await prisma.emailDelivery.updateMany({ where: { organizationId, eventKey: letterKey(id!) },
+      data: { sentAt: decidedAt!, finishedAt: decidedAt } });
+  }
 
   const elapsed = Math.round(performance.now() - started);
   console.log(`Demo seed ${seed}: ${properties.length} properties, ${plan.units.length} units, ${plan.leases.length} leases, ${payments.length} payments, ${groups.length} application groups, ${applications.length} applicants, ${maintenance.length} maintenance requests, ${photos.length} photos, ${free.length} listings, ${conditions.length} condition reports, ${deposits.length} deposit statements, ${messages.length} messages in ${elapsed} ms.`);

@@ -1,20 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useFormStatus } from 'react-dom';
+import { useDecline } from '@/components/applications/DeclineDialog';
 import { Button } from '@/components/ui/Button';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import styles from './applications.module.css';
-
-const APPROVES = ['criteria-met', 'criteria-exception'];
-const reasons = [
-  { value: 'criteria-met', label: 'Meets written screening criteria' },
-  { value: 'criteria-exception', label: 'Exception to the written criteria' },
-  { value: 'credit-below-criteria', label: 'Credit score below written criteria' },
-  { value: 'background-review', label: 'Background report requires review' },
-  { value: 'eviction-review', label: 'Eviction report requires review' },
-  { value: 'application-incomplete', label: 'Application information incomplete' },
-];
 
 export function ScreeningSubmit({
   disabled,
@@ -40,82 +30,66 @@ export function ScreeningSubmit({
   );
 }
 
-function DecisionButtons({ reason, onDecline }: { reason: string; onDecline: () => void }) {
+function ApproveSubmit({ ready }: { ready: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <div className={styles.decisionButtons}>
-      <Button
-        type="button"
-        name="decision"
-        value="DECLINED"
-        variant="secondary"
-        onClick={onDecline}
-        disabled={pending || !reason || APPROVES.includes(reason)}
-      >
-        Decline
-      </Button>
-      <Button
-        type="submit"
-        name="decision"
-        value="APPROVED"
-        variant="primary"
-        disabled={pending || !APPROVES.includes(reason)}
-      >
-        {pending ? 'Saving decision…' : 'Approve'}
-      </Button>
-    </div>
+    <Button
+      type="submit"
+      variant="primary"
+      disabled={pending || !ready}
+      aria-describedby={ready ? undefined : 'decision-help'}
+    >
+      {pending ? 'Approving…' : 'Approve'}
+    </Button>
   );
 }
 
-export function ReviewDecisionForm({
-  action,
+/** Yes or no. A yes needs a report, a no doesn't. */
+export function DecisionForm({
+  approve,
   applicationId,
   propertyId,
   unitId,
+  ready,
+  after,
 }: {
-  action: (data: FormData) => Promise<void>;
+  approve: (data: FormData) => Promise<void>;
   applicationId: string;
   propertyId?: string;
   unitId?: string;
+  ready: boolean;
+  /** Where the applicant is shown, whatever the list is filtered by. */
+  after: string;
 }) {
-  const [reason, setReason] = useState('');
-  const [confirmDecline, setConfirmDecline] = useState(false);
+  const router = useRouter();
+  const { declining, decline, dialog } = useDecline({
+    reload: () => {
+      router.replace(after, { scroll: false });
+      router.refresh();
+    },
+  });
   return (
     <>
-      <form action={action} className={styles.decisionForm}>
-        <input type="hidden" name="applicationId" value={applicationId} />
-        {propertyId && <input type="hidden" name="propertyId" value={propertyId} />}
-        {unitId && <input type="hidden" name="unitId" value={unitId} />}
-        <label className="field">
-          <span className="field-label">Decision reason</span>
-          <select
-            name="reason"
-            aria-label="Decision reason"
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            required
-          >
-            <option value="" disabled>
-              Select a written screening reason
-            </option>
-            {reasons.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <DecisionButtons reason={reason} onDecline={() => setConfirmDecline(true)} />
-      </form>
-      <ConfirmDialog
-        open={confirmDecline}
-        onClose={() => setConfirmDecline(false)}
-        title="Decline this application?"
-        description="Declines the application with the selected screening reason."
-        confirmLabel="Decline application"
-        action={action}
-        fields={{ applicationId, propertyId, unitId, reason, decision: 'DECLINED' }}
-      />
+      <div className={styles.decision}>
+        <div>
+          <h3>Decision</h3>
+          {!ready && (
+            <p className={styles.decisionHelp} id="decision-help">
+              Approving needs a complete report and current consent.
+            </p>
+          )}
+        </div>
+        <form action={approve} className={styles.decisionButtons}>
+          <input type="hidden" name="applicationId" value={applicationId} />
+          {propertyId && <input type="hidden" name="propertyId" value={propertyId} />}
+          {unitId && <input type="hidden" name="unitId" value={unitId} />}
+          <Button disabled={declining.length > 0} onClick={() => decline([applicationId])}>
+            Decline
+          </Button>
+          <ApproveSubmit ready={ready} />
+        </form>
+      </div>
+      {dialog}
     </>
   );
 }

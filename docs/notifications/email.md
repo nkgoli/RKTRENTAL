@@ -15,6 +15,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 | Link to apply  | Whoever asks for it                              | **Apply** on the page of a home that is listed                                         |
 | Question       | Whoever listed the home                          | Somebody asks one on its page                                                          |
 | Application    | Whoever invited them or listed the home          | Somebody applies                                                                       |
+| Declined       | The applicant                                    | **Decline** in Leasing or on Applications, unless **Email** is off there               |
 | Message        | Leasing, or the tenants it was written to        | They haven't read it in the app a minute later                                         |
 | New repair     | Whoever does repairs                             | A tenant reports one                                                                   |
 | Repair comment | Whoever does repairs, or the tenant              | Somebody writes a comment on a repair                                                  |
@@ -30,6 +31,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 - Nobody has to turn the autopay emails on, and **Email notices** in the tenant's account menu stops only the one that says it has paid. What went wrong is told for as long as that rent is open, up to 30 days. A higher rent is announced once, when it is known, with a button to confirm the new amount.
 - A sign-up email goes out once a minute and five times a day at most to the same address. Nothing that was typed in the form is in it, and the app keeps no copy.
 - Questions and applications go to everybody who works on leasing once whoever listed the home has left. An answer to a question goes straight to the person who asked.
+- The letter to somebody who was declined goes out once. If it couldn't, or wasn't wanted at first, **Email** in the letter on their application sends it as it was written then. An answer goes to whoever sent it.
 - What a tenant writes goes to whoever answered them last, or worked on their repair last, as long as it is still their work; else to everybody whose work it is. An answer to such an email goes to the person who wrote, not into the app. That is how a tenant without a login answers.
 - What somebody writes in one go comes in one email: it waits until they have been quiet for a minute, five minutes at the longest. A new repair doesn't wait, day or night. One that couldn't be sent is tried again every hour for three days.
 - Files that came with a message are named in its email and opened in the app.

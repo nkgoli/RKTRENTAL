@@ -8,10 +8,12 @@ import { toCents } from '@/lib/ledger/core';
 import type { SamePerson } from '@/lib/leasing/applicants';
 import { onTime, paperHref, type Row } from '@/lib/leasing/steps';
 import type { Invited, Leasing, Paper } from '@/lib/leasing/types';
+import { useDecline } from '../applications/DeclineDialog';
 import look from '../look/look.module.css';
 import { Door, MoreMenu, Panel } from '../look/Panel';
 import { useToast } from '../ui';
-import { Applicants } from './Applicants';
+import { cx } from '../ui/cx';
+import { Applicants, applicantsHref, NotChosen } from './Applicants';
 import type { Deeds, Known } from './deeds';
 import { InviteForm, OfferForm, ReportForm, RulesForm, SamePersonForm } from './forms';
 import { Listing, Questions } from './Listing';
@@ -51,6 +53,10 @@ export function LeasingPanel({
   const { listing, questions } = opening;
   const { lease } = home;
   const toast = useToast();
+  const { declining, decline, dialog } = useDecline({
+    reload,
+    letter: (id) => applicantsHref(opening, id),
+  });
   const fills = group === 'fill';
   const offer = (!fills && lease?.offer) || null;
   const [rent, setRent] = useState(() => usd(offer?.rentCents ?? home.rentCents).slice(1));
@@ -86,10 +92,7 @@ export function LeasingPanel({
         more: fills ? [...signed, details] : [leaving, details],
       };
     if (fills) {
-      const all = {
-        label: 'Applications',
-        href: `/applications?${new URLSearchParams({ propertyId: building.id, unitId: home.id })}`,
-      };
+      const all = { label: 'Applications', href: applicantsHref(opening) };
       const unlisted = listing ? [] : [list];
       if (at === 2)
         return {
@@ -189,17 +192,27 @@ export function LeasingPanel({
           opening={opening}
           rules={rules}
           today={today}
-          doing={deeds.doing}
+          doing={deeds.doing || declining[0]}
           about={{
             choose: deeds.choose,
             screen: deeds.screen,
             report: ({ id }) => setForm({ kind: 'report', applicant: id }),
+            decline: ({ id }) => decline([id]),
           }}
           openRules={() => setForm({ kind: 'rules' })}
         />
       )}
+      {home.leftOver && (
+        <NotChosen
+          opening={opening}
+          people={home.leftOver.people}
+          doing={declining}
+          decline={decline}
+        />
+      )}
+      {dialog}
       {!form && main.length > 0 && (
-        <div className={look.acts}>
+        <div className={cx(look.acts, home.leftOver && look.apart)}>
           {main.map(({ label, href, act }, index) => {
             // What is finished needs nothing pressing any more.
             const className = `btn btn-${index || at === 4 || (fills && at === 1) ? 'secondary' : 'primary'}`;
@@ -321,7 +334,9 @@ function NextLease({ paper, today, renews }: { paper: Paper; today: string; rene
   return (
     <section className={look.sec}>
       {renews ? <h2>New lease</h2> : who && <Line name="Tenant">{who}</Line>}
-      <Line name={renews ? 'Starts' : 'Moves in'}>{shortDay(from, today)}</Line>
+      <Line name={renews ? 'Starts' : from > today ? 'Moves in' : 'Moved in'}>
+        {shortDay(from, today)}
+      </Line>
       <Line name="Until">{to ? fullDay(to) : 'Month to month'}</Line>
       <Line name="Rent">{usd(rentCents)}</Line>
       {state === 'sent' && of > 0 && (

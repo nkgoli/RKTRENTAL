@@ -26,6 +26,7 @@ import {
   unsettled,
 } from '@/lib/ledger/store';
 import { draftRenewalSources } from '@/lib/lease-create/delete-draft';
+import { leftOver } from '@/lib/leasing/left';
 import { offersOn } from '@/lib/leasing/offers';
 import { agreementText } from '@/lib/leases/core';
 import {
@@ -275,13 +276,16 @@ async function readHomes(
     client.application.findMany({
       where: { ...inHome, status: { not: 'DECLINED' } },
       select: {
+        id: true,
         unitId: true,
         status: true,
         applicantName: true,
+        applicantEmail: true,
+        promotedTenantId: true,
         appliedAt: true,
         decidedAt: true,
       },
-      orderBy: [{ decidedAt: 'asc' }, { id: 'asc' }],
+      orderBy: [{ decidedAt: 'asc' }, { appliedAt: 'asc' }, { id: 'asc' }],
     }),
     client.document.findMany({
       where: {
@@ -368,13 +372,14 @@ async function readHomes(
   function wantedBy(
     unitId: string,
     home: LeaseRow[],
-  ): Pick<Home, 'applicants' | 'applied' | 'chosen' | 'listed' | 'asked'> {
+  ): Pick<Home, 'applicants' | 'applied' | 'chosen' | 'leftOver' | 'listed' | 'asked'> {
     const last = home.findLast((lease) => hasStarted(lease, now) && !neverStarted(lease));
     const since = last?.startDate ?? new Date(0);
-    const all = (applicantsOf.get(unitId) ?? []).filter(({ appliedAt }) => appliedAt >= since);
-    const [chosen, open] = [true, false].map((picked) =>
-      all.filter(({ status }) => (status === 'APPROVED') === picked),
-    );
+    const everybody = applicantsOf.get(unitId) ?? [];
+    const left = leftOver(everybody, home, now);
+    const all = everybody.filter(({ appliedAt }) => appliedAt >= since);
+    const chosen = all.filter(({ status }) => status === 'APPROVED');
+    const open = all.filter((one) => one.status !== 'APPROVED' && !left?.people.includes(one));
     const [first] = chosen;
     const listed = listedOf.get(unitId);
     const waiting = (questionsOf.get(unitId) ?? []).filter(({ createdAt }) => createdAt >= since);
@@ -394,6 +399,10 @@ async function readHomes(
             on: day(first.decidedAt ?? first.appliedAt),
           }
         : null,
+      leftOver: left && {
+        people: left.people.map(({ id, applicantName: name }) => ({ id, name })),
+        since: day(left.since),
+      },
     };
   }
 

@@ -37,6 +37,7 @@ import { membersOf } from '@/lib/messages/core';
 import { sendMessage, type NewFile, type Outgoing } from '@/lib/messages/store';
 import { PaymentReminders } from '@/lib/notifications/reminders';
 import { setNotice } from '@/lib/notifications/settings';
+import { decline } from '@/lib/screening/decline';
 import { recordReport } from '@/lib/screening/review';
 import { createStorageAdapter } from '@/lib/storage/config';
 import { smallLease } from '../lease-create/small-lease';
@@ -847,6 +848,7 @@ export async function completeLandlord(
     toScreen: await applied('Xena'),
     inReview: await applied('Yara', { applicationGroupId }),
     chosen: await applied('Zoe', { applicationGroupId }),
+    declined: await applied('Uma'),
   };
   await client.screeningConsent.create({
     data: {
@@ -864,9 +866,23 @@ export async function completeLandlord(
     evictions: 'clear' as const,
     agreed: true,
   };
-  for (const id of [applications.inReview, applications.chosen])
+  for (const id of [applications.inReview, applications.chosen, applications.declined])
     await recordReport(boss, id, report, { client, now });
   await chooseApplicant(boss, applications.chosen, true, { client, now });
+  // Nobody has emailed her the letter about it yet.
+  const letter = new FormData();
+  for (const [name, value] of Object.entries({
+    ...{ reason: 'other', other: `Not for ${word}` },
+    ...{ company: 'on', name: `Reports of ${word}`, address: `7 ${word} Way`, phone: '5125550145' },
+  }))
+    letter.set(name, value);
+  await decline(
+    sender,
+    [applications.declined],
+    letter,
+    { mode: 'off', reason: '' },
+    { client, now },
+  );
   const invite = (name: string) =>
     createInvitation(
       boss,

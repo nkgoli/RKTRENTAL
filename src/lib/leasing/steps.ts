@@ -76,7 +76,7 @@ export type Act =
   | { kind: 'link'; label: string; href: string }
   /** Something to do in the panel, or without it. */
   | {
-      kind: 'list' | 'invite' | 'questions' | 'compare' | 'offer' | 'write' | 'remind';
+      kind: 'list' | 'invite' | 'questions' | 'compare' | 'decline' | 'offer' | 'write' | 'remind';
       label: string;
     };
 
@@ -105,14 +105,20 @@ export const waitingOf = (questions: readonly Question[]) =>
   questions.filter(({ answered }) => !answered);
 
 function fillStand(
-  { applicants, invited, paper, free, listing, questions }: Opening,
+  { home, applicants, invited, paper, free, listing, questions }: Opening,
   today: string,
 ): Stand {
   if (paper) {
     const { word, status } = paperText(paper);
     if (paper.state === 'signed') {
       const day = nearDay(paper.from, today);
-      return { at: 4, text: day, status: `Moves in ${day}` };
+      return {
+        at: 4,
+        text: day,
+        status: `${paper.from > today ? 'Moves' : 'Moved'} in ${day}`,
+        // Others wait for an answer still.
+        act: home.leftOver && { kind: 'decline', label: 'Decline' },
+      };
     }
     return { at: 3, text: word, status, act: openLease(paper) };
   }

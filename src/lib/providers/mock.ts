@@ -125,6 +125,20 @@ export class MockPaymentsProvider implements PaymentsProvider {
   }
 }
 
+/** What a report of the sandbox says about itself. Those of the samples say the same. */
+export const sandboxReport = (on: Date) => ({
+  company: {
+    name: 'Sandbox Screening',
+    address: '100 Example Street, Austin, TX 78701',
+    phone: '512-555-0100',
+  },
+  score: {
+    on: on.toISOString().slice(0, 10),
+    ...{ low: 300, high: 850 },
+    factors: ['Short credit history', 'Balances close to the limit'],
+  },
+});
+
 export class MockScreeningProvider implements ScreeningProvider {
   readonly name = 'mock';
   private reports = new Map<string, ScreeningReportResult>();
@@ -155,6 +169,7 @@ export class MockScreeningProvider implements ScreeningProvider {
         creditScore: 742,
         background: 'clear',
         eviction: 'clear',
+        ...sandboxReport(new Date()),
       });
     return { id, status: 'complete' as ScreeningState };
   }

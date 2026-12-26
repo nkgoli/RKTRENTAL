@@ -57,6 +57,7 @@ const full: Home = home('2a', {
   applicants: 88,
   applied: '2026-08-10',
   chosen: { who: 'Chosen Cho', on: '2026-08-11' },
+  leftOver: { people: [{ id: 'left-8', name: 'Left Lou' }], since: '2026-08-14' },
   listed: '2026-08-12',
   asked: { count: 89, since: '2026-08-13' },
   files: [
@@ -70,7 +71,7 @@ const full: Home = home('2a', {
 /** What stands in a home that belongs to one of the areas alone. */
 const OWN: Record<Area, RegExp> = {
   MONEY: /70000\d|2026-07-|"late"|failed/,
-  LEASING: /8000\d\d|2026-08-|-8"|Draft|Chosen|:88|:89|Lease 8/,
+  LEASING: /8000\d\d|2026-08-|-8"|Draft|Chosen|Left|:88|:89|Lease 8/,
   REPAIRS: /repair-9|Leak|Vendor|2026-09-/,
 };
 
@@ -168,7 +169,7 @@ describe('Today, for a helper', () => {
     [
       ['LEASING'],
       {
-        now: ['Condition to confirm', 'Moved out', 'Lease to write'],
+        now: ['Condition to confirm', 'Moved out', 'Lease to write', '1 applicant to decline'],
         next: ['Moves out', 'Moves out', 'Moves in'],
       },
     ],

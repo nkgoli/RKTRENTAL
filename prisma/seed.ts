@@ -12,6 +12,7 @@ import { photoKey } from '../src/lib/listings/photos';
 import { createStorageAdapter } from '../src/lib/storage/config';
 import type { StorageAdapter } from '../src/lib/storage/types';
 import { webPictures } from '../src/lib/storage/pictures';
+import { sandboxReport } from '../src/lib/providers/mock';
 import { ensureStandardTemplate } from '../src/lib/lease-create/template-service';
 import { sampleDays, type SampleDays } from './sample-days';
 
@@ -945,7 +946,10 @@ async function createApplications(tx: Prisma.TransactionClient, days: SampleDays
               providerReference: report.id,
               status: report.status,
               summary: report.score
-                ? { creditScore: report.score, background: 'clear', eviction: 'clear' }
+                ? {
+                    ...{ creditScore: report.score, background: 'clear', eviction: 'clear' },
+                    ...sandboxReport(days.ago(3)),
+                  }
                 : undefined,
               completedAt: report.status === 'complete' ? days.ago(3) : null,
             },

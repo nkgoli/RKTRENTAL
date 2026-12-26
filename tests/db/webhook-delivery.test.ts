@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/webhooks/[provider]/route';
+import { sandboxReport } from '@/lib/providers/mock';
 import { createLandlord, d } from './landlord';
 
 const secret = 'webhook-test-secret';
@@ -13,6 +14,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('provider messages', () 
   let organizationId: string;
   let applicationId: string;
   const reference = { payment: `payment-${id}`, report: `report-${id}` };
+  // What the provider said about itself when the report was ordered.
+  const itself = sandboxReport(d('2026-12-20'));
 
   beforeAll(async () => {
     const landlord = await createLandlord(client, d('2026-12-20'));
@@ -51,6 +54,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('provider messages', () 
         provider: 'transunion',
         providerReference: reference.report,
         status: 'pending',
+        summary: itself,
       },
     });
   });
@@ -116,7 +120,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('provider messages', () 
     expect((await send(screened(reference.report))).status).toBe(200);
     expect(
       await client.screeningReport.findFirstOrThrow({ where: { applicationId } }),
-    ).toMatchObject({ status: 'complete', summary: { creditScore: 718 } });
+    ).toMatchObject({
+      status: 'complete',
+      summary: { creditScore: 718, background: 'clear', eviction: 'clear', ...itself },
+    });
     expect(
       await client.application.findUniqueOrThrow({ where: { id: applicationId } }),
     ).toMatchObject({ status: 'REVIEW' });

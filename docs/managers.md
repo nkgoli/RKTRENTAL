@@ -13,9 +13,10 @@ The bar has four places. On a phone they are at the bottom of the screen.
 
 - **Today** (`/dashboard`) — what waits for you, oldest first, each with its
   button: rent that is late, messages, repairs nobody has yet, applicants to
-  choose from, leases to finish or sign. **Coming up** has the next 30 days:
-  visits, leases that end, people moving in and out. Click a row to see its home
-  beside the list. The number in the bar is how many things wait.
+  choose from or to decline, leases to finish or sign. **Coming up** has the
+  next 30 days: visits, leases that end, people moving in and out. Click a row
+  to see its home beside the list. The number in the bar is how many things
+  wait.
 - **Homes** (`/properties`) — every building, floor by floor. The color of a
   home is how it stands: green is paid, blue is on its way, red is late, striped
   is vacant. Switch to **Leases** or **Repairs** to see those, or to a list, and
@@ -104,6 +105,17 @@ name, your company and the number your tenants can call from their home page.
   once they have agreed to one. **Choose** whoever moves in, several if they
   move in together, then **Write lease**. Nobody is emailed until the lease is
   sent.
+- **Declining somebody** — press **Decline** below an applicant and pick the
+  reasons. The letter beside them says what they will read, and goes out by
+  email if you want. Once you have a screening report on them, it has the notice
+  that federal law asks for: who made the report, that the decision wasn’t
+  theirs, and how to get a free copy or dispute it. If credit was a reason, it
+  has the score too. For a home in Washington it follows that state’s form. Once
+  the lease is signed, whoever else applied waits under **Not chosen**, and
+  **Decline all** writes to all of them. A decision can’t be taken back. Asking
+  for a larger deposit, a co-signer or a higher rent because of a report needs a
+  notice too, and the app doesn’t write that one. Some states and cities also
+  limit what you may hold against somebody. This is no legal advice.
 - **Renewing** — open the home under **To renew**, enter the new rent and press
   **Send offer**. The tenants agree or decline in the app. If they told you
   instead, press **Agreed** or **Declined**. After that, **Write lease** has
@@ -173,7 +185,9 @@ name, your company and the number your tenants can call from their home page.
   before the last day.
 - **Applications** (`/applications`) — review applications, confirm the
   applicant's screening consent, then run screening. A current FCRA consent
-  is required before the screening provider can be contacted.
+  is required before the screening provider can be contacted. **Approve** needs
+  a complete report, **Decline** doesn't. The letter to somebody who was
+  declined stays here, to read, to copy, or to email later.
 - **Payments** (`/payments`) — review charges and payments, refunds and
   payouts. Charges, late fees and balances live on the lease ledger. What is paid
   online updates by itself, also when a bank answers days later. **Refund** in

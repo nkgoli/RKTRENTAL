@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { EmptyState } from '@/components/RouteStates';
 import { Avatar, Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
 import {
   SearchField,
   AutoSubmitSelect,
@@ -23,7 +22,10 @@ import { usd } from '@/lib/homes/look';
 import { reportFacts, rulesOf } from '@/lib/leasing/applicants';
 import { incomeTimes, shortOf } from '@/lib/leasing/steps';
 import { toCents } from '@/lib/ledger/core';
-import { hasCurrentConsent, OUTSIDE, type ApplicationStatus } from '@/lib/screening/policy';
+import { mailStatus } from '@/lib/mail/status';
+import { letterKey, letterOf } from '@/lib/screening/decline';
+import { reasonText } from '@/lib/screening/letter';
+import { hasCurrentConsent, OPEN, OUTSIDE, type ApplicationStatus } from '@/lib/screening/policy';
 import { applicationsRedirectUrl } from '@/lib/screening/redirect';
 import { canOrderReport } from '@/lib/screening/review';
 import { isSandboxEnabled } from '@/lib/providers/sandbox';
@@ -38,11 +40,12 @@ import {
   stageSelect,
 } from '@/lib/applications/pipeline';
 import { invitationLinkConfigurationError } from '@/lib/applications/link-config';
-import { recordDecision, requestScreening } from './actions';
-import { ReviewDecisionForm, ScreeningSubmit } from './ReviewForms';
+import { approveApplicant, requestScreening } from './actions';
+import { DecisionForm, ScreeningSubmit } from './ReviewForms';
 import { ApplicantList, BackToApplicants } from './ApplicantList';
 import styles from './applications.module.css';
 import { AddReport } from '@/components/applications/AddReport';
+import { Declined } from '@/components/applications/Declined';
 import { PromoteApplicant } from '@/components/applications/PromoteApplicant';
 import { InvitationList } from '@/components/applications/InvitationList';
 import { unitName } from '@/lib/properties/format';
@@ -59,7 +62,6 @@ type SearchParams = {
 const statuses: ApplicationStatus[] = ['SUBMITTED', 'SCREENING', 'REVIEW', 'APPROVED', 'DECLINED'];
 /** About as many rows as stand beside one applicant. */
 const LIST_SIZE = 7;
-const openStatuses: ApplicationStatus[] = ['SUBMITTED', 'SCREENING', 'REVIEW'];
 function initials(name: string) {
   return name
     .trim()
@@ -142,7 +144,7 @@ export default async function ApplicationsPage({
       where: {
         organizationId: session.organizationId,
         ...scopeWhere,
-        status: { in: openStatuses },
+        status: { in: OPEN },
       },
       select: stageSelect,
     }),
@@ -165,9 +167,7 @@ export default async function ApplicationsPage({
   const providerStatus = screeningProviderStatus(connections, isSandboxEnabled());
   const linksUnavailable = invitationLinkConfigurationError();
   const counts = pipelineCounts(
-    pipelineRows
-      .filter((row) => openStatuses.includes(row.status))
-      .map((row) => stageOf(row, providers)),
+    pipelineRows.filter((row) => OPEN.includes(row.status)).map((row) => stageOf(row, providers)),
   );
 
   const selectedConsent = selected
@@ -188,6 +188,15 @@ export default async function ApplicationsPage({
   const canScreen = Boolean(selected && canOrderReport(selected.consents, connections));
   // Why Run screening is unavailable; missing consent is explained by the FCRA line.
   const screeningBlockedBy = canScreen ? undefined : consent ? 'screening-help' : 'consent-status';
+  // What somebody who was declined was told.
+  const letter = selected?.status === 'DECLINED' ? letterOf(selected.declineLetter) : null;
+  const letterMail =
+    selected &&
+    letter &&
+    (await db.emailDelivery.findFirst({
+      where: { organizationId: session.organizationId, eventKey: letterKey(selected.id) },
+      select: { id: true, status: true, sentAt: true, errorCode: true },
+    }));
   const selectedStage = selected ? stageOf(selected, providers) : null;
   const selectedSteps = selectedStage
     ? reviewSteps(selectedStage, Boolean(selected?.promotedTenantId))
@@ -238,7 +247,6 @@ export default async function ApplicationsPage({
       {params.notice === 'screening' && <NoticeToast message="Screening request sent." />}
       {params.notice === 'report' && <NoticeToast message="Report saved." />}
       {params.notice === 'approved' && <NoticeToast message="Applicant approved." />}
-      {params.notice === 'declined' && <NoticeToast message="Decision recorded." />}
 
       <SummaryBand
         eyebrow="Submitted applications"
@@ -549,38 +557,47 @@ export default async function ApplicationsPage({
             </div>
             <hr className={styles.divider} />
             <div className={styles.decisionSection}>
-              <h3>Decision</h3>
-              {canDecide ? (
-                <ReviewDecisionForm
+              {selected.status === 'APPROVED' ? (
+                <>
+                  <h3>Decision</h3>
+                  <PromoteApplicant
+                    key={selected.id}
+                    applicationId={selected.id}
+                    unitId={selected.unitId}
+                    tenantId={selected.promotedTenantId}
+                  />
+                </>
+              ) : selected.status === 'DECLINED' ? (
+                <div className={styles.decision}>
+                  <div>
+                    <h3>
+                      {selected.decidedAt
+                        ? `Declined ${formatDate(selected.decidedAt)}`
+                        : 'Declined'}
+                    </h3>
+                    <p className={styles.decisionHelp}>
+                      {reasonText(selected.decisionReason, letter)}
+                    </p>
+                  </div>
+                  {letter && (
+                    <Declined
+                      key={selected.id}
+                      applicationId={selected.id}
+                      letter={letter}
+                      mail={letterMail ? mailStatus(letterMail) : null}
+                    />
+                  )}
+                </div>
+              ) : (
+                <DecisionForm
                   key={selected.id}
-                  action={recordDecision}
+                  approve={approveApplicant}
                   applicationId={selected.id}
                   propertyId={scope.propertyId}
                   unitId={scope.unitId}
+                  ready={canDecide}
+                  after={applicationsRedirectUrl(selected.id, '', scope)}
                 />
-              ) : selected.status === 'APPROVED' ? (
-                <PromoteApplicant
-                  key={selected.id}
-                  applicationId={selected.id}
-                  unitId={selected.unitId}
-                  tenantId={selected.promotedTenantId}
-                />
-              ) : (
-                <>
-                  <p className={styles.decisionHelp} id="decision-help">
-                    {selected.status === 'DECLINED'
-                      ? 'Already declined.'
-                      : 'Needs a complete report and current consent.'}
-                  </p>
-                  <div className={styles.decisionButtons}>
-                    <Button variant="secondary" disabled aria-describedby="decision-help">
-                      Decline
-                    </Button>
-                    <Button variant="primary" disabled aria-describedby="decision-help">
-                      Approve
-                    </Button>
-                  </div>
-                </>
               )}
             </div>
           </section>

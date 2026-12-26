@@ -49,9 +49,8 @@ for (const width of [1440, 390]) {
       ).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Olivia Reed' })).toBeVisible();
       await expect(page.getByText('742', { exact: true })).toBeVisible();
-      await page.getByLabel('Decision reason', { exact: true }).selectOption('criteria-met');
       await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeEnabled();
-      await expect(page.getByRole('button', { name: 'Decline', exact: true })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Decline', exact: true })).toBeEnabled();
       expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
         false,
       );

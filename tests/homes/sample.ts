@@ -74,6 +74,7 @@ export const home = (id: string, over: Partial<Home> = {}): Home => ({
   applicants: 0,
   applied: null,
   chosen: null,
+  leftOver: null,
   listed: null,
   asked: null,
   files: [],

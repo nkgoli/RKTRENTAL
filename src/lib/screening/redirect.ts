@@ -1,6 +1,6 @@
 import { scopeQuery, type ScopeFilter } from '@/lib/workspace/scope';
 
-/** Applications URL for a screening action result, keeping the property/unit scope. */
+/** Where an applicant is shown, with a word about what was done, keeping the property/unit scope. */
 export function applicationsRedirectUrl(
   applicationId: string,
   notice: string,
@@ -8,6 +8,6 @@ export function applicationsRedirectUrl(
 ): string {
   const query = scopeQuery(scope);
   query.set('applicant', applicationId);
-  query.set('notice', notice);
+  if (notice) query.set('notice', notice);
   return '/applications?' + query.toString();
 }

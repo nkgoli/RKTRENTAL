@@ -129,13 +129,7 @@ for (const width of [1280, 390]) {
       page.getByRole('heading', { name: 'Applicant unavailable in this view' }),
     ).toBeVisible();
     await page.goto('/applications?applicant=seed-application-nina#selected-applicant');
-    await page.getByRole('combobox', { name: 'Decision reason' }).selectOption('criteria-met');
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeEnabled();
-    await expect(page.getByRole('button', { name: 'Decline', exact: true })).toBeDisabled();
-    await page
-      .getByRole('combobox', { name: 'Decision reason' })
-      .selectOption('credit-below-criteria');
-    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Decline', exact: true })).toBeEnabled();
     // Report accessibility after the functional checks so a styling defect cannot hide them.
     expect(reviewAccessibility).toEqual([]);

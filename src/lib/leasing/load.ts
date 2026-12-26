@@ -108,21 +108,29 @@ export async function loadLeasing(
       own.map((home) => [home.id, { id, name }] as const),
     ),
   );
+  const groupOf = (home: Home): Opening['group'] | null => {
+    if (isToFill(home)) return 'fill';
+    if (isToRenew(home, today)) return 'renew';
+    // Its new tenants are in, and the others who wanted it don't know that yet.
+    if (home.leftOver) return 'fill';
+    return home.id === asked ? 'renew' : null;
+  };
   const listed = allHomes(homes).flatMap((home) => {
-    const group = isToFill(home)
-      ? ('fill' as const)
-      : isToRenew(home, today) || home.id === asked
-        ? ('renew' as const)
-        : null;
+    const group = groupOf(home);
     return group ? [{ home, group }] : [];
   });
   const ids = listed.map(({ home }) => home.id);
   const toFill = listed.flatMap(({ home, group }) => (group === 'fill' ? [home.id] : []));
-  /** The lease that comes next, once one is being written. */
-  const nextOf = ({ lease, starts, draft }: Home, group: Opening['group']) =>
-    starts?.id ??
-    lease?.next?.id ??
-    (draft && draft.renews === (group === 'renew') ? draft.id : null);
+  /** The lease that comes next, once one is being written, or the one that has just begun. */
+  const nextOf = (home: Home, group: Opening['group']) => {
+    const { lease, starts, draft } = home;
+    if (group === 'fill' && !isToFill(home)) return lease!.id;
+    return (
+      starts?.id ??
+      lease?.next?.id ??
+      (draft && draft.renews === (group === 'renew') ? draft.id : null)
+    );
+  };
   const papers = listed.flatMap(({ home, group }) => nextOf(home, group) ?? []);
 
   const inHome = { organizationId, unitId: { in: toFill } };
@@ -205,9 +213,10 @@ export async function loadLeasing(
         building: buildingOf.get(home.id)!,
         askCents: group === 'fill' && ask ? toCents(ask) : home.rentCents,
         free: out ? day(nextLeaseStart(new Date(out))) : null,
-        before: before?.id ?? null,
+        before: before && before.id !== next?.id ? before.id : null,
         applicants: (applicationsOf.get(home.id) ?? [])
           .filter(({ appliedAt }) => appliedAt >= since)
+          .filter(({ id }) => !home.leftOver?.people.some((one) => one.id === id))
           .map((row): Applicant => {
             const [report] = row.reports;
             return {

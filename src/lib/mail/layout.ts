@@ -1,3 +1,8 @@
+type Fact = { label: string; value: string };
+
+/** A part of an email under a heading of its own. */
+export type MailPart = { heading: string; text?: string[]; facts?: Fact[]; list?: string[] };
+
 /** One email: what it is about and the one thing to do. Written once, sent as text and as HTML. */
 export type MailContent = {
   subject: string;
@@ -6,7 +11,9 @@ export type MailContent = {
   name?: string;
   /** One paragraph each. */
   text: string[];
-  facts?: { label: string; value: string }[];
+  /** For a letter that has more to say. */
+  parts?: MailPart[];
+  facts?: Fact[];
   /** Left out for somebody who has no login to use it with. */
   action?: {
     label: string;
@@ -46,17 +53,27 @@ const escaped = (value: string) =>
     (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[sign]!,
   );
 
-const hello = ({ name }: MailContent) => (name ? `Hello ${line(name)},` : 'Hello,');
+export const hello = ({ name }: Pick<MailContent, 'name'>) =>
+  name ? `Hello ${line(name)},` : 'Hello,';
 
 export const mailSubject = (content: MailContent) => line(content.subject);
 
 /** `keepLink: false` leaves a private link out, for the copy that is stored. */
 export function mailText(content: MailContent, { keepLink = true } = {}): string {
-  const { action, facts = [], note, footer } = content;
+  const { action, parts = [], facts = [], note, footer } = content;
+  const row = ({ label, value }: Fact) => `${line(label)}: ${line(value)}`;
   return [
     hello(content),
     ...content.text.map(line),
-    facts.map(({ label, value }) => `${line(label)}: ${line(value)}`).join('\n'),
+    ...parts.map(({ heading, text = [], facts: own = [], list = [] }) =>
+      [
+        line(heading),
+        ...text.map(line),
+        ...own.map(row),
+        ...list.map((value) => `- ${line(value)}`),
+      ].join('\n'),
+    ),
+    facts.map(row).join('\n'),
     action &&
       `${line(action.label)}:\n${action.private && !keepLink ? '(private link)' : action.url}`,
     note && line(note),
@@ -68,17 +85,35 @@ export function mailText(content: MailContent, { keepLink = true } = {}): string
 }
 
 export function mailHtml(content: MailContent): string {
-  const { action, facts = [], mark, note, footer } = content;
+  const { action, parts = [], facts = [], mark, note, footer } = content;
   const [paper, ink] = mark ? MARKS[mark] : ['#ffffff', INK];
   const paragraph = (value: string, style = '') =>
     `<p style="margin:0 0 16px;font:400 16px/24px ${FONT};color:${INK};${style}">${value}</p>`;
-  const rows = facts
-    .map(
-      ({ label, value }) =>
-        `<tr><td valign="top" style="padding:12px 16px 12px 0;border-bottom:${LINE};font:400 15px/20px ${FONT};color:${MUTED};">${escaped(label)}</td>` +
-        `<td valign="top" align="right" style="padding:12px 0;border-bottom:${LINE};font:600 15px/20px ${FONT};color:${INK};text-align:right;">${escaped(value)}</td></tr>`,
-    )
-    .join('');
+  const table = (rows: Fact[]) => {
+    const cells = rows
+      .map(
+        ({ label, value }) =>
+          `<tr><td valign="top" style="padding:12px 16px 12px 0;border-bottom:${LINE};font:400 15px/20px ${FONT};color:${MUTED};">${escaped(label)}</td>` +
+          `<td valign="top" align="right" style="padding:12px 0;border-bottom:${LINE};font:600 15px/20px ${FONT};color:${INK};text-align:right;">${escaped(value)}</td></tr>`,
+      )
+      .join('');
+    return (
+      cells &&
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-top:${LINE};">${cells}</table>`
+    );
+  };
+  const part = ({ heading, text = [], facts: own = [], list = [] }: MailPart) => {
+    const items = list
+      .map((value) => `<li style="margin:0 0 4px;">${escaped(value)}</li>`)
+      .join('');
+    return [
+      `<h2 style="margin:28px 0 8px;font:700 17px/24px ${FONT};color:${INK};">${escaped(heading)}</h2>`,
+      ...text.map((value) => paragraph(escaped(value))),
+      table(own),
+      items &&
+        `<ul style="margin:0 0 16px;padding:0 0 0 20px;font:400 16px/24px ${FONT};color:${INK};">${items}</ul>`,
+    ].join('');
+  };
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -100,7 +135,7 @@ export function mailHtml(content: MailContent): string {
 <tr><td style="padding:${mark ? 24 : 16}px 24px 28px;background:#ffffff;border-radius:0 0 14px 14px;">
 ${paragraph(escaped(hello(content)))}
 ${content.text.map((value) => paragraph(escaped(value))).join('\n')}
-${rows && `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-top:${LINE};">${rows}</table>`}
+${[...parts.map(part), table(facts)].filter(Boolean).join('\n')}
 ${
   action
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 0;"><tr><td align="center" style="background:${INK};border-radius:10px;">

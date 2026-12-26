@@ -1144,6 +1144,8 @@ model Application {
   decisionReason     String?
   decidedBy          String?
   decidedAt          DateTime?
+  /// What their letter rests on when they are declined (lib/screening/letter.ts).
+  declineLetter      Json?
   appliedAt          DateTime           @default(now())
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt

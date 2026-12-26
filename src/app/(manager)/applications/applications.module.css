@@ -241,18 +241,21 @@
   color: var(--design-muted);
   font-size: 14px;
 }
-.decisionForm {
-  display: grid;
-  gap: 12px;
+/* What it is about on the left, what to do on the right. */
+.decision {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
 }
-.decisionForm select {
-  width: 100%;
+.decision > :first-child {
   min-width: 0;
+}
+.decision p {
+  margin-top: 4px;
 }
 .decisionButtons {
   display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
   gap: 8px;
 }
 .backToList {
@@ -307,6 +310,10 @@
     margin: 0;
   }
   /* Full-width Decline and Approve on phones. */
+  .decision {
+    flex-direction: column;
+    align-items: stretch;
+  }
   .decisionButtons {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

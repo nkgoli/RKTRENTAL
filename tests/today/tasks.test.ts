@@ -291,6 +291,28 @@ describe('what waits', () => {
     expect(lines(now)).toEqual(['1A | 2 applicants | Today | Compare']);
     expect(lines(next)).toEqual(['1A | Moves out | Fri, Jan 15 | ']);
   });
+
+  it('has those who are left over once somebody else got it', () => {
+    const [bo, cy] = ['Bo Lee', 'Cy Lee'].map((name) => ({ id: name, name }));
+    const { now } = listed([
+      home('1a', { leftOver: { people: [bo], since: TODAY } }),
+      vacant('1b', { applicants: 1, applied: TODAY }),
+      vacant('1c', {
+        starts: { id: 'l2', from: '2027-01-15', who: 'Mia Chen' },
+        leftOver: { people: [bo, cy], since: '2026-12-22' },
+      }),
+    ]);
+    // They have waited for longer than anybody, but nothing hangs on it.
+    expect(lines(now)).toEqual([
+      '1B | 1 applicant | Today | Review',
+      '1C | 2 applicants to decline | Tuesday | Decline',
+      '1A | 1 applicant to decline | Today | Decline',
+    ]);
+    expect(now.slice(1).map(({ where, act }) => [where, act])).toEqual([
+      [['Maple Court'], { label: 'Decline', href: '/leasing?home=1c' }],
+      [['Maple Court', 'Bo Lee'], { label: 'Decline', href: '/leasing?home=1a' }],
+    ]);
+  });
 });
 
 describe('a new lease', () => {

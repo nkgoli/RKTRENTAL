@@ -2,15 +2,18 @@
 
 ## Application decisions
 
-`recordDecision({ organizationId, applicationId, decision, reason, actorId })` writes the final status and audit fields together. It only updates an application in `REVIEW` for the given organization:
+`recordDecision({ organizationId, applicationId, decision, reason, actorId, letter })` writes the final status and audit fields together, for an application of the given organization. An approval needs one in `REVIEW`. Declining works at every step before a decision (`OPEN` in `policy.ts`). A decision is never changed, except that somebody who was chosen in Leasing can be put back there until there is a lease.
 
 ```prisma
 decisionReason String?
 decidedBy      String?
 decidedAt      DateTime?
+declineLetter  Json?
 ```
 
-`decidedBy` is the authenticated actor's ID and `decidedAt` is the time of the decision.
+`decidedBy` is the authenticated actor's ID and `decidedAt` is the time of the decision. `declineLetter` holds everything that the letter to a declined applicant says (`Letter` in `letter.ts`). Use `decline` in `decline.ts` to decline somebody in the app: it works out what the letter needs, checks what was filled in, records the decision and emails the letter.
+
+A `ScreeningProvider` can say who made its report (`company`) and what its score means (`score`). Both are kept in the report's summary, and the letter uses them. Without them, the landlord is asked.
 
 ## Screening provider webhooks
 

@@ -46,6 +46,7 @@ export function homeFor(who: Member, home: Home): Home {
     applicants: leasing ? home.applicants : 0,
     applied: leasing ? home.applied : null,
     chosen: leasing ? home.chosen : null,
+    leftOver: leasing ? home.leftOver : null,
     listed: leasing ? home.listed : null,
     asked: leasing ? home.asked : null,
     // What a deposit was spent on is in the letter about it.

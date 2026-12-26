@@ -24,6 +24,8 @@ import { ListingError, parseListing, type ListingField } from '@/lib/listings/co
 import { markAnswered, removeQuestion } from '@/lib/listings/questions';
 import { closeListing, listingDraft, saveListing, type ListingDraft } from '@/lib/listings/store';
 import { sessionChannel } from '@/lib/mail/channel';
+import { decline, declining, sendLetter, type Declining } from '@/lib/screening/decline';
+import type { DeclineField } from '@/lib/screening/letter';
 import { orderReport, recordReport, ScreeningError } from '@/lib/screening/review';
 
 /** What was wrong, by the field it is about, or in a sentence. */
@@ -118,6 +120,49 @@ export async function saveReportAction(
   }
 }
 
+/** Applicants about to be declined, and why their letters can't be emailed. */
+export type DeclineForm = { people: Declining[]; noMail: string };
+
+const idsOf = (ids: unknown) => (Array.isArray(ids) ? ids.map(String).slice(0, 200) : []);
+
+/** What a letter to each of these applicants would say now. */
+export async function declineFormAction(ids: string[]): Promise<DeclineForm | Refused> {
+  const session = await requireArea('LEASING');
+  try {
+    const people = await declining(session.organizationId, idsOf(ids));
+    const channel = await sessionChannel(session);
+    return { people, noMail: channel.mode === 'off' ? channel.reason : '' };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+type Mailed = { saved: true; mails: OfferMails };
+
+export async function declineAction(
+  ids: string[],
+  data: FormData,
+): Promise<Mailed | Refused<DeclineField>> {
+  const session = await requireArea('LEASING');
+  try {
+    const done = await decline(session, idsOf(ids), data, await sessionChannel(session));
+    return 'problems' in done ? done : { saved: true, ...done };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** Emails somebody who was declined the letter they haven't got yet. */
+export async function sendLetterAction(applicationId: string): Promise<Mailed | Refused> {
+  const session = await requireArea('LEASING');
+  try {
+    const mails = await sendLetter(session, String(applicationId), await sessionChannel(session));
+    return { saved: true, mails };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
 export type RuleField = 'income' | 'credit';
 
 export async function saveRulesAction(
@@ -176,12 +221,11 @@ export async function writeLeaseAction(
 }
 
 export type OfferField = 'rent' | 'until';
-type Offered = { saved: true; mails: OfferMails };
 
 export async function sendOfferAction(
   leaseId: string,
   data: FormData,
-): Promise<Offered | Refused<OfferField>> {
+): Promise<Mailed | Refused<OfferField>> {
   const session = await requireArea('LEASING');
   const terms = { rent: text(data, 'rent'), until: text(data, 'until') };
   try {
@@ -192,7 +236,7 @@ export async function sendOfferAction(
   }
 }
 
-export async function remindOfferAction(offerId: string): Promise<Offered | Refused> {
+export async function remindOfferAction(offerId: string): Promise<Mailed | Refused> {
   const session = await requireArea('LEASING');
   try {
     return {

@@ -53,6 +53,22 @@ describe('demo seed', () => {
     }
   });
 
+  it('has told everybody else once somebody has moved in', () => {
+    const { units, leases, tenants } = planPortfolio(42, today);
+    const { groups, applications } = planApplications(42, today, units, leases, tenants);
+    const leaseOf = new Map(groups.map((group) => [group.id, leases.find(({ id }) => id === group.nextLeaseId)]));
+    const waiting = applications.filter(({ status }) => status !== 'APPROVED' && status !== 'DECLINED');
+    expect(waiting.length).toBeGreaterThan(0);
+    for (const { applicationGroupId } of waiting) {
+      const lease = leaseOf.get(applicationGroupId!);
+      expect(!lease || lease.startDate > today).toBe(true);
+    }
+    for (const { status, applicantName, declineLetter } of applications) {
+      if (status !== 'DECLINED') expect(declineLetter).toBeUndefined();
+      else expect(declineLetter).toMatchObject({ to: applicantName, reasons: ['rented'] });
+    }
+  });
+
   it('has a home at each step to its next tenants, and leases on their way to be renewed', () => {
     const next = planNext(planPortfolio(42, today));
     expect(planNext(planPortfolio(42, today))).toEqual(next);

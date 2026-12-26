@@ -1,0 +1,140 @@
+/* What is filled in, with the letter that comes of it beside it. */
+.dialog:global(.dialog) {
+  width: min(100% - 32px, 880px);
+}
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: 24px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.group + .group {
+  padding-top: 16px;
+  border-top: 1px solid var(--rr-border);
+}
+.group h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.fields p {
+  margin: 0;
+}
+/* The day of a score takes more room than the numbers. */
+.scale {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.warned :global(.hint) {
+  color: var(--ends-ink);
+}
+.known {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.known > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.known small {
+  display: block;
+  margin-top: 2px;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* ---------- The letter ---------- */
+/* What became of it, and the way to it. */
+.told {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  color: var(--design-muted);
+  font-size: 13px;
+}
+.letter {
+  padding: 20px 24px;
+  border-radius: 12px;
+  background: var(--rr-subtle);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.beside {
+  max-height: calc(100dvh - 190px);
+  overflow-y: auto;
+}
+.letter h3 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+}
+.letter h4 {
+  margin: 20px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.letter p {
+  margin: 0 0 10px;
+}
+.letter > p:last-child {
+  margin: 20px 0 0;
+}
+.letter ul {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+.letter dl {
+  margin: 0;
+}
+.letter dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rr-border);
+}
+.letter dt {
+  flex: none;
+  color: var(--design-muted);
+}
+.letter dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .beside {
+    max-height: none;
+  }
+  .scale {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .scale > :first-child {
+    grid-column: 1 / -1;
+  }
+}

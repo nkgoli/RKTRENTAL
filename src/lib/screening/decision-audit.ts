@@ -1,6 +1,8 @@
 import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { syncApplicationGroupStatus } from './groups';
+import type { Letter } from './letter';
+import { OPEN } from './policy';
 
 export type ApplicationDecision = 'APPROVED' | 'DECLINED';
 
@@ -10,6 +12,8 @@ export type DecisionAuditInput = {
   decision: ApplicationDecision;
   reason: string;
   actorId: string;
+  /** What somebody who is declined is told. */
+  letter?: Letter;
 };
 
 export type DecisionAuditEvent = DecisionAuditInput & {
@@ -39,13 +43,15 @@ export async function writeDecision(client: Client, event: DecisionAuditEvent) {
     where: {
       id: event.applicationId,
       organizationId: event.organizationId,
-      status: 'REVIEW',
+      // Somebody can be declined before there is a report on them.
+      status: event.decision === 'DECLINED' ? { in: OPEN } : 'REVIEW',
     },
     data: {
       status: event.decision,
       decisionReason: event.reason,
       decidedBy: event.actorId,
       decidedAt: event.occurredAt,
+      declineLetter: event.letter,
     },
   });
   if (result.count !== 1) throw new Error('Application decision could not be recorded');

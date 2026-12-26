@@ -3,6 +3,8 @@ import { form, get, keepsLandlordsApart, params, post, suite } from './suite';
 
 const KEY = '3f0f6d8e-2b1c-4f5a-9d3e-6a7b8c9d0e1f';
 const report = { income: '5000', credit: '710', background: 'clear', evictions: 'clear' };
+/** Whoever made the report on somebody who is declined. */
+const made = { company: 'on', name: 'Clearview', address: '1 Main St', phone: '5125550100' };
 
 keepsLandlordsApart([
   suite('leasing', () => import('@/app/(manager)/leasing/actions'), ['leasing'], {
@@ -35,6 +37,19 @@ keepsLandlordsApart([
     saveReportAction: {
       send: (of) => [of.application.toScreen, form({ ...report, agreed: 'on' })],
     },
+    declineFormAction: { send: (of) => [[of.application.inReview, of.application.toScreen]] },
+    declineAction: [
+      {
+        send: (of) => [[of.application.inReview], form({ ...made, reason: 'income', email: 'on' })],
+      },
+      {
+        send: (of) => [
+          [of.application.inReview, of.application.toScreen],
+          form({ ...made, reason: 'rented' }),
+        ],
+      },
+    ],
+    sendLetterAction: { send: (of) => [of.application.declined] },
     saveRulesAction: { send: () => [form({ income: '3', credit: '650' })] },
     inviteAction: {
       send: (of) => [
@@ -63,15 +78,7 @@ keepsLandlordsApart([
         }),
       ],
     },
-    recordDecision: {
-      send: (of) => [
-        form({
-          applicationId: of.application.inReview,
-          decision: 'APPROVED',
-          reason: 'criteria-met',
-        }),
-      ],
-    },
+    approveApplicant: { send: (of) => [form({ applicationId: of.application.inReview })] },
   }),
   suite('applications/result', () => import('@/app/(manager)/applications/result/route'), [], {
     // It only says again what it was told.

@@ -1,11 +1,33 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ReviewDecisionForm } from '@/app/(manager)/applications/ReviewForms';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-afterEach(cleanup);
+const mocks = vi.hoisted(() => ({ form: vi.fn(), decline: vi.fn() }));
+const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('@/app/(manager)/leasing/actions', () => ({
+  declineFormAction: mocks.form,
+  declineAction: mocks.decline,
+}));
+
+import { DecisionForm } from '@/app/(manager)/applications/ReviewForms';
+import { ToastProvider } from '@/components/ui';
+
+const after = '/applications?propertyId=maple&applicant=app-1';
+const show = (over: Partial<Parameters<typeof DecisionForm>[0]> = {}) => {
+  const approve = vi.fn<(form: FormData) => Promise<void>>(async () => {});
+  render(
+    <ToastProvider>
+      <DecisionForm approve={approve} applicationId="app-1" ready after={after} {...over} />
+    </ToastProvider>,
+  );
+  return approve;
+};
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+
 beforeEach(() => {
+  vi.resetAllMocks();
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '');
   };
@@ -13,74 +35,70 @@ beforeEach(() => {
     this.removeAttribute('open');
   };
 });
-describe('review decision controls', () => {
-  it('requires the matching reason and submits the retained application/property/unit context', async () => {
-    const user = userEvent.setup();
-    const action = vi.fn(async (data: FormData) => {
-      expect(data.get('applicationId')).toBe('app-1');
+afterEach(cleanup);
+
+describe('the decision about an applicant', () => {
+  it('approves in one press and goes back to the same list', async () => {
+    const approve = show({ propertyId: 'maple', unitId: '4b' });
+    await userEvent.click(button('Approve'));
+    expect(Object.fromEntries(approve.mock.calls[0][0])).toEqual({
+      ...{ applicationId: 'app-1', propertyId: 'maple', unitId: '4b' },
     });
-    render(
-      <ReviewDecisionForm action={action} applicationId="app-1" propertyId="maple" unitId="4b" />,
-    );
-    const approve = screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement;
-    const decline = screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement;
-    expect(approve.disabled).toBe(true);
-    expect(decline.disabled).toBe(true);
-    await user.selectOptions(screen.getByRole('combobox'), 'credit-below-criteria');
-    expect(approve.disabled).toBe(true);
-    expect(decline.disabled).toBe(false);
-    await user.selectOptions(screen.getByRole('combobox'), 'criteria-met');
-    expect(approve.disabled).toBe(false);
-    expect(decline.disabled).toBe(true);
-    await user.click(approve);
-    const submitted = action.mock.calls[0][0];
-    expect(Object.fromEntries(submitted)).toMatchObject({
-      applicationId: 'app-1',
-      propertyId: 'maple',
-      unitId: '4b',
-      decision: 'APPROVED',
-      reason: 'criteria-met',
-    });
+    expect(mocks.form).not.toHaveBeenCalled();
   });
 
-  it('approves somebody who falls short of the rules as an exception to them', async () => {
-    const user = userEvent.setup();
-    const action = vi.fn(async (data: FormData) => {
-      expect(data.get('decision')).toBe('APPROVED');
-    });
-    render(<ReviewDecisionForm action={action} applicationId="app-3" />);
-    await user.selectOptions(screen.getByRole('combobox'), 'Exception to the written criteria');
-    expect((screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
-    await user.click(screen.getByRole('button', { name: 'Approve' }));
-    expect(action.mock.calls[0][0].get('reason')).toBe('criteria-exception');
+  it('leaves the list as it is where it wasn’t about one home', async () => {
+    const approve = show();
+    await userEvent.click(button('Approve'));
+    expect(Object.fromEntries(approve.mock.calls[0][0])).toEqual({ applicationId: 'app-1' });
   });
 
-  it.each([
-    'credit-below-criteria',
-    'background-review',
-    'eviction-review',
-    'application-incomplete',
-  ])('allows only decline for %s, and asks first', async (reason) => {
+  it('says what is missing for a yes. A no can be said at any time', () => {
+    show({ ready: false });
+    expect(button('Approve').disabled).toBe(true);
+    expect(
+      screen.getByRole('button', {
+        ...{
+          name: 'Approve',
+          description: 'Approving needs a complete report and current consent.',
+        },
+      }),
+    ).toBeTruthy();
+    expect(button('Decline').disabled).toBe(false);
+    cleanup();
+    show();
+    expect(screen.queryByText(/^Approving needs/)).toBeNull();
+  });
+
+  it('declines with a letter, then shows what became of it', async () => {
     const user = userEvent.setup();
-    const action = vi.fn(async (data: FormData) => {
-      expect(data.get('applicationId')).toBe('app-2');
+    const approve = show();
+    const letter = {
+      ...{ to: 'Nina Park', home: 'Maple Court', state: 'TX', from: 'Harbor Homes' },
+      ...{ reasons: ['income'], other: '', short: { incomeTimes: 3, credit: null } },
+      ...{ company: null, score: null },
+    };
+    mocks.form.mockResolvedValue({
+      people: [{ id: 'app-1', email: 'nina@example.com', letter, asks: false }],
+      noMail: '',
     });
-    render(<ReviewDecisionForm action={action} applicationId="app-2" />);
-    await user.selectOptions(screen.getByRole('combobox'), reason);
-    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
-    await user.click(screen.getByRole('button', { name: 'Decline' }));
-    expect(action).not.toHaveBeenCalled();
-    const dialog = screen.getByRole('dialog', { name: 'Decline this application?' });
-    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Decline application' }));
-    expect(Object.fromEntries(action.mock.calls[0][0])).toMatchObject({
-      applicationId: 'app-2',
-      decision: 'DECLINED',
-      reason,
+    mocks.decline.mockResolvedValue({
+      ...{ saved: true, mails: { sent: ['Nina Park'], test: false, problems: [] } },
     });
+    await user.click(button('Decline'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Decline Nina Park' }));
+    expect(mocks.form).toHaveBeenCalledWith(['app-1']);
+    // Nothing is said before it is asked for a second time.
+    expect(mocks.decline).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole('button', { name: 'Decline and email' }));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+    expect(router.replace).toHaveBeenCalledWith(after, { scroll: false });
+    const [ids, data] = mocks.decline.mock.calls[0];
+    expect(ids).toEqual(['app-1']);
+    expect((data as FormData).getAll('reason')).toEqual(['income']);
+    // The letter is on this page: there is no other place to go to.
+    expect(await screen.findByText('Declined and emailed')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'View' })).toBeNull();
+    expect(approve).not.toHaveBeenCalled();
   });
 });

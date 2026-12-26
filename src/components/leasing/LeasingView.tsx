@@ -23,7 +23,7 @@ const MORE = [
   { label: 'Rent analysis', href: '/rent-analysis' },
 ];
 /** What only has to be seen in the panel. */
-const SEEN = ['compare', 'questions'];
+const SEEN = ['compare', 'questions', 'decline'];
 
 /** The homes that need tenants and the leases that end, each with how far it is. */
 export function LeasingView({ leasing: given }: { leasing: Leasing }) {

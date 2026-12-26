@@ -123,6 +123,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The sample portfolio is dated around the day it is added: leases end over the coming year, and twelve months of rent, expenses and repairs lead up to today. Nearly all of its leases used to end on December 31, 2026, which would have emptied it on January 1.
 - The large demo (`npm run demo:seed`) has nothing dated later than today. Upcoming leases were entered on days still to come, and early in a month its expenses were paid already.
 - The large demo has a home at every step to its next tenants, and leases at every step to be renewed.
+- Whoever didn't get a home in the large demo has been declined, with a letter. Where the new tenants are about to move in, some still wait for one.
 - Insurance and HOA dues of the sample homes repeat by themselves, and one of their repairs has a receipt.
 - The sample loans have amounts and rates that fit their payments, and all buildings but one a value, so **Taxes** shows a year that is nearly complete.
 - Two vacant homes are listed, with photos and a question each. The large demo lists every vacant home.
@@ -246,6 +247,16 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The page closes by itself once a lease for the home is signed.
 - A photo that is deleted is gone from the listing as well.
 - New migration `20261227060000_listings`.
+
+### Telling applicants no
+
+- **Decline** is below every applicant in Leasing and on **Applications**, whatever has been checked so far. You pick one or more reasons, and the letter to them stands beside it. It needed a finished report and one of four fixed reasons before, and nobody was told.
+- Once there is a screening report, the letter has the notice that federal law asks for: who made the report, that the decision wasn't theirs, and the right to a free copy and to dispute it. When credit was a reason, it has the score with its date, its range and what lowered it. For homes in Washington it follows that state's form.
+- The company behind a report from outside the app is asked for once, and filled in after that.
+- The letter goes out by email, and stays on the application as it was written, to read, to copy or to send later.
+- When the lease for a home is signed, whoever else applied waits on Today and under **Not chosen** in Leasing. **Decline all** writes to all of them. They used to be forgotten.
+- **Approve** on Applications takes one press, like **Choose** in Leasing. It asked for a reason from a list.
+- New migration `20261228060000_decline_letters`.
 
 ### Moving in and out
 
@@ -402,6 +413,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Add unit** keeps what was typed when the unit number is taken. It used to empty the form.
 - **Show all** in a tenant's history really shows all notes. Only the twelve latest entries could be seen before.
 - In the lease builder, a long property name is shortened instead of the unit after it.
+- A text field with a mistake in it has a red frame, as lists and notes do. Only the words below it were red.
 - On a phone, **Review reminder** next to a late charge no longer runs into **Details**.
 - A column of the repair board says **None on this page** when its repairs are on another page. It used to say "No requests".
 - Home counts occupied homes the way the property pages do, so the total and the list below it agree.

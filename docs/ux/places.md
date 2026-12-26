@@ -162,6 +162,15 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   `criteria-met` or `criteria-exception`. The incomes of all who are chosen count together.
 - `recordReport` (`src/lib/screening/review.ts`) keeps a report from outside the app, under the
   provider `outside` and with who wrote it down. It needs the applicant's agreement.
+- `decline` (`src/lib/screening/decline.ts`) tells somebody no, at any time before a decision. The
+  reasons and all that the letter says are stored with it (`Application.declineLetter`), so it still
+  reads the same when the rules, the home or the report are different. `letter.ts` writes it, for the
+  screen and for the email. Where a report is there it has the notice of the Fair Credit Reporting Act
+  (15 U.S.C. 1681m). A provider's report says who made it; for one from outside the app the landlord
+  is asked once, and the next letter has it already.
+- Whoever still waits when a lease for the home is signed (`left.ts`) is listed under **Not chosen**
+  and on Today, for 90 days after they applied. Only they can be declined together, because only then
+  is the reason the same for everybody.
 - `leaseForChosen` makes tenants of those who were chosen. Where somebody in the contacts has the same
   email address, it asks first whether that is them.
 - A `RenewalOffer` belongs to the lease that ends. The last one sent counts. Tenants answer it at

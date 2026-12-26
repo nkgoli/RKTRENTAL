@@ -218,6 +218,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
         applicants: 0,
         applied: null,
         chosen: null,
+        leftOver: null,
         year: [],
         autopay: [],
       });
@@ -240,6 +241,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
         applicants: 2,
         applied: '2026-12-20',
         chosen: null,
+        leftOver: null,
       });
       for (const [applicantName, decidedAt] of [
         ['Mia Chen', d('2026-12-21')],
@@ -262,15 +264,24 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
       expect(await see(unitId)).toMatchObject({
         state: 'vacant',
         starts: { id: next.id, from: '2027-01-04', who: 'Alex Rivera' },
+        // The others want it no less, but it is gone.
+        applicants: 0,
+        leftOver: { people: [{ name: 'Kim Lee' }, { name: 'Kim Lee' }] },
       });
-      // Whoever applied before it began is history.
+      // Whoever applied before it began is history, once they have heard about it.
       expect(await see(unitId, d('2027-01-04'))).toMatchObject({
         lease: { id: next.id },
         starts: null,
         applicants: 0,
         applied: null,
         chosen: null,
+        leftOver: { people: [{ name: 'Kim Lee' }, { name: 'Kim Lee' }] },
       });
+      await client.application.updateMany({
+        where: { unitId, status: { not: 'APPROVED' } },
+        data: { status: 'DECLINED' },
+      });
+      expect(await see(unitId, d('2027-01-04'))).toMatchObject({ applicants: 0, leftOver: null });
     }));
 
   it('has the open repairs, papers and photos of each home', () =>

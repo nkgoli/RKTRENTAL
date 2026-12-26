@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient, type Prisma } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { completeInvitation } from '@/lib/applications/invitations';
 import { invitationLink } from '@/lib/applications/invitation-policy';
-import { chooseApplicant, leaseForChosen, saveRules } from '@/lib/leasing/applicants';
+import { leaseForChosen, saveRules } from '@/lib/leasing/applicants';
 import { invitePerson } from '@/lib/leasing/invite';
 import type { ReminderTransport } from '@/lib/notifications/reminder-transport';
-import { decideOn, orderReport, recordReport } from '@/lib/screening/review';
-import { createHome } from './home';
+import { orderReport, recordReport } from '@/lib/screening/review';
+import { applied as appliedTo } from './applied';
 import { rolledBack } from './rolled-back';
 
 const now = new Date('2026-12-24T15:00:00.000Z');
@@ -32,48 +32,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('choosing the next tenan
     );
   afterAll(() => database.$disconnect());
 
-  /** A home at $1,500 a month, and people who want it. */
-  async function applied() {
-    const h = await createHome(client);
-    const { organizationId } = h;
-    const actor = { role: 'MANAGER', organizationId, subjectId: 'manager' } as const;
-    const apply = async (data: Partial<Prisma.ApplicationUncheckedCreateInput> = {}) =>
-      (
-        await client.application.create({
-          data: {
-            organizationId,
-            unitId: h.unit.id,
-            applicantName: 'Elena Vargas',
-            applicantEmail: `elena-${randomUUID()}@example.test`,
-            appliedAt: new Date('2026-12-20T10:00:00.000Z'),
-            ...data,
-          },
-        })
-      ).id;
-    const report = (
-      id: string,
-      facts: Partial<Parameters<typeof recordReport>[2]> = {},
-      at = now,
-    ) =>
-      recordReport(
-        actor,
-        id,
-        { income: null, credit: 742, background: null, evictions: null, agreed: true, ...facts },
-        { client, now: at },
-      );
-    return {
-      ...h,
-      actor,
-      apply,
-      report,
-      choose: (id: string, chosen = true) => chooseApplicant(actor, id, chosen, { client, now }),
-      see: (id: string) =>
-        client.application.findUniqueOrThrow({
-          where: { id },
-          include: { consents: true, reports: { orderBy: { createdAt: 'desc' } } },
-        }),
-    };
-  }
+  const applied = () => appliedTo(client, now);
 
   check('writes down a report that was made outside the app', async () => {
     const h = await applied();
@@ -148,7 +107,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('choosing the next tenan
           expect.objectContaining({
             provider: 'mock',
             status: 'complete',
-            summary: { creditScore: 742, background: 'clear', eviction: 'clear' },
+            summary: {
+              ...{ creditScore: 742, background: 'clear', eviction: 'clear' },
+              // Whoever is declined over it has to be told whose it is and what the score means.
+              company: expect.objectContaining({ name: 'Sandbox Screening' }),
+              score: expect.objectContaining({ low: 300, high: 850 }),
+            },
           }),
         ]),
       });
@@ -246,18 +210,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('choosing the next tenan
     await expect(leaseForChosen(h.actor, h.unit.id, {}, { client, now })).rejects.toThrow(
       'Nobody is chosen any more',
     );
-  });
-
-  check('keeps to reasons that fit the decision', async () => {
-    const h = await applied();
-    const id = await h.apply();
-    await h.report(id);
-    await expect(
-      decideOn(h.actor, id, 'APPROVED', 'credit-below-criteria', { client, now }),
-    ).rejects.toThrow('reason');
-    await decideOn(h.actor, id, 'DECLINED', 'credit-below-criteria', { client, now });
-    await expect(h.report(id)).rejects.toThrow('decided already');
-    await expect(h.choose(id)).rejects.toThrow('no screening report');
   });
 
   check('asks somebody to apply, and takes what they say about themselves', async () => {

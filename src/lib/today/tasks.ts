@@ -109,6 +109,7 @@ const RANKS = [
   'write',
   'draft',
   'applicants',
+  'decline',
   'stripe',
   'mail',
 ] as const;
@@ -247,6 +248,14 @@ function tasksAt(
         ),
         act: { label: home.applicants > 1 ? 'Compare' : 'Review', href: leasing },
       });
+  }
+  if (home.leftOver) {
+    const { people, since } = home.leftOver;
+    waits('decline', 'leases', since, {
+      what: `${count(people.length, 'applicant')} to decline`,
+      where: [building.name, people.length === 1 ? people[0].name : ''].filter(Boolean),
+      act: { label: 'Decline', href: leasing },
+    });
   }
   if (lease && open && !draft && !lease.leaves) {
     const { id, to, offer } = lease;

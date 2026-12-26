@@ -1,5 +1,8 @@
 import { addMonths, monthKey, monthStart, startOfUtcDay } from '../../src/lib/ledger/core';
 
+/** Whose homes these are. */
+export const company = 'RocketRental Demo';
+
 export type DemoProperty = {
   slug: string;
   name: string;

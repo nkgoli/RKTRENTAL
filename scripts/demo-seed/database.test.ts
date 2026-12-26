@@ -55,9 +55,15 @@ describe('seeded database audit', () => {
         db.payment.count({ where: { organizationId, OR: [{ createdAt: later }, { paidAt: later }] } }),
         db.expense.count({ where: { organizationId, occurredOn: later } }),
         db.maintenanceRequest.count({ where: { organizationId, OR: [{ createdAt: later }, { completedAt: later }] } }),
-        db.application.count({ where: { organizationId, appliedAt: later } }),
+        db.application.count({ where: { organizationId, OR: [{ appliedAt: later }, { decidedAt: later }] } }),
         db.depositReturn.count({ where: { organizationId, OR: [{ createdAt: later }, { sentAt: later }] } }),
-      ])).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+        db.emailDelivery.count({ where: { organizationId, sentAt: later } }),
+      ])).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      // Whoever was declined lately can be shown the email about it, which nobody got.
+      const letters = await db.emailDelivery.findMany({ where: { organizationId, kind: 'DECLINE' },
+        select: { status: true, html: true } });
+      expect(letters.length).toBeGreaterThan(0);
+      expect(letters.every(({ status, html }) => status === 'RECORDED' && html?.includes('already been rented'))).toBe(true);
       const byUnit = new Map<string, typeof leases>();
       for (const lease of leases) {
         byUnit.set(lease.unitId, [...(byUnit.get(lease.unitId) ?? []), lease]);

@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireArea } from '@/lib/auth/access';
+import { chooseApplicant } from '@/lib/leasing/applicants';
 import { applicationsRedirectUrl } from '@/lib/screening/redirect';
-import { decideOn, orderReport } from '@/lib/screening/review';
+import { orderReport } from '@/lib/screening/review';
 import { scopeFilterFrom } from '@/lib/workspace/scope';
 
 function value(formData: FormData, key: string) {
@@ -35,15 +36,10 @@ export async function requestScreening(formData: FormData) {
   showResult(formData, applicationId, 'screening');
 }
 
-export async function recordDecision(formData: FormData) {
+export async function approveApplicant(formData: FormData) {
   const session = await requireArea('LEASING');
   const applicationId = value(formData, 'applicationId');
-  const decision = value(formData, 'decision');
-  const reason = value(formData, 'reason');
-  if (!applicationId || !reason)
-    throw new Error('Application, decision and written screening reason are required');
-  if (decision !== 'APPROVED' && decision !== 'DECLINED')
-    throw new Error('Invalid application decision');
-  await decideOn(session, applicationId, decision, reason);
-  showResult(formData, applicationId, decision.toLowerCase());
+  if (!applicationId) throw new Error('Application is required');
+  await chooseApplicant(session, applicationId, true);
+  showResult(formData, applicationId, 'approved');
 }

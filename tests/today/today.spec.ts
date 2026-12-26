@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { isPastGrace, monthKey } from '../../src/lib/ledger/core';
 import { fits, seen, signInTo } from '../lease-create/editor';
 import { office, PASSWORD } from '../homes/office';
 
@@ -19,7 +20,7 @@ for (const [width, height] of [
 ])
   test(`what waits is seen to from the list at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    const { email, organizationId, propertyId, paid, ending } = await office(db);
+    const { email, organizationId, propertyId, paid, ending, late } = await office(db);
     await db.maintenanceRequest.create({
       data: {
         organizationId,
@@ -38,10 +39,11 @@ for (const [width, height] of [
     const rows = (group: string) => page.getByRole('region', { name: group }).getByRole('listitem');
     await expect(rows('Now')).toHaveCount(2);
     await expect(rows('Now').nth(0)).toContainText('No heat');
-    // Two months of rent. On the first, this month's isn't late yet.
-    const late =
-      new Date().getUTCDate() === 1 ? /\$1,\d{3}(\.\d\d)? late/ : /\$3,\d{3}(\.\d\d)? late/;
-    await expect(rows('Now').nth(1)).toContainText(late);
+    // Two months of rent. This month's is late once its days of grace are over.
+    const { graceDays } = await db.lease.findUniqueOrThrow({ where: { id: late.id } });
+    const now = new Date();
+    const both = isPastGrace(new Date(`${monthKey(now)}-01`), graceDays, now);
+    await expect(rows('Now').nth(1)).toContainText(both ? '$3,700 late' : '$1,850 late');
     const month = page.getByRole('complementary', { name: / rent$/ });
     await expect(month).toContainText('of $5,550');
     await check(page);

@@ -22,6 +22,8 @@ const entered = (over: Partial<MortgageInput> = {}): MortgageInput => ({
   firstPaymentOn: d('2022-03-01'),
   lastPaymentOn: null,
   lender: 'Lone Oak Bank',
+  amountCents: null,
+  rate: null,
   ...over,
 });
 

@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import {
   EXPENSE_CATEGORY_LABELS,
@@ -38,8 +38,14 @@ export type MonthlyPoint = { month: string; incomeCents: number; expensesCents: 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
 type Range = Pick<ResolvedPeriod, 'start' | 'end'>;
+/** Since the first record, and also what is dated ahead. */
+export const EVER: Range = { start: new Date('1900-01-01'), end: new Date('9999-01-01') };
 type IncomeRow = { propertyId: string; month: string; cents: number };
 type ExpenseRow = { propertyId: string; category: ExpenseCategoryValue; month: string; cents: number };
+
+/** Homes that are archived are left out, unless a sum of an earlier time is asked for. */
+type Homes = { archived?: boolean };
+const among = ({ archived }: Homes) => (archived ? Prisma.empty : Prisma.sql`AND home."archivedAt" IS NULL`);
 
 /**
  * Settled rent per property and month, summed in SQL (never row by row in
@@ -51,6 +57,7 @@ export async function aggregateIncome(
   organizationId: string,
   period: Range,
   held: Prisma.Sql,
+  homes: Homes = {},
 ): Promise<IncomeRow[]> {
   const rows = await client.$queryRaw<{ propertyId: string; month: string; cents: bigint }[]>`
     SELECT u."propertyId" AS "propertyId",
@@ -60,7 +67,7 @@ export async function aggregateIncome(
     LEFT JOIN (${held}) held ON held."paymentId" = p.id
     JOIN "Lease" l ON l.id = p."leaseId" AND l."organizationId" = p."organizationId"
     JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
-    JOIN "Property" home ON home.id = u."propertyId" AND home."archivedAt" IS NULL
+    JOIN "Property" home ON home.id = u."propertyId" ${among(homes)}
     WHERE p."organizationId" = ${organizationId}
       AND p.status = 'SUCCEEDED'
       AND p."paidAt" >= ${isoDay(period.start)}::timestamp
@@ -74,6 +81,7 @@ export async function aggregateExpenses(
   client: PrismaClient,
   organizationId: string,
   period: Range,
+  homes: Homes = {},
 ): Promise<ExpenseRow[]> {
   const rows = await client.$queryRaw<
     { propertyId: string; category: ExpenseCategoryValue; month: string; cents: bigint }[]
@@ -83,7 +91,7 @@ export async function aggregateExpenses(
            to_char(date_trunc('month', e."occurredOn"), 'YYYY-MM') AS month,
            (SUM(e.amount) * 100)::bigint AS cents
     FROM "Expense" e
-    JOIN "Property" home ON home.id = e."propertyId" AND home."archivedAt" IS NULL
+    JOIN "Property" home ON home.id = e."propertyId" ${among(homes)}
     WHERE e."organizationId" = ${organizationId}
       AND e."occurredOn" >= ${isoDay(period.start)}::date
       AND e."occurredOn" < ${isoDay(period.end)}::date

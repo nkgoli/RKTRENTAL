@@ -181,8 +181,20 @@ company and the number your tenants can call from their home page.
   **≈** when some of them are estimated. Click a property to see its months,
   costs, loans and purchase price; click a kind of cost to see each one, and one
   of those to change or remove it. **Add** in the panel, or at the top of any
-  page, enters a cost or a loan. **⋯** leads to returns, ROI analysis and owner
-  payouts, and exports what you are looking at.
+  page, enters a cost or a loan. **⋯** leads to taxes, returns, ROI analysis and
+  owner payouts, and exports what you are looking at.
+- **Taxes** (`/taxes`) — a year for your tax return, property by property, by the
+  lines of Schedule E. Rent and costs count in the year the money came in or went
+  out, also for homes you have archived since. Click a property for its lines,
+  and its interest or depreciation there to enter what only you know.
+  **Interest** is what the lender's Form 1098 says for that year. Until you enter
+  it, it is worked out from the loan's amount and rate, which you enter under
+  Money, and marked **≈**. **Depreciation** needs what the building cost without
+  the land, and the day from which it was up for rent: it is spread evenly over
+  27½ years. **Improvements** are written off the same way from the month you paid
+  them. A deposit that you keep is income too, but it isn't in here: add it
+  yourself. **Download** is one ZIP file with a summary by line, every cost and
+  the receipts, for whoever prepares the return. None of this is tax advice.
 - **Expenses and returns** (`/returns`) — record expenses per property and
   review NOI, cash flow, cap rate, cash-on-cash return, ROI and yield. The rates
   are per year, whatever range you look at, and leave out the time before a

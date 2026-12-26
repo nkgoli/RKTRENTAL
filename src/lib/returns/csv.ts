@@ -11,7 +11,8 @@ function dollars(cents: number): string {
   return (cents / 100).toFixed(2);
 }
 
-function cell(value: string, untrustedText = false): string {
+/** One value. What somebody typed must not be taken for a formula. */
+export function cell(value: string, untrustedText = false): string {
   const safeValue =
     untrustedText && /^[\s\u0000-\u001f]*[=+\-@]/u.test(value) ? `'${value}` : value;
   return /[",\n\r]/.test(safeValue) ? `"${safeValue.replace(/"/g, '""')}"` : safeValue;

@@ -33,6 +33,8 @@ const loan = (over: Partial<MortgageRow> = {}): MortgageRow => ({
   monthlyCents: 300_000,
   firstPaymentOn: d('2022-03-01'),
   lastPaymentOn: null,
+  amountCents: null,
+  rate: null,
   ...over,
 });
 const now = new Date('2026-12-23T18:00:00Z');
@@ -127,6 +129,8 @@ describe('entering a mortgage', () => {
       lender: 'Lone Oak Bank',
       firstPaymentOn: '2022-03-01',
       lastPaymentOn: '',
+      loanAmount: '',
+      interestRate: '',
     });
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(mocks.replace).not.toHaveBeenCalled();
@@ -184,13 +188,18 @@ describe('an entered mortgage', () => {
   const edit = () => userEvent.click(screen.getByRole('button', { name: /^Edit Maple Court/ }));
 
   it('can be put right', async () => {
-    show([loan({ lastPaymentOn: d('2052-02-01') })]);
+    show([loan({ lastPaymentOn: d('2052-02-01'), amountCents: 62_800_000, rate: 4.125 })]);
     await edit();
     expect(
-      ['Monthly payment', /^Lender/, 'First payment', /^Last payment/].map(
-        (name) => field(name).value,
-      ),
-    ).toEqual(['3,000.00', 'Lone Oak Bank', '2022-03-01', '2052-02-01']);
+      [
+        'Monthly payment',
+        /^Lender/,
+        'First payment',
+        /^Last payment/,
+        /^Loan amount/,
+        /^Interest rate/,
+      ].map((name) => field(name).value),
+    ).toEqual(['3,000.00', 'Lone Oak Bank', '2022-03-01', '2052-02-01', '628,000.00', '4.125']);
     // It stays with its property.
     expect(within(dialog()).queryByLabelText('Property')).toBeNull();
     await userEvent.clear(field(/^Last payment/));

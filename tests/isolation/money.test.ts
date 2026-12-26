@@ -1,5 +1,6 @@
 import './mocks';
 import { vi } from 'vitest';
+import { interestField } from '@/lib/taxes/input';
 import { payload } from '../analysis/fixture';
 import { form, keepsLandlordsApart, suite } from './suite';
 
@@ -110,6 +111,21 @@ keepsLandlordsApart([
       },
     ],
     removeMortgageAction: { send: (of) => [of.mortgage] },
+  }),
+  suite('taxes', () => import('@/app/(manager)/taxes/actions'), {
+    loadTaxesAction: { send: () => [] },
+    saveInterestAction: {
+      send: (of) => [
+        of.property.court,
+        form({ year: of.month.paid.slice(0, 4), [interestField(of.mortgage)]: '8,100.00' }),
+      ],
+    },
+    saveBuildingAction: {
+      send: (of) => [
+        of.property.court,
+        form({ buildingValue: '240,000', rentedSince: '2020-03-01' }),
+      ],
+    },
   }),
   suite('roi-analysis', () => import('@/app/(manager)/roi-analysis/actions'), {
     loadAnalysisSelectionAction: { send: () => [] },

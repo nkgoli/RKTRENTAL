@@ -12,6 +12,9 @@ export type MortgageView = {
   /** YYYY-MM-DD */
   firstPaymentOn: string | null;
   lastPaymentOn: string | null;
+  amountCents: number | null;
+  /** A year, in percent. */
+  rate: number | null;
   /** "Since Mar 2022", "Mar 2019 – Feb 2024" */
   term: string;
   running: boolean;

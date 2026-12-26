@@ -35,6 +35,8 @@ it('saves for the organization of the manager', async () => {
     firstPaymentOn: new Date('2022-03-01'),
     lastPaymentOn: null,
     lender: null,
+    amountCents: null,
+    rate: null,
   };
   expect(await saveMortgageAction(null, form())).toEqual({ saved: true });
   expect(mocks.save).toHaveBeenLastCalledWith('mine', null, 'maple', input);

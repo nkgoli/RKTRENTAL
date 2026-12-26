@@ -47,6 +47,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           firstPaymentOn: d('2026-08-05'),
           lastPaymentOn: null,
           lender: null,
+          amountCents: null,
+          rate: null,
         },
         client,
       );

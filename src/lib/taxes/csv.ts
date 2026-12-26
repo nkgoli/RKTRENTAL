@@ -1,0 +1,98 @@
+import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
+import { centsToDecimal, type Cents } from '@/lib/ledger/core';
+import { cell } from '@/lib/returns/csv';
+import {
+  addUp,
+  INCOME_LINE,
+  lineIn,
+  lineOf,
+  OTHER_LINE,
+  RENT_LINE,
+  sheetsOf,
+  TOTAL_LINE,
+  type Amount,
+  type Sheet,
+  type Taxes,
+} from './core';
+
+/** A spreadsheet reads it as UTF-8 only when this comes first. */
+const UTF8 = '\ufeff';
+const file = (rows: (string | number)[][]) =>
+  UTF8 +
+  rows
+    .map(
+      (row) =>
+        row.map((value) => cell(String(value), typeof value === 'string')).join(',') + '\r\n',
+    )
+    .join('');
+/** The form has no cents. */
+const dollars = (cents: Cents) => cents / 100;
+
+/** A row for each line of the form, with a column for each property. */
+export function summaryCsv(taxes: Taxes, year: string, notes: readonly string[] = []): string {
+  const all = sheetsOf(taxes, year);
+  const names = all.map(({ book }) => book.name);
+  const sum = addUp(all.map(({ sheet }) => sheet));
+  const row = (line: number | '', name: string, of: (sheet: Sheet) => number | '', note = '') => [
+    line,
+    name,
+    ...all.map(({ sheet }) => of(sheet)),
+    of(sum),
+    note,
+  ];
+  const known = (amount?: Amount) =>
+    amount?.missing && !amount.cents ? '' : dollars(amount?.cents ?? 0);
+  const which = (line: number, mark: 'estimated' | 'missing') =>
+    names.filter((_, index) => lineIn(all[index].sheet, line)?.[mark]).join(', ');
+  const until = year === taxes.today.slice(0, 4) ? `, until ${taxes.today}` : '';
+  return file([
+    ['Line', `Schedule E ${year}${until}`, ...names, 'All homes', 'Note'],
+    ['1a', 'Address', ...all.map(({ book }) => book.address), '', ''],
+    row(RENT_LINE, 'Rents received', ({ rent }) => dollars(rent)),
+    ...sum.lines.flatMap(({ line, name, parts }) => {
+      const [estimated, missing] = [which(line, 'estimated'), which(line, 'missing')];
+      const note = [
+        estimated && `Estimated: ${estimated}`,
+        missing && `Not entered: ${missing}`,
+      ].filter(Boolean);
+      return [
+        row(line, name, (sheet) => known(lineIn(sheet, line)), note.join('. ')),
+        ...(parts.length > 1 || line === OTHER_LINE ? parts : []).map((part) =>
+          row('', part.name, (sheet) => {
+            const its = lineIn(sheet, line)?.parts.find(({ name }) => name === part.name);
+            return dollars(its?.cents ?? 0);
+          }),
+        ),
+      ];
+    }),
+    row(TOTAL_LINE, 'Total expenses', ({ total }) => dollars(total.cents)),
+    row(INCOME_LINE, 'Income or loss', ({ income }) => dollars(income.cents)),
+    ...notes.map((note) => ['', note]),
+  ]);
+}
+
+export type CostRow = {
+  day: string;
+  property: string;
+  category: ExpenseCategoryValue;
+  cents: Cents;
+  vendor: string | null;
+  description: string | null;
+  receipts: string[];
+};
+
+/** Every cost of the year, with the line it is on. */
+export const costsCsv = (costs: readonly CostRow[]): string =>
+  file([
+    ['Date', 'Property', 'Category', 'Line', 'Amount', 'Vendor', 'Description', 'Receipt'],
+    ...costs.map((cost) => [
+      cost.day,
+      cost.property,
+      EXPENSE_CATEGORY_LABELS[cost.category],
+      lineOf(cost.category),
+      centsToDecimal(cost.cents),
+      cost.vendor ?? '',
+      cost.description ?? '',
+      cost.receipts.join('; '),
+    ]),
+  ]);

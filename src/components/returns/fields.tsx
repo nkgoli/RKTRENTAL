@@ -27,7 +27,8 @@ import look from '../look/look.module.css';
 import type { Ending } from '../look/useEntry';
 import styles from './entry.module.css';
 
-const typed = (cents?: number) => (cents === undefined ? '' : formatMoney(cents).slice(1));
+/** An amount as somebody would type it: "1,850.00" */
+export const typed = (cents?: number | null) => (cents == null ? '' : formatMoney(cents).slice(1));
 
 /** Everything about a cost but the property it is for, and its receipts. */
 export function ExpenseFields({
@@ -257,6 +258,29 @@ export function MortgageFields({
         </Field>
         <Field label="Last payment" optional error={problems.lastPaymentOn}>
           <Input name="lastPaymentOn" type="date" defaultValue={mortgage?.lastPaymentOn ?? ''} />
+        </Field>
+      </FormRow>
+      <FormRow>
+        <Field
+          label="Loan amount"
+          hint="For the interest in Taxes"
+          optional
+          error={problems.loanAmount}
+        >
+          <Input
+            name="loanAmount"
+            inputMode="decimal"
+            autoComplete="off"
+            defaultValue={typed(mortgage?.amountCents)}
+          />
+        </Field>
+        <Field label="Interest rate (%)" optional error={problems.interestRate}>
+          <Input
+            name="interestRate"
+            inputMode="decimal"
+            autoComplete="off"
+            defaultValue={mortgage?.rate ?? ''}
+          />
         </Field>
       </FormRow>
     </>

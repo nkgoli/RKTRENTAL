@@ -69,6 +69,7 @@ async function seedDatabase() {
     { id: 'seed-harbor-owner', organizationId, name: 'Demo Holdings LLC', email: 'owner@example.com', role: 'OWNER' },
   ] });
 
+  const boughtOn = (index: number) => new Date(Date.UTC(now.getUTCFullYear() - 5 - index % 4, index % 12, 1));
   const propertyRows: Prisma.PropertyCreateManyInput[] = properties.map((property, index) => ({
     id: propertyId(property.slug), organizationId, ownerId: 'seed-harbor-owner',
     name: property.name, type: property.type, street: property.street, city: 'Austin', state: 'TX',
@@ -77,13 +78,18 @@ async function seedDatabase() {
     purchasePrice: 400_000 + property.count * 190_000 + index * 35_000,
     downPayment: 120_000 + property.count * 55_000,
     loanAmount: 280_000 + property.count * 135_000,
+    buildingValue: 320_000 + property.count * 152_000,
+    rentedSince: boughtOn(index),
   }));
   await prisma.property.createMany({ data: propertyRows });
   await prisma.mortgage.createMany({ data: properties.map((property, index) => ({
     id: `seed-mortgage-${property.slug}`, organizationId, propertyId: propertyId(property.slug),
     lender: ['Lone Oak Bank', 'Harbor Mutual', 'Bluebonnet Credit Union'][index % 3],
     monthlyPayment: 800 + property.count * 235,
-    firstPaymentOn: new Date(Date.UTC(now.getUTCFullYear() - 5 - index % 4, index % 12, 1)),
+    // Thirty years at 4%.
+    loanAmount: 167_000 + property.count * 49_000,
+    interestRate: 4,
+    firstPaymentOn: boughtOn(index),
   })) });
   // The general lease, and one written for the demo homes' own state that every lease uses.
   await ensureStandardTemplate(organizationId, prisma);

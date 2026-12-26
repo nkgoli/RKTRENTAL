@@ -101,6 +101,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The large demo (`npm run demo:seed`) has nothing dated later than today. Upcoming leases were entered on days still to come, and early in a month its expenses were paid already.
 - The large demo has a home at every step to its next tenants, and leases at every step to be renewed.
 - Insurance and HOA dues of the sample homes repeat by themselves, and one of their repairs has a receipt.
+- The sample loans have amounts and rates that fit their payments, and all buildings but one a value, so **Taxes** shows a year that is nearly complete.
 - `npm run db:seed` leaves sample data that is there already alone. It used to put back whatever had been changed. To start over, run `npm run db:reset` first, or `scripts\start.ps1 -ResetDatabase` on Windows.
 - **Renewals ahead** on Home reads **1 day** for a lease that ends tomorrow and **Ends today** on its last day. It used to say "1 days" and "0 days".
 
@@ -177,6 +178,13 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Cash-on-cash and ROI measure against what you paid yourself: the down payment, or the price less the loan. With a mortgage and neither of them entered, they ask for the loan amount.
 - The portfolio's rates leave out a property without a purchase price. Its income used to count against the price of the others.
 - New migration `20261223150000_mortgages`.
+
+### Taxes
+
+- **Taxes** is new, under **⋯** on Money: a year for the tax return, property by property, by the lines of Schedule E. Rent and costs count in the year the money came in or went out, also those of homes that were archived since.
+- Enter the mortgage interest from the lender's Form 1098. Until you do, it is worked out from the loan and marked **≈**. A loan can have its amount and its interest rate for that.
+- Enter what a building cost without the land and since when it has been up for rent: the page works out the depreciation over 27½ years. Improvements are written off the same way.
+- **Download** makes one ZIP file of a year: a summary by line, every cost with its line, and the receipts.
 
 ### Charges and earlier rent
 

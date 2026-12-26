@@ -6,6 +6,7 @@ const managerRoutes = [
   '/find',
   '/properties',
   '/money',
+  '/taxes',
   '/leasing',
   '/tenants',
   '/owners',

@@ -268,13 +268,14 @@ describe('money', () => {
     );
   });
 
-  it('leads to the returns of what is open', async () => {
+  it('leads to the taxes and the returns of what is open', async () => {
     show('/money?when=2026');
     const links = () =>
-      ['Returns', 'ROI analysis', 'Owner payouts', 'Export'].map((name) =>
+      ['Taxes', 'Returns', 'ROI analysis', 'Owner payouts', 'Export'].map((name) =>
         screen.getByRole('link', { name }).getAttribute('href'),
       );
     expect(links()).toEqual([
+      '/taxes?year=2026',
       '/returns',
       '/roi-analysis',
       '/payments#owner-payouts-heading',
@@ -283,6 +284,7 @@ describe('money', () => {
     await userEvent.click(screen.getByRole('link', { name: '18 Elm Street' }));
     await userEvent.click(button('Month'));
     expect(links()).toEqual([
+      '/taxes?property=elm',
       '/returns?property=elm',
       '/roi-analysis?property=elm',
       '/payments#owner-payouts-heading',
@@ -600,6 +602,8 @@ describe('loans', () => {
         lender: '',
         firstPaymentOn: '2026-10-01',
         lastPaymentOn: '',
+        loanAmount: '',
+        interestRate: '',
       },
     ]);
     expect(await screen.findByText('Loan added')).toBeTruthy();

@@ -29,6 +29,8 @@ const PAGES: Record<string, string[]> = {
     '/owners',
     '/money',
     '/money?property=seed-property-maple',
+    '/taxes',
+    '/taxes?property=seed-property-maple',
     '/returns',
     '/roi-analysis',
     '/roi-analysis?property=seed-property-maple',

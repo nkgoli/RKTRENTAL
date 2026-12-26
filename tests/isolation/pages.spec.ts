@@ -199,6 +199,7 @@ const pages: Record<string, Page | Page[] | Nobodys> = {
       send: (of) => ({ path: `/sign/leases/${of.lease.signed}` }),
     },
   ],
+  '/taxes': [{}, { send: (of) => ({ query: { property: of.property.court } }) }],
   '/tenants': [
     {},
     { send: (of) => ({ query: { property: of.property.court } }) },

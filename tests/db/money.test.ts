@@ -72,6 +72,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
         firstPaymentOn: d('2022-03-24'),
         lastPaymentOn: null,
         lender: 'Lone Oak Bank',
+        amountCents: null,
+        rate: null,
       },
       client,
     );
@@ -207,6 +209,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
             firstPaymentOn: d(first),
             lastPaymentOn: last ? d(last) : null,
             lender: null,
+            amountCents: null,
+            rate: null,
           },
           client,
         );

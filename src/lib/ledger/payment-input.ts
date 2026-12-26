@@ -18,7 +18,7 @@ const MAX_CENTS = 99_999_999_99;
 const DAY_MS = 86_400_000;
 
 /** "$1,850.50" in cents, or null when it is no amount. */
-function parseAmount(value: string): Cents | null {
+export function parseAmount(value: string): Cents | null {
   const cleaned = value.replace(/[$,\s]/g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
   const cents = toCents(cleaned);

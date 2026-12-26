@@ -103,6 +103,7 @@ describe('the head of a page', () => {
       '/leasing',
       '/properties/maple/leases',
       '/roi-analysis',
+      '/taxes',
       '/leases/new',
       '/leases/templates',
       '/leases/templates/abc',

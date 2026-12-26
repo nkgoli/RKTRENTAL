@@ -116,6 +116,26 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - An improvement (`isOperating` in `src/lib/expenses/core.ts`) is spent money, here and in every cash
   flow. It is no operating cost: NOI, the rates and an estimate leave it out.
 
+### Taxes
+
+- `/taxes` is one step from Money, under **⋯**: `?year=2025` opens a year, `?property=<id>` a property.
+  Until the end of April it opens with the year before, whose return is due.
+- `src/lib/taxes/load.ts` reads the sums of Money with the same queries, for every year and also of
+  archived properties. `core.ts` puts them on the lines of Schedule E in the browser. The numbers are
+  those of the form for 2025; the draft for 2026 keeps the ones used here.
+- The form has no cents. Every line is rounded, and the totals add up what is on the lines.
+- Interest (line 12) is what the lender reports (`LoanInterest`, one per loan and year). Without it,
+  `interestDue` (`src/lib/mortgages/core.ts`) works it out from the amount and the rate, for the
+  payments that fell due while the home was for rent. It has a "≈" then, and so do the totals. Without
+  an amount or a rate the page asks for it: nothing is guessed.
+- Depreciation (line 18) is the building without the land over 27½ years, from the middle of the month
+  in which it was up for rent to the middle of the one in which it was archived. An improvement is
+  written off like that from the month it was paid. `tests/taxes/core.test.ts` compares the first year
+  with the table of the IRS.
+- `/taxes/export` sends a ZIP file: `Summary.csv`, `Costs.csv` and the receipts, one after the other,
+  so they are never all in memory (`download.ts`, `src/lib/zip.ts`). A receipt that can't be read is
+  named as missing in both lists.
+
 ## Leasing
 
 - `src/lib/leasing/load.ts` reads the homes to fill (vacant, or whose tenants leave) and the leases to

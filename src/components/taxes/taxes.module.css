@@ -1,0 +1,81 @@
+/* What a tax return asks for: a row for each property, and the lines of the form beside them. */
+.soFar {
+  color: var(--design-muted);
+  font-weight: 500;
+}
+table.table thead th:is(:first-child, :last-child) {
+  width: auto;
+}
+table.table thead th:first-child {
+  width: 26%;
+}
+.table small {
+  color: var(--design-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+/* ---------- The lines ---------- */
+.sheet {
+  width: 100%;
+  border-collapse: collapse;
+}
+.sheet :is(th, td) {
+  padding: 5px 0;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: left;
+  vertical-align: baseline;
+}
+.sheet :is(th, td):first-child {
+  width: 32px;
+  color: var(--design-muted);
+  font-size: 13px;
+}
+.sheet :is(th, td):last-child {
+  padding-left: 16px;
+  text-align: right;
+  white-space: nowrap;
+}
+.sheet th {
+  overflow-wrap: anywhere;
+}
+.sheet .part :is(th, td) {
+  padding-block: 2px;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.sheet .part th {
+  padding-left: 12px;
+}
+.sheet .part + tr:not(.part) :is(th, td) {
+  padding-top: 8px;
+}
+.sheet tfoot tr:first-child :is(th, td) {
+  border-top: 1px solid var(--rr-border);
+}
+.sheet tbody:last-of-type tr:last-child :is(th, td),
+.sheet tbody:first-of-type :is(th, td) {
+  padding-bottom: 10px;
+}
+.sheet tbody:nth-of-type(2) tr:first-child :is(th, td) {
+  padding-top: 10px;
+  border-top: 1px solid var(--rr-border);
+}
+.sheet tfoot :is(th, td) {
+  padding-top: 10px;
+}
+.sheet tfoot :is(th, td):not(:first-child) {
+  font-weight: 600;
+}
+.sheet tfoot [data-short] td:last-child {
+  color: var(--late);
+}
+
+@media (max-width: 1000px) {
+  table.table thead th:first-child {
+    width: 62%;
+  }
+}

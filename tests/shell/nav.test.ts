@@ -32,6 +32,7 @@ describe('the places of the app', () => {
     ['/documents', 'Homes'],
     ['/returns', 'Money'],
     ['/roi-analysis', 'Money'],
+    ['/taxes', 'Money'],
     ['/applications/send', 'Leasing'],
     ['/leases/new', 'Leasing'],
     ['/leases/templates/texas', 'Leasing'],

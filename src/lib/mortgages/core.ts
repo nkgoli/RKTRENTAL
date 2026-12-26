@@ -10,6 +10,13 @@ export type LoanTerms = {
   lastPaymentOn: Date | null;
 };
 
+/** What it began with, as far as somebody has entered it. */
+export type Borrowed = {
+  amountCents: Cents | null;
+  /** A year, in percent. */
+  rate: number | null;
+};
+
 export type PaidLoans = {
   /** Every payment that fell due in the range so far. */
   payments: Cents[];
@@ -36,6 +43,38 @@ export function paymentsDue(loans: readonly LoanTerms[], from: Date, before: Dat
   return due;
 }
 
+/** A month's interest on what is owed. */
+const monthsInterest = (owedCents: Cents, rate: number): Cents =>
+  Math.round((owedCents * rate) / 1200);
+
+/**
+ * The interest in the payments due on a loan from one day until before another: each pays a month's
+ * interest on what is still owed, and the rest of it is taken off that. Null when not enough is known.
+ */
+export function interestDue(
+  {
+    monthlyCents,
+    firstPaymentOn: first,
+    lastPaymentOn: last,
+    amountCents,
+    rate,
+  }: LoanTerms & Borrowed,
+  from: Date,
+  before: Date,
+): Cents | null {
+  if (!first || amountCents === null || rate === null) return null;
+  let owed = amountCents;
+  let paid = 0;
+  for (let month = first.getUTCMonth(); owed > 0; month++) {
+    const day = paymentDay(first.getUTCFullYear(), month, first.getUTCDate());
+    if (day >= before || (last && day > last)) break;
+    const interest = Math.min(monthlyCents, monthsInterest(owed, rate));
+    if (day >= from) paid += interest;
+    owed -= monthlyCents - interest;
+  }
+  return paid;
+}
+
 /** What falls due on these loans in each of some months (YYYY-MM). */
 export const dueByMonth = (loans: readonly LoanTerms[], months: readonly string[]) =>
   Object.fromEntries(
@@ -57,10 +96,22 @@ export const monthlyCost = (loans: readonly LoanTerms[], now: Date): Cents =>
 export const mortgagesHref = (propertyId: string, add = false): string =>
   `/returns?${new URLSearchParams({ property: propertyId, ...(add ? { mortgage: 'new' } : {}) })}#mortgages`;
 
-export type MortgageInput = LoanTerms & { firstPaymentOn: Date; lender: string | null };
+export type MortgageInput = LoanTerms & Borrowed & { firstPaymentOn: Date; lender: string | null };
 export type MortgageField =
-  'propertyId' | 'monthlyPayment' | 'firstPaymentOn' | 'lastPaymentOn' | 'lender';
+  | 'propertyId'
+  | 'monthlyPayment'
+  | 'firstPaymentOn'
+  | 'lastPaymentOn'
+  | 'lender'
+  | 'loanAmount'
+  | 'interestRate';
 export type MortgageProblems = Partial<Record<MortgageField, string>>;
+
+/** "6.25" or "6.25%", with up to three places. */
+function parseRate(value: string): number | null {
+  const rate = /^\d{1,2}(\.\d{1,3})?\s*%?$/.test(value) ? parseFloat(value) : NaN;
+  return rate <= 30 ? rate : null;
+}
 
 export function parseMortgageInput(
   form: FormLike,
@@ -77,10 +128,24 @@ export function parseMortgageInput(
     problems.lastPaymentOn = 'This is before the first payment.';
   const lender = text('lender');
   if (lender.length > 80) problems.lender = 'Use up to 80 characters.';
+  const amountCents = parseDollars(text('loanAmount'));
+  if (text('loanAmount') && !amountCents) problems.loanAmount = 'Enter an amount, like 250,000.00.';
+  const rate = parseRate(text('interestRate'));
+  if (text('interestRate') && rate === null) problems.interestRate = 'Enter a rate, like 6.25.';
+  // Then nothing would ever be paid back.
+  else if (monthlyCents && amountCents && rate && monthsInterest(amountCents, rate) > monthlyCents)
+    problems.interestRate = 'The payment doesn’t cover this interest.';
   if (!monthlyCents || !firstPaymentOn || Object.keys(problems).length)
     return { ok: false, problems };
   return {
     ok: true,
-    data: { monthlyCents, firstPaymentOn, lastPaymentOn, lender: lender || null },
+    data: {
+      monthlyCents,
+      firstPaymentOn,
+      lastPaymentOn,
+      lender: lender || null,
+      amountCents,
+      rate,
+    },
   };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  interestDue,
   isRunning,
   monthlyCost,
   parseMortgageInput,
@@ -48,6 +49,52 @@ describe('payments due on a loan', () => {
   });
 });
 
+describe('the interest in the payments', () => {
+  // $200,000 for thirty years at 6% is $1,199.10 a month.
+  const terms = { ...loan('2024-02-01', null, 119_910), amountCents: 20_000_000, rate: 6 };
+  const interest = (from: string, before: string, over: Partial<typeof terms> = {}) =>
+    interestDue({ ...terms, ...over }, d(from), d(before));
+
+  it('is a month’s on what is still owed', () => {
+    expect(interest('2024-02-01', '2024-02-02')).toBe(100_000);
+    // $199.10 were paid back.
+    expect(interest('2024-03-01', '2024-03-02')).toBe(99_900);
+    expect(interest('2024-01-01', '2024-04-01')).toBe(100_000 + 99_900);
+  });
+
+  it('gets smaller over the years, as the formula for a loan has it', () => {
+    const owedAfter = (payments: number) => {
+      const grown = 1.005 ** payments;
+      return 20_000_000 * grown - (119_910 * (grown - 1)) / 0.005;
+    };
+    for (const [year, before] of [
+      [2024, 0],
+      [2025, 11],
+      [2030, 71],
+      [2053, 347],
+    ]) {
+      const payments = year === 2024 ? 11 : 12;
+      const paidBack = owedAfter(before) - owedAfter(before + payments);
+      const paid = interest(`${year}-01-01`, `${year + 1}-01-01`)!;
+      expect(Math.abs(paid - (payments * 119_910 - paidBack))).toBeLessThan(50);
+    }
+    // The 360th payment is the last.
+    expect(interest('2054-01-01', '2054-02-01')).toBeGreaterThan(0);
+    expect(interest('2054-03-01', '2060-01-01')).toBe(0);
+  });
+
+  it('ends with the last payment, and is all there is when nothing is paid back', () => {
+    expect(interest('2024-01-01', '2025-01-01', { lastPaymentOn: d('2024-03-01') })).toBe(199_900);
+    expect(interest('2024-01-01', '2025-01-01', { monthlyCents: 100_000 })).toBe(1_100_000);
+    expect(interest('2024-01-01', '2025-01-01', { rate: 0 })).toBe(0);
+  });
+
+  it('is not known without the amount, the rate or the first day', () => {
+    for (const over of [{ amountCents: null }, { rate: null }, { firstPaymentOn: null }])
+      expect(interestDue({ ...terms, ...over }, d('2024-01-01'), d('2025-01-01'))).toBeNull();
+  });
+});
+
 it('adds up the loans that go on', () => {
   const now = new Date('2026-12-23T18:00:00Z');
   expect(isRunning(loan('2026-01-01', '2026-12-23'), now)).toBe(true);
@@ -71,11 +118,32 @@ describe('what a manager enters', () => {
         firstPaymentOn: d('2022-03-01'),
         lastPaymentOn: d('2052-02-01'),
         lender: 'Lone Oak',
+        amountCents: null,
+        rate: null,
       },
     });
     expect(parse({ monthlyPayment: '1850' })).toMatchObject({
       ok: true,
       data: { lastPaymentOn: null, lender: null },
+    });
+  });
+
+  it('may say what was borrowed, and at which rate', () => {
+    const borrowed = (loanAmount: string, interestRate: string, monthlyPayment = '1,199.10') => {
+      const result = parse({ monthlyPayment, loanAmount, interestRate });
+      return result.ok ? [result.data.amountCents, result.data.rate] : result.problems;
+    };
+    expect(borrowed('$200,000', '6')).toEqual([20_000_000, 6]);
+    expect(borrowed('', ' 6.125 %')).toEqual([null, 6.125]);
+    expect(borrowed('200000.00', '')).toEqual([20_000_000, null]);
+    expect(borrowed('200000', '0')).toEqual([20_000_000, 0]);
+    expect(borrowed('much', '6')).toEqual({ loanAmount: 'Enter an amount, like 250,000.00.' });
+    for (const rate of ['six', '-6', '6,5', '31', '6.1234'])
+      expect(borrowed('200000', rate)).toEqual({ interestRate: 'Enter a rate, like 6.25.' });
+    // Interest alone can be paid, but not less than that.
+    expect(borrowed('200000', '6', '1000')).toEqual([20_000_000, 6]);
+    expect(borrowed('200000', '6', '999.99')).toEqual({
+      interestRate: 'The payment doesn’t cover this interest.',
     });
   });
 

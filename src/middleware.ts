@@ -90,6 +90,7 @@ export const config = {
     '/find/:path*',
     '/properties/:path*',
     '/money/:path*',
+    '/taxes/:path*',
     '/leasing/:path*',
     '/tenants/:path*',
     '/owners/:path*',

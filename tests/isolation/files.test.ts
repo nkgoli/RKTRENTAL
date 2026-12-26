@@ -271,6 +271,9 @@ keepsLandlordsApart([
       { send: (of) => [get('/returns/export', { property: of.property.court })] },
     ],
   }),
+  suite('taxes/export', () => import('@/app/(manager)/taxes/export/route'), {
+    GET: { send: () => [get('/taxes/export')] },
+  }),
   suite('tenants/result', () => import('@/app/(manager)/tenants/result/route'), {
     // It only says again what it was told.
     GET: {

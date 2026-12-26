@@ -1,4 +1,4 @@
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma, type Mortgage, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import {
   addMonths,
@@ -9,16 +9,23 @@ import {
   toCents,
   type Cents,
 } from '@/lib/ledger/core';
-import { paymentsDue, type LoanTerms, type MortgageInput, type PaidLoans } from './core';
+import {
+  paymentsDue,
+  type Borrowed,
+  type LoanTerms,
+  type MortgageInput,
+  type PaidLoans,
+} from './core';
 
 /** What a manager can do something about. */
 export class MortgageError extends Error {}
 
-export type MortgageRow = LoanTerms & {
-  id: string;
-  propertyId: string;
-  lender: string | null;
-};
+export type MortgageRow = LoanTerms &
+  Borrowed & {
+    id: string;
+    propertyId: string;
+    lender: string | null;
+  };
 
 /** The loans of every property, or of one: those that go on first, then the latest. */
 export async function listMortgages(
@@ -34,15 +41,28 @@ export async function listMortgages(
       { id: 'asc' },
     ],
   });
-  return rows.map(({ id, propertyId, lender, monthlyPayment, firstPaymentOn, lastPaymentOn }) => ({
-    id,
-    propertyId,
-    lender,
-    monthlyCents: toCents(monthlyPayment),
-    firstPaymentOn,
-    lastPaymentOn,
-  }));
+  return rows.map(mortgageRow);
 }
+
+export const mortgageRow = ({
+  id,
+  propertyId,
+  lender,
+  monthlyPayment,
+  firstPaymentOn,
+  lastPaymentOn,
+  loanAmount,
+  interestRate,
+}: Mortgage): MortgageRow => ({
+  id,
+  propertyId,
+  lender,
+  monthlyCents: toCents(monthlyPayment),
+  firstPaymentOn,
+  lastPaymentOn,
+  amountCents: loanAmount && toCents(loanAmount),
+  rate: interestRate && Number(interestRate),
+});
 
 /**
  * The month in which the records of each property begin: when it was added, or of the first rent or
@@ -134,7 +154,7 @@ export async function saveMortgage(
   organizationId: string,
   mortgageId: string | null,
   propertyId: string,
-  { monthlyCents, firstPaymentOn, lastPaymentOn, lender }: MortgageInput,
+  { monthlyCents, firstPaymentOn, lastPaymentOn, lender, amountCents, rate }: MortgageInput,
   client: PrismaClient = db,
 ): Promise<void> {
   const data = {
@@ -142,6 +162,8 @@ export async function saveMortgage(
     monthlyPayment: centsToDecimal(monthlyCents),
     firstPaymentOn,
     lastPaymentOn,
+    loanAmount: amountCents && centsToDecimal(amountCents),
+    interestRate: rate,
   };
   if (mortgageId) {
     const { count } = await client.mortgage.updateMany({

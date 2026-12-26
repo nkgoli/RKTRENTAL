@@ -75,6 +75,14 @@ export const MANAGER_PAGES: ManagerPage[] = [
     place: 'money',
     words: 'returns cash flow what if',
   },
+  {
+    label: 'Taxes',
+    href: '/taxes',
+    icon: 'file',
+    place: 'money',
+    words: 'schedule e tax return depreciation mortgage interest 1098 receipts',
+    whole: true,
+  },
   { label: 'Leasing', href: '/leasing', icon: 'leasing', place: 'leasing', words: 'vacant renew' },
   {
     label: 'Applications',

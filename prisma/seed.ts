@@ -199,19 +199,19 @@ const properties = [
   },
 ] as const;
 
-/** What each property cost. */
+/** What each property cost, and the building without the land. Nobody has said that of Elm Street yet. */
 const financing = {
-  maple: { purchasePrice: 2830000, downPayment: 850000, loanAmount: 1980000 },
-  harbor: { purchasePrice: 4790000, downPayment: 1440000, loanAmount: 3350000 },
-  cedar: { purchasePrice: 1470000, downPayment: 440000, loanAmount: 1030000 },
+  maple: { purchasePrice: 2830000, downPayment: 850000, loanAmount: 1980000, buildingValue: 2260000 },
+  harbor: { purchasePrice: 4790000, downPayment: 1440000, loanAmount: 3350000, buildingValue: 3830000 },
+  cedar: { purchasePrice: 1470000, downPayment: 440000, loanAmount: 1030000, buildingValue: 1175000 },
   elm: { purchasePrice: 413000, downPayment: 124000, loanAmount: 289000 },
 };
 
-/** What the loan of each property costs a month, and how many months ago that began. */
+/** What the loan of each property costs a month, how that comes about, and how many months ago it began. */
 const mortgages = {
-  maple: { lender: 'Lone Oak Bank', monthlyPayment: 3000, began: 57 },
-  harbor: { lender: 'Harbor Mutual', monthlyPayment: 5000, began: 40 },
-  cedar: { lender: 'Lone Oak Bank', monthlyPayment: 1500, began: 28 },
+  maple: { lender: 'Lone Oak Bank', monthlyPayment: 3000, loanAmount: 609000, interestRate: 4.25, began: 57 },
+  harbor: { lender: 'Harbor Mutual', monthlyPayment: 5000, loanAmount: 880000, interestRate: 5.5, began: 40 },
+  cedar: { lender: 'Lone Oak Bank', monthlyPayment: 1500, loanAmount: 237000, interestRate: 6.5, began: 28 },
   elm: { lender: 'Bluebonnet Credit Union', monthlyPayment: 400, began: 81 },
 };
 
@@ -514,6 +514,7 @@ async function createSample(tx: Prisma.TransactionClient, days: SampleDays, file
   const expenses: Prisma.ExpenseCreateManyInput[] = [];
   for (const { slug, units: homes, ...property } of properties) {
     const propertyId = `seed-property-${slug}`;
+    const { began, ...mortgage } = mortgages[slug];
     await tx.property.create({
       data: {
         id: propertyId,
@@ -523,9 +524,9 @@ async function createSample(tx: Prisma.TransactionClient, days: SampleDays, file
         state: 'TX',
         ...property,
         ...financing[slug],
+        ...('buildingValue' in financing[slug] && { rentedSince: days.first(-began) }),
       },
     });
-    const { began, ...mortgage } = mortgages[slug];
     await tx.mortgage.create({
       data: {
         id: `seed-mortgage-${slug}`,

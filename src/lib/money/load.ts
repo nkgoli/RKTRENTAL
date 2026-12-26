@@ -8,12 +8,9 @@ import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
 import { mortgageViews } from '@/lib/mortgages/view';
 import { aheadOf } from '@/lib/returns/ahead';
 import { purchaseOf } from '@/lib/returns/purchase';
-import { aggregateExpenses, aggregateIncome, listActiveLeases } from '@/lib/returns/queries';
+import { aggregateExpenses, aggregateIncome, EVER, listActiveLeases } from '@/lib/returns/queries';
 import { byKind, byMonth, isNew } from '@/lib/returns/year';
 import { firstOf, type Books, type Money } from './books';
-
-/** Since the first record, and also what is dated ahead. */
-const EVER = { start: new Date('1900-01-01'), end: new Date('9999-01-01') };
 
 /** The books of every property that isn't archived, added up by month in the database. */
 export async function loadMoney(

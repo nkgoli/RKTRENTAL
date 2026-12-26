@@ -10,6 +10,8 @@ const loan = (over: Partial<MortgageView> = {}): MortgageView => ({
   monthlyCents: 100_000,
   firstPaymentOn: '2025-11-01',
   lastPaymentOn: null,
+  amountCents: null,
+  rate: null,
   term: 'Since Nov 2025',
   running: true,
   ...over,

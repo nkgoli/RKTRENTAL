@@ -57,7 +57,12 @@ export function MoneyView({ money: given }: { money: Money }) {
   const one = chosen ?? (books.length === 1 ? books[0] : undefined);
   const opened = !!chosen || values.property === ALL || !!form;
   const its = one ? `?property=${one.id}` : '';
+  const taxed = new URLSearchParams({
+    ...(year && { year: span }),
+    ...(chosen && { property: chosen.id }),
+  });
   const more = [
+    { label: 'Taxes', href: `/taxes${taxed.size ? `?${taxed}` : ''}` },
     { label: 'Returns', href: `/returns${its}` },
     { label: 'ROI analysis', href: `/roi-analysis${its}` },
     { label: 'Owner payouts', href: '/payments#owner-payouts-heading' },

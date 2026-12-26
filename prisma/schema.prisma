@@ -59,6 +59,7 @@ enum DocumentKind {
   ID
   PHOTO
   OTHER
+  RECEIPT
 }
 
 enum LeaseEventKind {
@@ -212,6 +213,15 @@ enum ExpenseCategory {
   MANAGEMENT
   UTILITIES
   OTHER
+  ADVERTISING
+  TRAVEL
+  CLEANING
+  COMMISSIONS
+  LEGAL
+  SUPPLIES
+  HOA
+  /// Makes the property worth more or last longer. No cost of the year: it is written off over many.
+  IMPROVEMENTS
 }
 
 model Organization {
@@ -255,6 +265,7 @@ model Organization {
   tenantNotes         TenantNote[]
   leaseEvents         LeaseEvent[]
   expenses            Expense[]
+  repeatingCosts      RepeatingCost[]
   mortgages           Mortgage[]
 }
 
@@ -319,6 +330,9 @@ model Property {
   roiProvenance          PropertyRoiProvenance?
   downPayment           Decimal?             @db.Decimal(12, 2)
   loanAmount             Decimal?             @db.Decimal(12, 2)
+  /// What it cost without the land. That is written off for taxes, from the month it was up for rent.
+  buildingValue          Decimal?             @db.Decimal(12, 2)
+  rentedSince            DateTime?            @db.Date
   archivedAt             DateTime?
   createdAt              DateTime             @default(now())
   updatedAt              DateTime             @updatedAt
@@ -327,6 +341,7 @@ model Property {
   maintenanceRequests    MaintenanceRequest[]
   payouts                Payout[]
   expenses               Expense[]
+  repeatingCosts         RepeatingCost[]
   mortgages              Mortgage[]
 
   @@unique([id, organizationId])
@@ -674,6 +689,9 @@ model Document {
   property         Property?         @relation(fields: [propertyId, organizationId], references: [id, organizationId])
   unitId           String?
   unit             Unit?             @relation(fields: [unitId, organizationId], references: [id, organizationId])
+  /// The cost a receipt is for.
+  expenseId        String?
+  expense          Expense?          @relation(fields: [expenseId, organizationId], references: [id, organizationId], onDelete: Cascade)
   kind             DocumentKind
   name             String
   storageKey       String            @unique
@@ -691,6 +709,7 @@ model Document {
   @@index([organizationId, leaseId])
   @@index([organizationId, propertyId])
   @@index([organizationId, unitId])
+  @@index([organizationId, expenseId])
 }
 
 model TenantNote {
@@ -1195,6 +1214,31 @@ model ScreeningReport {
 }
 
 model Expense {
+  id              String          @id @default(cuid())
+  organizationId  String
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId      String
+  property        Property        @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  category        ExpenseCategory
+  amount          Decimal         @db.Decimal(12, 2)
+  occurredOn      DateTime        @db.Date
+  description     String?
+  vendor          String?
+  /// The one it comes from, if it comes back.
+  repeatingCostId String?
+  repeatingCost   RepeatingCost?  @relation(fields: [repeatingCostId, organizationId], references: [id, organizationId], onDelete: NoAction)
+  createdAt       DateTime        @default(now())
+  receipts        Document[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, propertyId, occurredOn])
+  @@index([organizationId, category, occurredOn])
+  @@index([repeatingCostId])
+}
+
+/// A cost that comes back. Every time it is due it is entered as an expense, which can be changed or
+/// removed like any other.
+model RepeatingCost {
   id             String          @id @default(cuid())
   organizationId String
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1202,14 +1246,22 @@ model Expense {
   property       Property        @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
   category       ExpenseCategory
   amount         Decimal         @db.Decimal(12, 2)
-  occurredOn     DateTime        @db.Date
-  description    String?
   vendor         String?
+  description    String?
+  everyMonths    Int
+  /// It is due on this day of the month. A 31st is the last day of a shorter month.
+  startsOn       DateTime        @db.Date
+  /// None is due after this day.
+  endsOn         DateTime?       @db.Date
+  /// The first due day that hasn't been entered yet. Null once there is none to come.
+  nextOn         DateTime?       @db.Date
   createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  expenses       Expense[]
 
   @@unique([id, organizationId])
-  @@index([organizationId, propertyId, occurredOn])
-  @@index([organizationId, category, occurredOn])
+  @@index([organizationId, propertyId])
+  @@index([nextOn])
 }
 
 /// A loan on a property, paid once a month on the day of its first payment.
@@ -1224,8 +1276,27 @@ model Mortgage {
   /// Null only for one from before mortgages could be entered.
   firstPaymentOn DateTime?    @db.Date
   lastPaymentOn  DateTime?    @db.Date
+  /// What was borrowed, and the yearly rate in percent: they tell the interest from the rest.
+  loanAmount     Decimal?     @db.Decimal(12, 2)
+  interestRate   Decimal?     @db.Decimal(6, 3)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+  interest       LoanInterest[]
 
+  @@unique([id, organizationId])
   @@index([organizationId, propertyId])
+}
+
+/// The interest paid in a year as the lender reported it (Form 1098). It counts instead of an estimate.
+model LoanInterest {
+  id             String   @id @default(cuid())
+  organizationId String
+  mortgageId     String
+  mortgage       Mortgage @relation(fields: [mortgageId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  year           Int
+  amount         Decimal  @db.Decimal(12, 2)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([mortgageId, year])
 }

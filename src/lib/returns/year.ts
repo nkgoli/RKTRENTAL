@@ -1,4 +1,4 @@
-import type { ExpenseCategoryValue } from '@/lib/expenses/core';
+import { isOperating, type ExpenseCategoryValue } from '@/lib/expenses/core';
 import { addMonths, type Cents } from '@/lib/ledger/core';
 import { recordedIn, type Year } from './core';
 
@@ -21,7 +21,11 @@ export type Ahead = {
   loans: ByMonth;
   /** What a year costs, where that was entered with the property. */
   costs: Partial<Record<ExpenseCategoryValue, Cents>>;
+  returning?: Returning;
 };
+
+/** The costs that come back: what was entered of them, and what is still to come. */
+export type Returning = { entered: Costs; due: Costs };
 
 export type Records = {
   /** The month of the first rent or cost. */
@@ -39,10 +43,13 @@ type Amount = { month: string; cents: Cents };
 export const byMonth = (rows: readonly Amount[]): ByMonth =>
   Object.fromEntries(rows.map(({ month, cents }) => [month, cents]));
 
-/** One amount for a kind of cost in a month, as the database adds them up. */
+/** One amount for a kind of cost in a month. */
 export function byKind(rows: readonly (Amount & { category: ExpenseCategoryValue })[]): Costs {
   const costs: Costs = {};
-  for (const { category, month, cents } of rows) (costs[category] ??= {})[month] = cents;
+  for (const { category, month, cents } of rows) {
+    const its = (costs[category] ??= {});
+    its[month] = (its[month] ?? 0) + cents;
+  }
   return costs;
 }
 
@@ -84,11 +91,18 @@ function estimatedYear({ first, rent, costs, loans = {}, ahead }: Records & { ah
         key < month ? (amounts[key] ?? 0) : Math.max(amounts[key] ?? 0, expected(key)),
       ),
     );
-  const kinds = new Set([...Object.keys(costs), ...Object.keys(ahead.costs)]);
-  const spent = ([...kinds] as ExpenseCategoryValue[]).map((kind) => {
-    const amounts = costs[kind] ?? {};
-    const monthly = goingOn(kind, amounts, over, month);
-    return Math.max(ahead.costs[kind] ?? 0, Math.round(total(amounts, () => monthly)));
+  const { entered, due }: Returning = ahead.returning ?? { entered: {}, due: {} };
+  const kinds = new Set([costs, ahead.costs, due].flatMap((known) => Object.keys(known)));
+  const spent = ([...kinds] as ExpenseCategoryValue[]).filter(isOperating).map((kind) => {
+    // When a cost comes back is known. Whatever else there is goes on as it did.
+    const { [kind]: back = {} } = entered;
+    const { [kind]: coming = {} } = due;
+    const others = Object.fromEntries(
+      Object.entries(costs[kind] ?? {}).map(([key, cents]) => [key, cents - (back[key] ?? 0)]),
+    );
+    const monthly = goingOn(kind, others, over, month);
+    const known = sumOf(year.map((key) => (back[key] ?? 0) + (coming[key] ?? 0)));
+    return Math.max(ahead.costs[kind] ?? 0, Math.round(total(others, () => monthly)) + known);
   });
   return {
     incomeCents: total(rent, (key) => ahead.rent[key] ?? 0),

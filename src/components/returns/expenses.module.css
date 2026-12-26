@@ -71,6 +71,19 @@ ul.categories {
 .table [data-cell='date'] :global(.badge) {
   margin-left: 8px;
 }
+/* A finger finds it as well, and the row is no taller for it. */
+.receipt {
+  display: inline-block;
+  margin: -8px 0;
+  padding: 8px;
+  color: var(--design-muted);
+}
+.receipt:hover {
+  color: var(--design-text);
+}
+.receipt svg {
+  vertical-align: -3px;
+}
 .table [data-cell='details'] span {
   display: -webkit-box;
   overflow: hidden;

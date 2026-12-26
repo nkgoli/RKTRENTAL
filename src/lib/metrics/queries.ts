@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
+import { listRepeating, returningCosts } from '@/lib/expenses/repeats';
 import { monthKey, toCents } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { currentLease } from '@/lib/leases/current';
@@ -81,7 +82,8 @@ export async function loadPropertyWorkspaceReturns(
 
   // Settled rent per unit and month, and expenses per category and month,
   // summed in SQL so the row count is bounded by units x months.
-  const [payments, expenses, mortgages, first] = await Promise.all([
+  const month = monthKey(now);
+  const [payments, expenses, mortgages, first, returning] = await Promise.all([
     client.$queryRaw<{ unitId: string; month: string; cents: bigint }[]>`
       SELECT l."unitId" AS "unitId",
              to_char(date_trunc('month', p."paidAt"), 'YYYY-MM') AS month,
@@ -108,13 +110,21 @@ export async function loadPropertyWorkspaceReturns(
       GROUP BY 1, 2`,
     listMortgages(organizationId, propertyId, client),
     firstRecords(client, organizationId, held, propertyId),
+    listRepeating(organizationId, propertyId, client).then((costs) =>
+      returningCosts(organizationId, costs, month, client),
+    ),
   ]);
   const loans = await loansByMonth(organizationId, mortgages, now, client);
 
-  const month = monthKey(now);
   const last = monthBucket(new Date(period.end.getTime() - 1));
   const ahead = isNew(first.get(propertyId), month)
-    ? aheadOf(property, property.units.flatMap((unit) => unit.leases), mortgages, month)
+    ? aheadOf(
+        property,
+        property.units.flatMap((unit) => unit.leases),
+        mortgages,
+        month,
+        returning.get(propertyId),
+      )
     : undefined;
   const leases = new Map(property.units.map((unit) => [unit.id, currentLease(unit.leases, now)]));
   const units = property.units.map((unit) => ({

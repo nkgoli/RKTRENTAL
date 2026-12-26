@@ -82,6 +82,8 @@ export function actualReturnsService(
     const leaseIds = leases.map((l) => l.id);
 
     const today = now();
+    // An improvement is no operating expense: it counts for itself.
+    const operating = { organizationId, propertyId, category: { not: 'IMPROVEMENTS' as const } };
     const [
       charges,
       payments,
@@ -89,6 +91,7 @@ export function actualReturnsService(
       expenseGroups,
       expenseDays,
       earliestExpense,
+      improvements,
       loans,
     ] = await Promise.all([
       client.charge.findMany({
@@ -123,7 +126,7 @@ export function actualReturnsService(
       }),
       client.expense.groupBy({
         by: ['category'],
-        where: { organizationId, propertyId, occurredOn: inPeriod },
+        where: { ...operating, occurredOn: inPeriod },
         _sum: { amount: true },
         _count: { _all: true },
         _min: { occurredOn: true },
@@ -131,13 +134,17 @@ export function actualReturnsService(
       }),
       // Distinct days are bounded by the period length (at most 50 years of days).
       client.expense.findMany({
-        where: { organizationId, propertyId, occurredOn: inPeriod },
+        where: { ...operating, occurredOn: inPeriod },
         select: { occurredOn: true },
         distinct: ['occurredOn'],
       }),
       client.expense.aggregate({
-        where: { organizationId, propertyId },
+        where: operating,
         _min: { occurredOn: true },
+      }),
+      client.expense.aggregate({
+        where: { ...operating, category: 'IMPROVEMENTS', occurredOn: inPeriod },
+        _sum: { amount: true },
       }),
       loanPayments(
         organizationId,
@@ -175,6 +182,7 @@ export function actualReturnsService(
         })),
         expenseDays: expenseDays.map((e) => e.occurredOn),
         earliestExpenseOn: earliestExpense._min.occurredOn,
+        improvementsCents: improvements._sum.amount ? toCents(improvements._sum.amount) : 0,
       }),
     };
   }

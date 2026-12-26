@@ -7,3 +7,13 @@
 .remove {
   margin-right: auto;
 }
+/* As tall as the field beside it. */
+.repeats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--rr-field);
+  font-weight: 400;
+  font-size: 14px;
+}

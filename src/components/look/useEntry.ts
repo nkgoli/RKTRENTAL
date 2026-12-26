@@ -1,5 +1,23 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 
+/** How an entry ends, in words. */
+export type Ending = {
+  label: string;
+  title: string;
+  confirm: string;
+  pending: string;
+  done: string;
+  failed: string;
+};
+const removal = (noun: string): Ending => ({
+  label: 'Remove',
+  title: `Remove this ${noun}?`,
+  confirm: 'Remove',
+  pending: 'Removing…',
+  done: `${noun[0].toUpperCase()}${noun.slice(1)} removed`,
+  failed: `The ${noun} could not be removed. Try again.`,
+});
+
 type Done = { saved: true };
 export type SaveEntry<Problems, Saved = Done> = (
   id: string | null,
@@ -12,6 +30,7 @@ export function useEntry<Problems extends object, Saved extends object = Done>({
   id,
   onSave,
   onRemove,
+  ending = removal(noun),
   onSaved,
   onRemoved,
 }: {
@@ -23,7 +42,9 @@ export function useEntry<Problems extends object, Saved extends object = Done>({
   onSaved: (data: FormData, saved: Saved) => void;
   /** For something that can be removed again. */
   onRemove?: (id: string) => Promise<void>;
-  onRemoved?: () => void;
+  /** When it isn't removed, but something else. */
+  ending?: Ending;
+  onRemoved?: (words: Ending) => void;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [problems, setProblems] = useState<Partial<Problems>>({});
@@ -38,6 +59,8 @@ export function useEntry<Problems extends object, Saved extends object = Done>({
     problems,
     message,
     pending,
+    /** How it ends. */
+    words: ending,
     /** Whether it is really to be removed. */
     asking,
     setAsking,
@@ -58,9 +81,9 @@ export function useEntry<Problems extends object, Saved extends object = Done>({
         setMessage('');
         try {
           await onRemove?.(id!);
-          return onRemoved?.();
+          return onRemoved?.(ending);
         } catch {
-          setMessage(`The ${noun} could not be removed. Try again.`);
+          setMessage(ending.failed);
         }
         setAsking(false);
       }),

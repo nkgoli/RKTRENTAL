@@ -5,7 +5,7 @@ import { useId, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, Button, ConfirmDialog, Dialog, Field, Select, useToast } from '@/components/ui';
 import type { ToastInput } from '@/components/ui/Toast';
-import { useEntry, type SaveEntry } from '../look/useEntry';
+import { useEntry, type Ending, type SaveEntry } from '../look/useEntry';
 import styles from './entry.module.css';
 
 const never = () => () => {};
@@ -24,6 +24,7 @@ export function EntryDialog<Problems extends object>({
   id,
   request,
   removing,
+  ending,
   onSave,
   onRemove,
   afterwards,
@@ -38,6 +39,7 @@ export function EntryDialog<Problems extends object>({
   request: string;
   /** Said before it is removed. */
   removing?: string;
+  ending?: Ending;
   onSave: SaveEntry<Problems>;
   onRemove: (id: string) => Promise<void>;
   /** A way to what was saved, when it can't be seen from here. */
@@ -70,13 +72,14 @@ export function EntryDialog<Problems extends object>({
     if (address) router.replace(address, { scroll: false });
     router.refresh();
   };
-  const { form, problems, message, pending, asking, setAsking, save, remove } = useEntry({
+  const { form, problems, message, pending, words, asking, setAsking, save, remove } = useEntry({
     noun,
     id,
     onSave,
     onRemove,
+    ending,
     onSaved: (data) => done(`${Noun} ${id ? 'saved' : 'added'}`, afterwards?.(data)),
-    onRemoved: () => done(`${Noun} removed`),
+    onRemoved: (words) => done(words.done),
   });
 
   if (!inBrowser) return null;
@@ -95,7 +98,7 @@ export function EntryDialog<Problems extends object>({
                 disabled={pending}
                 onClick={() => setAsking(true)}
               >
-                Remove
+                {words.label}
               </Button>
             )}
             <Button onClick={close}>Cancel</Button>
@@ -123,9 +126,9 @@ export function EntryDialog<Problems extends object>({
         <ConfirmDialog
           open={asking}
           onClose={() => setAsking(false)}
-          title={`Remove this ${noun}?`}
+          title={words.title}
           description={removing}
-          confirmLabel={pending ? 'Removing…' : 'Remove'}
+          confirmLabel={pending ? words.pending : words.confirm}
           pending={pending}
           onConfirm={remove}
         />

@@ -1,9 +1,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
-import type { ExpenseInput } from '@/lib/expenses/core';
+import { ExpenseError, type ExpenseInput } from '@/lib/expenses/core';
 import {
   countExpenses,
-  ExpenseError,
   listExpenses,
   removeExpense,
   saveExpense,
@@ -105,7 +104,53 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('expenses', () => {
         occurredOn: d('2026-12-31'),
         vendor: null,
         description: null,
+        repeatingCostId: null,
+        receipts: [],
       });
+    }));
+
+  it('have receipts, which go with them', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, other, save, list } = await start(client);
+      const [roof, taxes] = [await save(), await save({ category: 'TAXES' })];
+      const receipt = async (expenseId: string, name: string, at: string) =>
+        (
+          await client.document.create({
+            data: {
+              organizationId,
+              expenseId,
+              kind: 'RECEIPT',
+              name,
+              storageKey: `org/${name}`,
+              sizeBytes: 9,
+              mimeType: 'application/pdf',
+              createdAt: d(at),
+            },
+          })
+        ).id;
+      const second = await receipt(roof, 'second.pdf', '2026-06-17');
+      const first = await receipt(roof, 'first.pdf', '2026-06-16');
+      const bill = await receipt(taxes, 'bill.pdf', '2026-06-16');
+      const receipts = async (id: string) => (await list()).find((row) => row.id === id)?.receipts;
+      expect(await receipts(roof)).toEqual([
+        { id: first, name: 'first.pdf' },
+        { id: second, name: 'second.pdf' },
+      ]);
+
+      const gone: string[] = [];
+      // One file is lost: the others still go.
+      const remove = async (key: string) => {
+        gone.push(key);
+        if (key.includes('first')) throw new Error('no such file');
+      };
+      await removeExpense(other.organizationId, roof, client, remove);
+      expect(gone).toEqual([]);
+      await removeExpense(organizationId, roof, client, remove);
+      expect(gone.sort()).toEqual(['org/first.pdf', 'org/second.pdf']);
+      expect(await client.document.findMany({ where: { organizationId } })).toMatchObject([
+        { id: bill },
+      ]);
+      expect(await receipts(taxes)).toHaveLength(1);
     }));
 
   it('are found by what is known about them', () =>

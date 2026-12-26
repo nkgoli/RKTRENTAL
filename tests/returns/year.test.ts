@@ -8,7 +8,15 @@ import {
   type ReturnsInput,
 } from '@/lib/returns/core';
 import { buildReturnsCsv } from '@/lib/returns/csv';
-import { byKind, isNew, ratesOver, twelveFrom, type Ahead, type Records } from '@/lib/returns/year';
+import {
+  byKind,
+  isNew,
+  ratesOver,
+  twelveFrom,
+  type Ahead,
+  type Costs,
+  type Records,
+} from '@/lib/returns/year';
 
 const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const each = (months: string[], cents: number) =>
@@ -77,6 +85,59 @@ describe('the year of a property with fewer than twelve months of records', () =
     expect(said(480_000, { TAXES: { '2026-11': 230_000 } })).toBe(480_000);
     expect(said(480_000, { TAXES: { '2026-11': 510_000 } })).toBe(510_000);
     expect(said(480_000, { INSURANCE: { '2026-11': 20_000 } })).toBe(500_000);
+  });
+
+  it('knows when a cost comes back, and adds it to what else there is', () => {
+    const three = ['2026-10', '2026-11', '2026-12'];
+    const later = twelveFrom('2027-01').slice(0, 11);
+    const spent = (
+      costs: Records['costs'],
+      entered: Costs,
+      due: Costs,
+      said: Ahead['costs'] = {},
+    ) =>
+      yearOf({ costs, ahead: ahead({ costs: said, returning: { entered, due } }) })?.expensesCents;
+    // Every month, from the first one on.
+    const hoa = { HOA: each(three, 12_000) };
+    expect(spent(hoa, hoa, { HOA: each(later, 12_000) })).toBe(12 * 12_000);
+    // Its price goes up.
+    expect(spent(hoa, hoa, { HOA: each(later, 13_000) })).toBe(3 * 12_000 + 9 * 13_000);
+    // Once so far, and again in January and April: also repairs, which nobody else knows of.
+    const pest = { REPAIRS: { '2026-10': 9_000 } };
+    const again = { REPAIRS: { '2027-01': 9_000, '2027-04': 9_000 } };
+    expect(spent(pest, pest, again)).toBe(27_000);
+    // It is over: it doesn't go on, although it came in three months.
+    expect(spent(hoa, hoa, {})).toBe(3 * 12_000);
+    // What is paid by hand of the same kind goes on at its average.
+    const water = { UTILITIES: each(three, 5_000) };
+    const both = { UTILITIES: { '2026-10': 5_000 + 4_000, '2026-11': 5_000 + 6_000 } };
+    expect(
+      spent(
+        both,
+        { UTILITIES: each(['2026-10', '2026-11'], 5_000) },
+        { UTILITIES: each(['2026-12', ...later], 5_000) },
+      ),
+    ).toBe(12 * 5_000 + 12 * 5_000);
+    // One that is dated ahead comes on top.
+    const bill = { UTILITIES: { ...water.UTILITIES, '2027-03': 70_000 } };
+    expect(spent(bill, water, { UTILITIES: each(later, 5_000) })).toBe(12 * 5_000 + 70_000);
+    // The same was said with the property: it counts once.
+    expect(spent(hoa, hoa, { HOA: each(later, 12_000) }, { HOA: 140_000 })).toBe(144_000);
+    expect(spent(hoa, hoa, { HOA: each(later, 12_000) }, { HOA: 150_000 })).toBe(150_000);
+    // Nothing is entered before today.
+    expect(spent({}, {}, { HOA: each(['2026-12', ...later], 12_000) })).toBe(10 * 12_000);
+  });
+
+  it('leaves improvements out', () => {
+    const costs = { IMPROVEMENTS: { '2026-10': 900_000, '2026-11': 900_000 } };
+    expect(yearOf({ costs })?.expensesCents).toBe(0);
+  });
+
+  it('adds up what a kind of cost came to in a month', () => {
+    const at = (month: string, cents: number) => ({ category: 'HOA' as const, month, cents });
+    expect(byKind([at('2026-10', 1), at('2026-11', 2), at('2026-10', 3)])).toEqual({
+      HOA: { '2026-10': 4, '2026-11': 2 },
+    });
   });
 
   it('takes the loan payments that fall due', () => {
@@ -193,10 +254,12 @@ describe('what is known of the next months', () => {
       REPAIRS: 120_000,
       MANAGEMENT: 120_000,
       UTILITIES: 48_000,
-      OTHER: 126_000,
+      HOA: 120_000,
+      COMMISSIONS: 0,
+      OTHER: 6_000,
     });
     const nothing = aheadOf({ ...property, roiInputs: null }, [], [], NOW);
-    expect(Object.values(nothing.costs)).toEqual(Array(6).fill(0));
+    expect(Object.values(nothing.costs)).toEqual(Array(8).fill(0));
   });
 
   it('is put together from sums by month', () => {

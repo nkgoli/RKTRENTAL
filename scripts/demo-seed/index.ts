@@ -345,14 +345,22 @@ async function seedDatabase() {
   await createManyInChunks(maintenance, (data) => prisma.maintenanceRequest.createMany({ data }));
 
   const expenses: Prisma.ExpenseCreateManyInput[] = [];
+  const costOn = (month: string) => new Date(`${month}-15T00:00:00.000Z`);
   for (const property of properties) {
+    // The insurance repeats by itself every month.
+    const { id: repeatingCostId } = await prisma.repeatingCost.create({ data: {
+      id: `demo-repeating-${property.slug}`, organizationId, propertyId: propertyId(property.slug),
+      category: 'INSURANCE', amount: Math.round(property.baseRent * property.count * 0.09),
+      vendor: 'Lone Oak Insurance', everyMonths: 1, startsOn: costOn(addMonths(plan.currentMonth, -60)),
+      nextOn: costOn(addMonths(plan.currentMonth, costOn(plan.currentMonth) > now ? 0 : 1)) } });
     for (let month = addMonths(plan.currentMonth, -60); month <= plan.currentMonth; month = addMonths(month, 1)) {
-      const date = new Date(`${month}-15T00:00:00.000Z`);
+      const date = costOn(month);
       if (date > now) continue;
       for (const [category, factor] of [['TAXES', 0.22], ['INSURANCE', 0.09], ['REPAIRS', 0.12], ['MANAGEMENT', 0.08]] as const) {
         expenses.push({ id: `demo-expense-${property.slug}-${month}-${category}`, organizationId,
           propertyId: propertyId(property.slug), category, amount: Math.round(property.baseRent * property.count * factor),
-          occurredOn: date, description: 'Monthly operating expense' });
+          occurredOn: date, ...(category === 'INSURANCE' ? { vendor: 'Lone Oak Insurance', repeatingCostId }
+            : { description: 'Monthly operating expense' }) });
       }
     }
   }

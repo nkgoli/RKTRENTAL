@@ -1,18 +1,28 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { centsToDecimal, toCents } from '@/lib/ledger/core';
+import { centsToDecimal, startOfUtcDay, toCents } from '@/lib/ledger/core';
 import { parseDollars } from '@/lib/ledger/payment-input';
+import { removeStored } from '@/lib/storage/remove';
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_LABELS,
+  ExpenseError,
+  type CostInput,
   type ExpenseCategoryValue,
   type ExpenseInput,
 } from './core';
+import { nextDue } from './repeating';
+import { enterDue } from './repeats';
 
-/** What a manager can do something about. */
-export class ExpenseError extends Error {}
-
-export type ExpenseRow = ExpenseInput & { id: string; propertyName: string };
+export type Receipt = { id: string; name: string };
+export type ExpenseRow = CostInput & {
+  id: string;
+  propertyName: string;
+  occurredOn: Date;
+  /** What it comes back as. */
+  repeatingCostId: string | null;
+  receipts: Receipt[];
+};
 
 export type ExpenseFilter = {
   /** Of this property only; otherwise of all that aren't archived. */
@@ -75,50 +85,85 @@ export async function listExpenses(
     orderBy: [{ occurredOn: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
     skip,
     take,
-    include: { property: { select: { name: true } } },
+    select: {
+      id: true,
+      propertyId: true,
+      property: { select: { name: true } },
+      category: true,
+      amount: true,
+      occurredOn: true,
+      vendor: true,
+      description: true,
+      repeatingCostId: true,
+      receipts: { select: { id: true, name: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+    },
   });
-  return rows.map(
-    ({ id, propertyId, property, category, amount, occurredOn, vendor, description }) => ({
-      id,
-      propertyId,
-      propertyName: property.name,
-      category,
-      amountCents: toCents(amount),
-      occurredOn,
-      vendor,
-      description,
-    }),
-  );
+  return rows.map(({ property, amount, ...row }) => ({
+    ...row,
+    propertyName: property.name,
+    amountCents: toCents(amount),
+  }));
 }
 
-/** Adds an expense, or puts right what was entered about one. */
+/**
+ * Adds an expense, or puts right what was entered about one, and says which it is. If it comes back,
+ * it is entered for every time that has been since, and from now on whenever it is due.
+ */
 export async function saveExpense(
   organizationId: string,
   expenseId: string | null,
-  { amountCents, ...entered }: ExpenseInput,
+  { amountCents, everyMonths, occurredOn, ...entered }: ExpenseInput,
   client: PrismaClient = db,
-): Promise<void> {
-  const property = await client.property.findFirst({
-    where: { id: entered.propertyId, organizationId },
-    select: { id: true },
+  now = new Date(),
+): Promise<string> {
+  const cost = { ...entered, amount: centsToDecimal(amountCents) };
+  return client.$transaction(async (tx) => {
+    const property = await tx.property.findFirst({
+      where: { id: entered.propertyId, organizationId },
+      select: { id: true },
+    });
+    if (!property) throw new ExpenseError('This property was removed.');
+    let id = expenseId;
+    if (id) {
+      const { count } = await tx.expense.updateMany({
+        where: { id, organizationId },
+        data: { ...cost, occurredOn },
+      });
+      if (!count) throw new ExpenseError('This expense was removed.');
+    } else
+      ({ id } = await tx.expense.create({
+        data: { ...cost, occurredOn, organizationId },
+        select: { id: true },
+      }));
+    if (everyMonths && !(await repeats(tx, id))) {
+      const rhythm = { everyMonths, startsOn: occurredOn, endsOn: null };
+      const { id: repeatingCostId } = await tx.repeatingCost.create({
+        data: { ...cost, ...rhythm, organizationId, nextOn: nextDue(rhythm, occurredOn) },
+        select: { id: true },
+      });
+      await tx.expense.update({ where: { id }, data: { repeatingCostId } });
+      await enterDue(tx, repeatingCostId, startOfUtcDay(now));
+    }
+    return id;
   });
-  if (!property) throw new ExpenseError('This property was removed.');
-  const data = { ...entered, amount: centsToDecimal(amountCents) };
-  if (!expenseId) {
-    await client.expense.create({ data: { ...data, organizationId } });
-    return;
-  }
-  const { count } = await client.expense.updateMany({
-    where: { id: expenseId, organizationId },
-    data,
-  });
-  if (!count) throw new ExpenseError('This expense was removed.');
 }
 
+/** Whether there are more to come of an expense already. */
+const repeats = async (tx: Prisma.TransactionClient, id: string) =>
+  (await tx.expense.count({ where: { id, repeatingCost: { nextOn: { not: null } } } })) > 0;
+
+/** Its receipts go with it. */
 export async function removeExpense(
   organizationId: string,
   expenseId: string,
   client: PrismaClient = db,
+  removeFile?: (storageKey: string) => Promise<void>,
 ): Promise<void> {
+  const where = { expenseId, organizationId };
+  const receipts = await client.document.findMany({ where, select: { storageKey: true } });
   await client.expense.deleteMany({ where: { id: expenseId, organizationId } });
+  await removeStored(
+    receipts.map(({ storageKey }) => storageKey),
+    removeFile,
+  );
 }

@@ -79,6 +79,7 @@ export const money = (over: Partial<Money> = {}): Money => ({
   first: '2025-11',
   last: '2027-01',
   books: [elm, maple],
+  repeating: [],
   loans: [loan()],
   ...over,
 });

@@ -266,6 +266,7 @@ export function RoiWorkspace({
         totalOperatingExpenses: shownResult.summaryMetrics.totalOperatingExpenses,
         noi: shownResult.summaryMetrics.noi,
         annualDebtService: shownResult.summaryMetrics.annualDebtService,
+        capitalReserve: shownResult.expenseBreakdown.capex,
         annualCashFlow: shownResult.summaryMetrics.annualCashFlow,
       }
     : null;

@@ -20,6 +20,7 @@ const reads = [
   { works: parties, send: (of: Office) => read(of.file.lease) },
   { works: landlords, send: (of: Office) => read(of.file.id) },
   { works: landlords, send: (of: Office) => read(of.file.photo) },
+  { works: landlords, send: (of: Office) => read(of.file.receipt) },
 ];
 const setCover = {
   send: (of: Office): [Request] => [
@@ -56,6 +57,10 @@ keepsLandlordsApart([
         works: landlords,
         send: (of) => [get('/api/files', { targetType: 'unit', targetId: of.unit.vacant })],
       },
+      {
+        works: landlords,
+        send: (of) => [get('/api/files', { targetType: 'expense', targetId: of.expense })],
+      },
     ],
     POST: [
       {
@@ -67,11 +72,16 @@ keepsLandlordsApart([
           post('/api/files', form({ unitId: of.unit.vacant, kind: 'PHOTO', file: photo() })),
         ],
       },
+      {
+        send: (of) => [
+          post('/api/files', form({ targetType: 'expense', targetId: of.expense, file: pdf() })),
+        ],
+      },
     ],
   }),
   suite('api/files/[id]', () => import('@/app/api/files/[id]/route'), {
     GET: [...reads, { works: parties, send: (of) => read(of.file.lease, { meta: '1' }) }],
-    DELETE: { send: (of) => read(of.file.photo) },
+    DELETE: [{ send: (of) => read(of.file.photo) }, { send: (of) => read(of.file.receipt) }],
     PATCH: {
       send: (of) => [
         post('/api/files/x', { kind: 'ADDENDUM' }, 'PATCH'),
@@ -96,16 +106,26 @@ keepsLandlordsApart([
     PUT: reorder,
   }),
   suite('api/files/upload-url', () => import('@/app/api/files/upload-url/route'), {
-    POST: {
-      works: ['manager', 'tenant'],
-      send: (of) => [
-        post('/api/files/upload-url', {
-          ...newFile,
-          targetType: 'lease',
-          targetId: of.lease.signed,
-        }),
-      ],
-    },
+    POST: [
+      {
+        works: ['manager', 'tenant'],
+        send: (of) => [
+          post('/api/files/upload-url', {
+            ...newFile,
+            targetType: 'lease',
+            targetId: of.lease.signed,
+          }),
+        ],
+      },
+      {
+        send: (of) => [
+          post('/api/files/upload-url', {
+            ...{ ...newFile, kind: 'RECEIPT' },
+            ...{ targetType: 'expense', targetId: of.expense },
+          }),
+        ],
+      },
+    ],
   }),
   suite(
     'api/files/upload-url/complete',

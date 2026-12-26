@@ -133,10 +133,14 @@ describe('owner and tenant document access', () => {
     const unitExists = vi.fn(
       async ({ ownerId }: { ownerId?: string }) => ownerId === owner.subjectId,
     );
-    const access = createFileAccess({ leaseExists, propertyExists, unitExists });
+    const expenseExists = vi.fn(
+      async ({ ownerId }: { ownerId?: string }) => ownerId === owner.subjectId,
+    );
+    const access = createFileAccess({ leaseExists, propertyExists, unitExists, expenseExists });
     expect(await access.canAccessTarget(owner, { kind: 'lease', id: 'lease-1' })).toBe(true);
     expect(await access.canAccessTarget(owner, { kind: 'property', id: 'property-1' })).toBe(true);
     expect(await access.canAccessTarget(owner, { kind: 'unit', id: 'unit-1' })).toBe(true);
+    expect(await access.canAccessTarget(owner, { kind: 'expense', id: 'expense-1' })).toBe(true);
     expect(leaseExists).toHaveBeenCalledWith({
       leaseId: 'lease-1',
       organizationId: 'org-1',
@@ -151,6 +155,7 @@ describe('owner and tenant document access', () => {
         tenantId === 'tenant-1' || ownerId === 'owner-1',
       propertyExists: async () => true,
       unitExists: async () => true,
+      expenseExists: async () => true,
     });
     const adapter = {
       driver: 'memory',
@@ -203,6 +208,7 @@ describe('owner and tenant document access', () => {
       leaseExists: async ({ tenantId }) => tenantId === 'tenant-1',
       propertyExists: async () => false,
       unitExists: async () => false,
+      expenseExists: async () => false,
     });
     const files = new FileService(
       {

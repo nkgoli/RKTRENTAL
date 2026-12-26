@@ -1,8 +1,16 @@
 'use server';
 
 import { requireManagerRole } from '@/lib/auth/access';
-import { parseExpenseInput, type ExpenseProblems } from '@/lib/expenses/core';
-import { ExpenseError, removeExpense, saveExpense } from '@/lib/expenses/service';
+import {
+  ExpenseError,
+  parseExpenseInput,
+  parseRepeatingInput,
+  type ExpenseProblems,
+  type RepeatingProblems,
+} from '@/lib/expenses/core';
+import { saveRepeating, stopRepeating } from '@/lib/expenses/repeats';
+import { removeExpense, saveExpense } from '@/lib/expenses/service';
+import { startOfUtcDay } from '@/lib/ledger/core';
 import { parseMortgageInput, type MortgageProblems } from '@/lib/mortgages/core';
 import { MortgageError, removeMortgage, saveMortgage } from '@/lib/mortgages/service';
 
@@ -10,13 +18,13 @@ import { MortgageError, removeMortgage, saveMortgage } from '@/lib/mortgages/ser
 export async function saveExpenseAction(
   expenseId: string | null,
   data: FormData,
-): Promise<{ saved: true } | { problems: ExpenseProblems; message?: string }> {
+): Promise<{ saved: true; id: string } | { problems: ExpenseProblems; message?: string }> {
   const { organizationId } = await requireManagerRole();
   const parsed = parseExpenseInput(data);
   if (!parsed.ok) return { problems: parsed.problems };
   try {
-    await saveExpense(organizationId, expenseId === null ? null : String(expenseId), parsed.data);
-    return { saved: true };
+    const id = expenseId === null ? null : String(expenseId);
+    return { saved: true, id: await saveExpense(organizationId, id, parsed.data) };
   } catch (error) {
     if (error instanceof ExpenseError) return { problems: {}, message: error.message };
     throw error;
@@ -26,6 +34,28 @@ export async function saveExpenseAction(
 export async function removeExpenseAction(expenseId: string): Promise<void> {
   const { organizationId } = await requireManagerRole();
   await removeExpense(organizationId, String(expenseId));
+}
+
+/** Changes a cost that repeats, from its next time on. */
+export async function saveRepeatingAction(
+  repeatingId: string | null,
+  data: FormData,
+): Promise<{ saved: true } | { problems: RepeatingProblems; message?: string }> {
+  const { organizationId } = await requireManagerRole();
+  const parsed = parseRepeatingInput(data, startOfUtcDay(new Date()));
+  if (!parsed.ok) return { problems: parsed.problems };
+  try {
+    await saveRepeating(organizationId, String(repeatingId), parsed.data);
+    return { saved: true };
+  } catch (error) {
+    if (error instanceof ExpenseError) return { problems: {}, message: error.message };
+    throw error;
+  }
+}
+
+export async function stopRepeatingAction(repeatingId: string): Promise<void> {
+  const { organizationId } = await requireManagerRole();
+  await stopRepeating(organizationId, String(repeatingId));
 }
 
 /** Adds a mortgage, or saves what changed about one. */

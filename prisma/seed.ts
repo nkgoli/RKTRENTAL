@@ -217,10 +217,15 @@ const mortgages = {
 
 /** What each property costs a month. */
 const monthly: Record<string, Partial<Record<ExpenseCategory, number>>> = {
-  maple: { TAXES: 2600, INSURANCE: 950, REPAIRS: 1400, MANAGEMENT: 1250, UTILITIES: 1050, OTHER: 750 },
-  harbor: { TAXES: 5200, INSURANCE: 1750, REPAIRS: 2600, MANAGEMENT: 2300, UTILITIES: 1900, OTHER: 1400 },
-  cedar: { TAXES: 1400, INSURANCE: 520, REPAIRS: 800, MANAGEMENT: 700, UTILITIES: 550, OTHER: 430 },
-  elm: { TAXES: 350, INSURANCE: 140, REPAIRS: 220, MANAGEMENT: 180, UTILITIES: 160, OTHER: 120 },
+  maple: { TAXES: 2600, INSURANCE: 950, REPAIRS: 1400, MANAGEMENT: 1250, UTILITIES: 1050, CLEANING: 750 },
+  harbor: { TAXES: 5200, INSURANCE: 1750, REPAIRS: 2600, MANAGEMENT: 2300, UTILITIES: 1900, CLEANING: 1400 },
+  cedar: { TAXES: 1400, INSURANCE: 520, REPAIRS: 800, MANAGEMENT: 700, UTILITIES: 550, CLEANING: 430 },
+  elm: { TAXES: 350, INSURANCE: 140, REPAIRS: 220, MANAGEMENT: 180, UTILITIES: 160, HOA: 120 },
+};
+/** Some of that repeats by itself, and somebody sends the bill. */
+const repeating: Partial<Record<ExpenseCategory, string>> = {
+  INSURANCE: 'Lone Oak Insurance',
+  HOA: 'Elm Street Association',
 };
 
 /** Three tenants owe last month's rent as well. These, and Alex, have yet to pay this month's. */
@@ -382,6 +387,19 @@ function sampleFiles(days: SampleDays): SampleFile[] {
         `Verified ${shortDate(checked)}`,
       ]),
       createdAt: checked,
+    },
+    {
+      id: 'seed-doc-maple-receipt',
+      expenseId: `seed-expense-maple-repairs-${days.month(-1)}`,
+      kind: 'RECEIPT',
+      name: 'Northstar Repairs receipt.pdf',
+      mimeType: 'application/pdf',
+      body: buildLeasePdf([
+        'Northstar Repairs - receipt',
+        'Maple Court, monthly repairs',
+        `Paid ${shortDate(days.before(days.first(-1), -2))}: $${monthly.maple.REPAIRS!.toFixed(2)}`,
+      ]),
+      createdAt: days.before(days.first(-1), -2, '15:20'),
     },
     {
       id: 'seed-doc-maple-cover',
@@ -622,19 +640,33 @@ async function createSample(tx: Prisma.TransactionClient, days: SampleDays, file
       }
     }
     // The same months as the rent, so that Returns compares like with like.
-    for (const month of days.months)
-      for (const [category, amount] of Object.entries(monthly[slug]!)) {
+    for (const [name, amount] of Object.entries(monthly[slug]!)) {
+      const category = name as ExpenseCategory;
+      const vendor = repeating[category];
+      const cost = { organizationId, propertyId, category, amount, vendor };
+      const repeatingCostId = vendor && `seed-repeating-${slug}-${name.toLowerCase()}`;
+      const third = (offset: number) => days.before(days.first(offset), -2);
+      if (repeatingCostId)
+        await tx.repeatingCost.create({
+          data: {
+            ...cost,
+            id: repeatingCostId,
+            everyMonths: 1,
+            startsOn: third(-11),
+            nextOn: third(days.past(days.month(0), 3) ? 1 : 0),
+          },
+        });
+      for (const month of days.months) {
         const occurredOn = days.past(month, 3);
         if (occurredOn)
           expenses.push({
-            id: `seed-expense-${slug}-${category.toLowerCase()}-${month}`,
-            organizationId,
-            propertyId,
-            category: category as ExpenseCategory,
-            amount,
+            ...cost,
+            id: `seed-expense-${slug}-${name.toLowerCase()}-${month}`,
+            repeatingCostId,
             occurredOn,
           });
       }
+    }
   }
   await tx.unit.createMany({ data: units });
   await tx.tenant.createMany({ data: tenants });

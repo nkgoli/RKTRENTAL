@@ -1,6 +1,6 @@
 import { createPrismaFileService } from '@/lib/storage/service';
-import { errorResponse, requireActor } from '@/lib/storage/http';
-import type { DocumentKindValue, FileTargetKind } from '@/lib/storage/types';
+import { errorResponse, parseJsonTarget, requireActor } from '@/lib/storage/http';
+import type { DocumentKindValue } from '@/lib/storage/types';
 
 export const runtime = 'nodejs';
 /**
@@ -14,16 +14,12 @@ export async function POST(request: Request) {
     const actor = await requireActor();
     if (actor instanceof Response) return actor;
     const b = (await request.json()) as Record<string, unknown>;
-    const kinds = ['lease', 'property', 'unit'];
-    if (!kinds.includes(String(b.targetType)) || typeof b.targetId !== 'string')
-      return Response.json(
-        { error: 'targetType (lease|property|unit) and targetId are required' },
-        { status: 400 },
-      );
+    const target = parseJsonTarget(b);
+    if (target instanceof Response) return target;
     const result = await (
       await createPrismaFileService()
     ).createSignedUpload(actor, {
-      target: { kind: b.targetType as FileTargetKind, id: b.targetId },
+      target,
       fileName: String(b.fileName ?? ''),
       mimeType: String(b.mimeType ?? ''),
       sizeBytes: Number(b.sizeBytes),

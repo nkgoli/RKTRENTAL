@@ -1,10 +1,15 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
+import {
+  EXPENSE_CATEGORY_LABELS,
+  isOperating,
+  type ExpenseCategoryValue,
+} from '@/lib/expenses/core';
 import { addMonths, monthKey, monthStart, toCents } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { cameIn } from '@/lib/ledger/held-deposit';
 import { currentPerHome } from '@/lib/leases/current';
+import { listRepeating, returningCosts } from '@/lib/expenses/repeats';
 import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
 import { aheadOf } from './ahead';
 import { purchaseOf } from './purchase';
@@ -88,7 +93,8 @@ export async function aggregateExpenses(
 
 /**
  * The month (YYYY-MM) of the first rent or cost of every property that has any, or of one of them:
- * its yearly rates count from there. A deposit is no rent, and may be paid long before.
+ * its yearly rates count from there. A deposit is no rent, and may be paid long before; so may what
+ * is done to a home before anybody moves in.
  */
 export async function firstRecords(
   client: PrismaClient,
@@ -112,6 +118,7 @@ export async function firstRecords(
       SELECT e."propertyId", e."occurredOn"
       FROM "Expense" e
       WHERE e."organizationId" = ${organizationId} AND e.amount <> 0
+        AND e.category <> 'IMPROVEMENTS'
     ) record
     WHERE ${propertyId}::text IS NULL OR "propertyId" = ${propertyId}
     GROUP BY 1`;
@@ -202,8 +209,8 @@ export type ReturnsOverview = {
  * properties are in none of its figures. Income is the rent ledger: SUCCEEDED
  * payments whose paidAt falls in the period, without what went to a deposit,
  * attributed to a property through lease -> unit. Costs are the Expense rows in
- * the period, and debt service is what fell due on the property's mortgages in
- * it. Scheduled rent takes the active leases for the length of the period. The
+ * the period, with improvements for themselves, and debt service is what fell
+ * due on the property's mortgages in it. Scheduled rent takes the active leases for the length of the period. The
  * yearly rates of a property count from its first rent or cost on, and as long
  * as that is less than a year ago, the rest of the year is estimated.
  */
@@ -222,7 +229,8 @@ export async function loadReturnsOverview(
     depositsIn(organizationId, client, now),
   ]);
 
-  const [incomeRows, everyCost, mortgages, first, leases] = await Promise.all([
+  const month = monthKey(now);
+  const [incomeRows, everyCost, mortgages, first, leases, returning] = await Promise.all([
     aggregateIncome(client, organizationId, period, held),
     aggregateExpenses(client, organizationId, {
       start: period.start,
@@ -231,10 +239,12 @@ export async function loadReturnsOverview(
     listMortgages(organizationId, undefined, client),
     firstRecords(client, organizationId, held),
     listActiveLeases(client, organizationId),
+    listRepeating(organizationId, undefined, client).then((costs) =>
+      returningCosts(organizationId, costs, month, client),
+    ),
   ]);
   const loans = await loansByMonth(organizationId, mortgages, now, client);
   const months = monthsIn(period);
-  const month = monthKey(now);
   const expenseRows = everyCost.filter((row) => row.month <= months[months.length - 1]);
 
   const incomeByProperty = new Map<string, number>();
@@ -245,12 +255,15 @@ export async function loadReturnsOverview(
   }
 
   const expensesByProperty = new Map<string, number>();
+  const improvementsByProperty = new Map<string, number>();
   const monthlyExpenses = new Map<string, number>();
   const expensesByCategory = new Map<ExpenseCategoryValue, number>();
   for (const row of expenseRows) {
-    expensesByProperty.set(row.propertyId, (expensesByProperty.get(row.propertyId) ?? 0) + row.cents);
-    monthlyExpenses.set(row.month, (monthlyExpenses.get(row.month) ?? 0) + row.cents);
     expensesByCategory.set(row.category, (expensesByCategory.get(row.category) ?? 0) + row.cents);
+    const operating = isOperating(row.category);
+    const byProperty = operating ? expensesByProperty : improvementsByProperty;
+    byProperty.set(row.propertyId, (byProperty.get(row.propertyId) ?? 0) + row.cents);
+    if (operating) monthlyExpenses.set(row.month, (monthlyExpenses.get(row.month) ?? 0) + row.cents);
   }
 
   const scheduledByProperty = new Map<string, number>();
@@ -272,13 +285,20 @@ export async function loadReturnsOverview(
     const metrics = computeReturns({
       incomeCents: incomeByProperty.get(id) ?? 0,
       expensesCents: expensesByProperty.get(id) ?? 0,
+      improvementsCents: improvementsByProperty.get(id) ?? 0,
       ...ratesOver(months, {
         first: first.get(id),
         rent: byMonth(incomeOf.get(id) ?? []),
         costs: byKind(costsOf.get(id) ?? []),
         loans: loans.get(id),
         ahead: isNew(first.get(id), month)
-          ? aheadOf(property, leasesOf.get(id) ?? [], mortgagesOf.get(id) ?? [], month)
+          ? aheadOf(
+              property,
+              leasesOf.get(id) ?? [],
+              mortgagesOf.get(id) ?? [],
+              month,
+              returning.get(id),
+            )
           : undefined,
       }),
       ...purchaseOf(property),

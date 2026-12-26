@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
+import { listRepeating, stopRepeating } from '@/lib/expenses/repeats';
+import { saveExpense } from '@/lib/expenses/service';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics/queries';
 import { returnsOf } from '@/lib/money/books';
@@ -48,7 +50,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         },
         client,
       );
-      const spend = (amount: string, on: string, category: 'REPAIRS' | 'TAXES' = 'REPAIRS') =>
+      const spend = (
+        amount: string,
+        on: string,
+        category: 'REPAIRS' | 'TAXES' | 'IMPROVEMENTS' = 'REPAIRS',
+      ) =>
         client.expense.create({
           data: { organizationId, propertyId, category, amount, occurredOn: d(on) },
         });
@@ -223,6 +229,71 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         await says(30_000 + 480_000 + 90_000);
       }));
 
+    it('knows when the costs that repeat are due', () =>
+      rolledBack(prisma, async (client) => {
+        const books = await start(client);
+        const { organizationId, propertyId } = books;
+        const repeat = (
+          category: 'HOA' | 'INSURANCE' | 'REPAIRS',
+          amountCents: number,
+          everyMonths: 1 | 3 | 6 | 12,
+          on: string,
+        ) => {
+          const about = { vendor: null, description: null };
+          const input = { propertyId, category, amountCents, everyMonths, occurredOn: d(on) };
+          return saveExpense(organizationId, null, { ...input, ...about }, client, now);
+        };
+        const says = async (yearlyCostsCents: number, spentCents: number) => {
+          for (const metrics of await today(client, books))
+            expect(metrics).toMatchObject({
+              expensesCents: spentCents,
+              estimated: 'all',
+              capRate: expect.closeTo((2_400_000 - yearlyCostsCents) / 24_000_000, 8),
+            });
+        };
+        // $100 a month from October to September: three are entered, nine are still to come.
+        await repeat('HOA', 10_000, 1, '2026-10-05');
+        await says(30_000 + 120_000, 30_000 + 30_000);
+        // Once in the year, and its next time is after it.
+        await repeat('INSURANCE', 90_000, 12, '2026-11-01');
+        await says(30_000 + 120_000 + 90_000, 30_000 + 30_000 + 90_000);
+        // In November, in May, and next November.
+        await repeat('REPAIRS', 8_000, 6, '2026-11-20');
+        await says(30_000 + 120_000 + 90_000 + 16_000, 30_000 + 30_000 + 90_000 + 8_000);
+        // No more dues from now on.
+        const [dues] = await listRepeating(organizationId, propertyId, client);
+        expect(dues).toMatchObject({ category: 'HOA', nextOn: d('2027-01-05') });
+        await stopRepeating(organizationId, dues!.id, client, now);
+        await says(30_000 + 30_000 + 90_000 + 16_000, 30_000 + 30_000 + 90_000 + 8_000);
+      }));
+
+    it('is not less for an improvement, which still was paid', () =>
+      rolledBack(prisma, async (client) => {
+        const books = await start(client);
+        const before = await today(client, books);
+        await books.spend('5000.00', '2026-08-20', 'IMPROVEMENTS');
+        const after = await today(client, books);
+        after.forEach((metrics, index) => {
+          const { capRate, cashOnCash, estimated, rateMonths } = before[index]!;
+          // Nor do the records begin with it: the first rent came in October.
+          expect(metrics).toMatchObject({ capRate, cashOnCash, estimated, rateMonths });
+        });
+        const range = resolvePeriod('CUSTOM', now, { from: '2026-08', to: '2026-12' });
+        const { actual } = await strict(client, books, range);
+        for (const metrics of await shown(client, books, range)) {
+          // $6,000 of rent, one repair, five loan payments, and the new roof.
+          expect(metrics).toMatchObject({
+            incomeCents: 600_000,
+            expensesCents: 30_000,
+            noiCents: 570_000,
+            improvementsCents: 500_000,
+            cashFlowCents: 570_000 - 500_000 - 500_000,
+          });
+          expect(metrics.cashFlowCents).toBe(actual.cashFlow.value);
+          expect(metrics.noiCents).toBe(actual.noi.value);
+        }
+      }));
+
     it('is there before the first rent, if there is a lease', () =>
       rolledBack(prisma, async (client) => {
         const books = await buy(client);
@@ -307,7 +378,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         });
         expect(await firstRecords(client, organizationId, held)).toEqual(await first());
         expect(await firstRecords(client, organizationId, held, empty.id)).toEqual(new Map());
-        expect(await firstRecords(client, organizationId, held, other.propertyId)).toEqual(new Map());
+        expect(await firstRecords(client, organizationId, held, other.propertyId)).toEqual(
+          new Map(),
+        );
       }));
   },
 );

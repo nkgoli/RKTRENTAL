@@ -24,6 +24,10 @@ vi.mock('@/lib/expenses/service', () => ({
   countExpenses: async () => 1,
   listExpenses: mocks.expenses,
 }));
+vi.mock('@/lib/expenses/repeats', () => ({
+  enterDueCosts: async () => undefined,
+  listRepeating: async () => [],
+}));
 vi.mock('@/app/(manager)/returns/actions', () => ({}));
 vi.mock('@/lib/auth/access', () => ({
   requireManagerRole: async () => ({ organizationId: 'org' }),
@@ -83,6 +87,8 @@ beforeEach(() => {
       occurredOn: new Date('2026-05-04'),
       vendor: 'Lone Star Roofing',
       description: null,
+      repeatingCostId: null,
+      receipts: [],
     },
   ]);
   mocks.mortgages.mockResolvedValue([

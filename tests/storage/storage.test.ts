@@ -30,6 +30,9 @@ const lookup: TargetLookup = {
   async unitExists({ unitId, organizationId }) {
     return unitId === 'unit-1' && organizationId === 'org-1';
   },
+  async expenseExists({ expenseId, organizationId }) {
+    return expenseId === 'expense-1' && organizationId === 'org-1';
+  },
 };
 const access = createFileAccess(lookup);
 const dirs: string[] = [];
@@ -105,12 +108,17 @@ describe('access rules', () => {
     expect(await access.canAccessTarget(manager, { kind: 'lease', id: 'lease-1' })).toBe(true);
     expect(await access.canAccessTarget(manager, { kind: 'property', id: 'prop-1' })).toBe(true);
     expect(await access.canAccessTarget(manager, { kind: 'unit', id: 'unit-1' })).toBe(true);
+    expect(await access.canAccessTarget(manager, { kind: 'expense', id: 'expense-1' })).toBe(true);
+    expect(
+      await access.canAccessTarget(otherOrgManager, { kind: 'expense', id: 'expense-1' }),
+    ).toBe(false);
     expect(await access.canAccessTarget(otherOrgManager, { kind: 'lease', id: 'lease-1' })).toBe(
       false,
     );
     expect(await access.canAccessTarget(tenant, { kind: 'lease', id: 'lease-1' })).toBe(true);
     expect(await access.canAccessTarget(tenant, { kind: 'property', id: 'prop-1' })).toBe(false);
     expect(await access.canAccessTarget(tenant, { kind: 'unit', id: 'unit-1' })).toBe(false);
+    expect(await access.canAccessTarget(tenant, { kind: 'expense', id: 'expense-1' })).toBe(false);
     expect(
       await access.canAccessTarget({ ...manager, role: 'ADMIN' }, { kind: 'lease', id: 'lease-1' }),
     ).toBe(false);
@@ -120,6 +128,49 @@ describe('access rules', () => {
         { kind: 'lease', id: 'lease-1' },
       ),
     ).toBe(false);
+  });
+});
+
+describe('the receipts of a cost', () => {
+  const cost = { kind: 'expense', id: 'expense-1' } as const;
+  const bill = { fileName: 'bill.pdf', mimeType: 'application/pdf', body: PDF };
+
+  it('are kept with it, and shown to whoever sees the cost', async () => {
+    const svc = await service();
+    const receipt = await svc.upload(manager, { target: cost, ...bill });
+    expect(receipt).toMatchObject({ kind: 'RECEIPT', expenseId: 'expense-1', leaseId: null });
+    expect(receipt.storageKey).toMatch(/^org\/org-1\/expense\/expense-1\/.+-bill\.pdf$/);
+    expect((await svc.list(manager, cost)).map(({ id }) => id)).toEqual([receipt.id]);
+    for (const other of [tenant, otherOrgManager])
+      await expect(svc.getDocument(other, receipt.id)).rejects.toMatchObject({
+        status: other === tenant ? 403 : 404,
+      });
+    const owner: FileActor = { subjectId: 'owner-1', organizationId: 'org-1', role: 'OWNER' };
+    expect((await svc.getDocument(owner, receipt.id)).id).toBe(receipt.id);
+    await expect(svc.upload(owner, { target: cost, ...bill })).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(svc.upload(tenant, { target: cost, ...bill })).rejects.toMatchObject({
+      status: 403,
+    });
+    await svc.delete(manager, receipt.id);
+    expect(await svc.list(manager, cost)).toEqual([]);
+  });
+
+  it('are all it has, and nothing else has any', async () => {
+    const svc = await service();
+    for (const kind of ['PHOTO', 'LEASE', 'OTHER'] as const)
+      await expect(svc.upload(manager, { target: cost, kind, ...bill })).rejects.toMatchObject({
+        status: 400,
+      });
+    for (const target of [
+      { kind: 'lease', id: 'lease-1' },
+      { kind: 'property', id: 'prop-1' },
+      { kind: 'unit', id: 'unit-1' },
+    ] as const)
+      await expect(
+        svc.upload(manager, { target, kind: 'RECEIPT', ...bill }),
+      ).rejects.toMatchObject({ status: 400 });
   });
 });
 

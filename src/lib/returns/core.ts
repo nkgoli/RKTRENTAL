@@ -11,7 +11,8 @@
  * where there are records of less than a year altogether, the rest of it is estimated, see year.ts):
  * - NOI (net operating income) = income − operating expenses. Debt service,
  *   income tax and capital expenditure are excluded, by the usual definition.
- * - Cash flow = NOI − debt service for the period.
+ * - Cash flow = NOI − debt service − what was spent on improvements, for the period. The yearly
+ *   rates leave improvements out: a new roof is money put into the property, not the cost of a year.
  * - Cap rate = NOI ÷ property value (purchase price). It prices the unlevered
  *   return of the property itself, independent of how it was financed.
  * - Cash-on-cash = cash flow ÷ cash invested (the down payment, or what the loan
@@ -43,6 +44,8 @@ export type ReturnsInput = Purchase & {
   incomeCents: Cents;
   /** Operating expenses for the period, in cents. */
   expensesCents: Cents;
+  /** What was spent on improvements in the period. Defaults to 0. */
+  improvementsCents?: Cents;
   /** Debt service (mortgage payments) for the period, in cents. Defaults to 0. */
   debtServiceCents?: Cents;
   /** Scheduled (full-occupancy) rent for the period, in cents. */
@@ -66,6 +69,7 @@ export type Year = { incomeCents: Cents; expensesCents: Cents; debtServiceCents:
 export type ReturnsMetrics = {
   incomeCents: Cents;
   expensesCents: Cents;
+  improvementsCents: Cents;
   debtServiceCents: Cents;
   noiCents: Cents;
   cashFlowCents: Cents;
@@ -185,9 +189,10 @@ export function recordedIn(
 /** Every metric for one property (or a summed portfolio) over one period. */
 export function computeReturns(input: ReturnsInput): ReturnsMetrics {
   const debtServiceCents = input.debtServiceCents ?? 0;
+  const improvementsCents = input.improvementsCents ?? 0;
   const periodMonths = input.periodMonths ?? 12;
   const noiCents = computeNoi(input.incomeCents, input.expensesCents);
-  const cashFlowCents = computeCashFlow(noiCents, debtServiceCents);
+  const cashFlowCents = computeCashFlow(noiCents, debtServiceCents) - improvementsCents;
   const { year } = input;
   const basis = year
     ? { ...year, months: 12, noiCents: computeNoi(year.incomeCents, year.expensesCents) }
@@ -204,6 +209,7 @@ export function computeReturns(input: ReturnsInput): ReturnsMetrics {
   return {
     incomeCents: input.incomeCents,
     expensesCents: input.expensesCents,
+    improvementsCents,
     debtServiceCents,
     noiCents,
     cashFlowCents,
@@ -245,6 +251,7 @@ export function portfolioReturns(properties: ReturnsMetrics[]): ReturnsMetrics {
   return {
     incomeCents,
     expensesCents,
+    improvementsCents: sum((p) => p.improvementsCents),
     debtServiceCents: sum((p) => p.debtServiceCents),
     noiCents: sum((p) => p.noiCents),
     cashFlowCents: sum((p) => p.cashFlowCents),

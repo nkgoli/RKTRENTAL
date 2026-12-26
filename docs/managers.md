@@ -196,11 +196,17 @@ company and the number your tenants can call from their home page.
   on each property's **Returns** tab. Click a category or search to find one,
   then **Edit** to put it right, move it to another property or remove it. An
   expense dated after this month is **Upcoming**: it counts once its month
-  begins, and in an estimate before that. Enter each loan under **Mortgages**
-  with its monthly payment (without escrow) and the day of its first payment:
-  cash flow then counts every payment that has come due since the property's
-  records in RocketRental begin. For a refinanced loan, enter the last payment
-  of the old one and add the new one.
+  begins, and in an estimate before that. With **Repeats** a cost comes back
+  every month, every 3 or 6 months, or every year. It is entered by itself on the
+  day it is due, and stands under **Repeating costs**, here and under **Money**:
+  open it there to change it from its next time on, or to stop it. What was
+  entered so far stays as it is. **Add receipt** keeps PDFs and photos with a
+  cost; the paper clip opens them. A new roof or a new furnace goes under
+  **Improvements**: it counts in cash flow, and not in NOI or the yearly rates.
+  Enter each loan under **Mortgages** with its monthly payment (without escrow)
+  and the day of its first payment: cash flow then counts every payment that has
+  come due since the property's records in RocketRental begin. For a refinanced
+  loan, enter the last payment of the old one and add the new one.
 - **Rent comps** (`/rent-comps`) — compare a unit's rent with nearby comps
   before setting market rent.
 - **Connected services** (`/integrations`) — connect or disconnect screening

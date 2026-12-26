@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
+import { saveExpense } from '@/lib/expenses/service';
 import { addMonths } from '@/lib/ledger/core';
 import { monthsOf, returnsOf, sumsOf, type Money } from '@/lib/money/books';
 import { loadCosts, MOST_COSTS } from '@/lib/money/costs';
@@ -49,7 +50,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
     await pay(second.id, '700.00', '2026-12-02', 'PENDING');
     const spend = (
       propertyId: string,
-      category: 'TAXES' | 'REPAIRS',
+      category: 'TAXES' | 'REPAIRS' | 'IMPROVEMENTS',
       amount: string,
       on: string,
       more: { vendor?: string; description?: string } = {},
@@ -109,7 +110,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
 
   it('has the sums and the rates of the returns', () =>
     rolledBack(prisma, async (client) => {
-      const { organizationId } = await start(client);
+      const { organizationId, maple, spend } = await start(client);
+      await spend(maple, 'IMPROVEMENTS', '9000.00', '2026-12-10');
       const money = await load(client, organizationId);
       const same = async (span: string, from: string, to: string) => {
         const period = resolvePeriod('CUSTOM', now, { from, to });
@@ -127,7 +129,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
           expect([span, rent, costs, loans, left]).toEqual([
             span,
             metrics.incomeCents,
-            metrics.expensesCents,
+            metrics.expensesCents + metrics.improvementsCents,
             metrics.debtServiceCents,
             metrics.cashFlowCents,
           ]);
@@ -140,6 +142,56 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
       const { capRate, cashOnCash } = await same('2026', '2026-01', '2026-12');
       expect(capRate).not.toBeNull();
       expect(returnsOf(money.books, '2026-12', money)).toMatchObject({ capRate, cashOnCash });
+    }));
+
+  it('knows the costs that repeat, and enters those that are due', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, maple, elm } = await start(client);
+      const add = (propertyId: string, everyMonths: 1 | 12, on: string) =>
+        saveExpense(
+          organizationId,
+          null,
+          {
+            propertyId,
+            category: 'HOA',
+            amountCents: 12_000,
+            occurredOn: d(on),
+            everyMonths,
+            vendor: 'Maple HOA',
+            description: null,
+          },
+          client,
+          d('2026-11-20'),
+        );
+      await add(maple, 1, '2026-11-15');
+      await add(elm, 12, '2026-06-30');
+      const money = await load(client, organizationId);
+      expect(money.repeating).toEqual([
+        {
+          id: expect.any(String),
+          propertyId: maple,
+          propertyName: 'Maple Court',
+          category: 'HOA',
+          amountCents: 12_000,
+          vendor: 'Maple HOA',
+          description: null,
+          everyMonths: 1,
+          startsOn: '2026-11-15',
+          nextOn: '2027-01-15',
+          endsOn: null,
+        },
+        expect.objectContaining({ propertyId: elm, everyMonths: 12, nextOn: '2027-06-30' }),
+      ]);
+      // That of December was due since somebody looked the last time.
+      expect(money.books[1].costs.HOA).toEqual({ '2026-11': 12_000, '2026-12': 12_000 });
+      const { costs } = await loadCosts(
+        organizationId,
+        { propertyId: maple, kind: 'HOA', span: '2026-12' },
+        client,
+      );
+      expect(costs).toMatchObject([
+        { day: '2026-12-15', repeatingCostId: money.repeating[0].id, receipts: [] },
+      ]);
     }));
 
   it('counts loans by month as the returns count them in a range', () =>
@@ -198,6 +250,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
         first: '2026-12',
         last: '2026-12',
         books: [],
+        repeating: [],
         loans: [],
       } satisfies Money);
     }));

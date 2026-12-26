@@ -18,6 +18,10 @@ dev.err
 .data/
 storage/
 uploads/
+# but not the code for it
+!src/lib/storage/
+!tests/storage/
+tests/storage/.tmp-*
 *.log
 
 output/

@@ -471,6 +471,27 @@ export async function completeLandlord(
       firstPaymentOn: first(-20),
     },
   });
+  const { id: repeating } = await client.repeatingCost.create({
+    data: {
+      ...own,
+      propertyId: court,
+      category: 'HOA',
+      amount: amount(95),
+      vendor: `Dues of ${word}`,
+      description: `Garden of ${word}`,
+      everyMonths: 3,
+      startsOn: first(-2),
+      nextOn: first(1),
+    },
+  });
+  await client.loanInterest.create({
+    data: {
+      ...own,
+      mortgageId: mortgage,
+      year: first(-12).getUTCFullYear(),
+      amount: amount(8_000),
+    },
+  });
 
   // Returns: what was worked out about a property.
   const analysis = analysisService(boss, client);
@@ -490,8 +511,9 @@ export async function completeLandlord(
   // Files. What is in them has the word as well.
   const storage = createStorageAdapter();
   const file = async (
-    target: { leaseId: string } | { propertyId: string } | { unitId: string },
-    kind: 'LEASE' | 'ID' | 'PHOTO',
+    target:
+      { leaseId: string } | { propertyId: string } | { unitId: string } | { expenseId: string },
+    kind: 'LEASE' | 'ID' | 'PHOTO' | 'RECEIPT',
     over: Partial<Prisma.DocumentUncheckedCreateInput> = {},
   ) => {
     const [[key, id]] = Object.entries(target);
@@ -523,6 +545,7 @@ export async function completeLandlord(
   const photo = await file({ propertyId: court }, 'PHOTO', { sortOrder: 1 });
   const room = await file({ unitId: units.vacant }, 'PHOTO', { sortOrder: 0 });
   const leak = await file({ unitId: units.signed }, 'PHOTO', { sortOrder: 0 });
+  const receipt = await file({ expenseId: expense }, 'RECEIPT');
   // One that has just been uploaded, and that the app doesn't know of yet.
   const uploaded = `org/${organizationId}/lease/${signed}/${randomUUID()}-new.pdf`;
   await storage.put(uploaded, Buffer.from('%PDF-1.4\n%%EOF\n'), 'application/pdf');
@@ -736,6 +759,7 @@ export async function completeLandlord(
     charge: { extra, was: String(Math.round(Number(amount(130)) * 100)) },
     method: { card: savedCard, bank: savedBank },
     expense,
+    repeating,
     mortgage,
     file: {
       lease: paper.id,
@@ -744,6 +768,7 @@ export async function completeLandlord(
       photo: photo.id,
       room: room.id,
       leak: leak.id,
+      receipt: receipt.id,
       key: paper.storageKey,
       uploaded,
     },

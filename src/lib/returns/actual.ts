@@ -22,7 +22,7 @@ import { settle, type ChargeKindName } from '@/lib/ledger/core';
 import type { PaidLoans } from '@/lib/mortgages/core';
 import { cashInvestedCents, type Cents } from './core';
 
-export const ACTUAL_RETURNS_VERSION = 3;
+export const ACTUAL_RETURNS_VERSION = 4;
 export const ACTUAL_CURRENCY = 'USD';
 
 /** Assumptions that the actual result never contains; shown so the UI can say so. */
@@ -163,6 +163,8 @@ export type ActualReturnsInput = {
   expenseDays: Date[];
   /** Earliest Expense.occurredOn ever recorded for the property, or null. */
   earliestExpenseOn: Date | null;
+  /** Spent on improvements in the period: money put into the property, in none of the expenses. */
+  improvementsCents?: Cents;
 };
 
 // ------------------------------------------------------------------------------------- output
@@ -278,6 +280,8 @@ export type ActualReturns = {
     /** Whether there is a loan at all; null when nobody said. */
     financed: boolean | null;
   };
+  /** Paid, but not against what the property earns. None recorded means that there was none. */
+  improvementsCents: Cents;
   /** Period actuals derived only from the observations above. */
   actual: {
     operatingIncome: DerivedMetric;
@@ -819,8 +823,11 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
   );
 
   const debtMissing = usable(debtActual) ? [] : ['actualDebtService'];
+  const improvementsCents = input.improvementsCents ?? 0;
   const cashFlowCents =
-    noiCents !== null && usable(debtActual) ? noiCents - (debtActual.cents ?? 0) : null;
+    noiCents !== null && usable(debtActual)
+      ? noiCents - (debtActual.cents ?? 0) - improvementsCents
+      : null;
   const cashFlow = metric(
     cashFlowCents,
     'cents',
@@ -897,7 +904,7 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
     'Payments carry no category; rent is inferred only by the ledger settlement rule and only for receipts applied wholly to RENT charges.',
     'Expenses are manually entered; categories and completeness are not verified against bank records.',
     'Loan payments are the monthly payments of the mortgages entered for the property, on the days they were due.',
-    'Capital expenditure and owner contributions are not recorded; appreciation is never included.',
+    'Improvements count in cash flow and not in NOI; owner contributions are not recorded; appreciation is never included.',
   ];
   if (excluded.undatedCount)
     limitations.push(
@@ -940,6 +947,7 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
       financed:
         !!loans || (property.loanAmountCents === null ? null : property.loanAmountCents > 0),
     },
+    improvementsCents,
     actual: {
       operatingIncome,
       noi,

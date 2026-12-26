@@ -1,5 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { enterDueCosts, listRepeating, returningCosts } from '@/lib/expenses/repeats';
+import { repeatingView } from '@/lib/expenses/view';
 import { monthKey } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
@@ -19,7 +21,8 @@ export async function loadMoney(
   now = new Date(),
   client: PrismaClient = db,
 ): Promise<Money> {
-  const [properties, rents, costs, mortgages, leases] = await Promise.all([
+  await enterDueCosts({ organizationId, client, now });
+  const [properties, rents, costs, repeating, mortgages, leases] = await Promise.all([
     client.property.findMany({
       where: { organizationId, archivedAt: null },
       select: {
@@ -37,11 +40,15 @@ export async function loadMoney(
       aggregateIncome(client, organizationId, EVER, held),
     ),
     aggregateExpenses(client, organizationId, EVER),
+    listRepeating(organizationId, undefined, client),
     listMortgages(organizationId, undefined, client),
     listActiveLeases(client, organizationId),
   ]);
-  const loans = await loansByMonth(organizationId, mortgages, now, client);
   const month = monthKey(now);
+  const [loans, returning] = await Promise.all([
+    loansByMonth(organizationId, mortgages, now, client),
+    returningCosts(organizationId, repeating, month, client),
+  ]);
   const rentOf = Map.groupBy(rents, ({ propertyId }) => propertyId);
   const costsOf = Map.groupBy(costs, ({ propertyId }) => propertyId);
   const leasesOf = Map.groupBy(leases, ({ unit }) => unit.propertyId);
@@ -58,7 +65,13 @@ export async function loadMoney(
       purchase: { ...purchaseOf(property), mortgaged: loans.has(id) },
     };
     if (isNew(firstOf(book), month))
-      book.ahead = aheadOf(property, leasesOf.get(id) ?? [], mortgagesOf.get(id) ?? [], month);
+      book.ahead = aheadOf(
+        property,
+        leasesOf.get(id) ?? [],
+        mortgagesOf.get(id) ?? [],
+        month,
+        returning.get(id),
+      );
     return book;
   });
   const months = [
@@ -72,6 +85,7 @@ export async function loadMoney(
     first: months[0],
     last: months[months.length - 1],
     books,
+    repeating: repeating.map(repeatingView),
     loans: mortgageViews(mortgages, properties, now),
   };
 }

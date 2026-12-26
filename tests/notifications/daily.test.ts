@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   bank: vi.fn(async () => {}),
   fees: vi.fn(async () => {}),
   autopay: vi.fn(async () => {}),
+  costs: vi.fn(async () => {}),
   after: vi.fn(),
   wait: vi.fn(async () => {}),
 }));
@@ -27,6 +28,7 @@ vi.mock('@/lib/payments/methods', () => ({ askAboutMethods: mocks.methods }));
 vi.mock('@/lib/ledger/unanswered', () => ({ askAboutPayments: mocks.bank }));
 vi.mock('@/lib/autopay/round', () => ({ runAutopay: mocks.autopay }));
 vi.mock('@/lib/ledger/automatic-fees', () => ({ addDueLateFees: mocks.fees }));
+vi.mock('@/lib/expenses/repeats', () => ({ enterDueCosts: mocks.costs }));
 vi.mock('@/lib/notifications/run', () => ({ sendNotices: mocks.send, UNDO_MS: 60_000 }));
 vi.mock('@/lib/notifications/settings', () => ({
   organizationsWithNotices: mocks.organizations,
@@ -94,7 +96,7 @@ it('looks a minute after the start and then every hour, one round at a time', as
   finish();
 });
 
-it('pays, then adds late fees, and writes to people once both are done', async () => {
+it('pays, then adds late fees, and writes to people once both are done; costs come last', async () => {
   vi.useFakeTimers({ now: at('16:00:00') });
   const steps: string[] = [];
   const breaks = (step: string) => async () => {
@@ -107,14 +109,23 @@ it('pays, then adds late fees, and writes to people once both are done', async (
   mocks.autopay.mockImplementationOnce(breaks('autopays'));
   mocks.fees.mockImplementationOnce(breaks('late fees'));
   mocks.organizations.mockImplementationOnce(breaks('emails'));
+  mocks.costs.mockImplementationOnce(breaks('costs'));
   startDailyNotices();
   await vi.advanceTimersByTimeAsync(60_000);
   // One that fails doesn't stop the others, and all are tried again an hour later.
-  expect(steps).toEqual(['accounts', 'methods', 'payments', 'autopays', 'late fees', 'emails']);
-  expect(errors).toHaveBeenCalledTimes(6);
+  expect(steps).toEqual([
+    'accounts',
+    'methods',
+    'payments',
+    'autopays',
+    'late fees',
+    'emails',
+    'costs',
+  ]);
+  expect(errors).toHaveBeenCalledTimes(7);
   await vi.advanceTimersByTimeAsync(3_600_000);
-  const { accounts, methods, bank, autopay, fees, organizations } = mocks;
-  for (const step of [accounts, methods, bank, autopay, fees, organizations])
+  const { accounts, methods, bank, autopay, fees, organizations, costs } = mocks;
+  for (const step of [accounts, methods, bank, autopay, fees, organizations, costs])
     expect(step).toHaveBeenCalledTimes(2);
 });
 

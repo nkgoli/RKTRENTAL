@@ -20,6 +20,10 @@ vi.mock('@/lib/expenses/service', () => ({
   countExpenses: async () => 0,
   listExpenses: async () => [],
 }));
+vi.mock('@/lib/expenses/repeats', () => ({
+  enterDueCosts: async () => undefined,
+  listRepeating: async () => [],
+}));
 vi.mock('@/app/(manager)/returns/actions', () => ({}));
 
 import ReturnsPage from '@/app/(manager)/returns/page';

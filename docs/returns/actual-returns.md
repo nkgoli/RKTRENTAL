@@ -1,4 +1,4 @@
-# Actual returns contract (v3)
+# Actual returns contract (v4)
 
 Recorded, period-scoped returns for **one property**, for comparison with ROI projections.
 It reads the rent ledger and expense records only, never writes, and never fills a gap with
@@ -60,7 +60,7 @@ propagate; they are never disguised as missing data. DTOs are plain JSON (ISO st
 | Classification                        | `rent`: wholly applied to RENT charges → **confirmed rent**. `otherIncome`: wholly LATE_FEE/OTHER. `deposit`: wholly DEPOSIT (liability, not income). `mixed`: spans kinds or credit. `unapplied`: nothing to settle (e.g. charges not generated yet). Mixed and unapplied receipts are **never labelled rent**; `mixedReceipts.allocatedRentCents` is informational only. |
 | `Payment` PENDING / FAILED / REFUNDED | Excluded from income; summarized in `income.excluded`. Partial refunds already shrink the SUCCEEDED row (ledger rule), so receipts are net of refunds. Settled rows without `paidAt` belong to no period (`undatedCount`).                                                                                                                                                 |
 | `Charge` RENT due in period           | `scheduled.billedRent`: billed, not collected.                                                                                                                                                                                                                                                                                                                             |
-| `Expense`                             | Summed per category in SQL over the **full** period (no 1000-row cap, unlike the analysis draft facts). Manually entered; completeness is not verified.                                                                                                                                                                                                                    |
+| `Expense`                             | Summed per category in SQL over the **full** period (no 1000-row cap, unlike the analysis draft facts). Improvements are kept apart: they count in cash flow, not in NOI. Entered by hand, or by a cost that repeats; completeness is not verified.                                                                                                                        |
 | `Property.loanAmount`                 | Explicit `0` states that there is no debt → actual debt service `zero`, unless a mortgage is entered. Missing or positive without a mortgage → `unavailable`.                                                                                                                                                                                                              |
 | `Mortgage`                            | Entered by a manager under Returns: one payment a month from the first to the last. Counted once due, from the month the records of the property begin (added, first settled rent or first expense), also on the returns screen.                                                                                                                                           |
 | `purchasePrice`, `downPayment`        | Denominators only. Cash invested = down payment, else the price less a known loan amount; unknown while nobody said how much was borrowed.                                                                                                                                                                                                                                 |
@@ -100,20 +100,23 @@ Rows that exist are always reported as an observed total (`recorded`), with the 
 explains how far they can be trusted. Rent coverage is also `partial` when any receipt in the
 period is mixed or unapplied.
 
+`improvementsCents` is what was spent on improvements in the period, `0` when none is recorded (since
+contract version 4). It isn't part of `expenses` and says nothing about their coverage.
+
 ## Derived metrics
 
 `DerivedMetric = { status: derived | partial | unavailable, value, unit: cents | ratio, missing[] }`.
 A missing input makes the value `null` and is listed; incomplete coverage keeps the value with
 `status: 'partial'` and lists why.
 
-| Metric (period, not annualized) | Formula / requirement                                                  |
-| ------------------------------- | ---------------------------------------------------------------------- |
-| `actual.operatingIncome`        | confirmed rent + other income (needs rent not unavailable)             |
-| `actual.noi`                    | operating income − recorded expenses (needs expenses recorded or zero) |
-| `actual.cashFlow`               | NOI − actual debt service (needs a mortgage or an explicit zero loan)  |
-| `actual.expenseRatio`           | expenses ÷ operating income (needs positive income)                    |
-| `actual.periodCapRate`          | NOI ÷ purchase price                                                   |
-| `actual.periodCashOnCash`       | cash flow ÷ cash invested                                              |
+| Metric (period, not annualized) | Formula / requirement                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| `actual.operatingIncome`        | confirmed rent + other income (needs rent not unavailable)                           |
+| `actual.noi`                    | operating income − recorded expenses (needs expenses recorded or zero)               |
+| `actual.cashFlow`               | NOI − actual debt service − improvements (needs a mortgage or a loan amount of zero) |
+| `actual.expenseRatio`           | expenses ÷ operating income (needs positive income)                                  |
+| `actual.periodCapRate`          | NOI ÷ purchase price                                                                 |
+| `actual.periodCashOnCash`       | cash flow ÷ cash invested                                                            |
 
 Separately labelled, never mixed into `actual`: `scheduled.billedRent`, `estimates.annualizedNoi`
 and `estimates.annualizedCapRate` (`basis: 'annualized'`, ×12÷months or ×365÷days, no seasonality

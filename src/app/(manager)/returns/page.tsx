@@ -7,6 +7,8 @@ import { Card, CardHeader } from '@/components/ui/Card';
 import { Dots } from '@/components/ui/Dots';
 import { Alert } from '@/components/ui/Feedback';
 import { requireManagerRole } from '@/lib/auth/access';
+import { enterDueCosts, listRepeating } from '@/lib/expenses/repeats';
+import { repeatingView } from '@/lib/expenses/view';
 import { listMortgages } from '@/lib/mortgages/service';
 import { formatMoney } from '@/lib/properties/format';
 import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
@@ -59,6 +61,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
   const session = await requireManagerRole();
   const params = await searchParams;
   const now = new Date();
+  await enterDueCosts({ organizationId: session.organizationId, now });
   const period = await resolveReturnsPeriod(session.organizationId, params, now);
   const range = periodParams(period);
   const [overview, everyMortgage] = await Promise.all([
@@ -68,9 +71,10 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
   const selected = overview.properties.find((p) => p.propertyId === params.property) ?? null;
   const propertyId = selected?.propertyId;
   const running = period.end > now;
-  const [scoped, expenses, collected] = await Promise.all([
+  const [scoped, expenses, repeating, collected] = await Promise.all([
     propertyId ? loadPropertyWorkspaceReturns(session.organizationId, propertyId, period) : null,
     loadExpenseList(session.organizationId, period, params, { propertyId, now }),
+    listRepeating(session.organizationId, propertyId),
     loadCollectionSeries(
       session.organizationId,
       running ? now : new Date(period.end.getTime() - 1),
@@ -181,8 +185,15 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
             label="Cash flow"
             value={formatUsd(metrics.cashFlowCents)}
             note={
-              metrics.debtServiceCents ? (
-                `After ${formatUsd(metrics.debtServiceCents)} in loan payments`
+              metrics.debtServiceCents || metrics.improvementsCents ? (
+                `After ${[
+                  metrics.debtServiceCents &&
+                    `${formatUsd(metrics.debtServiceCents)} in loan payments`,
+                  metrics.improvementsCents &&
+                    `${formatUsd(metrics.improvementsCents)} in improvements`,
+                ]
+                  .filter(Boolean)
+                  .join(' and ')}`
               ) : mortgages.length ? (
                 'No loan payments due'
               ) : (
@@ -410,6 +421,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
       {choices.length > 0 && (
         <Expenses
           list={expenses}
+          repeating={repeating.map(repeatingView)}
           byCategory={expenseBreakdown}
           properties={choices}
           propertyId={selected?.propertyId}

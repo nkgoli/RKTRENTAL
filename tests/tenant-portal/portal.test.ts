@@ -163,6 +163,7 @@ function fileService() {
       ),
     propertyExists: async () => true,
     unitExists: async () => true,
+    expenseExists: async () => true,
   });
   const storage = new Map<string, Uint8Array>();
   const adapter = {

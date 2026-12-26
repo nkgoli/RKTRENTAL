@@ -100,6 +100,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The sample portfolio is dated around the day it is added: leases end over the coming year, and twelve months of rent, expenses and repairs lead up to today. Nearly all of its leases used to end on December 31, 2026, which would have emptied it on January 1.
 - The large demo (`npm run demo:seed`) has nothing dated later than today. Upcoming leases were entered on days still to come, and early in a month its expenses were paid already.
 - The large demo has a home at every step to its next tenants, and leases at every step to be renewed.
+- Insurance and HOA dues of the sample homes repeat by themselves, and one of their repairs has a receipt.
 - `npm run db:seed` leaves sample data that is there already alone. It used to put back whatever had been changed. To start over, run `npm run db:reset` first, or `scripts\start.ps1 -ResetDatabase` on Windows.
 - **Renewals ahead** on Home reads **1 day** for a lease that ends tomorrow and **Ends today** on its last day. It used to say "1 days" and "0 days".
 
@@ -161,6 +162,12 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - An expense can move to another property. When what you saved isn't on the list you are looking at, **Show** takes you to it.
 - An expense dated after this month is listed as **Upcoming**. It counts once its month begins.
 - The form asks for the category instead of assuming property taxes, and says next to each field what is missing.
+- **Repeats** brings a cost back every month, every 3 or 6 months, or every year. It is entered by itself on the day it is due, and one that began earlier is caught up at once. **Repeating costs**, under Money and on Returns, lists them with the day each is due next. Change one from its next time on, or stop it: what was entered so far stays.
+- **Add receipt** keeps PDFs and photos with a cost, and the paper clip in the list opens them. Tenants can't see them.
+- There are fourteen kinds of cost instead of six. New are advertising, car and travel, cleaning and maintenance, commissions, legal and accounting, supplies, HOA fees and improvements.
+- An improvement, such as a new roof, counts in cash flow but not in NOI or the yearly rates. ROI analysis shows it on a line of its own.
+- The estimate for a property with less than a year of records counts what repeats on its own days and with its own amounts.
+- New migration `20261227000000_costs_and_taxes`.
 
 ### Mortgages
 

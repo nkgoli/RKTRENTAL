@@ -5,12 +5,14 @@ import { useState } from 'react';
 import { Icon } from '@/components/shell/Icons';
 import { Badge, Button, Card, cx, Pagination, SearchField, Table } from '@/components/ui';
 import { EXPENSE_CATEGORY_LABELS } from '@/lib/expenses/core';
-import type { ExpenseView } from '@/lib/expenses/view';
+import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
 import { formatMoney } from '@/lib/ledger/statement';
 import { formatMoney as formatDollars } from '@/lib/properties/format';
 import type { EntryProperty } from './EntryDialog';
 import type { ExpenseList } from './expense-view';
-import { ExpenseDialog } from './ExpenseDialog';
+import { ExpenseDialog, RepeatingDialog } from './ExpenseDialog';
+import { receiptHref } from './Receipts';
+import { RepeatingCosts } from './RepeatingCosts';
 import styles from './expenses.module.css';
 import returns from './returns.module.css';
 
@@ -20,9 +22,13 @@ function address(path: string, parts: Record<string, string>) {
   return query.size ? `${path}?${query}` : path;
 }
 
-/** What was spent in a range: by category, and each expense to look up, put right or remove. */
+/**
+ * What was spent in a range: by category, and each expense to look up, put right or remove. Under it
+ * the costs that come back.
+ */
 export function Expenses({
   list,
+  repeating,
   byCategory,
   properties,
   propertyId,
@@ -31,6 +37,8 @@ export function Expenses({
   adding = false,
 }: {
   list: ExpenseList;
+  /** Whatever the range is. */
+  repeating: RepeatingView[];
   /** The totals of the whole range, the largest first. */
   byCategory: { category: string; label: string; amountCents: number }[];
   /** What an expense can be for. */
@@ -44,6 +52,7 @@ export function Expenses({
   adding?: boolean;
 }) {
   const [open, setOpen] = useState<ExpenseView | 'new' | null>(adding ? 'new' : null);
+  const [changing, setChanging] = useState<RepeatingView | null>(null);
   const { expenses, total, category, search } = list;
   const spent = byCategory.reduce((sum, { amountCents }) => sum + amountCents, 0);
   // One that nothing was spent on stays, or there would be no way to let go of it.
@@ -55,6 +64,8 @@ export function Expenses({
     address(path, { ...params, ...list.asked, ...over });
   const several = !propertyId && properties.length > 1;
   const described = expenses.some(({ vendor, description }) => vendor || description);
+  const opened = open === 'new' ? undefined : (open ?? undefined);
+  const its = repeating.find(({ id }) => id === opened?.repeatingCostId);
   /** The way to what was saved, unless it is right here: its month, on its property's page. */
   const elsewhere = (data: FormData) => {
     const [property, day, kind] = ['propertyId', 'occurredOn', 'category'].map((name) =>
@@ -80,133 +91,162 @@ export function Expenses({
     return { label: 'Show', href: `${address(`/properties/${property}/returns`, range)}#expenses` };
   };
   return (
-    <Card flush id="expenses" className={returns.anchor}>
-      <div className={cx('card-header', styles.head)}>
-        <div className={returns.headTitle}>
-          <h3>Expenses</h3>
-          <span className="muted">{formatDollars(Math.round(spent) / 100)} total</span>
+    <>
+      <Card flush id="expenses" className={returns.anchor}>
+        <div className={cx('card-header', styles.head)}>
+          <div className={returns.headTitle}>
+            <h3>Expenses</h3>
+            <span className="muted">{formatDollars(Math.round(spent) / 100)} total</span>
+          </div>
+          {(list.long || search) && (
+            <SearchField defaultValue={search} placeholder="Search expenses" />
+          )}
+          <Button size="sm" icon="plus" onClick={() => setOpen('new')}>
+            Add expense
+          </Button>
         </div>
-        {(list.long || search) && (
-          <SearchField defaultValue={search} placeholder="Search expenses" />
-        )}
-        <Button size="sm" icon="plus" onClick={() => setOpen('new')}>
-          Add expense
-        </Button>
-      </div>
-      {bars.length > 0 && (
-        <ul
-          className={cx(returns.barList, returns.twoColumns, styles.categories)}
-          aria-label="Expenses by category"
-        >
-          {bars.map((entry) => {
-            const share = spent > 0 ? (entry.amountCents / spent) * 100 : 0;
-            const chosen = entry.category === category;
-            return (
-              <li key={entry.category} data-chosen={chosen || undefined}>
-                <Link
-                  href={href({ category: chosen ? '' : entry.category })}
-                  scroll={false}
-                  prefetch={false}
-                  aria-current={chosen ? 'true' : undefined}
-                  aria-label={chosen ? `${entry.label}, show all` : undefined}
-                >
-                  {chosen && <Icon name="close" />}
-                  {entry.label}
-                </Link>
-                <strong>
-                  {formatDollars(Math.round(entry.amountCents) / 100)}{' '}
-                  <span className="muted">· {share.toFixed(1)}%</span>
-                </strong>
-                {share > 0 && (
-                  <span
-                    className={cx(returns.bar, returns.expenseBar)}
-                    style={{ width: `${share}%` }}
-                    aria-hidden="true"
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {expenses.length ? (
-        <Table mobile="cards" className={styles.table} aria-label="Expenses">
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Category</th>
-              {described && <th scope="col">Details</th>}
-              {several && <th scope="col">Property</th>}
-              <th scope="col" className="num">
-                Amount
-              </th>
-              <th scope="col" aria-label="Edit" />
-            </tr>
-          </thead>
-          <tbody>
-            {expenses.map((expense) => {
-              const { id, date, upcoming, vendor, description, propertyName } = expense;
-              const label = EXPENSE_CATEGORY_LABELS[expense.category];
-              const amount = formatMoney(expense.amountCents);
-              // The dot stays with the vendor when the line breaks.
-              const about = [vendor, description].filter(Boolean).join('\u00a0· ');
+        {bars.length > 0 && (
+          <ul
+            className={cx(returns.barList, returns.twoColumns, styles.categories)}
+            aria-label="Expenses by category"
+          >
+            {bars.map((entry) => {
+              const share = spent > 0 ? (entry.amountCents / spent) * 100 : 0;
+              const chosen = entry.category === category;
               return (
-                <tr key={id}>
-                  <td data-cell="date">
-                    {date}
-                    {upcoming && <Badge>Upcoming</Badge>}
-                  </td>
-                  <td data-cell="category">{label}</td>
-                  {described && (
-                    <td data-cell="details">
-                      <span>{about}</span>
-                    </td>
+                <li key={entry.category} data-chosen={chosen || undefined}>
+                  <Link
+                    href={href({ category: chosen ? '' : entry.category })}
+                    scroll={false}
+                    prefetch={false}
+                    aria-current={chosen ? 'true' : undefined}
+                    aria-label={chosen ? `${entry.label}, show all` : undefined}
+                  >
+                    {chosen && <Icon name="close" />}
+                    {entry.label}
+                  </Link>
+                  <strong>
+                    {formatDollars(Math.round(entry.amountCents) / 100)}{' '}
+                    <span className="muted">· {share.toFixed(1)}%</span>
+                  </strong>
+                  {share > 0 && (
+                    <span
+                      className={cx(returns.bar, returns.expenseBar)}
+                      style={{ width: `${share}%` }}
+                      aria-hidden="true"
+                    />
                   )}
-                  {several && (
-                    <td data-cell="property">
-                      <span>{propertyName}</span>
-                    </td>
-                  )}
-                  <td data-cell="sum" className="num">
-                    {amount}
-                  </td>
-                  <td data-cell="edit" className="end">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Edit ${[label, amount, date, several && propertyName].filter(Boolean).join(', ')}`}
-                      onClick={() => setOpen(expense)}
-                    >
-                      Edit
-                    </Button>
-                  </td>
-                </tr>
+                </li>
               );
             })}
-          </tbody>
-        </Table>
-      ) : (
-        <p className={cx('muted', styles.none)}>
-          {category || search ? 'No matches.' : 'No expenses this period.'}
-        </p>
+          </ul>
+        )}
+        {expenses.length ? (
+          <Table mobile="cards" className={styles.table} aria-label="Expenses">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Category</th>
+                {described && <th scope="col">Details</th>}
+                {several && <th scope="col">Property</th>}
+                <th scope="col" className="num">
+                  Amount
+                </th>
+                <th scope="col" aria-label="Edit" />
+              </tr>
+            </thead>
+            <tbody>
+              {expenses.map((expense) => {
+                const { id, date, upcoming, vendor, description, propertyName } = expense;
+                const label = EXPENSE_CATEGORY_LABELS[expense.category];
+                const amount = formatMoney(expense.amountCents);
+                // The dot stays with the vendor when the line breaks.
+                const about = [vendor, description].filter(Boolean).join('\u00a0· ');
+                return (
+                  <tr key={id}>
+                    <td data-cell="date">
+                      {date}
+                      {upcoming && <Badge>Upcoming</Badge>}
+                    </td>
+                    <td data-cell="category">{label}</td>
+                    {described && (
+                      <td data-cell="details">
+                        <span>{about}</span>
+                      </td>
+                    )}
+                    {several && (
+                      <td data-cell="property">
+                        <span>{propertyName}</span>
+                      </td>
+                    )}
+                    <td data-cell="sum" className="num">
+                      {expense.receipts.map((receipt) => (
+                        <a
+                          key={receipt.id}
+                          className={styles.receipt}
+                          href={receiptHref(receipt.id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Receipt ${receipt.name}`}
+                        >
+                          <Icon name="clip" size={16} />
+                        </a>
+                      ))}
+                      {amount}
+                    </td>
+                    <td data-cell="edit" className="end">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Edit ${[label, amount, date, several && propertyName].filter(Boolean).join(', ')}`}
+                        onClick={() => setOpen(expense)}
+                      >
+                        Edit
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        ) : (
+          <p className={cx('muted', styles.none)}>
+            {category || search ? 'No matches.' : 'No expenses this period.'}
+          </p>
+        )}
+        <Pagination
+          page={list.page}
+          total={total}
+          size={list.size}
+          noun="expenses"
+          scroll={false}
+          href={(page) => href({ page: page > 1 ? String(page) : '' })}
+        />
+      </Card>
+      {repeating.length > 0 && (
+        <RepeatingCosts costs={repeating} several={several} edit={setChanging} />
       )}
-      <Pagination
-        page={list.page}
-        total={total}
-        size={list.size}
-        noun="expenses"
-        scroll={false}
-        href={(page) => href({ page: page > 1 ? String(page) : '' })}
-      />
       {open && (
         <ExpenseDialog
-          expense={open === 'new' ? undefined : open}
+          expense={opened}
+          repeating={its}
+          change={() => {
+            setOpen(null);
+            setChanging(its ?? null);
+          }}
           properties={properties}
           propertyId={propertyId}
           afterwards={elsewhere}
           onClose={() => setOpen(null)}
         />
       )}
-    </Card>
+      {changing && (
+        <RepeatingDialog
+          cost={changing}
+          properties={properties}
+          onClose={() => setChanging(null)}
+        />
+      )}
+    </>
   );
 }

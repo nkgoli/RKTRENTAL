@@ -97,6 +97,8 @@ export type ProjectionYear = {
   totalOperatingExpenses: number;
   noi: number;
   annualDebtService: number;
+  /** Set aside for improvements. */
+  capitalReserve: number;
   annualCashFlow: number;
 };
 
@@ -110,7 +112,7 @@ export type ActualCell = {
 export type ProjectedCell = { status: 'projected' | 'unavailable'; cents: number | null };
 
 export type ComparisonRow = {
-  key: 'income' | 'expenses' | 'noi' | 'debtService' | 'cashFlow';
+  key: 'income' | 'expenses' | 'noi' | 'debtService' | 'improvements' | 'cashFlow';
   label: string;
   actual: ActualCell;
   projected: ProjectedCell;
@@ -193,6 +195,17 @@ export function compareActualToProjection(
           };
     return { key, label, actual: cell, projected: plan, difference, costLike };
   };
+  const improvements = row(
+    'improvements',
+    'Improvements',
+    {
+      status: actual.improvementsCents ? 'recorded' : 'zero',
+      cents: actual.improvementsCents,
+      notes: [],
+    },
+    projected(projection?.capitalReserve),
+    true,
+  );
   return {
     scale,
     scaleLabel,
@@ -219,6 +232,8 @@ export function compareActualToProjection(
         projected(projection?.annualDebtService),
         true,
       ),
+      // Most of the time there are none, and nobody expects any.
+      ...(improvements.actual.cents || improvements.projected.cents ? [improvements] : []),
       row(
         'cashFlow',
         'Cash flow',

@@ -10,6 +10,7 @@ const metrics = {
   expensesCents: 25_000,
   debtServiceCents: 10_000,
   noiCents: 75_000,
+  improvementsCents: 0,
   cashFlowCents: 65_000,
   expenseRatio: 0.25,
   capRate: 0.08,

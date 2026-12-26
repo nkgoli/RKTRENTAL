@@ -53,12 +53,16 @@ export interface DocumentRepository {
   setCover?(orgId: string, target: FileTarget, documentId: string): Promise<StoredDocument[]>;
 }
 
+/** What holds the files of a kind of target. */
+const HOLDS = {
+  lease: 'leaseId',
+  property: 'propertyId',
+  unit: 'unitId',
+  expense: 'expenseId',
+} as const satisfies Record<FileTarget['kind'], keyof StoredDocument>;
+
 export function targetMatches(doc: StoredDocument, target: FileTarget): boolean {
-  return target.kind === 'lease'
-    ? doc.leaseId === target.id
-    : target.kind === 'property'
-      ? doc.propertyId === target.id
-      : doc.unitId === target.id;
+  return doc[HOLDS[target.kind]] === target.id;
 }
 
 /** Photos attached to a repair belong to its maintenance request, not the workspace gallery. */
@@ -67,7 +71,7 @@ export async function listWorkspacePhotos(
   target: FileTarget,
   client?: PrismaClient,
 ): Promise<{ id: string; name: string; kind: string; mimeType: string; sizeBytes: number; createdAt: Date; isCover: boolean; caption: string | null }[]> {
-  if (target.kind === 'lease') return [];
+  if (target.kind !== 'property' && target.kind !== 'unit') return [];
   const db = client ?? (await import('@/lib/db/client')).db;
   const rows = await db.document.findMany({
     where: {
@@ -129,13 +133,37 @@ export interface SignedUploadInput extends Omit<UploadInput, 'body'> {
 export interface CompleteSignedUploadInput extends SignedUploadInput {
   storageKey: string;
 }
-const KINDS: DocumentKindValue[] = ['LEASE', 'ADDENDUM', 'DISCLOSURE', 'NOTICE', 'INSPECTION', 'ID', 'PHOTO', 'OTHER'];
+const KINDS: DocumentKindValue[] = [
+  'LEASE',
+  'ADDENDUM',
+  'DISCLOSURE',
+  'NOTICE',
+  'INSPECTION',
+  'ID',
+  'PHOTO',
+  'RECEIPT',
+  'OTHER',
+];
 export const TENANT_UPLOAD_KINDS: readonly DocumentKindValue[] = [
   'NOTICE',
   'INSPECTION',
   'PHOTO',
   'OTHER',
 ];
+
+/** What is uploaded, if somebody like this may upload it there. A cost has receipts and nothing else. */
+function kindFor(
+  actor: FileActor,
+  target: FileTarget,
+  asked: DocumentKindValue | undefined,
+): DocumentKindValue {
+  const ofCost = target.kind === 'expense';
+  const kind = asked ?? (ofCost ? 'RECEIPT' : 'OTHER');
+  if (!KINDS.includes(kind) || (kind === 'RECEIPT') !== ofCost)
+    throw new StorageError(`Unknown kind "${kind}"`, 'VALIDATION', 400);
+  assertUploadAllowed(actor, kind);
+  return kind;
+}
 
 function assertUploadAllowed(actor: FileActor, kind: DocumentKindValue): void {
   if (actor.role === 'OWNER') throw new StorageError('Owners have read-only access', 'FORBIDDEN', 403);
@@ -238,11 +266,7 @@ export class FileService {
     ].join('/');
   }
   private targetFields(t: FileTarget) {
-    return {
-      leaseId: t.kind === 'lease' ? t.id : null,
-      propertyId: t.kind === 'property' ? t.id : null,
-      unitId: t.kind === 'unit' ? t.id : null,
-    };
+    return { leaseId: null, propertyId: null, unitId: null, [HOLDS[t.kind]]: t.id };
   }
   private assertSignedUploadKey(actor: FileActor, target: FileTarget, storageKey: string): void {
     const prefix = `org/${actor.organizationId}/${target.kind}/${target.id}/`;
@@ -259,9 +283,7 @@ export class FileService {
   }
   async upload(actor: FileActor, input: UploadInput): Promise<StoredDocument> {
     await assertTargetAccess(this.access, actor, input.target);
-    const kind = input.kind ?? 'OTHER';
-    if (!KINDS.includes(kind)) throw new StorageError(`Unknown kind "${kind}"`, 'VALIDATION', 400);
-    assertUploadAllowed(actor, kind);
+    const kind = kindFor(actor, input.target, input.kind);
     const { canonicalMime } = validateUpload({
       fileName: input.fileName,
       mimeType: input.mimeType,
@@ -294,9 +316,7 @@ export class FileService {
     input: SignedUploadInput,
   ): Promise<{ uploadUrl: string; storageKey: string }> {
     await assertTargetAccess(this.access, actor, input.target);
-    const kind = input.kind ?? 'OTHER';
-    if (!KINDS.includes(kind)) throw new StorageError(`Unknown kind "${kind}"`, 'VALIDATION', 400);
-    assertUploadAllowed(actor, kind);
+    const kind = kindFor(actor, input.target, input.kind);
     const { canonicalMime } = validateUploadMeta(input);
     if (kind === 'PHOTO') await this.assertPhotoCapacity(actor, input.target);
     const name = sanitizeFileName(input.fileName);
@@ -333,9 +353,7 @@ export class FileService {
   ): Promise<StoredDocument> {
     await assertTargetAccess(this.access, actor, input.target);
     this.assertSignedUploadKey(actor, input.target, input.storageKey);
-    const kind = input.kind ?? 'OTHER';
-    if (!KINDS.includes(kind)) throw new StorageError(`Unknown kind "${kind}"`, 'VALIDATION', 400);
-    assertUploadAllowed(actor, kind);
+    const kind = kindFor(actor, input.target, input.kind);
     const before = await this.recordedUpload(actor, input.storageKey);
     if (before) return before;
     try {
@@ -498,12 +516,10 @@ export async function createPrismaFileService(): Promise<FileService> {
     import('./access'),
     import('./config'),
   ]);
-  const targetWhere = (orgId: string, target: FileTarget) =>
-    target.kind === 'lease'
-      ? { organizationId: orgId, leaseId: target.id }
-      : target.kind === 'property'
-        ? { organizationId: orgId, propertyId: target.id }
-        : { organizationId: orgId, unitId: target.id };
+  const targetWhere = (orgId: string, target: FileTarget) => ({
+    organizationId: orgId,
+    [HOLDS[target.kind]]: target.id,
+  });
   const galleryPhotoWhere = (target: FileTarget) =>
     target.kind === 'lease' ? {} : { maintenancePhoto: { is: null as null } };
   const visibleTargetWhere = (orgId: string, target: FileTarget) => ({

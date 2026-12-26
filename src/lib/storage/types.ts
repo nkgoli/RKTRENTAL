@@ -1,11 +1,20 @@
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
-export type FileTargetKind = 'lease' | 'property' | 'unit';
+export type FileTargetKind = 'lease' | 'property' | 'unit' | 'expense';
 export interface FileTarget {
   kind: FileTargetKind;
   id: string;
 }
-export type DocumentKindValue = 'LEASE' | 'ADDENDUM' | 'DISCLOSURE' | 'NOTICE' | 'INSPECTION' | 'ID' | 'PHOTO' | 'OTHER';
+export type DocumentKindValue =
+  | 'LEASE'
+  | 'ADDENDUM'
+  | 'DISCLOSURE'
+  | 'NOTICE'
+  | 'INSPECTION'
+  | 'ID'
+  | 'PHOTO'
+  | 'RECEIPT'
+  | 'OTHER';
 
 export interface AllowedType {
   extensions: string[];
@@ -51,6 +60,7 @@ export interface StoredDocument {
   leaseId: string | null;
   propertyId: string | null;
   unitId: string | null;
+  expenseId?: string | null;
   kind: DocumentKindValue;
   name: string;
   storageKey: string;

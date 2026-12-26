@@ -16,6 +16,7 @@ vi.mock('@/lib/ledger', async (original) => ({
   loadPaymentsOverview: mocks.overview,
 }));
 vi.mock('@/lib/autopay/office', () => ({ tenantAutopays: async () => [], forMonth: () => null }));
+vi.mock('@/lib/payments/provider', () => ({ providerOf: async () => ({ payout: vi.fn() }) }));
 vi.mock('@/app/(manager)/payments/actions', () => ({
   applyLateFeeAction: mocks.lateFee,
   recordPaymentAction: vi.fn(),

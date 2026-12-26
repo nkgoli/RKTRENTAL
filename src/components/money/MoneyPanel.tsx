@@ -3,7 +3,8 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { loadCostsAction } from '@/app/(manager)/money/actions';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
-import type { ExpenseView } from '@/lib/expenses/view';
+import { INTERVAL_RATES } from '@/lib/expenses/repeating';
+import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
 import { shortDay, usd } from '@/lib/homes/look';
 import {
   isYear,
@@ -25,12 +26,14 @@ import look from '../look/look.module.css';
 import { Door, Panel } from '../look/Panel';
 import { Icon } from '../shell/Icons';
 import { cx } from '../ui/cx';
-import { CostForm, LoanForm, type Entered } from './forms';
+import { CostForm, LoanForm, RepeatingForm, type Entered } from './forms';
 import styles from './money.module.css';
 
 /** What is being written down or put right. */
 export type MoneyForm =
-  { kind: 'cost'; entry?: ExpenseView } | { kind: 'loan'; entry?: MortgageView };
+  | { kind: 'cost'; entry?: ExpenseView }
+  | { kind: 'repeating'; entry: RepeatingView }
+  | { kind: 'loan'; entry?: MortgageView };
 
 /** The money of one property, or of all of them, beside the table. */
 export function MoneyPanel({
@@ -68,6 +71,15 @@ export function MoneyPanel({
   const months = monthsOf(span);
   const homes = books.reduce((sum, book) => sum + book.homes, 0);
   const loans = money.loans.filter(({ propertyId }) => !one || propertyId === one.id);
+  const repeating = money.repeating.filter(({ propertyId }) => !one || propertyId === one.id);
+  const its =
+    form?.kind === 'cost' && form.entry?.repeatingCostId
+      ? money.repeating.find(({ id }) => id === form.entry?.repeatingCostId)
+      : undefined;
+  const changed = async () => {
+    setVersion((count) => count + 1);
+    await reload();
+  };
   const entry = {
     properties: money.books,
     propertyId: one?.id,
@@ -76,10 +88,10 @@ export function MoneyPanel({
       months.includes(month) && (!one || one.id === propertyId)
         ? undefined
         : { label: 'Show', onClick: () => see(month, one && propertyId) },
+    changed,
     done: async () => {
       setForm(null);
-      setVersion((count) => count + 1);
-      await reload();
+      await changed();
     },
     cancel: () => setForm(null),
   };
@@ -99,9 +111,12 @@ export function MoneyPanel({
           key={step}
           cost={form.entry}
           month={isYear(span) ? monthIn(span, money) : span}
+          repeating={its}
+          change={() => its && setForm({ kind: 'repeating', entry: its })}
           {...entry}
         />
       )}
+      {form?.kind === 'repeating' && <RepeatingForm key={step} cost={form.entry} {...entry} />}
       {form?.kind === 'loan' && <LoanForm key={step} loan={form.entry} {...entry} />}
       <EachMonth books={books} money={money} span={span} see={see} />
       <Price books={books} one={one} />
@@ -140,6 +155,32 @@ export function MoneyPanel({
           </div>
         ))}
       </section>
+      {repeating.length > 0 && (
+        <section className={look.sec}>
+          <div className={look.head}>
+            <h2>Repeating costs</h2>
+          </div>
+          <ul className={styles.entries}>
+            {repeating.map((cost) => {
+              const label = EXPENSE_CATEGORY_LABELS[cost.category];
+              const about = [!one && label, cost.vendor ?? cost.description].filter(Boolean);
+              return (
+                <li key={cost.id}>
+                  <button type="button" onClick={() => setForm({ kind: 'repeating', entry: cost })}>
+                    <b>{one ? label : cost.propertyName}</b>
+                    <span>
+                      {usd(cost.amountCents)} {INTERVAL_RATES[cost.everyMonths]}
+                    </span>
+                    <small>
+                      {[...about, `Next ${shortDay(cost.nextOn, money.month)}`].join(' · ')}
+                    </small>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <section className={look.sec}>
         <div className={look.head}>
           <h2>Loans</h2>
@@ -376,7 +417,15 @@ function CostsOf({
           <li key={cost.id}>
             <button type="button" onClick={() => edit(cost)}>
               <b>{title}</b>
-              <span>{usd(cost.amountCents)}</span>
+              <span>
+                {cost.receipts.length > 0 && (
+                  <>
+                    <Icon name="clip" size={16} />
+                    <span className="sr-only">Receipt, </span>
+                  </>
+                )}
+                {usd(cost.amountCents)}
+              </span>
               <small>{[shortDay(cost.day, month), ...about].join(' · ')}</small>
             </button>
           </li>

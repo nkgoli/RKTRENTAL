@@ -70,6 +70,7 @@ async function pay(page: Page, amount: string) {
   const review = page.getByRole('dialog', { name: 'Confirm payment' });
   await seen(page);
   await review.getByRole('button', { name: `Pay ${amount}`, exact: true }).click();
+  await expect(page.getByText(`Payment of ${amount} submitted`, { exact: true })).toBeVisible();
 }
 
 /** Gives Dana's last payment back from the rent roll. */

@@ -263,6 +263,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.entries svg {
+  margin-right: 6px;
+  color: var(--design-muted);
+  vertical-align: -3px;
+}
 .entries button:hover b {
   text-decoration: underline;
   text-decoration-color: #c5c8cf;

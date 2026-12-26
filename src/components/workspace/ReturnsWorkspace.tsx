@@ -8,6 +8,7 @@ import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
 import type { EntryProperty } from '@/components/returns/EntryDialog';
 import type { ExpenseList } from '@/components/returns/expense-view';
 import { Expenses } from '@/components/returns/Expenses';
+import type { RepeatingView } from '@/lib/expenses/view';
 import type { MortgageView } from '@/lib/mortgages/view';
 import { Mortgages } from '@/components/returns/Mortgages';
 import { formatRate, rateNote } from '@/lib/returns/core';
@@ -23,6 +24,7 @@ export function ReturnsWorkspace({
   propertyName,
   mortgages,
   expenses = null,
+  repeating = [],
   properties = [],
   now,
 }: {
@@ -32,6 +34,7 @@ export function ReturnsWorkspace({
   mortgages: MortgageView[];
   /** Only of a whole property. */
   expenses?: ExpenseList | null;
+  repeating?: RepeatingView[];
   /** What an expense can be for instead. */
   properties?: EntryProperty[];
   now?: Date;
@@ -100,6 +103,12 @@ export function ReturnsWorkspace({
               </dd>
               <dt>Loan payments</dt>
               <dd>−{moneyCents(returns.metrics.debtServiceCents)}</dd>
+              {returns.metrics.improvementsCents > 0 && (
+                <>
+                  <dt>Improvements</dt>
+                  <dd>−{moneyCents(returns.metrics.improvementsCents)}</dd>
+                </>
+              )}
               <dt>
                 <strong>Cash flow</strong>
               </dt>
@@ -134,6 +143,7 @@ export function ReturnsWorkspace({
       {expenses && (
         <Expenses
           list={expenses}
+          repeating={repeating}
           byCategory={returns.expenseBreakdown}
           properties={properties}
           propertyId={propertyId}

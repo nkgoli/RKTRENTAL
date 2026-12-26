@@ -1,3 +1,4 @@
+import { isOperating } from '@/lib/expenses/core';
 import type { Cents } from '@/lib/ledger/core';
 import { computeReturns, type Purchase, type ReturnsMetrics } from '@/lib/returns/core';
 import {
@@ -112,10 +113,15 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
     0,
   );
 
-  const expensesCents = selected
-    ? Math.round(expenses.reduce((sum, expense) => sum + expense.amountCents, 0) * shareOfProperty)
-    : expenses.reduce((sum, expense) => sum + expense.amountCents, 0);
   const shareOf = (cents: Cents) => Math.round(cents * shareOfProperty);
+  const spentOn = (operating: boolean) =>
+    shareOf(
+      expenses.reduce(
+        (sum, { category, amountCents }) =>
+          sum + (isOperating(category) === operating ? amountCents : 0),
+        0,
+      ),
+    );
   const share = (cents: number | null | undefined) => (cents == null ? null : shareOf(cents));
 
   const monthlyIncome = new Map<string, number>();
@@ -141,6 +147,7 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
     const row = expenseBreakdown.get(expense.category) ?? { label: expense.label, amountCents: 0 };
     row.amountCents += amountCents;
     expenseBreakdown.set(expense.category, row);
+    if (!isOperating(expense.category)) continue;
     const month = monthBucket(expense.occurredOn);
     monthlyExpenses.set(month, (monthlyExpenses.get(month) ?? 0) + amountCents);
   }
@@ -152,7 +159,8 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
     unitNumber: selected?.number ?? null,
     metrics: computeReturns({
       incomeCents,
-      expensesCents,
+      expensesCents: spentOn(true),
+      improvementsCents: spentOn(false),
       debtServiceCents: shareOf(debtServiceCents),
       purchasePriceCents: share(input.property.purchasePriceCents),
       downPaymentCents: share(input.property.downPaymentCents),

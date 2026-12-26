@@ -1,0 +1,49 @@
+.receipts {
+  display: grid;
+  /* A long name is cut off instead of making the form any wider. */
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+}
+.receipts label {
+  position: relative;
+  overflow: hidden;
+}
+.receipts input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.receipts label:focus-within {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.file > svg {
+  flex: none;
+  color: var(--design-muted);
+}
+.file > :is(a, span) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file > a {
+  text-decoration-line: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+/* The cross stands in line with the edge of the fields. */
+.file > button {
+  margin-right: -8px;
+}

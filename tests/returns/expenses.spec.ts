@@ -4,6 +4,11 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 test.describe.configure({ timeout: 90_000 });
 
 const elm = 'seed-property-elm';
+/** The smallest picture there is. */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
 
 async function signIn(page: Page) {
   await page.goto('/sign-in');
@@ -116,6 +121,55 @@ for (const width of [1280, 390])
     await sure.getByRole('button', { name: 'Remove' }).click();
     await expect(said(page, 'Expense removed')).toBeVisible();
     await expect(said(page, 'No expenses this period.')).toBeVisible();
+  });
+
+for (const width of [1280, 390])
+  test(`what repeats, and the receipt of a cost at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await signIn(page);
+    await page.goto('/returns');
+    const repeating = page.getByRole('list', { name: 'Repeating costs' }).getByRole('listitem');
+    await expect(repeating).toHaveCount(5);
+    const dues = repeating.filter({ hasText: 'HOA fees' });
+    await expect(dues).toContainText('18 Elm Street');
+    await expect(dues).toContainText(/HOA fees · Elm Street Association · Next [A-Z][a-z]{2} 3, /);
+    await expect(dues).toContainText('$120.00 a month');
+    expect(await fits(page)).toBe(true);
+
+    // It is put right from its next time on, and is then as it was.
+    for (const [amount, rate] of [
+      ['125', '$125.00 a month'],
+      ['120', '$120.00 a month'],
+    ]) {
+      await dues.getByRole('button', { name: /^Edit 18 Elm Street, HOA fees/ }).click();
+      const edit = form(page, 'Edit repeating cost');
+      await edit.getByLabel('Amount').fill(amount);
+      expect(await fits(page)).toBe(true);
+      await edit.getByRole('button', { name: 'Save' }).click();
+      await expect(edit).toHaveCount(0);
+      await expect(dues).toContainText(rate);
+    }
+
+    await page.goto('/returns?category=REPAIRS&property=seed-property-maple');
+    const receipt = page.getByRole('link', { name: 'Receipt Northstar Repairs receipt.pdf' });
+    const cost = list(page).getByRole('row').filter({ has: receipt });
+    const paper = await page.request.get((await receipt.getAttribute('href'))!);
+    expect([paper.status(), paper.headers()['content-type']]).toEqual([200, 'application/pdf']);
+    await cost.getByRole('button').click();
+    const edit = form(page);
+    await expect(edit.getByRole('link', { name: 'Northstar Repairs receipt.pdf' })).toBeVisible();
+    const photo = { name: 'Invoice.png', mimeType: 'image/png', buffer: PNG };
+    await edit.getByLabel('Add receipt').setInputFiles(photo);
+    await edit.getByRole('button', { name: 'Save' }).click();
+    const added = cost.getByRole('link', { name: 'Receipt Invoice.png' });
+    await expect(added).toBeVisible();
+    expect(await fits(page)).toBe(true);
+    await cost.getByRole('button').click();
+    await edit.getByRole('button', { name: 'Remove Invoice.png' }).click();
+    await edit.getByRole('button', { name: 'Save' }).click();
+    await expect(edit).toHaveCount(0);
+    await expect(added).toHaveCount(0);
+    await expect(receipt).toBeVisible();
   });
 
 test('a category narrows the list down, and goes along to other pages and ranges', async ({

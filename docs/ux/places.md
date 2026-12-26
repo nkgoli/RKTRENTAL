@@ -105,6 +105,16 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   is on `/returns`.
 - A cost or a loan is entered with the same fields, checks and actions as on `/returns`
   (`components/returns/fields.tsx`, `useEntry`).
+- A cost that repeats is a `RepeatingCost` with the day it is due next. `enterDueCosts`
+  (`src/lib/expenses/repeats.ts`) enters what is due as an expense of its own: in the hourly round, and
+  before Money or `/returns` is shown. An expense that was entered stays when the cost changes, stops
+  or is due on another day. An estimate counts what repeats with its own days and amounts, and
+  everything else at its average (`returningCosts`).
+- A receipt is a `Document` of its expense (kind `RECEIPT`) and goes with it. It isn't under
+  `/documents` or in **Find**. The form saves the cost first and then its receipts; when one of them
+  fails, the form stays open and tries only those again.
+- An improvement (`isOperating` in `src/lib/expenses/core.ts`) is spent money, here and in every cash
+  flow. It is no operating cost: NOI, the rates and an estimate leave it out.
 
 ## Leasing
 

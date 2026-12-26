@@ -17,13 +17,14 @@ export async function requireActor(): Promise<FileActor | Response> {
   if (!session) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   return actorFromSession(session);
 }
+const TARGETS: FileTargetKind[] = ['lease', 'property', 'unit', 'expense'];
+
 export function parseTarget(params: URLSearchParams): FileTarget | Response {
   const kind = params.get('targetType') ?? params.get('kind');
   const id = params.get('targetId') ?? params.get('id');
-  const kinds: FileTargetKind[] = ['lease', 'property', 'unit'];
-  if (!kind || !id || !kinds.includes(kind as FileTargetKind))
+  if (!kind || !id || !TARGETS.includes(kind as FileTargetKind))
     return Response.json(
-      { error: 'Query requires targetType=lease|property|unit and targetId' },
+      { error: `Query requires targetType=${TARGETS.join('|')} and targetId` },
       { status: 400 },
     );
   return { kind: kind as FileTargetKind, id };
@@ -32,10 +33,9 @@ export function parseJsonTarget(body: Record<string, unknown>): FileTarget | Res
   const nested = body.target as { kind?: unknown; type?: unknown; id?: unknown } | undefined;
   const kind = body.targetType ?? body.targetKind ?? nested?.kind ?? nested?.type;
   const id = body.targetId ?? nested?.id;
-  const kinds: FileTargetKind[] = ['lease', 'property', 'unit'];
-  if (!kinds.includes(kind as FileTargetKind) || typeof id !== 'string' || !id)
+  if (!TARGETS.includes(kind as FileTargetKind) || typeof id !== 'string' || !id)
     return Response.json(
-      { error: 'targetType (lease|property|unit) and targetId are required' },
+      { error: `targetType (${TARGETS.join('|')}) and targetId are required` },
       { status: 400 },
     );
   return { kind: kind as FileTargetKind, id };
@@ -76,6 +76,7 @@ export function publicDocument(d: StoredDocument) {
     leaseId: d.leaseId,
     propertyId: d.propertyId,
     unitId: d.unitId,
+    expenseId: d.expenseId ?? null,
     kind: d.kind,
     name: d.name,
     sizeBytes: d.sizeBytes,

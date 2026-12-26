@@ -74,8 +74,27 @@ keepsLandlordsApart([
           form({ ...expense, propertyId: of.property.house, occurredOn: of.day.today }),
         ],
       },
+      {
+        send: (of) => [
+          of.expense,
+          form({
+            ...{ ...expense, everyMonths: '1' },
+            ...{ propertyId: of.property.house, occurredOn: `${of.month.paid}-01` },
+          }),
+        ],
+      },
     ],
     removeExpenseAction: { send: (of) => [of.expense] },
+    saveRepeatingAction: {
+      send: (of) => [
+        of.repeating,
+        form({
+          ...{ ...expense, everyMonths: '1' },
+          ...{ propertyId: of.property.house, nextOn: of.day.today },
+        }),
+      ],
+    },
+    stopRepeatingAction: { send: (of) => [of.repeating] },
     saveMortgageAction: [
       {
         send: (of) => [

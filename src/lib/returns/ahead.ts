@@ -3,7 +3,7 @@ import { addMonths, dayBefore, monthStart, toCents, type Cents } from '@/lib/led
 import { currentPerHome, hasStarted, type LeaseTermName } from '@/lib/leases/current';
 import { dueByMonth, type LoanTerms } from '@/lib/mortgages/core';
 import { readPropertyRoiInputs } from '@/lib/properties/roi-inputs';
-import { twelveFrom, type Ahead, type ByMonth } from './year';
+import { twelveFrom, type Ahead, type ByMonth, type Returning } from './year';
 
 /** An active lease, as far as rent goes. */
 export type RunningLease = {
@@ -41,7 +41,9 @@ function yearlyCosts(
     REPAIRS: either(costs.maintenance, costs.maintenancePercent),
     MANAGEMENT: either(costs.propertyManagement, costs.propertyManagementPercent),
     UTILITIES: cents(utilitiesMonthly * 12),
-    OTHER: cents(hoaMonthly * 12 + leasingCosts + otherExpenses),
+    HOA: cents(hoaMonthly * 12),
+    COMMISSIONS: cents(leasingCosts),
+    OTHER: cents(otherExpenses),
   };
 }
 
@@ -51,6 +53,7 @@ export function aheadOf(
   leases: readonly RunningLease[],
   loans: readonly LoanTerms[],
   month: string,
+  returning?: Returning,
 ): Ahead {
   const rent = rentAhead(leases, month);
   const inAll = Object.values(rent).reduce((sum, cents) => sum + cents, 0);
@@ -59,5 +62,6 @@ export function aheadOf(
     rent,
     loans: dueByMonth(loans, twelveFrom(month)),
     costs: yearlyCosts(property, inAll),
+    returning,
   };
 }

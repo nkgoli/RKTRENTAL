@@ -27,6 +27,7 @@ export interface TargetLookup {
   }): Promise<boolean>;
   propertyExists(input: { propertyId: string; organizationId: string; ownerId?: string }): Promise<boolean>;
   unitExists(input: { unitId: string; organizationId: string; ownerId?: string }): Promise<boolean>;
+  expenseExists(input: { expenseId: string; organizationId: string; ownerId?: string }): Promise<boolean>;
 }
 
 /** Pure rule over a TargetLookup — the unit-tested core. */
@@ -44,6 +45,12 @@ export function createFileAccess(lookup: TargetLookup): FileAccess {
       if (target.kind === 'property')
         return lookup.propertyExists({
           propertyId: target.id,
+          organizationId: actor.organizationId,
+          ownerId,
+        });
+      if (target.kind === 'expense')
+        return lookup.expenseExists({
+          expenseId: target.id,
           organizationId: actor.organizationId,
           ownerId,
         });
@@ -70,6 +77,7 @@ export function createFileAccess(lookup: TargetLookup): FileAccess {
       if (doc.leaseId) return canAccessTarget(actor, { kind: 'lease', id: doc.leaseId });
       if (doc.propertyId) return canAccessTarget(actor, { kind: 'property', id: doc.propertyId });
       if (doc.unitId) return canAccessTarget(actor, { kind: 'unit', id: doc.unitId });
+      if (doc.expenseId) return canAccessTarget(actor, { kind: 'expense', id: doc.expenseId });
       return false;
     },
   };
@@ -101,6 +109,18 @@ export async function createPrismaFileAccess(): Promise<FileAccess> {
         (await db.unit.findFirst({
           where: {
             id: unitId,
+            organizationId,
+            ...(ownerId ? { property: { ownerId } } : {}),
+          },
+          select: { id: true },
+        })) !== null
+      );
+    },
+    async expenseExists({ expenseId, organizationId, ownerId }) {
+      return (
+        (await db.expense.findFirst({
+          where: {
+            id: expenseId,
             organizationId,
             ...(ownerId ? { property: { ownerId } } : {}),
           },

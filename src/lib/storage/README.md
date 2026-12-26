@@ -1,6 +1,6 @@
 # File and document storage
 
-Documents/photos attached to exactly one lease, property or unit (`Document` in
+Documents/photos attached to exactly one lease, property, unit or expense (`Document` in
 `prisma/schema.prisma`). Limits: PDF, JPG/JPEG, PNG, HEIC/HEIF, DOC, DOCX, max
 25 MB; extension, MIME and magic bytes are all checked (`validation.ts`).
 
@@ -36,7 +36,8 @@ Auth is the session cookie from `src/lib/auth`; unauthenticated requests get 401
 
 `access.ts` defines the small `FileAccess` interface. Production wiring
 (`createPrismaFileAccess`) reuses `buildLeaseAccessWhere` from the auth policy:
-managers/owners within their organization; tenants only files of their own
+managers within their organization; owners only files of their own properties,
+with the receipts of what was spent on them; tenants only files of their own
 lease; other roles denied. Tests inject a stub `FileAccess`/`TargetLookup`
 (see `tests/storage/`), so no TODO hook remains — swap the stub there.
 

@@ -46,7 +46,7 @@ export async function listMortgages(
 
 /**
  * The month in which the records of each property begin: when it was added, or of the first rent or
- * expense entered for an earlier day.
+ * expense entered for an earlier day. An old improvement is no sign that anything else is known.
  */
 async function recordsBegin(
   organizationId: string,
@@ -70,6 +70,7 @@ async function recordsBegin(
       SELECT "propertyId", MIN("occurredOn") AS first
       FROM "Expense"
       WHERE "organizationId" = ${organizationId} AND "propertyId" IN (${ids})
+        AND category <> 'IMPROVEMENTS'
       GROUP BY 1
     ) cost ON cost."propertyId" = p.id
     WHERE p."organizationId" = ${organizationId} AND p.id IN (${ids})`;

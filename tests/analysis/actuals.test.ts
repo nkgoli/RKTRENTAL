@@ -72,6 +72,7 @@ const projection: ProjectionYear = {
   totalOperatingExpenses: 6_000,
   noi: 14_000,
   annualDebtService: 9_000,
+  capitalReserve: 0,
   annualCashFlow: 5_000,
 };
 const row = (c: ReturnType<typeof compareActualToProjection>, key: string) =>
@@ -103,6 +104,36 @@ describe('actual versus projected comparison', () => {
     });
     expect(row(c, 'cashFlow').actual).toMatchObject({ status: 'unavailable', cents: null });
     expect(row(c, 'cashFlow').actual.notes).toContain('loan payments are not known');
+  });
+
+  it('has a line for improvements where there are any, or some are expected', () => {
+    const loans = { payments: [], since: d('2025-06-01') };
+    const lines = (improvementsCents: number, capitalReserve?: number) =>
+      compareActualToProjection(
+        computeActualReturns(input({ loans, improvementsCents })),
+        capitalReserve === undefined
+          ? null
+          : { ...projection, capitalReserve, annualCashFlow: 5_000 - capitalReserve },
+      );
+    const keys = (c: ReturnType<typeof lines>) => c.rows.map(({ key }) => key);
+    expect(keys(lines(0, 0))).not.toContain('improvements');
+    expect(keys(lines(0))).not.toContain('improvements');
+    const both = lines(700_000, 1_200);
+    expect(keys(both).slice(-3)).toEqual(['debtService', 'improvements', 'cashFlow']);
+    expect(row(both, 'improvements')).toMatchObject({
+      label: 'Improvements',
+      actual: { status: 'recorded', cents: 700_000 },
+      projected: { cents: 30_000 },
+      difference: { cents: 670_000 },
+      costLike: true,
+    });
+    // What is left is the same on both sides: NOI less the loan and the improvements.
+    expect(row(both, 'cashFlow')).toMatchObject({
+      actual: { cents: 299_950 - 700_000 },
+      projected: { cents: 350_000 - 225_000 - 30_000 },
+    });
+    expect(row(lines(0, 1_200), 'improvements').actual).toMatchObject({ status: 'zero', cents: 0 });
+    expect(row(lines(700_000), 'improvements').projected.status).toBe('unavailable');
   });
 
   it('keeps partial actuals visible but never differences them', () => {

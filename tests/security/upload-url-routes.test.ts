@@ -5,7 +5,8 @@ const routeMocks = vi.hoisted(() => ({
   createPrismaFileService: vi.fn(),
 }));
 
-vi.mock('../../src/lib/storage/http', () => ({
+vi.mock('../../src/lib/storage/http', async (original) => ({
+  ...(await original<object>()),
   requireActor: routeMocks.requireActor,
   publicDocument: (document: unknown) => document,
   errorResponse: (error: unknown) =>
@@ -71,6 +72,21 @@ describe('signed upload routes', () => {
       kind: 'NOTICE',
     });
     expect(service.completeSignedUpload).not.toHaveBeenCalled();
+  });
+
+  it('is for a file of something that has files', async () => {
+    for (const over of [{ targetType: 'tenant' }, { targetId: '' }, { targetId: 7 }])
+      for (const upload of [beginUpload, completeUpload])
+        expect((await upload(post({ ...input, ...over }))).status).toBe(400);
+    expect((await completeUpload(post({ ...input, storageKey: undefined }))).status).toBe(400);
+    expect(service.createSignedUpload).not.toHaveBeenCalled();
+    expect(service.completeSignedUpload).not.toHaveBeenCalled();
+    service.createSignedUpload.mockResolvedValue({ uploadUrl: '', storageKey: '' });
+    await beginUpload(post({ ...input, targetType: 'expense', targetId: 'e1', kind: 'RECEIPT' }));
+    expect(service.createSignedUpload.mock.lastCall![1]).toMatchObject({
+      target: { kind: 'expense', id: 'e1' },
+      kind: 'RECEIPT',
+    });
   });
 
   it('records the file only through the authenticated completion route', async () => {

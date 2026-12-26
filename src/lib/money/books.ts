@@ -1,5 +1,6 @@
-import type { ExpenseCategoryValue } from '@/lib/expenses/core';
+import { isOperating, type ExpenseCategoryValue } from '@/lib/expenses/core';
 import { addMonths, type Cents } from '@/lib/ledger/core';
+import type { RepeatingView } from '@/lib/expenses/view';
 import type { MortgageView } from '@/lib/mortgages/view';
 import {
   computeReturns,
@@ -30,6 +31,8 @@ export type Money = {
   first: string;
   last: string;
   books: Books[];
+  /** The costs that come back. */
+  repeating: RepeatingView[];
   loans: MortgageView[];
 };
 
@@ -103,9 +106,13 @@ export function kindsOfCosts(books: readonly Books[], months: readonly string[])
     .sort((a, b) => b.cents - a.cents);
 }
 
-/** The month of its first rent or cost. */
-export const firstOf = ({ rent, costs }: Pick<Books, 'rent' | 'costs'>): string | undefined =>
-  [rent, ...Object.values(costs)]
+/** What it costs to run it, without improvements. */
+const running = ({ costs }: Pick<Books, 'costs'>): ByMonth[] =>
+  Object.entries(costs).flatMap(([kind, amounts]) => (isOperating(kind) ? [amounts] : []));
+
+/** The month of its first rent or cost. What is done to a home before it is let doesn't count. */
+export const firstOf = (book: Pick<Books, 'rent' | 'costs'>): string | undefined =>
+  [book.rent, ...running(book)]
     .flatMap((amounts) => Object.keys(amounts).filter((month) => amounts[month]))
     .sort()[0];
 
@@ -124,9 +131,11 @@ export function returnsOf(books: readonly Books[], span: Span, money: Money): Re
   const months = twelveFrom(addMonths(lastOf(span, money), -11));
   const each = books.map((book) => {
     const { rent, costs } = sumsOf([book], months);
+    const expensesCents = running(book).reduce((sum, amounts) => sum + over(months, amounts), 0);
     return computeReturns({
       incomeCents: rent,
-      expensesCents: costs,
+      expensesCents,
+      improvementsCents: costs - expensesCents,
       ...ratesOver(months, { ...book, first: firstOf(book) }),
       ...book.purchase,
     });

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   remove: vi.fn(),
+  change: vi.fn(),
+  stop: vi.fn(),
   refresh: vi.fn(),
   replace: vi.fn(),
 }));
@@ -16,10 +18,12 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/app/(manager)/returns/actions', () => ({
   saveExpenseAction: mocks.save,
   removeExpenseAction: mocks.remove,
+  saveRepeatingAction: mocks.change,
+  stopRepeatingAction: mocks.stop,
 }));
 
 import type { ExpenseList } from '@/components/returns/expense-view';
-import type { ExpenseView } from '@/lib/expenses/view';
+import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
 import { Expenses } from '@/components/returns/Expenses';
 import { ToastProvider } from '@/components/ui';
 import { localToday } from '@/lib/local-day';
@@ -38,8 +42,23 @@ const expense = (over: Partial<ExpenseView> = {}): ExpenseView => ({
   upcoming: false,
   vendor: 'Lone Star Roofing',
   description: 'Gutters',
+  repeatingCostId: null,
+  receipts: [],
   ...over,
 });
+const dues: RepeatingView = {
+  id: 'r1',
+  propertyId: 'maple',
+  propertyName: 'Maple Court',
+  category: 'HOA',
+  amountCents: 12_000,
+  vendor: 'Maple HOA',
+  description: null,
+  everyMonths: 1,
+  startsOn: '2026-10-01',
+  nextOn: '2027-01-01',
+  endsOn: null,
+};
 const listed = (expenses: ExpenseView[], over: Partial<ExpenseList> = {}): ExpenseList => ({
   expenses,
   total: expenses.length,
@@ -66,6 +85,7 @@ const show = (
     <ToastProvider>
       <Expenses
         list={listed(expenses, over)}
+        repeating={[]}
         byCategory={byCategory}
         properties={[elm, maple]}
         path="/returns"
@@ -77,8 +97,10 @@ const show = (
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.save.mockResolvedValue({ saved: true });
+  mocks.save.mockResolvedValue({ saved: true, id: 'e9' });
   mocks.remove.mockResolvedValue(undefined);
+  mocks.change.mockResolvedValue({ saved: true });
+  mocks.stop.mockResolvedValue(undefined);
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '');
   };
@@ -87,7 +109,11 @@ beforeEach(() => {
   };
   window.history.replaceState(null, '', '/returns?period=12M');
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const table = () => screen.getByRole('table', { name: 'Expenses' });
 const rows = () =>
@@ -185,7 +211,14 @@ describe('a new expense', () => {
         .getAllByRole('option')
         .map((option) => option.textContent);
     expect(choices('Property')).toEqual(['Choose a property', '18 Elm Street', 'Maple Court']);
-    expect(choices('Category')).toHaveLength(7);
+    expect(choices('Category')).toHaveLength(15);
+    expect(choices('Repeats')).toEqual([
+      'Never',
+      'Every month',
+      'Every 3 months',
+      'Every 6 months',
+      'Every year',
+    ]);
     expect([field('Property').value, field('Category').value]).toEqual(['', '']);
     expect(field('Date').value).toBe(localToday());
     await userEvent.selectOptions(field('Property'), 'elm');
@@ -200,6 +233,7 @@ describe('a new expense', () => {
       category: 'UTILITIES',
       amount: '88.20',
       occurredOn: localToday(),
+      everyMonths: '',
       vendor: 'City Water',
       description: '',
     });
@@ -396,6 +430,7 @@ describe('an entered expense', () => {
       category: 'REPAIRS',
       amount: '125.05',
       occurredOn: '2026-12-15',
+      everyMonths: '',
       vendor: '',
       description: 'Gutters',
     });
@@ -430,5 +465,240 @@ describe('an entered expense', () => {
     );
     expect(await screen.findByText('The expense could not be removed. Try again.')).toBeTruthy();
     expect(dialog()).toBeTruthy();
+  });
+});
+
+describe('an expense that repeats', () => {
+  const add = () => userEvent.click(screen.getByRole('button', { name: 'Add expense' }));
+  const box = (name: string) => within(screen.getByRole('dialog', { name }));
+  /** What the field says under it. */
+  const hint = () => {
+    const id = field('Repeats').getAttribute('aria-describedby');
+    return id ? document.getElementById(id)!.textContent : null;
+  };
+
+  it('says what happens before it is saved', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-26T18:00:00Z'), toFake: ['Date'] });
+    show([]);
+    await add();
+    expect(hint()).toBeNull();
+    await userEvent.selectOptions(field('Repeats'), 'Every month');
+    expect(hint()).toBe('Next Jan 26, 2027');
+    fireEvent.change(field('Date'), { target: { value: '2026-10-31' } });
+    expect(hint()).toBe('Adds 1 more up to today');
+    fireEvent.change(field('Date'), { target: { value: '2026-10-26' } });
+    expect(hint()).toBe('Adds 2 more up to today');
+    await userEvent.selectOptions(field('Repeats'), 'Every year');
+    expect(hint()).toBe('Next Oct 26, 2027');
+    fireEvent.change(field('Date'), { target: { value: '' } });
+    expect(hint()).toBeNull();
+    fireEvent.change(field('Date'), { target: { value: '2026-10-26' } });
+    await press('Add expense');
+    expect(sent()).toMatchObject({ occurredOn: '2026-10-26', everyMonths: '12' });
+  });
+
+  it('is listed with what is due next, and changed from then on', async () => {
+    const yearly = {
+      ...dues,
+      ...{ id: 'r2', propertyId: 'elm', propertyName: '18 Elm Street', everyMonths: 12 as const },
+      ...{ category: 'INSURANCE' as const, amountCents: 145_000, vendor: null },
+      ...{ nextOn: '2027-06-15', description: 'Landlord policy' },
+    };
+    show([], {}, { repeating: [dues, yearly] });
+    const lines = within(screen.getByRole('list', { name: 'Repeating costs' }));
+    expect(lines.getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
+      'Maple CourtHOA fees · Maple HOA · Next Jan 1, 2027$120.00 a monthEdit',
+      '18 Elm StreetInsurance · Landlord policy · Next Jun 15, 2027$1,450.00 a yearEdit',
+    ]);
+    await userEvent.click(lines.getByRole('button', { name: /^Edit Maple Court, HOA fees/ }));
+    const form = box('Edit repeating cost');
+    const value = (name: string | RegExp) => form.getByLabelText<HTMLInputElement>(name).value;
+    expect(
+      ['Property', 'Category', 'Amount', 'Repeats', 'Next', /^Last/, /^Vendor/].map(value),
+    ).toEqual(['maple', 'HOA', '120.00', '1', '2027-01-01', '', 'Maple HOA']);
+    mocks.change.mockResolvedValueOnce({
+      problems: { nextOn: 'Choose a day that is still to come.' },
+    });
+    await userEvent.click(form.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(document.activeElement).toBe(form.getByLabelText('Next')));
+    fireEvent.change(form.getByLabelText('Next'), { target: { value: '2027-02-01' } });
+    await userEvent.click(form.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Repeating cost saved')).toBeTruthy();
+    expect(mocks.change.mock.lastCall![0]).toBe('r1');
+    expect(Object.fromEntries(mocks.change.mock.lastCall![1] as FormData)).toEqual({
+      propertyId: 'maple',
+      category: 'HOA',
+      amount: '120.00',
+      everyMonths: '1',
+      nextOn: '2027-02-01',
+      endsOn: '',
+      vendor: 'Maple HOA',
+      description: '',
+    });
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('is named by its kind where there is one property', () => {
+    show([], {}, { repeating: [dues], propertyId: 'maple' });
+    expect(screen.getByRole('list', { name: 'Repeating costs' }).textContent).toBe(
+      'HOA feesMaple HOA · Next Jan 1, 2027$120.00 a monthEdit',
+    );
+    cleanup();
+    show([]);
+    expect(screen.queryByText('Repeating costs')).toBeNull();
+  });
+
+  it('leads from one time to all of them', async () => {
+    show([expense({ category: 'HOA', repeatingCostId: 'r1' })], {}, { repeating: [dues] });
+    await userEvent.click(screen.getByRole('button', { name: /^Edit HOA fees/ }));
+    // It repeats already.
+    expect(within(dialog()).queryByRole('combobox', { name: 'Repeats' })).toBeNull();
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Change repeating cost' }));
+    expect(screen.queryByRole('dialog', { name: 'Edit expense' })).toBeNull();
+    expect(box('Edit repeating cost').getByLabelText<HTMLInputElement>('Next').value).toBe(
+      '2027-01-01',
+    );
+    cleanup();
+    // One that has stopped can begin again.
+    show([expense({ category: 'HOA', repeatingCostId: 'r1' })]);
+    await userEvent.click(screen.getByRole('button', { name: /^Edit HOA fees/ }));
+    expect(field('Repeats').value).toBe('');
+  });
+
+  it('stops only after a yes', async () => {
+    show([], {}, { repeating: [dues], propertyId: 'maple' });
+    await userEvent.click(screen.getByRole('button', { name: /^Edit HOA fees/ }));
+    const form = box('Edit repeating cost');
+    await userEvent.click(form.getByRole('button', { name: 'Stop repeating' }));
+    const sure = box('Stop repeating this cost?');
+    expect(sure.getByText('What was entered so far stays.')).toBeTruthy();
+    expect(mocks.stop).not.toHaveBeenCalled();
+    mocks.stop.mockRejectedValueOnce(new Error('offline'));
+    await userEvent.click(sure.getByRole('button', { name: 'Stop repeating' }));
+    expect(await screen.findByText('It could not be stopped. Try again.')).toBeTruthy();
+    await userEvent.click(form.getByRole('button', { name: 'Stop repeating' }));
+    await userEvent.click(
+      box('Stop repeating this cost?').getByRole('button', { name: 'Stop repeating' }),
+    );
+    expect(await screen.findByText('No longer repeats')).toBeTruthy();
+    expect(mocks.stop).toHaveBeenLastCalledWith('r1');
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('the receipts of an expense', () => {
+  const bill = { id: 'd1', name: 'bill.pdf' };
+  const file = (name: string, type = 'application/pdf') => new File(['%PDF-1.4'], name, { type });
+  const receipts = () =>
+    within(dialog())
+      .queryAllByRole('button', { name: /^Remove .+\./ })
+      .map((button) => button.getAttribute('aria-label')!.replace('Remove ', ''));
+  const choose = (...files: File[]) =>
+    userEvent.upload(within(dialog()).getByLabelText<HTMLInputElement>('Add receipt'), files, {
+      applyAccept: false,
+    });
+  const edit = async (over: Partial<ExpenseView> = {}) => {
+    show([expense({ receipts: [bill], ...over })]);
+    await userEvent.click(screen.getByRole('button', { name: /^Edit Repairs/ }));
+  };
+  /** What was asked of the files, and how it is answered. */
+  const asked: string[] = [];
+  const answer = vi.fn<(asked: string) => Response>();
+  beforeEach(() => {
+    asked.length = 0;
+    answer.mockReset();
+    answer.mockImplementation(() => Response.json({ file: { id: 'new', name: 'new.pdf' } }));
+    vi.stubGlobal('fetch', async (address: string, init: RequestInit) => {
+      const body = init.body as FormData | undefined;
+      const sent = body && [body.get('targetType'), body.get('targetId'), body.get('file')];
+      const name = [init.method, address, ...(sent ?? [])]
+        .map((part) => (part instanceof File ? part.name : part))
+        .join(' ');
+      asked.push(name);
+      return answer(name);
+    });
+  });
+
+  it('are opened from the list and from the form', async () => {
+    await edit();
+    expect(screen.getByRole('link', { name: 'Receipt bill.pdf' }).getAttribute('href')).toBe(
+      '/api/files/d1/preview',
+    );
+    const link = within(dialog()).getByRole('link', { name: 'bill.pdf' });
+    expect([link.getAttribute('href'), link.getAttribute('target')]).toEqual([
+      '/api/files/d1/preview',
+      '_blank',
+    ]);
+  });
+
+  it('are kept once the expense is', async () => {
+    show([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Add expense' }));
+    await choose(file('roof.pdf'), file('wrong.pdf'));
+    await choose(file('photo.jpg', 'image/jpeg'));
+    expect(receipts()).toEqual(['roof.pdf', 'wrong.pdf', 'photo.jpg']);
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Remove wrong.pdf' }));
+    expect(document.activeElement).toBe(within(dialog()).getByLabelText('Add receipt'));
+    expect(asked).toEqual([]);
+    await press('Add expense');
+    expect(await screen.findByText('Expense added')).toBeTruthy();
+    expect(asked).toEqual([
+      'POST /api/files expense e9 roof.pdf',
+      'POST /api/files expense e9 photo.jpg',
+    ]);
+    // They are no part of the form itself.
+    expect([...(mocks.save.mock.lastCall![1] as FormData).keys()]).not.toContain('file');
+  });
+
+  it('are taken away once the expense is saved, and not before', async () => {
+    await edit();
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Remove bill.pdf' }));
+    expect(receipts()).toEqual([]);
+    expect(asked).toEqual([]);
+    // It was gone already.
+    answer.mockReturnValue(new Response(null, { status: 404 }));
+    await press('Save');
+    expect(await screen.findByText('Expense saved')).toBeTruthy();
+    expect(asked).toEqual(['DELETE /api/files/d1']);
+  });
+
+  it('are tried again alone when only they went wrong', async () => {
+    show([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Add expense' }));
+    await choose(file('roof.pdf'), file('new.pdf'));
+    answer.mockImplementation((asked) =>
+      asked.endsWith('roof.pdf')
+        ? new Response(null, { status: 500 })
+        : Response.json({ file: { id: 'd2', name: 'new.pdf' } }),
+    );
+    await press('Add expense');
+    expect(
+      await screen.findByText('The cost is saved, but not its receipts. Try again.'),
+    ).toBeTruthy();
+    // The one behind the form is there already.
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(receipts().sort()).toEqual(['new.pdf', 'roof.pdf']);
+    answer.mockImplementation(() => Response.json({ file: { id: 'd3', name: 'roof.pdf' } }));
+    asked.length = 0;
+    await press('Add expense');
+    expect(await screen.findByText('Expense added')).toBeTruthy();
+    expect(asked).toEqual(['POST /api/files expense e9 roof.pdf']);
+    expect(mocks.save.mock.calls.map(([id]) => id)).toEqual([null, 'e9']);
+  });
+
+  it('are PDFs or photos of up to 25 MB', async () => {
+    await edit({ receipts: [] });
+    await choose(file('notes.docx', 'application/msword'), file('roof.pdf'));
+    expect(within(dialog()).getByRole('alert').textContent).toBe(
+      'Choose a PDF, or a photo as JPG or PNG.',
+    );
+    expect(receipts()).toEqual(['roof.pdf']);
+    const large = file('large.pdf');
+    Object.defineProperty(large, 'size', { value: 26 * 1024 * 1024 });
+    await choose(large);
+    expect(within(dialog()).getByRole('alert').textContent).toBe('A file can have up to 25 MB.');
+    await choose(file('more.pdf'));
+    expect(within(dialog()).queryByRole('alert')).toBeNull();
+    expect(receipts()).toEqual(['roof.pdf', 'more.pdf']);
   });
 });

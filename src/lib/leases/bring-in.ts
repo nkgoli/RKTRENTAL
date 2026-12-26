@@ -4,6 +4,7 @@ import { heldPaymentRef, toCents } from '@/lib/ledger/core';
 import { holdDeposit } from '@/lib/ledger/held-deposit';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { ensureRentCharges, lockLedger } from '@/lib/ledger/store';
+import { removeStored } from '@/lib/storage/remove';
 import { lockTenantContacts, matchingTenantContacts } from '@/lib/tenants/identity';
 import type { NewTenant, SignedLease } from './bring-in-fields';
 import { recordLeaseEvents } from './events';
@@ -227,16 +228,6 @@ export async function removeBroughtIn(
       storageKeys: files.map(({ storageKey }) => storageKey),
     };
   });
-  if (storageKeys.length) {
-    const remove = removeBytes ?? (await storageRemover());
-    // Nobody can reach a file that is left over; the lease is gone either way.
-    await Promise.all(storageKeys.map((key) => remove(key).catch(() => undefined)));
-  }
+  await removeStored(storageKeys, removeBytes);
   return removed;
-}
-
-async function storageRemover() {
-  const { getStorage } = await import('@/lib/storage/config');
-  const storage = getStorage();
-  return (key: string) => storage.delete(key);
 }

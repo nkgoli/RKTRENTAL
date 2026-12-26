@@ -18,6 +18,9 @@ const lookup: TargetLookup = {
   async unitExists({ unitId, organizationId }) {
     return unitId === 'unit-1' && organizationId === 'org-1';
   },
+  async expenseExists({ expenseId, organizationId }) {
+    return expenseId === 'expense-1' && organizationId === 'org-1';
+  },
 };
 const session = {
   subjectId: 'u1',

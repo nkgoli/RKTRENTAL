@@ -221,7 +221,8 @@ export default async function DocumentsPage({
 
   const [rows, leaseTargets, propertyTargets, unitTargets] = await Promise.all([
     db.document.findMany({
-      where: { organizationId: session.organizationId },
+      // Receipts are with their costs.
+      where: { organizationId: session.organizationId, expenseId: null },
       include: {
         lease: {
           omit: agreementText,
@@ -280,7 +281,7 @@ export default async function DocumentsPage({
   const libraryFiles: LibraryDocument[] = rows.map((row) => ({
     id: row.id,
     name: row.name,
-    kind: row.kind,
+    kind: row.kind as LibraryDocumentKind,
     mimeType: row.mimeType,
     sizeBytes: Number(row.sizeBytes),
     createdAt: row.createdAt,

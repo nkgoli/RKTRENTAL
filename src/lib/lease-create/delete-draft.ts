@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { removeStored } from '@/lib/storage/remove';
 
 /** What a draft carries that decides whether it may be deleted. */
 export type DraftDeletionFacts = {
@@ -146,11 +147,7 @@ export async function deleteLeaseDraft(
   });
   if (!result.ok) return result;
   const { storageKeys, ...deleted } = result;
-  if (storageKeys.length) {
-    const remove = removeBytes ?? (await defaultRemover());
-    // Unreferenced bytes are harmless; a failed removal must not undo a committed delete.
-    await Promise.all(storageKeys.map((key) => remove(key).catch(() => undefined)));
-  }
+  await removeStored(storageKeys, removeBytes);
   return deleted;
 }
 
@@ -167,10 +164,4 @@ export async function draftRenewalSources(
   return new Map(
     rows.filter((row) => row.renewId).map((row) => [row.leaseId, row.renewId as string]),
   );
-}
-
-async function defaultRemover() {
-  const { getStorage } = await import('@/lib/storage/config');
-  const storage = getStorage();
-  return (key: string) => storage.delete(key);
 }

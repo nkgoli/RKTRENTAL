@@ -91,7 +91,8 @@ export function memoryRepo(): DocumentRepository & { rows: StoredDocument[] } {
           r.organizationId === orgId &&
           ((target.kind === 'lease' && r.leaseId === target.id) ||
             (target.kind === 'property' && r.propertyId === target.id) ||
-            (target.kind === 'unit' && r.unitId === target.id)),
+            (target.kind === 'unit' && r.unitId === target.id) ||
+            (target.kind === 'expense' && r.expenseId === target.id)),
       );
     },
     async findById(orgId, id) {

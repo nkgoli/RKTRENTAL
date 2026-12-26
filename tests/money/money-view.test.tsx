@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   removeCost: vi.fn(),
   saveLoan: vi.fn(),
   removeLoan: vi.fn(),
+  saveRepeating: vi.fn(),
+  stopRepeating: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => window.location.pathname,
@@ -24,12 +26,14 @@ vi.mock('@/app/(manager)/returns/actions', () => ({
   removeExpenseAction: mocks.removeCost,
   saveMortgageAction: mocks.saveLoan,
   removeMortgageAction: mocks.removeLoan,
+  saveRepeatingAction: mocks.saveRepeating,
+  stopRepeatingAction: mocks.stopRepeating,
 }));
 
 import { MoneyView } from '@/components/money/MoneyView';
 import { follow } from '@/components/shell/go';
 import { ToastProvider } from '@/components/ui';
-import type { ExpenseView } from '@/lib/expenses/view';
+import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
 import type { Money } from '@/lib/money/books';
 import { pressButton } from '../press';
 import { cedar, money } from './sample';
@@ -45,6 +49,35 @@ const lock: ExpenseView = {
   vendor: 'Keyline Services',
   description: 'New front lock',
   upcoming: false,
+  repeatingCostId: null,
+  receipts: [],
+};
+
+/** Paid every month for the house, and once a year for the building. */
+const pest: RepeatingView = {
+  id: 'every-month',
+  propertyId: 'elm',
+  propertyName: '18 Elm Street',
+  category: 'REPAIRS',
+  amountCents: 4_500,
+  vendor: null,
+  description: 'Pest control',
+  everyMonths: 1,
+  startsOn: '2026-10-05',
+  nextOn: '2027-01-05',
+  endsOn: null,
+};
+const policy: RepeatingView = {
+  ...pest,
+  id: 'every-year',
+  propertyId: 'maple',
+  propertyName: 'Maple Court',
+  category: 'INSURANCE',
+  amountCents: 240_000,
+  vendor: 'Plain Insurance',
+  description: null,
+  everyMonths: 12,
+  nextOn: '2027-11-02',
 };
 
 beforeEach(() => {
@@ -67,6 +100,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 function show(address = '/money', books: Money = money()) {
@@ -326,6 +360,7 @@ describe('costs', () => {
         category: 'UTILITIES',
         amount: '42.10',
         occurredOn: '2026-12-24',
+        everyMonths: '',
         vendor: '',
         description: '',
       },
@@ -422,6 +457,127 @@ describe('costs', () => {
     expect(elm.getByRole('textbox', { name: 'Amount' })).toHaveProperty('value', '12');
     await userEvent.click(elm.getByRole('button', { name: 'Cancel' }));
     expect(elm.queryByRole('heading', { name: 'New cost' })).toBeNull();
+  });
+});
+
+describe('costs that repeat', () => {
+  const books = () => money({ repeating: [pest, policy] });
+
+  it('stand beside the property with what is due next, if there are any', async () => {
+    show('/money', books());
+    expect(part('Repeating costs', 'All homes')).toEqual([
+      'Repeating costs',
+      '18 Elm Street$45 a monthRepairs · Pest control · Next Jan 5, 2027',
+      'Maple Court$2,400 a yearInsurance · Plain Insurance · Next Nov 2, 2027',
+    ]);
+    await userEvent.click(screen.getByRole('link', { name: '18 Elm Street' }));
+    expect(part('Repeating costs', '18 Elm Street')).toEqual([
+      'Repeating costs',
+      'Repairs$45 a monthPest control · Next Jan 5, 2027',
+    ]);
+    cleanup();
+    show('/money?property=elm');
+    expect(screen.queryByRole('heading', { name: 'Repeating costs' })).toBeNull();
+  });
+
+  it('are changed from their next time on, or stopped', async () => {
+    mocks.saveRepeating.mockResolvedValue({ saved: true });
+    mocks.stopRepeating.mockResolvedValue(undefined);
+    mocks.load.mockResolvedValue(books());
+    show('/money?property=elm', books());
+    const elm = beside('18 Elm Street');
+    const open = () => userEvent.click(elm.getByRole('button', { name: /^Repairs\$45 a month/ }));
+    await open();
+    expect(elm.getByRole('heading', { name: 'Repeating cost' })).toBeTruthy();
+    expect(elm.getByLabelText('Next')).toHaveProperty('value', '2027-01-05');
+    const amount = elm.getByRole('textbox', { name: 'Amount' });
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '50');
+    await pressButton('Save cost');
+    expect(sent(mocks.saveRepeating)).toEqual([
+      'every-month',
+      {
+        propertyId: 'elm',
+        category: 'REPAIRS',
+        amount: '50',
+        everyMonths: '1',
+        nextOn: '2027-01-05',
+        endsOn: '',
+        vendor: '',
+        description: 'Pest control',
+      },
+    ]);
+    expect(await screen.findByText('Cost saved')).toBeTruthy();
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+
+    mocks.load.mockResolvedValue(money());
+    await open();
+    await userEvent.click(elm.getByRole('button', { name: 'Stop repeating' }));
+    const sure = within(await screen.findByRole('dialog', { name: 'Stop repeating this cost?' }));
+    expect(sure.getByText('What was entered so far stays.')).toBeTruthy();
+    await userEvent.click(sure.getByRole('button', { name: 'Stop repeating' }));
+    expect(mocks.stopRepeating).toHaveBeenCalledWith('every-month');
+    expect(await screen.findByText('No longer repeats')).toBeTruthy();
+    expect(elm.queryByRole('heading', { name: 'Repeating costs' })).toBeNull();
+  });
+
+  it('are opened from one of them', async () => {
+    mocks.costs.mockResolvedValue({
+      costs: [{ ...lock, repeatingCostId: 'every-month' }],
+      more: false,
+    });
+    show('/money?property=elm', books());
+    await userEvent.click(button(/^Repairs\$750/));
+    await userEvent.click(await screen.findByRole('button', { name: /^Keyline Services/ }));
+    const elm = beside('18 Elm Street');
+    expect(elm.queryByRole('combobox', { name: 'Repeats' })).toBeNull();
+    await userEvent.click(elm.getByRole('button', { name: 'Change repeating cost' }));
+    expect(elm.queryByRole('heading', { name: 'Cost' })).toBeNull();
+    expect(elm.getByRole('heading', { name: 'Repeating cost' })).toBeTruthy();
+    // Back to the property without a change.
+    await userEvent.click(elm.getByRole('button', { name: 'Cancel' }));
+    expect(elm.getByRole('heading', { name: 'Repeating costs' })).toBeTruthy();
+  });
+});
+
+describe('the receipts of a cost', () => {
+  it('are kept with it, and show in the list that it has some', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (address: string, { method, body }: RequestInit) => {
+      const file = (body as FormData | undefined)?.get('file') as File | undefined;
+      asked.push([method, address, file?.name].filter(Boolean).join(' '));
+      return asked.length === 1
+        ? new Response(null, { status: 500 })
+        : Response.json({ file: { id: 'd2', name: 'lock.pdf' } });
+    });
+    mocks.saveCost.mockResolvedValue({ saved: true, id: 'cost-lock' });
+    mocks.costs.mockResolvedValue({
+      costs: [{ ...lock, receipts: [{ id: 'd1', name: 'key.png' }] }],
+      more: false,
+    });
+    show('/money?property=elm');
+    await userEvent.click(button(/^Repairs/));
+    const cost = await screen.findByRole('button', { name: /^Keyline Services/ });
+    expect(cost.querySelector('svg')).toBeTruthy();
+    await userEvent.click(cost);
+    const elm = beside('18 Elm Street');
+    expect(elm.getByRole('link', { name: 'key.png' }).getAttribute('href')).toBe(
+      '/api/files/d1/preview',
+    );
+    await userEvent.upload(
+      elm.getByLabelText('Add receipt'),
+      new File(['%PDF'], 'lock.pdf', { type: 'application/pdf' }),
+    );
+    await pressButton('Save cost');
+    expect(
+      await screen.findByText('The cost is saved, but not its receipts. Try again.'),
+    ).toBeTruthy();
+    // The books behind the form are right already, and the form is still there.
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+    await pressButton('Save cost');
+    expect(await screen.findByText('Cost saved')).toBeTruthy();
+    expect(asked).toEqual(['POST /api/files lock.pdf', 'POST /api/files lock.pdf']);
+    expect(mocks.load).toHaveBeenCalledTimes(2);
   });
 });
 

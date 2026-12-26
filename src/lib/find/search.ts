@@ -103,7 +103,7 @@ export async function search(
       orderBy: { name: 'asc' },
     }),
     client.document.findMany({
-      where: { organizationId, kind: { notIn: ['PHOTO', 'ID'] }, ...named },
+      where: { organizationId, kind: { notIn: ['PHOTO', 'ID', 'RECEIPT'] }, ...named },
       select: { id: true, name: true, unitId: true, lease: { select: { unitId: true } } },
       orderBy: { createdAt: 'desc' },
       take: LIMIT,

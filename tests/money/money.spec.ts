@@ -104,6 +104,70 @@ for (const [width, height] of [
       await expect(page).toHaveURL(/\/money$/);
     });
 
+    test('a cost comes back every month, and keeps its receipt', async ({ page }) => {
+      const { email, house, organizationId } = await start();
+      const month = monthKey(new Date());
+      await signInTo(page, `/money?property=${house}`, email, PASSWORD);
+      const elm = beside(page, 'Elm House');
+      await elm.getByRole('button', { name: 'Add' }).first().click();
+      await elm.getByRole('combobox', { name: 'Category' }).selectOption('HOA fees');
+      await elm.getByRole('textbox', { name: 'Amount' }).fill('120');
+      await elm.getByLabel('Date').fill(`${addMonths(month, -2)}-01`);
+      await elm.getByRole('combobox', { name: 'Repeats' }).selectOption('Every month');
+      await expect(elm.getByText('Adds 2 more up to today')).toBeVisible();
+      const receipt = 'Dues.pdf';
+      await elm.getByLabel('Add receipt').setInputFiles({
+        name: receipt,
+        mimeType: 'application/pdf',
+        buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
+      });
+      await expect(elm.getByText(receipt)).toBeVisible();
+      await check(page);
+      await elm.getByRole('button', { name: 'Save cost' }).click();
+      await expect(page.getByText('Cost added')).toBeVisible();
+      await expect(elm.getByText('−$120 left')).toBeVisible();
+      const repeats = (rate: RegExp) =>
+        elm.getByRole('button', { name: /^HOA fees/ }).filter({ hasText: rate });
+      await expect(repeats(/\$120 a month.*Next/)).toBeVisible();
+      await check(page);
+
+      // The first of them has the receipt.
+      await page.getByRole('button', { name: 'Show', exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`when=${addMonths(month, -2)}`));
+      await elm.getByRole('button', { name: /^HOA fees/, expanded: false }).click();
+      await elm.getByRole('button', { name: /Receipt, .*\$120/ }).click();
+      const paper = elm.getByRole('link', { name: receipt });
+      const opened = await page.request.get((await paper.getAttribute('href'))!);
+      expect([opened.status(), opened.headers()['content-type']]).toEqual([200, 'application/pdf']);
+      await check(page);
+
+      // It changes from its next time on, and stops without taking anything back.
+      await elm.getByRole('button', { name: 'Change repeating cost' }).click();
+      await expect(elm.getByRole('heading', { name: 'Repeating cost', exact: true })).toBeVisible();
+      await elm.getByRole('textbox', { name: 'Amount' }).fill('130');
+      await check(page);
+      await elm.getByRole('button', { name: 'Save cost' }).click();
+      await expect(page.getByText('Cost saved')).toBeVisible();
+      await repeats(/\$130 a month.*Next/).click();
+      await elm.getByRole('button', { name: 'Stop repeating' }).click();
+      const sure = page.getByRole('dialog', { name: 'Stop repeating this cost?' });
+      await expect(sure).toContainText('What was entered so far stays.');
+      await check(page);
+      await sure.getByRole('button', { name: 'Stop repeating' }).click();
+      await expect(page.getByText('No longer repeats')).toBeVisible();
+      await expect(elm.getByRole('heading', { name: 'Repeating costs' })).toHaveCount(0);
+      const entered = await db.expense.findMany({
+        where: { organizationId, propertyId: house },
+        orderBy: { occurredOn: 'asc' },
+        include: { receipts: true },
+      });
+      expect(entered.map(({ amount, receipts }) => [Number(amount), receipts.length])).toEqual([
+        [120, 1],
+        [120, 0],
+        [120, 0],
+      ]);
+    });
+
     test('a loan counts in every month since its first payment', async ({ page }) => {
       const { email, house } = await start();
       const month = monthKey(new Date());

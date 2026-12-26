@@ -89,13 +89,14 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
       });
     };
     type Tenant = Awaited<ReturnType<typeof tenant>>;
+    let homes = 100;
     /** A lease from January 2026 to the end of 2027 with rent of $1,850 on the 1st. */
     const lease = async (tenants: Tenant[], { unitId, ...over }: Record<string, unknown> = {}) => {
       const home =
         unitId ??
         (
           await client.unit.create({
-            data: { organizationId, propertyId: property.id, number: randomUUID().slice(0, 4) },
+            data: { organizationId, propertyId: property.id, number: String((homes += 1)) },
           })
         ).id;
       return client.lease.create({

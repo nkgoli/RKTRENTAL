@@ -44,13 +44,15 @@ export async function createLandlord(client: PrismaClient, now: Date) {
       postalCode: '78701',
     },
   });
+  // Always a number: one that begins with letters goes by its name alone.
+  let homes = 100;
   const home = async () =>
     (
       await client.unit.create({
         data: {
           organizationId,
           propertyId: property.id,
-          number: randomUUID().slice(0, 6),
+          number: String((homes += 1)),
           status: 'OCCUPIED',
         },
       })

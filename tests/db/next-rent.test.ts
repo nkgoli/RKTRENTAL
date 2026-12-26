@@ -40,10 +40,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the next rent (PostgreS
     monthlyRent?: string;
     status?: 'ACTIVE' | 'ENDED';
   };
+  let homes = 100;
   /** A tenant in a home of their own. */
   async function renter() {
     const { id: unitId } = await client.unit.create({
-      data: { organizationId, propertyId, number: randomUUID().slice(0, 6), status: 'OCCUPIED' },
+      data: { organizationId, propertyId, number: String((homes += 1)), status: 'OCCUPIED' },
     });
     const { id } = await client.tenant.create({ data: { organizationId, name: 'Alex Rivera' } });
     const lease = async (terms: Terms) =>

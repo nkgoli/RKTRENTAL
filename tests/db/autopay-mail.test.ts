@@ -73,7 +73,7 @@ async function landlord(client: PrismaClient) {
 }
 type Mail = { subject: string; body: string; recipient: string };
 const subjects = (mails: Mail[]) =>
-  mails.map(({ subject }) => subject.replace(/Maple Court · (Unit )?\w+/, 'the home')).sort();
+  mails.map(({ subject }) => subject.replace(/Maple Court · Unit \d+/, 'the home')).sort();
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', () => {
   const prisma = new PrismaClient();

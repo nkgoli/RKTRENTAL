@@ -59,6 +59,7 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
   '/apply/[token]/email': { nobodys: 'It shows an email that a sandbox doesn’t send.' },
   '/condition': { works: ['tenant'], send: (of) => ({ query: { lease: of.lease.signed } }) },
   '/dashboard': {},
+  '/deposit': { works: ['neighbor'], send: (of) => ({ query: { lease: of.lease.settled } }) },
   '/documents': [
     {},
     { send: (of) => ({ query: { ...place(of), file: of.file.lease } }) },
@@ -93,6 +94,10 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
     {
       send: (of) => ({ path: `/leases/${of.lease.gone}/condition`, query: { at: 'move-out' } }),
     },
+  ],
+  '/leases/[id]/deposit': [
+    { send: (of) => ({ path: `/leases/${of.lease.gone}/deposit` }) },
+    { send: (of) => ({ path: `/leases/${of.lease.settled}/deposit` }) },
   ],
   '/leases/[id]/ledger': [
     {

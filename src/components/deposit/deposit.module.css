@@ -1,0 +1,232 @@
+/* A deposit statement: its lines on the left, and what happens with it beside them. */
+.page {
+  min-width: 0;
+}
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+}
+.sheet,
+.side {
+  border: 1px solid var(--rr-border);
+  border-radius: var(--rr-card-radius);
+  background: var(--design-surface);
+}
+.sheet {
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.part {
+  padding: 12px 24px 16px;
+}
+.part + .part {
+  border-top: 1px solid var(--rr-border);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+}
+.head h2,
+.where h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+}
+.part :is(dl, p) {
+  margin: 0;
+}
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  padding-block: 8px;
+}
+.row dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.row dd {
+  flex: none;
+  margin: 0;
+}
+/* A deduction opens where its name stands. */
+.row dt > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.row dt > button:hover {
+  text-decoration-color: var(--design-primary);
+}
+.page small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.row small {
+  margin-top: 2px;
+}
+.row small :is(a, button) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--design-text);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.row small a > svg {
+  margin-right: 3px;
+  vertical-align: -2px;
+}
+.total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 0;
+  padding: 16px 24px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+  letter-spacing: -0.01em;
+}
+.words {
+  display: grid;
+  gap: 8px;
+  padding-block: 8px;
+}
+
+/* ---------- What happens with it ---------- */
+.side {
+  position: sticky;
+  top: 88px;
+  display: grid;
+  gap: 16px;
+  padding: 16px 24px 24px;
+}
+.side dl {
+  margin: 0;
+}
+.side dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 6px;
+}
+.side dt {
+  flex: none;
+  color: var(--design-muted);
+}
+.side dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.side dd small {
+  overflow-wrap: anywhere;
+}
+.side .wrong {
+  color: var(--late);
+}
+.where address {
+  margin-top: 4px;
+  font-style: normal;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.where small {
+  margin-top: 4px;
+}
+.where .words {
+  padding-block: 8px 0;
+}
+.do {
+  display: grid;
+  gap: 8px;
+}
+.do p {
+  margin: 0;
+}
+
+/* ---------- Before it is sent, for the last time ---------- */
+.last {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.last > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+}
+.last dt {
+  flex: none;
+  color: var(--design-muted);
+}
+.last dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side {
+    position: static;
+  }
+}
+@media (max-width: 900px) {
+  .part,
+  .total,
+  .side {
+    padding-inline: 16px;
+  }
+}
+
+/* On a tenant's page everything goes from edge to edge. */
+.flat .body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.flat :is(.sheet, .side) {
+  position: static;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+.flat .sheet:first-child {
+  border-top: 0;
+}
+.flat :is(.part, .total, .side) {
+  padding-inline: var(--rr-side);
+}

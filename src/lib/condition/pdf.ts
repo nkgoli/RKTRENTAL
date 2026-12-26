@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { addressText, listText, longDate } from '@/lib/lease-create/format';
+import { listText, longDate, placeText } from '@/lib/lease-create/format';
 import { landlordIn } from '@/lib/leases/landlord';
 import {
   columnWidth,
@@ -34,10 +34,46 @@ type Content = {
 };
 
 const SIGNS: Record<Side, string> = { LANDLORD: 'Landlord', TENANT: 'Tenant' };
+type Photos = ReadonlyMap<string, WebPicture>;
+
+/** What was added to a room, the photos first. */
+export function shownIn(
+  entries: readonly Pick<Entry, 'photo' | 'text' | 'by' | 'on'>[],
+  photos: Photos,
+): Shown[] {
+  const inOrder = [
+    ...entries.filter(({ photo }) => photo),
+    ...entries.filter(({ photo }) => !photo),
+  ];
+  return inOrder.map(({ photo, text, by, on }) => {
+    const label = `${by}, ${formatDate(new Date(on))}`;
+    const picture = photo && photos.get(photo);
+    return picture
+      ? { photo: picture, label }
+      : { text: text ?? 'This photo can’t be opened.', label };
+  });
+}
+
+/** What a room was like at first and at the end, beside each other. */
+export async function drawThenAndNow(paper: Paper, then: Shown[], now: Shown[]): Promise<void> {
+  const none: Shown = { text: '', label: 'Nothing added' };
+  const beside = Array.from({ length: Math.max(then.length, now.length, 1) }, (_, row) => row);
+  const top = paper.y;
+  paper.lines([AT_NAME.MOVE_IN], LEFT, STYLES.strong);
+  paper.y = top;
+  paper.lines([AT_NAME.MOVE_OUT], LEFT + columnWidth(2) + COLUMN_GAP, STYLES.strong);
+  paper.y -= 4;
+  await paper.pairs(
+    beside.map((row) => [
+      then[row] ?? (row ? undefined : none),
+      now[row] ?? (row ? undefined : none),
+    ]),
+  );
+}
 
 export async function conditionPdf(
   content: Content,
-  photos: ReadonlyMap<string, WebPicture>,
+  photos: Photos,
   now: Date,
 ): Promise<Uint8Array> {
   const { at, home, address, landlord, tenants, day, report } = await printable(content);
@@ -59,40 +95,13 @@ export async function conditionPdf(
   ]);
   paper.rule(paper.y);
 
-  const shown = ({ photo, text, by, on }: Entry): Shown => {
-    const label = `${by}, ${formatDate(new Date(on))}`;
-    const picture = photo && photos.get(photo);
-    return picture
-      ? { photo: picture, label }
-      : { text: text ?? 'This photo can’t be opened.', label };
-  };
-  const inOrder = (entries: Entry[]) => [
-    ...entries.filter(({ photo }) => photo),
-    ...entries.filter(({ photo }) => !photo),
-  ];
   for (const { name, entries, before } of report.rooms) {
-    const [then, now] = [inOrder(before), inOrder(entries)].map((all) => all.map(shown));
+    const [then, now] = [shownIn(before, photos), shownIn(entries, photos)];
     const some = [...then, ...now];
     paper.heading(name, some.some((one) => 'photo' in one) ? 220 : 50);
     if (!some.length) paper.lines(['Nothing added'], LEFT, STYLES.small);
-    else if (at === 'MOVE_IN') {
-      const beside = Array.from({ length: Math.ceil(now.length / 2) }, (_, row) => row * 2);
-      await paper.pairs(beside.map((first) => [now[first], now[first + 1]] as const));
-    } else {
-      const none: Shown = { text: '', label: 'Nothing added' };
-      const beside = Array.from({ length: Math.max(then.length, now.length) }, (_, row) => row);
-      const top = paper.y;
-      paper.lines([AT_NAME.MOVE_IN], LEFT, STYLES.strong);
-      paper.y = top;
-      paper.lines([AT_NAME.MOVE_OUT], LEFT + columnWidth(2) + COLUMN_GAP, STYLES.strong);
-      paper.y -= 4;
-      await paper.pairs(
-        beside.map((row) => [
-          then[row] ?? (row ? undefined : none),
-          now[row] ?? (row ? undefined : none),
-        ]),
-      );
-    }
+    else if (at === 'MOVE_IN') await paper.inTwos(now);
+    else await drawThenAndNow(paper, then, now);
   }
 
   // Who has confirmed it in the app, and a line for everybody else.
@@ -124,6 +133,23 @@ export async function conditionPdf(
 /** Wide enough to see a scratch; smaller where there are very many. */
 const sizeFor = (count: number) => (count > 120 ? 700 : 1000);
 const AT_ONCE = 4;
+
+/** Stored photos as they fit on paper. One that can't be read is left out. */
+export async function picturesOf(
+  files: readonly { id: string; storageKey: string }[],
+  storage: Pick<StorageAdapter, 'get'>,
+): Promise<Map<string, WebPicture>> {
+  const pictures = new Map<string, WebPicture>();
+  for (let from = 0; from < files.length; from += AT_ONCE)
+    await Promise.all(
+      files.slice(from, from + AT_ONCE).map(async ({ id, storageKey }) => {
+        const kept = await storage.get(storageKey);
+        const picture = kept && (await webPictures(kept.body, [sizeFor(files.length)]));
+        if (picture) pictures.set(id, picture[0]);
+      }),
+    );
+  return pictures;
+}
 
 /** The report as a file, for whoever may see it. */
 export async function conditionFile(
@@ -168,26 +194,10 @@ export async function conditionFile(
       select: { id: true, storageKey: true },
     }),
   ]);
-  const photos = new Map<string, WebPicture>();
-  for (let from = 0; from < files.length; from += AT_ONCE)
-    await Promise.all(
-      files.slice(from, from + AT_ONCE).map(async ({ id, storageKey }) => {
-        const kept = await storage.get(storageKey);
-        const picture = kept && (await webPictures(kept.body, [sizeFor(files.length)]));
-        if (picture) photos.set(id, picture[0]);
-      }),
-    );
-  const { property, number, isImplicit } = lease.unit;
   const content: Content = {
     at,
     home,
-    address: [
-      // Many a single house goes by its street.
-      property.name !== property.street && property.name,
-      addressText(property, isImplicit ? null : number),
-    ]
-      .filter(Boolean)
-      .join(', '),
+    address: placeText(lease.unit),
     landlord: landlordIn(lease.termsSnapshot).name || office.name,
     tenants,
     day,
@@ -195,6 +205,6 @@ export async function conditionFile(
   };
   return {
     name: `${home} ${AT_NAME[at].toLowerCase()} condition.pdf`,
-    body: await conditionPdf(content, photos, now),
+    body: await conditionPdf(content, await picturesOf(files, storage), now),
   };
 }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ConditionLine } from '@/lib/condition/core';
+import { isoDay, type DepositLine } from '@/lib/deposits/core';
 import { wordsOf } from '../support/line';
 
 const fixture = vi.hoisted(() => ({
@@ -24,6 +25,8 @@ const fixture = vi.hoisted(() => ({
   mails: [] as Record<string, unknown>[],
   /** The condition reports of those who live there. */
   condition: [] as ConditionLine[],
+  /** What is held of theirs, or what became of it. */
+  deposit: null as (DepositLine & { recorded: boolean }) | null,
   asked: [] as unknown[],
 }));
 const rowProps = vi.hoisted(() => [] as Record<string, unknown>[]);
@@ -56,6 +59,12 @@ vi.mock('@/lib/condition/load', () => ({
   conditionOf: async (...asked: unknown[]) => {
     fixture.asked.push(asked);
     return fixture.condition;
+  },
+}));
+vi.mock('@/lib/deposits/load', () => ({
+  depositOf: async (...asked: unknown[]) => {
+    fixture.asked.push(asked);
+    return fixture.deposit;
   },
 }));
 vi.mock('@/lib/esign/service', () => ({
@@ -202,6 +211,7 @@ beforeEach(() => {
     mode: 'off',
     mails: [],
     condition: [],
+    deposit: null,
     asked: [],
   });
   fixture.lease = {
@@ -539,7 +549,7 @@ describe('lease workspace', () => {
     expect(text(section)).toContain('Condition Move-in Waiting for tenant Move-out Not started');
     expect(section).toContain('href="/leases/lease-1/condition?at=move-in"');
     expect(section).toContain('href="/leases/lease-1/condition?at=move-out"');
-    expect(fixture.asked.at(-1)).toEqual([
+    expect(fixture.asked).toContainEqual([
       { organizationId: 'org-1', side: 'LANDLORD', id: 'user-owner' },
       'lease-1',
     ]);
@@ -549,6 +559,44 @@ describe('lease workspace', () => {
     fixture.lease.status = 'DRAFT';
     await render();
     expect(fixture.asked).toEqual([]);
+  });
+
+  it('says what is held of the deposit, and later what became of it', async () => {
+    const seen = async (deposit: Partial<DepositLine & { recorded: boolean }>) => {
+      fixture.deposit = {
+        leaseId: 'lease-1',
+        who: ['Alex Rivera'],
+        left: null,
+        due: null,
+        cents: 210_000,
+        short: 0,
+        sent: null,
+        recorded: true,
+        ...deposit,
+      };
+      const html = await render();
+      return html.slice(html.indexOf('id="lease-deposit"')).split('</section>')[0];
+    };
+    expect(await render()).not.toContain('id="lease-deposit"');
+    const section = await seen({});
+    expect(text(section).trim()).toMatch(/Deposit Statement .*Held \$2,100\.00$/);
+    expect(section).toContain('href="/leases/lease-1/deposit"');
+    const now = { now: expect.any(Date) };
+    expect(fixture.asked).toContainEqual(['org-1', 'lease-1', now]);
+    expect(text(await seen({ recorded: false })).trim()).toMatch(/Held Not recorded$/);
+    const open = await seen({ left: '2026-12-20', due: isoDay(new Date()) });
+    expect(text(open).trim()).toMatch(/Held \$2,100\.00 Return by \w+ \d+, 20\d\d$/);
+    expect(open).not.toContain('past');
+    expect(await seen({ left: '2026-11-20', due: '2026-12-20' })).toMatch(
+      /<dd class="[^"]*past[^"]*">Dec 20, 2026<\/dd>/,
+    );
+    const sent = { due: null, sent: '2027-01-04' };
+    expect(text(await seen({ ...sent, cents: 76_250 })).trim()).toMatch(
+      /Returned \$762\.50 Sent Jan 4, 2027$/,
+    );
+    expect(text(await seen({ ...sent, cents: 0, short: 15_000 })).trim()).toMatch(
+      /Still owed \$150\.00 Sent Jan 4, 2027$/,
+    );
   });
 
   it('heads the lease with its term, place, rent, payments state and an expiry warning', async () => {

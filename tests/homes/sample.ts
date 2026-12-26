@@ -1,4 +1,5 @@
 import type { At, ConditionLine, Side } from '@/lib/condition/core';
+import type { DepositLine } from '@/lib/deposits/core';
 import type { Building, Home, HomeLease, Homes, OpenRepair } from '@/lib/homes/types';
 import type { Today } from '@/lib/today/tasks';
 
@@ -21,6 +22,18 @@ export const condition = (
     confirmed: { LANDLORD: null, TENANT: null, ...confirmed },
     closed: Boolean(confirmed.LANDLORD && confirmed.TENANT),
   },
+  ...over,
+});
+
+/** The deposit of somebody who left a few days ago, which waits to go back. */
+export const deposit = (over: Partial<DepositLine> = {}): DepositLine => ({
+  leaseId: 'lease-1',
+  who: ['Alex Rivera'],
+  left: '2026-12-20',
+  due: '2027-01-19',
+  cents: 185_000,
+  short: 0,
+  sent: null,
   ...over,
 });
 
@@ -55,6 +68,7 @@ export const home = (id: string, over: Partial<Home> = {}): Home => ({
   draft: null,
   repairs: [],
   condition: [],
+  deposits: [],
   applicants: 0,
   applied: null,
   chosen: null,

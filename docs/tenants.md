@@ -102,6 +102,16 @@ back. **Home** leads there around both days, and **Your lease** at any time.
 - When you leave, the photos from the day you moved in are beside the new ones.
   **PDF** saves all of it.
 
+## Your deposit (`/deposit`)
+
+- Once your last day is near, **Home** asks for your new address. That is where
+  your deposit and the letter about it go.
+- After you left, your manager sends a statement: what was held, any rent that
+  was open, what was taken off and why, with the receipts, and what goes back to
+  you, how and when. You get it by email, and **Letter** keeps it as a PDF.
+- If something in it is wrong, answer the email. Your manager can reopen the
+  statement and send a new one.
+
 ## Repairs (`/repairs`)
 
 - **Report a repair** asks on one page what it is, where, what happened and how

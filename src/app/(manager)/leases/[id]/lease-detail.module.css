@@ -139,7 +139,8 @@
   line-height: 32px;
   letter-spacing: -0.01em;
 }
-.figures b[data-late] {
+.figures b[data-late],
+.past {
   color: var(--late);
 }
 .figures dd span {

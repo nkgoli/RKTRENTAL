@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { runAutopay } from '@/lib/autopay/round';
 import { db } from '@/lib/db/client';
+import { remindOfDeposits } from '@/lib/deposits/news';
 import { enterDueCosts } from '@/lib/expenses/repeats';
 import { addDueLateFees } from '@/lib/ledger/automatic-fees';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
@@ -49,6 +50,7 @@ const STEPS: readonly [trouble: string, step: () => Promise<unknown>][] = [
   // The emails say what is unpaid.
   ['Late fees could not be added', () => addDueLateFees()],
   ['Automatic emails failed', () => sendDueNotices()],
+  ['Deposit reminders failed', async () => isDaytime(new Date()) && remindOfDeposits()],
   ['Repeating costs could not be entered', () => enterDueCosts()],
 ];
 

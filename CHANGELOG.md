@@ -104,6 +104,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The sample loans have amounts and rates that fit their payments, and all buildings but one a value, so **Taxes** shows a year that is nearly complete.
 - Two vacant homes are listed, with photos and a question each. The large demo lists every vacant home.
 - The sample tenant has a report on how the home was at the move-in. The large demo has more of them, not all confirmed yet.
+- The large demo has deposit statements of the last to leave, one of them still open.
 - `npm run db:seed` leaves sample data that is there already alone. It used to put back whatever had been changed. To start over, run `npm run db:reset` first, or `scripts\start.ps1 -ResetDatabase` on Windows.
 - **Renewals ahead** on Home reads **1 day** for a lease that ends tomorrow and **Ends today** on its last day. It used to say "1 days" and "0 days".
 
@@ -157,6 +158,8 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - A deposit no longer counts as rent or income. Money, Returns, its export and the Returns tab of a property leave it out, and so do their rates. A month in which somebody moved in used to look better than it was.
 - When only a part of two deposits goes back, it is always taken off the same one. Which one it was could change from one page to the next, and the rent that was earned with it.
+- What is kept of a deposit counts as income once its statement is sent, in Money, Returns and Taxes. It had to be added by hand.
+- A payment or a charge that a sent statement has counted can't be changed until the statement is reopened.
 
 ### Expenses
 
@@ -226,6 +229,10 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - At a move-out the photos from the move-in stand beside the new ones.
 - The other side is emailed about a confirmation, and Today lists what waits for yours.
 - **PDF** has all of it, for both sides.
+- When everybody has left, their deposit waits on Today until its **statement** is sent: what you hold, what they didn't pay, and what you take off, with the room and a receipt. It says what goes back, and by which day the lease or the state wants it.
+- **Send** settles the ledger, emails the statement to the tenants and keeps it as a letter, with the photos of those rooms from both moves and the receipts. It has the words that Florida, Michigan and Massachusetts ask for. **Reopen** takes all of it back.
+- Tenants say where their deposit should go, and read their statement on their phone.
+- Managers are emailed a week before the last day.
 - New migration `20261227120000_condition_and_deposits`.
 
 ### Applicants and documents

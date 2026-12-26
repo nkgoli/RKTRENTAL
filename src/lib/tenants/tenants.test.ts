@@ -138,6 +138,7 @@ function fakeTx(overrides: Record<string, unknown>) {
     leaseTenant: { create: vi.fn() },
     lease: {
       findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
       create: vi.fn().mockResolvedValue({ id: 'l-new' }),
       update: vi.fn(),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),

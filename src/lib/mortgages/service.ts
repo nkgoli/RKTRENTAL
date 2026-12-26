@@ -82,7 +82,9 @@ async function recordsBegin(
       FROM "Payment" paid
       JOIN "Lease" l ON l.id = paid."leaseId" AND l."organizationId" = paid."organizationId"
       JOIN "Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
-      WHERE paid."organizationId" = ${organizationId} AND paid.status = 'SUCCEEDED'
+      WHERE paid."organizationId" = ${organizationId}
+        -- A deposit was there as well, also once it went back.
+        AND (paid.status = 'SUCCEEDED' OR paid."depositReturnId" IS NOT NULL)
         AND u."propertyId" IN (${ids})
       GROUP BY 1
     ) rent ON rent."propertyId" = p.id

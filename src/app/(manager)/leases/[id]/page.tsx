@@ -21,10 +21,12 @@ import { workspaceTabHref } from '@/components/workspace/routes';
 import { requireManagerRole } from '@/lib/auth/access';
 import { AT_NAME, conditionPath, progressText } from '@/lib/condition/core';
 import { conditionOf } from '@/lib/condition/load';
+import { depositPath, isoDay } from '@/lib/deposits/core';
+import { depositOf } from '@/lib/deposits/load';
 import { signerMails } from '@/lib/esign/notify';
 import { SIGNED_LEASE_NAME } from '@/lib/esign/service';
 import { loadLeaseDraft } from '@/lib/lease-create/drafts';
-import { usd } from '@/lib/homes/look';
+import { fullDay, usd } from '@/lib/homes/look';
 import { moveInCharges } from '@/lib/lease-create/lease-summary';
 import { ensureRentCharges, leaseLedger, periodLabel, takesPayment } from '@/lib/ledger';
 import { isRemovable, leavingWith } from '@/lib/leases/bring-in';
@@ -32,6 +34,7 @@ import { dateInput } from '@/lib/leases/core';
 import { leavingDates } from '@/lib/leases/close';
 import { goesOn, neverStarted, nextStart, spanOf } from '@/lib/leases/current';
 import { payableLeases } from '@/lib/ledger/received';
+import { formatMoney } from '@/lib/ledger/statement';
 import { rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
 import { eventText } from '@/lib/leases/events';
 import { listedTerm, money, term } from '@/lib/leases/format';
@@ -179,10 +182,13 @@ export default async function LeaseDetailPage({
     !lease.payments.length;
 
   const activeTab = LEASE_TABS.find((tab) => tab.key === query.tab)?.key ?? 'overview';
-  const condition =
+  const [condition, deposit] =
     activeTab === 'overview' && lease.status !== 'DRAFT'
-      ? await conditionOf({ organizationId, side: 'LANDLORD', id: session.subjectId }, lease.id)
-      : [];
+      ? await Promise.all([
+          conditionOf({ organizationId, side: 'LANDLORD', id: session.subjectId }, lease.id),
+          depositOf(organizationId, lease.id, { now }),
+        ])
+      : [[], null];
   // Derive scope from the authorized lease, never from caller-supplied IDs.
   const scoped = Boolean(query.propertyId || query.unitId);
   const returnScope = query.unitId ? 'unit' : scoped ? 'property' : undefined;
@@ -471,6 +477,42 @@ export default async function LeaseDetailPage({
                 </dd>
               </div>
             ))}
+          </dl>
+        </section>
+      )}
+      {deposit && (
+        <section aria-labelledby="lease-deposit">
+          <CardHead title="Deposit" id="lease-deposit">
+            <GoLink href={depositPath('LANDLORD', lease.id)}>Statement</GoLink>
+          </CardHead>
+          <dl className="kv">
+            {deposit.sent ? (
+              <>
+                <div>
+                  <dt>{deposit.short ? 'Still owed' : 'Returned'}</dt>
+                  <dd>{formatMoney(deposit.short || deposit.cents)}</dd>
+                </div>
+                <div>
+                  <dt>Sent</dt>
+                  <dd>{fullDay(deposit.sent)}</dd>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <dt>Held</dt>
+                  <dd>{deposit.recorded ? formatMoney(deposit.cents) : 'Not recorded'}</dd>
+                </div>
+                {deposit.due && (
+                  <div>
+                    <dt>Return by</dt>
+                    <dd className={deposit.due < isoDay(now) ? styles.past : undefined}>
+                      {fullDay(deposit.due)}
+                    </dd>
+                  </div>
+                )}
+              </>
+            )}
           </dl>
         </section>
       )}

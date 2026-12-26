@@ -11,6 +11,8 @@ import {
   autopayOnMail,
   autopayPaidMail,
   conditionMail,
+  depositDueMail,
+  depositMail,
   inviteMail,
   leaseEndMail,
   offerMail,
@@ -266,6 +268,74 @@ describe('emails about how a home was', () => {
     });
     // Managers have no switch for these.
     expect(done).not.toHaveProperty('footer');
+  });
+});
+
+describe('emails about a deposit', () => {
+  const reader = { name: 'Alex Rivera', place: 'Maple Court 4B', from: 'Harbor Homes' };
+  const lines = [
+    { label: 'Security deposit', value: '$1,850.00' },
+    { label: 'Broken window (Living room)', value: '−$180.00' },
+  ];
+  const told = (over: Partial<Parameters<typeof depositMail>[0]> = {}) =>
+    depositMail({
+      ...{ ...reader, origin: 'https://rentals.example', path: '/deposit?lease=l1' },
+      ...{ back: '$1,670.00', short: null, lines, paid: 'Check 1042, January 4, 2027' },
+      ...{ words: null, ...over },
+    });
+
+  it('have the whole statement in them', () => {
+    expect(told()).toMatchObject({
+      subject: 'Deposit statement for Maple Court 4B',
+      heading: 'Your deposit statement',
+      name: 'Alex Rivera',
+      text: ['Harbor Homes returned $1,670.00 to you.'],
+      facts: [
+        { label: 'Home', value: 'Maple Court 4B' },
+        ...lines,
+        { label: 'Returned', value: '$1,670.00' },
+        { label: 'Paid', value: 'Check 1042, January 4, 2027' },
+      ],
+      action: { label: 'View statement', url: 'https://rentals.example/deposit?lease=l1' },
+      mark: 'paid',
+      from: 'Harbor Homes',
+    });
+    // Somebody without a login has nowhere to go from here.
+    expect(told({ origin: null })).not.toHaveProperty('action');
+  });
+
+  it('say what is still owed, and what the law wants them to read', () => {
+    const short = told({ back: null, paid: null, short: '$150.00', words: 'You must respond.' });
+    expect(short).toMatchObject({
+      text: ['Your deposit didn’t cover everything: $150.00 is still owed.', 'You must respond.'],
+      mark: 'late',
+    });
+    expect(short.facts!.at(-1)).toEqual({ label: 'Still owed', value: '$150.00' });
+    expect(told({ back: null, paid: null })).toMatchObject({
+      text: ['Your deposit is settled. Nothing more is owed on either side.'],
+      facts: [{ label: 'Home', value: 'Maple Court 4B' }, ...lines],
+      mark: 'soon',
+    });
+  });
+
+  it('remind the landlord while there is time', () => {
+    const mail = depositDueMail({
+      ...{ ...reader, name: '', from: 'RocketRental', origin: 'https://rentals.example' },
+      ...{ tenants: 'Alex Rivera and Mia Chen', held: '$1,850.00', path: '/leases/l1/deposit' },
+      due: new Date('2027-01-30T00:00:00Z'),
+    });
+    expect(mail).toMatchObject({
+      subject: 'Deposit due back by January 30: Maple Court 4B',
+      heading: 'Return the deposit by January 30',
+      facts: [
+        { label: 'Home', value: 'Maple Court 4B' },
+        { label: 'Tenant', value: 'Alex Rivera and Mia Chen' },
+        { label: 'Held', value: '$1,850.00' },
+      ],
+      action: { label: 'Open statement', url: 'https://rentals.example/leases/l1/deposit' },
+      mark: 'soon',
+    });
+    expect(mail).not.toHaveProperty('footer');
   });
 });
 

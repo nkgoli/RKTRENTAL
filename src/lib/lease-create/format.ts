@@ -86,3 +86,17 @@ export const addressText = (
   ]
     .filter(Boolean)
     .join(', ');
+
+type Home = {
+  property: Parameters<typeof addressText>[0] & { name: string };
+  number: string;
+  isImplicit: boolean;
+};
+/** Where a home stands: "25 Oak Avenue, Unit 3A, Austin, TX 78701" */
+export const homeAddress = ({ property, number, isImplicit }: Home): string =>
+  addressText(property, isImplicit ? null : number);
+/** The same with the name of its building. Many a single house goes by its street alone. */
+export const placeText = (home: Home): string =>
+  [home.property.name !== home.property.street && home.property.name, homeAddress(home)]
+    .filter(Boolean)
+    .join(', ');

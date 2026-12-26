@@ -89,7 +89,8 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   `aggregateExpenses`), the same loan payments (`loansByMonth`), the same `computeReturns`.
   `tests/db/money.test.ts` compares the two.
 - What went to a deposit is no rent, here or on `/returns`. `depositsIn` (`src/lib/ledger/deposits.ts`)
-  splits every payment by the ledger's own rules, and `tests/db/deposits.test.ts` compares the two.
+  splits every payment by the ledger's own rules, and `tests/db/deposits.test.ts` compares the two. What
+  is kept of one is a payment of the day its statement is sent, and counts like any other.
 - **Return** is the cap rate of twelve months: those until the end of what is shown, or until now.
   A property counts from the month of its first rent or cost (`recordedIn` in
   `src/lib/returns/core.ts`), here, on `/returns` and in the yearly estimates of ROI analysis. The
@@ -197,6 +198,25 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - Today asks for a confirmation once the tenant has given theirs. Homes, the page of the lease and the
   tenant's **Home** show how far a report is (`progressText`).
 
+## Returning a deposit
+
+- When the last lease of somebody's stay is closed, `beginReturns` (`src/lib/deposits/store.ts`) makes a
+  `DepositReturn` for it. A `DepositDeduction` is something that is taken off. Looking at a page writes
+  nothing, so a lease that was entered by mistake can still be removed.
+- What is held, what is unpaid and what goes back is worked out from the ledger each time (`accountOf` in
+  `core.ts`), over all leases of the stay. Rent that was paid ahead is held as well.
+- **The last day** is that of the signed lease, or of the state's law (`law.ts`, which reads the same
+  table as the leases). Some states give more time once something is taken off: then it moves.
+- **Sending** (`send.ts`) goes by what somebody has seen (`seen`): if anything changed since, they look
+  again. In one step it draws the letter, marks the payments that were held as given back, enters what
+  is kept as a payment and each deduction as a charge, all with `depositReturnId`. **Reopen** undoes just
+  that. Until then nothing that was counted can be changed (`isOnStatement`).
+- A statement that was sent is kept as it was (`DepositReturn.statement`), whatever is renamed later.
+- `news.ts` emails it, and reminds the landlord; `readers.ts` says who has to get it on paper. What a
+  state wants to read in the letter, and how it has to be sent, is in `law.ts`.
+- One sheet shows it to both sides (`src/components/deposit/Sheet.tsx`): `/leases/<lease>/deposit` and
+  `/deposit?lease=<lease>`.
+
 ## Writing a lease
 
 `/leases/new` (`src/components/lease-editor`) covers the frame: `useCover` puts everything behind it
@@ -272,10 +292,10 @@ for a phone and stay one column on a larger screen.
 
 ## Checks
 
-`tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/listings`, `tests/condition`,
+`tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/listings`, `tests/condition`, `tests/deposits`,
 `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,choose-applicants,renewal-offers,lease-template,find,recorded-repairs}.test.ts`
-and the browser tests `tests/{today,homes,money,leasing,listings,condition,lease-create,lease-templates}/*.spec.ts`,
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,renewal-offers,lease-template,find,recorded-repairs}.test.ts`
+and the browser tests `tests/{today,homes,money,leasing,listings,condition,deposits,lease-create,lease-templates}/*.spec.ts`,
 which run at 1440 px and at 390 px. The tenant's pages have `tests/{tenant-portal,tenant-pay,tenant-repairs}`,
 and `tests/layout/lines.spec.ts` measures at three widths that everything on them stands on the same
 two lines.

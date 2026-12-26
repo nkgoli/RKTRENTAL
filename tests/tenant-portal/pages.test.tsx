@@ -8,6 +8,7 @@ const loaders = vi.hoisted(() => ({
   lease: vi.fn(),
   agreements: vi.fn(),
   condition: vi.fn(),
+  deposit: vi.fn(),
 }));
 vi.mock('@/lib/auth/access', () => ({
   requireTenantRole: async () => ({
@@ -18,6 +19,7 @@ vi.mock('@/lib/auth/access', () => ({
   }),
 }));
 vi.mock('@/lib/condition/load', () => ({ conditionOf: loaders.condition }));
+vi.mock('@/lib/deposits/load', () => ({ loadTenantDeposit: loaders.deposit }));
 vi.mock('@/lib/tenant-portal', async (original) => ({
   ...(await original<typeof import('@/lib/tenant-portal')>()),
   loadTenantHome: loaders.home,
@@ -175,6 +177,7 @@ beforeEach(() => {
   loaders.lease.mockResolvedValue(lease());
   loaders.agreements.mockResolvedValue([]);
   loaders.condition.mockResolvedValue([]);
+  loaders.deposit.mockResolvedValue(null);
 });
 
 describe('a tenant’s home', () => {
@@ -448,6 +451,41 @@ describe('a tenant’s home', () => {
     );
     expect(loaders.condition.mock.lastCall![1]).toBe('left');
   });
+
+  it('asks where the deposit should go once the end is near, and says what became of it', async () => {
+    const seen = async (deposit: { address?: string; back?: number; short?: number } | null) => {
+      const { back = 0, short = 0 } = deposit ?? {};
+      const on = new Date(day('2026-11-02')).toISOString();
+      loaders.deposit.mockResolvedValue(
+        deposit && {
+          leaseId: 'lease-1',
+          home: 'Live House 7',
+          sent:
+            'back' in deposit ? { on, statement: { back, short }, files: {}, letter: 'x' } : null,
+          address: deposit.address ?? null,
+        },
+      );
+      const html = await seeHome();
+      return [wordsOf(html).split('Pay November')[1].split('LeaseOpen')[0], html] as const;
+    };
+    expect((await seen(null))[0]).toBe('');
+    const [words, html] = await seen({});
+    expect(words).toBe('DepositAdd your new address');
+    expect(html).toContain('href="/deposit?lease=lease-1"');
+    expect(loaders.deposit).toHaveBeenLastCalledWith(
+      { organizationId: 'org', side: 'TENANT', id: 'own', name: 'Live Tenant' },
+      'lease',
+      { now: new Date() },
+    );
+    expect((await seen({ address: '88 Rainey St\nAustin, TX 78701' }))[0]).toBe(
+      'DepositOpenGoes to 88 Rainey St, Austin, TX 78701',
+    );
+    expect((await seen({ back: 76_250 }))[0]).toBe('DepositOpen$762.50 returnedNovember 2');
+    expect((await seen({ back: 0, short: 15_000 }))[0]).toBe(
+      'DepositOpen$150 still owedNovember 2',
+    );
+    expect((await seen({ back: 0 }))[0]).toBe('DepositOpenSettledNovember 2');
+  });
 });
 
 describe('a tenant’s lease', () => {
@@ -486,6 +524,15 @@ describe('a tenant’s lease', () => {
     expect(wordsOf(html)).toContain('ConditionMove-inConfirmedMove-outNot startedFiles');
     expect(html).toContain('href="/condition?lease=lease-1&amp;at=move-in"');
     expect(html).toContain('href="/condition?lease=lease-1&amp;at=move-out"');
+  });
+
+  it('leads to the deposit in the same way', async () => {
+    expect(wordsOf(await seeLease())).not.toContain('Add your new address');
+    loaders.deposit.mockResolvedValue({ leaseId: 'lease-1', home: '', sent: null, address: null });
+    const html = await seeLease();
+    expect(wordsOf(html)).toContain('DepositAdd your new addressFiles');
+    expect(html).toContain('href="/deposit?lease=lease-1"');
+    expect(loaders.deposit.mock.lastCall![1]).toBe('lease');
   });
 
   it('has who lives there, a notice, a number to call and photos when there are any', async () => {

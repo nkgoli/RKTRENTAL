@@ -136,6 +136,21 @@ describe('two columns', () => {
   });
 });
 
+it('puts what belongs to nothing beside it two to a row', async () => {
+  const paper = await open();
+  const wide = await photo(1000, 625);
+  await paper.inTwos(['one', 'two', 'three'].map((label) => ({ photo: wide, label })));
+  const lines = printedLines(await read(paper));
+  const [one, two, three] = ['one', 'two', 'three'].map((label) =>
+    lines.find(({ text }) => text === label)!,
+  );
+  expect([one.x, three.x]).toEqual([LEFT, LEFT]);
+  expect(two.x).toBeGreaterThan((LEFT + RIGHT) / 2);
+  expect(two.y).toBe(one.y);
+  expect(three.y).toBeLessThan(one.y);
+  await expect(paper.inTwos([])).resolves.toBeUndefined();
+});
+
 it('numbers every page', async () => {
   const paper = await open();
   paper.addPage();

@@ -191,6 +191,10 @@
 .bad {
   color: var(--late);
 }
+/* Of everybody on a lease: they take as many lines as they need. */
+.names a {
+  white-space: normal;
+}
 
 /* An open repair: a line of the panel that opens its form. */
 .repair {

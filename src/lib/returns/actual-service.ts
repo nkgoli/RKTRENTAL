@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { goesOn, nextStarts, runsThrough } from '@/lib/leases/current';
 import { toCents } from '@/lib/ledger/core';
+import { unsettled } from '@/lib/ledger/store';
 import { loanPayments } from '@/lib/mortgages/service';
 import { actualPeriod, computeActualReturns, type ActualReturns, type PeriodError } from './actual';
 
@@ -98,8 +99,7 @@ export function actualReturnsService(
         where: {
           organizationId,
           leaseId: { in: leaseIds },
-          // Nothing goes to a deposit any more once it is settled.
-          NOT: { kind: 'DEPOSIT', depositReturnId: { not: null } },
+          ...unsettled,
         },
         select: {
           id: true,

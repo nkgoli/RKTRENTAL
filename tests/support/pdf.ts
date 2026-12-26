@@ -6,7 +6,8 @@ export type Line = { page: number; text: string; font: string; size: number; x: 
 export const drawings = (pdf: PDFDocument) =>
   pdf.getPages().map((page) => {
     const content = page.node.Contents();
-    const streams = content instanceof PDFArray ? content.asArray() : [content!];
+    // A page can be empty.
+    const streams = content instanceof PDFArray ? content.asArray() : content ? [content] : [];
     return streams
       .map((reference) => {
         const stream = pdf.context.lookup(reference) as PDFRawStream;

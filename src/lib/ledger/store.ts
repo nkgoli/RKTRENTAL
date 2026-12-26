@@ -188,6 +188,11 @@ export const toLedgerPayment = (row: {
   depositReturnId: row.depositReturnId,
 });
 
+/** Every charge but a deposit that is settled: no money goes to that one, and nobody owes it. */
+export const unsettled = {
+  NOT: { kind: 'DEPOSIT', depositReturnId: { not: null } },
+} satisfies Prisma.ChargeWhereInput;
+
 /**
  * Of some leases, those that can owe anything: more has come due on them than was paid. What a lease
  * answers for is never more than that (`owedCharges`), so nobody has to go through the other ledgers.
@@ -206,8 +211,7 @@ export async function leasesBehind(
         organizationId,
         lease,
         dueDate: { lte: asOf },
-        // Nothing is owed on a deposit that is settled.
-        NOT: { kind: 'DEPOSIT', depositReturnId: { not: null } },
+        ...unsettled,
       },
       _sum: { amount: true },
     }),

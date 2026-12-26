@@ -1,4 +1,5 @@
 import type { ConditionLine } from '@/lib/condition/core';
+import type { DepositLine } from '@/lib/deposits/core';
 import type { Cents } from '@/lib/ledger/core';
 
 /** Where a home's rent stands: open money that isn't late yet is due; `none` had nothing to pay. */
@@ -103,6 +104,8 @@ export type Home = {
   repairs: OpenRepair[];
   /** What it is like as somebody moves in or out. */
   condition: ConditionLine[];
+  /** Those that wait to go back to whoever has left, and those that went back lately. */
+  deposits: DepositLine[];
   /** Those nobody has decided on. */
   applicants: number;
   /** The day the last of them applied. */

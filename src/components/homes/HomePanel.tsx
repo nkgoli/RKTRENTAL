@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AT_NAME, conditionPath, progressText } from '@/lib/condition/core';
+import { depositPath, depositState } from '@/lib/deposits/core';
 import {
   autopayStatus,
   fullDay,
@@ -212,6 +213,23 @@ export function HomePanel({
         {!home.repairs.length && <Line mute>None open</Line>}
       </section>
       {home.condition.length > 0 && <Condition home={home} />}
+      {home.deposits.length > 0 && (
+        <section className={look.sec}>
+          <h2>Deposit</h2>
+          {home.deposits.map((line) => (
+            <Line key={line.leaseId}>
+              <span className={styles.names}>
+                <a className={look.text} href={depositPath('LANDLORD', line.leaseId)}>
+                  {line.who.join(', ')}
+                </a>
+              </span>
+              <span className={line.due && line.due < today ? styles.bad : look.mute}>
+                {depositState(line, today)}
+              </span>
+            </Line>
+          ))}
+        </section>
+      )}
       {(home.files.length > 0 || home.photos > 0) && (
         <section className={look.sec}>
           <h2>Files</h2>

@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { dayBefore, startOfUtcDay } from '@/lib/ledger/core';
-import { hasStarted, neverStarted, type ClosedLease } from './current';
+import { hasStarted, lastDay, neverStarted, type ClosedLease } from './current';
 
 /**
  * Somebody's stay in a home: a lease, and those that renewed it. They move in with its first lease and
@@ -62,6 +62,13 @@ export const isOnLast = (stay: readonly StayLease[], tenantId: string, now: Date
 /** They have moved out: every lease of the stay is over. */
 export const isOver = (stay: readonly StayLease[]) =>
   stay.length > 0 && stay.every(({ status }) => status === 'ENDED' || status === 'TERMINATED');
+
+/** The day they left, or the one they plan to; null while nobody knows. */
+export function leavesOn(stay: readonly StayLease[], now: Date): Date | null {
+  const last = lastOf(stay, now);
+  if (!last) return null;
+  return isOver(stay) ? lastDay(last) : (last.moveOutDate ?? null);
+}
 
 export async function loadStay(
   client: PrismaClient | Prisma.TransactionClient,

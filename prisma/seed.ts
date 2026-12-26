@@ -2,6 +2,7 @@ import { PrismaClient, type ExpenseCategory, type Prisma } from '@prisma/client'
 import { fillCondition } from '../scripts/demo-seed/condition';
 import { picturePng, type SceneName } from '../scripts/demo-seed/image';
 import type { Hue } from '../scripts/demo-seed/looks';
+import { receiptPdf } from '../scripts/demo-seed/receipt';
 import { hashPassword } from '../src/lib/auth/password';
 import { buildLeasePdf } from '../src/lib/esign/pdf';
 import { monthKey, rentKey } from '../src/lib/ledger/core';
@@ -340,7 +341,7 @@ type SampleFile = Omit<
 > & { id: string; mimeType: string; body: Uint8Array };
 
 /** The files behind the sample documents and photos. */
-function sampleFiles(days: SampleDays): SampleFile[] {
+async function sampleFiles(days: SampleDays): Promise<SampleFile[]> {
   const { startDate, endDate } = alexTerm(days);
   const checked = days.before(startDate, 11, '11:00');
   const image = (scene: SceneName, hue: Hue) => ({
@@ -409,11 +410,13 @@ function sampleFiles(days: SampleDays): SampleFile[] {
       kind: 'RECEIPT',
       name: 'Northstar Repairs receipt.pdf',
       mimeType: 'application/pdf',
-      body: buildLeasePdf([
-        'Northstar Repairs - receipt',
-        'Maple Court, monthly repairs',
-        `Paid ${shortDate(days.before(days.first(-1), -2))}: $${monthly.maple.REPAIRS!.toFixed(2)}`,
-      ]),
+      body: await receiptPdf({
+        from: 'Northstar Repairs',
+        home: 'Maple Court',
+        what: 'Monthly repairs',
+        cents: Math.round(monthly.maple.REPAIRS! * 100),
+        on: days.before(days.first(-1), -2),
+      }),
       createdAt: days.before(days.first(-1), -2, '15:20'),
     },
     {
@@ -485,7 +488,7 @@ async function main() {
     select: { createdAt: true },
   });
   const days = sampleDays(earlier?.createdAt ?? new Date());
-  const files = sampleFiles(days);
+  const files = await sampleFiles(days);
   const storage = createStorageAdapter(process.env);
   for (const { id, body, mimeType } of files) await storage.put(`seed/${id}`, body, mimeType);
   const copies = await sampleCopies(days, files, storage);

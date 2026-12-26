@@ -7,6 +7,7 @@ import { recordReceived, removeReceived } from '@/lib/ledger/received';
 import { homeLeases, ownerPayouts, toLedgerCharge } from '@/lib/ledger/store';
 import { openTenantAccount } from '@/lib/auth/accounts';
 import { addNote, removeEntry, startReport } from '@/lib/condition/store';
+import { saveDeduction } from '@/lib/deposits/store';
 import { bringInLease, isRemovable, leavingWith, removeBroughtIn } from '@/lib/leases/bring-in';
 import type { SignedLease } from '@/lib/leases/bring-in-fields';
 import { chargeFrom, earlierStarts } from '@/lib/leases/monthly';
@@ -443,6 +444,24 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases signed elsewhere
       // Entered again, they are who they were.
       const again = await h.add({ tenants: [kim, alex] });
       expect((await h.read(again)).tenants[0].tenant.userId).toBe(logins[1].id);
+    }));
+
+  it('cannot be removed while somebody works on what became of the deposit', () =>
+    rolledBack(prisma, async (client) => {
+      const h = await landlord(client);
+      const { organizationId } = h;
+      const id = await h.add();
+      const jordan = {
+        organizationId,
+        side: 'LANDLORD',
+        id: 'user',
+        name: 'Jordan Mills',
+      } as const;
+      const blind = { what: 'Broken blind', cents: 45_00, roomId: null };
+      await saveDeduction(jordan, id, null, blind, { client, now });
+      expect(await isRemovable(organizationId, id, client)).toBe(false);
+      await expect(removeBroughtIn(organizationId, id, { client })).rejects.toThrow();
+      expect((await h.read(id)).id).toBe(id);
     }));
 
   it('cannot be removed where the app wrote the lease, or once it is renewed', () =>

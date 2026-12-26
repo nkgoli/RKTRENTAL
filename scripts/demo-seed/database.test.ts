@@ -56,7 +56,8 @@ describe('seeded database audit', () => {
         db.expense.count({ where: { organizationId, occurredOn: later } }),
         db.maintenanceRequest.count({ where: { organizationId, OR: [{ createdAt: later }, { completedAt: later }] } }),
         db.application.count({ where: { organizationId, appliedAt: later } }),
-      ])).toEqual([0, 0, 0, 0, 0, 0, 0]);
+        db.depositReturn.count({ where: { organizationId, OR: [{ createdAt: later }, { sentAt: later }] } }),
+      ])).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
       const byUnit = new Map<string, typeof leases>();
       for (const lease of leases) {
         byUnit.set(lease.unitId, [...(byUnit.get(lease.unitId) ?? []), lease]);
@@ -128,6 +129,17 @@ describe('seeded database audit', () => {
           }
         }
       }
+      // The last people to leave have their statement, with a letter and an email.
+      const statements = await db.depositReturn.findMany({ where: { organizationId, sentAt: { not: null } },
+        include: { letter: true, charges: true, lease: { include: { tenants: { include: { tenant: true } } } } } });
+      expect(statements.length).toBeGreaterThan(1);
+      for (const { id, sentAt, letter, charges, lease } of statements) {
+        expect(letter?.mimeType).toBe('application/pdf');
+        expect(charges.filter((charge) => charge.kind === 'DEPOSIT').length).toBeGreaterThan(0);
+        const mails = await db.emailDelivery.findMany({ where: { organizationId, kind: 'DEPOSIT', eventKey: { startsWith: `deposit:${id}:` } } });
+        expect(mails.map((mail) => [mail.recipient, mail.sentAt])).toEqual(
+          lease.tenants.map(({ tenant }) => [tenant.email, sentAt]));
+      }
       // Leasing has a home at each step to its next tenants, and leases that end, were offered and are written.
       const leasing = await loadLeasing(organizationId, now, { client: db });
       expect(leasing.rules).toEqual({ incomeTimes: 3, credit: 650 });
@@ -182,7 +194,8 @@ describe('seeded database audit', () => {
       // The last to move in and the next to leave have walked through their homes.
       const conditions = await db.conditionReport.findMany({ where: { organizationId },
         include: { rooms: { include: { entries: { include: { photo: true } } } } } });
-      expect(conditions.filter((report) => report.at === 'MOVE_IN')).toHaveLength(6);
+      // Those of the last to move in, and of the last to leave.
+      expect(conditions.filter((report) => report.at === 'MOVE_IN')).toHaveLength(7);
       expect(conditions.filter((report) => report.landlordOn && !report.tenantOn)).toHaveLength(1);
       for (const { rooms, landlordOn, tenantOn } of conditions) {
         const entries = rooms.flatMap((room) => room.entries);

@@ -1,6 +1,7 @@
 import type { DocumentKind, PrismaClient } from '@prisma/client';
 import { inShort, tenantAutopays } from '@/lib/autopay/office';
 import { conditionsIn } from '@/lib/condition/load';
+import { depositLines } from '@/lib/deposits/load';
 import { db } from '@/lib/db/client';
 import {
   addMonths,
@@ -21,6 +22,7 @@ import {
   shareTenants,
   toLedgerCharge,
   toLedgerPayment,
+  unsettled,
 } from '@/lib/ledger/store';
 import { draftRenewalSources } from '@/lib/lease-create/delete-draft';
 import { offersOn } from '@/lib/leasing/offers';
@@ -218,8 +220,9 @@ export async function loadHomes(
     offers,
     autopays,
     conditions,
+    deposits,
   ] = await Promise.all([
-    client.charge.findMany({ where: onLease }),
+    client.charge.findMany({ where: { ...onLease, ...unsettled } }),
     client.payment.findMany({
       where: { ...onLease, status: { in: ['SUCCEEDED', 'PENDING'] } },
       orderBy: { createdAt: 'asc' },
@@ -302,6 +305,7 @@ export async function loadHomes(
       leaseIds: unitIds && leases.flatMap(({ id, status }) => (status === 'ACTIVE' ? id : [])),
     }),
     conditionsIn(organizationId, ids, { client, now }),
+    depositLines(organizationId, ids, { client, now }),
   ]);
   const renewed = await draftRenewalSources(
     organizationId,
@@ -442,6 +446,7 @@ export async function loadHomes(
           })),
           draft: draftOf.get(unit.id) ?? null,
           condition: conditions.get(unit.id) ?? [],
+          deposits: deposits.get(unit.id) ?? [],
           ...wantedBy(unit.id, home),
           files: papers.slice(0, 6).map(({ id, name }) => ({ id, name })),
           photos: photosOf.get(unit.id) ?? 0,

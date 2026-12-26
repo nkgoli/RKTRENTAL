@@ -1,6 +1,7 @@
 import { getSession } from '@/lib/auth/server-session';
 import { sendAutopayMails } from '@/lib/autopay/mail';
 import { takeAutopay } from '@/lib/autopay/take';
+import { remindOfDeposits } from '@/lib/deposits/news';
 import { runLeaseArchiveSweep } from '@/lib/esign/archive';
 import { addLateFees } from '@/lib/ledger/automatic-fees';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
@@ -39,14 +40,19 @@ export async function POST() {
   else if (channel.mode === 'live' && !isDaytime(new Date()))
     notices = { ...none, stopped: 'Emails go out between 15:00 and 24:00 UTC.' };
   else {
-    const told = await sendAutopayMails(organizationId, channel);
-    const rest = told.stopped ? none : await sendNotices(organizationId, channel);
-    notices = {
-      ...rest,
-      ...(told.stopped && { stopped: told.stopped }),
-      considered: told.considered + rest.considered,
-      sent: told.sent + rest.sent,
-    };
+    notices = none;
+    for (const send of [
+      () => sendAutopayMails(organizationId, channel),
+      () => sendNotices(organizationId, channel),
+      () => remindOfDeposits({ organizationId }),
+    ]) {
+      const { considered, sent, stopped } = await send();
+      notices = { considered: notices.considered + considered, sent: notices.sent + sent };
+      if (!stopped) continue;
+      // The others would fail as well.
+      notices.stopped = stopped;
+      break;
+    }
   }
   const archives = await runLeaseArchiveSweep(organizationId);
   return Response.json({ ...notices, payments, autopay, lateFees, archives });

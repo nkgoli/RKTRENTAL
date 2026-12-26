@@ -5,6 +5,7 @@ import {
   dayBefore,
   HELD,
   heldPaymentRef,
+  KEPT,
   startOfUtcDay,
   toCents,
   type Cents,
@@ -89,7 +90,12 @@ export async function correctDeposit(
   });
 }
 
-/** Money that came in while the app was there. */
+/** Money that came in while the app was there. What was kept of a deposit had come in long before. */
 export const cameIn = {
-  OR: [{ providerReference: null }, { NOT: { providerReference: { endsWith: HELD } } }],
+  OR: [
+    { providerReference: null },
+    {
+      NOT: [{ providerReference: { endsWith: HELD } }, { providerReference: { startsWith: KEPT } }],
+    },
+  ],
 } satisfies Prisma.PaymentWhereInput;

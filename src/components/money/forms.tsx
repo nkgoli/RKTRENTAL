@@ -3,6 +3,7 @@
 import {
   removeExpenseAction,
   removeMortgageAction,
+  saveExpenseAction,
   saveMortgageAction,
   saveRepeatingAction,
   stopRepeatingAction,
@@ -63,7 +64,13 @@ export function CostForm({
   month: string;
 }) {
   const today = localToday();
-  const { save, ...receipts } = useReceipts(cost?.receipts, changed);
+  const { save, ...receipts } = useReceipts({
+    of: 'expense',
+    noun: 'cost',
+    given: cost?.receipts,
+    onSave: saveExpenseAction,
+    partly: changed,
+  });
   return (
     <EntryForm<ExpenseProblems>
       noun="cost"

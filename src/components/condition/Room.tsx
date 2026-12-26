@@ -11,18 +11,13 @@ import {
 } from '@/lib/condition/core';
 import { MAX_FILE_BYTES } from '@/lib/storage/types';
 import { LocalTime } from '../lease-document/LocalTime';
+import type { Act } from '../look/act';
 import look from '../look/look.module.css';
 import { MoreMenu } from '../look/Panel';
+import { Words } from '../look/Words';
 import { Icon } from '../shell/Icons';
-import { Field, Input, Textarea } from '../ui';
 import { cx } from '../ui/cx';
-import {
-  addNoteAction,
-  removeEntryAction,
-  removeRoomAction,
-  renameRoomAction,
-  type Answer,
-} from './actions';
+import { addNoteAction, removeEntryAction, removeRoomAction, renameRoomAction } from './actions';
 import styles from './condition.module.css';
 import type { useUploads, Waiting } from './uploads';
 
@@ -32,58 +27,7 @@ const TYPES = ['image/jpeg', 'image/png'];
 export const photoSrc = (id: string, small = false) =>
   `/api/files/${id}/preview${small ? '?small' : ''}`;
 
-export type Act = (run: () => Promise<Answer>, done?: () => void) => void;
 export type Uploads = ReturnType<typeof useUploads>;
-
-/** A name or a note while it is typed. */
-export function Words({
-  label,
-  value,
-  long = false,
-  pending,
-  save,
-  cancel,
-}: {
-  label: string;
-  value?: string;
-  /** It can have several lines. */
-  long?: boolean;
-  pending: boolean;
-  save: (words: string) => void;
-  cancel: () => void;
-}) {
-  const field = {
-    name: 'words',
-    defaultValue: value,
-    maxLength: long ? NOTE_LENGTH : ROOM_LENGTH,
-    autoFocus: true,
-    required: true,
-  };
-  return (
-    <form
-      className={styles.words}
-      onSubmit={(event) => {
-        event.preventDefault();
-        save(String(new FormData(event.currentTarget).get('words')));
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') cancel();
-      }}
-    >
-      <Field label={label}>
-        {long ? <Textarea {...field} rows={3} /> : <Input {...field} autoComplete="off" />}
-      </Field>
-      <div className={look.end}>
-        <button type="button" className="btn btn-secondary" onClick={cancel}>
-          Cancel
-        </button>
-        <button type="submit" className="btn btn-primary" disabled={pending}>
-          Save
-        </button>
-      </div>
-    </form>
-  );
-}
 
 /** Takes photos, or lets somebody choose those they have. */
 function AddPhotos({
@@ -332,8 +276,10 @@ export function Room({
       )}
       {typing === 'name' && (
         <Words
+          className={styles.words}
           label="Name"
           value={name}
+          maxLength={ROOM_LENGTH}
           pending={pending}
           save={(text) => act(() => renameRoomAction(id, text), typed)}
           cancel={typed}
@@ -367,8 +313,10 @@ export function Room({
       )}
       {typing === 'note' && (
         <Words
+          className={styles.words}
           label="Note"
-          long
+          lines={3}
+          maxLength={NOTE_LENGTH}
           pending={pending}
           save={(text) => act(() => addNoteAction(id, text), typed)}
           cancel={typed}

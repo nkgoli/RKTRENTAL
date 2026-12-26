@@ -363,6 +363,12 @@ export class Paper {
     }
   }
 
+  /** The same for what belongs to nothing beside it: one after another, two to a row. */
+  async inTwos(all: readonly Shown[]) {
+    const rows = Array.from({ length: Math.ceil(all.length / 2) }, (_, row) => row * 2);
+    await this.pairs(rows.map((first) => [all[first], all[first + 1]] as const));
+  }
+
   /** The foot of every page: some words on the left, "2 / 5" on the right. */
   foot(words: string) {
     for (const [index, current] of this.pdf.getPages().entries()) {

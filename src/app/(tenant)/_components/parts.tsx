@@ -4,6 +4,8 @@ import look from '@/components/look/look.module.css';
 import { TENANT } from '@/components/shell/nav';
 import { cx } from '@/components/ui/cx';
 import { AT_NAME, conditionPath, progressText, type ConditionLine } from '@/lib/condition/core';
+import { depositPath } from '@/lib/deposits/core';
+import type { TenantDeposit } from '@/lib/deposits/load';
 import { homeName } from '@/lib/homes/plan';
 import {
   autopayText,
@@ -77,6 +79,48 @@ export function Conditions({ lines }: { lines: readonly ConditionLine[] }) {
         </Section>
       );
     });
+}
+
+/** Where their deposit should go, and later what became of it. */
+export function Deposit({ deposit, now }: { deposit: TenantDeposit; now: Date }) {
+  const { leaseId, sent, address } = deposit;
+  const href = depositPath('TENANT', leaseId);
+  if (!sent && !address)
+    return (
+      <Section title="Deposit">
+        <a className={cx('btn btn-secondary', styles.wide)} href={href}>
+          Add your new address
+        </a>
+      </Section>
+    );
+  const { back = 0, short = 0 } = sent?.statement ?? {};
+  return (
+    <Section
+      title="Deposit"
+      side={
+        <a className={look.text} href={href} aria-label="Open the deposit">
+          Open
+        </a>
+      }
+    >
+      <p className={look.line}>
+        {sent ? (
+          <>
+            <span>
+              {short
+                ? `${formatUsd(short)} still owed`
+                : back
+                  ? `${formatUsd(back)} returned`
+                  : 'Settled'}
+            </span>
+            <span className={look.mute}>{nearDay(new Date(sent.on), now)}</span>
+          </>
+        ) : (
+          <span className={look.mute}>Goes to {address!.replaceAll('\n', ', ')}</span>
+        )}
+      </p>
+    </Section>
+  );
 }
 
 /** How they stand with the rent, and the button to pay it where there is something to pay. */

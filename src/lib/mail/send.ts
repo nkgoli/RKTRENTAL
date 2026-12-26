@@ -18,6 +18,7 @@ export type MailKind =
   | 'LISTING_QUESTION'
   | 'APPLICATION'
   | 'CONDITION'
+  | 'DEPOSIT'
   | 'AUTOPAY'
   | 'TEST'
   | NoticeKind;

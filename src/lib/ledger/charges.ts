@@ -1,5 +1,6 @@
 import type { Charge, Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { isOnStatement, ON_STATEMENT } from '@/lib/deposits/store';
 import { recordLeaseEvents } from '@/lib/leases/events';
 import { formatDate } from '@/lib/properties/format';
 import { correctLateFees } from './automatic-fees';
@@ -32,8 +33,9 @@ async function openCharge(
   const charge = found && (await tx.charge.findFirst({ where }));
   if (!charge || toCents(charge.amount) !== was)
     throw new ChargeChangeError('This charge has changed. Reload the page.');
-  if (charge.depositReturnId)
-    throw new ChargeChangeError('This is on the deposit statement. Reopen it to change this.');
+  const { leaseId, createdAt, depositReturnId } = charge;
+  if (depositReturnId || (await isOnStatement(tx, organizationId, leaseId, createdAt)))
+    throw new ChargeChangeError(ON_STATEMENT);
   return charge;
 }
 

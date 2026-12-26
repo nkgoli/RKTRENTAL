@@ -49,6 +49,12 @@ and without its EXIF data, as an entry of a [condition report](../../../docs/ux/
 Both sides of that lease can open it like any other file. It can't be sent or deleted through
 `/api/files`: `src/lib/condition/store.ts` knows until when a report can be changed.
 
+## Receipts for what a deposit paid for
+
+A manager adds and deletes files of a [deduction](../../../docs/ux/places.md#returning-a-deposit)
+until its statement is sent. From then on nobody can, unless it is reopened, and the tenants of
+that lease can open them.
+
 ## Photos for everybody
 
 A photo that a manager puts in a [listing](../../../docs/ux/places.md#listings) is

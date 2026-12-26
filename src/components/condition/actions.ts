@@ -17,10 +17,9 @@ import {
   type Person,
 } from '@/lib/condition/store';
 import { sessionChannel } from '@/lib/mail/channel';
+import type { Answer } from '../look/act';
 
 /** What both sides do with a report. Each action finds out for itself whether they may. */
-
-export type Answer = { saved: true } | { message: string };
 
 async function saved(run: (person: Person) => Promise<unknown>): Promise<Answer> {
   const person = personOf(await requireRole('MANAGER', 'TENANT'));

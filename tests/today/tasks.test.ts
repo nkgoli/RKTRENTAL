@@ -4,6 +4,7 @@ import { ago, ahead, tasksOf, waitingIn, withDone, type Task, type Today } from 
 import {
   building,
   condition,
+  deposit,
   home,
   homesOf,
   repair,
@@ -172,6 +173,46 @@ describe('what waits', () => {
       where: ['Maple Court', 'Dana Das'],
       act: { href: '/leases/l-1a/condition?at=move-out' },
     });
+    expect(next).toEqual([]);
+  });
+
+  it('is a deposit that has to go back, in red once its last day has passed', () => {
+    const { now, next } = listed([
+      vacant('1a', {
+        applicants: 2,
+        applied: '2026-12-01',
+        deposits: [deposit({ leaseId: 'l-1a', cents: 76_250 })],
+      }),
+      // Somebody else lives there by now. The last day is today.
+      home('1b', { deposits: [deposit({ leaseId: 'l-1b', due: TODAY })] }),
+      vacant('2a', { deposits: [deposit({ due: '2026-12-10', who: ['Mia Chen', 'Sam Reed'] })] }),
+      late('2b', '2026-12-05'),
+      // No law of this state says when.
+      vacant('3a', { deposits: [deposit({ due: null })] }),
+      vacant('3b', {
+        deposits: [deposit({ sent: TODAY }), deposit({ short: 5_000, sent: TODAY })],
+      }),
+    ]);
+    expect(lines(now)).toEqual([
+      '2B | $997.50 late | 19 days | Remind',
+      '2A | $1,850 deposit to return | By Dec 10 | Open',
+      '3A | $1,850 deposit to return | Sunday | Open',
+      '1B | $1,850 deposit to return | By Dec 24 | Open',
+      '1A | $762.50 deposit to return | By Jan 19 | Open',
+      '1A | 2 applicants | Dec 1 | Compare',
+    ]);
+    expect(now.map(({ mark }) => mark).slice(0, 5)).toEqual([
+      'late',
+      'late',
+      'soon',
+      'soon',
+      'soon',
+    ]);
+    expect(now[4]).toMatchObject({
+      where: ['Maple Court', 'Alex Rivera'],
+      act: { href: '/leases/l-1a/deposit' },
+    });
+    expect(now[1].where).toEqual(['Maple Court', 'Mia Chen']);
     expect(next).toEqual([]);
   });
 

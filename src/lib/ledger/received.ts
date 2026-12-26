@@ -1,5 +1,6 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Payment, Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { isOnStatement, ON_STATEMENT } from '@/lib/deposits/store';
 import { agreementText } from '@/lib/leases/core';
 import { nextStart, spanOf } from '@/lib/leases/current';
 import { recordLeaseEvents } from '@/lib/leases/events';
@@ -21,6 +22,7 @@ import { describePayment, formatMoney, spanLabel, termLabel } from './statement'
 import {
   homeLeases,
   leaseTerms,
+  lockLedger,
   recordPayment,
   rentSchedule,
   toLedgerCharge,
@@ -145,6 +147,17 @@ const changeable = (organizationId: string, id: string) =>
 
 const GONE = 'This payment was refunded or removed.';
 
+/** A deposit statement counted with it. */
+async function keepSettled(
+  tx: Prisma.TransactionClient,
+  { organizationId, leaseId, createdAt }: Payment,
+): Promise<void> {
+  // Nobody sends one while this changes.
+  await lockLedger(tx, organizationId, leaseId);
+  if (await isOnStatement(tx, organizationId, leaseId, createdAt))
+    throw new PaymentInputError(ON_STATEMENT);
+}
+
 /** "$1,850.00 · Check 1042 · Dec 3, 2026" */
 export const paymentSummary = (payment: LedgerPayment) =>
   [
@@ -165,6 +178,7 @@ export async function changeReceived(
       include: { lease: { omit: agreementText, include: withLedger } },
     });
     if (!row) throw new PaymentInputError(GONE);
+    await keepSettled(tx, row);
     const others = row.lease.payments.filter(({ id }) => id !== row.id).map(toLedgerPayment);
     const adds = rentAdded(row.lease, others, input, now);
     if (adds) return { adds, leaseId: null };
@@ -202,6 +216,7 @@ export async function removeReceived(
   await client.$transaction(async (tx) => {
     const where = changeable(organizationId, paymentId);
     const row = await tx.payment.findFirst({ where });
+    if (row) await keepSettled(tx, row);
     const { count } = row ? await tx.payment.deleteMany({ where }) : { count: 0 };
     if (!row || !count) throw new PaymentInputError(GONE);
     await recordLeaseEvents(tx, organizationId, row.leaseId, [

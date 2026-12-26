@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { beginReturns } from '@/lib/deposits/store';
 import { isSigned } from '@/lib/esign/types';
 import { leaseTerms } from '@/lib/ledger/store';
 import { dateInput } from './core';
@@ -51,7 +52,8 @@ export function leavingProblem(
  * The leases it renewed are over by now as well: a renewal leaves them active, so they close with it.
  * Nobody moved out at the end of those. Before its first day nobody can move out either: the lease is
  * called off, however it was asked for.
- * Rent that was charged for after the day they left, and isn't paid, comes off with it.
+ * Rent that was charged for after the day they left, and isn't paid, comes off with it, and their
+ * deposit waits to go back.
  */
 export async function closeLease(
   tx: Prisma.TransactionClient,
@@ -91,6 +93,7 @@ export async function closeLease(
       },
       data: { status: 'ENDED', moveOutDate: null },
     });
+  await beginReturns(tx, organizationId, lease.unitId, lease.id, today);
   const remaining = await tx.lease.count({
     where: { organizationId, unitId: lease.unitId, status: 'ACTIVE' },
   });

@@ -241,7 +241,8 @@ export const refundRef = (paymentId: string, key: string) => `refund:${paymentId
 export const settledRef = (paymentId: string, returnId: string) =>
   `deposit:${paymentId}:${returnId}`;
 /** What was kept of a deposit, on one of the leases it paid for. */
-export const keptRef = (returnId: string, leaseId: string) => `kept:${returnId}:${leaseId}`;
+export const KEPT = 'kept:';
+export const keptRef = (returnId: string, leaseId: string) => `${KEPT}${returnId}:${leaseId}`;
 /** Either of the two: money that was here already, and not sent by anybody. */
 export const isFromDeposit = ({ providerReference }: Pick<LedgerPayment, 'providerReference'>) =>
   /^(deposit|kept):/.test(providerReference ?? '');
@@ -561,22 +562,34 @@ export function owedCharges<
 >(
   lease: EndedLease,
   charges: T[],
-  payments: Pick<LedgerPayment, 'status' | 'amountCents' | 'refundedAt' | 'depositReturnId'>[],
+  payments: Pick<
+    LedgerPayment,
+    'status' | 'amountCents' | 'paidAt' | 'refundedAt' | 'depositReturnId'
+  >[],
 ): (T & Pick<LedgerCharge, 'returnedCents'>)[] {
   if (lease.status !== 'ENDED' && lease.status !== 'TERMINATED') return charges;
   const last = startOfUtcDay(lastDay(lease));
   if (last <= startOfUtcDay(lease.startDate)) return [];
   const since = last.getTime() - DEPOSIT_BACK_DAYS * DAY_MS;
   // Nobody is asked for money because an old refund doesn't say when it was.
-  let givenBack = payments
-    .filter(
-      (p) =>
-        p.status === 'REFUNDED' &&
-        // What was held is off its deposit already, as a whole.
-        !p.depositReturnId &&
-        (p.refundedAt?.getTime() ?? since) >= since,
-    )
-    .reduce((sum, p) => sum + p.amountCents, 0);
+  const returns = payments.filter(
+    (p) =>
+      p.status === 'REFUNDED' &&
+      // What was held is off its deposit already, as a whole.
+      !p.depositReturnId &&
+      (p.refundedAt?.getTime() ?? since) >= since,
+  );
+  const total = (some: Pick<LedgerPayment, 'amountCents'>[]) =>
+    some.reduce((sum, { amountCents }) => sum + amountCents, 0);
+  // Until a deposit was settled, what went back was that deposit. After it, it is something else.
+  const settledAt = payments.flatMap(({ depositReturnId, refundedAt, paidAt }) =>
+    depositReturnId ? ((refundedAt ?? paidAt)?.getTime() ?? []) : [],
+  );
+  const before = returns.filter(
+    ({ refundedAt }) =>
+      !refundedAt || !settledAt.length || refundedAt.getTime() <= Math.max(...settledAt),
+  );
+  let givenBack = total(returns) - Math.min(total(before), total(charges.filter(isSettled)));
   const taken = goesOn(lease) && !lease.moveOutDate;
   const owed = charges.filter(
     (charge) => charge.kind !== 'RENT' || taken || startOfUtcDay(charge.dueDate) <= last,

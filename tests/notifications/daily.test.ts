@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   bank: vi.fn(async () => {}),
   fees: vi.fn(async () => {}),
   autopay: vi.fn(async () => {}),
+  deposits: vi.fn(async () => {}),
   costs: vi.fn(async () => {}),
   after: vi.fn(),
   wait: vi.fn(async () => {}),
@@ -28,6 +29,7 @@ vi.mock('@/lib/payments/methods', () => ({ askAboutMethods: mocks.methods }));
 vi.mock('@/lib/ledger/unanswered', () => ({ askAboutPayments: mocks.bank }));
 vi.mock('@/lib/autopay/round', () => ({ runAutopay: mocks.autopay }));
 vi.mock('@/lib/ledger/automatic-fees', () => ({ addDueLateFees: mocks.fees }));
+vi.mock('@/lib/deposits/news', () => ({ remindOfDeposits: mocks.deposits }));
 vi.mock('@/lib/expenses/repeats', () => ({ enterDueCosts: mocks.costs }));
 vi.mock('@/lib/notifications/run', () => ({ sendNotices: mocks.send, UNDO_MS: 60_000 }));
 vi.mock('@/lib/notifications/settings', () => ({
@@ -109,6 +111,7 @@ it('pays, then adds late fees, and writes to people once both are done; costs co
   mocks.autopay.mockImplementationOnce(breaks('autopays'));
   mocks.fees.mockImplementationOnce(breaks('late fees'));
   mocks.organizations.mockImplementationOnce(breaks('emails'));
+  mocks.deposits.mockImplementationOnce(breaks('deposits'));
   mocks.costs.mockImplementationOnce(breaks('costs'));
   startDailyNotices();
   await vi.advanceTimersByTimeAsync(60_000);
@@ -120,23 +123,26 @@ it('pays, then adds late fees, and writes to people once both are done; costs co
     'autopays',
     'late fees',
     'emails',
+    'deposits',
     'costs',
   ]);
-  expect(errors).toHaveBeenCalledTimes(7);
+  expect(errors).toHaveBeenCalledTimes(8);
   await vi.advanceTimersByTimeAsync(3_600_000);
-  const { accounts, methods, bank, autopay, fees, organizations, costs } = mocks;
-  for (const step of [accounts, methods, bank, autopay, fees, organizations, costs])
+  const { accounts, methods, bank, autopay, fees, organizations, deposits, costs } = mocks;
+  for (const step of [accounts, methods, bank, autopay, fees, organizations, deposits, costs])
     expect(step).toHaveBeenCalledTimes(2);
 });
 
-it('takes nobody’s rent at night', async () => {
+it('takes nobody’s rent at night, and reminds nobody of a deposit', async () => {
   vi.useFakeTimers({ now: at('14:30:00') });
   startDailyNotices();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(mocks.fees).toHaveBeenCalledTimes(1);
   expect(mocks.autopay).not.toHaveBeenCalled();
+  expect(mocks.deposits).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(3_600_000);
   expect(mocks.autopay).toHaveBeenCalledTimes(1);
+  expect(mocks.deposits).toHaveBeenCalledTimes(1);
 });
 
 it('runs in a server, not while the app is built or at the edge', async () => {

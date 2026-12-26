@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { landlordIn } from '@/lib/leases/landlord';
+import { homeAddress, placeText } from '@/lib/lease-create/format';
+import { depositPeriodIn, landlordIn } from '@/lib/leases/landlord';
 import {
   isOnLast,
   isOnStay,
   isOver,
   lastOf,
+  leavesOn,
   staysIn,
   stayWith,
   type StayLease,
@@ -82,6 +84,19 @@ describe('stays in a home', () => {
     expect(isOver([first, { ...second, status: 'ACTIVE' }])).toBe(false);
     expect(isOver([])).toBe(false);
   });
+
+  it('ends on the day they left, or on the one they plan to', () => {
+    const today = day('2025-06-01');
+    const runs = { ...second, status: 'ACTIVE' as const };
+    expect(leavesOn([first, runs], today)).toBeNull();
+    expect(leavesOn([first, { ...runs, moveOutDate: day('2025-09-30') }], today)).toEqual(
+      day('2025-09-30'),
+    );
+    expect(leavesOn([first, second], day('2026-01-04'))).toEqual(day('2025-12-31'));
+    const early = { ...second, moveOutDate: day('2025-11-15') };
+    expect(leavesOn([first, early], day('2026-01-04'))).toEqual(day('2025-11-15'));
+    expect(leavesOn([], today)).toBeNull();
+  });
 });
 
 describe('the landlord a lease names', () => {
@@ -106,5 +121,53 @@ describe('the landlord a lease names', () => {
       { context: { values: { landlord_name: 7 } } },
     ])
       expect(landlordIn(terms)).toEqual(nobody);
+  });
+});
+
+describe('how long a lease gives the landlord for the deposit', () => {
+  const says = (body: string) => [
+    { id: 'rent', body: 'Rent is $1,850.' },
+    { id: 'back', body },
+  ];
+  const values = { deposit_return_period: '21 days' };
+
+  it('is what was filled in for it, or what the template had', () => {
+    const items = says('Landlord returns the deposit within 21 days.');
+    expect(depositPeriodIn({ items, context: { values } })).toBe('21 days');
+    expect(depositPeriodIn({ items, template: { values } })).toBe('21 days');
+    expect(depositPeriodIn({ items, context: { values: {} }, template: { values } })).toBe(
+      '21 days',
+    );
+  });
+
+  it('counts only if the lease has it in its words', () => {
+    // Somebody took the section out, or wrote another time.
+    const items = says('Landlord returns the deposit within 45 days.');
+    expect(depositPeriodIn({ items, context: { values } })).toBeNull();
+    expect(depositPeriodIn({ context: { values } })).toBeNull();
+    expect(depositPeriodIn({ items: 'text', context: { values } })).toBeNull();
+    expect(depositPeriodIn({ items: says('No time.') })).toBeNull();
+    for (const terms of [null, undefined, 'text', [], {}])
+      expect(depositPeriodIn(terms)).toBeNull();
+  });
+});
+
+describe('where a home is', () => {
+  const property = {
+    ...{ name: 'Maple Court', street: '1 Maple St', city: 'Austin', state: 'TX' },
+    postalCode: '78701',
+  };
+
+  it('has its unit, and the name of the building where there is one', () => {
+    const home = { property, number: '2A', isImplicit: false };
+    expect(homeAddress(home)).toBe('1 Maple St, Unit 2A, Austin, TX 78701');
+    expect(placeText(home)).toBe('Maple Court, 1 Maple St, Unit 2A, Austin, TX 78701');
+  });
+
+  it('is said once where a house goes by its street', () => {
+    const house = { ...property, name: '1 Maple St' };
+    expect(placeText({ property: house, number: '1', isImplicit: true })).toBe(
+      '1 Maple St, Austin, TX 78701',
+    );
   });
 });

@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useState, useTransition } from 'react';
+import { useCallback, useState } from 'react';
 import {
   amountOf,
   AT_NAME,
   AT_WORD,
+  ROOM_LENGTH,
   SIDES,
   type At,
   type Entry,
@@ -13,9 +14,11 @@ import {
 import type { ConditionView } from '@/lib/condition/load';
 import { formatDate } from '@/lib/properties/format';
 import { LocalTime } from '../lease-document/LocalTime';
+import { useAct } from '../look/act';
 import { useLive } from '../look/live';
 import look from '../look/look.module.css';
 import { Viewer, type Viewed } from '../look/Viewer';
+import { Words } from '../look/Words';
 import { Icon } from '../shell/Icons';
 import { ConfirmDialog, useToast } from '../ui';
 import { cx } from '../ui/cx';
@@ -27,11 +30,10 @@ import {
   startReportAction,
 } from './actions';
 import styles from './condition.module.css';
-import { photoSrc, Room, Words, type Act } from './Room';
+import { photoSrc, Room } from './Room';
 import { useUploads } from './uploads';
 
 const SIDE_NAME: Record<Side, string> = { LANDLORD: 'Landlord', TENANT: 'Tenant' };
-const FAILED = 'That didn’t work. Try again.';
 
 /** How a home was as somebody moved in or out, for the landlord and for the tenant. */
 export function Condition({
@@ -53,23 +55,10 @@ export function Condition({
     }, [leaseId, at]),
   );
   const uploads = useUploads({ refused: toast.error, done: reload });
-  const [pending, begin] = useTransition();
+  const [act, pending] = useAct(reload);
   const [shown, setShown] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
   const [asking, setAsking] = useState<'confirm' | { remove: string } | null>(null);
-
-  const act: Act = (run, done) =>
-    begin(async () => {
-      try {
-        const answer = await run();
-        if ('message' in answer) toast.error(answer.message);
-        else done?.();
-        // Whatever was refused, somebody else has changed something.
-        await reload();
-      } catch {
-        toast.error(FAILED);
-      }
-    });
 
   const { report } = view;
   const open = Boolean(report && !report.closed);
@@ -189,7 +178,9 @@ export function Condition({
             <div className={styles.room}>
               {naming ? (
                 <Words
+                  className={styles.words}
                   label="Name"
+                  maxLength={ROOM_LENGTH}
                   pending={pending}
                   save={(name) =>
                     act(

@@ -51,7 +51,8 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
 - What a lease owes once it is over is decided in one place, `owedCharges` in `src/lib/ledger/core.ts`,
   for every ledger, list, reminder and the tenant portal: rent due after the last day is not owed, a
   deposit that was given back is not asked for again (its row reads **Returned**), and a lease that
-  was called off before it began owes nothing.
+  was called off before it began owes nothing. A deposit whose statement was sent reads **Settled**: no
+  money goes to it any more, and nobody owes it.
 - A payment settles rent that is due first, the oldest before the rest, then deposits, then fees and
   other charges, then whatever comes due next (`settle` in `src/lib/ledger/core.ts`, which also says
   when the next rent comes before these). A fee nobody paid never makes a later rent short.

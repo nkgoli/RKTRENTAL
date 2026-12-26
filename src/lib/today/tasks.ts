@@ -1,4 +1,5 @@
 import { AT_NAME, conditionPath } from '@/lib/condition/core';
+import { depositPath } from '@/lib/deposits/core';
 import {
   bookedDay,
   faceOf,
@@ -95,6 +96,7 @@ const RANKS = [
   'sign',
   'answered',
   'confirm',
+  'deposit',
   'ended',
   'write',
   'draft',
@@ -167,6 +169,19 @@ function tasksAt(
         where: [building.name, line.who[0]].filter(Boolean),
         act: { label: 'Review', href: conditionPath('LANDLORD', line) },
       });
+  }
+
+  for (const { leaseId, who: tenants, left, due, cents, sent } of home.deposits) {
+    if (sent) continue;
+    const late = due !== null && due < today;
+    waits(late ? 'late' : 'deposit', 'leases', due ?? left ?? today, {
+      key: `deposit:${leaseId}`,
+      mark: late ? 'late' : 'soon',
+      what: `${usd(cents)} deposit to return`,
+      where: [building.name, tenants[0]].filter(Boolean),
+      ...(due && { when: `By ${monthDay(due)}` }),
+      act: { label: 'Open', href: depositPath('LANDLORD', leaseId) },
+    });
   }
 
   if (home.state === 'late') {

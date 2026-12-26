@@ -16,6 +16,8 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 | Question       | Whoever listed the home                          | Somebody asks one on its page                                                       |
 | Application    | Whoever invited them or listed the home          | Somebody applies                                                                    |
 | Condition      | Managers, or the tenants who have a login        | The other side confirms how a home was at a move-in or move-out                     |
+| Deposit        | Every tenant on the lease                        | **Send** on their deposit statement                                                 |
+| Deposit due    | Every manager                                    | A week before the last day to return a deposit                                      |
 | Test           | The manager who asks for it                      | **Send test email** in Integrations                                                 |
 
 - A tenant without a login gets one when their lease is sent. The same email lets them choose a password and then opens the lease. An owner without a password is let in the same way.
@@ -24,6 +26,8 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 - Nobody has to turn the autopay emails on, and **Email notices** in the tenant's account menu stops only the one that says it has paid. What went wrong is told for as long as that rent is open, up to 30 days. A higher rent is announced once, when it is known, with a button to confirm the new amount.
 - A sign-up email goes out once a minute and five times a day at most to the same address. Nothing that was typed in the form is in it, and the app keeps no copy.
 - Questions and applications go to every manager once whoever listed the home has left. An answer to a question goes straight to the person who asked.
+- A deposit statement isn't emailed to tenants who turned **Email notices** off. They, and whoever else no email reached, are named on its page, and **Print letter** is there for them.
+- The reminder about a deposit goes out once, by itself, within the hours below. If it can't get out, it is tried again every hour until the last day.
 
 ## Emails that go out by themselves
 
@@ -45,7 +49,7 @@ All of them are off until a manager turns them on, one by one, under **Reminders
 - A tenant turns all of them off with **Email notices** in their account menu. That also turns off payment reminders by email, and it stays that way if they get another login.
 - Answers go to the manager who turned the email on; about a repair, to the one who changed its status.
 
-The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run` within the same hours. Autopay takes the rent with the same look, within the same hours. Late fees that are added automatically come with it at any time of the day. That call does both too.
+The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run` within the same hours. Autopay takes the rent with the same look, within the same hours. Late fees that are added automatically come with it at any time of the day. That call does both too, and sends the reminders about deposits.
 
 ## Turn it on
 
@@ -114,6 +118,7 @@ Every email is a row in `EmailDelivery`: who it went to, its text, and `status` 
 | `src/lib/autopay/mail.ts`                     | What a tenant hears about their autopay                                |
 | `src/lib/listings/{apply,news}.ts`            | The link to apply, and what a landlord hears about a listing           |
 | `src/lib/condition/news.ts`                   | What both sides hear about a move-in or move-out                       |
+| `src/lib/deposits/news.ts`                    | The deposit statement, and the reminder before its last day            |
 | `src/lib/mail/batch.ts`                       | Sends all of these, each once, and tries again what failed             |
 | `src/lib/notifications/daily.ts`              | The hourly look, started by `src/instrumentation.ts`                   |
 | `src/lib/notifications/reminder-transport.ts` | The SMTP connection                                                    |

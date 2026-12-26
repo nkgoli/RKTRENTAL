@@ -9,6 +9,7 @@ import { requireTenantRole } from '@/lib/auth/access';
 import { AT_NAME, conditionPath, progressText } from '@/lib/condition/core';
 import { conditionOf } from '@/lib/condition/load';
 import { personOf } from '@/lib/condition/store';
+import { loadTenantDeposit } from '@/lib/deposits/load';
 import { homeName } from '@/lib/homes/plan';
 import { ordinal } from '@/lib/lease-create/format';
 import { hasStarted, pastEndDate } from '@/lib/leases/current';
@@ -18,7 +19,7 @@ import { callTo } from '@/lib/phone';
 import { formatBytes, formatDate, wholeDays } from '@/lib/properties/format';
 import { canPreview, loadTenantLease, type TenantLeaseView } from '@/lib/tenant-portal';
 import { Fact, Facts } from '../_components/Facts';
-import { LANDLORD, Section, ToSign } from '../_components/parts';
+import { Deposit, LANDLORD, Section, ToSign } from '../_components/parts';
 import { Photo } from '../_components/Photo';
 import styles from '../tenant.module.css';
 
@@ -175,7 +176,13 @@ export default async function TenantLeasePage({
   ]);
   const now = new Date();
   const person = personOf(session);
-  const condition = view && person ? await conditionOf(person, view.leaseId, { now }) : [];
+  const [condition, deposit] =
+    view && person
+      ? await Promise.all([
+          conditionOf(person, view.leaseId, { now }),
+          loadTenantDeposit(person, view.leaseId, { now }),
+        ])
+      : [[], null];
   const others = leases.filter(({ lease, state }) => !state?.open && lease.id !== view?.leaseId);
   return (
     <>
@@ -201,6 +208,7 @@ export default async function TenantLeasePage({
               ))}
             </Section>
           )}
+          {deposit && <Deposit deposit={deposit} now={now} />}
           <Documents documents={view.documents} />
           {view.photos.length > 0 && (
             <Section id="photos" title="Photos">

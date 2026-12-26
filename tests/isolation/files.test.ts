@@ -7,6 +7,8 @@ import type { Person } from './mix';
 const parties: Person[] = ['manager', 'tenant', 'owner'];
 /** Who may read what belongs to Oscar's property. */
 const landlords: Person[] = ['manager', 'owner'];
+/** Who may read what became of Ned's deposit. */
+const settled: Person[] = ['manager', 'neighbor', 'owner'];
 
 const pdf = () => new File(['%PDF-1.4\n%%EOF\n'], 'plain.pdf', { type: 'application/pdf' });
 const photo = () =>
@@ -24,6 +26,8 @@ const reads = [
   // How a home was is seen by both sides, what a deposit pays for only once they are told.
   { works: parties, send: (of: Office) => read(of.file.sink) },
   { works: landlords, send: (of: Office) => read(of.file.bill) },
+  { works: settled, send: (of: Office) => read(of.file.cleaner) },
+  { works: settled, send: (of: Office) => read(of.file.letter), tells: /%PDF-1/ },
 ];
 const setCover = {
   send: (of: Office): [Request] => [

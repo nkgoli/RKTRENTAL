@@ -1,16 +1,15 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { savePaymentAction } from '@/app/(manager)/payments/actions';
 import { Alert, Field, FormRow, Input, Select } from '@/components/ui';
 import type { PaidWithName, PaymentEntry } from '@/lib/ledger';
 import { parseDollars, type PaymentProblems } from '@/lib/ledger/payment-input';
 import type { AddedRent, PayableLease } from '@/lib/ledger/received';
-import { formatMoney, isNumbered, PAID_WITH } from '@/lib/ledger/statement';
+import { formatMoney, isNumbered } from '@/lib/ledger/statement';
 import { localToday } from '@/lib/local-day';
-import look from '../look/look.module.css';
-import { cx } from '../ui/cx';
 import { monthRangeLabel } from './ledger-view';
+import { PaidWith } from './PaidWith';
 import styles from './payment-dialog.module.css';
 
 const typedAmount = (cents: number) =>
@@ -128,7 +127,6 @@ export function PaymentFields({
 }) {
   const { problems, message, adds, paidWith, entry } = payment;
   const form = useRef<HTMLFormElement>(null);
-  const method = useId();
   useEffect(() => {
     const wrong = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
     (wrong?.querySelector<HTMLElement>('input') ?? wrong)?.focus();
@@ -172,34 +170,12 @@ export function PaymentFields({
           />
         </Field>
       </FormRow>
-      <fieldset
-        className={look.set}
-        role="radiogroup"
-        aria-required="true"
-        aria-invalid={problems.paidWith ? true : undefined}
-        aria-describedby={problems.paidWith ? method : undefined}
-      >
-        <legend className="field-label">Paid by</legend>
-        <div className={cx(look.seg, look.thirds)}>
-          {(Object.keys(PAID_WITH) as PaidWithName[]).map((way) => (
-            <label key={way}>
-              <input
-                type="radio"
-                name="paidWith"
-                value={way}
-                checked={paidWith === way}
-                onChange={() => payment.setPaidWith(way)}
-              />
-              {PAID_WITH[way]}
-            </label>
-          ))}
-        </div>
-        {problems.paidWith && (
-          <span className={cx('field-error', styles.wrong)} id={method} role="alert">
-            {problems.paidWith}
-          </span>
-        )}
-      </fieldset>
+      <PaidWith
+        label="Paid by"
+        chosen={paidWith}
+        choose={payment.setPaidWith}
+        problem={problems.paidWith}
+      />
       <FormRow>
         {isNumbered(paidWith) && (
           <Field

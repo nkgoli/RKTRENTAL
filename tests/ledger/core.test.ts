@@ -633,6 +633,35 @@ describe('what is left of a lease that is over', () => {
     expect(owedCents(over, [deposit, september], [paid], asOf)).toBe(150000);
   });
 
+  it('knows what went back before a deposit was settled from what does later', () => {
+    const by = { depositReturnId: 'return' };
+    const settled = { ...deposit, ...by };
+    const held = { ...pay(100000, 'REFUNDED', '2026-10-05'), ...by, refundedAt: d('2026-10-05') };
+    const paid = pay(185000, 'SUCCEEDED', '2026-01-01');
+    const back = (cents: number, day: string) => ({
+      ...pay(cents, 'REFUNDED', '2026-01-02'),
+      refundedAt: d(day),
+    });
+    const owed = (...payments: LedgerPayment[]) =>
+      owedCents(over, [january, settled], [paid, held, ...payments], asOf);
+    expect(owed()).toBe(0);
+    // A part of it went back on its own already: that was no rent.
+    expect(owed(back(50000, '2026-09-20'))).toBe(0);
+    // More than the deposit was some other payment.
+    expect(owed(back(50000, '2026-09-20'), back(120000, '2026-09-21'))).toBe(0);
+    // What goes back later is a payment that was made for something else.
+    expect(owedCents(over, [january, settled], [held, back(185000, '2026-10-12')], asOf)).toBe(
+      185000,
+    );
+    // It can be rent for the days after they left. A part of the deposit never is.
+    const september = charge('RENT', 185000, '2026-09-01');
+    const on: RentSchedule = { ...over, term: 'FIXED_THEN_MONTHLY', endDate: d('2026-06-30') };
+    const unpaid = (day: string) =>
+      owedCents(on, [settled, september], [held, back(50000, day)], asOf);
+    expect(unpaid('2026-09-20')).toBe(185000);
+    expect(unpaid('2026-10-12')).toBe(135000);
+  });
+
   it('knows a payment that was made twice from the deposit', () => {
     const owed = (refundedAt: string | null) =>
       owedCents(

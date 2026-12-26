@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import {
   removeExpenseAction,
+  saveExpenseAction,
   saveRepeatingAction,
   stopRepeatingAction,
 } from '@/app/(manager)/returns/actions';
@@ -35,7 +36,13 @@ export function ExpenseDialog({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const { save, ...receipts } = useReceipts(expense?.receipts, () => router.refresh());
+  const { save, ...receipts } = useReceipts({
+    of: 'expense',
+    noun: 'cost',
+    given: expense?.receipts,
+    onSave: saveExpenseAction,
+    partly: () => router.refresh(),
+  });
   return (
     <EntryDialog
       noun="expense"

@@ -21,6 +21,7 @@ export async function tenantLifecycleFixture(width: number) {
       const application = await client.application.findUnique({ where: { id: applicationId } });
       await client.$transaction(async (tx) => {
         await tx.charge.deleteMany({ where: { organizationId, leaseId } });
+        await tx.depositReturn.deleteMany({ where: { organizationId, leaseId } });
         await tx.lease.deleteMany({ where: { organizationId, id: leaseId } });
         await tx.application.deleteMany({ where: { organizationId, id: applicationId } });
         if (application?.promotedTenantId) {

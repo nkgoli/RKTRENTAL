@@ -33,7 +33,18 @@ import { follow } from '@/components/shell/go';
 import { ToastProvider } from '@/components/ui';
 import type { Homes } from '@/lib/homes/types';
 import { pressButton } from '../press';
-import { building, condition, home, homesOf, repair, today, TODAY, until, vacant } from './sample';
+import {
+  building,
+  condition,
+  deposit,
+  home,
+  homesOf,
+  repair,
+  today,
+  TODAY,
+  until,
+  vacant,
+} from './sample';
 
 const late = home('2b', {
   people: [{ id: 'dana', name: 'Dana Das', phone: '(512) 555-0142', email: 'dana@example.com' }],
@@ -329,6 +340,45 @@ describe('one home', () => {
     free.unmount();
     show('/properties?home=2a', homes);
     expect(panel('Maple Court 2A').queryByRole('heading', { name: 'Condition' })).toBeNull();
+  });
+
+  it('says what became of the deposit of those who left', () => {
+    const homes = homesOf(
+      building([
+        vacant('1a', {
+          deposits: [
+            deposit(),
+            deposit({ leaseId: 'lease-2', who: ['Mia Chen', 'Sam Reed'], due: '2026-12-23' }),
+            deposit({ leaseId: 'lease-3', who: ['Bo Lind'], due: null }),
+            deposit({ leaseId: 'lease-4', who: ['Ann Bell'], cents: 76_250, sent: TODAY }),
+            deposit({ leaseId: 'lease-5', who: ['Kim Wu'], cents: 0, short: 15_000, sent: TODAY }),
+            deposit({ leaseId: 'lease-6', who: ['Lee Das'], cents: 0, sent: TODAY }),
+          ],
+        }),
+        home('2a'),
+      ]),
+    );
+    const { unmount } = show('/properties?home=1a', homes);
+    const section = panel('Maple Court 1A')
+      .getByRole('heading', { name: 'Deposit' })
+      .closest('section')!;
+    const lines = within(section).getAllByRole('link');
+    expect(lines.map((link) => link.closest('span')!.parentElement!.textContent)).toEqual([
+      'Alex RiveraDue Jan 19, 2027',
+      'Mia Chen, Sam ReedDue Dec 23',
+      'Bo Lind$1,850 held',
+      'Ann Bell$762.50 returned',
+      'Kim Wu$150 still owed',
+      'Lee DasSettled',
+    ]);
+    expect(lines[1].getAttribute('href')).toBe('/leases/lease-2/deposit');
+    // Only the one whose last day has passed is in red.
+    const states = lines.map((link) => link.closest('span')!.nextElementSibling!.className);
+    expect(states[1]).not.toBe(states[0]);
+    expect(new Set(states.filter((_, index) => index !== 1)).size).toBe(1);
+    unmount();
+    show('/properties?home=2a', homes);
+    expect(panel('Maple Court 2A').queryByRole('heading', { name: 'Deposit' })).toBeNull();
   });
 
   it('takes tenants who have signed a lease already, once it is free', async () => {

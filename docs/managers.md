@@ -133,6 +133,21 @@ company and the number your tenants can call from their home page.
   confirmed, nothing can be changed any more. Whatever is added before that takes
   both confirmations back. At a move-out the photos from the move-in stand beside
   the new ones. **PDF** has all of it, with who added what and when.
+- **Returning a deposit** — once everybody has left, their deposit waits on
+  **Today**, on the home and on the page of its lease, with the day it has to be
+  back by: their lease names it, or else the state does. **Open** leads to its
+  statement. What you hold and what they didn't pay is there already; a deposit
+  that the ledger doesn't know of is typed in. **Add** a deduction with what it
+  is for and how much, the room and a receipt. **Add interest** if your state
+  asks for it. Tenants with a login say where the money should go; you can enter
+  that too. **Preview** shows the letter, with the photos of these rooms from
+  both moves and the receipts. **Send** asks how you pay the rest back, emails
+  the statement to everybody and settles the ledger: what you keep pays what
+  they owed, and counts as income from then on. **Print letter** is there for
+  whoever has no email, and where the state wants it on paper. The letter has
+  the words that Florida, Michigan and Massachusetts ask for; check what else
+  your state wants. **Reopen** takes all of it back. You are emailed a week
+  before the last day.
 - **Applications** (`/applications`) — review applications, confirm the
   applicant's screening consent, then run screening. A current FCRA consent
   is required before the screening provider can be contacted.
@@ -211,9 +226,9 @@ company and the number your tenants can call from their home page.
   Money, and marked **≈**. **Depreciation** needs what the building cost without
   the land, and the day from which it was up for rent: it is spread evenly over
   27½ years. **Improvements** are written off the same way from the month you paid
-  them. A deposit that you keep is income too, but it isn't in here: add it
-  yourself. **Download** is one ZIP file with a summary by line, every cost and
-  the receipts, for whoever prepares the return. None of this is tax advice.
+  them. What you keep of a deposit counts as rent, in the year its statement was
+  sent. **Download** is one ZIP file with a summary by line, every cost and the
+  receipts, for whoever prepares the return. None of this is tax advice.
 - **Expenses and returns** (`/returns`) — record expenses per property and
   review NOI, cash flow, cap rate, cash-on-cash return, ROI and yield. The rates
   are per year, whatever range you look at, and leave out the time before a
@@ -223,21 +238,22 @@ company and the number your tenants can call from their home page.
   count from the start if you enter them under **ROI details** when you edit the
   property. **Rent collected** compares what came in each month with the rent
   that was due. A deposit counts as neither rent nor income, here or under
-  **Money**, also when you keep it. **Expenses** lists what was spent, here and
-  on each property's **Returns** tab. Click a category or search to find one,
-  then **Edit** to put it right, move it to another property or remove it. An
-  expense dated after this month is **Upcoming**: it counts once its month
-  begins, and in an estimate before that. With **Repeats** a cost comes back
-  every month, every 3 or 6 months, or every year. It is entered by itself on the
-  day it is due, and stands under **Repeating costs**, here and under **Money**:
-  open it there to change it from its next time on, or to stop it. What was
-  entered so far stays as it is. **Add receipt** keeps PDFs and photos with a
-  cost; the paper clip opens them. A new roof or a new furnace goes under
-  **Improvements**: it counts in cash flow, and not in NOI or the yearly rates.
-  Enter each loan under **Mortgages** with its monthly payment (without escrow)
-  and the day of its first payment: cash flow then counts every payment that has
-  come due since the property's records in RocketRental begin. For a refinanced
-  loan, enter the last payment of the old one and add the new one.
+  **Money**, until its statement is sent: what you keep of it does. **Expenses**
+  lists what was spent, here and on each property's **Returns** tab. Click a
+  category or search to find one, then **Edit** to put it right, move it to
+  another property or remove it. An expense dated after this month is
+  **Upcoming**: it counts once its month begins, and in an estimate before that.
+  With **Repeats** a cost comes back every month, every 3 or 6 months, or every
+  year. It is entered by itself on the day it is due, and stands under
+  **Repeating costs**, here and under **Money**: open it there to change it from
+  its next time on, or to stop it. What was entered so far stays as it is. **Add
+  receipt** keeps PDFs and photos with a cost; the paper clip opens them. A new
+  roof or a new furnace goes under **Improvements**: it counts in cash flow, and
+  not in NOI or the yearly rates. Enter each loan under **Mortgages** with its
+  monthly payment (without escrow) and the day of its first payment: cash flow
+  then counts every payment that has come due since the property's records in
+  RocketRental begin. For a refinanced loan, enter the last payment of the old
+  one and add the new one.
 - **Rent comps** (`/rent-comps`) — compare a unit's rent with nearby comps
   before setting market rent.
 - **Connected services** (`/integrations`) — connect or disconnect screening

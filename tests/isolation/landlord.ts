@@ -5,6 +5,9 @@ import { analysisService } from '@/lib/analysis/service';
 import { createInvitation, manageInvitation } from '@/lib/applications/invitations';
 import { invitationLink } from '@/lib/applications/invitation-policy';
 import type { AuthSession } from '@/lib/auth/session';
+import type { Person } from '@/lib/condition/store';
+import { sendStatement } from '@/lib/deposits/send';
+import { readStatement, saveDeduction } from '@/lib/deposits/store';
 import {
   sendLeaseForSignature,
   SIGNATURE_CONSENT_VERSION,
@@ -146,6 +149,7 @@ export async function completeLandlord(
     begun: await unit('4B'),
     vacant: await unit('5A', 'VACANT'),
     empty: await unit('5B', 'VACANT'),
+    settled: await unit('6A', 'VACANT'),
     house: await unit('Whole', 'VACANT', { propertyId: house, isImplicit: true }),
     archived: await unit('Loft', 'VACANT', { propertyId: archived }),
   };
@@ -314,6 +318,11 @@ export async function completeLandlord(
     status: 'ENDED',
     moveOutDate: eve(-3),
   });
+  // Where Ned lived before.
+  const settled = await rented(units.settled, ned, [first(-20), eve(-7)], {
+    status: 'ENDED',
+    moveOutDate: eve(-7),
+  });
   const { leaseId: elsewhere } = await bringInLease(
     organizationId,
     units.elsewhere,
@@ -391,6 +400,19 @@ export async function completeLandlord(
         },
       })
     ).id;
+  await client.charge.create({
+    data: {
+      ...{ ...own, leaseId: settled, kind: 'DEPOSIT', amount: amount(1_300) },
+      ...{ dueDate: first(-20), description: `setup:deposit:${settled}` },
+    },
+  });
+  await pay(settled, {
+    amount: amount(1_300),
+    paidAt: first(-20),
+    createdAt: first(-20),
+    providerReference: `manual:${settled}:${randomUUID()}`,
+    paidWith: 'CASH',
+  });
   const extra = await charge(signed, 130, `Lost key ${word}`);
   await charge(gone, 230, `Broken door ${word}`);
   await ensureRentCharges(organizationId, now, client);
@@ -432,7 +454,11 @@ export async function completeLandlord(
   });
   // Stripe waits for the landlord's details. Until it has them, tenants make test payments.
   await client.paymentAccount.create({
-    data: { ...own, provider: 'stripe', accountId: `acct_of_${word}`, live: false, checkedAt: now },
+    data: {
+      ...{ ...own, provider: 'stripe', live: false, checkedAt: now },
+      // No two of them may be the same, also not in tests that run at the same time.
+      accountId: `acct_of_${word}_${randomUUID()}`,
+    },
   });
   // Her autopay. It has paid the rent of three months ago.
   const { id: autopayId } = await client.autopay.create({
@@ -622,6 +648,23 @@ export async function completeLandlord(
   const leak = await file({ unitId: units.signed }, 'PHOTO', { sortOrder: 0 });
   const receipt = await file({ expenseId: expense }, 'RECEIPT');
   const bill = await file({ depositDeductionId: deduction }, 'RECEIPT');
+  // What became of Ned's deposit is on its statement, and on the ledger.
+  const lately = { client, now: ago(3), storage };
+  const mona: Person = { ...own, side: 'LANDLORD', id: manager.id, name: manager.name };
+  const cleaned = { what: `Cleaning for ${word}`, cents: toCents(amount(150)), roomId: null };
+  const cleaning = await saveDeduction(mona, settled, null, cleaned, lately);
+  const cleaner = await file({ depositDeductionId: cleaning }, 'RECEIPT');
+  const { seen: inHand } = (await readStatement(client, organizationId, settled, lately.now))!;
+  const { returnId } = await sendStatement(
+    mona,
+    settled,
+    {
+      seen: inHand,
+      paid: { with: 'CHECK', checkNumber: `No ${word}`, on: day(lately.now) },
+    },
+    lately,
+  );
+  const { letterId } = await client.depositReturn.findUniqueOrThrow({ where: { id: returnId } });
   // Some that can be looked at. Where they were taken is nobody's business.
   const picture = await sharp({
     create: { width: 60, height: 40, channels: 3, background: '#7799aa' },
@@ -866,7 +909,7 @@ export async function completeLandlord(
         string
       >),
     },
-    lease: { signed, neighbor, draft, sent, elsewhere, ending, over, begun, gone },
+    lease: { signed, neighbor, draft, sent, elsewhere, ending, over, begun, gone, settled },
     template: { published: template, editing },
     payment: { card, check, bank },
     charge: { extra, was: String(Math.round(Number(amount(130)) * 100)) },
@@ -884,11 +927,13 @@ export async function completeLandlord(
       leak: leak.id,
       receipt: receipt.id,
       bill: bill.id,
+      cleaner: cleaner.id,
+      letter: letterId!,
       sink: sink.id,
       key: paper.storageKey,
       uploaded,
     },
-    condition: { report: movedIn, room: kitchen, empty: balcony, ...seen },
+    condition: { report: movedIn, room: kitchen, empty: balcony, hall, ...seen },
     deduction,
     listing: { ...asks, landlord: landlordSlug, home: homeSlug, photo: toLet.home.photos[0].id },
     question: question!,

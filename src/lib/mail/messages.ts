@@ -478,6 +478,76 @@ export function conditionMail({
   };
 }
 
+/** What became of their deposit. Some read nothing else of it, so every line is in here. */
+export function depositMail({
+  back,
+  short,
+  lines,
+  paid,
+  words,
+  path,
+  ...notice
+}: Notice & {
+  /** What goes back to them, or what they still owe. Neither where one made up for the other. */
+  back: string | null;
+  short: string | null;
+  /** What was held and what came off it. */
+  lines: { label: string; value: string }[];
+  /** "Check 1042, January 4, 2027" */
+  paid: string | null;
+  /** What the law wants them to read. */
+  words: string | null;
+  path: string;
+}): MailContent {
+  return {
+    subject: `Deposit statement for ${notice.place}`,
+    heading: 'Your deposit statement',
+    text: [
+      back
+        ? `${notice.from} returned ${back} to you.`
+        : short
+          ? `Your deposit didn’t cover everything: ${short} is still owed.`
+          : 'Your deposit is settled. Nothing more is owed on either side.',
+      ...(words ? [words] : []),
+    ],
+    facts: [
+      { label: 'Home', value: notice.place },
+      ...lines,
+      ...(back ? [{ label: 'Returned', value: back }] : []),
+      ...(paid ? [{ label: 'Paid', value: paid }] : []),
+      ...(short ? [{ label: 'Still owed', value: short }] : []),
+    ],
+    mark: back ? 'paid' : short ? 'late' : 'soon',
+    ...ending(notice, 'View statement', path),
+  };
+}
+
+/** To the landlord, while there is still time to return a deposit. */
+export const depositDueMail = ({
+  tenants,
+  held,
+  due,
+  path,
+  ...notice
+}: Notice & {
+  tenants: string;
+  /** All that is held of their money. */
+  held: string;
+  due: Date;
+  path: string;
+}): MailContent => ({
+  subject: `Deposit due back by ${dayText(due)}: ${notice.place}`,
+  heading: `Return the deposit by ${dayText(due)}`,
+  text: ['Send the deposit statement, with anything you take off it.'],
+  facts: [
+    { label: 'Home', value: notice.place },
+    { label: 'Tenant', value: tenants },
+    { label: 'Held', value: held },
+  ],
+  mark: 'soon',
+  ...button(notice, 'Open statement', path),
+});
+
 /** A new lease for those whose lease ends. */
 export const offerMail = ({
   manager,

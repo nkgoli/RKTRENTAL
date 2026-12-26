@@ -1,10 +1,11 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
-import { hasStarted, lastDay } from '@/lib/leases/current';
+import { hasStarted } from '@/lib/leases/current';
 import {
   isOver,
   lastOf,
+  leavesOn,
   loadStay,
   stayLease,
   staysIn,
@@ -18,12 +19,8 @@ const DAY_MS = 86_400_000;
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
 /** The day they moved in, or the one they left or plan to; null while nobody knows. */
-export function dayOf(stay: readonly StayLease[], at: At, now: Date): Date | null {
-  if (at === 'MOVE_IN') return stay[0]?.startDate ?? null;
-  const last = lastOf(stay, now);
-  if (!last) return null;
-  return isOver(stay) ? lastDay(last) : (last.moveOutDate ?? null);
-}
+export const dayOf = (stay: readonly StayLease[], at: At, now: Date): Date | null =>
+  at === 'MOVE_IN' ? (stay[0]?.startDate ?? null) : leavesOn(stay, now);
 
 /** Around that day a report is there without being asked for. */
 export function isTime(stay: readonly StayLease[], at: At, now: Date): boolean {

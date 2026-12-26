@@ -126,6 +126,7 @@ export async function isRemovable(
       documents: { every: { agreementFiles: { none: {} } } },
       // Opening the page of the move-in makes a report. Nothing is lost with an empty one.
       conditionReports: { every: { rooms: { every: { entries: { none: {} } } } } },
+      depositReturn: null,
     },
   });
   if (!found) return false;

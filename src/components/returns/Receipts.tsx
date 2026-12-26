@@ -1,8 +1,6 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { saveExpenseAction } from '@/app/(manager)/returns/actions';
-import type { ExpenseProblems } from '@/lib/expenses/core';
 import type { Receipt } from '@/lib/expenses/service';
 import { MAX_FILE_BYTES } from '@/lib/storage/types';
 import look from '../look/look.module.css';
@@ -15,22 +13,37 @@ const TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 
 export const receiptHref = (id: string) => `/api/files/${id}/preview`;
 
-/** The receipts of a cost while it is written down: they change once it is saved. */
-export function useReceipts(given: Receipt[] = [], partly: () => void) {
+/** The receipts of a cost or a deduction while it is written down: they change once it is saved. */
+export function useReceipts<Problems extends object>({
+  of,
+  noun,
+  given = [],
+  onSave,
+  partly,
+}: {
+  /** What the files belong to. */
+  of: 'expense' | 'deduction';
+  /** The same in words: "cost". */
+  noun: string;
+  given?: Receipt[];
+  onSave: SaveEntry<Problems, { saved: true; id: string }>;
+  /** Something was saved, but not all of it. */
+  partly: () => void;
+}) {
   const [kept, setKept] = useState(given);
   const [added, setAdded] = useState<File[]>([]);
   const gone = useRef<string[]>([]);
-  const cost = useRef<string | null>(null);
+  const entry = useRef<string | null>(null);
 
-  const save: SaveEntry<ExpenseProblems> = async (id, data) => {
+  const save = async (id: string | null, data: FormData) => {
     // One that is saved already stays the same when only its files have to be tried again.
-    const saved = await saveExpenseAction(cost.current ?? id, data);
+    const saved = await onSave(entry.current ?? id, data);
     if ('problems' in saved) return saved;
-    cost.current = saved.id;
+    entry.current = saved.id;
     const up: Receipt[] = [];
     const missing: File[] = [];
     for (const file of added) {
-      const receipt = await upload(saved.id, file);
+      const receipt = await upload(of, saved.id, file);
       if (receipt) up.push(receipt);
       else missing.push(file);
     }
@@ -41,7 +54,8 @@ export function useReceipts(given: Receipt[] = [], partly: () => void) {
     setKept([...kept, ...up]);
     setAdded(missing);
     partly();
-    return { problems: {}, message: 'The cost is saved, but not its receipts. Try again.' };
+    const message = `The ${noun} is saved, but not its receipts. Try again.`;
+    return { problems: {} as Problems, message };
   };
 
   return {
@@ -57,11 +71,11 @@ export function useReceipts(given: Receipt[] = [], partly: () => void) {
   };
 }
 
-async function upload(expenseId: string, file: File): Promise<Receipt | null> {
+async function upload(kind: string, id: string, file: File): Promise<Receipt | null> {
   const body = new FormData();
   body.set('file', file);
-  body.set('targetType', 'expense');
-  body.set('targetId', expenseId);
+  body.set('targetType', kind);
+  body.set('targetId', id);
   try {
     const answer = await fetch('/api/files', { method: 'POST', body });
     return answer.ok ? ((await answer.json()) as { file: Receipt }).file : null;

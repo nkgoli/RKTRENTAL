@@ -143,6 +143,7 @@ function PaymentHistory({
                     items={[
                       p.dateLabel,
                       p.method !== p.reference && p.method,
+                      p.reason,
                       p.unanswered && 'No answer from the bank',
                       p.note,
                     ]}

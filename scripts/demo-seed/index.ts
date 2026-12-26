@@ -240,7 +240,7 @@ async function seedDatabase() {
         }
       }
       if (returned) payments.push({ id: `demo-payment-${lease.id}-${month}-returned`, organizationId,
-        leaseId: lease.id, amount: cents(lease.rentCents), status: 'FAILED',
+        leaseId: lease.id, amount: cents(lease.rentCents), status: 'FAILED', failure: 'money',
         providerReference: `demo-returned:${lease.id}:${month}`, paidAt: null, createdAt: dueDate });
       const paidCents = partial ? Math.round(lease.rentCents * 0.55) : lease.rentCents + feeCents;
       const id = `demo-payment-${lease.id}-${month}`;

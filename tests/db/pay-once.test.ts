@@ -1,37 +1,26 @@
-import { PrismaClient } from '@prisma/client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PrismaClient, type Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { applyPaymentWebhook, lockLedger } from '@/lib/ledger';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
 import { loadTenantPayView, payRent } from '@/lib/tenant-pay';
 import { createLandlord, d } from './landlord';
 
-/** Remembers what it took, and takes nothing before so many payments are under way. */
+/** Remembers what it was asked for and what it took. */
 class Provider extends MockPaymentsProvider {
   readonly taken = new Map<string, number>();
   readonly keys: string[] = [];
-  started = 0;
-  private open = () => {};
   private reached = () => {};
-  private readonly ready = new Promise<void>((resolve) => (this.open = resolve));
   /** Done once a payment waits for its answer. */
   readonly asked = new Promise<void>((resolve) => (this.reached = resolve));
-  constructor(private readonly together = 1) {
-    super();
-  }
-  /** Every payment asks for this after it has seen what is due, and before it is taken. */
-  async createCustomer(input: Parameters<MockPaymentsProvider['createCustomer']>[0]) {
-    this.start();
-    return super.createCustomer(input);
-  }
-  start() {
-    if (++this.started >= this.together) this.open();
-  }
+  /** What it waits for before it answers. */
+  until = Promise.resolve();
   async charge(input: Parameters<MockPaymentsProvider['charge']>[0]) {
     this.reached();
-    await this.ready;
-    this.keys.push(input.idempotencyKey);
+    await this.until;
+    this.keys.push(input.key);
     const answer = await super.charge(input);
-    if (answer.status !== 'failed') this.taken.set(input.idempotencyKey, input.money.amountCents);
+    if (answer.status !== 'failed') this.taken.set(input.key, input.money.amountCents);
     return answer;
   }
   get amounts() {
@@ -39,11 +28,36 @@ class Provider extends MockPaymentsProvider {
   }
 }
 
+type Work = (tx: Prisma.TransactionClient) => Promise<unknown>;
+/** Changes how payments are written. The rent that is posted before them doesn't come through here. */
+const writing = (
+  client: PrismaClient,
+  write: (work: Work, options: object) => Promise<unknown>,
+): PrismaClient =>
+  new Proxy(client, {
+    get: (target, key) =>
+      key === '$transaction'
+        ? (work: Work, options?: object) =>
+            options ? write(work, options) : target.$transaction(work)
+        : Reflect.get(target, key),
+  });
+
+/** Nobody writes a payment before so many have seen what is due. */
+function together(client: PrismaClient, payers: number): PrismaClient {
+  let come = 0;
+  let open = () => {};
+  const all = new Promise<void>((resolve) => (open = resolve));
+  return writing(client, async (work, options) => {
+    if (++come >= payers) open();
+    await all;
+    return client.$transaction(work, options);
+  });
+}
+
 type How = {
-  method?: 'ach' | 'card';
+  /** From their bank account, or with a card: one that works, or one that doesn't. */
+  method?: 'ach' | 'card' | 'declined';
   using?: PrismaClient;
-  saveMethod?: boolean;
-  providerToken?: string;
   /** What the page was sent, see `opened`. */
   page?: string;
 };
@@ -64,8 +78,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
     await client.$disconnect();
   });
 
-  /** Alex and Sam rent a home together, and owe December. */
-  async function roommates(provider = new Provider()) {
+  /** Alex and Sam rent a home together, and owe December. The first so many payments come at once. */
+  async function roommates(atOnce = 1) {
+    const provider = new Provider();
     const { organizationId } = landlord;
     const { id: leaseId, tenantId: alex } = await landlord.lease({
       startDate: d('2026-12-01'),
@@ -74,10 +89,20 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
     const sam = await landlord.tenant('Sam Chen');
     await client.leaseTenant.create({ data: { organizationId, leaseId, tenantId: sam } });
     await landlord.post();
+    const saved = new Map<string, string>();
+    for (const tenantId of [alex, sam])
+      for (const [method, type, token] of [
+        ['ach', 'ach'],
+        ['card', 'card'],
+        ['declined', 'card', `pm_declined_${randomUUID()}`],
+      ])
+        saved.set(`${tenantId} ${method}`, await landlord.method(tenantId, type, token));
+    const payers = together(client, atOnce);
+    let clock = now.getTime();
     const pay = (
       tenantId: string,
       amountCents: number,
-      { method = 'ach', using = client, saveMethod = false, providerToken, page }: How = {},
+      { method = 'ach', using = payers, page }: How = {},
     ) =>
       payRent(
         {
@@ -86,12 +111,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
           leaseId,
           amountCents,
           asked: page,
-          method,
-          providerToken:
-            providerToken ?? (method === 'ach' ? 'tok_mock_bank_6789' : 'tok_mock_card_4242'),
-          saveMethod,
+          paymentMethodId: saved.get(`${tenantId} ${method}`)!,
         },
-        { client: using, provider, now },
+        { client: using, provider, now: new Date(clock++) },
       );
     /** What the Pay page asks somebody for, what it says is on its way, and what is due next. */
     const asked = async (tenantId = alex) => {
@@ -128,11 +150,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
     for (const tenant of [alex, sam]) expect(await asked(tenant)).toEqual([0, RENT, null]);
     // A window that was still open says so, whoever it belongs to and however they pay.
     expect(await pay(alex, RENT)).toMatchObject({ status: 'PENDING', duplicate: true });
-    const card = { method: 'card', saveMethod: true } as const;
-    expect(await pay(sam, RENT, card)).toMatchObject({ duplicate: true, savedMethodId: null });
+    expect(await pay(sam, RENT, { method: 'card' })).toMatchObject({ duplicate: true });
     await expect(pay(sam, 50_000)).rejects.toThrow('Nothing is due right now');
     expect(await payments()).toEqual([[RENT, 'PENDING']]);
-    expect(provider.started).toBe(1);
+    expect(provider.keys).toHaveLength(1);
 
     // It comes back: all of it is due again, and can be paid.
     await sendBack(RENT);
@@ -162,14 +183,14 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
       expect(await asked(tenant)).toEqual([135_000, 50_000, '2026-12-01']);
     await expect(pay(sam, RENT)).rejects.toThrow('more than the amount due');
     // The provider never heard of it.
-    expect(provider.started).toBe(1);
+    expect(provider.keys).toHaveLength(1);
     expect(await pay(sam, 135_000, { method: 'card' })).toMatchObject({ status: 'SUCCEEDED' });
     expect(await asked()).toEqual([0, 50_000, null]);
     expect(provider.taken.size).toBe(2);
   });
 
   it('takes one payment at a time for a lease', async () => {
-    const both = await roommates(new Provider(2));
+    const both = await roommates(2);
     const answers = await Promise.all([both.pay(both.alex, RENT), both.pay(both.sam, RENT)]);
     expect(duplicates(answers)).toEqual([false, true]);
     expect(answers[0].paymentId).toBe(answers[1].paymentId);
@@ -177,7 +198,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
     expect(await both.payments()).toEqual([[RENT, 'PENDING']]);
 
     // Not the same amount, nor by the same means.
-    const other = await roommates(new Provider(2));
+    const other = await roommates(2);
     const settled = await Promise.allSettled([
       other.pay(other.alex, RENT),
       other.pay(other.sam, 100_000, { method: 'card' }),
@@ -186,26 +207,23 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
     expect(other.provider.taken.size).toBe(1);
 
     // Half each is what they owe together.
-    const halves = await roommates(new Provider(2));
+    const halves = await roommates(2);
     const parts = await Promise.all([halves.pay(halves.alex, HALF), halves.pay(halves.sam, HALF)]);
     expect(duplicates(parts)).toEqual([false, false]);
     expect(halves.provider.amounts).toEqual([HALF, HALF]);
     expect(await halves.asked()).toEqual([0, RENT, null]);
 
     // One of them pressing twice is still one half.
-    const twice = await roommates(new Provider(2));
-    const press = () => twice.pay(twice.alex, HALF, { saveMethod: true });
-    const same = await Promise.all([press(), press()]);
-    expect(duplicates(same)).toEqual([false, true]);
-    for (const { duplicate, savedMethodId } of same) expect(savedMethodId === null).toBe(duplicate);
+    const twice = await roommates(2);
+    const press = () => twice.pay(twice.alex, HALF);
+    expect(duplicates(await Promise.all([press(), press()]))).toEqual([false, true]);
     expect(twice.provider.amounts).toEqual([HALF]);
     expect(await twice.asked()).toEqual([HALF, HALF, '2026-12-01']);
   });
 
   it('takes most of the rent once when it is sent twice', async () => {
     const MOST = 100_000;
-    const provider = new Provider(2);
-    const { alex, pay, asked, opened, payments } = await roommates(provider);
+    const { alex, provider, pay, asked, opened, payments } = await roommates(2);
     const page = await opened();
     const press = () => pay(alex, MOST, { page });
     // Both have seen all of it, but less than that is left when the second one gets its turn.
@@ -225,47 +243,111 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
   });
 
   it('leaves the ledger open while the provider takes its time', async () => {
-    const provider = new Provider(2);
-    const { organizationId, leaseId, alex, sam, pay, asked, payments } = await roommates(provider);
-    const paying = pay(alex, RENT);
+    const { organizationId, leaseId, alex, sam, provider, pay, asked, payments } =
+      await roommates();
+    let answer = () => {};
+    provider.until = new Promise((resolve) => (answer = resolve));
+    const paying = pay(alex, RENT, { method: 'card' });
     await provider.asked;
     await client.$transaction((tx) => lockLedger(tx, organizationId, leaseId));
-    expect(await asked(sam)).toEqual([RENT, 0, '2026-12-01']);
-    expect(await payments()).toEqual([]);
-    provider.start();
-    await paying;
+    // It is on its way from the start: nobody pays the same rent meanwhile.
+    expect(await payments()).toEqual([[RENT, 'PENDING']]);
     expect(await asked(sam)).toEqual([0, RENT, null]);
+    await expect(pay(sam, HALF)).rejects.toThrow('Nothing is due right now');
+    answer();
+    expect(await paying).toMatchObject({ status: 'SUCCEEDED', answered: true });
+    expect(await payments()).toEqual([[RENT, 'SUCCEEDED']]);
+  });
+
+  it('takes the provider’s own report for the answer when that is faster', async () => {
+    for (const lost of [false, true]) {
+      const { organizationId, alex, provider, pay, payments } = await roommates();
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const charge = provider.charge.bind(provider);
+      provider.charge = async (input) => {
+        const answer = await charge(input);
+        const report = { providerReference: answer.id, paymentId: input.paymentId };
+        await applyPaymentWebhook(
+          { provider: 'mock', organizationId, eventType: 'payment.succeeded' },
+          JSON.stringify({ data: report }),
+          client,
+        );
+        expect(await payments()).toEqual([[RENT, 'SUCCEEDED']]);
+        if (lost) throw new Error('Connection lost');
+        // "On its way" is old news by now.
+        return answer;
+      };
+      expect(await pay(alex, RENT)).toMatchObject({ status: 'SUCCEEDED', answered: true });
+      expect(await payments()).toEqual([[RENT, 'SUCCEEDED']]);
+      expect(errors).toHaveBeenCalledTimes(lost ? 1 : 0);
+      errors.mockRestore();
+    }
+  });
+
+  it('asks once more for the same payment where the answer got lost', async () => {
+    const { alex, sam, provider, pay, asked, payments } = await roommates();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const charge = vi.spyOn(provider, 'charge');
+    charge.mockRejectedValueOnce(new Error('Connection lost'));
+    expect(await pay(alex, RENT, { method: 'card' })).toMatchObject({
+      status: 'PENDING',
+      answered: false,
+      duplicate: false,
+    });
+    expect(await asked(sam)).toEqual([0, RENT, null]);
+    // Whoever tries next gets the answer to that one, and nobody pays twice.
+    expect(await pay(sam, RENT)).toMatchObject({
+      status: 'SUCCEEDED',
+      answered: true,
+      duplicate: true,
+    });
+    const [[first], [second], ...more] = charge.mock.calls;
+    expect(second).toEqual(first);
+    expect(more).toEqual([]);
+    expect(await payments()).toEqual([[RENT, 'SUCCEEDED']]);
+    errors.mockRestore();
+  });
+
+  it('lets a roommate pay when the payment before theirs fails', async () => {
+    const { alex, sam, provider, pay, payments } = await roommates();
+    let answer = () => {};
+    provider.until = new Promise((resolve) => (answer = resolve));
+    const first = expect(pay(alex, RENT, { method: 'declined' })).rejects.toThrow(
+      'The card was declined',
+    );
+    await provider.asked;
+    const second = pay(sam, RENT);
+    // They wait for the answer to the first one.
+    await vi.waitFor(async () => {
+      const [{ waiting }] = await client.$queryRaw<[{ waiting: number }]>`
+        SELECT count(*)::int AS "waiting" FROM pg_locks WHERE "locktype" = 'advisory' AND NOT "granted"`;
+      expect(waiting).toBeGreaterThan(0);
+    });
+    answer();
+    await first;
+    expect(await second).toMatchObject({ status: 'PENDING', duplicate: false });
+    expect(await payments()).toEqual([
+      [RENT, 'FAILED'],
+      [RENT, 'PENDING'],
+    ]);
   });
 
   it('keeps money on the ledger that was taken, whatever happens after that', async () => {
     const { alex, pay, asked, provider } = await roommates();
-    /** Loses what a payment has written, as when the provider's answer comes too late. */
-    const using = new Proxy(client, {
-      get: (target, key) =>
-        key === '$transaction'
-          ? (work: (tx: unknown) => Promise<unknown>, options?: object) =>
-              target.$transaction(async (tx) => {
-                const result = await work(tx);
-                if (options) throw new Error('Transaction already closed');
-                return result;
-              })
-          : Reflect.get(target, key),
-    });
+    /** Loses the answer that it has written, as when that came too late. */
+    const using = writing(client, (work, options) =>
+      client.$transaction(async (tx) => {
+        const result = await work(tx);
+        if (provider.keys.length) throw new Error('Transaction already closed');
+        return result;
+      }, options),
+    );
     expect(await pay(alex, RENT, { method: 'card', using })).toMatchObject({
       status: 'SUCCEEDED',
       duplicate: false,
     });
     expect(provider.amounts).toHaveLength(1);
     expect(await asked()).toEqual([RENT, 0, '2027-01-01']);
-
-    // Nor is it lost with a card that can't be saved.
-    provider.attachPaymentMethod = () => Promise.reject(new Error('Try again later'));
-    expect(await pay(alex, HALF, { method: 'card', saveMethod: true })).toMatchObject({
-      status: 'SUCCEEDED',
-      duplicate: false,
-      savedMethodId: null,
-    });
-    expect(await asked()).toEqual([HALF, 0, '2027-01-01']);
   });
 
   it('takes a payment only for what its page asked for', async () => {
@@ -286,7 +368,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
   });
 
   it('does not pay for what is added while the payment before it is under way', async () => {
-    const both = await roommates(new Provider(2));
+    const both = await roommates(2);
     const page = await both.opened();
     const charge = both.provider.charge.bind(both.provider);
     both.provider.charge = async (input) => {
@@ -307,10 +389,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
   });
 
   it('asks the provider again after a declined card', async () => {
-    const both = await roommates(new Provider(2));
+    const both = await roommates(2);
     const { alex, provider, pay, asked, opened, payments } = both;
     const page = await opened();
-    const declined = { method: 'card', providerToken: 'tok_mock_declined_0002', page } as const;
+    const declined = { method: 'declined', page } as const;
     // Pressed twice, it is still one try.
     const tries = await Promise.allSettled([pay(alex, RENT, declined), pay(alex, RENT, declined)]);
     for (const { reason } of tries as PromiseRejectedResult[])
@@ -334,37 +416,38 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL
     ]);
   });
 
-  it('keeps a declined payment that the provider has no id for, and saves no method', async () => {
-    const { leaseId, alex, provider, pay, payments } = await roommates();
-    for (const status of ['failed', 'requires_action'] as const) {
-      provider.charge = async () => ({ id: '', status });
-      await expect(pay(alex, RENT, { saveMethod: true })).rejects.toThrow(
-        'This payment could not be completed',
-      );
-    }
-    expect(await payments()).toEqual([
-      [RENT, 'FAILED'],
-      [RENT, 'FAILED'],
-    ]);
+  it('keeps a declined payment that the provider has no number for', async () => {
+    const { leaseId, alex, provider, pay } = await roommates();
+    provider.charge = async () => ({ id: null, status: 'failed', failure: 'money' });
+    const failed = { message: 'This payment could not be completed', failure: 'money' };
+    await expect(pay(alex, RENT)).rejects.toMatchObject(failed);
+    await expect(pay(alex, RENT)).rejects.toMatchObject(failed);
     const rows = await client.payment.findMany({ where: { leaseId } });
-    for (const { providerReference, paidAt } of rows) {
-      expect(providerReference).toMatch(/^declined:/);
-      expect(paidAt).toBeNull();
-    }
-    expect(await client.paymentMethod.count({ where: { tenantId: alex } })).toBe(0);
+    expect(rows).toHaveLength(2);
+    for (const row of rows)
+      expect(row).toMatchObject({
+        status: 'FAILED',
+        failure: 'money',
+        providerReference: null,
+        paidAt: null,
+      });
   });
 
-  it('takes nothing for what the provider has already answered for', async () => {
+  it('counts no answer that belongs to another payment', async () => {
     const paid = await roommates();
     await paid.pay(paid.alex, RENT);
     const { providerReference } = await client.payment.findFirstOrThrow({
       where: { leaseId: paid.leaseId },
     });
     const { alex, pay, asked, payments, provider } = await roommates();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     provider.charge = async () => ({ id: providerReference!, status: 'succeeded' });
-    await expect(pay(alex, RENT)).rejects.toThrow('already used for a different payment');
-    expect(await payments()).toEqual([]);
-    expect(await asked()).toEqual([RENT, 0, '2026-12-01']);
+    expect(await pay(alex, RENT)).toMatchObject({ status: 'PENDING', answered: false });
+    expect(errors).toHaveBeenCalledOnce();
+    errors.mockRestore();
+    // Whether it was taken is found out later.
+    expect(await payments()).toEqual([[RENT, 'PENDING']]);
+    expect(await asked()).toEqual([0, RENT, null]);
   });
 
   it('shows somebody who has left the lease that their money is on its way to', async () => {

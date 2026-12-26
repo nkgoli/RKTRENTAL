@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
+import { testPath } from '@/lib/payments/paths';
 import type {
   Comparable,
   CompsProvider,
   CompsSearch,
-  PaymentOutcome,
+  PaymentAnswer,
+  PaymentMethodType,
   PaymentsProvider,
-  PaymentResult,
+  RefundAnswer,
   ScreeningProvider,
   ScreeningReportResult,
   ScreeningState,
@@ -17,77 +19,91 @@ const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
 // Plausible neighbourhood streets for sandbox comps, so the demo does not read "Sample St".
 const MOCK_STREETS = ['Oltorf St', 'Lamar Blvd', 'Barton Hills Dr', 'Congress Ave', 'Riverside Dr', 'Cesar Chavez St'];
 
-/** How long a practice bank takes. */
-const CLEARS_AFTER_MS = 2 * 86_400_000;
+const HOUR_MS = 3_600_000;
+/** How long the test bank takes. */
+const CLEARS_AFTER_MS = 48 * HOUR_MS;
 
+type TestMethod = { id: string; last4: string; says: string };
+/** What a tenant can add while payments are only tests. There is no bank behind any of it. */
+export const TEST_METHODS: Record<PaymentMethodType, TestMethod[]> = {
+  ach: [
+    { id: 'bank', last4: '6789', says: 'Payments go through' },
+    { id: 'empty', last4: '2227', says: 'Payments come back' },
+  ],
+  card: [
+    { id: 'card', last4: '4242', says: 'Payments go through' },
+    { id: 'declined', last4: '0002', says: 'Payments are declined' },
+  ],
+};
+
+/** Test payments: they look like real ones, and no money moves. */
 export class MockPaymentsProvider implements PaymentsProvider {
   readonly name = 'mock';
-  private results = new Map<string, PaymentResult>();
+  readonly accountId = null;
+  readonly remembersMs = 23 * HOUR_MS;
+  readonly bankTakes = '1–2 days';
 
-  async createCustomer(input: { organizationId: string; email: string; name: string }) {
-    if (!input.organizationId || !input.email || !input.name)
-      throw new Error('Customer details required');
-    return { id: mockId('cus', `${input.organizationId}:${input.email}`) };
+  async addMethod({ type, back }: Parameters<PaymentsProvider['addMethod']>[0]) {
+    return testPath(type, back);
   }
 
-  async attachPaymentMethod(input: {
-    customerId: string;
-    providerToken: string;
-    type: 'card' | 'ach';
-  }) {
-    if (!input.customerId || !/^tok_|^pm_/.test(input.providerToken))
-      throw new Error('Provider-issued payment token required');
-    // Everybody has the same practice card, and saves one of their own.
-    return { id: mockId('pm', `${input.customerId}:${input.providerToken}`), type: input.type };
+  async addedMethod({ id, payer }: Parameters<PaymentsProvider['addedMethod']>[0]) {
+    for (const type of ['ach', 'card'] as const) {
+      const found = TEST_METHODS[type].find((method) => method.id === id);
+      // Everybody has the same ones, and saves one of their own.
+      const token = mockId(`pm_${id}`, `${payer.organizationId}:${payer.tenantId}`);
+      if (found) return { token, customer: null, type, last4: found.last4, brand: null };
+    }
+    return null;
   }
 
-  async charge(input: {
-    organizationId: string;
-    customerId: string;
-    paymentMethodToken: string;
-    type: 'card' | 'ach';
-    money: { amountCents: number; currency: 'usd' };
-    idempotencyKey: string;
-  }) {
-    if (
-      !input.customerId ||
-      !/^tok_|^pm_/.test(input.paymentMethodToken) ||
-      !positive(input.money.amountCents)
-    )
-      throw new Error('Valid customer, token and amount required');
-    if (input.paymentMethodToken.includes('declined'))
-      return this.once('charge', input.idempotencyKey, 'failed');
-    return this.once(
-      'charge',
-      input.idempotencyKey,
-      input.type === 'ach' ? 'pending' : 'succeeded',
-    );
+  async removeMethod() {}
+
+  async charge({
+    paymentId,
+    method,
+    money,
+    key,
+  }: Parameters<PaymentsProvider['charge']>[0]): Promise<PaymentAnswer> {
+    if (!paymentId || !key || !method.token.startsWith('pm_') || !positive(money.amountCents))
+      throw new Error('Payment, method, amount and key required');
+    if (method.token.startsWith('pm_declined'))
+      return { id: mockId('charge', key), status: 'failed', failure: 'declined' };
+    if (method.type === 'card') return { id: mockId('charge', key), status: 'succeeded' };
+    const prefix = method.token.startsWith('pm_empty') ? 'charge_returned' : 'charge';
+    return { id: mockId(prefix, key), status: 'pending' };
   }
 
-  async paymentStatus({ id, takenAt, now }: { id: string; takenAt: Date; now: Date }): Promise<PaymentOutcome | null> {
+  /** It is never at a loss for an answer, so there is nothing to look for. */
+  async findPayment(): Promise<PaymentAnswer | null> {
+    return null;
+  }
+
+  async paymentStatus({
+    id,
+    takenAt,
+    now,
+  }: Parameters<PaymentsProvider['paymentStatus']>[0]): Promise<PaymentAnswer | null> {
     if (!id.startsWith('charge_')) return null;
-    return now.getTime() - takenAt.getTime() < CLEARS_AFTER_MS ? 'pending' : 'succeeded';
+    if (now.getTime() - takenAt.getTime() < CLEARS_AFTER_MS) return { id, status: 'pending' };
+    return id.startsWith('charge_returned')
+      ? { id, status: 'failed', failure: 'money' }
+      : { id, status: 'succeeded' };
   }
 
-  async refund(input: { chargeId: string; amountCents?: number; idempotencyKey: string }) {
-    if (!input.chargeId || (input.amountCents !== undefined && !positive(input.amountCents)))
-      throw new Error('Valid charge and amount required');
-    return this.once('refund', input.idempotencyKey, 'succeeded');
+  async refund({
+    chargeId,
+    amountCents,
+    key,
+  }: Parameters<PaymentsProvider['refund']>[0]): Promise<RefundAnswer> {
+    if (!chargeId || !key || (amountCents !== undefined && !positive(amountCents)))
+      throw new Error('Charge, amount and key required');
+    return { id: mockId('refund', key), status: 'succeeded' };
   }
 
-  async payout(input: { money: { amountCents: number; currency: 'usd' }; idempotencyKey: string }) {
-    if (!positive(input.money.amountCents)) throw new Error('Valid payout amount required');
-    return this.once('payout', input.idempotencyKey, 'pending');
-  }
-
-  private once(prefix: string, key: string, status: PaymentResult['status']) {
-    if (!key) throw new Error('Idempotency key required');
-    const mapKey = `${prefix}:${key}`;
-    const previous = this.results.get(mapKey);
-    if (previous) return previous;
-    const result = { id: mockId(prefix, mapKey), status };
-    this.results.set(mapKey, result);
-    return result;
+  async payout({ money, key }: Parameters<PaymentsProvider['payout']>[0]): Promise<RefundAnswer> {
+    if (!key || !positive(money.amountCents)) throw new Error('Amount and key required');
+    return { id: mockId('payout', key), status: 'pending' };
   }
 }
 

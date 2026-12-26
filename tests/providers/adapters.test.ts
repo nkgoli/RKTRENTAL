@@ -1,59 +1,102 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   MockCompsProvider,
   MockPaymentsProvider,
   MockRentometerProvider,
   MockScreeningProvider,
+  TEST_METHODS,
 } from '../../src/lib/providers/mock';
-import { StripeTestPaymentsProvider } from '../../src/lib/providers/stripe';
+import type { PaymentMethodType } from '../../src/lib/providers/types';
 
-describe('mock adapters', () => {
-  it('uses provider tokens and idempotency keys for payments', async () => {
-    const provider = new MockPaymentsProvider();
-    const customer = await provider.createCustomer({
+describe('test payments', () => {
+  const provider = new MockPaymentsProvider();
+  const alex = {
+    organizationId: 'org-1',
+    tenantId: 'alex',
+    name: 'Alex Rivera',
+    email: 'alex@example.com',
+  };
+  const add = async (id: string, payer = alex) => (await provider.addedMethod({ id, payer }))!;
+  const charge = (
+    { token, type }: { token: string; type: PaymentMethodType },
+    { key = 'rent-1', amountCents = 185_000 } = {},
+  ) =>
+    provider.charge({
+      paymentId: 'payment-1',
       organizationId: 'org-1',
-      name: 'Alex Rivera',
-      email: 'alex@example.com',
+      method: { token, customer: null, type },
+      money: { amountCents, currency: 'usd' },
+      key,
     });
-    const method = await provider.attachPaymentMethod({
-      customerId: customer.id,
-      providerToken: 'pm_test_123',
-      type: 'card',
-    });
-    // The same card saved by somebody else is another method.
-    const attach = (customerId: string) =>
-      provider.attachPaymentMethod({ customerId, providerToken: 'pm_test_123', type: 'card' });
-    expect(await attach(customer.id)).toEqual(method);
-    expect((await attach('cus_sam')).id).not.toBe(method.id);
-    const input = {
-      organizationId: 'org-1',
-      customerId: customer.id,
-      paymentMethodToken: method.id,
-      type: 'card' as const,
-      money: { amountCents: 185000, currency: 'usd' as const },
-      idempotencyKey: 'rent-1',
-    };
-    expect(await provider.charge(input)).toEqual(await provider.charge(input));
-    expect((await provider.charge({ ...input, type: 'ach', idempotencyKey: 'ach-1' })).status).toBe(
-      'pending',
-    );
-    const declined = { paymentMethodToken: 'tok_mock_declined_0002', idempotencyKey: 'rent-2' };
-    expect((await provider.charge({ ...input, ...declined })).status).toBe('failed');
-    await expect(
-      provider.attachPaymentMethod({
-        customerId: customer.id,
-        providerToken: '4111111111111111',
+
+  it('come with their own bank accounts and cards, and a page to choose one on', async () => {
+    expect(
+      await provider.addMethod({
+        payer: alex,
+        customer: null,
         type: 'card',
+        back: '/pay?now=1',
+        origin: () => '',
       }),
-    ).rejects.toThrow();
-    expect((await provider.refund({ chargeId: 'ch_1', idempotencyKey: 'refund-1' })).status).toBe(
-      'succeeded',
-    );
-    expect((await provider.payout({ money: input.money, idempotencyKey: 'payout-1' })).status).toBe(
-      'pending',
-    );
+    ).toBe('/pay/methods/test?type=card&back=%2Fpay%3Fnow%3D1');
+    for (const type of ['ach', 'card'] as const)
+      for (const { id, last4 } of TEST_METHODS[type])
+        expect(await add(id)).toMatchObject({ type, last4, customer: null, brand: null });
+    // Everybody saves their own.
+    expect(await add('card')).toEqual(await add('card'));
+    const others = [
+      { ...alex, tenantId: 'sam' },
+      { ...alex, organizationId: 'org-2' },
+    ];
+    for (const payer of others)
+      expect((await add('card', payer)).token).not.toBe((await add('card')).token);
+    expect(await provider.addedMethod({ id: 'pm_1', payer: alex })).toBeNull();
   });
 
+  it('go through, are declined or come back, as the method says', async () => {
+    const card = await add('card');
+    const paid = await charge(card);
+    expect(paid).toEqual({ id: expect.stringMatching(/^charge_/), status: 'succeeded' });
+    // The same request has the same answer, another one doesn't.
+    expect(await charge(card)).toEqual(paid);
+    expect((await charge(card, { key: 'rent-2' })).id).not.toBe(paid.id);
+    expect(await charge(await add('declined'))).toMatchObject({
+      status: 'failed',
+      failure: 'declined',
+    });
+
+    const takenAt = new Date('2026-12-01T10:00:00Z');
+    const later = new Date('2026-12-03T10:00:00Z');
+    const ended = async (id: string, now = later) =>
+      provider.paymentStatus({ id: (await charge(await add(id))).id!, takenAt, now });
+    for (const id of ['bank', 'empty']) {
+      expect((await charge(await add(id))).status).toBe('pending');
+      expect(await ended(id, new Date(later.getTime() - 1))).toMatchObject({ status: 'pending' });
+    }
+    expect(await ended('bank')).toMatchObject({ status: 'succeeded' });
+    expect(await ended('empty')).toMatchObject({ status: 'failed', failure: 'money' });
+    // It knows nothing about the payments of others.
+    expect(await provider.paymentStatus({ id: 'pi_1', takenAt, now: later })).toBeNull();
+    expect(await provider.findPayment()).toBeNull();
+  });
+
+  it('refuse what makes no sense', async () => {
+    await expect(charge({ token: '4111111111111111', type: 'card' })).rejects.toThrow();
+    for (const wrong of [{ key: '' }, { amountCents: 0 }, { amountCents: 10.5 }])
+      await expect(charge(await add('card'), wrong)).rejects.toThrow();
+    await expect(provider.refund({ chargeId: 'charge_1', key: '' })).rejects.toThrow();
+  });
+
+  it('give back, and pay owners', async () => {
+    expect(await provider.refund({ chargeId: 'charge_1', key: 'refund-1' })).toMatchObject({
+      status: 'succeeded',
+    });
+    const money = { amountCents: 185_000, currency: 'usd' as const };
+    expect(await provider.payout({ money, key: 'payout-1' })).toMatchObject({ status: 'pending' });
+  });
+});
+
+describe('mock adapters', () => {
   it('requires consent before requesting screening and returns a report', async () => {
     const provider = new MockScreeningProvider();
     const request = {
@@ -83,93 +126,5 @@ describe('mock adapters', () => {
     expect((await rentometer.search({ postalCode: '78704', bedrooms: 2, limit: 10 })).length).toBe(
       3,
     );
-  });
-});
-
-const waiting = {
-  takenAt: new Date('2026-12-01T10:00:00Z'),
-  now: new Date('2026-12-03T10:00:00Z'),
-};
-
-describe('the practice bank', () => {
-  it('has the money after two days', async () => {
-    const bank = new MockPaymentsProvider();
-    const { takenAt, now } = waiting;
-    expect(await bank.paymentStatus({ id: 'charge_1', takenAt, now })).toBe('succeeded');
-    const sooner = new Date(now.getTime() - 1);
-    expect(await bank.paymentStatus({ id: 'charge_1', takenAt, now: sooner })).toBe('pending');
-    expect(await bank.paymentStatus({ id: 'pi_1', takenAt, now })).toBeNull();
-  });
-});
-
-describe('Stripe test adapter', () => {
-  const payment = {
-    organizationId: 'org-1',
-    customerId: 'cus_test',
-    paymentMethodToken: 'pm_test',
-    type: 'card' as const,
-    money: { amountCents: 185000, currency: 'usd' as const },
-    idempotencyKey: 'charge-1',
-  };
-  const answered = (status: number, body: object) =>
-    new StripeTestPaymentsProvider(
-      'sk_test_example',
-      (async () => new Response(JSON.stringify(body), { status })) as typeof fetch,
-    );
-
-  it('requires a test key and sends tokens to Stripe with idempotency', async () => {
-    expect(() => new StripeTestPaymentsProvider('sk_live_bad')).toThrow();
-    const fetcher = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ id: 'pi_test_1', status: 'succeeded' }), { status: 200 }),
-    );
-    const provider = new StripeTestPaymentsProvider('sk_test_example', fetcher as typeof fetch);
-    const result = await provider.charge(payment);
-    expect(result).toEqual({ id: 'pi_test_1', status: 'succeeded' });
-    const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('https://api.stripe.com/v1/payment_intents');
-    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe('charge-1');
-    expect(String(init.body)).toContain('payment_method=pm_test');
-    // Its reports about this payment name the organization, or they would be refused.
-    expect(new URLSearchParams(String(init.body)).get('metadata[organizationId]')).toBe('org-1');
-  });
-
-  it.each([
-    ['a declined card', 402, { type: 'card_error', payment_intent: { id: 'pi_1' } }, 'pi_1'],
-    ['one that Stripe gives no payment for', 402, { type: 'card_error' }, ''],
-  ])('takes %s for an answer', async (_, status, error, id) => {
-    await expect(answered(status, { error }).charge(payment)).resolves.toEqual({
-      id,
-      status: 'failed',
-    });
-  });
-
-  it.each([
-    [400, { error: { type: 'idempotency_error', message: 'Used with another card' } }, /another/],
-    [500, { error: { type: 'api_error' } }, 'Stripe request failed'],
-    [200, {}, 'Stripe request failed'],
-  ])('does not take anything else for an answer: %i %j', async (status, body, message) => {
-    await expect(answered(status, body).charge(payment)).rejects.toThrow(message);
-  });
-
-  it.each([
-    ['succeeded', 'succeeded'],
-    ['processing', 'pending'],
-    ['requires_action', 'pending'],
-    ['requires_payment_method', 'failed'],
-    ['canceled', 'failed'],
-  ])('knows how a payment ended: %s is %s', async (status, outcome) => {
-    const { charge, ...asked } = { charge: 'pi_1', ...waiting };
-    const stripe = answered(200, { id: charge, status });
-    expect(await stripe.paymentStatus({ id: charge, ...asked })).toBe(outcome);
-  });
-
-  it('knows only the payments of its account, and says when it can’t be asked', async () => {
-    for (const status of [401, 403, 404])
-      expect(await answered(status, {}).paymentStatus({ id: 'pi_1', ...waiting })).toBeNull();
-    const down = answered(503, { error: { message: 'Down' } });
-    await expect(down.paymentStatus({ id: 'pi_1', ...waiting })).rejects.toThrow('Down');
-    // One that was made with the practice bank is not worth a question.
-    expect(await down.paymentStatus({ id: 'charge_1', ...waiting })).toBeNull();
   });
 });

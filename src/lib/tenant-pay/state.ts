@@ -37,6 +37,7 @@ export function rentState(
     settled,
     next,
     autopay,
+    online,
   }: {
     amountDue: Pick<AmountDue, 'lines' | 'totalDueCents' | 'pendingCents'>;
     graceDays: number;
@@ -46,6 +47,8 @@ export function rentState(
     next: Next;
     /** What it pays next is said below this. */
     autopay?: { next: readonly unknown[] };
+    /** Null while nobody takes payments in the app: there is no button then. */
+    online?: object | null;
   },
   now: Date,
 ): RentState {
@@ -77,7 +80,7 @@ export function rentState(
   const amount = formatUsd(totalDueCents);
   const rent = open.length === 1 && first.kind === 'RENT' ? monthLabel(first.dueDate) : null;
   const what = namesOf(open.map(({ label }) => label));
-  const pay = `Pay ${rent ?? amount}`;
+  const pay = online === null ? null : `Pay ${rent ?? amount}`;
   const late = open.filter((line) => isOverdue(line, graceDays, now)).length;
   if (over)
     return { mark: late ? 'late' : 'soon', title: `${amount} left to pay`, line: what, pay };

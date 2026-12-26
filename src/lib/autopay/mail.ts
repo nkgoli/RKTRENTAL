@@ -11,6 +11,7 @@ import {
   autopayPaidMail,
 } from '@/lib/mail/messages';
 import { validEmail } from '@/lib/notifications/reminder-content';
+import { failureText } from '@/lib/payments/failures';
 import { unitLabel } from '@/lib/properties/format';
 import { cardFeeCents, methodLabel } from '@/lib/tenant-pay/core';
 import { passProcessingFees } from '@/lib/tenant-pay/service';
@@ -68,8 +69,10 @@ export async function sendAutopayMails(
       runs: {
         where: { createdAt: since(FAILED_DAYS) },
         include: {
-          payment: { select: { status: true, providerReference: true } },
-          paymentMethod: { select: { id: true, type: true, last4: true } },
+          payment: {
+            select: { status: true, providerReference: true, cardFee: true, failure: true },
+          },
+          paymentMethod: { select: { type: true, last4: true, problem: true } },
         },
         orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
       },
@@ -187,7 +190,7 @@ export async function sendAutopayMails(
               ...reader,
               due: dueDate,
               amount: formatUsd(amount),
-              cardFee: dollars(toCents(run.cardFee)),
+              cardFee: dollars(toCents(payment.cardFee)),
               method,
               arrived,
               left: dollars(left),
@@ -203,6 +206,7 @@ export async function sendAutopayMails(
               due: dueDate,
               left: formatUsd(Math.min(amount, left)),
               method,
+              reason: failureText(payment ? payment.failure : run.paymentMethod.problem),
             }),
           ),
         );

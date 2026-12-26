@@ -221,20 +221,16 @@
   accent-color: var(--design-primary);
   cursor: pointer;
 }
-.options + :global(.check) {
-  margin-top: 4px;
+/* One that leads to another page. */
+a.option {
+  color: inherit;
+  text-decoration: none;
 }
-/* The ones that can be added, each with its button. */
-.choices {
-  display: grid;
-  gap: 24px;
+a.option:hover {
+  box-shadow: inset 0 0 0 1px var(--design-text);
 }
-.choices .option {
-  min-height: 0;
-  margin-bottom: 12px;
-  padding: 0;
-  box-shadow: none;
-  cursor: default;
+section > .options:first-child {
+  margin-top: 0;
 }
 
 /* What it is. */
@@ -463,6 +459,10 @@ button.photo {
 }
 .notice {
   margin: 0 var(--rr-side) 16px;
+}
+/* It is only read from here on, there is nothing to press. */
+.notice:focus {
+  outline: none;
 }
 /* The button that finishes a page stays under the thumb. */
 .foot {

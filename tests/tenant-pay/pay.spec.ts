@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
-import { signInTo } from '../lease-create/editor';
+import { fits, seen, signInTo } from '../lease-create/editor';
 import { days, monthName, undoSamplePayments } from '../support/sample-lease';
 
 /**
@@ -20,7 +20,13 @@ test.use({ viewport: { width: 390, height: 844 } });
 async function unpaid() {
   await undoSamplePayments();
   await prisma.autopay.deleteMany({ where: { tenantId: alexTenant } });
-  await prisma.paymentMethod.deleteMany({ where: { tenantId: alexTenant } });
+  await prisma.paymentMethod.deleteMany({
+    where: { tenantId: alexTenant, NOT: { id: { startsWith: 'seed-method-' } } },
+  });
+  await prisma.paymentMethod.updateMany({
+    where: { tenantId: alexTenant },
+    data: { problem: null, removedAt: null },
+  });
   await prisma.emailDelivery.deleteMany({ where: { kind: 'AUTOPAY', recipient: tenantEmail } });
 }
 test.beforeEach(unpaid);
@@ -58,7 +64,7 @@ test('Alex Rivera pays $1,850 by card with the mock provider', async ({ page }) 
   await expect(receipts(page).first()).toContainText(lastRent);
   await page.screenshot({ path: 'test-results/tenant-pay-screen.png', fullPage: true });
 
-  // Card through the provider hosted field; the passed-on fee is shown before paying.
+  // The passed-on fee is shown before paying.
   await page.getByRole('radio', { name: /Card.+ fee \(2\.9%\)/ }).check();
   await page.getByRole('button', { name: /Pay \$/ }).click();
   await expect(
@@ -227,29 +233,64 @@ async function sendFromBank(page: Page, amount: string) {
   await confirmPayment(page);
 }
 
-test('a declined card can be followed by another one', async ({ page }) => {
-  const { organizationId } = await prisma.lease.findUniqueOrThrow({ where: { id: alexLease } });
-  await prisma.paymentMethod.create({
-    data: {
-      organizationId,
-      tenantId: alexTenant,
-      provider: 'mock',
-      providerToken: 'tok_mock_declined_0002',
-      type: 'card',
-      last4: '0002',
-    },
+/** Adds what the test payments have with these digits, from a page that leads to it. */
+async function add(page: Page, what: 'bank account' | 'card', digits: string) {
+  await page.getByRole('link', { name: new RegExp(`^Add a ${what}`) }).click();
+  await expect(part(page, `Add a ${what}`)).toContainText('Test payments');
+  await page.getByRole('link', { name: `••••${digits}` }).click();
+  await expect(page.getByText('Payment method added.')).toBeVisible();
+}
+
+test('a bank account is added, paid with and removed', async ({ page }) => {
+  await prisma.paymentMethod.updateMany({
+    where: { tenantId: alexTenant },
+    data: { removedAt: new Date() },
   });
   await signIn(page);
   await page.goto('/pay');
-  await page.getByRole('radio', { name: /••••0002/ }).check();
+  // There is something to pay with first, then something to send.
+  await expect(part(page, rent)).toContainText('$1,850');
+  await expect(part(page, 'Pay with')).toContainText('Add a card2.9% fee');
+  await expect(page.getByRole('textbox', { name: 'Amount' })).toHaveCount(0);
+  await seen(page);
+  await fits(page);
+  await page.screenshot({ path: 'test-results/tenant-pay-no-method.png', fullPage: true });
+
+  await add(page, 'bank account', '6789');
+  await expect(page).toHaveURL(/\/pay\?method=[^&]+&notice=method-added/);
+  await expect(page.getByRole('radio', { name: /^Bank transfer.+••••6789/ })).toBeChecked();
+  await sendFromBank(page, '500.00');
+  await expect(page.getByText('Bank payment started.')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Edit payment methods' }).click();
+  const saved = part(page, 'Payment methods').getByRole('listitem');
+  await expect(saved).toHaveCount(1);
+  await expect(saved).toContainText('Bank transfer (ACH)••••6789');
+  await saved.getByRole('button', { name: /^Remove/ }).click();
+  const sure = page.getByRole('dialog', { name: 'Remove this payment method?' });
+  await expect(sure.getByRole('button', { name: 'Keep' })).toBeFocused();
+  await sure.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('Payment method removed.')).toBeVisible();
+  await expect(saved).toHaveCount(0);
+  // What it has paid is still on its way.
+  await page.goto('/pay');
+  await expect(receipts(page).first()).toContainText('On its way $500');
+  await expect(page.getByRole('radio')).toHaveCount(0);
+});
+
+test('a declined card can be followed by another one', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/pay');
+  await add(page, 'card', '0002');
+  await expect(page.getByRole('radio', { name: /••••0002/ })).toBeChecked();
   await confirmPayment(page);
-  await expect(page).toHaveURL(/notice=card-declined#payment-result$/);
+  await expect(page).toHaveURL(/notice=failed-declined#payment-result$/);
   await expect(page.locator('#payment-result').getByRole('alert')).toContainText(
-    'Your card was declined. Nothing was charged.',
+    'The payment didn’t go through: declined by the bank. Nothing was charged.',
   );
   await expect(page.locator('#payment-result')).toBeFocused();
   await expect(part(page, rent)).toContainText('$1,850');
-  await expect(receipts(page).filter({ hasText: 'Failed' })).toHaveCount(1);
+  await expect(receipts(page).filter({ hasText: 'Failed' })).toContainText('Declined by the bank');
   await page.screenshot({ path: 'test-results/tenant-pay-declined.png', fullPage: true });
 
   await page.getByRole('radio', { name: /••••4242/ }).check();

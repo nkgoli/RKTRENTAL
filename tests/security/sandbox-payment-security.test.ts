@@ -37,7 +37,7 @@ describe('server-generated payment idempotency', () => {
       tenantId: 'tenant-1',
       leaseId: 'lease-1',
       amountCents: 25_000,
-      method: 'card' as const,
+      paymentMethodId: 'method-1',
       charges: [{ id: 'charge-1', amountCents: 25_000, dueDate: new Date('2026-10-01T00:00:00Z') }],
       payments: [],
     };

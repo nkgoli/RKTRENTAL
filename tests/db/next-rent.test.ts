@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
 import { loadTenantPayView, payRent } from '@/lib/tenant-pay/service';
+import { savedMethod } from './landlord';
 
 const day = (value: string) => new Date(`${value}T00:00:00Z`);
 
@@ -281,15 +282,15 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the next rent (PostgreS
     const now = new Date('2026-12-20T15:00:00Z');
     await alex.asked(now.toISOString());
     const provider = new MockPaymentsProvider();
+    const by = { organizationId, tenantId: alex.id };
+    const paymentMethodId = await savedMethod(client, by, { type: 'card' });
     const submit = () =>
       payRent(
         {
-          organizationId,
-          tenantId: alex.id,
+          ...by,
           leaseId: id,
           amountCents: 185_000,
-          method: 'card',
-          providerToken: 'tok_mock_card_4242',
+          paymentMethodId,
         },
         { client, provider, now },
       );

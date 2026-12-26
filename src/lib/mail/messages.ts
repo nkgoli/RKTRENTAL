@@ -551,12 +551,15 @@ export const autopayFailedMail = ({
   due,
   left,
   method,
+  reason,
   ...notice
 }: Notice & {
   due: Date;
   /** What is open of what it should have paid. */
   left: string;
   method: string;
+  /** Why, where somebody said so: "Not enough money". */
+  reason: string | null;
 }): MailContent => ({
   subject: `Autopay didn’t go through for ${notice.place}`,
   heading: 'Autopay didn’t go through',
@@ -568,6 +571,7 @@ export const autopayFailedMail = ({
     { label: 'To pay', value: left },
     { label: 'Due', value: dateText(due) },
     { label: 'Tried with', value: method },
+    ...(reason ? [{ label: 'Reason', value: reason }] : []),
   ],
   mark: 'late',
   ...button(notice, 'Pay rent', '/pay'),

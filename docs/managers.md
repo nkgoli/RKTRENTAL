@@ -126,6 +126,8 @@ company and the number your tenants can call from their home page.
   the lease, its ledger and the property, and works for what is left on a
   lease that is over. **Edit** under Payment history corrects or removes what
   was entered by hand; the lease's activity keeps what changed and who did it.
+  An online payment that failed says why, such as **Not enough money** or **Card
+  expired**; the tenant reads the same.
   A bank payment nobody has heard of for a week has **Settle** there: look at
   your bank account and say whether it arrived. If it did not, the tenant can
   pay that rent again.

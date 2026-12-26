@@ -1,5 +1,4 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
 import { vi } from 'vitest';
 import { takeAutopay } from '@/lib/autopay/take';
 import { computeBalance, toLedgerCharge, toLedgerPayment } from '@/lib/ledger';
@@ -30,12 +29,8 @@ export async function autopayLandlord(client: PrismaClient) {
       await h.pay(row.id, '1850.00', '2026-12-01');
     return row;
   };
-  const method = async (tenantId: string, type = 'card', token = `pm_${randomUUID()}`) =>
-    (
-      await client.paymentMethod.create({
-        data: { organizationId, tenantId, provider: 'mock', providerToken: token, type },
-      })
-    ).id;
+  const method = (tenantId: string, type = 'card', token?: string) =>
+    h.method(tenantId, type, token);
   const autopay = async (
     { unitId, tenantId }: { unitId: string; tenantId: string },
     {

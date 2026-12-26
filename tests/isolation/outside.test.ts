@@ -64,6 +64,19 @@ async function connected(word: string) {
   const { providerReference: payment } = await db.payment.findUniqueOrThrow({
     where: { id: of.payment.bank },
   });
+  // Her card was asked for rent, and the answer got lost on the way.
+  await db.payment.create({
+    data: {
+      ...own,
+      leaseId: of.lease.signed,
+      paymentMethodId: of.method.card,
+      amount: '45.50',
+      cardFee: '1.32',
+      status: 'PENDING',
+      requestKey: `rent-of-${word}`,
+      askedAt: new Date(now.getTime() - 600_000),
+    },
+  });
   const payout = `payout_on_its_way_of_${word}`;
   await db.payout.create({
     data: {

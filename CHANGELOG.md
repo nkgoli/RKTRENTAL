@@ -109,6 +109,16 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - `npm run test:e2e` refuses a database of your own unless `E2E_THROWAWAY_DATABASE=1` says it can be filled with test data.
 - New tests keep landlords apart. Two of them share a server, and every page, every action and every file address is tried on the other one's data, by managers, owners, tenants and strangers. Nothing of the other landlord can be seen or changed. Whatever is added to the app later has to be tried like that too, or the tests fail.
 
+### Paying online
+
+- Tenants keep their bank accounts and cards under **Payment methods**, and choose one when they pay or set up autopay. **Add a bank account** and **Add a card** lead to a page of their own; in a sandbox it offers test accounts that pay, are declined or send the money back.
+- A payment that doesn't go through says why: declined by the bank, not enough money, card expired. The tenant reads it on the page, among the receipts and in autopay's email; the manager reads it in the payment history.
+- A payment is on the ledger before the bank is asked for the money. If the answer gets lost, because a server stops or the line breaks, the app asks again with the same key: nobody is charged twice, and no payment is missing. Before, such a payment was nowhere to be seen.
+- Once a card turns out to have expired, or an account to be closed, it can't be chosen any more and doesn't count as a payment method on **People → Status**.
+- Without a payment provider, the Pay page says so and no longer shows a form that can't pay.
+- The connection to Stripe from before is out. It would have paid the rent of every landlord into one and the same account. It comes back with an account for each landlord.
+- New migration `20261226120000_online_payments`.
+
 ### Declined cards, lost answers and refunds
 
 - After a declined card the tenant can pay again right away, with the same card or another one. For about a day, the same amount used to get the first answer again without reaching the card.

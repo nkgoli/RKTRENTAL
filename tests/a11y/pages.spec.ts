@@ -5,7 +5,7 @@ const managerPages = [
   '/dashboard', '/properties', '/tenants', '/leases', '/leases/new', '/applications',
   '/payments', '/payments/settings', '/money', '/money?property=all', '/returns', '/roi-analysis', '/rent-comps', '/maintenance', '/documents', '/integrations',
 ];
-const tenantPages = ['/home', '/pay', '/lease', '/repairs', '/repairs/new'];
+const tenantPages = ['/home', '/pay', '/pay/autopay', '/pay/methods', '/pay/methods/test', '/lease', '/repairs', '/repairs/new'];
 
 async function signIn(page: Page, role: 'manager' | 'tenant') {
   await page.goto('/sign-in');

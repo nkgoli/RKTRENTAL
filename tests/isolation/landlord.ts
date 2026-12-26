@@ -401,9 +401,21 @@ export async function completeLandlord(
       tenantId: tess.id,
       provider: 'mock',
       providerToken: `pm_${randomUUID()}`,
+      customer: `cus_${randomUUID()}`,
       type: 'card',
       last4: '4242',
       brand: `Card of ${word}`,
+    },
+  });
+  const { id: savedBank } = await client.paymentMethod.create({
+    data: {
+      ...own,
+      tenantId: tess.id,
+      provider: 'mock',
+      providerToken: `pm_${randomUUID()}`,
+      type: 'ach',
+      last4: '6789',
+      brand: `Bank near ${word}`,
     },
   });
   // Her autopay. It has paid the rent of three months ago.
@@ -426,12 +438,14 @@ export async function completeLandlord(
       dueDate: first(-3),
       paymentMethodId: savedCard,
       amount: amount(1_500),
-      cardFee: amount(40),
       status: 'DONE',
       createdAt: first(-3),
     },
   });
-  await client.payment.update({ where: { id: card }, data: { autopayRunId } });
+  await client.payment.update({
+    where: { id: card },
+    data: { autopayRunId, paymentMethodId: savedCard, cardFee: amount(40) },
+  });
   const { id: expense } = await client.expense.create({
     data: {
       ...own,
@@ -707,7 +721,7 @@ export async function completeLandlord(
     template: { published: template, editing },
     payment: { card, check, bank },
     charge: { extra, was: String(Math.round(Number(amount(130)) * 100)) },
-    method: { card: savedCard },
+    method: { card: savedCard, bank: savedBank },
     expense,
     mortgage,
     file: {

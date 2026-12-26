@@ -6,6 +6,7 @@ import { Dots } from '@/components/ui/Dots';
 import { Alert } from '@/components/ui/Feedback';
 import { requireTenantRole } from '@/lib/auth/access';
 import { shortDay } from '@/lib/homes/look';
+import { own } from '@/lib/own';
 import { nearDay } from '@/lib/tenant-pay';
 import { isOpenRepair, repairState, repairStatusLabel } from '@/lib/tenant-portal';
 import { Fold } from '../_components/Fold';
@@ -34,7 +35,7 @@ const iso = (date: Date) => date.toISOString().slice(0, 10);
 
 export default async function TenantRepairsPage({ searchParams }: { searchParams: SearchParams }) {
   const session = await requireTenantRole();
-  const notice = notices[(await searchParams).notice ?? ''];
+  const notice = own(notices, (await searchParams).notice);
   const view = session.tenantId ? await loadTenantRepairs(session) : null;
   if (!view) return <EmptyState title={ONLY_WHILE} action="See your lease" href={TENANT.lease} />;
 

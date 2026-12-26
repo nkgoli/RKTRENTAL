@@ -19,7 +19,6 @@ const rent = async (of: Office) => {
     leaseId: of.lease.signed,
     asked: view?.asked ?? '',
     amount: '50',
-    method: 'card',
     paymentMethodId: of.method.card,
     confirmPayment: 'yes',
   });
@@ -36,15 +35,20 @@ keepsLandlordsApart([
   suite('home', () => import('@/app/(tenant)/home/actions'), {
     answerOfferAction: { works: ['tenant'], send: (of) => [of.offer, 'agreed'] },
   }),
-  suite('pay', () => import('@/app/(tenant)/pay/actions'), {
-    payRentAction: { works: ['tenant'], send: async (of) => [await rent(of)] },
-    addPaymentMethodAction: {
-      works: tenants,
-      send: () => [form({ method: 'card', providerToken: 'tok_plain_4242' })],
-    },
-  }),
   suite('pay/submit', () => import('@/app/(tenant)/pay/submit/route'), {
     POST: { works: ['tenant'], send: async (of) => [post('/pay/submit', await rent(of))] },
+  }),
+  suite('pay/methods/new', () => import('@/app/(tenant)/pay/methods/new/route'), {
+    GET: { nobodys: 'Whoever asks is led to where they add something of their own.' },
+  }),
+  suite('pay/methods/added', () => import('@/app/(tenant)/pay/methods/added/route'), {
+    GET: { works: tenants, send: () => [get('/pay/methods/added', { method: 'card' })] },
+  }),
+  suite('pay/methods/remove', () => import('@/app/(tenant)/pay/methods/remove/route'), {
+    POST: {
+      works: ['tenant'],
+      send: (of) => [post('/pay/methods/remove', form({ method: of.method.bank }))],
+    },
   }),
   suite('pay/autopay/submit', () => import('@/app/(tenant)/pay/autopay/submit/route'), {
     POST: [
@@ -60,7 +64,7 @@ keepsLandlordsApart([
               form({
                 home: of.unit.signed,
                 rent: String(Math.round(Number(monthlyRent) * 100)),
-                'pay-option': `saved:${of.method.card}`,
+                paymentMethodId: of.method.bank,
                 early: '1',
               }),
             ),

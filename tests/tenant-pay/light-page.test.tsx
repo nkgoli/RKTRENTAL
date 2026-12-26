@@ -10,8 +10,11 @@ vi.mock('@/lib/tenant-pay', async (original) => ({
   loadTenantPayView: load,
 }));
 vi.mock('@/app/(tenant)/pay/PayForm', () => ({
-  PayForm: ({ totalDueCents }: { totalDueCents: number }) => <p>Source amount {totalDueCents}</p>,
-  PaymentMethods: () => <p>Add methods</p>,
+  PayForm: ({ totalDueCents, back }: { totalDueCents: number; back: string }) => (
+    <p>
+      Source amount {totalDueCents} back to {back}
+    </p>
+  ),
 }));
 import Pay from '@/app/(tenant)/pay/page';
 import type { TenantPayView } from '@/lib/tenant-pay';
@@ -50,7 +53,8 @@ const fixture = () => ({
     automatic: false,
   } as { chargeId: string; cents: number; after: Date; automatic: boolean } | null,
   passFees: false,
-  methods: [],
+  online: { test: true, bankTakes: '1–2 days' } as TenantPayView['online'],
+  methods: [] as TenantPayView['methods'],
   over: false,
   autopay: { homes: [], next: [], covers: false, failed: false } as TenantPayView['autopay'],
   alsoDueCents: 0,
@@ -70,6 +74,7 @@ const fixture = () => ({
     status,
     statusLabel: ['Paid', 'On its way', 'Failed', 'Refunded'][i],
     ...(i ? {} : { method: 'Check 1042' }),
+    ...(status === 'FAILED' && { reason: 'Not enough money' }),
   })),
 });
 
@@ -80,11 +85,11 @@ it('asks for what is left, and says what it is made of', async () => {
     'That payment was already recorded. You weren’t charged again.',
     'November rent$1,810.47Due November 1No late fee if paid by November 6',
     'November rent$500 paid$2,060.47On its way−$250',
-    'Source amount 181047',
+    'Source amount 181047 back to /pay',
     'Receipts',
     'Source receipt 0October 3 · Check 1042$500',
     'Source receipt 1October 3On its way $500',
-    'Source receipt 2October 3Failed $500',
+    'Source receipt 2October 3 · Not enough moneyFailed $500',
     'Source receipt 3October 3Refunded $500',
   ])
     expect(text).toContain(said);
@@ -172,7 +177,7 @@ it('asks for nothing while all of it is on its way', async () => {
   for (const said of [
     'November is on its way$2,060.47 from your bank',
     'Nothing is left to pay. You weren’t charged.',
-    'Add methods',
+    'Payment methodsNone savedAdd a payment method',
   ])
     expect(text).toContain(said);
   expect(html).toContain('data-mark="way"');
@@ -187,9 +192,19 @@ it('offers to save a payment method when everything is paid, and to look again w
   view.receipts = [];
   const html = await see(view);
   expect(wordsOf(html)).toBe(
-    'October is paidNext: $2,560.47 on December 1Add methodsReceiptsNone yet',
+    'October is paidNext: $2,560.47 on December 1' +
+      'Payment methodsNone savedAdd a payment methodReceiptsNone yet',
   );
   expect(html).toContain('data-mark="paid"');
+  expect(html).toContain('href="/pay/methods"');
+  view.methods = [
+    { id: 'bank', type: 'ach', last4: '6789', brand: null },
+    { id: 'card', type: 'card', last4: '4242', brand: 'Visa' },
+  ];
+  const saved = wordsOf(await see(view));
+  expect(saved).toContain(
+    'Payment methodsEditBank transfer (ACH)••••6789CardVisa ••••4242Receipts',
+  );
 });
 
 it('takes what is left from somebody who moved out, without the things of a running lease', async () => {
@@ -216,14 +231,36 @@ it('takes what is left from somebody who moved out, without the things of a runn
   const settled = wordsOf(await see(view, 'paid'));
   expect(settled).toContain('All paid');
   expect(settled).toContain('Payment received.');
-  expect(settled).not.toContain('Add methods');
+  expect(settled).not.toContain('Payment methods');
 });
 
 it.each([
-  ['paid-not-saved', 'Payment received. The payment method could not be saved.'],
-  ['pending-not-saved', 'Bank payment started. The payment method could not be saved.'],
-])('keeps a payment apart from saving its method: %s', async (notice, text) => {
+  ['failed-declined', 'The payment didn’t go through: declined by the bank. Nothing was charged.'],
+  ['failed-expired', 'The payment didn’t go through: card expired. Nothing was charged.'],
+  ['payment-unconfirmed', 'The bank hasn’t answered yet. See your receipts before you pay again.'],
+  ['invalid-method', 'That payment method can’t be used. Choose another one.'],
+  ['unavailable', 'Online payments aren’t set up yet. Nothing was charged.'],
+  ['method-added', 'Payment method added.'],
+])('says what came of a payment or a payment method: %s', async (notice, text) => {
   expect(await see(fixture(), notice)).toContain(text);
+});
+
+it('says nothing about what it doesn’t know', async () => {
+  const quiet = await see(fixture());
+  for (const notice of ['failed-', 'failed-constructor', 'toString', 'nonsense'])
+    expect(await see(fixture(), notice)).toBe(quiet);
+});
+
+it('still says what is due while nobody takes payments online', async () => {
+  const view = { ...fixture(), online: null };
+  const text = wordsOf(await see(view));
+  expect(text).toContain('November rent$1,810.47Due November 1');
+  expect(text).toContain(
+    'Pay withOnline payments aren’t set up yet. Ask your property manager how to pay.Receipts',
+  );
+  expect(text).not.toContain('Source amount');
+  Object.assign(view.amountDue, { dueDate: null, lines: [], totalDueCents: 0, pendingCents: 0 });
+  expect(wordsOf(await see(view))).not.toMatch(/Payment methods|Pay with|Pay now/);
 });
 
 describe('with autopay', () => {
@@ -312,13 +349,14 @@ describe('with autopay', () => {
     const html = await see(covered());
     const text = wordsOf(html);
     expect(text).toContain('November is paidAutopay: $2,560.47 on December 1Pay now');
-    expect(text).toContain('AutopayChangeOn the due dayBank transfer ••••6789Add methods');
+    expect(text).toContain('AutopayChangeOn the due dayBank transfer ••••6789Payment methods');
     expect(html).toContain('data-mark="paid"');
     expect(html).not.toContain('Source amount');
     // Somebody who wants to pay it now can.
     const byHand = wordsOf(await see(covered(), undefined, '1'));
     expect(byHand).toContain('December rent$2,560.47Due December 1');
-    expect(byHand).toContain('Source amount 256047');
+    // Whoever adds a card there comes back to it.
+    expect(byHand).toContain('Source amount 256047 back to /pay?now=1');
     expect(byHand).not.toContain('Autopay−');
   });
 

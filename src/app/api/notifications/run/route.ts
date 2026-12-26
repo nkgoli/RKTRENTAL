@@ -3,6 +3,7 @@ import { sendAutopayMails } from '@/lib/autopay/mail';
 import { takeAutopay } from '@/lib/autopay/take';
 import { runLeaseArchiveSweep } from '@/lib/esign/archive';
 import { addLateFees } from '@/lib/ledger/automatic-fees';
+import { askAboutPayments } from '@/lib/ledger/unanswered';
 import type { MailRun } from '@/lib/mail/batch';
 import { sessionChannel } from '@/lib/mail/channel';
 import { isDaytime } from '@/lib/notifications/daily';
@@ -11,10 +12,10 @@ import { sendNotices } from '@/lib/notifications/run';
 export const runtime = 'nodejs';
 
 /**
- * Takes the rent that is autopay's to pay, adds the late fees and sends the automatic emails that are
- * due, and stores signed leases that are still waiting for their PDF. The server does all but the last
- * by itself every hour; this is for schedulers and impatience. At night, only a sandbox goes through
- * the emails: there, nobody gets them.
+ * Asks how the payments ended that are on their way, takes the rent that is autopay's to pay, adds the
+ * late fees and sends the automatic emails that are due, and stores signed leases that are still waiting
+ * for their PDF. The server does all but the last by itself every hour; this is for schedulers and
+ * impatience. At night, only a sandbox goes through the emails: there, nobody gets them.
  */
 export async function POST() {
   const session = await getSession();
@@ -23,6 +24,7 @@ export async function POST() {
     return Response.json({ error: 'Manager access required' }, { status: 403 });
   const { organizationId } = session;
   // In this order: late fees are for what is unpaid, and so are the emails.
+  const payments = await askAboutPayments({ organizationId });
   const autopay = await takeAutopay(organizationId);
   const lateFees = await addLateFees(organizationId);
   const channel = await sessionChannel(session);
@@ -42,5 +44,5 @@ export async function POST() {
     };
   }
   const archives = await runLeaseArchiveSweep(organizationId);
-  return Response.json({ ...notices, autopay, lateFees, archives });
+  return Response.json({ ...notices, payments, autopay, lateFees, archives });
 }

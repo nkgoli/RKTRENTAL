@@ -160,6 +160,7 @@ export const TENANT = {
   home: '/home',
   pay: '/pay',
   autopay: '/pay/autopay',
+  methods: '/pay/methods',
   lease: '/lease',
   repairs: '/repairs',
   report: '/repairs/new',
@@ -172,6 +173,7 @@ export function tenantTitle(pathname: string): string | null {
     [TENANT.repairs, 'Repairs'],
     [TENANT.lease, 'Lease'],
     [TENANT.autopay, 'Autopay'],
+    [TENANT.methods, 'Payment methods'],
     [TENANT.pay, 'Payments'],
   ] as const;
   return titles.find(([href]) => isActive(pathname, href))?.[1] ?? null;
@@ -179,7 +181,9 @@ export function tenantTitle(pathname: string): string | null {
 
 /** Where a tenant's page goes back to. */
 export const tenantBack = (pathname: string): string =>
-  isActive(pathname, TENANT.autopay) ? TENANT.pay : TENANT.home;
+  [TENANT.autopay, TENANT.methods].some((page) => isActive(pathname, page))
+    ? TENANT.pay
+    : TENANT.home;
 
 /** True when `pathname` is `href` or a route nested under it. */
 export function isActive(pathname: string, href: string): boolean {

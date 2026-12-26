@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
 import { leaseAfter } from '@/lib/leases/current';
-import { paymentsProvider } from '@/lib/providers';
+import { providerBehind, providerOf } from '@/lib/payments/provider';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import type { PaymentsProvider } from '@/lib/providers/types';
 import {
@@ -161,7 +161,9 @@ export const toLedgerPayment = (row: {
   refundedAt: Date | null;
   createdAt: Date;
   providerReference: string | null;
+  paymentMethodId?: string | null;
   autopayRunId?: string | null;
+  failure?: string | null;
   paidWith?: LedgerPayment['paidWith'];
   checkNumber?: string | null;
   note?: string | null;
@@ -174,7 +176,9 @@ export const toLedgerPayment = (row: {
   refundedAt: row.refundedAt,
   createdAt: row.createdAt,
   providerReference: row.providerReference,
+  paymentMethodId: row.paymentMethodId,
   autopayRunId: row.autopayRunId,
+  failure: row.failure,
   paidWith: row.paidWith,
   checkNumber: row.checkNumber,
   note: row.note,
@@ -362,7 +366,10 @@ export async function refundPayment(
 ): Promise<{ refundedCents: Cents; duplicate: boolean }> {
   const { client = db, now = new Date() } = options;
   const { organizationId, paymentId, idempotencyKey } = input;
-  const row = await client.payment.findFirst({ where: { id: paymentId, organizationId } });
+  const row = await client.payment.findFirst({
+    where: { id: paymentId, organizationId },
+    include: { paymentMethod: true },
+  });
   if (!row) throw new Error('Payment not found');
   const amountCents = toCents(row.amount);
   const plan = planRefund(
@@ -374,12 +381,14 @@ export async function refundPayment(
 
   const external = row.providerReference && !row.providerReference.startsWith('manual:');
   if (external) {
-    const provider = options.provider ?? (await paymentsProvider(organizationId));
-    await provider.refund({
+    const provider = await providerBehind(organizationId, row.paymentMethod, options.provider);
+    if (!provider) throw new Error('Payments provider unavailable');
+    const { status } = await provider.refund({
       chargeId: row.providerReference as string,
       amountCents: plan.refundCents,
-      idempotencyKey: refundRef(paymentId, idempotencyKey),
+      key: refundRef(paymentId, idempotencyKey),
     });
+    if (status === 'failed') throw new Error('Payment was not refunded by the provider');
   }
 
   return client.$transaction(async (tx) => {
@@ -543,7 +552,8 @@ export async function runOwnerPayouts(
   options: { client?: Client; provider?: PaymentsProvider; propertyId?: string } = {},
 ): Promise<{ sent: number; totalCents: Cents }> {
   const client = options.client ?? db;
-  const provider = options.provider ?? (await paymentsProvider(organizationId));
+  const provider = await providerOf(organizationId, options.provider);
+  if (!provider) throw new Error('Payments provider unavailable');
   let sent = 0;
   let totalCents = 0;
   for (const plan of await payoutPlans(organizationId, month, client)) {
@@ -551,7 +561,7 @@ export async function runOwnerPayouts(
     if (options.propertyId && plan.propertyId !== options.propertyId) continue;
     const result = await provider.payout({
       money: { amountCents: plan.readyCents, currency: 'usd' },
-      idempotencyKey: plan.idempotencyKey,
+      key: plan.idempotencyKey,
     });
     try {
       await client.payout.create({

@@ -8,7 +8,6 @@ import { agreementText } from '@/lib/leases/core';
 import { currentLease, isFormerLease } from '@/lib/leases/current';
 import {
   addMonths,
-  centsToDecimal,
   chargeData,
   computeBalance,
   ensureRentCharges,
@@ -28,20 +27,21 @@ import {
   toCents,
   toLedgerCharge,
   toLedgerPayment,
-  type PaymentStatusName,
 } from '@/lib/ledger';
 import { lateFeesFrom } from '@/lib/ledger/automatic-fees';
 import { daysOfGrace, feeAhead, monthOf } from '@/lib/ledger/late-fees';
 import { RENT_DUE_DAYS } from '@/lib/notifications/kinds';
-import { paymentsProvider } from '@/lib/providers';
-import type { PaymentResult, PaymentsProvider } from '@/lib/providers/types';
+import { isFailure, type Failure } from '@/lib/payments/failures';
+import { savedMethods, type SavedMethod } from '@/lib/payments/methods';
+import { askFor, ONE_AT_A_TIME, toAskFor } from '@/lib/payments/online';
+import { providerOf, works } from '@/lib/payments/provider';
+import type { PaymentsProvider } from '@/lib/providers/types';
 import {
   buildAmountDue,
   buildReceipts,
   cardFeeCents,
   lastRentPaid,
   validatePayAmount,
-  validateProviderToken,
   type AmountDue,
   type PayMethodType,
   type Receipt,
@@ -50,15 +50,39 @@ import {
 type Client = PrismaClient;
 type Reader = Client | Prisma.TransactionClient;
 
-export class TenantPayError extends Error {}
+/** Why a payment wasn't made. */
+export type PayProblem =
+  | 'lease'
+  | 'method'
+  /** Nobody takes payments for this landlord. */
+  | 'unavailable'
+  /** Something else is due by now than their page said. */
+  | 'changed'
+  | 'nothing-due'
+  | 'amount'
+  /** The bank said no. */
+  | 'failed';
+export class TenantPayError extends Error {
+  constructor(
+    message: string,
+    readonly problem: PayProblem,
+    /** What the bank said. */
+    readonly failure: Failure | null = null,
+  ) {
+    super(message);
+  }
+}
 
-/** Stable per ledger snapshot, so parallel retries cannot pick a caller-controlled provider key. */
+/**
+ * The same for the same payment on the same ledger. Two submits at the same moment make one payment of
+ * it, and a try after one that failed is another.
+ */
 export function serverPaymentIdempotencyKey(input: {
   organizationId: string;
   tenantId: string;
   leaseId: string;
   amountCents: number;
-  method: PayMethodType;
+  paymentMethodId: string;
   charges: Array<{ id?: string; amountCents: number; dueDate: Date; description?: string | null }>;
   payments: Array<{ id?: string; amountCents: number; status: string; providerReference?: string | null }>;
 }): string {
@@ -67,7 +91,7 @@ export function serverPaymentIdempotencyKey(input: {
     tenantId: input.tenantId,
     leaseId: input.leaseId,
     amountCents: input.amountCents,
-    method: input.method,
+    paymentMethodId: input.paymentMethodId,
     charges: input.charges
       .map((charge) => [charge.id ?? '', charge.amountCents, charge.dueDate.toISOString(), charge.description ?? ''])
       .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
@@ -83,13 +107,6 @@ const askedFor = ({ lines, pendingCents }: AmountDue) =>
   createHash('sha256')
     .update(JSON.stringify([pendingCents, lines.map((l) => [l.chargeId, l.outstandingCents])]))
     .digest('hex');
-
-export type SavedMethod = {
-  id: string;
-  type: PayMethodType;
-  last4: string | null;
-  provider: string;
-};
 
 export type TenantPayView = {
   leaseId: string;
@@ -127,7 +144,8 @@ export type TenantPayView = {
   receipts: Receipt[];
   methods: SavedMethod[];
   passFees: boolean;
-  providerName: string;
+  /** Who takes payments in the app: only as a test, or for real. Null while nobody does. */
+  online: { test: boolean; bankTakes: string } | null;
 };
 
 /** Whether a card's fee comes on top of what a tenant pays with it. */
@@ -140,24 +158,6 @@ export async function passProcessingFees(organizationId: string, client: Client)
   } catch {
     return true;
   }
-}
-
-/** The ways to pay that a tenant has saved. */
-export async function savedMethods(
-  organizationId: string,
-  tenantId: string,
-  client: Client = db,
-): Promise<SavedMethod[]> {
-  const methods = await client.paymentMethod.findMany({
-    where: { organizationId, tenantId },
-    orderBy: { createdAt: 'asc' },
-  });
-  return methods.map(({ id, type, last4, provider }) => ({
-    id,
-    type: type === 'card' ? 'card' : 'ach',
-    last4,
-    provider,
-  }));
 }
 
 const withHome = {
@@ -380,8 +380,9 @@ export async function loadTenantPayView(
   const { lease, due, asks, covered } = account;
   const others = asked.filter((other) => other.lease.id !== lease.id);
   const [later] = planned;
+  const provider = await providerOf(organizationId);
   const [methods, automatic] = await Promise.all([
-    savedMethods(organizationId, tenantId, client),
+    savedMethods({ organizationId, tenantId }, provider, client),
     lateFeesFrom(organizationId, client).then(Boolean),
   ]);
   const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
@@ -420,56 +421,29 @@ export async function loadTenantPayView(
       ),
     },
     passFees: await passProcessingFees(organizationId, client),
-    providerName: 'mock',
+    online: provider && { test: provider.name === 'mock', bankTakes: provider.bankTakes },
   };
 }
 
 export type PayRentResult = {
   paymentId: string;
   status: 'SUCCEEDED' | 'PENDING';
+  /** False while nobody knows what became of it. It is on its way then, and asked about again. */
+  answered: boolean;
   duplicate: boolean;
   feeCents: number;
   chargedCents: number;
-  savedMethodId: string | null;
 };
 
-/** How long the other payments for a lease wait for one, with the provider's answer to it. */
-export const ONE_AT_A_TIME = { maxWait: 10_000, timeout: 60_000 };
-
-/** `requires_action` is a bank that wants its customer to confirm, and there is no page for that. */
-export const POSTED_AS: Record<PaymentResult['status'], PaymentStatusName> = {
-  succeeded: 'SUCCEEDED',
-  pending: 'PENDING',
-  failed: 'FAILED',
-  requires_action: 'FAILED',
-};
-
-type Paid = { id: string; status: PaymentStatusName; duplicate: boolean };
-
-/** Puts the provider's answer on the ledger. The same payment is there only once. */
-async function postPayment(
-  client: Reader,
-  data: Prisma.PaymentCreateManyInput & { providerReference: string },
-): Promise<Paid> {
-  const { count } = await client.payment.createMany({ data, skipDuplicates: true });
-  const { providerReference } = data;
-  const payment = await client.payment.findUnique({ where: { providerReference } });
-  if (
-    payment?.leaseId !== data.leaseId ||
-    toCents(payment.amount) !== toCents(String(data.amount))
-  )
-    throw new TenantPayError('Idempotency key already used for a different payment');
-  return { id: payment.id, status: payment.status, duplicate: count === 0 };
-}
+type Found = { id: string; duplicate: boolean };
 
 /**
- * Charges the provider and posts the payment to the ledger. The Payment row carries the
- * rent amount (so it settles charges oldest-first); the card fee, when passed on, is part
- * of the provider charge only. Card payments settle immediately; bank debits stay PENDING
- * until the provider webhook flips them (see ledger/webhooks applyPaymentWebhook). Until then
- * they count as paid. A lease is paid for by one payment at a time, so that two tenants, or
- * two windows, can't both pay for the same rent. What was declined is on the ledger as FAILED.
- * Only the provider token crosses this boundary - never a card or account number.
+ * Pays rent with something that the tenant has saved. The payment is on the ledger, as on its way, before
+ * the provider is asked for the money (`payments/online.ts`): that is what keeps two tenants, or two
+ * windows, from paying for the same rent. Its amount is the rent, so it settles charges oldest-first; the
+ * card fee, when passed on, comes on top of it. A card pays at once. Money from a bank stays on its way
+ * until the provider says that it arrived, and counts as paid until then. What was declined is on the
+ * ledger as failed.
  */
 export async function payRent(
   input: {
@@ -482,130 +456,95 @@ export async function payRent(
      * left open, must not pay for the next rent instead.
      */
     asked?: string;
-    method: PayMethodType;
-    /** Provider token from hosted fields, or omit and pass paymentMethodId for a saved method. */
-    providerToken?: string;
-    paymentMethodId?: string;
-    /** Ignored for provider idempotency; retained for backwards-compatible action payloads. */
-    idempotencyKey?: string;
-    saveMethod?: boolean;
+    paymentMethodId: string;
   },
-  options: { client?: Client; provider?: PaymentsProvider; now?: Date } = {},
+  { client = db, provider: given, now = new Date() }: PayOptions = {},
 ): Promise<PayRentResult> {
-  const client = options.client ?? db;
-  const now = options.now ?? new Date();
-  const { organizationId, tenantId, leaseId, amountCents, method } = input;
+  const { organizationId, tenantId, leaseId, amountCents, asked, paymentMethodId } = input;
   // What is left of a lease that is over can still be paid.
   const lease = await findTenantLeaseById(client, organizationId, tenantId, leaseId, {
     not: 'DRAFT',
   });
-  if (!lease) throw new TenantPayError('Lease not found');
-  let token: string;
-  let last4: string;
-  if (input.paymentMethodId) {
-    const saved = await client.paymentMethod.findFirst({
-      where: { id: input.paymentMethodId, organizationId, tenantId },
-    });
-    if (!saved) throw new TenantPayError('Payment method not found');
-    if ((saved.type === 'card' ? 'card' : 'ach') !== input.method)
-      throw new TenantPayError('Payment method type does not match');
-    token = saved.providerToken;
-    last4 = saved.last4 ?? validateProviderTokenSafe(token, input.method).last4;
-  } else {
-    if (!input.providerToken) throw new TenantPayError('Provider-issued payment token required');
-    ({ token, last4 } = validateProviderTokenSafe(input.providerToken, input.method));
-  }
+  if (!lease) throw new TenantPayError('Lease not found', 'lease');
+  const provider = await providerOf(organizationId, given);
+  if (!provider) throw new TenantPayError('Payments aren’t set up yet', 'unavailable');
+  const method = await client.paymentMethod.findFirst({
+    where: { id: paymentMethodId, organizationId, tenantId },
+  });
+  if (!method || !works(method, provider))
+    throw new TenantPayError('Payment method not found', 'method');
+  const type = method.type === 'card' ? 'card' : 'ach';
   await ensureRentCharges(organizationId, now, client);
   // The Pay page has already added the next rent if it can be paid. Adding it here would let the
   // second of two submits pay for it.
   const account = await openAccount(client, lease);
-  const before = checkAmount(account, input);
+  let found = checkAmount(account, { amountCents, type, asked });
   const passFees = await passProcessingFees(organizationId, client);
-  const feeCents = method === 'card' ? cardFeeCents(amountCents, passFees) : 0;
-  const chargedCents = amountCents + feeCents;
-  const answer = (
-    { id: paymentId, status, duplicate }: Paid,
-    savedMethodId = input.paymentMethodId ?? null,
-  ): PayRentResult => ({
-    paymentId,
-    status: status === 'SUCCEEDED' ? status : 'PENDING',
-    duplicate,
-    feeCents,
-    chargedCents,
-    savedMethodId,
-  });
-  if (before) return answer(before);
-
-  const provider = options.provider ?? (await paymentsProvider(organizationId));
-  // Two submits at the same moment have the same key, and the provider takes the money once. A try
-  // after a declined one has another key, or the provider would only repeat its answer.
-  const idempotencyKey = serverPaymentIdempotencyKey({
+  const key = serverPaymentIdempotencyKey({
     organizationId,
     tenantId,
     leaseId,
     amountCents,
-    method,
+    paymentMethodId,
     ...account.ledger,
   });
-  const tenant = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
-  const customer = await provider.createCustomer({
-    organizationId,
-    email: tenant?.email ?? `${tenantId}@tenant.invalid`,
-    name: tenant?.name ?? 'Tenant',
-  });
-  let taken = null as Parameters<typeof postPayment>[1] | null;
   const seen = new Set(account.ledger.charges.map(({ id }) => id));
-  const pay = async (tx: Prisma.TransactionClient): Promise<Paid> => {
+  const write = async (tx: Prisma.TransactionClient): Promise<Found> => {
     await lock(tx, `pay:${leaseId}`);
+    const same = await tx.payment.findUnique({
+      where: { requestKey: key },
+      select: { id: true },
+    });
+    if (same) return { ...same, duplicate: true };
     // Somebody else on this lease can have been faster, or the same tenant in another window. What
     // was charged since then, like the next rent, isn't what this one pays for.
     const { ledger } = await openAccount(tx, lease);
     const charges = ledger.charges.filter(({ id }) => seen.has(id));
     const due = buildAmountDue(charges, ledger.payments);
-    const paid = checkAmount({ ledger, due }, { amountCents, method });
+    const paid = checkAmount({ ledger, due }, { amountCents, type });
     if (paid) return paid;
-    const { id, status } = await provider.charge({
-      organizationId,
-      customerId: customer.id,
-      paymentMethodToken: token,
-      type: method,
-      money: { amountCents: chargedCents, currency: 'usd' },
-      idempotencyKey,
+    const feeCents = type === 'card' ? cardFeeCents(amountCents, passFees) : 0;
+    const { id } = await tx.payment.create({
+      data: toAskFor({
+        organizationId,
+        leaseId,
+        paymentMethodId,
+        amountCents,
+        feeCents,
+        key,
+        now,
+      }),
     });
-    taken = {
-      organizationId,
-      leaseId,
-      amount: centsToDecimal(amountCents),
-      status: POSTED_AS[status],
-      providerReference: id || `declined:${idempotencyKey}`,
-      paidAt: status === 'succeeded' ? now : null,
-    };
-    return postPayment(tx, taken);
+    return { id, duplicate: false };
   };
-  let paid: Paid;
-  try {
-    paid = await client.$transaction(pay, ONE_AT_A_TIME);
-  } catch (error) {
-    // Money that was taken belongs on the ledger, also if the answer took longer than the lock.
-    if (!taken) throw error;
-    paid = await postPayment(client, taken);
+  for (;;) {
+    const { id, duplicate } = found ?? (await client.$transaction(write, ONE_AT_A_TIME));
+    const payment = await askFor(client, id, { provider: given, now }).catch((error) => {
+      console.error('A payment has no answer yet', error);
+      return client.payment.findUniqueOrThrow({ where: { id } });
+    });
+    if (payment.status === 'FAILED') {
+      // Somebody they live with was paying the same rent, and couldn't: now it is up to this one.
+      found = null;
+      if (duplicate && payment.paymentMethodId !== paymentMethodId) continue;
+      throw new TenantPayError(
+        type === 'card' ? 'The card was declined' : 'This payment could not be completed',
+        'failed',
+        isFailure(payment.failure) ? payment.failure : null,
+      );
+    }
+    const feeCents = toCents(payment.cardFee);
+    return {
+      paymentId: id,
+      status: payment.status === 'SUCCEEDED' ? payment.status : 'PENDING',
+      answered: payment.status !== 'PENDING' || payment.providerReference !== null,
+      duplicate,
+      feeCents,
+      chargedCents: toCents(payment.amount) + feeCents,
+    };
   }
-  if (paid.status === 'FAILED')
-    throw new TenantPayError(
-      method === 'card' ? 'The card was declined' : 'This payment could not be completed',
-    );
-  if (input.paymentMethodId || !input.saveMethod || paid.duplicate) return answer(paid);
-  // The money is taken by now, whether the method can be saved or not.
-  const saved = await savePaymentMethod(client, provider, {
-    organizationId,
-    tenantId,
-    customerId: customer.id,
-    token,
-    type: method,
-    last4,
-  }).catch(() => null);
-  return answer(paid, saved);
 }
+type PayOptions = { client?: Client; provider?: PaymentsProvider; now?: Date };
 
 /**
  * Throws when that much can't be paid, or something else is due by now. A second submit gets the
@@ -614,111 +553,25 @@ export async function payRent(
  */
 function checkAmount(
   { ledger, due }: Pick<Account, 'ledger' | 'due'>,
-  { amountCents, method, asked }: { amountCents: number; method: PayMethodType; asked?: string },
-): Paid | null {
+  { amountCents, type, asked }: { amountCents: number; type: PayMethodType; asked?: string },
+): Found | null {
   const [last] = ledger.payments
     .filter(({ status }) => status === 'SUCCEEDED' || status === 'PENDING')
     .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
   const sentAgain =
     due.totalDueCents <= 0 ||
-    (method === 'ach' && last?.status === 'PENDING' && amountCents > due.totalDueCents);
+    (type === 'ach' && last?.status === 'PENDING' && amountCents > due.totalDueCents);
   if (sentAgain && last?.id && last.amountCents === amountCents)
-    return { id: last.id, status: last.status, duplicate: true };
+    return { id: last.id, duplicate: true };
   if (due.totalDueCents > 0 && asked !== undefined && asked !== askedFor(due))
-    throw new TenantPayError('The amount due has changed');
-  validatePayAmountSafe(amountCents, due.totalDueCents);
+    throw new TenantPayError('The amount due has changed', 'changed');
+  try {
+    validatePayAmount(amountCents, due.totalDueCents);
+  } catch (error) {
+    throw new TenantPayError(
+      error instanceof Error ? error.message : 'Invalid amount',
+      amountCents > 0 && due.totalDueCents <= 0 ? 'nothing-due' : 'amount',
+    );
+  }
   return null;
-}
-
-function validateProviderTokenSafe(token: string, type: PayMethodType) {
-  try {
-    return validateProviderToken(token, type);
-  } catch (error) {
-    throw new TenantPayError(error instanceof Error ? error.message : 'Invalid payment token');
-  }
-}
-
-function validatePayAmountSafe(amountCents: number, totalDueCents: number) {
-  try {
-    return validatePayAmount(amountCents, totalDueCents);
-  } catch (error) {
-    throw new TenantPayError(error instanceof Error ? error.message : 'Invalid amount');
-  }
-}
-
-/** Stores only the provider-issued token and display metadata (last4/brand), never details. */
-export async function savePaymentMethod(
-  client: Client,
-  provider: PaymentsProvider,
-  input: {
-    organizationId: string;
-    tenantId: string;
-    customerId: string;
-    token: string;
-    type: PayMethodType;
-    last4: string;
-  },
-): Promise<string> {
-  const attached = await provider.attachPaymentMethod({
-    customerId: input.customerId,
-    providerToken: input.token,
-    type: input.type,
-  });
-  const existing = await client.paymentMethod.findUnique({
-    where: { provider_providerToken: { provider: provider.name, providerToken: attached.id } },
-  });
-  if (existing) {
-    if (existing.organizationId !== input.organizationId || existing.tenantId !== input.tenantId)
-      throw new TenantPayError('Payment method belongs to another tenant');
-    return existing.id;
-  }
-  const created = await client.paymentMethod.create({
-    data: {
-      organizationId: input.organizationId,
-      tenantId: input.tenantId,
-      provider: provider.name,
-      providerToken: attached.id,
-      type: input.type,
-      last4: attached.last4 ?? input.last4,
-      brand: input.type === 'card' ? 'Card' : 'Bank',
-    },
-  });
-  return created.id;
-}
-
-/** Adds a method through the provider without charging it (the "+ Add payment method" flow). */
-export async function addPaymentMethod(
-  input: {
-    organizationId: string;
-    tenantId: string;
-    method: PayMethodType;
-    providerToken: string;
-  },
-  options: { client?: Client; provider?: PaymentsProvider } = {},
-): Promise<{ methodId: string }> {
-  const client = options.client ?? db;
-  const { token, last4 } = validateProviderTokenSafe(input.providerToken, input.method);
-  const [lease] = await findTenantLeases(
-    client,
-    input.organizationId,
-    input.tenantId,
-    new Date(),
-  );
-  if (!lease) throw new TenantPayError('Lease not found');
-  const provider = options.provider ?? (await paymentsProvider(input.organizationId));
-  const tenant = lease.tenants.find((t) => t.tenantId === input.tenantId)?.tenant;
-  const customer = await provider.createCustomer({
-    organizationId: input.organizationId,
-    email: tenant?.email ?? `${input.tenantId}@tenant.invalid`,
-    name: tenant?.name ?? 'Tenant',
-  });
-  const methodId = await savePaymentMethod(client, provider, {
-    organizationId: input.organizationId,
-    tenantId: input.tenantId,
-    customerId: customer.id,
-    token,
-    type: input.method,
-    last4,
-  });
-  return { methodId };
 }

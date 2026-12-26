@@ -1,7 +1,6 @@
 /**
- * Pure tenant-pay rules: provider-token safety, card-fee math, amount-due breakdowns and
- * receipt shaping. Everything works on integer cents from the ledger, never touches the
- * database or the clock, and never sees a card or bank account number.
+ * Pure tenant-pay rules: card-fee math, amount-due breakdowns and receipt shaping. Everything works on
+ * integer cents from the ledger, and never touches the database or the clock.
  */
 import {
   computeBalance,
@@ -15,6 +14,8 @@ import {
 } from '@/lib/ledger/core';
 import { applyPayments, describeCharge, isPartRent, paymentMethod } from '@/lib/ledger/statement';
 import { listText } from '@/lib/lease-create/format';
+import { failureText } from '@/lib/payments/failures';
+import type { PaymentMethodType } from '@/lib/providers/types';
 
 export { formatUsd };
 
@@ -26,49 +27,19 @@ export function cardFeeCents(amountCents: number, passFees: boolean): number {
   return Math.round((amountCents * CARD_FEE_BPS) / 10_000);
 }
 
-export type PayMethodType = 'card' | 'ach';
+export type PayMethodType = PaymentMethodType;
 
 /** "••••6789", for a method that is named beside it. */
 export const lastDigits = (last4: string | null): string | null => last4 && `••••${last4}`;
 
+/** What a method is called where a tenant chooses one, and which one it is: "Visa ••••4242". */
+export const nameOf = (type: PayMethodType) => (type === 'card' ? 'Card' : 'Bank transfer (ACH)');
+export const detailOf = ({ brand, last4 }: { brand: string | null; last4: string | null }) =>
+  [brand, lastDigits(last4)].filter(Boolean).join(' ');
+
 /** "Bank transfer ••••6789" */
 export const methodLabel = (type: string, last4: string | null): string =>
   `${type === 'card' ? 'Card' : 'Bank transfer'}${last4 ? ` ••••${last4}` : ''}`;
-
-/**
- * Stand-ins for provider-hosted fields in development. In production these tokens come from
- * Stripe Elements / Plaid Link; the mock values let the whole flow run without real details.
- * Only the trailing digits are ever displayed, as PaymentMethod.last4.
- */
-export const MOCK_TOKENS: Record<PayMethodType, { token: string; label: string; detail: string }> =
-  {
-    ach: {
-      token: 'tok_mock_bank_6789',
-      label: 'Bank transfer (ACH)',
-      detail: 'Mock bank ••••6789',
-    },
-    card: { token: 'tok_mock_card_4242', label: 'Card', detail: 'Mock card ••••4242' },
-  };
-
-const looksLikeAccountNumber = (value: string) => /^\d{9,19}$/.test(value.replace(/[\s-]/g, ''));
-
-/**
- * Accepts only provider-issued tokens. A raw card or account number is rejected outright so
- * it can never be stored, logged through this path, or sent onward as if it were a token.
- */
-export function validateProviderToken(
-  token: string,
-  type: PayMethodType,
-): { token: string; last4: string } {
-  const value = token.trim();
-  if (looksLikeAccountNumber(value))
-    throw new Error('Enter card or bank details in the provider fields, not as a token');
-  if (!/^tok_[A-Za-z0-9_]+$/.test(value) && !/^pm_[A-Za-z0-9_]+$/.test(value))
-    throw new Error('Provider-issued payment token required');
-  if (type !== 'card' && type !== 'ach') throw new Error('Choose card or bank transfer');
-  const digits = value.replace(/\D/g, '');
-  return { token: value, last4: digits.slice(-4) || '••••' };
-}
 
 /** What somebody typed, "1,850.50", in cents; 0 where that is no amount. */
 export function parseAmountCents(value: string): number {
@@ -230,6 +201,8 @@ export type Receipt = {
   date: Date;
   /** "Autopay", or "Check 1042" where the manager said so. What they noted about it stays with them. */
   method?: string;
+  /** Why it failed: "Not enough money". */
+  reason?: string;
 };
 
 const STATUS_LABEL: Record<PaymentStatusName, Receipt['statusLabel']> = {
@@ -250,6 +223,7 @@ export function buildReceipts(ledgers: Ledger[], limit = 6): Receipt[] {
       return payments.map((payment): Receipt => {
         const names = covered.get(payment.id ?? '');
         const counts = payment.status === 'SUCCEEDED' || payment.status === 'PENDING';
+        const reason = payment.status === 'FAILED' && failureText(payment.failure);
         return {
           paymentId: payment.id,
           label: names ? namesOf(names) : counts ? 'Paid ahead' : 'Payment',
@@ -260,6 +234,7 @@ export function buildReceipts(ledgers: Ledger[], limit = 6): Receipt[] {
           ...(payment.autopayRunId || (payment.paidWith && payment.paidWith !== 'OTHER')
             ? { method: paymentMethod(payment) }
             : {}),
+          ...(reason ? { reason } : {}),
         };
       });
     })

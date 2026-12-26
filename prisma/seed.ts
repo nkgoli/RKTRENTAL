@@ -571,15 +571,22 @@ async function createSample(tx: Prisma.TransactionClient, days: SampleDays, file
         occupants: leaseId === alexLease ? 'Alex Rivera, Casey Rivera' : null,
         ...(leaseId === samLease ? { noticeGivenAt: days.ago(12), moveOutDate: days.last(1) } : {}),
       });
-      if (notPaidYet.includes(home))
+      const saved = { organizationId, tenantId, provider: 'mock' };
+      if (notPaidYet.includes(home) || leaseId === alexLease)
         methods.push({
+          ...saved,
           id: `seed-method-${leaseId}`,
-          organizationId,
-          tenantId,
-          provider: 'mock',
           providerToken: `pm_seed_${leaseId}`,
           type: 'ach',
           last4: '4082',
+        });
+      if (leaseId === alexLease)
+        methods.push({
+          ...saved,
+          id: `seed-method-${leaseId}-card`,
+          providerToken: `pm_seed_${leaseId}-card`,
+          type: 'card',
+          last4: '4242',
         });
 
       const owed = twoMonthsBehind.includes(home)

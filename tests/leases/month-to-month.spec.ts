@@ -111,7 +111,7 @@ for (const width of [1440, 390])
     await signInTo(portal, '/lease', h.account.email, PASSWORD.tenant);
     await expect(portal.getByText(`Since ${short(day(-2))}`)).toBeVisible();
     await portal.goto('/pay');
-    await expect(portal.getByRole('button', { name: 'Pay $5,550' })).toBeVisible();
+    await expect(portal.getByRole('region', { name: 'Balance' })).toContainText('$5,550');
     await portal.close();
 
     // They left on the 10th of last month, and nobody said so until now: they pay for those days.

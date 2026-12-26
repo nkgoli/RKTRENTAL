@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import look from '@/components/look/look.module.css';
 import { Button } from '@/components/ui/Button';
 import { cx } from '@/components/ui/cx';
@@ -8,11 +8,11 @@ import { useEarly } from '@/components/ui/early';
 import type { AutopayHome, FirstPayment } from '@/lib/autopay/load';
 import { DAYS_BEFORE, partOf } from '@/lib/autopay/plan';
 import { agreement } from '@/lib/autopay/words';
+import type { SavedMethod } from '@/lib/payments/methods';
 import { cardFeeCents, formatUsd, parseAmountCents } from '@/lib/tenant-pay/core';
-import type { SavedMethod } from '@/lib/tenant-pay/service';
 import { Fact, Facts } from '../../_components/Facts';
 import styles from '../../tenant.module.css';
-import { optionsOf, PayWith } from '../PayWith';
+import { PayWith } from '../PayWith';
 
 const daysText = (days: number) => (days ? `${days} ${days === 1 ? 'day' : 'days'}` : 'Due day');
 
@@ -21,6 +21,9 @@ export function AutopayForm({
   home: { unitId, on, people, rentCents, others },
   first,
   methods,
+  added,
+  bankTakes,
+  back,
   passFees,
   landlord,
 }: {
@@ -28,12 +31,16 @@ export function AutopayForm({
   /** By how early it is taken, with its day in words. */
   first: (FirstPayment & { day: string })[];
   methods: SavedMethod[];
+  /** The one that they come back with. */
+  added?: string;
+  bankTakes: string;
+  /** This page, to come back to with a new one. */
+  back: string;
   passFees: boolean;
   landlord: string;
 }) {
-  const options = useMemo(() => optionsOf(methods, passFees), [methods, passFees]);
   const shareOf = others.all || !others.cents ? rentCents / people : rentCents - others.cents;
-  const [key, setKey] = useState(on ? `saved:${on.method.id}` : options[0].key);
+  const [methodId, setMethodId] = useState(added ?? on?.method.id);
   const [part, setPart] = useState(on ? on.shareCents !== null : others.all);
   const [amount, setAmount] = useState((Math.max(0, on?.shareCents ?? shareOf) / 100).toFixed(2));
   const [early, setEarly] = useState(on?.daysBefore ?? 0);
@@ -41,7 +48,7 @@ export function AutopayForm({
   const sent = useRef(false);
   const [sending, setSending] = useState(false);
   useEarly(form, (data) => {
-    setKey(String(data.get('pay-option')));
+    if (data.has('paymentMethodId')) setMethodId(String(data.get('paymentMethodId')));
     setEarly(Number(data.get('early')));
     if (data.has('share')) setPart(data.get('share') === 'part');
     if (data.has('amount')) setAmount(String(data.get('amount')));
@@ -57,7 +64,7 @@ export function AutopayForm({
     return () => window.removeEventListener('pageshow', again);
   }, []);
 
-  const method = options.find((option) => option.key === key) ?? options[0];
+  const method = methods.find(({ id }) => id === methodId) ?? methods.at(0);
   const shareCents = part ? parseAmountCents(amount) : null;
   const valid = shareCents === null || (shareCents > 0 && shareCents <= rentCents);
   const next = first.find(({ daysBefore }) => daysBefore === early);
@@ -67,7 +74,20 @@ export function AutopayForm({
         ? next.cents
         : Math.min(partOf(shareCents, next.rentCents, next.monthlyCents), next.openCents)
       : 0;
-  const feeCents = method.type === 'card' ? cardFeeCents(cents, passFees) : 0;
+  const feeCents = method?.type === 'card' ? cardFeeCents(cents, passFees) : 0;
+  const payWith = (
+    <PayWith
+      methods={methods}
+      selected={method}
+      onSelect={setMethodId}
+      passFees={passFees}
+      cents={cents || rentCents}
+      bankTakes={bankTakes}
+      back={back}
+    />
+  );
+  // First they need something to pay with.
+  if (!method && !on) return payWith;
 
   return (
     <form
@@ -84,17 +104,7 @@ export function AutopayForm({
     >
       <input type="hidden" name="home" value={unitId} />
       <input type="hidden" name="rent" value={rentCents} />
-      <section className={look.sec}>
-        <h2 id="pay-with">Pay with</h2>
-        <PayWith
-          options={options}
-          selected={method}
-          onSelect={setKey}
-          labelledBy="pay-with"
-          passFees={passFees}
-          cents={cents || rentCents}
-        />
-      </section>
+      {payWith}
       {people > 1 && (
         <section className={look.sec}>
           <h2 id="share">How much?</h2>
@@ -163,7 +173,7 @@ export function AutopayForm({
             </Fact>
           </Facts>
         )}
-        {valid && (
+        {valid && method && (
           <p className={cx(look.mute, styles.said)}>
             {agreement(landlord, {
               daysBefore: early,
@@ -176,7 +186,7 @@ export function AutopayForm({
         )}
       </section>
       <div className={cx(styles.foot, on && styles.both)}>
-        <Button type="submit" variant="primary" block disabled={!valid}>
+        <Button type="submit" variant="primary" block disabled={!valid || !method}>
           {on ? 'Save' : 'Turn on autopay'}
         </Button>
         {on && (

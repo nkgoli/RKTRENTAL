@@ -38,7 +38,16 @@ const PAGES: Record<string, string[]> = {
     '/integrations',
     '/notifications',
   ],
-  tenant: ['/home', '/lease', '/pay', '/repairs', '/repairs/new'],
+  tenant: [
+    '/home',
+    '/lease',
+    '/pay',
+    '/pay/autopay',
+    '/pay/methods',
+    '/pay/methods/test?type=card',
+    '/repairs',
+    '/repairs/new',
+  ],
 };
 const LOGINS: Record<string, [string, string]> = {
   manager: [

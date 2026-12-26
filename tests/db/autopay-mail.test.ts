@@ -9,7 +9,7 @@ import { listNotices } from '@/lib/notifications/history';
 import { sendNotices } from '@/lib/notifications/run';
 import { setNotice } from '@/lib/notifications/settings';
 import { agreed, at, autopayLandlord, due, RENT } from './autopay-landlord';
-import { d } from './landlord';
+import { d, savedMethod } from './landlord';
 import { rolledBack } from './rolled-back';
 
 const channel: OpenChannel = {
@@ -80,12 +80,16 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', 
   afterEach(() => vi.unstubAllEnvs());
   afterAll(() => prisma.$disconnect());
 
-  const choice = (unitId: string, change: Partial<AutopayChoice> = {}): AutopayChoice => ({
+  const choice = (
+    unitId: string,
+    paymentMethodId: string,
+    change: Partial<AutopayChoice> = {},
+  ): AutopayChoice => ({
     unitId,
+    paymentMethodId,
     daysBefore: 0,
     shareCents: null,
     rentCents: RENT,
-    payWith: { type: 'ach', token: 'tok_mock_bank_6789' },
     ...change,
   });
 
@@ -94,8 +98,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', 
       const h = await landlord(client);
       const { unitId, tenantId, email } = await h.alex();
       const tenant = { organizationId: h.organizationId, tenantId, name: 'Alex' };
+      const bank = await savedMethod(client, tenant, { last4: '6789' });
+      const card = await savedMethod(client, tenant, { type: 'card', last4: '4242' });
       const set = (change: Partial<AutopayChoice>, now: Date) =>
-        setAutopay(tenant, choice(unitId, change), { client, provider: h.provider, now });
+        setAutopay(tenant, choice(unitId, bank, change), { client, provider: h.provider, now });
 
       const { autopayId } = await set({}, agreed);
       const [on, ...others] = await h.write(agreed, autopayId);
@@ -112,7 +118,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', 
       expect(await h.write(at('12-10T20:00'))).toEqual([]);
 
       const later = at('12-12T18:00');
-      await set({ daysBefore: 3, payWith: { type: 'card', token: 'tok_mock_card_4242' } }, later);
+      await set({ daysBefore: 3, paymentMethodId: card }, later);
       const [changed] = await h.write(later);
       expect(subjects([changed])).toEqual(['Autopay changed for the home']);
       expect(changed.body).toContain('your card ••••4242 each month, 3 days before it is due');
@@ -188,17 +194,18 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', 
         'Your January rent is still open. Autopay won’t try again for it, so please pay it yourself.',
       );
       expect(failed.body).toContain(
-        'To pay: $1,850\nDue: January 1, 2027\nTried with: Card ••••4242',
+        'To pay: $1,850\nDue: January 1, 2027\nTried with: Card ••••4242\nReason: Declined by the bank\n',
       );
       expect(failed.body).toContain('Pay rent:\nhttps://rentals.example/pay\n');
       expect(failed.body).not.toContain('Email notices');
       // A bank can send it back days later.
       await client.payment.updateMany({
         where: { status: 'PENDING', leaseId: returned.id },
-        data: { status: 'FAILED' },
+        data: { status: 'FAILED', failure: 'money' },
       });
       const [back] = await h.write(at('01-06T15:00'));
       expect(back).toMatchObject({ recipient: returned.email });
+      expect(back.body).toContain('\nReason: Not enough money\n');
       expect(subjects([back])).toEqual(['Autopay didn’t go through for the home']);
       expect(await h.write(at('01-06T16:00'))).toEqual([]);
     }));
@@ -210,9 +217,28 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', 
       await h.autopay(lease, { type: 'ach' });
       expect(await h.round(at('01-08T15:00'))).toBe(0);
       expect(await h.runs(lease.id)).toEqual([['2027-01-01', 'MISSED']]);
-      expect(subjects(await h.write(at('01-08T15:00')))).toEqual([
-        'Autopay didn’t go through for the home',
-      ]);
+      const [mail, ...others] = await h.write(at('01-08T15:00'));
+      expect(others).toEqual([]);
+      expect(subjects([mail])).toEqual(['Autopay didn’t go through for the home']);
+      // That is nobody's bank's doing.
+      expect(mail.body).not.toContain('Reason');
+    }));
+
+  it('say so when what they pay with doesn’t work any more', () =>
+    rolledBack(prisma, async (client) => {
+      const h = await landlord(client);
+      const lease = await h.alex();
+      const id = await h.autopay(lease);
+      await client.paymentMethod.updateMany({
+        where: { autopays: { some: { id } } },
+        data: { problem: 'expired', last4: '4242' },
+      });
+      expect(await h.round()).toBe(0);
+      expect(h.charge).not.toHaveBeenCalled();
+      expect(await h.runs(lease.id)).toEqual([['2027-01-01', 'MISSED']]);
+      const [mail] = await h.write(due);
+      expect(subjects([mail])).toEqual(['Autopay didn’t go through for the home']);
+      expect(mail.body).toContain('Tried with: Card ••••4242\nReason: Card expired\n');
     }));
 
   it('ask for the new amount once the rent goes up', () =>
@@ -221,7 +247,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', 
       const own = await h.alex({ endDate: d('2027-01-31'), term: 'FIXED' });
       const tenant = { organizationId: h.organizationId, tenantId: own.tenantId, name: 'Alex' };
       const options = { client, provider: h.provider };
-      await setAutopay(tenant, choice(own.unitId), { ...options, now: agreed });
+      const bank = await savedMethod(client, tenant);
+      await setAutopay(tenant, choice(own.unitId, bank), { ...options, now: agreed });
       expect(await h.write(agreed)).toHaveLength(1);
       expect(await h.write(at('12-20T15:00'))).toEqual([]);
       await h.lease({
@@ -237,7 +264,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', 
       );
       expect(more.body).toContain('New rent: $1,950 a month\nDue: February 1, 2027');
       expect(await h.write(at('12-21T15:00'))).toEqual([]);
-      await setAutopay(tenant, choice(own.unitId, { rentCents: 195_000 }), {
+      await setAutopay(tenant, choice(own.unitId, bank, { rentCents: 195_000 }), {
         ...options,
         now: at('12-22T15:00'),
       });

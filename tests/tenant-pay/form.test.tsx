@@ -1,16 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const actions = vi.hoisted(() => ({
-  payRentAction: vi.fn(),
-  addPaymentMethodAction: vi.fn(),
-  refresh: vi.fn(),
-}));
-vi.mock('@/app/(tenant)/pay/actions', () => actions);
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: actions.refresh }) }));
-import { PaymentMethods, PayForm } from '@/app/(tenant)/pay/PayForm';
+import { PayForm } from '@/app/(tenant)/pay/PayForm';
 import { PaymentNotice } from '@/app/(tenant)/pay/PaymentNotice';
 import { ToastProvider } from '@/components/ui/Toast';
 import { buildAmountDue } from '@/lib/tenant-pay/core';
@@ -23,62 +17,61 @@ beforeEach(() => {
     this.removeAttribute('open');
   };
 });
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-});
-const renderPay = () =>
+afterEach(cleanup);
+const bank = { id: 'bank', type: 'ach' as const, last4: '6789', brand: null };
+const card = { id: 'card', type: 'card' as const, last4: '4242', brand: 'Visa' };
+const renderPay = (change: Partial<ComponentProps<typeof PayForm>> = {}) =>
   render(
     <PayForm
       leaseId="isolated-demo-lease"
       asked="what-was-due"
       totalDueCents={185000}
       passFees
-      methods={[]}
+      methods={[bank, card]}
+      bankTakes="up to 4 business days"
+      back="/pay"
+      {...change}
     />,
   );
 
 describe('payment review and validation', () => {
-  it('shows one payment-method entry point until its chooser is opened', async () => {
-    render(<PaymentMethods methods={[]} />);
-    expect(screen.getByText('None saved')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Add bank account' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Add card' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Add a payment method' }));
-    const chooser = screen.getByRole('dialog', { name: 'Add a payment method' });
-    expect(within(chooser).getByRole('button', { name: 'Add bank account' })).toBeTruthy();
-    expect(within(chooser).getByRole('button', { name: 'Add card' })).toBeTruthy();
+  it('asks for something to pay with first', () => {
+    const { container } = renderPay({ methods: [], back: '/pay?now=1' });
+    expect(container.querySelector('form')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    const add = screen.getAllByRole('link');
+    expect(add.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      [
+        'Add a bank accountNo fee · up to 4 business days',
+        '/pay/methods/new?type=ach&back=%2Fpay%3Fnow%3D1',
+      ],
+      ['Add a card2.9% fee', '/pay/methods/new?type=card&back=%2Fpay%3Fnow%3D1'],
+    ]);
+    cleanup();
+    renderPay({ methods: [], passFees: false });
+    expect(screen.getByRole('link', { name: /^Add a card/ }).textContent).toBe('Add a cardNo fee');
   });
 
-  it('names what is saved, and offers to save only what is not', async () => {
-    const methods = [
-      {
-        id: 'mine',
-        type: 'card' as const,
-        last4: '4242',
-        provider: 'mock',
-      },
-    ];
-    const { unmount } = render(<PaymentMethods methods={methods} />);
-    expect(screen.queryByText('None saved')).toBeNull();
-    expect(screen.getByText('••••4242').previousSibling?.textContent).toBe('Card');
-    unmount();
-    const { container } = render(
-      <PayForm
-        leaseId="fixture"
-        asked="what-was-due"
-        totalDueCents={1000}
-        passFees
-        methods={methods}
-      />,
+  it('names what is saved, and starts with the first or the one just added', async () => {
+    const { container, unmount } = renderPay();
+    const chosen = (root = container) =>
+      new FormData(root.querySelector('form')!).get('paymentMethodId');
+    expect(chosen()).toBe('bank');
+    expect(
+      screen.getAllByRole('radio').map((radio) => radio.closest('label')!.textContent),
+    ).toEqual(['Bank transfer (ACH)••••6789', 'CardVisa ••••4242 · +$53.65 fee (2.9%)']);
+    await userEvent.click(screen.getByRole('radio', { name: /^Card/ }));
+    expect(chosen()).toBe('card');
+    // Another one can still be added.
+    for (const name of ['Add a bank account', 'Add a card'])
+      expect(screen.getByRole('link', { name })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Edit payment methods' }).getAttribute('href')).toBe(
+      '/pay/methods',
     );
-    const save = () => screen.queryByRole('checkbox', { name: 'Save this payment method' });
-    // The saved one comes first.
-    expect(new FormData(container.querySelector('form')!).get('paymentMethodId')).toBe('mine');
-    expect(save()).toBeNull();
-    await userEvent.click(screen.getByRole('radio', { name: /^Bank transfer/ }));
-    expect(save()).toBeTruthy();
-    expect(new FormData(container.querySelector('form')!).get('method')).toBe('ach');
+    unmount();
+    expect(chosen(renderPay({ added: 'card' }).container)).toBe('card');
+    cleanup();
+    expect(chosen(renderPay({ added: 'somebody-else’s' }).container)).toBe('bank');
   });
 
   it('announces successful payment through the shared toast without hiding receipt feedback', () => {
@@ -146,7 +139,7 @@ describe('payment review and validation', () => {
     fireEvent.change(amount, { target: { value: '0' } });
     fireEvent.submit(amount.closest('form')!);
     expect(document.activeElement).toBe(amount);
-    expect(actions.payRentAction).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Confirm payment' })).toBeNull();
   });
 
   it('starts with what is left beside money on its way, and takes no more than that', () => {
@@ -154,15 +147,7 @@ describe('payment review and validation', () => {
       [{ leaseId: 'fixture', kind: 'RENT', amountCents: 185000, dueDate: new Date('2026-11-01') }],
       [{ leaseId: 'fixture', amountCents: 50000, status: 'PENDING' }],
     );
-    render(
-      <PayForm
-        leaseId="fixture"
-        asked="what-was-due"
-        totalDueCents={totalDueCents}
-        passFees={false}
-        methods={[]}
-      />,
-    );
+    renderPay({ totalDueCents, passFees: false });
     const amount = screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount' });
     expect(amount.value).toBe('1350.00');
     expect(screen.getByRole('button', { name: 'Pay $1,350' })).toBeTruthy();
@@ -172,15 +157,7 @@ describe('payment review and validation', () => {
   });
 
   it('keeps partial rent and provider total distinct with fees disabled', async () => {
-    render(
-      <PayForm
-        leaseId="fixture"
-        asked="what-was-due"
-        totalDueCents={97325}
-        passFees={false}
-        methods={[]}
-      />,
-    );
+    renderPay({ totalDueCents: 97325, passFees: false });
     const user = userEvent.setup();
     await user.click(screen.getByRole('radio', { name: /^Card/ }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), {
@@ -199,9 +176,8 @@ describe('payment review and validation', () => {
     await user.keyboard('{Enter}');
     const review = screen.getByRole('dialog', { name: 'Confirm payment' });
     expect(document.activeElement).toBe(within(review).getByRole('button', { name: 'Cancel' }));
-    expect(review.textContent).toContain('Pay withBank transfer (ACH)');
+    expect(review.textContent).toContain('Pay withBank transfer (ACH)••••6789');
     expect(review.textContent).toContain('Amount$1,850');
-    expect(actions.payRentAction).not.toHaveBeenCalled();
     await user.click(within(review).getByRole('button', { name: 'Cancel' }));
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pay $1,850' })),
@@ -231,7 +207,6 @@ describe('payment review and validation', () => {
     expect(screen.getByRole('dialog', { name: 'Confirm payment' }).textContent).toContain(
       'Card fee (2.9%)$29',
     );
-    expect(actions.payRentAction).not.toHaveBeenCalled();
   });
 
   it('allows a native POST only after explicit confirmation with the original payment fields', async () => {
@@ -253,10 +228,12 @@ describe('payment review and validation', () => {
     expect(explicit.defaultPrevented).toBe(false);
     expect(form.getAttribute('action')).toBe('/pay/submit');
     expect(form.getAttribute('method')).toBe('post');
-    const submitted = new FormData(form);
-    expect(submitted.get('leaseId')).toBe('isolated-demo-lease');
-    expect(submitted.get('amount')).toBe('1850.00');
-    expect(submitted.get('confirmPayment')).toBe('yes');
-    expect(actions.payRentAction).not.toHaveBeenCalled();
+    expect(Object.fromEntries(new FormData(form))).toEqual({
+      leaseId: 'isolated-demo-lease',
+      asked: 'what-was-due',
+      paymentMethodId: 'bank',
+      amount: '1850.00',
+      confirmPayment: 'yes',
+    });
   });
 });

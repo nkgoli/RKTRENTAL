@@ -346,14 +346,20 @@ describe('emails about autopay', () => {
       text: ['It is for your February rent. From a bank, it takes a few days to arrive.'],
       mark: 'way',
     });
-    const failed = autopayFailedMail({ ...reader, due, method, left: '$1,850' });
+    const reason = 'Not enough money';
+    const failed = autopayFailedMail({ ...reader, due, method, left: '$1,850', reason });
     expect(failed).toMatchObject({
       subject: 'Autopay didn’t go through for Maple Court · Unit 2A',
-      facts: expect.arrayContaining([{ label: 'To pay', value: '$1,850' }]),
+      facts: expect.arrayContaining([
+        { label: 'To pay', value: '$1,850' },
+        { label: 'Reason', value: reason },
+      ]),
       action: { label: 'Pay rent', url: 'https://rentals.example/pay' },
       mark: 'late',
     });
     expect(failed).not.toHaveProperty('footer');
+    const silent = autopayFailedMail({ ...reader, due, method, left: '$1,850', reason: null });
+    expect(silent.facts?.map(({ label }) => label)).not.toContain('Reason');
   });
 
   it('ask before they take more', () => {

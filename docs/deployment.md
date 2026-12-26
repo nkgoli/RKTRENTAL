@@ -116,11 +116,13 @@ without a connected provider are rejected. Point the provider's sandbox
 webhook endpoint at your deployment's public URL and confirm deliveries show
 as healthy under Settings > Integrations after a test event.
 
-If a message about a bank payment never arrives, the server asks the provider
-for it: once an hour, about every payment that is still open after two days. The
-practice bank in a sandbox has the money after two days. The same round adds the
-late fees of landlords who turned on **Automatic late fees** and, from 15:00 UTC
-on, takes the rent that tenants pay by **autopay**. It needs a server that keeps
+If the provider's answer to a payment gets lost, or its message about one never
+arrives, the server asks for it once an hour: about every request that has had no
+answer for two minutes, and about every payment that is still open after two days.
+It asks with the same key, so nobody is charged twice. The practice bank in a
+sandbox has the money after two days. The same round adds the late fees of
+landlords who turned on **Automatic late fees** and, from 15:00 UTC on, takes the
+rent that tenants pay by **autopay**. It needs a server that keeps
 running. Rent that autopay missed is made up for within five days; after that it
 is left to the tenant, who is told. Where the host stops the app between
 requests, call `POST /api/notifications/run` once a day, signed in as a manager.

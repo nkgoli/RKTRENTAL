@@ -7,7 +7,7 @@ import {
   reminderTransport,
   type ReminderTransport,
 } from '@/lib/notifications/reminder-transport';
-import { publicOrigin } from './origin';
+import { originOf, publicOrigin } from './origin';
 
 /** How emails with a link to the app leave: really, only kept to be looked at, or not at all. */
 export type MailChannel =
@@ -27,13 +27,7 @@ const REASONS: Record<string, string> = {
 export async function sessionChannel({
   organizationId,
 }: Pick<AuthSession, 'organizationId'>): Promise<MailChannel> {
-  const request = await headers();
-  const host = request.get('host');
-  const scheme = request.get('x-forwarded-proto')?.split(',')[0].trim() || 'http';
-  return mailChannel(
-    organizationId,
-    request.get('origin') ?? (host ? `${scheme}://${host}` : null),
-  );
+  return mailChannel(organizationId, originOf(await headers()));
 }
 
 /** For somebody signed in: `requestOrigin` is trusted as far as a sandbox needs one. */

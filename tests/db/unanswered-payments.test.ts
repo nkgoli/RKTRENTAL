@@ -3,22 +3,24 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { applyPaymentWebhook } from '@/lib/ledger';
 import { askAboutPayments, settleUnanswered } from '@/lib/ledger/unanswered';
+import { toAskFor } from '@/lib/payments/online';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
-import type { PaymentOutcome } from '@/lib/providers/types';
+import type { PaymentAnswer, PaymentsProvider } from '@/lib/providers/types';
 import { loadTenantPayView } from '@/lib/tenant-pay';
 import { createLandlord, d } from './landlord';
 
 /** Knows how these payments ended, and none of the others. */
 class Bank extends MockPaymentsProvider {
   readonly asked: string[] = [];
-  constructor(private readonly outcomes: Record<string, PaymentOutcome | Error> = {}) {
+  constructor(private readonly outcomes: Record<string, PaymentAnswer['status'] | Error> = {}) {
     super();
   }
-  async paymentStatus({ id }: { id: string }): Promise<PaymentOutcome | null> {
+  async paymentStatus({ id }: { id: string }): Promise<PaymentAnswer | null> {
     this.asked.push(id);
-    const outcome = this.outcomes[id] ?? null;
-    if (outcome instanceof Error) throw outcome;
-    return outcome;
+    const status = this.outcomes[id];
+    if (status instanceof Error) throw status;
+    if (!status) return null;
+    return status === 'failed' ? { id, status, failure: 'money' } : { id, status };
   }
 }
 
@@ -96,7 +98,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('bank payments (PostgreS
     });
     expect(await askAboutPayments({ client, now, provider: bank })).toBe(2);
     expect(await paid.stored()).toMatchObject({ status: 'SUCCEEDED', paidAt: now });
-    expect(await returned.stored()).toMatchObject({ status: 'FAILED', paidAt: null });
+    expect(await returned.stored()).toMatchObject({
+      status: 'FAILED',
+      failure: 'money',
+      paidAt: null,
+    });
     expect(await returned.due()).toBe(RENT);
     for (const same of [waits, unknown, fresh])
       expect(await same.stored()).toMatchObject({ status: 'PENDING', paidAt: null });
@@ -178,6 +184,95 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('bank payments (PostgreS
     await settle(theirs, true);
     await expect(settle(theirs, false)).rejects.toThrow('settled already');
     expect((await theirs.stored()).status).toBe('SUCCEEDED');
+  });
+
+  it('that got no answer at all are asked for again, once nobody waits for it any more', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { organizationId, lease, method } = await newLandlord();
+    const { id: leaseId, tenantId } = await lease();
+    const askedAt = new Date(now.getTime() - 90_000);
+    const { id } = await client.payment.create({
+      data: toAskFor({
+        organizationId,
+        leaseId,
+        paymentMethodId: await method(tenantId, 'card'),
+        amountCents: RENT,
+        feeCents: 5_365,
+        key: randomUUID(),
+        now: askedAt,
+      }),
+    });
+    const stored = () => client.payment.findUniqueOrThrow({ where: { id } });
+    const provider = new Bank();
+    const charge = vi.spyOn(provider, 'charge');
+    const ask = (seconds: number) =>
+      askAboutPayments({
+        client,
+        provider,
+        organizationId,
+        now: new Date(askedAt.getTime() + seconds * 1000),
+      });
+    expect(await ask(119)).toBe(0);
+    expect(charge).not.toHaveBeenCalled();
+    charge.mockRejectedValueOnce(new Error('Connection lost'));
+    expect(await ask(120)).toBe(0);
+    expect(await stored()).toMatchObject({ status: 'PENDING', providerReference: null });
+    expect(await ask(3_600)).toBe(1);
+    // With all that was asked for the first time.
+    expect(charge).toHaveBeenLastCalledWith({
+      paymentId: id,
+      organizationId,
+      method: { token: expect.stringMatching(/^pm_/), customer: null, type: 'card' },
+      money: { amountCents: RENT + 5_365, currency: 'usd' },
+      key: (await stored()).requestKey,
+    });
+    expect(await stored()).toMatchObject({
+      status: 'SUCCEEDED',
+      providerReference: expect.stringMatching(/^charge_/),
+    });
+    expect(await ask(7_200)).toBe(0);
+    expect(charge).toHaveBeenCalledTimes(2);
+    quiet.mockRestore();
+  });
+
+  it('are looked for once the provider has forgotten the request', async () => {
+    const { organizationId, lease, method } = await newLandlord();
+    const { id: leaseId, tenantId } = await lease();
+    const askedAt = new Date(now.getTime() - 9 * 86_400_000);
+    const waiting = async () => {
+      const { id } = await client.payment.create({
+        data: toAskFor({
+          organizationId,
+          leaseId,
+          paymentMethodId: await method(tenantId),
+          amountCents: RENT,
+          feeCents: 0,
+          key: randomUUID(),
+          now: askedAt,
+        }),
+      });
+      return { id, organizationId, stored: () => client.payment.findUnique({ where: { id } }) };
+    };
+    const [arrived, never, asked] = [await waiting(), await waiting(), await waiting()];
+    const bank = new Bank();
+    const charge = vi.spyOn(bank, 'charge');
+    const find: PaymentsProvider['findPayment'] = async ({ paymentId }) =>
+      paymentId === never.id ? null : { id: `pi_${paymentId}`, status: 'succeeded' };
+    bank.findPayment = find as Bank['findPayment'];
+    // A manager can ask, too.
+    expect(await settle(asked, false, bank)).toEqual({ received: true, byBank: true });
+    expect(await askAboutPayments({ client, now, provider: bank, organizationId })).toBe(2);
+    expect(await arrived.stored()).toMatchObject({
+      status: 'SUCCEEDED',
+      providerReference: `pi_${arrived.id}`,
+      failure: null,
+    });
+    expect(await never.stored()).toMatchObject({
+      status: 'FAILED',
+      providerReference: null,
+      failure: 'unsent',
+    });
+    expect(charge).not.toHaveBeenCalled();
   });
 
   it('without a number at the bank are only settled by a manager', async () => {

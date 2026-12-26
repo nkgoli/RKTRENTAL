@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { daysAfter, takenOn } from '@/lib/autopay/plan';
-import { leaseAutopays, type LeaseAutopay } from '@/lib/autopay/store';
+import { leaseAutopays, workingTurns, type LeaseAutopay } from '@/lib/autopay/store';
 import { dollars, settingsPath } from '@/lib/autopay/words';
 import { db } from '@/lib/db/client';
 import { goesOn, nextStart } from '@/lib/leases/current';
@@ -25,7 +25,7 @@ import {
   rentLateMail,
   repairMail,
 } from '@/lib/mail/messages';
-import { providerOf } from '@/lib/ledger/unanswered';
+import { providerOf } from '@/lib/payments/provider';
 import { unitLabel } from '@/lib/properties/format';
 import type { PaymentsProvider } from '@/lib/providers/types';
 import { cardFeeCents, methodLabel } from '@/lib/tenant-pay/core';
@@ -322,7 +322,7 @@ async function leaseNotices(
   return notices;
 }
 
-/** What autopay is going to pay of the rent that is announced. Nothing while payments aren't connected. */
+/** What autopay is going to pay of the rent that is announced. */
 async function autopayAhead(
   client: PrismaClient,
   organizationId: string,
@@ -333,10 +333,12 @@ async function autopayAhead(
     now,
     until: daysAfter(now, RENT_DUE_DAYS),
   });
-  if (!autopays.length || !(await providerOf(organizationId, given)))
-    return { autopays: new Map(), passFees: false };
+  if (!autopays.length) return { autopays: new Map(), passFees: false };
+  const provider = await providerOf(organizationId, given);
   return {
-    autopays: new Map(autopays.map((lease) => [lease.leaseId, lease])),
+    autopays: new Map(
+      autopays.map((lease) => [lease.leaseId, { ...lease, turns: workingTurns(lease, provider) }]),
+    ),
     passFees: await passProcessingFees(organizationId, client),
   };
 }

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   notices: vi.fn(),
   archives: vi.fn(),
   fees: vi.fn(),
+  payments: vi.fn(),
   autopay: vi.fn(),
   told: vi.fn(),
   outbox: vi.fn(async () => []),
@@ -15,6 +16,7 @@ vi.mock('@/lib/mail/channel', () => ({ sessionChannel: mocks.channel }));
 vi.mock('@/lib/autopay/take', () => ({ takeAutopay: mocks.autopay }));
 vi.mock('@/lib/autopay/mail', () => ({ sendAutopayMails: mocks.told }));
 vi.mock('@/lib/ledger/automatic-fees', () => ({ addLateFees: mocks.fees }));
+vi.mock('@/lib/ledger/unanswered', () => ({ askAboutPayments: mocks.payments }));
 vi.mock('@/lib/notifications/run', () => ({ sendNotices: mocks.notices }));
 vi.mock('@/lib/esign/archive', () => ({ runLeaseArchiveSweep: mocks.archives }));
 vi.mock('@/lib/db/client', () => ({ db: { emailDelivery: { findMany: mocks.outbox } } }));
@@ -30,6 +32,7 @@ beforeEach(() => {
   mocks.notices.mockResolvedValue({ considered: 2, sent: 2 });
   mocks.archives.mockResolvedValue(archives);
   mocks.fees.mockResolvedValue(1);
+  mocks.payments.mockResolvedValue(4);
   mocks.autopay.mockResolvedValue(3);
   mocks.told.mockResolvedValue({ considered: 3, sent: 3 });
 });
@@ -37,8 +40,9 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('running what is due', () => {
-  it('takes autopay’s rent, adds late fees, sends emails and stores signed leases for the manager’s own organization', async () => {
-    // A late fee is for what isn't paid, and so are the emails.
+  it('asks about payments, takes autopay’s rent, adds late fees, sends emails and stores signed leases for the manager’s own organization', async () => {
+    // Autopay takes what isn't paid. A late fee is for what isn't, and so are the emails.
+    mocks.autopay.mockImplementation(async () => (mocks.payments.mock.calls.length ? 3 : 0));
     mocks.fees.mockImplementation(async () => (mocks.autopay.mock.calls.length ? 1 : 0));
     mocks.notices.mockImplementation(async () => ({
       considered: 2,
@@ -47,10 +51,12 @@ describe('running what is due', () => {
     expect(await (await POST()).json()).toEqual({
       considered: 5,
       sent: 5,
+      payments: 4,
       autopay: 3,
       lateFees: 1,
       archives,
     });
+    expect(mocks.payments).toHaveBeenCalledExactlyOnceWith({ organizationId: 'org' });
     expect(mocks.autopay).toHaveBeenCalledExactlyOnceWith('org');
     expect(mocks.fees).toHaveBeenCalledExactlyOnceWith('org');
     expect(mocks.told).toHaveBeenCalledExactlyOnceWith('org', { mode: 'sandbox' });
@@ -65,6 +71,7 @@ describe('running what is due', () => {
       considered: 0,
       sent: 0,
       stopped: 'Emails go out between 15:00 and 24:00 UTC.',
+      payments: 4,
       autopay: 3,
       lateFees: 1,
       archives,
@@ -86,6 +93,7 @@ describe('running what is due', () => {
       considered: 0,
       sent: 0,
       stopped: 'Email isn’t set up.',
+      payments: 4,
       autopay: 3,
       lateFees: 1,
       archives,
@@ -107,6 +115,7 @@ describe('running what is due', () => {
     mocks.session.mockResolvedValue(role && { ...manager, role });
     expect((await POST()).status).toBe(role ? 403 : 401);
     expect(mocks.notices).not.toHaveBeenCalled();
+    expect(mocks.payments).not.toHaveBeenCalled();
     expect(mocks.autopay).not.toHaveBeenCalled();
     expect(mocks.fees).not.toHaveBeenCalled();
     expect(mocks.archives).not.toHaveBeenCalled();

@@ -31,17 +31,29 @@ Everything starts here, and the arrow at the top of every other page leads back.
   charges.
 - Cash, checks and other money you gave your manager directly are among the
   receipts once they are entered, with how you paid.
-- Add a card or bank account (ACH) payment method using the provider's
-  secure fields — never email card or bank numbers to your manager.
-- Pay in full or in part; a card payment confirms immediately, an ACH
-  payment is **On its way** until the bank settles it (a few business days).
+- **Add a bank account** and **Add a card** lead to the payment provider's
+  page, where you enter the number. Your manager never sees it, so never email
+  card or bank numbers.
+- Pay in full or in part; a card payment confirms immediately, a payment from
+  your bank is **On its way** until the bank settles it (a few business days).
   You aren't asked for that money again in the meantime. If the bank sends it
   back, it is due again.
-- If your card is declined, nothing is charged and your balance stays as it
-  was. Pay again right away, with the same card or another one; late fees
-  follow the terms on your lease page.
+- If a payment doesn't go through, nothing is charged and your balance stays as
+  it was. The page and your receipts say why: **Declined by the bank**, say, or
+  **Not enough money**. Pay again right away, with the same card or another
+  one; late fees follow the terms on your lease page.
+- **The bank hasn't answered yet** means that nobody knows yet whether a payment
+  went through. It is among your receipts as on its way, and turns into paid or
+  failed by itself.
 - After you move out, anything still owed stays here to be paid. No further
   rent is added.
+
+### Payment methods (`/pay/methods`)
+
+**Edit** beside **Pay with** lists the bank accounts and cards you have saved.
+**Remove** takes one off; what you paid with it stays among your receipts. To
+remove the one that autopay pays with, choose another one there first. One that
+turns out to have expired or to be closed when you pay is taken off by itself.
 
 ### Autopay (`/pay/autopay`)
 
@@ -54,8 +66,8 @@ Everything starts here, and the arrow at the top of every other page leads back.
   than you agreed to. The deposit, fees, other charges and rent from before you
   turned it on are yours to pay.
 - An email keeps what you agreed to, and tells you each time it has paid. If a
-  payment doesn't go through, you get an email as well: pay that rent yourself,
-  because autopay doesn't try it again.
+  payment doesn't go through, an email says why: pay that rent yourself, because
+  autopay doesn't try it again.
 - When your rent goes up, you are asked to confirm the new amount. Until you do,
   autopay pays the old one and the rest is yours to pay.
 - **Change autopay** changes it or turns it off. It ends when you move out.

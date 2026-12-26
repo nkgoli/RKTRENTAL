@@ -68,7 +68,14 @@ describe('tenant setup checklist', () => {
     });
     const { paymentMethods, autopays } =
       findMany.mock.calls[0][0].include.tenants.include.tenant.include;
-    expect(paymentMethods.where).toEqual({ organizationId: 'org-1' });
+    // What they removed, or the bank has turned down for good, is of no use.
+    expect(paymentMethods.where).toEqual({
+      organizationId: 'org-1',
+      provider: 'mock',
+      accountId: null,
+      problem: null,
+      removedAt: null,
+    });
     expect(autopays.where).toEqual({ organizationId: 'org-1', stoppedAt: null });
     expect(rows).toHaveLength(2);
     expect(rows[0].checklist).toMatchObject({ bankAdded: 'complete', cardOnFile: 'incomplete' });

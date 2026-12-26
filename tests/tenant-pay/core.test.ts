@@ -5,10 +5,10 @@ import {
   buildReceipts,
   cardFeeCents,
   chargeLabel,
+  detailOf,
   lastRentPaid,
   namesOf,
   validatePayAmount,
-  validateProviderToken,
 } from '../../src/lib/tenant-pay/core';
 
 const d = (value: string) => new Date(`${value}T00:00:00.000Z`);
@@ -37,22 +37,12 @@ describe('card fee', () => {
   });
 });
 
-describe('provider token safety', () => {
-  it('accepts provider tokens and derives display last4', () => {
-    expect(validateProviderToken('tok_mock_card_4242', 'card')).toEqual({
-      token: 'tok_mock_card_4242',
-      last4: '4242',
-    });
-    expect(validateProviderToken('tok_mock_bank_6789', 'ach').last4).toBe('6789');
-    expect(validateProviderToken('pm_1234567890abcd4242', 'card').last4).toBe('4242');
-  });
-
-  it('rejects raw card and account numbers so they can never be stored', () => {
-    expect(() => validateProviderToken('4242424242424242', 'card')).toThrow(/provider fields/);
-    expect(() => validateProviderToken('4242 4242 4242 4242', 'card')).toThrow(/provider fields/);
-    expect(() => validateProviderToken('0210006789', 'ach')).toThrow(/provider fields/);
-    expect(() => validateProviderToken('card-number', 'card')).toThrow(/token required/);
-    expect(() => validateProviderToken('', 'ach')).toThrow(/token required/);
+describe('a payment method', () => {
+  it('goes by its brand and its last digits, as far as they are known', () => {
+    expect(detailOf({ brand: 'Visa', last4: '4242' })).toBe('Visa ••••4242');
+    expect(detailOf({ brand: null, last4: '6789' })).toBe('••••6789');
+    expect(detailOf({ brand: 'Chase', last4: null })).toBe('Chase');
+    expect(detailOf({ brand: null, last4: null })).toBe('');
   });
 });
 

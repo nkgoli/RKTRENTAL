@@ -7,6 +7,7 @@ import {
   toLedgerCharge,
   toLedgerPayment,
 } from '../../src/lib/ledger';
+import { keepAddedMethod } from '../../src/lib/payments/methods';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';
 import { loadTenantPayView, payRent } from '../../src/lib/tenant-pay';
 import { createLandlord, d } from '../db/landlord';
@@ -88,6 +89,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
     await prisma.$disconnect();
   });
 
+  /** What a tenant adds on the test provider's page. */
+  const add = async (id: string) =>
+    (await keepAddedMethod({ organizationId: org, tenantId }, id, { client: prisma, provider }))!
+      .id;
+
   it('shows only the tenant own lease with November $1,850 due', async () => {
     const view = await loadTenantPayView(org, tenantId, now, prisma);
     expect(view?.leaseId).toBe(leaseId);
@@ -99,16 +105,14 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
   });
 
   it('pays $1,850 by card through the mock provider and settles the ledger', async () => {
+    const card = await add('card');
     const result = await payRent(
       {
         organizationId: org,
         tenantId,
         leaseId,
         amountCents: 185_000,
-        method: 'card',
-        providerToken: 'tok_mock_card_4242',
-        idempotencyKey: `pay-card-${leaseId}`,
-        saveMethod: true,
+        paymentMethodId: card,
       },
       { client: prisma, provider, now },
     );
@@ -141,9 +145,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
         tenantId,
         leaseId,
         amountCents: 185_000,
-        method: 'card',
-        providerToken: 'tok_mock_card_4242',
-        idempotencyKey: `pay-card-${leaseId}`,
+        paymentMethodId: card,
       },
       { client: prisma, provider, now },
     );
@@ -151,34 +153,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
   });
 
   it('rejects raw card numbers and payments on another tenant lease', async () => {
-    await expect(
+    const pay = (tenant: string, paymentMethodId: string) =>
       payRent(
-        {
-          organizationId: org,
-          tenantId,
-          leaseId,
-          amountCents: 100,
-          method: 'card',
-          providerToken: '4242424242424242',
-          idempotencyKey: 'raw-card',
-        },
+        { organizationId: org, tenantId: tenant, leaseId, amountCents: 100, paymentMethodId },
         { client: prisma, provider, now },
-      ),
-    ).rejects.toThrow(/provider fields/);
-    await expect(
-      payRent(
-        {
-          organizationId: org,
-          tenantId: 'someone-else',
-          leaseId,
-          amountCents: 100,
-          method: 'card',
-          providerToken: 'tok_mock_card_4242',
-          idempotencyKey: 'foreign-lease',
-        },
-        { client: prisma, provider, now },
-      ),
-    ).rejects.toThrow(/Lease not found/);
+      );
+    await expect(pay(tenantId, '4242424242424242')).rejects.toThrow(/Payment method not found/);
+    await expect(pay('someone-else', await add('card'))).rejects.toThrow(/Lease not found/);
   });
 
   it('keeps bank debits pending until the provider webhook settles them', async () => {
@@ -199,18 +180,16 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
         tenantId,
         leaseId,
         amountCents: 185_000,
-        method: 'ach',
-        providerToken: 'tok_mock_bank_6789',
-        idempotencyKey: `pay-ach-${leaseId}`,
+        paymentMethodId: await add('bank'),
       },
       { client: prisma, provider, now },
     );
     expect(result).toMatchObject({ status: 'PENDING', feeCents: 0 });
-    const payment = await prisma.payment.findFirstOrThrow({
-      where: { organizationId: org, leaseId, providerReference: { startsWith: 'charge_' } },
-      orderBy: { createdAt: 'desc' },
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: result.paymentId } });
+    expect(payment).toMatchObject({
+      status: 'PENDING',
+      providerReference: expect.stringMatching(/^charge_/),
     });
-    expect(payment.status).toBe('PENDING');
 
     const outcome = await applyPaymentWebhook(
       { provider: 'mock', organizationId: org, eventType: 'payment.succeeded' },
@@ -237,16 +216,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
         startDate: d('2026-10-01'),
         endDate: d('2027-09-30'),
       });
+      const methods = {
+        ach: await landlord.method(tenantId, 'ach'),
+        card: await landlord.method(tenantId, 'card'),
+      };
       const pay = (amountCents: number, method: 'ach' | 'card' = 'ach') =>
         payRent(
-          {
-            organizationId,
-            tenantId,
-            leaseId,
-            amountCents,
-            method,
-            providerToken: method === 'ach' ? 'tok_mock_bank_6789' : 'tok_mock_card_4242',
-          },
+          { organizationId, tenantId, leaseId, amountCents, paymentMethodId: methods[method] },
           { client: prisma, provider, now },
         );
       /** What the Pay page lets them pay, and what it says is on its way. */

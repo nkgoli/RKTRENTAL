@@ -16,6 +16,7 @@ import {
 } from '../../src/lib/tenant-portal';
 import { organizationTenants } from '../../src/lib/tenants/queries';
 import { moveOutTenant } from '../../src/lib/tenants/service';
+import { savedMethod } from './landlord';
 import { rolledBack } from './rolled-back';
 
 /** Moving out does not settle anything. It does not make anybody owe anything new either. */
@@ -402,6 +403,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
         const provider = new MockPaymentsProvider();
+        const paymentMethodId = await savedMethod(client, {
+          organizationId: h.organizationId,
+          tenantId: zoe.tenantId,
+        });
         const paying = (leaseId: string, amountCents: number) =>
           payRent(
             {
@@ -409,14 +414,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
               tenantId: zoe.tenantId,
               leaseId,
               amountCents,
-              method: 'card',
-              providerToken: 'tok_mock_card_4242',
+              paymentMethodId,
             },
             { client, provider, now },
           );
         await expect(paying(other.id, 100_000)).rejects.toThrow('Lease not found');
         await expect(paying(zoe.id, 100_001)).rejects.toThrow();
-        expect(await paying(zoe.id, 100_000)).toMatchObject({ status: 'SUCCEEDED' });
+        expect(await paying(zoe.id, 100_000)).toMatchObject({ status: 'PENDING' });
         // Sent twice, it is taken once.
         expect(await paying(zoe.id, 100_000)).toMatchObject({ duplicate: true });
 

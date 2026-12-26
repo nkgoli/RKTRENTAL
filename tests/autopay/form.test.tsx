@@ -8,12 +8,8 @@ import { AutopayForm } from '@/app/(tenant)/pay/autopay/AutopayForm';
 type Props = ComponentProps<typeof AutopayForm>;
 const RENT = 185_000;
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
-const card = {
-  id: 'mine',
-  type: 'card' as const,
-  last4: '1881',
-  provider: 'mock',
-};
+const card = { id: 'card', type: 'card' as const, last4: '1881', brand: null };
+const bank = { id: 'bank', type: 'ach' as const, last4: '6789', brand: null };
 /** The next rent, on each day that it can be taken. */
 const first = (change = {}): Props['first'] =>
   [0, 1, 3, 5].map((daysBefore) => ({
@@ -39,7 +35,9 @@ const show = (change: Partial<Props['home']> = {}, props: Partial<Props> = {}) =
     <AutopayForm
       home={{ ...home, ...change }}
       first={first()}
-      methods={[card]}
+      methods={[card, bank]}
+      bankTakes="1–2 days"
+      back="/pay/autopay?home=home-1"
       passFees
       landlord="Harbor Homes"
       {...props}
@@ -62,7 +60,7 @@ describe('the form that turns autopay on', () => {
     expect(sent()).toEqual({
       home: 'home-1',
       rent: '185000',
-      'pay-option': 'saved:mine',
+      paymentMethodId: 'card',
       early: '0',
     });
     expect(text()).toContain('First payment$1,903.65 on January 10with the $53.65 card fee');
@@ -76,11 +74,24 @@ describe('the form that turns autopay on', () => {
     await pick('3 days');
     expect(text()).toContain('First payment$1,850 on January 7You let');
     expect(text()).toContain('from your bank account ••••6789 each month, 3 days before it is due');
-    expect(sent()).toMatchObject({ 'pay-option': 'ach:tok_mock_bank_6789', early: '3' });
+    expect(sent()).toMatchObject({ paymentMethodId: 'bank', early: '3' });
+  });
+
+  it('starts with the way to pay that was just added, and asks for one first', () => {
+    const { unmount } = show({}, { added: 'bank' });
+    expect(sent()).toMatchObject({ paymentMethodId: 'bank' });
+    unmount();
+    show({}, { methods: [] });
+    expect(document.querySelector('form')).toBeNull();
+    const back = encodeURIComponent('/pay/autopay?home=home-1');
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      `/pay/methods/new?type=ach&back=${back}`,
+      `/pay/methods/new?type=card&back=${back}`,
+    ]);
   });
 
   it('lets people who share a home each pay a part', async () => {
-    show({ people: 2 }, { methods: [], passFees: false });
+    show({ people: 2 }, { methods: [bank], passFees: false });
     expect(shown('All of it')).toBe(true);
     expect(screen.queryByLabelText('Your part')).toBeNull();
     await pick('A part');
@@ -134,7 +145,7 @@ describe('the form that changes it', () => {
     daysBefore: 5,
     shareCents: 60_000,
     upToCents: 60_000,
-    method: { id: 'mine', type: 'card', last4: '1881' },
+    method: { id: 'card', type: 'card', last4: '1881' },
     next: null,
     wantedCents: null,
     failed: [],
@@ -142,11 +153,11 @@ describe('the form that changes it', () => {
   };
 
   it('starts with what they have chosen, and can turn it off', () => {
-    show({ people: 2, on });
+    show({ people: 2, on }, { methods: [bank, card] });
     expect(sent()).toEqual({
       home: 'home-1',
       rent: '185000',
-      'pay-option': 'saved:mine',
+      paymentMethodId: 'card',
       share: 'part',
       amount: '600.00',
       early: '5',
@@ -159,6 +170,15 @@ describe('the form that changes it', () => {
       'Save',
       'Turn off',
     ]);
+  });
+
+  it('can be turned off without a way to pay that works, but not saved', () => {
+    show({ on: { ...on, paused: true } }, { methods: [] });
+    expect(screen.getByRole('link', { name: /^Add a card/ })).toBeTruthy();
+    expect(save('Save').disabled).toBe(true);
+    expect(save('Turn off').disabled).toBe(false);
+    expect(text()).not.toContain('You let');
+    expect(sent()).not.toHaveProperty('paymentMethodId');
   });
 
   it('is sent once, and again after somebody has come back to it', () => {

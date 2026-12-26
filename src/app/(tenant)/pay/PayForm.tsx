@@ -1,33 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFormStatus } from 'react-dom';
+import { useEffect, useRef, useState } from 'react';
 import look from '@/components/look/look.module.css';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { useEarly } from '@/components/ui/early';
-import {
-  cardFeeCents,
-  formatUsd,
-  lastDigits,
-  MOCK_TOKENS,
-  parseAmountCents,
-} from '@/lib/tenant-pay/core';
-import type { SavedMethod } from '@/lib/tenant-pay/service';
+import type { SavedMethod } from '@/lib/payments/methods';
+import { cardFeeCents, detailOf, formatUsd, nameOf, parseAmountCents } from '@/lib/tenant-pay/core';
 import { Fact, Facts } from '../_components/Facts';
 import styles from '../tenant.module.css';
-import { addPaymentMethodAction } from './actions';
-import { PayIcon } from './PayIcon';
-import { nameOf, optionsOf, PayWith } from './PayWith';
-
-function AddMethodButton({ type }: { type: 'ach' | 'card' }) {
-  const { pending } = useFormStatus();
-  return (
-    <Button type="submit" block disabled={pending}>
-      {pending ? 'Adding…' : `Add ${type === 'ach' ? 'bank account' : 'card'}`}
-    </Button>
-  );
-}
+import { PayWith } from './PayWith';
 
 export function PayForm({
   leaseId,
@@ -36,6 +18,9 @@ export function PayForm({
   askedCents = totalDueCents,
   passFees,
   methods,
+  added,
+  bankTakes,
+  back,
 }: {
   leaseId: string;
   asked: string;
@@ -45,17 +30,21 @@ export function PayForm({
   askedCents?: number;
   passFees: boolean;
   methods: SavedMethod[];
+  /** The one that they come back with. */
+  added?: string;
+  /** How long money from a bank is on its way. */
+  bankTakes: string;
+  /** This page, to come back to with a new one. */
+  back: string;
 }) {
-  const options = useMemo(() => optionsOf(methods, passFees), [methods, passFees]);
-  const [selectedKey, setSelectedKey] = useState(options[0].key);
+  const [methodId, setMethodId] = useState(added);
   const [amount, setAmount] = useState((askedCents / 100).toFixed(2));
-  const [adding, setAdding] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submitted = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   useEarly(form, (early) => {
-    setSelectedKey(String(early.get('pay-option')));
+    if (early.has('paymentMethodId')) setMethodId(String(early.get('paymentMethodId')));
     setAmount(String(early.get('amount')));
   });
   const amountInput = useRef<HTMLInputElement>(null);
@@ -74,203 +63,142 @@ export function PayForm({
     window.addEventListener('pageshow', restore);
     return () => window.removeEventListener('pageshow', restore);
   }, []);
-  const selected = options.find((o) => o.key === selectedKey) ?? options[0];
+  const selected = methods.find(({ id }) => id === methodId) ?? methods.at(0);
   const amountCents = parseAmountCents(amount);
   const amountValid = amountCents > 0 && amountCents <= totalDueCents;
   const feeOf = (cents: number) => cardFeeCents(cents, passFees);
-  const feeCents = amountValid && selected.type === 'card' ? feeOf(amountCents) : 0;
+  const feeCents = amountValid && selected?.type === 'card' ? feeOf(amountCents) : 0;
   const chargedCents = amountCents + feeCents;
+  const payWith = (
+    <PayWith
+      methods={methods}
+      selected={selected}
+      onSelect={(id) => {
+        setMethodId(id);
+        setConfirming(false);
+      }}
+      passFees={passFees}
+      cents={amountValid ? amountCents : totalDueCents}
+      bankTakes={bankTakes}
+      back={back}
+    />
+  );
+  // First they need something to pay with.
+  if (!selected) return payWith;
 
   return (
-    <>
-      <form
-        ref={form}
-        action="/pay/submit"
-        method="post"
-        aria-busy={submitting}
-        onSubmit={(event) => {
-          if (submitted.current) {
-            event.preventDefault();
-            return;
-          }
-          const submitter = (event.nativeEvent as SubmitEvent).submitter;
-          if (!confirming || !amountValid || submitter?.getAttribute('name') !== 'confirmPayment') {
-            event.preventDefault();
-            if (amountValid) setConfirming(true);
-            else amountInput.current?.focus();
-            return;
-          }
-          submitted.current = true;
-          setSubmitting(true);
-        }}
-      >
-        <input type="hidden" name="leaseId" value={leaseId} />
-        <input type="hidden" name="asked" value={asked} />
-        {confirming && <input type="hidden" name="confirmPayment" value="yes" />}
-        <input type="hidden" name="method" value={selected.type} />
-        <input type="hidden" name="providerToken" value={selected.token ?? ''} />
-        <input type="hidden" name="paymentMethodId" value={selected.methodId ?? ''} />
-        <section className={look.sec} aria-labelledby="payment-method-title" id="payment-method">
-          <div className={look.head}>
-            <h2 id="payment-method-title">Pay with</h2>
-            <button type="button" className={look.text} onClick={() => setAdding(true)}>
-              Add a payment method
-            </button>
-          </div>
-          <PayWith
-            options={options}
-            selected={selected}
-            onSelect={(key) => {
-              setSelectedKey(key);
+    <form
+      ref={form}
+      action="/pay/submit"
+      method="post"
+      aria-busy={submitting}
+      onSubmit={(event) => {
+        if (submitted.current) {
+          event.preventDefault();
+          return;
+        }
+        const submitter = (event.nativeEvent as SubmitEvent).submitter;
+        if (!confirming || !amountValid || submitter?.getAttribute('name') !== 'confirmPayment') {
+          event.preventDefault();
+          if (amountValid) setConfirming(true);
+          else amountInput.current?.focus();
+          return;
+        }
+        submitted.current = true;
+        setSubmitting(true);
+      }}
+    >
+      <input type="hidden" name="leaseId" value={leaseId} />
+      <input type="hidden" name="asked" value={asked} />
+      {confirming && <input type="hidden" name="confirmPayment" value="yes" />}
+      {payWith}
+      <section className={look.sec}>
+        <label className="field">
+          <span className="field-label">Amount</span>
+          <input
+            ref={amountInput}
+            name="amount"
+            inputMode="decimal"
+            autoComplete="off"
+            aria-label="Amount"
+            aria-invalid={!amountValid}
+            aria-describedby={
+              [!amountValid && 'amount-error', feeCents > 0 && 'amount-total']
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
+            value={amount}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                if (amountValid) setConfirming(true);
+                else amountInput.current?.focus();
+              }
+            }}
+            onChange={(event) => {
+              setAmount(event.target.value);
               setConfirming(false);
             }}
-            labelledBy="payment-method-title"
-            passFees={passFees}
-            cents={amountValid ? amountCents : totalDueCents}
           />
-          {!selected.methodId && (
-            <label className="check">
-              <input type="checkbox" name="saveMethod" />
-              Save this payment method
-            </label>
-          )}
-        </section>
-        <section className={look.sec}>
-          <label className="field">
-            <span className="field-label">Amount</span>
-            <input
-              ref={amountInput}
-              name="amount"
-              inputMode="decimal"
-              autoComplete="off"
-              aria-label="Amount"
-              aria-invalid={!amountValid}
-              aria-describedby={
-                [!amountValid && 'amount-error', feeCents > 0 && 'amount-total']
-                  .filter(Boolean)
-                  .join(' ') || undefined
-              }
-              value={amount}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  if (amountValid) setConfirming(true);
-                  else amountInput.current?.focus();
-                }
-              }}
-              onChange={(event) => {
-                setAmount(event.target.value);
-                setConfirming(false);
-              }}
-            />
-            {!amountValid && (
-              <span id="amount-error" className="field-error" role="alert">
-                Enter an amount from $0.01 to {formatUsd(totalDueCents)}.
-              </span>
-            )}
-            {/* Only when the card fee (shown on the option above) makes the charge differ. */}
-            {feeCents > 0 && (
-              <span className="hint" id="amount-total">
-                Total charged {formatUsd(chargedCents)}
-              </span>
-            )}
-          </label>
-        </section>
-        <div className={styles.foot}>
-          <Button
-            id="review-payment"
-            variant="primary"
-            block
-            disabled={!amountValid}
-            onClick={() => setConfirming(true)}
-          >
-            Pay {amountValid && formatUsd(chargedCents)}
-          </Button>
-        </div>
-        <Dialog
-          open={confirming}
-          onClose={closeConfirmation}
-          title="Confirm payment"
-          size="sm"
-          footer={
-            <>
-              <Button data-autofocus disabled={submitting} onClick={closeConfirmation}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                name="confirmPayment"
-                value="yes"
-                variant="primary"
-                disabled={submitting}
-                aria-busy={submitting}
-              >
-                {submitting ? 'Submitting payment…' : `Pay ${formatUsd(chargedCents)}`}
-              </Button>
-            </>
-          }
-        >
-          <Facts>
-            <Fact name="Pay with">
-              {selected.title}
-              <small>{selected.detail}</small>
-            </Fact>
-            <Fact name="Amount">{formatUsd(amountCents)}</Fact>
-            {feeCents > 0 && <Fact name="Card fee (2.9%)">{formatUsd(feeCents)}</Fact>}
-            <Fact name="Total charged">
-              <b>{formatUsd(chargedCents)}</b>
-            </Fact>
-          </Facts>
-        </Dialog>
-      </form>
-      <AddMethod open={adding} close={() => setAdding(false)} />
-    </>
-  );
-}
-
-/** What they have saved, while there is nothing to pay. */
-export function PaymentMethods({ methods }: { methods: SavedMethod[] }) {
-  const [adding, setAdding] = useState(false);
-  return (
-    <section className={look.sec} aria-labelledby="payment-method-title">
-      <div className={look.head}>
-        <h2 id="payment-method-title">Payment methods</h2>
-        {!methods.length && <span className={look.mute}>None saved</span>}
-      </div>
-      {methods.map(({ id, type, last4 }) => (
-        <p key={id} className={look.line}>
-          <span>{nameOf(type)}</span>
-          <span className={look.mute}>{lastDigits(last4)}</span>
-        </p>
-      ))}
-      <Button className={styles.wide} onClick={() => setAdding(true)}>
-        Add a payment method
-      </Button>
-      <AddMethod open={adding} close={() => setAdding(false)} />
-    </section>
-  );
-}
-
-/** Adds a method through the provider's hosted fields (mock tokens in this demo). */
-function AddMethod({ open, close }: { open: boolean; close: () => void }) {
-  return (
-    <Dialog open={open} onClose={close} title="Add a payment method" size="sm">
-      <div className={styles.choices}>
-        {(['ach', 'card'] as const).map((type) => (
-          <form key={type} action={addPaymentMethodAction}>
-            <input type="hidden" name="method" value={type} />
-            <input type="hidden" name="providerToken" value={MOCK_TOKENS[type].token} />
-            <span className={styles.option}>
-              <PayIcon name={type} />
-              <span>
-                <b>{nameOf(type)}</b>
-                <small>{MOCK_TOKENS[type].detail}</small>
-              </span>
+          {!amountValid && (
+            <span id="amount-error" className="field-error" role="alert">
+              Enter an amount from $0.01 to {formatUsd(totalDueCents)}.
             </span>
-            <AddMethodButton type={type} />
-          </form>
-        ))}
+          )}
+          {/* Only when the card fee (shown on the option above) makes the charge differ. */}
+          {feeCents > 0 && (
+            <span className="hint" id="amount-total">
+              Total charged {formatUsd(chargedCents)}
+            </span>
+          )}
+        </label>
+      </section>
+      <div className={styles.foot}>
+        <Button
+          id="review-payment"
+          variant="primary"
+          block
+          disabled={!amountValid}
+          onClick={() => setConfirming(true)}
+        >
+          Pay {amountValid && formatUsd(chargedCents)}
+        </Button>
       </div>
-    </Dialog>
+      <Dialog
+        open={confirming}
+        onClose={closeConfirmation}
+        title="Confirm payment"
+        size="sm"
+        footer={
+          <>
+            <Button data-autofocus disabled={submitting} onClick={closeConfirmation}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              name="confirmPayment"
+              value="yes"
+              variant="primary"
+              disabled={submitting}
+              aria-busy={submitting}
+            >
+              {submitting ? 'Submitting payment…' : `Pay ${formatUsd(chargedCents)}`}
+            </Button>
+          </>
+        }
+      >
+        <Facts>
+          <Fact name="Pay with">
+            {nameOf(selected.type)}
+            <small>{detailOf(selected)}</small>
+          </Fact>
+          <Fact name="Amount">{formatUsd(amountCents)}</Fact>
+          {feeCents > 0 && <Fact name="Card fee (2.9%)">{formatUsd(feeCents)}</Fact>}
+          <Fact name="Total charged">
+            <b>{formatUsd(chargedCents)}</b>
+          </Fact>
+        </Facts>
+      </Dialog>
+    </form>
   );
 }

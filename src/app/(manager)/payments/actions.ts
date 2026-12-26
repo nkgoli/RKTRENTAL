@@ -154,18 +154,19 @@ export async function applyLateFeeAction(data: FormData) {
 
 export async function refundPaymentAction(data: FormData) {
   const session = await requireManagerRole();
+  let notice: string;
   try {
-    const result = await refundPayment({
+    const { duplicate } = await refundPayment({
       organizationId: session.organizationId,
       paymentId: text(data, 'paymentId'),
       idempotencyKey: randomUUID(),
     });
-    back(result.duplicate ? 'refund-duplicate' : 'refunded', data);
+    notice = duplicate ? 'refund-duplicate' : 'refunded';
   } catch (error) {
-    if (error instanceof Error && /^(Payment|Only a settled)/.test(error.message))
-      back('refund-failed', data);
-    throw error;
+    console.error('A refund failed', error);
+    notice = 'refund-failed';
   }
+  back(notice, data);
 }
 
 export async function runPayoutsAction(data: FormData) {

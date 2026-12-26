@@ -10,6 +10,7 @@ import { loadTenantPayView, payRent } from '../../src/lib/tenant-pay';
 import { findTenantLeaseForPortal, loadTenantHome } from '../../src/lib/tenant-portal';
 import { organizationTenants } from '../../src/lib/tenants/queries';
 import { moveOutTenant } from '../../src/lib/tenants/service';
+import { savedMethod } from './landlord';
 import { rolledBack } from './rolled-back';
 
 /** A renewal is a second active lease on the same home. Every page has to agree on which counts. */
@@ -91,8 +92,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a renewed lease (Postgr
           tenantId,
           leaseId: last,
           amountCents: before.amountDue.totalDueCents,
-          method: 'card',
-          providerToken: 'tok_mock_card_4242',
+          paymentMethodId: await savedMethod(
+            client,
+            { organizationId, tenantId },
+            { type: 'card' },
+          ),
         },
         { client, provider, now },
       );

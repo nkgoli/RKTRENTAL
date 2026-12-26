@@ -77,8 +77,12 @@ export type LedgerPayment = {
   refundedAt?: Date | null;
   createdAt?: Date;
   providerReference?: string | null;
+  /** What a tenant paid with in the app. */
+  paymentMethodId?: string | null;
   /** Autopay made it. */
   autopayRunId?: string | null;
+  /** Why no money came, see `payments/failures.ts`. */
+  failure?: string | null;
   paidWith?: PaidWithName | null;
   /** Of a check or a money order. */
   checkNumber?: string | null;

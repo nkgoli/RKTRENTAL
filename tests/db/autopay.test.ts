@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type Prisma } from '@prisma/client';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   setAutopay,
@@ -9,6 +9,7 @@ import {
 import { takeAutopay } from '@/lib/autopay/take';
 import { applyPaymentWebhook } from '@/lib/ledger';
 import { addLateFees, setLateFees } from '@/lib/ledger/automatic-fees';
+import { askAboutPayments } from '@/lib/ledger/unanswered';
 import { payRent } from '@/lib/tenant-pay';
 import { agreed, at, autopayLandlord, due, RENT } from './autopay-landlord';
 import { d } from './landlord';
@@ -31,21 +32,26 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', 
       expect(await h.round(due)).toBe(1);
       const run = await client.autopayRun.findFirstOrThrow({ where: { autopayId: id } });
       expect(run).toMatchObject({ leaseId: lease.id, dueDate: d('2027-01-01'), status: 'DONE' });
-      expect([Number(run.amount), Number(run.cardFee)]).toEqual([1850, 53.65]);
-      expect(await client.payment.findFirst({ where: { autopayRunId: run.id } })).toMatchObject({
+      expect(Number(run.amount)).toBe(1850);
+      const payment = await client.payment.findFirstOrThrow({ where: { autopayRunId: run.id } });
+      expect(payment).toMatchObject({
         leaseId: lease.id,
+        paymentMethodId: run.paymentMethodId,
         status: 'SUCCEEDED',
         paidAt: due,
         createdAt: due,
+        askedAt: due,
         providerReference: expect.stringMatching(/^charge_/),
       });
+      // With the card's fee, which isn't rent.
+      expect([Number(payment.amount), Number(payment.cardFee)]).toEqual([1850, 53.65]);
       expect(h.charge).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           organizationId: h.organizationId,
-          type: 'card',
-          // With the card's fee, which isn't rent.
+          paymentId: payment.id,
+          method: expect.objectContaining({ type: 'card' }),
           money: { amountCents: RENT + 5_365, currency: 'usd' },
-          idempotencyKey: `autopay-${run.id}`,
+          key: `autopay-${run.id}`,
         }),
       );
       expect(await h.open(lease.id)).toBe(0);
@@ -130,21 +136,23 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', 
       h.charge.mockRejectedValueOnce(new Error('no answer'));
       expect(await h.round()).toBe(0);
       expect(errors).toHaveBeenCalledTimes(1);
-      expect(await h.runs(lease.id)).toEqual([['2027-01-01', 'STARTED']]);
       // Nobody is asked for it meanwhile.
       expect(await h.paid(lease.id)).toEqual([[RENT, 'PENDING']]);
+      expect(await h.round(at('01-01T16:00'))).toBe(0);
+      expect(h.charge).toHaveBeenCalledTimes(1);
       // They turn it off, but the money may be on its way.
       await client.autopay.update({ where: { id }, data: { stoppedAt: due, upTo: '20.00' } });
-      expect(await h.round(at('01-01T16:00'))).toBe(1);
+      const again = { client, provider: h.provider, organizationId: h.organizationId };
+      expect(await askAboutPayments({ ...again, now: at('01-01T16:00') })).toBe(1);
       const [[first], [second]] = h.charge.mock.calls;
       expect(second).toEqual(first);
       expect(await h.paid(lease.id)).toEqual([[RENT, 'SUCCEEDED']]);
-      expect(await h.runs(lease.id)).toEqual([['2027-01-01', 'DONE']]);
-      expect(await h.round(at('01-01T17:00'))).toBe(0);
+      expect(await askAboutPayments({ ...again, now: at('01-01T17:00') })).toBe(0);
+      expect(h.charge).toHaveBeenCalledTimes(2);
       errors.mockRestore();
     }));
 
-  it('doesn’t ask again once the provider may have forgotten the first time', () =>
+  it('looks for it once the provider may have forgotten that it was asked', () =>
     rolledBack(prisma, async (client) => {
       const h = await autopayLandlord(client);
       const lease = await h.lease();
@@ -152,12 +160,22 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', 
       const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
       h.charge.mockRejectedValue(new Error('no answer'));
       expect(await h.round()).toBe(0);
-      expect(await h.round(at('01-02T09:00'))).toBe(0);
+      const again = { client, provider: h.provider, organizationId: h.organizationId };
+      expect(await askAboutPayments({ ...again, now: at('01-02T08:59') })).toBe(0);
       expect(h.charge).toHaveBeenCalledTimes(2);
-      expect(await h.round(at('01-02T09:01'))).toBe(0);
+      // Asked for once more, it might be taken twice from now on.
+      const find = vi.spyOn(h.provider, 'findPayment');
+      expect(await askAboutPayments({ ...again, now: at('01-02T09:00') })).toBe(1);
       expect(h.charge).toHaveBeenCalledTimes(2);
-      // A manager says later what became of it, as with every payment without an answer.
-      expect(await h.paid(lease.id)).toEqual([[RENT, 'PENDING']]);
+      expect(find).toHaveBeenCalledOnce();
+      // It never got there.
+      expect(await h.paid(lease.id)).toEqual([[RENT, 'FAILED']]);
+      expect(await client.payment.count({ where: { leaseId: lease.id, failure: 'unsent' } })).toBe(
+        1,
+      );
+      expect(await h.open(lease.id)).toBe(RENT);
+      // Autopay had its try. The tenant hears of it, and pays by hand.
+      expect(await h.round(at('01-02T10:00'))).toBe(0);
       expect(await h.runs(lease.id)).toEqual([['2027-01-01', 'DONE']]);
       errors.mockRestore();
     }));
@@ -281,12 +299,16 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', 
 
   describe('is the tenant’s own to set', () => {
     const NAME = 'Alex Rivera';
-    const choice = (unitId: string, change: Partial<AutopayChoice> = {}): AutopayChoice => ({
+    const choice = (
+      unitId: string,
+      paymentMethodId: string,
+      change: Partial<AutopayChoice> = {},
+    ): AutopayChoice => ({
       unitId,
+      paymentMethodId,
       daysBefore: 0,
       shareCents: null,
       rentCents: RENT,
-      payWith: { type: 'ach', token: 'tok_mock_bank_6789' },
       ...change,
     });
     const problem = (work: Promise<unknown>) =>
@@ -301,25 +323,31 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', 
         const { id, unitId, tenantId } = await h.lease();
         const tenant = { organizationId: h.organizationId, tenantId, name: NAME };
         const options = { client, provider: h.provider };
+        const [bank, card] = [await h.method(tenantId, 'ach'), await h.method(tenantId, 'card')];
         const row = () =>
           client.autopay.findUniqueOrThrow({ where: { tenantId_unitId: { tenantId, unitId } } });
         const set = (change: Partial<AutopayChoice>, now: Date) =>
-          setAutopay(tenant, choice(unitId, change), { ...options, now });
+          setAutopay(tenant, choice(unitId, bank, change), { ...options, now });
 
         expect(await set({}, agreed)).toMatchObject({ change: 'on' });
-        expect(await row()).toMatchObject({ since: agreed, agreedAt: agreed, stoppedAt: null });
+        expect(await row()).toMatchObject({
+          paymentMethodId: bank,
+          since: agreed,
+          agreedAt: agreed,
+          stoppedAt: null,
+        });
         const later = at('12-12T18:00');
         // Saved again without a change, nothing is new.
         expect(await set({}, later)).toMatchObject({ change: null });
         expect((await row()).agreedAt).toEqual(agreed);
-        const { paymentMethodId } = await row();
-        const { change } = await set(
-          { daysBefore: 5, payWith: { methodId: paymentMethodId } },
-          later,
-        );
+        const { change } = await set({ daysBefore: 5, paymentMethodId: card }, later);
         expect(change).toBe('changed');
-        expect(await row()).toMatchObject({ since: agreed, agreedAt: later, daysBefore: 5 });
-        expect(await client.paymentMethod.count({ where: { tenantId } })).toBe(1);
+        expect(await row()).toMatchObject({
+          paymentMethodId: card,
+          since: agreed,
+          agreedAt: later,
+          daysBefore: 5,
+        });
 
         expect(await stopAutopay(tenant, unitId, { client, now: later })).toBeTruthy();
         expect(await stopAutopay(tenant, unitId, { client, now: later })).toBeNull();
@@ -341,9 +369,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', 
         const h = await autopayLandlord(client);
         const [own, other] = [await h.lease(), await h.lease()];
         const tenant = { organizationId: h.organizationId, tenantId: own.tenantId, name: NAME };
+        const method = await h.method(own.tenantId);
         const refused = (change: Partial<AutopayChoice>, unitId = own.unitId) =>
           problem(
-            setAutopay(tenant, choice(unitId, change), {
+            setAutopay(tenant, choice(unitId, method, change), {
               client,
               provider: h.provider,
               now: agreed,
@@ -354,12 +383,21 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', 
         expect(await refused({ daysBefore: 2 })).toBe('amount');
         // They live alone.
         expect(await refused({ shareCents: 90_000 })).toBe('amount');
-        expect(await refused({ payWith: { methodId: await h.method(other.tenantId) } })).toBe(
-          'method',
-        );
-        expect(await refused({ payWith: { type: 'card', token: '4242424242424242' } })).toBe(
-          'method',
-        );
+        // Another tenant's, one that they removed, one that a bank refused for good, and one from before
+        // the landlord changed the provider.
+        const change = async (data: Prisma.PaymentMethodUncheckedUpdateInput) => {
+          const id = await h.method(own.tenantId);
+          await client.paymentMethod.update({ where: { id }, data });
+          return id;
+        };
+        for (const paymentMethodId of [
+          'nothing',
+          await h.method(other.tenantId),
+          await change({ removedAt: agreed }),
+          await change({ problem: 'closed' }),
+          await change({ accountId: 'acct_before' }),
+        ])
+          expect(await refused({ paymentMethodId })).toBe('method');
         expect(await client.autopay.count({ where: { organizationId: h.organizationId } })).toBe(0);
         await client.leaseTenant.create({
           data: {
@@ -385,9 +423,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', 
           monthlyRent: '1800.00',
         });
         const tenant = { organizationId: h.organizationId, tenantId: own.tenantId, name: NAME };
+        const method = await h.method(own.tenantId);
         const refused = (now: Date, rentCents: number) =>
           problem(
-            setAutopay(tenant, choice(own.unitId, { rentCents }), {
+            setAutopay(tenant, choice(own.unitId, method, { rentCents }), {
               client,
               provider: h.provider,
               now,
@@ -419,8 +458,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', 
           tenantId: lease.tenantId,
           leaseId: lease.id,
           amountCents: RENT,
-          method: 'card',
-          providerToken: 'tok_mock_card_4242',
+          paymentMethodId: await h.method(lease.tenantId),
         },
         { client: prisma, provider: h.provider, now: due },
       ).then(
@@ -433,9 +471,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', 
         where: { leaseId: lease.id, createdAt: { gte: at('12-20T00:00') } },
       });
       expect(payments.map(({ status }) => status)).toEqual(['SUCCEEDED']);
-      expect(new Set(h.charge.mock.calls.map(([{ idempotencyKey }]) => idempotencyKey)).size).toBe(
-        1,
-      );
+      expect(new Set(h.charge.mock.calls.map(([{ key }]) => key)).size).toBe(1);
       expect(await h.open(lease.id)).toBe(0);
     });
   });

@@ -2,10 +2,10 @@ import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import type { Autopay } from '@/lib/homes/types';
 import { monthKey, type Cents } from '@/lib/ledger/core';
-import { providerOf } from '@/lib/ledger/unanswered';
+import { providerOf, works } from '@/lib/payments/provider';
 import type { PaymentsProvider } from '@/lib/providers/types';
 import { daysAfter, takenOn } from './plan';
-import { leaseAutopays, openRent } from './store';
+import { leaseAutopays, openRent, workingTurns } from './store';
 
 /** What a manager sees of autopay: whose rent is going to pay itself, and whose didn't. */
 
@@ -13,11 +13,11 @@ import { leaseAutopays, openRent } from './store';
 export type TenantAutopay = {
   tenantId: string;
   unitId: string;
-  /** What it is going to take, the next one first. Empty while payments aren't connected. */
+  /** What it is going to take, the next one first. Empty while it is paused. */
   next: { leaseId: string; on: Date; dueDate: Date; cents: Cents }[];
   /** The rent it couldn't get, for as long as that is open. */
   failed: { leaseId: string; dueDate: Date }[];
-  /** Payments aren't connected any more: until they are, it takes nothing. */
+  /** Nobody takes payments any more, or the method doesn't work: until that changes, it takes nothing. */
   paused: boolean;
 };
 
@@ -33,7 +33,7 @@ export async function tenantAutopays(
   {
     client = db,
     leaseIds,
-    provider,
+    provider: given,
   }: { client?: PrismaClient; leaseIds?: string[]; provider?: PaymentsProvider } = {},
 ): Promise<TenantAutopay[]> {
   const leases = await leaseAutopays(client, organizationId, {
@@ -42,11 +42,11 @@ export async function tenantAutopays(
     leaseIds,
   });
   const rules = leases.flatMap(({ unitId, ...lease }) =>
-    lease.rules.map(({ id, tenantId }) => ({ id, tenantId, unitId })),
+    lease.rules.map(({ id, tenantId, saved }) => ({ id, tenantId, unitId, saved })),
   );
   if (!rules.length) return [];
-  const [connected, misses] = await Promise.all([
-    providerOf(organizationId, provider),
+  const [provider, misses] = await Promise.all([
+    providerOf(organizationId, given),
     client.autopayRun.findMany({
       where: {
         organizationId,
@@ -64,10 +64,11 @@ export async function tenantAutopays(
   });
   // It is one for the home, whatever lease the rent is on.
   return [...new Map(rules.map((rule) => [rule.id, rule])).values()].map(
-    ({ id, tenantId, unitId }) => ({
+    ({ id, tenantId, unitId, saved }) => ({
       tenantId,
       unitId,
-      next: (connected ? leases.flatMap(({ turns }) => turns) : [])
+      next: leases
+        .flatMap((lease) => workingTurns(lease, provider))
         .filter(({ autopayId, cents }) => autopayId === id && cents > 0)
         .sort(
           (a, b) => a.on.getTime() - b.on.getTime() || a.dueDate.getTime() - b.dueDate.getTime(),
@@ -81,7 +82,7 @@ export async function tenantAutopays(
       failed: open
         .filter(({ autopayId }) => autopayId === id)
         .map(({ leaseId, dueDate }) => ({ leaseId, dueDate })),
-      paused: !connected,
+      paused: !works(saved, provider),
     }),
   );
 }

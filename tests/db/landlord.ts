@@ -4,6 +4,25 @@ import { ensureRentCharges } from '@/lib/ledger';
 
 export const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 
+/** Something that a tenant saved to pay with, at the test provider. */
+export const savedMethod = async (
+  client: PrismaClient,
+  { organizationId, tenantId }: { organizationId: string; tenantId: string },
+  data: Partial<Prisma.PaymentMethodUncheckedCreateInput> = {},
+) =>
+  (
+    await client.paymentMethod.create({
+      data: {
+        organizationId,
+        tenantId,
+        provider: 'mock',
+        providerToken: `pm_${randomUUID()}`,
+        type: 'ach',
+        ...data,
+      },
+    })
+  ).id;
+
 /** A landlord with as many homes, tenants and leases as a test asks for. `now` is when rent is posted. */
 export async function createLandlord(client: PrismaClient, now: Date) {
   const organizationId = `monthly-${randomUUID()}`;
@@ -70,6 +89,12 @@ export async function createLandlord(client: PrismaClient, now: Date) {
         createdAt: d(at),
       },
     });
+  const method = (tenantId: string, type = 'ach', token?: string) =>
+    savedMethod(
+      client,
+      { organizationId, tenantId },
+      { type, ...(token && { providerToken: token }) },
+    );
   const rent = async (leaseId: string) =>
     (
       await client.charge.findMany({
@@ -78,5 +103,5 @@ export async function createLandlord(client: PrismaClient, now: Date) {
       })
     ).map(({ dueDate }) => dueDate.toISOString().slice(0, 10));
   const post = (at = now) => ensureRentCharges(organizationId, at, client);
-  return { organizationId, home, tenant, lease, pay, rent, post };
+  return { organizationId, home, tenant, lease, pay, method, rent, post };
 }

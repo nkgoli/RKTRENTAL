@@ -2,10 +2,17 @@ import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { firstName } from '@/lib/homes/look';
 import { toCents, type Cents } from '@/lib/ledger/core';
-import { providerOf } from '@/lib/ledger/unanswered';
+import { providerOf, works } from '@/lib/payments/provider';
 import type { PaymentsProvider } from '@/lib/providers/types';
 import { DAYS_BEFORE, daysAfter, nextTurn, planAutopay, takenOn, type AutopayTurn } from './plan';
-import { leaseAutopays, methodOf, rentedHomes, type AutopayMethod, type RentedHome } from './store';
+import {
+  leaseAutopays,
+  methodOf,
+  rentedHomes,
+  workingTurns,
+  type AutopayMethod,
+  type RentedHome,
+} from './store';
 
 /** What a tenant sees of autopay, for each home they rent. */
 
@@ -37,7 +44,7 @@ export type AutopayHome = RentedHome & {
     wantedCents: Cents | null;
     /** The due days of rent it couldn't get. */
     failed: Date[];
-    /** Payments aren't connected any more: until they are, it takes nothing. */
+    /** Nobody takes payments any more, or the method doesn't work: until that changes, it takes nothing. */
     paused: boolean;
   } | null;
   /** What roommates pay by autopay: their parts of a month's rent, or all that is left of it. */
@@ -61,13 +68,13 @@ export async function loadAutopay(
   organizationId: string,
   tenantId: string,
   now: Date,
-  { client = db, provider }: { client?: PrismaClient; provider?: PaymentsProvider } = {},
+  { client = db, provider: given }: { client?: PrismaClient; provider?: PaymentsProvider } = {},
 ): Promise<AutopayHome[]> {
   const homes = await rentedHomes(client, organizationId, tenantId, now);
   if (!homes.length) return [];
   const starts = homes.map(({ startsOn }) => startsOn.getTime());
   const until = daysAfter(new Date(Math.max(now.getTime(), ...starts)), AHEAD_DAYS);
-  const [autopays, leases, connected] = await Promise.all([
+  const [autopays, leases, provider] = await Promise.all([
     client.autopay.findMany({
       where: {
         organizationId,
@@ -76,7 +83,7 @@ export async function loadAutopay(
       },
       include: {
         tenant: { select: { name: true } },
-        paymentMethod: { select: { id: true, type: true, last4: true } },
+        paymentMethod: true,
         runs: {
           where: {
             dueDate: { gte: daysAfter(now, -FAILED_DAYS) },
@@ -92,7 +99,7 @@ export async function loadAutopay(
       until,
       leaseIds: homes.flatMap(({ leaseIds }) => leaseIds),
     }),
-    providerOf(organizationId, provider),
+    providerOf(organizationId, given),
   ]);
   const payment = (turn: AutopayTurn): NextPayment => ({
     on: takenOn(turn, now),
@@ -101,13 +108,11 @@ export async function loadAutopay(
   });
   return homes.map((home): AutopayHome => {
     const own = leases.filter(({ leaseId }) => home.leaseIds.includes(leaseId));
-    const turns = own.flatMap((lease) => lease.turns);
+    const turns = own.flatMap((lease) => workingTurns(lease, provider));
     const here = autopays.filter(({ unitId }) => unitId === home.unitId);
     const autopay = here.find((one) => one.tenantId === tenantId);
     const others = here.filter((one) => one !== autopay);
-    const next = connected
-      ? nextTurn(turns.filter(({ autopayId }) => autopayId === autopay?.id))
-      : null;
+    const next = nextTurn(turns.filter(({ autopayId }) => autopayId === autopay?.id));
     const first = DAYS_BEFORE.flatMap((daysBefore): FirstPayment[] => {
       const all = own.flatMap(({ rules, ...ledger }) => {
         const mine = rules.find(({ id }) => id === autopay?.id);
@@ -140,16 +145,16 @@ export async function loadAutopay(
             next: next && payment(next),
             wantedCents: next && next.wantedCents > next.cents ? next.wantedCents : null,
             failed: autopay.runs.map(({ dueDate }) => dueDate),
-            paused: !connected,
+            paused: !works(autopay.paymentMethod, provider),
           }
         : null,
       others: {
         cents: others.reduce((sum, { share }) => sum + (share ? toCents(share) : 0), 0),
         all: others.some(({ share }) => !share),
       },
-      // It can't be turned on while payments aren't connected.
-      first: connected ? first : [],
-      planned: (connected ? turns : [])
+      // It can't be turned on while nobody takes payments.
+      first: provider ? first : [],
+      planned: turns
         .filter(({ cents }) => cents > 0)
         .map((turn) => ({
           ...payment(turn),

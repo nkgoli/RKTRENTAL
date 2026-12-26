@@ -70,13 +70,19 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
 - **Autopay** (`src/lib/autopay`) belongs to a tenant and a home, so it goes on with the next lease.
   `planAutopay` says what it takes and when, from the ledger: the rent of one due day, once
   (`AutopayRun`), less what is paid, never above `Autopay.upTo` and never what was due before
-  `Autopay.since`. Parts (`share`) go before whoever pays the rest. `takeAutopay` puts the payment on
-  the ledger as on its way before it asks the provider for the money, with a key of the run's own, so
-  nobody pays twice when a server stops in between. A payment that was declined isn't tried again.
+  `Autopay.since`. Parts (`share`) go before whoever pays the rest. A payment that was declined isn't
+  tried again.
   Rent it was too late for (`MISSED`) gets no automatic late fee.
-- A bank payment has an end even if the provider's message about it got lost. The hourly round asks
-  the provider about payments older than two days, and after a week without an answer the manager can
-  settle them (`src/lib/ledger/unanswered.ts`, `tests/db/unanswered-payments.test.ts`).
+- Every **online payment** (`src/lib/payments`) is on the ledger, as on its way, before the provider is
+  asked for the money, with a key of its own (`Payment.requestKey`). When a server stops in between or
+  the answer gets lost, `askFor` asks again with the same key, and later looks for the payment there:
+  nobody pays twice. `Payment.failure` keeps why no money came, and `failures.ts` has the words for it.
+- What tenants pay with is a `PaymentMethod`: what stands for it at the provider, and its last digits.
+  One that can't work any more has a `problem`, one that they removed a `removedAt`. Both stay, because
+  their payments name them, and neither can be chosen (`usable`).
+- A payment has an end even if the provider's message about it got lost. The hourly round asks about
+  requests without an answer after two minutes, and about payments older than two days. After a week
+  the manager can settle them (`src/lib/ledger/unanswered.ts`, `tests/db/unanswered-payments.test.ts`).
 - Rows are newest first and nothing is truncated. The lease tab shows the full statement, including
   scheduled rent and assessed fees, not a three-row excerpt.
 - A multi-unit property without a unit filter keeps the per-unit balance table (stacked cards

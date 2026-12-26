@@ -220,7 +220,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('ledger store (PostgreSQ
       { client: prisma, provider: spy },
     );
     expect(calls).toEqual([
-      expect.objectContaining({ amountCents: 5000, idempotencyKey: `refund:${payment.id}:p1` }),
+      expect.objectContaining({ amountCents: 5000, key: `refund:${payment.id}:p1` }),
     ]);
   });
 

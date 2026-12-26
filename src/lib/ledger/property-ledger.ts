@@ -1,6 +1,7 @@
 import type { ChargeKind, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
+import { failureText } from '@/lib/payments/failures';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import {
   centsToDecimal,
@@ -32,6 +33,8 @@ export type PaymentHistoryEntry = {
   date: Date | null;
   amountCents: Cents;
   status: LedgerPayment['status'];
+  /** Why it failed: "Not enough money". */
+  reason: string | null;
   method: string;
   reference: string;
   note: string | null;
@@ -151,6 +154,7 @@ export function paymentHistory(
       date: p.paidAt ?? p.createdAt ?? null,
       amountCents: p.amountCents,
       status: p.status,
+      reason: p.status === 'FAILED' ? failureText(p.failure) : null,
       method: paymentMethod(p),
       reference: describePayment(p),
       note: p.note ?? null,

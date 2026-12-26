@@ -124,11 +124,20 @@ const pages: Record<string, Page | Page[] | Nobodys> = {
   },
   '/notifications/automatic': {},
   '/owners': {},
-  '/pay': { works: ['tenant', 'neighbor'] },
+  '/pay': [
+    { works: ['tenant', 'neighbor'] },
+    { works: ['tenant'], send: (of) => ({ query: { method: of.method.bank, now: '1' } }) },
+  ],
   '/pay/autopay': [
     { works: ['tenant', 'neighbor'] },
     { works: ['tenant'], send: (of) => ({ query: { home: of.unit.signed } }) },
+    {
+      works: ['tenant'],
+      send: (of) => ({ query: { home: of.unit.signed, method: of.method.bank } }),
+    },
   ],
+  '/pay/methods': { works: ['tenant', 'neighbor'] },
+  '/pay/methods/test': { nobodys: 'It shows the accounts and cards of the test payments.' },
   '/payments': [
     {},
     { send: (of) => ({ query: { ...place(of), record: of.payment.check } }) },

@@ -3,6 +3,8 @@ import { homeName } from '@/lib/homes/plan';
 import { agreementText } from '@/lib/leases/core';
 import { currentLease, isPastLease, nextLeases } from '@/lib/leases/current';
 import { computeBalance, onItsWay, toCents, type Cents } from '@/lib/ledger/core';
+import { works } from '@/lib/payments/provider';
+import type { PaymentsProvider } from '@/lib/providers/types';
 import type { PayMethodType } from '@/lib/tenant-pay/core';
 import {
   homeLeases,
@@ -88,9 +90,20 @@ export type AutopayMethod = { id: string; type: PayMethodType; last4: string | n
 export type LeaseAutopay = AutopayLedger & {
   leaseId: string;
   unitId: string;
-  rules: (AutopayRule & { method: AutopayMethod })[];
+  rules: (AutopayRule & { method: AutopayMethod; saved: Saved })[];
   turns: AutopayTurn[];
 };
+/** Where the method is saved, and whether it still works. */
+type Saved = Parameters<typeof works>[0];
+
+/** The turns that can be taken: none with a method that doesn't work, or while nobody takes payments. */
+export const workingTurns = (
+  { rules, turns }: Pick<LeaseAutopay, 'rules' | 'turns'>,
+  provider: PaymentsProvider | null,
+): AutopayTurn[] =>
+  turns.filter(({ autopayId }) =>
+    rules.some(({ id, saved }) => id === autopayId && works(saved, provider)),
+  );
 
 /** What is open of the rent up to a due day. Money on its way counts as paid. */
 export const openRent = ({ charges, payments }: AutopayLedger, dueDate: Date): Cents =>
@@ -133,7 +146,7 @@ export async function leaseAutopays(
         where: { dueDate: { gte: daysAfter(now, -RUNS_SINCE_DAYS) } },
         select: { leaseId: true, dueDate: true },
       },
-      paymentMethod: { select: { id: true, type: true, last4: true } },
+      paymentMethod: true,
     },
     orderBy: { id: 'asc' },
   });
@@ -173,6 +186,7 @@ export async function leaseAutopays(
         shareCents: share && toCents(share),
         upToCents: toCents(upTo),
         method: methodOf(paymentMethod),
+        saved: paymentMethod,
         done: new Set(
           runs.flatMap(({ leaseId, dueDate }) => (leaseId === lease.id ? dueDate.getTime() : [])),
         ),

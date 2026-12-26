@@ -46,7 +46,7 @@ beforeEach(() => {
   mocks.channel.mockResolvedValue(channel);
 });
 const tenant = { organizationId: 'org', tenantId: 'alex', name: 'Alex Rivera' };
-const fields = { home: 'home/1', rent: '185000', 'pay-option': 'saved:card-1', early: '3' };
+const fields = { home: 'home/1', rent: '185000', paymentMethodId: 'card-1', early: '3' };
 const post = (change: Record<string, string> = {}, headers: Record<string, string> = {}) =>
   POST(
     new Request('http://localhost:3000/pay/autopay/submit', {
@@ -71,7 +71,7 @@ describe('what a tenant sends to set autopay', () => {
       daysBefore: 3,
       shareCents: null,
       rentCents: 185_000,
-      payWith: { methodId: 'card-1' },
+      paymentMethodId: 'card-1',
     });
     // For their leases alone: the round does the rest of the landlord's.
     expect(mocks.take).toHaveBeenCalledExactlyOnceWith('org', { leaseIds: ['lease', 'next'] });
@@ -81,19 +81,13 @@ describe('what a tenant sends to set autopay', () => {
     expect(mocks.mails).toHaveBeenCalledExactlyOnceWith('org', channel, { autopayId: 'autopay' });
   });
 
-  it('can be a part of the rent, from an account that is new', async () => {
-    const choice = {
-      'pay-option': 'ach:tok:with:colons',
-      share: 'part',
-      amount: '$925.50',
-      early: '0',
-    };
+  it('can be a part of the rent', async () => {
+    const choice = { share: 'part', amount: '$925.50', early: '0' };
     mocks.set.mockResolvedValue({ autopayId: 'autopay', leaseIds: ['lease'], change: 'changed' });
     expect(await goesTo(post(choice))).toBe('/pay?notice=autopay-saved');
     expect(mocks.set.mock.calls[0][1]).toMatchObject({
       daysBefore: 0,
       shareCents: 92_550,
-      payWith: { type: 'ach', token: 'tok:with:colons' },
     });
     // The amount of somebody who has chosen all of it since is not a part.
     await post({ ...choice, share: 'all' });
@@ -147,10 +141,7 @@ describe('what a tenant sends to set autopay', () => {
     },
   );
 
-  it('doesn’t guess: neither how to pay, nor when, nor what went wrong', async () => {
-    for (const option of ['', 'cash:now'])
-      expect(await goesTo(post({ 'pay-option': option }))).toContain('notice=method');
-    expect(mocks.set).not.toHaveBeenCalled();
+  it('doesn’t guess: neither when, nor what went wrong', async () => {
     for (const early of ['', '-1', '3 days', '10']) {
       await post({ early });
       expect(mocks.set.mock.lastCall![1].daysBefore, early).toBeNaN();

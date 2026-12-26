@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ADD, findManagerPage, MANAGER_PAGES, placeOf, PLACES } from '@/components/shell/nav';
+import {
+  ADD,
+  findManagerPage,
+  MANAGER_PAGES,
+  placeOf,
+  PLACES,
+  tenantBack,
+  tenantTitle,
+} from '@/components/shell/nav';
 
 describe('the places of the app', () => {
   it('has four, and each has a page of its own', () => {
@@ -76,5 +84,21 @@ describe('what can be added', () => {
       place: 'account',
       actions: [{ label: 'Add owner', href: '/owners?add=1', primary: true, icon: 'plus' }],
     });
+  });
+});
+
+describe('the bar above a tenant’s page', () => {
+  it.each([
+    ['/home', null, '/home'],
+    ['/pay', 'Payments', '/home'],
+    ['/pay/autopay', 'Autopay', '/pay'],
+    ['/pay/methods', 'Payment methods', '/pay'],
+    ['/pay/methods/test', 'Payment methods', '/pay'],
+    ['/lease', 'Lease', '/home'],
+    ['/repairs', 'Repairs', '/home'],
+    ['/repairs/new', 'Report a repair', '/home'],
+  ])('of %s says %s, and leads back to %s', (pathname, title, back) => {
+    expect(tenantTitle(pathname)).toBe(title);
+    expect(tenantBack(pathname)).toBe(back);
   });
 });

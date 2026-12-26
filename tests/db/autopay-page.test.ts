@@ -106,8 +106,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what tenants see of aut
           leaseId: lease.id,
           asked: view.asked,
           amountCents: RENT,
-          method: 'card',
-          providerToken: 'tok_mock_card_4242',
+          paymentMethodId: await h.method(tenantId),
         },
         { client, provider: h.provider, now: agreed },
       );
@@ -156,7 +155,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what tenants see of aut
           daysBefore: 0,
           shareCents: null,
           rentCents: RENT,
-          payWith: { type: 'ach', token: 'tok_mock_bank_6789' },
+          paymentMethodId: await h.method(lease.tenantId),
         },
         { client, now: agreed, provider: h.provider },
       );
@@ -172,7 +171,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what tenants see of aut
     rolledBack(prisma, async (client) => {
       const h = await landlord(client);
       const lease = await h.lease();
-      await h.autopay(lease, { token: 'tok_declined' });
+      await h.autopay(lease, { token: 'pm_declined' });
       await h.round();
       const now = at('01-02T18:00');
       const view = await h.view(lease.tenantId, now);

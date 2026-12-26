@@ -4,10 +4,8 @@ import { recordLeaseEvents } from '@/lib/leases/events';
 import { centsToDecimal, toCents, type Cents } from '@/lib/ledger/core';
 import { formatMoney } from '@/lib/ledger/statement';
 import { lock } from '@/lib/ledger/store';
-import { providerOf } from '@/lib/ledger/unanswered';
+import { providerOf, works } from '@/lib/payments/provider';
 import type { PaymentsProvider } from '@/lib/providers/types';
-import type { PayMethodType } from '@/lib/tenant-pay/core';
-import { addPaymentMethod, TenantPayError } from '@/lib/tenant-pay/service';
 import { DAYS_BEFORE } from './plan';
 import { rentedHomes } from './store';
 
@@ -35,33 +33,11 @@ export type AutopayChoice = {
   shareCents: Cents | null;
   /** The rent that the page named. */
   rentCents: Cents;
-  payWith: { methodId: string } | { type: PayMethodType; token: string };
+  /** One that they have saved. */
+  paymentMethodId: string;
 };
 type Tenant = { organizationId: string; tenantId: string; name: string };
 type Options = { client?: PrismaClient; now?: Date; provider?: PaymentsProvider };
-
-async function methodFor(
-  { organizationId, tenantId }: Tenant,
-  payWith: AutopayChoice['payWith'],
-  client: PrismaClient,
-  provider: PaymentsProvider,
-): Promise<string> {
-  if ('methodId' in payWith) {
-    const own = { id: payWith.methodId, organizationId, tenantId };
-    if (!(await client.paymentMethod.count({ where: own }))) throw new AutopayError('method');
-    return payWith.methodId;
-  }
-  try {
-    const { methodId } = await addPaymentMethod(
-      { organizationId, tenantId, method: payWith.type, providerToken: payWith.token },
-      { client, provider },
-    );
-    return methodId;
-  } catch (error) {
-    if (error instanceof TenantPayError) throw new AutopayError('method');
-    throw error;
-  }
-}
 
 const whenText = (daysBefore: number) =>
   daysBefore
@@ -71,7 +47,7 @@ const whenText = (daysBefore: number) =>
 /** Turns autopay on for a home, or changes it. Says what that made of it. */
 export async function setAutopay(
   tenant: Tenant,
-  { unitId, daysBefore, shareCents, rentCents, payWith }: AutopayChoice,
+  { unitId, daysBefore, shareCents, rentCents, paymentMethodId }: AutopayChoice,
   { client = db, now = new Date(), provider: given }: Options = {},
 ): Promise<{ autopayId: string; leaseIds: string[]; change: 'on' | 'changed' | null }> {
   const { organizationId, tenantId, name } = tenant;
@@ -89,7 +65,6 @@ export async function setAutopay(
     throw new AutopayError('roommate');
   const provider = await providerOf(organizationId, given);
   if (!provider) throw new AutopayError('unavailable');
-  const paymentMethodId = await methodFor(tenant, payWith, client, provider);
   const upToCents = shareCents ?? rentCents;
   const data = {
     paymentMethodId,
@@ -99,6 +74,11 @@ export async function setAutopay(
   };
   return client.$transaction(async (tx) => {
     await lock(tx, `autopay:${tenantId}:${unitId}`);
+    // Nobody removes it at the same moment: that takes the same row.
+    await tx.$queryRaw`SELECT 1 FROM "PaymentMethod" WHERE "id" = ${paymentMethodId} FOR UPDATE`;
+    const own = { id: paymentMethodId, organizationId, tenantId };
+    const method = await tx.paymentMethod.findFirst({ where: own });
+    if (!method || !works(method, provider)) throw new AutopayError('method');
     const where = { tenantId_unitId: { tenantId, unitId } };
     const before = await tx.autopay.findUnique({ where });
     const on = before && !before.stoppedAt;

@@ -40,6 +40,8 @@ export type PaymentView = {
   dateLabel: string;
   amountCents: number;
   status: PaymentHistoryEntry['status'];
+  /** Why it failed. */
+  reason?: string | null;
   method: string;
   reference: string;
   note?: string | null;
@@ -189,6 +191,7 @@ export const toPaymentViews = (payments: PaymentHistoryEntry[]): PaymentView[] =
     dateLabel: p.date ? ledgerDate(p.date) : 'Unknown date',
     amountCents: p.amountCents,
     status: p.status,
+    reason: p.reason,
     method: p.method,
     reference: p.reference,
     note: p.note,

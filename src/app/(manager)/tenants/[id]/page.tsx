@@ -23,6 +23,7 @@ import { autopayStatus } from '@/lib/homes/look';
 import { ensureRentCharges } from '@/lib/ledger';
 import { payableLeases } from '@/lib/ledger/received';
 import { describePayment, spanLabel } from '@/lib/ledger/statement';
+import { failureText } from '@/lib/payments/failures';
 import { leavingDates } from '@/lib/leases/close';
 import { lastDay, neverStarted, nextStart, spanOf, stayOf } from '@/lib/leases/current';
 import { listedTerm } from '@/lib/leases/format';
@@ -524,11 +525,13 @@ export default async function TenantDetailPage({
                             <Link key="lease" href={`/leases/${lease.id}`}>
                               {describePayment(payment)}
                             </Link>,
-                            payment.note && (
-                              <span key="note" className={styles.muted}>
-                                {payment.note}
-                              </span>
-                            ),
+                            ...[failureText(payment.failure), payment.note]
+                              .filter(Boolean)
+                              .map((said) => (
+                                <span key={said} className={styles.muted}>
+                                  {said}
+                                </span>
+                              )),
                           ]}
                         />
                       </td>

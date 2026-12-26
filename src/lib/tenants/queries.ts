@@ -12,6 +12,8 @@ import { homeLeases, leasesBehind, toLedgerCharge, toLedgerPayment } from '@/lib
 import { agreementText } from '@/lib/leases/core';
 import { currentLease, endsWithin, nextLeases, nextStart, spanOf } from '@/lib/leases/current';
 import { EXPIRING_DAYS } from '@/lib/leases/queries';
+import { usable } from '@/lib/payments/methods';
+import { providerOf } from '@/lib/payments/provider';
 import { todayUtc } from './format';
 import {
   deriveSetupChecklist,
@@ -228,6 +230,7 @@ export function organizationTenants(
     loadRows,
 
     async setupRows() {
+      const provider = await providerOf(organizationId);
       const leases = await client.lease.findMany({
         where: { organizationId, status: { in: ['ACTIVE', 'DRAFT'] } },
         omit: agreementText,
@@ -237,7 +240,7 @@ export function organizationTenants(
             include: {
               tenant: {
                 include: {
-                  paymentMethods: { where: { organizationId } },
+                  paymentMethods: { where: { organizationId, ...usable(provider) } },
                   autopays: { where: { organizationId, stoppedAt: null } },
                 },
               },

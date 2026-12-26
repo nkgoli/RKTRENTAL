@@ -1,5 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { isFailure, type Failure } from '@/lib/payments/failures';
+import { noteFailure, unanswered } from '@/lib/payments/online';
 import { correctLateFees } from './automatic-fees';
 import { centsToDecimal, refundRef, toCents, type Cents, type PaymentStatusName } from './core';
 import { lock } from './store';
@@ -48,12 +50,14 @@ async function setStatus(
   { organizationId, providerReference }: OnePayment,
   status: PaymentStatusName,
   now: Date,
+  failure: Failure | null = null,
 ): Promise<number> {
   const { count } = await client.payment.updateMany({
     where: { organizationId, providerReference, status: { in: allowedFrom[status] } },
     data: {
       status,
-      ...(status === 'SUCCEEDED' ? { paidAt: now } : {}),
+      ...(status === 'SUCCEEDED' ? { paidAt: now, failure: null } : {}),
+      ...(status === 'FAILED' ? { failure } : {}),
       ...(status === 'REFUNDED' ? { refundedAt: now } : {}),
     },
   });
@@ -63,19 +67,33 @@ async function setStatus(
 /** Puts the provider's word about a payment on the ledger; says how many payments that changed. */
 export async function settlePayment(
   client: PrismaClient,
-  { organizationId, providerReference }: OnePayment,
+  {
+    paymentId,
+    ...payment
+  }: OnePayment & {
+    /** Its id in the app, where the provider names it. */
+    paymentId?: string | null;
+  },
   status: PaymentStatusName,
   now = new Date(),
+  failure: Failure | null = null,
 ): Promise<number> {
-  const count = await setStatus(client, { organizationId, providerReference }, status, now);
-  if (count && status === 'SUCCEEDED') {
-    // It may have failed before, and the rent looked late.
-    const { leaseId } = await client.payment.findFirstOrThrow({
-      where: { organizationId, providerReference },
-      select: { leaseId: true },
+  const { organizationId, providerReference } = payment;
+  // This can be faster than the answer to the request, which then has nothing left to say.
+  if (paymentId && !(await client.payment.count({ where: payment })))
+    await client.payment.updateMany({
+      where: { id: paymentId, organizationId, ...unanswered },
+      data: { providerReference },
     });
-    await correctLateFees(organizationId, leaseId, client);
-  }
+  const count = await setStatus(client, payment, status, now, failure);
+  if (!count) return count;
+  const { leaseId, paymentMethodId } = await client.payment.findFirstOrThrow({
+    where: payment,
+    select: { leaseId: true, paymentMethodId: true },
+  });
+  // It may have failed before, and the rent looked late.
+  if (status === 'SUCCEEDED') await correctLateFees(organizationId, leaseId, client);
+  if (failure) await noteFailure(client, paymentMethodId, failure);
   return count;
 }
 
@@ -162,6 +180,16 @@ export function referenceFromPayload(
   return typeof candidate === 'string' && candidate ? candidate : null;
 }
 
+/** What else a report says about a payment: its id in the app, and why no money came. */
+function aboutPayment(event: LedgerWebhookEvent, body: string) {
+  const { data } = JSON.parse(body) as { data?: Record<string, unknown> };
+  const { paymentId, failure } = (event.provider === 'mock' && data) || {};
+  return {
+    paymentId: typeof paymentId === 'string' ? paymentId : null,
+    failure: isFailure(failure) ? failure : null,
+  };
+}
+
 /**
  * Applies a verified, newly recorded webhook to the ledger. Call it after the webhook intake has
  * stored the event as 'created'; duplicates are filtered there, and this is safe to repeat anyway
@@ -180,9 +208,11 @@ export async function applyPaymentWebhook(
   if (paymentStatus) {
     const payment = { organizationId, providerReference: reference };
     const part = paymentStatus === 'REFUNDED' ? refundedSoFar(event, body) : null;
+    const now = new Date();
+    const { paymentId, failure } = aboutPayment(event, body);
     const updated = part
-      ? await postRefund(client, payment, part, new Date())
-      : await settlePayment(client, payment, paymentStatus);
+      ? await postRefund(client, payment, part, now)
+      : await settlePayment(client, { ...payment, paymentId }, paymentStatus, now, failure);
     return { kind: 'payment', status: paymentStatus, updated };
   }
 

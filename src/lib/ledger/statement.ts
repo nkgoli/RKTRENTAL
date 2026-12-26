@@ -128,7 +128,7 @@ export const isNumbered = (paidWith: PaidWithName | null | undefined) =>
 
 type PaymentSource = Pick<
   LedgerPayment,
-  'providerReference' | 'autopayRunId' | 'paidWith' | 'checkNumber'
+  'providerReference' | 'paymentMethodId' | 'autopayRunId' | 'paidWith' | 'checkNumber'
 >;
 
 /** "Check 1042", "Zelle", "Autopay", "Online payment"; recorded before the app asked, "Cash or check". */
@@ -136,6 +136,7 @@ export function paymentMethod(payment: PaymentSource): string {
   const { paidWith, checkNumber, providerReference } = payment;
   if (paidWith) return [PAID_WITH[paidWith], checkNumber].filter(Boolean).join(' ');
   if (payment.autopayRunId) return 'Autopay';
+  if (payment.paymentMethodId) return 'Online payment';
   if (isHeld(payment)) return 'Paid earlier';
   return !providerReference || providerReference.startsWith('manual:')
     ? 'Cash or check'
@@ -144,7 +145,7 @@ export function paymentMethod(payment: PaymentSource): string {
 
 /** One payment's name in a list. */
 export const describePayment = (payment: PaymentSource): string =>
-  payment.paidWith || payment.autopayRunId
+  payment.paidWith || payment.autopayRunId || payment.paymentMethodId
     ? paymentMethod(payment)
     : describePaymentReference(payment.providerReference);
 

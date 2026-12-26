@@ -28,6 +28,9 @@ const PAGES: Record<string, string[]> = {
     '/documents',
     '/owners',
     '/team',
+    '/inbox',
+    '/inbox?with=seed-tenant-maple-11',
+    '/inbox?new=1',
     '/money',
     '/money?property=seed-property-maple',
     '/taxes',
@@ -50,6 +53,7 @@ const PAGES: Record<string, string[]> = {
     '/pay/methods/test?type=card',
     '/repairs',
     '/repairs/new',
+    '/messages',
   ],
 };
 const LOGINS: Record<string, [string, string]> = {
@@ -155,6 +159,8 @@ for (const [role, paths] of Object.entries(PAGES))
         await test.step(path, async () => {
           await page.goto(path);
           await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+          // What stands there while a page loads is always in line.
+          await expect(page.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0);
           await expect.poll(() => misplaced(page), { message: path }).toEqual([]);
           if (role === 'tenant')
             await expect.poll(() => outOfColumn(page), { message: path }).toEqual([]);

@@ -105,6 +105,7 @@ export const config = {
     '/taxes/:path*',
     '/leasing/:path*',
     '/tenants/:path*',
+    '/inbox/:path*',
     '/owners/:path*',
     '/team/:path*',
     '/sandbox/:path*',
@@ -126,6 +127,7 @@ export const config = {
     '/condition/:path*',
     '/deposit/:path*',
     '/repairs/:path*',
+    '/messages/:path*',
     '/api/:path*',
   ],
 };

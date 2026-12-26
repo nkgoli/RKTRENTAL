@@ -56,6 +56,8 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - **Repairs** stands in the bar, after Homes, for whoever does repairs and doesn't keep the books.
 - The pages of a tenant, a lease and a building leave out the parts that aren't theirs. A note about
   money (`LeaseEvent.area`) is only shown to whoever keeps the books.
+- **Messages** (`/inbox`) are leasing. The speech bubble in the bar has how many wait; it is counted
+  while the page loads, and holds up nothing.
 
 ## Homes
 
@@ -229,6 +231,30 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - One sheet shows it to both sides (`src/components/deposit/Sheet.tsx`): `/leases/<lease>/deposit` and
   `/deposit?lease=<lease>`.
 
+## Messages
+
+- A `Conversation` is between the landlord and the same tenants for good: those who share a home, or
+  one of them alone (`members`, their ids in order). Whoever moves in later is in another one and
+  doesn't read what was written before. `mayWrite` (`src/lib/messages/store.ts`) says who can begin
+  one: with everybody on a lease, or with one tenant. Tenants write to their landlord only.
+- A `Message` is stored once and stands in every conversation it went to (`ConversationMessage`), with a
+  number that counts up in each of them. What somebody has read is such a number too.
+- **Unread** for a tenant is what came after the last one they saw. For the landlord it is what tenants
+  wrote since anybody on the team answered, unless one has seen it oneself (`unreadCount`, and
+  `loadWaiting` for Today). A message to a whole building answers nobody.
+- Each message is sent with a key of its own. Sent again after the answer got lost, it is still the same
+  one.
+- `/inbox` and `/messages` (`src/components/messages`) keep what they have loaded and ask
+  `GET /api/messages` every 15 seconds what is new, as long as somebody looks (`useMessages.ts`).
+  `?with=<tenants>` opens a conversation, `?new=1` the list of whom to write to, `?everyone=<property>` a
+  message to a building and `?sent=<message>` one that went out.
+- What was sent stays as it is, files included. A photo is made smaller in the browser before it leaves.
+- The form works without the page's script: the browser sends it and is led back. A script that comes
+  while somebody types takes over what is there.
+- **Emails** (`src/lib/messages/news.ts`) go to whoever hasn't read a message a minute later, one for
+  everything that was written in the meantime. `src/lib/maintenance/news.ts` does the same for new
+  repairs and for comments on them.
+
 ## Writing a lease
 
 `/leases/new` (`src/components/lease-editor`) covers the frame: `useCover` puts everything behind it
@@ -273,9 +299,9 @@ out of reach. It is one draft (`WizardDraft`) with two sides, and every change g
 
 ## The tenant's pages
 
-Tenants have no places. **Home** (`/home`) leads to Payments, Lease, Repairs and Report a repair, and
-each of them leads back (`src/app/(tenant)`, `src/components/shell/TenantShell.tsx`). They are drawn
-for a phone and stay one column on a larger screen.
+Tenants have no places. **Home** (`/home`) leads to Payments, Lease, Repairs, Report a repair and, in its
+bar, to Messages. Each of them leads back (`src/app/(tenant)`, `src/components/shell/TenantShell.tsx`).
+They are drawn for a phone and stay one column on a larger screen.
 
 - **How the rent stands** is worked out once, by `rentState` (`src/lib/tenant-pay/state.ts`): the
   color, the words and the button. It is on Home and, while nothing is due, on Payments.
@@ -297,17 +323,18 @@ for a phone and stay one column on a larger screen.
   hands over what was entered by then. A form that keeps its answers in state needs it.
 - **A repair** has no columns for what it is, where, and whether somebody may come in. They head its
   description (`composeDescription` and `parseDescription` in `repairs/format.ts`).
-- **Who tenants call or write to** is a manager with a number, else whoever has been there longest
-  (`src/lib/tenant-portal/contact.ts`). Managers enter their number in the menu under their initials.
+- **Who tenants call** is a manager with a number, else whoever has been there longest
+  (`src/lib/tenant-portal/contact.ts`). The box for messages has their name too, though whoever does
+  leasing can answer. Managers enter their number in the menu under their initials.
 - `_components/parts.tsx` reads through the database and belongs to pages; `Facts.tsx`, `Fold.tsx` and
   `Photo.tsx` can be used in the browser too.
 
 ## Checks
 
 `tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/listings`, `tests/condition`, `tests/deposits`,
-`tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,renewal-offers,lease-template,find,recorded-repairs,team,helper-lists}.test.ts`
-and the browser tests `tests/{today,homes,money,leasing,listings,condition,deposits,team,lease-create,lease-templates}/*.spec.ts`,
+`tests/messages`, `tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,renewal-offers,lease-template,find,recorded-repairs,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
+and the browser tests `tests/{today,homes,money,leasing,listings,condition,deposits,messages,team,lease-create,lease-templates}/*.spec.ts`,
 which run at 1440 px and at 390 px. The tenant's pages have `tests/{tenant-portal,tenant-pay,tenant-repairs}`,
 and `tests/layout/lines.spec.ts` measures at three widths that everything on them stands on the same
 two lines.

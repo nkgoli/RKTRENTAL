@@ -187,12 +187,12 @@
   .headerActions :global(.btn) {
     min-height: 44px;
   }
-  /* Beside the unit select there is only room for the pen. */
-  .switcher + :global(.btn) {
+  /* Beside the unit select there is only room for their pictures. */
+  .switcher ~ :global(.btn) {
     width: 44px;
     padding: 0;
   }
-  .switcher + :global(.btn) > span {
+  .switcher ~ :global(.btn) > span {
     display: none;
   }
 }

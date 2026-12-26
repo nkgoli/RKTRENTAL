@@ -90,6 +90,31 @@
   line-height: 22px;
   text-align: center;
 }
+/* What tenants write is one step away from everywhere. */
+.inbox {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+.inbox:hover,
+.inbox[aria-current] {
+  background: var(--rr-subtle);
+}
+.inbox .count {
+  position: absolute;
+  top: -1px;
+  left: 22px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-shadow: 0 0 0 2px var(--design-surface);
+  font-size: 11px;
+  line-height: 18px;
+}
 
 /* What can be added. */
 .add {
@@ -172,6 +197,14 @@
     padding: 0;
     background: none;
     color: var(--design-text);
+  }
+  .inbox {
+    width: 44px;
+    height: 44px;
+  }
+  .inbox .count {
+    top: 2px;
+    left: 24px;
   }
   .find span {
     position: absolute;

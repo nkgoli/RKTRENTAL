@@ -80,7 +80,7 @@ describe('the app of a helper', () => {
       ['LEASING'],
       {
         Today: ['Today'],
-        Homes: ['Homes', 'Tenants', 'Files'],
+        Homes: ['Homes', 'Tenants', 'Messages', 'Files'],
         Leasing: ['Leasing', 'Applications', 'Leases', 'Templates', 'Rent analysis'],
       },
     ],
@@ -96,7 +96,7 @@ describe('the app of a helper', () => {
       ['REPAIRS', 'LEASING'],
       {
         Today: ['Today'],
-        Homes: ['Homes', 'Tenants', 'Files'],
+        Homes: ['Homes', 'Tenants', 'Messages', 'Files'],
         Repairs: ['Repairs'],
         Leasing: ['Leasing', 'Applications', 'Leases', 'Templates', 'Rent analysis'],
       },

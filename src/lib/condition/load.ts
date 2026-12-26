@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Person, Side } from '@/lib/auth/person';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
 import { hasStarted } from '@/lib/leases/current';
@@ -12,8 +13,8 @@ import {
   stayWith,
   type StayLease,
 } from '@/lib/leases/tenancy';
-import type { At, ConditionLine, Entry, Progress, Report, Side } from './core';
-import { isSettled, mayOpen, startReport, type Person } from './store';
+import type { At, ConditionLine, Entry, Progress, Report } from './core';
+import { isSettled, mayOpen, startReport } from './store';
 
 const DAY_MS = 86_400_000;
 const iso = (date: Date) => date.toISOString().slice(0, 10);

@@ -32,6 +32,7 @@ import { sessionChannel } from '@/lib/mail/channel';
 import { listTenantRequests } from '@/lib/maintenance';
 import { statusLabels } from '@/lib/maintenance/editor';
 import { maintenanceFormHref } from '@/lib/maintenance/navigation';
+import { inboxPath } from '@/lib/messages/core';
 import { listedFor } from '@/lib/storage/lists';
 import { formatBytes, formatDate, formatMoney, initials } from '@/lib/tenants/format';
 import { organizationTenants, type TenantDetail } from '@/lib/tenants/queries';
@@ -245,6 +246,7 @@ export default async function TenantDetailPage({
         title={tenant.name}
         back={{ href: returnTo, label: 'Tenants' }}
         actions={[
+          { label: 'Message', href: inboxPath('LANDLORD', tenant.id) },
           { label: 'Edit profile', href: `${profileHref}&edit=1#edit-profile` },
           ...(currentLease ? [{ label: 'View lease', href: `/leases/${currentLease.id}` }] : []),
           nextLease

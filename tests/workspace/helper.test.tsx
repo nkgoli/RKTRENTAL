@@ -193,6 +193,24 @@ describe('a building, for a helper', () => {
     expect(tabs(helper('MONEY'))).toEqual(['Overview', 'Payments', 'Returns', 'Media']);
   });
 
+  it('can be written to by whoever writes to tenants, once several homes are lived in', () => {
+    const write = (who: Member, ...statuses: string[]) => {
+      cleanup();
+      const units = statuses.map((status, index) => ({
+        id: `u${index}`,
+        number: `${index}`,
+        isImplicit: false,
+        status,
+      }));
+      show(who, <Workspace scope={scope} units={units} />);
+      return screen.queryByRole('link', { name: 'Message everyone' })?.getAttribute('href');
+    };
+    expect(write(manager, 'OCCUPIED', 'VACANT', 'OCCUPIED')).toBe('/inbox?everyone=p1');
+    expect(write(helper('LEASING'), 'OCCUPIED', 'OCCUPIED')).toBe('/inbox?everyone=p1');
+    expect(write(helper('REPAIRS', 'MONEY'), 'OCCUPIED', 'OCCUPIED')).toBeUndefined();
+    expect(write(manager, 'OCCUPIED', 'VACANT', 'TURNOVER')).toBeUndefined();
+  });
+
   it('who does repairs, is who lives there and what is broken', () => {
     overview(helper('REPAIRS'));
     expect(columns()).toEqual(['Unit', 'Tenant', 'Status']);

@@ -28,6 +28,7 @@ import {
 } from './editor-view';
 import styles from './editor.module.css';
 import { returnLabel } from '@/lib/maintenance/navigation';
+import { firstName } from '@/lib/homes/look';
 import { unitName } from '@/lib/properties/format';
 
 type Vendor = {
@@ -686,7 +687,7 @@ export function MaintenanceEditor({
               aria-busy={pending === 'comment'}
             >
               <label className="field">
-                Add a comment
+                {record.hears ? `Comment to ${firstName(record.hears)}` : 'Add a comment'}
                 <textarea
                   name="comment"
                   value={comment}

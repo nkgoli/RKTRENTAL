@@ -106,6 +106,18 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Tenants' answers to the emails about a repair go to whoever changed its status, for as long as repairs are their work.
 - New migration `20261227180000_team`.
 
+### Messages
+
+- Landlord and tenants write to each other in the app. The speech bubble at the top leads there and says how many messages wait. The one on a tenant's Home used to open an email.
+- A message goes to one tenant, to everybody who shares a home, or with **Everyone** to every home in a building. Each home answers for itself.
+- Photos, PDFs and Word files go with it, up to five at a time. Photos are made smaller before they are sent, and lose what the camera wrote into them, such as where they were taken.
+- Whoever hasn't read a message after a minute gets it by email. Tenants without a login get it too, and answer that email.
+- What tenants write waits on **Today** for everybody who does leasing, until one of them has answered. The landlord sees when a message was **Seen**.
+- A message that didn't get through stays in the conversation with **Try again**. Sent twice, it still arrives once.
+- **Ask to renew** on a tenant's Home begins a message instead of an email.
+- New repairs are emailed to everybody who does repairs, at once. Comments on a repair are emailed as well: a tenant's to whoever looks after it, the landlord's to the tenant.
+- New migration `20261228000000_messages`.
+
 ### Sample data
 
 - The sample portfolio is dated around the day it is added: leases end over the coming year, and twelve months of rent, expenses and repairs lead up to today. Nearly all of its leases used to end on December 31, 2026, which would have emptied it on January 1.
@@ -117,6 +129,8 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The sample tenant has a report on how the home was at the move-in. The large demo has more of them, not all confirmed yet.
 - The large demo has deposit statements of the last to leave, one of them still open.
 - Both samples have a helper for repairs, Robin Hale.
+- Both samples have conversations with tenants, and a message to everybody in a building.
+- The large demo lost its renewal offers and most of the tenants who are leaving when it was made on the last day of a month.
 - `npm run db:seed` leaves sample data that is there already alone. It used to put back whatever had been changed. To start over, run `npm run db:reset` first, or `scripts\start.ps1 -ResetDatabase` on Windows.
 - **Renewals ahead** on Home reads **1 day** for a lease that ends tomorrow and **Ends today** on its last day. It used to say "1 days" and "0 days".
 
@@ -251,6 +265,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - An applicant who became a tenant can be reminded of overdue rent by email, like everybody else. They used to be left out as "opted out", though nobody had asked them. Those who are tenants already are included, unless they chose otherwise in their login.
 - Turning off **Email notices** lasts. A new login used to turn payment reminders on again.
+- Files of up to 25 MB can be uploaded, as the app says. Anything over 10 MB used to fail with "Internal server error", and so did a repair whose photos came to more than that together. A proxy in front of the app has to let 130 MB through ([deployment](docs/deployment.md)).
 - A file is listed in **Documents** also when the upload window is closed right away. It used to appear only after reloading the page.
 - With files in S3, an upload that was confirmed twice lost its content, and the file could no longer be opened. The second time changes nothing now.
 - New migration `20261223172000_applicant_reminders`.

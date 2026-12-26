@@ -207,6 +207,7 @@ describe('a tenant’s own page', () => {
     expect(words()).toContain('$1,234.00');
     expect(words()).toContain('Leaking tap');
     expect(words()).toContain('Autopay$1,850 on Jan 1');
+    expect(ways()).toContain('/inbox?with=alex');
   });
 
   it('is without the books and the repairs for a helper who finds the tenants', async () => {
@@ -228,6 +229,7 @@ describe('a tenant’s own page', () => {
     // The lease and its notes are their work.
     expect(words()).toContain('$1,850.00');
     expect(words()).toContain('Asked for a parking space');
+    expect(ways()).toContain('/inbox?with=alex');
     expect(ways().filter((href) => !leads(hope, href))).toEqual([]);
   });
 

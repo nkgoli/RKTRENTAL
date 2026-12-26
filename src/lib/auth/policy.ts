@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { may, mayOpen, TEAM_ROUTES, type Member } from './areas';
 import type { AuthRole, AuthSession } from './session';
 
-const tenantRoutes = ['/home', '/pay', '/lease', '/condition', '/deposit', '/repairs'];
+const tenantRoutes = ['/home', '/pay', '/lease', '/condition', '/deposit', '/repairs', '/messages'];
 
 function matchesRoute(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);

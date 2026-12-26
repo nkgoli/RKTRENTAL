@@ -92,7 +92,7 @@ export function SearchInput({
   ...rest
 }: InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <div className="search">
+    <div className="search" data-focus="own">
       <svg
         width="16"
         height="16"

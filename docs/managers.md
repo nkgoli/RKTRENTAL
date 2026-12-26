@@ -12,10 +12,10 @@ to your first home and its tenants.
 The bar has four places. On a phone they are at the bottom of the screen.
 
 - **Today** (`/dashboard`) — what waits for you, oldest first, each with its
-  button: rent that is late, repairs nobody has yet, applicants to choose from,
-  leases to finish or sign. **Coming up** has the next 30 days: visits, leases
-  that end, people moving in and out. Click a row to see its home beside the
-  list. The number in the bar is how many things wait.
+  button: rent that is late, messages, repairs nobody has yet, applicants to
+  choose from, leases to finish or sign. **Coming up** has the next 30 days:
+  visits, leases that end, people moving in and out. Click a row to see its home
+  beside the list. The number in the bar is how many things wait.
 - **Homes** (`/properties`) — every building, floor by floor. The color of a
   home is how it stands: green is paid, blue is on its way, red is late, striped
   is vacant. Switch to **Leases** or **Repairs** to see those, or to a list, and
@@ -29,7 +29,8 @@ The bar has four places. On a phone they are at the bottom of the screen.
 
 **Find** (press `/`) looks for people, homes, files and pages. **Add** records a
 payment, a repair or a cost, adds tenants, starts a lease or adds a home,
-wherever you are.
+wherever you are. The speech bubble between them is **Messages**, with how many
+wait for you.
 Your team, owners, reminders, automatic emails, payment settings and connected
 services are in the menu under your initials. **Your details** there has your
 name, your company and the number your tenants can call from their home page.
@@ -58,6 +59,18 @@ name, your company and the number your tenants can call from their home page.
   tenant's page shows whether they can sign in and emails them an invite. When
   their email changes, move the login there too. **Past tenants owe** is what
   people who moved out left unpaid; the Past filter lists who owes most first.
+- **Messages** (`/inbox`) — write with your tenants. **New message** lists them
+  home by home. Whoever shares a home is in the conversation together; under
+  **⋯** you can write to one of them alone. The paper clip adds up to five
+  photos, PDFs or Word files. What tenants write waits here and on **Today** for
+  everybody who does leasing, until one of you has answered. Under your last
+  message it says whether it was **Seen**; tenants aren't told that of theirs.
+  Whoever hasn't read a message after a minute gets it by email. Tenants without
+  a login read it there, without the files, and answer that email. **Everyone**
+  at a building sends one message to every home where somebody lives. Each home
+  answers for itself, and the message says who has seen it. **Mark as unread**,
+  under **⋯**, keeps a conversation waiting for you. What was sent can't be
+  changed or taken back.
 - **Owners** (`/owners`) — add whoever a property belongs to;
   they sign its leases. An owner can also be added from the property form, the
   property's page or while a lease is sent. **Send invite** emails them a
@@ -66,9 +79,10 @@ name, your company and the number your tenants can call from their home page.
   lease is theirs.
 - **Team** (`/team`) — add whoever helps you: **Everything** makes them a manager
   like you, **Only some** gives them **Repairs**, **Leasing** or **Money**, or
-  two of these. They are emailed a link to choose a password. Then they see every
-  home, and of each only what belongs to their work: who does repairs sees who
-  lives there and how to call them, not what they pay. Settings, owners and this
+  two of these. Messages with tenants are part of leasing. They are emailed a link
+  to choose a password. Then they see every home, and of each only what belongs to
+  their work: who does repairs sees who lives there and how to call them, not what
+  they pay. Settings, owners and this
   team stay with managers, and a lease is still signed by the owner of the
   property. **Edit** changes what they can open from the next page on; they stay
   signed in. **Remove** ends their login at once, and what they did keeps their
@@ -214,8 +228,10 @@ name, your company and the number your tenants can call from their home page.
   along: New -> Assigned -> In progress -> Done, with photos and comments.
   Tenants see status updates on their repairs page. For a repair a tenant
   phoned in, choose them under **Reported by** and the day they called: it
-  becomes theirs, so they can follow and comment on it. The tenant's own page
-  lists their repairs and has **New repair** too.
+  becomes theirs, so they can follow and comment on it. What a tenant reports is
+  emailed at once to everybody who does repairs. Comments are emailed too: yours
+  to the tenant, theirs to whoever worked on the repair last. The tenant's own
+  page lists their repairs and has **New repair** too.
 - **Files** (`/documents`) — upload lease documents, notices, inspection
   reports and photos (PDF/JPG/PNG/HEIC/DOC/DOCX, up to 25 MB) against a
   lease, property or unit.

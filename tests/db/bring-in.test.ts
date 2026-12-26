@@ -432,6 +432,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases signed elsewhere
       // Nobody of another landlord goes.
       const theirs = await landlord(client);
       expect(await leavingWith(theirs.organizationId, id, client)).toEqual([]);
+      // Nor somebody who was written to.
+      const { id: samId } = people.find(({ name }) => name === 'Sam Rivera')!;
+      const { id: talk } = await client.conversation.create({
+        data: { organizationId, members: samId, tenants: { create: { tenantId: samId } } },
+      });
+      expect(await names()).toEqual(['Alex Rivera']);
+      await client.conversation.delete({ where: { id: talk } });
 
       await removeBroughtIn(organizationId, id, { client, removeBytes: async () => {} });
       const where = { organizationId };

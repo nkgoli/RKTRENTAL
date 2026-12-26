@@ -100,6 +100,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         expenseExists: there,
         conditionExists: there,
         deductionExists: there,
+        messageExists: there,
       } satisfies TargetLookup);
       const listed = async (who: ReturnType<typeof helper | typeof manager>) =>
         (

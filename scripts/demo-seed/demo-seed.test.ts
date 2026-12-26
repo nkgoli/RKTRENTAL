@@ -5,6 +5,7 @@ import { assertDemoTarget } from './guard';
 import { assertNoLeaseOverlap, planPortfolio, properties } from './plan';
 import { planNext } from './next';
 import { planApplications } from './applications';
+import { planMessages } from './messages';
 
 const today = new Date('2026-10-16T00:00:00.000Z');
 
@@ -82,6 +83,33 @@ describe('demo seed', () => {
       if (step === 'chosen') expect(wants(unitId)).toEqual(['APPROVED', 'REVIEW']);
     }
     expect(applications.every((row) => row.phone && Number(row.monthlyIncome) > 0 && row.moveInDate)).toBe(true);
+  });
+
+  it('has people who write to each other, whichever day it is made on', () => {
+    // Leases that end today are still running late in the evening.
+    for (const day of ['2027-01-01T00:20:00.000Z', '2027-03-18T12:00:00.000Z', '2027-07-31T23:50:00.000Z']
+      .map((time) => new Date(time))) {
+      const next = planNext(planPortfolio(42, day));
+      const { messages, logins } = planMessages(next, day);
+      expect(messages).toHaveLength(14);
+      expect(messages.every(({ at }) => at < day)).toBe(true);
+      const living = new Set(next.leases
+        .filter((lease) => lease.status === 'ACTIVE' && lease.startDate <= day)
+        .map((lease) => lease.tenantId));
+      const writers = messages.filter(({ asks }) => asks).map(({ to }) => 'tenant' in to && to.tenant);
+      expect(writers.every((tenant) => tenant && living.has(tenant))).toBe(true);
+      // Two of the last words wait for an answer, and only who has a login can write.
+      expect(messages.filter(({ asks, seen }) => asks && !seen)).toHaveLength(2);
+      const known = writers[0];
+      expect(writers.every((tenant) => tenant === known || logins.includes(tenant as string))).toBe(true);
+      expect(logins).not.toContain(known);
+      expect(new Set(logins).size).toBe(logins.length);
+      // Somebody else gets theirs by email.
+      const told = messages.flatMap(({ to }) => ('tenant' in to ? to.tenant : []));
+      expect(new Set(told.filter((tenant) => tenant !== known && !logins.includes(tenant))).size).toBe(1);
+      const [building] = messages.filter(({ to }) => 'building' in to);
+      expect((building!.seen as string[]).every((tenant) => logins.includes(tenant) || tenant === known)).toBe(true);
+    }
   });
 
   it('uses ledger rules for fees and reconciled balances', () => {

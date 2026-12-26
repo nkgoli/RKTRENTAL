@@ -166,6 +166,7 @@ export const leavingWith = (
       ],
       leaseEvents: { every: { leaseId } },
       notes: { none: {} },
+      conversations: { none: {} },
       paymentMethods: { none: {} },
       agreementParties: { none: {} },
       maintenanceRequests: { none: {} },

@@ -25,6 +25,7 @@ const initial: MaintenanceEditorData = {
   photos: [],
   events: [],
   reporter: null,
+  hears: null,
   entered: true,
   residents: [{ id: 'alex', name: 'Alex Rivera' }],
 };
@@ -236,6 +237,11 @@ describe('dedicated maintenance editor workflow', () => {
     expect(posted(1).get('status')).toBe(draft.status);
   });
 
+  it('says who a comment goes to', () => {
+    renderEditor({ reporter: { id: 'alex', name: 'Alex Rivera' }, hears: 'Alex Rivera' });
+    expect(screen.getByLabelText('Comment to Alex')).toBeTruthy();
+    expect(screen.queryByLabelText('Add a comment')).toBeNull();
+  });
   it('adopts newer server fields after an immediate action only when the editor is clean', async () => {
     fetchMock.mockResolvedValueOnce(response({ message: 'Comment added.', request: saved() }));
     renderEditor();

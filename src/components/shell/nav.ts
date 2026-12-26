@@ -63,6 +63,14 @@ export const MANAGER_PAGES: ManagerPage[] = [
   },
   { label: 'Tenants', href: '/tenants', icon: 'tenants', place: 'homes', words: 'people renters' },
   {
+    label: 'Messages',
+    href: '/inbox',
+    icon: 'mail',
+    place: 'homes',
+    words: 'inbox chat write text everyone announcement',
+    whole: true,
+  },
+  {
     label: 'Payments',
     href: '/payments',
     icon: 'money',
@@ -236,6 +244,7 @@ export const TENANT = {
   deposit: '/deposit',
   repairs: '/repairs',
   report: '/repairs/new',
+  messages: '/messages',
 } as const;
 
 /** What the bar says on a tenant's page. On Home it says what their home is called. */
@@ -249,6 +258,7 @@ export function tenantTitle(pathname: string): string | null {
     [TENANT.autopay, 'Autopay'],
     [TENANT.methods, 'Payment methods'],
     [TENANT.pay, 'Payments'],
+    [TENANT.messages, 'Messages'],
   ] as const;
   return titles.find(([href]) => isActive(pathname, href))?.[1] ?? null;
 }

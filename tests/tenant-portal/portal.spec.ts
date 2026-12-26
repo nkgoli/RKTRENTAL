@@ -90,8 +90,8 @@ test('Alex Rivera sees how everything stands, and gets to all of it and back', a
   await expect(page.getByRole('heading', { name: 'Maple Court 4B', level: 1 })).toBeVisible();
   for (const [name, address] of [
     ['Call Jordan Mills', 'tel:5125550100'],
-    ['Message Jordan Mills', `mailto:${managerEmail}`],
-  ])
+    [/^Messages/, '/messages'],
+  ] as const)
     await expect(page.getByRole('link', { name })).toHaveAttribute('href', address);
   // Which of the two it is depends on the day this runs.
   const rent = page.getByRole('region', { name: new RegExp(`^${month} is (due|late)$`) });
@@ -223,7 +223,7 @@ test('a manager says at which number tenants can call', async ({ browser, page }
     await expect(office).toHaveURL(/\/properties$/);
     await expect((await change('+1 512 555 0123', '')).dialog).toBeHidden();
     await page.goto('/home');
-    await expect(page.getByRole('link', { name: 'Message Jordan Mills' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Messages/ })).toBeVisible();
     await expect(call).toHaveCount(0);
   } finally {
     // Without `updatedAt`, which would sign them out everywhere.

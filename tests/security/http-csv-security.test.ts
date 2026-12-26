@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import nextConfig, { contentSecurityPolicy } from '../../next.config';
 import { isAllowedRequestOrigin, isSameOrigin, middleware } from '../../src/middleware';
+import { MAX_PHOTOS } from '../../src/app/(tenant)/repairs/format';
 import { buildReturnsCsv, type ReturnsCsvRow } from '../../src/lib/returns/csv';
+import { MAX_FILE_BYTES } from '../../src/lib/storage/types';
 
 const metrics = {
   purchasePriceCents: 1_000_000,
@@ -22,6 +24,13 @@ const metrics = {
   cashInvestedCents: 500_000,
   appreciationCents: 10_000,
 };
+
+it('lets everything through that somebody can send at once', () => {
+  // The middleware cuts off what is longer, and the photos of a repair come with one another.
+  const limit = String(nextConfig.experimental?.middlewareClientMaxBodySize);
+  expect(limit).toMatch(/^\d+mb$/);
+  expect(Number.parseInt(limit) * 1024 * 1024).toBeGreaterThan(MAX_PHOTOS * MAX_FILE_BYTES);
+});
 
 describe('cookie request origin checks', () => {
   it('accepts same-origin requests and rejects missing, malformed, or hostile origins', () => {

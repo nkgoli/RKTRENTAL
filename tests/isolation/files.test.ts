@@ -9,6 +9,9 @@ const parties: Person[] = ['manager', 'tenant', 'owner'];
 const landlords: Person[] = ['manager', 'owner'];
 /** Who may read what became of Ned's deposit. */
 const settled: Person[] = ['manager', 'neighbor', 'owner'];
+/** Who writes to Tess, and who writes to Ned. */
+const talk: Person[] = ['manager', 'tenant'];
+const hisTalk: Person[] = ['manager', 'neighbor'];
 
 const pdf = () => new File(['%PDF-1.4\n%%EOF\n'], 'plain.pdf', { type: 'application/pdf' });
 const photo = () =>
@@ -32,6 +35,10 @@ const reads = [
   { works: landlords, by: receipts, send: (of: Office) => read(of.file.bill) },
   { works: settled, by: receipts, send: (of: Office) => read(of.file.cleaner) },
   { works: settled, by: receipts, send: (of: Office) => read(of.file.letter), tells: /%PDF-1/ },
+  // What came with a message stays between those who wrote to each other.
+  { works: talk, by: papers, send: (of: Office) => read(of.file.map) },
+  { works: talk, by: papers, send: (of: Office) => read(of.file.gate) },
+  { works: hisTalk, by: papers, send: (of: Office) => read(of.file.dark) },
 ];
 const setCover = {
   by: pictures,

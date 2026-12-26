@@ -5,7 +5,9 @@ import { remindOfDeposits } from '@/lib/deposits/news';
 import { enterDueCosts } from '@/lib/expenses/repeats';
 import { addDueLateFees } from '@/lib/ledger/automatic-fees';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
-import { mailChannel } from '@/lib/mail/channel';
+import { forEachLandlord } from '@/lib/mail/news';
+import { sendLeftRepairMails } from '@/lib/maintenance/news';
+import { sendLeftMessageMails } from '@/lib/messages/news';
 import { askAboutAccounts } from '@/lib/payments/accounts';
 import { askAboutMethods } from '@/lib/payments/methods';
 import { sendNotices } from './run';
@@ -24,19 +26,12 @@ export async function sendDueNotices({
   now = new Date(),
 }: { client?: PrismaClient; env?: Record<string, string | undefined>; now?: Date } = {}) {
   if (!isDaytime(now)) return;
-  for (const organizationId of await organizationsWithNotices(client)) {
-    try {
-      // Only a sandbox without an address of its own uses this one.
-      const here = `http://localhost:${env.PORT || 3000}`;
-      const channel = await mailChannel(organizationId, here, { client, env });
-      if (channel.mode === 'off') continue;
-      const { stopped } = await sendNotices(organizationId, channel, { client, now });
-      if (stopped) console.error('Automatic emails stopped:', stopped);
-    } catch (error) {
-      // One organization's trouble is not another's.
-      console.error('Automatic emails failed', error);
-    }
-  }
+  await forEachLandlord(
+    'Automatic emails',
+    await organizationsWithNotices(client),
+    { client, env },
+    (organizationId, channel) => sendNotices(organizationId, channel, { client, now }),
+  );
 }
 
 /** In this order: each one goes by what the ones before it have found out. */
@@ -51,6 +46,8 @@ const STEPS: readonly [trouble: string, step: () => Promise<unknown>][] = [
   ['Late fees could not be added', () => addDueLateFees()],
   ['Automatic emails failed', () => sendDueNotices()],
   ['Deposit reminders failed', async () => isDaytime(new Date()) && remindOfDeposits()],
+  ['Emails about repairs failed', async () => isDaytime(new Date()) && sendLeftRepairMails()],
+  ['Emails about messages failed', async () => isDaytime(new Date()) && sendLeftMessageMails()],
   ['Repeating costs could not be entered', () => enterDueCosts()],
 ];
 

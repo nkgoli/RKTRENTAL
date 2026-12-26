@@ -61,6 +61,7 @@ const HOLDS = {
   expense: 'expenseId',
   condition: 'conditionEntryId',
   deduction: 'depositDeductionId',
+  message: 'messageId',
 } as const satisfies Record<FileTarget['kind'], keyof StoredDocument>;
 
 export function targetMatches(doc: StoredDocument, target: FileTarget): boolean {
@@ -164,7 +165,8 @@ export const TENANT_UPLOAD_KINDS: readonly DocumentKindValue[] = [
 
 /**
  * What is uploaded, if somebody like this may upload it there. A cost has receipts and nothing else, and
- * so has what a deposit paid for. Photos of a room come by a way of their own (`condition/store.ts`).
+ * so has what a deposit paid for. Photos of a room and what comes with a message have ways of their own
+ * (`condition/store.ts`, `messages/store.ts`).
  */
 function kindFor(
   actor: FileActor,
@@ -173,7 +175,8 @@ function kindFor(
 ): DocumentKindValue {
   const ofCost = target.kind === 'expense' || target.kind === 'deduction';
   const kind = asked ?? (ofCost ? 'RECEIPT' : 'OTHER');
-  if (!KINDS.includes(kind) || (kind === 'RECEIPT') !== ofCost || target.kind === 'condition')
+  const elsewhere = target.kind === 'condition' || target.kind === 'message';
+  if (!KINDS.includes(kind) || (kind === 'RECEIPT') !== ofCost || elsewhere)
     throw new StorageError(`Unknown kind "${kind}"`, 'VALIDATION', 400);
   assertUploadAllowed(actor, kind);
   return kind;
@@ -522,6 +525,8 @@ export class FileService {
       throw new StorageError('Agreement documents must be retained', 'FORBIDDEN', 403);
     if (document.conditionEntryId)
       throw new StorageError('Remove this photo where the condition is', 'FORBIDDEN', 403);
+    if (document.messageId)
+      throw new StorageError('What was sent stays as it is', 'FORBIDDEN', 403);
     if (this.repo.deleteWithStorage)
       return this.repo.deleteWithStorage(document, () => this.storage.delete(document.storageKey));
     await this.storage.delete(document.storageKey);

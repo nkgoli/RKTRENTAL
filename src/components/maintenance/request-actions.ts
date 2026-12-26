@@ -11,6 +11,7 @@ import {
   createRequestAsManager,
   MaintenanceError,
 } from '@/lib/maintenance';
+import { repairWritten } from '@/lib/maintenance/news';
 import { repairChanged } from '@/lib/notifications/repair-news';
 import type { RequestActionResult } from './RequestActionForm';
 
@@ -108,7 +109,10 @@ export async function updateRequest(
     if (kind === 'status')
       await changeRequestStatus(session, requestId, formValue(form, 'status') as MaintenanceStatus);
     if (kind === 'assign' || kind === 'status') repairChanged(session, requestId);
-    if (kind === 'comment') await addRequestComment(session, requestId, formValue(form, 'comment'));
+    if (kind === 'comment') {
+      await addRequestComment(session, requestId, formValue(form, 'comment'));
+      repairWritten(session, requestId);
+    }
     if (kind === 'photo') {
       const photo = form.get('photo');
       if (!(photo instanceof File) || !photo.size)

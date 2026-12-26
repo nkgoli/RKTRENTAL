@@ -140,7 +140,9 @@ a manager.
    provider keys in sandbox/test mode until go-live review. For rent online,
    go through **Try it** in [Rent through Stripe](payments/stripe.md) first.
 2. Run migrations (automatic in the Docker entrypoint).
-3. Serve over HTTPS behind your proxy; the app trusts its session cookie.
+3. Serve over HTTPS behind your proxy; the app trusts its session cookie. Let the
+   proxy pass requests of up to 130 MB (`client_max_body_size` in nginx): a repair
+   report can come with five photos of 25 MB.
 4. Persist `STORAGE_LOCAL_DIR` or use S3 storage.
 5. Watch **Connected services** and Stripe's dashboard for failed webhooks after
    deploy.

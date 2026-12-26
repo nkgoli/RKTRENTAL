@@ -3,7 +3,7 @@
  * that paid for nothing: the deposit, and what they had paid ahead. Unpaid rent, fees and deductions
  * come out of it, and the rest goes back. Nothing here reads the database or the clock.
  */
-import type { Side } from '@/lib/condition/core';
+import type { Side } from '@/lib/auth/person';
 import { shortDay, usd } from '@/lib/homes/look';
 import {
   isSettled,

@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { Icon } from '@/components/shell/Icons';
 import { useMember } from '@/components/shell/member';
 import { ActionGlyph, Badge, Cover } from '@/components/ui';
 import { Dots } from '@/components/ui/Dots';
 import type { BadgeTone } from '@/components/ui';
 import { mayOpen } from '@/lib/auth/areas';
+import { everyonePath } from '@/lib/messages/core';
 import type { WorkspaceScope, WorkspaceUnit } from './Workspace';
 import { UnitSwitcher } from './UnitSwitcher';
 import styles from './Workspace.module.css';
@@ -83,7 +85,10 @@ export function WorkspaceHeader({
   const status = statusLabel(current);
   const multiUnit = isMultiUnit(scope);
   const editHref = `/properties/${scope.propertyId}/edit`;
-  const edits = mayOpen(useMember(), editHref);
+  const who = useMember();
+  const edits = mayOpen(who, editHref);
+  const lived = units.filter(({ status }) => status === 'OCCUPIED').length;
+  const writes = !unitScoped && lived > 1 && mayOpen(who, '/inbox');
 
   return (
     <header className={styles.header} data-workspace-header="true">
@@ -123,6 +128,16 @@ export function WorkspaceHeader({
         </div>
         <div className={styles.headerActions}>
           {multiUnit && <UnitSwitcher propertyName={scope.propertyName} units={units} />}
+          {writes && (
+            <Link
+              className="btn btn-secondary"
+              href={everyonePath(scope.propertyId)}
+              aria-label="Message everyone"
+            >
+              <Icon name="mail" />
+              <span>Message everyone</span>
+            </Link>
+          )}
           {edits && (
             <Link className="btn btn-secondary" href={editHref} aria-label="Edit property">
               <ActionGlyph name="edit" />

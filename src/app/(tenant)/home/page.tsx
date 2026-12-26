@@ -4,8 +4,8 @@ import look from '@/components/look/look.module.css';
 import { TENANT } from '@/components/shell/nav';
 import { cx } from '@/components/ui/cx';
 import { requireTenantRole } from '@/lib/auth/access';
+import { personOf } from '@/lib/auth/person';
 import { conditionOf } from '@/lib/condition/load';
-import { personOf } from '@/lib/condition/store';
 import { loadTenantDeposit } from '@/lib/deposits/load';
 import { formatDate } from '@/lib/properties/format';
 import { formatUsd, nearDay } from '@/lib/tenant-pay';
@@ -25,7 +25,7 @@ export const dynamic = 'force-dynamic';
 
 /** Their lease in a line, and what comes after it. */
 function Lease({ home, now }: { home: TenantHomeView; now: Date }) {
-  const { term, monthlyFrom, next, notice, manager } = home;
+  const { term, monthlyFrom, next, notice } = home;
   const day = (date: Date) => nearDay(date, now);
   const until =
     notice?.kind === 'move-out'
@@ -54,11 +54,8 @@ function Lease({ home, now }: { home: TenantHomeView; now: Date }) {
           <span className={look.mute}>From {day(next.from)}</span>
         </p>
       )}
-      {notice?.kind === 'renewal' && manager.email && (
-        <a
-          className={cx('btn btn-secondary', styles.wide)}
-          href={`mailto:${manager.email}?subject=Lease%20renewal`}
-        >
+      {notice?.kind === 'renewal' && (
+        <a className={cx('btn btn-secondary', styles.wide)} href={`${TENANT.messages}?ask=renew`}>
           Ask to renew
         </a>
       )}

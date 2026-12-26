@@ -20,6 +20,8 @@ export type MailKind =
   | 'CONDITION'
   | 'DEPOSIT'
   | 'AUTOPAY'
+  | 'MESSAGE'
+  | 'REPAIR'
   | 'TEST'
   | NoticeKind;
 /** These can carry a link into somebody's account, so they are never part of a shared history. */

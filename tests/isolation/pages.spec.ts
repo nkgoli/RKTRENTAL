@@ -82,6 +82,14 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
     { send: (of) => ({ query: { propertyId: of.property.court, file: of.file.photo } }) },
   ],
   '/home': { works: ['tenant', 'neighbor'] },
+  '/inbox': [
+    {},
+    { send: (of) => ({ query: { with: of.tenant.tess } }) },
+    { send: (of) => ({ query: { with: of.roommates } }) },
+    { send: (of) => ({ query: { sent: of.message.everyone } }) },
+    { send: () => ({ query: { new: '1' } }) },
+    { send: (of) => ({ query: { everyone: of.property.court } }) },
+  ],
   '/integrations': {},
   '/lease': [
     { works: ['tenant', 'neighbor'] },
@@ -151,6 +159,11 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
   '/maintenance/new': {
     send: (of) => ({ query: { ...place(of), tenantId: of.tenant.tess } }),
   },
+  // A tenant always finds a conversation of their own there.
+  '/messages': [
+    { works: ['tenant', 'neighbor'] },
+    { works: ['tenant', 'neighbor'], send: (of) => ({ query: { with: of.tenant.tess } }) },
+  ],
   '/money': { send: (of) => ({ query: { property: of.property.court } }) },
   '/more': {},
   '/notifications': {
@@ -294,6 +307,12 @@ test.beforeAll(async ({ browser, playwright, baseURL }) => {
       where: { id: of.payment.bank },
       data: { createdAt: new Date() },
     });
+    const longAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000);
+    await client.message.updateMany({ where: { organizationId }, data: { createdAt: longAgo } });
+    await client.maintenanceEvent.updateMany({
+      where: { organizationId },
+      data: { createdAt: longAgo },
+    });
     for (const who of everybody) {
       const { email } = await client.user.findUniqueOrThrow({ where: { id: of.user[who] } });
       const context = await browser.newContext({ baseURL });
@@ -333,7 +352,8 @@ async function look(name: string, { send }: Page, with_: APIRequestContext, of: 
     maxRedirects: 0,
   });
   const text = [JSON.stringify(response.headers()), await response.text()].join('\n');
-  const sent = [...taken].map((one) => at(of, one));
+  // Those who share a home are asked for together.
+  const sent = [...taken].flatMap((one) => at(of, one).split(','));
   return {
     status: response.status(),
     told: secretsIn(text, secrets, sent),

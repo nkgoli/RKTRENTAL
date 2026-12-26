@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import type { Person } from '@/lib/auth/person';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
 import type { OpenChannel } from '@/lib/mail/channel';
@@ -7,7 +8,6 @@ import { sendMail } from '@/lib/mail/send';
 import { teamToTell } from '@/lib/mail/team';
 import { noticeRecipients } from '@/lib/notifications/notices';
 import { amountOf, AT_NAME, AT_WORD } from './core';
-import type { Person } from './store';
 
 /** Tells the other side that somebody has confirmed how a home was, once a day at most. */
 export async function tellConfirmed(

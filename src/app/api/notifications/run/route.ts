@@ -7,6 +7,8 @@ import { addLateFees } from '@/lib/ledger/automatic-fees';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
 import type { MailRun } from '@/lib/mail/batch';
 import { sessionChannel } from '@/lib/mail/channel';
+import { sendRepairMails } from '@/lib/maintenance/news';
+import { sendMessageMails } from '@/lib/messages/news';
 import { isDaytime } from '@/lib/notifications/daily';
 import { sendNotices } from '@/lib/notifications/run';
 import { askAboutAccounts } from '@/lib/payments/accounts';
@@ -45,6 +47,8 @@ export async function POST() {
       () => sendAutopayMails(organizationId, channel),
       () => sendNotices(organizationId, channel),
       () => remindOfDeposits({ organizationId }),
+      () => sendRepairMails(organizationId, channel),
+      () => sendMessageMails(organizationId, channel),
     ]) {
       const { considered, sent, stopped } = await send();
       notices = { considered: notices.considered + considered, sent: notices.sent + sent };

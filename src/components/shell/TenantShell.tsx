@@ -10,10 +10,11 @@ import { AccountMenu } from './AccountMenu';
 import { EmailNotices } from './EmailNotices';
 import focus from './focus.module.css';
 import { Icon } from './Icons';
-import { tenantBack, tenantTitle } from './nav';
+import { TENANT, tenantBack, tenantTitle } from './nav';
 import { RoleNotice } from './RoleNotice';
 import { useSection } from './section';
 import styles from './tenant-shell.module.css';
+import { Count } from './waiting';
 
 /** One bar above a tenant's pages. Home leads to all the others, and they lead back to it. */
 export function TenantShell({
@@ -22,6 +23,7 @@ export function TenantShell({
   name,
   home,
   manager,
+  unread = 0,
   emailNotices,
   several,
 }: {
@@ -31,6 +33,8 @@ export function TenantShell({
   /** What their home is called. */
   home?: string;
   manager?: Contact;
+  /** How many conversations they haven't read. */
+  unread?: number;
   /** Whether they get emails about rent, repairs and their lease. */
   emailNotices?: boolean;
   /** They have other accounts to go to. */
@@ -76,13 +80,11 @@ export function TenantShell({
                   <Icon name="phone" size={20} />
                 </a>
               )}
-              {manager?.email && (
-                <a
-                  className={look.ghost}
-                  href={`mailto:${manager.email}`}
-                  aria-label={`Message ${manager.name}`}
-                >
+              {manager && (
+                <a className={`${look.ghost} ${styles.inbox}`} href={TENANT.messages}>
                   <Icon name="mail" size={20} />
+                  <span className="sr-only">Messages </span>
+                  <Count count={unread} what="unread" />
                 </a>
               )}
               <AccountMenu initials={initials} name={name} several={several}>

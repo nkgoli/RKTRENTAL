@@ -3,7 +3,7 @@ import { Condition } from '@/components/condition/Condition';
 import { requireTenantRole } from '@/lib/auth/access';
 import { atFrom } from '@/lib/condition/core';
 import { loadCondition } from '@/lib/condition/load';
-import { personOf } from '@/lib/condition/store';
+import { personOf } from '@/lib/auth/person';
 
 export const dynamic = 'force-dynamic';
 

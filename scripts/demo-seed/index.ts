@@ -29,6 +29,7 @@ import { planListing } from './listings';
 import { fillCondition, planConditions } from './condition';
 import { fillDeposit, planDeposits } from './deposits';
 import { homeKind, HUES, hueOf, type Hue } from './looks';
+import { fillMessages, planMessages } from './messages';
 import { planNext } from './next';
 import {
   assertNoLeaseOverlap, listedRent, pickInt, planPortfolio, prng, properties,
@@ -109,7 +110,7 @@ async function seedDatabase() {
 
   const homes = plan.units.map((unit) => {
     const property = properties.find((candidate) => candidate.slug === unit.propertySlug)!;
-    const current = plan.leases.some((lease) => lease.unitId === unit.id && lease.status === 'ACTIVE' && lease.startDate <= now && lease.endDate >= now);
+    const current = plan.leases.some((lease) => lease.unitId === unit.id && lease.status === 'ACTIVE' && lease.startDate <= now);
     const rent = listedRent(unit);
     return {
       id: unit.id, organizationId, propertyId: propertyId(property.slug), number: unit.number,
@@ -127,12 +128,19 @@ async function seedDatabase() {
     (data) => prisma.tenant.createMany({ data }));
 
   // A tenant-portal login for the demo: the first tenant with a lease running today.
-  const portalLease = plan.leases.find((lease) => lease.status === 'ACTIVE' && lease.startDate <= now && lease.endDate >= now);
+  const portalLease = plan.leases.find((lease) => lease.status === 'ACTIVE' && lease.startDate <= now);
   const portalTenant = portalLease && plan.tenants.find((tenant) => tenant.id === portalLease.tenantId);
   if (portalTenant) {
     await prisma.user.create({ data: { id: 'seed-tenant-portal', organizationId, name: portalTenant.name,
       email: portalTenant.email, role: 'TENANT', passwordHash: await hashPassword('TenantDemo#2026') } });
     await prisma.tenant.update({ where: { id: portalTenant.id }, data: { userId: 'seed-tenant-portal' } });
+  }
+  const { messages, logins } = planMessages(plan, now);
+  const passwordHash = await hashPassword('TenantDemo#2026');
+  for (const { id, name, email } of plan.tenants.filter((tenant) => logins.includes(tenant.id))) {
+    const userId = `seed-login-${id}`;
+    await prisma.user.create({ data: { id: userId, organizationId, name, email, role: 'TENANT', passwordHash } });
+    await prisma.tenant.update({ where: { id }, data: { userId } });
   }
 
   const leaseRows: Prisma.LeaseCreateManyInput[] = [];
@@ -490,9 +498,10 @@ async function seedDatabase() {
   for (const condition of conditions) await fillCondition(condition, manager, { client: prisma, storage });
   const deposits = planDeposits(plan, now, hueOf);
   for (const deposit of deposits) await fillDeposit(deposit, manager, { client: prisma, storage });
+  await fillMessages(messages, manager, { client: prisma, storage });
 
   const elapsed = Math.round(performance.now() - started);
-  console.log(`Demo seed ${seed}: ${properties.length} properties, ${plan.units.length} units, ${plan.leases.length} leases, ${payments.length} payments, ${groups.length} application groups, ${applications.length} applicants, ${maintenance.length} maintenance requests, ${photos.length} photos, ${free.length} listings, ${conditions.length} condition reports, ${deposits.length} deposit statements in ${elapsed} ms.`);
+  console.log(`Demo seed ${seed}: ${properties.length} properties, ${plan.units.length} units, ${plan.leases.length} leases, ${payments.length} payments, ${groups.length} application groups, ${applications.length} applicants, ${maintenance.length} maintenance requests, ${photos.length} photos, ${free.length} listings, ${conditions.length} condition reports, ${deposits.length} deposit statements, ${messages.length} messages in ${elapsed} ms.`);
   console.log(`Pictures: ${photos.filter((photo) => photo.propertyId).length} property, ${photos.filter((photo) => photo.unitId).length} unit, ${photoAttachments.length} maintenance across ${maintenancePhotoTargets.length} requests (${Math.round(maintenancePhotoTargets.length / maintenance.length * 100)}%).`);
   console.log(`Charges: ${charges.length}; expenses: ${expenses.length}; partial deposit refunds: ${Math.min(refunds.length, 8)}.`);
   console.log('Property | Year | Leases | Charges | Payments | Groups | Applicants');

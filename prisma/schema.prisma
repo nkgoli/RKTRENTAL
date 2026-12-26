@@ -280,6 +280,8 @@ model Organization {
   listings            Listing[]
   conditionReports    ConditionReport[]
   depositReturns      DepositReturn[]
+  conversations       Conversation[]
+  messages            Message[]
 }
 
 model User {
@@ -301,6 +303,7 @@ model User {
   maintenanceEvents         MaintenanceEvent[]
   emailNotificationsEnabled Boolean            @default(true)
   reminderPreviews           PaymentReminderPreview[]
+  conversations              ConversationReader[]
 
   @@unique([organizationId, email])
   @@unique([id, organizationId])
@@ -456,6 +459,7 @@ model Tenant {
   paymentMethods               PaymentMethod[]
   autopays                     Autopay[]
   maintenanceRequests          MaintenanceRequest[]
+  conversations                ConversationTenant[]
 
   @@unique([id, organizationId])
   @@unique([userId, organizationId])
@@ -716,6 +720,9 @@ model Document {
   /// What a receipt or a photo shows the cost of.
   depositDeductionId String?
   depositDeduction DepositDeduction? @relation(fields: [depositDeductionId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// The message it came with.
+  messageId        String?
+  message          Message?          @relation(fields: [messageId, organizationId], references: [id, organizationId], onDelete: Cascade)
   depositLetterOf  DepositReturn?
   kind             DocumentKind
   name             String
@@ -738,6 +745,7 @@ model Document {
   @@index([organizationId, unitId])
   @@index([organizationId, expenseId])
   @@index([depositDeductionId])
+  @@index([messageId])
 }
 
 model TenantNote {
@@ -1421,7 +1429,8 @@ enum ConditionAt {
   MOVE_OUT
 }
 
-enum ConditionSide {
+/// Who writes something: the landlord, or a tenant.
+enum Side {
   LANDLORD
   TENANT
 }
@@ -1476,7 +1485,7 @@ model ConditionEntry {
   roomId         String
   room           ConditionRoom @relation(fields: [roomId, organizationId], references: [id, organizationId], onDelete: Cascade)
   /// Who added it. Only that tenant, or any manager of the landlord, can take it away again.
-  side           ConditionSide
+  side           Side
   by             String
   byId           String
   /// Null for a photo.
@@ -1548,4 +1557,92 @@ model DepositDeduction {
   @@unique([id, organizationId])
   @@index([returnId, createdAt])
   @@index([roomId])
+}
+
+/// What a landlord and some of their tenants write to each other. The same people have one, whatever
+/// becomes of their lease; somebody who joins them begins another with them, and never reads this one.
+model Conversation {
+  id             String                @id @default(cuid())
+  organizationId String
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// The ids of its tenants, sorted, with commas between them.
+  members        String
+  /// Its messages are numbered from 1. The newest there is, the newest from the tenants, and the
+  /// newest the landlord wrote to them alone: what goes to a whole building answers nobody. 0: none.
+  count          Int                   @default(0)
+  asked          Int                   @default(0)
+  answered       Int                   @default(0)
+  /// When the newest was written that isn't for a whole building: those are listed by themselves.
+  lastAt         DateTime?
+  createdAt      DateTime              @default(now())
+  tenants        ConversationTenant[]
+  readers        ConversationReader[]
+  messages       ConversationMessage[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, members])
+  @@index([organizationId, lastAt])
+}
+
+model ConversationTenant {
+  conversationId String
+  organizationId String
+  conversation   Conversation @relation(fields: [conversationId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  tenantId       String
+  tenant         Tenant       @relation(fields: [tenantId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// The newest message they have looked at.
+  seen           Int          @default(0)
+
+  @@id([conversationId, tenantId])
+  @@index([tenantId])
+}
+
+/// Somebody on the landlord's team who has looked at a conversation, or was told of it.
+model ConversationReader {
+  conversationId String
+  organizationId String
+  conversation   Conversation @relation(fields: [conversationId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  seen           Int          @default(0)
+  /// They want to come back to it.
+  unread         Boolean      @default(false)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+}
+
+/// Written once, and in as many conversations as it went to. It stays as it was sent.
+model Message {
+  id             String                @id @default(cuid())
+  organizationId String
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  side           Side
+  by             String
+  byId           String
+  /// Empty when it is only files.
+  text           String
+  /// The building it went to every home of, as it was called.
+  everyoneAt     String?
+  /// Made up where it was written: sent again after a lost answer, it is still one message.
+  sendKey        String
+  createdAt      DateTime              @default(now())
+  places         ConversationMessage[]
+  files          Document[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, sendKey])
+  @@index([organizationId, createdAt])
+}
+
+model ConversationMessage {
+  conversationId String
+  number         Int
+  organizationId String
+  conversation   Conversation @relation(fields: [conversationId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  messageId      String
+  message        Message      @relation(fields: [messageId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@id([conversationId, number])
+  @@unique([messageId, conversationId])
 }

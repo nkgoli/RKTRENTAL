@@ -15,11 +15,14 @@ import {
   depositMail,
   inviteMail,
   leaseEndMail,
+  messageMail,
+  newRepairMail,
   offerMail,
   ownerInviteMail,
   questionMail,
   rentDueMail,
   rentLateMail,
+  repairCommentMail,
   repairMail,
   signedMail,
   signMail,
@@ -457,6 +460,94 @@ describe('emails that go out by themselves', () => {
     });
     expect(mail).not.toHaveProperty('action');
     expect(mail).not.toHaveProperty('footer');
+  });
+});
+
+describe('emails about what somebody wrote', () => {
+  const origin = 'https://rentals.example';
+  const reader = { name: 'Jordan Mills', origin, from: 'Harbor Homes' };
+  const alex = { ...reader, name: 'Alex Wu', by: 'Jordan Mills' };
+
+  it('have the message in them, and lead to the conversation', () => {
+    const toLandlord = messageMail({
+      ...reader,
+      by: 'Alex Wu',
+      home: 'Maple Court 2A',
+      text: ['The heating is off.'],
+      files: '2 photos',
+      path: '/inbox?with=alex',
+    });
+    expect(toLandlord).toMatchObject({
+      subject: 'Message from Alex Wu, Maple Court 2A',
+      heading: 'Message from Alex Wu',
+      facts: [
+        { label: 'Home', value: 'Maple Court 2A' },
+        { label: 'Files', value: '2 photos' },
+      ],
+      action: { label: 'Reply', url: `${origin}/inbox?with=alex` },
+      footer: expect.stringContaining('Email notices'),
+    });
+    expect(toLandlord).not.toHaveProperty('note');
+    const all = { everyoneAt: 'Maple Court', text: ['No water.'], files: '', path: '/messages' };
+    expect(messageMail({ ...alex, ...all })).toMatchObject({
+      subject: 'Message from Jordan Mills',
+      facts: [{ label: 'To', value: 'Everyone at Maple Court' }],
+    });
+    // Whoever has no login can only answer by email.
+    const byEmail = messageMail({ ...alex, ...all, origin: null });
+    expect(byEmail.note).toBe('To answer, reply to this email.');
+    expect(byEmail).not.toHaveProperty('action');
+    expect(byEmail).not.toHaveProperty('footer');
+  });
+
+  it('say what is broken, how bad it is and whether somebody has to be home', () => {
+    const repair = {
+      ...{ ...reader, by: 'Alex Wu', title: 'The sink leaks', home: 'Maple Court 2A' },
+      ...{ text: ['The sink leaks.', 'A lot.'], path: '/maintenance/sink/edit' },
+      ...{ category: 'Water', where: 'Kitchen', entry: 'I need to be home — call first' },
+    };
+    expect(
+      newRepairMail({ ...repair, urgent: false, priority: 'Normal', photos: 1 }),
+    ).toMatchObject({
+      subject: 'New repair: The sink leaks, Maple Court 2A',
+      heading: 'New repair',
+      facts: [
+        { label: 'Home', value: 'Maple Court 2A' },
+        { label: 'From', value: 'Alex Wu' },
+        { label: 'Room', value: 'Kitchen' },
+        { label: 'Type', value: 'Water' },
+        { label: 'Priority', value: 'Normal' },
+        { label: 'Entry', value: 'I need to be home — call first' },
+        { label: 'Photos', value: '1' },
+      ],
+      action: { label: 'View repair', url: `${origin}/maintenance/sink/edit` },
+      mark: 'fix',
+    });
+    const nothing = { category: null, where: null, entry: null, photos: 0 };
+    const urgent = newRepairMail({ ...repair, ...nothing, urgent: true, priority: 'Urgent' });
+    expect(urgent).toMatchObject({
+      subject: 'Urgent repair: The sink leaks, Maple Court 2A',
+      heading: 'Urgent repair',
+      mark: 'late',
+    });
+    expect(urgent.facts!.map(({ label }) => label)).toEqual(['Home', 'From', 'Priority']);
+  });
+
+  it('bring a comment to the other side', () => {
+    const comment = {
+      ...{ ...alex, title: 'The sink leaks', home: 'Maple Court 2A' },
+      ...{ text: ['The plumber comes on Friday.'], path: '/repairs#request-sink' },
+    };
+    expect(repairCommentMail(comment)).toMatchObject({
+      subject: 'Comment from Jordan Mills: The sink leaks',
+      facts: [
+        { label: 'Repair', value: 'The sink leaks' },
+        { label: 'Home', value: 'Maple Court 2A' },
+      ],
+      action: { label: 'Reply', url: `${origin}/repairs#request-sink` },
+      mark: 'fix',
+    });
+    expect(repairCommentMail({ ...comment, origin: null }).note).toContain('reply to this email');
   });
 });
 

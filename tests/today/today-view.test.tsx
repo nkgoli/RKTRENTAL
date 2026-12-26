@@ -35,7 +35,17 @@ import type { Area } from '@/lib/auth/areas';
 import { homesFor } from '@/lib/homes/seen';
 import type { Today } from '@/lib/today/tasks';
 import { pressButton } from '../press';
-import { building, home, homesOf, repair, today, TODAY, until, vacant } from '../homes/sample';
+import {
+  building,
+  home,
+  homesOf,
+  message,
+  repair,
+  today,
+  TODAY,
+  until,
+  vacant,
+} from '../homes/sample';
 
 const late = home('2b', {
   state: 'late',
@@ -301,6 +311,23 @@ describe('Today', () => {
       show({ ...all, online: { step, due: null } });
       expect(screen.queryByText('Stripe needs your details')).toBeNull();
     }
+  });
+
+  it('says who wrote, and leads to the answer', () => {
+    const wrote = message({ members: 'kim', names: ['Kim Lee'], by: 'Kim Lee' });
+    show({ ...all, messages: [wrote] });
+    expect(rows('Now')[2]).toEqual([
+      '1AMessage from Kim LeeMaple Court · When does the painter come?',
+      'Yesterday',
+      'Reply',
+    ]);
+    const reply = screen.getByRole('link', { name: 'Reply: Maple Court 1A' });
+    expect(reply.getAttribute('href')).toBe('/inbox?with=kim');
+    cleanup();
+    show({ ...all, messages: [wrote, message({ members: 'dana', by: 'Dana Das' })] });
+    expect(rows('Now')[2]).toEqual(['New messagesKim Lee · Dana Das', 'Yesterday', 'Read']);
+    const read = screen.getByRole('link', { name: 'Read: New messages' });
+    expect(read.getAttribute('href')).toBe('/inbox');
   });
 
   it('says what keeps emails from going out', () => {

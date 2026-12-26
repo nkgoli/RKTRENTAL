@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { leads, type Member } from '@/lib/auth/areas';
+import { leads, mayOpen, type Member } from '@/lib/auth/areas';
 import type { OwnDetails } from '@/lib/auth/own-details';
 import { cx } from '../ui/cx';
 import { Dots } from '../ui/Dots';
@@ -31,6 +31,7 @@ export type ManagerUser = Partial<Member> & {
   several?: boolean;
 };
 
+const INBOX = '/inbox';
 const defaultUser: ManagerUser = { name: 'Jordan Mills', email: '', initials: 'JM' };
 
 /** Pages that head themselves inside the frame of the others. */
@@ -46,18 +47,23 @@ export function ManagerShell({
   children,
   user = defaultUser,
   waiting,
+  unread,
 }: {
   children: ReactNode;
   user?: ManagerUser;
   /** How much waits on Today, once that is known. A page that knows better says so. */
   waiting?: ReactNode;
+  /** How many conversations with tenants do. */
+  unread?: ReactNode;
 }) {
   const pathname = usePathname() ?? '';
   const { role = 'MANAGER', areas } = user;
   const who = useMemo((): Member => ({ role, areas }), [role, areas]);
   const places = placesOf(who);
-  const place = placeOf(pathname, places);
   const page = findManagerPage(pathname);
+  // The messages have a button of their own beside the places.
+  const writing = page?.href === INBOX;
+  const place = writing ? undefined : placeOf(pathname, places);
   const [finding, setFinding] = useState(false);
   const [override, setOverride] = useState<PageHeaderConfig | null>(null);
   const [counted, setCounted] = useState<number | null>(null);
@@ -127,6 +133,19 @@ export function ManagerShell({
               ))}
             </nav>
             {find}
+            {mayOpen(who, INBOX) && (
+              <a
+                className={styles.inbox}
+                href={INBOX}
+                title="Messages"
+                aria-current={writing ? 'page' : undefined}
+              >
+                <Icon name="mail" size={22} />
+                <span className="sr-only">Messages </span>
+                {/* The page itself says which. */}
+                {!writing && unread}
+              </a>
+            )}
             <AddMenu />
             <AccountMenu
               initials={user.initials}

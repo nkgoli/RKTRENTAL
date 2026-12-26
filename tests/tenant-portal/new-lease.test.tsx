@@ -84,9 +84,7 @@ it('asks once more before it takes a no, and says who to talk to afterwards', as
   await press(screen.getByRole('dialog', { name: 'Decline the new lease?' }), 'Decline');
   expect(answer).toHaveBeenCalledExactlyOnceWith('o1', 'declined');
   expect((await within(box()).findByRole('status')).textContent).toBe('Declined');
-  expect(within(box()).getByRole('link', { name: 'Jo' }).getAttribute('href')).toBe(
-    'mailto:jo@example.com',
-  );
+  expect(within(box()).getByRole('link', { name: 'Jo' }).getAttribute('href')).toBe('/messages');
 });
 
 it('keeps the question when the answer was refused or did not arrive', async () => {
@@ -132,7 +130,7 @@ it('says when it was answered, and leaves out a rent that stays the same', async
   cleanup();
   show({ answer: 'declined' }, null, { answered: 'December 22' });
   expect(outside()).toContain('Changed your mind? Ask Jo.');
-  expect(within(box()).queryByRole('link')).toBeNull();
+  expect(within(box()).getByRole('link', { name: 'Jo' })).toBeTruthy();
   cleanup();
   show({ nowCents: 204_000 });
   expect((await see()).querySelector('dl')?.textContent).not.toContain('now');

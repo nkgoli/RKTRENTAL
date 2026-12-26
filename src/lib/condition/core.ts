@@ -1,9 +1,9 @@
+import type { Side } from '@/lib/auth/person';
 import { own } from '@/lib/own';
 
 /** What a home was like, room by room: as somebody moved in, and as they left. */
 
 export type At = 'MOVE_IN' | 'MOVE_OUT';
-export type Side = 'LANDLORD' | 'TENANT';
 export const SIDES: readonly Side[] = ['LANDLORD', 'TENANT'];
 
 export const AT_NAME: Record<At, string> = { MOVE_IN: 'Move-in', MOVE_OUT: 'Move-out' };

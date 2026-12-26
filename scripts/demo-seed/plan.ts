@@ -1,4 +1,4 @@
-import { addMonths, monthKey, monthStart } from '../../src/lib/ledger/core';
+import { addMonths, monthKey, monthStart, startOfUtcDay } from '../../src/lib/ledger/core';
 
 export type DemoProperty = {
   slug: string;
@@ -80,6 +80,7 @@ export type PlannedUnit = { id: string; propertySlug: string; number: string; in
 
 export function planPortfolio(seed: number, now: Date) {
   const random = prng(seed);
+  const today = startOfUtcDay(now);
   const currentMonth = monthKey(now);
   const horizon = monthStart(addMonths(currentMonth, 3));
   const units: PlannedUnit[] = [];
@@ -117,11 +118,11 @@ export function planPortfolio(seed: number, now: Date) {
         const endDate = new Date(after.getTime() - 86_400_000);
         const idForLease = `demo-lease-${property.slug}-${index + 1}-${cycle + 1}`;
         // Leases still to come are drafts here; next.ts says how far each of them is.
-        const status = startDate > now ? 'DRAFT' : endDate < now ? 'ENDED' : 'ACTIVE';
+        const status = startDate > now ? 'DRAFT' : endDate < today ? 'ENDED' : 'ACTIVE';
         leases.push({ id: idForLease, unitId: id, tenantId, startDate, endDate, rentCents, status, renewal, cycle });
         const gap = renewal ? 0 : pickInt(random, 0, 3);
         next = addMonths(next, duration + gap);
-        if (vacant && endDate < now && monthStart(next) > now) break;
+        if (vacant && endDate < today && monthStart(next) > now) break;
       }
     }
   }

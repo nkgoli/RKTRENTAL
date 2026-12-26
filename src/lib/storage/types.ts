@@ -3,7 +3,14 @@ import type { AuthRole } from '@/lib/auth/session';
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
-export type FileTargetKind = 'lease' | 'property' | 'unit' | 'expense' | 'condition' | 'deduction';
+export type FileTargetKind =
+  | 'lease'
+  | 'property'
+  | 'unit'
+  | 'expense'
+  | 'condition'
+  | 'deduction'
+  | 'message';
 export interface FileTarget {
   kind: FileTargetKind;
   id: string;
@@ -70,6 +77,8 @@ export interface StoredDocument {
   conditionEntryId?: string | null;
   /** What shows the cost of something taken off a deposit. */
   depositDeductionId?: string | null;
+  /** What came with a message. */
+  messageId?: string | null;
   kind: DocumentKindValue;
   name: string;
   storageKey: string;

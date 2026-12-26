@@ -36,7 +36,7 @@ const TABLE: Record<string, Whose | ((row: Row, rows: Rows) => Whose)> = {
     if (row.expenseId || row.depositDeductionId || isOne('DepositReturn', 'letterId')) return MONEY;
     if (isOne('MaintenancePhoto', 'documentId')) return REPAIRS;
     if (row.conditionEntryId) return ALL;
-    return row.leaseId || row.kind !== 'PHOTO' ? LEASING : ALL;
+    return row.leaseId || row.messageId || row.kind !== 'PHOTO' ? LEASING : ALL;
   },
 
   MaintenanceRequest: REPAIRS,
@@ -55,6 +55,11 @@ const TABLE: Record<string, Whose | ((row: Row, rows: Rows) => Whose)> = {
   LeaseEvent: ({ area }) => (area ? 'managers' : LEASING),
   RenewalOffer: LEASING,
   TenantNote: LEASING,
+  Conversation: LEASING,
+  ConversationTenant: LEASING,
+  ConversationReader: LEASING,
+  ConversationMessage: LEASING,
+  Message: LEASING,
   Application: LEASING,
   ApplicationGroup: LEASING,
   ApplicationInvitation: LEASING,

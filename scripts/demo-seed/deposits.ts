@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
+import type { Person } from '../../src/lib/auth/person';
 import type { At } from '../../src/lib/condition/core';
-import type { Person } from '../../src/lib/condition/store';
 import { isoDay } from '../../src/lib/deposits/core';
 import { tellStatement } from '../../src/lib/deposits/news';
 import { sendStatement } from '../../src/lib/deposits/send';

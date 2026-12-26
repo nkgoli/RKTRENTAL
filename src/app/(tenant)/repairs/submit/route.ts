@@ -1,5 +1,6 @@
 import { getSession } from '@/lib/auth/server-session';
 import { addRequestPhoto, createRequestAsTenant, MaintenanceError } from '@/lib/maintenance';
+import { repairWritten } from '@/lib/maintenance/news';
 import { findTenantLeaseForPortal } from '@/lib/tenant-portal';
 import {
   composeDescription,
@@ -66,6 +67,7 @@ export async function POST(request: Request) {
         lost = true;
       }
     }
+    repairWritten(session, created.id, { atOnce: true });
     return reported(lost ? 'photo-failed' : 'submitted');
   } catch (error) {
     if (error instanceof MaintenanceError) return back('invalid');

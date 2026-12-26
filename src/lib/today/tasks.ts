@@ -16,6 +16,7 @@ import { byNumber } from '@/lib/homes/plan';
 import type { Building, Home, Homes } from '@/lib/homes/types';
 import { dateFormat } from '@/lib/date-format';
 import type { RepairStage } from '@/lib/maintenance/stages';
+import { inboxPath, PLACE, type Waiting } from '@/lib/messages/core';
 
 /** Everything that waits for the one who looks, and what comes next. */
 export type Today = {
@@ -24,6 +25,8 @@ export type Today = {
   homes: Homes;
   /** Leases that wait for their own signature. */
   toSign: { lease: string; home: string; who: string; sent: string }[];
+  /** What tenants wrote and nobody has read yet, the newest first. */
+  messages: Waiting[];
   /** What went wrong with the automatic emails. */
   trouble: string | null;
   /** Nothing has been rented out here yet. */
@@ -94,6 +97,7 @@ export const AHEAD_DAYS = 30;
 const RANKS = [
   'urgent',
   'late',
+  'message',
   'visited',
   'repair',
   'asked',
@@ -283,8 +287,13 @@ function tasksAt(
   return { now, next };
 }
 
+const whereIs = (homes: Homes, id: string | undefined): [Building, Home] | undefined =>
+  homes.buildings
+    .flatMap((building) => building.homes.map((home): [Building, Home] => [building, home]))
+    .find(([, home]) => home.id === id);
+
 /** What waits now, the most pressing first, and what comes in the next days, by its day. */
-export function tasksOf({ who, homes, toSign, trouble, starting, online }: Today): {
+export function tasksOf({ who, homes, toSign, messages, trouble, starting, online }: Today): {
   now: Task[];
   next: Task[];
 } {
@@ -302,7 +311,10 @@ export function tasksOf({ who, homes, toSign, trouble, starting, online }: Today
       ),
   );
   const now = all.flatMap((tasks) => tasks.now);
-  const add = (key: 'stripe' | 'mail', about: Pick<Task, 'mark' | 'what' | 'where' | 'act'>) =>
+  const add = (
+    key: 'message' | 'stripe' | 'mail',
+    about: Pick<Task, 'mark' | 'what' | 'where' | 'act'> & Partial<Task>,
+  ) =>
     now.push({
       key,
       rank: RANKS.indexOf(key),
@@ -313,6 +325,28 @@ export function tasksOf({ who, homes, toSign, trouble, starting, online }: Today
       done: null,
       ...about,
     });
+  // However many there are, they are read in the same place.
+  if (messages.length) {
+    const [{ members, by, home, text }] = messages;
+    const [building, theirs] = (!home?.left && whereIs(homes, home?.unitId)) || [];
+    const day = messages.at(-1)!.at.slice(0, 10);
+    const about = { mark: 'plain', day, when: ago(day, homes.today) } as const;
+    if (messages.length === 1)
+      add('message', {
+        ...about,
+        home: theirs ?? null,
+        what: `Message from ${by}`,
+        where: [building?.name ?? home?.name ?? '', text].filter(Boolean),
+        act: { label: 'Reply', href: inboxPath('LANDLORD', members) },
+      });
+    else
+      add('message', {
+        ...about,
+        what: 'New messages',
+        where: [...new Set(messages.map(({ by }) => by))].slice(0, 5),
+        act: { label: 'Read', href: PLACE.LANDLORD },
+      });
+  }
   // One of the first steps says the same.
   if (online?.step === 'details' && !starting)
     add('stripe', {

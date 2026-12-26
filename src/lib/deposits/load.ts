@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { Person } from '@/lib/condition/store';
+import type { Person } from '@/lib/auth/person';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
 import type { Cents } from '@/lib/ledger/core';

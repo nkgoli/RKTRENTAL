@@ -1,5 +1,6 @@
 ﻿import { getSession } from '@/lib/auth/server-session';
 import { addRequestComment, MaintenanceError } from '@/lib/maintenance';
+import { repairWritten } from '@/lib/maintenance/news';
 
 export const runtime = 'nodejs';
 const redirectTo = (path: string) =>
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
   let notice = 'commented';
   try {
     await addRequestComment(session, requestId, String(form.get('comment') ?? ''));
+    repairWritten(session, requestId);
   } catch (error) {
     if (!(error instanceof MaintenanceError)) throw error;
     notice = 'comment-failed';

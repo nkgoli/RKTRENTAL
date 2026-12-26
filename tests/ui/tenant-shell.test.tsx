@@ -26,7 +26,10 @@ const bar = () => within(screen.getByRole('banner'));
 const links = () =>
   bar()
     .queryAllByRole('link')
-    .map((link) => [link.getAttribute('aria-label'), link.getAttribute('href')]);
+    .map((link) => [
+      link.getAttribute('aria-label') ?? link.textContent!.trim(),
+      link.getAttribute('href'),
+    ]);
 
 beforeEach(() => {
   pathname = '/home';
@@ -35,12 +38,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('the bar above a tenant’s pages', () => {
-  it('says on Home what their home is called, and has a call, a message and their account', () => {
+  it('says on Home what their home is called, and has a call, messages and their account', () => {
     show();
     expect(bar().getByRole('heading', { level: 1 }).textContent).toBe('Cedar Row 6');
     expect(links()).toEqual([
       ['Call Jordan Mills', 'tel:5125550100'],
-      ['Message Jordan Mills', 'mailto:jordan@example.test'],
+      ['Messages', '/messages'],
     ]);
     fireEvent.click(bar().getByRole('button', { name: 'Account menu · AR' }));
     expect(bar().getByText('Alex Rivera')).toBeTruthy();
@@ -48,9 +51,21 @@ describe('the bar above a tenant’s pages', () => {
     expect(bar().getByRole('button', { name: 'Sign out' })).toBeTruthy();
   });
 
+  it('says how much is unread', () => {
+    for (const [unread, says] of [
+      [0, 'Messages'],
+      [2, 'Messages 2 unread'],
+      [140, 'Messages 99+ unread'],
+    ] as const) {
+      show({ unread });
+      expect(links()[1]).toEqual([says, '/messages']);
+      cleanup();
+    }
+  });
+
   it('leaves out a call that nobody could take, and is still a page without a lease', () => {
-    show({ manager: { ...manager, phone: null } });
-    expect(links()).toEqual([['Message Jordan Mills', 'mailto:jordan@example.test']]);
+    show({ manager: { ...manager, phone: null, email: null } });
+    expect(links()).toEqual([['Messages', '/messages']]);
     cleanup();
     show({ manager: undefined, home: undefined, emailNotices: undefined });
     expect(links()).toEqual([]);
@@ -64,6 +79,7 @@ describe('the bar above a tenant’s pages', () => {
     ['/lease', 'Lease'],
     ['/repairs', 'Repairs'],
     ['/repairs/new', 'Report a repair'],
+    ['/messages', 'Messages'],
   ])('says where they are on %s, with the way back to Home', (path, title) => {
     pathname = path;
     show();

@@ -1,5 +1,5 @@
 import { getSession } from '@/lib/auth/server-session';
-import { personOf } from '@/lib/condition/store';
+import { personOf } from '@/lib/auth/person';
 import { previewLetter } from '@/lib/deposits/send';
 import { fileResponse } from '@/lib/storage/http';
 

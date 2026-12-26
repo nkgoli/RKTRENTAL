@@ -242,6 +242,18 @@ describe('one home', () => {
     expect(panel('Maple Court 1A').getByRole('button', { name: 'Assign' })).toBeTruthy();
   });
 
+  it('leads to the messages with each of the tenants, and with all of them', () => {
+    const sam = { id: 'sam', name: 'Sam Reed', phone: null, email: null };
+    const shared = home('1a', { people: [...ending.people, sam] });
+    show('/properties?home=1a', homesOf(building([shared])));
+    const way = (name: string) =>
+      panel('Maple Court 1A').getByRole('link', { name }).getAttribute('href');
+    expect(way('Message Kim Lee')).toBe('/inbox?with=kim');
+    // Nobody needs an email address for that.
+    expect(way('Message Sam Reed')).toBe('/inbox?with=sam');
+    expect(panel('Maple Court 1A').queryByRole('link', { name: /^Email/ })).toBeNull();
+  });
+
   it('finishes a renewal that was started, and says who comes next', () => {
     const next = { id: 'n', from: '2027-02-01', to: '2028-01-31', same: true, who: 'Kim' };
     const draft = { id: 'd1', from: '2027-02-01', who: 'Kim Lee', edited: TODAY };
@@ -745,6 +757,11 @@ describe('for a helper', () => {
     // Who lives there and how to reach them, without the page about them.
     expect(panel(one).getByRole('link', { name: 'Call Alex Rivera' })).toBeTruthy();
     expect(panel(one).queryByRole('link', { name: 'Alex Rivera' })).toBeNull();
+    expect(panel(one).queryByRole('link', { name: /^Message/ })).toBeNull();
+    for (const name of ['Email', 'Email Alex Rivera'])
+      expect(panel(one).getByRole('link', { name }).getAttribute('href')).toBe(
+        'mailto:alex@example.com',
+      );
     // Nobody lives here, and it can still need a repair.
     await userEvent.click(tile(/1B/));
     expect(buttons(panel('Maple Court 1B')).slice(1, 2)).toEqual(['New repair']);
@@ -780,6 +797,9 @@ describe('for a helper', () => {
     const one = 'Maple Court 2B';
     expect(panel(one).getByRole('link', { name: 'Dana Das' }).getAttribute('href')).toBe(
       '/tenants/dana',
+    );
+    expect(panel(one).getByRole('link', { name: 'Message Dana Das' }).getAttribute('href')).toBe(
+      '/inbox?with=dana',
     );
     expect(sections(one)).toEqual(['Rent', 'Lease']);
     expect(more(one)).toEqual(['Details', 'All leases', 'Moving out', 'Photos']);

@@ -211,23 +211,27 @@ export const signedMail = ({
 
 // ------------------------------------------------------------------- to tenants, by themselves
 
-type Notice = {
+type Reader = {
   name: string;
-  /** Their home. */
-  place: string;
   /** The app's address, for somebody who can sign in there; null for somebody who can't. */
   origin: string | null;
   from: string;
 };
+type Notice = Reader & {
+  /** Their home. */
+  place: string;
+};
 
 /** Who it is from and for, and the one thing to do. */
-const button = ({ name, origin, from }: Notice, label: string, path: string) => ({
+const button = ({ name, origin, from }: Reader, label: string, path: string) => ({
   name,
   from,
   ...(origin && { action: { label, url: `${origin}${path}` } }),
 });
 /** What most of these end with. */
-const ending = (notice: Notice, label: string, path: string) => ({
+/** Without a login, the email is all they have. */
+const BY_EMAIL = 'To answer, reply to this email.';
+const ending = (notice: Reader, label: string, path: string) => ({
   ...button(notice, label, path),
   ...(notice.origin && {
     footer: 'To stop these emails, turn off Email notices in your account menu.',
@@ -246,6 +250,38 @@ type Applying = {
   /** The landlord. */
   from: string;
 };
+
+/** What somebody wrote, to whoever hasn't read it in the app by then. */
+export const messageMail = ({
+  by,
+  home,
+  everyoneAt,
+  text,
+  files,
+  path,
+  ...notice
+}: Reader & {
+  by: string;
+  /** For the landlord: where they live. */
+  home?: string | null;
+  /** The building, where it went to every home of it. */
+  everyoneAt?: string | null;
+  text: string[];
+  /** What came with it: "2 photos, Lease.pdf". */
+  files: string;
+  path: string;
+}): MailContent => ({
+  subject: `Message from ${by}${home ? `, ${home}` : ''}`,
+  heading: `Message from ${by}`,
+  text,
+  facts: [
+    ...(home ? [{ label: 'Home', value: home }] : []),
+    ...(everyoneAt ? [{ label: 'To', value: `Everyone at ${everyoneAt}` }] : []),
+    ...(files ? [{ label: 'Files', value: files }] : []),
+  ],
+  ...ending(notice, 'Reply', path),
+  ...(!notice.origin && { note: BY_EMAIL }),
+});
 
 /**
  * The link to apply for a home. Somebody who asked for it on the home's page gets no name in it:
@@ -458,6 +494,75 @@ export function repairMail({
     ...ending(notice, 'View repair', `/repairs#request-${requestId}`),
   };
 }
+
+type RepairNews = Reader & {
+  title: string;
+  home: string;
+  /** Who wrote it. */
+  by: string;
+  text: string[];
+  path: string;
+};
+
+/** To whoever does repairs: a tenant has reported one. */
+export const newRepairMail = ({
+  title,
+  home,
+  by,
+  text,
+  urgent,
+  category,
+  where,
+  priority,
+  entry,
+  photos,
+  path,
+  ...notice
+}: RepairNews & {
+  urgent: boolean;
+  category: string | null;
+  where: string | null;
+  priority: string;
+  /** Whether somebody may come in without them. */
+  entry: string | null;
+  photos: number;
+}): MailContent => ({
+  subject: `${urgent ? 'Urgent' : 'New'} repair: ${title}, ${home}`,
+  heading: urgent ? 'Urgent repair' : 'New repair',
+  text,
+  facts: [
+    { label: 'Home', value: home },
+    { label: 'From', value: by },
+    ...(where ? [{ label: 'Room', value: where }] : []),
+    ...(category ? [{ label: 'Type', value: category }] : []),
+    { label: 'Priority', value: priority },
+    ...(entry ? [{ label: 'Entry', value: entry }] : []),
+    ...(photos ? [{ label: 'Photos', value: `${photos}` }] : []),
+  ],
+  mark: urgent ? 'late' : 'fix',
+  ...ending(notice, 'View repair', path),
+});
+
+/** What the other side wrote about a repair. */
+export const repairCommentMail = ({
+  title,
+  home,
+  by,
+  text,
+  path,
+  ...notice
+}: RepairNews): MailContent => ({
+  subject: `Comment from ${by}: ${title}`,
+  heading: `Comment from ${by}`,
+  text,
+  facts: [
+    { label: 'Repair', value: title },
+    { label: 'Home', value: home },
+  ],
+  mark: 'fix',
+  ...ending(notice, 'Reply', path),
+  ...(!notice.origin && { note: BY_EMAIL }),
+});
 
 /** To the other side, once somebody has said that the photos and notes of a home are right. */
 export function conditionMail({

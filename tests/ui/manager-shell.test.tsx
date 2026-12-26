@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ManagerShell } from '@/components/shell/ManagerShell';
 import { MANAGER_PAGES } from '@/components/shell/nav';
 import { PageHeader } from '@/components/shell/PageHeader';
+import type { Area } from '@/lib/auth/areas';
 import type { DetailErrors, OwnDetails } from '@/lib/auth/own-details';
 
 let pathname = '/dashboard';
@@ -77,6 +78,30 @@ describe('the places', () => {
 });
 
 describe('the head of a page', () => {
+  it('have the messages beside them, with how many are unread', () => {
+    const inbox = (role: string, ...areas: Area[]) => {
+      cleanup();
+      const user = { role, areas, name: 'Robin Hale', email: 'robin@example.com', initials: 'RH' };
+      render(
+        <ManagerShell user={user} unread={<b>3</b>}>
+          content
+        </ManagerShell>,
+      );
+      const link = screen.queryByRole('link', { name: /^Messages/ });
+      return link && [link.textContent, link.getAttribute('href'), link.ariaCurrent];
+    };
+    expect(inbox('MANAGER')).toEqual(['Messages 3', '/inbox', null]);
+    expect(inbox('HELPER', 'LEASING')).toEqual(['Messages 3', '/inbox', null]);
+    expect(inbox('HELPER', 'REPAIRS', 'MONEY')).toBeNull();
+    pathname = '/inbox';
+    // The page itself says which.
+    expect(inbox('MANAGER')).toEqual(['Messages ', '/inbox', 'page']);
+    // It belongs to none of the places.
+    for (const nav of [main(), tabs()])
+      expect(nav.getAllByRole('link').some((link) => link.ariaCurrent)).toBe(false);
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  });
+
   it('names the page and leads back to its place', () => {
     const { rerender } = render(ui());
     for (const [path, title, back] of [
@@ -205,6 +230,8 @@ describe('the account', () => {
       [saved],
     ]);
 
+    // Not while it still says "Saving…": React would put off what is drawn now.
+    await dialog.findByText('Save');
     rerender(shell(saved));
     fireEvent.click(menu);
     expect(screen.getByText('Mills Homes')).toBeTruthy();

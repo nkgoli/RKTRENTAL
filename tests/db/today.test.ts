@@ -1,9 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { smallLease } from '../lease-create/small-lease';
-import { manager } from '../support/team';
+import { helper, manager } from '../support/team';
 import { createDraft, createHome } from './home';
 import { createLandlord, d } from './landlord';
+import { messageLandlord } from './message-landlord';
 import { rolledBack } from './rolled-back';
 
 vi.mock('@/lib/notifications/history', () => ({ emailTrouble: async () => null }));
@@ -117,5 +118,40 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('Today (PostgreSQL)', ()
         ['Lease to finish', 'From Jan 15', { label: 'Open', href: `/leases/new?draft=${leaseId}` }],
       ]);
       expect(tasksOf(await readToday(viewer, d('2026-12-01'), client)).now).toEqual([]);
+    }));
+
+  it('has the messages that wait, for whoever writes to the tenants', () =>
+    rolledBack(prisma, async (client) => {
+      const o = await messageLandlord(client, now);
+      const { organizationId, jordan, alex, dana, kim } = o;
+      const tasks = async (viewer: Parameters<typeof readToday>[0], minutes = 60) =>
+        tasksOf(await readToday(viewer, o.after(minutes), client)).now.filter(
+          ({ key }) => key === 'message',
+        );
+      const viewer = { ...manager(organizationId), subjectId: jordan.id };
+      expect(await tasks(viewer)).toEqual([]);
+      await o.write(alex, [alex], 'The heating is off.');
+      expect(await tasks(viewer)).toMatchObject([
+        {
+          what: 'Message from Alex Rivera',
+          where: ['Maple Court', 'The heating is off.'],
+          act: { label: 'Reply', href: `/inbox?with=${alex.id}` },
+        },
+      ]);
+      await o.write(kim, [dana, kim], 'Is the pool open?', 1);
+      expect(await tasks(viewer)).toMatchObject([
+        {
+          what: 'New messages',
+          where: ['Kim Lee', 'Alex Rivera'],
+          act: { label: 'Read', href: '/inbox' },
+        },
+      ]);
+      const hope = { ...helper(organizationId, 'LEASING'), subjectId: jordan.id };
+      expect(await tasks(hope)).toHaveLength(1);
+      const hank = { ...helper(organizationId, 'REPAIRS', 'MONEY'), subjectId: jordan.id };
+      expect(await tasks(hank)).toEqual([]);
+      for (const people of [[alex], [dana, kim]])
+        await o.write(jordan, people, 'I’ll look at it.', 2);
+      expect(await tasks(viewer)).toEqual([]);
     }));
 });

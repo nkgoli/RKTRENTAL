@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { PDFDocument } from 'pdf-lib';
 import sharp from 'sharp';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { personOf, type Person } from '@/lib/auth/person';
 import { conditionOf, conditionsIn, loadCondition } from '@/lib/condition/load';
 import { tellConfirmed } from '@/lib/condition/news';
 import { conditionFile } from '@/lib/condition/pdf';
@@ -10,11 +11,9 @@ import {
   addPhoto,
   addRoom,
   confirmReport,
-  personOf,
   removeEntry,
   removeRoom,
   renameRoom,
-  type Person,
 } from '@/lib/condition/store';
 import { printedText } from '../support/pdf';
 import { d } from './landlord';

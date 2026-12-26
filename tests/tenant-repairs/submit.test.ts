@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   lease: vi.fn(),
   create: vi.fn(),
   photo: vi.fn(),
+  tell: vi.fn(),
 }));
 vi.mock('@/lib/auth/server-session', () => ({ getSession: mocks.session }));
 vi.mock('@/lib/tenant-portal', () => ({ findTenantLeaseForPortal: mocks.lease }));
@@ -12,6 +13,7 @@ vi.mock('@/lib/maintenance', () => ({
   addRequestPhoto: mocks.photo,
   MaintenanceError: class MaintenanceError extends Error {},
 }));
+vi.mock('@/lib/maintenance/news', () => ({ repairWritten: mocks.tell }));
 import { MaintenanceError } from '@/lib/maintenance';
 import { POST } from '@/app/(tenant)/repairs/submit/route';
 beforeEach(() => {
@@ -78,6 +80,7 @@ it('rejects missing lease, excessive count and non-image files before mutation',
     ),
   ).toBe('/repairs/new?notice=bad-photo');
   expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.tell).not.toHaveBeenCalled();
 });
 it.each([
   ['the repair', new MaintenanceError('Choose an image file')],
@@ -90,6 +93,12 @@ it.each([
   expect(response.headers.get('Location')).toBe('/repairs?notice=photo-failed');
   expect(mocks.create).toHaveBeenCalledTimes(1);
   expect(mocks.photo).toHaveBeenCalledTimes(3);
+  // The landlord hears of it at once, and of whatever photos it has.
+  expect(mocks.tell).toHaveBeenCalledExactlyOnceWith(
+    { role: 'TENANT', tenantId: 'own' },
+    'created',
+    { atOnce: true },
+  );
   expect(log).toHaveBeenCalledWith('A photo of a repair could not be kept', refusal);
   log.mockRestore();
 });

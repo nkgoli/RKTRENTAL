@@ -32,9 +32,12 @@ type Unit = {
 const called = ({ property }: Pick<Unit, 'property'>, no: string) =>
   no ? `${property.name} ${no}` : property.name;
 
-/** What a home is called where no other one of its building is mentioned. */
+/** What stands on its tile where no other one of its building is mentioned. A house has no number. */
+export const homeNo = ({ number, isImplicit }: Pick<Unit, 'number' | 'isImplicit'>): string =>
+  isImplicit ? '' : tileNumbers([number])[0];
+/** What it is called there. */
 export const homeName = (unit: Pick<Unit, 'number' | 'isImplicit' | 'property'>): string =>
-  called(unit, unit.isImplicit ? '' : tileNumbers([unit.number])[0]);
+  called(unit, homeNo(unit));
 
 /** What homes are called: "Cedar Row 6", and a house by its own name. By the unit's id. */
 export function homeNames(units: readonly Unit[]): Map<string, { no: string; name: string }> {

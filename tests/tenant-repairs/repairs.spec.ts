@@ -106,7 +106,7 @@ test('Alex reports a repair with a photo, then follows the manager status change
   await expect(
     manager.getByRole('status').filter({ hasText: 'Repair saved.' }).first(),
   ).toBeVisible();
-  const comment = manager.getByRole('textbox', { name: 'Add a comment', exact: true });
+  const comment = manager.getByRole('textbox', { name: 'Comment to Alex', exact: true });
   await comment.fill('Vendor visit confirmed.');
   await manager.getByRole('button', { name: 'Post comment', exact: true }).click();
   // The box has the same words in it until the comment is saved.

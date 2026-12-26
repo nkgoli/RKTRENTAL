@@ -14,6 +14,7 @@ Set `ROCKETRENTAL_AUTH_SECRET` to a random value of at least 32 characters for a
 - Every page, server action and API route starts with a guard from `access.ts` of its own: `requireArea('MONEY')` (one of those named is enough), `requireTeam()` or `requireManagerRole()`. `tests/auth/areas.test.ts` compares each page's guard with the table.
 - `may(who, 'MONEY')` decides within a page. What somebody may not see is left out on the server, before it is sent to the browser: `homesFor` (`src/lib/homes/seen.ts`), `listedFor` (`src/lib/storage/lists.ts`), `organizationTenants(…, { money })`.
 - `WayTo` and `forWhom` show a link only to whoever can open the page.
+- `personOf` (`person.ts`) is who somebody is where landlord and tenant write in the same place, a condition report or a conversation: one of the landlord's team, or a tenant. It is null for whoever has no part in it.
 - A note on a lease has an `area` when it isn't for everybody who can open the lease: what was paid, changed or waived has `MONEY`.
 - `tests/isolation` tries every action and every page as each of them. `work.ts` there says for every table and column whose work it is; what a helper must not be told is looked for in each answer.
 

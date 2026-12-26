@@ -41,7 +41,7 @@
   font-size: 13px;
   line-height: 18px;
 }
-.viewer button {
+.viewer :is(button, header a) {
   display: grid;
   place-items: center;
   width: 48px;
@@ -53,10 +53,10 @@
   color: inherit;
   cursor: pointer;
 }
-.viewer button:hover:not(:disabled) {
+.viewer :is(button:hover:not(:disabled), header a:hover) {
   background: rgb(255 255 255 / 0.16);
 }
-.viewer :is(button, .large):focus-visible {
+.viewer :is(button, a, .large):focus-visible {
   outline-color: #ffffff;
 }
 .viewer .large:focus-visible {

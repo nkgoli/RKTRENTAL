@@ -20,8 +20,8 @@ Everything starts here, and the arrow at the top of every other page leads back.
   way from your bank is blue, paid is green. The button leads to paying it.
 - Below are your lease, the repairs that are open, your last payments and your
   files. A lease to sign, or the offer of a new one, is there as well.
-- The phone and the speech bubble at the top call or write to your manager. The
-  phone is there once your manager has given a number.
+- The phone at the top calls your manager, once they have given a number. The
+  speech bubble opens your messages and says how many are new.
 
 ## Paying rent (`/pay`)
 
@@ -121,16 +121,30 @@ back. **Home** leads there around both days, and **Your lease** at any time.
   doesn't lock, and call your manager too.
 - Follow how far it is: Received -> Scheduled -> In progress -> Done. Once a day
   is booked, it says which. Your manager's updates are below it, and you can
-  write back there.
+  write back there. You are emailed when your manager writes something.
 - A repair you phoned in is listed here as well once your manager has entered
   it in your name.
+
+## Messages (`/messages`)
+
+- Write to your manager, with up to 5 photos, PDFs or Word files. The paper clip
+  adds them. What you wrote can't be changed or taken back.
+- If you share your home, **You and** the others is read by everybody who lives
+  there. **Only you** is between you and your manager.
+- New messages appear while the page is open. If you haven't read one, you get it
+  by email.
+- **Not sent** means that your message hasn't arrived. **Try again** sends it, and
+  it arrives only once.
+- For something that is broken, use **Report a repair** instead.
 
 ## Emails
 
 You are emailed when a lease is ready to sign and when everyone has signed it.
-Your manager can also email or text you about overdue rent, and can turn on
-emails about rent that is due or late, news of your repairs and the end of
-your lease. One comes when your manager has confirmed how your home was as you
-moved in or out. **Email notices** in your account menu stops those; the emails you
-need to sign in or to sign a lease still come, and so does what you have to know
-about your autopay. In sandbox/demo deployments nothing is emailed.
+A message you haven't read is emailed to you, and so is what your manager writes
+about a repair of yours. Your manager can also email or text you about overdue
+rent, and can turn on emails about rent that is due or late, how far your repairs
+are and the end of your lease. One comes when your manager has confirmed how your
+home was as you moved in or out. **Email notices** in your account menu stops all
+of those; the emails you need to sign in or to sign a lease still come, and so
+does what you have to know about your autopay. In sandbox/demo deployments nothing
+is emailed.

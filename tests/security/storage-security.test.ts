@@ -142,6 +142,7 @@ describe('owner and tenant document access', () => {
     const deductionExists = vi.fn(
       async ({ ownerId }: { ownerId?: string }) => ownerId === owner.subjectId,
     );
+    const messageExists = vi.fn(async () => true);
     const access = createFileAccess({
       leaseExists,
       propertyExists,
@@ -149,6 +150,7 @@ describe('owner and tenant document access', () => {
       expenseExists,
       conditionExists,
       deductionExists,
+      messageExists,
     });
     expect(await access.canAccessTarget(owner, { kind: 'lease', id: 'lease-1' })).toBe(true);
     expect(await access.canAccessTarget(owner, { kind: 'property', id: 'property-1' })).toBe(true);
@@ -156,6 +158,9 @@ describe('owner and tenant document access', () => {
     expect(await access.canAccessTarget(owner, { kind: 'expense', id: 'expense-1' })).toBe(true);
     expect(await access.canAccessTarget(owner, { kind: 'condition', id: 'entry-1' })).toBe(true);
     expect(await access.canAccessTarget(owner, { kind: 'deduction', id: 'paint-1' })).toBe(true);
+    // What a tenant and a manager write to each other is between them.
+    expect(await access.canAccessTarget(owner, { kind: 'message', id: 'message-1' })).toBe(false);
+    expect(messageExists).not.toHaveBeenCalled();
     expect(leaseExists).toHaveBeenCalledWith({
       leaseId: 'lease-1',
       organizationId: 'org-1',
@@ -173,6 +178,7 @@ describe('owner and tenant document access', () => {
       expenseExists: async () => true,
       conditionExists: async () => true,
       deductionExists: async () => true,
+      messageExists: async () => true,
     });
     const adapter = {
       driver: 'memory',
@@ -228,6 +234,7 @@ describe('owner and tenant document access', () => {
       expenseExists: async () => false,
       conditionExists: async () => false,
       deductionExists: async () => false,
+      messageExists: async () => false,
     });
     const files = new FileService(
       {

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import sharp from 'sharp';
+import type { Person } from '@/lib/auth/person';
 import type { At } from '@/lib/condition/core';
-import { startReport, type Person } from '@/lib/condition/store';
+import { startReport } from '@/lib/condition/store';
 import { createLandlord, d } from './landlord';
 import { memory } from './listing-landlord';
 

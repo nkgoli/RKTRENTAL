@@ -4,11 +4,11 @@ import { createContext, useContext, useEffect } from 'react';
 import styles from './shell.module.css';
 
 /** A count beside the name of a place. */
-export const Count = ({ count }: { count: number }) =>
+export const Count = ({ count, what = 'waiting' }: { count: number; what?: string }) =>
   count > 0 ? (
     <span className={styles.count}>
       {count > 99 ? '99+' : count}
-      <span className="sr-only"> waiting</span>
+      <span className="sr-only"> {what}</span>
     </span>
   ) : null;
 

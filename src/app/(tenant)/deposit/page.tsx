@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { TenantDeposit } from '@/components/deposit/TenantDeposit';
 import { requireTenantRole } from '@/lib/auth/access';
-import { personOf } from '@/lib/condition/store';
+import { personOf } from '@/lib/auth/person';
 import { loadTenantDeposit } from '@/lib/deposits/load';
 
 export const dynamic = 'force-dynamic';

@@ -1,6 +1,8 @@
-import type { At, ConditionLine, Side } from '@/lib/condition/core';
+import type { Side } from '@/lib/auth/person';
+import type { At, ConditionLine } from '@/lib/condition/core';
 import type { DepositLine } from '@/lib/deposits/core';
 import type { Building, Home, HomeLease, Homes, OpenRepair } from '@/lib/homes/types';
+import type { Waiting } from '@/lib/messages/core';
 import type { Today } from '@/lib/today/tasks';
 
 export const TODAY = '2026-12-24';
@@ -120,6 +122,17 @@ export const repair = (id: string, over: Partial<OpenRepair> = {}): OpenRepair =
   ...over,
 });
 
+/** What a tenant wrote that nobody has read. */
+export const message = (over: Partial<Waiting> = {}): Waiting => ({
+  members: 't-1a',
+  names: ['Alex Rivera'],
+  home: { unitId: '1a', name: 'Maple Court 1A', no: '1A', left: false },
+  by: 'Alex Rivera',
+  text: 'When does the painter come?',
+  at: '2026-12-23T16:00:00.000Z',
+  ...over,
+});
+
 /** Homes side by side on one floor. */
 export const building = (homes: Home[], over: Partial<Building> = {}): Building => ({
   id: 'maple',
@@ -139,6 +152,7 @@ export const today = (homes: Homes, over: Partial<Today> = {}): Today => ({
   who: { role: 'MANAGER' },
   homes,
   toSign: [],
+  messages: [],
   trouble: null,
   starting: false,
   online: null,

@@ -1,7 +1,7 @@
 'use server';
 
 import { requireArea, requireRole } from '@/lib/auth/access';
-import { personOf, type Person } from '@/lib/condition/store';
+import { personOf, type Person } from '@/lib/auth/person';
 import {
   DepositError,
   parseAddress,

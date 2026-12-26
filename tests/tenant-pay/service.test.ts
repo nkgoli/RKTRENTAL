@@ -222,10 +222,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
         ach: await landlord.method(tenantId, 'ach'),
         card: await landlord.method(tenantId, 'card'),
       };
-      const pay = (amountCents: number, method: 'ach' | 'card' = 'ach') =>
+      const pay = (amountCents: number, method: 'ach' | 'card' = 'ach', at = now) =>
         payRent(
           { organizationId, tenantId, leaseId, amountCents, paymentMethodId: methods[method] },
-          { client: prisma, provider, now },
+          { client: prisma, provider, now: at },
         );
       /** What the Pay page lets them pay, and what it says is on its way. */
       const due = async () => {
@@ -281,7 +281,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)
         prisma,
       );
       expect(await due()).toEqual([185_000, 0]);
-      expect(await pay(185_000)).toMatchObject({ status: 'PENDING', duplicate: false });
+      const later = new Date(now.getTime() + 60_000);
+      expect(await pay(185_000, 'ach', later)).toMatchObject({
+        status: 'PENDING',
+        duplicate: false,
+      });
       expect((await payments()).map(({ status }) => status)).toEqual(['FAILED', 'PENDING']);
     });
   });

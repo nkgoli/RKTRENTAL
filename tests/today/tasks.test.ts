@@ -7,6 +7,7 @@ import {
   deposit,
   home,
   homesOf,
+  message,
   repair,
   today,
   TODAY,
@@ -214,6 +215,61 @@ describe('what waits', () => {
     });
     expect(now[1].where).toEqual(['Maple Court', 'Mia Chen']);
     expect(next).toEqual([]);
+  });
+
+  it('is a message, right after the rent that is late', () => {
+    const { now } = listed(
+      [
+        home('1a'),
+        late('2a', '2026-12-05'),
+        home('2b', { repairs: [broken('door', { status: 'ASSIGNED', bookedFor: '2026-12-01' })] }),
+      ],
+      { messages: [message()] },
+    );
+    expect(lines(now)).toEqual([
+      '2A | $997.50 late | 19 days | Remind',
+      '1A | Message from Alex Rivera | Yesterday | Reply',
+      '2B | door | Dec 1 | Done',
+    ]);
+    expect(now[1]).toMatchObject({
+      where: ['Maple Court', 'When does the painter come?'],
+      act: { href: '/inbox?with=t-1a' },
+      mark: 'plain',
+    });
+    expect(waitingIn(now)).toBe(3);
+  });
+
+  it('is a message of somebody who has moved out, or never lived here', () => {
+    const shared = { unitId: '1a', name: 'Maple Court 1A', no: '1A', left: true };
+    const { now } = listed([home('1a')], { messages: [message({ home: shared })] });
+    // Somebody else lives there now.
+    expect(now[0].home).toBeNull();
+    expect(now[0].where).toEqual(['Maple Court 1A', 'When does the painter come?']);
+    const [alone] = listed([], { messages: [message({ home: null })] }).now;
+    expect(alone.home).toBeNull();
+    expect(alone.where).toEqual(['When does the painter come?']);
+  });
+
+  it('is one line for several messages, since the one that has waited longest', () => {
+    const from = (by: string, day: string) =>
+      message({ members: by, names: [by], by, at: `2026-12-${day}T09:00:00.000Z` });
+    const { now } = listed([home('1a')], {
+      messages: [
+        from('Kim Lee', '24'),
+        // In a conversation of two, and alone.
+        from('Dana Das', '23'),
+        { ...from('Dana Das', '22'), members: 'dana,sam', names: ['Sam Reed', 'Dana Das'] },
+        from('Mia Chen', '21'),
+      ],
+    });
+    expect(lines(now)).toEqual([' | New messages | Monday | Read']);
+    expect(now[0]).toMatchObject({
+      home: null,
+      where: ['Kim Lee', 'Dana Das', 'Mia Chen'],
+      act: { href: '/inbox' },
+    });
+    const many = Array.from({ length: 9 }, (_, index) => from(`Tenant ${index}`, '20'));
+    expect(listed([], { messages: many }).now[0].where).toHaveLength(5);
   });
 
   it('is a reminder no more on the day one went out', () => {

@@ -6,8 +6,10 @@ const mocks = vi.hoisted(() => ({
   trouble: vi.fn(),
   online: vi.fn(),
   lease: vi.fn(),
+  messages: vi.fn(),
 }));
 vi.mock('@/lib/homes/load', () => ({ loadHomes: mocks.homes }));
+vi.mock('@/lib/messages/load', () => ({ loadWaiting: mocks.messages }));
 vi.mock('@/lib/notifications/history', () => ({ emailTrouble: mocks.trouble }));
 vi.mock('@/lib/payments/accounts', () => ({ onlineStep: mocks.online }));
 vi.mock('@/lib/db/client', () => ({
@@ -15,7 +17,7 @@ vi.mock('@/lib/db/client', () => ({
 }));
 
 import { loadToday, waitingFor } from '@/lib/today/load';
-import { building, home, homesOf, vacant } from '../homes/sample';
+import { building, home, homesOf, message, vacant } from '../homes/sample';
 import { helper, manager } from '../support/team';
 
 const late = (count: number) =>
@@ -40,6 +42,7 @@ beforeEach(() => {
   mocks.trouble.mockReset().mockResolvedValue(null);
   mocks.online.mockReset().mockResolvedValue(null);
   mocks.lease.mockReset().mockResolvedValue(null);
+  mocks.messages.mockReset().mockResolvedValue([]);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -59,19 +62,22 @@ it('counts the same as the page that has just been loaded', async () => {
   mocks.homes.mockResolvedValue(late(1));
   mocks.trouble.mockResolvedValue('The last email failed.');
   mocks.online.mockResolvedValue({ step: 'details', due: '2027-01-15' });
+  mocks.messages.mockResolvedValue([message()]);
   expect(await loadToday(me)).toEqual({
     who: { role: 'MANAGER', areas: ['REPAIRS', 'LEASING', 'MONEY'] },
     homes: late(1),
     toSign: [],
+    messages: [message()],
     trouble: 'The last email failed.',
     starting: false,
     online: { step: 'details', due: '2027-01-15' },
   });
-  // The rent, the email, and what Stripe wants to know.
-  expect(await waitingFor(me)).toBe(3);
+  // The rent, a message, the email, and what Stripe wants to know.
+  expect(await waitingFor(me)).toBe(4);
   expect(mocks.homes).toHaveBeenCalledTimes(2);
   mocks.trouble.mockResolvedValue(null);
   mocks.online.mockResolvedValue({ step: 'new', due: null });
+  mocks.messages.mockResolvedValue([]);
   await loadToday(me);
   expect(await waitingFor(me)).toBe(1);
 });
@@ -136,8 +142,20 @@ it('is no helper’s business how far the company is set up', async () => {
     expect.any(Date),
     expect.anything(),
   );
-  for (const mock of [mocks.trouble, mocks.online, mocks.lease])
+  for (const mock of [mocks.trouble, mocks.online, mocks.lease, mocks.messages])
     expect(mock).not.toHaveBeenCalled();
+});
+
+it('has what tenants wrote for whoever answers them', async () => {
+  mocks.messages.mockResolvedValue([message()]);
+  for (const area of ['REPAIRS', 'LEASING'] as const) {
+    const { messages } = await loadToday({ ...helper(`org-${area}`, area), subjectId: 'kim' });
+    expect(messages).toEqual(area === 'LEASING' ? [message()] : []);
+  }
+  expect(mocks.messages).toHaveBeenCalledExactlyOnceWith(
+    { organizationId: 'org-LEASING', id: 'kim' },
+    expect.objectContaining({ now: expect.any(Date) }),
+  );
 });
 
 it('counts anew for a helper who was given something else to do', async () => {

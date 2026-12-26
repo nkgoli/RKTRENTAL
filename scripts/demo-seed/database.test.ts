@@ -204,6 +204,20 @@ describe('seeded database audit', () => {
         for (const day of [landlordOn, tenantOn, ...entries.map((entry) => entry.createdAt)])
           expect((day ?? now).getTime()).toBeLessThanOrEqual(now.getTime());
       }
+      // People write to each other, and two of them wait to be read.
+      const conversations = await db.conversation.findMany({ where: { organizationId },
+        include: { messages: { include: { message: true } }, readers: true,
+          tenants: { include: { tenant: { include: { user: true } } } } } });
+      expect(conversations.filter((one) =>
+        one.asked > Math.max(one.answered, ...one.readers.map(({ seen }) => seen)))).toHaveLength(2);
+      const said = conversations.flatMap((one) => one.messages.map(({ message }) => ({ ...message, one })));
+      expect(new Set(said.map(({ id }) => id)).size).toBe(14);
+      expect(new Set(said.filter(({ everyoneAt }) => everyoneAt).map(({ id }) => id)).size).toBe(1);
+      for (const { side, byId, createdAt, one } of said) {
+        expect(createdAt.getTime()).toBeLessThanOrEqual(now.getTime());
+        const writer = side === 'TENANT' && one.tenants.find(({ tenantId }) => tenantId === byId);
+        if (side === 'TENANT') expect(writer && writer.tenant.user?.passwordHash).toBeTruthy();
+      }
       let nextDocument = 0;
       await Promise.all(Array.from({ length: 24 }, async () => {
         while (nextDocument < documents.length) {
@@ -211,7 +225,7 @@ describe('seeded database audit', () => {
           const file = await storage.get(document.storageKey);
           expect(file, `Missing stored file for ${document.id}`).not.toBeNull();
           expect(file!.body.byteLength).toBe(Number(document.sizeBytes));
-          if (document.conditionEntryId) {
+          if (document.conditionEntryId || document.messageId) {
             // The app keeps these the way it keeps the photos of a phone.
             expect(document.mimeType).toBe('image/jpeg');
             expect(Array.from(file!.body.slice(0, 3))).toEqual([255, 216, 255]);

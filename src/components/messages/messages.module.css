@@ -1,0 +1,739 @@
+/* What a landlord and their tenants write to each other: bubbles, the box to write in, and the list. */
+
+/* ---------- The landlord's page: the list, and what is open beside it ---------- */
+.body {
+  display: flex;
+  height: calc(100dvh - 64px);
+  font-variant-numeric: tabular-nums;
+}
+.list {
+  display: flex;
+  flex: 0 0 400px;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--rr-border);
+}
+.list > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 28px 24px 16px 32px;
+}
+.list h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 40px;
+  letter-spacing: -0.02em;
+}
+.list > p {
+  padding-inline: 32px;
+}
+.rows {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 12px 24px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  list-style: none;
+}
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: 12px;
+  min-height: 66px;
+  padding: 0 12px;
+  border-radius: 14px;
+}
+.row > :first-child {
+  grid-row: 1 / 3;
+  align-self: center;
+}
+.row:hover,
+.row[aria-current] {
+  background: var(--rr-subtle);
+}
+/* The plate would sink into it. */
+.row:is(:hover, [aria-current]) > :first-child {
+  background: var(--design-surface);
+}
+.who {
+  overflow: hidden;
+  color: var(--design-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who b {
+  margin-right: 4px;
+  color: var(--design-text);
+  font-weight: 600;
+}
+.row time {
+  color: var(--design-muted);
+  font-size: 13px;
+}
+.words {
+  grid-column: 2 / 4;
+  overflow: hidden;
+  color: var(--design-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row[data-unread] :is(.words, time) {
+  color: var(--design-text);
+  font-weight: 600;
+}
+.row[data-unread] b {
+  font-weight: 700;
+}
+.row[data-unread]::before {
+  position: absolute;
+  top: 7px;
+  left: 61px;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--design-surface);
+  border-radius: 50%;
+  background: var(--late);
+  content: '';
+}
+.row[data-unread]:is(:hover, [aria-current])::before {
+  border-color: var(--rr-subtle);
+}
+.more {
+  display: block;
+  margin: 12px auto 0;
+}
+.none {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  color: var(--rr-ring);
+}
+
+/* ---------- What is open ---------- */
+/* Its heading, what is in it and the box below stand on the same two lines, however wide it is. */
+.pane {
+  flex: 1 1 0;
+  border-left: 0;
+}
+.pane > div {
+  --edge: max(24px, (100% - 760px) / 2);
+  position: static;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: none;
+  overflow: hidden;
+}
+.top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 72px;
+  padding: 12px var(--edge);
+  border-bottom: 1px solid var(--rr-border);
+}
+.top > div {
+  flex: 1;
+  min-width: 0;
+}
+.top h2 {
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.top p {
+  margin: 0;
+  overflow: hidden;
+  color: var(--design-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.top p a {
+  color: inherit;
+}
+.top p a:hover {
+  color: var(--design-text);
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.back {
+  display: none;
+}
+.pane p[class*='nil'] {
+  padding-inline: var(--edge);
+}
+.waits {
+  display: grid;
+  gap: 12px;
+  align-content: end;
+  flex: 1;
+  padding: 24px var(--edge);
+}
+.waits > div {
+  width: 46%;
+  height: 42px;
+  border-radius: 18px;
+}
+.waits > div:nth-of-type(2) {
+  width: 62%;
+}
+.waits > div:nth-of-type(3) {
+  justify-self: end;
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 16px var(--edge) 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.scroll:focus-visible,
+.log:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------- Bubbles ---------- */
+/* It begins at its end, and stays there when something is added. */
+.log {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  min-height: 0;
+  padding: 8px var(--edge) 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.flow {
+  display: flex;
+  flex-direction: column;
+}
+.earlier {
+  align-self: center;
+  margin: 12px 0;
+}
+.day {
+  margin: 20px 0 4px;
+  color: var(--design-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: 0;
+  text-align: center;
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: flex-start;
+  gap: 3px;
+  max-width: min(82%, 560px);
+  margin-top: 14px;
+}
+.mine {
+  align-items: flex-end;
+  align-self: flex-end;
+}
+.name {
+  padding: 0 14px 2px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.to {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 2px;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.bubble {
+  max-width: 100%;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--rr-subtle);
+  line-height: 21px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bubble a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mine .bubble {
+  background: var(--design-text);
+  color: #fff;
+}
+.mine .bubble a:focus-visible {
+  outline-color: currentcolor;
+}
+/* The last one points to who wrote it. */
+.group:not(.mine) > :is(.bubble, .paper, .photos):nth-last-child(2) {
+  border-bottom-left-radius: 6px;
+}
+.mine > :is(.bubble, .paper, .photos):nth-last-child(2) {
+  border-bottom-right-radius: 6px;
+}
+.photos {
+  display: grid;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 18px;
+}
+.photo {
+  display: block;
+  width: 280px;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--rr-subtle);
+  cursor: pointer;
+}
+span.photo {
+  cursor: default;
+}
+.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo:focus-visible {
+  outline-offset: -4px;
+}
+.several {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+}
+.several .photo {
+  width: 160px;
+  aspect-ratio: 1;
+}
+/* One more than two in a row goes over both. */
+.several .photo:first-child:nth-last-child(odd) {
+  grid-column: 1 / 3;
+  width: 323px;
+  aspect-ratio: 2 / 1;
+}
+.paper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 10px 16px 10px 14px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--rr-border);
+}
+.paper svg {
+  flex: none;
+}
+.paper span {
+  min-width: 0;
+}
+.paper b {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.paper:hover {
+  box-shadow: inset 0 0 0 1px var(--design-primary);
+}
+.paper small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.under {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 5px;
+  margin: 2px 0 0;
+  padding: 0 14px;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.mine .under {
+  justify-content: flex-end;
+}
+.under button {
+  margin-left: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.bad {
+  color: var(--late);
+}
+
+/* ---------- The box to write in ---------- */
+.compose {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 0 var(--edge) 24px;
+}
+.note {
+  margin: 0;
+  padding: 0 14px;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.note a {
+  font-size: 13px;
+  line-height: 18px;
+}
+.note.bad {
+  color: var(--late);
+}
+.box {
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--rr-ring);
+}
+.box:hover {
+  box-shadow: inset 0 0 0 1px #a9adb6;
+}
+.box:has(textarea:focus) {
+  box-shadow: inset 0 0 0 2px var(--design-primary);
+}
+/* What is written begins at the edge of the box, so that a click there is one on the field. */
+.line {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 6px 6px 6px 0;
+}
+.line textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: min(240px, 34dvh);
+  padding: 10px 8px 10px 16px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: 400 15px/20px var(--design-font);
+  resize: none;
+}
+.line textarea::placeholder {
+  overflow: hidden;
+  color: var(--design-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.line button {
+  height: 40px;
+}
+.attach {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.attach:hover {
+  background: var(--rr-subtle);
+}
+.attach:has(:focus-visible) {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
+}
+.attach input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.attach input::file-selector-button {
+  cursor: pointer;
+}
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 12px 2px;
+  list-style: none;
+}
+.chosen li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  height: 56px;
+  padding: 0 18px 0 12px;
+  border-radius: 12px;
+  background: var(--rr-subtle);
+}
+.chosen li > svg {
+  flex: none;
+}
+.chosen li > span {
+  min-width: 0;
+}
+.chosen b {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chosen small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.chosen li[data-photo] {
+  width: 56px;
+  padding: 0;
+}
+.chosen li[data-photo] > :first-child {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.chosen button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--design-surface);
+  border-radius: 50%;
+  background: var(--design-text);
+  color: #fff;
+  cursor: pointer;
+}
+/* Easier to hit than it looks. */
+.chosen button::after {
+  position: absolute;
+  inset: -8px;
+  content: '';
+}
+/* What is above it goes on under a line. */
+.scroll + .compose {
+  padding-top: 16px;
+  border-top: 1px solid var(--rr-border);
+}
+
+/* ---------- Whom to write to, and who has seen it ---------- */
+.search {
+  flex: none;
+  padding: 16px var(--edge) 0;
+}
+.scroll section h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+.scroll section + section {
+  margin-top: 20px;
+}
+.scroll section h3 + ul {
+  margin-top: 4px;
+}
+.scroll ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+}
+.pick > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.pick b {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+a.pick:hover b {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.scroll .homes {
+  margin-top: 24px;
+  border-top: 1px solid var(--rr-border);
+}
+.seen {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nobody {
+  margin: 0;
+  color: var(--design-muted);
+}
+
+/* ---------- The tenant's page ---------- */
+.tenant {
+  --edge: var(--rr-side);
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 56px);
+}
+.with {
+  flex: none;
+  padding: 4px var(--edge) 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--rr-border);
+  scrollbar-width: none;
+}
+.with a {
+  position: relative;
+}
+.with a[data-unread]::after {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--late);
+  content: '';
+}
+.tenant .compose {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+@media (min-width: 640px) {
+  .tenant {
+    height: calc(100dvh - 64px);
+    margin-bottom: -40px;
+  }
+  .tenant .compose {
+    padding-bottom: 24px;
+  }
+}
+@media (max-width: 1100px) {
+  .list {
+    flex-basis: 344px;
+  }
+  .list > header {
+    padding-inline: 24px 16px;
+  }
+  .list > p {
+    padding-inline: 24px;
+  }
+  .rows {
+    padding-inline: 12px 8px;
+  }
+}
+@media (max-width: 900px) {
+  .body {
+    display: block;
+    height: auto;
+  }
+  .list {
+    border-right: 0;
+  }
+  .list > header {
+    padding: 16px 16px 12px;
+  }
+  .list h1 {
+    font-size: 26px;
+    line-height: 32px;
+  }
+  .list > p {
+    padding-inline: 16px;
+  }
+  .rows {
+    padding: 0 4px 16px;
+    overflow: visible;
+  }
+  .row {
+    min-height: 72px;
+  }
+  .row[data-unread]::before {
+    top: 10px;
+  }
+  .none {
+    display: none;
+  }
+  .pane > div {
+    --edge: 16px;
+    padding-bottom: 0;
+  }
+  .top {
+    gap: 4px;
+    min-height: 64px;
+    padding-block: 8px;
+  }
+  .top .back {
+    display: grid;
+    margin-left: -14px;
+  }
+  .compose {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .line textarea {
+    font-size: 16px;
+  }
+}
+/* What the button says leaves too little beside it. */
+@media (max-width: 640px) {
+  .careful .line {
+    flex-wrap: wrap;
+  }
+  .careful textarea {
+    flex-basis: 100%;
+  }
+  .careful .attach {
+    margin-left: auto;
+  }
+}
+/* A finger needs more room. */
+@media (pointer: coarse) {
+  .under button {
+    margin: -10px 0;
+    padding: 10px 0;
+  }
+}

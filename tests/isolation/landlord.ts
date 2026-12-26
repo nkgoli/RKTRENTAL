@@ -6,7 +6,7 @@ import { createInvitation, manageInvitation } from '@/lib/applications/invitatio
 import { invitationLink } from '@/lib/applications/invitation-policy';
 import type { Area } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
-import type { Person } from '@/lib/condition/store';
+import type { Person } from '@/lib/auth/person';
 import { sendStatement } from '@/lib/deposits/send';
 import { readStatement, saveDeduction } from '@/lib/deposits/store';
 import {
@@ -33,6 +33,8 @@ import { toCents } from '@/lib/ledger/core';
 import { openHome } from '@/lib/listings/offered';
 import { askQuestion } from '@/lib/listings/questions';
 import { saveListing } from '@/lib/listings/store';
+import { membersOf } from '@/lib/messages/core';
+import { sendMessage, type NewFile, type Outgoing } from '@/lib/messages/store';
 import { PaymentReminders } from '@/lib/notifications/reminders';
 import { setNotice } from '@/lib/notifications/settings';
 import { recordReport } from '@/lib/screening/review';
@@ -719,6 +721,41 @@ export async function completeLandlord(
     { client, now: ago(2) },
   );
 
+  // What they write to each other. The last of it went to everybody in the building.
+  const writes = (
+    who: Person,
+    to: Outgoing['to'],
+    text: string,
+    days: number,
+    files: NewFile[] = [],
+    key = randomUUID(),
+  ) => sendMessage(who, { to, text, files, key }, { client, now: ago(days), storage });
+  const oneOf = ({ id, name }: typeof tess): Person => ({ ...own, side: 'TENANT', id, name });
+  const attached = (name: string, body: Uint8Array | null): NewFile =>
+    body
+      ? { name: `${name} of ${word}.jpg`, type: 'image/jpeg', body }
+      : {
+          name: `${name} of ${word}.pdf`,
+          type: 'application/pdf',
+          body: Buffer.from(`%PDF-1.4\n% ${name} of ${word}\n%%EOF\n`),
+        };
+  const herKey = randomUUID();
+  const parking = `Is there parking behind ${word}?`;
+  const herQuestion = await writes(oneOf(tess), { members: tess.id }, parking, 4, [], herKey);
+  const answer = await writes(mona, { members: tess.id }, `At the gate of ${word}`, 3, [
+    attached('Map', null),
+    attached('Gate', picture),
+  ]);
+  const his = await writes(oneOf(ned), { members: ned.id }, `The hall of ${word} is dark`, 2, [
+    attached('Hall', picture),
+  ]);
+  const roommates = await client.leaseTenant.findMany({ where: { leaseId: elsewhere } });
+  const both = membersOf(roommates.map(({ tenantId }) => tenantId));
+  await writes(mona, { members: both }, `Welcome to ${word}`, 2);
+  const everyone = await writes(mona, { building: court }, `No water at ${word} on Monday`, 1);
+  const sentWith = async (messageId: string, kind: 'PHOTO' | 'OTHER') =>
+    (await client.document.findFirstOrThrow({ where: { ...own, messageId, kind } })).id;
+
   // Repairs.
   const { id: vendor } = await client.vendor.create({
     data: { ...own, name: `Pipes by ${word}`, trade: 'Plumbing', email: `pipes@${domain}` },
@@ -945,6 +982,9 @@ export async function completeLandlord(
       cleaner: cleaner.id,
       letter: letterId!,
       sink: sink.id,
+      map: await sentWith(answer.id, 'OTHER'),
+      gate: await sentWith(answer.id, 'PHOTO'),
+      dark: await sentWith(his.id, 'PHOTO'),
       key: paper.storageKey,
       uploaded,
     },
@@ -952,6 +992,8 @@ export async function completeLandlord(
     deduction,
     listing: { ...asks, landlord: landlordSlug, home: homeSlug, photo: toLet.home.photos[0].id },
     question: question!,
+    roommates: both,
+    message: { hers: herQuestion.id, key: herKey, everyone: everyone.id },
     vendor: { pipes: vendor, wires: otherVendor },
     repair: repair.id,
     repaired: repair.updatedAt.toISOString(),

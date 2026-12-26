@@ -29,7 +29,7 @@ import { useBeside } from '../homes/beside';
 import { useAddress } from '../look/address';
 import { useLive } from '../look/live';
 import look from '../look/look.module.css';
-import { Icon } from '../shell/Icons';
+import { Icon, type IconName } from '../shell/Icons';
 import { useMember } from '../shell/member';
 import { useWaiting } from '../shell/waiting';
 import { cx } from '../ui/cx';
@@ -166,6 +166,9 @@ function Group({
   );
 }
 
+/** What isn't about one home. */
+const ICONS: Record<string, IconName> = { message: 'mail', mail: 'letter', stripe: 'card' };
+
 function Row({
   task: { key, home, mark, what, where, when, act, done },
   look: seen,
@@ -186,7 +189,7 @@ function Row({
         {home ? (
           home.no || <Icon name="home" size={20} />
         ) : (
-          <Icon name={key === 'mail' ? 'mail' : 'card'} size={20} />
+          <Icon name={ICONS[key] ?? 'home'} size={20} />
         )}
       </span>
       <span className={look.what}>

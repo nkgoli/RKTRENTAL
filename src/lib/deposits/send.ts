@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import type { Person } from '@/lib/condition/store';
+import type { Person } from '@/lib/auth/person';
 import { db } from '@/lib/db/client';
 import {
   centsToDecimal,

@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import look from '@/components/look/look.module.css';
+import { TENANT } from '@/components/shell/nav';
 import { useAsked } from '@/components/shell/section';
 import { Alert, Button, Dialog } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -80,7 +81,7 @@ export function NewLease({
         <p className={cx(look.line, look.mute)}>
           <span>
             {'Changed your mind? Ask '}
-            {manager.email ? <a href={`mailto:${manager.email}`}>{manager.name}</a> : manager.name}.
+            <a href={TENANT.messages}>{manager.name}</a>.
           </span>
         </p>
       )}

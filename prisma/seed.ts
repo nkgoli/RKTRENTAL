@@ -2,6 +2,7 @@ import { PrismaClient, type ExpenseCategory, type Prisma } from '@prisma/client'
 import { fillCondition } from '../scripts/demo-seed/condition';
 import { picturePng, type SceneName } from '../scripts/demo-seed/image';
 import type { Hue } from '../scripts/demo-seed/looks';
+import { fillMessages, type SampleMessage } from '../scripts/demo-seed/messages';
 import { receiptPdf } from '../scripts/demo-seed/receipt';
 import { hashPassword } from '../src/lib/auth/password';
 import { buildLeasePdf } from '../src/lib/esign/pdf';
@@ -498,6 +499,7 @@ async function main() {
       maxWait: 10_000,
       timeout: 120_000,
     });
+    const jordan = { organizationId, id: 'seed-jordan-mills', name: 'Jordan Mills' };
     // Alex and the landlord went through the home a day after the lease began.
     await fillCondition(
       {
@@ -507,9 +509,10 @@ async function main() {
         confirmed: ['LANDLORD', 'TENANT'],
         hue: 'mint',
       },
-      { organizationId, id: 'seed-jordan-mills', name: 'Jordan Mills' },
+      jordan,
       { client: prisma, storage },
     );
+    await fillMessages(sampleMessages(days), jordan, { client: prisma, storage });
   }
 
   await ensureStandardTemplate(organizationId, prisma);
@@ -952,6 +955,48 @@ async function createApplications(tx: Prisma.TransactionClient, days: SampleDays
     });
   }
 }
+
+/** What Alex and the landlord wrote each other lately, and what went to everybody in the building. */
+const sampleMessages = (days: SampleDays): SampleMessage[] => [
+  {
+    to: { tenant: alexTenant },
+    asks: true,
+    text: 'Hi Jordan, is the parking spot next to mine free? Casey has a car now.',
+    photo: { name: 'Parking.png', scene: 'parking', hue: 'mint' },
+    at: days.ago(6, '17:42'),
+    seen: true,
+  },
+  {
+    to: { tenant: alexTenant },
+    text: 'It is. I’ve put you down for it, and the permit is in your mailbox.',
+    at: days.ago(5, '09:05'),
+    seen: true,
+  },
+  {
+    to: { tenant: alexTenant },
+    asks: true,
+    text: 'Got it, thank you!',
+    at: days.ago(5, '12:31'),
+    seen: true,
+  },
+  {
+    to: { tenant: 'seed-tenant-maple-4' },
+    text: 'Your new blinds are here. Is Friday morning a good time to put them up?',
+    at: days.ago(3, '15:10'),
+  },
+  {
+    to: { building: 'seed-property-maple' },
+    text: 'The water will be off on Thursday from 10 to 12 while the main valve is replaced. Sorry for the trouble!',
+    at: days.ago(1, '09:20'),
+    seen: [alexTenant],
+  },
+  {
+    to: { tenant: alexTenant },
+    asks: true,
+    text: 'Thanks for letting me know. Will it be back by noon? I have guests for lunch.',
+    at: days.ago(1, '12:05'),
+  },
+];
 
 /** What happened on the two leases that people look at first. */
 async function createHistory(tx: Prisma.TransactionClient, days: SampleDays) {

@@ -8,7 +8,7 @@ export type Area = (typeof AREAS)[number];
 /** What each is called, and what somebody can do who has it. */
 export const AREA: Record<Area, { name: string; covers: string }> = {
   REPAIRS: { name: 'Repairs', covers: 'Requests and vendors' },
-  LEASING: { name: 'Leasing', covers: 'Applicants, leases, tenants, files' },
+  LEASING: { name: 'Leasing', covers: 'Applicants, tenants, messages, files' },
   MONEY: { name: 'Money', covers: 'Payments, costs, returns, taxes' },
 };
 
@@ -60,6 +60,7 @@ const PAGES: Record<string, Opens> = {
   '/leasing': ['LEASING'],
   '/applications': ['LEASING'],
   '/tenants': ['LEASING'],
+  '/inbox': ['LEASING'],
   '/documents': ['LEASING'],
   '/rent-analysis': ['LEASING'],
   '/rent-comps': ['LEASING'],

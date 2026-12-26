@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   comment: vi.fn(),
   revalidate: vi.fn(),
   tell: vi.fn(),
+  write: vi.fn(),
 }));
 vi.mock('@/lib/auth/access', () => ({
   requireArea: vi.fn(async () => ({ organizationId: 'org', role: 'MANAGER' })),
@@ -19,6 +20,7 @@ vi.mock('@/lib/db/client', () => ({
 }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }));
 vi.mock('@/lib/notifications/repair-news', () => ({ repairChanged: mocks.tell }));
+vi.mock('@/lib/maintenance/news', () => ({ repairWritten: mocks.write }));
 vi.mock('@/lib/maintenance', () => ({
   createRequestAsManager: mocks.create,
   addRequestPhoto: mocks.photo,
@@ -102,9 +104,13 @@ describe('maintenance actions in the current scope', () => {
       '/properties/p/maintenance',
     ]);
   });
-  it('lets the tenant know once a status has changed, and only then', async () => {
+  it('lets the tenant know of a comment and of a new status, once it is saved', async () => {
     const session = expect.objectContaining({ organizationId: 'org' });
+    mocks.comment.mockRejectedValueOnce(new Error('not saved'));
     await updateRequest('comment', form({ requestId: 'r', comment: 'Called them' }));
+    expect(mocks.write).not.toHaveBeenCalled();
+    await updateRequest('comment', form({ requestId: 'r', comment: 'Called them' }));
+    expect(mocks.write).toHaveBeenCalledExactlyOnceWith(session, 'r');
     mocks.status.mockRejectedValueOnce(new Error('not saved'));
     await updateRequest('status', form({ requestId: 'r', status: 'DONE' }));
     expect(mocks.tell).not.toHaveBeenCalled();

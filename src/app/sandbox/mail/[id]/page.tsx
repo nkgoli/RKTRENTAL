@@ -27,6 +27,8 @@ const SHOWN: MailKind[] = [
   'CONDITION',
   'DEPOSIT',
   'AUTOPAY',
+  'MESSAGE',
+  'REPAIR',
   'TEST',
   ...NOTICE_KINDS,
 ];

@@ -33,6 +33,8 @@ export interface TargetLookup {
   conditionExists(input: Who & { entryId: string }): Promise<boolean>;
   /** A tenant sees what their deposit paid for once they are told. */
   deductionExists(input: Who & { deductionId: string }): Promise<boolean>;
+  /** A tenant sees what is in a conversation of theirs. */
+  messageExists(input: Omit<Who, 'ownerId'> & { messageId: string }): Promise<boolean>;
 }
 type Who = { organizationId: string; tenantId?: string; ownerId?: string };
 
@@ -44,6 +46,7 @@ const KEPT_BY: Record<FileTarget['kind'], readonly Area[]> = {
   expense: ['MONEY'],
   deduction: ['MONEY'],
   condition: AREAS,
+  message: ['LEASING'],
 };
 
 /** Whose work a file belongs to. What a home looks like, everybody on the team sees. */
@@ -51,6 +54,7 @@ function areasOf(doc: StoredDocument): readonly Area[] {
   if (doc.expenseId || doc.depositDeductionId || doc.depositLetterOf) return ['MONEY'];
   if (doc.maintenancePhoto) return ['REPAIRS'];
   if (doc.conditionEntryId) return AREAS;
+  if (doc.messageId) return ['LEASING'];
   return doc.leaseId || doc.kind !== 'PHOTO' ? ['LEASING'] : AREAS;
 }
 
@@ -98,16 +102,24 @@ export function createFileAccess(lookup: TargetLookup): FileAccess {
           organizationId: actor.organizationId,
           ownerId,
         });
+      // What a tenant and whoever manages their home write to each other isn't the owner's.
+      if (target.kind === 'message')
+        return (
+          !ownerId &&
+          lookup.messageExists({ messageId: target.id, organizationId: actor.organizationId })
+        );
       return lookup.unitExists({ unitId: target.id, organizationId: actor.organizationId, ownerId });
     }
     if (actor.role === 'TENANT') {
-      // Tenants: only files of their own lease, and of how they moved in and out.
+      // Tenants: only files of their own lease, of how they moved in and out, and what was sent to them.
       const { organizationId, tenantId } = actor;
       if (!tenantId) return false;
       if (target.kind === 'condition')
         return lookup.conditionExists({ entryId: target.id, organizationId, tenantId });
       if (target.kind === 'deduction')
         return lookup.deductionExists({ deductionId: target.id, organizationId, tenantId });
+      if (target.kind === 'message')
+        return lookup.messageExists({ messageId: target.id, organizationId, tenantId });
       if (target.kind !== 'lease') return false;
       return lookup.leaseExists({
         leaseId: target.id,
@@ -132,6 +144,7 @@ export function createFileAccess(lookup: TargetLookup): FileAccess {
         return isTheirs(actor, { kind: 'condition', id: doc.conditionEntryId });
       if (doc.depositDeductionId)
         return isTheirs(actor, { kind: 'deduction', id: doc.depositDeductionId });
+      if (doc.messageId) return isTheirs(actor, { kind: 'message', id: doc.messageId });
       return false;
     },
   };
@@ -171,6 +184,19 @@ export async function createPrismaFileAccess(): Promise<FileAccess> {
           },
           select: { id: true },
         })) !== null
+      );
+    },
+    async messageExists({ messageId, organizationId, tenantId }) {
+      return (
+        (await db.message.count({
+          where: {
+            id: messageId,
+            organizationId,
+            ...(tenantId
+              ? { places: { some: { conversation: { tenants: { some: { tenantId } } } } } }
+              : {}),
+          },
+        })) > 0
       );
     },
     async leaseExists({ leaseId, organizationId, tenantId, ownerId }) {

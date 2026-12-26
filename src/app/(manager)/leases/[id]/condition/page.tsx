@@ -2,9 +2,9 @@ import { notFound } from 'next/navigation';
 import { Condition } from '@/components/condition/Condition';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { requireTeam } from '@/lib/auth/access';
+import { personOf } from '@/lib/auth/person';
 import { AT_NAME, atFrom } from '@/lib/condition/core';
 import { loadCondition } from '@/lib/condition/load';
-import { personOf } from '@/lib/condition/store';
 
 export const dynamic = 'force-dynamic';
 

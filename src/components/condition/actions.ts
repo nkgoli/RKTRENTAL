@@ -2,6 +2,7 @@
 
 import { after } from 'next/server';
 import { requireRole } from '@/lib/auth/access';
+import { personOf, type Person } from '@/lib/auth/person';
 import { atFrom, ConditionError } from '@/lib/condition/core';
 import { loadCondition, type ConditionView } from '@/lib/condition/load';
 import { tellConfirmed } from '@/lib/condition/news';
@@ -9,12 +10,10 @@ import {
   addNote,
   addRoom,
   confirmReport,
-  personOf,
   removeEntry,
   removeRoom,
   renameRoom,
   startReport,
-  type Person,
 } from '@/lib/condition/store';
 import { sessionChannel } from '@/lib/mail/channel';
 import type { Answer } from '../look/act';

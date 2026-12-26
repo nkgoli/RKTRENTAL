@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { Deposit } from '@/components/deposit/Deposit';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { requireArea } from '@/lib/auth/access';
-import { personOf } from '@/lib/condition/store';
+import { personOf } from '@/lib/auth/person';
 import { loadDeposit } from '@/lib/deposits/load';
 import { sessionChannel } from '@/lib/mail/channel';
 

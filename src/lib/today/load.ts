@@ -1,11 +1,12 @@
 import { cache } from 'react';
 import type { PrismaClient } from '@prisma/client';
-import { areasOf, type Area } from '@/lib/auth/areas';
+import { areasOf, may, type Area } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { loadHomes } from '@/lib/homes/load';
 import { allHomes } from '@/lib/homes/look';
 import type { Homes } from '@/lib/homes/types';
+import { loadWaiting } from '@/lib/messages/load';
 import { emailTrouble } from '@/lib/notifications/history';
 import { onlineStep } from '@/lib/payments/accounts';
 import { tasksOf, waitingIn, type Today } from './tasks';
@@ -71,14 +72,18 @@ export async function readToday(
   const { organizationId, role } = viewer;
   // What the company is still to set up is for whoever runs it.
   const runsIt = role === 'MANAGER';
-  const [homes, toSign, trouble, online] = await Promise.all([
+  const [homes, toSign, messages, trouble, online] = await Promise.all([
     loadHomes(viewer, now, { client }),
     leasesToSign(viewer, client),
+    may(viewer, 'LEASING')
+      ? loadWaiting({ organizationId, id: viewer.subjectId }, { client, now })
+      : [],
     runsIt ? emailTrouble(viewer) : null,
     runsIt ? onlineStep(organizationId, { client }) : null,
   ]);
   const starting = runsIt && (await nothingRented(organizationId, homes, client));
-  return { who: { role, areas: areasOf(viewer) }, homes, toSign, trouble, starting, online };
+  const who = { role, areas: areasOf(viewer) };
+  return { who, homes, toSign, messages, trouble, starting, online };
 }
 
 const KEEP_MS = 20_000;

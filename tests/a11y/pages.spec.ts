@@ -4,8 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
 const managerPages = [
   '/dashboard', '/properties', '/tenants', '/leases', '/leases/new', '/leases/seed-lease-maple-11/condition', '/applications',
   '/payments', '/payments/settings', '/money', '/money?property=all', '/taxes', '/taxes?property=all', '/returns', '/roi-analysis', '/rent-comps', '/maintenance', '/documents', '/integrations', '/team',
+  '/inbox', '/inbox?with=seed-tenant-maple-11', '/inbox?new=1', '/inbox?everyone=seed-property-maple',
 ];
-const tenantPages = ['/home', '/pay', '/pay/autopay', '/pay/methods', '/pay/methods/test', '/lease', '/condition?lease=seed-lease-maple-11', '/repairs', '/repairs/new'];
+const tenantPages = ['/home', '/pay', '/pay/autopay', '/pay/methods', '/pay/methods/test', '/lease', '/condition?lease=seed-lease-maple-11', '/repairs', '/repairs/new', '/messages'];
 
 async function signIn(page: Page, role: 'manager' | 'tenant') {
   await page.goto('/sign-in');

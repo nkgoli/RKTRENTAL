@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import type { Side } from '@/lib/auth/person';
 import {
   amountOf,
   AT_NAME,
@@ -9,7 +10,6 @@ import {
   SIDES,
   type At,
   type Entry,
-  type Side,
 } from '@/lib/condition/core';
 import type { ConditionView } from '@/lib/condition/load';
 import { formatDate } from '@/lib/properties/format';

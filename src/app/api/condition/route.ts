@@ -1,6 +1,7 @@
+import { personOf } from '@/lib/auth/person';
 import { getSession } from '@/lib/auth/server-session';
 import { ConditionError } from '@/lib/condition/core';
-import { addPhoto, personOf } from '@/lib/condition/store';
+import { addPhoto } from '@/lib/condition/store';
 import { MAX_FILE_BYTES } from '@/lib/storage/types';
 
 export const runtime = 'nodejs';

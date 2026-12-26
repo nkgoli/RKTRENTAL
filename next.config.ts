@@ -8,6 +8,11 @@ export function contentSecurityPolicy(nodeEnv = process.env.NODE_ENV): string {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  experimental: {
+    // What passes the middleware is cut off after 10 MB otherwise, in the middle of a file. The most
+    // that anybody can send at once is a repair with five photos of 25 MB.
+    middlewareClientMaxBodySize: '130mb',
+  },
   webpack(config, { dir, isServer }) {
     if (!isServer)
       config.module.rules.push(

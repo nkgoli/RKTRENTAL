@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   autopay: vi.fn(),
   told: vi.fn(),
   deposits: vi.fn(),
+  repairs: vi.fn(),
+  messages: vi.fn(),
   outbox: vi.fn(async () => []),
 }));
 vi.mock('@/lib/auth/server-session', () => ({ getSession: mocks.session }));
@@ -19,11 +21,13 @@ vi.mock('@/lib/mail/channel', () => ({ sessionChannel: mocks.channel }));
 vi.mock('@/lib/autopay/take', () => ({ takeAutopay: mocks.autopay }));
 vi.mock('@/lib/autopay/mail', () => ({ sendAutopayMails: mocks.told }));
 vi.mock('@/lib/deposits/news', () => ({ remindOfDeposits: mocks.deposits }));
+vi.mock('@/lib/maintenance/news', () => ({ sendRepairMails: mocks.repairs }));
+vi.mock('@/lib/messages/news', () => ({ sendMessageMails: mocks.messages }));
 vi.mock('@/lib/ledger/automatic-fees', () => ({ addLateFees: mocks.fees }));
 vi.mock('@/lib/payments/accounts', () => ({ askAboutAccounts: mocks.accounts }));
 vi.mock('@/lib/payments/methods', () => ({ askAboutMethods: mocks.methods }));
 vi.mock('@/lib/ledger/unanswered', () => ({ askAboutPayments: mocks.payments }));
-vi.mock('@/lib/notifications/run', () => ({ sendNotices: mocks.notices }));
+vi.mock('@/lib/notifications/run', () => ({ sendNotices: mocks.notices, UNDO_MS: 60_000 }));
 vi.mock('@/lib/esign/archive', () => ({ runLeaseArchiveSweep: mocks.archives }));
 vi.mock('@/lib/db/client', () => ({ db: { emailDelivery: { findMany: mocks.outbox } } }));
 import { GET } from '@/app/api/notifications/outbox/route';
@@ -42,6 +46,8 @@ beforeEach(() => {
   mocks.autopay.mockResolvedValue(3);
   mocks.told.mockResolvedValue({ considered: 3, sent: 3 });
   mocks.deposits.mockResolvedValue({ considered: 1, sent: 1 });
+  mocks.repairs.mockResolvedValue({ considered: 5, sent: 5 });
+  mocks.messages.mockResolvedValue({ considered: 7, sent: 7 });
 });
 
 afterEach(() => vi.useRealTimers());
@@ -56,8 +62,8 @@ describe('running what is due', () => {
       sent: mocks.fees.mock.calls.length ? 2 : 0,
     }));
     expect(await (await POST()).json()).toEqual({
-      considered: 6,
-      sent: 6,
+      considered: 18,
+      sent: 18,
       payments: 4,
       autopay: 3,
       lateFees: 1,
@@ -67,8 +73,8 @@ describe('running what is due', () => {
       expect(ask).toHaveBeenCalledExactlyOnceWith({ organizationId: 'org' });
     expect(mocks.autopay).toHaveBeenCalledExactlyOnceWith('org');
     expect(mocks.fees).toHaveBeenCalledExactlyOnceWith('org');
-    expect(mocks.told).toHaveBeenCalledExactlyOnceWith('org', { mode: 'sandbox' });
-    expect(mocks.notices).toHaveBeenCalledExactlyOnceWith('org', { mode: 'sandbox' });
+    for (const send of [mocks.told, mocks.notices, mocks.repairs, mocks.messages])
+      expect(send).toHaveBeenCalledExactlyOnceWith('org', { mode: 'sandbox' });
     expect(mocks.deposits).toHaveBeenCalledExactlyOnceWith({ organizationId: 'org' });
     expect(mocks.archives).toHaveBeenCalledExactlyOnceWith('org');
   });
@@ -85,16 +91,15 @@ describe('running what is due', () => {
       lateFees: 1,
       archives,
     });
-    expect(mocks.told).not.toHaveBeenCalled();
-    expect(mocks.notices).not.toHaveBeenCalled();
-    expect(mocks.deposits).not.toHaveBeenCalled();
+    for (const send of [mocks.told, mocks.notices, mocks.deposits, mocks.repairs, mocks.messages])
+      expect(send).not.toHaveBeenCalled();
     // A sandbox writes to nobody by day either.
     mocks.channel.mockResolvedValue({ mode: 'sandbox' });
-    expect(await (await POST()).json()).toMatchObject({ sent: 6 });
+    expect(await (await POST()).json()).toMatchObject({ sent: 18 });
 
     vi.setSystemTime(new Date('2026-12-29T15:00:00Z'));
     mocks.channel.mockResolvedValue({ mode: 'live' });
-    expect(await (await POST()).json()).toMatchObject({ considered: 6, sent: 6 });
+    expect(await (await POST()).json()).toMatchObject({ considered: 18, sent: 18 });
   });
 
   it('still adds late fees and stores signed leases when email isn’t set up', async () => {

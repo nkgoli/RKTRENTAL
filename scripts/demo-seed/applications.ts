@@ -89,7 +89,7 @@ export function planApplications(seed: number, now: Date, units: PlannedUnit[],
         Array.from({ length: pickInt(random, 1, 3) }, () => otherStatus),
         { nextLeaseId: lease.id, archived: older, movesIn: lease.startDate });
     }
-    const active = terms.find((lease) => lease.startDate <= now && lease.endDate >= now);
+    const active = terms.find((lease) => lease.startDate <= now && day(lease.endDate, 1) > now);
     const soon = active && active.endDate <= day(now, 90);
     if (!active || soon) {
       const at = active ? day(active.endDate, -30) : day(now, -pickInt(random, 1, 20));

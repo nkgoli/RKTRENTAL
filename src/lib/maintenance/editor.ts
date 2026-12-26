@@ -13,6 +13,8 @@ export function serializeMaintenanceEditor(request: EditorRecord) {
     unit: home,
     /** The tenant it came from; nobody when the manager found it. */
     reporter: tenant,
+    /** Who is told of comments: the tenant it came from, while they live there. */
+    hears: residents.find(({ id }) => id === tenantId)?.name ?? null,
     /** Whether a manager wrote it down, and can put right who it came from and when. */
     entered: enteredByManager({ tenantId, events: request.events }),
     /** Who it can have come from, also when they have moved out since. */

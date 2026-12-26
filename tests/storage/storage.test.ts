@@ -47,16 +47,20 @@ const lookup: TargetLookup = {
     if (deductionId !== 'paint-1' || organizationId !== 'org-1') return false;
     return tenantId === undefined || tenantId === 'tenant-1';
   },
+  async messageExists({ messageId, organizationId, tenantId }) {
+    if (messageId !== 'message-1' || organizationId !== 'org-1') return false;
+    return tenantId === undefined || tenantId === 'tenant-1';
+  },
 };
 const access = createFileAccess(lookup);
 const dirs: string[] = [];
 afterEach(async () => {
   await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
 });
-async function service() {
+async function service(repo = memoryRepo()) {
   const dir = await mkdtemp(path.join(process.cwd(), 'tests/storage/.tmp-storage-'));
   dirs.push(dir);
-  return new FileService(new LocalStorageAdapter(dir), memoryRepo(), access);
+  return new FileService(new LocalStorageAdapter(dir), repo, access);
 }
 
 describe('type and size limits', () => {
@@ -188,6 +192,36 @@ describe('the receipts of a cost', () => {
   });
 });
 
+describe('the files of a message', () => {
+  const message = { kind: 'message', id: 'message-1' } as const;
+
+  it('come with it, and stay as they are', async () => {
+    const repo = memoryRepo();
+    const svc = await service(repo);
+    const paper = { fileName: 'a.pdf', mimeType: 'application/pdf', body: PDF };
+    // They are sent with a message, by nobody any other way.
+    for (const who of [manager, tenant])
+      await expect(svc.upload(who, { target: message, ...paper })).rejects.toMatchObject({
+        status: 400,
+      });
+    const doc = await repo.create({
+      ...{ organizationId: 'org-1', kind: 'OTHER', name: 'a.pdf', sizeBytes: 1 },
+      ...{ leaseId: null, propertyId: null, unitId: null, messageId: 'message-1' },
+      ...{ storageKey: 'org/org-1/message/a', mimeType: 'application/pdf' },
+    });
+    for (const who of [manager, tenant])
+      await expect(svc.delete(who, doc.id)).rejects.toMatchObject({ status: 403 });
+    expect(repo.rows).toHaveLength(1);
+    // Tenants open what is in their own conversations.
+    expect(await access.canAccessDocument(tenant, doc)).toBe(true);
+    const neighbor = { ...tenant, tenantId: 'tenant-2' };
+    expect(await access.canAccessDocument(neighbor, doc)).toBe(false);
+    expect(await access.canAccessDocument(manager, doc)).toBe(true);
+    for (const who of [otherOrgManager, { ...manager, role: 'OWNER' as const }])
+      expect(await access.canAccessDocument(who, doc)).toBe(false);
+  });
+});
+
 describe('a helper and the files', () => {
   const helper = (...areas: Area[]): FileActor => ({
     subjectId: 'u4',
@@ -225,6 +259,8 @@ describe('a helper and the files', () => {
     ['a receipt', { expenseId: 'expense-1', kind: 'RECEIPT' }, 'M'],
     ['what a deposit paid for', { depositDeductionId: 'paint-1', kind: 'RECEIPT' }, 'M'],
     ['a photo of the move', { conditionEntryId: 'entry-1', kind: 'PHOTO' }, 'RLM'],
+    ['what came with a message', { messageId: 'message-1' }, 'L'],
+    ['a photo in a message', { messageId: 'message-1', kind: 'PHOTO' }, 'L'],
   ])('sees %s when it belongs to their work', async (_what, over, whose) => {
     const doc = file(over);
     for (const area of AREAS)

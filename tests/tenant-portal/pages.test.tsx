@@ -322,11 +322,8 @@ describe('a tenant’s home', () => {
 
   it('lets them ask to stay when the lease is about to end', async () => {
     const ending = { ...home(), notice: { kind: 'renewal' } };
-    expect(await seeHome(ending)).toContain(
-      'href="mailto:manager@example.test?subject=Lease%20renewal"',
-    );
-    const nobody = { ...ending, manager: { ...manager, email: null } };
-    expect(await seeHome(nobody)).not.toContain('Ask to renew');
+    expect(await seeHome(ending)).toContain('href="/messages?ask=renew">Ask to renew</a>');
+    expect(await seeHome(home())).not.toContain('Ask to renew');
   });
 
   it('has the new lease they were offered in place of the one they have', async () => {

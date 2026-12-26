@@ -57,6 +57,28 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('Find (PostgreSQL)', () 
           mimeType: 'application/pdf',
         },
       });
+      // What came with a message stays with it.
+      const { id: messageId } = await client.message.create({
+        data: {
+          organizationId,
+          side: 'TENANT',
+          by: 'Casey Rivera',
+          byId: casey,
+          text: '',
+          sendKey: 'the-lease-as-a-file',
+        },
+      });
+      await client.document.create({
+        data: {
+          organizationId,
+          messageId,
+          name: 'Rivera lease.pdf',
+          kind: 'OTHER',
+          storageKey: 'c',
+          sizeBytes: 1,
+          mimeType: 'application/pdf',
+        },
+      });
       const template = await client.leaseTemplate.create({
         data: { organizationId, name: 'Texas lease', defaultFees: [] },
       });

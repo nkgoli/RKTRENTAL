@@ -1,12 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
-import type { At, Side } from '../../src/lib/condition/core';
-import {
-  addNote,
-  addPhoto,
-  confirmReport,
-  startReport,
-  type Person,
-} from '../../src/lib/condition/store';
+import type { Person, Side } from '../../src/lib/auth/person';
+import type { At } from '../../src/lib/condition/core';
+import { addNote, addPhoto, confirmReport, startReport } from '../../src/lib/condition/store';
 import type { StorageAdapter } from '../../src/lib/storage/types';
 import { picturePng, type SceneName } from './image';
 import type { Hue } from './looks';

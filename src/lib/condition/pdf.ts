@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import type { Person, Side } from '@/lib/auth/person';
 import { db } from '@/lib/db/client';
 import { listText, longDate, placeText } from '@/lib/lease-create/format';
 import { landlordIn } from '@/lib/leases/landlord';
@@ -17,9 +18,8 @@ import { formatDate } from '@/lib/properties/format';
 import { getStorage } from '@/lib/storage/config';
 import { webPictures, type WebPicture } from '@/lib/storage/pictures';
 import type { StorageAdapter } from '@/lib/storage/types';
-import { AT_NAME, SIDES, type At, type Entry, type Report, type Side } from './core';
+import { AT_NAME, SIDES, type At, type Entry, type Report } from './core';
 import { loadCondition } from './load';
-import type { Person } from './store';
 
 /** A report on paper: to keep, to send, or to sign by hand. */
 

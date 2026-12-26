@@ -24,6 +24,7 @@ import {
 import type { Autopay, Building, Home, Homes, OpenRepair, Person } from '@/lib/homes/types';
 import { addMonths } from '@/lib/ledger/core';
 import type { RepairStage } from '@/lib/maintenance/stages';
+import { inboxPath, membersOf } from '@/lib/messages/core';
 import { callTo } from '@/lib/phone';
 import { initials } from '@/lib/properties/format';
 import look from '../look/look.module.css';
@@ -47,7 +48,11 @@ export type HomeForm = {
 };
 type Start = (kind: HomeForm['kind'], repair?: Pick<HomeForm, 'repair' | 'stage'>) => void;
 
-const write = (people: Person[]) => `mailto:${people.flatMap(({ email }) => email ?? [])}`;
+/** Where somebody writes to them: in the app, or with their own mail where that isn't theirs. */
+const write = (people: Person[], inApp: boolean) =>
+  inApp
+    ? inboxPath('LANDLORD', membersOf(people.map(({ id }) => id)))
+    : `mailto:${people.flatMap(({ email }) => email ?? [])}`;
 
 /** What of a home is theirs to look after. */
 function useAreas() {
@@ -183,11 +188,11 @@ export function HomePanel({
                   <Icon name="phone" size={20} />
                 </a>
               )}
-              {person.email && (
+              {(leasing || person.email) && (
                 <a
                   className={look.ghost}
-                  aria-label={`Email ${person.name}`}
-                  href={write([person])}
+                  aria-label={`${leasing ? 'Message' : 'Email'} ${person.name}`}
+                  href={write([person], leasing)}
                 >
                   <Icon name="mail" size={20} />
                 </a>
@@ -310,9 +315,9 @@ function Acts({
       New repair
     </button>
   );
-  const message = home.people.some(({ email }) => email) && (
-    <a className={other} href={write(home.people)}>
-      Message
+  const message = home.people.some(({ email }) => leasing || email) && (
+    <a className={other} href={write(home.people, leasing)}>
+      {leasing ? 'Message' : 'Email'}
     </a>
   );
   if (home.state === 'vacant')

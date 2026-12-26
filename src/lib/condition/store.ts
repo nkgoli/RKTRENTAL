@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { AREAS, may, type Area } from '@/lib/auth/areas';
-import type { AuthSession } from '@/lib/auth/session';
+import type { Person } from '@/lib/auth/person';
 import { db } from '@/lib/db/client';
 import { ONE_AT_A_TIME, lock } from '@/lib/ledger/store';
 import { hasStarted } from '@/lib/leases/current';
@@ -21,7 +20,6 @@ import {
   roomName,
   roomsOf,
   type At,
-  type Side,
 } from './core';
 
 /** Both sides write to a report. Whatever one of them changes, neither has confirmed any more. */
@@ -29,29 +27,6 @@ import {
 type Tx = Prisma.TransactionClient;
 type Options = { client?: PrismaClient; now?: Date };
 type Files = Options & { storage?: Pick<StorageAdapter, 'put' | 'delete'> };
-
-/** Somebody who looks at a report, or writes to it. */
-export type Person = {
-  organizationId: string;
-  side: Side;
-  /** Of the login of somebody on the team, or of the tenant. */
-  id: string;
-  name: string;
-};
-
-/** Everybody on the team looks at reports. What becomes of a deposit is for some `areas` only. */
-export function personOf(
-  session: Pick<
-    AuthSession,
-    'organizationId' | 'role' | 'areas' | 'subjectId' | 'tenantId' | 'name'
-  >,
-  areas: readonly Area[] = AREAS,
-): Person | null {
-  const { organizationId, role, subjectId, tenantId, name } = session;
-  if (may(session, ...areas)) return { organizationId, side: 'LANDLORD', id: subjectId, name };
-  if (role === 'TENANT' && tenantId) return { organizationId, side: 'TENANT', id: tenantId, name };
-  return null;
-}
 
 /** Tenants see what their own home was like; how it was left is up to those who lived there last. */
 export const mayOpen = (

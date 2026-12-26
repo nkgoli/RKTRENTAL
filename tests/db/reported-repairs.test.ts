@@ -108,6 +108,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reported repairs (Postg
     expect(record).toMatchObject({
       entered: true,
       reporter: { id: h.tenant.id, name: 'Tom Tenant' },
+      hears: 'Tom Tenant',
       residents: [{ id: h.tenant.id, name: 'Tom Tenant' }],
       createdAt: `${day(-3)}T12:00:00.000Z`,
     });

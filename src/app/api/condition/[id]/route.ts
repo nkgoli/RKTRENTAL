@@ -1,6 +1,6 @@
 import { getSession } from '@/lib/auth/server-session';
 import { conditionFile } from '@/lib/condition/pdf';
-import { personOf } from '@/lib/condition/store';
+import { personOf } from '@/lib/auth/person';
 import { fileResponse } from '@/lib/storage/http';
 
 export const runtime = 'nodejs';

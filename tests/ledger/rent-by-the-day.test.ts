@@ -412,6 +412,24 @@ describe('money that was given back at the end', () => {
     ]);
   });
 
+  it('is off the same one of two deposits, in whatever order they are read', () => {
+    const deposit = (id: string, description: string, amountCents: number): LedgerCharge => ({
+      id,
+      leaseId: 'L',
+      kind: 'DEPOSIT',
+      amountCents,
+      dueDate: day('2026-01-16'),
+      description,
+    });
+    const two = [deposit('b', 'Pet deposit', 30_000), deposit('a', 'Security deposit', 100_000)];
+    const left = (charges: LedgerCharge[]) =>
+      Object.fromEntries(
+        owedCharges(over, charges, refund(50_000)).map(({ id, amountCents }) => [id, amountCents]),
+      );
+    expect(left(two)).toEqual({ b: 0, a: 80_000 });
+    expect(left(two.toReversed())).toEqual({ b: 0, a: 80_000 });
+  });
+
   it('is not rent that they owe in full', () => {
     expect(owed({ ...over, endDate: day('2027-06-30') }, 77_419)).toEqual([[RENT, 0]]);
     expect(owed({ ...over, prorateLastMonth: false } as typeof over, 77_419)).toEqual([[RENT, 0]]);

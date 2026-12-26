@@ -533,7 +533,10 @@ function rentAfterLeaving(
  *   payment, like one that was made twice, and the deposit is still there.
  */
 export function owedCharges<
-  T extends Pick<LedgerCharge, 'kind' | 'dueDate' | 'coversThrough' | 'amountCents'>,
+  T extends Pick<
+    LedgerCharge,
+    'id' | 'kind' | 'dueDate' | 'coversThrough' | 'amountCents' | 'description'
+  >,
 >(
   lease: EndedLease,
   charges: T[],
@@ -552,8 +555,10 @@ export function owedCharges<
     (charge) => charge.kind !== 'RENT' || taken || startOfUtcDay(charge.dueDate) <= last,
   );
   const returned = new Map<T, Cents>();
+  // Of two deposits always the same one, in whatever order they were read.
+  const inOrder = [...owed].sort(compareCharges);
   const giveBack = (kind: ChargeKindName, upTo: (charge: T) => Cents) => {
-    for (const charge of owed) {
+    for (const charge of inOrder) {
       if (charge.kind !== kind) continue;
       const cents = Math.min(givenBack, upTo(charge));
       if (cents > 0) returned.set(charge, cents);

@@ -130,6 +130,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 ### Deposits
 
 - A deposit no longer counts as rent or income. Money, Returns, its export and the Returns tab of a property leave it out, and so do their rates. A month in which somebody moved in used to look better than it was.
+- When only a part of two deposits goes back, it is always taken off the same one. Which one it was could change from one page to the next, and the rent that was earned with it.
 
 ### Expenses
 

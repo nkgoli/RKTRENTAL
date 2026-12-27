@@ -132,6 +132,35 @@ Preserved: every href, permission gate, server action, confirmation and form, as
       left when that begins. Lists, **Find**, messages, repairs, payments and autopay go by it.
     - **Activity:** "Casey Rivera added from Mar 10, 2027", "Casey Rivera moved out Mar 10, 2027".
 
+14. **Change** in the head of the **Unit** card brings a lease to another home (`ChangeHome` in
+    `src/app/(manager)/leases/ChangeHome.tsx`). It is for a lease that was entered for the wrong one.
+    Tenants who move get a new lease. The lease editor opens the same dialog with **Change home**
+    under ⋯.
+    - **Server rule:** `changeHome` in `src/lib/leases/home.ts`. The whole stay goes: the leases before
+      and after it for the same people, with everything that hangs on them, and a renewal that is still
+      being written. Repairs that these tenants reported while they lived there go too, with their
+      photos, and so does their autopay, unless they still rent the old home under another lease.
+    - **What stays:** listing, applications, costs and files of the old home, and repairs that name no
+      tenant.
+    - **Swap:** where others have a lease for that time and theirs fits into the old home, both change
+      places. The dialog names who comes from there, and **Save** becomes **Swap**. If it is somebody
+      else by then, nothing is saved.
+    - **Refused:** where somebody else is in the way and can't come here in exchange, in an archived
+      home, while a deposit statement is sent, and where others have paid rent for days that would be
+      this lease's. The reason stands beside the home as soon as it is chosen, where it is known by then.
+    - **Rent:** the others in both homes are charged as if the lease had been in the right home from the
+      start. Somebody who rents from month to month goes on where this lease had taken over, and stops
+      where it does now. If anybody owes another amount today because of that, nothing is saved yet
+      (`OwedElsewhere`): the dialog says whose, before and after, and **Save** becomes **Confirm**.
+    - **Signatures:** the same question as for the terms, where the signed copy names another home. The
+      page then says "When signed: Maple Court 4B" under the address, and the tenant's page too.
+    - **Drafts:** `moveDraft` in `src/lib/lease-create/drafts.ts` keeps what was entered. What the lease
+      says about the home follows, and the landlord does where the owner is another one. The rent and a
+      deposit of one month change only if **Change rent** is ticked. A draft that renews a lease goes
+      where that one goes.
+    - **Activity:** "Moved from Maple Court 4B to Maple Court 3A · Signatures kept". A lease whose rent
+      changed because of it says so as well.
+
 ## Verification
 
 - The before and after screenshots were taken at 1440×900 and 390×844 against a local dev server.

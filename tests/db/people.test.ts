@@ -14,6 +14,7 @@ import {
   removePerson,
   type PeopleOptions,
 } from '@/lib/leases/people';
+import { copies } from './copies';
 import { createDraft, createHome } from './home';
 import { createLandlord, d } from './landlord';
 import { notesOn } from './notes';
@@ -89,49 +90,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('people on a lease (Post
         return message;
       });
     const by = (over: PeopleOptions = {}) => ({ client, now, actorName: BY, ...over });
-    /** A copy goes out to these people, and everyone signs it, or nobody has yet. */
-    const copy = async (leaseId: string, tenantIds: string[], isSigned = true) => {
-      const parties = [];
-      for (const tenantId of tenantIds) {
-        const { name, userId } = await client.tenant.findUniqueOrThrow({ where: { id: tenantId } });
-        const email = `${tenantId}@example.test`;
-        const user =
-          userId ??
-          (await client.user.create({ data: { organizationId, role: 'TENANT', name, email } })).id;
-        await client.tenant.update({ where: { id: tenantId }, data: { userId: user, email } });
-        parties.push({
-          ...{ role: 'TENANT', tenantId, userId: user },
-          ...{ expectedName: name, expectedEmail: email },
-        });
-      }
-      const version = 1 + (await client.leaseAgreement.count({ where: { leaseId } }));
-      const { id } = await client.leaseAgreement.create({
-        data: {
-          ...{ organizationId, leaseId, version, snapshotHash: 'a'.repeat(64) },
-          ...{ snapshot: { parties }, parties: { create: parties } },
-        },
-      });
-      const signedAt = at('2026-11-20');
-      if (isSigned)
-        for (const { userId, expectedName, expectedEmail } of parties)
-          await client.leaseAgreementParty.updateMany({
-            where: { agreementId: id, userId },
-            data: {
-              ...{ signedAt, fullName: expectedName, email: expectedEmail },
-              ...{ phone: '(512) 555-0100', consent: true, consentVersion: '1' },
-              ...{ authenticatedSubjectId: userId, authenticatedEmail: expectedEmail },
-              ...{ authenticationVersion: 1, sessionIssuedAt: 1 },
-            },
-          });
-      await client.lease.update({
-        where: { id: leaseId },
-        data: isSigned ? { eSignStatus: 'SIGNED', signedAt } : { eSignStatus: 'SENT' },
-      });
-      return async () => {
-        const { supersededAt } = await client.leaseAgreement.findUniqueOrThrow({ where: { id } });
-        return [(await read(leaseId)).eSignStatus, supersededAt ? 'superseded' : 'stands'];
-      };
-    };
+    const copy = copies(client, organizationId);
     const autopay = async (tenantId: string, unitId: string) =>
       client.autopay.create({
         data: {

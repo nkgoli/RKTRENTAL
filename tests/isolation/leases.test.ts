@@ -165,6 +165,29 @@ keepsLandlordsApart([
       makePrimaryAction: { send: (of) => [of.lease.elsewhere, of.tenant.quinn] },
     },
   ),
+  suite('leases/home-actions', () => import('@/app/(manager)/leases/home-actions'), ['leasing'], {
+    homesToChooseAction: [
+      { send: (of) => [of.lease.elsewhere] },
+      { send: (of) => [of.lease.draft] },
+    ],
+    changeHomeAction: [
+      { send: (of) => [of.lease.elsewhere, form({ home: of.unit.empty })] },
+      // Two that trade places.
+      {
+        send: (of) => [
+          of.lease.elsewhere,
+          form({ home: of.unit.neighbor, swap: of.lease.neighbor }),
+        ],
+      },
+      // Everyone has signed this one, for the home it has.
+      {
+        tells: /"signatures":/,
+        send: (of) => [of.lease.signed, form({ home: of.unit.empty })],
+      },
+      { send: (of) => [of.lease.signed, form({ home: of.unit.empty, signatures: 'keep' })] },
+      { send: (of) => [of.lease.draft, form({ home: of.unit.house, listed: 'on' })] },
+    ],
+  }),
   suite('leases/paper-actions', () => import('@/app/(manager)/leases/paper-actions'), ['leasing'], {
     loadPapersAction: [
       { send: (of) => [of.unit.signed] },

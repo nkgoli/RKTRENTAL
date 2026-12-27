@@ -154,6 +154,9 @@ export function MoreMenu({
           // What was picked can have taken the menu away with it.
           if (!root.current) return;
           root.current.open = false;
+          // It can also have led somewhere else on the page.
+          const at = document.activeElement;
+          if (at && at !== document.body && !root.current.contains(at)) return;
           root.current.querySelector('summary')?.focus();
         }}
       >

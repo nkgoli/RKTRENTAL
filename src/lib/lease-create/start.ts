@@ -39,16 +39,19 @@ async function habits(
   organizationId: string,
   unit: UnitWithHome,
 ): Promise<Partial<WizardDraft>> {
-  const latest = (where: Prisma.LeaseWhereInput) =>
-    client.leaseDraft.findFirst({
-      where: { organizationId, data: { path: ['draft', 'flow'], equals: 2 }, lease: where },
-      orderBy: { updatedAt: 'desc' },
-    });
-  const last =
-    (await latest({ unitId: unit.id })) ??
-    (await latest({ unit: { propertyId: unit.propertyId } }));
+  // The last one written for this home, or else for this building. One that has moved here since can
+  // still speak of the home it was signed for (`leases/home.ts`).
+  const [last] = await client.$queryRaw<{ draft: Prisma.JsonObject }[]>`
+    SELECT d."data"->'draft' AS draft FROM "Lease" l
+    JOIN "Unit" h ON h."id" = l."unitId"
+    JOIN "LeaseDraft" d ON d."leaseId" = l."id"
+    JOIN "Unit" u ON u."id" = COALESCE(NULLIF(d."data"->'draft'->>'unitId', ''), l."unitId")
+    WHERE l."organizationId" = ${organizationId} AND h."propertyId" = ${unit.propertyId}
+      AND u."propertyId" = h."propertyId" AND d."data"->'draft'->>'flow' = '2'
+    ORDER BY (u."id" = ${unit.id}) DESC, d."updatedAt" DESC
+    LIMIT 1`;
   if (last) {
-    const before = coerceDraft((last.data as { draft?: unknown }).draft);
+    const before = coerceDraft(last.draft);
     if (before.lessorName && before.lessorAddress)
       return {
         lessorName: before.lessorName,
@@ -68,6 +71,30 @@ async function habits(
     select: { name: true },
   });
   return { lessorName: name };
+}
+
+/**
+ * What a lease says about its home where that is another one than it was written for. The landlord only
+ * changes with the owner. What nobody knows about them is empty then, not what it was for the other one.
+ */
+export async function forHome(
+  client: Client,
+  organizationId: string,
+  unitId: string,
+  ownerBefore: string | null | undefined,
+): Promise<Partial<WizardDraft>> {
+  const unit = await client.unit.findFirstOrThrow({
+    where: { id: unitId, organizationId },
+    include: withHome,
+  });
+  if (unit.property.ownerId === ownerBefore) return features(unit);
+  const {
+    lessorName = '',
+    lessorAddress = '',
+    lessorPhone = '',
+    lessorEmail = '',
+  } = await habits(client, organizationId, unit);
+  return { ...features(unit), lessorName, lessorAddress, lessorPhone, lessorEmail };
 }
 
 async function usualTemplate(client: PrismaClient, organizationId: string, unit: UnitWithHome) {
@@ -244,6 +271,24 @@ function firstDaysPaid(source: PaidSource, startDate: Date): boolean {
   return paidTwice(true) && !paidTwice(false);
 }
 
+/**
+ * A lease can have moved to another home while what was signed stayed as it was (`leases/home.ts`). Then
+ * its wording is about the old one, and this is what a new one says. Null where nothing is to be said.
+ */
+async function movedHome(
+  client: Client,
+  organizationId: string,
+  source: Pick<RenewalSource, 'unitId' | 'draft' | 'termsSnapshot'>,
+): Promise<Partial<WizardDraft> | null> {
+  const { unitId } = coerceDraft(storedDraft(source));
+  if (!unitId || unitId === source.unitId) return null;
+  const before = await client.unit.findFirst({
+    where: { id: unitId, organizationId },
+    select: { property: { select: { ownerId: true } } },
+  });
+  return forHome(client, organizationId, source.unitId, before?.property.ownerId);
+}
+
 /** A renewal of an active lease, with today's records for the home and the tenants. */
 export async function renewalDraft(
   organizationId: string,
@@ -256,7 +301,10 @@ export async function renewalDraft(
   });
   if (!source) return null;
   const offer = (await offersOn(organizationId, [leaseId], client)).get(leaseId);
-  const draft = renewalDefaults(source, new Date(), offer?.answer === 'agreed' ? offer : null);
+  const draft = {
+    ...renewalDefaults(source, new Date(), offer?.answer === 'agreed' ? offer : null),
+    ...(await movedHome(client, organizationId, source)),
+  };
   const start = parseLeaseDate(draft.startDate);
   const home = features(source.unit);
   const records = recordFields(draft, source);

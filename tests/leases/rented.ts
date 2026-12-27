@@ -34,9 +34,12 @@ export async function rented(db: PrismaClient) {
   const read = () => db.lease.findUniqueOrThrow({ where: { id } });
   /** Both sides sign it in the app, as it says now. */
   const signs = async () => {
-    const { startDate, endDate, tenants } = await db.lease.findUniqueOrThrow({
+    const { startDate, endDate, tenants, unit } = await db.lease.findUniqueOrThrow({
       where: { id },
-      include: { tenants: { include: { tenant: { include: { user: true } } } } },
+      include: {
+        tenants: { include: { tenant: { include: { user: true } } } },
+        unit: { include: { property: true } },
+      },
     });
     const owner = await user('OWNER', 'Olive Owner');
     await db.property.update({ where: { id: propertyId }, data: { ownerId: owner.id } });
@@ -46,7 +49,10 @@ export async function rented(db: PrismaClient) {
     ].map(({ id: userId, role, name, email, tenant }) => ({
       ...{ role, tenantId: tenant, userId, expectedName: name, expectedEmail: email },
     }));
+    const { name, street, city, state, postalCode } = unit.property;
     const snapshot = {
+      property: { id: propertyId, name, street, city, state, postalCode },
+      unit: { id: unitId, number: unit.number },
       ...{ startDate: startDate.toISOString(), endDate: endDate.toISOString() },
       ...{ monthlyRent: '1850', rentDueDay: 1, deposit: '0', petDeposit: '0' },
       ...{ lateFee: '75', graceDays: 5, occupants: null, parties },

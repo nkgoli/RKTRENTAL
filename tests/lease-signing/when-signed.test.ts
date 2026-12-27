@@ -4,6 +4,7 @@ import { leaseDraft } from '../lease-editor/fixture';
 
 const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const today = {
+  unitId: 'u-3a',
   startDate: d('2026-12-01'),
   endDate: d('2027-11-30'),
   term: 'FIXED' as const,
@@ -24,6 +25,11 @@ const party = (tenantId: string, expectedName: string) => ({
   expectedEmail: `${tenantId}@example.test`,
 });
 const snapshot = {
+  property: {
+    ...{ id: 'p-maple', name: 'Maple Court', street: '1 Maple St' },
+    ...{ city: 'Austin', state: 'TX', postalCode: '78701' },
+  },
+  unit: { id: 'u-3a', number: '3A' },
   startDate: '2026-12-01T00:00:00.000Z',
   endDate: '2027-11-30T00:00:00.000Z',
   monthlyRent: '1500',
@@ -64,6 +70,21 @@ describe('what a lease said when it was signed', () => {
       occupants: 'When signed: none',
       people: 'When signed: Alex Rivera, Casey Rivera',
     });
+  });
+
+  it('names the home it was signed for once it is for another one', () => {
+    const moved = { ...today, unitId: 'u-4b' };
+    expect(whenSigned(snapshot, moved)).toEqual({ home: 'When signed: Maple Court 3A' });
+    // A house is known by its name alone, and by an address without a number.
+    const propertyAddress = '1 Maple St, Austin, TX 78701';
+    const wizard = { ...snapshot.wizard, propertyAddress };
+    const house = { ...snapshot, unit: { id: 'u-house', number: '1' }, wizard };
+    expect(whenSigned(house, moved)).toEqual({ home: 'When signed: Maple Court' });
+    const flat = { ...wizard, propertyAddress: '1 Maple St, Unit 1, Austin, TX 78701' };
+    expect(whenSigned({ ...house, wizard: flat }, moved).home).toBe('When signed: Maple Court 1');
+    // What names no home, or not enough of it, says nothing.
+    for (const change of [{ unit: undefined }, { property: null }, { unit: { id: 'u-3a' } }])
+      expect(whenSigned({ ...snapshot, ...change }, moved)).toEqual({});
   });
 
   it('is only the part of the rent that has changed', () => {
@@ -142,18 +163,22 @@ describe('what a lease said when it was signed', () => {
   });
 
   it('is read from a lease as it is stored', () => {
-    const { startDate, endDate, term, graceDays, occupants } = today;
+    const { unitId, startDate, endDate, term, graceDays, occupants } = today;
     const lease = {
-      ...{ startDate, endDate, term, graceDays, occupants },
+      ...{ unitId, startDate, endDate, term, graceDays, occupants },
       ...{ lateFee: '75', deposit: '1500', petDeposit: '0' },
       tenants: today.tenants.map(({ id, name }) => ({ tenantId: id, tenant: { name } })),
     };
-    expect(signedTerms(snapshot, lease, { rentCents: 150_000, dueDay: 1 })).toEqual({});
-    expect(signedTerms(snapshot, { ...lease, deposit: '2000' }, today)).toEqual({
+    const rent = { rentCents: 150_000, dueDay: 1 };
+    expect(signedTerms(snapshot, lease, rent)).toEqual({});
+    expect(signedTerms(snapshot, { ...lease, deposit: '2000' }, rent)).toEqual({
       deposit: 'When signed: $1,500',
     });
+    expect(signedTerms(snapshot, { ...lease, unitId: 'u-4b' }, rent)).toEqual({
+      home: 'When signed: Maple Court 3A',
+    });
     const alone = { ...lease, tenants: lease.tenants.slice(0, 1) };
-    expect(signedTerms(snapshot, alone, today)).toEqual({
+    expect(signedTerms(snapshot, alone, rent)).toEqual({
       tenants: 'When signed: Alex Rivera and Casey Rivera',
       people: 'When signed: Alex Rivera, Casey Rivera',
     });

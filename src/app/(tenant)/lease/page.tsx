@@ -106,6 +106,12 @@ function Terms({ view, state, now }: { view: TenantLeaseView; state: Row['state'
       }
     >
       <Facts>
+        {whenSigned.home && (
+          <Fact name="Home">
+            {view.premises}
+            {signed(whenSigned.home)}
+          </Fact>
+        )}
         <Fact name="Rent">
           {formatUsd(view.monthlyRentCents)} a month
           <small>Due on the {ordinal(view.rentDueDay)}</small>

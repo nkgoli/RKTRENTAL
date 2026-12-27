@@ -95,3 +95,22 @@ it('has a menu that closes once something in it was pressed, or was not wanted',
   await userEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(menu.open).toBe(false);
 });
+
+it('has a menu that leaves the focus where what was pressed has put it', async () => {
+  render(
+    <>
+      <MoreMenu>
+        <li>
+          <button type="button" onClick={() => screen.getByLabelText('Starts').focus()}>
+            Print
+          </button>
+        </li>
+      </MoreMenu>
+      <input aria-label="Starts" />
+    </>,
+  );
+  await userEvent.click(screen.getByLabelText('More'));
+  await userEvent.click(screen.getByRole('button', { name: 'Print' }));
+  expect(document.activeElement).toBe(screen.getByLabelText('Starts'));
+  expect(document.querySelector('details')!.open).toBe(false);
+});

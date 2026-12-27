@@ -157,6 +157,16 @@ describe('applicant-derived lease tenant identity', () => {
     expect(props.draft.primaryTenantId).toBe('saved');
     expect(mocks.application).toHaveBeenCalledWith({ where: { id: 'app', organizationId: 'org' } });
   });
+  it('asks which home an applicant gets where the address leaves that open', async () => {
+    const at = async (unit?: string) => {
+      const query = { fresh: '1', applicant: 'app', tenant: 'saved', from: '2027-02-01', unit };
+      return (await NewLeasePage({ searchParams: Promise.resolve(query) })).props;
+    };
+    expect((await at()).draft.tenantIds).toEqual(['saved']);
+    const { units, context } = await at('');
+    expect(units.map(({ id }: { id: string }) => id)).toEqual(['unit']);
+    expect(context).toMatchObject({ applicant: 'app', tenants: ['saved'], from: '2027-02-01' });
+  });
   it.each(['REVIEW', 'DRAFT', 'SUBMITTED', 'SCREENING', 'DECLINED', 'INVITED'])(
     'does not infer promotion for %s applicants',
     async (status) => {

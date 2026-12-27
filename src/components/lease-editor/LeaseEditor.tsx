@@ -10,6 +10,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { ChangeHomeDialog } from '@/app/(manager)/leases/ChangeHome';
 import { startLeaseAction } from '@/app/(manager)/leases/new/actions';
 import type { OwnerChoice } from '@/app/(manager)/owners/actions';
 import { DeleteDraftDialog } from '@/components/lease-create/DeleteDraftButton';
@@ -23,6 +24,7 @@ import { useCover } from '@/components/look/cover';
 import look from '@/components/look/look.module.css';
 import { ChooseOwner } from '@/components/owners/ChooseOwner';
 import { Icon } from '@/components/shell/Icons';
+import { load } from '@/components/shell/go';
 import { ConfirmDialog, Dialog, cx, useToast } from '@/components/ui';
 import { landlordProblem, signingAs, type LandlordSigner } from '@/lib/esign/signers';
 import { agreementOf } from '@/lib/lease-create/agreement';
@@ -117,7 +119,9 @@ export function LeaseEditor(props: LeaseEditorProps) {
   const [shows, setShows] = useState('');
   /** Somebody asked to send it, so what is missing is pointed out. */
   const [tried, setTried] = useState(false);
-  const [open, setOpen] = useState<'preview' | 'send' | 'template' | 'delete' | null>(null);
+  const [open, setOpen] = useState<'preview' | 'home' | 'send' | 'template' | 'delete' | null>(
+    null,
+  );
   const [leaving, setLeaving] = useState<string | null>(null);
   const [busy, setBusy] = useState<'leave' | 'print' | 'start' | 'send' | null>(null);
   const [refused, setRefused] = useState('');
@@ -244,6 +248,19 @@ export function LeaseEditor(props: LeaseEditorProps) {
     setBusy(null);
     if (stored && saved && page) page.location.replace(`/leases/${saved}/print`);
     else page?.close();
+  }
+  /** It takes along what is stored. Where nothing was entered yet, it starts again at another home. */
+  async function move() {
+    if (working) return;
+    if (saving.untouched) {
+      const query = new URLSearchParams(window.location.search);
+      query.delete('property');
+      // Said to be open, or an applicant's own home would be taken.
+      query.set('unit', '');
+      return void leave(`/leases/new?${query}`, false);
+    }
+    if (!saving.storable) return needsDates();
+    if (await saving.store()) setOpen('home');
   }
   const close = (event: MouseEvent) => {
     if (outcome || event.button || event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -482,6 +499,13 @@ export function LeaseEditor(props: LeaseEditorProps) {
                     </li>
                   </>
                 )}
+                {!renewId && (
+                  <li>
+                    <button type="button" onClick={() => void move()}>
+                      Change home
+                    </button>
+                  </li>
+                )}
                 {erasable && (
                   <li>
                     <button type="button" onClick={() => setOpen('delete')}>
@@ -696,6 +720,19 @@ export function LeaseEditor(props: LeaseEditorProps) {
         onStart={(send) => void begin(send)}
       />
       <SaveAsTemplate open={open === 'template'} onClose={() => setOpen(null)} draft={draft} />
+      {leaseId && open === 'home' && (
+        <ChangeHomeDialog
+          leaseId={leaseId}
+          place={place}
+          close={() => setOpen(null)}
+          done={() => {
+            setOpen(null);
+            setBusy('leave');
+            // Everything the page knows is about the home it had.
+            load(`/leases/new?draft=${encodeURIComponent(leaseId)}`);
+          }}
+        />
+      )}
       {leaseId && !props.sent && (
         <DeleteDraftDialog
           open={open === 'delete'}

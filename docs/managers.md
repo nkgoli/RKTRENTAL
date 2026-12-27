@@ -189,6 +189,15 @@ name, your company and the number your tenants can call from their home page.
   somebody who was added by mistake. The rent stays the same, and the others owe
   it. If there is a next lease already, you choose whether it changes too. Whoever
   moved out can still read the lease they signed, and their autopay stops.
+  **Change**, beside the home on the page of a lease, is for a lease that was
+  entered for the wrong home. Pick the right one. Its payments, files, repairs
+  and autopay go along, and so do the leases before and after it for the same
+  tenants. Where somebody else has a lease for that time, **Swap** brings theirs
+  to this home; the dialog says so first. A lease that everybody signed asks the
+  same as **Edit terms**. One you are still writing has **Change home** under
+  **⋯**, and can take the rent the other home is listed for. Tenants who really
+  move to another of your homes get a new lease instead: record that they moved
+  out, then write the next one.
   A lease that continues month to month, or has no end, is charged until
   somebody moves out or the next lease on the home starts. One that stops at
   its end date says so on its page, where **Keep month to month** goes on with

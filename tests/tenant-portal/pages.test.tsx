@@ -683,6 +683,7 @@ describe('a tenant’s lease', () => {
 
   it('says what they signed where that was another thing', async () => {
     const whenSigned = {
+      home: 'When signed: Live House 2',
       term: 'When signed: Jan 1, 2026 – Jun 30, 2026',
       rent: 'When signed: $1,900',
       lateFee: 'When signed: $50 after 5 days',
@@ -692,6 +693,7 @@ describe('a tenant’s lease', () => {
     };
     expect(wordsOf(await seeLease({ ...lease(), whenSigned }))).toContain(
       [
+        `HomeLive House 7${whenSigned.home}`,
         `Rent$1,980 a monthDue on the 3rd${whenSigned.rent}`,
         `TermJan 1, 2026 – Dec 31, 2026${whenSigned.term}`,
         // Nothing is asked for late rent by now, and nobody else lives there.

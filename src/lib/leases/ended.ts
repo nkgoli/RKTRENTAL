@@ -143,7 +143,7 @@ export async function reopenEnded(
       });
       for (const one of others)
         await tx.lease.updateMany({
-          where: { id: one.id, organizationId, status: 'ENDED' },
+          where: { id: one.id, organizationId, unitId: lease.unitId, status: 'ENDED' },
           data: { status: 'ACTIVE', moveOutDate: dateOf(one.moveOutDate) },
         });
       if (isActive) {

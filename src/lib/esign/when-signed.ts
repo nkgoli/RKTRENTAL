@@ -1,5 +1,6 @@
+import { homeName } from '@/lib/homes/plan';
 import { coerceDraft } from '@/lib/lease-create/draft-model';
-import { listText, onlyOccupants } from '@/lib/lease-create/format';
+import { addressText, listText, onlyOccupants } from '@/lib/lease-create/format';
 import { termOf } from '@/lib/lease-create/validation';
 import type { LeaseTermName } from '@/lib/leases/current';
 import { term } from '@/lib/leases/format';
@@ -15,6 +16,7 @@ import { namesThem } from './signers';
  */
 
 type Terms = {
+  unitId: string;
   startDate: Date;
   endDate: Date;
   term: LeaseTermName;
@@ -30,7 +32,7 @@ type Terms = {
 
 export type WhenSigned = Partial<
   Record<
-    | ('term' | 'rent' | 'lateFee' | 'deposit' | 'tenants' | 'occupants')
+    | ('home' | 'term' | 'rent' | 'lateFee' | 'deposit' | 'tenants' | 'occupants')
     /** Its tenants and its other occupants together, where those aren't the same people any more. */
     | 'people',
     string
@@ -40,8 +42,8 @@ export type WhenSigned = Partial<
 const amount = (cents: Cents) => (cents ? formatUsd(cents) : 'none');
 
 const factsOf = (
-  terms: Omit<Terms, 'tenants'>,
-): Omit<Required<WhenSigned>, 'rent' | 'tenants' | 'people'> => {
+  terms: Omit<Terms, 'unitId' | 'tenants'>,
+): Omit<Required<WhenSigned>, 'home' | 'rent' | 'tenants' | 'people'> => {
   const { startDate, endDate, graceDays, petDepositCents } = terms;
   const late = graceDays ? `after ${graceText(graceDays)}` : 'after the due day';
   return {
@@ -62,6 +64,16 @@ const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+
+/** The home it was signed for, where that isn't the one it is for today. */
+function otherHome({ unit, property }: Record<string, unknown>, unitId: string, address?: string) {
+  const { id, number } = record(unit);
+  const { name, street, city, state, postalCode } = record(property) as Record<string, string>;
+  if (typeof id !== 'string' || id === unitId || typeof number !== 'string' || !name) return null;
+  // A house has a number, too, that nobody has ever seen. Its lease doesn't name one.
+  const isImplicit = address === addressText({ street, city, state, postalCode });
+  return homeName({ number, isImplicit, property: { name } });
+}
 
 /** Everybody who lives there. Some tenants are written down among the occupants, too. */
 const everyone = (tenants: readonly { name: string }[], occupants: string | null) => {
@@ -87,7 +99,7 @@ export function whenSigned(snapshot: unknown, now: Terms): WhenSigned {
   const count = (name: string, otherwise: number) =>
     typeof signed[name] === 'number' ? signed[name] : otherwise;
   const day = (text: string) => new Date(text);
-  const then: Omit<Terms, 'tenants'> = {
+  const then: Omit<Terms, 'unitId' | 'tenants'> = {
     startDate: read('startDate', day, now.startDate),
     endDate: read('endDate', day, now.endDate),
     term: draft ? termOf(draft) : now.term,
@@ -108,6 +120,8 @@ export function whenSigned(snapshot: unknown, now: Terms): WhenSigned {
   });
   const today = factsOf(now);
   const said: [keyof WhenSigned, string][] = rent ? [['rent', rent]] : [];
+  const home = otherHome(signed, now.unitId, draft?.propertyAddress);
+  if (home) said.push(['home', home]);
   for (const [name, text] of Object.entries(factsOf(then)) as [keyof typeof today, string][])
     if (text !== today[name]) said.push([name, text]);
 
@@ -132,7 +146,7 @@ type Amount = { toString(): string };
 /** The same for a lease as it is stored, and what it asks for today. */
 export const signedTerms = (
   snapshot: unknown,
-  lease: Pick<Terms, 'startDate' | 'endDate' | 'term' | 'graceDays' | 'occupants'> & {
+  lease: Pick<Terms, 'unitId' | 'startDate' | 'endDate' | 'term' | 'graceDays' | 'occupants'> & {
     lateFee: Amount;
     deposit: Amount;
     petDeposit: Amount;

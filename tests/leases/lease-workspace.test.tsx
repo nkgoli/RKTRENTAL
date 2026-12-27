@@ -116,6 +116,7 @@ vi.mock('@/lib/leases/people', () => ({
   },
 }));
 vi.mock('@/app/(manager)/leases/people-actions', () => ({}));
+vi.mock('@/app/(manager)/leases/home-actions', () => ({}));
 vi.mock('@/lib/leases/bring-in', () => ({
   isRemovable: async () => fixture.leaving !== null,
   leavingWith: async () => fixture.leaving,
@@ -595,6 +596,21 @@ describe('agreement tab', () => {
     }
   });
 
+  it('says which home they signed for once it is for another one', async () => {
+    const { snapshot } = frozen();
+    const property = { ...(fixture.lease.unit as { property: object }).property, name: 'Oak Row' };
+    fixture.agreement = frozen({
+      signedAt: day('2025-11-18'),
+      snapshot: { ...snapshot, property, unit: { id: 'unit-2', number: '7' } },
+    });
+    const says = 'When signed: Oak Row 7';
+    expect((await agreementTab()).first).toContain(`Home Maple Court 4B ${says} `);
+    expect(await unitCard()).toContain(`214 Maple Ave, Austin TX 78704 ${says}`);
+    fixture.lease.unitId = 'unit-2';
+    expect((await agreementTab()).first).not.toMatch(/ Home |Oak Row/);
+    expect(await unitCard()).not.toContain('When signed');
+  });
+
   it('prints an older lease from its own records and names what was left blank', async () => {
     fixture.lease.termsSnapshot = {
       items: [
@@ -829,6 +845,12 @@ describe('agreement tab', () => {
   });
 });
 
+/** What the overview says about the home. */
+const unitCard = async () => {
+  const html = await render();
+  return shown(html.slice(html.indexOf('id="lease-unit"') - 50).split('</section>')[0]);
+};
+
 describe('lease workspace', () => {
   it('defaults to a compact overview with identity, people, terms and contextual links', async () => {
     const html = await render({ tab: 'unknown' });
@@ -841,6 +863,21 @@ describe('lease workspace', () => {
     expect(html).not.toContain('Edit lease terms');
     expect(html).not.toContain('Upload lease document');
     expect(html).not.toContain('terminate lease');
+  });
+
+  it('can go to another home, unless it renews one that stays or never began', async () => {
+    const offers = async () => (await unitCard()).includes('Unit Change Maple Court · Unit 4B');
+    expect(await offers()).toBe(true);
+    fixture.lease.status = 'ENDED';
+    expect(await offers()).toBe(true);
+    // Called off before anybody lived there.
+    Object.assign(fixture.lease, { status: 'TERMINATED', endDate: day('2025-11-20') });
+    expect(await offers()).toBe(false);
+    Object.assign(fixture.lease, { status: 'DRAFT', eSignStatus: 'NOT_SENT', signedAt: null });
+    fixture.written = { draft: leaseDraft() };
+    expect(await offers()).toBe(true);
+    fixture.written = { draft: leaseDraft(), renewId: 'lease-0' };
+    expect(await offers()).toBe(false);
   });
 
   it('has everyone who lives there, since when, and who has left', async () => {

@@ -48,7 +48,9 @@ does it says what becomes of the signatures:
 - "Sign again" retires the version. The lease says what is new, and can be sent.
 
 The same is asked when somebody is added to a signed lease, moves out of it or is removed, unless the
-version names exactly those who are on it then (`staleFor` in `src/lib/leases/people-fields.ts`).
+version names exactly those who are on it then (`staleFor` in `src/lib/leases/people-fields.ts`), and
+when the lease goes to another home than the version names (`signingOf` in `src/lib/leases/home.ts`).
+The next lease then says the new home and its landlord (`movedHome` in `src/lib/lease-create/start.ts`).
 
 By itself the database retires a version as soon as a term of its lease or one of its tenants changes
 (`invalidate_lease_terms`, `invalidate_lease_parties_or_draft`). `keepSignatures` in `src/lib/leases/terms.ts` holds that back for one

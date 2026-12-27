@@ -30,6 +30,7 @@ import { SIGNED_LEASE_NAME } from '@/lib/esign/service';
 import { signedTerms } from '@/lib/esign/when-signed';
 import { loadLeaseDraft } from '@/lib/lease-create/drafts';
 import { comingDay, fullDay, usd } from '@/lib/homes/look';
+import { homeName } from '@/lib/homes/plan';
 import { moveInCharges } from '@/lib/lease-create/lease-summary';
 import { ensureRentCharges, leaseLedger, periodLabel, takesPayment } from '@/lib/ledger';
 import { isRemovable, leavingWith } from '@/lib/leases/bring-in';
@@ -53,6 +54,7 @@ import { propertiesDb } from '@/lib/properties/data';
 import { addressLine, formatDate, unitName, wholeDays } from '@/lib/properties/format';
 import { loadLeaseRules } from '@/lib/rules/load';
 import { listedFor } from '@/lib/storage/lists';
+import { ChangeHome } from '../ChangeHome';
 import { EditLastDay, ReopenLease } from '../Ended';
 import { FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
 import { EditTerms, RemoveRentChange } from '../Terms';
@@ -429,6 +431,9 @@ export default async function LeaseDetailPage({
 
   /** Below the unit. A draft has no charges yet, so there they stand under the empty list. */
   const isDraft = lease.status === 'DRAFT';
+  const home = homeName(lease.unit);
+  // A lease that is to renew another one goes where that one goes.
+  const movable = isDraft ? !writing.renewId : !neverStarted(lease);
   const documents = (
     <section className={isDraft ? 'card' : undefined} aria-labelledby="lease-documents-card">
       <CardHead title="Documents" id="lease-documents-card">
@@ -487,7 +492,9 @@ export default async function LeaseDetailPage({
         email={emails}
       />
       <section aria-labelledby="lease-unit">
-        <CardHead title="Unit" id="lease-unit" />
+        <CardHead title="Unit" id="lease-unit">
+          {movable && <ChangeHome leaseId={lease.id} place={home} />}
+        </CardHead>
         <div className={styles.unit}>
           <p>
             <a href={`/properties/${property.id}`}>{property.name}</a>
@@ -501,6 +508,7 @@ export default async function LeaseDetailPage({
             )}
           </p>
           <p className="muted">{addressLine(property)}</p>
+          {signed.home && <p className="muted">{signed.home}</p>}
         </div>
       </section>
       {condition.length > 0 && (
@@ -872,6 +880,15 @@ export default async function LeaseDetailPage({
                         {signed.lateFee && <small>{signed.lateFee}</small>}
                       </dd>
                     </div>
+                    {signed.home && (
+                      <div>
+                        <dt>Home</dt>
+                        <dd>
+                          {home}
+                          <small>{signed.home}</small>
+                        </dd>
+                      </div>
+                    )}
                     {signed.tenants && (
                       <div>
                         <dt>Tenants</dt>

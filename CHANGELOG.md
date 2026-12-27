@@ -115,6 +115,10 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Record move-out** on a tenant's page asks who left: only this one, or everyone.
 - Where a next lease is there already, one check changes it too. A lease that everyone signed asks the same as **Edit terms**: **Agreed in writing** or **Sign again**.
 - Whoever moved out before the others can still open the lease they signed, and finds it on their page. Their autopay stops, and they no longer get emails about the home.
+- A lease that was entered for the wrong home can go to the right one: **Change**, beside the home on its page, and **Change home** under **⋯** while it is being written. Payments, files, repairs, autopay and the leases before and after it go along. Before, it had to be ended or deleted and entered again.
+- Where somebody else has a lease for that time, **Swap** brings theirs to the old home. The dialog says who before anything is saved, and which home a lease can't go to and why.
+- Tenants from month to month go on where the lease had taken over from them. If anybody owes another amount today because of that, the dialog says whose, before and after.
+- A lease that is being written keeps what was entered when its home changes. It says the new address, and can take the rent that home is listed for.
 - A tenant who isn't on the renewal no longer counts as living there once that has begun. Lists, **Find**, messages, repairs, payments and autopay still took them for a tenant.
 - A tenant's page and the list of tenants go by the days each of them lived there, not by those of the lease.
 - A tenant who also stands among the other occupants is named once on the lease page of the tenant's site.

@@ -136,12 +136,13 @@ export async function templateColumns(tx: Tx, organizationId: string, draft: Wiz
 /**
  * Works a lease's wording out again from its current numbers, tenants and home, and stores it only
  * when something reads differently. Leases with no wording of their own are left alone, and so is one
- * that was signed on paper: it stays as it was printed.
+ * that was signed on paper: it stays as it was printed. `fields` is what else it says by now.
  */
 export async function refreshLeaseTerms(
   tx: Tx,
   organizationId: string,
   leaseId: string,
+  fields: Partial<WizardDraft> = {},
 ): Promise<WizardDraft | null> {
   const lease = await tx.lease.findFirst({
     where: { id: leaseId, organizationId },
@@ -153,7 +154,7 @@ export async function refreshLeaseTerms(
   const saved = coerceDraft(raw);
   // Leases from before templates have only fixed text, which names no amounts.
   if (!saved.template && !isOneDocument(lease)) return null;
-  const draft = withColumns({ ...saved, ...recordFields(saved, lease) }, lease);
+  const draft = withColumns({ ...saved, ...fields, ...recordFields(saved, lease) }, lease);
 
   const data = asJson({ draft, renewId });
   if (lease.draft && !isDeepStrictEqual(data, lease.draft.data))

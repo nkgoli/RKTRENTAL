@@ -231,7 +231,7 @@ const wordsOf = (lease: Said): Record<string, string> => ({
 });
 
 /** What is open on a lease by now, below zero where they paid more. */
-async function owedToday(tx: Tx, organizationId: string, leaseId: string, now: Date) {
+export async function owedToday(tx: Tx, organizationId: string, leaseId: string, now: Date) {
   const where = { organizationId, leaseId };
   const [charges, payments] = await Promise.all([
     tx.charge.findMany({ where }),

@@ -1,11 +1,11 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
 import look from '@/components/look/look.module.css';
 import { useEntry } from '@/components/look/useEntry';
-import { Alert, Button, Check, Field, Input, Select, useToast } from '@/components/ui';
-import { shortDay, usd } from '@/lib/homes/look';
+import { Button, Check, Field, Input, Select, useToast } from '@/components/ui';
+import { shortDay } from '@/lib/homes/look';
 import { ordinal } from '@/lib/lease-create/format';
 import { parseLeaseDate } from '@/lib/leases/core';
 import {
@@ -21,6 +21,7 @@ import {
 } from '@/lib/leases/term-fields';
 import { endsMidMonth } from '@/lib/ledger/lease-setup';
 import { Ask } from './Ask';
+import { OwedToday } from './OwedToday';
 import { SaveDialog } from './SaveDialog';
 import { SendAgain, Signatures } from './Signatures';
 import styles from './terms.module.css';
@@ -38,8 +39,6 @@ type TermsProps = {
   /** Who has signed it in the app, everyone, or not all of them yet: they sign what it says. */
   signing: 'signed' | 'sent' | null;
 };
-
-const owedText = (cents: number) => (cents < 0 ? `${usd(-cents)} credit` : usd(cents));
 
 /** Everything a lease says about time and money, to be changed while it runs. */
 export function EditTerms(props: TermsProps) {
@@ -71,10 +70,6 @@ function TermsDialog({
   const [signatures, setSignatures] = useState('');
   // It is saved once somebody has seen what it does to the money that is owed.
   const [question, setQuestion] = useState<Owed | null>(null);
-  const asked = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (question) asked.current?.focus();
-  }, [question]);
   const { save, ...entry } = useEntry<FieldProblems>({
     noun: 'lease',
     id: null,
@@ -257,15 +252,7 @@ function TermsDialog({
         />
       )}
       {signing === 'sent' && isNow && <SendAgain />}
-      {question && (
-        <div ref={asked} className={styles.asked} tabIndex={-1}>
-          <Alert tone="warning">
-            {question.owed
-              ? `Owed today: ${owedText(question.owed.before)} → ${owedText(question.owed.after)}`
-              : 'This changes rent that was charged already.'}
-          </Alert>
-        </div>
-      )}
+      {question && <OwedToday owed={question.owed && [question.owed]} />}
     </SaveDialog>
   );
 }

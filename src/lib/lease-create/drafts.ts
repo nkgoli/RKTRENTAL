@@ -285,6 +285,40 @@ async function writeDraft(
   return { leaseId, renewId, draft, missing: tenantIds.length !== wanted.length };
 }
 
+/**
+ * A lease that is still being written goes to another home, with everything that was entered. `fields`
+ * is what it says about that one (`forHome`). With `rent`, it asks for that amount there, and for the
+ * same deposit where that was a month's rent.
+ */
+export async function moveDraft(
+  tx: Tx,
+  organizationId: string,
+  leaseId: string,
+  unitId: string,
+  fields: Partial<WizardDraft>,
+  rent: Money | null = null,
+): Promise<void> {
+  const lease = await tx.lease.findFirst({
+    where: { id: leaseId, organizationId, status: 'DRAFT' },
+    include: { draft: true },
+  });
+  if (!lease) throw gone();
+  const raw = storedDraft(lease);
+  const draft = raw ? coerceDraft(raw) : null;
+  const before = draft ?? {
+    monthlyRent: lease.monthlyRent.toString(),
+    deposit: lease.deposit.toString(),
+  };
+  const isMonth = parseMoney(before.deposit) === parseMoney(before.monthlyRent);
+  const amount = rent?.toString();
+  const amounts = amount ? { monthlyRent: amount, ...(isMonth && { deposit: amount }) } : {};
+  await tx.lease.update({ where: { id: leaseId }, data: { unitId, ...(!draft && amounts) } });
+  if (!draft) return;
+  const { step } = lease.draft ? savedSteps(raw, lease.draft) : { step: 0 };
+  const moved = { ...draft, ...fields, ...amounts };
+  await writeDraft(tx, organizationId, { leaseId, step, draft: moved });
+}
+
 export type SaveDraftResult =
   | { ok: true; leaseId: string; savedAt: string }
   | { ok: false; errors: WizardErrors }

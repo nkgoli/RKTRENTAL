@@ -76,7 +76,8 @@ const lease = (
   lateFee: '50.00',
   graceDays: 5,
   rentDueDay: 1,
-  tenants: [{ tenant: { id: `t-${id}`, name: tenant } }],
+  tenants: [{ tenantId: `t-${id}`, joinedOn: null, tenant: { id: `t-${id}`, name: tenant } }],
+  formerTenants: [],
   charges,
   payments,
 });

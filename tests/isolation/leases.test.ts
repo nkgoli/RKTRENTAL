@@ -113,6 +113,58 @@ keepsLandlordsApart([
     ],
     removeRentChangeAction: { send: (of) => [of.lease.elsewhere, firstOf(of, 2)] },
   }),
+  suite(
+    'leases/people-actions',
+    () => import('@/app/(manager)/leases/people-actions'),
+    ['leasing'],
+    {
+      othersToAddAction: { send: (of) => [of.lease.elsewhere] },
+      addPersonAction: [
+        {
+          send: (of) => [
+            of.lease.elsewhere,
+            form({
+              ...{ name: 'Nora New', email: 'nora@people.example', phone: '' },
+              ...{ joined: of.day.today, login: 'on' },
+            }),
+          ],
+        },
+        {
+          send: (of) => [
+            of.lease.elsewhere,
+            form({ tenant: of.tenant.lone, joined: of.day.today }),
+          ],
+        },
+        // Everyone has signed this one. Another name on it needs their word.
+        {
+          tells: /"signatures":/,
+          send: (of) => [of.lease.signed, form({ tenant: of.tenant.lone, joined: of.day.today })],
+        },
+        {
+          send: (of) => [
+            of.lease.signed,
+            form({ tenant: of.tenant.lone, joined: of.day.today, signatures: 'keep' }),
+          ],
+        },
+      ],
+      moveOutPersonAction: {
+        send: (of) => [of.lease.elsewhere, of.tenant.quinn, form({ left: of.day.today })],
+      },
+      moveOutAllAction: [
+        { send: (of) => [of.lease.elsewhere, of.tenant.quinn, form({ left: of.day.today })] },
+        { send: (of) => [of.lease.neighbor, of.tenant.ned, form({ left: of.day.today })] },
+      ],
+      removePersonAction: {
+        send: (of) => [of.lease.elsewhere, of.tenant.quinn, form({ signatures: 'again' })],
+      },
+      putBackPersonAction: { send: (of) => [of.lease.elsewhere, of.tenant.ruth, form({})] },
+      changeDaysAction: [
+        { send: (of) => [of.lease.elsewhere, of.tenant.quinn, form({ joined: firstOf(of, -3) })] },
+        { send: (of) => [of.lease.elsewhere, of.tenant.ruth, form({ left: firstOf(of, -2) })] },
+      ],
+      makePrimaryAction: { send: (of) => [of.lease.elsewhere, of.tenant.quinn] },
+    },
+  ),
   suite('leases/paper-actions', () => import('@/app/(manager)/leases/paper-actions'), ['leasing'], {
     loadPapersAction: [
       { send: (of) => [of.unit.signed] },

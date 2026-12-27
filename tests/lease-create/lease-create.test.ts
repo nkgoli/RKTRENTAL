@@ -19,10 +19,10 @@ const base = () =>
     deposit: '1600',
   });
 
-type OnLease = { tenantId: string; isPrimary: boolean };
+type OnLease = { tenantId: string; isPrimary: boolean; joinedOn?: null };
 function fakeDb() {
   const unit = { property: { state: 'TX' } };
-  const leases: Array<Record<string, unknown> & { tenants: OnLease[] }> = [
+  const leases: Array<Record<string, unknown> & { tenants: OnLease[]; formerTenants: never[] }> = [
     {
       id: 'lease-source',
       organizationId: 'org-1',
@@ -35,7 +35,8 @@ function fakeDb() {
       deposit: '1850.00',
       lateFee: '75.00',
       graceDays: 5,
-      tenants: [{ tenantId: 'tenant-1', isPrimary: true }],
+      tenants: [{ tenantId: 'tenant-1', isPrimary: true, joinedOn: null }],
+      formerTenants: [],
       unit,
     },
   ];
@@ -78,6 +79,7 @@ function fakeDb() {
           ...data,
           id: `lease-${leases.length + 1}`,
           tenants: [] as OnLease[],
+          formerTenants: [],
           unit,
         } as (typeof leases)[number];
         leases.push(row);

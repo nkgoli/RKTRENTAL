@@ -4,7 +4,7 @@ import type { Person } from '@/lib/auth/person';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
 import { placeText } from '@/lib/lease-create/format';
-import { endsWithin, goesOn, lastDay } from '@/lib/leases/current';
+import { endsWithin, goesOn, lastDay, onLease } from '@/lib/leases/current';
 import { depositPeriodIn, landlordIn } from '@/lib/leases/landlord';
 import {
   isOnLast,
@@ -70,7 +70,7 @@ const withLedger = {
     },
   },
   tenants: {
-    select: { tenantId: true, tenant: { select: { name: true } } },
+    select: { ...onLease.select, tenant: { select: { name: true } } },
     orderBy: [{ isPrimary: 'desc' }, { tenant: { name: 'asc' } }],
   },
 } as const satisfies Prisma.LeaseSelect;

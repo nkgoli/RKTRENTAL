@@ -3,10 +3,10 @@ import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
 import { findTenantLeaseForPortal } from '@/lib/tenant-portal/service';
 import { mayOpen } from './areas';
-import { buildLeaseAccessWhere, canAccessRole, requiredRoleForRoute } from './policy';
+import { buildAgreementAccessWhere, canAccessRole, requiredRoleForRoute } from './policy';
 import type { AuthRole, SessionIdentity } from './session';
 
-/** The lease that a page is there to sign. */
+/** The lease that a page is there to sign, or to read as it was signed. */
 const leaseToSign = (pathname: string) =>
   (/^\/sign\/leases\/([\w-]{1,100})$/.exec(pathname) ??
     /^\/api\/leases\/([\w-]{1,100})\/signing$/.exec(pathname))?.[1];
@@ -22,7 +22,7 @@ export async function accountsFor(
   if (lease) {
     const theirs = await Promise.all(
       accounts.map((account) => {
-        const where = buildLeaseAccessWhere(account, lease);
+        const where = buildAgreementAccessWhere(account, lease);
         return where && client.lease.findFirst({ where, select: { id: true } });
       }),
     );

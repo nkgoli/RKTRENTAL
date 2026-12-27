@@ -4,7 +4,7 @@ import { loadAutopay, type AutopayHome, type PlannedPayment } from '@/lib/autopa
 import { asPayments, daysAfter } from '@/lib/autopay/plan';
 import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
-import { currentLease, isFormerLease } from '@/lib/leases/current';
+import { currentLease, homesOf, isFormerLease } from '@/lib/leases/current';
 import {
   addMonths,
   chargeData,
@@ -168,7 +168,10 @@ const withHome = {
   tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },
 } satisfies Prisma.LeaseInclude;
 
-/** The tenant's own leases: two active ones once a lease has been renewed, and the ones they left. */
+/**
+ * The tenant's own leases: two active ones once a lease has been renewed, and the ones they left. One
+ * that was renewed without them is over for them, although it stays active for the others.
+ */
 async function findTenantLeases(
   client: Client,
   organizationId: string,
@@ -185,7 +188,13 @@ async function findTenantLeases(
     omit: agreementText,
     include: withHome,
   });
-  return leases.filter((lease) => lease.status === 'ACTIVE' || isFormerLease(lease, now));
+  const homes = homesOf(leases, now);
+  return leases
+    .filter((lease) => lease.status === 'ACTIVE' || isFormerLease(lease, now))
+    .map((lease) => ({
+      ...lease,
+      over: lease.status !== 'ACTIVE' || !homes.has(lease.unitId),
+    }));
 }
 
 /** The tenant's lease by id; used by writes so a tenant with several leases pays the right one. */
@@ -218,14 +227,14 @@ async function loadLedger(client: Reader, organizationId: string, leaseId: strin
 
 type TenantLease = Awaited<ReturnType<typeof findTenantLeases>>[number];
 
-async function openAccount(client: Reader, lease: TenantLease) {
+async function openAccount<T extends Omit<TenantLease, 'over'>>(client: Reader, lease: T) {
   const { charges, payments } = await loadLedger(client, lease.organizationId, lease.id);
   const ledger = { charges: owedCharges(leaseTerms(lease), charges, payments), payments };
   return { lease, ledger, due: buildAmountDue(ledger.charges, ledger.payments) };
 }
-type Account = Awaited<ReturnType<typeof openAccount>>;
+type Account = Awaited<ReturnType<typeof openAccount<TenantLease>>>;
 
-const isOver = ({ lease }: Pick<Account, 'lease'>) => lease.status !== 'ACTIVE';
+const isOver = ({ lease }: Pick<Account, 'lease'>) => lease.over;
 
 /**
  * The first rent the ledger has yet to add, this month's when the lease begins later in it. None for

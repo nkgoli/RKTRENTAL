@@ -87,7 +87,8 @@ download your files. A rent that changes later is there with its day. Where
 something was changed since you signed, **When signed** says what it was. A
 lease that was signed on paper is one of your files. A lease sent to you is
 signed from here or from Home. Notice and move-out dates your manager records
-appear here too. Earlier leases stay under **Other leases** with their files.
+appear here too. Earlier leases stay under **Other leases** with their files. If
+you move out while the others stay, the lease you signed stays there for you.
 
 **House rules** is what your manager asks for besides the lease, each with the
 day it counts from. You don't sign them, and your lease stays as you signed it. A

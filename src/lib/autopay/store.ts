@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { homeName } from '@/lib/homes/plan';
 import { agreementText } from '@/lib/leases/core';
-import { currentLease, isPastLease, nextLeases } from '@/lib/leases/current';
+import { activeLeases, currentLease, isTakenOver } from '@/lib/leases/current';
 import {
   computeBalance,
   highestRent,
@@ -59,7 +59,6 @@ export async function rentedHomes(
     where: { organizationId, status: 'ACTIVE', tenants: { some: { tenantId } }, ...inForce },
     select: {
       id: true,
-      status: true,
       unitId: true,
       startDate: true,
       endDate: true,
@@ -73,13 +72,13 @@ export async function rentedHomes(
           isImplicit: true,
           propertyId: true,
           property: { select: { name: true, state: true } },
+          leases: activeLeases,
         },
       },
     },
     orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
   });
-  const next = nextLeases(leases);
-  const running = leases.filter((lease) => !isPastLease(lease, next.get(lease.id), now));
+  const running = leases.filter((lease) => !isTakenOver(lease, now));
   return [...Map.groupBy(running, ({ unitId }) => unitId)].map(([unitId, own]) => {
     const lease = currentLease(own, now)!;
     return {

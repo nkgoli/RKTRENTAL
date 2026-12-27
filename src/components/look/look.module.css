@@ -657,6 +657,10 @@
   }
 }
 @media (max-width: 480px) {
+  /* Half a line is too short for an email. */
+  .two.contact {
+    grid-template-columns: minmax(0, 1fr);
+  }
   /* Under the heading it takes the whole line. */
   .top > .side {
     width: 100%;

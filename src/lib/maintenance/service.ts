@@ -6,7 +6,7 @@ import {
   type MaintenanceListQuery,
 } from './query';
 import { db } from '@/lib/db/client';
-import { currentLease, runningLease } from '@/lib/leases/current';
+import { activeLeases, currentLease, isTakenOver, runningLease } from '@/lib/leases/current';
 import { enteredByManager, reportedAt, residentsOf, type Reported } from './reported';
 import { directScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import { may } from '@/lib/auth/areas';
@@ -197,6 +197,8 @@ export async function listMaintenanceBoard(organizationId: string, scope: ScopeF
 const residents = {
   where: { status: 'ACTIVE' },
   select: {
+    status: true,
+    startDate: true,
     tenants: {
       select: { tenant: { select: { id: true, name: true } } },
       orderBy: { isPrimary: 'desc' },
@@ -457,17 +459,19 @@ export async function addRequestPhoto(session: AuthSession, requestId: string, f
   if (file.size > MAX_FILE_BYTES) throw new MaintenanceError('Photo exceeds the 25 MB limit');
   let target: { kind: 'lease' | 'unit'; id: string } = { kind: 'unit', id: request.unitId };
   if (session.role === 'TENANT') {
-    const lease = currentLease(
-      await db.lease.findMany({
-        where: {
-          organizationId: session.organizationId,
-          unitId: request.unitId,
-          status: 'ACTIVE',
-          tenants: { some: { tenantId: session.tenantId, organizationId: session.organizationId } },
-        },
-        select: { id: true, unitId: true, startDate: true, endDate: true, term: true },
-      }),
-    );
+    const own = await db.lease.findMany({
+      where: {
+        organizationId: session.organizationId,
+        unitId: request.unitId,
+        status: 'ACTIVE',
+        tenants: { some: { tenantId: session.tenantId, organizationId: session.organizationId } },
+      },
+      select: {
+        ...{ id: true, unitId: true, startDate: true, endDate: true, term: true },
+        unit: { select: { leases: activeLeases } },
+      },
+    });
+    const lease = currentLease(own.filter((one) => !isTakenOver(one)));
     if (!lease) throw new MaintenanceError('No active lease for this repair');
     target = { kind: 'lease', id: lease.id };
   }

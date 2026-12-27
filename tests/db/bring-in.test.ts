@@ -19,6 +19,7 @@ import {
 import type { PastLease, SignedLease } from '@/lib/leases/bring-in-fields';
 import { chargeFrom, earlierStarts } from '@/lib/leases/monthly';
 import { loadPapers } from '@/lib/leases/paper';
+import { moveOut } from '@/lib/leases/people';
 import { terminateLease, type Terms } from '@/lib/leases/service';
 import { updateLeaseTerms } from '@/lib/leases/terms';
 import { loadStay } from '@/lib/leases/tenancy';
@@ -463,6 +464,30 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases signed elsewhere
       // Entered again, they are who they were.
       const again = await h.add({ tenants: [kim, alex] });
       expect((await h.read(again)).tenants[0].tenant.userId).toBe(logins[1].id);
+    }));
+
+  it('takes along whoever left it before the others, and nobody who left another lease', () =>
+    rolledBack(prisma, async (client) => {
+      const h = await landlord(client);
+      const { organizationId } = h;
+      const kim = await h.tenant('Kim Cole');
+      const elsewhere = await h.lease({ tenantId: kim, endDate: d('2027-08-31') });
+      const pat = await h.tenant('Pat Doe');
+      await client.leaseTenant.create({
+        data: { organizationId, leaseId: elsewhere.id, tenantId: pat },
+      });
+      await moveOut(organizationId, elsewhere.id, kim, d('2026-12-20'), { client, now });
+
+      const id = await h.add({ known: [kim], tenants: [alex, sam] });
+      const { tenants } = await h.read(id);
+      const left = tenants.find(({ tenant }) => tenant.name === 'Sam Rivera')!;
+      await moveOut(organizationId, id, left.tenantId, d('2026-12-21'), { client, now });
+      await removeBroughtIn(organizationId, id, { client, now, removeBytes: async () => {} });
+      const everyone = await client.tenant.findMany({
+        where: { organizationId },
+        orderBy: { name: 'asc' },
+      });
+      expect(everyone.map(({ name }) => name)).toEqual(['Kim Cole', 'Pat Doe']);
     }));
 
   it('cannot be removed while somebody works on what became of the deposit', () =>

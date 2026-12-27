@@ -8,6 +8,7 @@ import { connect } from '@/lib/db/connect';
 import { emptyDraft } from '@/lib/lease-create/types';
 import { createLeaseFromWizard, createRenewalFromWizard } from '@/lib/lease-create/service';
 import { renewalDefaults } from '@/lib/lease-create/start';
+import { addPerson, moveOut } from '@/lib/leases/people';
 import { terminateLease } from '@/lib/leases/service';
 import { updateLeaseTerms } from '@/lib/leases/terms';
 import { saveLeaseDraft, activateDraftLease } from '@/lib/lease-create/drafts';
@@ -16,12 +17,14 @@ import {
   getLeaseSignStatus,
   getSigningAgreement,
   handleEsignCallback,
+  readSigningAgreement,
   sendLeaseForSignature,
   SIGNATURE_CONSENT_VERSION,
   submitLeaseSignature,
 } from '@/lib/esign/service';
 import { createSessionToken, type AuthSession } from '@/lib/auth/session';
 import { GET, POST } from '@/app/api/leases/[id]/signing/route';
+import { createPrismaFileService } from '@/lib/storage/service';
 import { smallLease } from '../lease-create/small-lease';
 
 const cookie = vi.hoisted(() => ({ value: '' }));
@@ -643,6 +646,82 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         await client.leaseEvent.count({ where: { leaseId: f.lease.id, kind: 'SIGNED' } }),
       ).toBe(1);
     });
+
+    it('leaves what was signed to who left, and shows it to who moved in with the others', async () => {
+      const f = await fixture();
+      const { organizationId, ownerSession, tenants, tenantSessions } = f;
+      const [stays, leaves] = tenantSessions;
+      const leaseId = f.lease.id;
+      const status = async () => (await getLeaseSignStatus(organizationId, leaseId, client)).status;
+      const signs = async (agreement: Parameters<typeof input>[0], sessions: AuthSession[]) => {
+        for (const session of sessions)
+          await submitLeaseSignature(session, leaseId, input(agreement, session), client);
+      };
+      const read = (session: AuthSession) => readSigningAgreement(session, leaseId, client);
+      const first = await sendLeaseForSignature(organizationId, leaseId, client);
+      await signs(first, [ownerSession, ...tenantSessions]);
+      expect(await status()).toBe('SIGNED');
+      const files = await createPrismaFileService();
+      const opens = async (session: AuthSession, agreementId: string) => {
+        const { documentId } = await client.leaseAgreementFile.findFirstOrThrow({
+          where: { agreementId, slot: 'LEASE' },
+        });
+        return files.getDocument(session, documentId).then(
+          () => true,
+          ({ status: refused }) => refused,
+        );
+      };
+
+      // One of them moves out, and another one moves in. Everybody has agreed to that in writing.
+      const options = { client, now: new Date('2070-03-10T15:00:00Z') };
+      const kept = { ...options, signatures: 'keep' as const, actorName: 'Manager One' };
+      const left = new Date('2070-03-05');
+      await moveOut(organizationId, leaseId, tenants[1].tenant.id, left, kept);
+      const account = await client.user.create({
+        data: {
+          ...{ organizationId, role: 'TENANT', name: 'Tenant Three' },
+          email: `tenant-three-${organizationId}@example.com`,
+        },
+      });
+      const { id } = await client.tenant.create({
+        data: { organizationId, userId: account.id, name: account.name, email: account.email },
+      });
+      await addPerson(organizationId, leaseId, { known: id, joined: left }, kept);
+      const joins = f.session(account, id);
+      expect(await status()).toBe('SIGNED');
+      for (const session of [ownerSession, stays, leaves, joins]) {
+        expect(await read(session)).toMatchObject({ id: first.id, version: 1 });
+        if (session !== ownerSession) expect(await opens(session, first.id)).toBe(true);
+      }
+      // Who came later hasn't signed that, and can't. Somebody else can't even read it.
+      await expect(signs(first, [joins])).rejects.toMatchObject({ status: 404 });
+      await expect(read(f.session(f.otherOwner))).rejects.toMatchObject({ status: 404 });
+
+      // Then it is written again for those who live there.
+      await updateLeaseTerms(
+        organizationId,
+        leaseId,
+        {
+          ...{ startDate: new Date('2070-01-01'), endDate: new Date('2070-12-31') },
+          ...{ monthlyRent: '1600', deposit: '1500', lateFee: '0', graceDays: 0 },
+        },
+        client,
+        options.now,
+      );
+      expect(await status()).toBe('NOT_SENT');
+      const second = await sendLeaseForSignature(organizationId, leaseId, client);
+      expect(second.version).toBe(2);
+      for (const session of [stays, joins])
+        expect(await read(session)).toMatchObject({ id: second.id });
+      expect(await read(leaves)).toMatchObject({ id: first.id });
+      await expect(signs(second, [leaves])).rejects.toMatchObject({ status: 404 });
+      await signs(second, [ownerSession, stays, joins]);
+      expect(await status()).toBe('SIGNED');
+      expect(await read(leaves)).toMatchObject({ id: first.id });
+      expect(await opens(leaves, first.id)).toBe(true);
+      expect(await opens(leaves, second.id)).toBe(403);
+      expect(await opens(joins, second.id)).toBe(true);
+    }, 30000);
 
     it('uses signed session cookies in the real API, rejects CSRF/tampering, and grants owners only designated signing', async () => {
       const f = await fixture();

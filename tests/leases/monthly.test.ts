@@ -181,7 +181,8 @@ describe('the months from before a ledger began', () => {
       chargedFrom: null,
       prorateFirstMonth: true,
       prorateLastMonth: true,
-      tenants: [{ tenantId: 'alex' }],
+      tenants: [{ tenantId: 'alex', joinedOn: null }],
+      formerTenants: [],
       ...change,
     };
     return { ...own, unit: { leases: [own, ...others.map((other) => ({ ...own, ...other }))] } };
@@ -234,7 +235,7 @@ describe('the months from before a ledger began', () => {
     expect(list(renewal)).toEqual(['2026-11']);
     // Somebody else had the home before.
     const other = lease({ startDate: day('2026-10-16') }, [
-      { ...before, tenants: [{ tenantId: 'sam' }] },
+      { ...before, tenants: [{ tenantId: 'sam', joinedOn: null }] },
     ]);
     expect(list(other)).toEqual(['2026-10', '2026-11']);
   });

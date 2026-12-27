@@ -1,14 +1,15 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useEntry } from '@/components/look/useEntry';
-import { Alert, Button, Dialog, useToast } from '@/components/ui';
+import { Button, useToast } from '@/components/ui';
 import { listText } from '@/lib/lease-create/format';
 import type { LeavingDates } from '@/lib/leases/close';
 import type { LeaseEnding } from '@/lib/leases/ended';
 import { Ask } from './Ask';
 import { LeavingDate } from './LeavingDate';
+import { SaveDialog } from './SaveDialog';
 import { changeLastDayAction, removeNoticeAction, reopenEndedAction } from './ending-actions';
 
 /** The day somebody left, put right. */
@@ -25,11 +26,10 @@ export function EditLastDay({
   /** What the button says, if it doesn't stand beside the day. */
   children?: string;
 }) {
-  const id = useId();
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  const { form, problems, message, pending, save, forget } = useEntry<{ left?: string }>({
+  const { save, forget, ...entry } = useEntry<{ left?: string }>({
     noun: 'date',
     id: null,
     onSave: (_, data) => changeLastDayAction(leaseId, data),
@@ -50,46 +50,18 @@ export function EditLastDay({
         {children ?? 'Edit'}
       </Button>
       {open && (
-        <Dialog
-          open
-          onClose={() => {
-            if (pending) return;
+        <SaveDialog
+          title={label}
+          size="sm"
+          entry={entry}
+          save={save}
+          close={() => {
             forget();
             setOpen(false);
           }}
-          title={label}
-          size="sm"
-          footer={
-            <>
-              <Button type="button" disabled={pending} onClick={() => setOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                form={id}
-                variant="primary"
-                disabled={pending}
-                aria-busy={pending || undefined}
-              >
-                {pending ? 'Saving…' : 'Save'}
-              </Button>
-            </>
-          }
         >
-          <form
-            ref={form}
-            id={id}
-            className="form"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              save(new FormData(event.currentTarget));
-            }}
-          >
-            {message && !problems.left && <Alert tone="error">{message}</Alert>}
-            <LeavingDate label="Date" dates={days} error={problems.left} />
-          </form>
-        </Dialog>
+          <LeavingDate label="Date" dates={days} error={entry.problems.left} />
+        </SaveDialog>
       )}
     </>
   );

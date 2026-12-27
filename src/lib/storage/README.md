@@ -42,7 +42,8 @@ Auth is the session cookie from `src/lib/auth`; unauthenticated requests get 401
 managers within their organization; helpers what belongs to their work; owners
 only files of their own properties, with the receipts of what was spent on them;
 tenants only files of their own lease, of the conversations they are in and of the house rules
-that count for them; other roles denied. Tests inject a stub `FileAccess`/`TargetLookup`
+that count for them. A tenant who moved out while the others stayed keeps the files of the
+agreement they signed (`signedFileExists`), and no others of that lease. Other roles are denied. Tests inject a stub `FileAccess`/`TargetLookup`
 (see `tests/storage/`), so no TODO hook remains — swap the stub there.
 
 For a helper, `areasOf` says whose work a file is: a lease's files, the papers of

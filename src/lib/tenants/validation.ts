@@ -19,6 +19,7 @@ export type FieldErrors = Partial<
     | 'phone'
     | 'unitId'
     | 'moveInDate'
+    | 'left'
     | 'emergencyContactName'
     | 'emergencyContactPhone'
     | 'emergencyContactRelationship'

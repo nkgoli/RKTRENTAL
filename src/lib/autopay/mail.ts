@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { rented, rents } from '@/lib/leases/current';
 import { formatUsd, rentOn, toCents } from '@/lib/ledger/core';
 import { sendDueMails, type DueMail, type MailRun } from '@/lib/mail/batch';
 import type { OpenChannel } from '@/lib/mail/channel';
@@ -59,10 +60,7 @@ export async function sendAutopayMails(
           name: true,
           email: true,
           user: { select: { email: true, emailNotificationsEnabled: true } },
-          leases: {
-            where: { lease: { status: 'ACTIVE' } },
-            select: { lease: { select: { id: true, unitId: true, startDate: true } } },
-          },
+          leases: rented,
         },
       },
       unit: {
@@ -168,7 +166,7 @@ export async function sendAutopayMails(
         mail(`autopay-off:${id}:${stoppedAt.getTime()}`, () =>
           autopayOffMail({
             ...reader,
-            ended: !tenant.leases.some(({ lease }) => lease.unitId === unitId),
+            ended: !rents(tenant, unitId, now),
             sent: dollars(
               runs.reduce(
                 (sum, { payment, amount }) =>

@@ -12,6 +12,9 @@ const lookup: TargetLookup = {
       leaseId === 'lease-1' && organizationId === 'org-1' && (!tenantId || tenantId === 'tenant-1')
     );
   },
+  async signedFileExists() {
+    return false;
+  },
   async propertyExists({ propertyId, organizationId }) {
     return propertyId === 'prop-1' && organizationId === 'org-1';
   },

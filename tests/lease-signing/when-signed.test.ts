@@ -14,7 +14,15 @@ const today = {
   depositCents: 150_000,
   petDepositCents: 0,
   occupants: null,
+  tenants: [
+    { id: 't-alex', name: 'Alex Rivera' },
+    { id: 't-casey', name: 'Casey Rivera' },
+  ],
 };
+const party = (tenantId: string, expectedName: string) => ({
+  ...{ role: 'TENANT', userId: `u-${tenantId}`, tenantId, expectedName },
+  expectedEmail: `${tenantId}@example.test`,
+});
 const snapshot = {
   startDate: '2026-12-01T00:00:00.000Z',
   endDate: '2027-11-30T00:00:00.000Z',
@@ -25,7 +33,15 @@ const snapshot = {
   deposit: '1500',
   petDeposit: '0',
   occupants: null,
-  wizard: leaseDraft({ endOption: 'full-year', options: [] }),
+  parties: [
+    { role: 'OWNER', userId: 'u-owner', tenantId: null, expectedName: 'Olive Owner' },
+    party('t-alex', 'Alex Rivera'),
+    party('t-casey', 'Casey Rivera'),
+  ],
+  wizard: leaseDraft({
+    ...{ endOption: 'full-year', options: [] },
+    ...{ tenantIds: ['t-casey', 't-alex'], primaryTenantId: 't-alex' },
+  }),
 };
 
 describe('what a lease said when it was signed', () => {
@@ -38,7 +54,7 @@ describe('what a lease said when it was signed', () => {
       whenSigned(snapshot, {
         ...today,
         ...{ endDate: d('2028-11-30'), rentCents: 160_000, dueDay: 5, graceDays: 3 },
-        ...{ depositCents: 175_050, occupants: 'Casey Rivera' },
+        ...{ depositCents: 175_050, occupants: 'Kit Rivera' },
       }),
     ).toEqual({
       term: 'When signed: Dec 1, 2026 – Nov 30, 2027',
@@ -46,6 +62,7 @@ describe('what a lease said when it was signed', () => {
       lateFee: 'When signed: $75 after 5 days',
       deposit: 'When signed: $1,500',
       occupants: 'When signed: none',
+      people: 'When signed: Alex Rivera, Casey Rivera',
     });
   });
 
@@ -69,16 +86,53 @@ describe('what a lease said when it was signed', () => {
   });
 
   it('names a deposit for pets, a day without grace, and what there was none of', () => {
-    const then = { ...snapshot, petDeposit: '300', graceDays: 0, occupants: 'Casey Rivera' };
+    const then = { ...snapshot, petDeposit: '300', graceDays: 0, occupants: 'Kit Rivera' };
     expect(whenSigned(then, today)).toEqual({
       deposit: 'When signed: $1,500 + $300 for pets',
       lateFee: 'When signed: $75 after the due day',
-      occupants: 'When signed: Casey Rivera',
+      occupants: 'When signed: Kit Rivera',
+      people: 'When signed: Alex Rivera, Casey Rivera, Kit Rivera',
     });
     expect(whenSigned({ ...snapshot, lateFee: '0', deposit: '0' }, today)).toEqual({
       lateFee: 'When signed: none',
       deposit: 'When signed: none',
     });
+  });
+
+  it('names who signed it where somebody has left or come since, the primary tenant first', () => {
+    const [alex, casey] = today.tenants;
+    const sam = { id: 't-sam', name: 'Sam Reed' };
+    for (const tenants of [[alex], [alex, casey, sam], [alex, sam], []])
+      expect(whenSigned(snapshot, { ...today, tenants })).toEqual({
+        tenants: 'When signed: Alex Rivera and Casey Rivera',
+        people: 'When signed: Alex Rivera, Casey Rivera',
+      });
+    // The same two people, in whatever order and however their names are written today.
+    const tenants = [{ ...casey, name: 'Casey Rivera-Lee' }, alex];
+    expect(whenSigned(snapshot, { ...today, tenants })).toEqual({});
+  });
+
+  it('names everybody who lived there only where those aren’t the same people any more', () => {
+    const [alex, casey] = today.tenants;
+    const signed = { tenants: 'When signed: Alex Rivera and Casey Rivera' };
+    // Somebody named twice, as a tenant and as an occupant, is one person.
+    const twice = { ...snapshot, occupants: 'Alex Rivera, Casey Rivera, Kit Rivera' };
+    const { occupants } = twice;
+    expect(whenSigned(twice, { ...today, tenants: [alex], occupants })).toEqual(signed);
+    expect(whenSigned(twice, { ...today, tenants: [alex], occupants: 'Kit Rivera' })).toEqual({
+      ...{ ...signed, occupants: `When signed: ${occupants}` },
+      people: 'When signed: Alex Rivera, Casey Rivera, Kit Rivera',
+    });
+    // An occupant who became a tenant lived there before.
+    const alone = { ...snapshot, occupants: 'casey rivera', parties: [party(alex.id, alex.name)] };
+    expect(whenSigned(alone, { ...today, tenants: [casey, alex] })).toEqual({
+      tenants: 'When signed: Alex Rivera',
+      occupants: 'When signed: casey rivera',
+    });
+    const sam = { id: 't-sam', name: 'Sam Reed' };
+    expect(whenSigned(alone, { ...today, tenants: [alex, casey, sam] }).people).toBe(
+      'When signed: Alex Rivera, casey rivera',
+    );
   });
 
   it('says nothing of what an older copy leaves out', () => {
@@ -92,10 +146,16 @@ describe('what a lease said when it was signed', () => {
     const lease = {
       ...{ startDate, endDate, term, graceDays, occupants },
       ...{ lateFee: '75', deposit: '1500', petDeposit: '0' },
+      tenants: today.tenants.map(({ id, name }) => ({ tenantId: id, tenant: { name } })),
     };
     expect(signedTerms(snapshot, lease, { rentCents: 150_000, dueDay: 1 })).toEqual({});
     expect(signedTerms(snapshot, { ...lease, deposit: '2000' }, today)).toEqual({
       deposit: 'When signed: $1,500',
+    });
+    const alone = { ...lease, tenants: lease.tenants.slice(0, 1) };
+    expect(signedTerms(snapshot, alone, today)).toEqual({
+      tenants: 'When signed: Alex Rivera and Casey Rivera',
+      people: 'When signed: Alex Rivera, Casey Rivera',
     });
   });
 });

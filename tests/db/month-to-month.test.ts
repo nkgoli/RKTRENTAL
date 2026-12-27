@@ -303,7 +303,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         // Planned from all there is to know about a lease, not only what Home asks for.
         const leases = await client.lease.findMany({
           where: { organizationId: h.organizationId },
-          include: { tenants: true },
+          include: { tenants: true, formerTenants: true },
         });
         const planned = [...rentSchedules(leases).values()];
         expect(series).toEqual(collectionMonths(planned, new Map(), now));

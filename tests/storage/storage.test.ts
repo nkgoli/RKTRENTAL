@@ -30,6 +30,9 @@ const lookup: TargetLookup = {
     if (leaseId !== 'lease-1' || organizationId !== 'org-1') return false;
     return tenantId === undefined || tenantId === 'tenant-1';
   },
+  async signedFileExists({ documentId, organizationId, tenantId }) {
+    return documentId === 'signed-1' && organizationId === 'org-1' && tenantId === 'tenant-left';
+  },
   async propertyExists({ propertyId, organizationId }) {
     return propertyId === 'prop-1' && organizationId === 'org-1';
   },
@@ -150,6 +153,27 @@ describe('access rules', () => {
         { kind: 'lease', id: 'lease-1' },
       ),
     ).toBe(false);
+  });
+
+  it('what a tenant has signed stays theirs once they have moved out, and nothing else', async () => {
+    const left: FileActor = { ...tenant, tenantId: 'tenant-left' };
+    const signed = {
+      ...{ id: 'signed-1', organizationId: 'org-1', leaseId: 'lease-1', kind: 'LEASE' },
+      agreementFiles: [{ id: 'file-1' }],
+    } as unknown as StoredDocument;
+    const opens = (actor: FileActor, change: Partial<StoredDocument> = {}) =>
+      access.canAccessDocument(actor, { ...signed, ...change });
+    expect(await opens(left)).toBe(true);
+    expect(await opens(tenant)).toBe(true);
+    // Not what somebody else signed, what was only filed with the lease, or who somebody is.
+    expect(await opens(left, { id: 'signed-2' })).toBe(false);
+    expect(await opens(left, { agreementFiles: [] })).toBe(false);
+    expect(await opens(left, { kind: 'ID' })).toBe(false);
+    expect(await opens({ ...left, tenantId: 'tenant-9' })).toBe(false);
+    expect(await opens({ ...left, organizationId: 'org-2' })).toBe(false);
+    expect(await opens({ ...left, role: 'ADMIN' })).toBe(false);
+    // The lease itself isn't theirs any more.
+    expect(await access.canAccessTarget(left, { kind: 'lease', id: 'lease-1' })).toBe(false);
   });
 });
 

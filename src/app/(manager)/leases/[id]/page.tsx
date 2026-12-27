@@ -17,7 +17,7 @@ import { RecordPayment } from '@/components/payments/RecordPayment';
 import { LeaseRulesCard } from '@/components/rules/LeaseRulesCard';
 import { Icon, type IconKey } from '@/components/shell/Icons';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { Alert, Avatar, Badge, Dots, cx } from '@/components/ui';
+import { Alert, Badge, Dots, cx } from '@/components/ui';
 import { workspaceTabHref } from '@/components/workspace/routes';
 import { requireArea } from '@/lib/auth/access';
 import { may, runsAll } from '@/lib/auth/areas';
@@ -44,12 +44,13 @@ import { rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
 import { eventText } from '@/lib/leases/events';
 import { listedTerm, money, term } from '@/lib/leases/format';
 import { earlierStarts, rentStarts } from '@/lib/leases/monthly';
+import { loadPeople } from '@/lib/leases/people';
 import { leasesDb } from '@/lib/leases/queries';
 import { canReopen } from '@/lib/leases/reopen';
 import { termValues } from '@/lib/leases/term-fields';
 import { sessionChannel } from '@/lib/mail/channel';
 import { propertiesDb } from '@/lib/properties/data';
-import { addressLine, formatDate, initials, unitName, wholeDays } from '@/lib/properties/format';
+import { addressLine, formatDate, unitName, wholeDays } from '@/lib/properties/format';
 import { loadLeaseRules } from '@/lib/rules/load';
 import { listedFor } from '@/lib/storage/lists';
 import { EditLastDay, ReopenLease } from '../Ended';
@@ -58,6 +59,7 @@ import { EditTerms, RemoveRentChange } from '../Terms';
 import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
 import { EditLeaseButton } from './EditLeaseButton';
 import { LeaseDocumentGrid } from './LeaseDocumentGrid';
+import { LeasePeople } from './LeasePeople';
 import { LeaseSectionNavigation } from './LeaseSectionNavigation';
 import { RemoveLeaseButton } from './RemoveLeaseButton';
 import { RentStartButton, UnchargedRent } from './RentStart';
@@ -67,6 +69,7 @@ import styles from './lease-detail.module.css';
 import {
   formatFileSize,
   lateLine,
+  leasePeople,
   leaseStatusBadge,
   ordinal,
   signatureBanner,
@@ -226,13 +229,20 @@ export default async function LeaseDetailPage({
     ? await payableLeases(organizationId, { id: lease.id }, { now })
     : [];
   const leaseFile = lease.documents.find((d) => d.kind === 'LEASE');
-  const channel = activeTab === 'agreement' ? await sessionChannel(session) : null;
-  const [mails, rules] = channel
-    ? await Promise.all([
-        sent && !sent.signedAt ? signerMails(organizationId, sent) : undefined,
-        loadLeaseRules(organizationId, lease.id, { now, email: channel.mode !== 'off' }),
-      ])
-    : [undefined, null];
+  const channel =
+    activeTab === 'overview' || activeTab === 'agreement' ? await sessionChannel(session) : null;
+  const emails = Boolean(channel && channel.mode !== 'off');
+  const [mails, rules] =
+    activeTab === 'agreement'
+      ? await Promise.all([
+          sent && !sent.signedAt ? signerMails(organizationId, sent) : undefined,
+          loadLeaseRules(organizationId, lease.id, { now, email: emails }),
+        ])
+      : [undefined, null];
+  const renters =
+    activeTab === 'overview' && lease.status === 'ACTIVE'
+      ? await loadPeople(organizationId, lease.id, { now, money: books })
+      : null;
   const signature = signatureSummary({
     eSignStatus: lease.eSignStatus,
     signedAt: lease.signedAt,
@@ -470,27 +480,12 @@ export default async function LeaseDetailPage({
           </div>
         </dl>
       </section>
-      <section aria-labelledby="lease-tenants">
-        <CardHead title="Tenants" id="lease-tenants" />
-        {people.length ? (
-          <ul className={styles.people}>
-            {people.map(({ tenant, isPrimary }) => (
-              <li key={tenant.id}>
-                <Avatar initials={initials(tenant.name)} />
-                <span className={styles.person}>
-                  <span className={styles.personName}>
-                    <a href={`/tenants/${tenant.id}`}>{tenant.name}</a>
-                    {isPrimary && people.length > 1 && <Badge>Primary</Badge>}
-                  </span>
-                  <small>{tenant.email ?? 'No email'}</small>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">No tenants yet.</p>
-        )}
-      </section>
+      <LeasePeople
+        leaseId={lease.id}
+        people={leasePeople(lease, formatDate)}
+        view={renters}
+        email={emails}
+      />
       <section aria-labelledby="lease-unit">
         <CardHead title="Unit" id="lease-unit" />
         <div className={styles.unit}>
@@ -877,6 +872,15 @@ export default async function LeaseDetailPage({
                         {signed.lateFee && <small>{signed.lateFee}</small>}
                       </dd>
                     </div>
+                    {signed.tenants && (
+                      <div>
+                        <dt>Tenants</dt>
+                        <dd>
+                          {names.join(', ')}
+                          <small>{signed.tenants}</small>
+                        </dd>
+                      </div>
+                    )}
                     {signed.occupants && (
                       <div>
                         <dt>Occupants</dt>

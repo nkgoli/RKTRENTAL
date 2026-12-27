@@ -1,8 +1,10 @@
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import type { PrismaClient } from '@prisma/client';
+import { signedBy } from '@/lib/auth/policy';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
+import { joinedLater } from '@/lib/leases/current';
 import { statusLabel, term, unitLabel } from '@/lib/leases/format';
 import { wholeDays } from '@/lib/properties/format';
 import { FileLinks } from './FileLinks';
@@ -44,6 +46,37 @@ function standing(
     : { label: 'Waiting for others', tone: 'info', action: 'View', open: true };
 }
 
+const home = { unit: { include: { property: true } } } as const;
+
+/** The leases that went on without a tenant, for the days they lived there. What they signed is theirs. */
+async function leasesLeft(organizationId: string, tenantId: string, client: PrismaClient) {
+  const left = await client.formerTenant.findMany({
+    where: { organizationId, tenantId, lease: { tenants: { none: { tenantId } } } },
+    orderBy: { leftOn: 'desc' },
+    include: {
+      lease: {
+        omit: agreementText,
+        include: { ...home, agreements: { where: signedBy(tenantId), select: { id: true } } },
+      },
+    },
+  });
+  return left.map(({ lease: { agreements, ...lease }, leftOn, ...person }) => ({
+    lease: {
+      ...lease,
+      startDate: joinedLater(person, lease) ?? lease.startDate,
+      endDate: leftOn,
+      term: 'FIXED' as const,
+      documents: [],
+    },
+    state: {
+      label: statusLabel('ENDED'),
+      tone: 'neutral',
+      action: agreements.length ? 'View' : null,
+    } satisfies Standing as Standing,
+    left: true,
+  }));
+}
+
 /** Every lease a tenant or a property owner is part of, the ones to sign first. */
 export async function leaseAgreements(session: AuthSession, client: PrismaClient = db) {
   if (session.role !== 'OWNER' && session.role !== 'TENANT') return [];
@@ -66,7 +99,7 @@ export async function leaseAgreements(session: AuthSession, client: PrismaClient
     },
     omit: agreementText,
     include: {
-      unit: { include: { property: true } },
+      ...home,
       agreements: {
         orderBy: { version: 'desc' },
         take: 1,
@@ -77,12 +110,16 @@ export async function leaseAgreements(session: AuthSession, client: PrismaClient
     },
     orderBy: { startDate: 'desc' },
   });
-  return leases
+  const theirs = leases
     .map((lease) => ({
       lease,
       state: standing(lease.status, lease.agreements[0], session.subjectId),
+      /** Whether they moved out of it while the others stayed. */
+      left: false,
     }))
     .sort((a, b) => Number(Boolean(b.state?.mine)) - Number(Boolean(a.state?.mine)));
+  if (session.role !== 'TENANT') return theirs;
+  return [...theirs, ...(await leasesLeft(session.organizationId, session.tenantId!, client))];
 }
 
 export function LeaseAgreementList({
@@ -97,7 +134,7 @@ export function LeaseAgreementList({
 }) {
   return (
     <ul className={styles.leases} aria-label="Leases">
-      {rows.map(({ lease, state }) => (
+      {rows.map(({ lease, state, left }) => (
         <li key={lease.id}>
           <div className={styles.lease}>
             <strong>{unitLabel(lease.unit.property, lease.unit)}</strong>
@@ -106,7 +143,7 @@ export function LeaseAgreementList({
           <div className={styles.leaseActions}>
             {/* The button says it when it is theirs to sign. */}
             {state && !state.mine && <Badge tone={state.tone}>{state.label}</Badge>}
-            {tenantPortal && lease.id !== currentLeaseId && (
+            {tenantPortal && !left && lease.id !== currentLeaseId && (
               <a href={`/lease?lease=${lease.id}#documents`}>Documents</a>
             )}
             {state?.action && (

@@ -102,6 +102,7 @@ function fakeDb() {
           lateFee: String(data.lateFee ?? '0'),
           graceDays: Number(data.graceDays ?? 0),
           tenants: [] as { tenantId: string; organizationId: string; isPrimary: boolean }[],
+          formerTenants: [],
           unit: { property: { state: 'TX' }, leases: [] },
           // What the database gives every lease.
           ...{ rentDueDay: 1, moveInFee: '0', petDeposit: '0', occupants: null, rentSteps: null },

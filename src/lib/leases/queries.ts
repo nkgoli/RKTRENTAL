@@ -68,6 +68,7 @@ export function leasesDb(organizationId: string, client: PrismaClient = db, now 
         include: {
           ...leaseInclude,
           unit: { include: { property: true, leases: homeLeases } },
+          formerTenants: { include: { tenant: true } },
           documents: {
             where: files,
             orderBy: { createdAt: 'desc' },

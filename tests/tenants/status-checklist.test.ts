@@ -35,6 +35,7 @@ describe('tenant setup checklist', () => {
           number: '4B',
           isImplicit: false,
           property: { id: 'property-1', name: 'Maple Court' },
+          leases: [{ status: 'ACTIVE', startDate: new Date('2026-01-01') }],
         },
         tenants: [
           {
@@ -86,6 +87,12 @@ describe('tenant setup checklist', () => {
     expect(rows[0].checklist).toMatchObject({ bankAdded: 'complete', cardOnFile: 'incomplete' });
     expect(rows[1].checklist).toMatchObject({ bankAdded: 'incomplete', cardOnFile: 'complete' });
     expect(rows.map(({ autopay }) => autopay)).toEqual([true, false]);
+    // The renewal has begun without them, so there is nothing left to set up.
+    const [lease] = await findMany();
+    const renewal = { status: 'ACTIVE', startDate: new Date('2026-09-01') };
+    const unit = { ...lease.unit, leases: [...lease.unit.leases, renewal] };
+    findMany.mockResolvedValueOnce([{ ...lease, unit }]);
+    expect(await setupRows()).toEqual([]);
     // Where nobody can pay online, there is nothing to set up for it.
     vi.stubEnv('ROCKETRENTAL_SANDBOX', 'false');
     expect((await setupRows()).map(({ checklist }) => checklist)).toEqual([null, null]);

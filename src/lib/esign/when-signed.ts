@@ -1,4 +1,5 @@
 import { coerceDraft } from '@/lib/lease-create/draft-model';
+import { listText, onlyOccupants } from '@/lib/lease-create/format';
 import { termOf } from '@/lib/lease-create/validation';
 import type { LeaseTermName } from '@/lib/leases/current';
 import { term } from '@/lib/leases/format';
@@ -6,6 +7,7 @@ import { graceText } from '@/lib/leases/term-fields';
 import { formatUsd, toCents, type Cents } from '@/lib/ledger/core';
 import { changeText } from '@/lib/ledger/steps';
 import { formatDate } from '@/lib/properties/format';
+import { namesThem } from './signers';
 
 /**
  * What a lease said when it was signed, where it has been changed since and the signatures were kept.
@@ -23,15 +25,23 @@ type Terms = {
   depositCents: Cents;
   petDepositCents: Cents;
   occupants: string | null;
+  tenants: readonly { id: string; name: string }[];
 };
 
 export type WhenSigned = Partial<
-  Record<'term' | 'rent' | 'lateFee' | 'deposit' | 'occupants', string>
+  Record<
+    | ('term' | 'rent' | 'lateFee' | 'deposit' | 'tenants' | 'occupants')
+    /** Its tenants and its other occupants together, where those aren't the same people any more. */
+    | 'people',
+    string
+  >
 >;
 
 const amount = (cents: Cents) => (cents ? formatUsd(cents) : 'none');
 
-const factsOf = (terms: Terms): Omit<Required<WhenSigned>, 'rent'> => {
+const factsOf = (
+  terms: Omit<Terms, 'tenants'>,
+): Omit<Required<WhenSigned>, 'rent' | 'tenants' | 'people'> => {
   const { startDate, endDate, graceDays, petDepositCents } = terms;
   const late = graceDays ? `after ${graceText(graceDays)}` : 'after the due day';
   return {
@@ -53,18 +63,34 @@ const record = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
+/** Everybody who lives there. Some tenants are written down among the occupants, too. */
+const everyone = (tenants: readonly { name: string }[], occupants: string | null) => {
+  const names = tenants.map(({ name }) => name).join(', ');
+  return [names, onlyOccupants(occupants?.trim() ?? '', names)].filter(Boolean).join(', ');
+};
+
+/** The tenants who signed it, in the order it names them. */
+const signersOf = (parties: unknown, order: readonly string[]) =>
+  (Array.isArray(parties) ? parties : [])
+    .map(record)
+    .flatMap(({ role, tenantId: id, expectedName: name }) =>
+      role === 'TENANT' && typeof id === 'string' && typeof name === 'string' ? { id, name } : [],
+    )
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+
 /** By the snapshot that was frozen when it was sent. What an older one leaves out is unknown. */
 export function whenSigned(snapshot: unknown, now: Terms): WhenSigned {
-  const { wizard, ...signed } = record(snapshot);
+  const { wizard, parties, ...signed } = record(snapshot);
+  const draft = wizard ? coerceDraft(wizard) : null;
   const read = <T>(name: string, take: (text: string) => T, otherwise: T): T =>
     typeof signed[name] === 'string' ? take(signed[name]) : otherwise;
   const count = (name: string, otherwise: number) =>
     typeof signed[name] === 'number' ? signed[name] : otherwise;
   const day = (text: string) => new Date(text);
-  const then: Terms = {
+  const then: Omit<Terms, 'tenants'> = {
     startDate: read('startDate', day, now.startDate),
     endDate: read('endDate', day, now.endDate),
-    term: wizard ? termOf(coerceDraft(wizard)) : now.term,
+    term: draft ? termOf(draft) : now.term,
     rentCents: read('monthlyRent', toCents, now.rentCents),
     dueDay: count('rentDueDay', now.dueDay),
     lateFeeCents: read('lateFee', toCents, now.lateFeeCents),
@@ -81,15 +107,24 @@ export function whenSigned(snapshot: unknown, now: Terms): WhenSigned {
     dueDay: other(then.dueDay, now.dueDay),
   });
   const today = factsOf(now);
-  const others = Object.entries(factsOf(then)).filter(
-    ([name, text]) => text !== today[name as keyof typeof today],
+  const said: [keyof WhenSigned, string][] = rent ? [['rent', rent]] : [];
+  for (const [name, text] of Object.entries(factsOf(then)) as [keyof typeof today, string][])
+    if (text !== today[name]) said.push([name, text]);
+
+  const signers = signersOf(parties, [draft?.primaryTenantId ?? '', ...(draft?.tenantIds ?? [])]);
+  // Somebody whose name has been put right is still the same person.
+  const isThem = namesThem(
+    signers.map(({ id }) => id),
+    now.tenants.map(({ id }) => id),
   );
-  return Object.fromEntries(
-    [...(rent ? [['rent', rent]] : []), ...others].map(([name, text]) => [
-      name,
-      `When signed: ${text}`,
-    ]),
-  );
+  if (signers.length && !isThem) said.push(['tenants', listText(signers.map(({ name }) => name))]);
+  if (said.some(([name]) => name === 'tenants' || name === 'occupants')) {
+    const before = everyone(signers, then.occupants);
+    const since = everyone(now.tenants, now.occupants);
+    if (onlyOccupants(before, since) || onlyOccupants(since, before))
+      said.push(['people', before || 'none']);
+  }
+  return Object.fromEntries(said.map(([name, text]) => [name, `When signed: ${text}`]));
 }
 
 type Amount = { toString(): string };
@@ -101,6 +136,7 @@ export const signedTerms = (
     lateFee: Amount;
     deposit: Amount;
     petDeposit: Amount;
+    tenants: readonly { tenantId: string; tenant: { name: string } }[];
   },
   rent: Pick<Terms, 'rentCents' | 'dueDay'>,
 ): WhenSigned =>
@@ -110,4 +146,5 @@ export const signedTerms = (
     lateFeeCents: toCents(lease.lateFee),
     depositCents: toCents(lease.deposit),
     petDepositCents: toCents(lease.petDeposit),
+    tenants: lease.tenants.map(({ tenantId: id, tenant: { name } }) => ({ id, name })),
   });

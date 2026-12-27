@@ -6,6 +6,7 @@ import { collided } from '@/lib/db/collided';
 import { AccountError, openTenantAccount } from '@/lib/auth/accounts';
 import { may } from '@/lib/auth/areas';
 import { emailIs } from '@/lib/auth/email';
+import { signedBy } from '@/lib/auth/policy';
 import type { AuthSession } from '@/lib/auth/session';
 import type { FileActor } from '@/lib/storage/types';
 import { recordLeaseEvents } from '@/lib/leases/events';
@@ -461,7 +462,10 @@ export async function getLeaseSignStatus(
     const agreement = await latestAgreement(tx, organizationId, leaseId);
     // Signed on paper, whatever was sent before that.
     if (agreement && lease.eSignStatus !== 'SIGNED_ELSEWHERE') {
-      const current = await isCurrent(tx, lease, agreement);
+      // What was signed stands, also where both sides have agreed on something else since.
+      const current =
+        !agreement.supersededAt &&
+        (Boolean(agreement.signedAt) || (await saysTheSame(tx, lease, agreement)));
       return { ...envelope(agreement), ...(!current ? { status: 'NOT_SENT' as const } : {}) };
     }
     return {
@@ -527,18 +531,32 @@ async function accessibleAgreement(
 ) {
   const user = await currentUser(tx, session);
   const lease = await lockLease(tx, session.organizationId, leaseId);
+  const isParty = ({ userId }: { userId: string }) => userId === user.id;
+  const tenant = user.role === 'TENANT' ? user.tenant : null;
+  const isOnIt = lease.tenants.some(({ tenantId }) => tenantId === tenant?.id);
+  if (tenant && !isOnIt) {
+    // Somebody who left keeps what they signed, whatever the others have signed since.
+    const kept =
+      !forSigning &&
+      (await tx.leaseAgreement.findFirst({
+        where: { leaseId, organizationId: session.organizationId, ...signedBy(tenant.id) },
+        orderBy: { version: 'desc' },
+        include,
+      }));
+    if (!kept) throw denied();
+    return { user, lease, agreement: kept, party: kept.parties.find(isParty) };
+  }
   const agreement = await latestAgreement(tx, session.organizationId, leaseId);
   if (!agreement) throw denied();
-  const party = agreement.parties.find((candidate) => candidate.userId === user.id);
-  if (!party && (forSigning || !may(user, 'LEASING'))) throw denied();
+  const party = agreement.parties.find(isParty);
+  // Somebody who moved in with the others later reads what those have signed.
+  const reads = may(user, 'LEASING') || (isOnIt && agreement.signedAt);
+  if (!party && (forSigning || !reads)) throw denied();
   if (
     party &&
     ((party.role === 'OWNER' &&
       (lease.unit.property.ownerId !== user.id || !['OWNER', 'MANAGER'].includes(user.role))) ||
-      (party.role === 'TENANT' &&
-        (user.role !== 'TENANT' ||
-          user.tenant?.id !== party.tenantId ||
-          !lease.tenants.some(({ tenantId }) => tenantId === party.tenantId))))
+      (party.role === 'TENANT' && (!tenant || tenant.id !== party.tenantId)))
   )
     throw denied();
   if (!agreement.signedAt && !['DRAFT', 'ACTIVE'].includes(lease.status))

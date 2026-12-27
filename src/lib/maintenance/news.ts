@@ -3,6 +3,7 @@ import type { AuthSession } from '@/lib/auth/session';
 import { may } from '@/lib/auth/areas';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
+import { rented, rents } from '@/lib/leases/current';
 import { sendDueMails, type DueMail, type MailRun } from '@/lib/mail/batch';
 import type { OpenChannel } from '@/lib/mail/channel';
 import { newRepairMail, repairCommentMail } from '@/lib/mail/messages';
@@ -56,10 +57,7 @@ export async function sendRepairMails(
           email: true,
           emailRemindersEnabled: true,
           user: { select: { email: true, emailNotificationsEnabled: true, passwordHash: true } },
-          leases: {
-            where: { lease: { status: 'ACTIVE' } },
-            select: { lease: { select: { unitId: true } } },
-          },
+          leases: rented,
         },
       },
       _count: { select: { photos: { where: { documentId: { not: null } } } } },
@@ -145,7 +143,7 @@ export async function sendRepairMails(
     }
 
     // Whoever has moved out has nothing to do with the home any more.
-    if (!tenant?.leases.some(({ lease }) => lease.unitId === unitId)) continue;
+    if (!tenant || !rents(tenant, unitId, now)) continue;
     for (const { name, email, login } of noticeRecipients([tenant])) {
       const fresh = news((event) => !byTenant(event), ['COMMENT'], email);
       if (!fresh.length) continue;

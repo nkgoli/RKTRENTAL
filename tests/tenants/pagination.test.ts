@@ -10,6 +10,7 @@ describe('tenant directory pagination', () => {
       email: null,
       phone: null,
       leases: [],
+      formerLeases: [],
     }));
     const client = {
       tenant: { findMany: vi.fn().mockResolvedValue(rows) },

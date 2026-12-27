@@ -182,14 +182,22 @@ name, your company and the number your tenants can call from their home page.
   amounts and **Confirm** them. If everybody has signed in the app, **Agreed in
   writing** keeps their signatures and **Sign again** asks for new ones. What they
   signed stays beside what the lease says now.
+  **Tenants**, on the page of a lease, has everybody who rents there. **Add** is
+  for somebody who moves in with the others: a tenant you have already or a new
+  one. Under **⋯** you record that one of them moved out while the others stay,
+  undo that, change the dates, or pick the primary tenant. **Remove** is for
+  somebody who was added by mistake. The rent stays the same, and the others owe
+  it. If there is a next lease already, you choose whether it changes too. Whoever
+  moved out can still read the lease they signed, and their autopay stops.
   A lease that continues month to month, or has no end, is charged until
   somebody moves out or the next lease on the home starts. One that stops at
   its end date says so on its page, where **Keep month to month** goes on with
   it. **Add rent** adds months after the end date that nobody was charged for.
   **Record move-out** (on the tenant) and **Terminate lease** ask for the day
-  they left, and no rent is owed for after it. If that was a mistake, press
-  **Undo move-out** on the tenant or **Reopen lease** on the lease; if only the
-  day was wrong, **Edit** it there. The rent follows by itself. **Remove
+  they left, and no rent is owed for after it. Where several people rent
+  together, it asks who left: only this one, or everyone. If it was a mistake,
+  press **Undo move-out** on the tenant or **Reopen lease** on the lease; if only
+  the day was wrong, **Edit** it there. The rent follows by itself. **Remove
   notice**, where you recorded it, takes back a notice. A deposit statement that
   was sent has to be reopened first, and a lease can't be reopened once somebody
   else has moved in.

@@ -1,3 +1,4 @@
+import { isTakenOver } from '@/lib/leases/current';
 import { startOfUtcDay } from '@/lib/ledger/core';
 import { parseIsoDate } from '@/lib/tenants/validation';
 
@@ -26,10 +27,15 @@ export function reportedAt(day: string, now: Date): Date | string {
   return date.getTime() < today ? new Date(date.getTime() + DAY_MS / 2) : now;
 }
 
-/** Everybody on a unit's leases once, also when a renewal has been signed. */
-export const residentsOf = (leases: { tenants: { tenant: Resident }[] }[]): Resident[] => [
+/** Everybody on a unit's leases once, also when a renewal has been signed. Not whoever it left out. */
+export const residentsOf = (
+  leases: { status: string; startDate: Date; tenants: { tenant: Resident }[] }[],
+  now = new Date(),
+): Resident[] => [
   ...new Map(
-    leases.flatMap(({ tenants }) => tenants.map(({ tenant }) => [tenant.id, tenant] as const)),
+    leases
+      .filter(({ startDate }) => !isTakenOver({ startDate, unit: { leases } }, now))
+      .flatMap(({ tenants }) => tenants.map(({ tenant }) => [tenant.id, tenant] as const)),
   ).values(),
 ];
 

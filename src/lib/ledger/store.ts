@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
-import { goesOn, leaseAfter } from '@/lib/leases/current';
+import { goesOn, goOnTogether, leaseAfter, onLease, type LeasePeople } from '@/lib/leases/current';
 import { providerOf } from '@/lib/payments/provider';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import type { PaymentsProvider } from '@/lib/providers/types';
@@ -98,14 +98,15 @@ export const homeLeases = {
     rentSteps: true,
     prorateFirstMonth: true,
     chargedFrom: true,
-    tenants: { select: { tenantId: true } },
+    tenants: onLease,
+    formerTenants: onLease,
   },
 } satisfies Prisma.Unit$leasesArgs;
 export type HomeLease = Prisma.LeaseGetPayload<{ select: (typeof homeLeases)['select'] }>;
 
-/** Whether somebody from one lease is on the other one too. */
-export const shareTenants = (...[one, other]: Pick<HomeLease, 'tenants'>[]) =>
-  one.tenants.some(({ tenantId }) => other.tenants.some((tenant) => tenant.tenantId === tenantId));
+/** Whether two leases of a home are for the same people, whichever of them came first. */
+export const shareTenants = (one: LeasePeople, other: LeasePeople): boolean =>
+  one.startDate <= other.startDate ? goOnTogether(one, other) : goOnTogether(other, one);
 
 /** The first day that a lease of a home charges rent for. */
 export const firstRent = (

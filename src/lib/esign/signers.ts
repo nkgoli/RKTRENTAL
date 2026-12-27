@@ -5,6 +5,10 @@ import { mailProblem, type MailStatus } from '@/lib/mail/status';
 const same = (a: string | null | undefined, b: string | null | undefined) =>
   a?.trim().toLowerCase() === b?.trim().toLowerCase();
 
+/** Whether a signed copy names exactly these people. */
+export const namesThem = (signers: readonly string[], people: readonly string[]): boolean =>
+  signers.length === people.length && signers.every((id) => people.includes(id));
+
 export type LandlordSigner = {
   name: string;
   email: string;

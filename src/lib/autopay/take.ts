@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { rented, rents } from '@/lib/leases/current';
 import { centsToDecimal, chargeData, missingRent, monthKey } from '@/lib/ledger/core';
 import { ensureRentCharges, homeState, lock, lockLedger, ONE_AT_A_TIME } from '@/lib/ledger/store';
 import { cardFeeCents } from '@/lib/payments/card-fee';
@@ -46,19 +47,10 @@ async function stopEnded({ organizationId, client, now }: Job): Promise<void> {
     select: {
       id: true,
       unitId: true,
-      tenant: {
-        select: {
-          leases: {
-            where: { lease: { status: 'ACTIVE' } },
-            select: { lease: { select: { unitId: true } } },
-          },
-        },
-      },
+      tenant: { select: { leases: rented } },
     },
   });
-  const ended = on.filter(
-    ({ unitId, tenant }) => !tenant.leases.some(({ lease }) => lease.unitId === unitId),
-  );
+  const ended = on.filter(({ unitId, tenant }) => !rents(tenant, unitId, now));
   if (ended.length)
     await client.autopay.updateMany({
       where: { id: { in: ended.map(({ id }) => id) }, stoppedAt: null },

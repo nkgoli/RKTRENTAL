@@ -26,10 +26,14 @@ describe('the day a repair was reported', () => {
 it('names everybody in a unit once, also with a renewal that has been signed', () => {
   const alex = { tenant: { id: 'alex', name: 'Alex' } };
   const sam = { tenant: { id: 'sam', name: 'Sam' } };
-  expect(residentsOf([{ tenants: [alex, sam] }, { tenants: [alex] }])).toEqual([
-    alex.tenant,
-    sam.tenant,
-  ]);
+  const from = (day: string, ...tenants: (typeof alex)[]) => ({
+    ...{ status: 'ACTIVE', startDate: new Date(`${day}T00:00:00.000Z`) },
+    tenants,
+  });
+  const before = from('2026-01-01', alex, sam);
+  expect(residentsOf([before, from('2027-01-01', alex)], now)).toEqual([alex.tenant, sam.tenant]);
+  // The renewal has begun without Sam, who has nothing to do with the home any more.
+  expect(residentsOf([before, from('2026-12-01', alex)], now)).toEqual([alex.tenant]);
   expect(residentsOf([])).toEqual([]);
 });
 

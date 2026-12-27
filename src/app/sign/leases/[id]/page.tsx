@@ -4,7 +4,7 @@ import { ToastProvider } from '@/components/ui';
 import { onTeam } from '@/lib/auth/areas';
 import { accountsFor } from '@/lib/auth/choose';
 import { accountsOf } from '@/lib/auth/logins';
-import { buildLeaseAccessWhere, choosePath } from '@/lib/auth/policy';
+import { buildAgreementAccessWhere, choosePath } from '@/lib/auth/policy';
 import { getSession } from '@/lib/auth/server-session';
 import { db } from '@/lib/db/client';
 import { readSigningAgreement } from '@/lib/esign/service';
@@ -20,7 +20,7 @@ export default async function SignLeasePage({ params }: { params: Promise<{ id: 
   const page = `/sign/leases/${id}`;
   const session = await getSession();
   if (!session) redirect(`/sign-in?next=${encodeURIComponent(page)}`);
-  const where = buildLeaseAccessWhere(session, id);
+  const where = buildAgreementAccessWhere(session, id);
   const lease =
     where &&
     (await db.lease.findFirst({
@@ -33,6 +33,7 @@ export default async function SignLeasePage({ params }: { params: Promise<{ id: 
             property: { select: { name: true } },
           },
         },
+        tenants: { select: { tenantId: true } },
       },
     }));
   if (!lease) {
@@ -42,6 +43,10 @@ export default async function SignLeasePage({ params }: { params: Promise<{ id: 
     notFound();
   }
   const now = new Date();
+  // Whoever moved out has what they signed, and not what others are asked to do there since.
+  const isTheirs =
+    session.role !== 'TENANT' ||
+    lease.tenants.some(({ tenantId }) => tenantId === session.tenantId);
   const [{ view, problem }, rules] = await Promise.all([
     readSigningAgreement(session, id).then(
       (agreement) => ({ view: agreement, problem: null }),
@@ -50,7 +55,7 @@ export default async function SignLeasePage({ params }: { params: Promise<{ id: 
         throw error;
       },
     ),
-    rulesOf(db, session.organizationId, id, now),
+    isTheirs ? rulesOf(db, session.organizationId, id, now) : [],
   ]);
   return (
     <ToastProvider>

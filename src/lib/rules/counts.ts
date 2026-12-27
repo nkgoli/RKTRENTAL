@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { homeName } from '@/lib/homes/plan';
 import { startOfUtcDay } from '@/lib/ledger/core';
-import { currentLease, hasStarted } from '@/lib/leases/current';
+import { currentLease, hasStarted, onLease } from '@/lib/leases/current';
 import { stayLease, stayWith } from '@/lib/leases/tenancy';
 import type { NoticeTenant } from '@/lib/notifications/notices';
 import type { RuleNews, RuleText, Where } from './core';
@@ -69,7 +69,7 @@ const homeRow = (draft?: string) =>
         createdAt: true,
         signedAt: true,
         tenants: {
-          select: { tenantId: true, tenant: { select: contact } },
+          select: { ...onLease.select, addedAt: true, tenant: { select: contact } },
           orderBy: [{ isPrimary: 'desc' }, { tenant: { name: 'asc' } }, { tenantId: 'asc' }],
         },
       },
@@ -124,11 +124,11 @@ function rentedIn({ property, leases, ...unit }: HomeRow, now: Date): Rented[] {
         home: homeName({ ...unit, property }),
         stay,
         tenants: tenants.map(({ tenantId, tenant: { agreementParties, ...tenant } }) => {
-          const begun = leasesOfStay
-            .filter((lease) => lease.tenants.some((one) => one.tenantId === tenantId))
-            .map(({ createdAt, signedAt }) =>
-              Math.max(createdAt.getTime(), signedAt?.getTime() ?? 0),
-            );
+          const begun = leasesOfStay.flatMap((lease) => {
+            const own = lease.tenants.find((one) => one.tenantId === tenantId);
+            const since = [lease.createdAt, lease.signedAt, own?.addedAt];
+            return own ? [Math.max(...since.map((time) => time?.getTime() ?? 0))] : [];
+          });
           const signed = agreementParties.flatMap(({ signedAt, agreement }) =>
             signedAt && stay.includes(agreement.leaseId) ? signedAt.getTime() : [],
           );

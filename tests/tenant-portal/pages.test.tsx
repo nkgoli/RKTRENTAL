@@ -610,7 +610,7 @@ describe('a tenant’s lease', () => {
       ...lease(),
       documents: [],
       coTenants: ['Second Tenant'],
-      occupants: ['Live Tenant', 'Small Child'],
+      occupants: ['Live Tenant', 'second tenant', 'Small Child'],
       manager: { ...manager, phone: '(512) 555-0100' },
       notice: {
         kind: 'move-out',
@@ -688,6 +688,7 @@ describe('a tenant’s lease', () => {
       lateFee: 'When signed: $50 after 5 days',
       deposit: 'When signed: $1,000',
       occupants: 'When signed: Small Child',
+      people: 'When signed: Live Tenant, Small Child',
     };
     expect(wordsOf(await seeLease({ ...lease(), whenSigned }))).toContain(
       [
@@ -696,7 +697,7 @@ describe('a tenant’s lease', () => {
         // Nothing is asked for late rent by now, and nobody else lives there.
         `Late feeNone${whenSigned.lateFee}`,
         `Deposit$1,200${whenSigned.deposit}`,
-        `OccupantsLive Tenant${whenSigned.occupants}`,
+        `OccupantsLive Tenant${whenSigned.people}`,
       ].join(''),
     );
   });

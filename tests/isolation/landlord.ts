@@ -25,6 +25,7 @@ import {
 } from '@/lib/lease-create/template-service';
 import { bringInLease } from '@/lib/leases/bring-in';
 import { signedOnPaper } from '@/lib/leases/paper';
+import { moveOut } from '@/lib/leases/people';
 import { activateLease } from '@/lib/leases/service';
 import { updateLeaseTerms } from '@/lib/leases/terms';
 import { sendOffer } from '@/lib/leasing/offers';
@@ -355,7 +356,7 @@ export async function completeLandlord(
     units.elsewhere,
     {
       known: [],
-      tenants: [contact('Paula'), contact('Quinn')],
+      tenants: [contact('Paula'), contact('Quinn'), contact('Ruth')],
       startDate: first(-5),
       endDate: eve(7),
       term: 'FIXED',
@@ -370,6 +371,12 @@ export async function completeLandlord(
     by,
     { client, now },
   );
+  const [paula, quinn, ruth] = await client.tenant.findMany({
+    where: { leases: { some: { leaseId: elsewhere } } },
+    orderBy: { name: 'asc' },
+  });
+  // One of them has left by now.
+  await moveOut(organizationId, elsewhere, ruth.id, eve(-1), { client, now, actorName: by });
   // Soon, it is more.
   await updateLeaseTerms(organizationId, elsewhere, { monthlyRent: amount(1_750) }, client, now, {
     from: first(2),
@@ -1016,8 +1023,7 @@ export async function completeLandlord(
     property: { court, house, archived },
     unit: units,
     tenant: {
-      tess: tess.id,
-      ned: ned.id,
+      ...{ tess: tess.id, ned: ned.id, paula: paula.id, quinn: quinn.id, ruth: ruth.id },
       ...(Object.fromEntries(Object.entries(people).map(([name, { id }]) => [name, id])) as Record<
         keyof typeof people,
         string

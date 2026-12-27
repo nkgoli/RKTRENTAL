@@ -127,6 +127,7 @@ describe('owner and tenant document access', () => {
     const leaseExists = vi.fn(
       async ({ ownerId }: { ownerId?: string }) => ownerId === owner.subjectId,
     );
+    const signedFileExists = vi.fn(async () => true);
     const propertyExists = vi.fn(
       async ({ ownerId }: { ownerId?: string }) => ownerId === owner.subjectId,
     );
@@ -148,6 +149,7 @@ describe('owner and tenant document access', () => {
     );
     const access = createFileAccess({
       leaseExists,
+      signedFileExists,
       propertyExists,
       unitExists,
       expenseExists,
@@ -178,6 +180,7 @@ describe('owner and tenant document access', () => {
     const access = createFileAccess({
       leaseExists: async ({ tenantId, ownerId }) =>
         tenantId === 'tenant-1' || ownerId === 'owner-1',
+      signedFileExists: async () => true,
       propertyExists: async () => true,
       unitExists: async () => true,
       expenseExists: async () => true,
@@ -235,6 +238,7 @@ describe('owner and tenant document access', () => {
     const repo = memoryRepo();
     const access = createFileAccess({
       leaseExists: async ({ tenantId }) => tenantId === 'tenant-1',
+      signedFileExists: async () => false,
       propertyExists: async () => false,
       unitExists: async () => false,
       expenseExists: async () => false,

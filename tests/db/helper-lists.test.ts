@@ -96,6 +96,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       const there = async () => true;
       const access = createFileAccess({
         leaseExists: there,
+        signedFileExists: there,
         propertyExists: there,
         unitExists: there,
         expenseExists: there,

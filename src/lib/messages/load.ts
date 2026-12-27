@@ -4,12 +4,16 @@ import { db } from '@/lib/db/client';
 import { firstName } from '@/lib/homes/look';
 import { byNumber, homeName, homeNo } from '@/lib/homes/plan';
 import {
+  activeLeases,
   currentLease,
   currentPerHome,
   isFormerLease,
-  lastDay,
+  isTakenOver,
+  nextStart,
   runningLease,
+  runsThrough,
 } from '@/lib/leases/current';
+import { homeLeases } from '@/lib/ledger/store';
 import { mailStatus } from '@/lib/mail/status';
 import { noticeRecipients } from '@/lib/notifications/notices';
 import {
@@ -121,7 +125,7 @@ function saidBy(
   };
 }
 
-/** The home that everybody of a conversation is on the lease of, or all of them. */
+/** The home that everybody of a conversation is on the lease of, or all of them; else the last one. */
 export async function sharedHomes(
   organizationId: string,
   conversations: readonly string[],
@@ -129,8 +133,9 @@ export async function sharedHomes(
 ): Promise<Map<string, Shared>> {
   const ids = [...new Set(conversations.flatMap(idsOf))];
   if (!ids.length) return new Map();
+  const people = { some: { tenantId: { in: ids } } };
   const leases = await client.lease.findMany({
-    where: { organizationId, tenants: { some: { tenantId: { in: ids } } } },
+    where: { organizationId, OR: [{ tenants: people }, { formerTenants: people }] },
     orderBy: [{ startDate: 'desc' }, { id: 'asc' }],
     select: {
       unitId: true,
@@ -140,15 +145,36 @@ export async function sharedHomes(
       term: true,
       moveOutDate: true,
       tenants: { select: { tenantId: true } },
-      unit: { select: { number: true, isImplicit: true, property: { select: { name: true } } } },
+      formerTenants: { select: { tenantId: true, leftOn: true } },
+      unit: {
+        select: {
+          number: true,
+          isImplicit: true,
+          property: { select: { name: true } },
+          leases: homeLeases,
+        },
+      },
     },
   });
   return new Map(
     conversations.flatMap((members): [string, Shared][] => {
       const of = idsOf(members);
-      const theirs = leases.filter(({ tenants }) =>
-        of.every((id) => tenants.some(({ tenantId }) => tenantId === id)),
-      );
+      const isOneOf = ({ tenantId }: { tenantId: string }) => of.includes(tenantId);
+      const theirs = leases.filter(({ tenants }) => tenants.filter(isOneOf).length === of.length);
+      // Of those who lived there together, some can have left before the others.
+      const were = leases.flatMap((lease) => {
+        const gone = lease.formerTenants.filter(isOneOf);
+        const here = lease.tenants.filter(isOneOf);
+        if (new Set([...gone, ...here].map(({ tenantId }) => tenantId)).size < of.length) return [];
+        const over =
+          isFormerLease(lease, now) || (lease.status === 'ACTIVE' && isTakenOver(lease, now));
+        if (!gone.length && !over) return [];
+        const days = [
+          ...gone.map(({ leftOn }) => leftOn.getTime()),
+          ...(over ? [(runsThrough(lease, nextStart(lease)) ?? now).getTime()] : []),
+        ];
+        return [{ lease, until: Math.min(...days) }];
+      });
       const named = (homes: typeof leases, left: boolean): [string, Shared][] => {
         const all = homes
           .map(({ unitId, unit }) => ({ unitId, name: homeName(unit), no: homeNo(unit) }))
@@ -156,14 +182,14 @@ export async function sharedHomes(
         const name = all.map(({ name }) => name).join(', ');
         return [[members, { ...all[0], name, no: all.length > 1 ? '' : all[0].no, left }]];
       };
-      const active = theirs.filter(({ status }) => status === 'ACTIVE');
+      const active = theirs.filter(
+        (lease) => lease.status === 'ACTIVE' && !isTakenOver(lease, now),
+      );
       if (active.length) return named(currentPerHome(active, now), false);
       const draft = theirs.find(({ status }) => status === 'DRAFT');
       if (draft) return named([draft], false);
-      const [former] = theirs
-        .filter((lease) => isFormerLease(lease, now))
-        .sort((a, b) => lastDay(b).getTime() - lastDay(a).getTime());
-      return former ? named([former], true) : [];
+      const [last] = were.sort((a, b) => b.until - a.until);
+      return last ? named([last.lease], true) : [];
     }),
   );
 }
@@ -310,10 +336,14 @@ async function tenantRows(reader: Reader, options: Options): Promise<Row[]> {
         endDate: true,
         term: true,
         tenants: { select: { tenantId: true } },
+        unit: { select: { leases: activeLeases } },
       },
     }),
   ]);
-  const lease = currentLease(leases, now);
+  const lease = currentLease(
+    leases.filter((one) => !isTakenOver(one, now)),
+    now,
+  );
   const begun = lines.map(({ members }) => members);
   const others = [membersOf(lease?.tenants.map(({ tenantId }) => tenantId) ?? []), id].filter(
     (members, index, all) => members && !begun.includes(members) && all.indexOf(members) === index,
@@ -556,10 +586,7 @@ export async function loadPeople(
         },
       },
     }),
-    client.tenant.findMany({
-      where: { organizationId, leases: { none: { lease: { status: 'ACTIVE' } } } },
-      select: tenant.select,
-    }),
+    client.tenant.findMany({ where: { organizationId }, select: tenant.select }),
   ]);
   const buildings = properties.map(({ id, name, units }) => ({
     id,
@@ -583,16 +610,20 @@ export async function loadPeople(
           : [];
       }),
   }));
+  const housed = new Set(
+    buildings.flatMap(({ homes }) => homes.flatMap(({ people }) => people.map(({ id }) => id))),
+  );
+  const others = tenants.filter(({ id }) => !housed.has(id));
   const homes = await sharedHomes(
     organizationId,
-    tenants.map(({ id }) => id),
+    others.map(({ id }) => id),
     { client, now },
   );
   return {
     buildings: buildings
       .filter(({ homes }) => homes.length)
       .sort((a, b) => byNumber.compare(a.name, b.name)),
-    others: tenants
+    others: others
       .map((one) => {
         const home = homes.get(one.id);
         return {

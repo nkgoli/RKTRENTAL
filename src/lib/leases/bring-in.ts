@@ -17,7 +17,7 @@ import { takeRulesFrom } from '@/lib/rules/leaving';
 import { removeStored } from '@/lib/storage/remove';
 import { lockTenantContacts, matchingTenantContacts } from '@/lib/tenants/identity';
 import type { NewTenant, PastLease, SignedLease } from './bring-in-fields';
-import { neverStarted, nextStart, runsThrough } from './current';
+import { goOnTogether, neverStarted, nextStart, onLease, runsThrough } from './current';
 import { recordLeaseEvents } from './events';
 import {
   assertAfterOthers,
@@ -38,12 +38,12 @@ import { stayLease, stayWith } from './tenancy';
 
 type Options = { client?: PrismaClient; now?: Date };
 
-type AddedTenant = Pick<NewTenant, 'name' | 'email'> & { id: string };
+export type AddedTenant = Pick<NewTenant, 'name' | 'email'> & { id: string };
 
 const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** Whoever was a tenant before, by their id or by their email and their name, keeps their page. */
-async function tenantsFor(
+export async function tenantsFor(
   tx: Prisma.TransactionClient,
   organizationId: string,
   { known: ids, tenants }: { known: string[]; tenants: NewTenant[] },
@@ -93,6 +93,8 @@ const putOn = (
     })),
   });
 
+const asOnLease = ({ id: tenantId }: AddedTenant) => ({ tenantId, joinedOn: null });
+
 type Renewed = { id: string; depositCents: Cents };
 
 /** The lease that some of these tenants go on from. Its deposit stays where it is, unless it went back. */
@@ -110,7 +112,8 @@ async function renewedBy(
   const own = {
     ...{ id: '', unitId, status: 'ACTIVE' as const, moveOutDate: null },
     ...{ startDate: terms.startDate, endDate: terms.endDate, term: terms.term },
-    tenants: tenants.map(({ id: tenantId }) => ({ tenantId })),
+    tenants: tenants.map(asOnLease),
+    formerTenants: [],
   };
   const id = stayWith([...earlier, own], own.id).at(-2)?.id;
   const before = earlier.find((lease) => lease.id === id);
@@ -186,7 +189,7 @@ export async function addPastLease(
         ...stayLease,
         tenants: {
           orderBy: { isPrimary: 'desc' },
-          select: { tenantId: true, tenant: { select: { name: true } } },
+          select: { ...onLease.select, tenant: { select: { name: true } } },
         },
       },
     });
@@ -207,7 +210,8 @@ export async function addPastLease(
     const next = lived.find((lease) => lease.startDate >= until);
     // Whoever has the next lease as well did not move out in between.
     const stayed =
-      next?.tenants.some(({ tenantId }) => people.all.some(({ id }) => id === tenantId)) &&
+      next &&
+      goOnTogether({ tenants: people.all.map(asOnLease) }, next) &&
       (!leftOn || leftOn >= dayBefore(next.startDate));
     const { id: leaseId } = await tx.lease.create({
       data: {
@@ -269,8 +273,8 @@ export async function isRemovable(
 }
 
 /**
- * The tenants who are here only because of this lease. A login they have been sent and never used goes
- * with them; whoever has chosen a password keeps it.
+ * The tenants who are here only because of this lease, also those who left it. A login they have been
+ * sent and never used goes with them; whoever has chosen a password keeps it.
  */
 export const leavingWith = (
   organizationId: string,
@@ -280,15 +284,21 @@ export const leavingWith = (
   client.tenant.findMany({
     where: {
       organizationId,
-      leases: { some: { leaseId }, every: { leaseId } },
-      OR: [
-        { userId: null },
+      leases: { every: { leaseId } },
+      formerLeases: { every: { leaseId } },
+      AND: [
+        { OR: [{ leases: { some: { leaseId } } }, { formerLeases: { some: { leaseId } } }] },
         {
-          user: {
-            passwordHash: null,
-            maintenanceEvents: { none: {} },
-            agreementParties: { none: {} },
-          },
+          OR: [
+            { userId: null },
+            {
+              user: {
+                passwordHash: null,
+                maintenanceEvents: { none: {} },
+                agreementParties: { none: {} },
+              },
+            },
+          ],
         },
       ],
       leaseEvents: { every: { leaseId } },
@@ -332,8 +342,10 @@ export async function removeBroughtIn(
     await tx.$queryRaw`
       SELECT login.id FROM "User" login
       JOIN "Tenant" t ON t."userId" = login.id
-      JOIN "LeaseTenant" l ON l."tenantId" = t.id
-      WHERE l."leaseId" = ${leaseId} AND l."organizationId" = ${organizationId}
+      WHERE t."organizationId" = ${organizationId} AND t.id IN (
+        SELECT "tenantId" FROM "LeaseTenant" WHERE "leaseId" = ${leaseId}
+        UNION SELECT "tenantId" FROM "FormerTenant" WHERE "leaseId" = ${leaseId}
+      )
       FOR UPDATE OF login`;
     const people = await leavingWith(organizationId, leaseId, tx);
     const where = { organizationId, leaseId };

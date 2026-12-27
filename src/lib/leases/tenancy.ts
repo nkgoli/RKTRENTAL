@@ -1,13 +1,21 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { dayBefore, startOfUtcDay } from '@/lib/ledger/core';
-import { hasStarted, lastDay, neverStarted, type ClosedLease } from './current';
+import {
+  goOnTogether,
+  hasStarted,
+  lastDay,
+  neverStarted,
+  onLease,
+  type ClosedLease,
+  type LeasePeople,
+} from './current';
 
 /**
  * Somebody's stay in a home: a lease, and those that renewed it. They move in with its first lease and
  * out with its last, and their deposit stays from one to the next.
  */
 
-export type StayLease = ClosedLease & { id: string; tenants: { tenantId: string }[] };
+export type StayLease = ClosedLease & LeasePeople & { id: string };
 
 /** What a stay is read from. */
 export const stayLease = {
@@ -18,13 +26,14 @@ export const stayLease = {
   startDate: true,
   endDate: true,
   moveOutDate: true,
-  tenants: { select: { tenantId: true } },
+  tenants: onLease,
+  formerTenants: onLease,
 } as const satisfies Prisma.LeaseSelect;
 
-/** Nobody left in between, and at least one of them is on both. */
+/** They didn't leave in between, and at least one of them went on with it. */
 const renews = (before: StayLease, after: StayLease) =>
   (!before.moveOutDate || startOfUtcDay(before.moveOutDate) >= dayBefore(after.startDate)) &&
-  before.tenants.some(({ tenantId }) => isOn(after, tenantId));
+  goOnTogether(before, after);
 
 const isOn = ({ tenants }: Pick<StayLease, 'tenants'>, tenantId: string) =>
   tenants.some((tenant) => tenant.tenantId === tenantId);

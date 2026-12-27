@@ -26,7 +26,8 @@ const lease = (
   startDate: day(start),
   endDate: day(end),
   moveOutDate: null,
-  tenants: tenants.map((tenantId) => ({ tenantId })),
+  tenants: tenants.map((tenantId) => ({ tenantId, joinedOn: null })),
+  formerTenants: [],
   ...over,
 });
 const ids = (stays: StayLease[][]) => stays.map((stay) => stay.map(({ id }) => id));

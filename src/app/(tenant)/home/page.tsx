@@ -180,7 +180,13 @@ export default async function TenantHomePage() {
   ]);
   const home = current ?? (await loadFormerHome(session, now));
   const toSign = leases.filter(({ state }) => state?.mine);
-  if (!home && !toSign.length)
+  // Whoever moved out before the others pays nothing there, and still has what they signed.
+  const left = home ? undefined : leases.find((row) => row.left);
+  const last =
+    home && !current
+      ? { id: home.leaseId, day: home.term.end }
+      : left && { id: left.lease.id, day: left.lease.endDate };
+  if (!home && !left && !toSign.length)
     return <EmptyState title="No active lease yet" action="Check again" href={TENANT.home} />;
   const person = personOf(session);
   const [condition, deposit, news] =
@@ -194,7 +200,6 @@ export default async function TenantHomePage() {
   const signed = leases.some(
     ({ lease, state }) => lease.id === home?.leaseId && !state?.open && state?.action,
   );
-  const until = (term: TenantHomeView['term']) => nearDay(term.end, now);
 
   return (
     <>
@@ -209,7 +214,7 @@ export default async function TenantHomePage() {
             offer={current.offer}
             manager={current.manager}
             says={{
-              ends: current.monthlyFrom ? '' : `Ends ${until(current.term)}`,
+              ends: current.monthlyFrom ? '' : `Ends ${nearDay(current.term.end, now)}`,
               from: nearDay(new Date(current.offer.from), now),
               until: formatDate(new Date(current.offer.until)),
               answered: current.offer.answered
@@ -220,20 +225,20 @@ export default async function TenantHomePage() {
         ) : (
           <Lease home={current} now={now} />
         ))}
-      {home && !current && (
+      {last && (
         <Section
           title="Lease"
           side={
             <a
               className={look.text}
-              href={`${TENANT.lease}?lease=${home.leaseId}`}
+              href={`${TENANT.lease}?lease=${last.id}`}
               aria-label="Open the lease"
             >
               Open
             </a>
           }
         >
-          <p className={cx(look.line, look.mute)}>Ended {until(home.term)}</p>
+          <p className={cx(look.line, look.mute)}>Ended {nearDay(last.day, now)}</p>
         </Section>
       )}
       {current && <Repairs {...current.repairs} />}

@@ -1,8 +1,15 @@
 import type { SignerRow } from '@/components/lease-signing/Signers';
 import type { BadgeTone } from '@/components/ui/Badge';
 import { signingAs } from '@/lib/esign/signers';
-import { neverStarted, spanOf, type ClosedLease, type LeaseTermName } from '@/lib/leases/current';
+import {
+  joinedLater,
+  neverStarted,
+  spanOf,
+  type ClosedLease,
+  type LeaseTermName,
+} from '@/lib/leases/current';
 import type { MailStatus } from '@/lib/mail/status';
+import type { LeasePerson } from './LeasePeople';
 
 const DAY = 86_400_000;
 
@@ -359,3 +366,36 @@ export function lateLine(
 
 /** Document kinds whose files carry personal identity data. */
 export const isRestrictedKind = (kind: string) => kind.toUpperCase() === 'ID';
+
+type OnLease = {
+  tenantId: string;
+  isPrimary: boolean;
+  joinedOn: Date | null;
+  tenant: { name: string; email: string | null };
+};
+
+/** Everyone on a lease, the primary tenant first, and then whoever moved out before the others. */
+export function leasePeople(
+  lease: {
+    startDate: Date;
+    tenants: readonly OnLease[];
+    formerTenants: readonly (OnLease & { leftOn: Date })[];
+  },
+  formatDate: (date: Date) => string,
+): LeasePerson[] {
+  const here = lease.tenants.toSorted((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+  const left = lease.formerTenants
+    .filter(({ tenantId }) => !here.some((one) => one.tenantId === tenantId))
+    .toSorted((a, b) => b.leftOn.getTime() - a.leftOn.getTime());
+  return [...here.map((one) => ({ ...one, leftOn: null })), ...left].map(
+    ({ tenantId: id, tenant: { name, email }, isPrimary, joinedOn, leftOn }) => {
+      const since = joinedLater({ joinedOn }, lease);
+      return {
+        ...{ id, name, email },
+        // Of one there is nothing to be said.
+        isPrimary: isPrimary && !leftOn && here.length > 1,
+        dates: leftOn ? `Moved out ${formatDate(leftOn)}` : since && `Since ${formatDate(since)}`,
+      };
+    },
+  );
+}

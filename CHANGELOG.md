@@ -111,7 +111,15 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **When signed** stands beside whatever has changed since, for tenants too.
 - What is changed is in the lease's activity with what it was before, and who did it.
 - Tenants see the late fee on their lease page, and after how many days it is due.
-- New migrations `20261228180000_undo_endings` and `20261229000000_rent_steps`.
+- The people on a lease can change while it runs. **Add**, beside **Tenants** on its page, is for somebody who moves in with the others. Under **⋯** beside a name are **Record move-out**, **Make primary**, **Edit dates** and **Remove**, and **Undo move-out** for whoever has left. Before, recording that one of them moved out ended the lease for all of them.
+- **Record move-out** on a tenant's page asks who left: only this one, or everyone.
+- Where a next lease is there already, one check changes it too. A lease that everyone signed asks the same as **Edit terms**: **Agreed in writing** or **Sign again**.
+- Whoever moved out before the others can still open the lease they signed, and finds it on their page. Their autopay stops, and they no longer get emails about the home.
+- A tenant who isn't on the renewal no longer counts as living there once that has begun. Lists, **Find**, messages, repairs, payments and autopay still took them for a tenant.
+- A tenant's page and the list of tenants go by the days each of them lived there, not by those of the lease.
+- A tenant who also stands among the other occupants is named once on the lease page of the tenant's site.
+- On a phone the email of a new tenant has a line of its own. Half a line was too short for an address.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps` and `20261230000000_people_on_a_lease`.
 
 ### Tenants who have a lease already
 

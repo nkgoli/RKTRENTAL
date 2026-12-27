@@ -4,12 +4,12 @@ import { finishTerms } from '@/lib/lease-create/lease-terms';
 import { rentMonthOn, type LedgerCharge, type RentSchedule } from '@/lib/ledger/core';
 import { chargesAgain, ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { termLabel } from '@/lib/ledger/statement';
-import { firstRent, leaseTerms, shareTenants, takenOver } from '@/lib/ledger/store';
+import { firstRent, leaseTerms, takenOver } from '@/lib/ledger/store';
 import { formatDate } from '@/lib/properties/format';
 import { recordLeaseEvents } from './events';
 import { beforeEnd, closeLease, leavingProblem } from './close';
 import { nextLeaseStart, overlaps, type LeaseWindow } from './core';
-import { goesOn, lastDay, neverStarted } from './current';
+import { goesOn, goOnTogether, lastDay, neverStarted, onLease } from './current';
 import { LeaseServiceError } from './error';
 import { fitRent } from './rent';
 
@@ -131,7 +131,7 @@ export async function takeOver(
     now?: Date;
   } = {},
 ): Promise<void> {
-  const tenants = { select: { tenantId: true } };
+  const people = { tenants: onLease, formerTenants: onLease };
   const before = await tx.lease.findMany({
     where: {
       organizationId,
@@ -140,16 +140,16 @@ export async function takeOver(
       id: { not: id },
       startDate: { lt: startDate },
     },
-    include: { tenants },
+    include: people,
   });
   if (!before.length) return;
-  const next = await tx.lease.findFirst({ where: { id, organizationId }, include: { tenants } });
+  const next = await tx.lease.findFirst({ where: { id, organizationId }, include: people });
   if (!next) throw new LeaseServiceError('Lease not found.');
   const rentFromNext = (prorateFirstMonth: boolean) =>
     firstRent({ ...next, startDate, prorateFirstMonth });
   const nextRent = rentFromNext(next.prorateFirstMonth && (!moved || chargesAgain(startDate, now)));
   for (const lease of before) {
-    const same = shareTenants(lease, next);
+    const same = goOnTogether(lease, { ...next, startDate });
     if (!goesOn(lease) && !same) continue;
     const after = takenOver(lease, { ...next, startDate }, same ? nextRent : null);
     const terms: RentSchedule = { ...leaseTerms(lease), ...after };

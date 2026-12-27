@@ -5,17 +5,23 @@ import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
 import { agreementText, nextLeaseStart } from '@/lib/leases/core';
 import {
+  activeLeases,
   currentLease,
   goesOn,
+  homesOf,
   isFormerLease,
+  isTakenOver,
+  joinedLater,
   lastDay,
   leaseAfter,
   neverStarted,
   nextStart,
+  onLease,
   runningLease,
   runsThrough,
   spanOf,
   type ClosedLease,
+  type LeasePeople,
   type LeaseSpan,
 } from '@/lib/leases/current';
 import { startAfter } from '@/lib/leases/next';
@@ -70,7 +76,7 @@ const leaseInclude = {
   tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' as const } },
 };
 
-/** What decides how long a lease of the tenant's runs, and its rent. */
+/** What decides how long a lease of the tenant's runs, its rent, and since when it is theirs. */
 const ownLease = {
   id: true,
   unitId: true,
@@ -80,6 +86,8 @@ const ownLease = {
   term: true,
   moveOutDate: true,
   monthlyRent: true,
+  tenants: onLease,
+  unit: { select: { leases: activeLeases } },
 } satisfies Prisma.LeaseSelect;
 
 /**
@@ -87,8 +95,9 @@ const ownLease = {
  * of another tenant (or another organization) resolves to null exactly like a missing one.
  * Without one, the tenant's own current lease is chosen first and then re-read through the
  * same policy, so there is a single place that decides who can see a lease. A renewed lease has
- * its renewal beside it: the one that runs today is the current one. Somebody who moved out has none;
- * `orLast` gives them the last one they had, for their own papers and never for the home itself.
+ * its renewal beside it: the one that runs today is the current one. Somebody who moved out has none,
+ * and nor has somebody whom the renewal left out; `orLast` gives them the last one they had, for their
+ * own papers and never for the home itself.
  */
 export async function findTenantLeaseForPortal(
   scope: TenantScope,
@@ -107,14 +116,19 @@ export async function findTenantLeaseForPortal(
       },
       select: ownLease,
     });
+    const homes = homesOf(own, now);
+    const active = own.filter(({ status }) => status === 'ACTIVE');
     const [last] = own
-      .filter((lease) => isFormerLease(lease, now))
+      .filter(
+        (lease) =>
+          isFormerLease(lease, now) || (lease.status === 'ACTIVE' && !homes.has(lease.unitId)),
+      )
       .sort((a, b) => lastDay(b).getTime() - lastDay(a).getTime());
     leaseId = (
       currentLease(
-        own.filter(({ status }) => status === 'ACTIVE'),
+        active.filter(({ unitId }) => homes.has(unitId)),
         now,
-      ) ?? last
+      ) ?? (options.orLast ? last : undefined)
     )?.id;
   }
   if (!leaseId) return null;
@@ -133,29 +147,37 @@ export async function tenantLeases(scope: TenantScope, unitId: string, client: C
 }
 
 /**
- * The repairs of a tenancy: the tenant's own requests, and anything raised on the home during their
- * leases, renewed ones too. What another tenant asked for is not theirs to see, even while it is open.
+ * The repairs of a tenancy: the tenant's own requests, and anything raised on the home while they were
+ * on its leases, renewed ones too. What another tenant asked for is not theirs to see, even while it is
+ * open.
  */
 export function repairsOf(
   scope: TenantScope,
-  lease: { unitId: string; startDate: Date; unit: { leases: readonly ClosedLease[] } },
+  lease: Pick<LeasePeople, 'startDate' | 'tenants'> & {
+    unitId: string;
+    unit: { leases: readonly ClosedLease[] };
+  },
   leases: Awaited<ReturnType<typeof tenantLeases>>,
 ): Prisma.MaintenanceRequestWhereInput {
   const { organizationId, tenantId } = requireTenantScope(scope);
+  const since = (own: Pick<LeasePeople, 'startDate' | 'tenants'>): Date => {
+    const me = own.tenants.find((person) => person.tenantId === tenantId);
+    return (me && joinedLater(me, own)) ?? own.startDate;
+  };
   return {
     organizationId,
     unitId: lease.unitId,
     OR: [
       { tenantId },
-      { createdAt: { gte: lease.startDate } },
+      { createdAt: { gte: since(lease) } },
       ...leases
         .filter((own) => own.status !== 'DRAFT' && !neverStarted(own))
         .map((own) => {
           const last = runsThrough(own, nextStart({ endDate: own.endDate, unit: lease.unit }));
-          if (!last) return { createdAt: { gte: own.startDate } };
+          if (!last) return { createdAt: { gte: since(own) } };
           const after = new Date(last);
           after.setUTCDate(after.getUTCDate() + 1);
-          return { createdAt: { gte: own.startDate, lt: after } };
+          return { createdAt: { gte: since(own), lt: after } };
         }),
     ],
   };
@@ -410,7 +432,9 @@ export async function loadTenantLease(
   });
   if (!lease) return null;
   // The home belongs to whoever lives there now; the lease and its papers stay theirs.
-  const over = lease.status === 'ENDED' || lease.status === 'TERMINATED';
+  const isLeftOut =
+    lease.status === 'ACTIVE' && isTakenOver(lease, now) && !livesThere(lease, tenantId, now);
+  const over = isLeftOut || lease.status === 'ENDED' || lease.status === 'TERMINATED';
   const next = nextStart(lease);
   const files =
     options.files ?? (await (await import('@/lib/storage/service')).createPrismaFileService());
@@ -443,7 +467,7 @@ export async function loadTenantLease(
     tenantName: me?.name ?? 'Tenant',
     premises: homeName(lease.unit),
     manager,
-    status: lease.status,
+    status: isLeftOut ? 'ENDED' : lease.status,
     over,
     term: spanOf(lease, now, next),
     monthlyRentCents: rent.rentCents,

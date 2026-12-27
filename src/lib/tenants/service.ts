@@ -213,7 +213,7 @@ export async function moveOutTenant(
       throw new TenantServiceError('Only an active lease can be moved out.');
     }
     const problem = left && leavingProblem(lease, left, today);
-    if (problem) throw new TenantServiceError(problem);
+    if (problem) throw new TenantServiceError(problem, { left: problem });
     await closeLease(tx, organizationId, lease, 'ENDED', today, left, actorName);
   });
 }

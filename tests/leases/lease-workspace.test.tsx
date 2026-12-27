@@ -6,6 +6,7 @@ import type { Area, Member } from '@/lib/auth/areas';
 import type { ConditionLine } from '@/lib/condition/core';
 import { isoDay, type DepositLine } from '@/lib/deposits/core';
 import type { LeaseEnding } from '@/lib/leases/ended';
+import type { PeopleView } from '@/lib/leases/people-fields';
 import type { LeaseRules } from '@/lib/rules/core';
 import { wordsOf } from '../support/line';
 
@@ -23,6 +24,8 @@ const fixture = vi.hoisted(() => ({
   leaving: null as { id: string }[] | null,
   /** What can be put right about how it ended. */
   ending: null as LeaseEnding | null,
+  /** Who is on it, and since when, while it runs. */
+  people: null as PeopleView | null,
   /** The lease that takes over the home. */
   next: null as { id: string; startDate: Date } | null,
   mode: 'off' as 'off' | 'sandbox' | 'live',
@@ -106,6 +109,13 @@ vi.mock('@/lib/leases/ended', () => ({
   },
 }));
 vi.mock('@/app/(manager)/leases/ending-actions', () => ({}));
+vi.mock('@/lib/leases/people', () => ({
+  loadPeople: async (...asked: unknown[]) => {
+    fixture.asked.push(['people', ...asked]);
+    return fixture.people;
+  },
+}));
+vi.mock('@/app/(manager)/leases/people-actions', () => ({}));
 vi.mock('@/lib/leases/bring-in', () => ({
   isRemovable: async () => fixture.leaving !== null,
   leavingWith: async () => fixture.leaving,
@@ -259,6 +269,7 @@ beforeEach(() => {
     who: { role: 'MANAGER' },
     leaving: null,
     ending: null,
+    people: null,
     form: null,
   });
   fixture.post.mockReset();
@@ -302,10 +313,13 @@ beforeEach(() => {
     templateId: 'template-1',
     tenants: [
       {
+        tenantId: 'tenant-1',
         isPrimary: true,
+        joinedOn: null,
         tenant: { id: 'tenant-1', name: 'Alex Rivera', email: 'alex@example.com' },
       },
     ],
+    formerTenants: [],
     documents: [],
     charges: [],
     payments: [],
@@ -558,11 +572,21 @@ describe('agreement tab', () => {
       },
     });
     fixture.lease.occupants = 'Casey Rivera';
+    // Whoever signed it is somebody else than who lives there now.
+    const { parties } = fixture.agreement as ReturnType<typeof frozen>;
+    const [party] = parties;
     let { first } = await agreementTab();
     expect(first).toContain('Rent $1,850 on the 1st When signed: $1,800 Deposit $1,850 Late fee');
     expect(first).toContain('When signed: $50 after 5 days Occupants Casey Rivera');
     expect(first).toContain('Casey Rivera When signed: none');
     expect(first.match(/When signed/g)).toHaveLength(3);
+    const kept = fixture.agreement as { snapshot: object };
+    fixture.agreement = {
+      ...kept,
+      snapshot: { ...kept.snapshot, parties: [{ ...party, tenantId: 'tenant-2' }] },
+    };
+    ({ first } = await agreementTab());
+    expect(first).toContain(`Tenants Alex Rivera When signed: ${party.expectedName} Occupants`);
     // Voided since, or not signed by everybody: then nothing was agreed on.
     for (const over of [{ supersededAt: signedAt }, { signedAt: null }]) {
       fixture.agreement = { ...(fixture.agreement as object), signedAt, ...over };
@@ -817,6 +841,50 @@ describe('lease workspace', () => {
     expect(html).not.toContain('Edit lease terms');
     expect(html).not.toContain('Upload lease document');
     expect(html).not.toContain('terminate lease');
+  });
+
+  it('has everyone who lives there, since when, and who has left', async () => {
+    const on = (id: string, name: string, change: object = {}) => ({
+      ...{ tenantId: id, isPrimary: false, joinedOn: null },
+      tenant: { id, name, email: null },
+      ...change,
+    });
+    fixture.lease.tenants = [
+      ...(fixture.lease.tenants as object[]),
+      on('tenant-2', 'Casey Rivera', { joinedOn: day('2026-02-01') }),
+    ];
+    fixture.lease.formerTenants = [on('tenant-3', 'Sam Reed', { leftOn: day('2026-03-15') })];
+    fixture.people = {
+      ...{ today: '2026-10-22', start: '2025-12-01', last: null, started: true },
+      ...{ people: ['tenant-1', 'tenant-2'], signing: null, signers: [], later: [] },
+      renters: ['Alex Rivera', 'Casey Rivera', 'Sam Reed'].map((name, index) => ({
+        ...{ id: `tenant-${index + 1}`, name, since: '2025-12-01' },
+        ...{ left: index === 2 ? '2026-03-15' : null, autopay: false },
+      })),
+    };
+    const html = await render();
+    const card = html.slice(html.indexOf('id="lease-tenants"'));
+    expect(text(card)).toContain('Tenants Add AR Alex Rivera Primary alex@example.com');
+    expect(text(card)).toContain('Casey Rivera No email Since Feb 1, 2026');
+    expect(text(card)).toContain('Sam Reed No email Moved out Mar 15, 2026');
+    for (const name of ['Alex Rivera', 'Casey Rivera', 'Sam Reed'])
+      expect(card).toContain(`aria-label="More about ${name}"`);
+    const now = expect.any(Date);
+    expect(fixture.asked).toContainEqual(['people', 'org-1', 'lease-1', { now, money: true }]);
+
+    // How somebody pays is nothing for a helper without the books.
+    fixture.who = { role: 'HELPER', areas: ['LEASING'] };
+    await render();
+    expect(fixture.asked).toContainEqual(['people', 'org-1', 'lease-1', { now, money: false }]);
+    // It is asked for where it is shown, and while there is something to be done about it.
+    fixture.asked = [];
+    fixture.people = null;
+    await render({ tab: 'activity' });
+    fixture.lease.status = 'ENDED';
+    const over = await render();
+    expect(fixture.asked.filter((asked) => (asked as unknown[])[0] === 'people')).toEqual([]);
+    expect(over).not.toContain('aria-label="Add tenant"');
+    expect(text(over)).toContain('Sam Reed No email Moved out Mar 15, 2026');
   });
 
   it('leads to how the home was as they moved in and out', async () => {

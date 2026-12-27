@@ -98,6 +98,28 @@ export function buildLeaseAccessWhere(
   return null;
 }
 
+/** What everybody has signed, one tenant among them. It stays open to them for good. */
+export const signedBy = (tenantId: string) =>
+  ({
+    signedAt: { not: null },
+    parties: { some: { tenantId, signedAt: { not: null } } },
+  }) satisfies Prisma.LeaseAgreementWhereInput;
+
+/** Who may read the agreement of a lease: whoever sees the lease, and a tenant who signed it and left. */
+export function buildAgreementAccessWhere(
+  session: Parameters<typeof buildLeaseAccessWhere>[0],
+  leaseId: string,
+): Prisma.LeaseWhereInput | null {
+  const where = buildLeaseAccessWhere(session, leaseId);
+  if (!where || session.role !== 'TENANT') return where;
+  const { id, organizationId, ...theirs } = where;
+  return {
+    id,
+    organizationId,
+    OR: [theirs, { agreements: { some: signedBy(session.tenantId!) } }],
+  };
+}
+
 /** A manager can read the whole organization; an owner only sees their own properties. */
 export function buildPropertyAccessWhere(
   session: Pick<AuthSession, 'role' | 'organizationId' | 'subjectId'>,

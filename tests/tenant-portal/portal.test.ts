@@ -127,9 +127,11 @@ function fakeClient(
       property: { name: 'Maple Court' },
       leases: rows.filter((l) => l.unitId === lease.unitId),
     },
+    formerTenants: [],
     tenants: lease.tenantIds.map((tenantId) => ({
       tenantId,
       isPrimary: true,
+      joinedOn: null,
       tenant: { name: names[tenantId] },
     })),
   });
@@ -171,6 +173,7 @@ function fileService() {
           l.organizationId === organizationId &&
           (!tenantId || l.tenantIds.includes(tenantId)),
       ),
+    signedFileExists: async () => false,
     propertyExists: async () => true,
     unitExists: async () => true,
     expenseExists: async () => true,

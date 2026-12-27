@@ -1,13 +1,10 @@
 'use server';
 
 import { requireArea, requireTeam } from '@/lib/auth/access';
-import { inviteTenant } from '@/lib/auth/accounts';
-import { inviteResult } from '@/lib/auth/invite-result';
-import type { AuthSession } from '@/lib/auth/session';
+import { emailLogins } from '@/lib/auth/invite-result';
 import { bringInLease } from '@/lib/leases/bring-in';
 import { parseSignedLease, type SignedLeaseProblems } from '@/lib/leases/bring-in-fields';
 import { leaseProblems } from '@/lib/leases/service';
-import { mailProblem } from '@/lib/mail/status';
 import { recordRepair, RepairInputError } from '@/lib/maintenance/record';
 import { parseRepairInput, type RepairProblems } from '@/lib/maintenance/stages';
 import { repairChanged } from '@/lib/notifications/repair-news';
@@ -43,19 +40,6 @@ export async function saveRepairAction(
       ? { problems: { [error.field]: error.message } }
       : { problems: {}, message: error.message };
   }
-}
-
-/** Emails tenants the link to choose a password, and says what went wrong with that. */
-async function emailLogins(session: AuthSession, tenants: { id: string; name: string }[]) {
-  const problems: string[] = [];
-  for (const { id, name } of tenants) {
-    const { mail, message } = await inviteResult(session, (channel) =>
-      inviteTenant(session, id, channel),
-    );
-    const problem = message ? `No login for ${name}: ${message}` : mailProblem(mail ?? null, name);
-    if (problem) problems.push(problem);
-  }
-  return problems;
 }
 
 /** Adds tenants to a home with the lease they signed on paper or in another app. */

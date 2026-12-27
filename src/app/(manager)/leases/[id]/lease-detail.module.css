@@ -297,7 +297,19 @@
 }
 .person {
   display: grid;
+  flex: 1;
   min-width: 0;
+}
+/* Three dots that end where the lines do. */
+.more {
+  margin: -4px -10px -4px 0;
+}
+.more.more > summary {
+  border-color: transparent;
+  background: none;
+}
+.more.more > summary:hover {
+  background: var(--rr-subtle);
 }
 .personName {
   display: flex;

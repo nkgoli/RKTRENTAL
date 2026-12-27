@@ -673,7 +673,7 @@ async function createSample(
         eSignStatus: 'SIGNED',
         signedAt: days.before(startDate, 7),
         createdAt: days.before(startDate, 11),
-        occupants: leaseId === alexLease ? 'Alex Rivera, Casey Rivera' : null,
+        occupants: leaseId === alexLease ? 'Casey Rivera' : null,
         ...(leaseId === samLease ? { noticeGivenAt: days.ago(12), moveOutDate: days.last(1) } : {}),
       });
       const saved = { organizationId, tenantId, provider: 'mock' };

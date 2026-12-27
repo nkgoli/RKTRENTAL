@@ -44,6 +44,33 @@ export function monthlySince(lease: Term, now: Date, nextStart?: Date | null): D
   return pastEndDate(lease, now) ? nextLeaseStart(lease.endDate) : null;
 }
 
+/** Somebody on a lease, with the day they moved in where that was after it began. */
+type OnLease = { tenantId: string; joinedOn: Date | null };
+/** Those who are on a lease now, and those who moved out of it while it went on for the others. */
+export type LeasePeople = Pick<Dates, 'startDate'> & {
+  tenants: readonly OnLease[];
+  formerTenants: readonly OnLease[];
+};
+/** What is read of them to tell whether a lease goes on for the same people. */
+export const onLease = { select: { tenantId: true, joinedOn: true } } as const;
+
+/** The day somebody moved in, where others were there before them. */
+export const joinedLater = (
+  { joinedOn }: Pick<OnLease, 'joinedOn'>,
+  { startDate }: Pick<Dates, 'startDate'>,
+): Date | null => (joinedOn && joinedOn > startDate ? joinedOn : null);
+
+/**
+ * Whether the next lease of a home goes on for the people of the one before: somebody was on that until
+ * its end, and on the next one from its start. Others can have come and gone since.
+ */
+export const goOnTogether = (before: Pick<LeasePeople, 'tenants'>, after: LeasePeople): boolean =>
+  [...after.tenants, ...after.formerTenants].some(
+    (person) =>
+      !joinedLater(person, after) &&
+      before.tenants.some(({ tenantId }) => tenantId === person.tenantId),
+  );
+
 /** What decides how long a lease runs, over or not. */
 export type ClosedLease = Term & { status: string; moveOutDate?: Date | null };
 const isClosed = ({ status }: Pick<ClosedLease, 'status'>) =>
@@ -94,16 +121,6 @@ export const neverStarted = (lease: ClosedLease) => {
   const [first, last] = [dayOf(lease.startDate), dayOf(lastDay(lease))];
   return isClosed(lease) && (last < first || (last === first && lease.status === 'TERMINATED'));
 };
-
-/** The first and the last day of somebody's leases, without those that were called off. */
-export function stayOf(leases: readonly ClosedLease[]): { from: Date; until: Date } | null {
-  const lived = leases.filter((lease) => lease.status !== 'DRAFT' && !neverStarted(lease));
-  if (!lived.length) return null;
-  return {
-    from: new Date(Math.min(...lived.map(({ startDate }) => startDate.getTime()))),
-    until: new Date(Math.max(...lived.map((lease) => lastDay(lease).getTime()))),
-  };
-}
 
 /** Over, and somebody lived there under it. */
 export const isFormerLease = (lease: ClosedLease, now: Date) =>
@@ -225,3 +242,56 @@ export const isPastLease = (
   lease.status === 'ENDED' ||
   lease.status === 'TERMINATED' ||
   (lease.status === 'ACTIVE' && Boolean(next && hasStarted(next, now)));
+
+type OfHome = Pick<Dates, 'startDate'> & { status: string };
+/** What is read of a home's leases to tell whether one of them has taken over from another. */
+export const activeLeases = {
+  where: { status: 'ACTIVE' },
+  select: { status: true, startDate: true },
+} as const;
+
+/**
+ * Whether the next lease of its home has taken over from a lease. That stays active until everybody has
+ * moved out, and is over all the same: whoever isn't on the next one has left.
+ */
+export const isTakenOver = (
+  lease: Pick<Dates, 'startDate'> & { unit: { leases: readonly OfHome[] } },
+  now = new Date(),
+): boolean =>
+  lease.unit.leases.some(
+    (other) =>
+      other.status === 'ACTIVE' && other.startDate > lease.startDate && hasStarted(other, now),
+  );
+
+type OwnLease = Parameters<typeof isTakenOver>[0] & { unitId: string; status: string };
+/** The homes that somebody has by their leases: one of those runs there today, or is still to begin. */
+export const homesOf = (leases: readonly OwnLease[], now = new Date()): Set<string> =>
+  new Set(
+    leases.flatMap((lease) =>
+      lease.status === 'ACTIVE' && !isTakenOver(lease, now) ? lease.unitId : [],
+    ),
+  );
+
+/** What is read of a tenant to tell which homes they still have. */
+export const rented = {
+  where: { lease: { status: 'ACTIVE' } },
+  select: {
+    lease: {
+      select: {
+        ...{ id: true, unitId: true, status: true, startDate: true },
+        unit: { select: { leases: activeLeases } },
+      },
+    },
+  },
+} as const;
+
+/** Whether somebody still has a home. Whoever has moved out has nothing to do with it any more. */
+export const rents = (
+  { leases }: { leases: readonly { lease: OwnLease }[] },
+  unitId: string,
+  now = new Date(),
+): boolean =>
+  homesOf(
+    leases.map(({ lease }) => lease),
+    now,
+  ).has(unitId);

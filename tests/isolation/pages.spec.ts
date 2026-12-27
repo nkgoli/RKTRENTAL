@@ -276,6 +276,9 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
   '/tenants/[id]': [
     { send: (of) => ({ path: `/tenants/${of.tenant.tess}` }) },
     { send: (of) => ({ path: `/tenants/${of.tenant.tess}`, query: { edit: '1', record: '' } }) },
+    // One of several on a lease, and one who has left the others.
+    { send: (of) => ({ path: `/tenants/${of.tenant.quinn}` }) },
+    { send: (of) => ({ path: `/tenants/${of.tenant.ruth}` }) },
   ],
   '/ui': { nobodys: 'It shows the parts that pages are made of.' },
   '/welcome/[token]': { nobodys: 'Whoever has the link has got it by email.' },

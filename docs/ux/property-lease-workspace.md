@@ -110,6 +110,28 @@ Preserved: every href, permission gate, server action, confirmation and form, as
     - **Activity:** one note per change, with what it said before: "Late fee $75 → $50 · Signatures
       kept".
 
+13. **Tenants** on a running lease can change while it goes on (`LeasePeople` in
+    `src/app/(manager)/leases/[id]/LeasePeople.tsx`). **Add** stands in the head of the card, and what
+    can be done about one of them under the ⋯ beside the name. The dialogs are in
+    `src/app/(manager)/leases/PeopleDialogs.tsx`; the tenant's page opens the same ones.
+    - **Server rule:** `src/lib/leases/people.ts`. Somebody who moved out while the others stayed is a
+      `FormerTenant`, with the day they left. `LeaseTenant.joinedOn` is the day somebody moved in,
+      where that wasn't the first day. There always is one tenant left, and one of them is the primary.
+    - **Record move-out** on a tenant's page asks **Who moved out** where several people live: only
+      this one, or everyone. Everyone ends the lease.
+    - **Next lease:** where one follows for the same people, a check says that it changes too. Nobody is
+      taken off a lease that is theirs alone.
+    - **Signatures:** the same question as for the terms, and only where the signed copy names other
+      people afterwards. So undoing a move-out asks nothing, as long as nobody has signed since.
+    - **Rent:** it stays with the lease, so nothing on the ledger changes. Autopay of whoever left
+      stops, unless they are on the next lease of that home.
+    - **Refused:** the only tenant can't leave or be removed: the lease is ended instead. A day has to
+      be within the lease, and nobody leaves before they moved in. The reason stands beside the day.
+    - **Who counts as a tenant today:** `isTakenOver` and `homesOf` in `src/lib/leases/current.ts`. A
+      renewed lease stays active until everybody has moved out, but whoever isn't on the next one has
+      left when that begins. Lists, **Find**, messages, repairs, payments and autopay go by it.
+    - **Activity:** "Casey Rivera added from Mar 10, 2027", "Casey Rivera moved out Mar 10, 2027".
+
 ## Verification
 
 - The before and after screenshots were taken at 1440×900 and 390×844 against a local dev server.

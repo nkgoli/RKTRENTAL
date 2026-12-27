@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Area, Viewer } from '@/lib/auth/areas';
+import type { PeopleView } from '@/lib/leases/people-fields';
 import type { TenantDetail } from '@/lib/tenants/queries';
+import { browserParts } from '../lease-editor/fixture';
 
 /** A tenant's own page, by whoever opens it. */
 
@@ -15,6 +17,7 @@ const fixture = vi.hoisted(() => ({
   repairs: vi.fn(),
   autopays: vi.fn(),
   ending: vi.fn(),
+  people: vi.fn<(...asked: unknown[]) => Promise<PeopleView | null>>(),
   setHeader: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
@@ -48,6 +51,11 @@ vi.mock('@/lib/autopay/office', async (original) => ({
 vi.mock('@/lib/ledger', () => ({ ensureRentCharges: fixture.post }));
 vi.mock('@/lib/leases/ended', () => ({ loadEnding: fixture.ending }));
 vi.mock('@/app/(manager)/leases/ending-actions', () => ({}));
+vi.mock('@/lib/leases/people', () => ({ loadPeople: fixture.people }));
+vi.mock('@/app/(manager)/leases/people-actions', () => ({
+  moveOutPersonAction: vi.fn(),
+  moveOutAllAction: vi.fn(),
+}));
 vi.mock('@/lib/ledger/received', () => ({ payableLeases: fixture.payable }));
 vi.mock('@/app/(manager)/tenants/actions', () => ({
   addNoteAction: vi.fn(),
@@ -60,6 +68,7 @@ vi.mock('@/app/(manager)/tenants/actions', () => ({
 const { default: TenantDetailPage } = await import('@/app/(manager)/tenants/[id]/page');
 const { leads } = await import('@/lib/auth/areas');
 const { listedFor } = await import('@/lib/storage/lists');
+const { ownLeases } = await import('@/lib/tenants/own-leases');
 
 const manager: Viewer = { organizationId: 'org-1', role: 'MANAGER' };
 const helper = (...areas: Area[]): Viewer => ({ ...manager, role: 'HELPER', areas });
@@ -159,22 +168,31 @@ async function show(
   who: Viewer,
   asked: Record<string, string> = {},
   leases: Record<string, unknown>[] = [lease],
+  /** The days that were theirs alone, by lease: when they came later than others, or left before. */
+  days: Record<string, { joinedOn?: Date; leftOn?: Date }> = {},
 ) {
   fixture.who = who;
   // What the page asks for is what it is given: nobody owes anything without the books.
   const money = who.role === 'MANAGER' || who.areas!.includes('MONEY');
+  const on = leases.map((one) => ({
+    lease: (money ? one : { ...one, payments: [] }) as TenantDetail['leases'][number],
+    ...{ joinedOn: null, addedAt: null, ...days[one.id as string] },
+  }));
+  const own = ownLeases(
+    {
+      leases: on.filter(({ leftOn }) => !leftOn),
+      formerLeases: on.flatMap(({ leftOn, ...one }) => (leftOn ? [{ ...one, leftOn }] : [])),
+    },
+    new Date(),
+  );
+  const current = own.find(({ standing }) => standing === 'ACTIVE') ?? null;
   fixture.detail = {
     ...detail,
-    leases,
-    currentLease: leases.find(({ status }) => status === 'ACTIVE') ?? null,
+    leases: own,
+    currentLease: current,
     ...(money
-      ? {}
-      : {
-          status: 'CURRENT',
-          balanceCents: 0,
-          owes: [],
-          leases: leases.map((one) => ({ ...one, payments: [] })),
-        }),
+      ? { owes: current ? [{ ...detail.owes[0], lease: current }] : [] }
+      : { status: 'CURRENT', balanceCents: 0, owes: [] }),
   } as unknown as TenantDetail;
   render(
     await TenantDetailPage({
@@ -186,10 +204,10 @@ async function show(
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-26T15:00:00Z'), toFake: ['Date'] });
-  window.HTMLDialogElement.prototype.showModal = vi.fn();
-  window.HTMLDialogElement.prototype.close = vi.fn();
+  browserParts();
   fixture.repairs.mockResolvedValue([leak]);
   fixture.autopays.mockResolvedValue([autopay]);
+  fixture.people.mockResolvedValue(null);
 });
 afterEach(() => {
   cleanup();
@@ -242,14 +260,16 @@ describe('a tenant’s own page', () => {
     expect(ways().filter((href) => !leads(hope, href))).toEqual([]);
   });
 
+  const card = () => {
+    const heading = screen.getByRole('heading', { name: 'Move-in / move-out' });
+    return heading.closest<HTMLElement>('#move-dates')!;
+  };
+  const names = () =>
+    [...card().querySelectorAll(':scope > div > button')].map(
+      (button) => button.getAttribute('aria-label') ?? button.textContent,
+    );
+
   it('says when somebody left, and lets that be put right', async () => {
-    const card = () => {
-      const heading = screen.getByRole('heading', { name: 'Move-in / move-out' });
-      return heading.closest<HTMLElement>('#move-dates')!;
-    };
-    const buttons = () => [...card().querySelectorAll(':scope > div > button')];
-    const names = () =>
-      buttons().map((button) => button.getAttribute('aria-label') ?? button.textContent);
     const past = (over: Record<string, unknown>) => ({
       ...lease,
       ...{ status: 'ENDED', moveOutDate: day('2026-11-20'), ...over },
@@ -261,7 +281,6 @@ describe('a tenant’s own page', () => {
     await show(manager, {}, [{ ...older, moveOutDate: null }, past({})]);
     expect(card().textContent).toContain('Moved out Nov 20, 2026 · Maple Court · Unit 4B');
     expect(names()).toEqual(['Edit date', 'Undo move-out']);
-    const now = expect.any(Date);
     expect(fixture.ending).toHaveBeenCalledExactlyOnceWith('org-1', 'lease-1', {
       ...{ now, money: true },
     });
@@ -282,6 +301,71 @@ describe('a tenant’s own page', () => {
     await show(manager, {}, [past({ status: 'TERMINATED', moveOutDate: lease.startDate })]);
     expect(card().textContent).toContain('No move-in to record.');
     expect(fixture.ending).not.toHaveBeenCalled();
+  });
+
+  /** Alex with others on the same lease. */
+  const with_ = (change: Partial<PeopleView['renters'][number]> = {}): PeopleView => ({
+    ...{ today: '2026-12-26', start: '2026-09-01', last: '2027-08-31', started: true },
+    ...{ people: ['alex', 'casey'], signing: null, signers: [], later: [] },
+    renters: [
+      ...[{ ...{ id: 'alex', name: 'Alex Rivera', since: '2026-09-01' }, left: null }],
+      ...[{ ...{ id: 'casey', name: 'Casey Rivera', since: '2026-09-01' }, left: null }],
+    ].map((one) => ({ ...one, autopay: false, ...(one.id === 'alex' && change) })),
+  });
+  const now = expect.any(Date);
+
+  it('asks who moved out where others live there too', async () => {
+    fixture.people.mockResolvedValue(with_());
+    await show(manager);
+    expect(fixture.people).toHaveBeenCalledExactlyOnceWith('org-1', 'lease-1', {
+      ...{ now, money: true },
+    });
+    expect(names()).toEqual(['Record move-out', 'Edit dates']);
+    fireEvent.click(within(card()).getByRole('button', { name: 'Record move-out' }));
+    const who = screen.getByRole('radiogroup', { name: 'Who moved out' });
+    expect(who.textContent).toBe('Only AlexEveryone');
+    cleanup();
+    // Alone, they end the lease with it.
+    fixture.people.mockResolvedValue({
+      ...with_(),
+      ...{ people: ['alex'], renters: with_().renters.slice(0, 1) },
+    });
+    await show(helper('LEASING'));
+    expect(fixture.people).toHaveBeenLastCalledWith('org-1', 'lease-1', { now, money: false });
+    expect(names()).toEqual(['Record move-out']);
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+  });
+
+  it('says when somebody moved in after the others', async () => {
+    const joinedOn = day('2026-11-15');
+    fixture.people.mockResolvedValue(with_({ since: '2026-11-15' }));
+    await show(manager, {}, [lease], { 'lease-1': { joinedOn } });
+    expect(card().textContent).toContain('Moved in Nov 15, 2026 · Maple Court · Unit 4B');
+    expect(words()).toContain(
+      'Move-in: Maple Court · Unit 4BNov 15, 2026 · Lease began Sep 1, 2026',
+    );
+    // What happened before was without them.
+    expect(words()).not.toMatch(/Lease (drafted|signed)/);
+    expect(names()).toEqual(['Record move-out', 'Edit dates']);
+  });
+
+  it('says when somebody left before the others, and lets that be put right', async () => {
+    const days = { 'lease-1': { leftOn: day('2026-11-20') } };
+    fixture.people.mockResolvedValue({ ...with_({ left: '2026-11-20' }), people: ['casey'] });
+    await show(manager, {}, [lease], days);
+    expect(card().textContent).toContain('Moved out Nov 20, 2026 · Maple Court · Unit 4B');
+    expect(names()).toEqual(['Edit dates', 'Undo move-out']);
+    expect(words()).toContain('Move-out: Maple Court · Unit 4BNov 20, 2026 · Others stayed');
+    expect(words()).toContain('Ended');
+    expect(words()).not.toContain('Active');
+    // The lease goes on, so nothing about its own end can be put right here.
+    expect(fixture.ending).not.toHaveBeenCalled();
+    cleanup();
+    // Once that is over as well, the day stays as it is.
+    fixture.people.mockResolvedValue(null);
+    await show(manager, {}, [{ ...lease, status: 'ENDED', moveOutDate: day('2026-12-20') }], days);
+    expect(card().textContent).toContain('Moved out Nov 20, 2026');
+    expect(names()).toEqual([]);
   });
 
   it('has the repairs too for whoever looks after them', async () => {

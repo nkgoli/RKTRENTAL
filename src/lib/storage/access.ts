@@ -1,5 +1,5 @@
 import { AREAS, may, type Area } from '@/lib/auth/areas';
-import { buildLeaseAccessWhere } from '@/lib/auth/policy';
+import { buildLeaseAccessWhere, signedBy } from '@/lib/auth/policy';
 import type { FileActor, FileTarget, StoredDocument } from './types';
 import { forbiddenError } from './types';
 
@@ -35,6 +35,12 @@ export interface TargetLookup {
   deductionExists(input: Who & { deductionId: string }): Promise<boolean>;
   /** A tenant sees what is in a conversation of theirs. */
   messageExists(input: Omit<Who, 'ownerId'> & { messageId: string }): Promise<boolean>;
+  /** Whether a file is part of what a tenant has signed: that stays theirs when they move out. */
+  signedFileExists(input: {
+    documentId: string;
+    organizationId: string;
+    tenantId: string;
+  }): Promise<boolean>;
   /** A tenant sees the rules of their home, and an owner those of what they own. */
   ruleExists(input: Who & { ruleId: string }): Promise<boolean>;
 }
@@ -141,6 +147,13 @@ export function createFileAccess(lookup: TargetLookup): FileAccess {
     }
     return false; // ADMIN and unknown roles get no file access, matching the lease API.
   }
+  const isSigned = async (
+    { role, organizationId, tenantId }: FileActor,
+    { id: documentId, agreementFiles }: StoredDocument,
+  ) =>
+    role === 'TENANT' &&
+    Boolean(tenantId && agreementFiles?.length) &&
+    lookup.signedFileExists({ documentId, organizationId, tenantId: tenantId! });
   return {
     async canAccessTarget(actor, target) {
       if (actor.role === 'HELPER' && !may(actor, ...KEPT_BY[target.kind])) return false;
@@ -148,7 +161,10 @@ export function createFileAccess(lookup: TargetLookup): FileAccess {
     },
     async canAccessDocument(actor, doc) {
       if (doc.organizationId !== actor.organizationId || hiddenFrom(actor, doc)) return false;
-      if (doc.leaseId) return isTheirs(actor, { kind: 'lease', id: doc.leaseId });
+      if (doc.leaseId)
+        return (
+          (await isTheirs(actor, { kind: 'lease', id: doc.leaseId })) || (await isSigned(actor, doc))
+        );
       if (doc.propertyId) return isTheirs(actor, { kind: 'property', id: doc.propertyId });
       if (doc.unitId) return isTheirs(actor, { kind: 'unit', id: doc.unitId });
       if (doc.expenseId) return isTheirs(actor, { kind: 'expense', id: doc.expenseId });
@@ -210,6 +226,14 @@ export async function createPrismaFileAccess(): Promise<FileAccess> {
               : {}),
           },
         })) > 0
+      );
+    },
+    async signedFileExists({ documentId, organizationId, tenantId }) {
+      return (
+        (await db.leaseAgreementFile.findFirst({
+          where: { documentId, organizationId, agreement: signedBy(tenantId) },
+          select: { id: true },
+        })) !== null
       );
     },
     async ruleExists({ ruleId, organizationId, tenantId, ownerId }) {

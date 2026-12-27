@@ -13,7 +13,7 @@ import { conditionOf } from '@/lib/condition/load';
 import { db } from '@/lib/db/client';
 import { loadTenantDeposit } from '@/lib/deposits/load';
 import { homeName } from '@/lib/homes/plan';
-import { ordinal } from '@/lib/lease-create/format';
+import { onlyOccupants, ordinal } from '@/lib/lease-create/format';
 import { hasStarted, pastEndDate } from '@/lib/leases/current';
 import { dateInput } from '@/lib/leases/core';
 import { statusLabel, term as termOf } from '@/lib/leases/format';
@@ -23,7 +23,13 @@ import { changeText } from '@/lib/ledger/steps';
 import { callTo } from '@/lib/phone';
 import { formatBytes, formatDate, wholeDays } from '@/lib/properties/format';
 import { rulesOf } from '@/lib/rules/counts';
-import { canPreview, loadTenantLease, type TenantLeaseView } from '@/lib/tenant-portal';
+import {
+  canPreview,
+  loadTenantLease,
+  managerContact,
+  type Contact,
+  type TenantLeaseView,
+} from '@/lib/tenant-portal';
 import { Fact, Facts } from '../_components/Facts';
 import { Deposit, LANDLORD, Section, ToSign } from '../_components/parts';
 import { Photo } from '../_components/Photo';
@@ -41,14 +47,54 @@ function standing({ over, status, term }: TenantLeaseView, now: Date): string {
   return '';
 }
 
+const Manager = ({ manager }: { manager: Contact }) => (
+  <Fact name="Managed by">
+    {manager.name}
+    {manager.phone && (
+      <small>
+        <a href={callTo(manager.phone)}>{manager.phone}</a>
+      </small>
+    )}
+    {manager.email && (
+      <small>
+        <a href={`mailto:${manager.email}`}>{manager.email}</a>
+      </small>
+    )}
+  </Fact>
+);
+
+const Signed = ({ leaseId }: { leaseId: string }) => (
+  <a className={cx('btn btn-secondary', styles.wide)} href={`/sign/leases/${leaseId}`}>
+    View signed lease
+  </a>
+);
+
+/** A lease that went on without them: when they lived there, and what they signed. */
+function Left({ row: { lease, state }, manager }: { row: Row; manager: Contact }) {
+  return (
+    <Section
+      id="overview"
+      title={homeName(lease.unit)}
+      side={<span className={cx(look.mute, look.num)}>{state?.label}</span>}
+    >
+      <Facts>
+        <Fact name="Term">
+          {wholeDays(`${formatDate(lease.startDate)} – ${formatDate(lease.endDate)}`)}
+        </Fact>
+        <Manager manager={manager} />
+      </Facts>
+      {state?.action && <Signed leaseId={lease.id} />}
+    </Section>
+  );
+}
+
 function Terms({ view, state, now }: { view: TenantLeaseView; state: Row['state']; now: Date }) {
   const { term, manager, notice, tenantName, whenSigned } = view;
   const signed = (text: string | undefined) => text && <small>{text}</small>;
-  const people = [
-    tenantName,
-    ...view.coTenants,
-    ...view.occupants.filter((name) => name !== tenantName),
-  ];
+  const tenants = [tenantName, ...view.coTenants];
+  // Some are written down among the others who live there, too.
+  const besides = onlyOccupants(view.occupants.join(', '), tenants.join(', '));
+  const people = besides ? [...tenants, besides] : tenants;
   return (
     <Section
       id="overview"
@@ -96,10 +142,10 @@ function Terms({ view, state, now }: { view: TenantLeaseView; state: Row['state'
           {formatUsd(view.depositCents)}
           {signed(whenSigned.deposit)}
         </Fact>
-        {(people.length > 1 || whenSigned.occupants) && (
+        {(people.length > 1 || whenSigned.people) && (
           <Fact name="Occupants">
             {people.join(', ')}
-            {signed(whenSigned.occupants)}
+            {signed(whenSigned.people)}
           </Fact>
         )}
         {notice?.kind === 'move-out' && (
@@ -110,25 +156,9 @@ function Terms({ view, state, now }: { view: TenantLeaseView; state: Row['state'
             <Fact name="Moving out">{formatDate(notice.moveOutDate)}</Fact>
           </>
         )}
-        <Fact name="Managed by">
-          {manager.name}
-          {manager.phone && (
-            <small>
-              <a href={callTo(manager.phone)}>{manager.phone}</a>
-            </small>
-          )}
-          {manager.email && (
-            <small>
-              <a href={`mailto:${manager.email}`}>{manager.email}</a>
-            </small>
-          )}
-        </Fact>
+        <Manager manager={manager} />
       </Facts>
-      {state && !state.open && state.action && (
-        <a className={cx('btn btn-secondary', styles.wide)} href={`/sign/leases/${view.leaseId}`}>
-          View signed lease
-        </a>
-      )}
+      {state && !state.open && state.action && <Signed leaseId={view.leaseId} />}
     </Section>
   );
 }
@@ -201,10 +231,14 @@ export default async function TenantLeasePage({
   searchParams?: Promise<{ lease?: string }>;
 }) {
   const session = await requireTenantRole();
+  const asked = (await searchParams)?.lease;
   const [view, leases] = await Promise.all([
-    loadTenantLease(session, { leaseId: (await searchParams)?.lease }),
+    loadTenantLease(session, { leaseId: asked }),
     leaseAgreements(session),
   ]);
+  const left = view
+    ? undefined
+    : leases.find((row) => row.left && (!asked || row.lease.id === asked));
   const now = new Date();
   const person = personOf(session);
   const [condition, deposit, rules] =
@@ -215,7 +249,8 @@ export default async function TenantLeasePage({
           rulesOf(db, person.organizationId, view.leaseId, now),
         ])
       : [[], null, []];
-  const others = leases.filter(({ lease, state }) => !state?.open && lease.id !== view?.leaseId);
+  const shown = view?.leaseId ?? left?.lease.id;
+  const others = leases.filter(({ lease, state }) => !state?.open && lease.id !== shown);
   return (
     <>
       <ToSign rows={leases.filter(({ state }) => state?.open)} now={now} />
@@ -262,6 +297,8 @@ export default async function TenantLeasePage({
             </Section>
           )}
         </>
+      ) : left ? (
+        <Left row={left} manager={await managerContact(session.organizationId)} />
       ) : (
         !leases.length && (
           <EmptyState title="No active lease yet" action="Check again" href={TENANT.lease} />

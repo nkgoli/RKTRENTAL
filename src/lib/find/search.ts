@@ -4,6 +4,7 @@ import { db } from '@/lib/db/client';
 import { allHomes, faceOf, looksOf, type Mark } from '@/lib/homes/look';
 import { loadHomes } from '@/lib/homes/load';
 import type { Home } from '@/lib/homes/types';
+import { activeLeases, isTakenOver } from '@/lib/leases/current';
 import { listedFor } from '@/lib/storage/lists';
 
 /** One thing that was found: a home's number in its colour, what it is, and where it leads. */
@@ -70,7 +71,11 @@ export async function search(
         name: true,
         leases: {
           where: { lease: { status: 'ACTIVE' } },
-          select: { lease: { select: { unitId: true } } },
+          select: {
+            lease: {
+              select: { unitId: true, startDate: true, unit: { select: { leases: activeLeases } } },
+            },
+          },
           orderBy: { lease: { startDate: 'asc' } },
         },
       },
@@ -142,7 +147,11 @@ export async function search(
 
   // Those who live somewhere come first; most people who moved out are looked for on purpose.
   const people = tenants
-    .map(({ id, name, leases }) => ({ id, name, unitId: leases[0]?.lease.unitId ?? null }))
+    .map(({ id, name, leases }) => {
+      const own = leases.find(({ lease }) => !isTakenOver(lease, now));
+      return { id, name, unitId: own?.lease.unitId ?? null };
+    })
+    .filter(({ unitId }) => leasing || unitId)
     .sort((a, b) => Number(!a.unitId) - Number(!b.unitId))
     .slice(0, LIMIT);
   const matches = (text: string) => words.every((word) => text.toLowerCase().includes(word));

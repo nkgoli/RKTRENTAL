@@ -1,4 +1,4 @@
-import type { LeaseStatus, Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import {
   computeBalance,
@@ -16,11 +16,18 @@ import {
   toLedgerPayment,
 } from '@/lib/ledger/store';
 import { agreementText } from '@/lib/leases/core';
-import { currentLease, endsWithin, nextLeases, nextStart, spanOf } from '@/lib/leases/current';
+import {
+  activeLeases,
+  currentLease,
+  endsWithin,
+  isTakenOver,
+  nextLeases,
+} from '@/lib/leases/current';
 import { EXPIRING_DAYS } from '@/lib/leases/queries';
 import { usable } from '@/lib/payments/methods';
 import { providerOf } from '@/lib/payments/provider';
 import { todayUtc } from './format';
+import { ownLeases, whileOn } from './own-leases';
 import {
   deriveSetupChecklist,
   deriveStatus,
@@ -53,7 +60,7 @@ export type TenantRow = {
   owes: ({ leaseId: string } & Owed)[];
   property: { id: string; name: string; isImplicit: boolean } | null;
   unit: { id: string; number: string } | null;
-  /** `monthly`: it goes from month to month, so there is no end date to show. */
+  /** `monthly`: it goes from month to month, so there is no end date to show. For who left, their day. */
   lease: { id: string; endDate: Date; monthly: boolean } | null;
 };
 
@@ -68,8 +75,6 @@ export type TenantStats = {
   pastOwedCents: number;
 };
 
-const LEASE_RANK: Record<LeaseStatus, number> = { ACTIVE: 0, DRAFT: 1, ENDED: 2, TERMINATED: 3 };
-
 /** Where-clause for the tenants list: always scoped to the organization. */
 export function buildTenantWhere(
   organizationId: string,
@@ -77,6 +82,11 @@ export function buildTenantWhere(
 ): Prisma.TenantWhereInput {
   const where: Prisma.TenantWhereInput = { organizationId };
   const and: Prisma.TenantWhereInput[] = [];
+  // Whoever moved out before the others lived there as well.
+  const livedIn = (unit: Prisma.UnitWhereInput): Prisma.TenantWhereInput[] => {
+    const some = { organizationId, lease: { unit } };
+    return [{ leases: { some } }, { formerLeases: { some } }];
+  };
   const q = filters.q?.trim();
   if (q) {
     and.push({
@@ -84,24 +94,11 @@ export function buildTenantWhere(
         { name: { contains: q, mode: 'insensitive' } },
         { email: { contains: q, mode: 'insensitive' } },
         { phone: { contains: q, mode: 'insensitive' } },
-        {
-          leases: {
-            some: {
-              organizationId,
-              lease: { unit: { number: { contains: q, mode: 'insensitive' } } },
-            },
-          },
-        },
+        ...livedIn({ number: { contains: q, mode: 'insensitive' } }),
       ],
     });
   }
-  if (filters.propertyId) {
-    and.push({
-      leases: {
-        some: { organizationId, lease: { unit: { propertyId: filters.propertyId } } },
-      },
-    });
-  }
+  if (filters.propertyId) and.push({ OR: livedIn({ propertyId: filters.propertyId }) });
   if (and.length) where.AND = and;
   return where;
 }
@@ -177,20 +174,19 @@ export function organizationTenants(
   const today = todayUtc(now);
 
   async function loadRows(filters: TenantFilters = {}): Promise<TenantRow[]> {
+    const theirs = {
+      where: { organizationId },
+      include: {
+        lease: {
+          omit: agreementText,
+          include: { unit: { include: { property: true, leases: homeLeases } } },
+        },
+      },
+    } as const;
     const tenants = await client.tenant.findMany({
       where: buildTenantWhere(organizationId, filters),
       orderBy: { name: 'asc' },
-      include: {
-        leases: {
-          where: { organizationId },
-          include: {
-            lease: {
-              omit: agreementText,
-              include: { unit: { include: { property: true, leases: homeLeases } } },
-            },
-          },
-        },
-      },
+      include: { leases: theirs, formerLeases: theirs },
     });
     const balances = await balancesFor(
       client,
@@ -202,17 +198,11 @@ export function organizationTenants(
     );
 
     return tenants.map((tenant) => {
-      const leases = [...tenant.leases]
-        .map((l) => l.lease)
-        .sort(
-          (a, b) =>
-            LEASE_RANK[a.status] - LEASE_RANK[b.status] ||
-            b.endDate.getTime() - a.endDate.getTime(),
-        );
+      const leases = ownLeases(tenant, now);
       const current = leases[0] ?? null;
-      const span = current && spanOf(current, now, nextStart(current));
-      const owes = leases.flatMap(({ id }) =>
-        balances.has(id) ? [{ leaseId: id, ...balances.get(id)! }] : [],
+      // What is owed on a lease is for whoever is on it.
+      const owes = leases.flatMap(({ id, leftOn }) =>
+        balances.has(id) && !leftOn ? [{ leaseId: id, ...balances.get(id)! }] : [],
       );
       const balance = owes.reduce((sum, { cents }) => sum + cents, 0);
       return {
@@ -221,7 +211,7 @@ export function organizationTenants(
         email: tenant.email,
         phone: tenant.phone,
         status: deriveStatus(
-          leases.map((l) => l.status),
+          leases.map(({ standing }) => standing),
           owes.some(({ late }) => late),
         ),
         balanceCents: balance,
@@ -234,7 +224,7 @@ export function organizationTenants(
             }
           : null,
         unit: current ? { id: current.unit.id, number: current.unit.number } : null,
-        lease: span && { id: current.id, endDate: span.end, monthly: Boolean(span.monthly) },
+        lease: current && { id: current.id, endDate: current.until, monthly: current.monthly },
       };
     });
   }
@@ -248,7 +238,7 @@ export function organizationTenants(
         where: { organizationId, status: { in: ['ACTIVE', 'DRAFT'] } },
         omit: agreementText,
         include: {
-          unit: { include: { property: true } },
+          unit: { include: { property: true, leases: activeLeases } },
           tenants: {
             include: {
               tenant: {
@@ -270,7 +260,7 @@ export function organizationTenants(
       });
       return leases.flatMap((lease) => {
         const upcoming = lease.status === 'DRAFT' && lease.startDate > today;
-        if (lease.status === 'DRAFT' && !upcoming) return [];
+        if (lease.status === 'DRAFT' ? !upcoming : isTakenOver(lease, now)) return [];
         return lease.tenants.map(({ tenant }) => ({
           leaseId: lease.id,
           leaseStatus: lease.status,
@@ -361,43 +351,40 @@ export function organizationTenants(
     },
 
     async detail(tenantId: string) {
+      const theirs = {
+        where: { organizationId },
+        include: {
+          lease: {
+            omit: agreementText,
+            include: {
+              unit: { include: { property: true, leases: homeLeases } },
+              // Repair photos stay on their maintenance request, not in the lease's documents.
+              documents: {
+                where: { ...files, maintenancePhoto: { is: null } },
+                orderBy: { createdAt: 'desc' },
+              },
+              charges: { where: money ? { dueDate: { lte: today } } : NOTHING },
+              payments: { where: money ? {} : NOTHING, orderBy: { createdAt: 'desc' } },
+              tenants: { include: { tenant: true } },
+              formerTenants: { include: { tenant: true } },
+            },
+          },
+        },
+      } satisfies Prisma.Tenant$leasesArgs & Prisma.Tenant$formerLeasesArgs;
       const tenant = await client.tenant.findFirst({
         where: { id: tenantId, organizationId },
         include: {
           notes: { where: { organizationId }, orderBy: { createdAt: 'desc' } },
-          leases: {
-            where: { organizationId },
-            include: {
-              lease: {
-                omit: agreementText,
-                include: {
-                  unit: { include: { property: true, leases: homeLeases } },
-                  // Repair photos stay on their maintenance request, not in the lease's documents.
-                  documents: {
-                    where: { ...files, maintenancePhoto: { is: null } },
-                    orderBy: { createdAt: 'desc' },
-                  },
-                  charges: { where: money ? { dueDate: { lte: today } } : NOTHING },
-                  payments: { where: money ? {} : NOTHING, orderBy: { createdAt: 'desc' } },
-                  tenants: { include: { tenant: true } },
-                },
-              },
-            },
-          },
+          leases: theirs,
+          formerLeases: theirs,
         },
       });
       if (!tenant) return null;
-      const leases = tenant.leases
-        .map((l) => l.lease)
-        .sort(
-          (a, b) =>
-            LEASE_RANK[a.status] - LEASE_RANK[b.status] ||
-            b.endDate.getTime() - a.endDate.getTime(),
-        );
-      const active = leases.filter((l) => l.status === 'ACTIVE');
+      const leases = ownLeases(tenant, now);
+      const active = leases.filter(({ standing }) => standing === 'ACTIVE');
       const current = currentLease(active, now);
       const owes = leases
-        .filter((lease) => lease.status !== 'DRAFT')
+        .filter(({ status, leftOn }) => status !== 'DRAFT' && !leftOn)
         .map((lease) => ({
           lease,
           ...owedOn(
@@ -409,9 +396,16 @@ export function organizationTenants(
         }))
         .filter(({ cents }) => cents > 0);
       const balance = owes.reduce((sum, { cents }) => sum + cents, 0);
+      // What was paid while they were on it: the others have paid before them, or after.
+      const paid = <L extends (typeof leases)[number]>(lease: L): L => ({
+        ...lease,
+        payments: lease.payments.filter(({ paidAt, createdAt }) =>
+          whileOn(lease, paidAt ?? createdAt),
+        ),
+      });
       return {
         tenant,
-        leases,
+        leases: leases.map(paid),
         /** The leases there is something owed on. */
         owes,
         currentLease: current ?? leases[0] ?? null,
@@ -419,7 +413,7 @@ export function organizationTenants(
         nextLease: (current && nextLeases(active).get(current.id)) ?? null,
         balanceCents: balance,
         status: deriveStatus(
-          leases.map((l) => l.status),
+          leases.map(({ standing }) => standing),
           owes.some(({ late }) => late),
         ),
       };

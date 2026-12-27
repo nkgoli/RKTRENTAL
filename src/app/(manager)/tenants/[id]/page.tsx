@@ -26,16 +26,11 @@ import { payableLeases } from '@/lib/ledger/received';
 import { describePayment, spanLabel } from '@/lib/ledger/statement';
 import { failureText } from '@/lib/payments/failures';
 import { leavingDates } from '@/lib/leases/close';
-import {
-  isFormerLease,
-  lastDay,
-  neverStarted,
-  nextStart,
-  spanOf,
-  stayOf,
-} from '@/lib/leases/current';
+import { neverStarted, nextStart, spanOf } from '@/lib/leases/current';
 import { loadEnding } from '@/lib/leases/ended';
 import { listedTerm } from '@/lib/leases/format';
+import { loadPeople } from '@/lib/leases/people';
+import { canLeave } from '@/lib/leases/people-fields';
 import { sessionChannel } from '@/lib/mail/channel';
 import { listTenantRequests } from '@/lib/maintenance';
 import { statusLabels } from '@/lib/maintenance/editor';
@@ -43,9 +38,11 @@ import { maintenanceFormHref } from '@/lib/maintenance/navigation';
 import { inboxPath } from '@/lib/messages/core';
 import { listedFor } from '@/lib/storage/lists';
 import { formatBytes, formatDate, formatMoney, initials } from '@/lib/tenants/format';
+import { lastHome, stayOf, whileOn } from '@/lib/tenants/own-leases';
 import { organizationTenants, type TenantDetail } from '@/lib/tenants/queries';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/tenants/status';
 import { EditLastDay, ReopenLease } from '../../leases/Ended';
+import { PersonButton } from '../../leases/PeopleDialogs';
 import { addNoteAction, moveInAction, moveOutAction, updateTenantAction } from '../actions';
 import { AddNoteForm, EditTenantForm, MoveOutDialog } from '../TenantForms';
 import { tenantReturnHref } from '../navigation';
@@ -94,7 +91,7 @@ function history(detail: TenantDetail) {
     events.push({ at: note.createdAt, title: note.body, meta: `Note · ${note.authorName}` });
   }
   for (const lease of detail.leases) {
-    if (lease.noticeGivenAt) {
+    if (lease.noticeGivenAt && whileOn(lease, lease.noticeGivenAt)) {
       events.push({
         at: lease.noticeGivenAt,
         title: `Notice given: ${unitLabel(lease)}`,
@@ -104,33 +101,39 @@ function history(detail: TenantDetail) {
   }
   for (const lease of detail.leases) {
     const label = unitLabel(lease);
+    const { standing, leftOn } = lease;
     // Renewing is neither a move-out nor a move-in, and nor is a lease that was called off.
     const calledOff = neverStarted(lease);
     const sameHome = detail.leases.filter(
       (l) => l.unitId === lease.unitId && l.status !== 'DRAFT' && !neverStarted(l),
     );
-    const renewal = sameHome.some((l) => l.startDate < lease.startDate);
-    const renewed = sameHome.some((l) => l.startDate > lease.startDate);
-    events.push({
-      at: lease.createdAt,
-      title: `Lease drafted: ${label}`,
-      meta: LEASE_LABEL[lease.status],
-    });
-    if (lease.status !== 'DRAFT' && !calledOff) {
+    const renewal = sameHome.some((l) => l.from < lease.from && !l.leftOn);
+    const renewed = !leftOn && sameHome.some((l) => l.from > lease.from);
+    if (whileOn(lease, lease.createdAt)) {
       events.push({
-        at: lease.startDate,
+        at: lease.createdAt,
+        title: `Lease drafted: ${label}`,
+        meta: LEASE_LABEL[standing],
+      });
+    }
+    if (standing !== 'DRAFT' && !calledOff) {
+      events.push({
+        at: lease.from,
         title: `${renewal ? 'Renewal' : 'Move-in'}: ${label}`,
-        meta: 'Lease start date',
+        meta:
+          lease.from > lease.startDate
+            ? `Lease began ${formatDate(lease.startDate)}`
+            : 'Lease start date',
       });
     }
-    if (!renewed && !calledOff && (lease.status === 'ENDED' || lease.status === 'TERMINATED')) {
+    if (!renewed && !calledOff && (standing === 'ENDED' || standing === 'TERMINATED')) {
       events.push({
-        at: lastDay(lease),
+        at: lease.until,
         title: `Move-out: ${label}`,
-        meta: LEASE_LABEL[lease.status],
+        meta: leftOn ? 'Others stayed' : LEASE_LABEL[standing],
       });
     }
-    if (lease.signedAt) {
+    if (lease.signedAt && whileOn(lease, lease.signedAt)) {
       events.push({ at: lease.signedAt, title: 'Lease signed', meta: label });
     }
     // Payments are listed once, in Payment history; this feed keeps notes and lease milestones.
@@ -215,9 +218,9 @@ export default async function TenantDetailPage({
     PAYMENTS,
   );
   const payments = paginate(allPayments, payPage, PAYMENTS);
-  const draftLease = leases.find((l) => l.status === 'DRAFT');
-  const activeLease = currentLease?.status === 'ACTIVE' ? currentLease : undefined;
-  const canPay = owes.length > 0 || leases.some((l) => l.status === 'ACTIVE');
+  const draftLease = leases.find(({ standing }) => standing === 'DRAFT');
+  const activeLease = currentLease?.standing === 'ACTIVE' ? currentLease : undefined;
+  const canPay = owes.length > 0 || leases.some(({ standing }) => standing === 'ACTIVE');
   const recordable = recording
     ? await payableLeases(
         session.organizationId,
@@ -227,33 +230,37 @@ export default async function TenantDetailPage({
     : [];
   // A renewal is a new lease, so the move-in is the first of this home's leases.
   const movedIn = leases
-    .filter((l) => l.status === 'ACTIVE' && l.unitId === activeLease?.unitId)
-    .reduce((first, l) => (l.startDate < first ? l.startDate : first), new Date(8.64e15));
+    .filter((l) => l.status === 'ACTIVE' && l.unitId === activeLease?.unitId && !l.leftOn)
+    .reduce((first, { from }) => (from < first ? from : first), new Date(8.64e15));
   const stay = stayOf(leases);
-  const left =
-    activeLease || draftLease
-      ? undefined
-      : leases
-          .filter((lease) => isFormerLease(lease, now))
-          .toSorted((a, b) => lastDay(b).getTime() - lastDay(a).getTime())[0];
+  const left = activeLease || draftLease ? undefined : lastHome(leases, now);
   const docLeases = leases.filter((l) => l.documents.length > 0);
   const documentCount = docLeases.reduce((count, lease) => count + lease.documents.length, 0);
-  const [login, channel, repairs, autopays, ending] = await Promise.all([
+  // Of a lease that runs, with others on it: they can have left it alone, or come later than those.
+  const shared = activeLease ?? (left?.leftOn ? left : undefined);
+  const [login, channel, repairs, autopays, ending, people] = await Promise.all([
     tenantLogin(session.organizationId, tenant.id),
     sessionChannel(session),
     fixes ? listTenantRequests(session.organizationId, tenant.id, REPAIRS + 1) : [],
     money
       ? tenantAutopays(session.organizationId, now, {
-          leaseIds: leases.flatMap(({ id, status }) => (status === 'ACTIVE' ? id : [])),
+          leaseIds: leases.flatMap(({ id, standing }) => (standing === 'ACTIVE' ? id : [])),
         })
       : [],
-    left ? loadEnding(session.organizationId, left.id, { now, money }) : null,
+    left && !left.leftOn ? loadEnding(session.organizationId, left.id, { now, money }) : null,
+    shared ? loadPeople(session.organizationId, shared.id, { now, money }) : null,
   ]);
+  const renter = people?.renters.find((one) => one.id === tenant.id);
+  const together = shared &&
+    people &&
+    renter &&
+    people.renters.length > 1 && { leaseId: shared.id, view: people, person: renter };
   const repairing = fixes && (Boolean(activeLease) || repairs.length > 0);
   const own = autopays.find(
     (one) => one.tenantId === tenant.id && one.unitId === activeLease?.unitId,
   );
   const autopay = own && inShort(own);
+  const leaving = activeLease ? leavingDates(activeLease, now) : null;
   const events = history(detail);
 
   return (
@@ -414,8 +421,8 @@ export default async function TenantDetailPage({
                       </small>
                     </span>
                   </Link>
-                  <Badge tone={currentLease.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                    {LEASE_LABEL[currentLease.status]}
+                  <Badge tone={activeLease ? 'success' : 'neutral'}>
+                    {LEASE_LABEL[currentLease.standing]}
                   </Badge>
                 </div>
                 <div className={styles.rent}>
@@ -664,20 +671,33 @@ export default async function TenantDetailPage({
                 <p className={styles.muted}>
                   <Dots items={`Moved in ${formatDate(movedIn)} · ${unitLabel(activeLease)}`} />
                 </p>
-                <MoveOutDialog
-                  tenantName={tenant.name}
-                  unitLabel={unitLabel(activeLease)}
-                  leaseId={activeLease.id}
-                  left={leavingDates(activeLease, now)}
-                  returnTo={returnTo}
-                  action={moveOutAction.bind(null, tenant.id)}
-                />
+                <div className={styles.actions}>
+                  {together && leaving && canLeave(together.view, together.person) ? (
+                    <PersonButton what="Record move-out" {...together} everyone={leaving} />
+                  ) : (
+                    <MoveOutDialog
+                      tenantName={tenant.name}
+                      unitLabel={unitLabel(activeLease)}
+                      leaseId={activeLease.id}
+                      left={leaving}
+                      returnTo={returnTo}
+                      action={moveOutAction.bind(null, tenant.id)}
+                    />
+                  )}
+                  {together && <PersonButton what="Edit dates" {...together} />}
+                </div>
               </>
             )}
             {left && (
               <p className={styles.muted}>
-                <Dots items={`Moved out ${formatDate(lastDay(left))} · ${unitLabel(left)}`} />
+                <Dots items={`Moved out ${formatDate(left.until)} · ${unitLabel(left)}`} />
               </p>
+            )}
+            {left && together && (
+              <div className={styles.actions}>
+                <PersonButton what="Edit dates" {...together} />
+                <PersonButton what="Undo move-out" {...together} />
+              </div>
             )}
             {left && ending && (
               <div className={styles.actions}>

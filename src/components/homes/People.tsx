@@ -79,7 +79,7 @@ export function People({
         <div
           key={row}
           data-row={row}
-          className={cx(look.two, index > 0 && styles.also)}
+          className={cx(look.two, look.contact, index > 0 && styles.also)}
           role="group"
           aria-label={count > 1 ? `Tenant ${here.length + index + 1}` : 'Tenant'}
         >

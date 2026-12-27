@@ -15,6 +15,7 @@ Set `ROCKETRENTAL_AUTH_SECRET` to a random value of at least 32 characters for a
 - `may(who, 'MONEY')` decides within a page. What somebody may not see is left out on the server, before it is sent to the browser: `homesFor` (`src/lib/homes/seen.ts`), `listedFor` (`src/lib/storage/lists.ts`), `organizationTenants(…, { money })`.
 - `WayTo` and `forWhom` show a link only to whoever can open the page.
 - `personOf` (`person.ts`) is who somebody is where landlord and tenant write in the same place, a condition report or a conversation: one of the landlord's team, or a tenant. It is null for whoever has no part in it.
+- `buildLeaseAccessWhere` (`policy.ts`) decides who sees a lease: a tenant only one they are on. `buildAgreementAccessWhere` is only for reading what was signed, which stays open to whoever signed it after they have moved out.
 - A note on a lease has an `area` when it isn't for everybody who can open the lease: what was paid, changed or waived has `MONEY`.
 - `tests/isolation` tries every action and every page as each of them. `work.ts` there says for every table and column whose work it is; what a helper must not be told is looked for in each answer.
 

@@ -35,6 +35,7 @@ import {
   leaseAfter,
   monthlySince,
   neverStarted,
+  onLease,
   runsThrough,
 } from '@/lib/leases/current';
 import { openParts, openSince } from '@/lib/listings/offered';
@@ -81,11 +82,12 @@ const loadLeases = (organizationId: string, unitIds: string[], since: Date, clie
     include: {
       tenants: {
         select: {
-          tenantId: true,
+          ...onLease.select,
           tenant: { select: { id: true, name: true, phone: true, email: true } },
         },
         orderBy: [{ isPrimary: 'desc' }, { tenant: { name: 'asc' } }],
       },
+      formerTenants: onLease,
     },
     orderBy: { startDate: 'asc' },
   });

@@ -457,6 +457,7 @@ model Tenant {
   notes                        TenantNote[]
   leaseEvents                  LeaseEvent[]
   leases                       LeaseTenant[]
+  formerLeases                 FormerTenant[]
   paymentMethods               PaymentMethod[]
   autopays                     Autopay[]
   maintenanceRequests          MaintenanceRequest[]
@@ -513,6 +514,7 @@ model Lease {
   updatedAt         DateTime         @updatedAt
   events            LeaseEvent[]
   tenants           LeaseTenant[]
+  formerTenants     FormerTenant[]
   documents         Document[]
   charges           Charge[]
   payments          Payment[]
@@ -697,13 +699,35 @@ model LeaseDraft {
   @@index([organizationId])
 }
 
+/// Who is on a lease now.
 model LeaseTenant {
   leaseId        String
   tenantId       String
   organizationId String
-  lease          Lease   @relation(fields: [leaseId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  tenant         Tenant  @relation(fields: [tenantId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  isPrimary      Boolean @default(false)
+  lease          Lease     @relation(fields: [leaseId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  tenant         Tenant    @relation(fields: [tenantId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  isPrimary      Boolean   @default(false)
+  /// The day they moved in, where that was after the lease began. Empty: with it.
+  joinedOn       DateTime? @db.Date
+  /// When they were added to a lease that ran already. What was said before that wasn't said to them.
+  addedAt        DateTime?
+
+  @@id([leaseId, tenantId])
+  @@index([organizationId, tenantId])
+}
+
+/// Somebody who moved out of a lease that goes on for the others, with what their row there said.
+model FormerTenant {
+  leaseId        String
+  tenantId       String
+  organizationId String
+  lease          Lease     @relation(fields: [leaseId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  tenant         Tenant    @relation(fields: [tenantId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  isPrimary      Boolean   @default(false)
+  joinedOn       DateTime? @db.Date
+  addedAt        DateTime?
+  leftOn         DateTime  @db.Date
+  createdAt      DateTime  @default(now())
 
   @@id([leaseId, tenantId])
   @@index([organizationId, tenantId])

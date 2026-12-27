@@ -47,8 +47,11 @@ does it says what becomes of the signatures:
   the lease page says "When signed: …" beside what is another thing now.
 - "Sign again" retires the version. The lease says what is new, and can be sent.
 
-By itself the database retires a version as soon as a term of its lease changes
-(`invalidate_lease_terms`). `keepSignatures` in `src/lib/leases/terms.ts` holds that back for one
+The same is asked when somebody is added to a signed lease, moves out of it or is removed, unless the
+version names exactly those who are on it then (`staleFor` in `src/lib/leases/people-fields.ts`).
+
+By itself the database retires a version as soon as a term of its lease or one of its tenants changes
+(`invalidate_lease_terms`, `invalidate_lease_parties_or_draft`). `keepSignatures` in `src/lib/leases/terms.ts` holds that back for one
 transaction, with the setting `rocketrental.keep_signatures`. A planned rent uses it on the day it
 begins, as both sides knew of it. A version that is still out to be signed is retired by then, because
 it names the rent of the day before.
@@ -77,6 +80,11 @@ that failed, keeps every signature and never asks for them again. Only `ARCHIVED
 document ID shows the PDF links. Opening the page only reads
 (`readSigningAgreement`); the status check also retries a PDF that is due
 (`getSigningAgreement`).
+
+What somebody has signed stays open to them for good. A tenant who moved out while the others
+stayed reads the version they signed, with its PDF and its addendums, and nothing that came after
+it (`signedBy` in `src/lib/auth/policy.ts`). Somebody who moved in later reads what the others have
+signed, and signs only a version that names them.
 
 The tenant portal's Lease tab lists current, upcoming and previous leases, each with its own
 files. Files marked Addendum when a lease is sent are part of the agreement; other files are

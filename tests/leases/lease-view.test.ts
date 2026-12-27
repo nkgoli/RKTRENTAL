@@ -5,6 +5,7 @@ import {
   formatFileSize,
   isRestrictedKind,
   lateLine,
+  leasePeople,
   leaseStatusBadge,
   signatureBanner,
   signatureSummary,
@@ -215,6 +216,49 @@ describe('signature summary', () => {
       detail: 'Signed 2025-11-18 · PDF not stored',
       action: { label: 'Upload PDF', tab: 'documents' },
     });
+  });
+});
+
+describe('the people of a lease', () => {
+  const on = (name: string, change: { isPrimary?: boolean; joinedOn?: Date } = {}) => ({
+    ...{ tenantId: name.toLowerCase(), isPrimary: false, joinedOn: null, ...change },
+    tenant: { name, email: null },
+  });
+  const startDate = day('2025-12-01');
+  const listed = (
+    tenants: ReturnType<typeof on>[],
+    formerTenants: (ReturnType<typeof on> & { leftOn: Date })[] = [],
+  ) =>
+    leasePeople({ startDate, tenants, formerTenants }, fmt).map(({ name, isPrimary, dates }) =>
+      [`${name}${isPrimary ? '*' : ''}`, dates].filter(Boolean).join(' '),
+    );
+
+  it('are named with the primary tenant first, and whoever has left last', () => {
+    const joinedOn = day('2026-02-01');
+    const left = (name: string, leftOn: string, change: Parameters<typeof on>[1] = {}) => ({
+      ...on(name, change),
+      leftOn: day(leftOn),
+    });
+    const tenants = [on('Alex'), on('Casey', { isPrimary: true }), on('Robin', { joinedOn })];
+    expect(listed(tenants)).toEqual(['Casey*', 'Alex', 'Robin Since 2026-02-01']);
+    expect(
+      listed(tenants, [
+        left('Sam', '2026-01-31', { isPrimary: true }),
+        left('Jo', '2026-03-31', { joinedOn }),
+        // Back again.
+        left('Robin', '2026-01-15'),
+      ]),
+    ).toEqual([
+      ...['Casey*', 'Alex', 'Robin Since 2026-02-01'],
+      ...['Jo Moved out 2026-03-31', 'Sam Moved out 2026-01-31'],
+    ]);
+  });
+
+  it('are not told apart when there is only one', () => {
+    expect(listed([on('Casey', { isPrimary: true })])).toEqual(['Casey']);
+    // A day that is the first one, or was before it, says nothing.
+    expect(listed([on('Alex', { joinedOn: startDate })])).toEqual(['Alex']);
+    expect(listed([])).toEqual([]);
   });
 });
 

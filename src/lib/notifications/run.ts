@@ -4,7 +4,7 @@ import { daysAfter, takenOn } from '@/lib/autopay/plan';
 import { leaseAutopays, workingTurns, type LeaseAutopay } from '@/lib/autopay/store';
 import { dollars, settingsPath } from '@/lib/autopay/words';
 import { db } from '@/lib/db/client';
-import { goesOn, nextStart } from '@/lib/leases/current';
+import { goesOn, nextStart, rented, rents } from '@/lib/leases/current';
 import { lateFeesFrom } from '@/lib/ledger/automatic-fees';
 import { formatUsd } from '@/lib/ledger/core';
 import {
@@ -389,10 +389,7 @@ async function repairNotices(
       tenant: {
         select: {
           ...tenant.select,
-          leases: {
-            where: { lease: { status: 'ACTIVE' } },
-            select: { lease: { select: { unitId: true } } },
-          },
+          leases: rented,
         },
       },
       events: {
@@ -421,7 +418,7 @@ async function repairNotices(
       return [];
     const { id, title, vendorName: vendor, unit, unitId } = request;
     // Whoever has moved out has nothing to do with the home any more.
-    if (!request.tenant.leases.some(({ lease }) => lease.unitId === unitId)) return [];
+    if (!rents(request.tenant, unitId, now)) return [];
     const { toStatus: status } = news;
     const place = unitLabel(unit.property, unit);
     return {

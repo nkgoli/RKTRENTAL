@@ -3,9 +3,13 @@ import {
   currentLease,
   currentPerHome,
   endsWithin,
+  goOnTogether,
   hasEnded,
+  homesOf,
   isFormerLease,
   isPastLease,
+  isTakenOver,
+  joinedLater,
   lastDay,
   monthlySince,
   neverStarted,
@@ -13,10 +17,10 @@ import {
   nextStart,
   nextStarts,
   rentPeriods,
+  rents,
   runningLease,
   runsThrough,
   spanOf,
-  stayOf,
   type LeaseTermName,
 } from '../../src/lib/leases/current';
 import { leavingDates, leavingProblem } from '../../src/lib/leases/close';
@@ -89,17 +93,6 @@ describe('which lease counts', () => {
     expect([neverStarted(renewal), isFormerLease(renewal, now)]).toEqual([false, false]);
     // Closed ahead of the date it was written for: over once that day comes.
     expect(isFormerLease(ended, noon('2026-11-29'))).toBe(false);
-  });
-
-  it('is one stay with the leases that renewed it, but not with one that was called off', () => {
-    const ended = { ...first, status: 'ENDED' };
-    const off = { ...renewal, status: 'TERMINATED', moveOutDate: renewal.startDate };
-    const draft = { ...renewal, status: 'DRAFT' };
-    expect(stayOf([off, ended])).toEqual({ from: day('2025-12-01'), until: day('2026-11-30') });
-    expect(
-      stayOf([{ ...renewal, status: 'ENDED', moveOutDate: day('2027-03-15') }, ended]),
-    ).toEqual({ from: day('2025-12-01'), until: day('2027-03-15') });
-    expect(stayOf([off, draft])).toBeNull();
   });
 
   it('is the one that goes on, until another takes over its home', () => {
@@ -362,5 +355,75 @@ describe('the day they left', () => {
     expect(leavingProblem(on, day('2025-12-01'), now)).toBeNull();
     expect(leavingProblem(on, day('2026-12-23'), now)).toBe('Choose today or an earlier day.');
     expect(leavingProblem(on, day('2025-11-30'), now)).toBe('This is before the lease started.');
+  });
+});
+
+describe('who lives there', () => {
+  const at = (tenantId: string, joinedOn: string | null = null) => ({
+    tenantId,
+    joinedOn: joinedOn ? day(joinedOn) : null,
+  });
+  const people = (
+    start: string,
+    tenants: ReturnType<typeof at>[],
+    formerTenants = [at('gone')],
+  ) => ({
+    ...{ startDate: day(start), tenants, formerTenants },
+  });
+
+  it('since a day after the lease began, for whoever came later', () => {
+    const { startDate } = lease('a', '2026-01-01', '2026-12-31');
+    expect(joinedLater(at('kit', '2026-03-10'), { startDate })).toEqual(day('2026-03-10'));
+    for (const same of [null, '2026-01-01', '2025-12-15'])
+      expect(joinedLater(at('kit', same), { startDate })).toBeNull();
+  });
+
+  it('goes on in the next lease as long as one of them does', () => {
+    const before = people('2026-01-01', [at('alex'), at('kit', '2026-03-10')]);
+    const goesOn = (...tenants: ReturnType<typeof at>[]) =>
+      goOnTogether(before, people('2027-01-01', tenants, []));
+    expect(goesOn(at('alex'), at('sam'))).toBe(true);
+    expect(goesOn(at('kit'))).toBe(true);
+    expect(goesOn(at('sam'))).toBe(false);
+    // Who had left before its end is not among those who go on.
+    expect(goesOn(at('gone'))).toBe(false);
+    // Somebody who came back months later didn't stay.
+    expect(goesOn(at('alex', '2027-05-01'), at('sam'))).toBe(false);
+    // They did, and have moved out of the next one since.
+    expect(goOnTogether(before, people('2027-01-01', [at('sam')], [at('alex')]))).toBe(true);
+  });
+
+  it('ends for whoever is not on the next lease, on the day that one begins', () => {
+    const [first, next] = [
+      { status: 'ACTIVE', startDate: day('2026-01-01') },
+      { status: 'ACTIVE', startDate: day('2027-01-01') },
+    ];
+    const unit = { leases: [first, next] };
+    expect(isTakenOver({ ...first, unit }, noon('2026-12-31'))).toBe(false);
+    expect(isTakenOver({ ...first, unit }, day('2027-01-01'))).toBe(true);
+    expect(isTakenOver({ ...next, unit }, noon('2027-06-01'))).toBe(false);
+    // One that was closed again has taken nothing over.
+    const closed = { leases: [first, { ...next, status: 'TERMINATED' }] };
+    expect(isTakenOver({ ...first, unit: closed }, noon('2027-06-01'))).toBe(false);
+
+    const both = [
+      { ...first, unitId: '4B', unit },
+      { ...next, unitId: '4B', unit },
+    ];
+    const other = { ...first, unitId: '2A', unit: { leases: [first] } };
+    const homes = (leases: typeof both, now: Date) => [...homesOf(leases, now)];
+    expect(homes([both[0]], noon('2026-12-31'))).toEqual(['4B']);
+    expect(homes([both[0]], noon('2027-01-01'))).toEqual([]);
+    expect(homes([both[0], other], noon('2027-01-01'))).toEqual(['2A']);
+    expect(homes(both, noon('2027-01-01'))).toEqual(['4B']);
+    // It is still to begin, or has never been signed, or is over.
+    expect(homes([both[1]], noon('2026-06-01'))).toEqual(['4B']);
+    for (const status of ['DRAFT', 'ENDED', 'TERMINATED'])
+      expect(homes([{ ...other, status }], noon('2026-06-01'))).toEqual([]);
+
+    const kit = { leases: [{ lease: both[0] }] };
+    expect(rents(kit, '4B', noon('2026-12-31'))).toBe(true);
+    expect(rents(kit, '4B', noon('2027-01-01'))).toBe(false);
+    expect(rents(kit, '2A', noon('2026-12-31'))).toBe(false);
   });
 });

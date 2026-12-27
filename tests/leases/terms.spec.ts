@@ -1,83 +1,15 @@
-import { randomUUID } from 'node:crypto';
-import {
-  expect,
-  test,
-  type Browser,
-  type Locator,
-  type Page,
-  type ViewportSize,
-} from '@playwright/test';
-import { hashPassword } from '../../src/lib/auth/password';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { connect } from '../../src/lib/db/connect';
-import { ensureRentCharges } from '../../src/lib/ledger/store';
-import { office, PASSWORD } from '../homes/office';
+import { PASSWORD } from '../homes/office';
 import { fits, seen, signInTo } from '../lease-create/editor';
 import { days, inputDate, shortDate } from '../support/sample-lease';
+import { rented } from './rented';
 
 /** What a lease says is changed while it runs: rent for later, rent that was charged, and signatures. */
 
 const db = connect();
 test.afterAll(() => db.$disconnect());
 test.describe.configure({ timeout: 90_000 });
-
-/** Alex Rivera's lease at Maple Court 2A: $1,850, due on the 1st, and paid for all five months. */
-async function rented() {
-  const { organizationId, propertyId, email, paid } = await office(db);
-  await ensureRentCharges(organizationId, new Date(), db);
-  const { id, tenantId } = paid;
-  const user = async (role: 'TENANT' | 'OWNER', name: string) =>
-    db.user.create({
-      data: {
-        ...{ organizationId, role, name, passwordHash: await hashPassword(PASSWORD) },
-        email: `${name.split(' ')[0].toLowerCase()}-${randomUUID()}@example.test`,
-      },
-    });
-  const account = await user('TENANT', 'Alex Rivera');
-  await db.tenant.update({
-    where: { id: tenantId },
-    data: { userId: account.id, email: account.email },
-  });
-  const read = () => db.lease.findUniqueOrThrow({ where: { id } });
-  /** Both sides sign it in the app, as it says now. */
-  const signs = async () => {
-    const lease = await read();
-    const owner = await user('OWNER', 'Olive Owner');
-    await db.property.update({ where: { id: propertyId }, data: { ownerId: owner.id } });
-    const parties = [account, owner].map(({ id: userId, role, name, email: address }) => ({
-      ...{ role, tenantId: role === 'TENANT' ? tenantId : null, userId },
-      ...{ expectedName: name, expectedEmail: address },
-    }));
-    const snapshot = {
-      ...{ startDate: lease.startDate.toISOString(), endDate: lease.endDate.toISOString() },
-      ...{ monthlyRent: '1850', rentDueDay: 1, deposit: '0', petDeposit: '0' },
-      ...{ lateFee: '75', graceDays: 5, occupants: null, parties },
-    };
-    const agreement = await db.leaseAgreement.create({
-      data: {
-        ...{ organizationId, leaseId: id, version: 1, snapshotHash: 'a'.repeat(64) },
-        ...{ snapshot, parties: { create: parties } },
-      },
-    });
-    const signedAt = days.before(lease.startDate, 7);
-    for (const { userId, expectedName: fullName, expectedEmail } of parties)
-      await db.leaseAgreementParty.updateMany({
-        where: { agreementId: agreement.id, userId },
-        data: {
-          ...{ signedAt, fullName, email: expectedEmail, phone: '(512) 555-0142' },
-          ...{ consent: true, consentVersion: '1', authenticatedSubjectId: userId },
-          ...{ authenticatedEmail: expectedEmail, authenticationVersion: 1, sessionIssuedAt: 1 },
-        },
-      });
-    await db.leaseAgreement.update({ where: { id: agreement.id }, data: { signedAt } });
-  };
-  /** What they see on their own page, in a browser of their own. */
-  const signsIn = async (browser: Browser, viewport: ViewportSize) => {
-    const portal = await (await browser.newContext({ viewport })).newPage();
-    await signInTo(portal, '/lease', account.email, PASSWORD);
-    return portal;
-  };
-  return { id, email, read, signs, signsIn };
-}
 
 const button = (within: Page | Locator, name: string) =>
   within.getByRole('button', { name, exact: true });
@@ -109,7 +41,7 @@ for (const [device, width] of [
     };
 
     test('another rent is planned, told and taken back', async ({ page, browser }) => {
-      const { id, email, read, signsIn } = await rented();
+      const { id, email, read, signsIn } = await rented(db);
       await signInTo(page, `/leases/${id}?tab=agreement`, email, PASSWORD);
       const { dialog, saves } = await edits(page);
       const from = dialog.getByLabel('Counts from');
@@ -162,7 +94,7 @@ for (const [device, width] of [
     test('what is owed is said before it changes, and nothing changes until then', async ({
       page,
     }) => {
-      const { id, email, read } = await rented();
+      const { id, email, read } = await rented(db);
       await signInTo(page, `/leases/${id}?tab=agreement`, email, PASSWORD);
       const { dialog, saves } = await edits(page);
       const owed = dialog.getByText(/^Owed today/);
@@ -188,7 +120,7 @@ for (const [device, width] of [
       page,
       browser,
     }) => {
-      const { id, email, read, signs, signsIn } = await rented();
+      const { id, email, read, signs, signsIn } = await rented(db);
       await signs();
       await signInTo(page, `/leases/${id}?tab=agreement`, email, PASSWORD);
       const { dialog, saves } = await edits(page);

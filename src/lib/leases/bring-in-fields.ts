@@ -120,7 +120,7 @@ const reader = (form: FormData) => ({
 });
 
 /** Who is on the lease: tenants of the landlord by their ids, and the ones typed in. */
-function readPeople(form: FormData, problems: SignedLeaseProblems): People {
+export function readPeople(form: FormData, problems: SignedLeaseProblems): People {
   const known = [...new Set(form.getAll('tenant').map(String))].filter(Boolean);
   const rows = form.getAll('name').map((_, index) => ({
     index,

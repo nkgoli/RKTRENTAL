@@ -1,3 +1,4 @@
+import { leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
 import { EmptyState } from '@/components/RouteStates';
 import look from '@/components/look/look.module.css';
 import { TENANT } from '@/components/shell/nav';
@@ -251,8 +252,15 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
   // They can come from the page on which they confirm a bank account.
   if (tenantId) await askAboutMethods({ organizationId, tenantId });
   const loaded = tenantId ? await loadTenantPayView(organizationId, tenantId, now) : null;
-  if (!loaded)
-    return <EmptyState title="No active lease yet" action="Check again" href={TENANT.pay} />;
+  if (!loaded) {
+    // The lease goes on for the others.
+    const hasLeft = (await leaseAgreements(session)).some(({ left }) => left);
+    return hasLeft ? (
+      <EmptyState title="Nothing to pay" action="See your lease" href={TENANT.lease} />
+    ) : (
+      <EmptyState title="No active lease yet" action="Check again" href={TENANT.pay} />
+    );
+  }
   const { homes } = loaded.autopay;
   // All that is open, whoever would pay it.
   const view =

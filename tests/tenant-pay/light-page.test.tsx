@@ -2,6 +2,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const load = vi.hoisted(() => vi.fn());
+const leases = vi.hoisted(() => ({ rows: [] as { left: boolean }[] }));
+vi.mock('@/components/lease-signing/LeaseAgreementList', () => ({
+  leaseAgreements: async () => leases.rows,
+}));
 vi.mock('@/lib/auth/access', () => ({
   requireTenantRole: async () => ({ tenantId: 'own', organizationId: 'org', name: 'Live tenant' }),
 }));
@@ -226,6 +230,10 @@ it('asks for nothing while all of it is on its way', async () => {
 
 it('offers to save a payment method when everything is paid, and to look again without a lease', async () => {
   expect(wordsOf(await see(null))).toBe('No active lease yetCheck again');
+  // Whoever moved out before the others isn't waiting for one.
+  leases.rows = [{ left: true }];
+  expect(wordsOf(await see(null))).toBe('Nothing to paySee your lease');
+  leases.rows = [];
   const view = fixture();
   Object.assign(view.amountDue, { dueDate: null, lines: [], totalDueCents: 0, pendingCents: 0 });
   view.receipts = [];

@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import type { Person, Side } from '@/lib/auth/person';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
-import { hasStarted } from '@/lib/leases/current';
+import { hasStarted, onLease } from '@/lib/leases/current';
 import {
   isOver,
   lastOf,
@@ -135,12 +135,12 @@ export async function loadCondition(
 }
 
 type NamedStay = readonly (Omit<StayLease, 'tenants'> & {
-  tenants: { tenantId: string; tenant: { name: string } }[];
+  tenants: (StayLease['tenants'][number] & { tenant: { name: string } })[];
 })[];
 const named = {
   ...stayLease,
   tenants: {
-    select: { tenantId: true, tenant: { select: { name: true } } },
+    select: { ...onLease.select, tenant: { select: { name: true } } },
     orderBy: [{ isPrimary: 'desc' }, { tenant: { name: 'asc' } }],
   },
 } as const satisfies Prisma.LeaseSelect;

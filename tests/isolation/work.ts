@@ -25,6 +25,7 @@ const TABLE: Record<string, Whose | ((row: Row, rows: Rows) => Whose)> = {
   Tenant: ALL,
   Lease: ALL,
   LeaseTenant: ALL,
+  FormerTenant: LEASING,
   ConditionReport: ALL,
   ConditionRoom: ALL,
   ConditionEntry: ALL,

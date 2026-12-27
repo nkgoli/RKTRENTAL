@@ -113,8 +113,11 @@ test('a manager turns emails on and sees what goes out', async ({ page }) => {
 
   await turn(page, 'Repair updates', true);
   await setStatus(page, repair.id, 'IN_PROGRESS');
-  await page.goto('/notifications/automatic');
-  await expect(row('Repair in progress: Dripping tap')).toBeVisible();
+  // It is written once the change has its answer, so it can be a moment behind.
+  await expect(async () => {
+    await page.goto('/notifications/automatic');
+    await expect(row('Repair in progress: Dripping tap')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
   // The one that was sent before stays where it was, and nobody gets it twice.
   await expect(row(rent)).toHaveCount(1);
   await expect(toggle(page, 'Rent due')).toBeChecked();

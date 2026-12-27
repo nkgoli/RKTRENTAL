@@ -6,6 +6,7 @@ import { form, keepsLandlordsApart, suite } from './suite';
 
 const expense = { category: 'UTILITIES', amount: '80', vendor: 'Plain Power' };
 const loan = { monthlyPayment: '900', lender: 'Plain Bank' };
+const payout = { amount: '100', kept: '10', paidWith: 'CASH' };
 // Whoever switches online payments off needs a server that knows Stripe. Nothing here asks it anything.
 vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_none');
 
@@ -50,6 +51,27 @@ keepsLandlordsApart([
       send: (of) => [form({ leaseId: of.lease.signed, month: of.month.late })],
     },
     refundPaymentAction: { send: (of) => [form({ paymentId: of.payment.card })] },
+    savePayoutAction: [
+      {
+        send: (of) => [
+          null,
+          form({
+            ...{ ...payout, propertyId: of.property.court, month: of.month.paid },
+            ...{ date: of.day.today, key: 'b'.repeat(24) },
+          }),
+        ],
+      },
+      {
+        send: (of) => [
+          of.payout,
+          form({
+            ...{ ...payout, propertyId: of.property.house, month: of.month.paid },
+            date: of.day.today,
+          }),
+        ],
+      },
+    ],
+    removePayoutAction: { send: (of) => [of.payout] },
     runPayoutsAction: [
       { send: (of) => [form({ month: of.month.paid, propertyId: of.property.court })] },
       { send: (of) => [form({ month: of.month.paid })] },

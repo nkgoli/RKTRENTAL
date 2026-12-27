@@ -1,11 +1,64 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
+import { Field, FormRow, Input } from '@/components/ui';
 import type { PaidWithName } from '@/lib/ledger';
-import { PAID_WITH } from '@/lib/ledger/statement';
+import { isNumbered, PAID_WITH } from '@/lib/ledger/statement';
 import look from '../look/look.module.css';
 import { cx } from '../ui/cx';
 import styles from './payment-dialog.module.css';
 
-/** How money changed hands outside the app. */
+type Way = { paidWith: PaidWithName | null; checkNumber: string | null };
+
+/** The way that is chosen, with what carries a number of its own. */
+export function useHandover(entry?: Way) {
+  const [paidWith, choose] = useState(entry?.paidWith ?? null);
+  const [number, setNumber] = useState(entry?.checkNumber ?? '');
+  return { paidWith, choose, number, setNumber };
+}
+
+/** How money changed hands outside the app, and what there is to say about it. */
+export function Handover({
+  label,
+  by: { paidWith, choose, number, setNumber },
+  note,
+  problems,
+}: {
+  label: string;
+  by: ReturnType<typeof useHandover>;
+  note?: string | null;
+  problems: Partial<Record<'paidWith' | 'checkNumber' | 'note', string>>;
+}) {
+  const numbered = isNumbered(paidWith);
+  return (
+    <>
+      <PaidWith
+        label={label}
+        chosen={paidWith}
+        choose={choose}
+        problem={paidWith ? undefined : problems.paidWith}
+      />
+      <FormRow>
+        {numbered && (
+          <Field
+            label={paidWith === 'CHECK' ? 'Check number' : 'Order number'}
+            error={problems.checkNumber}
+          >
+            <Input
+              name="checkNumber"
+              autoComplete="off"
+              maxLength={40}
+              value={number}
+              onChange={(event) => setNumber(event.target.value)}
+            />
+          </Field>
+        )}
+        <Field label="Note" error={problems.note} className={numbered ? undefined : styles.wide}>
+          <Input name="note" autoComplete="off" maxLength={500} defaultValue={note ?? ''} />
+        </Field>
+      </FormRow>
+    </>
+  );
+}
+
 export function PaidWith({
   label,
   chosen,

@@ -61,7 +61,7 @@ beforeEach(() => {
     lateCount: 3,
     payouts: [],
     payoutReadyCents: 0,
-    recentPayouts: [],
+    sent: [],
     unsent: [],
   });
 });

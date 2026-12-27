@@ -19,6 +19,7 @@ import {
   type LedgerCharge,
   type LedgerPayment,
   type NewCharge,
+  type PaidOut,
 } from '../../src/lib/ledger/core';
 
 const d = (value: string) => new Date(`${value}T00:00:00.000Z`);
@@ -718,8 +719,12 @@ describe('owner payouts', () => {
       pay(50000, 'REFUNDED', '2026-10-06'),
       pay(175000, 'SUCCEEDED', '2026-09-28'),
     ],
-    priorPayoutCents: [],
+    payouts: [],
   };
+  const payout = (id: string, amountCents: number, keptCents = 0, status = 'paid') => ({
+    ...{ id, amountCents },
+    ...{ keptCents, status },
+  });
 
   it('pays out settled collections for the month net of refunds', () => {
     expect(planOwnerPayout(input)).toMatchObject({
@@ -730,10 +735,37 @@ describe('owner payouts', () => {
     });
   });
 
-  it('subtracts what was already sent and never goes negative', () => {
-    expect(planOwnerPayout({ ...input, priorPayoutCents: [300000] }).readyCents).toBe(109000);
-    expect(planOwnerPayout({ ...input, priorPayoutCents: [409000] }).readyCents).toBe(0);
-    expect(planOwnerPayout({ ...input, priorPayoutCents: [500000] }).readyCents).toBe(0);
+  it('subtracts what was sent or kept already and never goes negative', () => {
+    const left = (...payouts: PaidOut[]) => planOwnerPayout({ ...input, payouts }).readyCents;
+    expect(left(payout('a', 300000))).toBe(109000);
+    expect(left(payout('a', 300000), payout('b', 100000, 5000))).toBe(4000);
+    expect(left(payout('a', 0, 409000))).toBe(0);
+    expect(left(payout('a', 500000))).toBe(0);
+    const both = [payout('a', 300000, 20000), payout('b', 9000, 1000, 'pending')];
+    expect(planOwnerPayout({ ...input, payouts: both })).toMatchObject({
+      paidOutCents: 309000,
+      keptCents: 21000,
+      readyCents: 79000,
+    });
+  });
+
+  it('sends the same money again after a payout that failed or was corrected', () => {
+    const plan = (...payouts: PaidOut[]) => planOwnerPayout({ ...input, payouts });
+    const failed = plan(payout('a', 409000, 0, 'failed'));
+    expect(failed).toMatchObject({ paidOutCents: 0, readyCents: 409000 });
+    // A provider answers with what it did the first time as long as the key is the same.
+    const keys = [
+      plan(),
+      failed,
+      plan(payout('a', 200000)),
+      plan(payout('a', 200000), payout('b', 1000)),
+    ].map(({ idempotencyKey }) => idempotencyKey);
+    expect(keys).toEqual([
+      'payout:PR1:2026-10:to-409000',
+      'payout:PR1:2026-10:to-409000:after-a',
+      'payout:PR1:2026-10:to-409000:after-a',
+      'payout:PR1:2026-10:to-409000:after-b',
+    ]);
   });
 
   it('keeps the same key for unchanged money and a new key when more arrives', () => {

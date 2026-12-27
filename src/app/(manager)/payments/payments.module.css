@@ -118,12 +118,17 @@
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+.payoutActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 /* Months that were paid out before the last of their money was recorded. */
 .unsent {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 20px;
-  margin: 10px 0 0;
+  margin: 10px 0;
   padding: 0;
   font-size: 13px;
   list-style: none;
@@ -163,8 +168,18 @@
   color: var(--design-muted);
   font-size: 12px;
 }
+.payouts b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
 .payouts strong {
+  margin-left: auto;
   font-variant-numeric: tabular-nums;
+}
+/* As wide as "Record", also where there is nothing to press. */
+.slot {
+  flex: none;
+  width: 60px;
 }
 .idle {
   margin-top: 12px;
@@ -182,22 +197,8 @@
 .recent {
   margin-top: 16px;
 }
-.payoutHistory {
-  list-style: none;
-  padding: 0;
-  margin: 8px 0 0;
-  display: grid;
-  gap: 10px;
-}
-.payoutHistory li {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  font-size: 13px;
-}
-.payoutHistory strong {
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
+.recent h4 {
+  margin-bottom: 8px;
 }
 @media (max-width: 640px) {
   .tableScroll {

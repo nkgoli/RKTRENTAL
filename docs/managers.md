@@ -268,6 +268,12 @@ name, your company and the number your tenants can call from their home page.
   was and your reason are in the lease's activity, which tenants don't see.
   A payment goes to rent first, then to deposits, then to fees and other
   charges.
+  **Owner payouts** say what each property took in that month and what its owner
+  still gets of it. **Mark as sent** takes all of it at once. **Record payout** is
+  for a single one: the amount, the day, how you paid, and what you kept for your
+  fee or for costs. **Edit** corrects or removes it, and the money is ready to
+  send again. What you kept isn't a cost yet: enter it under Money, and Returns
+  and Taxes count it.
 - **Autopay** — tenants turn it on themselves, on their Payments page, as soon
   as you take payments online. It takes a month's rent on the day it is due or up
   to five days before, or a part of it where people share the home, and never

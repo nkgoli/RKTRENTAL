@@ -123,7 +123,11 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - A tenant's page and the list of tenants go by the days each of them lived there, not by those of the lease.
 - A tenant who also stands among the other occupants is named once on the lease page of the tenant's site.
 - On a phone the email of a new tenant has a line of its own. Half a line was too short for an address.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps` and `20261230000000_people_on_a_lease`.
+- **Record payout** writes down what an owner got: the amount, the day, how it was paid, a check number, a note, and what was kept for fees and costs. **Mark as sent** was all there was, always for the whole amount.
+- **Edit** corrects or removes a payout, also one that was only marked as sent. The money is ready to send again.
+- **Sent** lists the payouts of the month on screen with their property, day and way. It was the last three of any month, without a name.
+- A payout that failed can be sent once more. The button did nothing.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease` and `20261231000000_payouts_by_hand`.
 
 ### Tenants who have a lease already
 

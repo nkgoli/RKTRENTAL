@@ -764,17 +764,27 @@ async function createSample(
   await tx.paymentMethod.createMany({ data: methods });
   await tx.expense.createMany({ data: expenses });
   const lastMonth = days.month(-1);
+  // The owner of the small house got a check, less a fee.
+  const byCheck = {
+    provider: 'manual',
+    amount: 850,
+    keptAmount: 150,
+    sentOn: days.past(lastMonth, 18),
+    paidWith: 'CHECK' as const,
+    checkNumber: '2051',
+    note: 'Less my fee',
+  };
   await tx.payout.createMany({
     data: properties.map(({ slug }) => ({
       id: `seed-payout-seed-property-${slug}-${lastMonth}`,
       organizationId,
       propertyId: `seed-property-${slug}`,
       month: lastMonth,
-      provider: 'mock',
       providerReference: `seed:payout:seed-property-${slug}:${lastMonth}`,
-      amount: 1000,
       status: 'paid',
-      arrivalDate: days.past(lastMonth, 18),
+      ...(slug === 'elm'
+        ? byCheck
+        : { provider: 'mock', amount: 1000, arrivalDate: days.past(lastMonth, 18) }),
     })),
   });
 

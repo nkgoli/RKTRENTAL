@@ -468,6 +468,22 @@ export async function completeLandlord(
       arrivalDate: first(-2),
     },
   });
+  const { id: payout } = await client.payout.create({
+    data: {
+      ...own,
+      propertyId: court,
+      month: monthKey(first(-2)),
+      provider: 'manual',
+      providerReference: `manual:payout:${organizationId}:${randomUUID()}`,
+      amount: amount(1_100),
+      keptAmount: amount(160),
+      status: 'paid',
+      sentOn: first(-1),
+      paidWith: 'CHECK',
+      checkNumber: `Payout ${word}`,
+      note: `Less my fee, ${word}`,
+    },
+  });
   const { id: savedCard } = await client.paymentMethod.create({
     data: {
       ...own,
@@ -1034,6 +1050,7 @@ export async function completeLandlord(
     },
     template: { published: template, editing },
     payment: { card, check, bank },
+    payout,
     charge: { extra, was: String(Math.round(Number(amount(130)) * 100)) },
     method: { card: savedCard, bank: savedBank },
     expense,

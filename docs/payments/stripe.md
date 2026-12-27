@@ -85,7 +85,7 @@ Sources, read in December 2026: [Connecticut § 42-133ff](https://law.justia.com
 ## What it doesn't do
 
 - No page for a card whose bank wants to ask the tenant again (3-D Secure). Such a payment fails with **Not confirmed with the bank**; another card or a bank account works.
-- No payouts to owners. They are recorded as before, and sent outside the app.
+- No payouts to owners. You pay them yourself and record it under Payments.
 - Without the reports of step 3, card payments still work and the server finds out about bank payments by itself, two days after they were made and then every hour. Refunds, disputes and removed cards at Stripe stay unknown.
 
 ## In the code

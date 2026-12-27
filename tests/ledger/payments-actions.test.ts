@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   refund: vi.fn(),
   fee: vi.fn(),
   payout: vi.fn(),
+  recordPayout: vi.fn(),
+  changePayout: vi.fn(),
+  removePayout: vi.fn(),
 }));
 vi.mock('@/lib/auth/access', () => ({ requireArea: mocks.session }));
 vi.mock('next/navigation', () => ({
@@ -30,6 +33,12 @@ vi.mock('@/lib/ledger/received', async (importOriginal) => ({
   removeReceived: mocks.remove,
 }));
 vi.mock('@/lib/ledger/unanswered', () => ({ settleUnanswered: mocks.settle }));
+vi.mock('@/lib/ledger/payouts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ledger/payouts')>()),
+  recordPayout: mocks.recordPayout,
+  changePayout: mocks.changePayout,
+  removePayout: mocks.removePayout,
+}));
 vi.mock('@/lib/ledger/charges', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/ledger/charges')>()),
   changeCharge: mocks.changeCharge,
@@ -40,12 +49,15 @@ import {
   refundPaymentAction,
   removeChargeAction,
   removePaymentAction,
+  removePayoutAction,
   runPayoutsAction,
   saveChargeAction,
   savePaymentAction,
+  savePayoutAction,
   settlePaymentAction,
 } from '@/app/(manager)/payments/actions';
 import { ChargeChangeError } from '@/lib/ledger/charges';
+import { PayoutError } from '@/lib/ledger/payouts';
 import { PaymentInputError } from '@/lib/ledger/received';
 
 const session = { organizationId: 'isolated-test', name: 'Jordan Mills', role: 'MANAGER' };
@@ -233,6 +245,66 @@ describe('money that came in outside the app', () => {
     expect(await removePaymentAction('payment-1')).toEqual({ message: 'It is gone.' });
     mocks.remove.mockRejectedValueOnce(new Error('connection lost'));
     await expect(removePaymentAction('payment-1')).rejects.toThrow('connection lost');
+  });
+});
+
+describe('a payout made outside the app', () => {
+  const key = '0123456789abcdef01234567';
+  const made = (change: Record<string, string> = {}) => {
+    const data = new FormData();
+    Object.entries({
+      ...{ propertyId: 'property-1', month: '2026-10', date: '2026-10-08' },
+      ...{ amount: '1,700', kept: '150', paidWith: 'CHECK', checkNumber: '7', note: '', key },
+      organizationId: 'somebody-else',
+      ...change,
+    }).forEach(([name, value]) => data.set(name, value));
+    return data;
+  };
+  const input = {
+    ...{ propertyId: 'property-1', month: '2026-10', sentOn: new Date('2026-10-08T00:00:00.000Z') },
+    ...{ amountCents: 170_000, keptCents: 15_000 },
+    ...{ paidWith: 'CHECK', checkNumber: '7', note: null },
+  };
+
+  it('is for managers only', async () => {
+    mocks.session.mockRejectedValue(new Error('NEXT_REDIRECT'));
+    for (const run of [
+      () => savePayoutAction(null, made()),
+      () => savePayoutAction('payout-1', made()),
+      () => removePayoutAction('payout-1'),
+    ])
+      await expect(run()).rejects.toThrow('NEXT_REDIRECT');
+    for (const write of [mocks.recordPayout, mocks.changePayout, mocks.removePayout])
+      expect(write).not.toHaveBeenCalled();
+  });
+
+  it('is recorded, put right or taken off for their own organization', async () => {
+    expect(await savePayoutAction(null, made())).toEqual({ saved: true });
+    expect(mocks.recordPayout).toHaveBeenCalledExactlyOnceWith('isolated-test', key, input);
+    await savePayoutAction(null, made({ key: '../x' }));
+    expect(mocks.recordPayout.mock.lastCall![1]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(mocks.changePayout).not.toHaveBeenCalled();
+
+    expect(await savePayoutAction('payout-1', made())).toEqual({ saved: true });
+    expect(mocks.changePayout).toHaveBeenCalledExactlyOnceWith('isolated-test', 'payout-1', input);
+    expect(mocks.recordPayout).toHaveBeenCalledTimes(2);
+
+    await removePayoutAction('payout-1');
+    expect(mocks.removePayout).toHaveBeenCalledExactlyOnceWith('isolated-test', 'payout-1');
+  });
+
+  it('says what is wrong, and hides nothing else', async () => {
+    expect(await savePayoutAction(null, made({ propertyId: '', amount: '' }))).toEqual({
+      problems: { propertyId: 'Choose a property.', amount: 'Enter an amount, like 1,850.00.' },
+    });
+    expect(mocks.recordPayout).not.toHaveBeenCalled();
+    mocks.changePayout.mockRejectedValueOnce(new PayoutError('This payout was removed.'));
+    expect(await savePayoutAction('payout-1', made())).toEqual({
+      problems: {},
+      message: 'This payout was removed.',
+    });
+    mocks.recordPayout.mockRejectedValueOnce(new Error('connection lost'));
+    await expect(savePayoutAction(null, made())).rejects.toThrow('connection lost');
   });
 });
 

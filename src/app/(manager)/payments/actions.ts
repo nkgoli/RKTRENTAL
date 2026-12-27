@@ -8,9 +8,12 @@ import { ChargeChangeError, changeCharge, removeCharge } from '@/lib/ledger/char
 import {
   parseChargeInput,
   parsePaymentInput,
+  parsePayoutInput,
   type ChargeProblems,
   type PaymentProblems,
+  type PayoutProblems,
 } from '@/lib/ledger/payment-input';
+import { changePayout, PayoutError, recordPayout, removePayout } from '@/lib/ledger/payouts';
 import {
   changeReceived,
   PaymentInputError,
@@ -21,6 +24,12 @@ import {
 import { settleUnanswered } from '@/lib/ledger/unanswered';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
+
+/** What stands for one opening of a form, so that a second Save isn't a second entry. */
+function keyOf(data: FormData): string {
+  const key = text(data, 'key');
+  return /^[0-9a-f]{24}$/.test(key) ? key : randomUUID();
+}
 
 function back(notice: string, data: FormData): never {
   const month = text(data, 'month');
@@ -51,16 +60,10 @@ export async function savePaymentAction(
   if (!parsed.ok || noLease.leaseId)
     return { problems: { ...noLease, ...(parsed.ok ? {} : parsed.problems) } };
   const input = { ...parsed.data, addsFrom: text(data, 'addsFrom') || undefined };
-  const key = text(data, 'key');
   try {
     const result = paymentId
       ? await changeReceived(session, paymentId, input, { now })
-      : await recordReceived(
-          session.organizationId,
-          { leaseId, key: /^[0-9a-f]{24}$/.test(key) ? key : randomUUID() },
-          input,
-          { now },
-        );
+      : await recordReceived(session.organizationId, { leaseId, key: keyOf(data) }, input, { now });
     return 'adds' in result ? result : { saved: true };
   } catch (error) {
     if (!(error instanceof PaymentInputError)) throw error;
@@ -167,6 +170,30 @@ export async function refundPaymentAction(data: FormData) {
     notice = 'refund-failed';
   }
   back(notice, data);
+}
+
+/** Keeps what a manager entered about a payout they made themselves. */
+export async function savePayoutAction(
+  payoutId: string | null,
+  data: FormData,
+): Promise<{ saved: true } | { problems: PayoutProblems; message?: string }> {
+  const { organizationId } = await requireArea('MONEY');
+  const parsed = parsePayoutInput(data, new Date());
+  if (!parsed.ok) return { problems: parsed.problems };
+  try {
+    await (payoutId === null
+      ? recordPayout(organizationId, keyOf(data), parsed.data)
+      : changePayout(organizationId, String(payoutId), parsed.data));
+    return { saved: true };
+  } catch (error) {
+    if (error instanceof PayoutError) return { problems: {}, message: error.message };
+    throw error;
+  }
+}
+
+export async function removePayoutAction(payoutId: string): Promise<void> {
+  const { organizationId } = await requireArea('MONEY');
+  await removePayout(organizationId, String(payoutId));
 }
 
 export async function runPayoutsAction(data: FormData) {

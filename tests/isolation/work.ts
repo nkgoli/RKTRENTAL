@@ -94,9 +94,11 @@ const TABLE: Record<string, Whose | ((row: Row, rows: Rows) => Whose)> = {
   WebhookEvent: 'managers',
   PaymentAccount: 'managers',
 };
-/** Columns that are less of everybody's business than the rest of their table. */
-const COLUMN: Record<string, Whose> = {
+/** Columns that are other people's business than the rest of their table. */
+const COLUMN: Record<string, Whose | ((row: Row) => Whose)> = {
   'Organization.minIncomeTimes': LEASING,
+  // Whoever keeps the books pays the owners.
+  'User.name': ({ role }) => (role === 'OWNER' ? RENT : ALL),
   'Property.purchasePrice': MONEY,
   'Property.downPayment': MONEY,
   'Property.loanAmount': MONEY,
@@ -154,7 +156,8 @@ export async function closedTo(
     for (const row of rows.get(name)!) {
       const ofRow = typeof whose === 'function' ? whose(row, rows) : whose;
       for (const [column, value] of Object.entries(row)) {
-        const of = COLUMN[`${name}.${column}`] ?? ofRow;
+        const own = COLUMN[`${name}.${column}`] ?? ofRow;
+        const of = typeof own === 'function' ? own(row) : own;
         const to = of !== 'managers' && of.includes(area) ? theirs : closed;
         if (column === 'id') to.ids.add(String(value));
         else if (amounts.includes(column)) {

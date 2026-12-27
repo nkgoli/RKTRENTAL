@@ -3,20 +3,19 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { savePaymentAction } from '@/app/(manager)/payments/actions';
 import { Alert, Field, FormRow, Input, Select } from '@/components/ui';
-import type { PaidWithName, PaymentEntry } from '@/lib/ledger';
+import type { PaymentEntry } from '@/lib/ledger';
 import { parseDollars, type PaymentProblems } from '@/lib/ledger/payment-input';
 import type { AddedRent, PayableLease } from '@/lib/ledger/received';
-import { formatMoney, isNumbered } from '@/lib/ledger/statement';
+import { formatMoney } from '@/lib/ledger/statement';
 import { localToday } from '@/lib/local-day';
 import { monthRangeLabel } from './ledger-view';
-import { PaidWith } from './PaidWith';
-import styles from './payment-dialog.module.css';
+import { Handover, useHandover } from './PaidWith';
 
 const typedAmount = (cents: number) =>
   cents > 0 ? (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }) : '';
 
 /** Marks one opening of the form, so that a second Save is not a second payment. */
-const newKey = () =>
+export const newKey = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('');
@@ -47,8 +46,7 @@ export function usePayment({
     const cents = entry?.amountCents ?? amountCents;
     return cents ? typedAmount(cents) : null;
   });
-  const [paidWith, setPaidWith] = useState<PaidWithName | null>(entry?.paidWith ?? null);
-  const [number, setNumber] = useState(entry?.checkNumber ?? '');
+  const by = useHandover(entry);
   const [problems, setProblems] = useState<PaymentProblems>({});
   const [message, setMessage] = useState('');
   const [adds, setAdds] = useState<AddedRent | null>(null);
@@ -64,8 +62,7 @@ export function usePayment({
     key,
     today,
     shown,
-    paidWith,
-    number,
+    by,
     problems,
     message,
     adds,
@@ -78,11 +75,6 @@ export function usePayment({
     save: pending ? 'Saving…' : adds ? 'Add rent and save' : 'Save payment',
     start,
     setAmount,
-    setPaidWith(way: PaidWithName) {
-      setPaidWith(way);
-      setProblems((all) => ({ ...all, paidWith: undefined }));
-    },
-    setNumber,
     setMessage,
     /** What it adds is asked again for another day or lease. */
     ask: () => setAdds(null),
@@ -125,7 +117,7 @@ export function PaymentFields({
   lease?: ReactNode;
   children?: ReactNode;
 }) {
-  const { problems, message, adds, paidWith, entry } = payment;
+  const { problems, message, adds, entry } = payment;
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     const wrong = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
@@ -170,35 +162,7 @@ export function PaymentFields({
           />
         </Field>
       </FormRow>
-      <PaidWith
-        label="Paid by"
-        chosen={paidWith}
-        choose={payment.setPaidWith}
-        problem={problems.paidWith}
-      />
-      <FormRow>
-        {isNumbered(paidWith) && (
-          <Field
-            label={paidWith === 'CHECK' ? 'Check number' : 'Order number'}
-            error={problems.checkNumber}
-          >
-            <Input
-              name="checkNumber"
-              autoComplete="off"
-              maxLength={40}
-              value={payment.number}
-              onChange={(event) => payment.setNumber(event.target.value)}
-            />
-          </Field>
-        )}
-        <Field
-          label="Note"
-          error={problems.note}
-          className={isNumbered(paidWith) ? undefined : styles.wide}
-        >
-          <Input name="note" autoComplete="off" maxLength={500} defaultValue={entry?.note ?? ''} />
-        </Field>
-      </FormRow>
+      <Handover label="Paid by" by={payment.by} note={entry?.note} problems={problems} />
       {adds && (
         <Alert tone="warning">
           Also adds rent for {monthRangeLabel(adds.from, adds.until)}: {formatMoney(adds.cents)}

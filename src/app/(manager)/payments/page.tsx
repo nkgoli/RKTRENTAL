@@ -12,7 +12,6 @@ import type { BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
-import { Progress } from '@/components/ui/Feedback';
 import { requireArea } from '@/lib/auth/access';
 import { may } from '@/lib/auth/areas';
 import { forMonth, tenantAutopays } from '@/lib/autopay/office';
@@ -32,7 +31,8 @@ import {
 } from '@/lib/ledger';
 import { payableLeases } from '@/lib/ledger/received';
 import { providerOf } from '@/lib/payments/provider';
-import { applyLateFeeAction, refundPaymentAction, runPayoutsAction } from './actions';
+import { applyLateFeeAction, refundPaymentAction } from './actions';
+import { OwnerPayouts } from './OwnerPayouts';
 
 import { parseMonthInput } from '@/lib/returns/period';
 import { unitName } from '@/lib/properties/format';
@@ -111,9 +111,6 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
     tenantAutopays(session.organizationId, now),
     providerOf(session.organizationId),
   ]);
-  // Only test payments are sent on from here. Else the owners get theirs by hand, and it is kept here.
-  const sendsPayouts = Boolean(provider?.payout);
-  const payoutLabel = sendsPayouts ? 'Send payouts' : 'Mark as sent';
   const filtered = filterRows(overview.rows, filter);
   const size = [25, 50, 100].includes(Number(params.size)) ? Number(params.size) : 25;
   const page = pageFrom(params.page, filtered.length, size);
@@ -151,15 +148,6 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
   );
   const { rentDueCents, rentPaidCents } = overview;
   const collectedPercent = percentPaid(rentPaidCents, rentDueCents);
-  const paidOut = overview.payouts.reduce((s, p) => s + p.paidOutCents, 0);
-  const payoutShare = Math.round(
-    (paidOut / Math.max(1, paidOut + overview.payoutReadyCents)) * 100,
-  );
-  const payoutRows = overview.payouts.filter((payout) => payout.collectedCents > 0);
-  const idlePayouts = overview.payouts.filter((payout) => payout.collectedCents === 0);
-  // One owner across every property: name them once in the header instead of on each row.
-  const owners = new Set(payoutRows.map((payout) => payout.ownerName));
-  const soleOwner = owners.size === 1 ? [...owners][0] : null;
   const leases = (count: number) => `${count} ${count === 1 ? 'lease' : 'leases'}`;
   const filterHref = (value: string) => `/payments?month=${month}&filter=${value}${scopeSuffix}`;
   const isCurrentMonth = month === monthKey(now);
@@ -414,107 +402,24 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
         />
       </section>
 
-      <section className="card" aria-labelledby="owner-payouts-heading">
-        <div className={`card-header ${styles.payoutHead}`}>
-          <div>
-            <div className={styles.payoutTitle}>
-              <h3 id="owner-payouts-heading">Owner payouts</h3>
-              <Badge tone={overview.payoutReadyCents ? 'warning' : 'success'}>
-                {overview.payoutReadyCents ? 'Ready to send' : 'On schedule'}
-              </Badge>
-            </div>
-            <p className={styles.payoutTotal}>
-              <Dots
-                items={[
-                  `${formatUsd(overview.payoutReadyCents)} ready`,
-                  paidOut > 0 && `${formatUsd(paidOut)} sent`,
-                  soleOwner,
-                ]}
-              />
-            </p>
-          </div>
-          <ConfirmButton
-            label={payoutLabel}
-            size="sm"
-            title={sendsPayouts ? 'Send owner payouts?' : 'Mark owner payouts as sent?'}
-            description={`Records ${formatUsd(overview.payoutReadyCents)} in owner payouts for ${monthLabel(month)}.`}
-            confirmLabel={payoutLabel}
-            tone="primary"
-            disabled={overview.payoutReadyCents === 0}
-            action={runPayoutsAction}
-            fields={{ month, filter, propertyId: scope.propertyId, unitId: scope.unitId }}
-          />
-        </div>
-        {paidOut > 0 && <Progress value={payoutShare} label="Owner payout share" />}
-        {overview.unsent.length > 0 && (
-          <ul className={styles.unsent} aria-label="Other months">
-            {overview.unsent.map((open) => (
-              <li key={open.month}>
-                <Link href={`/payments?month=${open.month}${scopeSuffix}`}>
-                  {monthLabel(open.month)}
-                </Link>
-                <span>{formatUsd(open.readyCents)} to send</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {payoutRows.length > 0 && (
-          <ul className={styles.payouts} aria-label="Ready by property">
-            {payoutRows.map((payout) => {
-              const meta = [
-                soleOwner ? null : (payout.ownerName ?? 'No owner assigned'),
-                payout.paidOutCents > 0
-                  ? `${formatUsd(payout.collectedCents)} collected · ${formatUsd(payout.paidOutCents)} sent`
-                  : null,
-              ].filter(Boolean);
-              return (
-                <li key={payout.propertyId}>
-                  <span>
-                    <Link href={`/properties/${payout.propertyId}`}>{payout.propertyName}</Link>
-                    {meta.length > 0 && (
-                      <small>
-                        <Dots items={meta} />
-                      </small>
-                    )}
-                  </span>
-                  <strong>{formatUsd(payout.readyCents)}</strong>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {idlePayouts.length > 0 && (
-          <details className={styles.idle}>
-            <summary>
-              {idlePayouts.length} {idlePayouts.length === 1 ? 'property' : 'properties'} with
-              nothing to send
-            </summary>
-            <ul>
-              {idlePayouts.map((payout) => (
-                <li key={payout.propertyId}>
-                  <Link href={`/properties/${payout.propertyId}`}>{payout.propertyName}</Link>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {overview.recentPayouts.length > 0 && (
-          <div className={styles.recent}>
-            <h4>Last payouts</h4>
-            <ul className={styles.payoutHistory}>
-              {overview.recentPayouts.slice(0, 3).map((payout) => (
-                <li key={payout.id}>
-                  <time dateTime={payout.createdAt.toISOString()}>
-                    {shortDate(payout.createdAt)}
-                  </time>
-                  <span className="muted">{payout.status}</span>
-                  <strong>{formatUsd(payout.amountCents)}</strong>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
+      <OwnerPayouts
+        month={month}
+        day={now.toISOString().slice(0, 10)}
+        payouts={overview.payouts.map((payout) => ({
+          propertyId: payout.propertyId,
+          propertyName: payout.propertyName,
+          ownerName: payout.ownerName,
+          collectedCents: payout.collectedCents,
+          paidOutCents: payout.paidOutCents,
+          keptCents: payout.keptCents,
+          readyCents: payout.readyCents,
+        }))}
+        unsent={overview.unsent}
+        sent={overview.sent}
+        sends={Boolean(provider?.payout)}
+        scope={{ propertyId: scope.propertyId, unitId: scope.unitId }}
+        filter={filter}
+      />
     </>
   );
 }

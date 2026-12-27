@@ -34,6 +34,7 @@ import {
 } from './core';
 import { cameIn } from './held-deposit';
 import { assessLateFee, type FeeLease, type LateFeeDecision } from './late-fees';
+import { BY_HAND, sentPayouts, type SentPayout } from './payouts';
 
 type Tx = Prisma.TransactionClient;
 type Client = PrismaClient;
@@ -444,14 +445,12 @@ async function payoutPlans(organizationId: string, month: string, client: Client
       },
       orderBy: { name: 'asc' },
     }),
-    client.payout.findMany({ where: { organizationId } }),
+    client.payout.findMany({
+      where: { organizationId, month },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
   ]);
-  const decoded = payouts.map((p) => ({
-    status: p.status,
-    propertyId: p.propertyId,
-    month: p.month,
-    cents: toCents(p.amount),
-  }));
+  const paidOut = Map.groupBy(payouts, ({ propertyId }) => propertyId);
   return properties.map((property): OwnerPayoutRow => {
     const payments = property.units.flatMap((u) =>
       u.leases.flatMap((l) => l.payments.map(toLedgerPayment)),
@@ -460,9 +459,12 @@ async function payoutPlans(organizationId: string, month: string, client: Client
       propertyId: property.id,
       month,
       payments,
-      priorPayoutCents: decoded
-        .filter((p) => p.propertyId === property.id && p.month === month && p.status !== 'failed')
-        .map((p) => p.cents),
+      payouts: (paidOut.get(property.id) ?? []).map(({ id, amount, keptAmount, status }) => ({
+        id,
+        amountCents: toCents(amount),
+        keptCents: toCents(keptAmount),
+        status,
+      })),
     });
     return { ...plan, propertyName: property.name, ownerName: property.owner?.name ?? null };
   });
@@ -488,10 +490,10 @@ export async function unsentPayouts(
       month: { not: null },
       property: { archivedAt: null, ...(scope.propertyId ? { id: scope.propertyId } : {}) },
     },
-    select: { propertyId: true, month: true, amount: true },
+    select: { propertyId: true, month: true, amount: true, keptAmount: true },
   });
-  const payouts = rows.flatMap(({ propertyId, month, amount }) =>
-    propertyId && month ? { propertyId, month, cents: toCents(amount) } : [],
+  const payouts = rows.flatMap(({ propertyId, month, amount, keptAmount }) =>
+    propertyId && month ? { propertyId, month, cents: toCents(amount) + toCents(keptAmount) } : [],
   );
   if (!payouts.length) return [];
   const now = monthKey(asOf);
@@ -551,7 +553,7 @@ export async function runOwnerPayouts(
     const money = { amountCents: plan.readyCents, currency: 'usd' } as const;
     const result = provider?.payout
       ? { by: provider.name, ...(await provider.payout({ money, key })) }
-      : { by: 'manual', id: `manual:${key}`, status: 'paid' };
+      : { by: BY_HAND, id: `manual:${key}`, status: 'paid' };
     try {
       await client.payout.create({
         data: {
@@ -611,7 +613,8 @@ export type PaymentsOverview = {
   payoutReadyCents: Cents;
   /** Other months with money still to send. */
   unsent: { month: string; readyCents: Cents }[];
-  recentPayouts: { id: string; amountCents: Cents; status: string; createdAt: Date }[];
+  /** What was sent of this month's rent already. */
+  sent: SentPayout[];
 };
 
 const initialsOf = (name: string) =>
@@ -729,13 +732,7 @@ export async function loadPaymentsOverview(
       )
     : [];
   const unsent = withPayouts ? await unsentPayouts(organizationId, asOf, scope, client) : [];
-  const recent = withPayouts
-    ? await client.payout.findMany({
-        where: { organizationId },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-      })
-    : [];
+  const sent = withPayouts ? await sentPayouts(organizationId, month, scope, client) : [];
   return {
     month,
     rows,
@@ -748,12 +745,7 @@ export async function loadPaymentsOverview(
     payouts,
     payoutReadyCents: payouts.reduce((sum, p) => sum + p.readyCents, 0),
     unsent: unsent.filter((open) => open.month !== month),
-    recentPayouts: recent.map((p) => ({
-      id: p.id,
-      amountCents: toCents(p.amount),
-      status: p.status,
-      createdAt: p.createdAt,
-    })),
+    sent,
   };
 }
 

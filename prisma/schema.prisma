@@ -1153,6 +1153,14 @@ model Payout {
   currency          String       @default("usd")
   status            String
   arrivalDate       DateTime?
+  /// The day a manager sent it. Only what they paid themselves has these five.
+  sentOn            DateTime?    @db.Date
+  /// What they kept of the money, for their fee or for costs.
+  keptAmount        Decimal      @default(0) @db.Decimal(12, 2)
+  paidWith          PaidWith?
+  /// Of a check or a money order.
+  checkNumber       String?
+  note              String?
   createdAt         DateTime     @default(now())
 
   @@index([organizationId, createdAt])

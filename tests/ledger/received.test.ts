@@ -11,7 +11,12 @@ import {
   type LedgerPayment,
 } from '@/lib/ledger';
 import { heldPaymentRef } from '@/lib/ledger/core';
-import { parseChargeInput, parseDollars, parsePaymentInput } from '@/lib/ledger/payment-input';
+import {
+  parseChargeInput,
+  parseDollars,
+  parsePaymentInput,
+  parsePayoutInput,
+} from '@/lib/ledger/payment-input';
 
 const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const now = new Date('2026-12-22T15:00:00.000Z');
@@ -196,6 +201,87 @@ describe('what is entered about a payment', () => {
       185_000, 185_050, 50, 9_999_999_999,
     ]);
     expect(['', '0', '0.00', '1.850,00', '1e3'].map(parseDollars)).toEqual(Array(5).fill(null));
+  });
+});
+
+describe('what is entered about a payout', () => {
+  const read = (change: Record<string, string> = {}) => {
+    const data = new FormData();
+    const typed = {
+      ...{ propertyId: 'PR1', month: '2026-12', date: '2026-12-10' },
+      ...{ amount: '$1,700.00', kept: '150', paidWith: 'CHECK', checkNumber: '1042', note: ' ' },
+    };
+    for (const [name, value] of Object.entries({ ...typed, ...change })) data.set(name, value);
+    return parsePayoutInput(data, now);
+  };
+  const problems = (change: Record<string, string>) => {
+    const parsed = read(change);
+    return parsed.ok ? null : parsed.problems;
+  };
+
+  it('is read as it was typed', () => {
+    const sent = {
+      ...{ propertyId: 'PR1', month: '2026-12', sentOn: d('2026-12-10') },
+      ...{ amountCents: 170_000, keptCents: 15_000 },
+      ...{ paidWith: 'CHECK', checkNumber: '1042', note: null },
+    };
+    expect(read()).toEqual({ ok: true, data: sent });
+    expect(read({ kept: '', paidWith: 'ZELLE', note: 'Nov and Dec' })).toEqual({
+      ok: true,
+      data: { ...sent, keptCents: 0, paidWith: 'ZELLE', checkNumber: null, note: 'Nov and Dec' },
+    });
+  });
+
+  it('needs no way when all of it was kept', () => {
+    for (const paidWith of ['', 'CHECK'])
+      expect(read({ amount: '0', kept: '1,850', paidWith })).toMatchObject({
+        ok: true,
+        data: { amountCents: 0, keptCents: 185_000, paidWith: null, checkNumber: null },
+      });
+    // With nothing kept either, there is nothing to write down.
+    for (const kept of ['', '0'])
+      expect(problems({ amount: '0', kept, paidWith: '' })).toEqual({
+        amount: 'Enter an amount, like 1,850.00.',
+      });
+  });
+
+  it('says every field that is wrong at once', () => {
+    expect(
+      problems({
+        ...{ propertyId: '', month: '', date: '', amount: '', kept: 'some', paidWith: '' },
+        note: 'n'.repeat(501),
+      }),
+    ).toEqual({
+      propertyId: 'Choose a property.',
+      month: 'Choose a month.',
+      date: 'Enter the date you sent it.',
+      amount: 'Enter an amount, like 1,850.00.',
+      kept: 'Enter an amount, like 150.00.',
+      paidWith: 'Choose how it was paid.',
+      note: 'Use up to 500 characters.',
+    });
+    expect(problems({ checkNumber: '1'.repeat(41) })).toEqual({
+      checkNumber: 'Use up to 40 characters.',
+    });
+    for (const month of ['2026-13', '2026-1', '2026-12-01', 'December'])
+      expect(problems({ month })).toEqual({ month: 'Choose a month.' });
+    for (const amount of ['-5', '1.234', 'abc']) {
+      expect(problems({ amount })).toHaveProperty('amount');
+      expect(problems({ kept: amount })).toHaveProperty('kept');
+    }
+  });
+
+  it('is for a month that has begun, and sent near it', () => {
+    expect(problems({ month: '2027-01' })).toEqual({ month: 'This month is still to come.' });
+    expect(problems({ date: '2026-12-24' })).toEqual({ date: 'This date is in the future.' });
+    // An owner may get it ahead of the month, and a payout of long ago can be added later.
+    expect(problems({ date: '2025-12-02' })).toBeNull();
+    expect(problems({ month: '2024-02', date: '2026-12-01' })).toBeNull();
+    // One digit off, like 2016 for 2026. The year 26 isn't one at all.
+    expect(problems({ date: '0026-12-10' })).toEqual({ date: 'Enter the date you sent it.' });
+    expect(problems({ date: '2016-12-10' })).toEqual({
+      date: 'This is more than a year before that month.',
+    });
   });
 });
 

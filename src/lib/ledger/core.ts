@@ -985,35 +985,48 @@ export function planRefund(
 
 // ---------------------------------------------------------------------------------------- payouts
 
+/** Money that went to an owner, and what was kept of it for a fee or for costs. */
+export type PaidOut = { id: string; amountCents: Cents; keptCents: Cents; status: string };
+
 export type PayoutPlan = {
   propertyId: string;
   month: string;
   collectedCents: Cents;
   paidOutCents: Cents;
+  keptCents: Cents;
   /** Amount still to send to the owner. */
   readyCents: Cents;
   /** Stable key: re-running the same state sends nothing new; new money yields a new key. */
   idempotencyKey: string;
 };
 
-/** Owner payout owed for a property in a month: rent collected (net of refunds) minus prior payouts. */
+/**
+ * Owner payout owed for a property in a month: rent collected (net of refunds) minus what was sent
+ * or kept of it.
+ */
 export function planOwnerPayout(input: {
   propertyId: string;
   month: string;
   payments: LedgerPayment[];
-  priorPayoutCents: Cents[];
+  /** Those of this property and month, the latest at the end. */
+  payouts: PaidOut[];
 }): PayoutPlan {
-  const { propertyId, month } = input;
+  const { propertyId, month, payouts } = input;
   const collectedCents = input.payments
     .filter((p) => p.status === 'SUCCEEDED' && p.paidAt && monthKey(p.paidAt) === month)
     .reduce((sum, p) => sum + p.amountCents, 0);
-  const paidOutCents = input.priorPayoutCents.reduce((a, b) => a + b, 0);
+  const arrived = payouts.filter(({ status }) => status !== 'failed');
+  const paidOutCents = arrived.reduce((sum, { amountCents }) => sum + amountCents, 0);
+  const keptCents = arrived.reduce((sum, { keptCents: kept }) => sum + kept, 0);
+  // The same money is sent again after a payout that failed, or that somebody put right.
+  const after = payouts.length ? `:after-${payouts[payouts.length - 1].id}` : '';
   return {
     propertyId,
     month,
     collectedCents,
     paidOutCents,
-    readyCents: Math.max(0, collectedCents - paidOutCents),
-    idempotencyKey: `payout:${propertyId}:${month}:to-${collectedCents}`,
+    keptCents,
+    readyCents: Math.max(0, collectedCents - paidOutCents - keptCents),
+    idempotencyKey: `payout:${propertyId}:${month}:to-${collectedCents}${after}`,
   };
 }

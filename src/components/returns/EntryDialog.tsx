@@ -24,6 +24,7 @@ export function EntryDialog<
   Saved extends { saved: true } = { saved: true },
 >({
   noun,
+  adding = { verb: 'Add', done: 'added' },
   id,
   request,
   removing,
@@ -38,10 +39,12 @@ export function EntryDialog<
 }: {
   /** What it is, in lower case: "mortgage". */
   noun: string;
+  /** What is done with a new one, when it isn't added. */
+  adding?: { verb: string; done: string };
   /** Null for a new one. */
   id: string | null;
   /** What a link has in its address to open this form: "mortgage" in `?mortgage=new`. */
-  request: string;
+  request?: string;
   /** Said before it is removed. */
   removing?: string;
   ending?: Ending;
@@ -67,7 +70,7 @@ export function EntryDialog<
 
   // Either way the address stops asking for the form, so that reloading does not open it again.
   const close = () => {
-    const address = withoutRequest(request);
+    const address = request && withoutRequest(request);
     if (address) window.history.replaceState(null, '', address);
     onClose();
   };
@@ -77,7 +80,7 @@ export function EntryDialog<
     const said = { message: result, tone: 'success', action, duration: action && 10_000 } as const;
     toast.push(more ?? said);
     // By the router here: a refresh right after replaceState never reaches the page.
-    const address = withoutRequest(request);
+    const address = request && withoutRequest(request);
     if (address) router.replace(address, { scroll: false });
     router.refresh();
   };
@@ -88,7 +91,7 @@ export function EntryDialog<
     onRemove,
     ending,
     onSaved: (data, saved) =>
-      done(`${Noun} ${id ? 'saved' : 'added'}`, afterwards?.(data), tell?.(saved)),
+      done(`${Noun} ${id ? 'saved' : adding.done}`, afterwards?.(data), tell?.(saved)),
     onRemoved: (words) => done(words.done),
   });
 
@@ -98,7 +101,7 @@ export function EntryDialog<
       <Dialog
         open
         onClose={close}
-        title={`${id ? 'Edit' : 'Add'} ${noun}`}
+        title={`${id ? 'Edit' : adding.verb} ${noun}`}
         size={size}
         footer={
           <>
@@ -114,7 +117,7 @@ export function EntryDialog<
             )}
             <Button onClick={close}>Cancel</Button>
             <Button type="submit" form={formId} variant="primary" disabled={pending}>
-              {pending ? 'Saving…' : id ? 'Save' : `Add ${noun}`}
+              {pending ? 'Saving…' : id ? 'Save' : `${adding.verb} ${noun}`}
             </Button>
           </>
         }
@@ -155,10 +158,12 @@ export type EntryProperty = { id: string; name: string };
 export function PropertyField({
   properties,
   chosen = '',
+  onChoose,
   error,
 }: {
   properties: EntryProperty[];
   chosen?: string;
+  onChoose?: (id: string) => void;
   error?: string;
 }) {
   if (properties.length === 1)
@@ -170,7 +175,12 @@ export function PropertyField({
     );
   return (
     <Field label="Property" error={error}>
-      <Select name="propertyId" defaultValue={chosen} required>
+      <Select
+        name="propertyId"
+        defaultValue={chosen}
+        onChange={(event) => onChoose?.(event.target.value)}
+        required
+      >
         <option value="" disabled>
           Choose a property
         </option>

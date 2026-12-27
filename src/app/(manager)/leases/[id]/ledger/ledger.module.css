@@ -53,6 +53,11 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .caption {
   display: flex;
   flex-wrap: wrap;

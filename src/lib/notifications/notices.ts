@@ -2,7 +2,9 @@ import { asPayments, type AutopayTurn } from '@/lib/autopay/plan';
 import { endsWithin, type LeaseTermName } from '@/lib/leases/current';
 import {
   computeBalance,
+  dueBy,
   graceEnd,
+  isLeaseRent,
   isOverdue,
   lateFeeKey,
   onItsWay,
@@ -78,7 +80,10 @@ export type NoticeLedger = {
 export type RentNotice = {
   /** What the email is remembered by, so that it goes out once. */
   key: string;
+  /** When the rent is due, which says what month it is for. */
   due: Date;
+  /** The day they are asked to pay it by: the same, unless they have more time. */
+  by: Date;
   cents: Cents;
   /** Something besides this rent, and the late fee for it, is part of what is to pay. */
   more: boolean;
@@ -93,8 +98,11 @@ const total = (allocations: ChargeAllocation[]) =>
 /** Whoever has said when they leave is not written to about rent for after that day. */
 const askedFor = ({ moveOutDate }: LeaseTerms, charges: LedgerCharge[]) =>
   moveOutDate
-    ? charges.filter(({ kind, dueDate }) => kind !== 'RENT' || dueDate <= moveOutDate)
+    ? charges.filter((charge) => !isLeaseRent(charge) || charge.dueDate <= moveOutDate)
     : charges;
+/** The same rent is news again once there is more time to pay it. */
+const keyOf = (name: string, { payBy }: LedgerCharge) =>
+  payBy ? `${name}:${payBy.toISOString().slice(0, 10)}` : name;
 
 /**
  * Rent that is due today or in the next days, with whatever else is due on that day. What autopay is
@@ -110,20 +118,26 @@ export function rentDueSoon(
   const ahead = planRentCharges(terms, charges, payments, until);
   const asked = askedFor(terms, [...charges, ...ahead]);
   const open = (paid: LedgerPayment[]) =>
-    unpaid(asked, paid, until).filter(({ charge }) => charge.dueDate >= startOfUtcDay(now));
-  const rent = open(payments).find(({ charge }) => charge.kind === 'RENT')?.charge;
+    unpaid(asked, paid, until).filter(({ charge }) => {
+      const by = dueBy(charge);
+      return by >= startOfUtcDay(now) && by <= until;
+    });
+  const rent = open(payments).find(({ charge }) => isLeaseRent(charge))?.charge;
   if (!rent) return null;
   const { dueDate: due, description, id } = rent;
-  const onDay = ({ dueDate }: { dueDate: Date }) => dueDate.getTime() === due.getTime();
-  const planned = autopay.filter(onDay);
-  const left = open([...payments, ...asPayments(planned)]).filter(({ charge }) => onDay(charge));
+  const by = dueBy(rent);
+  const planned = autopay.filter(({ dueDate }) => dueDate.getTime() === due.getTime());
+  const left = open([...payments, ...asPayments(planned)]).filter(
+    ({ charge }) => dueBy(charge).getTime() === by.getTime(),
+  );
   const cents = total(left);
   const autopayCents = planned.reduce((sum, turn) => sum + turn.cents, 0);
   const rest = left.find(({ charge }) => charge === rent);
   const fee = fees && rest && monthOf(rent) && feeAhead(fees, rest);
   return {
-    key: `rent_due:${description ?? id}`,
+    key: keyOf(`rent_due:${description ?? id}`, rent),
     due,
+    by,
     cents,
     more: cents > (rest?.outstandingCents ?? 0),
     ...(autopayCents > 0 && { autopayCents }),
@@ -146,10 +160,14 @@ export function rentTurnedLate(
   const late = unpaid(asked, payments, now).filter(({ charge }) =>
     isOverdue(charge, terms.graceDays, now),
   );
-  const rent = late.filter(({ charge }) => charge.kind === 'RENT').at(-1);
+  const lastDay = ({ charge }: ChargeAllocation) => graceEnd(charge, terms.graceDays);
+  const rent = late
+    .filter(({ charge }) => isLeaseRent(charge))
+    .sort((a, b) => lastDay(a).getTime() - lastDay(b).getTime())
+    .at(-1);
   if (!rent) return null;
   const { id, dueDate: due, createdAt } = rent.charge as StoredCharge;
-  const lateFrom = daysAfter(graceEnd(due, terms.graceDays), 1);
+  const lateFrom = daysAfter(lastDay(rent), 1);
   if (lateFrom < startOfUtcDay(since) || createdAt >= lateFrom) return null;
   if (now >= daysAfter(lateFrom, LATE_NEWS_DAYS)) return null;
   const atTheTime = payments.map((payment) =>
@@ -164,8 +182,9 @@ export function rentTurnedLate(
     late.filter(({ charge }) => month && charge.description === lateFeeKey(terms.id, month)),
   );
   return {
-    key: `rent_late:${id}`,
+    key: keyOf(`rent_late:${id}`, rent.charge),
     due,
+    by: dueBy(rent.charge),
     cents,
     more: cents > rent.outstandingCents + feeCents,
     lateFrom,

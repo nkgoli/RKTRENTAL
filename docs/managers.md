@@ -274,10 +274,16 @@ name, your company and the number your tenants can call from their home page.
   your bank account and say whether it arrived. If it did not, the tenant can
   pay that rent again. **Mark as received** and **Mark as not received** change
   your answer.
-  To lower a charge or let it go, open its **Details** on the ledger and choose
-  **Edit**. **Waive** takes it down to nothing and keeps it on the ledger, so it
-  isn't charged again; **Remove** is there for what you added yourself. What it
-  was and your reason are in the lease's activity, which tenants don't see.
+  **Add charge** is for what comes on top: a lost key, a pet fee, a door that
+  has to be repaired. It is on the lease, its ledger and the property, and works
+  for a lease that is over.
+  To change a charge, open its **Details** on the ledger and choose **Edit**. Of
+  one you added yourself you can change everything, or **Remove** it. Of what the
+  lease charges you can change the amount, also of rent that is still to come,
+  and give tenants more time: it isn't late until the day under **Pay by** is
+  over. **Waive** takes it down to nothing and keeps it on the ledger, so it
+  isn't charged again. What it was and your reason are in the lease's activity,
+  which tenants don't see.
   A payment goes to rent first, then to deposits, then to fees and other
   charges.
   **Owner payouts** say what each property took in that month and what its owner

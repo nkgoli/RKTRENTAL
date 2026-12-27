@@ -90,7 +90,7 @@ export async function depositsIn(
   const held = new Map<string, Cents>();
   for (const [leaseId, own] of Map.groupBy(rows, (row) => row.leaseId)) {
     const charges = own.flatMap((row) =>
-      row.charge ? toLedgerCharge({ ...row, kind: row.charge }) : [],
+      row.charge ? toLedgerCharge({ ...row, kind: row.charge, payBy: null }) : [],
     );
     const payments = own.flatMap((row) =>
       row.charge ? [] : toLedgerPayment({ ...row, providerReference: null }),

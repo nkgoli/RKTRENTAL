@@ -174,6 +174,7 @@ describe('the months from before a ledger began', () => {
       graceDays: 5,
       rentDueDay: 1,
       rentSteps: null,
+      comingRent: null,
       status: 'ACTIVE' as const,
       moveOutDate: null,
       term: 'FIXED' as const,

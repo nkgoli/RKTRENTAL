@@ -147,6 +147,7 @@ describe('names of charges', () => {
     );
     expect(namesOf(['November rent', 'December rent'])).toBe('November and December rent');
     expect(namesOf(['Prorated June rent', 'July rent'])).toBe('Prorated June rent and July rent');
+    expect(namesOf(['December rent', 'Garage rent'])).toBe('December rent and Garage rent');
     expect(namesOf(['November rent', 'November rent', 'HVAC filter'])).toBe(
       'November rent and HVAC filter',
     );

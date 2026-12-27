@@ -135,7 +135,12 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - An online payment can have a note. Whoever settled a bank payment with the wrong answer can change it.
 - A payment can be recorded for a lease that is over although nothing is owed on it.
 - **Refund** on the rent roll takes the payment that came in last. It was the one entered last.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand` and `20261231120000_refunds_by_hand`.
+- **Edit** changes everything about a charge you added: its type, day, description and amount. Only the amount could be changed.
+- **Pay by** gives tenants more time for what the lease charges. Until that day it isn't late, no late fee is added, and autopay and emails wait for it. Tenants see it on their pages.
+- Rent that is still to come can be changed or waived ahead. It had to be charged first.
+- **Add charge** is on a lease and its ledger too, and works for a lease that is over. It was on the property's page, for running leases only.
+- What is wrong with a new charge stands beside its field, and nothing has to be typed again.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand` and `20270101000000_charges_by_hand`.
 
 ### Tenants who have a lease already
 

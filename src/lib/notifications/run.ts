@@ -175,6 +175,7 @@ async function leaseNotices(
       graceDays: true,
       rentDueDay: true,
       rentSteps: true,
+      comingRent: true,
       prorateFirstMonth: true,
       prorateLastMonth: true,
       noticeGivenAt: true,
@@ -223,7 +224,7 @@ async function leaseNotices(
       if (!rent) continue;
       const { place } = about(lease);
       const feeRate = rateIn(lease.unit.property.state);
-      const { key: eventKey, due, cents, more, autopayCents } = rent;
+      const { key: eventKey, due, by, cents, more, autopayCents } = rent;
       const replyTo = answers('MONEY', on.RENT_DUE.by);
       const paying = turns.filter(
         (turn) => turn.cents > 0 && turn.dueDate.getTime() === due.getTime(),
@@ -242,6 +243,7 @@ async function leaseNotices(
               ...reader,
               place,
               due,
+              by,
               on: takenOn(turn, now),
               amount: formatUsd(turn.cents),
               cardFee: dollars(cardFeeCents(method, turn.cents, feeRate)),
@@ -266,6 +268,7 @@ async function leaseNotices(
             ...reader,
             place,
             due,
+            by,
             amount: formatUsd(cents),
             more,
             autopay: dollars(autopayCents ?? 0),
@@ -292,7 +295,7 @@ async function leaseNotices(
       : [];
     for (const { lease, rent } of late) {
       const { tenants, place } = about(lease);
-      const { key, due, cents, more, lateFrom, feeCents } = rent;
+      const { key, by, cents, more, lateFrom, feeCents } = rent;
       const fee = feeCents ? formatUsd(feeCents) : undefined;
       notices.push({
         kind: 'RENT_LATE',
@@ -306,7 +309,7 @@ async function leaseNotices(
           ),
         replyTo: answers('MONEY', on.RENT_LATE.by),
         content: (reader) =>
-          rentLateMail({ ...reader, place, due, amount: formatUsd(cents), more, fee }),
+          rentLateMail({ ...reader, place, due: by, amount: formatUsd(cents), more, fee }),
       });
     }
   }

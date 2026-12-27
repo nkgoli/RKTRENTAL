@@ -7,6 +7,7 @@ import {
   planRentCharges,
   planSetupCharges,
   ensureLeaseSetupCharges,
+  missingFirstRent,
   previewScheduledCharges,
   prorateFirstMonth,
   prorateLastMonth,
@@ -58,6 +59,26 @@ describe('first-month proration', () => {
 
   it('returns nothing for zero rent', () => {
     expect(prorateFirstMonth(d('2027-05-15'), 0)).toBeNull();
+  });
+});
+
+describe('rent for the first days', () => {
+  it('is missing until the lease has charged it, whatever was added by hand', () => {
+    const lease = {
+      id: 'L',
+      startDate: d('2027-05-15'),
+      endDate: d('2028-05-14'),
+      monthlyRentCents: 185_000,
+      rentDueDay: 1,
+      steps: null,
+    };
+    const beside = (description: string | null) =>
+      missingFirstRent(lease, [{ kind: 'RENT', dueDate: d('2027-05-20'), description }])
+        ?.amountCents;
+    expect(beside('Two more nights')).toBe(101_452);
+    expect(beside(null)).toBe(101_452);
+    // The days since the 20th are charged, and five are left.
+    expect(beside('prorated:L:2027-05-20')).toBe(29_839);
   });
 });
 

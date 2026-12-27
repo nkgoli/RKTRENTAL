@@ -42,7 +42,8 @@ for (const [width, height] of [
     // Two months of rent. This month's is late once its days of grace are over.
     const { graceDays } = await db.lease.findUniqueOrThrow({ where: { id: late.id } });
     const now = new Date();
-    const both = isPastGrace(new Date(`${monthKey(now)}-01`), graceDays, now);
+    const dueDate = new Date(`${monthKey(now)}-01`);
+    const both = isPastGrace({ dueDate }, graceDays, now);
     await expect(rows('Now').nth(1)).toContainText(both ? '$3,700 late' : '$1,850 late');
     const month = page.getByRole('complementary', { name: / rent$/ });
     await expect(month).toContainText('of $5,550');

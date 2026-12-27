@@ -5,6 +5,7 @@ import { FileLinks } from '@/components/lease-signing/FileLinks';
 import signingStyles from '@/components/lease-signing/signing.module.css';
 import look from '@/components/look/look.module.css';
 import { ChooseOwner } from '@/components/owners/ChooseOwner';
+import { AddCharge } from '@/components/payments/ChargeDialog';
 import { RentLedger, RentLedgerRows } from '@/components/payments/RentLedger';
 import {
   nextCharges,
@@ -38,7 +39,7 @@ import { dateInput } from '@/lib/leases/core';
 import { leavingDates } from '@/lib/leases/close';
 import { goesOn, neverStarted, nextStart, spanOf } from '@/lib/leases/current';
 import { loadEnding } from '@/lib/leases/ended';
-import { payableLeases } from '@/lib/ledger/received';
+import { leaseName, payableLeases } from '@/lib/ledger/received';
 import { formatMoney } from '@/lib/ledger/statement';
 import { changeText, comingRent, daysToChoose, rentToday } from '@/lib/ledger/steps';
 import { rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
@@ -1055,12 +1056,17 @@ export default async function LeaseDetailPage({
                 balanceCents={ledger.balanceCents}
                 lastPayment={lastPayment}
                 actions={
-                  <GoLink
-                    href={paymentsHref}
-                    label={`Payments: open ${lease.unit.isImplicit ? 'property' : 'unit'} Payments to create charges and send reminders`}
-                  >
-                    Payments
-                  </GoLink>
+                  <>
+                    <GoLink
+                      href={paymentsHref}
+                      label={`Payments: open ${lease.unit.isImplicit ? 'property' : 'unit'} Payments to send reminders`}
+                    >
+                      Payments
+                    </GoLink>
+                    {!isDraft && (
+                      <AddCharge leases={[{ id: lease.id, label: leaseName(lease), active }]} />
+                    )}
+                  </>
                 }
                 notes={ledgerNotes}
                 footer={

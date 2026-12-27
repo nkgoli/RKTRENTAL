@@ -1,4 +1,3 @@
-import { NoticeToast } from '@/components/ui/Toast';
 import { db } from '@/lib/db/client';
 import { ensureRentCharges, loadPropertyLedger, summarizeUnits } from '@/lib/ledger';
 import { onlineLabel, providerOf } from '@/lib/payments/provider';
@@ -13,15 +12,6 @@ import {
 import { PaymentsBoard, type BoardGroup } from './PaymentsBoard';
 import styles from './leasing.module.css';
 
-const notices: Record<string, { tone: 'success' | 'warning'; text: string }> = {
-  'invalid-amount': { tone: 'warning', text: 'Enter an amount greater than zero, like 1,850.00.' },
-  'charge-created': { tone: 'success', text: 'Charge created.' },
-  'charge-invalid': {
-    tone: 'warning',
-    text: 'The charge could not be created. Check the type, description, date and amount.',
-  },
-};
-
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Rent ledger for one property (and optionally one unit) with balance summary and charge/payment actions. */
@@ -30,7 +20,6 @@ export async function PaymentsPanel({
   scope,
   recording,
   recordLeaseId,
-  notice,
   remindersHref,
 }: {
   organizationId: string;
@@ -38,7 +27,6 @@ export async function PaymentsPanel({
   recording: boolean;
   /** Lease the caller asked to record a payment for; validated against this scope's active leases. */
   recordLeaseId?: string;
-  notice?: string;
   remindersHref?: string;
 }) {
   const now = new Date();
@@ -53,7 +41,6 @@ export async function PaymentsPanel({
         }),
   ]);
   const summary = unitCount > 1 ? summarizeUnits(ledger.groups) : null;
-  const message = notice ? notices[notice] : undefined;
 
   const groups: BoardGroup[] = ledger.groups.map((group) => ({
     leaseId: group.leaseId,
@@ -85,12 +72,6 @@ export async function PaymentsPanel({
 
   return (
     <section className={styles.panel} aria-label="Payments">
-      {message && (
-        <NoticeToast
-          tone={message.tone === 'warning' ? 'error' : 'success'}
-          message={message.text}
-        />
-      )}
       <PaymentsBoard
         key={`${scope.propertyId}:${scope.unitId ?? 'all'}:${recordLeaseId ?? ''}`}
         propertyId={scope.propertyId ?? ''}
@@ -125,7 +106,6 @@ export async function PaymentsPanel({
         }
         openRecord={recording}
         recordLeaseId={recordLeaseId}
-        today={now.toISOString().slice(0, 10)}
       />
     </section>
   );

@@ -3,6 +3,7 @@ import { newId } from '@/lib/new-id';
 import {
   centsToDecimal,
   dayBefore,
+  dayOf,
   dueDateIn,
   lateFeeKey,
   rentMonthOn,
@@ -26,6 +27,8 @@ export type RentRow = {
   amount: string;
   originalAmount: string | null;
   dueDate: string;
+  /** More time to pay it. What was kept before the app had that doesn't say. */
+  payBy?: string | null;
   coversThrough: string | null;
   description: string;
   automatic: boolean;
@@ -41,12 +44,11 @@ export type TakenRent = {
   at: string;
 };
 
-const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 const money = (value: { toString(): string }) => centsToDecimal(toCents(value));
 
 /** The charge as a row, or null for anything that isn't rent of the lease or a late fee for it. */
 export function rentRow(charge: Charge): RentRow | null {
-  const { id, kind, description, dueDate, coversThrough, originalAmount } = charge;
+  const { id, kind, description, dueDate, payBy, coversThrough, originalAmount } = charge;
   const { amount, automatic, createdAt, leaseId } = charge;
   const isFee = kind === 'LATE_FEE' && description?.startsWith(`late-fee:${leaseId}:`);
   if (!isFee && !(kind === 'RENT' && /^(rent|prorated):/.test(description ?? ''))) return null;
@@ -56,6 +58,7 @@ export function rentRow(charge: Charge): RentRow | null {
     amount: money(amount),
     originalAmount: originalAmount && money(originalAmount),
     dueDate: dayOf(dueDate),
+    payBy: payBy && dayOf(payBy),
     coversThrough: coversThrough && dayOf(coversThrough),
     description: description!,
     automatic,
@@ -70,6 +73,7 @@ export const chargeOf = (leaseId: string, row: RentRow): LedgerCharge => ({
   amountCents: toCents(row.amount),
   originalCents: row.originalAmount === null ? null : toCents(row.originalAmount),
   dueDate: new Date(row.dueDate),
+  payBy: row.payBy ? new Date(row.payBy) : null,
   coversThrough: row.coversThrough === null ? null : new Date(row.coversThrough),
   description: row.description,
   depositReturnId: null,
@@ -80,8 +84,9 @@ export const newRow = (rent: NewCharge, now: Date): RentRow => ({
   id: newId(),
   kind: rent.kind,
   amount: centsToDecimal(rent.amountCents),
-  originalAmount: null,
+  originalAmount: rent.originalCents === undefined ? null : centsToDecimal(rent.originalCents),
   dueDate: dayOf(rent.dueDate),
+  payBy: rent.payBy ? dayOf(rent.payBy) : null,
   coversThrough: rent.coversThrough ? dayOf(rent.coversThrough) : null,
   description: rent.description,
   automatic: false,
@@ -129,7 +134,7 @@ export function withTaken(
   };
   /** Nobody is late with rent whose last day to pay went by while the app didn't ask for it. */
   const asked = ({ was, at }: TakenRent): RentRow => {
-    const last = dayOf(lastDayToPay(lease, new Date(was.dueDate)));
+    const last = dayOf(lastDayToPay(lease, chargeOf(lease.id, was)));
     const turnedLate = at.slice(0, 10) <= last && dayOf(now) > last;
     return turnedLate ? { ...was, createdAt: now.toISOString() } : was;
   };
@@ -141,7 +146,10 @@ export function withTaken(
     const isCharged = others.some(
       (other) => other.dueDate <= until(was) && until(other) >= was.dueDate,
     );
-    if (!isCharged && (left || begins(was, others))) back.set(was.id, left ? was : asked(one));
+    // More time to pay is for what is left of it as well.
+    const { payBy } = stored.get(was.id) ?? was;
+    if (!isCharged && (left || begins(was, others)))
+      back.set(was.id, left ? { ...was, payBy } : asked(one));
   }
   const fees = new Set([...back.values()].map((row) => feeKeyOf(lease.id, row)));
   for (const one of inOrder) {

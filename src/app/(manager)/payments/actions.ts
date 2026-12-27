@@ -4,13 +4,15 @@ import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { requireArea } from '@/lib/auth/access';
 import { applyLateFee, monthKey, refundPayment, runOwnerPayouts, type Cents } from '@/lib/ledger';
-import { ChargeChangeError, changeCharge, removeCharge } from '@/lib/ledger/charges';
+import { addCharge, ChargeChangeError, changeCharge, endCharge } from '@/lib/ledger/charges';
 import { leasesToMoveTo, movePayment } from '@/lib/ledger/moved';
 import {
   parseChargeInput,
+  parseNewCharge,
   parseNote,
   parsePaymentInput,
   parsePayoutInput,
+  parseReason,
   parseRefundAmount,
   parseRefundInput,
   parseReturnInput,
@@ -211,37 +213,48 @@ export type SaveChargeResult = { saved: true } | { problems: ChargeProblems; mes
 async function changing(change: () => Promise<void>): Promise<SaveChargeResult> {
   try {
     await change();
-    return { saved: true };
+    return SAVED;
   } catch (error) {
-    if (error instanceof ChargeChangeError) return { problems: {}, message: error.message };
-    throw error;
+    if (!(error instanceof ChargeChangeError)) throw error;
+    return error.field
+      ? { problems: { [error.field]: error.message } }
+      : { problems: {}, message: error.message };
   }
 }
 
-/** Keeps what a manager made of a charge. An amount of nothing waives it. */
+/** Adds a charge to a lease, or keeps what a manager made of one. An amount of nothing waives it. */
 export async function saveChargeAction(
-  chargeId: string,
+  chargeId: string | null,
   data: FormData,
 ): Promise<SaveChargeResult> {
   const session = await requireArea('MONEY');
+  if (chargeId === null) {
+    const leaseId = text(data, 'leaseId');
+    const parsed = parseNewCharge(data);
+    const noLease: ChargeProblems = leaseId ? {} : { leaseId: 'Choose a lease.' };
+    if (!parsed.ok || !leaseId)
+      return { problems: { ...noLease, ...(parsed.ok ? {} : parsed.problems) } };
+    return changing(() => addCharge(session, { leaseId, key: keyOf(data) }, parsed.data));
+  }
   const parsed = parseChargeInput(data);
   if (!parsed.ok) return { problems: parsed.problems };
-  const was = Number(text(data, 'was'));
-  return changing(() => changeCharge(session, chargeId, { ...parsed.data, was }));
+  const was = text(data, 'was');
+  return changing(() => changeCharge(session, String(chargeId), { ...parsed.data, was }));
 }
 
-/** Takes a charge off that was added by hand. */
-export async function removeChargeAction(
+/** Takes a charge off that was added by hand, and waives one of the lease. */
+export async function endChargeAction(
   chargeId: string,
-  data: FormData,
-): Promise<SaveChargeResult> {
+  seen: { was: string; reason: string },
+): Promise<{ message?: string }> {
   const session = await requireArea('MONEY');
-  const parsed = parseChargeInput(data);
-  if (!parsed.ok) return { problems: parsed.problems };
-  const { reason } = parsed.data;
-  return changing(() =>
-    removeCharge(session, chargeId, { was: Number(text(data, 'was')), reason }),
+  const reason = parseReason(seen.reason);
+  if (!reason.ok) return { message: reason.problems.reason };
+  const was = String(seen.was);
+  const ended = await changing(() =>
+    endCharge(session, String(chargeId), { was, reason: reason.data }),
   );
+  return 'problems' in ended ? { message: ended.message } : {};
 }
 
 export async function applyLateFeeAction(data: FormData) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LedgerPayment, RentSchedule } from '@/lib/ledger/core';
+import { readComing, type LedgerPayment, type RentSchedule } from '@/lib/ledger/core';
 import {
   endsSoon,
   noticeRecipients,
@@ -59,6 +59,7 @@ describe('rent that is due soon', () => {
     const january = {
       key: 'rent_due:rent:lease:2027-01',
       due: day('2027-01-01'),
+      by: day('2027-01-01'),
       cents: 185_000,
       more: false,
     };
@@ -118,6 +119,39 @@ describe('rent that is due soon', () => {
     expect(fee({ fees: null })).toBeUndefined();
   });
 
+  it('waits for the day that they can pay it by, and says that one', () => {
+    const later = (payBy: string) => ({ ...december, payBy: day(payBy) });
+    const of = (now: string, payBy: string, over: Partial<NoticeLedger> = {}) =>
+      soon(now, { charges: [later(payBy)], payments: [], ...over });
+    const until = {
+      ...{ key: 'rent_due:rent:lease:2026-12:2026-12-20', due: day('2026-12-01') },
+      ...{ by: day('2026-12-20'), cents: 185_000, more: false },
+    };
+    for (const now of ['2026-11-30', '2026-12-01', '2026-12-16', '2026-12-21'])
+      expect(of(now, '2026-12-20')).toBeNull();
+    for (const now of ['2026-12-17', '2026-12-20']) expect(of(now, '2026-12-20')).toEqual(until);
+    // Given more time again, it is news again.
+    expect(of('2026-12-20', '2026-12-22')?.key).toBe('rent_due:rent:lease:2026-12:2026-12-22');
+    expect(of('2026-12-17', '2026-12-20', { payments: [paid(185_000)] })).toBeNull();
+    // What else is to be paid by that day comes with it, and nothing that is due sooner.
+    const other = (due: string) =>
+      charge(due, { kind: 'OTHER', amountCents: 9_900, description: 'Lost key' });
+    const with_ = (due: string) =>
+      of('2026-12-17', '2026-12-20', { charges: [later('2026-12-20'), other(due)] });
+    expect(with_('2026-12-20')).toMatchObject({ cents: 194_900, more: true });
+    expect(with_('2026-12-19')).toMatchObject({ cents: 185_000, more: false });
+    // Also where the ledger has yet to add it.
+    const coming = readComing({ 'rent:lease:2027-01': { amount: '1700.00', payBy: '2027-01-15' } });
+    const ahead = { terms: { ...terms, coming } };
+    expect(soon('2026-12-30', ahead)).toBeNull();
+    expect(soon('2027-01-12', ahead)).toMatchObject({ by: day('2027-01-15'), cents: 170_000 });
+  });
+
+  it('is about rent of the lease, not about what somebody called rent', () => {
+    const byHand = charge('2026-12-30', { description: 'Garage' });
+    expect(soon('2026-12-28', { charges: [december, byHand] })).toBeNull();
+  });
+
   it('leaves older debts to the email about late rent', () => {
     expect(soon('2026-12-29', { payments: [] })).toMatchObject({ cents: 185_000, more: false });
   });
@@ -150,9 +184,25 @@ describe('rent that turned late', () => {
     expect(late('2026-12-07')).toEqual({
       key: 'rent_late:RENT 2026-12-01',
       due: day('2026-12-01'),
+      by: day('2026-12-01'),
       cents: 185_000,
       more: false,
       lateFrom: day('2026-12-07'),
+    });
+  });
+
+  it('is announced from the day after somebody could still pay it', () => {
+    const later = { ...december, payBy: day('2026-12-15') };
+    expect(late('2026-12-15', { charges: [later] })).toBeNull();
+    expect(late('2026-12-16', { charges: [later] })).toEqual({
+      key: 'rent_late:RENT 2026-12-01:2026-12-15',
+      ...{ due: day('2026-12-01'), by: day('2026-12-15') },
+      ...{ cents: 185_000, more: false, lateFrom: day('2026-12-16') },
+    });
+    // November was given longer than December: that is the one that turned late now.
+    const november = { ...charge('2026-11-01'), payBy: day('2026-12-15') };
+    expect(late('2026-12-16', { charges: [november, december] })).toMatchObject({
+      ...{ due: day('2026-11-01'), cents: 370_000, more: true, lateFrom: day('2026-12-16') },
     });
   });
 

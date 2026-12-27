@@ -368,6 +368,13 @@ describe('emails that go out by themselves', () => {
     expect(rentDueMail({ ...mail, more: false, autopay: '$925' }).text).toEqual([
       'Your January rent is due on January 15. Autopay pays $925 of it.',
     ]);
+    // Given more time, it is still the rent for its month.
+    expect(rentDueMail({ ...mail, by: day('2027-02-05'), more: false })).toMatchObject({
+      subject: 'Rent for Maple Court · Unit 2A is due February 5',
+      heading: 'Rent is due February 5',
+      text: ['Your January rent is due on February 5.'],
+      facts: expect.arrayContaining([{ label: 'Due', value: 'February 5, 2027' }]),
+    });
     // Where a late fee comes by itself, it says how much and after which day.
     const fee = { amount: '$75', after: day('2027-01-20') };
     expect(rentDueMail({ ...mail, more: false, fee }).facts?.at(-1)).toEqual({
@@ -606,6 +613,10 @@ describe('emails about autopay', () => {
       text: ['It is for your February rent. You don’t have to do anything.'],
       action: { label: 'See autopay' },
       mark: 'way',
+    });
+    expect(autopayDueMail({ ...soon, by: day('2027-02-10') })).toMatchObject({
+      text: ['It is for your February rent. You don’t have to do anything.'],
+      facts: expect.arrayContaining([{ label: 'Due', value: 'February 10, 2027' }]),
     });
     expect(autopayDueMail({ ...soon, left: '$300' })).toMatchObject({
       text: ['It is for your February rent. $300 is left to pay.'],

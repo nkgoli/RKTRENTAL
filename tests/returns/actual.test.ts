@@ -537,6 +537,12 @@ describe('unknown, partial and zero observations', () => {
     expect(noReceipts.income.confirmedRent.coverage.gaps.join(' ')).toMatch(
       /2026-02-01 – 2026-03-31/,
     );
+    // Rent that was added by hand doesn't say that the month was charged.
+    const byHand = { ...rent('c2', '2026-02'), description: 'Garage' };
+    const beside = computeActualReturns(
+      input({ charges: [rent('c1', '2026-01'), byHand], payments: [] }),
+    );
+    expect(beside.income.confirmedRent.coverage).toEqual(noReceipts.income.confirmedRent.coverage);
     // Recorded receipts stay visible as an observed total, flagged partial.
     const observed = computeActualReturns(input({ charges: [rent('c1', '2026-01')] }));
     expect(observed.income.confirmedRent).toMatchObject({

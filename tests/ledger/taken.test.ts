@@ -71,16 +71,21 @@ describe('the rent a lease keeps', () => {
     const changed = {
       ...charge,
       ...{ originalAmount: '1500', amount: '774.19', coversThrough: d('2026-12-16') },
+      payBy: d('2026-12-20'),
     } as unknown as Charge;
     const kept = rentRow(changed)!;
     expect(kept).toMatchObject({
       ...{ amount: '774.19', originalAmount: '1500.00', coversThrough: '2026-12-16' },
+      payBy: '2026-12-20',
     });
     expect(chargeOf(LEASE, kept)).toEqual({
       ...{ id: 'charge-1', leaseId: LEASE, kind: 'RENT', amountCents: 77_419 },
       ...{ originalCents: 150_000, dueDate: d('2026-12-01'), coversThrough: d('2026-12-16') },
-      ...{ description: rentKey(LEASE, '2026-12'), depositReturnId: null },
+      ...{ payBy: d('2026-12-20'), description: rentKey(LEASE, '2026-12'), depositReturnId: null },
     });
+    // What was kept before anybody could be given more time doesn't say.
+    delete kept.payBy;
+    expect(chargeOf(LEASE, kept).payBy).toBeNull();
   });
 
   it('holds late fees for its own rent, and nothing else', () => {
@@ -139,6 +144,18 @@ describe('rent put back', () => {
     const half = cut(november, '750.00', '2026-11-15');
     const taken = [off(december), off(november, { amount: '750.00', coversThrough: '2026-11-15' })];
     expect(again(taken, [october, half])).toEqual([october, november, december]);
+  });
+
+  it('can still be paid as late as somebody said since', () => {
+    const left = { amount: '750.00', coversThrough: '2026-11-15' };
+    const half = cut(november, '750.00', '2026-11-15');
+    const until = (payBy: string | null) => ({ ...november, payBy });
+    expect(again([off(november, left)], [{ ...half, payBy: '2026-12-10' }])).toEqual([
+      until('2026-12-10'),
+    ]);
+    expect(again([off(until('2026-12-10'), left)], [{ ...half, payBy: null }])).toEqual([
+      until(null),
+    ]);
   });
 
   it('leaves alone what somebody changed since', () => {

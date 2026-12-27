@@ -30,11 +30,12 @@ import { activateLease } from '@/lib/leases/service';
 import { updateLeaseTerms } from '@/lib/leases/terms';
 import { sendOffer } from '@/lib/leasing/offers';
 import { chooseApplicant } from '@/lib/leasing/applicants';
-import { addMonths, ensureRentCharges, monthKey } from '@/lib/ledger';
+import { addMonths, ensureRentCharges, leaseLedger, monthKey } from '@/lib/ledger';
 import { setLateFees } from '@/lib/ledger/automatic-fees';
 import { toCents } from '@/lib/ledger/core';
 import { recordRefund } from '@/lib/ledger/refunds-by-hand';
 import { markReturned } from '@/lib/ledger/returned';
+import { homeLeases } from '@/lib/ledger/store';
 import { openHome } from '@/lib/listings/offered';
 import { askQuestion } from '@/lib/listings/questions';
 import { saveListing } from '@/lib/listings/store';
@@ -1050,6 +1051,14 @@ export async function completeLandlord(
   const reminded = await reminders.dispatch(boss, (await remind(neighbor)).id, randomUUID());
   const { id: preview } = await remind(signed);
   const mail = await client.emailDelivery.findFirstOrThrow({ where: own, orderBy: { id: 'asc' } });
+  const { rows } = leaseLedger(
+    await client.lease.findUniqueOrThrow({
+      where: { id: signed },
+      include: { charges: true, payments: true, unit: { select: { leases: homeLeases } } },
+    }),
+    now,
+  );
+  const ahead = rows.findLast(({ derived }) => derived)!;
 
   return {
     organizationId,
@@ -1082,7 +1091,10 @@ export async function completeLandlord(
     payment: { card, check, bank, bounced },
     refund,
     payout,
-    charge: { extra, was: String(Math.round(Number(amount(130)) * 100)) },
+    charge: {
+      ...{ extra, was: rows.find(({ chargeId }) => chargeId === extra)!.stamp },
+      ...{ ahead: ahead.chargeId!, aheadWas: ahead.stamp },
+    },
     method: { card: savedCard, bank: savedBank },
     expense,
     repeating,

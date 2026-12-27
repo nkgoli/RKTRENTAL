@@ -143,6 +143,7 @@ export async function reopenLease(
         signedAt: null,
         monthlyFrom: null,
         takenRent: Prisma.DbNull,
+        comingRent: Prisma.DbNull,
       },
     });
     const others = await tx.lease.count({

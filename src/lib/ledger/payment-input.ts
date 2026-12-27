@@ -1,13 +1,15 @@
 import { parseIsoDate, type FormLike } from '@/lib/tenants/validation';
 import {
+  isReservedDescription,
   monthKey,
   monthStart,
   startOfUtcDay,
   toCents,
   type Cents,
+  type ChargeKindName,
   type PaidWithName,
 } from './core';
-import { isNumbered, PAID_WITH } from './statement';
+import { CHARGE_KINDS, isNumbered, PAID_WITH } from './statement';
 
 /** What a manager enters about money that came in outside the app. */
 export type PaymentInput = {
@@ -215,18 +217,78 @@ export function parsePayoutInput(
   };
 }
 
+export type ChargeField =
+  'leaseId' | 'kind' | 'date' | 'description' | 'amount' | 'payBy' | 'reason';
+export type ChargeProblems = Partial<Record<ChargeField, string>>;
+
+/** What a manager says about a charge of their own. The lease says it about the ones that it makes. */
+export type OwnCharge = {
+  kind: ChargeKindName;
+  description: string | null;
+  dueDate: Date;
+};
+
+function readOwn(form: FormLike): { own: OwnCharge | null; problems: ChargeProblems } {
+  const text = (name: string) => String(form.get(name) ?? '').trim();
+  const problems: ChargeProblems = {};
+  const kind = text('kind') as ChargeKindName;
+  if (!Object.hasOwn(CHARGE_KINDS, kind)) problems.kind = 'Choose a type.';
+  const description = text('description');
+  // A fee can be for anything. The others say what they are.
+  if (!description && kind === 'OTHER') problems.description = 'Say what it is for.';
+  if (description.length > 200) problems.description = 'Use up to 200 characters.';
+  else if (isReservedDescription(description)) problems.description = 'Choose another description.';
+  const dueDate = parseIsoDate(text('date'));
+  if (!dueDate) problems.date = 'Enter the day it is due.';
+  const own = dueDate && { kind, description: description || null, dueDate };
+  return { own, problems };
+}
+
+/** A charge that a manager adds to a lease. */
+export type NewChargeInput = OwnCharge & { amountCents: Cents };
+
+export function parseNewCharge(
+  form: FormLike,
+): { ok: true; data: NewChargeInput } | { ok: false; problems: ChargeProblems } {
+  const { own, problems } = readOwn(form);
+  const amountCents = parseDollars(String(form.get('amount') ?? ''));
+  if (!amountCents) problems.amount = 'Enter an amount, like 150.00.';
+  if (!own || !amountCents || Object.keys(problems).length) return { ok: false, problems };
+  return { ok: true, data: { ...own, amountCents } };
+}
+
+/** Why a charge is changed or goes. */
+export function parseReason(
+  value: unknown,
+): { ok: true; data: string | null } | { ok: false; problems: ChargeProblems } {
+  const reason = String(value ?? '').trim();
+  return reason.length > NOTE_LENGTH
+    ? { ok: false, problems: { reason: `Use up to ${NOTE_LENGTH} characters.` } }
+    : { ok: true, data: reason || null };
+}
+
 /** What a manager makes of a charge. Nothing at all waives it. */
-export type ChargeInput = { amountCents: Cents; reason: string | null };
-export type ChargeProblems = Partial<Record<'amount' | 'reason', string>>;
+export type ChargeInput = {
+  amountCents: Cents;
+  reason: string | null;
+  /** What else they change of one that they added. */
+  own: OwnCharge | null;
+  /** More time to pay one that the lease makes. */
+  payBy: Date | null;
+};
 
 export function parseChargeInput(
   form: FormLike,
 ): { ok: true; data: ChargeInput } | { ok: false; problems: ChargeProblems } {
-  const problems: ChargeProblems = {};
+  const { own, problems } = form.get('kind') === null ? { own: null, problems: {} } : readOwn(form);
   const amountCents = parseAmount(String(form.get('amount') ?? ''));
   if (amountCents === null) problems.amount = 'Enter an amount, like 1,850.00.';
-  const reason = String(form.get('reason') ?? '').trim();
-  if (reason.length > 500) problems.reason = 'Use up to 500 characters.';
-  if (amountCents === null || problems.reason) return { ok: false, problems };
-  return { ok: true, data: { amountCents, reason: reason || null } };
+  const day = String(form.get('payBy') ?? '').trim();
+  const payBy = day ? parseIsoDate(day) : null;
+  if (day && !payBy) problems.payBy = 'Enter a valid date.';
+  const reason = parseReason(form.get('reason'));
+  if (!reason.ok) Object.assign(problems, reason.problems);
+  if (!reason.ok || amountCents === null || Object.keys(problems).length)
+    return { ok: false, problems };
+  return { ok: true, data: { amountCents, reason: reason.data, own, payBy } };
 }

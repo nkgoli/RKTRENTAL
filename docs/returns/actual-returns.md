@@ -84,7 +84,7 @@ recordedTo, gaps[], hasHistory }` (since contract version 2). Coverage comes onl
 period itself; the earliest record never vouches for later days:
 
 - **Ledger (rent and receipts)**: a day is evidenced when it is inside a non-draft lease term and
-  that lease has a RENT charge due in the same calendar month. Days outside every lease term
+  that lease was charged its rent in the same calendar month. Days outside every lease term
   (vacancy cannot be told apart from an unrecorded tenancy) and lease months without a rent charge
   are gaps. An old lease or charge therefore gives `none` for later periods, not `zero`.
 - **Undated receipts**: a settled payment without `paidAt` on a lease whose term overlaps the

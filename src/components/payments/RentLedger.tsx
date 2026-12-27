@@ -11,8 +11,10 @@ import { wholeDays } from '@/lib/properties/format';
 import {
   foldSettledRows,
   isOver,
+  isSettled,
   paidDateLabel,
   STATUS_PILL,
+  type ChargeEntry,
   type LastPaymentView,
   type LedgerRowView,
   type PaymentView,
@@ -144,7 +146,7 @@ export function RentLedgerRows({
   reminderHrefs?: Record<string, string>;
 }) {
   const [detail, setDetail] = useState<{ row: LedgerRowView; group: RentLedgerGroup } | null>(null);
-  const [editing, setEditing] = useState<(LedgerRowView & { chargeId: string }) | null>(null);
+  const [editing, setEditing] = useState<(LedgerRowView & { edit: ChargeEntry }) | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(
     () => new Set(groupHeadings ? groups.filter((g) => !g.active).map((g) => g.id) : []),
   );
@@ -182,7 +184,12 @@ export function RentLedgerRows({
           <strong>{row.description}</strong>
           <small>
             <Dots
-              items={[!saysType(row) && row.type, `Due ${row.dateLabel}`, paid && `Paid ${paid}`]}
+              items={[
+                !saysType(row) && row.type,
+                `Due ${row.dateLabel}`,
+                !isSettled(row) && row.payByLabel && `Pay by ${row.payByLabel}`,
+                paid && `Paid ${paid}`,
+              ]}
             />
           </small>
         </span>
@@ -327,10 +334,10 @@ export function RentLedgerRows({
         onClose={() => setDetail(null)}
         footer={
           <>
-            {detail?.row.chargeId && detail.row.status !== 'RETURNED' && (
+            {detail?.row.edit && (
               <Button
                 onClick={() => {
-                  setEditing({ ...detail.row, chargeId: detail.row.chargeId! });
+                  setEditing({ ...detail.row, edit: detail.row.edit! });
                   setDetail(null);
                 }}
               >
@@ -365,7 +372,10 @@ function ChargeDetail({ row, group }: { row: LedgerRowView; group: RentLedgerGro
         </div>
         <div>
           <dt>Due</dt>
-          <dd>{row.dateLabel}</dd>
+          <dd>
+            {row.dateLabel}
+            {row.payByLabel && <small>Pay by {row.payByLabel}</small>}
+          </dd>
         </div>
         <div>
           <dt>Status</dt>

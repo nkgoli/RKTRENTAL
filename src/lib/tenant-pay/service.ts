@@ -9,6 +9,7 @@ import {
   addMonths,
   chargeData,
   computeBalance,
+  dueBy,
   ensureRentCharges,
   feeTerms,
   homeLeases,
@@ -304,10 +305,10 @@ function rentAhead(accounts: Account[], now: Date): TenantPayView['next'] {
         .filter(
           ({ dueDate }) => dueDate > now && (!lease.moveOutDate || dueDate <= lease.moveOutDate),
         )
-        .flatMap(({ dueDate, amountCents }) => {
+        .flatMap(({ amountCents, ...rent }) => {
           const left = amountCents - ahead;
           ahead = Math.max(0, -left);
-          return left > 0 ? [{ dueDate, amountCents: left }] : [];
+          return left > 0 ? [{ dueDate: dueBy(rent), amountCents: left }] : [];
         });
     })
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
@@ -373,19 +374,24 @@ function withAutopay(account: Account, planned: PlannedPayment[], now: Date) {
   return { ...account, ...inTime(left, now), ledger: { ...ledger, payments }, covered };
 }
 
-/** What can wait, day by day, less what is going to be paid of it. */
+/** What can wait, by the day it can be paid by, less what is going to be paid of it. */
 function byDay(later: DueLine[], planned: PlannedPayment[]): TenantPayView['later'] {
-  const days = new Map(later.map(({ dueDate }) => [dueDate.getTime(), dueDate]));
-  return [...days.values()].flatMap((dueDate) => {
-    const open = later.filter(sameDay(dueDate)).reduce((sum, line) => sum + line.leftCents, 0);
-    const paid = planned.filter(sameDay(dueDate)).reduce((sum, { cents }) => sum + cents, 0);
-    return open > paid ? [{ dueDate, cents: open - paid }] : [];
-  });
+  const days = [...Map.groupBy(later, (line) => dueBy(line).getTime())];
+  return days
+    .sort(([a], [b]) => a - b)
+    .flatMap(([at, lines]) => {
+      const rents = lines.filter(({ kind }) => kind === 'RENT');
+      const open = lines.reduce((sum, line) => sum + line.leftCents, 0);
+      const paid = planned
+        .filter(({ dueDate }) => rents.some(sameDay(dueDate)))
+        .reduce((sum, { cents }) => sum + cents, 0);
+      return open > paid ? [{ dueDate: new Date(at), cents: open - paid }] : [];
+    });
 }
 
 /** What should have been paid by now, less what is on its way. */
 const overdueCents = (due: AmountDue, now: Date): number =>
-  due.lines.reduce((sum, line) => (line.dueDate <= now ? sum + line.leftCents : sum), 0);
+  due.lines.reduce((sum, line) => (dueBy(line) <= now ? sum + line.leftCents : sum), 0);
 
 export async function loadTenantPayView(
   organizationId: string,

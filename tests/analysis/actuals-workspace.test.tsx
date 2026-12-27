@@ -72,6 +72,7 @@ function recorded(request: { propertyId: string; from: string; to: string }, emp
           kind: 'RENT' as const,
           amountCents: 123_400,
           dueDate: d(`${m}-01`),
+          description: `rent:L1:${m}`,
         })),
     payments: empty
       ? []

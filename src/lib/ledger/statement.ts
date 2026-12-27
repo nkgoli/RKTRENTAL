@@ -9,6 +9,8 @@ import {
   addMonths,
   compareCharges,
   computeBalance,
+  dayOf,
+  isByHand,
   isFromDeposit,
   isHeld,
   isPastGrace,
@@ -18,6 +20,7 @@ import {
   owedCharges,
   monthStart,
   settle,
+  stampOf,
   startOfUtcDay,
   type Cents,
   type ChargeKindName,
@@ -25,6 +28,7 @@ import {
   type LedgerPayment,
   type PaidWithName,
   type RentSchedule,
+  type Timed,
 } from './core';
 
 export type StatementStatus =
@@ -40,14 +44,23 @@ export type AppliedPayment = {
 export type StatementRow = {
   /** Stored charge id, or the deterministic rent key for a scheduled charge that has no row yet. */
   key: string;
-  /** Of one that can be changed: what is on a deposit's statement can't be. */
+  /**
+   * What a change to it goes by: the charge's id, or the key of rent to come. Null for one that stays
+   * as it is, because it is on a deposit's statement.
+   */
   chargeId: string | null;
+  /** What it was when somebody began to change it. */
+  stamp: string;
   kind: ChargeKindName;
   /** True when derived from the lease schedule rather than stored. */
   derived: boolean;
   typeLabel: string;
   description: string;
+  /** What a manager called it, where they added it and said so. */
+  name: string | null;
   dueDate: Date;
+  /** More time to pay it: the last day on which it isn't late. */
+  payBy: Date | null;
   amountCents: Cents;
   /** What it was before a manager changed it. */
   originalCents: Cents | null;
@@ -69,11 +82,12 @@ export type LeaseStatement = {
   paidCents: Cents;
 };
 
-const KIND_LABEL: Record<ChargeKindName, string> = {
-  RENT: 'Rent',
-  LATE_FEE: 'Late fee',
-  DEPOSIT: 'Security deposit',
+/** In the order they are offered. */
+export const CHARGE_KINDS: Record<ChargeKindName, string> = {
   OTHER: 'Fee',
+  RENT: 'Rent',
+  DEPOSIT: 'Security deposit',
+  LATE_FEE: 'Late fee',
 };
 const SETUP_LABEL: Record<string, string> = {
   deposit: 'Security deposit',
@@ -84,18 +98,12 @@ const SETUP_LABEL: Record<string, string> = {
 /** Type column wording: move-in charges name themselves, everything else follows its kind. */
 export function chargeTypeLabel(charge: Pick<LedgerCharge, 'kind' | 'description'>): string {
   const key = /^setup:(deposit|move-in-fee|pet-deposit):/.exec(charge.description ?? '');
-  return key ? SETUP_LABEL[key[1]] : KIND_LABEL[charge.kind];
+  return key ? SETUP_LABEL[key[1]] : CHARGE_KINDS[charge.kind];
 }
-
-export const kindLabel = (kind: ChargeKindName) => KIND_LABEL[kind];
 
 const monthOnly = dateFormat({ month: 'long' });
 const monthAndYear = dateFormat({ month: 'short', year: 'numeric' });
 const monthName = (key: string) => monthOnly(monthStart(key));
-
-/** Deterministic keys are stored in Charge.description; manual charges must never collide with them. */
-export const isReservedDescription = (value: string) =>
-  /^(rent|prorated|late-fee|setup):/i.test(value.trim());
 
 /** Rent for some days of a month: its first, its last or the rest of it. */
 export const isPartRent = (charge: Pick<LedgerCharge, 'description' | 'coversThrough'>) =>
@@ -109,7 +117,7 @@ export function describeCharge(
   const setup = /^setup:(deposit|move-in-fee|pet-deposit):[^:]+(?::\d{4}-\d{2}-\d{2})?$/.exec(text);
   if (setup) return SETUP_LABEL[setup[1]];
   const generated = /^(rent|late-fee|prorated):[^:]+:(\d{4}-\d{2})(?:-\d{2})?$/.exec(text);
-  if (!generated) return text || KIND_LABEL[charge.kind];
+  if (!generated) return text || CHARGE_KINDS[charge.kind];
   const month = monthName(generated[2]);
   if (generated[1] === 'late-fee') return `${month} late fee`;
   return isPartRent(charge) ? `Prorated ${month} rent` : `${month} rent`;
@@ -209,16 +217,12 @@ export function applyPayments(
   );
 }
 
-export function statementStatus(input: {
-  amountCents: Cents;
-  paidCents: Cents;
-  dueDate: Date;
-  graceDays: number;
-  asOf: Date;
-}): StatementStatus {
+export function statementStatus(
+  input: Timed & { amountCents: Cents; paidCents: Cents; graceDays: number; asOf: Date },
+): StatementStatus {
   const { amountCents, paidCents, dueDate, graceDays, asOf } = input;
   if (paidCents >= amountCents) return 'PAID';
-  if (isPastGrace(dueDate, graceDays, asOf)) return 'LATE';
+  if (isPastGrace(input, graceDays, asOf)) return 'LATE';
   if (paidCents > 0) return 'PARTIAL';
   return dueDate.getTime() > startOfUtcDay(asOf).getTime() ? 'SCHEDULED' : 'DUE';
 }
@@ -239,18 +243,24 @@ export function buildLeaseStatement(input: {
     const list = applied.get(charge) ?? [];
     const paidCents = list.reduce((sum, a) => sum + a.amountCents, 0);
     const returnedCents = charge.returnedCents ?? 0;
+    const key = charge.id ?? charge.description ?? `${charge.leaseId}:${dayOf(charge.dueDate)}`;
+    const byHand = isByHand(charge);
+    // A deposit that was given back had been paid first.
+    const amountCents = charge.amountCents + returnedCents;
     return {
-      key: charge.id ?? charge.description ?? `${charge.leaseId}:${charge.dueDate.toISOString()}`,
-      chargeId: (!charge.depositReturnId && charge.id) || null,
+      key,
+      chargeId: charge.depositReturnId ? null : key,
+      stamp: stampOf({ ...charge, amountCents }),
       kind: charge.kind,
       derived: !charge.id,
       typeLabel: chargeTypeLabel(charge),
       description: describeCharge(charge),
+      name: (byHand && charge.description) || null,
       dueDate: charge.dueDate,
-      // A deposit that was given back had been paid first.
-      amountCents: charge.amountCents + returnedCents,
+      payBy: charge.payBy ?? null,
+      amountCents,
       originalCents: charge.originalCents ?? null,
-      byHand: !isReservedDescription(charge.description ?? ''),
+      byHand,
       paidCents: paidCents + returnedCents,
       returnedCents,
       balanceCents: charge.amountCents - paidCents,
@@ -261,6 +271,7 @@ export function buildLeaseStatement(input: {
               amountCents: charge.amountCents,
               paidCents,
               dueDate: charge.dueDate,
+              payBy: charge.payBy,
               graceDays: lease.graceDays,
               asOf,
             })

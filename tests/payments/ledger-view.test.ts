@@ -7,8 +7,11 @@ import {
   nextCharges,
   recentLedgerRows,
   STATUS_PILL,
+  toLedgerRows,
   type LedgerRowView,
 } from '@/components/payments/ledger-view';
+import type { LedgerCharge } from '@/lib/ledger/core';
+import { buildLeaseStatement } from '@/lib/ledger/statement';
 
 const row = (key: string, status: LedgerRowView['status'], over: Partial<LedgerRowView> = {}) =>
   ({
@@ -83,6 +86,36 @@ describe('ledger view helpers', () => {
     const returned = { on: null, feeCents: 0, dateLabel: null };
     expect(paymentPill({ ...failed, returned: null })).toEqual({ tone: 'danger', label: 'Failed' });
     expect(paymentPill({ ...failed, returned })).toEqual({ tone: 'danger', label: 'Returned' });
+  });
+
+  it('leaves a deposit that went back to its refund', () => {
+    const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
+    const deposit: LedgerCharge = {
+      ...{ id: 'c1', leaseId: 'L1', kind: 'DEPOSIT', amountCents: 100_000 },
+      ...{ dueDate: d('2026-05-01'), description: 'setup:deposit:L1' },
+    };
+    const money = { leaseId: 'L1', amountCents: 100_000 };
+    const row = (status: 'ACTIVE' | 'ENDED') =>
+      toLedgerRows(
+        buildLeaseStatement({
+          lease: {
+            ...{ id: 'L1', status, term: 'FIXED', nextStart: null, steps: null },
+            ...{ startDate: d('2026-05-01'), endDate: d('2026-06-30') },
+            ...{ monthlyRentCents: 0, lateFeeCents: 0, graceDays: 5 },
+          },
+          charges: [deposit],
+          payments: [
+            { ...money, id: 'p1', status: 'SUCCEEDED', paidAt: d('2026-05-01') },
+            ...(status === 'ENDED'
+              ? [{ ...money, id: 'p2', status: 'REFUNDED' as const, paidAt: d('2026-06-30') }]
+              : []),
+          ],
+          asOf: d('2026-07-10'),
+        }).rows,
+      ).find(({ type }) => type === 'Security deposit')!;
+    expect(row('ACTIVE')).toMatchObject({ status: 'PAID', edit: { id: 'c1', byHand: false } });
+    expect(row('ENDED').status).toBe('RETURNED');
+    expect(row('ENDED')).not.toHaveProperty('edit');
   });
 
   it('folds a waived charge as well, which nobody is asked for', () => {

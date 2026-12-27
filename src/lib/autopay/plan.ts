@@ -1,5 +1,7 @@
 import {
   computeBalance,
+  dueBy,
+  firstDueBy,
   isLeaseRent,
   missingRent,
   monthKey,
@@ -16,7 +18,8 @@ import {
 /**
  * What autopay takes for a lease, and on which day. It pays the rent that is open then, never more than
  * one month of it, and never more than the tenant has agreed to. There is one try for the rent of each
- * due day. What came due before it was switched on stays with the tenant, and so do deposits and fees.
+ * due day, and where they have more time to pay it, that is on the last day. What came due before it was
+ * switched on stays with the tenant, and so do deposits and fees.
  */
 
 /** How many days before the rent is due it can be. */
@@ -54,8 +57,9 @@ export type AutopayTurn = {
   autopayId: string;
   tenantId: string;
   leaseId: string;
-  /** When the rent is due, and when autopay takes it. */
+  /** When the rent is due, until when they can pay it, and when autopay takes it. */
   dueDate: Date;
+  by: Date;
   on: Date;
   cents: Cents;
   /** What it would take if they had agreed to that much. */
@@ -93,7 +97,7 @@ export function planAutopay(
     (charge) =>
       isLeaseRent(charge) &&
       charge.amountCents > 0 &&
-      charge.dueDate >= from &&
+      dueBy(charge) >= from &&
       charge.dueDate <= until &&
       // They have said when they leave.
       !(terms.moveOutDate && charge.dueDate > terms.moveOutDate),
@@ -103,6 +107,7 @@ export function planAutopay(
   const byDay = [...Map.groupBy(rents, ({ dueDate }) => dueDate.getTime())];
   for (const [at, due] of byDay.sort(([a], [b]) => a - b)) {
     const dueDate = new Date(at);
+    const by = firstDueBy(due)!;
     const rentCents = due.reduce((sum, { amountCents }) => sum + amountCents, 0);
     const openCents = () =>
       computeBalance(all, paid).allocations.reduce(
@@ -114,7 +119,7 @@ export function planAutopay(
       .filter(({ since }) => dueDate >= dayEverywhere(since))
       .map((rule) => ({
         rule,
-        on: daysAfter(dueDate, -rule.daysBefore),
+        on: by > dueDate ? by : daysAfter(dueDate, -rule.daysBefore),
         partCents:
           rule.shareCents === null
             ? null
@@ -149,6 +154,7 @@ export function planAutopay(
         tenantId: rule.tenantId,
         leaseId: terms.id,
         dueDate,
+        by,
         on: day,
         cents,
         wantedCents,

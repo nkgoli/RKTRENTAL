@@ -29,9 +29,17 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-11-04T12:00:00Z'), toFake: ['Date'] });
 });
 type View = ReturnType<typeof fixture>;
+type Due = { dueDate: Date | null; dueBy?: Date };
+/** It is to be paid by the day it is due on, unless a test gives them more time. */
+const byThen = (due: Due) => ({ dueBy: due.dueDate, ...due });
 /** All that is open is asked for, unless a test says otherwise. */
-const see = async (view: (View & { open?: unknown }) | null, notice?: string, now?: string) => {
-  load.mockResolvedValue(view && { open: view.amountDue, ...view });
+const see = async (view: (View & { open?: Due }) | null, notice?: string, now?: string) => {
+  load.mockResolvedValue(
+    view && {
+      ...view,
+      ...{ amountDue: byThen(view.amountDue), open: byThen(view.open ?? view.amountDue) },
+    },
+  );
   return renderToStaticMarkup(await Pay({ searchParams: Promise.resolve({ notice, now }) }));
 };
 
@@ -201,6 +209,37 @@ it('names the late fee, and the day after which the app adds it by itself', asyn
   expect(await said()).toContain('$50 late fee after');
   Object.assign(view.lateFee!, { automatic: false });
   expect(await said()).not.toMatch(/late fee after|No late fee/);
+});
+
+it('says the day of somebody who was given more time, and says it once', async () => {
+  const view = fixture();
+  const until = new Date('2026-11-15');
+  const due = { ...view.amountDue, dueBy: until };
+  Object.assign(due.lines[0], { payBy: until });
+  Object.assign(view.lateFee!, { after: until });
+  const said = async (change = {}) =>
+    wordsOf(await see({ ...view, amountDue: due, pendingCents: 0, ...change } as View));
+  vi.setSystemTime(new Date('2026-11-14T12:00:00Z'));
+  expect(await see({ ...view, amountDue: due })).toContain('data-mark="soon"');
+  expect(await said()).toContain('November rent$1,810.47Due November 15November rent');
+  const automatic = { lateFee: { ...view.lateFee!, automatic: true } };
+  expect(await said(automatic)).toContain('Due November 15$50 late fee after November 15');
+  // What is due sooner is what the day above is about.
+  due.lines.push({
+    ...november(),
+    ...{ chargeId: 'key', kind: 'OTHER', label: 'Lost key', dueDate: new Date('2026-11-10') },
+    ...{ paidCents: 0, outstandingCents: 7500, leftCents: 7500 },
+  });
+  due.dueBy = new Date('2026-11-10');
+  expect(await said()).toContain(
+    'Due November 10November rent$500 paidDue November 15$2,060.47Lost key$75',
+  );
+  due.lines.pop();
+  due.dueBy = until;
+  vi.setSystemTime(new Date('2026-11-16T12:00:00Z'));
+  expect(await see({ ...view, amountDue: due })).toContain('data-mark="late"');
+  for (const change of [{}, automatic])
+    expect(await said(change)).toContain('Due November 15November rent');
 });
 
 it('speaks of no late fee where none can come', async () => {

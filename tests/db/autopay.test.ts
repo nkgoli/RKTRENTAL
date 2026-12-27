@@ -10,6 +10,7 @@ import { takeAutopay } from '@/lib/autopay/take';
 import { connect } from '@/lib/db/connect';
 import { applyPaymentWebhook } from '@/lib/ledger';
 import { addLateFees, setLateFees } from '@/lib/ledger/automatic-fees';
+import { rentKey } from '@/lib/ledger/core';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
 import { payRent } from '@/lib/tenant-pay';
 import { agreed, at, autopayLandlord, due, RENT } from './autopay-landlord';
@@ -204,6 +205,23 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', 
       // Without autopay, there is one.
       await client.autopayRun.updateMany({ data: { status: 'NOTHING' } });
       expect(await addLateFees(h.organizationId, { client, now: at('02-07T12:30') })).toBe(1);
+    }));
+
+  it('waits for the day by which a manager lets them pay', () =>
+    rolledBack(prisma, async (client) => {
+      const h = await autopayLandlord(client);
+      const lease = await h.lease();
+      await h.autopay(lease);
+      const january = { amount: null, payBy: '2027-01-12' };
+      await client.lease.update({
+        where: { id: lease.id },
+        data: { comingRent: { [rentKey(lease.id, '2027-01')]: january } },
+      });
+      expect(await h.round(due)).toBe(0);
+      expect(await h.round(at('01-11T16:00'))).toBe(0);
+      expect(await h.round(at('01-12T16:00'))).toBe(1);
+      expect(await h.runs(lease.id)).toEqual([['2027-01-01', 'DONE']]);
+      expect(await h.paid(lease.id)).toEqual([[RENT, 'SUCCEEDED']]);
     }));
 
   it('says so at once where payments aren’t connected', () =>

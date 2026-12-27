@@ -12,14 +12,14 @@ import { line } from '../support/line';
 import { check, on, online, shown } from './shown';
 
 const mocks = vi.hoisted(() => ({ charge: vi.fn(), payment: vi.fn() }));
+vi.mock('@/lib/local-day', () => ({ localToday: () => '2026-10-21' }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/properties/property/payments',
 }));
-vi.mock('@/components/workspace/panels/leasing/actions', () => ({
-  createPropertyChargeAction: mocks.charge,
-}));
 vi.mock('@/app/(manager)/payments/actions', () => ({
+  saveChargeAction: mocks.charge,
+  endChargeAction: vi.fn(),
   savePaymentAction: mocks.payment,
   removePaymentAction: vi.fn(),
   settlePaymentAction: vi.fn(),
@@ -279,7 +279,6 @@ describe('property Payments board in the Rent ledger language', () => {
     groups,
     summary: null,
     openRecord: false,
-    today: '2026-10-21',
   };
 
   it('keeps every action, the full history and ended leases folded but listed', async () => {
@@ -288,7 +287,7 @@ describe('property Payments board in the Rent ledger language', () => {
     const ledger = screen.getByRole('region', { name: 'Rent ledger' });
     expect(within(ledger).getByTestId('ledger-scope').textContent).toBe(props.scopeLabel);
     expect(within(ledger).getByTestId('last-payment').textContent).toContain('Sep 3, 2026');
-    for (const name of ['Create a charge', 'Record payment'])
+    for (const name of ['Add charge', 'Record payment'])
       expect(screen.getByRole('button', { name })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Reminders & history' }).getAttribute('href')).toBe(
       props.remindersHref,
@@ -360,7 +359,6 @@ describe('Record payment keeps the lease it was started for', () => {
     tenants: [],
     groups: terms,
     summary: null,
-    today: '2026-10-21',
   };
   const amountOf = (dialog: HTMLElement) =>
     within(dialog).getByRole('textbox', { name: /^Amount/ }) as HTMLInputElement;
@@ -417,7 +415,7 @@ describe('Record payment keeps the lease it was started for', () => {
     expect(screen.getByRole('button', { name: 'Record payment' })).toHaveProperty('disabled', true);
   });
 
-  it('takes what is left on a lease that is over, and nothing new', async () => {
+  it('takes what is left on a lease that is over, and what comes on top', async () => {
     const user = userEvent.setup();
     const left = { ...terms[1], leaseId: 'LEFT', active: false, balanceCents: 64_200 };
     const { rerender } = render(
@@ -430,10 +428,11 @@ describe('Record payment keeps the lease it was started for', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save payment' }));
     await waitFor(() => expect(mocks.payment).toHaveBeenCalledOnce());
     expect(saved('leaseId')).toBe('LEFT');
-    expect(screen.getByRole('button', { name: 'Create a charge' })).toHaveProperty(
-      'disabled',
-      true,
-    );
+    await user.click(screen.getByRole('button', { name: 'Add charge' }));
+    const charge = screen.getByRole('dialog', { name: 'Add charge' });
+    expect(within(charge).getByTestId('dialog-lease').textContent).toContain('Sam Wilson');
+    expect(charge.querySelector('input[name="leaseId"]')).toHaveProperty('value', 'LEFT');
+    await user.click(within(charge).getByRole('button', { name: 'Cancel' }));
 
     // Beside the lease that runs now it is offered on its own, and never chosen for the manager.
     const settled = { ...left, leaseId: 'SETTLED', balanceCents: 0 };
@@ -501,7 +500,6 @@ describe('payment-only and ended-only history stays discoverable', () => {
         groups={[credit]}
         summary={null}
         openRecord={false}
-        today="2026-10-21"
       />,
     );
     expect(screen.queryByText('No charges due yet.')).toBeNull();
@@ -586,7 +584,6 @@ describe('payment-only and ended-only history stays discoverable', () => {
           ],
         }}
         openRecord={false}
-        today="2026-10-21"
       />,
     );
     const table = screen.getByRole('table', { name: 'Unit balances' });

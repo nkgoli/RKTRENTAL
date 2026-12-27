@@ -428,6 +428,7 @@ export const applicationMail = ({
 /** Rent that is due soon. */
 export const rentDueMail = ({
   due,
+  by = due,
   amount,
   more,
   autopay,
@@ -435,6 +436,8 @@ export const rentDueMail = ({
   ...notice
 }: Notice & {
   due: Date;
+  /** The day it can be paid by, where they have more time. */
+  by?: Date;
   amount: string;
   /** Something besides the rent is due that day, like a deposit. */
   more: boolean;
@@ -443,15 +446,15 @@ export const rentDueMail = ({
   /** What is added once it is late. */
   fee?: { amount: string; after: Date };
 }): MailContent => ({
-  subject: `Rent for ${notice.place} is due ${dayText(due)}`,
-  heading: `Rent is due ${dayText(due)}`,
+  subject: `Rent for ${notice.place} is due ${dayText(by)}`,
+  heading: `Rent is due ${dayText(by)}`,
   text: [
-    `Your ${monthText(due)} rent ${more ? 'and other charges are' : 'is'} due on ${dayText(due)}.${autopay ? ` Autopay pays ${autopay} of it.` : ''}`,
+    `Your ${monthText(due)} rent ${more ? 'and other charges are' : 'is'} due on ${dayText(by)}.${autopay ? ` Autopay pays ${autopay} of it.` : ''}`,
   ],
   facts: [
     { label: 'Home', value: notice.place },
     { label: 'To pay', value: amount },
-    { label: 'Due', value: dateText(due) },
+    { label: 'Due', value: dateText(by) },
     ...(fee ? [{ label: 'Late fee', value: `${fee.amount} after ${dateText(fee.after)}` }] : []),
   ],
   note: 'Already paid? You can ignore this email.',
@@ -867,6 +870,7 @@ export const autopayOffMail = ({
 /** Rent it is going to pay in the next days. */
 export const autopayDueMail = ({
   due,
+  by = due,
   on,
   amount,
   cardFee,
@@ -877,6 +881,8 @@ export const autopayDueMail = ({
 }: Notice &
   Payment & {
     due: Date;
+    /** The day it can be paid by, where they have more time. */
+    by?: Date;
     on: Date;
     /** What is due that day besides, for whoever pays it. */
     left?: string;
@@ -891,7 +897,7 @@ export const autopayDueMail = ({
     { label: 'Home', value: notice.place },
     ...paidWith({ cardFee, method }),
     ...(left ? [{ label: 'Left to pay', value: left }] : []),
-    { label: 'Due', value: dateText(due) },
+    { label: 'Due', value: dateText(by) },
   ],
   mark: left ? 'soon' : 'way',
   ...(left ? ending(notice, 'Pay rent', '/pay') : ending(notice, 'See autopay', settings)),

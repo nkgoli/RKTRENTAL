@@ -88,7 +88,7 @@ async function start(
       select: { agreedAt: true, paymentMethod: true, ...homeState },
     });
     const { cents } = turn;
-    const tooLate = dueDate < daysAfter(today, -MAKE_UP_DAYS);
+    const tooLate = turn.by < daysAfter(today, -MAKE_UP_DAYS);
     const status = !cents ? 'NOTHING' : tooLate || !works(method, provider) ? 'MISSED' : 'DONE';
     const run = await tx.autopayRun.create({
       data: {

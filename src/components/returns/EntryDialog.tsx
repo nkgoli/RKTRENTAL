@@ -49,7 +49,8 @@ export function EntryDialog<
   removing?: string;
   ending?: Ending;
   onSave: SaveEntry<Problems, Saved>;
-  onRemove: Remove;
+  /** Left out for one that has to stay. */
+  onRemove?: Remove;
   /** A way to what was saved, when it can't be seen from here. */
   afterwards?: (data: FormData) => ToastInput['action'];
   /** What to say when there is more to it than that it was saved. */
@@ -105,7 +106,7 @@ export function EntryDialog<
         size={size}
         footer={
           <>
-            {id && (
+            {id && onRemove && (
               <Button
                 variant="danger"
                 className={styles.remove}
@@ -136,7 +137,7 @@ export function EntryDialog<
           {children(problems)}
         </form>
       </Dialog>
-      {id && (
+      {id && onRemove && (
         <ConfirmDialog
           open={asking}
           onClose={() => setAsking(false)}

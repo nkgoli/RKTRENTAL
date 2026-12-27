@@ -140,8 +140,8 @@ export const methodOf = (row: {
   funding: row.funding,
 });
 
-/** What was taken longer ago has nothing to do with rent that is still to be looked at. */
-const RUNS_SINCE_DAYS = 60;
+/** What was taken longer ago has nothing to do with rent that is still to be looked at, however late. */
+const RUNS_SINCE_DAYS = 400;
 
 /**
  * Every lease that somebody has autopay on for, with what it takes until a day. Of the leases that are

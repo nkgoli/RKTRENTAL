@@ -35,6 +35,22 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
       await run({ ...landlord, client, see });
     });
 
+  it('counts nobody late until the day by which a manager lets them pay', () =>
+    test(async ({ lease, post, see, organizationId, client }) => {
+      const { unitId } = await lease(from('2026-12-01', '2027-11-30'));
+      await post();
+      await client.charge.updateMany({
+        where: { organizationId },
+        data: { payBy: d('2026-12-15') },
+      });
+      const lateSince = async (day: string) => {
+        const { state, lateSince } = await see(unitId, d(day));
+        return [state, lateSince];
+      };
+      expect(await lateSince('2026-12-15')).toEqual(['due', null]);
+      expect(await lateSince('2026-12-16')).toEqual(['late', '2026-12-15']);
+    }));
+
   it('shows this month’s rent as paid, on its way, due or late', () =>
     test(async ({ lease, pay, see, organizationId, client }) => {
       const { id, unitId } = await lease(from('2026-12-01', '2027-11-30'));

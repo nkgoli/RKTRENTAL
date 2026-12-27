@@ -5,8 +5,9 @@ const mocks = vi.hoisted(() => ({
   change: vi.fn(),
   remove: vi.fn(),
   settle: vi.fn(),
+  addCharge: vi.fn(),
   changeCharge: vi.fn(),
-  removeCharge: vi.fn(),
+  endCharge: vi.fn(),
   note: vi.fn(),
   refund: vi.fn(),
   recordRefund: vi.fn(),
@@ -65,14 +66,15 @@ vi.mock('@/lib/ledger/payouts', async (importOriginal) => ({
 }));
 vi.mock('@/lib/ledger/charges', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/ledger/charges')>()),
+  addCharge: mocks.addCharge,
   changeCharge: mocks.changeCharge,
-  removeCharge: mocks.removeCharge,
+  endCharge: mocks.endCharge,
 }));
 import {
   applyLateFeeAction,
+  endChargeAction,
   leasesToMoveToAction,
   movePaymentAction,
-  removeChargeAction,
   removePaymentAction,
   removePayoutAction,
   removeRefundAction,
@@ -110,25 +112,63 @@ beforeEach(() => {
 });
 
 describe('a charge that is changed', () => {
-  const entered = (amount: string) => {
+  const entered = (amount: string, more: Record<string, string> = {}) => {
     const data = new FormData();
-    for (const [name, value] of Object.entries({ amount, reason: 'Late start', was: '185000' }))
-      data.set(name, value);
+    const all = { amount, reason: 'Late start', was: 'as it was', ...more };
+    for (const [name, value] of Object.entries(all)) data.set(name, value);
     return data;
   };
+  const seen = { was: 'as it was', reason: ' Late start ' };
 
   it('is saved with what the manager saw, for their own organization', async () => {
-    expect(await saveChargeAction('charge-1', entered('1,700'))).toEqual({ saved: true });
+    const data = entered('1,700', { payBy: '2026-12-15' });
+    expect(await saveChargeAction('charge-1', data)).toEqual({ saved: true });
     expect(mocks.changeCharge).toHaveBeenCalledExactlyOnceWith(session, 'charge-1', {
       amountCents: 170_000,
       reason: 'Late start',
-      was: 185_000,
+      was: 'as it was',
+      own: null,
+      payBy: new Date('2026-12-15'),
     });
-    expect(await removeChargeAction('charge-1', entered('0'))).toEqual({ saved: true });
-    expect(mocks.removeCharge).toHaveBeenCalledExactlyOnceWith(session, 'charge-1', {
+    expect(await endChargeAction('charge-1', seen)).toEqual({});
+    expect(mocks.endCharge).toHaveBeenCalledExactlyOnceWith(session, 'charge-1', {
       reason: 'Late start',
-      was: 185_000,
+      was: 'as it was',
     });
+    expect(mocks.addCharge).not.toHaveBeenCalled();
+  });
+
+  it('is added once for each opening of the form', async () => {
+    const own = { kind: 'OTHER', description: ' Pet fee ', date: '2026-12-10' };
+    const key = 'a'.repeat(24);
+    const data = entered('150', { ...own, leaseId: 'lease-1', key });
+    expect(await saveChargeAction(null, data)).toEqual({ saved: true });
+    expect(mocks.addCharge).toHaveBeenCalledExactlyOnceWith(
+      session,
+      { leaseId: 'lease-1', key },
+      {
+        kind: 'OTHER',
+        description: 'Pet fee',
+        dueDate: new Date('2026-12-10'),
+        amountCents: 15_000,
+      },
+    );
+    // What isn't a key of ours doesn't become the id of a charge.
+    await saveChargeAction(null, entered('150', { ...own, leaseId: 'lease-1', key: 'charge-1' }));
+    expect(mocks.addCharge.mock.lastCall![1].key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await saveChargeAction(null, entered('0'))).toEqual({
+      problems: {
+        leaseId: 'Choose a lease.',
+        kind: 'Choose a type.',
+        date: 'Enter the day it is due.',
+        amount: 'Enter an amount, like 150.00.',
+      },
+    });
+    expect(await saveChargeAction(null, entered('5', own))).toEqual({
+      problems: { leaseId: 'Choose a lease.' },
+    });
+    expect(mocks.addCharge).toHaveBeenCalledTimes(2);
+    expect(mocks.changeCharge).not.toHaveBeenCalled();
   });
 
   it('says what is wrong, and hides nothing else', async () => {
@@ -141,12 +181,24 @@ describe('a charge that is changed', () => {
       problems: {},
       message: 'It has changed.',
     });
+    // Beside the field that it is about.
+    mocks.changeCharge.mockRejectedValueOnce(new ChargeChangeError('Too early.', 'payBy'));
+    expect(await saveChargeAction('charge-1', entered('0'))).toEqual({
+      problems: { payBy: 'Too early.' },
+    });
     mocks.changeCharge.mockRejectedValueOnce(new Error('Connection lost'));
     await expect(saveChargeAction('charge-1', entered('0'))).rejects.toThrow('Connection lost');
+    expect(await endChargeAction('charge-1', { ...seen, reason: 'r'.repeat(501) })).toEqual({
+      message: 'Use up to 500 characters.',
+    });
+    expect(mocks.endCharge).not.toHaveBeenCalled();
+    mocks.endCharge.mockRejectedValueOnce(new ChargeChangeError('It has changed.'));
+    expect(await endChargeAction('charge-1', seen)).toEqual({ message: 'It has changed.' });
     mocks.session.mockRejectedValue(new Error('Sign in'));
     await expect(saveChargeAction('charge-1', entered('0'))).rejects.toThrow('Sign in');
-    await expect(removeChargeAction('charge-1', entered('0'))).rejects.toThrow('Sign in');
-    expect(mocks.removeCharge).not.toHaveBeenCalled();
+    await expect(saveChargeAction(null, entered('5'))).rejects.toThrow('Sign in');
+    await expect(endChargeAction('charge-1', seen)).rejects.toThrow('Sign in');
+    expect(mocks.endCharge).toHaveBeenCalledOnce();
   });
 });
 

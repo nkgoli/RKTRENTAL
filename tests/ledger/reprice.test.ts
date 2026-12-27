@@ -3,6 +3,7 @@ import {
   dayBefore,
   missingRent,
   monthKey,
+  readComing,
   type RentSchedule,
   type RentStep,
 } from '@/lib/ledger/core';
@@ -243,6 +244,21 @@ describe('another due day', () => {
     ]);
   });
 
+  it('has rent that a manager changed ahead the way they made it', () => {
+    const march = { amount: '1200.00', payBy: '2027-03-25' };
+    const own = lease({ coming: readComing({ 'rent:L:2027-03': march }) });
+    // Nobody was charged for March yet.
+    const { rows, stuck } = changed(own, { from: '2027-02-01', dueDay: 5 }, ledger(own, '2027-02'));
+    expect(stuck).toBeNull();
+    expect(rows.find(({ description }) => description === 'rent:L:2027-03')).toMatchObject({
+      ...{ amount: '1200.00', originalAmount: '1500.00' },
+      ...{ dueDate: '2027-03-05', payBy: '2027-03-25' },
+    });
+    expect(rows.find(({ description }) => description === 'rent:L:2027-02')).toMatchObject({
+      ...{ amount: '1500.00', originalAmount: null, dueDate: '2027-02-05', payBy: null },
+    });
+  });
+
   it('says which charge a manager has to look at first', () => {
     const own = lease({ startDate: d('2026-12-15'), rentDueDay: 15 });
     const hand = ledger(own).map((row) =>
@@ -258,6 +274,14 @@ describe('another due day', () => {
       originalAmount: '1500.00',
       dueDate: '2027-02-20',
     });
+    // So is rent to come that they changed ahead.
+    const coming = readComing({ 'rent:L:2027-04': { amount: '1000.00', payBy: null } });
+    const ahead = { ...own, coming };
+    const moved = (from: string | null, dueDay: number) =>
+      changed(ahead, { from, dueDay }).stuck?.dueDate;
+    expect(moved('2027-04-15', 1)).toBe('2027-04-15');
+    expect(moved('2027-05-15', 1)).toBeUndefined();
+    expect(moved(null, 20)).toBeUndefined();
   });
 });
 

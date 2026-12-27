@@ -1,5 +1,6 @@
 import {
   centsToDecimal,
+  dayOf,
   dueDayOn,
   missingRent,
   monthKey,
@@ -10,7 +11,9 @@ import {
   rentOn,
   rentStartsOn,
   toCents,
+  withComing,
   type Cents,
+  type NewCharge,
   type RentSchedule,
 } from './core';
 import { lastDayToPay } from './late-fees';
@@ -31,8 +34,9 @@ export type Repricing = {
 };
 
 type Lease = RentSchedule & { state: string | null };
+/** Rent that a manager has changed by hand, and that nothing takes the place of. */
+type Stuck = Pick<RentRow, 'dueDate'>;
 
-const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 const isRent = ({ kind }: Pick<RentRow, 'kind'>) => kind === 'RENT';
 const startsLater = ({ chargedFrom, startDate }: Lease) =>
   Boolean(chargedFrom && chargedFrom > startDate);
@@ -73,6 +77,10 @@ function pricedAgain(lease: Lease, rows: readonly RentRow[]): RentRow[] {
   return out;
 }
 
+/** The days that are only on their own because the due day moves then. */
+const turnsOf = ({ id, steps }: RentSchedule) =>
+  (steps ?? []).slice(1).map(({ from }) => partKey(id, from));
+
 /**
  * The same months by another due day, from the first of them up to this one. A charge that is still
  * there keeps its place on the ledger. `stuck` is one that isn't, though a manager had changed it.
@@ -82,23 +90,24 @@ function plannedAgain(
   { was, from }: Repricing,
   rows: readonly RentRow[],
   { fromStart, now }: { fromStart: boolean; now: Date },
-): { rows: RentRow[]; stuck: RentRow | null } {
+): { rows: RentRow[]; stuck: Stuck | null } {
   const months = rows.map(({ dueDate }) => dueDate.slice(0, 7)).sort();
   const whole = rows.filter(({ description }) => description.startsWith('rent:'));
   const first = from ? monthKey(from) : fromStart ? monthKey(lease.startDate) : months[0];
   const last = [monthKey(now), ...whole.map(({ dueDate }) => dueDate.slice(0, 7))].sort().at(-1)!;
   const opening = !from && fromStart ? missingFirstRent(lease, []) : null;
-  const plan = [...(opening ? [opening] : []), ...missingRent(lease, [], first, last)].filter(
+  // What the lease says. What a manager made of a charge is on its row, or for one that has none.
+  const says = missingRent({ ...lease, coming: null }, [], first, last);
+  const plan = [...(opening ? [opening] : []), ...says].filter(
     ({ dueDate }) => !from || dueDate >= from,
   );
   const known = new Map(rows.map((row) => [row.description, row]));
   const keys = new Set(plan.map(({ description }) => description));
-  // These days were only on their own because the due day had moved.
-  const turns = (was.steps ?? []).slice(1).map((step) => partKey(lease.id, step.from));
+  const turns = turnsOf(was);
   return {
     rows: plan.map((charge) => {
       const row = known.get(charge.description);
-      if (!row) return newRow(charge, now);
+      if (!row) return newRow(withComing(lease, charge), now);
       return {
         ...priced(row, charge.amountCents),
         dueDate: dayOf(charge.dueDate),
@@ -111,6 +120,18 @@ function plannedAgain(
           originalAmount !== null && !keys.has(description) && !turns.includes(description),
       ) ?? null,
   };
+}
+
+/** Rent to come that a manager has changed ahead, and that the lease isn't going to charge any more. */
+function lost(lease: Lease, was: RentSchedule): NewCharge | null {
+  const { coming } = lease;
+  if (!coming?.size) return null;
+  const months = [...coming.keys()].map((key) => key.split(':')[2].slice(0, 7)).sort();
+  const plan = (terms: RentSchedule) => missingRent(terms, [], months[0], months.at(-1)!);
+  const keys = new Set([...plan(lease).map(({ description }) => description), ...turnsOf(was)]);
+  return (
+    plan(was).find(({ description }) => coming.has(description) && !keys.has(description)) ?? null
+  );
 }
 
 /** The last month in full, where it was charged by the day only because the lease said so. */
@@ -148,7 +169,7 @@ export function repriced(
   rows: readonly RentRow[],
   change: Repricing,
   now: Date,
-): { rows: RentRow[]; stuck: RentRow | null } {
+): { rows: RentRow[]; stuck: Stuck | null } {
   const { was, from } = change;
   const since = dayOf(from && from > lease.startDate ? from : lease.startDate);
   const own = from === undefined ? [] : rows.filter((row) => isRent(row) && row.dueDate >= since);
@@ -175,11 +196,13 @@ export function repriced(
     const old = before.get(row.id);
     if (!old || !isRent(row)) return row;
     const isMore = toCents(row.amount) > toCents(old.amount) || row.dueDate < old.dueDate;
-    const isOver = dayOf(now) > dayOf(lastDayToPay(lease, new Date(row.dueDate)));
+    const isOver = dayOf(now) > dayOf(lastDayToPay(lease, chargeOf(lease.id, row)));
     const fee = feeKeyOf(lease.id, row);
     return isMore && isOver && !(fee && fees.has(fee))
       ? { ...row, createdAt: now.toISOString() }
       : row;
   };
-  return { rows: next.map(asked), stuck: again.stuck };
+  const ahead = lost(lease, was);
+  const stuck = again.stuck ?? (ahead && { dueDate: dayOf(ahead.dueDate) });
+  return { rows: next.map(asked), stuck };
 }

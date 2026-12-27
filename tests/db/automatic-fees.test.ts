@@ -10,13 +10,14 @@ import {
   leaseFees,
   setLateFees,
 } from '@/lib/ledger/automatic-fees';
-import { changeCharge, removeCharge } from '@/lib/ledger/charges';
+import { endCharge } from '@/lib/ledger/charges';
 import { lateFeeKey, rentKey } from '@/lib/ledger/core';
 import { changeReceived, recordReceived } from '@/lib/ledger/received';
 import { recordNotice } from '@/lib/leases/events';
 import { sendNotices } from '@/lib/notifications/run';
 import { setNotice } from '@/lib/notifications/settings';
 import { loadTenantPayView } from '@/lib/tenant-pay';
+import { changeTo, seen } from './charges';
 import { createLandlord, d } from './landlord';
 import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
@@ -230,12 +231,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('automatic late fees (Po
       );
       expect(await h.round()).toBe(2);
       const change = async (lease: string, amountCents: number) =>
-        changeCharge(
-          h.editor,
-          (await h.fee(lease))!.id,
-          { was: 7_500, amountCents, reason: null },
-          { client },
-        );
+        changeTo(client, h.editor, (await h.fee(lease))!.id, amountCents);
       await change(waived, 0);
       await change(lowered, 2_500);
       expect(await h.round(at('12-08T12:30'))).toBe(0);
@@ -266,7 +262,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('automatic late fees (Po
       await h.pay(movesOut, '900.00', '2026-12-02');
       expect(await h.round()).toBe(2);
       const { id } = await h.rent(waived);
-      await changeCharge(h.editor, id, { was: 185_000, amountCents: 0, reason: null }, { client });
+      await changeTo(client, h.editor, id, 0);
       expect(await h.cents(waived)).toBeNull();
       // Fifteen days of December are $900.
       await recordNotice(
@@ -419,7 +415,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('automatic late fees (Po
       // Long before the rent, it paid the deposit.
       await h.pay(lease, '1850.00', '2026-11-15');
       expect(await h.round()).toBe(1);
-      await removeCharge(h.editor, id, { was: 185_000, reason: null }, { client });
+      await endCharge(h.editor, id, { was: await seen(client, id), reason: null }, { client });
       expect(await h.cents(lease)).toBeNull();
     }));
 

@@ -122,26 +122,18 @@ async function writeRows(
     return was && !isDeepStrictEqual(was, row);
   });
   if (gone.length) await tx.charge.deleteMany({ where: { ...where, id: { in: gone } } });
-  for (const { id, amount, originalAmount, dueDate, coversThrough, createdAt } of other)
-    await tx.charge.update({
-      where: { id },
-      data: {
-        amount,
-        originalAmount,
-        dueDate: new Date(dueDate),
-        coversThrough: coversThrough && new Date(coversThrough),
-        createdAt: new Date(createdAt),
-      },
-    });
+  const days = ({ dueDate, payBy, coversThrough, createdAt }: RentRow) => ({
+    dueDate: new Date(dueDate),
+    payBy: payBy && new Date(payBy),
+    coversThrough: coversThrough && new Date(coversThrough),
+    createdAt: new Date(createdAt),
+  });
+  for (const row of other) {
+    const { id, amount, originalAmount } = row;
+    await tx.charge.update({ where: { id }, data: { amount, originalAmount, ...days(row) } });
+  }
   if (back.length)
-    await tx.charge.createMany({
-      data: back.map(({ createdAt, dueDate, coversThrough, ...row }) => ({
-        ...{ ...where, ...row },
-        dueDate: new Date(dueDate),
-        coversThrough: coversThrough && new Date(coversThrough),
-        createdAt: new Date(createdAt),
-      })),
-    });
+    await tx.charge.createMany({ data: back.map((row) => ({ ...where, ...row, ...days(row) })) });
   return gone.length + other.length + back.length > 0;
 }
 

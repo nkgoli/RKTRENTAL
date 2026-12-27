@@ -85,12 +85,29 @@ keepsLandlordsApart([
     ],
     savePaymentNoteAction: { send: (of) => [of.payment.card, form({ note: 'Plain note' })] },
     settlePaymentAction: { send: (of) => [of.payment.bank, true] },
-    saveChargeAction: {
-      send: (of) => [of.charge.extra, form({ amount: '20', reason: 'Agreed', was: of.charge.was })],
-    },
-    removeChargeAction: {
-      send: (of) => [of.charge.extra, form({ amount: '0', reason: 'Agreed', was: of.charge.was })],
-    },
+    saveChargeAction: [
+      {
+        send: (of) => [
+          of.charge.extra,
+          form({ amount: '20', reason: 'Agreed', was: of.charge.was }),
+        ],
+      },
+      // Rent that is still to come has no charge of its own yet.
+      { send: (of) => [of.charge.ahead, form({ amount: '20', was: of.charge.aheadWas })] },
+      {
+        send: (of) => [
+          null,
+          form({
+            ...{ leaseId: of.lease.signed, kind: 'OTHER', description: 'New key' },
+            ...{ amount: '20', date: of.day.today, key: 'c'.repeat(24) },
+          }),
+        ],
+      },
+    ],
+    endChargeAction: [
+      { send: (of) => [of.charge.extra, { was: of.charge.was, reason: 'Agreed' }] },
+      { send: (of) => [of.charge.ahead, { was: of.charge.aheadWas, reason: '' }] },
+    ],
     applyLateFeeAction: {
       send: (of) => [form({ leaseId: of.lease.signed, month: of.month.late })],
     },

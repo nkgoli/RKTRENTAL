@@ -6,7 +6,6 @@ import {
   PaymentsBoard,
   type BoardGroup,
 } from '@/components/workspace/panels/leasing/PaymentsBoard';
-import { PaymentsPanel } from '@/components/workspace/panels/leasing/PaymentsPanel';
 import { NewMaintenanceRequestDialog } from '@/components/workspace/panels/operations/NewMaintenanceRequestDialog';
 import { ToastProvider } from '@/components/ui/Toast';
 
@@ -20,34 +19,12 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }),
   usePathname: () => '/properties/property/payments',
 }));
-vi.mock('@/components/workspace/panels/leasing/actions', () => ({
-  createPropertyChargeAction: mocks.charge,
-}));
+vi.mock('@/lib/local-day', () => ({ localToday: () => '2026-10-21' }));
 vi.mock('@/app/(manager)/payments/actions', () => ({
+  saveChargeAction: mocks.charge,
+  endChargeAction: vi.fn(),
   savePaymentAction: mocks.payment,
   removePaymentAction: vi.fn(),
-}));
-vi.mock('@/lib/integrations/active', () => ({
-  activeIntegration: async () => ({ connection: null }),
-}));
-vi.mock('@/lib/db/client', () => ({
-  db: {
-    unit: { count: async () => 0 },
-    providerConnection: { findUnique: async () => null },
-  },
-}));
-vi.mock('@/lib/ledger', () => ({
-  ensureRentCharges: vi.fn(),
-  loadPropertyLedger: async () => ({
-    groups: [],
-    balanceCents: 0,
-    lastPayment: null,
-    endedBalanceCents: 0,
-    activeLeaseCount: 0,
-    tenants: [],
-  }),
-  paymentsProviderLabel: () => 'Not connected',
-  summarizeUnits: vi.fn(),
 }));
 const group: BoardGroup = {
   leaseId: 'lease',
@@ -69,7 +46,6 @@ const boardProps = {
   groups: [group],
   summary: null,
   openRecord: false,
-  today: '2026-10-21',
 };
 beforeEach(() => {
   vi.clearAllMocks();
@@ -83,27 +59,38 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('workspace action dialogs', () => {
-  it('uses a shared charge dialog footer and submits the existing scope and fields', async () => {
+  it('adds a charge to the lease on screen, and says so', async () => {
+    mocks.charge.mockResolvedValue({ saved: true });
     const user = userEvent.setup();
-    render(<PaymentsBoard {...boardProps} />);
-    await user.click(screen.getByRole('button', { name: 'Create a charge' }));
-    const dialog = screen.getByRole('dialog', { name: 'Create a charge' });
+    const { container } = render(
+      <ToastProvider>
+        <PaymentsBoard {...boardProps} />
+      </ToastProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Add charge' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add charge' });
     expect(
       within(dialog).getByRole('button', { name: 'Cancel' }).closest('.dialog-foot'),
     ).toBeTruthy();
     await user.type(within(dialog).getByRole('textbox', { name: 'Description' }), 'Pet fee');
     await user.type(within(dialog).getByRole('textbox', { name: 'Amount' }), '150.00');
-    await user.click(within(dialog).getByRole('button', { name: 'Create charge' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add charge' }));
     await waitFor(() => expect(mocks.charge).toHaveBeenCalledOnce());
-    const data = mocks.charge.mock.calls[0][0] as FormData;
-    expect(Object.fromEntries(data)).toMatchObject({
-      propertyId: 'property',
-      unitId: 'unit',
+    const [chargeId, data] = mocks.charge.mock.calls[0] as [null, FormData];
+    expect(chargeId).toBeNull();
+    expect(Object.fromEntries(data)).toEqual({
+      key: expect.stringMatching(/^[0-9a-f]{24}$/),
       leaseId: 'lease',
-      amount: '150.00',
+      kind: 'OTHER',
+      date: '2026-10-21',
       description: 'Pet fee',
-      dueDate: '2026-10-21',
+      amount: '150.00',
     });
+    await waitFor(() =>
+      expect(container.querySelector('.toast')?.textContent).toContain('Charge added'),
+    );
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('records a payment for the lease on screen, and starts over after a cancel', async () => {
     mocks.payment.mockResolvedValue({ saved: true });
@@ -134,21 +121,6 @@ describe('workspace action dialogs', () => {
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce());
     await waitFor(() =>
       expect(container.querySelector('.toast')?.textContent).toContain('Payment recorded'),
-    );
-  });
-  it('shows a confirmed charge as a toast', async () => {
-    const { container } = render(
-      <ToastProvider>
-        {await PaymentsPanel({
-          organizationId: 'org',
-          scope: { propertyId: 'property', unitId: 'unit' },
-          recording: false,
-          notice: 'charge-created',
-        })}
-      </ToastProvider>,
-    );
-    await waitFor(() =>
-      expect(container.querySelector('.toast')?.textContent).toContain('Charge created.'),
     );
   });
   it('creates a request in the selected unit and announces successful creation by toast', async () => {

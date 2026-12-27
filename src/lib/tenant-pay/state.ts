@@ -1,5 +1,12 @@
 import { dateFormat } from '@/lib/date-format';
-import { formatUsd, graceEnd, isOverdue, startOfUtcDay, type Cents } from '@/lib/ledger/core';
+import {
+  firstDueBy,
+  formatUsd,
+  graceEnd,
+  isOverdue,
+  startOfUtcDay,
+  type Cents,
+} from '@/lib/ledger/core';
 import { monthLabel, namesOf, type AmountDue } from './core';
 
 /** How a tenant stands with the rent: a color, a few words, and what there is to pay. */
@@ -77,8 +84,10 @@ export function rentState(
         };
   }
   const [first] = open;
+  const by = firstDueBy(open)!;
   const amount = formatUsd(totalDueCents);
-  const rent = open.length === 1 && first.kind === 'RENT' ? monthLabel(first.dueDate) : null;
+  const isRent = open.length === 1 && first.kind === 'RENT' && !first.byHand;
+  const rent = isRent ? monthLabel(first.dueDate) : null;
   const what = namesOf(open.map(({ label }) => label));
   const pay = online === null ? null : `Pay ${rent ?? amount}`;
   const late = open.filter((line) => isOverdue(line, graceDays, now)).length;
@@ -89,7 +98,7 @@ export function rentState(
       ? {
           mark: 'late',
           title: `${rent} is late`,
-          line: `${amount} was due ${day(first.dueDate)}`,
+          line: `${amount} was due ${day(by)}`,
           pay,
         }
       : {
@@ -99,12 +108,12 @@ export function rentState(
           pay,
         };
   if (first.dueDate <= today) {
-    const until = graceEnd(first.dueDate, graceDays);
-    const by = until.getTime() === today.getTime() ? 'today' : `by ${day(until)}`;
+    const until = graceEnd(first, graceDays);
+    const when = until.getTime() === today.getTime() ? 'today' : `by ${day(until)}`;
     return {
       mark: 'soon',
       title: `${rent ?? amount} is due`,
-      line: rent ? `${amount} ${by}` : what,
+      line: rent ? `${amount} ${when}` : what,
       pay,
     };
   }
@@ -113,8 +122,8 @@ export function rentState(
     ? {
         mark: settled.way ? 'way' : 'paid',
         title: `${last} is ${settled.way ? 'on its way' : 'paid'}`,
-        line: `Next: ${amount} on ${day(first.dueDate)}`,
+        line: `Next: ${amount} on ${day(by)}`,
         pay,
       }
-    : { mark: 'plain', title: `${amount} due ${day(first.dueDate)}`, line: what, pay };
+    : { mark: 'plain', title: `${amount} due ${day(by)}`, line: what, pay };
 }

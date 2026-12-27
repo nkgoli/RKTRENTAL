@@ -1,11 +1,10 @@
-import type { ChargeKind, PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
 import { failureText } from '@/lib/payments/failures';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import { actsOf, type PaymentActs } from './acts';
 import {
-  centsToDecimal,
   isUnanswered,
   type Cents,
   type LedgerCharge,
@@ -16,7 +15,6 @@ import { homeLeases, rentSchedule, toLedgerCharge, toLedgerPayment } from './sto
 import {
   buildLeaseStatement,
   describePayment,
-  isReservedDescription,
   paymentMethod,
   periodLabel,
   type LeaseStatement,
@@ -410,69 +408,4 @@ export function summarizeUnits(groups: LedgerGroup[]): UnitSummaryTable {
     totalBalanceCents: units.reduce((sum, u) => sum + u.balanceCents, 0),
     endedBalanceCents: units.reduce((sum, u) => sum + u.endedBalanceCents, 0),
   };
-}
-
-export const CHARGE_TYPES = [
-  'DEPOSIT',
-  'OTHER',
-  'LATE_FEE',
-] as const satisfies readonly ChargeKind[];
-export type NewChargeType = (typeof CHARGE_TYPES)[number];
-
-export class ChargeInputError extends Error {}
-
-const MAX_CENTS = 99_999_999_99;
-
-/**
- * Adds a one-off charge to a lease. The lease must belong to the organization and sit in the
- * property (and unit, when given) the manager is working in; anything else reads as "not found".
- */
-export async function createCharge(
-  input: {
-    organizationId: string;
-    propertyId: string;
-    unitId?: string;
-    leaseId: string;
-    kind: string;
-    description: string;
-    dueDate: Date;
-    amountCents: Cents;
-  },
-  client: Client = db,
-): Promise<{ chargeId: string }> {
-  const description = input.description.trim();
-  if (!CHARGE_TYPES.includes(input.kind as NewChargeType))
-    throw new ChargeInputError('Choose a charge type.');
-  if (!description || description.length > 200)
-    throw new ChargeInputError('Describe the charge in up to 200 characters.');
-  if (isReservedDescription(description))
-    throw new ChargeInputError('Choose a different description.');
-  if (Number.isNaN(input.dueDate.getTime())) throw new ChargeInputError('Enter a valid date.');
-  if (
-    !Number.isSafeInteger(input.amountCents) ||
-    input.amountCents <= 0 ||
-    input.amountCents > MAX_CENTS
-  )
-    throw new ChargeInputError('Enter an amount greater than zero.');
-  const lease = await client.lease.findFirst({
-    where: {
-      id: input.leaseId,
-      organizationId: input.organizationId,
-      status: 'ACTIVE',
-      unit: { propertyId: input.propertyId, ...(input.unitId ? { id: input.unitId } : {}) },
-    },
-    select: { id: true },
-  });
-  if (!lease) throw new ChargeInputError('Lease not found');
-  const charge = await client.charge.create({
-    data: {
-      organizationId: input.organizationId,
-      leaseId: lease.id,
-      kind: input.kind as ChargeKind,
-      amount: centsToDecimal(input.amountCents),
-      dueDate: input.dueDate,
-      description,
-    },
-  });
-  return { chargeId: charge.id };
 }

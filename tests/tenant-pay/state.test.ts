@@ -104,6 +104,39 @@ describe('how the rent stands', () => {
     expect(state('2027-01-02', 0).mark).toBe('late');
   });
 
+  it('goes by the day until which they can pay', () => {
+    const later = { ...december, payBy: d('2026-12-20') };
+    expect(on('2026-12-10', [later])).toMatchObject({
+      ...{ mark: 'soon', title: 'December is due', line: '$1,980 by December 20' },
+    });
+    expect(on('2026-12-20', [later])).toMatchObject({ mark: 'soon', line: '$1,980 today' });
+    expect(on('2026-12-21', [later])).toMatchObject({
+      ...{ mark: 'late', title: 'December is late', line: '$1,980 was due December 20' },
+    });
+    // The days of grace are not on top of it, and never taken away by it.
+    const sooner = { ...december, payBy: d('2026-12-03') };
+    expect(on('2026-12-06', [sooner])).toMatchObject({ mark: 'soon', line: '$1,980 today' });
+    const ahead = { ...january, payBy: d('2027-01-20') };
+    expect(on('2026-12-25', [december, ahead], [paid(RENT)])).toMatchObject({
+      ...{ title: 'December is paid', line: 'Next: $1,980 on January 20' },
+    });
+    // Together with something that is due sooner, that is the next day to pay something.
+    const key = other('OTHER', '2027-01-10', 7_500, 'Lost key');
+    expect(on('2026-12-25', [december, ahead, key], [paid(RENT)]).line).toBe(
+      'Next: $2,055 on January 10',
+    );
+  });
+
+  it('calls rent that somebody added by its name, not by its month', () => {
+    const garage = { ...other('RENT', '2026-12-15', 9_000, 'Garage'), id: 'garage' };
+    expect(on('2026-12-15', [december, garage], [paid(RENT)])).toMatchObject({
+      ...{ title: '$90 is due', line: 'Garage', pay: 'Pay $90' },
+    });
+    expect(on('2026-12-15', [{ ...garage, description: null }])).toMatchObject({ line: 'Rent' });
+    // It isn't the month that is paid, either.
+    expect(on('2026-12-15', [garage], [paid(9_000)]).title).toBe('Nothing due');
+  });
+
   it('counts only what is left', () => {
     const some = [paid(RENT), paid(100_000, '2027-01-01')];
     expect(on('2027-01-03', [december, january], some)).toMatchObject({

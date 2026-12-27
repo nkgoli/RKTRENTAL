@@ -19,6 +19,7 @@ import {
   addMonths,
   planOwnerPayout,
   planRentCharges,
+  readComing,
   readSteps,
   rentStartsOn,
   rentStatus,
@@ -61,6 +62,7 @@ type LeaseRow = Pick<
   prorateFirstMonth: boolean;
   prorateLastMonth: boolean;
   rentSteps: Prisma.JsonValue;
+  comingRent: Prisma.JsonValue;
 };
 
 export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
@@ -68,6 +70,7 @@ export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
   startDate: lease.startDate,
   endDate: lease.endDate,
   ...rentTerms(lease),
+  coming: readComing(lease.comingRent),
   lateFeeCents: toCents(lease.lateFee),
   graceDays: lease.graceDays,
   status: lease.status,
@@ -165,6 +168,7 @@ export const toLedgerCharge = (row: {
   amount: { toString(): string };
   originalAmount?: { toString(): string } | null;
   dueDate: Date;
+  payBy: Date | null;
   coversThrough: Date | null;
   description: string | null;
   returnedPaymentId?: string | null;
@@ -176,6 +180,7 @@ export const toLedgerCharge = (row: {
   amountCents: toCents(row.amount),
   originalCents: row.originalAmount ? toCents(row.originalAmount) : null,
   dueDate: row.dueDate,
+  payBy: row.payBy,
   coversThrough: row.coversThrough,
   description: row.description,
   returnedPaymentId: row.returnedPaymentId,

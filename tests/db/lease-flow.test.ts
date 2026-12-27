@@ -15,7 +15,7 @@ import { neverStarted } from '@/lib/leases/current';
 import { canReopen, reopenLease } from '@/lib/leases/reopen';
 import { activateLease, terminateLease } from '@/lib/leases/service';
 import { updateLeaseTerms } from '@/lib/leases/terms';
-import { ensureRentCharges } from '@/lib/ledger';
+import { ensureRentCharges, rentKey } from '@/lib/ledger';
 import { buildLeaseStatement } from '@/lib/ledger/statement';
 import { leaseTerms, toLedgerCharge } from '@/lib/ledger/store';
 import { smallLease } from '../lease-create/small-lease';
@@ -408,13 +408,18 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
       expect(await unitStatus(h)).toBe('OCCUPIED');
       expect(await canReopen(h.organizationId, leaseId, client)).toBe(true);
       const from = new Date('2072-01-01');
-      await client.lease.update({ where: { id: leaseId }, data: { monthlyFrom: from } });
+      const comingRent = { [rentKey(leaseId, '2070-02')]: { amount: '0.00', payBy: null } };
+      await client.lease.update({
+        where: { id: leaseId },
+        data: { monthlyFrom: from, comingRent },
+      });
 
       await reopenLease(h.organizationId, leaseId, 'Olive Owner', client);
       expect(await client.lease.findUniqueOrThrow({ where: { id: leaseId } })).toMatchObject({
         status: 'DRAFT',
         eSignStatus: 'NOT_SENT',
         monthlyFrom: null,
+        comingRent: null,
       });
       expect(await unitStatus(h)).toBe('VACANT');
       expect(await charges(leaseId)).toEqual([]);

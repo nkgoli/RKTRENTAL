@@ -14,6 +14,7 @@ import {
   type LedgerCharge,
   type LedgerPayment,
   type NewCharge,
+  type Timed,
 } from './core';
 
 /**
@@ -46,9 +47,9 @@ const daysAfter = (date: Date, days: number) => new Date(date.getTime() + days *
 export const daysOfGrace = ({ graceDays, state }: Pick<FeeLease, 'graceDays' | 'state'>): number =>
   Math.max(graceDays, stateLaw(state)?.graceDays?.days ?? 0);
 
-/** The last day on which a month's rent can be paid without a fee. */
-export const lastDayToPay = (lease: Pick<FeeLease, 'graceDays' | 'state'>, dueDate: Date): Date =>
-  graceEnd(dueDate, daysOfGrace(lease));
+/** The last day on which rent can be paid without a fee. */
+export const lastDayToPay = (lease: Pick<FeeLease, 'graceDays' | 'state'>, rent: Timed): Date =>
+  graceEnd(rent, daysOfGrace(lease));
 
 /** When a day is over in every state: at noon UTC of the next one, it is past midnight in Hawaii. */
 const overAt = (day: Date) => new Date(day.getTime() + 36 * HOUR_MS);
@@ -69,7 +70,7 @@ export function feeAhead(
   { charge, outstandingCents }: Pick<ChargeAllocation, 'charge' | 'outstandingCents'>,
 ): { cents: Cents; after: Date } | null {
   const cents = lateFeeFor(lease, charge.amountCents, outstandingCents);
-  return cents > 0 ? { cents, after: lastDayToPay(lease, charge.dueDate) } : null;
+  return cents > 0 ? { cents, after: lastDayToPay(lease, charge) } : null;
 }
 
 export type LateFeeDecision =
@@ -97,7 +98,7 @@ export function assessLateFee(
   if (!rent) return { eligible: false, reason: 'no-rent-charge' };
   if (charges.some((charge) => charge.description === description))
     return { eligible: false, reason: 'already-applied' };
-  if (startOfUtcDay(asOf) <= lastDayToPay(lease, rent.dueDate))
+  if (startOfUtcDay(asOf) <= lastDayToPay(lease, rent))
     return { eligible: false, reason: 'in-grace' };
   const { outstandingCents = 0 } =
     computeBalance(charges, payments, asOf).allocations.find(({ charge }) => charge === rent) ?? {};
@@ -193,13 +194,13 @@ type Adding = {
   now: Date;
 };
 
-/** Whether rent that was due then turned late while the app adds fees, and not long ago. */
+/** Whether rent turned late while the app adds fees, and not long ago. */
 export function turnedLate(
   lease: Pick<FeeLease, 'graceDays' | 'state'>,
-  dueDate: Date,
+  rent: Timed,
   { since, now }: Adding,
 ): boolean {
-  const over = overAt(lastDayToPay(lease, dueDate));
+  const over = overAt(lastDayToPay(lease, rent));
   return over > since && over <= now && now < daysAfter(over, ADD_WITHIN_DAYS);
 }
 
@@ -223,8 +224,8 @@ export function feesToAdd(
     if (!month || have.has(lateFeeKey(lease.id, month))) return [];
     // That was no fault of the tenant's. A manager can still add one.
     if (lease.missed?.some((day) => day.getTime() === rent.dueDate.getTime())) return [];
-    if (!turnedLate(lease, rent.dueDate, adding)) return [];
-    const day = lastDayToPay(lease, rent.dueDate);
+    if (!turnedLate(lease, rent, adding)) return [];
+    const day = lastDayToPay(lease, rent);
     const amountCents = earnedFee(lease, { rent, day }, charges, payments);
     return amountCents > 0
       ? [
@@ -240,16 +241,24 @@ export function feesToAdd(
   });
 }
 
+export type FeeToCorrect = {
+  fee: StoredCharge;
+  amountCents: Cents;
+  /** Until when the rent can be paid, where they were given more time after the fee was added. */
+  payBy: Date | null;
+};
+
 /**
  * The fees the app added that are too high by what is known now, and what they are: lower where less of
- * the rent was missing, or nothing where it was there. What a manager made of one stays, or goes.
+ * the rent was missing, or nothing where it was there, or can still be paid in time. What a manager made
+ * of one stays, or goes.
  */
 export function feesToCorrect(
   lease: FeeLease,
   charges: StoredCharge[],
   payments: LedgerPayment[],
-): { fee: StoredCharge; amountCents: Cents }[] {
-  return charges.flatMap((fee) => {
+): FeeToCorrect[] {
+  return charges.flatMap((fee): FeeToCorrect[] => {
     if (!fee.automatic || fee.amountCents <= 0) return [];
     const rent = charges.find(
       (charge) => lateFeeKey(lease.id, monthOf(charge) ?? '') === fee.description,
@@ -257,8 +266,9 @@ export function feesToCorrect(
     // By the terms it was added with: its date says which day was the last one.
     const terms = { ...lease, lateFeeCents: fee.amountCents };
     const day = dayBefore(fee.dueDate);
+    if (rent?.payBy && rent.payBy > day) return [{ fee, amountCents: 0, payBy: rent.payBy }];
     const amountCents = rent ? earnedFee(terms, { rent, day }, charges, payments) : 0;
     const right = amountCents >= fee.amountCents || (amountCents > 0 && fee.originalCents);
-    return right ? [] : [{ fee, amountCents }];
+    return right ? [] : [{ fee, amountCents, payBy: null }];
   });
 }

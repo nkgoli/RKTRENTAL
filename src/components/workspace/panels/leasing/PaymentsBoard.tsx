@@ -1,14 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { WayTo } from '@/components/shell/WayTo';
 import { Avatar, Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Dialog } from '@/components/ui/Dialog';
 import { Dots } from '@/components/ui/Dots';
-import { Field, FormRow, Input, Select } from '@/components/ui/Forms';
 import { Table } from '@/components/ui/Table';
+import { AddCharge } from '@/components/payments/ChargeDialog';
 import { PaymentDialog } from '@/components/payments/PaymentDialog';
 import { RentLedger, RentLedgerRows } from '@/components/payments/RentLedger';
 import type {
@@ -17,7 +16,6 @@ import type {
   PaymentView,
 } from '@/components/payments/ledger-view';
 import { formatMoney } from '@/lib/ledger/statement';
-import { createPropertyChargeAction } from './actions';
 import { withUnit } from './scope';
 import styles from './payments.module.css';
 
@@ -79,7 +77,6 @@ export function PaymentsBoard({
   summary,
   openRecord,
   recordLeaseId,
-  today,
 }: {
   propertyId: string;
   unitId?: string;
@@ -101,10 +98,7 @@ export function PaymentsBoard({
    * only when it can take one in this scope; otherwise the manager must choose explicitly.
    */
   recordLeaseId?: string;
-  today: string;
 }) {
-  const [chargeOpen, setChargeOpen] = useState(false);
-  const chargeFormId = useId();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const activeGroups = groups.filter((g) => g.active);
   // What is still owed on a lease that is over can be paid too.
@@ -116,7 +110,6 @@ export function PaymentsBoard({
   const target = recordLeaseId ? payableGroups.find((g) => g.leaseId === recordLeaseId) : undefined;
   // A requested lease that is settled, moved or outside this scope never falls back to another one.
   const staleTarget = Boolean(openRecord && recordLeaseId && !target);
-  const [leaseId, setLeaseId] = useState(defaultLease);
   /** What the payment form opened with; null while it is closed. */
   const [payment, setPayment] = useState<{
     leaseId: string;
@@ -140,43 +133,8 @@ export function PaymentsBoard({
     payableGroups.some((g) => g.leaseId === pickedLease) &&
     pickedOwed > 0;
 
-  const hidden = (
-    <>
-      <input type="hidden" name="propertyId" value={propertyId} />
-      {unitId && <input type="hidden" name="unitId" value={unitId} />}
-    </>
-  );
   const staleMessage = `The lease you started from owes nothing or is not in this ${unitId ? 'unit' : 'property'}.`;
   const occupied = summary?.units.filter((u) => u.status !== 'ENDED').length ?? 0;
-  const leasePicker = () => {
-    const chosen = activeGroups.find((g) => g.leaseId === leaseId);
-    return activeGroups.length > 1 || summary || !chosen ? (
-      <Field label={summary ? 'Unit and lease' : 'Lease'}>
-        <Select
-          name="leaseId"
-          value={chosen ? leaseId : ''}
-          onChange={(e) => setLeaseId(e.target.value)}
-          required
-        >
-          <option value="" disabled>
-            {summary ? 'Choose a unit' : 'Choose a lease'}
-          </option>
-          {activeGroups.map((g) => (
-            <option key={g.leaseId} value={g.leaseId}>
-              {leaseName(g)}
-            </option>
-          ))}
-        </Select>
-      </Field>
-    ) : (
-      <>
-        <p className={styles.note} data-testid="dialog-lease">
-          {leaseName(chosen)}
-        </p>
-        <input type="hidden" name="leaseId" value={chosen.leaseId} />
-      </>
-    );
-  };
 
   const actions = (
     <>
@@ -190,17 +148,10 @@ export function PaymentsBoard({
           Reminders &amp; history
         </Button>
       )}
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={activeGroups.length === 0}
-        onClick={() => {
-          setLeaseId(defaultLease);
-          setChargeOpen(true);
-        }}
-      >
-        Create a charge
-      </Button>
+      <AddCharge
+        leases={groups.map((g) => ({ id: g.leaseId, label: leaseName(g), active: g.active }))}
+        leaseId={defaultLease}
+      />
       <Button
         variant="primary"
         size="sm"
@@ -417,45 +368,6 @@ export function PaymentsBoard({
           />
         )}
       </RentLedger>
-
-      <Dialog
-        open={chargeOpen}
-        onClose={() => setChargeOpen(false)}
-        title="Create a charge"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setChargeOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" form={chargeFormId} variant="primary">
-              Create charge
-            </Button>
-          </>
-        }
-      >
-        <form id={chargeFormId} action={createPropertyChargeAction} className="form">
-          {hidden}
-          {leasePicker()}
-          <FormRow>
-            <Field label="Type">
-              <Select name="kind" defaultValue="OTHER" required>
-                <option value="OTHER">Fee</option>
-                <option value="DEPOSIT">Security deposit</option>
-                <option value="LATE_FEE">Late fee</option>
-              </Select>
-            </Field>
-            <Field label="Date">
-              <Input name="dueDate" type="date" defaultValue={today} required />
-            </Field>
-          </FormRow>
-          <Field label="Description">
-            <Input name="description" maxLength={200} placeholder="e.g. Pet fee" required />
-          </Field>
-          <Field label="Amount">
-            <Input name="amount" inputMode="decimal" placeholder="150.00" required />
-          </Field>
-        </form>
-      </Dialog>
 
       {payment && (
         <PaymentDialog

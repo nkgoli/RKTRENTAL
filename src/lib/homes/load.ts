@@ -7,6 +7,7 @@ import { db } from '@/lib/db/client';
 import {
   addMonths,
   computeBalance,
+  dueBy,
   isPastGrace,
   lateRentCents,
   monthKey,
@@ -110,10 +111,10 @@ function monthMark(
       const paid = settled.get(charge) ?? [];
       if (cents(paid) >= charge.amountCents) {
         const last = paid.at(-1)?.date;
-        return last && isPastGrace(charge.dueDate, lease.graceDays, last) ? 'slow' : 'paid';
+        return last && isPastGrace(charge, lease.graceDays, last) ? 'slow' : 'paid';
       }
       if (cents(sent.get(charge)) >= charge.amountCents) return 'way';
-      return isPastGrace(charge.dueDate, lease.graceDays, now) ? 'late' : 'due';
+      return isPastGrace(charge, lease.graceDays, now) ? 'late' : 'due';
     });
   return worst.find((mark) => marks.includes(mark)) ?? null;
 }
@@ -145,7 +146,7 @@ function rentNow(
     const since = withSent.allocations.find(
       (one) => one.outstandingCents > 0 && lateRentCents([one], lease.graceDays, now) > 0,
     );
-    return { ...sums, state: 'late', openCents: late, lateSince: day(since!.charge.dueDate) };
+    return { ...sums, state: 'late', openCents: late, lateSince: day(dueBy(since!.charge)) };
   }
   // Rent of this month that only comes due later in it is no more than due.
   const ahead = rent.filter(({ dueDate }) => dueDate > now);

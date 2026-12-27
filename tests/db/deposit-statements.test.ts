@@ -13,7 +13,6 @@ import {
   sayWhere,
 } from '@/lib/deposits/store';
 import { computeBalance, owedCharges } from '@/lib/ledger/core';
-import { changeCharge } from '@/lib/ledger/charges';
 import { changeReceived, recordReceived, removeReceived } from '@/lib/ledger/received';
 import { fitRefunds, refundPayment } from '@/lib/ledger/refunds';
 import {
@@ -33,6 +32,7 @@ import { resolvePeriod } from '@/lib/returns/period';
 import { loadReturnsOverview } from '@/lib/returns/queries';
 import { loadTaxes } from '@/lib/taxes/load';
 import { printedText } from '../support/pdf';
+import { changeTo } from './charges';
 import { byCheck, depositOn, drafts, leave, now, read, send, year } from './deposit-landlord';
 import { d } from './landlord';
 import { notesOn } from './notes';
@@ -384,15 +384,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposit statements', ()
             after,
           ),
         ).rejects.toThrow(ON_STATEMENT);
-        for (const { id, amount } of [december, other])
-          await expect(
-            changeCharge(
-              editor,
-              id,
-              { amountCents: 0, was: Math.round(Number(amount) * 100), reason: null },
-              { client },
-            ),
-          ).rejects.toThrow(ON_STATEMENT);
+        for (const { id } of [december, other])
+          await expect(changeTo(client, editor, id, 0)).rejects.toThrow(ON_STATEMENT);
         await reopenStatement(h.jordan, lease.id, options);
         await removeReceived(editor, january.id, after);
       },

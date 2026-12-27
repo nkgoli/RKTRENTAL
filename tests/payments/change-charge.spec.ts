@@ -2,9 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { connect } from '../../src/lib/db/connect';
 import { needsThrowawayDatabase } from '../throwaway-database';
 
-// A lease that was entered four months late: its rent is added, lowered, waived and put back. Runs
-// against a throwaway seeded database only.
-test.describe.configure({ timeout: 90_000 });
+// A lease that was entered four months late: its rent is added, lowered, waived and put back, also the
+// rent that is still to come. What comes on top is added by hand, while it runs and once it is over.
+// Runs against a throwaway seeded database only.
+test.describe.configure({ timeout: 120_000 });
 
 const db = connect();
 const organizationId = 'seed-rocket-rental';
@@ -14,6 +15,12 @@ const month = (offset: number) =>
   new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1));
 const name = (offset: number) =>
   month(offset).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+/** A day from today on, as a date field takes it and as the ledger says it. */
+const ahead = (days: number) => {
+  const date = new Date(Date.now() + days * 86_400_000);
+  const says = { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' } as const;
+  return { typed: date.toISOString().slice(0, 10), says: date.toLocaleDateString('en-US', says) };
+};
 
 async function clear() {
   const where = { organizationId, unit: { number } };
@@ -72,7 +79,12 @@ for (const width of [1440, 390])
     await expect(page).toHaveURL(/\/dashboard$/);
 
     const balance = page.getByTestId('balance');
-    const said = (text: string) => expect(page.getByText(text, { exact: true })).toBeVisible();
+    const said = async (text: string) => {
+      const toast = page.getByRole('status').filter({ hasText: text });
+      await toast.getByRole('button', { name: 'Dismiss' }).click();
+      // The next one says the same.
+      await expect(toast).toHaveCount(0);
+    };
     const row = (text: string) => page.getByRole('listitem').filter({ hasText: text }).first();
     const edit = async (charge: string) => {
       await page.getByRole('button', { name: new RegExp(`^Details for ${charge}`) }).click();
@@ -134,35 +146,88 @@ for (const width of [1440, 390])
     await expect(row(rent)).not.toContainText('Was ');
     expect(await fits(page)).toBe(true);
 
-    // What was added by hand can go altogether.
-    await db.charge.create({
-      data: {
-        organizationId,
-        leaseId,
-        kind: 'OTHER',
-        amount: '75.00',
-        dueDate: month(0),
-        description: 'Lost key',
-      },
-    });
-    await page.reload();
+    // Somebody who asked for time isn't late until then.
+    form = await edit(rent);
+    await form.getByLabel(/^Pay by/).fill(ahead(20).typed);
+    await form.getByRole('button', { name: 'Save' }).click();
+    await said('Charge saved');
+    await expect(row(rent)).toContainText(`Pay by ${ahead(20).says}`);
+    await expect(row(rent)).toHaveAttribute('data-status', 'DUE');
+
+    // Rent that is still to come can be changed ahead.
+    const next = `${name(1)} rent`;
+    form = await edit(next);
+    await form.getByRole('textbox', { name: 'Amount' }).fill('900');
+    await form.getByRole('button', { name: 'Save' }).click();
+    await said('Charge saved');
+    await expect(row(next)).toContainText('Was $1,200.00');
+    await expect(row(next)).toContainText('$900.00');
+
+    // What comes on top says what it is for.
+    const add = async () => {
+      await page.getByRole('button', { name: 'Add charge' }).click();
+      return page.getByRole('dialog', { name: 'Add charge' });
+    };
+    form = await add();
+    await form.getByRole('textbox', { name: 'Amount' }).fill('75');
+    await form.getByRole('button', { name: 'Add charge' }).click();
+    await expect(form.getByText('Say what it is for.')).toBeVisible();
+    await form.getByRole('textbox', { name: 'Description' }).fill('Lost key');
+    expect(await fits(page)).toBe(true);
+    await form.getByRole('button', { name: 'Add charge' }).click();
+    await said('Charge added');
+    await expect(row('Lost key')).toContainText('$75.00');
+
+    // All of it can be put right, or it goes altogether.
     form = await edit('Lost key');
+    await form.getByLabel('Type').selectOption('Rent');
+    await form.getByLabel('Due').fill(ahead(3).typed);
+    await form.getByRole('textbox', { name: /^Description/ }).fill('Garage');
+    await form.getByRole('textbox', { name: 'Amount' }).fill('80');
+    expect(await fits(page)).toBe(true);
+    await form.getByRole('button', { name: 'Save' }).click();
+    await said('Charge saved');
+    await expect(row('Garage')).toContainText(`Rent · Due ${ahead(3).says}`);
+    await expect(row('Garage')).toContainText('$80.00');
+    form = await edit('Garage');
     await form.getByRole('button', { name: 'Remove' }).click();
     await page
       .getByRole('dialog', { name: 'Remove this charge?' })
       .getByRole('button', { name: 'Remove' })
       .click();
     await said('Charge removed');
-    await expect(page.getByRole('button', { name: /^Details for Lost key/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Details for Garage/ })).toHaveCount(0);
 
     // The lease keeps who did what, and why.
     await page.goto(`/leases/${leaseId}?tab=activity`);
     for (const text of [
       `${rent} changed: $1,200.00 → $1,000.00`,
       `${rent} waived: $1,000.00`,
-      'Lost key removed: $75.00',
+      `${rent} changed: Pay by ${ahead(20).says}`,
+      `${next} changed: $1,200.00 → $900.00`,
+      'Lost key added: $75.00',
+      'Lost key changed: $75.00 → $80.00 · Lost key → Garage · Fee → Rent',
+      'Garage removed: $80.00',
       'Rent added for ',
     ])
       await expect(row(text)).toContainText('Jordan Mills');
     await expect(row(`${rent} changed: $1,200.00`)).toContainText('Heating was out');
+
+    // They have left, and something is broken.
+    await db.lease.update({
+      where: { id: leaseId },
+      data: { status: 'ENDED', moveOutDate: new Date(month(0).getTime() - 86_400_000) },
+    });
+    const { unitId } = await db.lease.findUniqueOrThrow({ where: { id: leaseId } });
+    await page.goto(`/properties/seed-property-maple/payments?unit=${unitId}`);
+    form = await add();
+    await expect(form.getByTestId('dialog-lease')).toContainText('Erin Late');
+    await form.getByRole('textbox', { name: 'Description' }).fill('Broken door');
+    await form.getByRole('textbox', { name: 'Amount' }).fill('240');
+    await form.getByRole('button', { name: 'Add charge' }).click();
+    await said('Charge added');
+    await page.goto(`/leases/${leaseId}?tab=payments`);
+    await expect(row('Broken door')).toContainText('$240.00');
+    await expect(balance).toHaveText('$240.00');
+    expect(await fits(page)).toBe(true);
   });

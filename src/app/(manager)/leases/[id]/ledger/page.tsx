@@ -4,6 +4,7 @@ import { WayTo } from '@/components/shell/WayTo';
 import { AutoSubmitSelect, Badge, Button, Dots } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { workspaceTabHref } from '@/components/workspace/routes';
+import { AddCharge } from '@/components/payments/ChargeDialog';
 import { RecordPayment } from '@/components/payments/RecordPayment';
 import { RentLedgerRows } from '@/components/payments/RentLedger';
 import { toLastPayment, toLedgerRows, toPaymentViews } from '@/components/payments/ledger-view';
@@ -13,7 +14,7 @@ import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { isSigned } from '@/lib/esign/types';
 import { ensureRentCharges, leaseLedger, periodLabel } from '@/lib/ledger';
-import { payableLeases } from '@/lib/ledger/received';
+import { leaseName, payableLeases } from '@/lib/ledger/received';
 import { formatMoney, spanLabel } from '@/lib/ledger/statement';
 import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
 import { earlierStarts, rentStarts } from '@/lib/leases/monthly';
@@ -167,9 +168,16 @@ export default async function LeaseLedgerPage({
           }
           footer={
             lease.status !== 'DRAFT' && (
-              <Button size="sm" href={`${leaseHref}/ledger?record=1`} scroll={false}>
-                Record payment
-              </Button>
+              <div className={styles.acts}>
+                <Button size="sm" href={`${leaseHref}/ledger?record=1`} scroll={false}>
+                  Record payment
+                </Button>
+                <AddCharge
+                  leases={[
+                    { id: lease.id, label: leaseName(lease), active: lease.status === 'ACTIVE' },
+                  ]}
+                />
+              </div>
             )
           }
           stats={[

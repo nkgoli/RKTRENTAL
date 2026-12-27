@@ -40,6 +40,24 @@ export const readSteps = (stored: unknown): RentStep[] | null =>
       }))
     : null;
 
+/** What a manager made of rent that is still to come. Null for what stays as the lease says. */
+export type ComingRent = { cents: Cents | null; payBy: Date | null };
+
+/** The same as a lease stores it, by the key of the charge that it is going to be. */
+export type StoredComing = Record<string, { amount: string | null; payBy: string | null }>;
+export const readComing = (stored: unknown): ReadonlyMap<string, ComingRent> | null =>
+  stored && typeof stored === 'object'
+    ? new Map(
+        Object.entries(stored as StoredComing).map(([key, { amount, payBy }]) => [
+          key,
+          {
+            cents: amount === null ? null : toCents(amount),
+            payBy: payBy ? new Date(payBy) : null,
+          },
+        ]),
+      )
+    : null;
+
 /** What the record of a lease says about its rent. */
 export const rentTerms = (lease: {
   monthlyRent: string | number | { toString(): string };
@@ -61,6 +79,8 @@ export type LeaseTerms = {
   rentDueDay?: number;
   /** Where the rent or its due day changes: each of them in order, the first from the start. */
   steps: readonly RentStep[] | null;
+  /** What a manager made of rent that is still to come, by the key of its charge. */
+  coming?: ReadonlyMap<string, ComingRent> | null;
   status: 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';
   moveOutDate?: Date | null;
   /** What happens at the end date. */
@@ -90,6 +110,8 @@ export type LedgerCharge = {
   /** What it was before a manager changed it. */
   originalCents?: Cents | null;
   dueDate: Date;
+  /** More time to pay it: the last day on which it isn't late. */
+  payBy?: Date | null;
   /** The last day that rent is for, when it is not for the whole month. */
   coversThrough?: Date | null;
   description?: string | null;
@@ -140,7 +162,10 @@ export type NewCharge = {
   leaseId: string;
   kind: 'RENT' | 'LATE_FEE';
   amountCents: Cents;
+  /** What it would be, where a manager has changed it ahead. */
+  originalCents?: Cents;
   dueDate: Date;
+  payBy?: Date;
   coversThrough?: Date;
   description: string;
 };
@@ -316,24 +341,37 @@ const turnsOf = ({ steps }: Pick<LeaseTerms, 'steps'>): Date[] =>
     .slice(1)
     .flatMap(({ from, dueDay }) => (from.getUTCDate() === dueDay ? [] : [from]));
 
-/** Last day on which rent can be paid without a late fee. */
-export function graceEnd(dueDate: Date, graceDays: number): Date {
-  return new Date(startOfUtcDay(dueDate).getTime() + Math.max(0, graceDays) * DAY_MS);
+/** When a charge is due, and until when it can be paid where that is later. */
+export type Timed = Pick<LedgerCharge, 'dueDate' | 'payBy'>;
+
+/** The day that somebody is asked to pay by: the one it is due on, unless they have more time. */
+export const dueBy = ({ dueDate, payBy }: Timed): Date =>
+  payBy && payBy > dueDate ? payBy : dueDate;
+
+/** The first day by which something of it is to be paid. */
+export const firstDueBy = (charges: readonly Timed[]): Date | null =>
+  charges.length ? new Date(Math.min(...charges.map((one) => dueBy(one).getTime()))) : null;
+
+/** The last day on which it isn't late: once the days of grace are over, or later with more time. */
+export function graceEnd(charge: Timed, graceDays: number): Date {
+  const end = new Date(startOfUtcDay(charge.dueDate).getTime() + Math.max(0, graceDays) * DAY_MS);
+  return charge.payBy && charge.payBy > end ? charge.payBy : end;
 }
 
 /** A charge is past its grace period once the whole grace day has elapsed. */
-export function isPastGrace(dueDate: Date, graceDays: number, asOf: Date): boolean {
-  return startOfUtcDay(asOf).getTime() > graceEnd(dueDate, graceDays).getTime();
+export function isPastGrace(charge: Timed, graceDays: number, asOf: Date): boolean {
+  return startOfUtcDay(asOf).getTime() > graceEnd(charge, graceDays).getTime();
 }
 
 /** Rent is overdue once its grace period is over, a late fee at once, anything else a day later. */
 export function isOverdue(
-  charge: Pick<LedgerCharge, 'kind' | 'dueDate'>,
+  charge: Timed & Pick<LedgerCharge, 'kind'>,
   graceDays: number,
   asOf: Date,
 ): boolean {
-  if (charge.kind === 'LATE_FEE') return startOfUtcDay(charge.dueDate) <= startOfUtcDay(asOf);
-  return isPastGrace(charge.dueDate, charge.kind === 'RENT' ? graceDays : 0, asOf);
+  if (charge.kind === 'LATE_FEE' && !charge.payBy)
+    return startOfUtcDay(charge.dueDate) <= startOfUtcDay(asOf);
+  return isPastGrace(charge, charge.kind === 'RENT' ? graceDays : 0, asOf);
 }
 
 // ---------------------------------------------------------------------------------------- keys
@@ -374,15 +412,18 @@ export const isOnline = ({ providerReference }: Pick<LedgerPayment, 'providerRef
 /** A charge as it is stored. */
 export const chargeData = (
   organizationId: string,
-  charge: Pick<LedgerCharge, 'leaseId' | 'kind' | 'amountCents' | 'dueDate' | 'coversThrough'> & {
-    description: string;
-  },
+  charge: Pick<
+    LedgerCharge,
+    'leaseId' | 'kind' | 'amountCents' | 'originalCents' | 'dueDate' | 'payBy' | 'coversThrough'
+  > & { description: string },
 ) => ({
   organizationId,
   leaseId: charge.leaseId,
   kind: charge.kind,
   amount: centsToDecimal(charge.amountCents),
+  originalAmount: charge.originalCents == null ? null : centsToDecimal(charge.originalCents),
   dueDate: charge.dueDate,
+  payBy: charge.payBy,
   coversThrough: charge.coversThrough,
   description: charge.description,
 });
@@ -408,9 +449,31 @@ function firstLedgerMonth(
   return start;
 }
 
+type Named = Pick<LedgerCharge, 'kind' | 'description'>;
+
+/** The keys above are stored as a description, so nothing that a manager types may look like one. */
+export const isReservedDescription = (value: string) =>
+  /^(rent|prorated|late-fee|setup):/i.test(value.trim());
+/** A manager entered it. Everything else comes from the lease. */
+export const isByHand = ({ description }: Pick<Named, 'description'>) =>
+  !isReservedDescription(description ?? '');
+
 /** Rent that comes from the lease, unlike what a manager entered by hand. */
-export const isLeaseRent = ({ kind, description }: LedgerCharge) =>
+export const isLeaseRent = ({ kind, description }: Named) =>
   kind === 'RENT' && /^(rent|prorated):/.test(description ?? '');
+
+/** "2026-12-01" */
+export const dayOf = (date: Date) => date.toISOString().slice(0, 10);
+
+/** Everything of a charge that a manager sees and can change. What they save is about this one only. */
+export const stampOf = ({
+  kind,
+  amountCents,
+  dueDate,
+  payBy,
+  description,
+}: Named & Timed & Pick<LedgerCharge, 'amountCents'>): string =>
+  JSON.stringify([kind, amountCents, dayOf(dueDate), payBy ? dayOf(payBy) : null, description]);
 
 /**
  * The first day a lease charges rent for: not the days before it is first due, where those are free,
@@ -501,9 +564,22 @@ export function rentDueIn(
   let cents = 0;
   for (const [key, day] of days) {
     const rent = rentFrom(lease, day);
-    if (rent) cents += changed?.get(key) ?? rent.amountCents;
+    if (rent) cents += changed?.get(key) ?? lease.coming?.get(key)?.cents ?? rent.amountCents;
   }
   return cents;
+}
+
+/** Rent to come with what a manager made of it ahead. Let go of, it is still a charge, of nothing. */
+export function withComing({ coming }: Pick<LeaseTerms, 'coming'>, charge: NewCharge): NewCharge {
+  const own = coming?.get(charge.description);
+  if (!own) return charge;
+  const amountCents = own.cents ?? charge.amountCents;
+  return {
+    ...charge,
+    amountCents,
+    ...(amountCents !== charge.amountCents && { originalCents: charge.amountCents }),
+    ...(own.payBy && { payBy: own.payBy }),
+  };
 }
 
 /**
@@ -559,7 +635,9 @@ export function missingRent(
       .reduce((sum, { amountCents }) => sum + amountCents, 0);
     add(partKey(leaseId, next), next, rentOn(lease, next) - already);
   }
-  return out.sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
+  return out
+    .map((charge) => withComing(lease, charge))
+    .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
 }
 
 /**
@@ -650,8 +728,8 @@ export function ledgerReach(
   const missing = (all: LedgerPayment[]) => plan(all, EVERY_MONTH).length - plan(all).length;
   const anyway = new Set(plan(payments).map(({ description }) => description));
   const planned = plan([...payments, paid]);
-  const months = [...existing.filter(({ kind }) => kind === 'RENT'), ...planned].map(
-    ({ dueDate }) => monthKey(dueDate),
+  const months = [...existing.filter(isLeaseRent), ...planned].map(({ dueDate }) =>
+    monthKey(dueDate),
   );
   return {
     added: planned.filter(({ description }) => !anyway.has(description)),
@@ -693,12 +771,13 @@ function rentAfterLeaving(
 /**
  * The charges a lease still answers for: all of them while it runs. Once it is over, a balance on it
  * is a debt someone is asked to pay, so what nobody owes is left out:
- * - everything, if it was over before it began or on the day it did;
- * - rent for after its last day, which may already have been charged. One that went on from month to
+ * - everything the lease charges, if it was over before it began or on the day it did;
+ * - its rent for after its last day, which may already have been charged. One that went on from month to
  *   month until the next lease has no such rent: that lease has been charged for it;
  * - what was given back at the end. A refund leaves its charge unpaid. It is the deposit first, and
  *   then rent for the rest of the month in which they left. What went back while the lease ran was a
  *   payment, like one that was made twice, and the deposit is still there.
+ * What a manager added by hand is owed all the same, whenever it is due.
  */
 export function owedCharges<
   T extends Pick<
@@ -715,7 +794,7 @@ export function owedCharges<
 ): (T & Pick<LedgerCharge, 'returnedCents'>)[] {
   if (lease.status !== 'ENDED' && lease.status !== 'TERMINATED') return charges;
   const last = startOfUtcDay(lastDay(lease));
-  if (last <= startOfUtcDay(lease.startDate)) return [];
+  if (last <= startOfUtcDay(lease.startDate)) return charges.filter(isByHand);
   const since = last.getTime() - DEPOSIT_BACK_DAYS * DAY_MS;
   // Nobody is asked for money because an old refund doesn't say when it was.
   const returns = payments.filter(
@@ -738,21 +817,23 @@ export function owedCharges<
   let givenBack = total(returns) - Math.min(total(before), total(charges.filter(isSettled)));
   const taken = goesOn(lease) && !lease.moveOutDate;
   const owed = charges.filter(
-    (charge) => charge.kind !== 'RENT' || taken || startOfUtcDay(charge.dueDate) <= last,
+    (charge) => !isLeaseRent(charge) || taken || startOfUtcDay(charge.dueDate) <= last,
   );
   const returned = new Map<T, Cents>();
   // Of two deposits always the same one, in whatever order they were read.
   const inOrder = [...owed].sort(compareCharges);
-  const giveBack = (kind: ChargeKindName, upTo: (charge: T) => Cents) => {
-    for (const charge of inOrder) {
-      if (charge.kind !== kind) continue;
+  const giveBack = (some: (charge: T) => boolean, upTo: (charge: T) => Cents) => {
+    for (const charge of inOrder.filter(some)) {
       const cents = Math.min(givenBack, upTo(charge));
       if (cents > 0) returned.set(charge, cents);
       givenBack -= cents;
     }
   };
-  giveBack('DEPOSIT', (charge) => (isSettled(charge) ? 0 : charge.amountCents));
-  if (!taken) giveBack('RENT', (charge) => rentAfterLeaving(lease, charge));
+  giveBack(
+    (charge) => charge.kind === 'DEPOSIT' && !isSettled(charge),
+    ({ amountCents }) => amountCents,
+  );
+  if (!taken) giveBack(isLeaseRent, (charge) => rentAfterLeaving(lease, charge));
   return owed.map((charge) => {
     const returnedCents = isSettled(charge) ? charge.amountCents : returned.get(charge);
     return returnedCents
@@ -956,9 +1037,7 @@ export function rentStatus(input: {
   if (rent.length && !open.length) return { status: 'PAID', outstandingCents };
   const late =
     monthStart(month) <= asOf &&
-    openRent(onItsWay(payments)).some(({ charge }) =>
-      isPastGrace(charge.dueDate, lease.graceDays, asOf),
-    );
+    openRent(onItsWay(payments)).some(({ charge }) => isPastGrace(charge, lease.graceDays, asOf));
   return { status: late ? 'LATE' : 'PENDING', outstandingCents };
 }
 

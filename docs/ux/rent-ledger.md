@@ -54,7 +54,8 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
   for every ledger, list, reminder and the tenant portal: rent due after the last day is not owed, a
   deposit that was given back is not asked for again (its row reads **Returned**), and a lease that
   was called off before it began owes nothing. A deposit whose statement was sent reads **Settled**: no
-  money goes to it any more, and nobody owes it.
+  money goes to it any more, and nobody owes it. What a manager added by hand is owed all the same,
+  whenever it is due.
 - A payment settles rent that is due first, the oldest before the rest, then deposits, then fees and
   other charges, then whatever comes due next (`settle` in `src/lib/ledger/core.ts`, which also says
   when the next rent comes before these). A fee nobody paid never makes a later rent short.
@@ -105,10 +106,10 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
 
 ## Actions
 
-- Property/unit: Settings, Reminders & history, Create a charge, Record payment (primary), row
+- Property/unit: Settings, Reminders & history, Add charge, Record payment (primary), row
   selection with "Record payment for selected" and per-row Details (applied payments).
-- Lease: Record payment and a trailing-arrow link to the unit/property Payments for charges and
-  reminders. New charges are for ACTIVE leases only.
+- Lease: Record payment, Add charge and a trailing-arrow link to the unit/property Payments for
+  reminders. Its ledger has the first two.
 
 ## Another rent or due day
 
@@ -152,6 +153,28 @@ ledger (`?record=1`), a tenant (`?record=1`) and the property/unit Payments
 - Rules on the server: `src/lib/ledger/received.ts` (tests `tests/ledger/received.test.ts`,
   `tests/db/received-payments.test.ts`), what is typed: `src/lib/ledger/payment-input.ts`. The form
   itself: `tests/payments/payment-dialog.test.tsx` and `tests/payments/record-payment.spec.ts`.
+
+## What becomes of a charge
+
+**Add charge** and **Edit**, in the **Details** of a row, open one form
+(`src/components/payments/ChargeDialog.tsx`). The rules are in `src/lib/ledger/charges.ts`. Every
+change writes a note to the lease's activity with the name of whoever made it.
+
+- **Added by hand** (`isByHand`): the type, the day, the description and the amount can be changed,
+  or the charge removed. Every lease but a draft can be charged, also one that is over.
+- **From the lease:** its rent, deposit and late fees keep their type, name and day. They can have
+  another amount, more time, or be waived: then they stay on the ledger with nothing to pay, so they
+  aren't charged again.
+- **More time** is `Charge.payBy`, the last day on which it isn't late. Whatever says by when to pay,
+  asks for money, takes it or adds a late fee goes by `dueBy` and `graceEnd` in
+  `src/lib/ledger/core.ts`. `dueDate` still says which month a rent is for and what is paid first.
+- **Rent to come** has no row yet. What a manager makes of it is in `Lease.comingRent`, by the key of
+  the charge it is going to be (`src/lib/ledger/coming.ts`), and it is charged that way (`withComing`).
+- A form sends along what the charge was when it opened (`stampOf`). Nothing is saved if somebody has
+  changed it since.
+- What stands on a deposit's statement stays as it is.
+- Tests: `tests/ledger/coming.test.ts`, `tests/db/changed-charges.test.ts`,
+  `tests/db/charges-by-hand.test.ts` and `tests/payments/{charge-dialog.test.tsx,change-charge.spec.ts}`.
 
 ## What becomes of a payment
 

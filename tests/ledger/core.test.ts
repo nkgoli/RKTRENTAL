@@ -296,9 +296,10 @@ describe('what a payment pays for', () => {
 
 describe('grace period', () => {
   it('treats the grace day itself as on time', () => {
-    expect(isPastGrace(d('2026-10-01'), 5, d('2026-10-06'))).toBe(false);
-    expect(isPastGrace(d('2026-10-01'), 5, d('2026-10-07'))).toBe(true);
-    expect(isPastGrace(d('2026-10-01'), 0, d('2026-10-01'))).toBe(false);
+    const october = { dueDate: d('2026-10-01') };
+    expect(isPastGrace(october, 5, d('2026-10-06'))).toBe(false);
+    expect(isPastGrace(october, 5, d('2026-10-07'))).toBe(true);
+    expect(isPastGrace(october, 0, d('2026-10-01'))).toBe(false);
   });
 });
 
@@ -548,11 +549,18 @@ describe('rent after the end date', () => {
 
 describe('what is left of a lease that is over', () => {
   const over: RentSchedule = { ...lease, status: 'ENDED', moveOutDate: d('2026-09-12') };
+  /** Rent and the deposit are the lease's, and everything else was added by hand. */
   const charge = (kind: LedgerCharge['kind'], cents: number, due: string): LedgerCharge => ({
     leaseId: 'L1',
     kind,
     amountCents: cents,
     dueDate: d(due),
+    description:
+      kind === 'RENT'
+        ? `rent:L1:${due.slice(0, 7)}`
+        : kind === 'DEPOSIT'
+          ? 'setup:deposit:L1'
+          : null,
   });
   const deposit = charge('DEPOSIT', 150000, '2026-01-01');
   const january = charge('RENT', 185000, '2026-01-01');
@@ -572,6 +580,25 @@ describe('what is left of a lease that is over', () => {
     expect(owedCents(sameDay, [october], [], asOf)).toBe(185000);
     // A lease that still runs owes it, notice or not.
     expect(owedCents({ ...over, status: 'ACTIVE' }, [october], [], asOf)).toBe(185000);
+  });
+
+  it('has everything that was added by hand, whenever that is due', () => {
+    const byHand = { ...charge('RENT', 60000, '2026-10-01'), description: 'Stayed two weeks more' };
+    expect(owedCents(over, [byHand], [], asOf)).toBe(60000);
+    expect(owedCents(over, [{ ...byHand, description: null }], [], asOf)).toBe(60000);
+    // What went back when they left was no rent for that.
+    const back = pay(60000, 'REFUNDED', '2026-09-20');
+    expect(owedCharges(over, [january, byHand], [back])).toEqual([january, byHand]);
+    // Also where it is due in a last month that had days left.
+    const toTheEnd = { ...over, endDate: d('2026-09-12') };
+    const inSeptember = { ...byHand, dueDate: d('2026-09-12') };
+    expect(owedCharges(toTheEnd, [inSeptember], [back])).toEqual([inSeptember]);
+    // Also on a lease that was withdrawn before it began.
+    const start = d('2026-11-01');
+    const never = { ...over, startDate: start, endDate: start, moveOutDate: null };
+    const fee = charge('OTHER', 9000, '2026-11-01');
+    const all = [charge('RENT', 185000, '2026-11-01'), charge('DEPOSIT', 1, '2026-11-01'), fee];
+    expect(owedCharges(never, all, [])).toEqual([fee]);
   });
 
   it('has the rent for as long as it went on', () => {

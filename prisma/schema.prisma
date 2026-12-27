@@ -508,6 +508,8 @@ model Lease {
   moveOutDate       DateTime?        @db.Date
   /// Rent that came off because the lease was to end sooner, to put it back (`src/lib/ledger/taken.ts`).
   takenRent         Json?
+  /// What a manager made of rent that is still to come, by its key (`src/lib/ledger/coming.ts`).
+  comingRent        Json?
   /// What the lease said before it was ended, to undo that (`src/lib/leases/ended.ts`).
   beforeEnd         Json?
   createdAt         DateTime         @default(now())
@@ -828,6 +830,8 @@ model Charge {
   /// What it was before a manager changed it.
   originalAmount Decimal?     @db.Decimal(12, 2)
   dueDate        DateTime     @db.Date
+  /// More time to pay it: the last day on which it isn't late.
+  payBy          DateTime?    @db.Date
   /// The last day that rent is for, when it is not for the whole month.
   coversThrough  DateTime?    @db.Date
   description    String?

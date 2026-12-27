@@ -22,9 +22,11 @@ import {
 import {
   parseChargeInput,
   parseDollars,
+  parseNewCharge,
   parseNote,
   parsePaymentInput,
   parsePayoutInput,
+  parseReason,
   parseRefundAmount,
   parseRefundInput,
   parseReturnInput,
@@ -81,6 +83,15 @@ describe('what the day of a payment does to the ledger', () => {
     expect(ledgerReach(lease, ledger, [paid('2026-09-02')], d('2026-09-04'), now).added).toEqual(
       [],
     );
+  });
+
+  it('goes by the lease’s own rent, whatever somebody added by hand', () => {
+    const byHand = { ...rent('2026-08'), description: 'Stayed longer' };
+    expect(ledgerReach(lease, [byHand, ...ledger], [], d('2026-11-03'), now)).toEqual({
+      added: [],
+      tooEarly: false,
+      from: '2026-11',
+    });
   });
 
   it('is too early before the months that can still be added', () => {
@@ -576,19 +587,82 @@ describe('what a manager can do about a payment', () => {
 });
 
 describe('what a manager makes of a charge', () => {
-  const read = (amount: string, reason = '') => {
+  const formOf = (entries: Record<string, string>) => {
     const form = new FormData();
-    form.set('amount', amount);
-    form.set('reason', reason);
-    return parseChargeInput(form);
+    for (const [name, value] of Object.entries(entries)) form.set(name, value);
+    return form;
   };
+  const read = (amount: string, reason = '', more: Record<string, string> = {}) =>
+    parseChargeInput(formOf({ amount, reason, ...more }));
 
   it('can be nothing at all', () => {
-    expect(read('0')).toEqual({ ok: true, data: { amountCents: 0, reason: null } });
+    const rest = { own: null, payBy: null };
+    expect(read('0')).toEqual({ ok: true, data: { amountCents: 0, reason: null, ...rest } });
     expect(read(' $1,700.50 ', ' Heating was out ')).toEqual({
       ok: true,
-      data: { amountCents: 170_050, reason: 'Heating was out' },
+      data: { amountCents: 170_050, reason: 'Heating was out', ...rest },
     });
+  });
+
+  it('can be more time to pay', () => {
+    expect(read('5', '', { payBy: ' 2026-12-15 ' })).toMatchObject({
+      data: { payBy: d('2026-12-15') },
+    });
+    for (const payBy of ['2026-02-30', 'soon', '0026-12-15'])
+      expect(read('5', '', { payBy })).toEqual({
+        ok: false,
+        problems: { payBy: 'Enter a valid date.' },
+      });
+  });
+
+  it('can be everything about one of their own', () => {
+    const own = { kind: 'LATE_FEE', description: ' Second notice ', date: '2026-12-10' };
+    expect(read('5', '', own)).toMatchObject({
+      data: {
+        amountCents: 500,
+        own: { kind: 'LATE_FEE', description: 'Second notice', dueDate: d('2026-12-10') },
+      },
+    });
+    expect(read('5', '', { ...own, kind: 'constructor', date: '' })).toEqual({
+      ok: false,
+      problems: { kind: 'Choose a type.', date: 'Enter the day it is due.' },
+    });
+  });
+
+  it('says what it is for, unless its type does', () => {
+    const add = (change: Record<string, string> = {}) =>
+      parseNewCharge(
+        formOf({ kind: 'OTHER', description: '', date: '2026-12-10', amount: '150', ...change }),
+      );
+    const isFor = (description: string) => add({ description });
+    expect(isFor('Pet fee')).toEqual({
+      ok: true,
+      data: {
+        ...{ kind: 'OTHER', description: 'Pet fee' },
+        ...{ dueDate: d('2026-12-10'), amountCents: 15_000 },
+      },
+    });
+    for (const kind of ['RENT', 'DEPOSIT', 'LATE_FEE'])
+      expect(add({ kind })).toMatchObject({ ok: true, data: { kind, description: null } });
+    const refused = (description: string) => ({ ok: false, problems: { description } });
+    expect(add()).toEqual(refused('Say what it is for.'));
+    expect(isFor('x'.repeat(200))).toHaveProperty('ok', true);
+    expect(isFor('x'.repeat(201))).toEqual(refused('Use up to 200 characters.'));
+    // The ledger would take it for one of its own.
+    for (const taken of ['rent:L1:2026-12', 'Late-Fee:L1:2026-12', 'prorated:x', 'setup:deposit'])
+      expect(isFor(taken)).toEqual(refused('Choose another description.'));
+    expect(isFor('Pet rent: extra')).toHaveProperty('ok', true);
+    for (const amount of ['0', '', '-5', '1.234'])
+      expect(add({ kind: 'RENT', amount })).toEqual({
+        ok: false,
+        problems: { amount: 'Enter an amount, like 150.00.' },
+      });
+  });
+
+  it('has a reason or none', () => {
+    expect(parseReason(' Agreed ')).toEqual({ ok: true, data: 'Agreed' });
+    expect(parseReason(undefined)).toEqual({ ok: true, data: null });
+    expect(parseReason('r'.repeat(501))).toHaveProperty('problems.reason');
   });
 
   it('has to be an amount, with a reason that is not too long', () => {

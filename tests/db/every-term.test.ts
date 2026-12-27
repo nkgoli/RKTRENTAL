@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { connect } from '@/lib/db/connect';
 import { addLateFees, setLateFees } from '@/lib/ledger/automatic-fees';
-import { changeCharge } from '@/lib/ledger/charges';
+import { rentKey } from '@/lib/ledger/core';
 import { chargeFrom } from '@/lib/leases/monthly';
 import { createLease, terminateLease } from '@/lib/leases/service';
 import { beginRentChanges } from '@/lib/leases/steps';
@@ -13,6 +13,7 @@ import {
   type TermsOptions,
   type TermsUpdate,
 } from '@/lib/leases/terms';
+import { changeTo } from './charges';
 import { createLandlord, d } from './landlord';
 import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
@@ -279,14 +280,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('every term by hand (Pos
         ({ dueDate }) => iso(dueDate) === '2027-02-15',
       )!;
       const editor = { organizationId: h.organizationId, name: BY };
-      const by = (was: number, amountCents: number) =>
-        changeCharge(
-          editor as Parameters<typeof changeCharge>[0],
-          february.id,
-          { was, amountCents, reason: 'Broken heating' },
-          { client },
-        );
-      await by(150_000, 120_000);
+      await changeTo(client, editor, february.id, 120_000, { reason: 'Broken heating' });
       await h.change(lease.id, { monthlyRent: '1600' });
       const now = await client.charge.findUniqueOrThrow({ where: { id: february.id } });
       expect([Number(now.amount), Number(now.originalAmount)]).toEqual([1200, 1600]);
@@ -295,6 +289,17 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('every term by hand (Pos
       ).rejects.toMatchObject({
         field: 'rentDueDay',
         message: 'Rent from Feb 15, 2027 was changed by hand. Set it back first.',
+      });
+      // So can rent to come be, which they changed ahead.
+      await client.lease.update({
+        where: { id: lease.id },
+        data: { comingRent: { [rentKey(lease.id, '2027-04')]: { amount: '0.00', payBy: null } } },
+      });
+      await expect(
+        h.change(lease.id, { rentDueDay: 1 }, { from: '2027-04-15' }),
+      ).rejects.toMatchObject({
+        field: 'rentDueDay',
+        message: 'Rent from Apr 15, 2027 was changed by hand. Set it back first.',
       });
       expect((await h.read(lease.id)).rentDueDay).toBe(15);
     }));

@@ -6,6 +6,7 @@
 import type { Side } from '@/lib/auth/person';
 import { shortDay, usd } from '@/lib/homes/look';
 import {
+  isReservedDescription,
   isSettled,
   owedCharges,
   settle,
@@ -15,13 +16,7 @@ import {
   type PaidWithName,
 } from '@/lib/ledger/core';
 import { parseDollars } from '@/lib/ledger/payment-input';
-import {
-  describeCharge,
-  isNumbered,
-  isReservedDescription,
-  PAID_WITH,
-  paymentMethod,
-} from '@/lib/ledger/statement';
+import { describeCharge, isNumbered, PAID_WITH, paymentMethod } from '@/lib/ledger/statement';
 import { parseIsoDate, type FormLike } from '@/lib/tenants/validation';
 
 /** What somebody can read and do something about. */

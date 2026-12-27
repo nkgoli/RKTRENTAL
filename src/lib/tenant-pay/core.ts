@@ -4,8 +4,11 @@
  */
 import {
   computeBalance,
+  firstDueBy,
   formatUsd,
+  isByHand,
   isFromDeposit,
+  isLeaseRent,
   monthKey,
   onItsWay,
   type ChargeKindName,
@@ -92,10 +95,12 @@ export function monthYearLabel(date: Date): string {
 }
 
 export function chargeLabel(charge: LedgerCharge): string {
-  if (charge.kind === 'RENT')
+  if (isLeaseRent(charge))
     return `${isPartRent(charge) ? 'Prorated ' : ''}${monthLabel(charge.dueDate)} rent`;
   return charge.kind === 'LATE_FEE' ? 'Late fee' : describeCharge(charge);
 }
+
+const MONTH_OF_RENT = new RegExp(`^(${MONTHS.join('|')}) rent$`);
 
 /**
  * "December rent, late fee, and January rent", or "December and January rent" when it is nothing but
@@ -109,7 +114,7 @@ export function namesOf(labels: string[]): string {
       ? name[0].toLowerCase() + name.slice(1)
       : name;
   if (names.length > 3) return `${names[0]} and ${names.length - 1} more`;
-  const months = names.flatMap((name) => /^(?!Prorated )(.+) rent$/.exec(name)?.[1] ?? []);
+  const months = names.flatMap((name) => MONTH_OF_RENT.exec(name)?.[1] ?? []);
   if (months.length > 1 && months.length === names.length) return `${listText(months)} rent`;
   return listText(names.map((name, index) => (index ? inside(name) : name)));
 }
@@ -119,6 +124,10 @@ export type DueLine = {
   kind: ChargeKindName;
   label: string;
   dueDate: Date;
+  /** More time to pay it: the last day on which it isn't late. */
+  payBy: Date | null;
+  /** A manager entered it, and gave it its name. */
+  byHand: boolean;
   amountCents: number;
   paidCents: number;
   outstandingCents: number;
@@ -136,8 +145,10 @@ export type AmountDue = {
   /** On its way from a bank. */
   pendingCents: number;
   creditCents: number;
-  /** When the first of what is left was due; the date the pay page headlines. */
+  /** When the first of what is left was due. */
   dueDate: Date | null;
+  /** The first day by which some of it is to be paid, which the pay page headlines. */
+  dueBy: Date | null;
   billingMonth: string | null;
 };
 
@@ -159,10 +170,13 @@ export function buildAmountDue(charges: LedgerCharge[], payments: LedgerPayment[
     kind: charge.kind,
     label: several && charge.kind === 'LATE_FEE' ? describeCharge(charge) : chargeLabel(charge),
     dueDate: charge.dueDate,
+    payBy: charge.payBy ?? null,
+    byHand: isByHand(charge),
     amountCents: charge.amountCents,
     ...cents,
   }));
-  const first = left.allocations.find((a) => a.outstandingCents > 0)?.charge;
+  const unpaid = left.allocations.flatMap((a) => (a.outstandingCents > 0 ? [a.charge] : []));
+  const [first] = unpaid;
   return {
     lines,
     totalDueCents: left.outstandingCents,
@@ -171,6 +185,7 @@ export function buildAmountDue(charges: LedgerCharge[], payments: LedgerPayment[
     pendingCents: balance.pendingCents,
     creditCents: balance.creditCents,
     dueDate: first?.dueDate ?? null,
+    dueBy: firstDueBy(unpaid),
     billingMonth: first ? monthKey(first.dueDate) : null,
   };
 }
@@ -184,7 +199,7 @@ export function lastRentPaid(ledgers: Ledger[]): { dueDate: Date; way: boolean }
     const arrived = computeBalance(charges, payments).allocations;
     return computeBalance(charges, onItsWay(payments)).allocations.flatMap(
       ({ charge, outstandingCents }, index) =>
-        charge.kind === 'RENT' && charge.amountCents > 0 && outstandingCents === 0
+        isLeaseRent(charge) && charge.amountCents > 0 && outstandingCents === 0
           ? [{ dueDate: charge.dueDate, way: arrived[index].outstandingCents > 0 }]
           : [],
     );

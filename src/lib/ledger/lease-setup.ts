@@ -14,6 +14,7 @@ import {
   countDays,
   dayBefore,
   dueDayOn,
+  isLeaseRent,
   missingRent,
   monthKey,
   monthStart,
@@ -305,7 +306,7 @@ export function missingFirstRent(
     | 'steps'
     | 'prorateFirstMonth'
   >,
-  charges: Pick<LedgerCharge, 'kind' | 'dueDate'>[],
+  charges: Pick<LedgerCharge, 'kind' | 'dueDate' | 'description'>[],
 ): NewCharge | null {
   const { id: leaseId, startDate, endDate } = lease;
   if (lease.prorateFirstMonth === false) return null;
@@ -318,7 +319,7 @@ export function missingFirstRent(
   if (!first) return null;
   const { from, to } = first;
   const charged = charges
-    .filter(({ kind, dueDate }) => kind === 'RENT' && dueDate >= from && dueDate <= to)
+    .filter((charge) => isLeaseRent(charge) && charge.dueDate >= from && charge.dueDate <= to)
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())[0];
   const until = charged ? dayBefore(charged.dueDate) : to;
   if (until < from) return null;

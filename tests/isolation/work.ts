@@ -118,6 +118,7 @@ const COLUMN: Record<string, Whose | ((row: Row) => Whose)> = {
   'Lease.termsSnapshot': LEASING,
   'Lease.occupants': LEASING,
   'Lease.takenRent': MONEY,
+  'Lease.comingRent': MONEY,
 };
 
 type Client = Pick<Prisma.TransactionClient, '$queryRawUnsafe'>;

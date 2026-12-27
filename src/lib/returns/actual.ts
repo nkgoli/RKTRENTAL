@@ -18,7 +18,7 @@
  * Neither is ever labelled rent. Deposits are liabilities and are not income.
  */
 
-import { settle, type ChargeKindName } from '@/lib/ledger/core';
+import { isLeaseRent, settle, type ChargeKindName } from '@/lib/ledger/core';
 import type { PaidLoans } from '@/lib/mortgages/core';
 import { cashInvestedCents, type Cents } from './core';
 
@@ -546,9 +546,7 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
   // it are expected here. Days outside every lease term (vacancy cannot be told apart from
   // an unrecorded tenancy) and lease months without a rent charge stay unverified.
   const rentMonths = new Set(
-    input.charges
-      .filter((c) => c.kind === 'RENT')
-      .map((c) => `${c.leaseId}:${monthStart(c.dueDate)}`),
+    input.charges.filter(isLeaseRent).map((c) => `${c.leaseId}:${monthStart(c.dueDate)}`),
   );
   const ledgerEvidence: Span[] = [];
   for (const lease of input.leases) {

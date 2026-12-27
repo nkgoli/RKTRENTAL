@@ -93,8 +93,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           tenants: { create: [tenant, second].map((t) => ({ tenantId: t.id })) },
           charges: {
             create: [
-              { kind: 'RENT', amount: '1000', dueDate: new Date('2026-09-01') },
-              { kind: 'RENT', amount: '1000', dueDate: new Date('2026-10-01') },
+              ...['2026-09', '2026-10'].map((month) => ({
+                ...{ kind: 'RENT' as const, amount: '1000', dueDate: new Date(`${month}-01`) },
+                description: `rent:${id}:${month}`,
+              })),
               { kind: 'LATE_FEE', amount: '50', dueDate: new Date('2026-10-21') },
               { kind: 'OTHER', amount: '500', dueDate: new Date('2026-11-01') },
             ],

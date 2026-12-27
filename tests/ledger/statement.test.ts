@@ -3,12 +3,9 @@ import type { PrismaClient } from '@prisma/client';
 import {
   applyPayments,
   buildLeaseStatement,
-  ChargeInputError,
-  createCharge,
   describeCharge,
   describePaymentReference,
   formatMoney,
-  isReservedDescription,
   periodLabel,
   summarizeUnits,
   type LedgerGroup,
@@ -381,72 +378,6 @@ describe('property ledger grouping', () => {
     const where = (client.lease.findMany as ReturnType<typeof vi.fn>).mock.calls[0][0].where;
     expect(where.organizationId).toBe('org1');
     expect(where.unit).toEqual({ propertyId: 'P1' });
-  });
-});
-
-describe('createCharge', () => {
-  const base = {
-    organizationId: 'org1',
-    propertyId: 'P1',
-    leaseId: 'L1',
-    kind: 'OTHER',
-    description: 'Pet fee',
-    dueDate: d('2026-10-20'),
-    amountCents: 15_000,
-  };
-  const clientWith = (found: unknown) => {
-    const create = vi.fn().mockResolvedValue({ id: 'new1' });
-    const findFirst = vi.fn().mockResolvedValue(found);
-    return {
-      client: { lease: { findFirst }, charge: { create } } as unknown as PrismaClient,
-      create,
-      findFirst,
-    };
-  };
-
-  it('scopes the lease lookup to organization, property and unit before writing', async () => {
-    const { client, create, findFirst } = clientWith({ id: 'L1' });
-    await expect(createCharge({ ...base, unitId: 'U1' }, client)).resolves.toEqual({
-      chargeId: 'new1',
-    });
-    expect(findFirst.mock.calls[0][0].where).toMatchObject({
-      id: 'L1',
-      organizationId: 'org1',
-      unit: { propertyId: 'P1', id: 'U1' },
-    });
-    expect(create.mock.calls[0][0].data).toMatchObject({
-      organizationId: 'org1',
-      leaseId: 'L1',
-      kind: 'OTHER',
-      amount: '150.00',
-      description: 'Pet fee',
-    });
-  });
-
-  it('writes nothing when the lease is outside the organization, property or unit', async () => {
-    const { client, create } = clientWith(null);
-    await expect(createCharge(base, client)).rejects.toThrow('Lease not found');
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it('rejects bad input without touching the database', async () => {
-    const { client, create, findFirst } = clientWith({ id: 'L1' });
-    for (const bad of [
-      { amountCents: 0 },
-      { amountCents: -5 },
-      { amountCents: 1.5 },
-      { description: '   ' },
-      { description: 'rent:L1:2026-11' },
-      { description: 'Late-Fee:L1:2026-11' },
-      { kind: 'RENT' },
-      { dueDate: new Date('nope') },
-    ])
-      await expect(createCharge({ ...base, ...bad }, client)).rejects.toBeInstanceOf(
-        ChargeInputError,
-      );
-    expect(findFirst).not.toHaveBeenCalled();
-    expect(create).not.toHaveBeenCalled();
-    expect(isReservedDescription('Pet rent: extra')).toBe(false);
   });
 });
 

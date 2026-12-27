@@ -9,6 +9,7 @@ import {
 } from '@/lib/autopay/plan';
 import {
   planRentCharges,
+  readComing,
   type LedgerCharge,
   type LedgerPayment,
   type RentSchedule,
@@ -168,6 +169,41 @@ describe('what autopay takes', () => {
     expect(plan([all], { charges })).toEqual([]);
   });
 
+  it('waits for the last day where they have more time, however early it is as a rule', () => {
+    const later = (payBy: string) =>
+      posted(lease, [december], '2027-01-01').map((charge) =>
+        charge.dueDate >= d('2027-01-01') ? { ...charge, payBy: d(payBy) } : charge,
+      );
+    const early = { ...all, daysBefore: 5 };
+    expect(plan([early], { charges: later('2027-01-15') })).toEqual([
+      { ...january, on: '2027-01-15' },
+    ]);
+    // Weeks after it was due, it is still to be taken.
+    const charges = later('2027-02-20');
+    const [turn] = planAutopay({ terms: lease, charges, payments: [december] }, [early], {
+      ...{ now: d('2027-02-15T18:00'), until: d('2027-02-28') },
+    });
+    expect(turn).toMatchObject({ dueDate: d('2027-01-01'), by: d('2027-02-20') });
+    expect(turn.on).toEqual(d('2027-02-20'));
+    // One try for it, as always.
+    const done = new Set([d('2027-01-01').getTime()]);
+    expect(plan([{ ...early, done }], { charges: later('2027-01-15') })).toEqual([]);
+  });
+
+  it('is what a manager made of rent that is still to come', () => {
+    const terms = (amount: string | null, payBy: string | null = null) => ({
+      ...lease,
+      coming: readComing({ 'rent:L1:2027-01': { amount, payBy } }),
+    });
+    expect(plan([all], { terms: terms('1700.00') })).toEqual([
+      { ...january, cents: 170_000, wanted: 170_000 },
+    ]);
+    expect(plan([all], { terms: terms('0.00') })).toEqual([]);
+    expect(plan([all], { terms: terms(null, '2027-01-10') })).toEqual([
+      { ...january, on: '2027-01-10' },
+    ]);
+  });
+
   it('is paid as rent, so it waits for the due day where a deposit would get it', () => {
     const deposit: LedgerCharge = {
       leaseId: 'L1',
@@ -248,6 +284,7 @@ describe('the next payment', () => {
     tenantId: 'alex',
     leaseId: 'L1',
     dueDate: d(day),
+    by: d(day),
     on: d(day),
     cents,
     wantedCents: cents,

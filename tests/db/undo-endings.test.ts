@@ -3,13 +3,13 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { connect } from '@/lib/db/connect';
 import { reopenStatement } from '@/lib/deposits/send';
 import { addLateFees, setLateFees } from '@/lib/ledger/automatic-fees';
-import { changeCharge } from '@/lib/ledger/charges';
 import { changeLastDay, loadEnding, reopenEnded } from '@/lib/leases/ended';
 import { recordNotice, removeNotice } from '@/lib/leases/events';
 import { createLease, terminateLease, type Terms } from '@/lib/leases/service';
 import { sendNotices } from '@/lib/notifications/run';
 import { setNotice } from '@/lib/notifications/settings';
 import { moveOutTenant } from '@/lib/tenants/service';
+import { changeTo } from './charges';
 import { leave, send, year } from './deposit-landlord';
 import { createLandlord, d } from './landlord';
 import { notesOn } from './notes';
@@ -281,14 +281,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('undoing an ending (Post
   it('keeps what a manager has changed since', () =>
     rolledBack(prisma, async (client) => {
       const h = await landlord(client);
-      const change = async (leaseId: string, index: number, to: number) => {
+      const change = async (leaseId: string, index: number, to: number, payBy?: string) => {
         const charge = (await h.charges(leaseId))[index];
-        await changeCharge(
-          { organizationId: h.organizationId, name: BY },
-          charge.id,
-          { was: Math.round(Number(charge.amount) * 100), amountCents: to, reason: null },
-          { client },
-        );
+        const editor = { organizationId: h.organizationId, name: BY };
+        await changeTo(client, editor, charge.id, to, { payBy: payBy ? d(payBy) : null });
       };
       // Changed before: it comes back as that.
       const less = await h.lease();
@@ -298,6 +294,14 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('undoing an ending (Post
       expect(await h.rent(less.id)).toEqual([DECEMBER, TEN_DAYS]);
       await h.reopen(less.id);
       expect(await h.charges(less.id)).toEqual(charges);
+      // Also where all of it had come off.
+      const later = await h.lease();
+      await change(later.id, 1, 140_000, '2027-01-20');
+      const before = await h.charges(later.id);
+      await h.leaves(later, '2026-12-31');
+      expect(await h.rent(later.id)).toEqual([DECEMBER]);
+      await h.reopen(later.id);
+      expect(await h.charges(later.id)).toEqual(before);
 
       // Waived after it had ended: only the other days are asked for.
       const waived = await h.lease();

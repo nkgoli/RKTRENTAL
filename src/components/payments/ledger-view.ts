@@ -7,7 +7,24 @@ import type {
   StatementRow,
   StatementStatus,
 } from '@/lib/ledger';
+import { dayOf, type ChargeKindName } from '@/lib/ledger/core';
 import { formatMoney } from '@/lib/ledger/statement';
+
+/** What the form for a charge begins with. */
+export type ChargeEntry = {
+  /** Its id, or the key of rent that is still to come. */
+  id: string;
+  /** Everything about it, so that nobody changes one that was changed since. */
+  was: string;
+  /** Added by a manager, not by the lease. */
+  byHand: boolean;
+  kind: ChargeKindName;
+  /** What a manager called it. */
+  name: string | null;
+  /** YYYY-MM-DD, both. */
+  dueOn: string;
+  payBy: string | null;
+};
 
 /** Serializable Rent ledger row shared by the lease, unit and property Payments views. */
 export type LedgerRowView = {
@@ -15,13 +32,13 @@ export type LedgerRowView = {
   type: string;
   description: string;
   dateLabel: string;
+  /** Until when it can be paid, where that is later than it is due. */
+  payByLabel?: string;
   amountCents: number;
   /** What it was before a manager changed it. */
   originalCents?: number;
-  /** Set for a charge that is on the ledger, so that it can be changed. */
-  chargeId?: string;
-  /** Added by a manager, not by the lease. */
-  byHand?: boolean;
+  /** Set for one that can be changed. */
+  edit?: ChargeEntry;
   paidCents: number;
   /** Given back of a deposit once the lease was over. */
   returnedCents?: number;
@@ -87,7 +104,8 @@ export const STATUS_PILL: Record<StatementStatus, { tone: BadgeTone; label: stri
 /** A deposit's statement says what became of it. */
 export const isOver = ({ status }: Pick<LedgerRowView, 'status'>) =>
   status === 'RETURNED' || status === 'SETTLED' || status === 'WAIVED';
-const isSettled = (row: Pick<LedgerRowView, 'status'>) => row.status === 'PAID' || isOver(row);
+export const isSettled = (row: Pick<LedgerRowView, 'status'>) =>
+  row.status === 'PAID' || isOver(row);
 
 export const ledgerDate = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -99,9 +117,23 @@ export const toLedgerRows = (rows: StatementRow[]): LedgerRowView[] =>
       type: row.typeLabel,
       description: row.description,
       dateLabel: ledgerDate(row.dueDate),
+      ...(row.payBy ? { payByLabel: ledgerDate(row.payBy) } : {}),
       amountCents: row.amountCents,
       ...(row.originalCents === null ? {} : { originalCents: row.originalCents }),
-      ...(row.chargeId ? { chargeId: row.chargeId, byHand: row.byHand } : {}),
+      // What went back of a deposit is changed by its refund.
+      ...(row.chargeId && row.status !== 'RETURNED'
+        ? {
+            edit: {
+              id: row.chargeId,
+              was: row.stamp,
+              byHand: row.byHand,
+              kind: row.kind,
+              name: row.name,
+              dueOn: dayOf(row.dueDate),
+              payBy: row.payBy && dayOf(row.payBy),
+            },
+          }
+        : {}),
       paidCents: row.paidCents,
       ...(row.returnedCents ? { returnedCents: row.returnedCents } : {}),
       balanceCents: row.balanceCents,

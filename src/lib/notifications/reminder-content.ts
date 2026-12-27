@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { agreementText } from '@/lib/leases/core';
 import {
   computeBalance,
+  dueBy,
   isOverdue,
   owedCharges,
   readSteps,
@@ -190,7 +191,7 @@ export function reminderContent(lease: ReminderLease, channel: Channel, now: Dat
     charges: overdue.map(({ charge, outstandingCents }) => ({
       id: charge.id,
       kind: charge.kind,
-      dueDate: charge.dueDate.toISOString().slice(0, 10),
+      dueDate: dueBy(charge).toISOString().slice(0, 10),
       outstandingCents,
     })),
     recipients: [...recipients.values()],
@@ -212,7 +213,10 @@ export function reminderContent(lease: ReminderLease, channel: Channel, now: Dat
       ])
       .sort(),
     ledger: [
-      ...lease.charges.map((c) => [c.id, c.kind, c.amount.toString(), c.dueDate]),
+      ...lease.charges.map((c) => [
+        ...[c.id, c.kind, c.amount.toString(), c.dueDate],
+        ...(c.payBy ? [c.payBy] : []),
+      ]),
       ...lease.payments.map((p) => [p.id, p.amount.toString(), p.status, p.paidAt]),
     ].sort(),
   });

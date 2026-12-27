@@ -6,7 +6,7 @@ import { cx } from '@/components/ui/cx';
 import { requireTenantRole } from '@/lib/auth/access';
 import type { AutopayHome } from '@/lib/autopay/load';
 import { autopayTerms, settingsPath } from '@/lib/autopay/words';
-import { startOfUtcDay } from '@/lib/ledger/core';
+import { dueBy, startOfUtcDay } from '@/lib/ledger/core';
 import { own } from '@/lib/own';
 import { failureWords } from '@/lib/payments/failures';
 import { askAboutMethods } from '@/lib/payments/methods';
@@ -92,18 +92,21 @@ function noticeFor(code: string): Notice | undefined {
 
 /** What is asked for: how much, for what, and until when. */
 function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
-  const { lines, totalDueCents, pendingCents, dueDate } = pay.amountDue;
+  const { lines, totalDueCents, pendingCents, dueBy: by } = pay.amountDue;
   const day = (date: Date) => nearDay(date, now);
   const { mark } = rentState(pay, now);
   const [only] = lines;
   const fee = pay.lateFee && (pay.lateFee.automatic || pay.graceDays > 0) ? pay.lateFee : null;
+  const feeFor = fee && lines.find(({ chargeId }) => chargeId === fee.chargeId);
+  // Its own day says as much where nothing is added to it.
+  const hasGrace = fee && !(feeFor && dueBy(feeFor) >= fee.after);
   const later =
     fee &&
     (startOfUtcDay(now) > fee.after
-      ? `Grace period ended ${day(fee.after)}`
+      ? hasGrace && `Grace period ended ${day(fee.after)}`
       : fee.automatic
         ? `${formatUsd(fee.cents)} late fee after ${day(fee.after)}`
-        : `No late fee if paid by ${day(fee.after)}`);
+        : hasGrace && `No late fee if paid by ${day(fee.after)}`);
   const autopay = pay.autopay.covers ? pay.autopay.next : [];
   // It is about the rent. Something else can be due before that.
   const first = lines.find(({ leftCents }) => leftCents > 0);
@@ -120,7 +123,7 @@ function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
     >
       <h2 id="due">{lines.length === 1 ? only.label : 'Balance'}</h2>
       <p className={styles.sum}>{formatUsd(totalDueCents)}</p>
-      {dueDate && <p>Due {day(dueDate)}</p>}
+      {by && <p>Due {day(by)}</p>}
       {later && !feeOf && <p>{later}</p>}
       {pay.autopay.failed && <p>Autopay didn&rsquo;t go through</p>}
       {!pay.autopay.covers &&
@@ -137,8 +140,8 @@ function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
                 <>
                   {line.label}
                   {line.paidCents > 0 && <small>{formatUsd(line.paidCents)} paid</small>}
-                  {dueDate && line.dueDate > dueDate && line.dueDate > startOfUtcDay(now) && (
-                    <small>Due {day(line.dueDate)}</small>
+                  {by && dueBy(line) > by && dueBy(line) > startOfUtcDay(now) && (
+                    <small>Due {day(dueBy(line))}</small>
                   )}
                   {feeOf && feeOf === line.chargeId && <small>{later}</small>}
                 </>

@@ -161,7 +161,7 @@ export async function fitLateFees(
   if (!lease) return 0;
   const [terms, charges, payments] = ledgerOf(lease);
   const notes: string[] = [];
-  for (const { fee, amountCents } of feesToCorrect(terms, charges, payments)) {
+  for (const { fee, amountCents, payBy } of feesToCorrect(terms, charges, payments)) {
     const where = { id: fee.id };
     const [name, was] = [describeCharge(fee), formatMoney(fee.amountCents)];
     if (amountCents) {
@@ -169,9 +169,10 @@ export async function fitLateFees(
       notes.push(`${name} changed: ${was} → ${formatMoney(amountCents)}`);
     } else {
       await tx.charge.delete({ where });
-      notes.push(
-        `${name} removed: ${was} · Rent was paid by ${formatDate(dayBefore(fee.dueDate))}`,
-      );
+      const why = payBy
+        ? `Rent can be paid by ${formatDate(payBy)}`
+        : `Rent was paid by ${formatDate(dayBefore(fee.dueDate))}`;
+      notes.push(`${name} removed: ${was} · ${why}`);
     }
   }
   const fees =
@@ -220,13 +221,19 @@ async function leasesToCheck({ organizationId, client, since, now }: Job): Promi
       organizationId,
       kind: 'RENT',
       amount: { gt: 0 },
-      dueDate: { gte: after, lte: now },
+      dueDate: { lte: now },
+      OR: [{ dueDate: { gte: after } }, { payBy: { gte: after } }],
       lease: { status: 'ACTIVE', lateFee: { gt: 0 }, ...inForce },
     },
-    select: { leaseId: true, dueDate: true, lease: { select: { graceDays: true, ...homeState } } },
+    select: {
+      leaseId: true,
+      dueDate: true,
+      payBy: true,
+      lease: { select: { graceDays: true, ...homeState } },
+    },
   });
-  const late = rents.filter(({ dueDate, lease: { graceDays, unit } }) =>
-    turnedLate({ graceDays, state: unit.property.state }, dueDate, { since, now }),
+  const late = rents.filter(({ lease: { graceDays, unit }, ...rent }) =>
+    turnedLate({ graceDays, state: unit.property.state }, rent, { since, now }),
   );
   if (!late.length) return [];
   const keyOf = ({ leaseId, dueDate }: (typeof rents)[number]) =>

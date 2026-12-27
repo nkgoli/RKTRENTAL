@@ -2,13 +2,13 @@ import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '@/lib/db/connect';
 import { addLateFees, setLateFees } from '@/lib/ledger/automatic-fees';
-import { changeCharge } from '@/lib/ledger/charges';
 import { heldPaymentRef } from '@/lib/ledger/core';
 import type { ReturnInput } from '@/lib/ledger/payment-input';
 import { changeReceived, removeReceived } from '@/lib/ledger/received';
 import { changeRefund, recordRefund } from '@/lib/ledger/refunds-by-hand';
 import { markReturned, returnFeeOf, undoReturned } from '@/lib/ledger/returned';
 import { check, idOf, openBooks } from './books';
+import { changeTo } from './charges';
 import { leave, now as january, send, year } from './deposit-landlord';
 import { d } from './landlord';
 import { rolledBack } from './rolled-back';
@@ -222,12 +222,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('returned payments (Post
       const { id: chargeId } = await client.charge.findFirstOrThrow({
         where: { organizationId, returnedPaymentId: id },
       });
-      await changeCharge(
-        manager,
-        chargeId,
-        { was: 3_500, amountCents: 0, reason: 'First time' },
-        { client },
-      );
+      await changeTo(client, manager, chargeId, 0, { reason: 'First time' });
       await bounce(id, { returnedOn: d('2026-12-10'), feeCents: 0 });
       expect(await fees()).toMatchObject([{ cents: 0 }]);
       await undo(id);

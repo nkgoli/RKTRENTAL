@@ -267,20 +267,6 @@ keepsLandlordsApart([
           }),
         ],
       },
-      createPropertyChargeAction: {
-        by: ['books'],
-        send: (of) => [
-          form({
-            propertyId: of.property.court,
-            unitId: of.unit.signed,
-            leaseId: of.lease.signed,
-            kind: 'OTHER',
-            description: 'New key',
-            amount: '20',
-            dueDate: of.day.today,
-          }),
-        ],
-      },
     },
   ),
 ]);

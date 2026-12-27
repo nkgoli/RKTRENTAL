@@ -1,0 +1,160 @@
+import type { Charge } from '@prisma/client';
+import {
+  centsToDecimal,
+  dayBefore,
+  lateFeeKey,
+  rentDueDate,
+  rentMonth,
+  rentStartsOn,
+  toCents,
+  type LedgerCharge,
+  type RentSchedule,
+} from './core';
+import { lastDayToPay } from './late-fees';
+
+/**
+ * Rent that came off a lease because it was to end sooner. The lease keeps it the way it was, and gets
+ * it back as that once it runs longer after all. Pure rules like those in `core.ts`.
+ */
+
+/** A charge for rent, or the late fee for it, the way a lease keeps it. */
+export type RentRow = {
+  id: string;
+  kind: 'RENT' | 'LATE_FEE';
+  amount: string;
+  originalAmount: string | null;
+  dueDate: string;
+  coversThrough: string | null;
+  description: string;
+  automatic: boolean;
+  /** Since when it has been asked for. */
+  createdAt: string;
+};
+
+export type TakenRent = {
+  was: RentRow;
+  /** What is left of it. Null where all of it went. */
+  left: Pick<RentRow, 'amount' | 'coversThrough'> | null;
+  /** When that was. */
+  at: string;
+};
+
+const dayOf = (date: Date) => date.toISOString().slice(0, 10);
+const money = (value: { toString(): string }) => centsToDecimal(toCents(value));
+
+/** The charge as a row, or null for anything that isn't rent of the lease or a late fee for it. */
+export function rentRow(charge: Charge): RentRow | null {
+  const { id, kind, description, dueDate, coversThrough, originalAmount } = charge;
+  const { amount, automatic, createdAt, leaseId } = charge;
+  const isFee = kind === 'LATE_FEE' && description?.startsWith(`late-fee:${leaseId}:`);
+  if (!isFee && !(kind === 'RENT' && /^(rent|prorated):/.test(description ?? ''))) return null;
+  return {
+    id,
+    kind: isFee ? 'LATE_FEE' : 'RENT',
+    amount: money(amount),
+    originalAmount: originalAmount && money(originalAmount),
+    dueDate: dayOf(dueDate),
+    coversThrough: coversThrough && dayOf(coversThrough),
+    description: description!,
+    automatic,
+    createdAt: createdAt.toISOString(),
+  };
+}
+
+export const chargeOf = (leaseId: string, row: RentRow): LedgerCharge => ({
+  id: row.id,
+  leaseId,
+  kind: row.kind,
+  amountCents: toCents(row.amount),
+  originalCents: row.originalAmount === null ? null : toCents(row.originalAmount),
+  dueDate: new Date(row.dueDate),
+  coversThrough: row.coversThrough === null ? null : new Date(row.coversThrough),
+  description: row.description,
+  depositReturnId: null,
+});
+
+/** The late fee for some rent, by its key. A part of a month has none. */
+export const feeKeyOf = (leaseId: string, { description }: Pick<LedgerCharge, 'description'>) =>
+  description?.startsWith('rent:') ? lateFeeKey(leaseId, description.slice(-7)) : null;
+
+const isSame = (one: Pick<RentRow, 'amount' | 'coversThrough'>, other: typeof one) =>
+  one.amount === other.amount && one.coversThrough === other.coversThrough;
+
+/**
+ * The rent of a lease with everything on it again that had come off. What somebody has changed since
+ * stays the way they left it, and days that are charged for by now are not charged twice.
+ */
+export function withTaken(
+  lease: Pick<
+    RentSchedule,
+    'id' | 'startDate' | 'rentDueDay' | 'prorateFirstMonth' | 'chargedFrom' | 'graceDays'
+  > & { state: string | null },
+  taken: readonly TakenRent[],
+  rows: readonly RentRow[],
+  now: Date,
+): RentRow[] {
+  const back = new Map<string, RentRow>();
+  const stored = new Map(rows.map((row) => [row.id, row]));
+  const all = () => [...rows.filter(({ id }) => !back.has(id)), ...back.values()];
+  const inOrder = taken.toSorted((a, b) => a.was.dueDate.localeCompare(b.was.dueDate));
+  const isUntouched = ({ was, left }: TakenRent) => {
+    const row = stored.get(was.id);
+    return left ? Boolean(row && isSame(row, left)) : !row;
+  };
+  const until = ({ dueDate, coversThrough }: RentRow) =>
+    coversThrough ?? dayOf(rentMonth(new Date(dueDate), lease.rentDueDay).until);
+  /** Whether the lease still charges rent from this day: from a due day, its first, or after a part. */
+  const begins = ({ dueDate, description }: RentRow, others: readonly RentRow[]) =>
+    description.startsWith('rent:')
+      ? dueDate === dayOf(rentDueDate(description.slice(-7), lease.rentDueDay))
+      : dueDate === dayOf(rentStartsOn(lease)) ||
+        others.some((other) => until(other) === dayOf(dayBefore(new Date(dueDate))));
+  /** Nobody is late with rent whose last day to pay went by while the app didn't ask for it. */
+  const asked = ({ was, at }: TakenRent): RentRow => {
+    const last = dayOf(lastDayToPay(lease, new Date(was.dueDate)));
+    const turnedLate = at.slice(0, 10) <= last && dayOf(now) > last;
+    return turnedLate ? { ...was, createdAt: now.toISOString() } : was;
+  };
+
+  for (const one of inOrder) {
+    const { was, left } = one;
+    if (was.kind !== 'RENT' || !isUntouched(one)) continue;
+    const others = all().filter(({ kind, id }) => kind === 'RENT' && id !== was.id);
+    const isCharged = others.some(
+      (other) => other.dueDate <= until(was) && until(other) >= was.dueDate,
+    );
+    if (!isCharged && (left || begins(was, others))) back.set(was.id, left ? was : asked(one));
+  }
+  const fees = new Set([...back.values()].map((row) => feeKeyOf(lease.id, row)));
+  for (const one of inOrder) {
+    const { was } = one;
+    if (was.kind !== 'LATE_FEE' || !fees.has(was.description) || !isUntouched(one)) continue;
+    if (!all().some(({ id, description }) => id !== was.id && description === was.description))
+      back.set(was.id, was);
+  }
+  return all();
+}
+
+/**
+ * What came off between two states of a lease's rent, besides what had come off `earlier` and still is.
+ * A charge that was cut twice is remembered the way it was at first.
+ */
+export function takenOff(
+  before: readonly RentRow[],
+  after: readonly RentRow[],
+  at: Date,
+  earlier: readonly TakenRent[] = [],
+): TakenRent[] {
+  const now = new Map(after.map((row) => [row.id, row]));
+  const first = new Map(earlier.map((one) => [one.was.id, one]));
+  const off = before.flatMap((was): TakenRent[] => {
+    const row = now.get(was.id);
+    if (row && isSame(row, was)) return [];
+    const left = row ? { amount: row.amount, coversThrough: row.coversThrough } : null;
+    const known = first.get(was.id);
+    const cutBefore = known?.left && isSame(known.left, was);
+    return [{ was: cutBefore ? known.was : was, left, at: at.toISOString() }];
+  });
+  const ids = new Set(off.map(({ was }) => was.id));
+  return [...earlier.filter(({ was }) => !ids.has(was.id)), ...off];
+}

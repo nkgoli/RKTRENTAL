@@ -204,7 +204,7 @@ export async function terminateLeaseAction(
   const left = day === null ? undefined : parseIsoDate(String(day));
   if (left === null) return { errors: { left: 'Enter a valid date.' } };
   try {
-    await terminateLease(session.organizationId, leaseId, undefined, undefined, left);
+    await terminateLease(session.organizationId, leaseId, undefined, undefined, left, session.name);
   } catch (error) {
     return failure(error);
   }

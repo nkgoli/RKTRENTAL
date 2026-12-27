@@ -15,9 +15,7 @@ import {
   type HomePapers,
 } from '@/lib/leases/paper';
 import { leaseProblems } from '@/lib/leases/service';
-
-type Refused = { problems: SignedLeaseProblems; message?: string };
-type Saved = { saved: true } | Refused;
+import { change, type Saved } from './saved';
 
 /** The leases of a home that a file can belong to. */
 export async function loadPapersAction(unitId: string): Promise<HomePapers> {
@@ -29,7 +27,7 @@ export async function loadPapersAction(unitId: string): Promise<HomePapers> {
 export async function addPastLeaseAction(
   unitId: string,
   data: FormData,
-): Promise<{ saved: true; leaseId: string } | Refused> {
+): Promise<{ saved: true; leaseId: string } | { problems: SignedLeaseProblems; message?: string }> {
   const session = await requireArea('LEASING');
   const parsed = parsePastLease(data, new Date());
   if (!parsed.ok) return { problems: parsed.problems };
@@ -64,13 +62,4 @@ export async function notSignedAction(leaseId: string): Promise<Saved> {
 export async function takeBackAction(leaseId: string): Promise<Saved> {
   const session = await requireArea('LEASING');
   return change(() => takeBack(session.organizationId, String(leaseId), session.name));
-}
-
-async function change(run: () => Promise<void>): Promise<Saved> {
-  try {
-    await run();
-    return { saved: true };
-  } catch (error) {
-    return leaseProblems(error);
-  }
 }

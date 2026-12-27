@@ -19,7 +19,7 @@ import { termLabel } from '@/lib/ledger/statement';
 import { homeLeases, leaseTerms, rentSchedule, shareTenants, takenOver } from '@/lib/ledger/store';
 import { formatDate } from '@/lib/properties/format';
 import { recordLeaseEvents } from './events';
-import { closeLease, leavingProblem } from './close';
+import { beforeEnd, closeLease, leavingProblem } from './close';
 import { nextLeaseStart, overlaps, renewalEnd, renewedLeaseId, type LeaseWindow } from './core';
 import { goesOn, lastDay, neverStarted } from './current';
 import { startAfter } from './next';
@@ -151,7 +151,16 @@ export async function takeOver(
   tx: Prisma.TransactionClient,
   organizationId: string,
   { id, unitId, startDate }: { id: string; unitId: string; startDate: Date },
-  { moved = false, now = new Date() }: { moved?: boolean; now?: Date } = {},
+  {
+    moved = false,
+    again = false,
+    now = new Date(),
+  }: {
+    moved?: boolean;
+    /** It had been called off, so its start is not what somebody is choosing right now. */
+    again?: boolean;
+    now?: Date;
+  } = {},
 ): Promise<void> {
   const tenants = { select: { tenantId: true } };
   const before = await tx.lease.findMany({
@@ -180,26 +189,27 @@ export async function takeOver(
     if (!goesOn(lease) && !same) continue;
     const after = takenOver(lease, { ...next, startDate }, same ? nextRent : null);
     const terms: RentSchedule = { ...leaseTerms(lease), ...after };
-    const paid = await fitRent(tx, organizationId, terms, startDate);
+    const paid = await fitRent(tx, organizationId, terms, { from: startDate, now });
     const last = paid.filter(({ dueDate }) => same || dueDate >= startDate).at(-1);
     if (!last) continue;
+    if (again) throw paidRent(last, 'the lease before it');
     const until = last.coversThrough ?? rentMonth(last.dueDate, lease.rentDueDay).until;
     const free = `${formatDate(nextLeaseStart(until))} or later`;
     if (same && goesOn(lease) && next.chargedFrom)
-      throw paidRent(last, 'the current', `Charge rent from ${free}`, 'chargedFrom');
+      throw paidRent(last, 'the current lease', `Charge rent from ${free}`, 'chargedFrom');
     const orLater = `Start on ${free}`;
     const orFree = !moved && nextRent <= until && rentFromNext(false) > until;
     throw paidRent(
       last,
-      'the current',
+      'the current lease',
       orFree ? `${orLater}, or turn off Prorate first month` : orLater,
     );
   }
 }
 
-const paidRent = ({ dueDate }: LedgerCharge, which: string, way: string, field = 'startDate') =>
+const paidRent = ({ dueDate }: LedgerCharge, where: string, way?: string, field = 'startDate') =>
   new LeaseServiceError(
-    `Rent for ${termLabel(dueDate, dueDate)} is paid on ${which} lease. ${way}.`,
+    `Rent for ${termLabel(dueDate, dueDate)} is paid on ${where}.${way ? ` ${way}.` : ''}`,
     field,
   );
 
@@ -347,10 +357,12 @@ export async function updateLeaseTerms(
         await assertAfterOthers(tx, organizationId, lease.unitId, startDate);
       if (moved) await takeOver(tx, organizationId, { ...lease, startDate }, { moved, now });
       if (moved || (active && endDate.getTime() !== lease.endDate.getTime())) {
-        const paid = await fitRent(tx, organizationId, rentSchedule({ ...lease, ...terms }));
+        const paid = await fitRent(tx, organizationId, rentSchedule({ ...lease, ...terms }), {
+          now,
+        });
         const early = paid.find(({ dueDate }) => dueDate < startDate);
         if (early)
-          throw paidRent(early, 'this', `Start on ${formatDate(early.dueDate)} or earlier`);
+          throw paidRent(early, 'this lease', `Start on ${formatDate(early.dueDate)} or earlier`);
       }
       // Rent that was charged from its first day on still is, unless that was months ago.
       const { chargedFrom } = lease;
@@ -426,6 +438,7 @@ export async function terminateLease(
   client: PrismaClient = db,
   today = new Date(),
   left?: Date,
+  actorName?: string,
 ) {
   return client.$transaction(async (tx) => {
     const lease = await tx.lease.findFirst({
@@ -436,10 +449,18 @@ export async function terminateLease(
     // A draft that was sent before keeps that record, so it is closed instead of deleted. Leaving on
     // its first day says that it never began.
     if (lease.status === 'DRAFT' && lease.agreements?.length) {
-      await tx.lease.updateMany({
+      const { count } = await tx.lease.updateMany({
         where: { id: leaseId, organizationId, status: 'DRAFT' },
-        data: { status: 'TERMINATED', moveOutDate: lease.startDate },
+        data: {
+          status: 'TERMINATED',
+          moveOutDate: lease.startDate,
+          beforeEnd: beforeEnd({ ...lease, status: 'DRAFT' }, [], today),
+        },
       });
+      if (!count) throw new LeaseServiceError('This has changed. Reload the page.');
+      await recordLeaseEvents(tx, organizationId, leaseId, [
+        { kind: 'NOTE', actorName, message: 'Draft discarded' },
+      ]);
       return;
     }
     if (lease.status !== 'ACTIVE')
@@ -447,6 +468,6 @@ export async function terminateLease(
     const problem = left && leavingProblem(lease, left, today);
     if (problem) throw new LeaseServiceError(problem, 'left');
     await lockUnit(tx, organizationId, lease.unitId);
-    await closeLease(tx, organizationId, lease, 'TERMINATED', today, left);
+    await closeLease(tx, organizationId, lease, 'TERMINATED', today, left, actorName);
   });
 }

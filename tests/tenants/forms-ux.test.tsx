@@ -36,7 +36,11 @@ describe('tenant form feedback', () => {
     const action = moveOut({ value: '2026-11-28', min: '2025-12-01', max: '2026-12-01' });
     await user.click(screen.getByRole('button', { name: 'Record move-out' }));
     expect(screen.getByRole('dialog', { name: 'Move Jamie Doe out?' })).toBeTruthy();
-    expect(screen.getByText(/ends the lease for everyone on it/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        'This ends the lease for everyone on it. Unpaid rent for later days comes off.',
+      ),
+    ).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(action).not.toHaveBeenCalled();
@@ -61,6 +65,8 @@ describe('tenant form feedback', () => {
       // Nobody can have left before the first day.
       moveOut(null);
       expect(screen.queryByLabelText('Moved out')).toBeNull();
+      expect(document.body.textContent).toContain('This ends the lease for everyone on it.');
+      expect(document.body.textContent).not.toContain('Unpaid rent');
     } finally {
       vi.useRealTimers();
     }

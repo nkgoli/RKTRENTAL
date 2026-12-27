@@ -264,7 +264,7 @@
 }
 /* A quiet button's text starts where the text in the cards above it does. */
 .endings > :global(.btn-ghost):first-child {
-  margin-left: calc(var(--rr-card-pad) - 14px);
+  margin-left: calc(var(--rr-card-pad) - 12px);
 }
 .endings > :global(.action-danger):first-child {
   margin-left: calc(var(--rr-card-pad) - 10px);
@@ -372,6 +372,10 @@
   gap: 8px;
   padding-top: 16px;
   border-top: 1px solid var(--rr-border);
+}
+/* Its text starts where the fields above it do. */
+.formActions .apart {
+  margin: 0 auto 0 -13px;
 }
 /* "$" prefix and "days" suffix adornments inside the input. */
 .adorned {

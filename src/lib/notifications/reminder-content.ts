@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
+import type { agreementText } from '@/lib/leases/core';
 import { computeBalance, isOverdue, owedCharges, startOfUtcDay, toCents } from '@/lib/ledger/core';
 import type { Prisma } from '@prisma/client';
 import { overdueReminderMessage } from './messages';
 import { z } from '@/lib/zod';
 
 export type ReminderLease = Prisma.LeaseGetPayload<{
-  omit: { termsSnapshot: true };
+  omit: typeof agreementText;
   include: {
     unit: { include: { property: true } };
     tenants: { include: { tenant: { include: { user: true } } } };

@@ -14,6 +14,7 @@ const fixture = vi.hoisted(() => ({
   payable: vi.fn(async () => []),
   repairs: vi.fn(),
   autopays: vi.fn(),
+  ending: vi.fn(),
   setHeader: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
@@ -45,6 +46,8 @@ vi.mock('@/lib/autopay/office', async (original) => ({
   tenantAutopays: fixture.autopays,
 }));
 vi.mock('@/lib/ledger', () => ({ ensureRentCharges: fixture.post }));
+vi.mock('@/lib/leases/ended', () => ({ loadEnding: fixture.ending }));
+vi.mock('@/app/(manager)/leases/ending-actions', () => ({}));
 vi.mock('@/lib/ledger/received', () => ({ payableLeases: fixture.payable }));
 vi.mock('@/app/(manager)/tenants/actions', () => ({
   addNoteAction: vi.fn(),
@@ -152,19 +155,25 @@ const ways = () => [
     [back, ...actions].map(({ href }: { href: string }) => href),
   ),
 ];
-async function show(who: Viewer, asked: Record<string, string> = {}) {
+async function show(
+  who: Viewer,
+  asked: Record<string, string> = {},
+  leases: Record<string, unknown>[] = [lease],
+) {
   fixture.who = who;
   // What the page asks for is what it is given: nobody owes anything without the books.
   const money = who.role === 'MANAGER' || who.areas!.includes('MONEY');
   fixture.detail = {
     ...detail,
+    leases,
+    currentLease: leases.find(({ status }) => status === 'ACTIVE') ?? null,
     ...(money
       ? {}
       : {
           status: 'CURRENT',
           balanceCents: 0,
           owes: [],
-          leases: [{ ...lease, payments: [] }],
+          leases: leases.map((one) => ({ ...one, payments: [] })),
         }),
   } as unknown as TenantDetail;
   render(
@@ -231,6 +240,48 @@ describe('a tenant’s own page', () => {
     expect(words()).toContain('Asked for a parking space');
     expect(ways()).toContain('/inbox?with=alex');
     expect(ways().filter((href) => !leads(hope, href))).toEqual([]);
+  });
+
+  it('says when somebody left, and lets that be put right', async () => {
+    const card = () => {
+      const heading = screen.getByRole('heading', { name: 'Move-in / move-out' });
+      return heading.closest<HTMLElement>('#move-dates')!;
+    };
+    const buttons = () => [...card().querySelectorAll(':scope > div > button')];
+    const names = () =>
+      buttons().map((button) => button.getAttribute('aria-label') ?? button.textContent);
+    const past = (over: Record<string, unknown>) => ({
+      ...lease,
+      ...{ status: 'ENDED', moveOutDate: day('2026-11-20'), ...over },
+    });
+    const days = { value: '2026-11-20', min: '2026-09-01', max: '2026-12-26' };
+    const reopen = { draft: false, rent: true, autopay: [] };
+    const older = past({ id: 'older', startDate: day('2025-09-01'), endDate: day('2026-08-31') });
+    fixture.ending.mockResolvedValue({ days, reopen });
+    await show(manager, {}, [{ ...older, moveOutDate: null }, past({})]);
+    expect(card().textContent).toContain('Moved out Nov 20, 2026 · Maple Court · Unit 4B');
+    expect(names()).toEqual(['Edit date', 'Undo move-out']);
+    const now = expect.any(Date);
+    expect(fixture.ending).toHaveBeenCalledExactlyOnceWith('org-1', 'lease-1', {
+      ...{ now, money: true },
+    });
+    cleanup();
+
+    // Somebody else lives there by now.
+    fixture.ending.mockResolvedValue({ days, reopen: null });
+    await show(helper('LEASING'), {}, [past({})]);
+    expect(names()).toEqual(['Edit date']);
+    expect(fixture.ending).toHaveBeenLastCalledWith('org-1', 'lease-1', { now, money: false });
+    cleanup();
+
+    // Nobody has left while they still have a lease, and nobody can who never moved in.
+    fixture.ending.mockClear();
+    await show(manager, {}, [older, lease]);
+    expect(card().textContent).toContain('Moved in');
+    cleanup();
+    await show(manager, {}, [past({ status: 'TERMINATED', moveOutDate: lease.startDate })]);
+    expect(card().textContent).toContain('No move-in to record.');
+    expect(fixture.ending).not.toHaveBeenCalled();
   });
 
   it('has the repairs too for whoever looks after them', async () => {

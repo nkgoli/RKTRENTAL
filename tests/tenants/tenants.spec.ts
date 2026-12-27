@@ -167,7 +167,7 @@ for (const width of [1280, 390]) {
       });
       await page.getByRole('button', { name: 'Record move-out', exact: true }).click();
       await dialog.getByRole('button', { name: 'Record move-out', exact: true }).click();
-      await expect(page.getByText('This tenant has moved out.', { exact: true })).toBeVisible();
+      await expect(page.locator('#move-dates')).toContainText(/Moved out \w{3} \d{1,2}, \d{4} · /);
       await expect(
         page.locator('#lease-summary').getByText('Ended', { exact: true }),
       ).toBeVisible();

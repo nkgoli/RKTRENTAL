@@ -81,7 +81,7 @@ for (const width of [1280, 390]) {
           await new Promise((resolve) => setTimeout(resolve, 400));
         await request.continue();
       });
-      await form.getByRole('button', { name: 'Save terms' }).click();
+      await form.getByRole('button', { name: 'Save' }).click();
       const saving = form.getByRole('button', { name: 'Saving…' });
       await expect(saving).toBeDisabled();
       await expect(saving).toHaveAttribute('aria-busy', 'true');
@@ -95,7 +95,7 @@ for (const width of [1280, 390]) {
       const rent = width === 390 ? 1925 : 1900;
       await end.fill(inputDate(term.endDate));
       await form.getByLabel('Monthly rent').fill(String(rent));
-      await submits(page, form.getByRole('button', { name: 'Save terms' }), 'terms');
+      await submits(page, form.getByRole('button', { name: 'Save' }), 'terms');
       await expect(form.getByRole('status')).toHaveText('Lease terms saved.');
       expect(Number((await lease('terminate')).monthlyRent)).toBe(rent);
       await form.getByRole('button', { name: 'Done' }).click();
@@ -113,7 +113,7 @@ for (const width of [1280, 390]) {
       const notice = card(page, 'Notice');
       await notice.getByText(/^(Record|Update) notice$/).click();
       const form = page.getByRole('form', { name: 'Notice and move-out' });
-      const save = form.getByRole('button', { name: 'Save notice' });
+      const save = form.getByRole('button', { name: 'Save' });
       const given = form.getByLabel('Notice given');
       const leaving = form.getByLabel('Planned move-out');
       await given.fill('');

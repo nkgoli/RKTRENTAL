@@ -282,18 +282,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         expect(await h.rent(lease.id)).toEqual([JANUARY]);
         const twenty = ['2027-01-01', '2027-01-20', 967.74];
         expect(await leaving('2027-01-20')).toEqual([twenty]);
-        expect(await leaving('2027-01-25')).toEqual([twenty, ['2027-01-21', '2027-01-25', 241.94]]);
-        expect(await leaving(null)).toEqual([
-          twenty,
-          ['2027-01-21', '2027-01-25', 241.94],
-          ['2027-01-26', null, 290.32],
-        ]);
+        expect(await leaving('2027-01-25')).toEqual([['2027-01-01', '2027-01-25', 1209.68]]);
+        expect(await leaving(null)).toEqual([JANUARY]);
         expect(await leaving('2027-01-20')).toEqual([twenty]);
-        expect(await leaving(null, later)).toEqual([
-          twenty,
-          ['2027-01-21', null, 532.26],
-          FEBRUARY,
-        ]);
+        expect(await leaving(null, later)).toEqual([JANUARY, FEBRUARY]);
         // A term that runs on is owed to its end, whatever is planned.
         const term = await h.lease();
         await recordNotice(
@@ -354,11 +346,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           FIRST_HALF,
           ['2027-01-16', '2027-01-20', 241.93],
         ]);
-        expect(await ends(lease.id, '2027-06-30')).toEqual([
-          FIRST_HALF,
-          ['2027-01-16', '2027-01-20', 241.93],
-          ['2027-01-21', null, 532.26],
-        ]);
+        expect(await ends(lease.id, '2027-06-30')).toEqual([FIRST_HALF, SECOND_HALF]);
       }));
 
     it('gets its other half when it is kept month to month after all', () =>

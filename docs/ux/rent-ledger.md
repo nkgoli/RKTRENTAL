@@ -47,7 +47,9 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
 - `fitRent` in `src/lib/leases/rent.ts` brings the rent that isn't paid in line when a lease ends,
   gets another start or end date or a planned move-out, or when the next one takes over (`takeOver` in
   `src/lib/leases/service.ts`). Rent that is paid, or on its way, never changes: a new lease has to
-  start after it.
+  start after it. What comes off is kept in `Lease.takenRent` and put back before the rent is fitted
+  again (`src/lib/ledger/taken.ts`), so another last day counts as if it had been the only one. What
+  somebody has changed since stays the way they left it, and no day is charged twice.
 - What a lease owes once it is over is decided in one place, `owedCharges` in `src/lib/ledger/core.ts`,
   for every ledger, list, reminder and the tenant portal: rent due after the last day is not owed, a
   deposit that was given back is not asked for again (its row reads **Returned**), and a lease that

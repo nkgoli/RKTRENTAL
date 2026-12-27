@@ -97,6 +97,20 @@ keepsLandlordsApart([
       send: (of) => [{}, form({ leaseId: of.lease.neighbor, left: of.day.today })],
     },
   }),
+  suite(
+    'leases/ending-actions',
+    () => import('@/app/(manager)/leases/ending-actions'),
+    ['leasing'],
+    {
+      reopenEndedAction: [
+        { send: (of) => [of.lease.gone] },
+        // Its deposit statement was sent, which is all that anybody is told.
+        { send: (of) => [of.lease.settled], tells: /deposit statement was sent/ },
+      ],
+      changeLastDayAction: { send: (of) => [of.lease.gone, form({ left: firstOf(of, -4) })] },
+      removeNoticeAction: { send: (of) => [of.lease.neighbor] },
+    },
+  ),
   suite('leases/paper-actions', () => import('@/app/(manager)/leases/paper-actions'), ['leasing'], {
     loadPapersAction: [
       { send: (of) => [of.unit.signed] },

@@ -178,7 +178,12 @@ name, your company and the number your tenants can call from their home page.
   its end date says so on its page, where **Keep month to month** goes on with
   it. **Add rent** adds months after the end date that nobody was charged for.
   **Record move-out** (on the tenant) and **Terminate lease** ask for the day
-  they left, and no rent is owed for after it.
+  they left, and no rent is owed for after it. If that was a mistake, press
+  **Undo move-out** on the tenant or **Reopen lease** on the lease; if only the
+  day was wrong, **Edit** it there. The rent follows by itself. **Remove
+  notice**, where you recorded it, takes back a notice. A deposit statement that
+  was sent has to be reopened first, and a lease can't be reopened once somebody
+  else has moved in.
   A lease that starts or ends partway through a month charges rent for those
   days only, and a renewal shares the month with the lease before it. **Prorate
   first month** and **Prorate last month** beside the lease turn that off: then

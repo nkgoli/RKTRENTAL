@@ -502,6 +502,10 @@ model Lease {
   occupants         String?
   noticeGivenAt     DateTime?        @db.Date
   moveOutDate       DateTime?        @db.Date
+  /// Rent that came off because the lease was to end sooner, to put it back (`src/lib/ledger/taken.ts`).
+  takenRent         Json?
+  /// What the lease said before it was ended, to undo that (`src/lib/leases/ended.ts`).
+  beforeEnd         Json?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
   events            LeaseEvent[]

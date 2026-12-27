@@ -21,6 +21,7 @@ const base = () =>
 
 type OnLease = { tenantId: string; isPrimary: boolean };
 function fakeDb() {
+  const unit = { property: { state: 'TX' } };
   const leases: Array<Record<string, unknown> & { tenants: OnLease[] }> = [
     {
       id: 'lease-source',
@@ -35,6 +36,7 @@ function fakeDb() {
       lateFee: '75.00',
       graceDays: 5,
       tenants: [{ tenantId: 'tenant-1', isPrimary: true }],
+      unit,
     },
   ];
   const charges: { leaseId: string; kind: string; amount: string; description: string }[] = [];
@@ -76,6 +78,7 @@ function fakeDb() {
           ...data,
           id: `lease-${leases.length + 1}`,
           tenants: [] as OnLease[],
+          unit,
         } as (typeof leases)[number];
         leases.push(row);
         return { id: row.id as string };

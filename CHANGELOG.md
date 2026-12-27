@@ -97,6 +97,15 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The rules of one home are on the page of its lease too, under **Agreement**.
 - New migration `20261228120000_house_rules`.
 
+### Corrections by hand
+
+- A lease that was ended by mistake can go on: **Reopen lease** on its page, **Undo move-out** on the tenant's. Rent that had come off is back the way it was, and the days since are charged.
+- The last day of a lease that is over can be changed, and its rent follows.
+- **Remove notice** takes back a notice and the planned move-out.
+- The activity of a lease says who ended it, on which day, and who changed that.
+- Moving a planned move-out leaves one rent for that month. It left a piece for every change.
+- New migration `20261228180000_undo_endings`.
+
 ### Tenants who have a lease already
 
 - Tenants who live in a home already, or have signed a lease on paper, can be added with it. **Add tenants** is on every vacant home, in Leasing and on Tenants, and **Tenant** is under **Add**. Until now a tenant had to apply and sign in the app.

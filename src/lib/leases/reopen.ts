@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { isOneDocument } from '@/lib/lease-create/lease-terms';
 import { monthKey, rentKey } from '@/lib/ledger/core';
@@ -135,7 +135,13 @@ export async function reopenLease(
     });
     await tx.lease.update({
       where: { id: leaseId },
-      data: { status: 'DRAFT', eSignStatus: 'NOT_SENT', signedAt: null, monthlyFrom: null },
+      data: {
+        status: 'DRAFT',
+        eSignStatus: 'NOT_SENT',
+        signedAt: null,
+        monthlyFrom: null,
+        takenRent: Prisma.DbNull,
+      },
     });
     const others = await tx.lease.count({
       where: { organizationId, unitId: before.unitId, status: 'ACTIVE' },

@@ -203,6 +203,7 @@ export async function moveOutTenant(
   client: PrismaClient = db,
   today: Date = todayUtc(),
   left?: Date,
+  actorName?: string,
 ): Promise<void> {
   requireOrg(organizationId);
   await client.$transaction(async (tx) => {
@@ -213,6 +214,6 @@ export async function moveOutTenant(
     }
     const problem = left && leavingProblem(lease, left, today);
     if (problem) throw new TenantServiceError(problem);
-    await closeLease(tx, organizationId, lease, 'ENDED', today, left);
+    await closeLease(tx, organizationId, lease, 'ENDED', today, left, actorName);
   });
 }

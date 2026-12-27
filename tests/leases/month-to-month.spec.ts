@@ -176,7 +176,7 @@ test('a lease without an end has no end date to edit', async ({ page }) => {
   await expect(form.getByLabel('Start date')).toHaveValue(input(day(-3)));
   await expect(form.getByLabel('End date')).toHaveCount(0);
   await form.getByLabel('Monthly rent').fill('1900');
-  await form.getByRole('button', { name: 'Save terms' }).click();
+  await form.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Lease terms saved.')).toBeVisible();
   const saved = await client.lease.findUniqueOrThrow({ where: { id: h.lease.id } });
   expect([saved.monthlyRent.toString(), saved.term, input(saved.endDate)]).toEqual([

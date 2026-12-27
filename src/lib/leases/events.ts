@@ -1,6 +1,6 @@
 import type { Area, LeaseEventKind, Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { homeLeases, lockLedger, rentSchedule } from '@/lib/ledger/store';
+import { ensureRentCharges, homeLeases, lockLedger, rentSchedule } from '@/lib/ledger/store';
 import { goesOn } from './current';
 import { fitRent } from './rent';
 import { LeaseServiceError } from './service';
@@ -111,4 +111,33 @@ export async function recordNotice(
       },
     ]);
   });
+}
+
+/** Nobody is leaving after all: the lease goes on as if no notice had been given. */
+export async function removeNotice(
+  organizationId: string,
+  leaseId: string,
+  actorName: string,
+  { client = db, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
+): Promise<void> {
+  await client.$transaction(async (tx) => {
+    await lockLedger(tx, organizationId, leaseId);
+    const lease = await tx.lease.findFirst({
+      where: { id: leaseId, organizationId },
+      include: { unit: { select: { leases: homeLeases } } },
+    });
+    if (!lease) throw new LeaseServiceError('Lease not found.');
+    if (lease.status !== 'ACTIVE' || !(lease.noticeGivenAt || lease.moveOutDate))
+      throw new LeaseServiceError('This has changed. Reload the page.');
+    if (goesOn(lease))
+      await fitRent(tx, organizationId, { ...rentSchedule(lease), moveOutDate: null }, { now });
+    await tx.lease.updateMany({
+      where: { id: leaseId, organizationId },
+      data: { noticeGivenAt: null, moveOutDate: null },
+    });
+    await recordLeaseEvents(tx, organizationId, leaseId, [
+      { kind: 'NOTE', actorName, message: 'Notice removed' },
+    ]);
+  });
+  await ensureRentCharges(organizationId, now, client);
 }

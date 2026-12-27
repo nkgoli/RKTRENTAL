@@ -136,6 +136,7 @@ function fakeTx(overrides: Record<string, unknown>) {
     },
     unit: { findFirst: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     leaseTenant: { create: vi.fn() },
+    leaseEvent: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
     lease: {
       findFirst: vi.fn(),
       findMany: vi.fn().mockResolvedValue([]),
@@ -245,7 +246,17 @@ describe('move-in and move-out', () => {
     lateFee: '75.00',
     rentDueDay: 1,
     prorateFirstMonth: true,
+    moveOutDate: null,
+    unit: { property: { state: 'TX' } },
   });
+  /** What the lease said before it ended. */
+  const before = {
+    status: 'ACTIVE',
+    endDate: '2026-11-30',
+    moveOutDate: null,
+    others: [],
+    at: '2026-06-15T00:00:00.000Z',
+  };
 
   it('activates a draft lease and occupies the unit', async () => {
     const { tx, client } = fakeTx({});
@@ -288,23 +299,35 @@ describe('move-in and move-out', () => {
   it('ends an active lease and vacates the unit', async () => {
     const { tx, client } = fakeTx({});
     tx.lease.findFirst.mockResolvedValue(lease('ACTIVE'));
-    await moveOutTenant('org-1', 't1', 'l1', client, new Date('2026-06-15T00:00:00Z'));
+    tx.lease.findMany.mockImplementation(async ({ where }: { where: { startDate?: object } }) =>
+      where.startDate ? [{ id: 'l0', moveOutDate: new Date('2025-11-30T00:00:00Z') }] : [],
+    );
+    const today = new Date('2026-06-15T00:00:00Z');
+    await moveOutTenant('org-1', 't1', 'l1', client, today, undefined, 'Jordan');
     expect(tx.lease.updateMany.mock.calls[0][0].data).toEqual({
       status: 'ENDED',
-      moveOutDate: new Date('2026-06-15T00:00:00Z'),
-      endDate: new Date('2026-06-15T00:00:00Z'),
+      moveOutDate: today,
+      endDate: today,
+      beforeEnd: { ...before, others: [{ id: 'l0', moveOutDate: '2025-11-30' }] },
     });
     // The lease this one renewed is over as well.
-    expect(tx.lease.updateMany.mock.calls[1][0]).toEqual({
+    expect(tx.lease.findMany).toHaveBeenCalledWith({
       where: {
         organizationId: 'org-1',
         unitId: 'u1',
         status: 'ACTIVE',
         startDate: { lt: lease('ACTIVE').startDate },
       },
+      select: { id: true, moveOutDate: true },
+    });
+    expect(tx.lease.updateMany.mock.calls[1][0]).toEqual({
+      where: { organizationId: 'org-1', id: { in: ['l0'] } },
       data: { status: 'ENDED', moveOutDate: null },
     });
     expect(tx.unit.updateMany.mock.calls[0][0].data).toEqual({ status: 'VACANT' });
+    expect(tx.leaseEvent.createMany.mock.calls[0][0].data).toMatchObject([
+      { leaseId: 'l1', kind: 'NOTE', actorName: 'Jordan', message: 'Moved out Jun 15, 2026' },
+    ]);
   });
 
   it('keeps the dates of a signed lease and records the move-out beside them', async () => {
@@ -314,6 +337,7 @@ describe('move-in and move-out', () => {
     expect(tx.lease.updateMany.mock.calls[0][0].data).toEqual({
       status: 'ENDED',
       moveOutDate: new Date('2026-06-15T00:00:00Z'),
+      beforeEnd: before,
     });
   });
 

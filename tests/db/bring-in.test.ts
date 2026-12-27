@@ -521,7 +521,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases signed elsewhere
         expect(await h.charges(after)).toContainEqual(['rent:2027-01', '2027-01-01', 1900]);
         // A deposit that was typed wrong is put right by what it is more than theirs.
         await h.change(after, { deposit: '2000.00' });
-        expect((await h.charges(after))[0]).toEqual(['setup:deposit', '2027-01-01', 500]);
+        expect(await h.charges(after)).toContainEqual(['setup:deposit', '2027-01-01', 500]);
         await h.change(after, { deposit: '1500.00' });
         expect((await h.charges(after)).map(([key]) => key)).toEqual(['rent:2027-01']);
         await h.change(after, { deposit: '1600.00' });

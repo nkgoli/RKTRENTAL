@@ -2,13 +2,49 @@ import type { Prisma } from '@prisma/client';
 import { beginReturns } from '@/lib/deposits/store';
 import { isSigned } from '@/lib/esign/types';
 import { leaseTerms } from '@/lib/ledger/store';
+import { formatDate } from '@/lib/properties/format';
 import { dateInput } from './core';
 import { hasEnded, hasStarted } from './current';
+import { recordLeaseEvents } from './events';
 import { fitRent } from './rent';
 
 type Closing = Parameters<typeof leaseTerms>[0] & { unitId: string; eSignStatus: string };
 
-const utcDay = (date: Date) =>
+/** What a lease said before it was ended, to put it back (`ended.ts`). Days are "2026-12-31". */
+export type BeforeEnd = {
+  status: 'ACTIVE' | 'DRAFT';
+  endDate: string;
+  moveOutDate: string | null;
+  /** The leases it had renewed, which closed with it. */
+  others: { id: string; moveOutDate: string | null }[];
+  /** When it was ended. */
+  at: string;
+};
+
+const dayText = (day?: Date | null) => day?.toISOString().slice(0, 10) ?? null;
+export const beforeEnd = (
+  {
+    status,
+    endDate,
+    moveOutDate,
+  }: Pick<Closing, 'endDate' | 'moveOutDate'> & {
+    status: BeforeEnd['status'];
+  },
+  others: { id: string; moveOutDate: Date | null }[],
+  now: Date,
+): BeforeEnd => ({
+  status,
+  endDate: dayText(endDate)!,
+  moveOutDate: dayText(moveOutDate),
+  others: others.map((other) => ({ id: other.id, moveOutDate: dayText(other.moveOutDate) })),
+  at: now.toISOString(),
+});
+
+/** Its signed copy says when it ends, and somebody has signed that. */
+export const keepsDates = ({ eSignStatus }: { eSignStatus: string }) =>
+  isSigned(eSignStatus) || eSignStatus === 'PARTIALLY_SIGNED';
+
+export const utcDay = (date: Date) =>
   new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 
 /**
@@ -53,7 +89,7 @@ export function leavingProblem(
  * Nobody moved out at the end of those. Before its first day nobody can move out either: the lease is
  * called off, however it was asked for.
  * Rent that was charged for after the day they left, and isn't paid, comes off with it, and their
- * deposit waits to go back.
+ * deposit waits to go back. What the lease said before is kept, in case all of this was a mistake.
  */
 export async function closeLease(
   tx: Prisma.TransactionClient,
@@ -62,35 +98,42 @@ export async function closeLease(
   status: 'ENDED' | 'TERMINATED',
   today: Date,
   left: Date = hasEnded(lease, today) ? lease.endDate : utcDay(today),
+  actorName?: string,
 ): Promise<void> {
   const began = hasStarted(lease, today);
   const last = began ? left : lease.startDate;
-  const signed = isSigned(lease.eSignStatus) || lease.eSignStatus === 'PARTIALLY_SIGNED';
   // The home first and the ledger after it, as starting a lease does.
   await tx.$executeRaw`SELECT 1 FROM "Unit" WHERE "id" = ${lease.unitId} AND "organizationId" = ${organizationId} FOR UPDATE`;
   if (began)
-    await fitRent(tx, organizationId, {
-      ...leaseTerms(lease),
-      status,
-      moveOutDate: last,
-      nextStart: null,
-    });
+    await fitRent(
+      tx,
+      organizationId,
+      { ...leaseTerms(lease), status, moveOutDate: last, nextStart: null },
+      { now: today },
+    );
+  const others = began
+    ? await tx.lease.findMany({
+        where: {
+          organizationId,
+          unitId: lease.unitId,
+          status: 'ACTIVE',
+          startDate: { lt: lease.startDate },
+        },
+        select: { id: true, moveOutDate: true },
+      })
+    : [];
   await tx.lease.updateMany({
     where: { id: lease.id, organizationId },
     data: {
       status: began ? status : 'TERMINATED',
       moveOutDate: last,
-      ...(signed || last >= lease.endDate ? {} : { endDate: last }),
+      ...(keepsDates(lease) || last >= lease.endDate ? {} : { endDate: last }),
+      beforeEnd: beforeEnd({ ...lease, status: 'ACTIVE' }, others, today),
     },
   });
-  if (began)
+  if (others.length)
     await tx.lease.updateMany({
-      where: {
-        organizationId,
-        unitId: lease.unitId,
-        status: 'ACTIVE',
-        startDate: { lt: lease.startDate },
-      },
+      where: { organizationId, id: { in: others.map(({ id }) => id) } },
       data: { status: 'ENDED', moveOutDate: null },
     });
   await beginReturns(tx, organizationId, lease.unitId, lease.id, today);
@@ -102,4 +145,16 @@ export async function closeLease(
       where: { id: lease.unitId, organizationId },
       data: { status: 'VACANT' },
     });
+  const day = formatDate(last);
+  await recordLeaseEvents(tx, organizationId, lease.id, [
+    {
+      kind: 'NOTE',
+      actorName,
+      message: !began
+        ? 'Lease called off before it began'
+        : status === 'ENDED'
+          ? `Moved out ${day}`
+          : `Lease terminated, last day ${day}`,
+    },
+  ]);
 }

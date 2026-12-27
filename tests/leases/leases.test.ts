@@ -33,6 +33,7 @@ function fakeDb() {
     lateFee: string;
     graceDays: number;
     tenants: { tenantId: string; organizationId: string; isPrimary: boolean }[];
+    unit: { property: { state: string } };
   }> = [];
   const unitUpdates: Array<Record<string, unknown>> = [];
   const tx = {
@@ -106,6 +107,7 @@ function fakeDb() {
           lateFee: String(data.lateFee ?? '0'),
           graceDays: Number(data.graceDays ?? 0),
           tenants: [] as { tenantId: string; organizationId: string; isPrimary: boolean }[],
+          unit: { property: { state: 'TX' } },
         };
         leases.push(created);
         return { id: created.id };

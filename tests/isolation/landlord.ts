@@ -328,7 +328,9 @@ export async function completeLandlord(
       },
       client,
     );
-  const neighbor = await rented(units.neighbor, ned, [first(-6), eve(6)]);
+  const neighbor = await rented(units.neighbor, ned, [first(-6), eve(6)], {
+    noticeGivenAt: first(-1),
+  });
   const draft = await written(units.draft, people.dana, first(1));
   const sent = await written(units.sent, people.sam, first(1));
   const waiting = await start(sent);

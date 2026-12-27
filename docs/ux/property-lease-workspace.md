@@ -75,6 +75,20 @@ Preserved: every href, permission gate, server action, confirmation and form, as
       and the question names them.
     - **After removing:** the browser opens the home, with "Lease removed."
 
+11. **A lease that is over** keeps its dates in the **Move-out** card: **Edit** changes the last day,
+    and **Reopen lease** below the cards undoes the end. The tenant's page has the same two as **Edit
+    date** and **Undo move-out**. **Remove notice** is in the form of the notice.
+    - **Server rule:** `src/lib/leases/ended.ts`. Ending a lease keeps what it said before in
+      `Lease.beforeEnd`, and reopening puts that back, with the leases it had renewed. Of a lease that
+      ended before the app kept this, the dates have to do.
+    - **Refused:** while a deposit statement is sent, in an archived home, and where somebody else has
+      a lease for those days. The reason stands in the dialog and names who. The button is only left
+      out where somebody has moved in since.
+    - **Rent:** `fitRent` puts back what had come off, and the days since the end are charged like any
+      others. No late fee is added for rent whose last day to pay went by while nobody was asked for it.
+    - **Activity:** ending, reopening, another last day and a removed notice each leave a note with who
+      did it.
+
 ## Verification
 
 - The before and after screenshots were taken at 1440×900 and 390×844 against a local dev server.

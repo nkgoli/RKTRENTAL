@@ -99,13 +99,13 @@ export async function inviteTenantAction(tenantId: string, move = false): Promis
 async function leaseAction(
   tenantId: string,
   formData: FormData,
-  run: (organizationId: string, leaseId: string) => Promise<void>,
+  run: (organizationId: string, leaseId: string, actorName: string) => Promise<void>,
 ) {
   const session = await requireArea('LEASING');
   const leaseId = String(formData.get('leaseId') ?? '');
   let message: string | undefined;
   try {
-    await run(session.organizationId, leaseId);
+    await run(session.organizationId, leaseId, session.name);
   } catch (error) {
     if (!(error instanceof TenantServiceError)) throw error;
     message = error.message;
@@ -125,10 +125,10 @@ export async function moveInAction(tenantId: string, formData: FormData): Promis
 }
 
 export async function moveOutAction(tenantId: string, formData: FormData): Promise<void> {
-  await leaseAction(tenantId, formData, async (org, leaseId) => {
+  await leaseAction(tenantId, formData, async (org, leaseId, actorName) => {
     const day = formData.get('left');
     const left = day === null ? undefined : parseIsoDate(String(day));
     if (left === null) throw new TenantServiceError('Enter the day they moved out.');
-    await moveOutTenant(org, tenantId, leaseId, undefined, undefined, left);
+    await moveOutTenant(org, tenantId, leaseId, undefined, undefined, left, actorName);
   });
 }

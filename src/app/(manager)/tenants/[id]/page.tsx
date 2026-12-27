@@ -26,7 +26,15 @@ import { payableLeases } from '@/lib/ledger/received';
 import { describePayment, spanLabel } from '@/lib/ledger/statement';
 import { failureText } from '@/lib/payments/failures';
 import { leavingDates } from '@/lib/leases/close';
-import { lastDay, neverStarted, nextStart, spanOf, stayOf } from '@/lib/leases/current';
+import {
+  isFormerLease,
+  lastDay,
+  neverStarted,
+  nextStart,
+  spanOf,
+  stayOf,
+} from '@/lib/leases/current';
+import { loadEnding } from '@/lib/leases/ended';
 import { listedTerm } from '@/lib/leases/format';
 import { sessionChannel } from '@/lib/mail/channel';
 import { listTenantRequests } from '@/lib/maintenance';
@@ -37,6 +45,7 @@ import { listedFor } from '@/lib/storage/lists';
 import { formatBytes, formatDate, formatMoney, initials } from '@/lib/tenants/format';
 import { organizationTenants, type TenantDetail } from '@/lib/tenants/queries';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/tenants/status';
+import { EditLastDay, ReopenLease } from '../../leases/Ended';
 import { addNoteAction, moveInAction, moveOutAction, updateTenantAction } from '../actions';
 import { AddNoteForm, EditTenantForm, MoveOutDialog } from '../TenantForms';
 import { tenantReturnHref } from '../navigation';
@@ -221,9 +230,15 @@ export default async function TenantDetailPage({
     .filter((l) => l.status === 'ACTIVE' && l.unitId === activeLease?.unitId)
     .reduce((first, l) => (l.startDate < first ? l.startDate : first), new Date(8.64e15));
   const stay = stayOf(leases);
+  const left =
+    activeLease || draftLease
+      ? undefined
+      : leases
+          .filter((lease) => isFormerLease(lease, now))
+          .toSorted((a, b) => lastDay(b).getTime() - lastDay(a).getTime())[0];
   const docLeases = leases.filter((l) => l.documents.length > 0);
   const documentCount = docLeases.reduce((count, lease) => count + lease.documents.length, 0);
-  const [login, channel, repairs, autopays] = await Promise.all([
+  const [login, channel, repairs, autopays, ending] = await Promise.all([
     tenantLogin(session.organizationId, tenant.id),
     sessionChannel(session),
     fixes ? listTenantRequests(session.organizationId, tenant.id, REPAIRS + 1) : [],
@@ -232,6 +247,7 @@ export default async function TenantDetailPage({
           leaseIds: leases.flatMap(({ id, status }) => (status === 'ACTIVE' ? id : [])),
         })
       : [],
+    left ? loadEnding(session.organizationId, left.id, { now, money }) : null,
   ]);
   const repairing = fixes && (Boolean(activeLease) || repairs.length > 0);
   const own = autopays.find(
@@ -658,10 +674,30 @@ export default async function TenantDetailPage({
                 />
               </>
             )}
-            {!draftLease && !activeLease && (
+            {left && (
               <p className={styles.muted}>
-                {stay ? 'This tenant has moved out.' : 'No move-in to record.'}
+                <Dots items={`Moved out ${formatDate(lastDay(left))} · ${unitLabel(left)}`} />
               </p>
+            )}
+            {left && ending && (
+              <div className={styles.actions}>
+                {ending.days && (
+                  <EditLastDay leaseId={left.id} days={ending.days} label="Move-out date">
+                    Edit date
+                  </EditLastDay>
+                )}
+                {ending.reopen && (
+                  <ReopenLease
+                    leaseId={left.id}
+                    placeLabel={unitLabel(left)}
+                    reopen={ending.reopen}
+                    movedOut
+                  />
+                )}
+              </div>
+            )}
+            {!draftLease && !activeLease && !left && (
+              <p className={styles.muted}>No move-in to record.</p>
             )}
           </Card>
         </div>

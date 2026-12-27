@@ -35,6 +35,7 @@ import { isRemovable, leavingWith } from '@/lib/leases/bring-in';
 import { dateInput } from '@/lib/leases/core';
 import { leavingDates } from '@/lib/leases/close';
 import { goesOn, neverStarted, nextStart, spanOf } from '@/lib/leases/current';
+import { loadEnding } from '@/lib/leases/ended';
 import { payableLeases } from '@/lib/ledger/received';
 import { formatMoney } from '@/lib/ledger/statement';
 import { rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
@@ -49,6 +50,7 @@ import { propertiesDb } from '@/lib/properties/data';
 import { addressLine, formatDate, initials, unitName, wholeDays } from '@/lib/properties/format';
 import { loadLeaseRules } from '@/lib/rules/load';
 import { listedFor } from '@/lib/storage/lists';
+import { EditLastDay, ReopenLease } from '../Ended';
 import { EditTermsForm, FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
 import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
 import { EditLeaseButton } from './EditLeaseButton';
@@ -180,6 +182,7 @@ export default async function LeaseDetailPage({
         ]),
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
   const noticeGiven = lease.noticeGivenAt != null;
+  const over = lease.status === 'ENDED' || lease.status === 'TERMINATED';
   // The server re-checks every rule (and locks) on delete; this only decides whether to offer it.
   const deletable =
     lease.status === 'DRAFT' &&
@@ -231,7 +234,7 @@ export default async function LeaseDetailPage({
     signedAt: lease.signedAt,
     agreement: sent,
     leaseFileId: leaseFile?.id ?? null,
-    over: lease.status === 'ENDED' || lease.status === 'TERMINATED',
+    over,
     viewerId: session.subjectId,
     mails,
   });
@@ -249,6 +252,10 @@ export default async function LeaseDetailPage({
     lease.eSignStatus === 'SIGNED_ELSEWHERE' &&
     (await isRemovable(organizationId, lease.id));
   const leaving = removable ? await leavingWith(organizationId, lease.id) : [];
+  const ending =
+    activeTab === 'agreement' && over
+      ? await loadEnding(organizationId, lease.id, { now, money: books })
+      : null;
   const owners =
     activeTab === 'agreement' && lease.status === 'ACTIVE' && !property.ownerId && runsAll(session)
       ? await propertiesDb(organizationId).listOwners()
@@ -264,6 +271,8 @@ export default async function LeaseDetailPage({
     : active || lease.status === 'DRAFT'
       ? 'Not scheduled'
       : '—';
+  // An older lease doesn't say when they left, so it was at its end.
+  const left = moveOut ?? (ending?.days && lease.endDate);
   const lateFee = toCents(lease.lateFee)
     ? `${money(lease.lateFee)} after ${lease.graceDays} ${lease.graceDays === 1 ? 'day' : 'days'}`
     : 'None';
@@ -836,13 +845,16 @@ export default async function LeaseDetailPage({
                   </dl>
                 </section>
                 {rules && <LeaseRulesCard leaseId={lease.id} rules={rules} started={active} />}
-                {(active || noticeGiven || moveOut) && (
+                {(active || noticeGiven || left) && (
                   <section
                     className={cx('card', styles.card)}
                     id="lease-notice-card"
                     aria-labelledby="lease-notice-heading"
                   >
-                    <CardHead title="Notice" id="lease-notice-heading">
+                    <CardHead title={over ? 'Move-out' : 'Notice'} id="lease-notice-heading">
+                      {ending?.days && (
+                        <EditLastDay leaseId={lease.id} days={ending.days} label="Last day" />
+                      )}
                       {active && (
                         <FormDisclosure
                           label={noticeGiven ? 'Update notice' : 'Record notice'}
@@ -855,22 +867,27 @@ export default async function LeaseDetailPage({
                             }
                             moveOutDate={lease.moveOutDate ? dateInput(lease.moveOutDate) : ''}
                             returnScope={returnScope}
+                            placeLabel={title}
                             saved={saved === 'notice'}
                           />
                         </FormDisclosure>
                       )}
                     </CardHead>
                     <dl className="kv">
-                      <div>
-                        <dt>Given</dt>
-                        <dd>
-                          {noticeGiven ? formatDate(lease.noticeGivenAt!) : 'No notice given'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Move-out</dt>
-                        <dd>{moveOutText}</dd>
-                      </div>
+                      {(active || noticeGiven) && (
+                        <div>
+                          <dt>{over ? 'Notice given' : 'Given'}</dt>
+                          <dd>
+                            {noticeGiven ? formatDate(lease.noticeGivenAt!) : 'No notice given'}
+                          </dd>
+                        </div>
+                      )}
+                      {(active || left) && (
+                        <div>
+                          <dt>{over ? 'Last day' : 'Move-out'}</dt>
+                          <dd>{left ? formatDate(left) : moveOutText}</dd>
+                        </div>
+                      )}
                     </dl>
                   </section>
                 )}
@@ -887,7 +904,7 @@ export default async function LeaseDetailPage({
                     </ul>
                   </section>
                 )}
-                {(active || isDraft || removable) && (
+                {(active || isDraft || removable || ending?.reopen) && (
                   <section className={styles.endings} aria-label="Lease actions">
                     {(active || (isDraft && (sent || !writing.written))) && (
                       <LeaseStatusActions
@@ -897,6 +914,9 @@ export default async function LeaseDetailPage({
                         left={active ? leavingDates(lease, now) : null}
                         returnScope={returnScope}
                       />
+                    )}
+                    {ending?.reopen && (
+                      <ReopenLease leaseId={lease.id} placeLabel={title} reopen={ending.reopen} />
                     )}
                     {removable && (
                       <RemoveLeaseButton

@@ -10,9 +10,13 @@ const mocks = vi.hoisted(() => ({
   chargeFrom: vi.fn(),
   edit: vi.fn(),
   terminate: vi.fn(),
+  removeNotice: vi.fn(),
   refresh: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
+vi.mock('@/app/(manager)/leases/ending-actions', () => ({
+  removeNoticeAction: mocks.removeNotice,
+}));
 vi.mock('@/app/(manager)/leases/actions', () => ({
   chargeFromAction: mocks.chargeFrom,
   saveLeaseAction: vi.fn(),
@@ -24,7 +28,12 @@ vi.mock('@/app/(manager)/leases/[id]/actions', () => ({
   terminateDetailLeaseAction: mocks.terminate,
 }));
 
-import { EditTermsForm, LeaseStatusActions, NoticeForm } from '@/app/(manager)/leases/LeaseForms';
+import {
+  EditTermsForm,
+  FormDisclosure,
+  LeaseStatusActions,
+  NoticeForm,
+} from '@/app/(manager)/leases/LeaseForms';
 import { RentStartButton, UnchargedRent } from '@/app/(manager)/leases/[id]/RentStart';
 import { ToastProvider } from '@/components/ui';
 import type { RentStart } from '@/lib/leases/monthly';
@@ -188,6 +197,7 @@ describe('ending a lease', () => {
     render(<LeaseStatusActions {...lease} does="terminate" left={left} />);
     await user.click(screen.getByRole('button', { name: 'Terminate lease' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Terminate this lease?' }));
+    expect(dialog.getByText(/Unpaid rent for later days comes off\./)).toBeTruthy();
     const field = dialog.getByLabelText('Last day') as HTMLInputElement;
     // It is tomorrow already on the server.
     expect([field.value, field.min, field.max]).toEqual(['2026-11-30', '2025-12-01', '2026-12-22']);
@@ -204,10 +214,46 @@ describe('ending a lease', () => {
     render(<LeaseStatusActions {...lease} does="terminate" left={null} />);
     await user.click(screen.getByRole('button', { name: 'Terminate lease' }));
     expect(screen.queryByLabelText('Last day')).toBeNull();
+    // It has asked for no rent yet.
+    expect(screen.queryByText(/Unpaid rent/)).toBeNull();
     cleanup();
     render(<LeaseStatusActions {...lease} does="discard" />);
     await user.click(screen.getByRole('button', { name: 'Discard draft' }));
     expect(screen.queryByLabelText('Last day')).toBeNull();
+  });
+});
+
+describe('a notice', () => {
+  const form = (dates: { noticeGivenAt: string; moveOutDate: string }) => (
+    <ToastProvider>
+      <FormDisclosure label="Update notice">
+        <NoticeForm {...lease} {...dates} />
+      </FormDisclosure>
+    </ToastProvider>
+  );
+  const recorded = { noticeGivenAt: '2026-12-20', moveOutDate: '2027-01-31' };
+
+  it('can be removed once there is one, and closes its form', async () => {
+    mocks.removeNotice.mockResolvedValue({ saved: true });
+    const user = userEvent.setup();
+    const { rerender, container } = render(form({ noticeGivenAt: '', moveOutDate: '' }));
+    await user.click(screen.getByText('Update notice'));
+    expect(screen.queryByRole('button', { name: 'Remove notice' })).toBeNull();
+    for (const dates of [recorded, { ...recorded, noticeGivenAt: '' }]) {
+      rerender(form(dates));
+      expect(screen.getByRole('button', { name: 'Remove notice' })).toBeTruthy();
+    }
+    await user.click(screen.getByRole('button', { name: 'Remove notice' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Remove this notice?' }));
+    await user.click(dialog.getByRole('button', { name: 'Remove notice' }));
+    expect(mocks.removeNotice).toHaveBeenCalledExactlyOnceWith('l1');
+    await screen.findByText('Notice removed');
+    expect(container.querySelector('details')!.open).toBe(false);
+    expect(document.activeElement).toBe(screen.getByText('Update notice'));
+    // The form is empty when it opens again.
+    rerender(form({ noticeGivenAt: '', moveOutDate: '' }));
+    const field = (name: string) => container.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+    expect([field('noticeGivenAt').value, field('moveOutDate').value]).toEqual(['', '']);
   });
 });
 
@@ -279,7 +325,7 @@ describe('typing before the page has loaded its script', () => {
 
   it('changes when a tenant gave notice', async () => {
     const { field, done } = await typedInto(
-      <NoticeForm leaseId="l1" noticeGivenAt="2026-12-22" moveOutDate="" />,
+      <NoticeForm leaseId="l1" noticeGivenAt="2026-12-22" moveOutDate="" placeLabel="Oak 2" />,
       { noticeGivenAt: '2026-12-01' },
     );
     fireEvent.change(field('moveOutDate'), { target: { value: '2027-01-31' } });

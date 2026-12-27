@@ -25,9 +25,10 @@ export function parseLeaseDate(value: string): Date | null {
 
 /**
  * What to leave out of a lease that is only listed or counted: its whole agreement, which is far more
- * than all the rest of it. Whoever shows, signs, renews or reopens a lease does need it.
+ * than all the rest of it, and what undoing an ending takes. Whoever shows, signs, renews or reopens a
+ * lease does need it.
  */
-export const agreementText = { termsSnapshot: true } as const;
+export const agreementText = { termsSnapshot: true, takenRent: true, beforeEnd: true } as const;
 
 const field = (value: unknown, key: string): unknown =>
   value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined;

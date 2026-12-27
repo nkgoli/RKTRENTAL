@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { Area, Member } from '@/lib/auth/areas';
 import type { ConditionLine } from '@/lib/condition/core';
 import { isoDay, type DepositLine } from '@/lib/deposits/core';
+import type { LeaseEnding } from '@/lib/leases/ended';
 import type { LeaseRules } from '@/lib/rules/core';
 import { wordsOf } from '../support/line';
 
@@ -18,6 +19,8 @@ const fixture = vi.hoisted(() => ({
   reopenable: false,
   /** Who goes with it when it is removed; null while it can't be. */
   leaving: null as { id: string }[] | null,
+  /** What can be put right about how it ended. */
+  ending: null as LeaseEnding | null,
   /** The lease that takes over the home. */
   next: null as { id: string; startDate: Date } | null,
   mode: 'off' as 'off' | 'sandbox' | 'live',
@@ -92,6 +95,13 @@ vi.mock('@/lib/esign/service', () => ({
 }));
 vi.mock('@/lib/lease-create/drafts', () => ({ loadLeaseDraft: async () => fixture.open }));
 vi.mock('@/lib/leases/reopen', () => ({ canReopen: async () => fixture.reopenable }));
+vi.mock('@/lib/leases/ended', () => ({
+  loadEnding: async (...asked: unknown[]) => {
+    fixture.asked.push(['ending', ...asked]);
+    return fixture.ending;
+  },
+}));
+vi.mock('@/app/(manager)/leases/ending-actions', () => ({}));
 vi.mock('@/lib/leases/bring-in', () => ({
   isRemovable: async () => fixture.leaving !== null,
   leavingWith: async () => fixture.leaving,
@@ -237,6 +247,8 @@ beforeEach(() => {
     asked: [],
     rules: null,
     who: { role: 'MANAGER' },
+    leaving: null,
+    ending: null,
   });
   fixture.post.mockReset();
   fixture.lease = {
@@ -620,10 +632,58 @@ describe('agreement tab', () => {
     expect(overview).toContain('No charges.');
   });
 
-  it('offers nothing to change on a lease that has ended', async () => {
+  it('offers to put the end of a lease right, and nothing that is over', async () => {
+    const days = { value: '2026-06-10', min: '2025-12-01', max: '2026-07-01' };
+    const reopen = { draft: false, rent: true, autopay: [] };
+    Object.assign(fixture.lease, { status: 'ENDED', moveOutDate: day('2026-06-10') });
+    fixture.ending = { days, reopen };
+    let { first } = await agreementTab();
+    expect(first).toContain('Move-out Edit Last day Jun 10, 2026');
+    expect(first).toContain('Reopen lease');
+    expect(first).not.toMatch(/Edit terms|Edit lease|Record notice|terminate|activate|No notice/);
+    const now = expect.any(Date);
+    expect(fixture.asked).toContainEqual(['ending', 'org-1', 'lease-1', { now, money: true }]);
+    fixture.who = { role: 'HELPER', areas: ['LEASING'] };
+    expect((await agreementTab()).first).toContain('Reopen lease');
+    expect(fixture.asked).toContainEqual(['ending', 'org-1', 'lease-1', { now, money: false }]);
+    fixture.who = { role: 'MANAGER' };
+
+    // Somebody has moved in since. When they left can still be put right.
+    fixture.lease.noticeGivenAt = day('2026-05-02');
+    fixture.ending = { days, reopen: null };
+    ({ first } = await agreementTab());
+    expect(first).toContain('Move-out Edit Notice given May 2, 2026 Last day Jun 10, 2026');
+    expect(first).not.toContain('Reopen');
+
+    // An older one says no day of its own, so they left at its end.
+    Object.assign(fixture.lease, { moveOutDate: null, noticeGivenAt: null });
+    fixture.ending = { days: { ...days, value: '2026-11-30' }, reopen };
+    ({ first } = await agreementTab());
+    expect(first).toContain('Move-out Edit Last day Nov 30, 2026');
+
+    // They went on with the next one, and nobody left.
+    fixture.ending = { days: null, reopen: null };
+    ({ first } = await agreementTab());
+    expect(first).not.toMatch(/Move-out|Last day|Reopen/);
+
+    // Called off before anybody had signed.
+    Object.assign(fixture.lease, {
+      ...{ status: 'TERMINATED', eSignStatus: 'NOT_SENT', signedAt: null },
+      moveOutDate: fixture.lease.startDate,
+    });
+    fixture.ending = { days: null, reopen: { draft: true, rent: false, autopay: [] } };
+    ({ first } = await agreementTab());
+    expect(first).toContain('Reopen draft');
+    expect(first).not.toMatch(/Move-out|Last day/);
+  });
+
+  it('asks how it ended only where that is shown', async () => {
     fixture.lease.status = 'ENDED';
-    const { beside } = await agreementTab();
-    expect(beside).not.toMatch(/Edit terms|Edit lease|Record notice|terminate|activate/);
+    await render();
+    await render({ tab: 'payments' });
+    fixture.lease.status = 'ACTIVE';
+    await agreementTab();
+    expect(fixture.asked).not.toContainEqual(expect.arrayContaining(['ending']));
   });
 });
 

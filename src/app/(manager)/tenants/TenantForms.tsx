@@ -224,7 +224,7 @@ export function MoveOutDialog({
       label="Record move-out"
       title={`Move ${tenantName} out?`}
       eyebrow={unitLabel}
-      description={`This ends the lease for everyone on it and marks ${unitLabel} vacant unless another active lease holds it. Tenant details, notes and payments are kept.`}
+      description={`This ends the lease for everyone on it.${left ? ' Unpaid rent for later days comes off.' : ''}`}
       confirmLabel="Record move-out"
       action={action}
       fields={{ leaseId, returnTo }}

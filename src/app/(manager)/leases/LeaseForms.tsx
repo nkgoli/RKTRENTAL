@@ -25,6 +25,7 @@ import {
 import { endOptionDates } from '@/lib/lease-create/validation';
 import type { LeavingDates } from '@/lib/leases/close';
 import { leaseResultMessages, type LeaseReturnScope } from './[id]/feedback';
+import { RemoveNotice } from './Ended';
 import { LeavingDate } from './LeavingDate';
 import styles from './[id]/lease-detail.module.css';
 
@@ -430,7 +431,7 @@ export function EditTermsForm({
           }}
         />
         <Button type="submit" variant="primary" disabled={pending} aria-busy={pending}>
-          {pending ? 'Saving…' : 'Save terms'}
+          {pending ? 'Saving…' : 'Save'}
         </Button>
       </div>
     </form>
@@ -448,8 +449,7 @@ const STATUS_ACTIONS = {
     label: 'Terminate lease',
     pending: 'Terminating…',
     title: 'Terminate this lease?',
-    description:
-      'The unit is marked vacant if no other lease holds it. Charges, payments and documents are kept.',
+    description: 'Unpaid rent for later days comes off.',
   },
   discard: {
     label: 'Discard draft',
@@ -481,6 +481,8 @@ export function LeaseStatusActions({
   const [confirming, setConfirming] = useState(false);
   const [dismissed, setDismissed] = useState(initial);
   const { label, title, description, pending: doing } = STATUS_ACTIONS[does];
+  // Before its first day there is no rent for later.
+  const says = does !== 'terminate' || left ? description : null;
   const shown = state === dismissed ? initial : state;
   const problem = !shown.ok && !shown.errors?.left ? shown.message : undefined;
   return (
@@ -505,8 +507,12 @@ export function LeaseStatusActions({
         description={
           <>
             <strong>{placeLabel}</strong>
-            <br />
-            {description}
+            {says && (
+              <>
+                <br />
+                {says}
+              </>
+            )}
           </>
         }
         confirmLabel={pending ? doing : label}
@@ -527,14 +533,17 @@ export function NoticeForm({
   noticeGivenAt,
   moveOutDate,
   returnScope,
+  placeLabel,
   saved = false,
 }: {
   leaseId: string;
   noticeGivenAt: string;
   moveOutDate: string;
   returnScope?: LeaseReturnScope;
+  placeLabel: string;
   saved?: boolean;
 }) {
+  const close = useContext(DisclosureClose);
   const [state, action, pending] = useActionState(
     recordDetailNoticeAction,
     saved ? { ok: true, message: leaseResultMessages.notice } : initial,
@@ -593,6 +602,17 @@ export function NoticeForm({
         </label>
       </div>
       <div className={styles.formActions}>
+        {(noticeGivenAt || moveOutDate) && (
+          <RemoveNotice
+            leaseId={leaseId}
+            placeLabel={placeLabel}
+            className={styles.apart}
+            onDone={() => {
+              setCleared(state);
+              close?.();
+            }}
+          />
+        )}
         <CloseButton
           done={Boolean(shown.ok)}
           disabled={pending}
@@ -602,7 +622,7 @@ export function NoticeForm({
           }}
         />
         <Button type="submit" variant="primary" disabled={pending} aria-busy={pending}>
-          {pending ? 'Saving…' : 'Save notice'}
+          {pending ? 'Saving…' : 'Save'}
         </Button>
       </div>
     </form>

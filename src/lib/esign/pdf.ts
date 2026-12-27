@@ -11,7 +11,7 @@ import {
   type FactsLook,
   type Style,
 } from '@/lib/pdf/paper';
-import { agreementDocument, termsIn } from './agreement-document';
+import { agreementDocument, termsIn, type AgreementDocument } from './agreement-document';
 import { signingAs } from './signers';
 
 export type SignedAgreementPdfInput = {
@@ -89,30 +89,13 @@ function signedParties(agreement: SignedAgreementPdfInput): SignedParty[] {
   return parties;
 }
 
-/** Final archival path: uses only the immutable snapshot and recorded individual signatures. */
-export async function buildSignedAgreementPdf(
-  agreement: SignedAgreementPdfInput,
-): Promise<Uint8Array> {
-  const parties = signedParties(agreement);
-  const signedAt = agreement.signedAt!;
-  const snapshot = asRecord(agreement.snapshot);
-  const { landlord, summary, details, terms, addendums } = agreementDocument(snapshot);
-  const home = summary.facts.find((fact) => fact.label === 'Home')?.value;
+const titleOf = ({ summary }: AgreementDocument) =>
+  ['Residential lease', summary.facts.find((fact) => fact.label === 'Home')?.value]
+    .filter(Boolean)
+    .join(', ');
 
-  const paper = await Paper.open(
-    {
-      title: ['Residential lease', home].filter(Boolean).join(', '),
-      creator: 'RocketRental signed agreement archive',
-      on: signedAt,
-    },
-    JSON.stringify(
-      [summary, details, terms, addendums, snapshot.consentText, parties],
-      (_, value) => (typeof value === 'bigint' ? String(value) : value),
-    ),
-    { handwriting: true },
-  );
-
-  // ---- The lease
+/** The lease from its title to its addendums, the way it reads on screen. */
+function drawLease(paper: Paper, { summary, details, terms, addendums }: AgreementDocument) {
   paper.addPage();
   paper.lines(['Residential lease'], LEFT, STYLES.title);
   paper.y -= 12;
@@ -150,6 +133,86 @@ export async function buildSignedAgreementPdf(
     paper.heading('Addendums', 20);
     for (const file of addendums) paper.text(file.name);
   }
+}
+
+/** Room to write by hand above the line, and the share of it that is for the day. */
+const HAND = 34;
+const DAY = 0.28;
+
+/**
+ * A lease to print: whoever signs has a line for the signature and one for the day. Without a name it
+ * only says as what they sign.
+ */
+export async function buildLeaseToSign(
+  document: AgreementDocument,
+  signers: { name: string; role: string }[],
+  now: Date,
+): Promise<Uint8Array> {
+  const paper = await Paper.open(
+    { title: titleOf(document), creator: 'RocketRental', on: now },
+    JSON.stringify([document, signers]),
+  );
+  drawLease(paper, document);
+  const half = columnWidth(2);
+  const { strong, small } = STYLES;
+  const people = signers.map(({ name, role }) => ({
+    printed: name ? paper.wrap(name, half, strong) : [],
+    under: paper.wrap(role, half, small),
+  }));
+  for (let at = 0; at < people.length; at += 2) {
+    const row = people.slice(at, at + 2);
+    const height = Math.max(
+      ...row.map(
+        ({ printed, under }) =>
+          HAND + 8 + strong.leading * printed.length + small.leading * under.length,
+      ),
+    );
+    if (at) {
+      paper.y -= 18;
+      paper.room(height);
+    } else paper.heading('Signatures', height);
+    const top = paper.y;
+    for (const [index, { printed, under }] of row.entries()) {
+      const x = LEFT + index * (half + COLUMN_GAP);
+      const day = x + half * (1 - DAY);
+      paper.y = top - HAND;
+      paper.rule(paper.y, x, day - 10, MUTED);
+      paper.rule(paper.y, day, x + half, MUTED);
+      paper.y -= 8;
+      paper.draw('Date', day, paper.y - small.leading * 0.72, small);
+      paper.lines(printed, x, strong);
+      paper.lines(under, x, small);
+    }
+    paper.y = top - height;
+  }
+  paper.foot(titleOf(document));
+  return paper.pdf.save();
+}
+
+/** Final archival path: uses only the immutable snapshot and recorded individual signatures. */
+export async function buildSignedAgreementPdf(
+  agreement: SignedAgreementPdfInput,
+): Promise<Uint8Array> {
+  const parties = signedParties(agreement);
+  const signedAt = agreement.signedAt!;
+  const snapshot = asRecord(agreement.snapshot);
+  const document = agreementDocument(snapshot);
+  const { landlord, summary, details, terms, addendums } = document;
+
+  const paper = await Paper.open(
+    {
+      title: titleOf(document),
+      creator: 'RocketRental signed agreement archive',
+      on: signedAt,
+    },
+    JSON.stringify(
+      [summary, details, terms, addendums, snapshot.consentText, parties],
+      (_, value) => (typeof value === 'bigint' ? String(value) : value),
+    ),
+    { handwriting: true },
+  );
+
+  drawLease(paper, document);
 
   // ---- Where each person signed
   const half = columnWidth(2);

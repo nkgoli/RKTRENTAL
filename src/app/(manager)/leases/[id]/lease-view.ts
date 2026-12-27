@@ -46,7 +46,9 @@ export function leaseStatusBadge(
 
 export type AgreementState = {
   signedAt: Date | null;
+  /** Nobody can sign it any more: the lease has changed, or it was taken back. */
   supersededAt: Date | null;
+  changed?: boolean;
   archiveStatus: string;
   parties: {
     id: string;
@@ -103,13 +105,13 @@ export function signatureSummary(input: {
   /** The last email to each party, by the party's id. */
   mails?: Record<string, MailStatus>;
 }): SignatureSummary {
-  const { agreement } = input;
+  // Signed on paper, whatever was sent before that.
+  const agreement = input.eSignStatus === 'SIGNED_ELSEWHERE' ? null : input.agreement;
   const awaiting = input.over ? UNSIGNED_BADGE : AWAITING_BADGE;
-  const changed = Boolean(agreement?.supersededAt);
   // Whoever signed or was asked to sign a copy that no longer holds has to be asked again.
-  const eSignStatus = changed ? 'NOT_SENT' : input.eSignStatus;
+  const eSignStatus = agreement?.supersededAt ? 'NOT_SENT' : input.eSignStatus;
   const none = {
-    changed,
+    changed: Boolean(agreement?.supersededAt && agreement.changed),
     signedOn: null,
     signedFileId: null,
     signers: [],
@@ -154,6 +156,7 @@ export function signatureSummary(input: {
       ...none,
       kind: 'ELSEWHERE',
       badge: SIGNED_BADGE,
+      signedOn: input.signedAt,
       signedFileId: input.leaseFileId,
     };
   if (eSignStatus === 'DECLINED')

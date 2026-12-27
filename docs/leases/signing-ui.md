@@ -21,7 +21,22 @@ editor and the lease page say what became of each email and give a link to share
 missing.
 
 A lease nobody has fully signed or paid on can be taken back with "Edit lease". That retires
-the sent version, so everyone signs the new one.
+the sent version, so everyone signs the new one. "Take back" under ⋯ only retires the version
+(`takeBack` in `src/lib/leases/paper.ts`); the lease runs on. The lease page says that a lease
+changed after it was sent only where it no longer reads like the version that was sent last
+(`sentCopyMatches`), so not after a "Take back".
+
+## Signing by hand
+
+`/leases/{leaseId}/print` is the lease as it reads now, with a line for each signature and its
+date in the place of the signing record (`buildLeaseToSign` in `src/lib/esign/pdf.ts`). It is
+drawn when it is asked for and never stored. What a draft lacks is left blank.
+
+"Signed on paper" (`signedOnPaper`) takes the day and the scanned pages. It starts a draft,
+retires a version that is out for signature, and sets `SIGNED_ELSEWHERE`. "Not signed" undoes it
+for a lease that has its wording here. An uploaded lease has none: its page shows its files
+(`LeasePapers`). A PDF is shown in a frame, so `/api/files/{id}/preview` is the one address that
+the app itself may frame (`next.config.ts`).
 
 ## Signing
 

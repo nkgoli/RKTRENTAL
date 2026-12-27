@@ -82,7 +82,11 @@ describe('the rent of a home', () => {
     [vacant('1a'), ['vacant', '', null, 'Vacant']],
     [
       vacant('1a', { starts: { id: 'l2', from: '2027-01-04', who: 'Kim' } }),
-      ['vacant', '', null, 'From Jan 4, 2027'],
+      ['vacant', '', null, 'From Jan 4'],
+    ],
+    [
+      vacant('1a', { starts: { id: 'l2', from: '2028-01-04', who: 'Kim' } }),
+      ['vacant', '', null, 'From Jan 4, 2028'],
     ],
   ])('shows on its tile: %#', (one, shown) => {
     expect(face(one, 'rent')).toEqual(shown);

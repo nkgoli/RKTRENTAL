@@ -119,7 +119,7 @@ export function LeaseEditor(props: LeaseEditorProps) {
   const [tried, setTried] = useState(false);
   const [open, setOpen] = useState<'preview' | 'send' | 'template' | 'delete' | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'leave' | 'start' | 'send' | null>(null);
+  const [busy, setBusy] = useState<'leave' | 'print' | 'start' | 'send' | null>(null);
   const [refused, setRefused] = useState('');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const working = busy !== null || deleting;
@@ -225,11 +225,25 @@ export function LeaseEditor(props: LeaseEditorProps) {
     setBusy('leave');
     if ((untouched && !keep) || (await saving.store())) return window.location.assign(href);
     setBusy(null);
-    if (keep && !saving.storable) {
-      // Without its dates there is nothing to save it as.
-      flushSync(() => setTried(true));
-      show(problems.errors.startDate ? 'start_date' : 'end_date');
-    } else setLeaving(href);
+    if (keep && !saving.storable) needsDates();
+    else setLeaving(href);
+  }
+  /** Without its dates there is nothing to save a lease as. */
+  function needsDates() {
+    flushSync(() => setTried(true));
+    show(problems.errors.startDate ? 'start_date' : 'end_date');
+  }
+  /** What is printed is what was saved. The page for it opens first: later, browsers refuse to. */
+  async function print() {
+    if (working) return;
+    if (!saving.storable) return needsDates();
+    const page = window.open('about:blank', '_blank');
+    setBusy('print');
+    const stored = await saving.store();
+    const { leaseId: saved } = saving.current();
+    setBusy(null);
+    if (stored && saved && page) page.location.replace(`/leases/${saved}/print`);
+    else page?.close();
   }
   const close = (event: MouseEvent) => {
     if (outcome || event.button || event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -435,7 +449,7 @@ export function LeaseEditor(props: LeaseEditorProps) {
         </span>
         {!outcome && (
           <>
-            <div inert={working} className={own || erasable ? undefined : styles.narrow}>
+            <div inert={working}>
               <MoreMenu>
                 {undoing.map(([label, , can, go]) => (
                   <li key={label} className={styles.narrow}>
@@ -447,6 +461,11 @@ export function LeaseEditor(props: LeaseEditorProps) {
                 <li className={styles.narrow}>
                   <button type="button" onClick={() => setOpen('preview')}>
                     Preview
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => void print()}>
+                    Print
                   </button>
                 </li>
                 {own && (
@@ -524,11 +543,12 @@ export function LeaseEditor(props: LeaseEditorProps) {
           <aside className={cx(ws.panel, styles.panel)} aria-label="Signing">
             <Sent
               // Sending it later is news again.
-              key={String(outcome.sent)}
+              key={outcome.paper ? 'paper' : String(outcome.sent)}
               leaseId={leaseId}
               outcome={outcome}
               signers={signers}
               onSent={(emailed) => setOutcome({ sent: true, emailed })}
+              onPaper={() => setOutcome({ sent: false, paper: true })}
             />
           </aside>
         </div>

@@ -223,6 +223,12 @@
   margin: 0;
   color: var(--design-muted);
 }
+/* How it stands, and what else can be done about it. */
+.state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .signedFile.signedFile {
   margin-top: 8px;
   border-top: 1px solid var(--rr-border);
@@ -235,6 +241,21 @@
 }
 .cardActions:empty {
   display: none;
+}
+/* A narrow card has room for two beside each other. Of three, the first has a row to itself. */
+@media (max-width: 600px), (min-width: 1101px) {
+  .cardActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cardActions > :first-child:nth-last-child(3),
+  .cardActions > :only-child {
+    grid-column: 1 / -1;
+  }
+  .cardActions > :not(:only-child) > :global(.btn),
+  .cardActions > :not(:only-child) > div > :global(.btn) {
+    width: 100%;
+  }
 }
 .endings {
   display: flex;

@@ -215,6 +215,18 @@ keepsLandlordsApart([
       },
     },
   ),
+  suite('leases/[id]/print', () => import('@/app/(manager)/leases/[id]/print/route'), ['leasing'], {
+    GET: [
+      {
+        tells: /%PDF-1/,
+        send: (of) => [get('/leases/x/print'), params({ id: of.lease.sent })],
+      },
+      {
+        tells: /%PDF-1/,
+        send: (of) => [get('/leases/x/print'), params({ id: of.lease.draft })],
+      },
+    ],
+  }),
   suite(
     'leases/[id]/result',
     () => import('@/app/(manager)/leases/[id]/result/route'),

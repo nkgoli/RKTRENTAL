@@ -67,6 +67,7 @@ for (const width of [1280, 768, 390]) {
       'Cost',
       'Tenant',
       'Lease',
+      'Upload lease',
       'Home',
     ]);
     await seen(page);

@@ -4,6 +4,13 @@ import { LeaseSheet, leaseLook } from '@/components/lease-document/LeaseSheet';
 import type { SheetSigner } from '@/components/lease-document/Sheet';
 import { AgreementSheet } from '@/components/lease-signing/AgreementSheet';
 import { FileLinks } from '@/components/lease-signing/FileLinks';
+import { LeasePapers } from '@/components/lease-signing/LeasePapers';
+import {
+  PrintLease,
+  SignaturesMenu,
+  SignedOnPaper,
+  UploadCopy,
+} from '@/components/lease-signing/OnPaper';
 import { Signers } from '@/components/lease-signing/Signers';
 import {
   CopySigningLink,
@@ -45,11 +52,12 @@ export function SignaturesCard({
   leaseId,
   open,
   signature,
+  written,
+  printable,
   email = 'off',
-  file,
+  files,
   listed = true,
   archiveStatus,
-  uploadHref,
   ownerless = false,
   chooseOwner,
 }: {
@@ -57,14 +65,17 @@ export function SignaturesCard({
   /** The lease is running, so it can be sent. */
   open: boolean;
   signature: SignatureSummary;
+  /** It was written here, so it could still be sent. */
+  written: boolean;
+  /** Its wording is here, so it can be printed. */
+  printable: boolean;
   /** Whether emails go out, are only kept in a sandbox, or are not set up. */
   email?: MailChannel['mode'];
   /** The signed lease as it is stored. */
-  file: LeaseFile | null;
-  /** It isn't shown beside this card already. */
+  files: LeaseFile[];
+  /** They aren't shown beside this card already. */
   listed?: boolean;
   archiveStatus: string | null;
-  uploadHref: string;
   /** The property has no owner, and so nobody to sign for the landlord. */
   ownerless?: boolean;
   /** Finds somebody. Not for a helper: whoever runs the company says whose a property is. */
@@ -75,21 +86,72 @@ export function SignaturesCard({
   const others = waiting.filter((signer) => !signer.you);
   const mine = waiting.length > others.length;
   const asked = others.every(({ mail }) => mail && mail.state !== 'failed');
-  const send =
-    open && (kind === 'NOT_SENT' || kind === 'DECLINED' || (kind === 'OPEN' && !signers.length));
+  const unsigned =
+    kind === 'NOT_SENT' || kind === 'DECLINED' || (kind === 'OPEN' && !signers.length);
+  const send = open && unsigned;
+  const more = kind === 'ELSEWHERE' ? 'paper' : kind === 'OPEN' && !unsigned ? 'sent' : null;
+  const secondary = 'btn btn-secondary btn-sm';
+  // What comes first is what to do next.
+  const actions = [
+    mine && (
+      <a className="btn btn-primary btn-sm" href={`/sign/leases/${leaseId}`}>
+        Review and sign
+      </a>
+    ),
+    email !== 'off' && others.length > 0 && (
+      <EmailSigners
+        leaseId={leaseId}
+        label={asked ? 'Send reminder' : 'Email signers'}
+        className={secondary}
+      />
+    ),
+    waiting.length > 0 && <CopySigningLink leaseId={leaseId} className={secondary} />,
+    send &&
+      (ownerless ? (
+        chooseOwner
+      ) : (
+        <SendForSignature
+          leaseId={leaseId}
+          label={kind === 'NOT_SENT' && !changed ? 'Send for signature' : 'Send again'}
+          className="btn btn-primary btn-sm"
+        />
+      )),
+    kind === 'PDF_FAILED' && <RetrySignedPdf leaseId={leaseId} />,
+    unsigned && <SignedOnPaper leaseId={leaseId} className={secondary} />,
+    unsigned && printable && <PrintLease leaseId={leaseId} className={secondary} />,
+    (kind === 'RECORDED' || kind === 'ELSEWHERE') && !files.length && (
+      <UploadCopy leaseId={leaseId} className={secondary} />
+    ),
+  ].filter(Boolean);
   return (
     <section className="card" aria-labelledby="lease-signatures">
       <CardHead title="Signatures" id="lease-signatures">
-        <Badge tone={badge.tone}>{badge.label}</Badge>
+        <span className={styles.state}>
+          <Badge tone={badge.tone}>{badge.label}</Badge>
+          {more && (
+            <SignaturesMenu
+              leaseId={leaseId}
+              state={more}
+              signedOn={signedOn?.toISOString().slice(0, 10) ?? null}
+              signed={signers.filter(({ signedAt }) => signedAt).map(({ name }) => name)}
+              written={written}
+              printable={printable}
+            />
+          )}
+        </span>
       </CardHead>
       {signers.length > 0 && <Signers signers={signers} />}
       {kind === 'RECORDED' && (
         <p className={styles.note}>
           {signedOn ? `Signed ${formatDate(signedOn)}` : 'Marked signed'}
-          {!file && ' · PDF not stored'}
+          {!files.length && ' · PDF not stored'}
         </p>
       )}
-      {kind === 'ELSEWHERE' && <p className={styles.note}>Signed outside the app</p>}
+      {kind === 'ELSEWHERE' && (
+        <p className={styles.note}>
+          {signedOn ? `Signed ${formatDate(signedOn)}` : 'Signed outside the app'}
+        </p>
+      )}
       {send && ownerless && <p className={styles.note}>No owner on this property.</p>}
       {kind === 'NOT_SENT' && changed && (
         <p className={styles.note}>The lease changed after it was sent.</p>
@@ -98,46 +160,20 @@ export function SignaturesCard({
       {kind === 'PDF_FAILED' && (
         <p className={styles.note}>The signed PDF is not ready. All signatures are saved.</p>
       )}
-      {file && listed && (
+      {listed && files.length > 0 && (
         <ul className={cx(signing.files, styles.signedFile)}>
-          <li>
-            <span>{file.name}</span>
-            <FileLinks {...file} />
-          </li>
+          {files.map((file) => (
+            <li key={file.id}>
+              <span>{file.name}</span>
+              <FileLinks {...file} />
+            </li>
+          ))}
         </ul>
       )}
       <div className={styles.cardActions}>
-        {mine && (
-          <a className="btn btn-primary btn-sm" href={`/sign/leases/${leaseId}`}>
-            Review and sign
-          </a>
-        )}
-        {email !== 'off' && others.length > 0 && (
-          <EmailSigners
-            leaseId={leaseId}
-            label={asked ? 'Send reminder' : 'Email signers'}
-            className="btn btn-secondary btn-sm"
-          />
-        )}
-        {waiting.length > 0 && (
-          <CopySigningLink leaseId={leaseId} className="btn btn-secondary btn-sm" />
-        )}
-        {send &&
-          (ownerless ? (
-            chooseOwner
-          ) : (
-            <SendForSignature
-              leaseId={leaseId}
-              label={kind === 'NOT_SENT' && !changed ? 'Send for signature' : 'Send again'}
-              className="btn btn-primary btn-sm"
-            />
-          ))}
-        {kind === 'PDF_FAILED' && <RetrySignedPdf leaseId={leaseId} />}
-        {(kind === 'RECORDED' || kind === 'ELSEWHERE') && !file && (
-          <a className="btn btn-secondary btn-sm" href={uploadHref}>
-            {kind === 'RECORDED' ? 'Upload PDF' : 'Upload a copy'}
-          </a>
-        )}
+        {actions.map((action, index) => (
+          <div key={index}>{action}</div>
+        ))}
       </div>
       {archiveStatus && signers.length > 0 && kind !== 'SIGNED' && (open || kind !== 'OPEN') && (
         <SigningWatch
@@ -167,14 +203,14 @@ function Paper({ paper, signers }: { paper: LeasePaper; signers: SheetSigner[] }
 /** The lease beside what can be done with it. */
 export function AgreementTab({
   paper,
-  file = null,
+  files,
   signers,
   documentsHref,
   children,
 }: {
   paper: LeasePaper | null;
-  /** The signed lease, where that is all there is of it. */
-  file?: LeaseFile | null;
+  /** The lease as it was uploaded, where that is all there is of it. */
+  files: LeaseFile[];
   signers: SheetSigner[];
   documentsHref: string;
   /** The cards beside it. */
@@ -184,22 +220,20 @@ export function AgreementTab({
     <div className={styles.agreement}>
       <div className={styles.beside}>{children}</div>
       <div
-        className={cx(styles.paperCol, paper && styles.desk)}
+        className={cx(styles.paperCol, (paper || files.length > 0) && styles.desk)}
         role="region"
         aria-label="Lease agreement"
       >
         {paper ? (
           <Paper paper={paper} signers={signers} />
+        ) : files.length > 0 ? (
+          <LeasePapers files={files} />
         ) : (
           <div className={cx('card', styles.noPaper)}>
-            <p>{file?.name ?? 'No lease wording here.'}</p>
-            {file ? (
-              <FileLinks {...file} />
-            ) : (
-              <Link className="btn btn-secondary btn-sm" href={documentsHref}>
-                Lease documents
-              </Link>
-            )}
+            <p>No lease wording here.</p>
+            <Link className="btn btn-secondary btn-sm" href={documentsHref}>
+              Lease documents
+            </Link>
           </div>
         )}
       </div>

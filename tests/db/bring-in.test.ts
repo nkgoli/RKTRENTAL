@@ -766,8 +766,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases signed elsewhere
         const { organizationId } = h;
         const id = await add(client, h);
         expect(await isRemovable(organizationId, id, client)).toBe(true);
+        // The home is being painted, which has nothing to do with whoever lived there then.
+        await client.unit.update({ where: { id: h.unitId }, data: { status: 'TURNOVER' } });
         await removeBroughtIn(organizationId, id, { client, now, removeBytes: async () => {} });
         expect(await client.tenant.count({ where: { organizationId } })).toBe(0);
+        expect(await client.unit.findUnique({ where: { id: h.unitId } })).toMatchObject({
+          status: 'TURNOVER',
+        });
         // One that ran here and has ended since is no such lease.
         const ran = await h.add({
           chargedFrom: d('2026-12-01'),

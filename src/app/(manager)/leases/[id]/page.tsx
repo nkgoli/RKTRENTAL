@@ -312,6 +312,9 @@ export default async function LeaseDetailPage({
     lease.documents.filter((d) => d.kind === kind && d.id !== signedFile?.id);
   const addendums = filed('ADDENDUM');
   const papers = [...(signedFile ? [signedFile] : []), ...filed('LEASE'), ...addendums];
+  // Page by page, as they were added.
+  const uploaded = lease.documents.filter(({ kind }) => kind === 'LEASE').toReversed();
+  const byHand = signature.kind === 'ELSEWHERE' || signature.kind === 'RECORDED';
 
   const rentCents = toCents(lease.monthlyRent);
   const depositCents = toCents(lease.deposit);
@@ -738,20 +741,21 @@ export default async function LeaseDetailPage({
               )}
               <AgreementTab
                 paper={paper}
-                file={signedFile}
+                files={uploaded}
                 signers={paperSigners(paper, signature, people)}
                 documentsHref={tabHref('documents')}
               >
-                {lease.status !== 'DRAFT' && (
+                {(!isDraft || paper) && (
                   <SignaturesCard
                     leaseId={lease.id}
                     open={active}
                     signature={signature}
+                    written={Boolean(writing.raw)}
+                    printable={Boolean(paper)}
                     email={channel?.mode}
-                    file={signedFile}
+                    files={byHand ? uploaded : signedFile ? [signedFile] : []}
                     listed={Boolean(paper)}
                     archiveStatus={sent?.archiveStatus ?? null}
-                    uploadHref={tabHref('documents')}
                     ownerless={!property.ownerId}
                     chooseOwner={
                       owners && (
@@ -877,9 +881,9 @@ export default async function LeaseDetailPage({
                     </ul>
                   </section>
                 )}
-                {(active || lease.status === 'DRAFT') && (
+                {(active || isDraft || removable) && (
                   <section className={styles.endings} aria-label="Lease actions">
-                    {(active || sent || !writing.written) && (
+                    {(active || (isDraft && (sent || !writing.written))) && (
                       <LeaseStatusActions
                         placeLabel={title}
                         leaseId={lease.id}

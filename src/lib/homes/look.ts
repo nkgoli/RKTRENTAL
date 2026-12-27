@@ -66,6 +66,9 @@ export const fullDay = (day: string) => full(at(day));
 /** "Mar 31", with its year when it isn't this one. */
 export const shortDay = (day: string, today: string) =>
   day.slice(0, 4) === today.slice(0, 4) ? monthDay(day) : fullDay(day);
+/** The same for a day to come, where there is little room: within a year each comes only once. */
+export const comingDay = (day: string, today: string) =>
+  day < `${Number(today.slice(0, 4)) + 1}${today.slice(4)}` ? monthDay(day) : fullDay(day);
 /** "Wed, Jan 6" */
 export const bookedDay = (day: string) => weekday(at(day));
 
@@ -138,7 +141,7 @@ export function faceOf(home: Home, look: Look, today: string): Face {
   const vacant = home.state === 'vacant';
   const who = vacant
     ? home.starts
-      ? `From ${shortDay(home.starts.from, today)}`
+      ? `From ${comingDay(home.starts.from, today)}`
       : 'Vacant'
     : lastName(home.people[0]?.name ?? '');
   const face: Face = { mark: markOf(kind), kind, value: '', icon: null, who };

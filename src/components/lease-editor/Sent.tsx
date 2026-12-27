@@ -6,6 +6,7 @@ import {
   EmailSigners,
   SendForSignature,
 } from '@/components/lease-signing/SigningActions';
+import { PrintLease, SignedOnPaper } from '@/components/lease-signing/OnPaper';
 import { Signers } from '@/components/lease-signing/Signers';
 import { Door } from '@/components/look/Panel';
 import { emailProblem, type EmailedSigner } from '@/lib/esign/signers';
@@ -18,19 +19,23 @@ export type Outcome = {
   message?: string;
   /** Whom it was emailed to. Left out when nobody was. */
   emailed?: EmailedSigner[];
+  /** They signed it by hand. */
+  paper?: boolean;
 };
 
 /** What happened, and who signs next. */
 export function Sent({
   leaseId,
-  outcome: { sent, message, emailed },
+  outcome: { sent, message, emailed, paper },
   signers,
   onSent,
+  onPaper,
 }: {
   leaseId: string;
   outcome: Outcome;
   signers: Signer[];
   onSent: (emailed?: EmailedSigner[]) => void;
+  onPaper: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => root.current?.focus(), []);
@@ -43,14 +48,16 @@ export function Sent({
   // Without an email nobody would know to sign, so the link has to be shared.
   const share = sent && (!emailed || Boolean(problem));
   const mine = sent && signers.some((signer) => signer.you);
-  const button = (first: boolean) => `btn ${first ? 'btn-primary' : 'btn-secondary'}`;
+  const button = (first?: boolean) => `btn ${first ? 'btn-primary' : 'btn-secondary'}`;
   const [title, mark] = failed
     ? ['Lease started, email failed', 'late']
     : sent
       ? ['Lease sent', 'way']
-      : message
-        ? ['Lease started, not sent', 'late']
-        : ['Lease started', 'paid'];
+      : paper
+        ? ['Lease signed', 'paid']
+        : message
+          ? ['Lease started, not sent', 'late']
+          : ['Lease started', 'paid'];
   return (
     <div className={styles.sent} ref={root} tabIndex={-1} role="group" aria-label={title}>
       <Door title={title} word mark={mark} />
@@ -74,7 +81,13 @@ export function Sent({
         </>
       )}
       <div className={styles.deeds}>
-        {!sent && <SendForSignature leaseId={leaseId} onSent={onSent} />}
+        {!sent && !paper && (
+          <>
+            <SendForSignature leaseId={leaseId} onSent={onSent} />
+            <SignedOnPaper leaseId={leaseId} onSaved={onPaper} />
+            <PrintLease leaseId={leaseId} />
+          </>
+        )}
         {problem && (
           <EmailSigners
             leaseId={leaseId}
@@ -89,7 +102,7 @@ export function Sent({
             Sign now
           </a>
         )}
-        <a className={button(sent && !share && !mine)} href={`/leases/${leaseId}`}>
+        <a className={button(paper || (sent && !share && !mine))} href={`/leases/${leaseId}`}>
           View lease
         </a>
       </div>

@@ -80,7 +80,10 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Tenants who stay keep the deposit they paid. If the new one is higher, only the difference is charged.
 - Rent that was paid on the lease before stays there. **Charge rent from** offers what is still open.
 - A past lease keeps who lived there and its papers, and nobody is asked for its rent.
-- A draft that was printed and signed by hand starts with its signed copy. If a copy was out for signature, it can't be signed any more.
+- **Print**, under **⋯** where a lease is written and on its page, makes a PDF with a line for every signature and its date. What a draft still lacks is left blank to be written in.
+- **Signed on paper** takes the day and the signed copy of a lease that was written here. A draft starts with that. If a copy was out for signature, its link stops working. **Not signed** takes it back.
+- **Take back** ends the signing of a lease until everyone has signed it, so it can be changed, printed or sent again.
+- The page of a lease that was uploaded shows the file itself, page by page. On a phone a PDF opens in a tab of its own.
 
 ### Tenants who have a lease already
 

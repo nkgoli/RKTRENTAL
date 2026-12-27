@@ -84,6 +84,59 @@
 .account a:hover {
   text-decoration-color: currentcolor;
 }
+/* A lease that is there as files only. Each of them is a sheet. */
+.papers {
+  display: grid;
+  gap: 24px;
+}
+.papers figure {
+  min-width: 0;
+  margin: 0;
+}
+.papers figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.papers figcaption > span:first-child {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.papers :is(iframe, img) {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--design-surface);
+}
+.papers iframe {
+  height: calc(100vh - 160px);
+  min-height: 480px;
+}
+/* A finger can't turn the pages of a PDF inside of a page. */
+@media (max-width: 900px), (hover: none) {
+  .papers iframe {
+    display: none;
+  }
+}
+/* Three dots at the end of a card's heading. They are no taller than its words. */
+.menu {
+  margin: -8px -8px -8px 0;
+}
+.menu.menu > summary {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-color: transparent;
+  background: none;
+}
+.menu.menu > summary:hover {
+  background: var(--rr-subtle);
+}
 .send > p {
   margin: 8px 0 0;
   color: var(--rr-bad);

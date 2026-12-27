@@ -186,7 +186,7 @@ test('what a template usually says is what its next lease starts with', async ({
 
   // Which home it is for is asked first. Nothing is saved until something is typed.
   await bar(page).getByRole('link', { name: 'Use' }).click();
-  await page.getByRole('region', { name: 'New lease' }).getByRole('link').nth(1).click();
+  await page.getByRole('list', { name: 'Homes', exact: true }).getByRole('link').first().click();
   const lease = page.getByRole('region', { name: 'Create lease' });
   await expect(lease).not.toHaveAttribute('inert', '');
   await expect(side).toContainText(name);

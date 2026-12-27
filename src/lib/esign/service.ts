@@ -413,9 +413,8 @@ export async function sendLeaseForSignature(
   });
 }
 
-/** Whether a sent copy still says what the lease, its people and its addendums say. */
-async function isCurrent(tx: Tx, lease: Lease, agreement: Agreement): Promise<boolean> {
-  if (agreement.supersededAt) return false;
+/** Whether a copy still says what the lease, its people and its addendums say. */
+async function saysTheSame(tx: Tx, lease: Lease, agreement: Agreement): Promise<boolean> {
   try {
     return (await agreementSource(tx, lease)).snapshotHash === agreement.snapshotHash;
   } catch (error) {
@@ -423,6 +422,9 @@ async function isCurrent(tx: Tx, lease: Lease, agreement: Agreement): Promise<bo
     return false;
   }
 }
+
+const isCurrent = async (tx: Tx, lease: Lease, agreement: Agreement) =>
+  !agreement.supersededAt && (await saysTheSame(tx, lease, agreement));
 
 /** Whether the lease as sent can still be signed. False when nothing was sent. */
 export const sentCopyIsCurrent = (
@@ -434,6 +436,18 @@ export const sentCopyIsCurrent = (
     const lease = await lockLease(tx, organizationId, leaseId);
     const agreement = await latestAgreement(tx, organizationId, leaseId);
     return Boolean(agreement) && isCurrent(tx, lease, agreement!);
+  });
+
+/** Whether the lease still says what was last sent, also after that was taken back. */
+export const sentCopyMatches = (
+  organizationId: string,
+  leaseId: string,
+  client: PrismaClient = db,
+): Promise<boolean> =>
+  transaction(client, async (tx) => {
+    const lease = await lockLease(tx, organizationId, leaseId);
+    const agreement = await latestAgreement(tx, organizationId, leaseId);
+    return Boolean(agreement) && saysTheSame(tx, lease, agreement!);
   });
 
 /** Trusted organization-scoped manager read, retained for existing callers. */

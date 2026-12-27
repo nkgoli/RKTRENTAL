@@ -5,6 +5,7 @@ import { connect } from '@/lib/db/connect';
 import {
   getLeaseSignStatus,
   readSigningAgreement,
+  sentCopyMatches,
   sendLeaseForSignature,
   SIGNATURE_CONSENT_VERSION,
   submitLeaseSignature,
@@ -190,6 +191,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases and their papers
         'The agreement changed.',
       );
       expect(await h.said(id)).toEqual(['Taken back before everyone signed']);
+      // Nothing in it is different for that.
+      expect(await sentCopyMatches(h.organizationId, id, client)).toBe(true);
+      const { startDate, endDate, deposit, lateFee, graceDays } = await h.read(id);
+      const terms = { startDate, endDate, graceDays, lateFee: String(lateFee) };
+      const change = { ...terms, monthlyRent: '1625.00', deposit: String(deposit) };
+      await updateLeaseTerms(h.organizationId, id, change, client, now);
+      expect(await sentCopyMatches(h.organizationId, id, client)).toBe(false);
       // It goes out once more, and what everyone has signed stays.
       await sendLeaseForSignature(h.organizationId, id, client, { invites: true });
       await h.sign(id, tenant);

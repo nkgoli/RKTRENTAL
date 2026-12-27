@@ -317,6 +317,7 @@ export async function removeBroughtIn(
       where: { id: leaseId, organizationId },
       select: {
         unitId: true,
+        status: true,
         unit: { select: { propertyId: true } },
       },
     });
@@ -347,7 +348,10 @@ export async function removeBroughtIn(
     await tx.user.deleteMany({
       where: { organizationId, id: { in: people.flatMap(({ userId }) => userId ?? []) } },
     });
-    const others = await tx.lease.count({ where: { organizationId, unitId, status: 'ACTIVE' } });
+    // One that was over when it was added says nothing about the home today.
+    const others =
+      lease.status !== 'ACTIVE' ||
+      (await tx.lease.count({ where: { organizationId, unitId, status: 'ACTIVE' } }));
     if (!others)
       await tx.unit.updateMany({
         where: { id: unitId, organizationId },

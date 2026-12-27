@@ -186,6 +186,13 @@ for (const [width, height] of [
       });
       expect(page.url()).toContain(past.id);
       expect([past.documents[0].name, past.charges.length]).toEqual(['Old lease.pdf', 0]);
+
+      // Its file is what it says. A phone opens it beside the app.
+      await page.getByRole('link', { name: 'Agreement', exact: true }).click();
+      const lease = page.getByRole('region', { name: 'Lease agreement' });
+      await expect(lease.getByRole('link', { name: 'Preview Old lease.pdf' })).toBeVisible();
+      await expect(lease.locator('iframe')).toBeVisible({ visible: width > 900 });
+      await check(page);
     });
 
     test('homes are picked out, listed, and found by name', async ({ page }) => {

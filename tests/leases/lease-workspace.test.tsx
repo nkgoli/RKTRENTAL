@@ -78,7 +78,7 @@ vi.mock('@/lib/deposits/load', () => ({
 }));
 vi.mock('@/lib/esign/service', () => ({
   SIGNED_LEASE_NAME: 'Signed lease agreement.pdf',
-  sentCopyIsCurrent: async () => fixture.current,
+  sentCopyMatches: async () => fixture.current,
 }));
 vi.mock('@/lib/lease-create/drafts', () => ({ loadLeaseDraft: async () => fixture.open }));
 vi.mock('@/lib/leases/reopen', () => ({ canReopen: async () => fixture.reopenable }));
@@ -160,11 +160,14 @@ const text = (html: string) =>
     .replace(/&amp;/g, '&')
     .replace(/&#x27;/g, "'")
     .replace(/\s+/g, ' ');
+/** What a page says before anything on it is opened. */
+const shown = (html: string) => text(html.replace(/<dialog[\s\S]*?<\/dialog>/g, ' '));
 /** The document on the Agreement tab, and everything beside it. */
 const agreementTab = async () => {
   const html = await render({ tab: 'agreement' });
   const at = html.indexOf('aria-label="Lease agreement"');
-  return { html, beside: text(html.slice(0, at)), paper: text(html.slice(at)) };
+  const [before, document] = [html.slice(0, at), html.slice(at)];
+  return { html, beside: text(before), first: shown(before), paper: text(document) };
 };
 const frozen = (over: Record<string, unknown> = {}) => ({
   id: 'agreement-1',
@@ -457,21 +460,71 @@ describe('agreement tab', () => {
     expect(html).toContain('Signed outside the app');
     expect(beside).toContain('Upload a copy');
     expect(paper).toContain('No lease wording here.');
+    // It can't be printed or sent, because the app doesn't know what it says.
+    expect(html).not.toContain('/leases/lease-1/print');
+    expect(beside).not.toMatch(/Not signed|Take (this lease )?back/);
     // Its terms were typed in, so they can be put right, and it can be taken away.
     expect(beside).toContain('Edit terms');
     expect(beside).toContain('Remove lease');
     expect(beside).not.toMatch(/Send|Copy signing link/);
 
+    const page = { ...signedPdf, _count: { agreementFiles: 0 } };
+    // The newest of them comes first from the database.
     fixture.lease.documents = [
-      { ...signedPdf, name: 'Rivera lease 2025.pdf', _count: { agreementFiles: 0 } },
+      { ...page, id: 'doc-notes', name: 'Keys.docx', mimeType: 'application/msword' },
+      { ...page, id: 'doc-photo', name: 'Last page.jpg', mimeType: 'image/jpeg' },
+      { ...page, name: 'Rivera lease 2025.pdf' },
     ];
+    fixture.lease.signedAt = day('2025-11-18');
     fixture.leaving = null;
-    ({ html, beside, paper } = await agreementTab());
-    expect(paper).toMatch(/Rivera lease 2025\.pdf\s+Preview\s+Download/);
-    expect(html).toContain('href="/api/files/doc-signed/preview"');
+    const tab = await agreementTab();
+    ({ html, beside, paper } = tab);
+    expect(beside).toContain('Signed Nov 18, 2025');
+    expect(paper).toMatch(
+      /Rivera lease 2025\.pdf\s+Preview\s+Download\s+Last page\.jpg\s+Preview\s+Download\s+Keys\.docx\s+Download/,
+    );
+    expect(html).toMatch(
+      /<iframe src="\/api\/files\/doc-signed\/preview#[^"]+" title="Rivera lease 2025\.pdf"/,
+    );
+    expect(html).toContain('<img src="/api/files/doc-photo/preview" alt="Last page.jpg"');
+    expect(html).not.toContain('/api/files/doc-notes/preview');
     // Once is enough.
     expect(beside).not.toContain('Rivera lease 2025.pdf');
-    expect(beside).not.toMatch(/Upload a copy|Remove lease/);
+    expect(tab.first).not.toMatch(/Upload a copy|Remove lease/);
+    expect(tab.first).toContain('Add a file');
+  });
+
+  it('can be signed by hand instead, before it is sent and while it is out', async () => {
+    Object.assign(fixture.lease, { eSignStatus: 'NOT_SENT', signedAt: null });
+    const wizard = leaseDraft({ ...withTenant, lessorName: 'Harbor Homes LLC' });
+    fixture.written = { draft: wizard };
+    fixture.lease.termsSnapshot = frozen().snapshot.termsSnapshot;
+    let tab = await agreementTab();
+    expect(tab.first).toContain('Send for signature Signed on paper Print');
+    expect(tab.html).toContain('href="/leases/lease-1/print"');
+    expect(tab.beside).not.toContain('Take back');
+
+    fixture.agreement = frozen();
+    fixture.lease.eSignStatus = 'PARTIALLY_SIGNED';
+    tab = await agreementTab();
+    expect(tab.first).toContain('Signed on paper Take back Print');
+
+    // It was, so all of that can be said again.
+    fixture.agreement = null;
+    fixture.lease.eSignStatus = 'SIGNED_ELSEWHERE';
+    tab = await agreementTab();
+    expect(tab.first).toContain('Add a file Signing date Not signed Print');
+    expect(tab.first).toContain('Upload a copy');
+  });
+
+  it('takes a lease that was over when it was entered away again', async () => {
+    Object.assign(fixture.lease, {
+      ...{ status: 'ENDED', eSignStatus: 'SIGNED_ELSEWHERE', signedAt: null },
+    });
+    fixture.leaving = [];
+    const { beside } = await agreementTab();
+    expect(beside).toContain('Remove lease');
+    expect(beside).not.toMatch(/terminate|discard|activate/);
   });
 
   it('shows a draft as it stands, to continue or delete', async () => {
@@ -479,21 +532,23 @@ describe('agreement tab', () => {
     const draft = leaseDraft();
     fixture.written = { draft };
     fixture.open = { draft };
-    let { html, beside, paper } = await agreementTab();
-    expect(html).toContain('href="/leases/new?draft=lease-1"');
-    expect(paper).toContain('Landlord Synthetic Rentals');
-    expect(beside).toContain('Delete draft');
-    expect(beside).not.toMatch(/Signatures|Edit terms|Record notice|activate|terminate/);
+    let tab = await agreementTab();
+    expect(tab.html).toContain('href="/leases/new?draft=lease-1"');
+    expect(tab.paper).toContain('Landlord Synthetic Rentals');
+    expect(tab.beside).toContain('Delete draft');
+    // Nobody is asked to sign a draft. By hand they can, and then it starts.
+    expect(tab.first).toContain('Signatures Not sent Signed on paper Print');
+    expect(tab.beside).not.toMatch(/Send for|Edit terms|Record notice|activate|terminate/);
     // Sent before, so there is a copy to keep.
     fixture.agreement = frozen({ supersededAt: day('2026-10-03') });
-    ({ html, beside, paper } = await agreementTab());
-    expect(beside).toContain('discard lease');
-    expect(beside).not.toContain('Delete draft');
+    tab = await agreementTab();
+    expect(tab.beside).toContain('discard lease');
+    expect(tab.beside).not.toContain('Delete draft');
     // Made without the builder, so it can also start as it is.
     fixture.agreement = null;
     fixture.written = null;
-    ({ beside } = await agreementTab());
-    expect(beside).toContain('activate lease');
+    tab = await agreementTab();
+    expect(tab.beside).toContain('activate lease');
   });
 
   it('charges a renewal only for what the landlord does not hold yet', async () => {

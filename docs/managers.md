@@ -62,6 +62,11 @@ name, your company and the number your tenants can call from their home page.
   **Current** adds the signed copy to the lease that runs. **Past** keeps one
   that is over, with who lived there, and asks nobody for its rent. Tenants can
   open the files of their own lease, and nobody has to sign anything again.
+  A lease you write here can be signed by hand too. **Print** is under **⋯**
+  where you write it, and on its page; every signature has a line, and what is
+  still missing is left blank. **Signed on paper** then takes the day and the
+  signed copy, and starts a draft. It also works for a lease that is out for
+  signature; the link stops working. **Not signed**, under **⋯**, undoes it.
 - **Tenants** (`/tenants`) — keep tenant contact and emergency-contact
   details, notes, and move-in/move-out status in one place. **Login** on a
   tenant's page shows whether they can sign in and emails them an invite. When
@@ -152,7 +157,8 @@ name, your company and the number your tenants can call from their home page.
   on its page who has signed. Everyone who has to sign is emailed a link; a
   tenant without a login chooses a password first. **Send reminder** emails
   whoever has not signed yet. In a sandbox nothing is sent: **View email**
-  shows each email, link included.
+  shows each email, link included. **Take back**, under **⋯**, ends the signing
+  while somebody still has to sign.
   A lease that continues month to month, or has no end, is charged until
   somebody moves out or the next lease on the home starts. One that stops at
   its end date says so on its page, where **Keep month to month** goes on with

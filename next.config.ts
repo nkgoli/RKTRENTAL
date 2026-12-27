@@ -1,8 +1,12 @@
 import type { NextConfig } from 'next';
 
-export function contentSecurityPolicy(nodeEnv = process.env.NODE_ENV): string {
+/** `within` says which pages can show this one inside of them. */
+export function contentSecurityPolicy(
+  nodeEnv = process.env.NODE_ENV,
+  within: "'none'" | "'self'" = "'none'",
+): string {
   const developmentEval = nodeEnv === 'development' ? " 'unsafe-eval'" : '';
-  return `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'${developmentEval}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'`;
+  return `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors ${within}; form-action 'self'; script-src 'self' 'unsafe-inline'${developmentEval}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'`;
 }
 
 const nextConfig: NextConfig = {
@@ -29,6 +33,14 @@ const nextConfig: NextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
+        ],
+      },
+      // A lease that was uploaded is shown on its own page.
+      {
+        source: '/api/files/:id/preview',
+        headers: [
+          { key: 'Content-Security-Policy', value: contentSecurityPolicy(undefined, "'self'") },
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
         ],
       },
     ];

@@ -176,7 +176,7 @@ describe('signature summary', () => {
     const s = signatureSummary({
       ...base,
       eSignStatus: 'NOT_SENT',
-      agreement: agreement({ supersededAt: day('2026-10-03') }),
+      agreement: agreement({ supersededAt: day('2026-10-03'), changed: true }),
     });
     expect(s).toMatchObject({ kind: 'NOT_SENT', changed: true, signers: [], signedFileId: null });
     expect(banner(s)).toMatchObject({
@@ -190,6 +190,19 @@ describe('signature summary', () => {
     });
     // A draft is sent from the builder.
     expect(banner(never, 'DRAFT')).toBeNull();
+  });
+
+  it('says nothing of a change where the lease was only taken back', () => {
+    const takenBack = { ...waiting, supersededAt: day('2026-10-03'), changed: false };
+    const s = signatureSummary({ ...base, eSignStatus: 'NOT_SENT', agreement: takenBack });
+    expect(s).toMatchObject({ kind: 'NOT_SENT', changed: false, signers: [] });
+    expect(banner(s)).toMatchObject({ title: 'Not sent for signature' });
+    // They signed on paper instead.
+    const byHand = { ...base, eSignStatus: 'SIGNED_ELSEWHERE', agreement: takenBack };
+    expect(signatureSummary(byHand)).toMatchObject({
+      ...{ kind: 'ELSEWHERE', changed: false, badge: { label: 'Signed' } },
+      signedOn: day('2025-11-18'),
+    });
   });
 
   it('goes by the stored file for a lease marked signed with no signing record', () => {

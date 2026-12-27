@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   prepare: vi.fn(),
   email: vi.fn(),
   chooseOwner: vi.fn(),
+  onPaper: vi.fn<(leaseId: string, form: FormData) => Promise<unknown>>(),
 }));
 vi.mock('@/app/(manager)/leases/new/actions', () => ({
   saveLeaseDraftAction: mocks.save,
@@ -16,6 +17,7 @@ vi.mock('@/app/(manager)/leases/new/actions', () => ({
   emailSignersAction: mocks.email,
 }));
 vi.mock('@/app/(manager)/leases/actions', () => ({ deleteDraftLeaseAction: vi.fn() }));
+vi.mock('@/app/(manager)/leases/paper-actions', () => ({ signedOnPaperAction: mocks.onPaper }));
 vi.mock('@/app/(manager)/owners/actions', () => ({ chooseOwnerAction: mocks.chooseOwner }));
 vi.mock('@/components/upload', () => ({ FileUploader: () => <div>Upload files</div> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -403,6 +405,24 @@ describe('once it has started', () => {
     expect(screen.getByRole('link', { name: 'Sign now' }).getAttribute('href')).toBe(
       '/sign/leases/draft-synthetic',
     );
+  });
+
+  it('starts without sending, and is signed by hand', async () => {
+    mocks.start.mockResolvedValue({ ok: true, leaseId: 'draft-synthetic', sent: false });
+    mocks.onPaper.mockResolvedValue({ saved: true });
+    review();
+    startOnly();
+    await became('Lease started');
+    const print = screen.getByRole('link', { name: 'Print lease (opens in a new tab)' });
+    expect(print.getAttribute('href')).toBe('/leases/draft-synthetic/print');
+    press('Signed on paper');
+    press('Save');
+    const signed = await became('Lease signed');
+    expect(document.activeElement).toBe(signed);
+    expect(mocks.onPaper).toHaveBeenCalledWith('draft-synthetic', expect.any(FormData));
+    // Nothing is left to do but to look at it.
+    expect(within(signed).queryAllByRole('button')).toEqual([]);
+    expect(within(signed).getByRole('link').textContent).toBe('View lease');
   });
 
   it('says so when it started but could not be sent', async () => {

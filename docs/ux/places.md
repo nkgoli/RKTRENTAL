@@ -80,7 +80,7 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - One that is over (`addPastLease`) is `ENDED` from the start, has no charges and leaves the home as
   it is. It has to fit between the others.
 - `signedOnPaper` marks a lease that was written here. A draft starts with it, and the copy that is
-  out for signature is void.
+  out for signature is void. See [signing](../leases/signing-ui.md).
 - `Lease.chargedFrom` is the first rent day that is charged. The ledger owes nothing from before it,
   a renewal takes it over, and **Add earlier rent** moves it back. A deposit that was paid before is
   charged and paid on the day before the lease (`holdDeposit`, reference `manual:<lease>:held`). It

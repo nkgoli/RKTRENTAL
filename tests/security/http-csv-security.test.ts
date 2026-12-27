@@ -96,6 +96,19 @@ describe('application security headers', () => {
     expect(headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
     expect(headers.get('x-content-type-options')).toBe('nosniff');
   });
+
+  it('lets only the app itself show a stored file inside of a page', async () => {
+    const rules = await nextConfig.headers?.();
+    // The later rule wins where two of them match.
+    const rule = rules?.at(-1);
+    expect(rule?.source).toBe('/api/files/:id/preview');
+    const headers = new Map(rule?.headers.map(({ key, value }) => [key.toLowerCase(), value]));
+    expect(headers.get('content-security-policy')).toBe(
+      contentSecurityPolicy().replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
+    );
+    expect(headers.get('x-frame-options')).toBe('SAMEORIGIN');
+    expect(rules).toHaveLength(2);
+  });
 });
 
 describe('returns CSV formula protection', () => {

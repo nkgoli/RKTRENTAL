@@ -19,6 +19,7 @@ const facts = {
   eSignStatus: true,
   unitId: true,
   noticeGivenAt: true,
+  rentSteps: true,
   termsSnapshot: true,
   draft: { select: { data: true } },
   charges: { select: { description: true } },
@@ -45,6 +46,7 @@ function kept(leaseId: string, lease: Facts, now: Date): string | null {
   if (lease.agreements.length) return 'Everyone has signed this lease.';
   if (lease.eSignStatus === 'SIGNED_ELSEWHERE') return 'This lease was signed on paper.';
   if (lease.noticeGivenAt) return 'Notice was given on this lease.';
+  if (lease.rentSteps) return 'The rent of this lease changes with a later month.';
   if (
     lease._count.payments ||
     lease._count.reminderPreviews ||

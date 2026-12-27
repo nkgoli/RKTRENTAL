@@ -2,7 +2,14 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { homeName } from '@/lib/homes/plan';
 import { agreementText } from '@/lib/leases/core';
 import { currentLease, isPastLease, nextLeases } from '@/lib/leases/current';
-import { computeBalance, onItsWay, toCents, type Cents } from '@/lib/ledger/core';
+import {
+  computeBalance,
+  highestRent,
+  onItsWay,
+  rentTerms,
+  toCents,
+  type Cents,
+} from '@/lib/ledger/core';
 import { works } from '@/lib/payments/provider';
 import type { PaymentsProvider } from '@/lib/providers/types';
 import type { PayMethodType } from '@/lib/tenant-pay/core';
@@ -38,7 +45,7 @@ export type RentedHome = {
   startsOn: Date;
   /** How many are on it. */
   people: number;
-  /** For a month, and the higher one where the next lease changes it. */
+  /** For a month, and the highest where that changes. */
   rentCents: Cents;
 };
 
@@ -58,6 +65,7 @@ export async function rentedHomes(
       endDate: true,
       term: true,
       monthlyRent: true,
+      rentSteps: true,
       tenants: { select: { tenantId: true } },
       unit: {
         select: {
@@ -82,7 +90,7 @@ export async function rentedHomes(
       leaseIds: own.map(({ id }) => id),
       startsOn: own.at(-1)!.startDate,
       people: Math.max(...own.map(({ tenants }) => tenants.length)),
-      rentCents: Math.max(...own.map(({ monthlyRent }) => toCents(monthlyRent))),
+      rentCents: Math.max(...own.map((lease) => highestRent(rentTerms(lease), now))),
     };
   });
 }

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { POST as provider } from '@/app/api/webhooks/[provider]/route';
 import { POST as texts } from '@/app/api/webhooks/notifications/twilio/route';
 import { runAutopay } from '@/lib/autopay/round';
+import { beginRentChanges } from '@/lib/leases/steps';
 import { addDueLateFees } from '@/lib/ledger/automatic-fees';
 import { ensureRentCharges } from '@/lib/ledger/store';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
@@ -314,6 +315,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what comes from outside
         job: 'automatic late fees',
         run: () => addDueLateFees({ now }),
         table: 'Charge',
+        says: '',
+      },
+      {
+        job: 'a rent that changes',
+        // Three months on, it has.
+        run: () => beginRentChanges({ now: new Date(now.getTime() + 93 * 86_400_000) }),
+        table: 'Lease',
         says: '',
       },
     ])('$job stay with each landlord', async ({ run, table, says }) => {

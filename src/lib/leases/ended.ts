@@ -8,7 +8,7 @@ import {
   missingRent,
   monthKey,
   monthStart,
-  rentMonth,
+  rentMonthOn,
   type RentSchedule,
 } from '@/lib/ledger/core';
 import {
@@ -178,7 +178,7 @@ async function addRent(
     await tx.charge.findMany({ where: { organizationId, leaseId: lease.id, kind: 'RENT' } })
   ).map(toLedgerCharge);
   if (!charges.some(isLeaseRent)) return;
-  const first = monthKey(rentMonth(after, lease.rentDueDay).from);
+  const first = monthKey(rentMonthOn(lease, after).from);
   const missing = missingRent({ ...lease, status: 'ACTIVE' }, charges, first, monthKey(until));
   const data = missing
     .filter(({ dueDate }) => dueDate <= until)

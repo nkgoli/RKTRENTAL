@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { EditTerms } from '@/app/(manager)/leases/Terms';
 import type { Area, Member } from '@/lib/auth/areas';
 import type { ConditionLine } from '@/lib/condition/core';
 import { isoDay, type DepositLine } from '@/lib/deposits/core';
@@ -39,6 +41,8 @@ const fixture = vi.hoisted(() => ({
   who: { role: 'MANAGER' } as Member,
   /** The rent that has come due is posted. */
   post: vi.fn(),
+  /** What the form for its terms was given. */
+  form: null as ComponentProps<typeof EditTerms> | null,
 }));
 const rowProps = vi.hoisted(() => [] as Record<string, unknown>[]);
 // Records what the server page hands the client ledger rows (it must stay serializable).
@@ -153,9 +157,15 @@ vi.mock('@/app/(manager)/leases/LeaseForms', () => ({
       {children}
     </details>
   ),
-  EditTermsForm: () => <form aria-label="Edit lease terms" />,
   NoticeForm: () => <form aria-label="Record lease notice" />,
   LeaseStatusActions: ({ does }: { does: string }) => <button>{`${does} lease`}</button>,
+}));
+vi.mock('@/app/(manager)/leases/Terms', () => ({
+  EditTerms: (props: ComponentProps<typeof EditTerms>) => {
+    fixture.form = props;
+    return <button>Edit terms</button>;
+  },
+  RemoveRentChange: ({ says }: { says: string }) => <button aria-label={`Remove: ${says}`} />,
 }));
 vi.mock('@/app/(manager)/leases/[id]/LeaseDocumentGrid', () => ({
   LeaseDocumentGrid: () => <div>Upload lease document · Document controls</div>,
@@ -249,6 +259,7 @@ beforeEach(() => {
     who: { role: 'MANAGER' },
     leaving: null,
     ending: null,
+    form: null,
   });
   fixture.post.mockReset();
   fixture.lease = {
@@ -279,11 +290,15 @@ beforeEach(() => {
     signedAt: day('2025-11-18'),
     monthlyRent: '1850',
     rentDueDay: 1,
+    rentSteps: null,
+    prorateFirstMonth: true,
+    prorateLastMonth: true,
     deposit: '1850',
     petDeposit: '0',
     moveInFee: '0',
     lateFee: '75',
     graceDays: 5,
+    occupants: null,
     templateId: 'template-1',
     tenants: [
       {
@@ -297,6 +312,8 @@ beforeEach(() => {
     events: [],
   };
 });
+
+afterEach(() => void vi.useRealTimers());
 
 describe('agreement tab', () => {
   it('shows the lease as it was sent, who has signed and how to reach the rest', async () => {
@@ -444,13 +461,114 @@ describe('agreement tab', () => {
     fixture.reopenable = false;
     ({ beside } = await agreementTab());
     expect(beside).toContain('Edit terms');
-    // Marked signed with no record of what was signed: a change could not be told apart.
+    // Signed ones too: what both sides agreed to later has to go somewhere.
     fixture.agreement = null;
     fixture.lease.eSignStatus = 'SIGNED';
     ({ beside } = await agreementTab());
-    expect(beside).not.toMatch(/Edit (terms|lease)/);
+    expect(beside).toContain('Edit terms');
     expect(beside).toContain('Record notice');
     expect(beside).toContain('terminate lease');
+  });
+
+  it('opens its terms as they are today, with the months a change can count from', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-10T12:00:00Z') });
+    Object.assign(fixture.lease, {
+      ...{ monthlyRent: '1850', term: 'FIXED_THEN_MONTHLY', petDeposit: '300' },
+      ...{ occupants: 'Casey Rivera', prorateLastMonth: false },
+      // Its columns say May's rent: the hourly step that follows it has not run.
+      rentSteps: [
+        { from: '2025-12-01', rent: '1850', dueDay: 1 },
+        { from: '2026-06-01', rent: '1900', dueDay: 1 },
+        { from: '2026-09-01', rent: '1900', dueDay: 5 },
+      ],
+      charges: ['2026-05-01', '2026-06-01'].map((due) => ({
+        ...{ id: due, kind: 'RENT', amount: '1850', originalAmount: null, dueDate: day(due) },
+        ...{ coversThrough: null, description: `rent:lease-1:${due.slice(0, 7)}` },
+      })),
+    });
+    const { first } = await agreementTab();
+    expect(fixture.form).toEqual({
+      leaseId: 'lease-1',
+      values: {
+        ...{ startDate: '2025-12-01', endDate: '2026-11-30', term: 'FIXED_THEN_MONTHLY' },
+        ...{ monthlyRent: '1900', rentDueDay: '1', lateFee: '75', graceDays: '5' },
+        ...{ deposit: '1850', petDeposit: '300', moveInFee: '', occupants: 'Casey Rivera' },
+        ...{ prorateFirstMonth: 'yes', prorateLastMonth: 'no' },
+      },
+      days: expect.arrayContaining(['2026-05-01', '2026-07-01', '2026-09-05', '2027-06-05']),
+      ...{ usual: '2026-07-01', today: '2026-06-10', signing: null },
+    });
+    expect(first).toContain('Rent $1,900 on the 1st From Sep 1, 2026: due on the 5th');
+    expect(first).not.toContain('When signed');
+
+    // Out to be signed, or signed here: the form has to know.
+    fixture.agreement = frozen();
+    fixture.lease.eSignStatus = 'SENT';
+    await agreementTab();
+    expect(fixture.form).toMatchObject({ signing: 'sent' });
+    fixture.agreement = frozen({ signedAt: day('2025-11-18') });
+    fixture.lease.eSignStatus = 'SIGNED';
+    await agreementTab();
+    expect(fixture.form).toMatchObject({ signing: 'signed' });
+    // Not started, it is another rent from the first day on.
+    fixture.lease.startDate = day('2026-07-01');
+    fixture.lease.rentSteps = null;
+    fixture.lease.charges = [];
+    await agreementTab();
+    expect(fixture.form).toMatchObject({ usual: null });
+  });
+
+  it('says a rent that is planned, wherever it says the rent, and can take it back', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-10T12:00:00Z') });
+    fixture.lease.rentSteps = [
+      { from: '2025-12-01', rent: '1850', dueDay: 1 },
+      { from: '2026-09-01', rent: '1900', dueDay: 1 },
+      { from: '2027-02-01', rent: '2000', dueDay: 1 },
+    ];
+    const says = 'From Sep 1, 2026: $1,900';
+    let tab = await agreementTab();
+    expect(tab.first).toContain(`Rent $1,850 on the 1st ${says}`);
+    expect(tab.html).toContain(`aria-label="Remove: ${says}"`);
+    // The lease is over by then, so that one says nothing.
+    expect(tab.first).not.toContain('$2,000');
+    expect(text(await render())).toContain(
+      'Monthly rent $1,850 Due on the 1st · $1,900 from Sep 1 ',
+    );
+    expect(text(await render({ tab: 'payments' }))).toContain(
+      `Rent $1,850 · due on the 1st ${says}`,
+    );
+    // Ended before it came, there is nothing to announce and nothing to take back.
+    Object.assign(fixture.lease, { status: 'ENDED', moveOutDate: day('2026-06-01') });
+    fixture.lease.endDate = day('2026-06-01');
+    tab = await agreementTab();
+    expect(tab.html).not.toMatch(/Remove: |\$1,900/);
+  });
+
+  it('says what they signed beside what has changed since', async () => {
+    const signedAt = day('2025-11-18');
+    const { snapshot } = frozen();
+    fixture.agreement = frozen({
+      signedAt,
+      snapshot: {
+        ...snapshot,
+        ...{ startDate: '2025-12-01T00:00:00.000Z', endDate: '2026-11-30T00:00:00.000Z' },
+        ...{ monthlyRent: '1800', rentDueDay: 1, lateFee: '50', graceDays: 5 },
+        ...{ deposit: '1850', petDeposit: '0', occupants: null },
+        wizard: leaseDraft({ ...withTenant, endOption: 'full-year', options: [] }),
+      },
+    });
+    fixture.lease.occupants = 'Casey Rivera';
+    let { first } = await agreementTab();
+    expect(first).toContain('Rent $1,850 on the 1st When signed: $1,800 Deposit $1,850 Late fee');
+    expect(first).toContain('When signed: $50 after 5 days Occupants Casey Rivera');
+    expect(first).toContain('Casey Rivera When signed: none');
+    expect(first.match(/When signed/g)).toHaveLength(3);
+    // Voided since, or not signed by everybody: then nothing was agreed on.
+    for (const over of [{ supersededAt: signedAt }, { signedAt: null }]) {
+      fixture.agreement = { ...(fixture.agreement as object), signedAt, ...over };
+      ({ first } = await agreementTab());
+      expect(first).not.toContain('When signed');
+    }
   });
 
   it('prints an older lease from its own records and names what was left blank', async () => {

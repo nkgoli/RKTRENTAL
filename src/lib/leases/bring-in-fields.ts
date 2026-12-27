@@ -9,8 +9,17 @@ import {
   type Cents,
 } from '@/lib/ledger/core';
 import { parsePerson, type FieldErrors } from '@/lib/tenants/validation';
-import { parseLeaseDate, parseMoney } from './core';
+import { parseLeaseDate } from './core';
 import { pastEndDate, type LeaseTermName } from './current';
+import {
+  EARLIEST,
+  readAmount,
+  readDueDay,
+  readGraceDays,
+  readRent,
+  readStart,
+  type FieldProblems,
+} from './term-fields';
 
 export type NewTenant = { name: string; email: string | null; phone: string | null };
 
@@ -46,12 +55,11 @@ export type PastLease = People & {
 };
 
 /** By the name of the field. Those of a tenant end in their place: "email1". */
-export type SignedLeaseProblems = Partial<Record<string, string>>;
+export type SignedLeaseProblems = FieldProblems;
 
 /** As far back as rent can still be added to a lease. */
 const MONTHS_BACK = 12;
 const DAY_MS = 86_400_000;
-const [EARLIEST, YEARS_AHEAD] = [new Date(Date.UTC(1950, 0, 1)), 5];
 
 /**
  * The days that rent can be charged from, for a lease that runs already: up to the next one, or the
@@ -133,21 +141,6 @@ function readPeople(form: FormData, problems: SignedLeaseProblems): People {
   return { known, tenants };
 }
 
-function readRent(text: string, problems: SignedLeaseProblems): string | null {
-  const rent = parseMoney(text);
-  if (rent && Number(rent) > 0) return rent;
-  problems.monthlyRent = 'Enter the rent.';
-  return null;
-}
-
-function readStart(text: string, problems: SignedLeaseProblems, now: Date): Date | null {
-  const startDate = parseLeaseDate(text);
-  const latest = new Date(Date.UTC(now.getUTCFullYear() + YEARS_AHEAD, 11, 31));
-  if (startDate && startDate >= EARLIEST && startDate <= latest) return startDate;
-  problems.startDate = 'Enter the first day.';
-  return null;
-}
-
 /** Somewhere it is tomorrow already. */
 const isAhead = (day: Date, now: Date) => day.getTime() > now.getTime() + DAY_MS;
 
@@ -165,18 +158,10 @@ export function parseSignedLease(form: FormData, now: Date): Parsed<SignedLease>
   const today = startOfUtcDay(now);
   const people = readPeople(form, problems);
   const monthlyRent = readRent(text('monthlyRent'), problems);
-  const dueDay = Number(text('rentDueDay') || 1);
-  const rentDueDay = Number.isInteger(dueDay) && dueDay >= 1 && dueDay <= 28 ? dueDay : null;
-  if (!rentDueDay) problems.rentDueDay = 'Choose a day.';
-  const amount = (name: 'deposit' | 'lateFee') => {
-    const value = parseMoney(text(name) || '0');
-    if (!value) problems[name] = 'Enter an amount.';
-    return value ?? '0.00';
-  };
-  const [deposit, lateFee] = [amount('deposit'), amount('lateFee')];
-  const graceDays = Number(text('graceDays') || 0);
-  if (!Number.isInteger(graceDays) || graceDays < 0 || graceDays > 31)
-    problems.graceDays = 'Enter 0 to 31 days.';
+  const rentDueDay = readDueDay(text('rentDueDay') || '1', problems);
+  const deposit = readAmount('deposit', text('deposit'), problems);
+  const lateFee = readAmount('lateFee', text('lateFee'), problems);
+  const graceDays = readGraceDays(text('graceDays'), problems);
 
   const startDate = readStart(text('startDate'), problems, now);
   const monthly = isOn('monthly');

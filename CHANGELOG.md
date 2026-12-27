@@ -104,7 +104,14 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Remove notice** takes back a notice and the planned move-out.
 - The activity of a lease says who ended it, on which day, and who changed that.
 - Moving a planned move-out leaves one rent for that month. It left a piece for every change.
-- New migration `20261228180000_undo_endings`.
+- **Edit terms** changes everything a lease says while it runs. New are the day rent is due, month to month, whether the lease goes on after its end date, proration, pet deposit, move-in fee and other occupants.
+- Another rent or due day counts from the month you pick, up to a year ahead or back to the start. Until then it stands on the lease, for tenants too, and **Remove** takes it back.
+- Rent that was charged already changes with it. When another amount is owed today, the dialog says both before anything is saved.
+- A lease that everyone signed in the app can be changed as well: **Agreed in writing** keeps the signatures, **Sign again** asks for new ones. Before, the only way was a new lease.
+- **When signed** stands beside whatever has changed since, for tenants too.
+- What is changed is in the lease's activity with what it was before, and who did it.
+- Tenants see the late fee on their lease page, and after how many days it is due.
+- New migrations `20261228180000_undo_endings` and `20261229000000_rent_steps`.
 
 ### Tenants who have a lease already
 
@@ -470,6 +477,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Saving a property says so when it changed the saved ROI analysis as well.
 - Messages like "Your card was declined" no longer have a hard blue frame around them.
 - Late months next to each other are one block on the ledger.
+- A lease whose start was moved from partway through a month to the first of it was charged for the same days twice. What is charged already isn't charged again.
 - Choosing something further down a page leaves the page where it is. It could jump to the top.
 
 ### Tenant logins and signing emails

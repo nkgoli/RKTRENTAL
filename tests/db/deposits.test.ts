@@ -3,7 +3,7 @@ import type { PrismaClient, ChargeKind, PaymentStatus, Prisma } from '@prisma/cl
 import { connect } from '@/lib/db/connect';
 import { owedCharges } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
-import { toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
+import { leaseTerms, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics/queries';
 import { loadMoney } from '@/lib/money/load';
 import { allocateReceipts, type ActualCharge, type ActualPayment } from '@/lib/returns/actual';
@@ -59,7 +59,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposits', () => {
     for (const lease of leases) {
       const payments = lease.payments.map(toLedgerPayment);
       const applied = allocateReceipts(
-        owedCharges(lease, lease.charges.map(toLedgerCharge), payments) as ActualCharge[],
+        owedCharges(
+          leaseTerms(lease),
+          lease.charges.map(toLedgerCharge),
+          payments,
+        ) as ActualCharge[],
         payments.filter(({ status }) => status === 'SUCCEEDED') as ActualPayment[],
         now,
       );

@@ -4,6 +4,7 @@ import {
   missingRent,
   monthKey,
   onItsWay,
+  rentOn,
   settle,
   startOfUtcDay,
   type Cents,
@@ -117,7 +118,7 @@ export function planAutopay(
         partCents:
           rule.shareCents === null
             ? null
-            : partOf(rule.shareCents, rentCents, terms.monthlyRentCents),
+            : partOf(rule.shareCents, rentCents, rentOn(terms, dueDate)),
       }));
     // A part that could not be taken stays with whoever it belongs to.
     const restCents = agreed.reduce((rest, { partCents }) => rest - (partCents ?? 0), rentCents);

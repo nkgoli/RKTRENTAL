@@ -18,8 +18,10 @@ import {
   addMonths,
   planOwnerPayout,
   planRentCharges,
+  readSteps,
   rentStartsOn,
   rentStatus,
+  rentTerms,
   toCents,
   type Cents,
   type LeaseTerms,
@@ -55,16 +57,16 @@ type LeaseRow = Pick<
   lateFee: { toString(): string };
   prorateFirstMonth: boolean;
   prorateLastMonth: boolean;
+  rentSteps: Prisma.JsonValue;
 };
 
 export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
   id: lease.id,
   startDate: lease.startDate,
   endDate: lease.endDate,
-  monthlyRentCents: toCents(lease.monthlyRent),
+  ...rentTerms(lease),
   lateFeeCents: toCents(lease.lateFee),
   graceDays: lease.graceDays,
-  rentDueDay: lease.rentDueDay ?? 1,
   status: lease.status,
   moveOutDate: lease.moveOutDate,
   term: lease.term,
@@ -93,6 +95,7 @@ export const homeLeases = {
     term: true,
     moveOutDate: true,
     rentDueDay: true,
+    rentSteps: true,
     prorateFirstMonth: true,
     chargedFrom: true,
     tenants: { select: { tenantId: true } },
@@ -103,6 +106,14 @@ export type HomeLease = Prisma.LeaseGetPayload<{ select: (typeof homeLeases)['se
 /** Whether somebody from one lease is on the other one too. */
 export const shareTenants = (...[one, other]: Pick<HomeLease, 'tenants'>[]) =>
   one.tenants.some(({ tenantId }) => other.tenants.some((tenant) => tenant.tenantId === tenantId));
+
+/** The first day that a lease of a home charges rent for. */
+export const firstRent = (
+  lease: Pick<
+    HomeLease,
+    'startDate' | 'rentDueDay' | 'rentSteps' | 'prorateFirstMonth' | 'chargedFrom'
+  >,
+): Date => rentStartsOn({ ...lease, steps: readSteps(lease.rentSteps) });
 
 /**
  * When the next lease of a home takes rent over: with its first day, or for the same tenants with the
@@ -126,7 +137,7 @@ export function rentSchedule(
   const next = leaseAfter(lease);
   const own = lease.unit.leases.find(({ id }) => id === lease.id);
   if (!next) return { ...leaseTerms(lease), nextStart: null, nextRent: null };
-  const nextRent = own && shareTenants(own, next) ? rentStartsOn(next) : null;
+  const nextRent = own && shareTenants(own, next) ? firstRent(next) : null;
   return { ...leaseTerms(lease), ...takenOver(lease, next, nextRent) };
 }
 
@@ -302,6 +313,28 @@ export async function ensureRentCharges(
     if (data.length) await tx.charge.createMany({ data });
     return data.length;
   });
+}
+
+/** The same for one lease, inside a transaction that holds its ledger. */
+export async function postRent(
+  tx: Tx,
+  organizationId: string,
+  lease: RentSchedule,
+  asOf: Date,
+): Promise<void> {
+  if (lease.startDate > asOf) return;
+  const where = { organizationId, leaseId: lease.id };
+  const [charges, payments] = await Promise.all([
+    tx.charge.findMany({ where: { ...where, kind: 'RENT' } }),
+    tx.payment.findMany({ where }),
+  ]);
+  const data = planRentCharges(
+    lease,
+    charges.map(toLedgerCharge),
+    payments.map(toLedgerPayment),
+    asOf,
+  ).map((charge) => ({ ...chargeData(organizationId, charge), createdAt: asOf }));
+  if (data.length) await tx.charge.createMany({ data });
 }
 
 /** Adds the lease's late fee for one rent month if it is due. Returns the decision either way. */

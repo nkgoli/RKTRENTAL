@@ -117,12 +117,11 @@ test('a lease is worked with from the keyboard and on a phone', async ({ page })
   }
 });
 
-test('a signed lease is renewed, not edited, and the renewal keeps its people', async ({
-  page,
-}) => {
+test('a signed lease is renewed, and the renewal keeps its people', async ({ page }) => {
   await signInTo(page, `${signed}?tab=agreement`);
   await expect(page.getByRole('region', { name: 'Signatures' })).toContainText('Signed');
-  await expect(page.getByText('Edit terms', { exact: true })).toHaveCount(0);
+  // Its terms can be changed, but nobody writes it anew.
+  await expect(page.getByRole('button', { name: 'Edit terms' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit lease' })).toHaveCount(0);
 
   await openLease(page, 'renew=seed-lease-maple-11&fresh=1');

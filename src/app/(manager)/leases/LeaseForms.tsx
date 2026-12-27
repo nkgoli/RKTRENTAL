@@ -8,21 +8,18 @@ import {
   useId,
   useRef,
   useState,
-  type InputHTMLAttributes,
   type ReactNode,
   type RefObject,
 } from 'react';
 import { Alert, Button } from '@/components/ui';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useEarly } from '@/components/ui/early';
-import { saveLeaseAction, type LeaseFormState } from './actions';
+import type { LeaseFormState } from './actions';
 import {
   activateDetailLeaseAction,
-  editDetailTermsAction,
   recordDetailNoticeAction,
   terminateDetailLeaseAction,
 } from './[id]/actions';
-import { endOptionDates } from '@/lib/lease-create/validation';
 import type { LeavingDates } from '@/lib/leases/close';
 import { leaseResultMessages, type LeaseReturnScope } from './[id]/feedback';
 import { RemoveNotice } from './Ended';
@@ -35,7 +32,7 @@ const initial: LeaseFormState = {};
 const DisclosureClose = createContext<(() => void) | null>(null);
 
 /**
- * A card's "Edit terms" / "Record notice" button: opening it swaps the card's facts for the form
+ * A card's "Record notice" button: opening it swaps the card's facts for the form
  * (the card hides its facts while open). It is a native disclosure, so it works before hydration.
  */
 export function FormDisclosure({
@@ -109,18 +106,6 @@ function CloseButton({
   );
 }
 
-/** A money input with a "$" adornment; the symbol is decorative, the value stays as typed. */
-function MoneyInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <span className={styles.adorned}>
-      <span className={styles.prefix} aria-hidden="true">
-        $
-      </span>
-      <input inputMode="decimal" {...props} />
-    </span>
-  );
-}
-
 function FormFeedback({ state }: { state: LeaseFormState }) {
   const feedback = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -137,7 +122,7 @@ function FormFeedback({ state }: { state: LeaseFormState }) {
  * What the fields of a form hold: what the server gave, again whenever it has something new, and
  * what is typed since. That counts from the start, before the page has loaded its script.
  */
-function useTyped<Values extends Record<string, string | number>>(
+function useTyped<Values extends Record<string, string>>(
   form: RefObject<HTMLFormElement | null>,
   values: Values,
 ) {
@@ -153,289 +138,12 @@ function useTyped<Values extends Record<string, string | number>>(
     setTyped((now) => {
       const held = Object.entries(now).map(([name, value]) => {
         const text = early.get(name);
-        if (typeof text !== 'string') return [name, value];
-        return [name, typeof value === 'number' ? Number(text) : text];
+        return [name, typeof text === 'string' ? text : value];
       });
       return Object.fromEntries(held) as Values;
     }),
   );
   return [typed, setTyped] as const;
-}
-
-export type TermValues = {
-  startDate: string;
-  endDate: string;
-  monthlyRent: string;
-  deposit: string;
-  lateFee: string;
-  graceDays: number;
-};
-
-export function TermFields({
-  form,
-  values,
-  errors = {},
-  monthlyDueDay,
-}: {
-  form: RefObject<HTMLFormElement | null>;
-  values: TermValues;
-  errors?: Record<string, string>;
-  /** Of a lease without an end, which goes from month to month: the day its rent is due. */
-  monthlyDueDay?: number;
-}) {
-  const fieldId = useId();
-  const [draft, setDraft] = useTyped(form, values);
-  // The end date it is stored with only closes its first month.
-  const firstMonthEnd =
-    draft.startDate === values.startDate
-      ? values.endDate
-      : endOptionDates(draft.startDate, monthlyDueDay).monthToMonth;
-  return (
-    <>
-      <div className="form-row">
-        <label className="field">
-          Start date
-          <input
-            name="startDate"
-            type="date"
-            value={draft.startDate}
-            onChange={(event) => setDraft({ ...draft, startDate: event.target.value })}
-            required
-            aria-invalid={!!errors.startDate}
-            aria-describedby={errors.startDate ? fieldId + '-startDate-error' : undefined}
-          />
-          {errors.startDate && (
-            <small id={fieldId + '-startDate-error'} role="alert">
-              {errors.startDate}
-            </small>
-          )}
-        </label>
-        {monthlyDueDay ? (
-          <input type="hidden" name="endDate" value={firstMonthEnd} />
-        ) : (
-          <label className="field">
-            End date
-            <input
-              name="endDate"
-              type="date"
-              value={draft.endDate}
-              onChange={(event) => setDraft({ ...draft, endDate: event.target.value })}
-              required
-              aria-invalid={!!errors.endDate}
-              aria-describedby={errors.endDate ? fieldId + '-endDate-error' : undefined}
-            />
-            {errors.endDate && (
-              <small id={fieldId + '-endDate-error'} role="alert">
-                {errors.endDate}
-              </small>
-            )}
-          </label>
-        )}
-      </div>
-      <div className="form-row">
-        <label className="field">
-          Monthly rent
-          <MoneyInput
-            name="monthlyRent"
-            value={draft.monthlyRent}
-            onChange={(event) => setDraft({ ...draft, monthlyRent: event.target.value })}
-            required
-            aria-invalid={!!errors.monthlyRent}
-            aria-describedby={errors.monthlyRent ? fieldId + '-monthlyRent-error' : undefined}
-          />
-          {errors.monthlyRent && (
-            <small id={fieldId + '-monthlyRent-error'} role="alert">
-              {errors.monthlyRent}
-            </small>
-          )}
-        </label>
-        <label className="field">
-          Security deposit
-          <MoneyInput
-            name="deposit"
-            value={draft.deposit}
-            onChange={(event) => setDraft({ ...draft, deposit: event.target.value })}
-            required
-            aria-invalid={!!errors.deposit}
-            aria-describedby={errors.deposit ? fieldId + '-deposit-error' : undefined}
-          />
-          {errors.deposit && (
-            <small id={fieldId + '-deposit-error'} role="alert">
-              {errors.deposit}
-            </small>
-          )}
-        </label>
-      </div>
-      <div className="form-row">
-        <label className="field">
-          Late fee
-          <MoneyInput
-            name="lateFee"
-            value={draft.lateFee}
-            onChange={(event) => setDraft({ ...draft, lateFee: event.target.value })}
-            aria-invalid={!!errors.lateFee}
-            aria-describedby={errors.lateFee ? fieldId + '-lateFee-error' : undefined}
-          />
-          {errors.lateFee && (
-            <small id={fieldId + '-lateFee-error'} role="alert">
-              {errors.lateFee}
-            </small>
-          )}
-        </label>
-        <label className="field">
-          <span>
-            Grace period<span className={styles.srOnly}> (days)</span>
-          </span>
-          <span className={styles.adorned}>
-            <input
-              name="graceDays"
-              type="number"
-              min="0"
-              max="31"
-              value={draft.graceDays}
-              onChange={(event) => setDraft({ ...draft, graceDays: Number(event.target.value) })}
-              aria-invalid={!!errors.graceDays}
-              aria-describedby={errors.graceDays ? fieldId + '-graceDays-error' : undefined}
-            />
-            <span className={styles.suffix} aria-hidden="true">
-              days
-            </span>
-          </span>
-          {errors.graceDays && (
-            <small id={fieldId + '-graceDays-error'} role="alert">
-              {errors.graceDays}
-            </small>
-          )}
-        </label>
-      </div>
-    </>
-  );
-}
-
-export function NewLeaseForm({
-  units,
-  tenants,
-  renewId,
-  values,
-}: {
-  units: { id: string; label: string }[];
-  tenants: { id: string; name: string }[];
-  renewId?: string;
-  values: TermValues;
-}) {
-  const [state, action, pending] = useActionState(saveLeaseAction, initial);
-  const form = useRef<HTMLFormElement>(null);
-  return (
-    <form ref={form} className="form" action={action} noValidate>
-      {renewId && <input type="hidden" name="renewId" value={renewId} />}
-      {state.message && <Alert tone="warning">{state.message}</Alert>}
-      {!renewId && (
-        <>
-          <div className="form-row">
-            <label className="field">
-              Property / unit
-              <select name="unitId" required aria-invalid={!!state.errors?.unitId}>
-                <option value="">Select a unit</option>
-                {units.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.label}
-                  </option>
-                ))}
-              </select>
-              {state.errors?.unitId && <small role="alert">{state.errors.unitId}</small>}
-            </label>
-            <label className="field">
-              Tenant
-              <select name="tenantId" required aria-invalid={!!state.errors?.tenantId}>
-                <option value="">Select a tenant</option>
-                {tenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-              {state.errors?.tenantId && <small role="alert">{state.errors.tenantId}</small>}
-            </label>
-          </div>
-        </>
-      )}
-      <TermFields form={form} values={values} errors={state.errors} />
-      {!renewId && (
-        <label className="field">
-          Lease status
-          <select name="status" defaultValue="DRAFT">
-            <option value="DRAFT">Draft</option>
-            <option value="ACTIVE">Active</option>
-          </select>
-        </label>
-      )}
-      <Button type="submit" variant="primary" disabled={pending} aria-busy={pending}>
-        {pending ? 'Saving…' : renewId ? 'Create renewal draft' : 'Create lease'}
-      </Button>
-    </form>
-  );
-}
-
-export function EditTermsForm({
-  leaseId,
-  values,
-  monthlyDueDay,
-  returnScope,
-  saved = false,
-  signed = false,
-}: {
-  leaseId: string;
-  values: TermValues;
-  monthlyDueDay?: number;
-  returnScope?: LeaseReturnScope;
-  saved?: boolean;
-  /** Somebody has signed the lease as it is. */
-  signed?: boolean;
-}) {
-  const [state, action, pending] = useActionState(
-    editDetailTermsAction,
-    saved ? { ok: true, message: leaseResultMessages.terms } : initial,
-  );
-  // Cancel restores the saved values and clears the last result.
-  const [round, setRound] = useState(0);
-  const [cleared, setCleared] = useState<LeaseFormState | null>(null);
-  const shown = state === cleared ? initial : state;
-  const form = useRef<HTMLFormElement>(null);
-  return (
-    <form
-      ref={form}
-      className="form"
-      action={action}
-      noValidate
-      id="edit-terms"
-      aria-label="Edit lease terms"
-    >
-      <input type="hidden" name="leaseId" value={leaseId} />
-      <input type="hidden" name="returnScope" value={returnScope ?? ''} />
-      <FormFeedback state={shown} />
-      <TermFields
-        key={round}
-        form={form}
-        values={values}
-        errors={shown.errors}
-        monthlyDueDay={monthlyDueDay}
-      />
-      {signed && <p className={styles.formNote}>A change has to be signed by everyone again.</p>}
-      <div className={styles.formActions}>
-        <CloseButton
-          done={Boolean(shown.ok)}
-          disabled={pending}
-          onClose={() => {
-            setRound((value) => value + 1);
-            setCleared(state);
-          }}
-        />
-        <Button type="submit" variant="primary" disabled={pending} aria-busy={pending}>
-          {pending ? 'Saving…' : 'Save'}
-        </Button>
-      </div>
-    </form>
-  );
 }
 
 const STATUS_ACTIONS = {

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
+  rents: vi.fn(),
   channel: vi.fn(),
   notices: vi.fn(),
   archives: vi.fn(),
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/auth/server-session', () => ({ getSession: mocks.session }));
 vi.mock('@/lib/mail/channel', () => ({ sessionChannel: mocks.channel }));
+vi.mock('@/lib/leases/steps', () => ({ beginRentChanges: mocks.rents }));
 vi.mock('@/lib/autopay/take', () => ({ takeAutopay: mocks.autopay }));
 vi.mock('@/lib/autopay/mail', () => ({ sendAutopayMails: mocks.told }));
 vi.mock('@/lib/deposits/news', () => ({ remindOfDeposits: mocks.deposits }));
@@ -69,7 +71,7 @@ describe('running what is due', () => {
       lateFees: 1,
       archives,
     });
-    for (const ask of [mocks.accounts, mocks.methods, mocks.payments])
+    for (const ask of [mocks.rents, mocks.accounts, mocks.methods, mocks.payments])
       expect(ask).toHaveBeenCalledExactlyOnceWith({ organizationId: 'org' });
     expect(mocks.autopay).toHaveBeenCalledExactlyOnceWith('org');
     expect(mocks.fees).toHaveBeenCalledExactlyOnceWith('org');

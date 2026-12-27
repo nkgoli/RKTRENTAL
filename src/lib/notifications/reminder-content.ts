@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { agreementText } from '@/lib/leases/core';
-import { computeBalance, isOverdue, owedCharges, startOfUtcDay, toCents } from '@/lib/ledger/core';
+import {
+  computeBalance,
+  isOverdue,
+  owedCharges,
+  readSteps,
+  startOfUtcDay,
+  toCents,
+} from '@/lib/ledger/core';
 import type { Prisma } from '@prisma/client';
 import { overdueReminderMessage } from './messages';
 import { z } from '@/lib/zod';
@@ -120,7 +127,7 @@ export function reminderContent(lease: ReminderLease, channel: Channel, now: Dat
   const today = startOfUtcDay(now);
   const payments = lease.payments.map((p) => ({ ...p, amountCents: toCents(p.amount) }));
   const charges = owedCharges(
-    lease,
+    { ...lease, steps: readSteps(lease.rentSteps) },
     lease.charges.map((c) => ({ ...c, amountCents: toCents(c.amount) })),
     payments,
   );

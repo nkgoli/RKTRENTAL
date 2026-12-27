@@ -5,6 +5,7 @@ import { remindOfDeposits } from '@/lib/deposits/news';
 import { enterDueCosts } from '@/lib/expenses/repeats';
 import { addDueLateFees } from '@/lib/ledger/automatic-fees';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
+import { beginRentChanges } from '@/lib/leases/steps';
 import { forEachLandlord } from '@/lib/mail/news';
 import { sendLeftRepairMails } from '@/lib/maintenance/news';
 import { sendLeftMessageMails } from '@/lib/messages/news';
@@ -37,6 +38,7 @@ export async function sendDueNotices({
 
 /** In this order: each one goes by what the ones before it have found out. */
 const STEPS: readonly [trouble: string, step: () => Promise<unknown>][] = [
+  ['Another rent could not begin', () => beginRentChanges()],
   ['Payment accounts could not be checked', () => askAboutAccounts()],
   ['Bank accounts could not be checked', () => askAboutMethods({})],
   // Before the late fees and the emails: nobody is charged for rent that has arrived, or reminded of it.

@@ -107,6 +107,26 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
 - Lease: Record payment and a trailing-arrow link to the unit/property Payments for charges and
   reminders. New charges are for ACTIVE leases only.
 
+## Another rent or due day
+
+A lease can ask for another rent, or have it due on another day, from a month of rent on
+(`src/lib/ledger/steps.ts`, `tests/ledger/rent-steps.test.ts`).
+
+- `Lease.rentSteps` has them in order, the first from its first day on. It is null where nothing
+  changes. `monthlyRent` and `rentDueDay` say what counts today, for lists and letters. On the day
+  that a change begins, the hourly round lets them follow (`beginRentChanges` in
+  `src/lib/leases/steps.ts`). What is charged goes by the steps, so nothing depends on that round.
+- Everything that asks for the rent of a day reads it through `rentOn`, `dueDayOn` and `priceOf`
+  (`src/lib/ledger/core.ts`). `LeaseTerms.steps` has to be given, so that nobody forgets them.
+- A change begins with a month of rent. Where the due day moves, the days up to the first new one
+  are charged by the day.
+- Rent that was charged already is changed where it is what the lease asked for (`repriced` in
+  `src/lib/ledger/reprice.ts`). Rent that was changed by hand or waived stays as it is.
+- Another deposit, pet deposit or move-in fee changes its charge while nobody has paid it. What is
+  added to one that is paid is a charge of its own, due today (`src/lib/ledger/setup-changes.ts`).
+- Late fees go by when a day of rent was asked for: nobody is late for what was added since.
+- Tests with a database: `tests/db/every-term.test.ts`. In a browser: `tests/leases/terms.spec.ts`.
+
 ## Record payment
 
 One form, `src/components/payments/PaymentDialog.tsx`, for money that came in outside the app. It

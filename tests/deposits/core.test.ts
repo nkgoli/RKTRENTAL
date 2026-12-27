@@ -56,6 +56,7 @@ const lease = (over: Partial<StayLedger> = {}): StayLedger => ({
   moveOutDate: d('2026-12-31'),
   term: 'FIXED',
   rentDueDay: 1,
+  steps: null,
   prorateLastMonth: true,
   charges: [DEPOSIT, charge('2026-01-01', 1850), charge('2026-11-01', 1850)],
   payments: [payment('move-in', '2026-01-01', 3700), payment('november', '2026-11-01', 1850)],

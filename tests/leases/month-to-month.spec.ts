@@ -171,13 +171,17 @@ test('a lease without an end has no end date to edit', async ({ page }) => {
     eSignStatus: 'NOT_SENT',
   });
   await signInTo(page, `${h.page}?tab=agreement`, h.manager.email, PASSWORD.manager);
-  await page.getByText('Edit terms', { exact: true }).click();
-  const form = page.getByRole('form', { name: 'Edit lease terms' });
-  await expect(form.getByLabel('Start date')).toHaveValue(input(day(-3)));
-  await expect(form.getByLabel('End date')).toHaveCount(0);
-  await form.getByLabel('Monthly rent').fill('1900');
+  await page.getByRole('button', { name: 'Edit terms' }).click();
+  const form = dialog(page, 'Edit terms');
+  await expect(form.getByLabel('Starts')).toHaveValue(input(day(-3)));
+  await expect(form.getByLabel('Ends')).toHaveCount(0);
+  await form.getByLabel('Each month').fill('1900');
+  await form.getByLabel('Counts from').selectOption({ label: 'The start' });
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Lease terms saved.')).toBeVisible();
+  // Four months, of which one is paid.
+  await expect(form.getByText('Owed today: $5,550 → $5,750')).toBeVisible();
+  await form.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByText('Terms saved')).toBeVisible();
   const saved = await client.lease.findUniqueOrThrow({ where: { id: h.lease.id } });
   expect([saved.monthlyRent.toString(), saved.term, input(saved.endDate)]).toEqual([
     '1900',

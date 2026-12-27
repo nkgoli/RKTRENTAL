@@ -173,6 +173,15 @@ name, your company and the number your tenants can call from their home page.
   whoever has not signed yet. In a sandbox nothing is sent: **View email**
   shows each email, link included. **Take back**, under **⋯**, ends the signing
   while somebody still has to sign.
+  **Edit terms** changes whatever a lease says while it runs: its dates, the
+  rent and the day it is due, fees, deposits and who else lives there. Another
+  rent counts from the month you pick, up to a year ahead or back to the start.
+  Until then it stands on the lease, for your tenants too, and **Remove** takes
+  it back. Before its end date, a lease keeps its rent unless your tenants agree
+  to another one. If a change does something to what is owed today, you see both
+  amounts and **Confirm** them. If everybody has signed in the app, **Agreed in
+  writing** keeps their signatures and **Sign again** asks for new ones. What they
+  signed stays beside what the lease says now.
   A lease that continues month to month, or has no end, is charged until
   somebody moves out or the next lease on the home starts. One that stops at
   its end date says so on its page, where **Keep month to month** goes on with

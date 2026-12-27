@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { centsToDecimal, EARLY_DAYS, owedCharges, settle, type Cents } from './core';
+import { centsToDecimal, EARLY_DAYS, owedCharges, readSteps, settle, type Cents } from './core';
 import { toLedgerCharge, toLedgerPayment } from './store';
 
 /** A charge or a payment of a lease that has a deposit. */
@@ -81,6 +81,7 @@ export async function depositsIn(
         moveOutDate: true,
         term: true,
         rentDueDay: true,
+        rentSteps: true,
         prorateLastMonth: true,
       },
     }),
@@ -95,7 +96,9 @@ export async function depositsIn(
       row.charge ? [] : toLedgerPayment({ ...row, providerReference: null }),
     );
     const lease = ended.get(leaseId);
-    const owed = lease ? owedCharges(lease, charges, payments) : charges;
+    const owed = lease
+      ? owedCharges({ ...lease, steps: readSteps(lease.rentSteps) }, charges, payments)
+      : charges;
     for (const [{ kind }, parts] of settle(owed, payments, now))
       if (kind === 'DEPOSIT')
         for (const { payment, cents } of parts)

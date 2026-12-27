@@ -17,7 +17,8 @@ import {
 } from '@/lib/esign/service';
 import { emailProblem } from '@/lib/esign/signers';
 import { leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
-import { activateLease, terminateLease, updateLeaseTerms } from '@/lib/leases/service';
+import { activateLease, terminateLease } from '@/lib/leases/service';
+import { updateLeaseTerms } from '@/lib/leases/terms';
 import type { OpenChannel } from '@/lib/mail/channel';
 import type { TransportMessage, TransportResult } from '@/lib/notifications/reminder-transport';
 import { updateTenant } from '@/lib/tenants/service';

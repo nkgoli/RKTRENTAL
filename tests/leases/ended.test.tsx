@@ -91,6 +91,13 @@ describe('reopening a lease', () => {
     confirm('Reopen lease');
     expect((await screen.findByText(message)).closest('[role="alert"]')).toBeTruthy();
     expect(mocks.refresh).not.toHaveBeenCalled();
+    // The answer is there a moment before the dialog can be closed.
+    await waitFor(() =>
+      expect(within(asked()).getByRole('button', { name: 'Reopen lease' })).toHaveProperty(
+        'disabled',
+        false,
+      ),
+    );
     confirm('Cancel');
     press('Reopen lease');
     expect(screen.queryByText(message)).toBeNull();

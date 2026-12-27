@@ -6,10 +6,10 @@ import {
   dayBefore,
   missingRent,
   monthKey,
-  rentMonth,
-  rentStartsOn,
+  rentMonthOn,
   startOfUtcDay,
   type Cents,
+  type LeaseTerms,
   type LedgerCharge,
   type NewCharge,
   type RentSchedule,
@@ -17,7 +17,9 @@ import {
 import { missingFirstRent } from '@/lib/ledger/lease-setup';
 import { isPartRent, termLabel } from '@/lib/ledger/statement';
 import {
+  firstRent,
   homeLeases,
+  leaseTerms,
   lockLedger,
   rentSchedule,
   shareTenants,
@@ -83,8 +85,7 @@ function earlierRent(lease: HomeLease, charges: LedgerCharge[], now: Date): NewC
   const before = renewed.find(
     (other) => leaseAfter({ ...other, unit: lease.unit })?.id === own?.id,
   );
-  if (own && before && takenOver(before, own, rentStartsOn(own)).nextStart > own.startDate)
-    return [];
+  if (own && before && takenOver(before, own, firstRent(own)).nextStart > own.startDate) return [];
   const schedule = { ...rentSchedule(lease), chargedFrom: null };
   const days = first === start && !renewed.length ? missingFirstRent(schedule, charges) : null;
   return [...(days ? [days] : []), ...missingRent(schedule, charges, first, last)].sort(
@@ -96,17 +97,17 @@ function earlierRent(lease: HomeLease, charges: LedgerCharge[], now: Date): NewC
 const addedFrom = (open: NewCharge[], due: Date, now: Date) =>
   open.filter(({ dueDate }) => dueDate >= due && monthKey(dueDate) <= monthKey(now));
 
-const lastDayOf = ({ dueDate, coversThrough }: NewCharge, dueDay?: number) =>
-  coversThrough ?? rentMonth(dueDate, dueDay).until;
+const lastDayOf = ({ dueDate, coversThrough }: NewCharge, lease: LeaseTerms) =>
+  coversThrough ?? rentMonthOn(lease, dueDate).until;
 
-const startsOf = (open: NewCharge[], { rentDueDay }: { rentDueDay?: number }, now: Date) =>
+const startsOf = (open: NewCharge[], lease: LeaseTerms, now: Date) =>
   open.map((charge): RentStart => {
     const added = addedFrom(open, charge.dueDate, now);
     const last = added.at(-1);
     return {
       month: monthKey(charge.dueDate),
       due: charge.dueDate,
-      until: isPartRent(charge) ? lastDayOf(charge, rentDueDay) : null,
+      until: isPartRent(charge) ? lastDayOf(charge, lease) : null,
       adds: last
         ? {
             last: last.dueDate,
@@ -122,7 +123,7 @@ export const rentStarts = (lease: RentSchedule, charges: LedgerCharge[], now: Da
 
 /** Before the ledger begins. */
 export const earlierStarts = (lease: HomeLease, charges: LedgerCharge[], now: Date) =>
-  startsOf(earlierRent(lease, charges, now), lease, now);
+  startsOf(earlierRent(lease, charges, now), leaseTerms(lease), now);
 
 const monthLabel = ({ dueDate }: NewCharge) => termLabel(dueDate, dueDate);
 
@@ -168,7 +169,7 @@ export async function chargeFrom(
     const [first, last] = [chosen, added.at(-1) ?? chosen];
     const starts = isPartRent(first) ? formatDate(first.dueDate) : monthLabel(first);
     const ends = isPartRent(last)
-      ? formatDate(lastDayOf(last, lease.rentDueDay))
+      ? formatDate(lastDayOf(last, leaseTerms(lease)))
       : monthLabel(last);
     await recordLeaseEvents(tx, organizationId, leaseId, [
       {

@@ -105,6 +105,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('charges a manager chang
         monthlyRentCents: 185_000,
         lateFeeCents: 0,
         graceDays: 5,
+        steps: null,
         nextStart: null,
       });
       expect(await h.rent(h.leaseId)).toEqual(['2026-12-01']);

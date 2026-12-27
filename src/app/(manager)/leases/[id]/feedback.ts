@@ -1,5 +1,4 @@
 export const leaseResultMessages = {
-  terms: 'Lease terms saved.',
   notice: 'Notice recorded.',
   activated: 'Lease activated.',
   terminated: 'Lease terminated.',

@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { dateInput, nextLeaseStart, overlaps, parseLeaseDate, renewalEnd } from '@/lib/leases/core';
-import {
-  activateLease,
-  createLease,
-  renewLease,
-  terminateLease,
-  updateLeaseTerms,
-} from '@/lib/leases/service';
+import { activateLease, createLease, terminateLease } from '@/lib/leases/service';
+import { updateLeaseTerms } from '@/lib/leases/terms';
 
 const day = (value: string) => parseLeaseDate(value)!;
 const terms = {
@@ -33,7 +28,7 @@ function fakeDb() {
     lateFee: string;
     graceDays: number;
     tenants: { tenantId: string; organizationId: string; isPrimary: boolean }[];
-    unit: { property: { state: string } };
+    unit: { property: { state: string }; leases: never[] };
   }> = [];
   const unitUpdates: Array<Record<string, unknown>> = [];
   const tx = {
@@ -107,7 +102,11 @@ function fakeDb() {
           lateFee: String(data.lateFee ?? '0'),
           graceDays: Number(data.graceDays ?? 0),
           tenants: [] as { tenantId: string; organizationId: string; isPrimary: boolean }[],
-          unit: { property: { state: 'TX' } },
+          unit: { property: { state: 'TX' }, leases: [] },
+          // What the database gives every lease.
+          ...{ rentDueDay: 1, moveInFee: '0', petDeposit: '0', occupants: null, rentSteps: null },
+          ...{ prorateFirstMonth: true, prorateLastMonth: true, eSignStatus: 'NOT_SENT' },
+          ...{ monthlyFrom: null, chargedFrom: null, agreements: [] },
         };
         leases.push(created);
         return { id: created.id };
@@ -215,23 +214,6 @@ describe('lease mutations', () => {
       updateLeaseTerms('org-1', future.id, { ...terms, startDate: day('2026-12-31') }, db.client),
     ).rejects.toMatchObject({ field: 'startDate' });
     expect(db.leases).toHaveLength(3);
-  });
-
-  it('renews into a draft for the same unit and tenants with the next annual term', async () => {
-    const db = fakeDb();
-    const original = await createLease('org-1', 'unit-1', 'tenant-1', terms, 'ACTIVE', db.client);
-    const renewal = await renewLease('org-1', original.id, undefined, db.client);
-    const row = db.leases.find((l) => l.id === renewal.id)!;
-    expect(row).toMatchObject({
-      status: 'DRAFT',
-      unitId: 'unit-1',
-      tenants: [{ tenantId: 'tenant-1', isPrimary: true }],
-    });
-    expect(dateInput(row.startDate)).toBe('2027-01-01');
-    expect(dateInput(row.endDate)).toBe('2027-12-31');
-    await expect(
-      renewLease('org-1', original.id, { ...terms, startDate: day('2026-12-01') }, db.client),
-    ).rejects.toMatchObject({ field: 'startDate' });
   });
 
   it('terminates an active lease, truncates its end and releases the unit', async () => {

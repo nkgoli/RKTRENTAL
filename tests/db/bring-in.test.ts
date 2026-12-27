@@ -19,7 +19,8 @@ import {
 import type { PastLease, SignedLease } from '@/lib/leases/bring-in-fields';
 import { chargeFrom, earlierStarts } from '@/lib/leases/monthly';
 import { loadPapers } from '@/lib/leases/paper';
-import { terminateLease, updateLeaseTerms, type Terms } from '@/lib/leases/service';
+import { terminateLease, type Terms } from '@/lib/leases/service';
+import { updateLeaseTerms } from '@/lib/leases/terms';
 import { loadStay } from '@/lib/leases/tenancy';
 import { loadCollectionSeries } from '@/lib/returns/collected';
 import { loadTenantPayView } from '@/lib/tenant-pay';

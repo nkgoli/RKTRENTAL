@@ -14,15 +14,6 @@
   outline: 3px solid var(--design-primary);
   outline-offset: 3px;
 }
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* Status strip: lease and e-sign pills, then where today falls in the term. */
 .strip {
   display: flex;
@@ -146,7 +137,8 @@
 .past {
   color: var(--late);
 }
-.figures dd span {
+.figures dd > span {
+  display: block;
   color: var(--design-muted);
   font-size: 13px;
   line-height: 18px;
@@ -180,6 +172,10 @@
   display: block;
   color: var(--design-muted);
   font-size: 13px;
+}
+.planned button {
+  font-size: 13px;
+  line-height: 18px;
 }
 /* The lease, with signatures, terms and actions beside it. On a phone those come first. */
 .agreement {
@@ -275,11 +271,6 @@
 .endings .ending:hover {
   background: var(--rr-bad-bg);
 }
-.formNote {
-  margin: 0;
-  color: var(--rr-warn);
-}
-
 /* Overview side column: Terms, Tenants, Unit and Documents as one card. */
 .details {
   padding: 0;
@@ -331,7 +322,7 @@
 .unit p {
   margin: 0;
 }
-/* "Edit terms" / "Record notice": opening swaps the card's facts for the form. */
+/* "Record notice": opening swaps the card's facts for the form. */
 .disclosure {
   min-width: 0;
 }
@@ -377,34 +368,6 @@
 .formActions .apart {
   margin: 0 auto 0 -13px;
 }
-/* "$" prefix and "days" suffix adornments inside the input. */
-.adorned {
-  position: relative;
-  display: block;
-}
-.prefix,
-.suffix {
-  position: absolute;
-  top: 50%;
-  color: var(--design-muted);
-  font-size: 15px;
-  font-weight: 400;
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-.prefix {
-  left: 14px;
-}
-.suffix {
-  right: 14px;
-}
-:global(.field) .adorned:has(.prefix) > input:not([type='file']):not([type='checkbox']) {
-  padding-left: 30px;
-}
-:global(.field) .adorned:has(.suffix) > input:not([type='file']):not([type='checkbox']) {
-  padding-right: 56px;
-}
-
 /* Lease documents: groups of file rows. */
 .documentGroups {
   display: grid;

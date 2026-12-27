@@ -5,10 +5,14 @@ import { storedDraft } from '@/lib/lease-create/lease-terms';
 import {
   computeBalance,
   dayBefore,
+  dueDayOn,
   isLeaseRent,
   onItsWay,
-  rentMonth,
+  rentMonthOn,
+  rentOn,
+  rentTerms,
   toCents,
+  type Cents,
 } from '@/lib/ledger/core';
 import { toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
 import { formatDate } from '@/lib/properties/format';
@@ -191,6 +195,7 @@ const shown = {
   eSignStatus: true,
   monthlyRent: true,
   rentDueDay: true,
+  rentSteps: true,
   chargedFrom: true,
   deposit: true,
   lateFee: true,
@@ -232,15 +237,14 @@ async function settledUntil(client: PrismaClient, organizationId: string, lease:
   );
   const days = allocations.flatMap(({ charge, paidCents }) =>
     isLeaseRent(charge) && paidCents > 0
-      ? [charge.coversThrough ?? rentMonth(charge.dueDate, lease.rentDueDay).until]
+      ? [charge.coversThrough ?? rentMonthOn(rentTerms(lease), charge.dueDate).until]
       : [],
   );
   if (lease.chargedFrom) days.push(dayBefore(lease.chargedFrom));
   return days.length ? new Date(Math.max(...days.map(Number))) : null;
 }
 
-const plain = (amount: { toString(): string }) =>
-  String(toCents(amount) / 100).replace(/\.(\d)$/, '.$10');
+const plain = (cents: Cents) => String(cents / 100).replace(/\.(\d)$/, '.$10');
 
 /** The leases of a home that a file can belong to, and what the next one begins with. */
 export async function loadPapers(
@@ -264,17 +268,19 @@ export async function loadPapers(
   if (!current) return { current: null, next: open(next), draft: open(draft), terms: null };
   const leaving = Boolean(current.noticeGivenAt || current.moveOutDate);
   const settled = await settledUntil(client, organizationId, current);
+  const start = leaving ? freeAfter(current, now) : startAfter(current, now);
+  const rent = rentTerms(current);
   return {
     current: open(current),
     next: open(next),
     draft: open(draft),
     terms: {
       tenants: leaving ? [] : current.tenants.map(({ tenant }) => tenant),
-      startDate: dateInput(leaving ? freeAfter(current, now) : startAfter(current, now)),
-      rent: plain(current.monthlyRent),
-      rentDueDay: current.rentDueDay,
-      deposit: plain(current.deposit),
-      lateFee: plain(current.lateFee),
+      startDate: dateInput(start),
+      rent: plain(rentOn(rent, start)),
+      rentDueDay: dueDayOn(rent, start),
+      deposit: plain(toCents(current.deposit)),
+      lateFee: plain(toCents(current.lateFee)),
       graceDays: current.graceDays,
       settledUntil: settled && dateInput(settled),
     },

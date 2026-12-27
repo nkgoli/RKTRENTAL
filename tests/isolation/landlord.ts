@@ -26,6 +26,7 @@ import {
 import { bringInLease } from '@/lib/leases/bring-in';
 import { signedOnPaper } from '@/lib/leases/paper';
 import { activateLease } from '@/lib/leases/service';
+import { updateLeaseTerms } from '@/lib/leases/terms';
 import { sendOffer } from '@/lib/leasing/offers';
 import { chooseApplicant } from '@/lib/leasing/applicants';
 import { addMonths, ensureRentCharges, monthKey } from '@/lib/ledger';
@@ -369,6 +370,11 @@ export async function completeLandlord(
     by,
     { client, now },
   );
+  // Soon, it is more.
+  await updateLeaseTerms(organizationId, elsewhere, { monthlyRent: amount(1_750) }, client, now, {
+    from: first(2),
+    actorName: by,
+  });
   await client.leaseEvent.create({
     data: {
       ...own,

@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   chargeFrom: vi.fn(),
-  edit: vi.fn(),
   terminate: vi.fn(),
   removeNotice: vi.fn(),
   refresh: vi.fn(),
@@ -17,23 +16,14 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }
 vi.mock('@/app/(manager)/leases/ending-actions', () => ({
   removeNoticeAction: mocks.removeNotice,
 }));
-vi.mock('@/app/(manager)/leases/actions', () => ({
-  chargeFromAction: mocks.chargeFrom,
-  saveLeaseAction: vi.fn(),
-}));
+vi.mock('@/app/(manager)/leases/actions', () => ({ chargeFromAction: mocks.chargeFrom }));
 vi.mock('@/app/(manager)/leases/[id]/actions', () => ({
   activateDetailLeaseAction: vi.fn(),
-  editDetailTermsAction: mocks.edit,
   recordDetailNoticeAction: vi.fn(),
   terminateDetailLeaseAction: mocks.terminate,
 }));
 
-import {
-  EditTermsForm,
-  FormDisclosure,
-  LeaseStatusActions,
-  NoticeForm,
-} from '@/app/(manager)/leases/LeaseForms';
+import { FormDisclosure, LeaseStatusActions, NoticeForm } from '@/app/(manager)/leases/LeaseForms';
 import { RentStartButton, UnchargedRent } from '@/app/(manager)/leases/[id]/RentStart';
 import { ToastProvider } from '@/components/ui';
 import type { RentStart } from '@/lib/leases/monthly';
@@ -257,35 +247,6 @@ describe('a notice', () => {
   });
 });
 
-describe('the terms of a lease without an end', () => {
-  const values = {
-    startDate: '2026-10-15',
-    endDate: '2026-10-31',
-    monthlyRent: '1850',
-    deposit: '1850',
-    lateFee: '75',
-    graceDays: 5,
-  };
-  const end = () => document.querySelector<HTMLInputElement>('input[name="endDate"]')!;
-
-  it('have no end date to fill in, and keep the first month closed where it starts', () => {
-    render(<EditTermsForm leaseId="l1" values={values} monthlyDueDay={5} />);
-    expect(screen.queryByLabelText('End date')).toBeNull();
-    // Saving anything else leaves the dates that were signed.
-    expect([end().type, end().value]).toEqual(['hidden', '2026-10-31']);
-    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-11-10' } });
-    expect(end().value).toBe('2026-12-04');
-    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-10-15' } });
-    expect(end().value).toBe('2026-10-31');
-  });
-
-  it('have one like before where it says something', () => {
-    render(<EditTermsForm leaseId="l1" values={values} />);
-    expect(screen.getByLabelText('End date')).toHaveProperty('value', '2026-10-31');
-    expect(end().type).toBe('date');
-  });
-});
-
 describe('typing before the page has loaded its script', () => {
   /** The page as it arrives, filled in, and then with its script. */
   const typedInto = async (form: ReactElement, typed: Record<string, string>) => {
@@ -303,25 +264,6 @@ describe('typing before the page has loaded its script', () => {
       },
     };
   };
-
-  it('changes the terms of a lease', async () => {
-    const values = {
-      ...{ startDate: '2026-10-15', endDate: '2027-10-14', monthlyRent: '1850', deposit: '1850' },
-      ...{ lateFee: '75', graceDays: 5 },
-    };
-    const { field, done } = await typedInto(<EditTermsForm leaseId="l1" values={values} />, {
-      monthlyRent: '1900',
-      graceDays: '3',
-    });
-    // Another change doesn't bring the old ones back.
-    fireEvent.change(field('lateFee'), { target: { value: '60' } });
-    expect(
-      ['startDate', 'endDate', 'monthlyRent', 'deposit', 'lateFee', 'graceDays'].map(
-        (name) => field(name).value,
-      ),
-    ).toEqual(['2026-10-15', '2027-10-14', '1900', '1850', '60', '3']);
-    await done();
-  });
 
   it('changes when a tenant gave notice', async () => {
     const { field, done } = await typedInto(

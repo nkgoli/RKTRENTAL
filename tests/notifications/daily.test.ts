@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  rents: vi.fn(async () => {}),
   organizations: vi.fn(),
   settings: vi.fn(),
   channel: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock('@/lib/mail/channel', () => ({
   mailChannel: mocks.channel,
   sessionChannel: mocks.request,
 }));
+vi.mock('@/lib/leases/steps', () => ({ beginRentChanges: mocks.rents }));
 vi.mock('@/lib/payments/accounts', () => ({ askAboutAccounts: mocks.accounts }));
 vi.mock('@/lib/payments/methods', () => ({ askAboutMethods: mocks.methods }));
 vi.mock('@/lib/ledger/unanswered', () => ({ askAboutPayments: mocks.bank }));
@@ -104,13 +106,14 @@ it('looks a minute after the start and then every hour, one round at a time', as
   finish();
 });
 
-it('pays, then adds late fees, and writes to people once both are done; costs come last', async () => {
+it('begins with the rent of the day, pays, adds late fees, then writes to people; costs come last', async () => {
   vi.useFakeTimers({ now: at('16:00:00') });
   const steps: string[] = [];
   const breaks = (step: string) => async () => {
     steps.push(step);
     throw new Error(`${step} are down`);
   };
+  mocks.rents.mockImplementationOnce(breaks('rents'));
   mocks.accounts.mockImplementationOnce(breaks('accounts'));
   mocks.methods.mockImplementationOnce(breaks('methods'));
   mocks.bank.mockImplementationOnce(breaks('payments'));
@@ -126,6 +129,7 @@ it('pays, then adds late fees, and writes to people once both are done; costs co
   await vi.advanceTimersByTimeAsync(60_000);
   // One that fails doesn't stop the others, and all are tried again an hour later.
   expect(steps).toEqual([
+    'rents',
     'accounts',
     'methods',
     'payments',
@@ -138,10 +142,10 @@ it('pays, then adds late fees, and writes to people once both are done; costs co
     'house rules',
     'costs',
   ]);
-  expect(errors).toHaveBeenCalledTimes(11);
+  expect(errors).toHaveBeenCalledTimes(12);
   await vi.advanceTimersByTimeAsync(3_600_000);
-  const { accounts, methods, bank, autopay, fees, organizations, costs } = mocks;
-  for (const step of [accounts, methods, bank, autopay, fees, organizations, costs])
+  const { rents, accounts, methods, bank, autopay, fees, organizations, costs } = mocks;
+  for (const step of [rents, accounts, methods, bank, autopay, fees, organizations, costs])
     expect(step).toHaveBeenCalledTimes(2);
   for (const step of [mocks.deposits, mocks.repairs, mocks.messages, mocks.rules])
     expect(step).toHaveBeenCalledTimes(2);
@@ -151,6 +155,7 @@ it('takes nobody’s rent and writes to nobody at night', async () => {
   vi.useFakeTimers({ now: at('14:30:00') });
   startDailyNotices();
   await vi.advanceTimersByTimeAsync(60_000);
+  expect(mocks.rents).toHaveBeenCalledTimes(1);
   expect(mocks.fees).toHaveBeenCalledTimes(1);
   const byDay = [mocks.autopay, mocks.deposits, mocks.repairs, mocks.messages, mocks.rules];
   for (const step of byDay) expect(step).not.toHaveBeenCalled();

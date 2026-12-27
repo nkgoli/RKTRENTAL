@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   find: vi.fn(),
   redirect: vi.fn(),
   notFound: vi.fn(),
-  terms: vi.fn(),
   notice: vi.fn(),
   activate: vi.fn(),
   terminate: vi.fn(),
@@ -15,14 +14,12 @@ vi.mock('@/lib/auth/access', () => ({ requireArea: mocks.manager }));
 vi.mock('@/lib/db/client', () => ({ db: { lease: { findFirst: mocks.find } } }));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect, notFound: mocks.notFound }));
 vi.mock('@/app/(manager)/leases/actions', () => ({
-  editTermsAction: mocks.terms,
   recordNoticeAction: mocks.notice,
   activateLeaseAction: mocks.activate,
   terminateLeaseAction: mocks.terminate,
 }));
 
 import {
-  editDetailTermsAction,
   recordDetailNoticeAction,
   activateDetailLeaseAction,
   terminateDetailLeaseAction,
@@ -43,13 +40,12 @@ beforeEach(() => {
   mocks.notFound.mockImplementation(() => {
     throw new Error('not found');
   });
-  for (const action of [mocks.terms, mocks.notice, mocks.activate, mocks.terminate])
+  for (const action of [mocks.notice, mocks.activate, mocks.terminate])
     action.mockResolvedValue({ ok: true });
 });
 
 describe('lease action completion', () => {
   it.each([
-    [editDetailTermsAction, mocks.terms, 'terms'],
     [recordDetailNoticeAction, mocks.notice, 'notice'],
     [activateDetailLeaseAction, mocks.activate, 'activated'],
     [terminateDetailLeaseAction, mocks.terminate, 'terminated'],
@@ -97,7 +93,7 @@ describe('authorized lease result route', () => {
   });
 
   it('returns uncached non-Flight content for the authorized internal request', async () => {
-    const response = await GET(request('saved=terms&scope=unit', true), params());
+    const response = await GET(request('saved=notice&scope=unit', true), params());
     expect(response.status).toBe(204);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(response.headers.get('Vary')).toBe('RSC');
@@ -113,13 +109,13 @@ describe('authorized lease result route', () => {
     async (scope, prefix) => {
       const response = await GET(
         request(
-          `scope=${scope}&saved=terms&propertyId=wrong&unitId=wrong&returnTo=https://untrusted.example`,
+          `scope=${scope}&saved=notice&propertyId=wrong&unitId=wrong&returnTo=https://untrusted.example`,
         ),
         params(),
       );
       expect(response.status).toBe(303);
       expect(response.headers.get('Location')).toBe(
-        `/leases/lease-1?${prefix}tab=agreement&saved=terms#edit-terms`,
+        `/leases/lease-1?${prefix}tab=agreement&saved=notice#lease-notice`,
       );
       expect(response.headers.get('Cache-Control')).toBe('no-store');
     },

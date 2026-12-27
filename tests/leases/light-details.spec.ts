@@ -1,7 +1,15 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { updateLeaseTerms } from '../../src/lib/leases/terms';
 import { fits, signInTo } from '../lease-create/editor';
 import { days, inputDate, shortDate } from '../support/sample-lease';
-import { db, fixtureId, prepareLightFixtures, propertyId, term } from './light-fixtures';
+import {
+  db,
+  fixtureId,
+  organizationId,
+  prepareLightFixtures,
+  propertyId,
+  term,
+} from './light-fixtures';
 
 test.describe.configure({ timeout: 60_000 });
 const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF\n');
@@ -11,7 +19,7 @@ const lease = (state: string) => db.lease.findUniqueOrThrow({ where: { id: fixtu
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Lease sections' });
 const card = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 
-/** A saved form answers with a real page load, so the page never shows old terms. */
+/** A saved form answers with a real page load, so the page never shows what was there before. */
 async function submits(page: Page, button: Locator, saved: string) {
   const result = page.waitForResponse(
     (response) =>
@@ -71,9 +79,10 @@ for (const width of [1280, 390]) {
     test('terms are checked, saved and shown again', async ({ page }) => {
       await signInTo(page, route('terminate'));
       const terms = card(page, 'Terms');
-      await terms.getByText('Edit terms', { exact: true }).click();
-      const form = page.getByRole('form', { name: 'Edit lease terms' });
-      const end = form.getByLabel('End date');
+      const edit = terms.getByRole('button', { name: 'Edit terms', exact: true });
+      await edit.click();
+      const form = page.getByRole('dialog', { name: 'Edit terms' });
+      const end = form.getByLabel('Ends');
       const tooEarly = inputDate(days.before(term.startDate, 1));
       await end.fill(tooEarly);
       await page.route('**/leases/light-detail-terminate?**', async (request) => {
@@ -85,31 +94,34 @@ for (const width of [1280, 390]) {
       const saving = form.getByRole('button', { name: 'Saving…' });
       await expect(saving).toBeDisabled();
       await expect(saving).toHaveAttribute('aria-busy', 'true');
-      await expect(form.getByText('End date must be on or after start date.')).toBeVisible();
+      const early = form.getByText('This is before it starts.');
+      await expect(early).toBeVisible();
       await page.unroute('**/leases/light-detail-terminate?**');
       await expect(end).toHaveValue(tooEarly);
       await expect(end).toHaveAttribute('aria-invalid', 'true');
-      await expect(end).toHaveAttribute('aria-describedby', /endDate-error/);
+      await expect(end).toHaveAttribute('aria-describedby', (await early.getAttribute('id'))!);
+      await expect(end).toBeFocused();
       await fits(page);
 
       const rent = width === 390 ? 1925 : 1900;
       await end.fill(inputDate(term.endDate));
-      await form.getByLabel('Monthly rent').fill(String(rent));
-      await submits(page, form.getByRole('button', { name: 'Save' }), 'terms');
-      await expect(form.getByRole('status')).toHaveText('Lease terms saved.');
+      await form.getByLabel('Each month').fill(String(rent));
+      await form.getByLabel('Counts from').selectOption({ label: 'The start' });
+      await form.getByRole('button', { name: 'Save' }).click();
+      // The rent that was charged so far changes with it.
+      await expect(form.getByText(/^Owed today: \$[\d,]+ → \$[\d,]+$/)).toBeVisible();
+      expect(Number((await lease('terminate')).monthlyRent)).toBe(1850);
+      await form.getByRole('button', { name: 'Confirm' }).click();
+      await expect(page.getByText('Terms saved')).toBeVisible();
+      await expect(form).toBeHidden();
+      await expect(edit).toBeFocused();
       expect(Number((await lease('terminate')).monthlyRent)).toBe(rent);
-      await form.getByRole('button', { name: 'Done' }).click();
       await expect(terms).toContainText(`$${rent.toLocaleString('en-US')} on the 1st`);
-      await db.lease.update({
-        where: { id: fixtureId('terminate') },
-        data: { monthlyRent: 1850 },
-      });
+      await updateLeaseTerms(organizationId, fixtureId('terminate'), { monthlyRent: '1850' }, db);
     });
 
     test('notice is checked, saved and shown again', async ({ page }) => {
       await signInTo(page, route('active'));
-      // Terms everyone has signed are changed by a renewal, not here.
-      await expect(page.getByText('Edit terms', { exact: true })).toHaveCount(0);
       const notice = card(page, 'Notice');
       await notice.getByText(/^(Record|Update) notice$/).click();
       const form = page.getByRole('form', { name: 'Notice and move-out' });
@@ -289,11 +301,11 @@ test('a draft starts only on a free unit, and ending a lease is asked first', as
 });
 
 test('only a manager reaches a saved result, and only for a lease they have', async ({ page }) => {
-  await page.goto('/leases/light-detail-active/result?saved=terms&scope=unit');
+  await page.goto('/leases/light-detail-active/result?saved=notice&scope=unit');
   await expect(page).toHaveURL(/\/sign-in\?/);
   await signInTo(page, '/leases');
   const missing = await page.request.get(
-    '/leases/not-a-review-lease/result?saved=terms&scope=unit',
+    '/leases/not-a-review-lease/result?saved=notice&scope=unit',
   );
   expect(missing.status()).toBe(404);
 });

@@ -5,7 +5,7 @@ import { coerceDraft, homeFields, settle } from './draft-model';
 import { namesInOrder } from './format';
 import { contextFromDraft, createTermsSnapshot } from './templates';
 import type { WizardDraft } from './types';
-import { endOptionDates, validateReview } from './validation';
+import { endOptionDates, optionsFor, validateReview } from './validation';
 
 /**
  * A lease keeps its numbers in columns, its people and home in their own records, and its wording
@@ -62,6 +62,7 @@ type Columns = Pick<
   LeaseRecords,
   | 'startDate'
   | 'endDate'
+  | 'term'
   | 'monthlyRent'
   | 'deposit'
   | 'lateFee'
@@ -80,12 +81,13 @@ export function withColumns(draft: WizardDraft, lease: Columns): WizardDraft {
   const charged = (stored: Money) => Number(stored.toString()) > 0;
   const startDate = dateInput(lease.startDate);
   const endDate = dateInput(lease.endDate);
-  const monthly = draft.endOption === 'month-to-month';
+  const monthly = lease.term === 'MONTHLY';
   const fullYear = endOptionDates(startDate).fullYear === endDate;
+  const options = optionsFor(draft.options, lease.term);
   const next = settle({
     ...draft,
     startDate,
-    endOption: monthly ? draft.endOption : fullYear ? 'full-year' : 'custom',
+    endOption: monthly ? 'month-to-month' : fullYear ? 'full-year' : 'custom',
     customEndDate: monthly || fullYear ? '' : endDate,
     monthlyRent: amount(lease.monthlyRent),
     deposit: amount(lease.deposit),
@@ -100,9 +102,9 @@ export function withColumns(draft: WizardDraft, lease: Columns): WizardDraft {
     petDepositEnabled: charged(lease.petDeposit),
     petDeposit: charged(lease.petDeposit) ? amount(lease.petDeposit) : draft.petDeposit,
     options:
-      charged(lease.petDeposit) && !draft.options.includes('pets-allowed')
-        ? [...draft.options, 'pets-allowed']
-        : draft.options,
+      charged(lease.petDeposit) && !options.includes('pets-allowed')
+        ? [...options, 'pets-allowed']
+        : options,
     occupants: lease.occupants ?? '',
   });
   // A month-to-month lease has no end date to state; its column only closes its first month.

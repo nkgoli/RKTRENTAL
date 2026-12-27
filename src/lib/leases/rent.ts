@@ -1,13 +1,21 @@
+import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from '@prisma/client';
 import { fitLateFees } from '@/lib/ledger/automatic-fees';
 import {
   centsToDecimal,
+  chargeData,
   computeBalance,
+  isLeaseRent,
+  missingRent,
+  monthKey,
   onItsWay,
+  rentFrom,
+  rentMonthOn,
   rentToChange,
   type LedgerCharge,
   type RentSchedule,
 } from '@/lib/ledger/core';
+import { repriced, type Repricing } from '@/lib/ledger/reprice';
 import { homeState, lockLedger, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
 import {
   chargeOf,
@@ -18,19 +26,22 @@ import {
   type RentRow,
   type TakenRent,
 } from '@/lib/ledger/taken';
+import { formatDate } from '@/lib/properties/format';
+import { LeaseServiceError } from './error';
 
 /**
  * Brings rent that a lease has been charged already in line with how long it runs by now. Unpaid rent
  * for after its last day comes off, with the late fees for it, and its last month is cut to the days it
  * runs. Rent that is paid for later days stays, and is what this returns. The lease keeps what came off:
  * each time all of that is put back first, so another last day counts as if it had been the only one.
- * With `from`, only rent for that day or later is looked at, and nothing is put back.
+ * With `from`, only rent for that day or later is looked at, and nothing is put back. With `change`, it
+ * asks for another rent than it did, and the charges follow (`repriced`).
  */
 export async function fitRent(
   tx: Prisma.TransactionClient,
   organizationId: string,
   lease: RentSchedule,
-  { from, now = new Date() }: { from?: Date; now?: Date } = {},
+  { from, change, now = new Date() }: { from?: Date; change?: Repricing; now?: Date } = {},
 ): Promise<LedgerCharge[]> {
   await lockLedger(tx, organizationId, lease.id);
   const where = { organizationId, leaseId: lease.id };
@@ -45,7 +56,18 @@ export async function fitRent(
   const earlier = (kept?.takenRent ?? []) as TakenRent[];
   const state = kept?.unit.property.state ?? null;
   const rows = charges.flatMap((charge) => rentRow(charge) ?? []);
-  const full = from ? rows : withTaken({ ...lease, state }, earlier, rows, now);
+  // It comes back the way it was charged, and is what the lease asks for after that.
+  const { rentDueDay, steps, chargedFrom } = change?.was ?? lease;
+  const charged = { ...lease, rentDueDay, steps, chargedFrom, state };
+  const all = from ? rows : withTaken(charged, earlier, rows, now);
+  const { rows: full, stuck } = change
+    ? repriced({ ...lease, state }, all, change, now)
+    : { rows: all, stuck: null };
+  if (stuck)
+    throw new LeaseServiceError(
+      `Rent from ${formatDate(new Date(stuck.dueDate))} was changed by hand. Set it back first.`,
+      'rentDueDay',
+    );
   const known = new Map(rows.map((row) => [row.id, row]));
   const { gone, cut, paid } = rentToChange(
     lease,
@@ -97,16 +119,18 @@ async function writeRows(
   const back = rows.filter(({ id }) => !stored.has(id));
   const other = rows.filter((row) => {
     const was = stored.get(row.id);
-    return was && (was.amount !== row.amount || was.coversThrough !== row.coversThrough);
+    return was && !isDeepStrictEqual(was, row);
   });
   if (gone.length) await tx.charge.deleteMany({ where: { ...where, id: { in: gone } } });
-  for (const { id, amount, originalAmount, coversThrough } of other)
+  for (const { id, amount, originalAmount, dueDate, coversThrough, createdAt } of other)
     await tx.charge.update({
       where: { id },
       data: {
         amount,
         originalAmount,
+        dueDate: new Date(dueDate),
         coversThrough: coversThrough && new Date(coversThrough),
+        createdAt: new Date(createdAt),
       },
     });
   if (back.length)
@@ -121,9 +145,48 @@ async function writeRows(
   return gone.length + other.length + back.length > 0;
 }
 
+/** Whether a lease was charged rent for a day. */
+export async function isRentCharged(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  lease: RentSchedule,
+  day: Date,
+): Promise<boolean> {
+  const where = { organizationId, leaseId: lease.id, kind: 'RENT', dueDate: { lte: day } } as const;
+  const charges = await tx.charge.findMany({ where });
+  return charges
+    .map(toLedgerCharge)
+    .some(
+      (charge) =>
+        isLeaseRent(charge) &&
+        (charge.coversThrough ?? rentMonthOn(lease, charge.dueDate).until) >= day,
+    );
+}
+
+/**
+ * Charges the days gone by that a lease runs through by now and did not before, as where its end was
+ * put right. Nothing from before its first charge: nobody is asked for months from before the app.
+ */
+export async function addRentSince(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  lease: RentSchedule,
+  { was, now }: { was: RentSchedule; now: Date },
+): Promise<void> {
+  const where = { organizationId, leaseId: lease.id, kind: 'RENT' } as const;
+  const charges = (await tx.charge.findMany({ where, orderBy: { dueDate: 'asc' } }))
+    .map(toLedgerCharge)
+    .filter(isLeaseRent);
+  if (!charges.length) return;
+  const data = missingRent(lease, charges, monthKey(charges[0].dueDate), monthKey(now))
+    .filter(({ dueDate }) => dueDate <= now && !rentFrom(was, dueDate))
+    .map((rent) => ({ ...chargeData(organizationId, rent), createdAt: now }));
+  if (data.length) await tx.charge.createMany({ data });
+}
+
 /**
  * The deposit and the fees of a lease are due on its first day. If that is another one now, so are
- * they, except for what is paid.
+ * they, except for what is paid, and for what was asked for later (`changeSetupCharges`).
  */
 export async function moveSetupCharges(
   tx: Prisma.TransactionClient,
@@ -141,7 +204,9 @@ export async function moveSetupCharges(
     onItsWay(payments.map(toLedgerPayment)),
   );
   const open = allocations.flatMap(({ charge: { id, description, amountCents }, paidCents }) =>
-    description?.startsWith('setup:') && (paidCents < amountCents || !amountCents) ? [id!] : [],
+    /^setup:[^:]+:[^:]+$/.test(description ?? '') && (paidCents < amountCents || !amountCents)
+      ? [id!]
+      : [],
   );
   if (open.length)
     await tx.charge.updateMany({

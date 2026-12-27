@@ -67,6 +67,7 @@ export async function loadPropertyWorkspaceReturns(
             select: {
               unitId: true,
               monthlyRent: true,
+              rentSteps: true,
               startDate: true,
               endDate: true,
               term: true,

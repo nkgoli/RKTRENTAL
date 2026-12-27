@@ -107,6 +107,7 @@ const COLUMN: Record<string, Whose> = {
   'Tenant.emergencyContactPhone': LEASING,
   'Tenant.emergencyContactRelationship': LEASING,
   'Lease.monthlyRent': RENT,
+  'Lease.rentSteps': RENT,
   'Lease.deposit': RENT,
   'Lease.lateFee': RENT,
   'Lease.moveInFee': RENT,

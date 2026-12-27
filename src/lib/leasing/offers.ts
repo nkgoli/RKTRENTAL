@@ -81,6 +81,7 @@ const about = {
   endDate: true,
   term: true,
   rentDueDay: true,
+  rentSteps: true,
   moveOutDate: true,
   unit: {
     select: {

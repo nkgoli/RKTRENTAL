@@ -25,8 +25,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   query.set('tab', 'agreement');
   const saved = leaseResult(request.nextUrl.searchParams.get('saved'));
   if (saved) query.set('saved', saved);
-  const anchor =
-    saved === 'terms' ? 'edit-terms' : saved === 'notice' ? 'lease-notice' : 'lease-agreement';
+  const anchor = saved === 'notice' ? 'lease-notice' : 'lease-agreement';
   return new NextResponse(null, {
     status: 303,
     headers: {

@@ -120,6 +120,10 @@ const lease = () => ({
   monthlyRentCents: 198_000,
   depositCents: 120_000,
   rentDueDay: 3,
+  rentChanges: [] as unknown[],
+  lateFeeCents: 0,
+  graceDays: 0,
+  whenSigned: {},
   coTenants: [] as string[],
   occupants: [] as string[],
   notice: null as unknown,
@@ -652,6 +656,49 @@ describe('a tenant’s lease', () => {
       seeLease({ ...lease(), term: { ...term, monthly: day(from) } }).then(wordsOf);
     expect(await monthly('2026-07-01')).toContain('TermMonth to monthSince Jul 1, 2026');
     expect(await monthly('2027-01-01')).toContain('TermMonth to monthFrom Jan 1, 2027');
+  });
+
+  it('says what changes about the rent, and when it is late', async () => {
+    const change = (from: string, rentCents: number | null, dueDay: number | null) => ({
+      ...{ from: day(from), rentCents, dueDay },
+    });
+    const view = {
+      ...lease(),
+      rentChanges: [change('2026-12-03', 205_000, null), change('2027-02-03', null, 5)],
+      ...{ lateFeeCents: 7_500, graceDays: 5 },
+    };
+    expect(wordsOf(await seeLease(view))).toContain(
+      [
+        'Rent$1,980 a monthDue on the 3rd',
+        ...['From Dec 3, 2026: $2,050', 'From Feb 3, 2027: due on the 5th'],
+        'TermJan 1, 2026 – Dec 31, 2026',
+        'Late fee$75After 5 days',
+        'Deposit$1,200',
+      ].join(''),
+    );
+    const at = (graceDays: number) => seeLease({ ...view, graceDays }).then(wordsOf);
+    expect(await at(1)).toContain('Late fee$75After 1 day');
+    expect(await at(0)).toContain('Late fee$75After the due day');
+  });
+
+  it('says what they signed where that was another thing', async () => {
+    const whenSigned = {
+      term: 'When signed: Jan 1, 2026 – Jun 30, 2026',
+      rent: 'When signed: $1,900',
+      lateFee: 'When signed: $50 after 5 days',
+      deposit: 'When signed: $1,000',
+      occupants: 'When signed: Small Child',
+    };
+    expect(wordsOf(await seeLease({ ...lease(), whenSigned }))).toContain(
+      [
+        `Rent$1,980 a monthDue on the 3rd${whenSigned.rent}`,
+        `TermJan 1, 2026 – Dec 31, 2026${whenSigned.term}`,
+        // Nothing is asked for late rent by now, and nobody else lives there.
+        `Late feeNone${whenSigned.lateFee}`,
+        `Deposit$1,200${whenSigned.deposit}`,
+        `OccupantsLive Tenant${whenSigned.occupants}`,
+      ].join(''),
+    );
   });
 
   it('puts what is out for signing first, and the other leases last', async () => {

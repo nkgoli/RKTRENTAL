@@ -17,11 +17,11 @@ import {
   lock,
   missingRent,
   monthKey,
+  monthStart,
   onItsWay,
   ONE_AT_A_TIME,
   owedCharges,
   planRentCharges,
-  rentDueDate,
   rentSchedule,
   settledCents,
   startOfUtcDay,
@@ -235,9 +235,7 @@ function nextRent({ lease, ledger }: Pick<Account, 'lease' | 'ledger'>, now: Dat
   const terms = rentSchedule(lease);
   const month = monthKey(now);
   return [month, addMonths(month, 1)]
-    .flatMap((key) =>
-      planRentCharges(terms, ledger.charges, ledger.payments, rentDueDate(key, terms.rentDueDay)),
-    )
+    .flatMap((key) => planRentCharges(terms, ledger.charges, ledger.payments, monthStart(key)))
     .find(({ dueDate }) => !lease.moveOutDate || dueDate <= lease.moveOutDate);
 }
 

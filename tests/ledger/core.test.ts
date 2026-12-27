@@ -29,6 +29,7 @@ const lease: RentSchedule = {
   monthlyRentCents: 185000,
   lateFeeCents: 7500,
   graceDays: 5,
+  steps: null,
   status: 'ACTIVE',
   term: 'FIXED',
   nextStart: null,

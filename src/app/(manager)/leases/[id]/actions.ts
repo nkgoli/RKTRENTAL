@@ -3,7 +3,6 @@
 import { redirect } from 'next/navigation';
 import {
   activateLeaseAction,
-  editTermsAction,
   recordNoticeAction,
   terminateLeaseAction,
   type LeaseFormState,
@@ -26,10 +25,6 @@ async function complete(
   // A non-Flight result completes the navigation when the production client
   // cannot apply the updated action tree. Invalid input stays in the form.
   redirect(`/leases/${id}/result?${query}`);
-}
-
-export async function editDetailTermsAction(previous: LeaseFormState, form: FormData) {
-  return complete(editTermsAction, 'terms', previous, form);
 }
 
 export async function recordDetailNoticeAction(previous: LeaseFormState, form: FormData) {

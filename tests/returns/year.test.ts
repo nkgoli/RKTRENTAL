@@ -196,6 +196,7 @@ describe('what is known of the next months', () => {
   const lease = (over: Partial<RunningLease> = {}): RunningLease => ({
     unitId: 'a',
     monthlyRent: '2000.00',
+    rentSteps: null,
     startDate: d('2026-03-01'),
     endDate: d('2027-02-28'),
     term: 'FIXED',

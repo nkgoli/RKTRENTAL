@@ -17,7 +17,7 @@ import {
   stayWith,
   type StayLease,
 } from '@/lib/leases/tenancy';
-import { centsToDecimal, startOfUtcDay, toCents, type Cents } from '@/lib/ledger/core';
+import { centsToDecimal, readSteps, startOfUtcDay, toCents, type Cents } from '@/lib/ledger/core';
 import { lock, ONE_AT_A_TIME, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
 import { removeStored } from '@/lib/storage/remove';
 import type { StorageAdapter } from '@/lib/storage/types';
@@ -55,6 +55,7 @@ const DAY_MS = 86_400_000;
 const withLedger = {
   ...stayLease,
   rentDueDay: true,
+  rentSteps: true,
   prorateLastMonth: true,
   deposit: true,
   charges: true,
@@ -110,6 +111,7 @@ const cents = (amount: { toString(): string } | null | undefined): Cents =>
 
 export const ledgerOf = (lease: LeaseRow): StayLedger => ({
   ...lease,
+  steps: readSteps(lease.rentSteps),
   charges: lease.charges.map(toLedgerCharge),
   payments: lease.payments.map(toLedgerPayment),
 });

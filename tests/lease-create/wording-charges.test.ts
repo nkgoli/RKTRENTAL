@@ -164,6 +164,7 @@ describe('the lease says what the ledger charges', () => {
       lateFeeCents: 6000,
       graceDays: 6,
       rentDueDay: 1,
+      steps: null,
       term: 'FIXED',
       state: null,
     };

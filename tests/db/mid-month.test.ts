@@ -6,7 +6,8 @@ import { renewalDraft } from '@/lib/lease-create/start';
 import { applyLateFee } from '@/lib/ledger';
 import { recordNotice } from '@/lib/leases/events';
 import { chargeFrom } from '@/lib/leases/monthly';
-import { createLease, terminateLease, updateLeaseTerms, type Terms } from '@/lib/leases/service';
+import { createLease, terminateLease, type Terms } from '@/lib/leases/service';
+import { updateLeaseTerms } from '@/lib/leases/terms';
 import { moveOutTenant } from '@/lib/tenants/service';
 import { createLandlord, d } from './landlord';
 import { notesOn } from './notes';
@@ -347,6 +348,36 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           ['2027-01-16', '2027-01-20', 241.93],
         ]);
         expect(await ends(lease.id, '2027-06-30')).toEqual([FIRST_HALF, SECOND_HALF]);
+      }));
+
+    it('charges no day twice where the lease began sooner than it said', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const today = new Date('2027-01-12T15:00:00.000Z');
+        const row = await h.lease({ status: 'DRAFT' });
+        const start = async (from: string, to: string) => {
+          const { id } = await createLease(
+            ...([h.organizationId, row.unitId, row.tenantId] as const),
+            ...([terms(from), 'ACTIVE', client] as const),
+          );
+          await h.post(today);
+          const before = await h.rent(id);
+          await updateLeaseTerms(h.organizationId, id, terms(to), client, today);
+          await h.post(today);
+          const after = await h.rent(id);
+          await client.charge.deleteMany({ where: { leaseId: id } });
+          await client.lease.update({ where: { id }, data: { status: 'DRAFT' } });
+          return [before, after];
+        };
+        const TENTH = ['2027-01-10', null, 1064.52];
+        expect(await start('2027-01-10', '2027-01-01')).toEqual([
+          [TENTH],
+          [['2027-01-01', '2027-01-09', 435.48], TENTH],
+        ]);
+        expect(await start('2027-01-10', '2027-01-04')).toEqual([
+          [TENTH],
+          [['2027-01-04', '2027-01-09', 290.32], TENTH],
+        ]);
       }));
 
     it('gets its other half when it is kept month to month after all', () =>

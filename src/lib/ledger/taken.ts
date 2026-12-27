@@ -1,13 +1,15 @@
 import type { Charge } from '@prisma/client';
+import { newId } from '@/lib/new-id';
 import {
   centsToDecimal,
   dayBefore,
+  dueDateIn,
   lateFeeKey,
-  rentDueDate,
-  rentMonth,
+  rentMonthOn,
   rentStartsOn,
   toCents,
   type LedgerCharge,
+  type NewCharge,
   type RentSchedule,
 } from './core';
 import { lastDayToPay } from './late-fees';
@@ -73,6 +75,19 @@ export const chargeOf = (leaseId: string, row: RentRow): LedgerCharge => ({
   depositReturnId: null,
 });
 
+/** The other way round, for rent that is asked for from now on. */
+export const newRow = (rent: NewCharge, now: Date): RentRow => ({
+  id: newId(),
+  kind: rent.kind,
+  amount: centsToDecimal(rent.amountCents),
+  originalAmount: null,
+  dueDate: dayOf(rent.dueDate),
+  coversThrough: rent.coversThrough ? dayOf(rent.coversThrough) : null,
+  description: rent.description,
+  automatic: false,
+  createdAt: now.toISOString(),
+});
+
 /** The late fee for some rent, by its key. A part of a month has none. */
 export const feeKeyOf = (leaseId: string, { description }: Pick<LedgerCharge, 'description'>) =>
   description?.startsWith('rent:') ? lateFeeKey(leaseId, description.slice(-7)) : null;
@@ -87,7 +102,7 @@ const isSame = (one: Pick<RentRow, 'amount' | 'coversThrough'>, other: typeof on
 export function withTaken(
   lease: Pick<
     RentSchedule,
-    'id' | 'startDate' | 'rentDueDay' | 'prorateFirstMonth' | 'chargedFrom' | 'graceDays'
+    'id' | 'startDate' | 'rentDueDay' | 'steps' | 'prorateFirstMonth' | 'chargedFrom' | 'graceDays'
   > & { state: string | null },
   taken: readonly TakenRent[],
   rows: readonly RentRow[],
@@ -102,13 +117,16 @@ export function withTaken(
     return left ? Boolean(row && isSame(row, left)) : !row;
   };
   const until = ({ dueDate, coversThrough }: RentRow) =>
-    coversThrough ?? dayOf(rentMonth(new Date(dueDate), lease.rentDueDay).until);
+    coversThrough ?? dayOf(rentMonthOn(lease, new Date(dueDate)).until);
   /** Whether the lease still charges rent from this day: from a due day, its first, or after a part. */
-  const begins = ({ dueDate, description }: RentRow, others: readonly RentRow[]) =>
-    description.startsWith('rent:')
-      ? dueDate === dayOf(rentDueDate(description.slice(-7), lease.rentDueDay))
-      : dueDate === dayOf(rentStartsOn(lease)) ||
-        others.some((other) => until(other) === dayOf(dayBefore(new Date(dueDate))));
+  const begins = ({ dueDate, description }: RentRow, others: readonly RentRow[]) => {
+    const isDay = (day: Date | null) => day !== null && dayOf(day) === dueDate;
+    return description.startsWith('rent:')
+      ? isDay(dueDateIn(lease, description.slice(-7)))
+      : isDay(rentStartsOn(lease)) ||
+          Boolean(lease.steps?.some(({ from }) => isDay(from))) ||
+          others.some((other) => until(other) === dayOf(dayBefore(new Date(dueDate))));
+  };
   /** Nobody is late with rent whose last day to pay went by while the app didn't ask for it. */
   const asked = ({ was, at }: TakenRent): RentRow => {
     const last = dayOf(lastDayToPay(lease, new Date(was.dueDate)));

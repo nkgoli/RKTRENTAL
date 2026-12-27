@@ -174,6 +174,7 @@ async function leaseNotices(
       lateFee: true,
       graceDays: true,
       rentDueDay: true,
+      rentSteps: true,
       prorateFirstMonth: true,
       prorateLastMonth: true,
       noticeGivenAt: true,

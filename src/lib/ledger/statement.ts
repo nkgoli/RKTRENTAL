@@ -106,7 +106,7 @@ export function describeCharge(
   charge: Pick<LedgerCharge, 'kind' | 'description' | 'coversThrough'>,
 ): string {
   const text = charge.description?.trim() ?? '';
-  const setup = /^setup:(deposit|move-in-fee|pet-deposit):[^:]+$/.exec(text);
+  const setup = /^setup:(deposit|move-in-fee|pet-deposit):[^:]+(?::\d{4}-\d{2}-\d{2})?$/.exec(text);
   if (setup) return SETUP_LABEL[setup[1]];
   const generated = /^(rent|late-fee|prorated):[^:]+:(\d{4}-\d{2})(?:-\d{2})?$/.exec(text);
   if (!generated) return text || KIND_LABEL[charge.kind];

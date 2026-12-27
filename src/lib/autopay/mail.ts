@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { formatUsd, toCents } from '@/lib/ledger/core';
+import { formatUsd, rentOn, toCents } from '@/lib/ledger/core';
 import { sendDueMails, type DueMail, type MailRun } from '@/lib/mail/batch';
 import type { OpenChannel } from '@/lib/mail/channel';
 import {
@@ -224,7 +224,7 @@ export async function sendAutopayMails(
       .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())[0];
     if (more) {
       const { terms } = ledgers.find(({ leaseId }) => leaseId === more.leaseId)!;
-      const rentCents = terms.monthlyRentCents;
+      const rentCents = rentOn(terms, more.dueDate);
       due.push(
         mail(`autopay-more:${id}:${agreedAt.getTime()}:${rentCents}`, () =>
           autopayMoreMail({

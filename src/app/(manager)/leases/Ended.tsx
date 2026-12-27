@@ -1,23 +1,15 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useId, useState, useTransition, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
+import { useId, useState } from 'react';
 import { useEntry } from '@/components/look/useEntry';
-import {
-  Alert,
-  Button,
-  ConfirmDialog,
-  Dialog,
-  useToast,
-  type ButtonVariant,
-} from '@/components/ui';
+import { Alert, Button, Dialog, useToast } from '@/components/ui';
 import { listText } from '@/lib/lease-create/format';
 import type { LeavingDates } from '@/lib/leases/close';
 import type { LeaseEnding } from '@/lib/leases/ended';
+import { Ask } from './Ask';
 import { LeavingDate } from './LeavingDate';
 import { changeLastDayAction, removeNoticeAction, reopenEndedAction } from './ending-actions';
-import type { Saved } from './saved';
 
 /** The day somebody left, put right. */
 export function EditLastDay({
@@ -99,77 +91,6 @@ export function EditLastDay({
           </form>
         </Dialog>
       )}
-    </>
-  );
-}
-
-/** Asks first, and says in the same dialog why something can't be done. */
-function Ask({
-  label,
-  title,
-  description,
-  run,
-  done,
-  onDone,
-  variant = 'ghost',
-  className,
-}: {
-  label: string;
-  title: string;
-  description: ReactNode;
-  run: () => Promise<Saved>;
-  done: string;
-  onDone?: () => void;
-  variant?: ButtonVariant;
-  className?: string;
-}) {
-  const router = useRouter();
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const [problem, setProblem] = useState('');
-  const [pending, start] = useTransition();
-  return (
-    <>
-      <Button
-        type="button"
-        variant={variant}
-        size="sm"
-        className={className}
-        onClick={() => {
-          setProblem('');
-          setOpen(true);
-        }}
-      >
-        {label}
-      </Button>
-      <ConfirmDialog
-        open={open}
-        onClose={() => pending || setOpen(false)}
-        title={title}
-        description={description}
-        confirmLabel={label}
-        tone="primary"
-        pending={pending}
-        onConfirm={() =>
-          start(async () => {
-            setProblem('');
-            try {
-              const saved = await run();
-              if ('problems' in saved)
-                return setProblem(saved.message ?? 'That did not work. Try again.');
-              toast.success(done);
-              // Nothing outside can have the focus until it is closed.
-              flushSync(() => setOpen(false));
-              onDone?.();
-              router.refresh();
-            } catch {
-              setProblem('The lease could not be saved. Try again.');
-            }
-          })
-        }
-      >
-        {problem && <Alert tone="error">{problem}</Alert>}
-      </ConfirmDialog>
     </>
   );
 }

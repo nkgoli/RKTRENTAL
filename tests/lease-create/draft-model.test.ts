@@ -341,6 +341,7 @@ describe('the lease follows its own columns', () => {
   const columns = {
     startDate: day('2027-03-01'),
     endDate: day('2028-02-29'),
+    term: 'FIXED',
     monthlyRent: '1500.00',
     deposit: '1500.00',
     lateFee: '75.00',
@@ -373,6 +374,7 @@ describe('the lease follows its own columns', () => {
   it('keeps a month-to-month lease month to month when billing is extended', () => {
     const draft = withColumns(ready({ endOption: 'month-to-month' }), {
       ...columns,
+      term: 'MONTHLY',
       endDate: day('2027-12-31'),
     });
     expect(draft).toMatchObject({
@@ -381,6 +383,29 @@ describe('the lease follows its own columns', () => {
       endDate: '2027-12-31',
     });
     expect(wording(draft)).toContain('from month to month');
+  });
+
+  it('says whether it goes on after its end date', () => {
+    const goesOn = withColumns(ready({ options: ['pets-allowed'] }), {
+      ...columns,
+      term: 'FIXED_THEN_MONTHLY',
+    });
+    expect(goesOn.options).toEqual(['auto-renew', 'pets-allowed']);
+    expect(withColumns(goesOn, columns).options).toEqual(['pets-allowed']);
+    const monthly = withColumns(goesOn, {
+      ...columns,
+      term: 'MONTHLY',
+      endDate: day('2027-03-31'),
+    });
+    expect([monthly.leaseType, monthly.endDate]).toEqual(['month-to-month', '2027-03-31']);
+    // And back, with an end date of its own.
+    const fixed = withColumns(monthly, { ...columns, endDate: day('2027-08-31') });
+    expect(fixed).toMatchObject({
+      endOption: 'custom',
+      leaseType: 'fixed',
+      endDate: '2027-08-31',
+      options: ['pets-allowed'],
+    });
   });
 });
 
@@ -435,7 +460,11 @@ describe('starting a lease', () => {
       moveInFee: '150',
       termOverrides: { rent: { title: 'Monthly rent' } },
     });
-    const draft = renewalDefaults({ ...source, draft: { data: { draft: before } } });
+    const written = { ...source, draft: { data: { draft: before } } };
+    const now = day('2027-12-01');
+    const draft = renewalDefaults({ ...written, term: 'FIXED_THEN_MONTHLY' }, now);
+    // What was agreed on later counts, not what it said when it was written.
+    expect(renewalDefaults(written, now).options).toEqual(['pets-allowed']);
     expect(draft).toMatchObject({
       startDate: '2028-03-01',
       endDate: '2029-02-28',

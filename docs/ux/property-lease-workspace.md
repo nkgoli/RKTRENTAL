@@ -89,6 +89,27 @@ Preserved: every href, permission gate, server action, confirmation and form, as
     - **Activity:** ending, reopening, another last day and a removed notice each leave a note with who
       did it.
 
+12. **Edit terms** opens everything a running lease says about time and money in one dialog
+    (`src/app/(manager)/leases/Terms.tsx`). Only fields that were changed are sent, and only what
+    matters is asked: proration where a month isn't whole, **Counts from** where rent is another one.
+    - **Server rule:** `updateLeaseTerms` (`src/lib/leases/terms.ts`). The lease, its rent, deposit,
+      fees and wording change together, or nothing does. [Rent from a month on](rent-ledger.md#another-rent-or-due-day)
+      has its own rules.
+    - **Money:** where another amount would be owed today, nothing is saved yet (`OwedChanges`). The
+      dialog says both amounts, and **Save** becomes **Confirm**. Whoever doesn't see the books only
+      hears that charged rent changes.
+    - **Signatures:** for a lease that everyone signed in the app, whoever changes what it says today
+      chooses **Agreed in writing** or **Sign again**. Nothing is chosen beforehand. Rent for a later
+      month asks nothing. See [signing](../leases/signing-ui.md#changed-after-it-was-signed).
+    - **What was signed** stands below what the lease says now as "When signed: …", here and on the
+      tenant's lease page (`src/lib/esign/when-signed.ts`). It is only said for leases with a record
+      of what was signed.
+    - **Refused:** dates that another lease of the home has, a start or an end that leaves out rent
+      somebody has paid, and leases that are over: those are reopened first. The reason stands beside
+      the day that was changed.
+    - **Activity:** one note per change, with what it said before: "Late fee $75 → $50 · Signatures
+      kept".
+
 ## Verification
 
 - The before and after screenshots were taken at 1440×900 and 390×844 against a local dev server.

@@ -49,6 +49,7 @@ type LeaseRow = {
   endDate: Date;
   term: 'FIXED';
   monthlyRent: string;
+  rentSteps?: { from: string; rent: string; dueDay: number }[];
   deposit: string;
   occupants: string | null;
   noticeGivenAt: Date | null;
@@ -101,7 +102,11 @@ type Where = {
 };
 
 /** Just enough Prisma to evaluate the lease where-clauses the portal builds. */
-function fakeClient(documents: Array<Record<string, unknown>> = [], rows = leases) {
+function fakeClient(
+  documents: Array<Record<string, unknown>> = [],
+  rows = leases,
+  signed: { snapshot: unknown } | null = null,
+) {
   const matches = (lease: LeaseRow, where: Where) =>
     (where.id === undefined || lease.id === where.id) &&
     (where.organizationId === undefined || lease.organizationId === where.organizationId) &&
@@ -113,8 +118,9 @@ function fakeClient(documents: Array<Record<string, unknown>> = [], rows = lease
     (where.startDate === undefined || lease.startDate > where.startDate.gt) &&
     (where.tenants === undefined || lease.tenantIds.includes(where.tenants.some.tenantId));
   const hydrate = (lease: LeaseRow) => ({
+    ...{ rentDueDay: 1, rentSteps: null, lateFee: '75', graceDays: 5, petDeposit: '0' },
+    ...{ monthlyFrom: null, chargedFrom: null, eSignStatus: signed ? 'SIGNED' : 'NOT_SENT' },
     ...lease,
-    monthlyRent: lease.monthlyRent,
     unit: {
       number: lease.unitId === 'unit-4b' ? '4B' : '2A',
       isImplicit: false,
@@ -136,6 +142,10 @@ function fakeClient(documents: Array<Record<string, unknown>> = [], rows = lease
       findMany: async ({ where }: { where: Where }) =>
         rows.filter((l) => matches(l, where)).map(hydrate),
       count: async ({ where }: { where: Where }) => rows.filter((l) => matches(l, where)).length,
+    },
+    leaseAgreement: {
+      findFirst: async ({ where }: { where: { organizationId: string; leaseId: string } }) =>
+        where.organizationId === ORG && where.leaseId === 'lease-alex' ? signed : null,
     },
     user: {
       findMany: async () => [{ name: 'Jordan Mills', email: 'jordan@example.test', phone: null }],
@@ -313,6 +323,37 @@ describe('tenant lease documents', () => {
     });
     expect(view?.documents.map((d) => d.name)).toEqual(['alex.pdf']);
     expect(view?.notice).toMatchObject({ kind: 'move-out' });
+  });
+
+  it('says today’s rent, what is planned, and what they signed', async () => {
+    const [own] = leases;
+    const changed = {
+      ...own,
+      ...{ monthlyRent: '1900.00', noticeGivenAt: null, moveOutDate: null },
+      rentSteps: [
+        { from: '2025-12-01', rent: '1850.00', dueDay: 1 },
+        { from: '2026-10-01', rent: '1900.00', dueDay: 1 },
+        { from: '2026-11-01', rent: '1950.00', dueDay: 1 },
+      ],
+    };
+    const see = (day: string, signed: { snapshot: unknown } | null = null) =>
+      loadTenantLease(alex, {
+        client: fakeClient([], [changed], signed),
+        files: fileService().service,
+        now: new Date(`${day}T12:00:00Z`),
+      });
+    const from = new Date('2026-11-01T00:00:00Z');
+    expect(await see('2026-10-14')).toMatchObject({
+      ...{ monthlyRentCents: 190_000, rentDueDay: 1, lateFeeCents: 7_500, graceDays: 5 },
+      rentChanges: [{ from, rentCents: 195_000, dueDay: null }],
+      whenSigned: {},
+    });
+    // On its day it counts, also before the hourly step has been there.
+    expect(await see('2026-11-01')).toMatchObject({ monthlyRentCents: 195_000, rentChanges: [] });
+    const snapshot = { monthlyRent: '1850', rentDueDay: 1, deposit: '1850', graceDays: 5 };
+    expect((await see('2026-10-14', { snapshot }))?.whenSigned).toEqual({
+      rent: 'When signed: $1,850',
+    });
   });
 });
 

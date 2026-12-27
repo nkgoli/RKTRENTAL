@@ -139,6 +139,7 @@ export const listActiveLeases = (client: PrismaClient, organizationId: string) =
     where: { organizationId, status: 'ACTIVE' },
     select: {
       monthlyRent: true,
+      rentSteps: true,
       startDate: true,
       endDate: true,
       term: true,

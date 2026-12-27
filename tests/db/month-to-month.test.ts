@@ -6,13 +6,8 @@ import { connect } from '@/lib/db/connect';
 import { collectionMonths, loadCollectionSeries } from '@/lib/returns/collected';
 import { applyLateFee, rentSchedules } from '@/lib/ledger';
 import { chargeFrom } from '@/lib/leases/monthly';
-import {
-  activateLease,
-  createLease,
-  terminateLease,
-  updateLeaseTerms,
-  type Terms,
-} from '@/lib/leases/service';
+import { activateLease, createLease, terminateLease, type Terms } from '@/lib/leases/service';
+import { updateLeaseTerms } from '@/lib/leases/terms';
 import { loadTenantPayView } from '@/lib/tenant-pay';
 import { loadTenantLease } from '@/lib/tenant-portal';
 import { organizationTenants } from '@/lib/tenants/queries';

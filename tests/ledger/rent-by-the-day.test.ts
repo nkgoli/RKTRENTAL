@@ -38,6 +38,7 @@ const lease: RentSchedule = {
   lateFeeCents: 0,
   graceDays: 5,
   rentDueDay: 1,
+  steps: null,
   status: 'ACTIVE',
   term: 'FIXED',
   nextStart: null,
@@ -206,6 +207,43 @@ describe('the last month of a lease', () => {
   });
 });
 
+describe('a month that is charged in part already', () => {
+  const january = { id: 'c1', leaseId: 'L', kind: 'RENT' as const, dueDate: day('2027-01-10') };
+  const tenth = {
+    ...january,
+    amountCents: rentForDays(RENT, day('2027-01-10'), day('2027-01-31')),
+    description: 'prorated:L:2027-01-10',
+  };
+
+  it('is charged up to that day, where the lease begins sooner after all', () => {
+    const sooner = { ...lease, startDate: day('2027-01-01'), endDate: day('2027-12-31') };
+    const rent = missingRent(sooner, [tenth], '2027-01', '2027-02');
+    expect(rent).toMatchObject([
+      { description: 'rent:L:2027-01', coversThrough: day('2027-01-09') },
+      { description: 'rent:L:2027-02', amountCents: RENT },
+    ]);
+    expect(rent[1].coversThrough).toBeUndefined();
+    expect(cents([tenth, rent[0]])).toBe(RENT);
+    // With both of them there, nothing is missing.
+    expect(missingRent(sooner, [tenth, ...rent], '2027-01', '2027-02')).toEqual([]);
+  });
+
+  it('is charged up to its last day where that comes first', () => {
+    const short = { ...lease, startDate: day('2027-01-01'), endDate: day('2027-01-05') };
+    expect(missingRent(short, [tenth], '2027-01', '2027-01')).toMatchObject([
+      { coversThrough: day('2027-01-05') },
+    ]);
+  });
+
+  it('is charged in full where what is on it is no rent of the lease', () => {
+    const sooner = { ...lease, startDate: day('2027-01-01'), endDate: day('2027-12-31') };
+    const byHand = { ...tenth, description: 'Parking' };
+    expect(missingRent(sooner, [byHand], '2027-01', '2027-01')).toMatchObject([
+      { amountCents: RENT },
+    ]);
+  });
+});
+
 describe('two leases that share a month', () => {
   /** A lease through `last` and the one after it, for the same tenants or for others. */
   const pair = (
@@ -229,7 +267,7 @@ describe('two leases that share a month', () => {
         startDate: day('2026-03-01'),
         ...(runs === 'FIXED' ? { endDate: last } : goesOn),
         nextStart: startDate,
-        nextRent: same ? rentStartsOn(terms) : null,
+        nextRent: same ? rentStartsOn({ ...terms, steps: null }) : null,
       },
       { ...lease, ...terms, id: 'N', endDate: day('2027-12-31') },
     ];

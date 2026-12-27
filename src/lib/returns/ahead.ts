@@ -1,5 +1,5 @@
 import type { ExpenseCategoryValue } from '@/lib/expenses/core';
-import { addMonths, dayBefore, monthStart, toCents, type Cents } from '@/lib/ledger/core';
+import { addMonths, dayBefore, monthStart, rentOn, rentTerms, type Cents } from '@/lib/ledger/core';
 import { currentPerHome, hasStarted, type LeaseTermName } from '@/lib/leases/current';
 import { dueByMonth, type LoanTerms } from '@/lib/mortgages/core';
 import { readPropertyRoiInputs } from '@/lib/properties/roi-inputs';
@@ -9,6 +9,7 @@ import { twelveFrom, type Ahead, type ByMonth, type Returning } from './year';
 export type RunningLease = {
   unitId: string;
   monthlyRent: { toString(): string };
+  rentSteps: unknown;
   startDate: Date;
   endDate: Date;
   term: LeaseTermName;
@@ -20,7 +21,7 @@ export function rentAhead(leases: readonly RunningLease[], month: string): ByMon
     twelveFrom(month).map((key) => {
       const last = dayBefore(monthStart(addMonths(key, 1)));
       const running = currentPerHome(leases, last).filter((lease) => hasStarted(lease, last));
-      return [key, running.reduce((sum, { monthlyRent }) => sum + toCents(monthlyRent), 0)];
+      return [key, running.reduce((sum, lease) => sum + rentOn(rentTerms(lease), last), 0)];
     }),
   );
 }

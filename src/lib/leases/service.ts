@@ -1,50 +1,19 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { finishTerms, refreshLeaseTerms, storedDraft } from '@/lib/lease-create/lease-terms';
-import {
-  rentMonth,
-  rentStartsOn,
-  toCents,
-  type LedgerCharge,
-  type RentSchedule,
-} from '@/lib/ledger/core';
-import { correctDeposit } from '@/lib/ledger/held-deposit';
-import {
-  chargesAgain,
-  ensureFirstRent,
-  ensureLeaseSetupCharges,
-  heldDeposits,
-} from '@/lib/ledger/lease-setup';
+import { finishTerms } from '@/lib/lease-create/lease-terms';
+import { rentMonthOn, type LedgerCharge, type RentSchedule } from '@/lib/ledger/core';
+import { chargesAgain, ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { termLabel } from '@/lib/ledger/statement';
-import { homeLeases, leaseTerms, rentSchedule, shareTenants, takenOver } from '@/lib/ledger/store';
+import { firstRent, leaseTerms, shareTenants, takenOver } from '@/lib/ledger/store';
 import { formatDate } from '@/lib/properties/format';
 import { recordLeaseEvents } from './events';
 import { beforeEnd, closeLease, leavingProblem } from './close';
-import { nextLeaseStart, overlaps, renewalEnd, renewedLeaseId, type LeaseWindow } from './core';
+import { nextLeaseStart, overlaps, type LeaseWindow } from './core';
 import { goesOn, lastDay, neverStarted } from './current';
-import { startAfter } from './next';
-import { fitRent, moveSetupCharges } from './rent';
+import { LeaseServiceError } from './error';
+import { fitRent } from './rent';
 
-export class LeaseServiceError extends Error {
-  constructor(
-    message: string,
-    readonly field?: string,
-  ) {
-    super(message);
-    this.name = 'LeaseServiceError';
-  }
-}
-
-/** What a form says of it, beside the field it is about. The home itself is no field of a form. */
-export function leaseProblems(error: unknown): {
-  problems: Partial<Record<string, string>>;
-  message?: string;
-} {
-  if (!(error instanceof LeaseServiceError)) throw error;
-  return error.field && error.field !== 'unitId'
-    ? { problems: { [error.field]: error.message } }
-    : { problems: {}, message: error.message };
-}
+export { leaseProblems, LeaseServiceError } from './error';
 
 export type Terms = LeaseWindow & {
   monthlyRent: string;
@@ -177,12 +146,7 @@ export async function takeOver(
   const next = await tx.lease.findFirst({ where: { id, organizationId }, include: { tenants } });
   if (!next) throw new LeaseServiceError('Lease not found.');
   const rentFromNext = (prorateFirstMonth: boolean) =>
-    rentStartsOn({
-      startDate,
-      rentDueDay: next.rentDueDay,
-      prorateFirstMonth,
-      chargedFrom: next.chargedFrom,
-    });
+    firstRent({ ...next, startDate, prorateFirstMonth });
   const nextRent = rentFromNext(next.prorateFirstMonth && (!moved || chargesAgain(startDate, now)));
   for (const lease of before) {
     const same = shareTenants(lease, next);
@@ -193,7 +157,7 @@ export async function takeOver(
     const last = paid.filter(({ dueDate }) => same || dueDate >= startDate).at(-1);
     if (!last) continue;
     if (again) throw paidRent(last, 'the lease before it');
-    const until = last.coversThrough ?? rentMonth(last.dueDate, lease.rentDueDay).until;
+    const until = last.coversThrough ?? rentMonthOn(terms, last.dueDate).until;
     const free = `${formatDate(nextLeaseStart(until))} or later`;
     if (same && goesOn(lease) && next.chargedFrom)
       throw paidRent(last, 'the current lease', `Charge rent from ${free}`, 'chargedFrom');
@@ -207,7 +171,12 @@ export async function takeOver(
   }
 }
 
-const paidRent = ({ dueDate }: LedgerCharge, where: string, way?: string, field = 'startDate') =>
+export const paidRent = (
+  { dueDate }: LedgerCharge,
+  where: string,
+  way?: string,
+  field = 'startDate',
+) =>
   new LeaseServiceError(
     `Rent for ${termLabel(dueDate, dueDate)} is paid on ${where}.${way ? ` ${way}.` : ''}`,
     field,
@@ -253,144 +222,6 @@ export async function createLease(
       }
       await recordLeaseEvents(tx, organizationId, lease.id, [{ kind: 'CREATED' }]);
       return lease;
-    })
-    .catch(overlapError);
-}
-
-export async function renewLease(
-  organizationId: string,
-  leaseId: string,
-  terms?: Terms,
-  client: PrismaClient = db,
-  now = new Date(),
-) {
-  return client.$transaction(async (tx) => {
-    const source = await tx.lease.findFirst({
-      where: { id: leaseId, organizationId, status: 'ACTIVE' },
-      include: { tenants: true },
-    });
-    if (!source) throw new LeaseServiceError('Only an active lease can be renewed.');
-    await lockUnit(tx, organizationId, source.unitId);
-    if (terms && terms.startDate < nextLeaseStart(source.endDate)) {
-      throw new LeaseServiceError('Renewal must begin after the current lease ends.', 'startDate');
-    }
-    const startDate = startAfter(source, now);
-    const created = await tx.lease.create({
-      data: {
-        organizationId,
-        unitId: source.unitId,
-        startDate: terms?.startDate ?? startDate,
-        endDate: terms?.endDate ?? renewalEnd(startDate),
-        monthlyRent: terms?.monthlyRent ?? source.monthlyRent,
-        deposit: terms?.deposit ?? source.deposit,
-        lateFee: terms?.lateFee ?? source.lateFee,
-        graceDays: terms?.graceDays ?? source.graceDays,
-        rentDueDay: terms?.rentDueDay ?? source.rentDueDay,
-        prorateFirstMonth: terms?.prorateFirstMonth ?? source.prorateFirstMonth,
-        prorateLastMonth: terms?.prorateLastMonth ?? source.prorateLastMonth,
-        moveInFee: terms?.moveInFee ?? '0.00',
-        petDeposit: terms?.petDeposit ?? '0.00',
-        status: 'DRAFT',
-        termsSnapshot: { renewsLeaseId: source.id },
-      },
-      select: { id: true },
-    });
-    if (source.tenants.length) {
-      await tx.leaseTenant.createMany({
-        data: source.tenants.map((t) => ({
-          organizationId,
-          leaseId: created.id,
-          tenantId: t.tenantId,
-          isPrimary: t.isPrimary,
-        })),
-      });
-    }
-    return created;
-  });
-}
-
-/**
- * Marked signed with no signing record of its own, so nothing could show what was agreed to once
- * its terms changed. The database refuses it too.
- */
-export const termsLocked = (lease: { eSignStatus: string; agreements?: unknown[] }) =>
-  lease.eSignStatus === 'SIGNED' && !lease.agreements?.length;
-
-/** Whether these terms say anything the lease does not already say. */
-const changes = (lease: Record<string, unknown>, terms: Terms): boolean =>
-  Object.entries(terms).some(([key, next]) => {
-    const now = lease[key];
-    if (next === undefined) return false;
-    if (next instanceof Date) return !(now instanceof Date) || next.getTime() !== now.getTime();
-    return typeof next === 'string' ? toCents(next) !== toCents(String(now ?? 0)) : next !== now;
-  });
-
-export async function updateLeaseTerms(
-  organizationId: string,
-  leaseId: string,
-  terms: Terms,
-  client: PrismaClient = db,
-  now = new Date(),
-) {
-  return client
-    .$transaction(async (tx) => {
-      const lease = await tx.lease.findFirst({
-        where: { id: leaseId, organizationId },
-        include: {
-          agreements: { select: { id: true }, take: 1 },
-          draft: { select: { data: true } },
-          unit: { select: { leases: homeLeases } },
-        },
-      });
-      if (!lease) throw new LeaseServiceError('Lease not found.');
-      if (lease.status !== 'DRAFT' && lease.status !== 'ACTIVE')
-        throw new LeaseServiceError('Only draft or active lease terms can be edited.');
-      if (!changes(lease, terms)) return;
-      if (termsLocked(lease))
-        throw new LeaseServiceError('This lease is signed. Renew it to change its terms.');
-      await lockUnit(tx, organizationId, lease.unitId);
-      const { startDate, endDate } = terms;
-      const active = lease.status === 'ACTIVE';
-      const moved = active && startDate.getTime() !== lease.startDate.getTime();
-      if (active) await assertAvailable(tx, organizationId, lease.unitId, terms, lease.id);
-      if (moved && startDate < lease.startDate)
-        await assertAfterOthers(tx, organizationId, lease.unitId, startDate);
-      if (moved) await takeOver(tx, organizationId, { ...lease, startDate }, { moved, now });
-      if (moved || (active && endDate.getTime() !== lease.endDate.getTime())) {
-        const paid = await fitRent(tx, organizationId, rentSchedule({ ...lease, ...terms }), {
-          now,
-        });
-        const early = paid.find(({ dueDate }) => dueDate < startDate);
-        if (early)
-          throw paidRent(early, 'this lease', `Start on ${formatDate(early.dueDate)} or earlier`);
-      }
-      // Rent that was charged from its first day on still is, unless that was months ago.
-      const { chargedFrom } = lease;
-      const sooner =
-        moved &&
-        chargedFrom &&
-        chargedFrom <= lease.startDate &&
-        startDate < chargedFrom &&
-        chargesAgain(startDate, now);
-      const { count } = await tx.lease.updateMany({
-        where: { id: leaseId, organizationId, status: { in: ['DRAFT', 'ACTIVE'] } },
-        data: { ...terms, ...(sooner ? { chargedFrom: startDate } : {}) },
-      });
-      if (!count) throw new LeaseServiceError('Lease not found.');
-      // Nobody signed these terms here, so another deposit is one that was entered wrong.
-      if (active && lease.eSignStatus === 'SIGNED_ELSEWHERE') {
-        const renewed = renewedLeaseId(lease);
-        await correctDeposit(tx, organizationId, lease, terms, now, {
-          fromBefore: (await heldDeposits(tx, organizationId, renewed)).deposit,
-          wasPaid: !renewed && !storedDraft(lease),
-        });
-      }
-      if (moved) {
-        await moveSetupCharges(tx, organizationId, leaseId, startDate);
-        await ensureFirstRent(tx, organizationId, leaseId, now);
-      }
-      // The wording quotes these numbers, so it changes with them.
-      await refreshLeaseTerms(tx, organizationId, leaseId);
     })
     .catch(overlapError);
 }

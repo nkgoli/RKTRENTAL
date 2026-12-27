@@ -76,7 +76,7 @@ export async function loadLeaseDraft(
     const start = lease.startDate.toISOString().slice(0, 10);
     const { monthToMonth } = endOptionDates(start, lease.rentDueDay);
     const monthly = lease.endDate.toISOString().slice(0, 10) === monthToMonth;
-    draft = withColumns({ ...usual, endOption: monthly ? 'month-to-month' : 'full-year' }, lease);
+    draft = withColumns(usual, { ...lease, term: monthly ? 'MONTHLY' : 'FIXED_THEN_MONTHLY' });
   }
   return {
     leaseId: lease.id,

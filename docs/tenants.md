@@ -81,9 +81,11 @@ turns out to have expired or to be closed when you pay is taken off by itself.
 
 ## Your lease (`/lease`)
 
-See the rent, the term, the deposit, who lives with you and who manages the
-home, read the signed lease with all its clauses, and open or download your
-files. A lease that was signed on paper is one of them. A lease sent to you is
+See the rent, the term, the late fee, the deposit, who lives with you and who
+manages the home, read the signed lease with all its clauses, and open or
+download your files. A rent that changes later is there with its day. Where
+something was changed since you signed, **When signed** says what it was. A
+lease that was signed on paper is one of your files. A lease sent to you is
 signed from here or from Home. Notice and move-out dates your manager records
 appear here too. Earlier leases stay under **Other leases** with their files.
 

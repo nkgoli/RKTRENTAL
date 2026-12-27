@@ -17,7 +17,9 @@ import { ordinal } from '@/lib/lease-create/format';
 import { hasStarted, pastEndDate } from '@/lib/leases/current';
 import { dateInput } from '@/lib/leases/core';
 import { statusLabel, term as termOf } from '@/lib/leases/format';
+import { graceText } from '@/lib/leases/term-fields';
 import { formatUsd } from '@/lib/ledger/core';
+import { changeText } from '@/lib/ledger/steps';
 import { callTo } from '@/lib/phone';
 import { formatBytes, formatDate, wholeDays } from '@/lib/properties/format';
 import { rulesOf } from '@/lib/rules/counts';
@@ -40,7 +42,8 @@ function standing({ over, status, term }: TenantLeaseView, now: Date): string {
 }
 
 function Terms({ view, state, now }: { view: TenantLeaseView; state: Row['state']; now: Date }) {
-  const { term, manager, notice, tenantName } = view;
+  const { term, manager, notice, tenantName, whenSigned } = view;
+  const signed = (text: string | undefined) => text && <small>{text}</small>;
   const people = [
     tenantName,
     ...view.coTenants,
@@ -60,6 +63,12 @@ function Terms({ view, state, now }: { view: TenantLeaseView; state: Row['state'
         <Fact name="Rent">
           {formatUsd(view.monthlyRentCents)} a month
           <small>Due on the {ordinal(view.rentDueDay)}</small>
+          {view.rentChanges.map((change) => (
+            <small key={change.from.getTime()}>
+              From {formatDate(change.from)}: {changeText(change)}
+            </small>
+          ))}
+          {signed(whenSigned.rent)}
         </Fact>
         <Fact name="Term">
           {term.monthly ? (
@@ -72,9 +81,27 @@ function Terms({ view, state, now }: { view: TenantLeaseView; state: Row['state'
           ) : (
             wholeDays(`${formatDate(term.start)} – ${formatDate(term.end)}`)
           )}
+          {signed(whenSigned.term)}
         </Fact>
-        <Fact name="Deposit">{formatUsd(view.depositCents)}</Fact>
-        {people.length > 1 && <Fact name="Occupants">{people.join(', ')}</Fact>}
+        {(view.lateFeeCents > 0 || whenSigned.lateFee) && (
+          <Fact name="Late fee">
+            {view.lateFeeCents ? formatUsd(view.lateFeeCents) : 'None'}
+            {view.lateFeeCents > 0 && (
+              <small>After {view.graceDays ? graceText(view.graceDays) : 'the due day'}</small>
+            )}
+            {signed(whenSigned.lateFee)}
+          </Fact>
+        )}
+        <Fact name="Deposit">
+          {formatUsd(view.depositCents)}
+          {signed(whenSigned.deposit)}
+        </Fact>
+        {(people.length > 1 || whenSigned.occupants) && (
+          <Fact name="Occupants">
+            {people.join(', ')}
+            {signed(whenSigned.occupants)}
+          </Fact>
+        )}
         {notice?.kind === 'move-out' && (
           <>
             {notice.noticeGivenAt && (

@@ -22,6 +22,7 @@ const terms: RentSchedule = {
   lateFeeCents: 7_500,
   graceDays: 5,
   rentDueDay: 1,
+  steps: null,
   status: 'ACTIVE',
   term: 'FIXED',
   nextStart: null,

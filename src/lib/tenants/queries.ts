@@ -8,7 +8,13 @@ import {
   type LedgerCharge,
   type LedgerPayment,
 } from '@/lib/ledger/core';
-import { homeLeases, leasesBehind, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
+import {
+  homeLeases,
+  leasesBehind,
+  leaseTerms,
+  toLedgerCharge,
+  toLedgerPayment,
+} from '@/lib/ledger/store';
 import { agreementText } from '@/lib/leases/core';
 import { currentLease, endsWithin, nextLeases, nextStart, spanOf } from '@/lib/leases/current';
 import { EXPIRING_DAYS } from '@/lib/leases/queries';
@@ -100,7 +106,7 @@ export function buildTenantWhere(
   return where;
 }
 
-type BalanceLease = Parameters<typeof owedCharges>[0] & { id: string; graceDays: number };
+type BalanceLease = Parameters<typeof leaseTerms>[0];
 
 /** What is owed on a lease by now, and whether rent of it is late, by the rule that Payments has. */
 function owedOn(
@@ -109,7 +115,7 @@ function owedOn(
   payments: LedgerPayment[],
   today: Date,
 ): Owed {
-  const owed = owedCharges(lease, charges, payments);
+  const owed = owedCharges(leaseTerms(lease), charges, payments);
   const month = monthKey(today);
   return {
     cents: computeBalance(owed, payments, today).outstandingCents,

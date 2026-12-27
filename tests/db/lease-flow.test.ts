@@ -13,7 +13,8 @@ import { newLeaseDraft, renewalDraft } from '@/lib/lease-create/start';
 import type { WizardDraft } from '@/lib/lease-create/types';
 import { neverStarted } from '@/lib/leases/current';
 import { canReopen, reopenLease } from '@/lib/leases/reopen';
-import { activateLease, terminateLease, updateLeaseTerms } from '@/lib/leases/service';
+import { activateLease, terminateLease } from '@/lib/leases/service';
+import { updateLeaseTerms } from '@/lib/leases/terms';
 import { ensureRentCharges } from '@/lib/ledger';
 import { buildLeaseStatement } from '@/lib/ledger/statement';
 import { leaseTerms, toLedgerCharge } from '@/lib/ledger/store';
@@ -577,14 +578,20 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent 
     await expect(terminateLease(h.organizationId, other.leaseId, client)).rejects.toThrow();
   });
 
-  check('does not change the terms of a lease marked signed with nothing to compare', async () => {
-    const h = await home();
-    const { leaseId } = await started(h, {}, false);
-    await client.lease.update({ where: { id: leaseId }, data: { eSignStatus: 'SIGNED' } });
-    await expect(
-      updateLeaseTerms(h.organizationId, leaseId, { ...terms, monthlyRent: '1650' }, client),
-    ).rejects.toThrow('This lease is signed. Renew it to change its terms.');
-  });
+  check(
+    'changes the terms of a lease marked signed, which has nothing to be signed again',
+    async () => {
+      const h = await home();
+      const { leaseId } = await started(h, {}, false);
+      await client.lease.update({ where: { id: leaseId }, data: { eSignStatus: 'SIGNED' } });
+      const before = await wording(leaseId);
+      await updateLeaseTerms(h.organizationId, leaseId, { ...terms, monthlyRent: '1650' }, client);
+      const lease = await client.lease.findUniqueOrThrow({ where: { id: leaseId } });
+      expect([lease.eSignStatus, Number(lease.monthlyRent)]).toEqual(['SIGNED', 1650]);
+      // It stays as somebody signed it.
+      expect(await wording(leaseId)).toEqual(before);
+    },
+  );
 
   check('keeps the agreement when its template was deleted meanwhile', async () => {
     const h = await home();

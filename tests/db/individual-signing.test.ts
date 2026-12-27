@@ -8,7 +8,8 @@ import { connect } from '@/lib/db/connect';
 import { emptyDraft } from '@/lib/lease-create/types';
 import { createLeaseFromWizard, createRenewalFromWizard } from '@/lib/lease-create/service';
 import { renewalDefaults } from '@/lib/lease-create/start';
-import { terminateLease, updateLeaseTerms } from '@/lib/leases/service';
+import { terminateLease } from '@/lib/leases/service';
+import { updateLeaseTerms } from '@/lib/leases/terms';
 import { saveLeaseDraft, activateDraftLease } from '@/lib/lease-create/drafts';
 import {
   completeMockSigning,

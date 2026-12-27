@@ -241,7 +241,7 @@ keepsLandlordsApart([
     {
       GET: {
         send: (of) => [
-          get('/leases/x/result', { saved: 'terms', scope: 'unit' }),
+          get('/leases/x/result', { saved: 'notice', scope: 'unit' }),
           params({ id: of.lease.signed }),
         ],
       },

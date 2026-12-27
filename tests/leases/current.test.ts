@@ -305,7 +305,7 @@ describe('when the next lease on a home starts', () => {
 
 describe('the first day for the lease that comes next', () => {
   const after = (l: ReturnType<typeof lease>, now: string, rentDueDay?: number) =>
-    startAfter({ ...l, rentDueDay }, noon(now));
+    startAfter({ ...l, rentDueDay, rentSteps: null }, noon(now));
   const fixed = lease('fixed', '2025-12-01', '2026-11-30');
   const on = goingOn('on', '2025-12-01', '2026-11-30');
 
@@ -325,7 +325,7 @@ describe('the first day for the lease that comes next', () => {
 
   it('waits for them to move out, when it is for somebody else', () => {
     const free = (moveOutDate: Date | null, l: ReturnType<typeof lease> = on) =>
-      freeAfter({ ...l, moveOutDate }, noon('2026-12-22'));
+      freeAfter({ ...l, moveOutDate, rentSteps: null }, noon('2026-12-22'));
     expect(free(null)).toEqual(day('2027-01-01'));
     expect(free(day('2027-02-14'))).toEqual(day('2027-02-15'));
     // Out on the end date, or on a lease that stops there anyway.

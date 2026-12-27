@@ -88,6 +88,14 @@ export const termOf = (draft: Pick<WizardDraft, 'endOption' | 'options'>): Lease
       ? 'FIXED_THEN_MONTHLY'
       : 'FIXED';
 
+/** The options of a draft whose lease has this term. Month to month goes on without being asked. */
+export function optionsFor(options: string[], term: LeaseTermName): string[] {
+  const goesOn = term === 'FIXED_THEN_MONTHLY';
+  if (term === 'MONTHLY' || options.includes('auto-renew') === goesOn) return options;
+  const others = options.filter((option) => option !== 'auto-renew');
+  return goesOn ? ['auto-renew', ...others] : others;
+}
+
 export function validateTerms(
   draft: WizardDraft,
   opts: Pick<ReviewOptions, 'renewalSourceEnd' | 'taken'> = {},

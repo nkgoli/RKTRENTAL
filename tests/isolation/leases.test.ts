@@ -48,31 +48,6 @@ const wording = {
 
 keepsLandlordsApart([
   suite('leases', () => import('@/app/(manager)/leases/actions'), ['leasing'], {
-    saveLeaseAction: [
-      {
-        send: (of) => [
-          {},
-          form({ renewId: of.lease.ending, ...terms(firstOf(of, 2), of.day.far) }),
-        ],
-      },
-      {
-        send: (of) => [
-          {},
-          form({
-            unitId: of.unit.empty,
-            tenantId: of.tenant.lone,
-            status: 'ACTIVE',
-            ...terms(of.day.next, of.day.far),
-          }),
-        ],
-      },
-    ],
-    editTermsAction: {
-      send: (of) => [
-        {},
-        form({ leaseId: of.lease.elsewhere, ...terms(firstOf(of, -5), of.day.far) }),
-      ],
-    },
     editLeaseAction: { send: (of) => [{}, form({ leaseId: of.lease.begun })] },
     activateLeaseAction: { send: (of) => [{}, form({ leaseId: of.lease.draft })] },
     chargeFromAction: {
@@ -111,6 +86,33 @@ keepsLandlordsApart([
       removeNoticeAction: { send: (of) => [of.lease.neighbor] },
     },
   ),
+  suite('leases/terms-actions', () => import('@/app/(manager)/leases/terms-actions'), ['leasing'], {
+    changeTermsAction: [
+      {
+        send: (of) => [
+          of.lease.elsewhere,
+          form({ endDate: of.day.far, lateFee: '40', occupants: 'Nora New' }),
+        ],
+      },
+      // It asks first, as another amount would be owed.
+      {
+        tells: /"owed":/,
+        send: (of) => [of.lease.elsewhere, form({ monthlyRent: '1450', from: 'start' })],
+      },
+      {
+        send: (of) => [
+          of.lease.elsewhere,
+          form({ monthlyRent: '1450', from: 'start', confirmed: 'yes' }),
+        ],
+      },
+      // Everyone has signed it, and agreed to this in writing.
+      {
+        send: (of) => [of.lease.signed, form({ graceDays: '4', signatures: 'keep' })],
+      },
+      { send: (of) => [of.lease.sent, form({ petDeposit: '150' })] },
+    ],
+    removeRentChangeAction: { send: (of) => [of.lease.elsewhere, firstOf(of, 2)] },
+  }),
   suite('leases/paper-actions', () => import('@/app/(manager)/leases/paper-actions'), ['leasing'], {
     loadPapersAction: [
       { send: (of) => [of.unit.signed] },
@@ -145,12 +147,6 @@ keepsLandlordsApart([
     takeBackAction: { send: (of) => [of.lease.sent] },
   }),
   suite('leases/[id]', () => import('@/app/(manager)/leases/[id]/actions'), ['leasing'], {
-    editDetailTermsAction: {
-      send: (of) => [
-        {},
-        form({ leaseId: of.lease.elsewhere, ...terms(firstOf(of, -5), of.day.far) }),
-      ],
-    },
     recordDetailNoticeAction: {
       send: (of) => [{}, form({ leaseId: of.lease.neighbor, noticeGivenAt: of.day.today })],
     },

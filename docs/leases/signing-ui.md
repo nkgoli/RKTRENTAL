@@ -38,6 +38,21 @@ for a lease that has its wording here. An uploaded lease has none: its page show
 (`LeasePapers`). A PDF is shown in a frame, so `/api/files/{id}/preview` is the one address that
 the app itself may frame (`next.config.ts`).
 
+## Changed after it was signed
+
+"Edit terms" on the lease page changes a lease that everyone has signed in the app, too. Whoever
+does it says what becomes of the signatures:
+
+- "Agreed in writing" keeps them. The signed version stays what it is, wording and PDF included, and
+  the lease page says "When signed: …" beside what is another thing now.
+- "Sign again" retires the version. The lease says what is new, and can be sent.
+
+By itself the database retires a version as soon as a term of its lease changes
+(`invalidate_lease_terms`). `keepSignatures` in `src/lib/leases/terms.ts` holds that back for one
+transaction, with the setting `rocketrental.keep_signatures`. A planned rent uses it on the day it
+begins, as both sides knew of it. A version that is still out to be signed is retired by then, because
+it names the rent of the day before.
+
 ## Signing
 
 People sign at `/sign/leases/{leaseId}`. Owners land at `/sign`, which lists the agreements

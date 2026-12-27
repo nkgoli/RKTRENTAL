@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { firstName } from '@/lib/homes/look';
-import { toCents, type Cents } from '@/lib/ledger/core';
+import { rentOn, toCents, type Cents } from '@/lib/ledger/core';
 import { providerOf, works } from '@/lib/payments/provider';
 import type { PaymentsProvider } from '@/lib/providers/types';
 import { DAYS_BEFORE, daysAfter, nextTurn, planAutopay, takenOn, type AutopayTurn } from './plan';
@@ -124,7 +124,7 @@ export async function loadAutopay(
         };
         return planAutopay(ledger, [...rules.filter((one) => one !== mine), rule], { now, until })
           .filter((turn) => turn.autopayId === rule.id && turn.openCents > 0)
-          .map((turn) => ({ turn, monthlyCents: ledger.terms.monthlyRentCents }));
+          .map((turn) => ({ turn, monthlyCents: rentOn(ledger.terms, turn.dueDate) }));
       });
       return all
         .sort((a, b) => byDueDate(a.turn, b.turn))

@@ -51,37 +51,3 @@ export function parseMoney(value: string): string | null {
   if (!match) return null;
   return `${match[1]}.${(match[2] ?? '').padEnd(2, '0')}`;
 }
-
-export function parseTerms(form: FormData) {
-  const errors: Record<string, string> = {};
-  const startDate = parseLeaseDate(String(form.get('startDate') ?? ''));
-  const endDate = parseLeaseDate(String(form.get('endDate') ?? ''));
-  const monthlyRent = parseMoney(String(form.get('monthlyRent') ?? ''));
-  const deposit = parseMoney(String(form.get('deposit') ?? ''));
-  const lateFee = parseMoney(String(form.get('lateFee') ?? '0'));
-  const graceDays = Number(form.get('graceDays') ?? 0);
-  if (!startDate) errors.startDate = 'Enter a valid start date.';
-  if (!endDate) errors.endDate = 'Enter a valid end date.';
-  if (startDate && endDate && endDate < startDate)
-    errors.endDate = 'End date must be on or after start date.';
-  if (!monthlyRent || Number(monthlyRent) <= 0)
-    errors.monthlyRent = 'Enter a monthly rent greater than zero.';
-  if (!deposit) errors.deposit = 'Enter a valid deposit.';
-  if (!lateFee) errors.lateFee = 'Enter a valid late fee.';
-  if (!Number.isInteger(graceDays) || graceDays < 0 || graceDays > 31)
-    errors.graceDays = 'Enter 0 to 31 days.';
-  if (
-    Object.keys(errors).length ||
-    !startDate ||
-    !endDate ||
-    !monthlyRent ||
-    !deposit ||
-    !lateFee
-  ) {
-    return { ok: false as const, errors };
-  }
-  return {
-    ok: true as const,
-    data: { startDate, endDate, monthlyRent, deposit, lateFee, graceDays },
-  };
-}

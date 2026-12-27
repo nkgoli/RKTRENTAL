@@ -4,7 +4,7 @@ import { dateInput, parseLeaseDate } from '@/lib/leases/core';
 import type { Offer } from '@/lib/homes/types';
 import type { LeaseTermName } from '@/lib/leases/current';
 import { freeAfter, startAfter } from '@/lib/leases/next';
-import { rentStartsOn, rentToChange } from '@/lib/ledger/core';
+import { dueDayOn, rentOn, rentStartsOn, rentTerms, rentToChange } from '@/lib/ledger/core';
 import { leaseTerms, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
 import { offersOn } from '@/lib/leasing/offers';
 import { coerceDraft, fieldsFromTerms, homeFields, settle, snapshotTerms } from './draft-model';
@@ -14,7 +14,7 @@ import { leaseRecords, recordFields, storedDraft } from './lease-terms';
 import { defaultTemplate, getTemplate, listTemplates } from './template-service';
 import { emptyDraft, type WizardDraft } from './types';
 import { withPets } from './value-sources';
-import { endOptionDates } from './validation';
+import { endOptionDates, optionsFor } from './validation';
 
 /** What a new lease starts with, so there is as little as possible left to type. */
 
@@ -113,7 +113,7 @@ export async function newLeaseDraft(
       OR: [{ endDate: { gte: today } }, { term: { not: 'FIXED' } }],
     },
     orderBy: { startDate: 'desc' },
-    select: { endDate: true, term: true, rentDueDay: true, moveOutDate: true },
+    select: { endDate: true, term: true, rentDueDay: true, rentSteps: true, moveOutDate: true },
   });
   const free = last ? freeAfter(last, today) : today;
   const wanted = parseLeaseDate(from ?? '');
@@ -144,6 +144,7 @@ export type RenewalSource = {
   lateFee: Money;
   graceDays: number;
   rentDueDay?: number;
+  rentSteps?: unknown;
   prorateFirstMonth?: boolean;
   prorateLastMonth?: boolean;
   occupants?: string | null;
@@ -181,7 +182,12 @@ export function renewalDefaults(
     | undefined;
   const charged = (value: Money | undefined) => Number(value?.toString() ?? 0) > 0;
   const petDeposit = source.petDeposit?.toString() ?? '';
-  const start = startAfter(source, now);
+  // Where only its wording is left, that says better whether it goes on.
+  const options =
+    stored || !source.termsSnapshot ? optionsFor(before.options, source.term) : before.options;
+  const start = startAfter({ ...source, rentSteps: source.rentSteps }, now);
+  // What the lease asks for by then.
+  const rent = rentTerms(source);
   return settle({
     ...before,
     // The wording that was agreed to, not the template as it reads today.
@@ -202,13 +208,13 @@ export function renewalDefaults(
     startDate: dateInput(start),
     endOption: 'full-year',
     customEndDate: '',
-    monthlyRent: source.monthlyRent.toString(),
+    monthlyRent: String(rentOn(rent, start) / 100),
     deposit: source.deposit.toString(),
     heldDeposit: source.deposit.toString(),
     lateFee: source.lateFee.toString(),
     lateFeeEnabled: charged(source.lateFee),
     graceDays: source.graceDays,
-    rentDueDay: source.rentDueDay ?? 1,
+    rentDueDay: dueDayOn(rent, start),
     prorateFirstMonth: source.prorateFirstMonth ?? true,
     prorateLastMonth: source.prorateLastMonth ?? true,
     moveInFeeEnabled: false,
@@ -216,9 +222,9 @@ export function renewalDefaults(
     petDeposit,
     heldPetDeposit: petDeposit,
     options:
-      charged(source.petDeposit) && !before.options.includes('pets-allowed')
-        ? [...before.options, 'pets-allowed']
-        : before.options,
+      charged(source.petDeposit) && !options.includes('pets-allowed')
+        ? [...options, 'pets-allowed']
+        : options,
     ...(agreed && agreedTerms(agreed, dateInput(start))),
   });
 }
@@ -229,8 +235,9 @@ type PaidSource = Prisma.LeaseGetPayload<{ include: { charges: true; payments: t
 function firstDaysPaid(source: PaidSource, startDate: Date): boolean {
   const charges = source.charges.map(toLedgerCharge);
   const payments = source.payments.map(toLedgerPayment);
+  const rentDueDay = dueDayOn(rentTerms(source), startDate);
   const paidTwice = (prorateFirstMonth: boolean) => {
-    const nextRent = rentStartsOn({ startDate, rentDueDay: source.rentDueDay, prorateFirstMonth });
+    const nextRent = rentStartsOn({ startDate, rentDueDay, steps: null, prorateFirstMonth });
     const schedule = { ...leaseTerms(source), nextStart: startDate, nextRent };
     return rentToChange(schedule, charges, payments, startDate).paid.length > 0;
   };

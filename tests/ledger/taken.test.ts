@@ -16,6 +16,7 @@ const lease = {
   id: LEASE,
   startDate: d('2026-09-01'),
   rentDueDay: 1,
+  steps: null,
   prorateFirstMonth: true,
   chargedFrom: null,
   graceDays: 5,

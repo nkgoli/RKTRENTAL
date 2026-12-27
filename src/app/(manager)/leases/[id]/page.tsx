@@ -27,8 +27,9 @@ import { depositPath, isoDay } from '@/lib/deposits/core';
 import { depositOf } from '@/lib/deposits/load';
 import { signerMails } from '@/lib/esign/notify';
 import { SIGNED_LEASE_NAME } from '@/lib/esign/service';
+import { signedTerms } from '@/lib/esign/when-signed';
 import { loadLeaseDraft } from '@/lib/lease-create/drafts';
-import { fullDay, usd } from '@/lib/homes/look';
+import { comingDay, fullDay, usd } from '@/lib/homes/look';
 import { moveInCharges } from '@/lib/lease-create/lease-summary';
 import { ensureRentCharges, leaseLedger, periodLabel, takesPayment } from '@/lib/ledger';
 import { isRemovable, leavingWith } from '@/lib/leases/bring-in';
@@ -38,20 +39,22 @@ import { goesOn, neverStarted, nextStart, spanOf } from '@/lib/leases/current';
 import { loadEnding } from '@/lib/leases/ended';
 import { payableLeases } from '@/lib/ledger/received';
 import { formatMoney } from '@/lib/ledger/statement';
+import { changeText, comingRent, daysToChoose, rentToday } from '@/lib/ledger/steps';
 import { rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
 import { eventText } from '@/lib/leases/events';
 import { listedTerm, money, term } from '@/lib/leases/format';
 import { earlierStarts, rentStarts } from '@/lib/leases/monthly';
 import { leasesDb } from '@/lib/leases/queries';
 import { canReopen } from '@/lib/leases/reopen';
-import { termsLocked } from '@/lib/leases/service';
+import { termValues } from '@/lib/leases/term-fields';
 import { sessionChannel } from '@/lib/mail/channel';
 import { propertiesDb } from '@/lib/properties/data';
 import { addressLine, formatDate, initials, unitName, wholeDays } from '@/lib/properties/format';
 import { loadLeaseRules } from '@/lib/rules/load';
 import { listedFor } from '@/lib/storage/lists';
 import { EditLastDay, ReopenLease } from '../Ended';
-import { EditTermsForm, FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
+import { FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
+import { EditTerms, RemoveRentChange } from '../Terms';
 import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
 import { EditLeaseButton } from './EditLeaseButton';
 import { LeaseDocumentGrid } from './LeaseDocumentGrid';
@@ -143,14 +146,15 @@ export default async function LeaseDetailPage({
   const ledger = leaseLedger(lease, now);
   const lastPayment = toLastPayment(ledger.lastPayment);
   const ledgerRows = toLedgerRows(ledger.rows);
-  const terms = {
-    startDate: dateInput(lease.startDate),
-    endDate: dateInput(lease.endDate),
-    monthlyRent: lease.monthlyRent.toString(),
-    deposit: lease.deposit.toString(),
-    lateFee: lease.lateFee.toString(),
-    graceDays: lease.graceDays,
-  };
+  const schedule = rentSchedule(lease);
+  const { rentCents, dueDay: due } = rentToday(schedule, now);
+  const rent = money(rentCents / 100);
+  /** Another rent or due day from a later month on. */
+  const planned = comingRent(schedule, now).map((change) => ({
+    day: dateInput(change.from),
+    what: changeText(change),
+    says: `From ${formatDate(change.from)}: ${changeText(change)}`,
+  }));
   const activities: { date: Date; text: string; icon: IconKey; by?: string | null }[] = [
     ...lease.documents.map((d) => ({
       date: d.createdAt,
@@ -262,7 +266,7 @@ export default async function LeaseDetailPage({
       : null;
   const status = leaseStatusBadge(lease, now, next);
   const progress = termProgress(lease, now, formatDate, nextStart(lease));
-  const dueDay = ordinal(lease.rentDueDay);
+  const dueDay = ordinal(due);
   const active = lease.status === 'ACTIVE';
   // Nobody moves out of a lease that was called off.
   const moveOut = neverStarted(lease) ? null : lease.moveOutDate;
@@ -305,7 +309,7 @@ export default async function LeaseDetailPage({
   const late = lateLine(ledgerRows, lease.graceDays);
   // The rent nobody is charged for: after an end date where it stopped, or in between.
   const charges = lease.charges.map(toLedgerCharge);
-  const starts = rentStarts(rentSchedule(lease), charges, now);
+  const starts = rentStarts(schedule, charges, now);
   const earlier = earlierStarts(lease, charges, now);
   const uncharged = goesOn(lease) && starts.length > 0;
   const ledgerNotes = (
@@ -330,7 +334,12 @@ export default async function LeaseDetailPage({
   const uploaded = lease.documents.filter(({ kind }) => kind === 'LEASE').toReversed();
   const byHand = signature.kind === 'ELSEWHERE' || signature.kind === 'RECORDED';
 
-  const rentCents = toCents(lease.monthlyRent);
+  // Changed since, with the signatures under it kept: what they signed stands beside it.
+  const signed =
+    sent?.signedAt && !sent.supersededAt && lease.eSignStatus === 'SIGNED'
+      ? signedTerms(sent.snapshot, lease, { rentCents, dueDay: due })
+      : {};
+  const choices = active ? daysToChoose(schedule, charges, now) : null;
   const depositCents = toCents(lease.deposit);
   const petCents = toCents(lease.petDeposit);
   const depositDetail = petCents ? `+ ${money(lease.petDeposit)} pet deposit` : undefined;
@@ -339,8 +348,18 @@ export default async function LeaseDetailPage({
   // A draft has no ledger yet: show what starting it will charge.
   const moveIn = draft && moveInCharges(draft, now);
   const nextRent = moveIn?.recurring[0];
+  const [change] = planned;
   const figures: { label: string; value: string; detail?: string; late?: boolean }[] = [
-    { label: 'Monthly rent', value: usd(rentCents), detail: `Due on the ${dueDay}` },
+    {
+      label: 'Monthly rent',
+      value: usd(rentCents),
+      detail: [
+        `Due on the ${dueDay}`,
+        change && `${change.what} from ${comingDay(change.day, isoDay(now))}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    },
     { label: 'Deposit', value: usd(depositCents), detail: depositDetail },
     ...(draft
       ? [
@@ -554,7 +573,10 @@ export default async function LeaseDetailPage({
         <div>
           <dt>Rent</dt>
           <dd>
-            <Dots items={[money(lease.monthlyRent), `due on the ${dueDay}`]} />
+            <Dots items={[rent, `due on the ${dueDay}`]} />
+            {planned.map(({ day, says }) => (
+              <small key={day}>{says}</small>
+            ))}
           </dd>
         </div>
         <div>
@@ -578,7 +600,7 @@ export default async function LeaseDetailPage({
       <PageHeader
         title={title}
         back={{ href: backHref, label: scoped ? `${property.name} leases` : 'Leases' }}
-        meta={`${tenantLine} · ${termLine} · ${money(lease.monthlyRent)}/mo`}
+        meta={`${tenantLine} · ${termLine} · ${rent}/mo`}
         actions={[
           ...(books && takesPayment(lease.status, ledger.balanceCents)
             ? [{ label: 'Record payment', href: recordHref }]
@@ -692,7 +714,11 @@ export default async function LeaseDetailPage({
                     <dt>{label}</dt>
                     <dd>
                       <b data-late={late ? '' : undefined}>{value}</b>
-                      {detail && <span>{detail}</span>}
+                      {detail && (
+                        <span>
+                          <Dots items={detail} />
+                        </span>
+                      )}
                     </dd>
                   </div>
                 ))}
@@ -791,30 +817,49 @@ export default async function LeaseDetailPage({
                         signed={signature.signers.filter((s) => s.signedAt).map((s) => s.name)}
                       />
                     ) : (
-                      active &&
-                      !termsLocked({ ...lease, agreements: sent ? [sent] : [] }) && (
-                        <FormDisclosure label="Edit terms" open={saved === 'terms'}>
-                          <EditTermsForm
-                            leaseId={lease.id}
-                            values={terms}
-                            monthlyDueDay={lease.term === 'MONTHLY' ? lease.rentDueDay : undefined}
-                            returnScope={returnScope}
-                            saved={saved === 'terms'}
-                            signed={signature.signers.some((signer) => signer.signedAt)}
-                          />
-                        </FormDisclosure>
+                      choices && (
+                        <EditTerms
+                          leaseId={lease.id}
+                          values={termValues({
+                            ...lease,
+                            monthlyRent: rentCents / 100,
+                            rentDueDay: due,
+                          })}
+                          days={choices.days.map(dateInput)}
+                          usual={choices.usual && dateInput(choices.usual)}
+                          today={dateInput(now)}
+                          signing={
+                            lease.eSignStatus === 'SIGNED' && sent
+                              ? 'signed'
+                              : signature.kind === 'OPEN'
+                                ? 'sent'
+                                : null
+                          }
+                        />
                       )
                     )}
                   </CardHead>
                   <dl className="kv">
                     <div>
                       <dt>Term</dt>
-                      <dd>{termFact}</dd>
+                      <dd>
+                        {termFact}
+                        {signed.term && <small>{signed.term}</small>}
+                      </dd>
                     </div>
                     <div>
                       <dt>Rent</dt>
                       <dd>
-                        {money(lease.monthlyRent)} on the {dueDay}
+                        {rent} on the {dueDay}
+                        {planned.map(({ day, says }) => (
+                          <small key={day} className={styles.planned}>
+                            {says}{' '}
+                            {active && (
+                              <RemoveRentChange leaseId={lease.id} day={day} says={says} />
+                            )}
+                          </small>
+                        ))}
+                        {signed.rent && <small>{signed.rent}</small>}
                       </dd>
                     </div>
                     <div>
@@ -822,12 +867,25 @@ export default async function LeaseDetailPage({
                       <dd>
                         {money(lease.deposit)}
                         {depositDetail && ` ${depositDetail}`}
+                        {signed.deposit && <small>{signed.deposit}</small>}
                       </dd>
                     </div>
                     <div>
                       <dt>Late fee</dt>
-                      <dd>{lateFee}</dd>
+                      <dd>
+                        {lateFee}
+                        {signed.lateFee && <small>{signed.lateFee}</small>}
+                      </dd>
                     </div>
+                    {signed.occupants && (
+                      <div>
+                        <dt>Occupants</dt>
+                        <dd>
+                          {lease.occupants || 'None'}
+                          <small>{signed.occupants}</small>
+                        </dd>
+                      </div>
+                    )}
                     {writing.template && (
                       <div>
                         <dt>Template</dt>

@@ -13,13 +13,18 @@ import {
   chargeData,
   countDays,
   dayBefore,
+  dueDayOn,
   missingRent,
   monthKey,
   monthStart,
   partKey,
+  priceOf,
   rentDueDate,
   rentForDays,
   rentMonth,
+  rentMonthOn,
+  rentOn,
+  rentTerms,
   startOfUtcDay,
   toCents,
   type Cents,
@@ -211,6 +216,7 @@ export function previewScheduledCharges(input: {
     nextStart: null,
     lateFeeCents: 0,
     graceDays: 0,
+    steps: null,
     ...fees,
   };
   const monthly = missingRent(schedule, [], first, last).map(
@@ -291,13 +297,24 @@ const startsLater = ({ chargedFrom, startDate }: Pick<LeaseTerms, 'chargedFrom' 
 export function missingFirstRent(
   lease: Pick<
     LeaseTerms,
-    'id' | 'startDate' | 'endDate' | 'monthlyRentCents' | 'rentDueDay' | 'prorateFirstMonth'
+    | 'id'
+    | 'startDate'
+    | 'endDate'
+    | 'monthlyRentCents'
+    | 'rentDueDay'
+    | 'steps'
+    | 'prorateFirstMonth'
   >,
   charges: Pick<LedgerCharge, 'kind' | 'dueDate'>[],
 ): NewCharge | null {
-  const { id: leaseId, monthlyRentCents, rentDueDay } = lease;
+  const { id: leaseId, startDate, endDate } = lease;
   if (lease.prorateFirstMonth === false) return null;
-  const first = prorateFirstMonth(lease.startDate, monthlyRentCents, lease.endDate, rentDueDay);
+  const first = prorateFirstMonth(
+    startDate,
+    rentOn(lease, startDate),
+    endDate,
+    dueDayOn(lease, startDate),
+  );
   if (!first) return null;
   const { from, to } = first;
   const charged = charges
@@ -308,28 +325,31 @@ export function missingFirstRent(
   return {
     leaseId,
     kind: 'RENT',
-    amountCents: rentForDays(monthlyRentCents, from, until, rentDueDay),
+    amountCents: priceOf(lease, from, until),
     dueDate: from,
-    ...(until < rentMonth(from, rentDueDay).until ? { coversThrough: until } : {}),
+    ...(until < rentMonthOn(lease, from).until ? { coversThrough: until } : {}),
     description: partKey(leaseId, from),
   };
 }
 
-/** The same for a lease that begins on another day now. */
+/**
+ * The same for a lease that begins on another day now. For a month gone by only where rent for that
+ * day was charged already.
+ */
 export async function ensureFirstRent(
   tx: Prisma.TransactionClient,
   organizationId: string,
   leaseId: string,
-  now: Date,
+  { charged, now }: { charged: boolean; now: Date },
 ): Promise<void> {
   const lease = await tx.lease.findFirst({
     where: { id: leaseId, organizationId },
     include: { charges: { where: { kind: 'RENT' } } },
   });
-  if (!lease || startsLater(lease) || !chargesAgain(lease.startDate, now)) return;
-  const terms = { ...lease, monthlyRentCents: toCents(lease.monthlyRent) };
-  const first = missingFirstRent(terms, lease.charges);
-  if (first) await tx.charge.create({ data: chargeData(organizationId, first) });
+  if (!lease || startsLater(lease) || !(charged || chargesAgain(lease.startDate, now))) return;
+  const first = missingFirstRent({ ...lease, ...rentTerms(lease) }, lease.charges);
+  if (first)
+    await tx.charge.create({ data: { ...chargeData(organizationId, first), createdAt: now } });
 }
 
 /** Persisted lease terms are the source for every activation path, including non-wizard drafts. */
@@ -344,18 +364,19 @@ export async function ensureLeaseSetupCharges(
   });
   if (!lease) throw new Error('Lease not found for move-in charges');
   const held = await heldDeposits(tx, organizationId, renewedLeaseId(lease));
+  const terms = rentTerms(lease);
   return ensureSetupCharges(tx, {
     organizationId,
     leaseId,
     startDate: lease.startDate,
     endDate: lease.endDate,
     fees: {
-      monthlyRentCents: toCents(lease.monthlyRent),
+      monthlyRentCents: rentOn(terms, lease.startDate),
       depositCents: Math.max(0, toCents(lease.deposit) - held.deposit),
       moveInFeeCents: toCents(lease.moveInFee ?? '0'),
       petDepositCents: Math.max(0, toCents(lease.petDeposit ?? '0') - held.petDeposit),
       prorateFirstMonth: (lease.prorateFirstMonth ?? true) && !startsLater(lease),
-      rentDueDay: lease.rentDueDay ?? 1,
+      rentDueDay: dueDayOn(terms, lease.startDate),
     },
   });
 }

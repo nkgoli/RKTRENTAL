@@ -26,6 +26,8 @@ const answer = (ok: boolean, error?: string) => ({ ok, json: async () => ({ erro
 const show = (part: React.ReactNode) => render(<ToastProvider>{part}</ToastProvider>);
 const button = (name: string) => screen.getByRole('button', { name });
 const press = (name: string) => fireEvent.click(button(name));
+/** Whatever was saved before is done. */
+const ready = () => waitFor(() => expect(button('Save')).toHaveProperty('disabled', false));
 const dialog = (name: string) => within(screen.getByRole('dialog', { name }));
 const add = (...files: File[]) =>
   fireEvent.change(screen.getByLabelText(/^(Upload lease|Add a file)$/), { target: { files } });
@@ -93,7 +95,7 @@ describe('a lease that was signed by hand', () => {
       problems: {},
       message: 'Finish this lease first. Enter a monthly rent greater than zero.',
     });
-    await waitFor(() => expect(button('Save')).toHaveProperty('disabled', false));
+    await ready();
     press('Save');
     expect(
       (await dialog('Signed on paper').findByText(/^Finish this lease first\./)).closest(
@@ -116,6 +118,7 @@ describe('a lease that was signed by hand', () => {
     const box = dialog('Signed on paper');
     expect(box.getByRole('img', { name: 'Uploaded' })).toBeTruthy();
     expect(box.queryByLabelText(/^Signed on/)).toBeNull();
+    await ready();
     press('Save');
     expect(await screen.findByText('Lease saved')).toBeTruthy();
     expect(mocks.signed).toHaveBeenCalledOnce();
@@ -129,6 +132,7 @@ describe('a lease that was signed by hand', () => {
     add(scan('Lease.pdf'));
     press('Save');
     expect(await screen.findByText('This file could not be uploaded.')).toBeTruthy();
+    await ready();
     fireEvent.click(dialog('Signed on paper').getAllByRole('button', { name: 'Close' }).at(-1)!);
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
@@ -138,6 +142,7 @@ describe('a lease that was signed by hand', () => {
     press('Upload a copy');
     press('Save');
     expect(await screen.findByText('Choose a file.')).toBeTruthy();
+    await ready();
     add(scan('Lease.pdf'));
     press('Save');
     expect(await screen.findByText('Lease saved')).toBeTruthy();

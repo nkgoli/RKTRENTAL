@@ -157,6 +157,8 @@ test('opens what was clicked last, also when the page before it arrives late', a
   const first = await holdBack(page, leases);
   const second = await holdBack(page, `${place.href}/edit`);
   await tabs(page).getByRole('link', { name: 'Leases', exact: true }).click();
+  // Back only knows of a page that had begun to open when the next one was asked for.
+  await expect(page).toHaveURL(new RegExp(`${leases}$`));
   await page.getByRole('link', { name: 'Edit property' }).click();
   await first();
   await second();

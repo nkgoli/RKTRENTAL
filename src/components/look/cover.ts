@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, type RefObject } from 'react';
+import { useLoaded } from '@/components/ui/early';
 
 /** Puts what is beside an element, and beside everything it is in, out of reach. Messages stay. */
 export function cover(root: Element): () => void {
@@ -22,16 +23,14 @@ export function cover(root: Element): () => void {
 
 /** The page covers the app: nothing behind it can be reached or scrolled. True once it is ready. */
 export function useCover(root: RefObject<HTMLElement | null>): boolean {
-  const [ready, setReady] = useState(false);
   useEffect(() => {
     const uncover = cover(root.current!);
     const { overflow } = document.body.style;
     document.body.style.overflow = 'hidden';
-    setReady(true);
     return () => {
       uncover();
       document.body.style.overflow = overflow;
     };
   }, [root]);
-  return ready;
+  return useLoaded();
 }

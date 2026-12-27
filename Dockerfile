@@ -17,7 +17,8 @@ RUN apk add --no-cache openssl libc6-compat
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# What a build keeps for the next one is of no use in the image, and it is large.
+RUN npm run build && rm -rf .next/cache
 
 FROM node:22-alpine AS runner
 WORKDIR /app

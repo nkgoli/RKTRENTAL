@@ -80,7 +80,7 @@
   max-height: calc(100dvh - 190px);
   overflow-y: auto;
 }
-.letter h3 {
+.letter.letter h3 {
   margin: 0 0 12px;
   font-size: 20px;
   font-weight: 700;

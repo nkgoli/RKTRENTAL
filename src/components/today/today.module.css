@@ -1,5 +1,5 @@
 /* What waits on the left, how the month stands on the right. */
-.today {
+.today.today {
   display: grid;
   grid-template: auto 1fr / minmax(0, 1fr) 432px;
 }
@@ -182,13 +182,13 @@
 }
 
 @media (max-width: 1100px) {
-  .today {
+  .today.today {
     grid-template-columns: minmax(0, 1fr) 380px;
   }
 }
 /* On a phone the month comes first, in short. */
 @media (max-width: 900px) {
-  .today {
+  .today.today {
     display: flex;
     flex-direction: column;
     min-height: 0;

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
 import type { MaintenanceEditorData } from '@/lib/maintenance/editor';
 import { openedDate } from './editor-view';
@@ -14,6 +14,20 @@ export const editorDate = (value: string) =>
     minute: '2-digit',
     timeZone: 'UTC',
   }).format(new Date(value)) + ' UTC';
+
+/** A photo on this device that isn't uploaded yet. */
+export function ChosenPhoto({ file }: { file: File }) {
+  const show = useCallback(
+    (image: HTMLImageElement) => {
+      const url = URL.createObjectURL(file);
+      image.src = url;
+      return () => URL.revokeObjectURL(url);
+    },
+    [file],
+  );
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img ref={show} alt="Selected photo preview" />;
+}
 
 export function EditorPhoto({
   photo,

@@ -8,6 +8,7 @@ let pathname = '/dashboard';
 vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
   useRouter: () => ({ replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 const mocks = vi.hoisted(() => ({ properties: vi.fn(), facts: vi.fn(), leases: vi.fn() }));
 vi.mock('@/lib/auth/access', () => ({

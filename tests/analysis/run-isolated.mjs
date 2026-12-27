@@ -4,7 +4,7 @@ import EmbeddedPostgres from '../../prisma/node_modules/embedded-postgres/dist/i
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { cpSync, mkdirSync, readdirSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 const port = Number(process.env.ANALYSIS_TEST_PORT ?? 55439);
@@ -35,19 +35,23 @@ try {
   const baseline = path.join(databaseDir, 'baseline');
   mkdirSync(path.join(baseline, 'migrations'), { recursive: true });
   cpSync('prisma/schema.prisma', path.join(baseline, 'schema.prisma'));
+  const config = path.join(baseline, 'prisma.config.mjs');
+  writeFileSync(
+    config,
+    `export default {
+  schema: 'schema.prisma',
+  migrations: { path: 'migrations' },
+  datasource: { url: process.env.DATABASE_URL },
+};
+`,
+  );
   for (const entry of readdirSync('prisma/migrations')) {
     if (entry !== '20261019010000_roi_analysis')
       cpSync(path.join('prisma/migrations', entry), path.join(baseline, 'migrations', entry), {
         recursive: true,
       });
   }
-  run([
-    'node_modules/prisma/build/index.js',
-    'migrate',
-    'deploy',
-    '--schema',
-    path.join(baseline, 'schema.prisma'),
-  ]);
+  run(['node_modules/prisma/build/index.js', 'migrate', 'deploy', '--config', config]);
   const client = new PrismaClient({
     adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
   });

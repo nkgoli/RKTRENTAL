@@ -13,6 +13,9 @@ import { addable, MANAGER_PAGES } from './nav';
 
 type Row = Pick<Hit, 'key' | 'title' | 'sub' | 'href' | 'tab' | 'no' | 'mark'> & { icon: IconName };
 const NOTHING: Found = { people: [], homes: [], files: [], one: null };
+/** What was found, and for which words. */
+type Answer = { to: string; found: Found; failed?: boolean };
+const NO_ANSWER: Answer = { to: '', found: NOTHING };
 /** Somebody who types quickly is not answered letter by letter. */
 const PAUSE_MS = 120;
 
@@ -71,11 +74,7 @@ export function Finder({ close }: { close: () => void }) {
   const what = may(who, 'LEASING') ? 'erson, home or file' : 'erson or home';
   const dialog = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState('');
-  /** The last answer, and what it was an answer to. */
-  const [answer, setAnswer] = useState<{ to: string; found: Found; failed?: boolean }>({
-    to: '',
-    found: NOTHING,
-  });
+  const [answer, setAnswer] = useState(NO_ANSWER);
   const asked = typed.trim();
   useEffect(() => {
     const own = dialog.current!;
@@ -88,7 +87,7 @@ export function Finder({ close }: { close: () => void }) {
     };
   }, []);
   useEffect(() => {
-    if (!asked) return setAnswer({ to: '', found: NOTHING });
+    if (!asked) return;
     const stop = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -193,7 +192,10 @@ export function Finder({ close }: { close: () => void }) {
             enterKeyHint="go"
             maxLength={80}
             value={typed}
-            onChange={(event) => setTyped(event.target.value)}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              if (!event.target.value.trim()) setAnswer(NO_ANSWER);
+            }}
           />
           <button type="button" className={look.ghost} aria-label="Close" onClick={close}>
             <Icon name="close" size={20} weight={2} />

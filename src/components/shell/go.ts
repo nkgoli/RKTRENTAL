@@ -2,6 +2,9 @@
 
 import { useEffect, type MouseEvent } from 'react';
 
+/** Loads a page in full. It shows what was just saved then, and nothing is left of this one. */
+export const load = (href: string) => window.location.assign(href);
+
 /** Told to the page before a link is followed. A page that opens it where it is cancels it. */
 const GO = 'rr:go';
 

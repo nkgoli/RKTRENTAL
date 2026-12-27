@@ -109,7 +109,7 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
 }
-.riskDisclosure {
+.riskDisclosure.riskDisclosure {
   margin-top: 12px;
   font-size: 12px;
 }

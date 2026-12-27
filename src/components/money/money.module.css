@@ -185,12 +185,12 @@
 .cols [aria-pressed='true'] i:not([data-short]) {
   background: var(--design-primary);
 }
-.own {
+.own.own {
   height: 12px;
   border-radius: 6px;
   background: #c9ccd3;
 }
-.own i {
+.own.own i {
   height: 12px;
   border-radius: 6px 0 0 6px;
   background: #7fd0a2;

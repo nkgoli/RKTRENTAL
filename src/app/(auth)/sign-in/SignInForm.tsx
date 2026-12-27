@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Button } from '@/components/ui/Button';
+import { useChanged } from '@/components/ui/changed';
 import { useEarly } from '@/components/ui/early';
 import {
   INVALID_CREDENTIALS,
@@ -54,10 +55,13 @@ export function SignInForm({
   const errors = clientErrors ?? state.errors ?? {};
   const credentialError = clientErrors === null && state.message;
 
-  useEffect(() => {
+  useChanged(state, () => {
     if (!state.message && !state.errors) return;
     setPassword('');
     setVisible(false);
+  });
+  useEffect(() => {
+    if (!state.message && !state.errors) return;
     if (state.errors?.email) emailRef.current?.focus();
     else passwordRef.current?.focus();
   }, [state]);

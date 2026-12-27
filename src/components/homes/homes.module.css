@@ -188,7 +188,7 @@
   font-size: 13px;
   line-height: 18px;
 }
-.bad {
+.bad.bad {
   color: var(--late);
 }
 /* Of everybody on a lease: they take as many lines as they need. */
@@ -324,7 +324,7 @@
     padding-top: 8px;
   }
 
-  .counts {
+  .counts.counts {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
@@ -354,7 +354,7 @@
     line-height: 18px;
   }
   /* The buildings are clearer here, unless there are very many. A list can still be left. */
-  .views {
+  .views.views {
     display: none;
   }
   .views.many {

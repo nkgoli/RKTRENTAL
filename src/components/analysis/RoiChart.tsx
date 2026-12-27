@@ -579,14 +579,15 @@ export function Donut({
   const count = drawn.filter((v) => v > 0).length;
   const pad = count > 1 ? (2 * Math.PI) / 180 : 0;
   const free = 2 * Math.PI - pad * count;
+  const shapes: { i: number; d: string | null }[] = [];
   let angle = 0;
-  const shapes = drawn.map((v, i) => {
-    if (v <= 0 || total <= 0) return null;
+  for (const [i, v] of drawn.entries()) {
+    if (v <= 0) continue;
     const a0 = angle + pad / 2;
     const a1 = a0 + (v / total) * free;
     angle = a1 + pad / 2;
-    return { i, d: count === 1 ? null : arc(inner, outer, a0, a1) };
-  });
+    shapes.push({ i, d: count === 1 ? null : arc(inner, outer, a0, a1) });
+  }
   return (
     <div className={c.donut} style={{ width: size, height: size }}>
       <svg
@@ -605,7 +606,7 @@ export function Donut({
           />
         )}
         {shapes.map((s) =>
-          s == null ? null : s.d == null ? (
+          s.d == null ? (
             <circle
               key={s.i}
               r={(inner + outer) / 2}
@@ -722,9 +723,7 @@ export function ComboChart({
   // A selection from a longer horizon, property or scenario never reaches the
   // readout, `details` or the plot: it is cleared once the data no longer has it.
   const active = selected != null && selected >= 0 && selected < n ? selected : null;
-  useEffect(() => {
-    if (selected != null && active == null) setActive(null);
-  }, [selected, active]);
+  if (selected != null && active == null) setActive(null);
   useEffect(() => {
     if (!wrap.current || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(([entry]) => {

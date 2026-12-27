@@ -32,6 +32,7 @@ import {
 } from '@/lib/analysis/benchmarks';
 import { RoiBenchmarks } from './RoiBenchmarks';
 import { getAllBenchmarks, type BenchmarkData } from '@/lib/roi';
+import { useChanged } from '@/components/ui/changed';
 import { NoticeToast, useToast } from '@/components/ui/Toast';
 import { CaseComparison } from './RoiScenarios';
 import { applyScenarios, scenarioDrafts, type ScenarioDraft } from '@/lib/analysis/scenarios';
@@ -136,6 +137,15 @@ const SlidersIcon = () =>
   glyph('M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6');
 const WhatIfIcon = () => glyph('M3 17l6-6 4 4 8-8M14 7h7v7');
 const BookmarkIcon = () => glyph('m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z');
+
+/** The address of a property's analysis in a view, chart and period. */
+function addressOf(id: string, view: string, chart: string, period: PeriodChoice) {
+  if (!id) return '/roi-analysis';
+  const query = new URLSearchParams({ property: id });
+  setRoiView(query, view, chart);
+  for (const [name, value] of Object.entries(periodChoiceParams(period))) query.set(name, value);
+  return `/roi-analysis?${query}`;
+}
 
 export function RoiWorkspace({
   selection,
@@ -270,85 +280,44 @@ export function RoiWorkspace({
         annualCashFlow: shownResult.summaryMetrics.annualCashFlow,
       }
     : null;
-  useEffect(() => {
-    const query = window.matchMedia?.('(max-width: 1099px)');
-    if (!query) return;
-    const update = () => setNarrow(query.matches);
-    update();
-    query.addEventListener?.('change', update);
-    return () => query.removeEventListener?.('change', update);
-  }, []);
-  // Once this property's analysis has loaded: open a Rent analysis entry as a unit-labelled
-  // temporary what-if, and move a retired Scenarios address to Compare's saved cases.
-  useEffect(() => {
-    if (!payload || loading || !selected) return;
-    const waiting = entry.current;
-    if (waiting?.property === selected) {
-      entry.current = null;
-      // Only a unit of this property can supply a rent change. A missing, malformed, deleted or
-      // other-property unit opens an empty what-if over the unchanged baseline, and says so.
-      const unit = waiting.unitId
-        ? property?.units.find((u) => u.id === waiting.unitId)
-        : undefined;
-      const home = unit ? unitName(unit.number) : null;
-      const rent = (calculatedPayload ?? payload).input.income?.monthlyRent;
-      const change = unit ? waiting.rentChange : null;
-      const signed =
-        change == null ? '' : ` ${change < 0 ? '−' : '+'}${money(Math.abs(change))}/mo`;
-      const rejected = waiting.kind === 'rent' && !unit;
-      setWhatIf({
-        ...emptyWhatIf(selected),
-        values:
-          change != null && rent != null ? { 'income.monthlyRent': String(rent + change) } : {},
-        name: home && change != null ? `${home} at suggested rent` : 'What if',
-        context: rejected
-          ? 'From Rent analysis · unit not found in this property, no rent change applied'
-          : `From Rent analysis${home ? ` · ${home}${signed}` : ''}`,
-      });
-      if (rejected)
-        setMessage(
-          `The Rent analysis unit is not part of ${property?.name ?? 'this property'}, so no rent change was applied. The baseline is unchanged.`,
-        );
-      setWhatIfOpen(true);
-      window.history.replaceState(null, '', propertyUrl(selected));
-    }
-    if (legacyScenarios.current) {
-      legacyScenarios.current = false;
-      window.history.replaceState(null, '', propertyUrl(selected));
-      setTimeout(
-        () => document.getElementById('roi-saved-cases')?.scrollIntoView?.({ block: 'start' }),
-        0,
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payload, loading, selected]);
-  // Recorded actuals load independently of the projection: they need only the property and
-  // period, and a failure here never blocks or changes the assumptions.
-  const actualsProperty = property ? selected : '';
-  useEffect(() => {
-    if (!actualsProperty) return;
-    const request = ++actualsToken.current;
-    setActuals({ status: 'loading' });
-    (async () => {
-      try {
-        const loaded = await loadActualReturnsAction({
-          propertyId: actualsProperty,
-          from: range.from,
-          to: range.to,
-        });
-        if (request !== actualsToken.current) return;
-        setActuals(
-          loaded.ok
-            ? { status: 'ready', data: loaded.data }
-            : { status: 'error', message: actualFailure(loaded.code) },
-        );
-      } catch {
-        if (request === actualsToken.current)
-          setActuals({ status: 'error', message: actualFailure('') });
-      }
-    })();
-  }, [actualsProperty, range.from, range.to, actualsAttempt]);
+  // A location whose view and period wait for the unsaved-changes decision.
+  const pendingLocation = useRef<URLSearchParams | null>(null);
+  // Set once the manager has decided to leave for the assumptions editor.
+  const leaving = useRef(false);
 
+  function propertyUrl(id: string) {
+    return addressOf(id, viewRef.current, chartRef.current, periodRef.current);
+  }
+  function setView(next: string) {
+    viewRef.current = next;
+    setViewState(next);
+  }
+  /** Tab or period changes keep the address shareable and reload-safe without a history entry. */
+  function changeView(next: string) {
+    setView(next);
+    if (selected) window.history.replaceState(null, '', propertyUrl(selected));
+  }
+  function setChart(next: string) {
+    chartRef.current = next;
+    setChartState(next);
+  }
+  function changeChart(next: string) {
+    setChart(next);
+    if (selected) window.history.replaceState(null, '', propertyUrl(selected));
+  }
+  function changePeriod(next: PeriodChoice) {
+    periodRef.current = next;
+    setPeriodState(next);
+    if (selected) window.history.replaceState(null, '', propertyUrl(selected));
+  }
+  /** Adopts view, chart and period from a complete address; absent parameters mean the defaults. */
+  function adoptLocation(query: URLSearchParams) {
+    setView(roiViewFrom(query));
+    setChart(chartPanelFrom(query));
+    const next = periodChoiceFrom(query);
+    periodRef.current = next;
+    setPeriodState(next);
+  }
   function install(p: AnalysisPayload, rev: number) {
     setPayload(p);
     setBenchmarks(
@@ -414,11 +383,141 @@ export function RoiWorkspace({
       if (request === token.current) setLoading(false);
     }
   }
+  /** `fromAddress`: the view, chart and period already come from the address being opened. */
+  function switchProperty(id: string, writeHistory = true, fromAddress = false) {
+    const waiting = pendingLocation.current;
+    pendingLocation.current = null;
+    const adopt = !!waiting && (waiting.get('property') ?? '') === id;
+    if (adopt) adoptLocation(waiting);
+    token.current++;
+    setPending(null);
+    setRecovery(null);
+    setLoading(false);
+    setSaving(false);
+    setValues({});
+    // A what-if never follows the manager to another property.
+    setWhatIf(null);
+    setWhatIfOpen(false);
+    if (entry.current && entry.current.property !== id) entry.current = null;
+    setSelected(id);
+    setPayload(null);
+    // An address names its own section. Choosing another property keeps only the
+    // actual-versus-projected view and its period, which are shared across properties.
+    if (!adopt && !fromAddress && selected && viewRef.current !== 'actual') {
+      setView('summary');
+      setChart('equity');
+    }
+    if (writeHistory) window.history.pushState(null, '', propertyUrl(id));
+    if (id) void load(id);
+    else {
+      token.current++;
+      setDirty(false);
+      setMessage('');
+      setErrors([]);
+      setFacts(null);
+    }
+  }
+  /** A pending destination is either a property ID or an Edit Property address. */
+  function continueTo(next: string) {
+    if (next.startsWith('/')) {
+      leaving.current = true;
+      setPending(null);
+      browser.assign(next);
+    } else switchProperty(next);
+  }
+  function choose(id: string) {
+    if (dirty) {
+      returnFocus.current = document.activeElement as HTMLElement;
+      setPending(id);
+    } else continueTo(id);
+  }
+
+  useEffect(() => {
+    const query = window.matchMedia?.('(max-width: 1099px)');
+    if (!query) return;
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
+  }, []);
+  // Once this property's analysis has loaded: open a Rent analysis entry as a unit-labelled
+  // temporary what-if, and move a retired Scenarios address to Compare's saved cases.
+  useEffect(() => {
+    if (!payload || loading || !selected) return;
+    const waiting = entry.current;
+    if (waiting?.property === selected) {
+      entry.current = null;
+      // Only a unit of this property can supply a rent change. A missing, malformed, deleted or
+      // other-property unit opens an empty what-if over the unchanged baseline, and says so.
+      const unit = waiting.unitId
+        ? property?.units.find((u) => u.id === waiting.unitId)
+        : undefined;
+      const home = unit ? unitName(unit.number) : null;
+      const rent = (calculatedPayload ?? payload).input.income?.monthlyRent;
+      const change = unit ? waiting.rentChange : null;
+      const signed =
+        change == null ? '' : ` ${change < 0 ? '−' : '+'}${money(Math.abs(change))}/mo`;
+      const rejected = waiting.kind === 'rent' && !unit;
+      setWhatIf({
+        ...emptyWhatIf(selected),
+        values:
+          change != null && rent != null ? { 'income.monthlyRent': String(rent + change) } : {},
+        name: home && change != null ? `${home} at suggested rent` : 'What if',
+        context: rejected
+          ? 'From Rent analysis · unit not found in this property, no rent change applied'
+          : `From Rent analysis${home ? ` · ${home}${signed}` : ''}`,
+      });
+      if (rejected)
+        setMessage(
+          `The Rent analysis unit is not part of ${property?.name ?? 'this property'}, so no rent change was applied. The baseline is unchanged.`,
+        );
+      setWhatIfOpen(true);
+      window.history.replaceState(null, '', propertyUrl(selected));
+    }
+    if (legacyScenarios.current) {
+      legacyScenarios.current = false;
+      window.history.replaceState(null, '', propertyUrl(selected));
+      setTimeout(
+        () => document.getElementById('roi-saved-cases')?.scrollIntoView?.({ block: 'start' }),
+        0,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payload, loading, selected]);
+  // Recorded actuals load independently of the projection: they need only the property and
+  // period, and a failure here never blocks or changes the assumptions.
+  const actualsProperty = property ? selected : '';
+  useChanged([actualsProperty, range.from, range.to, actualsAttempt].join(' '), () =>
+    setActuals({ status: 'loading' }),
+  );
+  useEffect(() => {
+    if (!actualsProperty) return;
+    const request = ++actualsToken.current;
+    (async () => {
+      try {
+        const loaded = await loadActualReturnsAction({
+          propertyId: actualsProperty,
+          from: range.from,
+          to: range.to,
+        });
+        if (request !== actualsToken.current) return;
+        setActuals(
+          loaded.ok
+            ? { status: 'ready', data: loaded.data }
+            : { status: 'error', message: actualFailure(loaded.code) },
+        );
+      } catch {
+        if (request === actualsToken.current)
+          setActuals({ status: 'error', message: actualFailure('') });
+      }
+    })();
+  }, [actualsProperty, range.from, range.to, actualsAttempt]);
+
+  // False only until the address has been followed once (server render and hydration).
+  const [started, setStarted] = useState(false);
   // Route changes reuse this client component. Keep the guard and request token alive.
   const navigate = useRef<(id: string) => void>(() => {});
   const restore = useRef<(query: URLSearchParams) => void>(() => {});
-  // A location whose view and period wait for the unsaved-changes decision.
-  const pendingLocation = useRef<URLSearchParams | null>(null);
   useEffect(() => {
     restore.current = (query) => {
       const id = query.get('property') ?? '';
@@ -427,6 +526,7 @@ export function RoiWorkspace({
       navigate.current(id);
     };
     navigate.current = (id) => {
+      setStarted(true);
       if (id === selected && (!id || property)) return;
       if (dirty && property) {
         window.history.replaceState(null, '', propertyUrl(selected));
@@ -434,11 +534,8 @@ export function RoiWorkspace({
       } else switchProperty(id, false, true);
     };
   });
-  // False only until the address has been followed once (server render and hydration).
-  const [started, setStarted] = useState(false);
   useEffect(() => {
     navigate.current(urlProperty);
-    setStarted(true);
   }, [urlProperty, selection]);
   useEffect(() => {
     const counter = token;
@@ -491,8 +588,6 @@ export function RoiWorkspace({
     document.addEventListener('click', onLink, true);
     return () => document.removeEventListener('click', onLink, true);
   });
-  // Set once the manager has decided to leave for the assumptions editor.
-  const leaving = useRef(false);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -527,53 +622,13 @@ export function RoiWorkspace({
     field?.focus();
   }, [goTo]);
 
-  function propertyUrl(id: string) {
-    if (!id) return '/roi-analysis';
-    const query = new URLSearchParams({ property: id });
-    setRoiView(query, viewRef.current, chartRef.current);
-    for (const [name, value] of Object.entries(periodChoiceParams(periodRef.current)))
-      query.set(name, value);
-    return `/roi-analysis?${query}`;
-  }
-  function setView(next: string) {
-    viewRef.current = next;
-    setViewState(next);
-  }
-  /** Tab or period changes keep the address shareable and reload-safe without a history entry. */
-  function changeView(next: string) {
-    setView(next);
-    if (selected) window.history.replaceState(null, '', propertyUrl(selected));
-  }
-  function setChart(next: string) {
-    chartRef.current = next;
-    setChartState(next);
-  }
-  function changeChart(next: string) {
-    setChart(next);
-    if (selected) window.history.replaceState(null, '', propertyUrl(selected));
-  }
-  function changePeriod(next: PeriodChoice) {
-    periodRef.current = next;
-    setPeriodState(next);
-    if (selected) window.history.replaceState(null, '', propertyUrl(selected));
-  }
-  /** Adopts view, chart and period from a complete address; absent parameters mean the defaults. */
-  function adoptLocation(query: URLSearchParams) {
-    setView(roiViewFrom(query));
-    setChart(chartPanelFrom(query));
-    const next = periodChoiceFrom(query);
-    periodRef.current = next;
-    setPeriodState(next);
-  }
   /** Closes the More actions menu, returning focus to its toggle, before the action runs. */
-  function menuAction(action: () => void) {
-    return () => {
-      if (menu.current) {
-        menu.current.open = false;
-        menu.current.querySelector('summary')?.focus();
-      }
-      action();
-    };
+  function fromMenu(action: () => void) {
+    if (menu.current) {
+      menu.current.open = false;
+      menu.current.querySelector('summary')?.focus();
+    }
+    action();
   }
   function closeGuard() {
     pendingLocation.current = null;
@@ -582,7 +637,7 @@ export function RoiWorkspace({
   }
   /** Baseline assumptions are edited on the property; Save and Cancel come back here. */
   function editHref(path?: string) {
-    return assumptionsEditPath(selected, propertyUrl(selected), path);
+    return assumptionsEditPath(selected, addressOf(selected, view, chart, period), path);
   }
   function editAssumptions(path?: string) {
     leave(editHref(path));
@@ -593,14 +648,6 @@ export function RoiWorkspace({
       returnFocus.current = document.activeElement as HTMLElement;
       setPending(href);
     } else continueTo(href);
-  }
-  /** A pending destination is either a property ID or an Edit Property address. */
-  function continueTo(next: string) {
-    if (next.startsWith('/')) {
-      leaving.current = true;
-      setPending(null);
-      browser.assign(next);
-    } else switchProperty(next);
   }
   /** After a failed validation: local editors take focus; baseline gaps point to the editor link. */
   function reviewIssue(path: string | undefined) {
@@ -635,46 +682,6 @@ export function RoiWorkspace({
     } else changeView('summary');
     const scenario = path.match(/^scenarios\.\d+/)?.[0];
     setGoTo([path, scenario ?? 'input.purchase.purchasePrice', TRIGGER_ID]);
-  }
-  /** `fromAddress`: the view, chart and period already come from the address being opened. */
-  function switchProperty(id: string, writeHistory = true, fromAddress = false) {
-    const waiting = pendingLocation.current;
-    pendingLocation.current = null;
-    const adopt = !!waiting && (waiting.get('property') ?? '') === id;
-    if (adopt) adoptLocation(waiting);
-    token.current++;
-    setPending(null);
-    setRecovery(null);
-    setLoading(false);
-    setSaving(false);
-    setValues({});
-    // A what-if never follows the manager to another property.
-    setWhatIf(null);
-    setWhatIfOpen(false);
-    if (entry.current && entry.current.property !== id) entry.current = null;
-    setSelected(id);
-    setPayload(null);
-    // An address names its own section. Choosing another property keeps only the
-    // actual-versus-projected view and its period, which are shared across properties.
-    if (!adopt && !fromAddress && selected && viewRef.current !== 'actual') {
-      setView('summary');
-      setChart('equity');
-    }
-    if (writeHistory) window.history.pushState(null, '', propertyUrl(id));
-    if (id) void load(id);
-    else {
-      token.current++;
-      setDirty(false);
-      setMessage('');
-      setErrors([]);
-      setFacts(null);
-    }
-  }
-  function choose(id: string) {
-    if (dirty) {
-      returnFocus.current = document.activeElement as HTMLElement;
-      setPending(id);
-    } else continueTo(id);
   }
   function edit(path: string, value: string) {
     setValues((v) => ({ ...v, [path]: value }));
@@ -989,18 +996,18 @@ export function RoiWorkspace({
                 <div role="group" aria-label="More actions">
                   {payload && !loading && (
                     <>
-                      <button disabled={saving} onClick={menuAction(() => validate(true))}>
+                      <button disabled={saving} onClick={() => fromMenu(() => validate(true))}>
                         Recalculate
                       </button>
                       <button
                         disabled={saving}
-                        onClick={menuAction(() => (dirty ? choose(selected) : load(selected)))}
+                        onClick={() => fromMenu(() => (dirty ? choose(selected) : load(selected)))}
                       >
                         Reload saved analysis
                       </button>
                     </>
                   )}
-                  <button disabled={saving} onClick={menuAction(() => choose(''))}>
+                  <button disabled={saving} onClick={() => fromMenu(() => choose(''))}>
                     Change property
                   </button>
                 </div>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import nextConfig, { contentSecurityPolicy } from '../../next.config';
-import { isAllowedRequestOrigin, isSameOrigin, middleware } from '../../src/middleware';
+import { proxy } from '../../src/proxy';
+import { isAllowedRequestOrigin, isSameOrigin } from '../../src/lib/auth/origin';
 import { MAX_PHOTOS } from '../../src/app/(tenant)/repairs/format';
 import { buildReturnsCsv, type ReturnsCsvRow } from '../../src/lib/returns/csv';
 import { MAX_FILE_BYTES } from '../../src/lib/storage/types';
@@ -26,8 +27,8 @@ const metrics = {
 };
 
 it('lets everything through that somebody can send at once', () => {
-  // The middleware cuts off what is longer, and the photos of a repair come with one another.
-  const limit = String(nextConfig.experimental?.middlewareClientMaxBodySize);
+  // The proxy cuts off what is longer, and the photos of a repair come with one another.
+  const limit = String(nextConfig.experimental?.proxyClientMaxBodySize);
   expect(limit).toMatch(/^\d+mb$/);
   expect(Number.parseInt(limit) * 1024 * 1024).toBeGreaterThan(MAX_PHOTOS * MAX_FILE_BYTES);
 });
@@ -66,7 +67,7 @@ describe('cookie request origin checks', () => {
         cookie: 'rr_session=present',
       },
     });
-    const response = await middleware(request);
+    const response = await proxy(request);
     expect(response.status).toBe(403);
   });
 
@@ -75,7 +76,7 @@ describe('cookie request origin checks', () => {
       method: 'POST',
       headers: { origin: 'https://attacker.example' },
     });
-    const response = await middleware(request);
+    const response = await proxy(request);
     expect(response.status).toBe(200);
   });
 });

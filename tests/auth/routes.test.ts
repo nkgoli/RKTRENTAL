@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import { requiredRoleForRoute, safeRedirectTarget } from '@/lib/auth/policy';
-import { config } from '@/middleware';
+import { config } from '@/proxy';
 
 /** Where every page of a group starts, as its folder says. */
 const pages = (group: string) =>

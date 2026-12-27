@@ -36,7 +36,10 @@ for (const width of [1440, 390]) {
           response.request().resourceType() === 'document',
       );
       await page.getByRole('button', { name: 'Run screening again' }).click();
-      expect((await actionResponse).status()).toBe(303);
+      // Not a status: an action names the address to go to in a header of its own.
+      expect((await actionResponse).headers()['x-action-redirect']).toContain(
+        '/applications/result?applicant=seed-application-olivia&notice=screening',
+      );
       expect((await documentRedirect).status()).toBe(303);
       // The notice leaves the address once it has been shown.
       await expect(page).toHaveURL(

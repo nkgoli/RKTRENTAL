@@ -1,13 +1,7 @@
-import { useSyncExternalStore } from 'react';
+import { useLoaded } from '@/components/ui/early';
 
-const never = () => () => {};
 /** Whether the page knows the clock of whoever reads it. The server doesn't. */
-export const useClock = () =>
-  useSyncExternalStore(
-    never,
-    () => true,
-    () => false,
-  );
+export const useClock = useLoaded;
 
 // A formatter takes far longer to build than to use. These go by the reader's own time.
 const written = (options: Intl.DateTimeFormatOptions) => {

@@ -12,6 +12,7 @@ import {
 } from '@/lib/listings/ask';
 import { Icon } from '../shell/Icons';
 import { Alert, Field, Input, Textarea } from '../ui';
+import { useChanged } from '../ui/changed';
 import styles from './rent.module.css';
 
 const NOTHING: AskState = { name: '', email: '', phone: '', text: '', attempt: 0 };
@@ -41,10 +42,10 @@ export function AskForm({
   const [state, send, pending] = useActionState(action, NOTHING);
   /** What the form found itself, until the server has answered. */
   const [found, setFound] = useState<AskingProblems | null>(null);
+  useChanged(state, () => setFound(null));
   const form = useRef<HTMLFormElement>(null);
   const notice = useRef<HTMLDivElement>(null);
   const problems = found ?? state.problems ?? {};
-  useEffect(() => setFound(null), [state]);
   useEffect(() => {
     if (state.sent) notice.current?.focus();
     else form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();

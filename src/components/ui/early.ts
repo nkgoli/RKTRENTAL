@@ -1,4 +1,13 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
+
+const never = () => () => {};
+/** Whether the page has loaded its script. On the server, and in what it sent, it hasn't. */
+export const useLoaded = () =>
+  useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
 
 /**
  * Hands over what a form holds once the page has loaded its script. Somebody on a slow phone has begun

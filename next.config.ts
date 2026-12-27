@@ -1,4 +1,3 @@
-import path from 'node:path';
 import type { NextConfig } from 'next';
 
 export function contentSecurityPolicy(nodeEnv = process.env.NODE_ENV): string {
@@ -8,24 +7,15 @@ export function contentSecurityPolicy(nodeEnv = process.env.NODE_ENV): string {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // `next dev` works under the name localhost only otherwise. The browser tests use the number.
+  allowedDevOrigins: ['127.0.0.1'],
+  // `next dev` puts instructions for AI tools into the project otherwise.
+  agentRules: false,
   experimental: {
-    // What passes the middleware is cut off after 10 MB otherwise, in the middle of a file. The most
-    // that anybody can send at once is a repair with five photos of 25 MB.
-    middlewareClientMaxBodySize: '130mb',
-  },
-  webpack(config, { dir, isServer }) {
-    if (!isServer)
-      config.module.rules.push(
-        {
-          test: /[\\/]next[\\/]dist[\\/]compiled[\\/]react-dom[\\/]cjs[\\/]react-dom-client\.production\.js$/,
-          loader: path.join(dir, 'scripts/react-streaming-fix.mjs'),
-        },
-        {
-          test: /[\\/]next[\\/]dist[\\/]client[\\/]components[\\/](layout-router|router-reducer[\\/]reducers[\\/](server-patch|navigate)-reducer)\.js$/,
-          loader: path.join(dir, 'scripts/next-router-fix.mjs'),
-        },
-      );
-    return config;
+    agentUpgrade: false,
+    // What passes the proxy is cut off after 10 MB otherwise, in the middle of a file. The most that
+    // anybody can send at once is a repair with five photos of 25 MB.
+    proxyClientMaxBodySize: '130mb',
   },
   async headers() {
     return [

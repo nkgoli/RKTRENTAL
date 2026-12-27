@@ -151,7 +151,9 @@
 }
 
 /* ---------- A clause that is written in ---------- */
-.block {
+/* On a clause of the paper. Its class is written twice where it changes what the paper says, as in
+   other files: a build may load the two in either order. */
+.block.block {
   margin: 0 -12px;
   padding: 8px 12px;
   border-radius: 6px;
@@ -161,7 +163,7 @@
 .block[data-active] {
   background: #f7f7f9;
 }
-.blockHead {
+.blockHead.blockHead {
   align-items: center;
   gap: 5px;
   min-height: 24px;
@@ -427,7 +429,7 @@ select.control {
     padding-inline: 16px;
   }
   /* A long title has the line to itself, and the tools stand under the wording. */
-  .block {
+  .block.block {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -435,7 +437,7 @@ select.control {
     margin: 0 -10px;
     padding: 8px 10px;
   }
-  .block .blockHead,
+  .block .blockHead.blockHead,
   .block[data-active] .tag {
     display: contents;
   }
@@ -457,7 +459,7 @@ select.control {
     margin: 8px 0 0;
   }
   /* 16px keeps iOS from zooming in on a focused control. */
-  .titleInput,
+  .titleInput.titleInput,
   .control {
     font-size: 16px;
   }

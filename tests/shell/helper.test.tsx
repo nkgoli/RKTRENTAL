@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ManagerShell } from '@/components/shell/ManagerShell';
 import { MemberContext } from '@/components/shell/member';
@@ -10,7 +10,10 @@ import type { Area, Member } from '@/lib/auth/areas';
 import { browserParts } from '../lease-editor/fixture';
 
 let pathname = '/dashboard';
-vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
 vi.mock('@/app/(manager)/own-details', () => ({ saveOwnDetailsAction: vi.fn() }));
 vi.mock('@/components/shell/email-notices', () => ({ setEmailNoticesAction: vi.fn() }));
@@ -165,13 +168,13 @@ describe('the frame around a helper’s pages', () => {
   });
 });
 
-it('says why somebody was led away from a page, once', async () => {
+it('says why somebody was led away from a page, once', () => {
   window.history.replaceState(null, '', '/dashboard?notice=role&look=rent');
-  render(<RoleNotice role="helper" />);
-  expect((await screen.findByRole('status')).textContent).toContain(
-    'You don’t have access to that page.',
-  );
+  const { rerender } = render(<RoleNotice role="helper" />);
+  expect(screen.getByRole('status').textContent).toContain('You don’t have access to that page.');
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss account notice' }));
-  await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   expect(window.location.search).toBe('?look=rent');
+  // The router draws a page again when its address changes.
+  rerender(<RoleNotice role="helper" />);
+  expect(screen.queryByRole('status')).toBeNull();
 });

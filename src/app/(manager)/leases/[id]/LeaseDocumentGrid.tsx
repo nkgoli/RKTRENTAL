@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { FileLinks } from '@/components/lease-signing/FileLinks';
 import { Alert, Badge, Button, ConfirmDialog, Dialog, RowMenu, useToast } from '@/components/ui';
+import { useChanged } from '@/components/ui/changed';
 import { FileUploader, type UploadedDocument } from '@/components/upload';
 import { formatDate } from '@/lib/properties/format';
 import styles from './lease-detail.module.css';
@@ -214,9 +215,9 @@ export function LeaseDocumentGrid({
 }) {
   const toast = useToast();
   const [items, setItems] = useState(documents);
+  useChanged(documents, setItems);
   const [removed, setRemoved] = useState(0);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => setItems(documents), [documents]);
   // A deleted row is gone, so the list takes the focus the row had.
   useEffect(() => {
     if (removed) list.current?.focus({ preventScroll: true });

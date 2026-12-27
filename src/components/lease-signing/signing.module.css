@@ -91,7 +91,7 @@
 }
 
 /* ---------- The page it is signed on ---------- */
-.standing {
+.standing.standing {
   margin-right: 0;
 }
 .side > :first-child {
@@ -109,7 +109,7 @@
   scroll-margin-top: 16px;
 }
 /* The name is written on a line, the way it will show on the lease. */
-.signature {
+.signature.signature {
   height: 64px;
   background: linear-gradient(to right, #b3b7c0 60%, transparent 0) repeat-x 12px
     calc(100% - 15px) / 7px 1px content-box var(--design-surface);
@@ -291,14 +291,14 @@
 
 @media (max-width: 900px) {
   /* One column: the lease, then the signature. */
-  .sides {
+  .sides.sides {
     display: block;
     overflow-y: auto;
   }
   .sides > main {
     overflow: visible;
   }
-  .side {
+  .side.side {
     overflow: visible;
     border-top: 1px solid var(--rr-border);
     padding-bottom: 24px;
@@ -341,15 +341,15 @@
   }
 }
 @media print {
-  .page {
+  .page.page {
     position: static;
   }
   .page > header,
-  .side,
+  .side.side,
   .jump {
     display: none;
   }
-  .sides {
+  .sides.sides {
     display: block;
   }
   .sides > main {

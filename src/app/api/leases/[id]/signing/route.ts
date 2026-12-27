@@ -4,7 +4,7 @@ import { emailEveryoneSigned } from '@/lib/esign/notify';
 import { getSigningAgreement, submitLeaseSignature } from '@/lib/esign/service';
 import { EsignError } from '@/lib/esign/types';
 import { mailChannel } from '@/lib/mail/channel';
-import { isAllowedRequestOrigin } from '@/middleware';
+import { isAllowedRequestOrigin } from '@/lib/auth/origin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

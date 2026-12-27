@@ -3,7 +3,7 @@
 Documents/photos attached to exactly one lease, property, unit, expense, entry of a condition
 report, deduction from a deposit or message (`Document` in `prisma/schema.prisma`). Limits:
 PDF, JPG/JPEG, PNG, HEIC/HEIF, DOC, DOCX, max 25 MB; extension, MIME and magic bytes are all
-checked (`validation.ts`). `middlewareClientMaxBodySize` in `next.config.ts` lets requests of
+checked (`validation.ts`). `proxyClientMaxBodySize` in `next.config.ts` lets requests of
 that size through; Next.js cuts them off after 10 MB otherwise.
 
 ## Configuration (env, no secrets in repo)

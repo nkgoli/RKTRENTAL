@@ -135,14 +135,13 @@ export function MaintenanceIssueForm({
   useEffect(() => {
     if (!issueForm.current || !scope?.requestId || !scope.propertyId || !scope.unitId) return;
     try {
-      if (
+      setRestoredDraft(
         restoreIssueDraft(issueForm.current, {
           requestId: scope.requestId,
           propertyId: scope.propertyId,
           unitId: scope.unitId,
-        })
-      )
-        setRestoredDraft(true);
+        }),
+      );
     } catch {
       /* Storage unavailable: activity navigation is prevented at its source. */
     }

@@ -34,7 +34,7 @@ ul.categories {
 .categories a:hover {
   color: var(--design-primary);
 }
-.categories a:focus-visible {
+.categories li a:focus-visible {
   outline: none;
 }
 .categories a:focus-visible::after {

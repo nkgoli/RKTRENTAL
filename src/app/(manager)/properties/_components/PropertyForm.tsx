@@ -11,6 +11,7 @@ import {
   Select,
   useToast,
 } from '@/components/ui';
+import { useChanged } from '@/components/ui/changed';
 import {
   createPropertyAction,
   savePropertyPageAction,
@@ -350,11 +351,11 @@ export function ArchiveButton({
   const [state, action, pending] = useActionState(setPropertyArchivedAction, empty);
   const [open, setOpen] = useState(false);
   const toast = useToast();
+  useChanged(state, () => {
+    if (state.ok) setOpen(false);
+  });
   useEffect(() => {
-    if (state.ok) {
-      setOpen(false);
-      toast.success(state.message ?? 'Property updated');
-    }
+    if (state.ok) toast.success(state.message ?? 'Property updated');
   }, [state, toast]);
   return (
     <div className="row" style={compact ? undefined : { marginTop: 12 }}>

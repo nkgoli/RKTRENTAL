@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { loadLeasingAction } from '@/app/(manager)/leasing/actions';
 import { rowsOf, STEPS, TITLES, type Row } from '@/lib/leasing/steps';
@@ -67,9 +68,9 @@ export function LeasingView({ leasing: given }: { leasing: Leasing }) {
         <div className={look.top}>
           <h1>Leasing</h1>
           <div className={cx(look.side, styles.beside)}>
-            <a className="btn btn-secondary" href={TEMPLATES}>
+            <Link className="btn btn-secondary" href={TEMPLATES}>
               Templates
-            </a>
+            </Link>
             <MoreMenu>
               {MORE.map(({ label, href }) => (
                 <li key={href}>

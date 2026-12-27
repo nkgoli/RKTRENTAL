@@ -145,12 +145,12 @@ describe('the page of a home', () => {
       description: '$1,850 a month · 2 beds · 1 bath · 900 sq ft · Austin, TX 78701',
       openGraph: { siteName: 'Harbor Homes', images: [{ width: 1600, height: 1000 }] },
     });
-    expect(said.metadataBase?.origin).toBe('https://rentals.example');
+    expect(String(said.metadataBase)).toBe('https://rentals.example/');
     expect(said.robots).toBeUndefined();
     vi.stubEnv('ROCKETRENTAL_APP_URL', 'https://homes.example');
     offer({ photos: [], place: null, rentCents: 0 });
     const bare = await generateMetadata(at());
-    expect(bare.metadataBase?.origin).toBe('https://homes.example');
+    expect(String(bare.metadataBase)).toBe('https://homes.example/');
     expect(bare.description).toBe('2 beds · 1 bath · 900 sq ft');
     expect(bare.openGraph?.images).toBeUndefined();
     offer(null);

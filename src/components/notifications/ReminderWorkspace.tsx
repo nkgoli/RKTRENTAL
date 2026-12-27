@@ -9,7 +9,9 @@ import {
   reminderHistory,
 } from '@/app/(manager)/notifications/actions';
 import { WayTo } from '@/components/shell/WayTo';
+import { useChanged } from '@/components/ui/changed';
 import { Dots } from '@/components/ui/Dots';
+import { useLoaded } from '@/components/ui/early';
 import { Steps } from '@/components/ui/Feedback';
 import { newId } from '@/lib/new-id';
 import { formatDate } from '@/lib/properties/format';
@@ -153,7 +155,7 @@ export function ReminderWorkspace({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [history, setHistory] = useState<Preview[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(Boolean(leaseId));
   const [historyError, setHistoryError] = useState('');
   const [sent, setSent] = useState(false);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
@@ -178,7 +180,11 @@ export function ReminderWorkspace({
     if (historyFirst && leaseId) historyHeading.current?.focus();
   }, [historyFirst, leaseId]);
 
-  useEffect(() => {
+  // A send without an answer is kept in the browser, where the server can't see it.
+  const loaded = useLoaded();
+  const [searched, setSearched] = useState<LeaseChoice[]>();
+  if (loaded && searched !== choices) {
+    setSearched(choices);
     const operation = pendingOperations(storageKey).find((p) =>
       choices.some((c) => c.id === p.leaseId),
     );
@@ -189,14 +195,16 @@ export function ReminderWorkspace({
         'An earlier send has an unconfirmed response. Check its original operation before starting another reminder.',
       );
     }
-  }, [storageKey, choices]);
+  }
 
-  useEffect(() => {
-    let active = true;
+  useChanged(leaseId, () => {
     setHistory([]);
     setHistoryError('');
+    setHistoryLoading(Boolean(leaseId));
+  });
+  useEffect(() => {
     if (!leaseId) return;
-    setHistoryLoading(true);
+    let active = true;
     reminderHistory(leaseId)
       .then((r) => {
         if (!active) return;

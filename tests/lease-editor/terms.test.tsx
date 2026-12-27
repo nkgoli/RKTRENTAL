@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 vi.mock('@/app/(manager)/leases/new/actions', () => ({
   saveLeaseDraftAction: vi.fn(),
@@ -37,7 +37,9 @@ function Live({
   start?: WizardDraft;
 }) {
   const [value, setValue] = useState(start);
-  latest = value;
+  useEffect(() => {
+    latest = value;
+  });
   const change: Change = (recipe) => setValue(recipe);
   return part({
     draft: value,

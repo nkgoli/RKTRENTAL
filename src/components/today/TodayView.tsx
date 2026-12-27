@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import {
   Fragment,
   useId,
@@ -331,7 +332,7 @@ function Legend({
 /** Every home as a small tile, in the colour of its rent, or of what they look after. */
 function Street({ homes, look: seen }: { homes: Homes; look: Look }) {
   return (
-    <a className={styles.street} href={HOMES} aria-label="All homes">
+    <Link className={styles.street} href={HOMES} aria-label="All homes">
       {homes.buildings.map(({ id, columns, homes: inside }) => (
         <span key={id} style={{ '--across': columns } as CSSProperties}>
           {inside.map((home) => (
@@ -343,6 +344,6 @@ function Street({ homes, look: seen }: { homes: Homes; look: Look }) {
           ))}
         </span>
       ))}
-    </a>
+    </Link>
   );
 }

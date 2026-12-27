@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
   createTemplateAction,
@@ -136,7 +137,7 @@ export function TemplatesView({ list: given }: { list: TemplateList }) {
             </button>
             <MoreMenu>
               <li>
-                <a href={LEASES}>All leases</a>
+                <Link href={LEASES}>All leases</Link>
               </li>
             </MoreMenu>
           </div>

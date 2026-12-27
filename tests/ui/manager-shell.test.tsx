@@ -11,7 +11,10 @@ let pathname = '/dashboard';
 const saveOwnDetails = vi.hoisted(() =>
   vi.fn<(typed: OwnDetails) => Promise<DetailErrors | null>>(),
 );
-vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
 vi.mock('@/app/(manager)/own-details', () => ({ saveOwnDetailsAction: saveOwnDetails }));
 

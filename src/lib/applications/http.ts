@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from '@/lib/zod';
-import { isAllowedRequestOrigin } from '@/middleware';
+import { isAllowedRequestOrigin } from '@/lib/auth/origin';
 import { InvitationError } from './invitation-policy';
 
 export async function invitationBody(request: NextRequest) {

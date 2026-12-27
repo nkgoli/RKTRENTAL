@@ -106,7 +106,7 @@
 .row[data-unread]:is(:hover, [aria-current])::before {
   border-color: var(--rr-subtle);
 }
-.more {
+.more.more {
   display: block;
   margin: 12px auto 0;
 }
@@ -119,7 +119,7 @@
 
 /* ---------- What is open ---------- */
 /* Its heading, what is in it and the box below stand on the same two lines, however wide it is. */
-.pane {
+.pane.pane {
   flex: 1 1 0;
   border-left: 0;
 }
@@ -169,7 +169,7 @@
   text-decoration-color: #c5c8cf;
   text-underline-offset: 4px;
 }
-.back {
+.back.back {
   display: none;
 }
 .pane p[class*='nil'] {
@@ -220,7 +220,7 @@
   display: flex;
   flex-direction: column;
 }
-.earlier {
+.earlier.earlier {
   align-self: center;
   margin: 12px 0;
 }
@@ -382,7 +382,7 @@ a.paper:hover {
   font-size: 13px;
   line-height: 18px;
 }
-.bad {
+.bad.bad {
   color: var(--late);
 }
 
@@ -425,7 +425,8 @@ a.paper:hover {
   gap: 4px;
   padding: 6px 6px 6px 0;
 }
-.line textarea {
+/* As strong as it has to be to win over the letters of all fields on a tenant's pages. */
+.compose .line textarea {
   flex: 1;
   min-width: 0;
   max-height: min(240px, 34dvh);
@@ -714,7 +715,7 @@ a.pick:hover b {
   .compose {
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
-  .line textarea {
+  .compose .line textarea {
     font-size: 16px;
   }
 }

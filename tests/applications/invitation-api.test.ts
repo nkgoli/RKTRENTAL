@@ -4,7 +4,7 @@ import { POST as create } from '@/app/api/applications/invitations/route';
 import { POST as manage } from '@/app/api/applications/invitations/[id]/route';
 import { POST as submit } from '@/app/api/applications/submit/route';
 import { InvitationError } from '@/lib/applications/invitation-policy';
-import { middleware } from '@/middleware';
+import { proxy } from '@/proxy';
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -72,9 +72,7 @@ describe('invitation HTTP boundary', () => {
     expect(response.headers.get('referrer-policy')).toBe('no-referrer');
   });
   it('disables caching, indexing and referrer propagation on public invitation pages', async () => {
-    const response = await middleware(
-      new NextRequest('https://rental.example.test/apply/synthetic'),
-    );
+    const response = await proxy(new NextRequest('https://rental.example.test/apply/synthetic'));
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('referrer-policy')).toBe('no-referrer');
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow');

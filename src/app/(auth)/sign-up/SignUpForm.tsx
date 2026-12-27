@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { useChanged } from '@/components/ui/changed';
 import {
   COMPANY_LENGTH,
   NAME_LENGTH,
@@ -51,12 +52,12 @@ export function SignUpForm({
   });
   /** What the form found itself, until the server has answered. */
   const [found, setFound] = useState<SignUpErrors | null>(null);
+  useChanged(state, () => setFound(null));
   const [back, setBack] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   const notice = useRef<HTMLDivElement>(null);
   const sent = state.sent && back !== state.attempt;
   const errors = found ?? state.errors ?? {};
-  useEffect(() => setFound(null), [state]);
   useEffect(() => {
     if (sent) notice.current?.focus();
     else form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();

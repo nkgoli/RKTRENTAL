@@ -10,7 +10,7 @@ Set `ROCKETRENTAL_AUTH_SECRET` to a random value of at least 32 characters for a
 
 `User.role` is `MANAGER`, `HELPER`, `OWNER` or `TENANT`. A manager may do everything. A helper may do what is in their `areas`: `REPAIRS`, `LEASING`, `MONEY`, one or several. `areas.ts` is the one place that says what belongs to which:
 
-- `PAGES` lists every page of the team with its areas, `'managers'` or `'team'` for all of them. `opensTo` and `mayOpen` read it, and so do the middleware, the bar, the menus and **Find**. A page folder that is missing in it is refused.
+- `PAGES` lists every page of the team with its areas, `'managers'` or `'team'` for all of them. `opensTo` and `mayOpen` read it, and so do `src/proxy.ts`, the bar, the menus and **Find**. A page folder that is missing in it is refused.
 - Every page, server action and API route starts with a guard from `access.ts` of its own: `requireArea('MONEY')` (one of those named is enough), `requireTeam()` or `requireManagerRole()`. `tests/auth/areas.test.ts` compares each page's guard with the table.
 - `may(who, 'MONEY')` decides within a page. What somebody may not see is left out on the server, before it is sent to the browser: `homesFor` (`src/lib/homes/seen.ts`), `listedFor` (`src/lib/storage/lists.ts`), `organizationTenants(…, { money })`.
 - `WayTo` and `forWhom` show a link only to whoever can open the page.

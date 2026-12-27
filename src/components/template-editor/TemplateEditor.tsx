@@ -26,6 +26,7 @@ import styles from '@/components/lease-editor/editor.module.css';
 import { MoreMenu } from '@/components/look/Panel';
 import { useCover } from '@/components/look/cover';
 import look from '@/components/look/look.module.css';
+import { load } from '@/components/shell/go';
 import { Icon } from '@/components/shell/Icons';
 import { Properties, saysUsers, usersOf } from '@/components/templates/Properties';
 import { ConfirmDialog, cx, useToast } from '@/components/ui';
@@ -169,7 +170,7 @@ export function TemplateEditor({
     onPaper,
   });
   const { clauses } = wording;
-  const { inView, scrollTo, afterEdit } = clauses;
+  const { canvas, scrolling, inView, scrollTo, afterEdit } = clauses;
 
   const show = useCallback((token: string) => {
     flushSync(() => {
@@ -209,7 +210,7 @@ export function TemplateEditor({
     if (part === 'name') return void show('name');
     if (part !== 'clauses') return void show(usualField(part));
     onPaper();
-    const add = clauses.canvas.current?.querySelector<HTMLElement>('[data-add="CLAUSE"]');
+    const add = canvas.current?.querySelector<HTMLElement>('[data-add="CLAUSE"]');
     add?.scrollIntoView({ block: 'center' });
     add?.focus({ preventScroll: true });
   }
@@ -279,7 +280,7 @@ export function TemplateEditor({
   async function close(event: MouseEvent) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();
-    if (await flush()) window.location.assign(exit);
+    if (await flush()) load(exit);
     else setLeaving(true);
   }
 
@@ -504,9 +505,9 @@ export function TemplateEditor({
       </div>
       <div className={cx(ws.sides, styles.both)} data-side={side === 'panel' ? 'terms' : 'paper'}>
         <div
-          ref={clauses.canvas}
+          ref={canvas}
           className={cx(ws.desk, styles.desk)}
-          {...clauses.scrolling}
+          {...scrolling}
           // Nothing in it takes focus then, so it does, for the keyboard to scroll it.
           {...(!editing && { tabIndex: 0, role: 'region', 'aria-label': 'Lease' })}
         >
@@ -644,7 +645,7 @@ export function TemplateEditor({
         title="Leave without saving?"
         description="Your latest changes did not reach the server."
         confirmLabel="Leave"
-        onConfirm={() => window.location.assign(exit)}
+        onConfirm={() => load(exit)}
       />
     </div>
   );

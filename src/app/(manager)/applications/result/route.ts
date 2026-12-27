@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireArea } from '@/lib/auth/access';
 
 /**
- * Finish application actions with a document navigation. On this Next version,
- * applying the redirected Flight tree can discard the application page body.
+ * Finish application actions with a document navigation. Next.js 15 could drop the
+ * body of the application page when it drew the redirected page into the open one.
  * A non-Flight response makes the action router use its normal document fallback;
  * the browser then follows this same-origin 303 to the existing review URL.
  */

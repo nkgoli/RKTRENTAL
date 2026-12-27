@@ -4,6 +4,7 @@ import { useOptimistic, useState, useTransition } from 'react';
 import { setOnlineAction } from '@/app/(manager)/payments/settings/actions';
 import { LocalTime } from '@/components/lease-document/LocalTime';
 import { Setting } from '@/components/settings/Settings';
+import { load } from '@/components/shell/go';
 import { Button, ConfirmDialog, Switch, useToast } from '@/components/ui';
 import type { OnlinePayments } from '@/lib/payments/accounts';
 import styles from './payment-settings.module.css';
@@ -111,7 +112,7 @@ export function OnlineSetting({
         <Button
           variant="primary"
           disabled={pending}
-          onClick={() => turn(true, () => window.location.assign(DETAILS))}
+          onClick={() => turn(true, () => load(DETAILS))}
         >
           {pending ? 'Opening Stripe…' : 'Set up'}
         </Button>

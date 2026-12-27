@@ -26,6 +26,11 @@ test('tenant cannot open a manager route or another tenant lease', async ({ page
 
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/home\?notice=role$/);
+  const notice = page.getByText('That page is for property managers.');
+  await expect(notice).toBeVisible();
+  await page.getByRole('button', { name: 'Dismiss account notice' }).click();
+  await expect(notice).toBeHidden();
+  await expect(page).toHaveURL(/\/home$/);
 
   const response = await page.request.get('/api/auth/leases/seed-lease-maple-1');
   expect(response?.status()).toBe(404);

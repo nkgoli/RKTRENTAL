@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { inviteAction, type InviteField } from '@/app/(manager)/leasing/actions';
 import { unitName } from '@/lib/properties/format';
 import { useEntry } from '../look/useEntry';
+import { load } from '../shell/go';
 import { Alert, Button, Field, FormRow, Input, Select } from '../ui';
 import styles from './invitations.module.css';
 
@@ -46,7 +47,7 @@ export function InvitePerson({
         ? inviteAction(unit, requestKey, data)
         : { problems: { unit: building ? 'Choose a home.' : 'Choose a property first.' } },
     // Its link can be copied there.
-    onSaved: (_, { id }) => window.location.assign(`/applications/invitations/${id}`),
+    onSaved: (_, { id }) => load(`/applications/invitations/${id}`),
   });
   return (
     <form

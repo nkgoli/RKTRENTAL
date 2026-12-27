@@ -268,9 +268,14 @@ async function putFilesBack() {
   await cp(kept, files, { recursive: true });
 }
 
+/** What is tried again later is tried at the same time as before. */
+export function backInTime() {
+  if (vi.isFakeTimers()) vi.setSystemTime(began);
+}
+
 /** From here on, what is on file is what every attempt starts with, at the time it all began. */
 export async function keepFiles() {
-  if (vi.isFakeTimers()) vi.setSystemTime(began);
+  backInTime();
   await rm(kept, { recursive: true, force: true });
   await cp(files, kept, { recursive: true });
 }

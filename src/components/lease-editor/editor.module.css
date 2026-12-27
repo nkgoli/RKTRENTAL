@@ -482,7 +482,7 @@ button.pick:hover b {
     padding-inline: 16px;
   }
   /* There is room for the home and the one thing to do. */
-  .wide {
+  .wide.wide {
     display: none;
   }
   .narrow {

@@ -93,7 +93,7 @@
 }
 
 /* ---------- The panel ---------- */
-.panel {
+.panel.panel {
   background: var(--rr-subtle);
 }
 /* The lease is long: what can be done with it stays in reach. */

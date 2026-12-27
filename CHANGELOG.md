@@ -62,15 +62,16 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 ### Security updates
 
-- Next.js 15.5.31 closes a critical hole in its image feature. The app shows no pictures through it, but Next.js serves it anyway.
+- Next.js 16 closes a critical hole in its image feature. The app shows no pictures through it, but Next.js serves it anyway.
 - Prisma 7 and Zod 4 close the last five known problems: `npm audit` finds none any more. There were 20.
 - PostCSS, axios, follow-redirects, semver and the tools for development and tests are up to date too.
 
 ### Deployment
 
+- **Browsers:** the app needs one from March 2023 or later: Chrome, Edge or Firefox 111, Safari 16.4. That is what Next.js 16 supports.
 - **A database on another computer:** add `sslmode=verify-full` to `DATABASE_URL`. Prisma 7 encrypts the connection only if the address says so, and Prisma 6 did it by itself. The server says so when it starts without. See `docs/deployment.md`.
 - Prisma's own commands read the database's address from `prisma.config.ts` now, and `.env` still works.
-- The Docker image builds again. Installing the packages needs the database schema, which was copied in too late.
+- The Docker image builds again. Installing the packages needs the database schema, which was copied in too late. It leaves out what only the next build would use, so it is smaller.
 
 ### Tenants who have a lease already
 
@@ -416,6 +417,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Reminders, invitations to apply, clauses of your own, new ROI cases and copied links also work when the app is opened at a plain `http` address, for example from a phone in the same network. They failed there without a message.
 - **Add unit** keeps what was typed when the unit number is taken. It used to empty the form.
 - **Show all** in a tenant's history really shows all notes. Only the twelve latest entries could be seen before.
+- In the lease and template editors, clauses begin on the same line as the headings and tables above them. They stood 12 pixels too far left.
 - In the lease builder, a long property name is shortened instead of the unit after it.
 - A text field with a mistake in it has a red frame, as lists and notes do. Only the words below it were red.
 - What came of a payment or a repair report is said once. When a tenant's page loaded again, which phones do by themselves, it said "Payment of $1,850 submitted" once more, confetti included.

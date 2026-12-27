@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
+import { isAllowedRequestOrigin } from '@/lib/auth/origin';
 import {
   canAccessRole,
   choosePath,
@@ -8,7 +9,7 @@ import {
 } from '@/lib/auth/policy';
 import { SESSION_COOKIE, verifySessionToken } from '@/lib/auth/session';
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   // Whoever has one of these links can use it, so it must not travel on or be kept.
   if (/^\/(?:apply|welcome|recover|sign-up)\//.test(request.nextUrl.pathname)) {
     const response = NextResponse.next();
@@ -63,33 +64,6 @@ export async function middleware(request: NextRequest) {
     console.info('Role access denied', { pathname, role: session.role, requiredRole });
   }
   return NextResponse.redirect(redirectUrl);
-}
-
-export function isSameOrigin(origin: string, requestOrigin: string): boolean {
-  try {
-    return new URL(origin).origin === new URL(requestOrigin).origin;
-  } catch {
-    return false;
-  }
-}
-
-export function isAllowedRequestOrigin(
-  origin: string,
-  requestOrigin: string,
-  requestHost?: string | null,
-  forwardedProtocol?: string | null,
-): boolean {
-  const acceptedOrigins = [requestOrigin];
-  if (requestHost) {
-    try {
-      acceptedOrigins.push(`${new URL(requestOrigin).protocol}//${requestHost}`);
-    } catch {
-      return false;
-    }
-    if (forwardedProtocol && /^https?$/i.test(forwardedProtocol))
-      acceptedOrigins.push(`${forwardedProtocol.toLowerCase()}://${requestHost}`);
-  }
-  return acceptedOrigins.some((candidate) => isSameOrigin(origin, candidate));
 }
 
 export const config = {

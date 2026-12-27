@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Icon } from '@/components/shell/Icons';
 import { WayTo } from '@/components/shell/WayTo';
@@ -15,7 +15,7 @@ import {
   type EditorValues,
   type MaintenanceEditorData,
 } from '@/lib/maintenance/editor';
-import { EditorPhoto, editorDate } from './EditorPhoto';
+import { ChosenPhoto, EditorPhoto, editorDate } from './EditorPhoto';
 import {
   STATUS_STEPS,
   activityEntries,
@@ -57,7 +57,6 @@ export function MaintenanceEditor({
   const [revision, setRevision] = useState(initial.updatedAt);
   const [comment, setComment] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [localPreview, setLocalPreview] = useState<string>();
   const [pending, setPending] = useState<Operation | null>(null);
   const busy = useRef(false);
   const leaving = useRef(false);
@@ -86,22 +85,15 @@ export function MaintenanceEditor({
   );
   const hasUnsaved = dirty || Boolean(comment.trim()) || Boolean(file);
   const hasUnsavedRef = useRef(hasUnsaved);
-  hasUnsavedRef.current = hasUnsaved;
+  useLayoutEffect(() => {
+    hasUnsavedRef.current = hasUnsaved;
+  });
   const vendor = vendors.find((item) => item.id === values.vendorId);
   const change = <K extends keyof EditorValues>(key: K, value: EditorValues[K]) => {
     setValues((previous) => ({ ...previous, [key]: value }));
     if (key === 'title') setTitleError('');
     if (feedback?.operation === 'save') setFeedback(undefined);
   };
-  useEffect(() => {
-    if (!file || !['image/jpeg', 'image/png'].includes(file.type)) {
-      setLocalPreview(undefined);
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setLocalPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
   useEffect(() => {
     feedbackElement.current?.focus();
   }, [feedback]);
@@ -543,10 +535,7 @@ export function MaintenanceEditor({
               <span className={styles.fieldHint}>JPG, PNG or HEIC · up to 25 MB</span>
               {file && (
                 <div className={styles.selectedFile}>
-                  {localPreview && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={localPreview} alt="Selected photo preview" />
-                  )}
+                  {['image/jpeg', 'image/png'].includes(file.type) && <ChosenPhoto file={file} />}
                   <div>
                     <strong>{file.name}</strong>
                     <small>{(file.size / 1024).toFixed(0)} KB · Not uploaded yet</small>

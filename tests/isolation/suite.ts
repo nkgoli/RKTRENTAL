@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { attempt, begin, db, end, keepFiles, ORIGIN, type Outcome } from './frame';
+import { attempt, backInTime, begin, db, end, keepFiles, ORIGIN, type Outcome } from './frame';
 import { completeLandlord, type Office } from './landlord';
 import {
   at,
@@ -119,6 +119,7 @@ export function keepsLandlordsApart(suites: Suite[], now = new Date()) {
     const closed = new Map<Person, Secrets>();
 
     async function run(one: One, as: Person | null, whose: Office, sent: Office) {
+      backInTime();
       const { office, taken } = watched(sent);
       const args = await one.send(office);
       const offered = (await one.load()) as Record<

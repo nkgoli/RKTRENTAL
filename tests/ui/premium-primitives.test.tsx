@@ -10,6 +10,7 @@ const pathname = vi.hoisted(() => ({ value: '/tenants' }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace, push: vi.fn() }),
   usePathname: () => pathname.value,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
 

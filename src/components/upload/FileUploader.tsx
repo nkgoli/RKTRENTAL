@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { FileTarget } from '@/lib/storage/types';
 import { MAX_FILE_BYTES } from '@/lib/storage/types';
 import { validateUploadMeta } from '@/lib/storage/validation';
@@ -205,9 +205,11 @@ export function FileUploader(props: FileUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const formInputRef = useRef<HTMLInputElement>(null);
   const itemsRef = useRef<FileUploaderItem[]>(items);
-  itemsRef.current = items;
   const callbacksRef = useRef(props);
-  callbacksRef.current = props;
+  useLayoutEffect(() => {
+    itemsRef.current = items;
+    callbacksRef.current = props;
+  });
 
   useEffect(() => {
     return () => {

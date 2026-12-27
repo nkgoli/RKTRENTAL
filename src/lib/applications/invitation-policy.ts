@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
 import { validEmail } from '@/lib/notifications/reminder-content';
 import { isSandboxEnabled } from '@/lib/providers/sandbox';

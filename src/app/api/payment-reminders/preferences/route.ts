@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { db } from '@/lib/db/client';
 import { getSession } from '@/lib/auth/server-session';
 import { parseBody } from '@/lib/notifications/reminder-api';

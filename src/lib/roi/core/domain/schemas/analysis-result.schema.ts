@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../../../../zod';
 
 /**
  * Summary metrics from the analysis

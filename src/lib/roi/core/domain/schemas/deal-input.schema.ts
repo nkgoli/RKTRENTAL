@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../../../../zod';
 
 /**
  * Property info schema (name and address)
@@ -173,7 +173,7 @@ export const DealInputFieldsSchema = z.object({
   /** Schema version for migrations */
   schemaVersion: z.number().int().default(1),
   /** Property info (name, address) */
-  propertyInfo: PropertyInfoSchema.default({}),
+  propertyInfo: PropertyInfoSchema.prefault({}),
   /** Purchase details */
   purchase: PurchaseSchema,
   /** Financing details */

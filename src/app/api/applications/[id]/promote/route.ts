@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
-import { ZodError } from 'zod';
+import { z } from '@/lib/zod';
 import { getSession } from '@/lib/auth/server-session';
 import { invitationBody, invitationFailure } from '@/lib/applications/http';
 import { promoteApplication, PromotionError } from '@/lib/applications/promotion';
@@ -20,7 +20,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
-    if (error instanceof PromotionError || error instanceof ZodError)
+    if (error instanceof PromotionError || error instanceof z.ZodError)
       return NextResponse.json(
         { error: error instanceof PromotionError ? error.message : 'Invalid promotion request.' },
         {

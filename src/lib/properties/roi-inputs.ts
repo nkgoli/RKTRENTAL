@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../zod';
 import type { Prisma } from '@prisma/client';
 import {
   DraftInputSchema,
@@ -52,11 +52,7 @@ const Schema = z
     }
     const walk = (value: unknown, path: (string | number)[]) => {
       if (typeof value === 'number' && (!Number.isFinite(value) || Math.abs(value) > 1e10))
-        ctx.addIssue({
-          code: 'custom',
-          path,
-          message: 'Finite value within +/-10 billion required',
-        });
+        ctx.addIssue({ code: 'custom', path, message: 'Enter a number up to 10 billion.' });
       if (value && typeof value === 'object')
         for (const [key, child] of Object.entries(value)) walk(child, [...path, key]);
     };

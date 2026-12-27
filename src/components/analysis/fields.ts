@@ -1,5 +1,6 @@
 import type { AnalysisPayload, ValidationIssue } from '@/lib/analysis';
 import type { PropertyRoiInputs } from '@/lib/properties/roi-inputs';
+import { MISSING } from '@/lib/zod';
 
 export type FieldSpec = {
   path: string;
@@ -177,29 +178,20 @@ export function fieldLabel(path: string): string {
   );
 }
 
-/** Expand absent sections into focusable controls and translate schema wording for managers. */
+/** Expand absent sections into focusable controls, and say what a missing value is for. */
 export function friendlyIssues(found: ValidationIssue[]): ValidationIssue[] {
   const expanded = found.flatMap((issue) => {
     let path = issue.path.replace(/^roiInputs\./, '');
     if (path && !/^(input|options|scenarios|benchmarks)(\.|$)/.test(path)) path = `input.${path}`;
     if (!path && issue.message === 'Loan exceeds purchase price')
       path = 'input.financing.loanAmount';
+    const missing = issue.message === MISSING;
     const fields = allFields.filter((f) => !f.optional && f.path.startsWith(`${path}.`));
-    const targets =
-      issue.message === 'Required' && fields.length ? fields.map((f) => f.path) : [path];
+    const targets = missing && fields.length ? fields.map((f) => f.path) : [path];
     return targets.map((target) => ({
       ...issue,
       path: target || 'input.purchase.purchasePrice',
-      message:
-        issue.message === 'Required'
-          ? 'Enter a value to calculate. Use 0 only when it applies.'
-          : /Expected number|received nan|received null|finite/i.test(issue.message)
-            ? 'Enter a valid number in the units shown.'
-            : /Invalid enum|Expected.*received/.test(issue.message)
-              ? 'Choose a value from the available options.'
-              : issue.message.includes('ISO timestamp')
-                ? 'Choose a valid date between 1900 and 2100.'
-                : issue.message,
+      message: missing ? 'Enter a value to calculate. Use 0 only when it applies.' : issue.message,
     }));
   });
   return expanded.filter(

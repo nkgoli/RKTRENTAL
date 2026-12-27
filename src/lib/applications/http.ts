@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ZodError } from 'zod';
+import { z } from '@/lib/zod';
 import { isAllowedRequestOrigin } from '@/middleware';
 import { InvitationError } from './invitation-policy';
 
@@ -27,11 +27,11 @@ export async function invitationBody(request: NextRequest) {
 }
 export function invitationFailure(error: unknown) {
   const status =
-    error instanceof InvitationError ? error.status : error instanceof ZodError ? 400 : 500;
+    error instanceof InvitationError ? error.status : error instanceof z.ZodError ? 400 : 500;
   const message =
     error instanceof InvitationError
       ? error.message
-      : error instanceof ZodError
+      : error instanceof z.ZodError
         ? 'Check your name, email and property/unit selection, then try again.'
         : 'The request could not be completed. Reload to check its status before retrying.';
   const field = error instanceof InvitationError ? error.field : undefined;

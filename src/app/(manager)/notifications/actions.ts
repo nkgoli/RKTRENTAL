@@ -1,6 +1,6 @@
 'use server';
 
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { may } from '@/lib/auth/areas';
 import { getSession } from '@/lib/auth/server-session';
 import { PaymentReminders } from '@/lib/notifications/reminders';

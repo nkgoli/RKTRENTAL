@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { db } from '@/lib/db/client';
 import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';

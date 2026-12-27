@@ -1,10 +1,11 @@
-import { z } from 'zod';
+import { z } from '../zod';
 import {
   analyze,
   analyzeWithScenario,
   compareWithBenchmarks,
   DealInputSchema,
   DealInputFieldsSchema,
+  PropertyInfoSchema,
   SOURCE_COMMIT,
   type AnalysisOptions,
   type DealInput,
@@ -14,13 +15,11 @@ import {
 export const ENGINE_ID = `rocketrental-roi-v1:${SOURCE_COMMIT}`;
 const text = z.string().trim().min(1).max(200);
 export const IdSchema = text;
-const iso = z
-  .string()
-  .datetime({ offset: true })
-  .refine((v) => {
-    const d = new Date(v);
-    return Number.isFinite(d.getTime()) && d.getUTCFullYear() >= 1900 && d.getUTCFullYear() <= 2100;
-  }, 'Expected ISO timestamp in 1900–2100');
+const DAY = 'Choose a valid date between 1900 and 2100.';
+const iso = z.iso.datetime({ offset: true, error: DAY }).refine((v) => {
+  const d = new Date(v);
+  return Number.isFinite(d.getTime()) && d.getUTCFullYear() >= 1900 && d.getUTCFullYear() <= 2100;
+}, DAY);
 const purchase = DealInputFieldsSchema.shape.purchase.extend({ acquisitionDate: iso.optional() });
 export type DraftInput = {
   propertyId?: string;
@@ -35,6 +34,8 @@ export type DraftInput = {
 const DraftInputObjectSchema = DealInputFieldsSchema.omit({ taxes: true })
   .extend({
     schemaVersion: z.literal(1).optional(),
+    // Without its default: an address that nobody entered stays out of what is saved.
+    propertyInfo: PropertyInfoSchema.optional(),
     purchase: purchase.partial().optional(),
     financing: DealInputFieldsSchema.shape.financing
       .extend({
@@ -145,11 +146,7 @@ export const PayloadSchema = z
       ctx.addIssue({ code: 'custom', path: ['input', 'propertyId'], message: 'Property mismatch' });
     const walk = (v: unknown, path: (string | number)[]) => {
       if (typeof v === 'number' && (!Number.isFinite(v) || Math.abs(v) > 1e10))
-        ctx.addIssue({
-          code: 'custom',
-          path,
-          message: 'Finite number within +/-10 billion required',
-        });
+        ctx.addIssue({ code: 'custom', path, message: 'Enter a number up to 10 billion.' });
       if (v && typeof v === 'object')
         for (const [k, child] of Object.entries(v)) walk(child, [...path, k]);
     };

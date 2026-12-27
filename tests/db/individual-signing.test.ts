@@ -246,10 +246,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           submitLeaseSignature(unauthorized, f.lease.id, input(sent, unauthorized), client),
         ).rejects.toMatchObject({ status: 404 });
       }
-      for (const invalid of [
-        { consent: false },
-        { phone: '555' },
-        { fullName: '' },
+      for (const { says, ...invalid } of [
+        { consent: false, says: 'Check this box to sign.' },
+        { phone: '555', says: 'Enter a valid phone number.' },
+        { fullName: '', says: 'Enter your full name.' },
         { email: 'invalid' },
         { consentVersion: 'unknown' },
         { userId: f.owner.id },
@@ -262,7 +262,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
             { ...input(sent, f.ownerSession), ...invalid },
             client,
           ),
-        ).rejects.toMatchObject({ status: 400 });
+        ).rejects.toMatchObject({ status: 400, ...(says && { message: says }) });
       }
       await expect(
         submitLeaseSignature(

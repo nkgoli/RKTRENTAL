@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { may } from '../auth/areas';
 import type { AuthSession } from '../auth/session';
-import { z } from 'zod';
+import { z } from '../zod';
 import { runningLease } from '../leases/current';
 import { monthlyCost } from '../mortgages/core';
 import { listMortgages } from '../mortgages/service';

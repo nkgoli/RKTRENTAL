@@ -76,7 +76,7 @@ it('keeps invalid optional text and opens/focuses its labeled correction after s
   await waitFor(() => expect(document.activeElement).toBe(field));
   expect((field as HTMLInputElement).value).toBe('not a rate');
   expect(field.closest('details')?.open).toBe(true);
-  expect(screen.getByRole('link', { name: /Interest rate.*Enter a valid number/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /Interest rate.*Enter a number/ })).toBeTruthy();
 });
 it('uses the cash choice without inventing loan terms or a down payment assumption', () => {
   render(<PropertyForm owners={[]} cancelHref="/properties" />);

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { db } from '@/lib/db/client';
 import { AccountError, openTenantAccount } from '@/lib/auth/accounts';
 import { may } from '@/lib/auth/areas';
@@ -31,6 +31,8 @@ export const SIGNATURE_CONSENT_TEXT =
   'I have reviewed this agreement and consent to sign it electronically. My typed full name is my signature on this agreement version.';
 
 const emailSchema = z.string().trim().toLowerCase().email().max(254);
+const NAME = 'Enter your full name.';
+const PHONE = 'Enter a valid phone number.';
 const signatureSchema = z
   .object({
     agreementId: z.string().min(1).max(200),
@@ -38,22 +40,19 @@ const signatureSchema = z
     fullName: z
       .string()
       .trim()
-      .min(2)
-      .max(200)
-      .refine(
-        (value) => /\p{L}/u.test(value) && !/[\x00-\x1f\x7f]/.test(value),
-        'Enter your full name.',
-      ),
+      .min(2, NAME)
+      .max(200, NAME)
+      .refine((value) => /\p{L}/u.test(value) && !/[\x00-\x1f\x7f]/.test(value), NAME),
     email: emailSchema,
     phone: z
       .string()
       .trim()
-      .max(40)
+      .max(40, PHONE)
       .refine(
         (value) => /^\+?[\d\s().-]+$/.test(value) && /^\d{7,15}$/.test(value.replace(/\D/g, '')),
-        'Enter a valid phone number.',
+        PHONE,
       ),
-    consent: z.literal(true),
+    consent: z.literal(true, 'Check this box to sign.'),
     consentVersion: z.literal(SIGNATURE_CONSENT_VERSION),
   })
   .strict();

@@ -1,7 +1,8 @@
 /** RocketRental's supported public API. Adapted RealROI internals are not a persistence API. */
-import { z } from 'zod';
+import { z } from '../zod';
 import {
   DealInputFieldsSchema as SourceSchema,
+  PropertyInfoSchema,
   validateApplicableAssumptions,
   type DealInput,
 } from './core/domain/schemas/deal-input.schema';
@@ -17,6 +18,7 @@ import { projectBenchmarkGrowth } from './benchmarks/calculations/projections';
 import type { BenchmarkData } from './benchmarks/types';
 
 export const SOURCE_COMMIT = '0b12c76fea3958b98f4a722f5acf3336f1fd7d45';
+export { PropertyInfoSchema };
 export type { DealInput, BenchmarkData };
 
 // Remove financial sample defaults. A caller supplies every applicable assumption.

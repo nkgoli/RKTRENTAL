@@ -9,6 +9,7 @@ import {
   type BoardGroup,
 } from '@/components/workspace/panels/leasing/PaymentsBoard';
 import { line } from '../support/line';
+import { check, on, online, shown } from './shown';
 
 const mocks = vi.hoisted(() => ({ charge: vi.fn(), payment: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -24,6 +25,11 @@ vi.mock('@/app/(manager)/payments/actions', () => ({
   settlePaymentAction: vi.fn(),
 }));
 
+/** Online, for September. */
+const rentPaid = online({
+  ...{ id: 'p-2026-09', amountCents: 169_000, paidAt: on('2026-09-02') },
+  providerReference: 'seed:A:2026-09',
+});
 const row = (over: Partial<LedgerRowView>): LedgerRowView => ({
   key: 'k',
   type: 'Rent',
@@ -207,17 +213,7 @@ describe('shared Rent ledger', () => {
               paid('2026-08', 'August'),
               paid('2026-07', 'July'),
             ],
-            payments: [
-              {
-                id: 'p-2026-09',
-                dateLabel: 'Sep 2, 2026',
-                amountCents: 169_000,
-                status: 'SUCCEEDED',
-                method: 'Online payment',
-                reference: 'Rent · Sep 2026',
-                creditCents: 0,
-              },
-            ],
+            payments: shown([rentPaid], { applied: { 'p-2026-09': 169_000 } }),
           },
         ]}
         groupHeadings={false}
@@ -483,26 +479,13 @@ describe('payment-only and ended-only history stays discoverable', () => {
     tenantNames: 'Pat Prev',
     balanceCents: -10_000,
     rows: [],
-    payments: [
-      {
-        id: 'p-prev',
-        dateLabel: 'Jun 1, 2025',
-        amountCents: 10_000,
-        status: 'SUCCEEDED',
-        method: 'Cash or check',
-        reference: 'Recorded manually',
-        creditCents: 10_000,
-      },
-      {
-        id: 'p-fail',
-        dateLabel: 'May 1, 2025',
-        amountCents: 80_000,
-        status: 'FAILED',
-        method: 'Online payment',
-        reference: 'Online payment',
-        creditCents: 0,
-      },
-    ],
+    payments: shown([
+      check({
+        ...{ id: 'p-prev', amountCents: 10_000, paidAt: on('2025-06-01') },
+        ...{ paidWith: null, checkNumber: null, note: null },
+      }),
+      online({ id: 'p-fail', status: 'FAILED', paidAt: null, createdAt: on('2025-05-01') }),
+    ]),
   };
 
   it('lists payments with credit for a lease with no charges, by keyboard', async () => {
@@ -548,7 +531,7 @@ describe('payment-only and ended-only history stays discoverable', () => {
             balanceCents: 0,
             active: true,
             rows: [rows[2]],
-            payments: [{ ...credit.payments![0], creditCents: 0, reference: 'Rent · Sep 2026' }],
+            payments: shown([rentPaid], { applied: { 'p-2026-09': 169_000 } }),
           },
         ]}
         groupHeadings={false}

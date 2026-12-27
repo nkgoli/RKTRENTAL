@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   describePayment,
   ledgerReach,
-  paymentEntry,
   paymentHistory,
   paymentMethod,
   planRentCharges,
@@ -10,13 +9,27 @@ import {
   type LedgerCharge,
   type LedgerPayment,
 } from '@/lib/ledger';
-import { heldPaymentRef } from '@/lib/ledger/core';
+import { actsOf, type PaymentActs } from '@/lib/ledger/acts';
+import {
+  heldPaymentRef,
+  isManual,
+  isOnline,
+  keptRef,
+  refundedFrom,
+  refundRef,
+  type PaymentStatusName,
+} from '@/lib/ledger/core';
 import {
   parseChargeInput,
   parseDollars,
+  parseNote,
   parsePaymentInput,
   parsePayoutInput,
+  parseRefundAmount,
+  parseRefundInput,
+  parseReturnInput,
 } from '@/lib/ledger/payment-input';
+import { withRefunds } from '@/lib/ledger/with-refunds';
 
 const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const now = new Date('2026-12-22T15:00:00.000Z');
@@ -204,6 +217,72 @@ describe('what is entered about a payment', () => {
   });
 });
 
+describe('what is entered about money that went back', () => {
+  const form = (fields: Record<string, string>) => {
+    const data = new FormData();
+    for (const [name, value] of Object.entries(fields)) data.set(name, value);
+    return data;
+  };
+  const problemsOf = <P>(parsed: { ok: true } | { ok: false; problems: P }) =>
+    parsed.ok ? null : parsed.problems;
+
+  it('is read as it was typed', () => {
+    const typed = {
+      ...{ amount: '$50', date: '2026-12-10', paidWith: 'CHECK' },
+      ...{ checkNumber: ' 2051 ', note: ' Paid twice ' },
+    };
+    expect(parseRefundInput(form(typed), now)).toEqual({
+      ok: true,
+      data: {
+        ...{ amountCents: 5_000, refundedOn: d('2026-12-10'), paidWith: 'CHECK' },
+        ...{ checkNumber: '2051', note: 'Paid twice' },
+      },
+    });
+    expect(parseRefundInput(form({ ...typed, paidWith: 'CASH', note: '' }), now)).toMatchObject({
+      data: { checkNumber: null, note: null },
+    });
+    expect(problemsOf(parseRefundInput(form({}), now))).toEqual({
+      amount: 'Enter an amount, like 50.00.',
+      date: 'Enter the date it went back.',
+      paidWith: 'Choose how it was paid.',
+    });
+    expect(problemsOf(parseRefundInput(form({ ...typed, date: '2026-12-24' }), now))).toEqual({
+      date: 'This date is in the future.',
+    });
+    // The provider needs to know no more than how much.
+    expect(parseRefundAmount(form({ amount: '50.00' }))).toEqual({ ok: true, data: 5_000 });
+    for (const amount of ['', '0', '-5', 'all'])
+      expect(problemsOf(parseRefundAmount(form({ amount })))).toHaveProperty('amount');
+  });
+
+  it('says when the bank took it back, with or without a fee', () => {
+    const read = (fields: Record<string, string>) =>
+      parseReturnInput(form({ date: '2026-12-09', ...fields }), now);
+    const data = { returnedOn: d('2026-12-09'), feeCents: 3_500 };
+    expect(read({ fee: '$35.00' })).toEqual({ ok: true, data });
+    for (const fee of ['', '0'])
+      expect(read({ fee })).toEqual({ ok: true, data: { ...data, feeCents: 0 } });
+    expect(problemsOf(read({ fee: 'some', date: '' }))).toEqual({
+      date: 'Enter the date it came back.',
+      fee: 'Enter an amount, like 35.00.',
+    });
+    expect(problemsOf(read({ date: '2026-12-24' }))).toEqual({
+      date: 'This date is in the future.',
+    });
+  });
+
+  it('can be a note alone', () => {
+    expect(parseNote(form({ note: ' Paid by a friend ' }))).toEqual({
+      ok: true,
+      data: 'Paid by a friend',
+    });
+    expect(parseNote(form({ note: ' ' }))).toEqual({ ok: true, data: null });
+    expect(problemsOf(parseNote(form({ note: 'n'.repeat(501) })))).toEqual({
+      note: 'Use up to 500 characters.',
+    });
+  });
+});
+
 describe('what is entered about a payout', () => {
   const read = (change: Record<string, string> = {}) => {
     const data = new FormData();
@@ -310,8 +389,11 @@ describe('a payment in a list', () => {
     }
   });
 
-  it('can be put right only when it was entered by hand and the money is there', () => {
-    expect(paymentEntry(manual)).toEqual({
+  const history = (payments: LedgerPayment[], charges?: Parameters<typeof paymentHistory>[3]) =>
+    paymentHistory(payments, [], now, charges);
+
+  it('opens as it was entered', () => {
+    expect(history([manual])[0].entry).toEqual({
       id: 'p1',
       amountCents: 185_000,
       date: '2026-12-03',
@@ -319,17 +401,177 @@ describe('a payment in a list', () => {
       checkNumber: '1042',
       note: 'Half now',
     });
-    expect(paymentEntry({ ...manual, status: 'REFUNDED' })).toBeNull();
-    for (const providerReference of ['pi_1', 'seed:L1:2026-12', 'refund:p1:abc', null])
-      expect(paymentEntry({ ...manual, providerReference })).toBeNull();
+    for (const providerReference of ['pi_1', 'seed:L1:2026-12', null])
+      expect(history([{ ...manual, providerReference }])[0].entry).toBeNull();
   });
 
   it('keeps the note beside it', () => {
-    const now = new Date('2026-12-20');
-    expect(paymentHistory([manual, { ...paid('2026-11-02'), id: 'p0' }], [], now)).toMatchObject([
+    expect(history([manual, { ...paid('2026-11-02'), id: 'p0' }])).toMatchObject([
       { reference: 'Check 1042', method: 'Check 1042', note: 'Half now', entry: { id: 'p1' } },
       { reference: 'Recorded manually', method: 'Cash or check', note: null, entry: null },
     ]);
+  });
+
+  /** A part of a payment that went back. */
+  const back = (
+    amountCents: number,
+    day: string | null,
+    change: Partial<LedgerPayment> = {},
+  ): LedgerPayment => ({
+    ...{ leaseId: 'L1', id: `r-${day}`, status: 'REFUNDED', amountCents },
+    providerReference: refundRef('p1', `${day}`),
+    refundedAt: day ? new Date(`${day}T18:00:00Z`) : null,
+    ...change,
+  });
+  const cash = { refundedWith: 'CASH' as const, refundNote: 'Paid twice' };
+
+  it('says what came in, and beneath it what went back', () => {
+    const left = { ...manual, amountCents: 170_000 };
+    const [first, second] = [back(5_000, '2026-12-10', cash), back(10_000, '2026-12-15')];
+    const [line, ...others] = history([left, first, second]);
+    expect(others).toEqual([]);
+    expect(line).toMatchObject({ amountCents: 185_000, leftCents: 170_000, status: 'SUCCEEDED' });
+    expect(line.entry?.amountCents).toBe(185_000);
+    expect(line.refunds).toEqual([
+      {
+        ...{ id: 'r-2026-12-15', date: second.refundedAt, amountCents: 10_000 },
+        // Before the app asked, nobody said how. It was a manager all the same.
+        ...{ method: null, note: null },
+        entry: {
+          ...{ id: 'r-2026-12-15', amountCents: 10_000, date: '2026-12-15' },
+          ...{ paidWith: null, checkNumber: '', note: '' },
+        },
+      },
+      {
+        ...{ id: 'r-2026-12-10', date: first.refundedAt, amountCents: 5_000 },
+        ...{ method: 'Cash', note: 'Paid twice' },
+        entry: {
+          ...{ id: 'r-2026-12-10', amountCents: 5_000, date: '2026-12-10' },
+          ...{ paidWith: 'CASH', checkNumber: '', note: 'Paid twice' },
+        },
+      },
+    ]);
+    // What the last payment was is what came in that day.
+    expect(withRefunds([left, first, second])[0]).toMatchObject({ amountCents: 185_000 });
+  });
+
+  it('says so too when nothing is left of it', () => {
+    const gone: LedgerPayment = {
+      ...{ ...manual, status: 'REFUNDED', amountCents: 180_000 },
+      ...{ refundedAt: null, refundedWith: 'CHECK', refundNumber: '2051' },
+    };
+    const [line] = history([gone, back(5_000, '2026-12-10', cash)]);
+    expect(line).toMatchObject({ amountCents: 185_000, leftCents: 0, status: 'REFUNDED' });
+    expect(line.refunds).toMatchObject([
+      { id: 'r-2026-12-10', amountCents: 5_000 },
+      // The payment's own row says what went back last. An older one doesn't know the day.
+      { id: 'p1', amountCents: 180_000, date: null, method: 'Check 2051', entry: { date: '' } },
+    ]);
+  });
+
+  it('leaves what the provider gave back to the provider', () => {
+    const online: LedgerPayment = {
+      ...{ ...paid('2026-12-03'), id: 'p1', providerReference: 'pi_1' },
+      ...{ amountCents: 100_000, cardFeeCents: 2_900 },
+    };
+    const parts = [
+      back(85_000, '2026-12-10', { cardFeeCents: 2_465 }),
+      back(500, '2026-12-12', cash),
+    ];
+    const [line] = history([online, ...parts]);
+    expect(line).toMatchObject({ leftCents: 100_000, leftFeeCents: 2_900 });
+    expect(line.refunds).toMatchObject([
+      { method: 'Cash', entry: { amountCents: 500 } },
+      { method: 'Online', entry: null },
+    ]);
+    expect(withRefunds([online, ...parts])[0]).toMatchObject({
+      ...{ amountCents: 185_500, cardFeeCents: 5_365 },
+    });
+  });
+
+  it('that a deposit statement settled was not given back by itself', () => {
+    const settled: LedgerPayment = { ...manual, status: 'REFUNDED', depositReturnId: 'R1' };
+    expect(history([settled])[0]).toMatchObject({
+      ...{ amountCents: 185_000, ofDeposit: true, refunds: [], entry: null },
+    });
+  });
+
+  it('says when the bank took it back, and what that cost', () => {
+    const returned: LedgerPayment = {
+      ...{ ...manual, amountCents: 180_000, status: 'FAILED', failure: 'returned' },
+      returnedOn: d('2026-12-09'),
+    };
+    const fee = { returnedPaymentId: 'p1', amountCents: 3_500 };
+    const others = [{ returnedPaymentId: null, amountCents: 1 }, fee];
+    const [line] = history([returned, back(5_000, '2026-12-05', cash)], others);
+    expect(line).toMatchObject({
+      ...{ amountCents: 185_000, status: 'FAILED', reason: 'Taken back by the bank' },
+      returned: { on: '2026-12-09', feeCents: 3_500 },
+    });
+    // First it has to be there again.
+    expect(line.refunds).toMatchObject([{ amountCents: 5_000, entry: null }]);
+    expect(history([returned])[0].returned).toEqual({ on: '2026-12-09', feeCents: 0 });
+    expect(history([manual], others)[0].returned).toBeNull();
+    // The provider doesn't say when its bank did.
+    const online = { ...returned, providerReference: 'pi_1', returnedOn: null };
+    expect(history([online])[0].returned).toEqual({ on: null, feeCents: 0 });
+    expect(history([{ ...online, failure: 'money' }])[0].returned).toBeNull();
+  });
+});
+
+describe('what a manager can do about a payment', () => {
+  const does = (change: Partial<LedgerPayment>) =>
+    (Object.entries(actsOf({ ...paid('2026-12-03'), ...change })) as [keyof PaymentActs, boolean][])
+      .filter(([, can]) => can)
+      .map(([act]) => act);
+  const [byHand, held] = [{ providerReference: 'manual:L1:a' }, heldPaymentRef('L1')];
+  const as = (status: PaymentStatusName) => ({ status });
+
+  it('depends on who wrote it down, and where the money is', () => {
+    expect(does({ ...byHand, paidWith: 'CHECK' })).toEqual(['edit', 'refund', 'returned', 'move']);
+    expect(does(byHand)).toContain('returned');
+    // No bank takes cash back.
+    expect(does({ ...byHand, paidWith: 'CASH' })).toEqual(['edit', 'refund', 'move']);
+    expect(does({ ...byHand, ...as('REFUNDED') })).toEqual(['edit', 'move']);
+    const returned = { ...as('FAILED'), returnedOn: d('2026-12-09') };
+    expect(does({ ...byHand, ...returned })).toEqual(['edit', 'returned', 'move']);
+    expect(does({ providerReference: held })).toEqual(['edit', 'refund']);
+  });
+
+  it('is little about what the provider keeps', () => {
+    const online = { providerReference: 'pi_1' };
+    expect(does(online)).toEqual(['refund', 'refundOnline', 'note']);
+    // Without a reference nobody can be asked to give it back.
+    expect(does({ providerReference: null })).toEqual(['refund', 'note']);
+    for (const status of ['PENDING', 'FAILED', 'REFUNDED'] as const)
+      expect(does({ ...online, status })).toEqual(['note']);
+    const answered = { ...online, answeredByHand: true };
+    expect(does(answered)).toEqual(['refund', 'refundOnline', 'note', 'answer']);
+    expect(does({ ...answered, ...as('FAILED') })).toEqual(['note', 'answer']);
+    expect(does({ ...answered, ...as('REFUNDED') })).toEqual(['note']);
+  });
+
+  it('is nothing about what went back, and what a deposit statement settled', () => {
+    expect(does({ providerReference: refundRef('p1', 'a'), ...as('REFUNDED') })).toEqual([]);
+    expect(does({ providerReference: refundRef('p1', 'a:held'), ...as('REFUNDED') })).toEqual([]);
+    const settled = { depositReturnId: 'R1' };
+    expect(does({ ...byHand, ...settled, ...as('REFUNDED') })).toEqual([]);
+    expect(does({ providerReference: keptRef('R1', 'L1'), ...settled })).toEqual([]);
+  });
+
+  it('follows from the reference it has', () => {
+    const kind = (providerReference: string | null) => {
+      const payment = { providerReference };
+      return [isManual(payment), isOnline(payment), refundedFrom(payment)];
+    };
+    expect(kind('manual:L1:a')).toEqual([true, false, null]);
+    expect(kind(held)).toEqual([true, false, null]);
+    expect(kind('pi_1')).toEqual([false, true, null]);
+    expect(kind('seed:L1:2026-12')).toEqual([false, true, null]);
+    expect(kind(refundRef('p1', 'a'))).toEqual([false, false, 'p1']);
+    expect(kind(refundRef('p1', 'a:held'))).toEqual([false, false, 'p1']);
+    expect(kind(keptRef('R1', 'L1'))).toEqual([false, false, null]);
+    expect(kind(null)).toEqual([false, false, null]);
   });
 });
 

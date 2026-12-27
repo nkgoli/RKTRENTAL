@@ -21,6 +21,17 @@ export type PaymentInput = {
 export type PaymentField = 'leaseId' | 'amount' | 'date' | 'paidWith' | 'checkNumber' | 'note';
 export type PaymentProblems = Partial<Record<PaymentField, string>>;
 
+/** Why something about a payment can't be saved, in words for whoever entered it. */
+export class PaymentInputError extends Error {
+  constructor(
+    message: string,
+    readonly field?: PaymentField,
+  ) {
+    super(message);
+    this.name = 'PaymentInputError';
+  }
+}
+
 const MAX_CENTS = 99_999_999_99;
 const DAY_MS = 86_400_000;
 const YEAR_MS = 366 * DAY_MS;
@@ -36,21 +47,34 @@ export function parseAmount(value: string): Cents | null {
 /** The same for one that has to be more than nothing. */
 export const parseDollars = (value: string): Cents | null => parseAmount(value) || null;
 
+const NOTE_LENGTH = 500;
+
+/** A day that has come. */
+function readDay(
+  value: string,
+  now: Date,
+  ask: string,
+): { day: Date; problem: null } | { day: Date | null; problem: string } {
+  const day = parseIsoDate(value);
+  if (!day) return { day: null, problem: ask };
+  // The next day has already begun further east.
+  return day.getTime() > startOfUtcDay(now).getTime() + DAY_MS
+    ? { day, problem: 'This date is in the future.' }
+    : { day, problem: null };
+}
+
 /** When and how money changed hands outside the app, and what there is to say about it. */
 function readHandover(form: FormLike, now: Date, ask: string) {
   const text = (name: string) => String(form.get(name) ?? '').trim();
   const problems: Partial<Record<'date' | 'paidWith' | 'checkNumber' | 'note', string>> = {};
-  const day = parseIsoDate(text('date'));
-  if (!day) problems.date = ask;
-  // The next day has already begun further east.
-  else if (day.getTime() > startOfUtcDay(now).getTime() + DAY_MS)
-    problems.date = 'This date is in the future.';
+  const { day, problem } = readDay(text('date'), now, ask);
+  if (problem) problems.date = problem;
   const paidWith = text('paidWith') as PaidWithName;
   if (!Object.hasOwn(PAID_WITH, paidWith)) problems.paidWith = 'Choose how it was paid.';
   const checkNumber = isNumbered(paidWith) ? text('checkNumber') : '';
   if (checkNumber.length > 40) problems.checkNumber = 'Use up to 40 characters.';
   const note = text('note');
-  if (note.length > 500) problems.note = 'Use up to 500 characters.';
+  if (note.length > NOTE_LENGTH) problems.note = `Use up to ${NOTE_LENGTH} characters.`;
   return { day, paidWith, checkNumber: checkNumber || null, note: note || null, problems };
 }
 
@@ -68,6 +92,73 @@ export function parsePaymentInput(
   if (!amountCents) problems.amount = 'Enter an amount, like 1,850.00.';
   if (!amountCents || !paidAt || Object.keys(problems).length) return { ok: false, problems };
   return { ok: true, data: { amountCents, paidAt, ...handover } };
+}
+
+/** What a manager enters about money that they gave back outside the app. */
+export type RefundInput = {
+  amountCents: Cents;
+  refundedOn: Date;
+  paidWith: PaidWithName;
+  checkNumber: string | null;
+  note: string | null;
+};
+export type RefundProblems = Partial<Record<Exclude<PaymentField, 'leaseId'>, string>>;
+
+/** How much of a payment goes back, whichever way it does. */
+export function parseRefundAmount(
+  form: FormLike,
+): { ok: true; data: Cents } | { ok: false; problems: RefundProblems } {
+  const amountCents = parseDollars(String(form.get('amount') ?? ''));
+  return amountCents
+    ? { ok: true, data: amountCents }
+    : { ok: false, problems: { amount: 'Enter an amount, like 50.00.' } };
+}
+
+export function parseRefundInput(
+  form: FormLike,
+  now: Date,
+): { ok: true; data: RefundInput } | { ok: false; problems: RefundProblems } {
+  const amount = parseRefundAmount(form);
+  const {
+    day: refundedOn,
+    problems: found,
+    ...handover
+  } = readHandover(form, now, 'Enter the date it went back.');
+  const problems: RefundProblems = { ...found, ...(amount.ok ? {} : amount.problems) };
+  if (!amount.ok || !refundedOn || Object.keys(problems).length) return { ok: false, problems };
+  return { ok: true, data: { amountCents: amount.data, refundedOn, ...handover } };
+}
+
+/** What a manager enters about a payment that the bank took back. */
+export type ReturnInput = {
+  returnedOn: Date;
+  /** Nothing where there is no fee. */
+  feeCents: Cents;
+};
+export type ReturnProblems = Partial<Record<'date' | 'fee', string>>;
+
+export function parseReturnInput(
+  form: FormLike,
+  now: Date,
+): { ok: true; data: ReturnInput } | { ok: false; problems: ReturnProblems } {
+  const text = (name: keyof ReturnProblems) => String(form.get(name) ?? '').trim();
+  const problems: ReturnProblems = {};
+  const { day: returnedOn, problem } = readDay(text('date'), now, 'Enter the date it came back.');
+  if (problem) problems.date = problem;
+  const feeCents = text('fee') ? parseAmount(text('fee')) : 0;
+  if (feeCents === null) problems.fee = 'Enter an amount, like 35.00.';
+  if (!returnedOn || feeCents === null || problems.date) return { ok: false, problems };
+  return { ok: true, data: { returnedOn, feeCents } };
+}
+
+/** What a manager writes down about an online payment. Nothing takes the note away. */
+export function parseNote(
+  form: FormLike,
+): { ok: true; data: string | null } | { ok: false; problems: { note: string } } {
+  const note = String(form.get('note') ?? '').trim();
+  return note.length > NOTE_LENGTH
+    ? { ok: false, problems: { note: `Use up to ${NOTE_LENGTH} characters.` } }
+    : { ok: true, data: note || null };
 }
 
 /** What a manager enters about a payout that they made themselves. */

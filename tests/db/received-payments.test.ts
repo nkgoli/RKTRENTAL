@@ -1,118 +1,30 @@
-import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '@/lib/db/connect';
 import {
   ensureRentCharges,
   loadPaymentsOverview,
-  refundPayment,
   runOwnerPayouts,
   unsentPayouts,
 } from '@/lib/ledger';
 import type { PaymentInput } from '@/lib/ledger/payment-input';
 import {
   changeReceived,
+  noteOnPayment,
   payableLeases,
   recordReceived,
   removeReceived,
 } from '@/lib/ledger/received';
+import { recordRefund } from '@/lib/ledger/refunds-by-hand';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
+import { check, idOf, now, openBooks as home } from './books';
+import { d } from './landlord';
 import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
 
 /** Cash, checks and Zelle that a manager enters: recorded, put right and taken off again. */
-const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
-const now = new Date('2026-12-22T15:00:00.000Z');
-
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('received payments (PostgreSQL)', () => {
   const prisma = connect();
   afterAll(() => prisma.$disconnect());
-
-  /** A home let to Dana since March; its rent is on the ledger from November on. */
-  async function home(client: PrismaClient) {
-    const { id: organizationId } = await client.organization.create({ data: { name: 'Received' } });
-    const property = await client.property.create({
-      data: {
-        organizationId,
-        name: 'Maple Court',
-        type: 'MULTI_UNIT',
-        street: '1 Main',
-        city: 'Austin',
-        state: 'TX',
-        postalCode: '78701',
-      },
-    });
-    const let_ = async (number: string, name: string, change: object = {}) => {
-      const unit = await client.unit.upsert({
-        where: { propertyId_number: { propertyId: property.id, number } },
-        update: {},
-        create: { organizationId, propertyId: property.id, number },
-      });
-      const tenant = await client.tenant.create({ data: { organizationId, name } });
-      return client.lease.create({
-        data: {
-          organizationId,
-          unitId: unit.id,
-          startDate: d('2026-03-01'),
-          endDate: d('2027-02-28'),
-          monthlyRent: '1850',
-          deposit: '0',
-          graceDays: 5,
-          status: 'ACTIVE',
-          tenants: { create: { tenantId: tenant.id, isPrimary: true } },
-          ...change,
-        },
-      });
-    };
-    const lease = await let_('4B', 'Dana Ortiz');
-    const charge = (leaseId: string, month: string) =>
-      client.charge.create({
-        data: {
-          organizationId,
-          leaseId,
-          kind: 'RENT',
-          amount: '1850',
-          dueDate: d(`${month}-01`),
-          description: `rent:${leaseId}:${month}`,
-        },
-      });
-    for (const month of ['2026-11', '2026-12']) await charge(lease.id, month);
-    const options = { client, now };
-    const manager = { organizationId, name: 'Jordan Mills' };
-    const record = (change: Partial<PaymentInput> & { addsFrom?: string } = {}, key = 'key-1') =>
-      recordReceived(organizationId, { leaseId: lease.id, key }, { ...check, ...change }, options);
-    const events = async () =>
-      (await notesOn(client, { organizationId })).map(({ actorName, message }) => [
-        actorName,
-        message,
-      ]);
-    const rent = async () =>
-      (
-        await client.charge.findMany({
-          where: { organizationId, kind: 'RENT' },
-          orderBy: { dueDate: 'asc' },
-        })
-      ).map(({ dueDate }) => dueDate.toISOString().slice(0, 7));
-    return {
-      organizationId,
-      property,
-      lease,
-      let_,
-      charge,
-      options,
-      manager,
-      record,
-      events,
-      rent,
-    };
-  }
-  const check: PaymentInput = {
-    amountCents: 185_000,
-    paidAt: d('2026-12-03'),
-    paidWith: 'CHECK',
-    checkNumber: '1042',
-    note: 'Dropped off',
-  };
-  const idOf = (saved: object) => (saved as { paymentId: string }).paymentId;
 
   it('keep the day, how they were paid, the number and the note', async () => {
     await rolledBack(prisma, async (client) => {
@@ -136,9 +48,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('received payments (Post
     });
   });
 
-  it('go to a lease of this organization that can take money', async () => {
+  it('go to any lease of this organization that isn’t a draft', async () => {
     await rolledBack(prisma, async (client) => {
-      const { let_, options, organizationId, charge } = await home(client);
+      const { let_, options, organizationId, charge, owes } = await home(client);
       const stranger = await home(client);
       const draft = await let_('1', 'Drew Draft', { status: 'DRAFT' });
       const over = { status: 'ENDED', endDate: d('2026-11-30') };
@@ -152,12 +64,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('received payments (Post
           message: 'Choose a lease.',
           field: 'leaseId',
         });
-      await expect(record(even.id)).rejects.toMatchObject({
-        message: 'Nothing is owed on this lease.',
-        field: 'leaseId',
-      });
       expect(await record(debtor.id)).toMatchObject({ duplicate: false });
-      expect(await client.payment.count({ where: { organizationId } })).toBe(1);
+      expect(await owes(debtor.id)).toBe(0);
+      // Somebody who left can have paid too much, and that goes back to them.
+      expect(await record(even.id)).toMatchObject({ duplicate: false });
+      expect(await owes(even.id)).toBe(-185_000);
+      expect(await client.payment.count({ where: { organizationId } })).toBe(2);
       expect(
         await client.payment.count({ where: { organizationId: stranger.organizationId } }),
       ).toBe(0);
@@ -265,12 +177,78 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('received payments (Post
         ['Jordan Mills', 'Payment removed: $1,850.00 · Check 1042 · Dec 3, 2026'],
       ]);
       await expect(removeReceived(manager, paymentId, options)).rejects.toThrow(
-        'This payment was refunded or removed.',
+        'This payment has changed. Reload the page.',
       );
     });
   });
 
-  it('stay as they are when they were paid online, refunded or belong to somebody else', async () => {
+  it('are put right and taken off with what went back of them', async () => {
+    await rolledBack(prisma, async (client) => {
+      const { record, manager, options, events, organizationId, owes } = await home(client);
+      const paymentId = idOf(await record());
+      const back = (amountCents: number, key: string) =>
+        recordRefund(
+          organizationId,
+          { paymentId, key },
+          {
+            amountCents,
+            refundedOn: d('2026-12-10'),
+            paidWith: 'CASH',
+            checkNumber: null,
+            note: null,
+          },
+          options,
+        );
+      const rows = async () =>
+        (
+          await client.payment.findMany({
+            where: { organizationId },
+            orderBy: [{ amount: 'desc' }, { id: 'asc' }],
+          })
+        ).map(({ amount, status }) => [Number(amount), status]);
+      const change = (input: Partial<PaymentInput>) =>
+        changeReceived(manager, paymentId, { ...check, ...input }, options);
+      await back(35_000, 'back-1');
+      // What is typed is what came in, as on the check.
+      await change({ amountCents: 200_000 });
+      expect(await rows()).toEqual([
+        [1650, 'SUCCEEDED'],
+        [350, 'REFUNDED'],
+      ]);
+      await expect(change({ amountCents: 34_999 })).rejects.toMatchObject({
+        message: '$350.00 of it went back.',
+        field: 'amount',
+      });
+      await expect(change({ paidAt: d('2026-12-11') })).rejects.toMatchObject({
+        message: 'Some of it went back before this day.',
+        field: 'date',
+      });
+      // All of it went back, and then not all of it had.
+      await change({ amountCents: 35_000 });
+      expect(await rows()).toEqual([[350, 'REFUNDED']]);
+      await change({ amountCents: 36_000 });
+      expect(await rows()).toEqual([
+        [350, 'REFUNDED'],
+        [10, 'SUCCEEDED'],
+      ]);
+      expect(await owes()).toBe(370_000 - 1_000);
+      await change({ amountCents: 35_000 });
+      await removeReceived(manager, paymentId, options);
+      expect(await rows()).toEqual([]);
+      expect(await owes()).toBe(370_000);
+      expect(await events()).toEqual(
+        [
+          'Payment changed: $1,850.00 · Check 1042 · Dec 3, 2026 → $2,000.00 · Check 1042 · Dec 3, 2026',
+          'Payment changed: $2,000.00 · Check 1042 · Dec 3, 2026 → $350.00 · Check 1042 · Dec 3, 2026',
+          'Payment changed: $350.00 · Check 1042 · Dec 3, 2026 → $360.00 · Check 1042 · Dec 3, 2026',
+          'Payment changed: $360.00 · Check 1042 · Dec 3, 2026 → $350.00 · Check 1042 · Dec 3, 2026',
+          'Payment removed: $350.00 · Check 1042 · Dec 3, 2026 · $350.00 refunded',
+        ].map((message) => ['Jordan Mills', message]),
+      );
+    });
+  });
+
+  it('stay as they are when they were paid online or belong to somebody else', async () => {
     await rolledBack(prisma, async (client) => {
       const { record, manager, options, events, organizationId, lease } = await home(client);
       const stranger = await home(client);
@@ -284,23 +262,32 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('received payments (Post
           paidAt: d('2026-12-02'),
         },
       });
-      const refunded = idOf(await record());
-      await refundPayment(
-        { organizationId, paymentId: refunded, idempotencyKey: 'back' },
-        { client, now },
-      );
+      const mine = idOf(await record());
       const theirs = idOf(await stranger.record());
-      for (const id of [online.id, refunded, theirs]) {
+      for (const id of [online.id, theirs, 'nowhere']) {
         await expect(changeReceived(manager, id, check, options)).rejects.toThrow(
-          'This payment was refunded or removed.',
+          'This payment has changed. Reload the page.',
         );
         await expect(removeReceived(manager, id, options)).rejects.toThrow(
-          'This payment was refunded or removed.',
+          'This payment has changed. Reload the page.',
         );
       }
       expect(await client.payment.count({ where: { organizationId } })).toBe(2);
       expect(await stranger.events()).toEqual([]);
       expect(await events()).toEqual([]);
+
+      // What there is to say about an online one can be written down all the same.
+      const noteOf = async (id: string) =>
+        (await client.payment.findUniqueOrThrow({ where: { id } })).note;
+      await noteOnPayment(organizationId, online.id, 'For the garage', options);
+      expect(await noteOf(online.id)).toBe('For the garage');
+      await noteOnPayment(organizationId, online.id, null, options);
+      expect(await noteOf(online.id)).toBeNull();
+      for (const id of [mine, theirs])
+        await expect(noteOnPayment(organizationId, id, 'Mine', options)).rejects.toThrow(
+          'This payment has changed. Reload the page.',
+        );
+      expect(await noteOf(theirs)).toBe('Dropped off');
     });
   });
 
@@ -340,6 +327,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('received payments (Post
         ['Dana Ortiz · Maple Court · Unit 4B · Mar 2027 – Feb 2028', true, 0],
         ['Omar Owes · Maple Court · Unit 3 · Mar 2026 – Nov 2026', false, 185_000],
       ]);
+      // A payment can also belong to a lease that is over and settled, but not to a draft.
+      const every = await payableLeases(organizationId, {}, { ...options, settled: true });
+      expect(every).toHaveLength(offered.length + 1);
+      expect(every.find(({ id }) => !offered.some((lease) => lease.id === id))).toMatchObject({
+        label: 'Eve Even · Maple Court · Unit 2 · Mar 2026 – Nov 2026',
+        ...{ active: false, owesCents: 0 },
+      });
       expect(
         await payableLeases(
           organizationId,

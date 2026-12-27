@@ -127,7 +127,15 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Edit** corrects or removes a payout, also one that was only marked as sent. The money is ready to send again.
 - **Sent** lists the payouts of the month on screen with their property, day and way. It was the last three of any month, without a name.
 - A payout that failed can be sent once more. The button did nothing.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease` and `20261231000000_payouts_by_hand`.
+- What can be done about a payment is under its **⋯**, on the ledger and on the tenant's page.
+- **Refund** gives any payment back, all of it or a part. Only the last one could go back, only in full, and only where the row said **Paid**.
+- Money that went back by check, in cash or by Zelle is written down with its day, its way and a note. What was paid online goes back **Online** or **Outside the app**. A refund stands below its payment, for tenants too, and **Edit** corrects or removes what was entered by hand.
+- **Mark as returned** is for a check that bounced. Its rent is owed again, with the fee the lease names for it, and **Undo** takes that back. Before, the payment had to be removed.
+- **Change lease** moves a payment that was entered for the wrong lease. When that adds rent for earlier months there, the dialog says how much first.
+- An online payment can have a note. Whoever settled a bank payment with the wrong answer can change it.
+- A payment can be recorded for a lease that is over although nothing is owed on it.
+- **Refund** on the rent roll takes the payment that came in last. It was the one entered last.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand` and `20261231120000_refunds_by_hand`.
 
 ### Tenants who have a lease already
 
@@ -248,6 +256,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - When only a part of two deposits goes back, it is always taken off the same one. Which one it was could change from one page to the next, and the rent that was earned with it.
 - What is kept of a deposit counts as income once its statement is sent, in Money, Returns and Taxes. It had to be added by hand.
 - A payment or a charge that a sent statement has counted can't be changed until the statement is reopened.
+- A deposit statement can be sent when some of the deposit had gone back before. Its letter couldn't be made then, so it was never sent.
 
 ### Expenses
 
@@ -479,6 +488,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - A text field with a mistake in it has a red frame, as lists and notes do. Only the words below it were red.
 - What came of a payment or a repair report is said once. When a tenant's page loaded again, which phones do by themselves, it said "Payment of $1,850 submitted" once more, confetti included.
 - On a phone, **Review reminder** next to a late charge no longer runs into **Details**.
+- On a phone, a row of a list that is pressed is marked as one piece. Only its words turned gray.
 - A column of the repair board says **None on this page** when its repairs are on another page. It used to say "No requests".
 - Home counts occupied homes the way the property pages do, so the total and the list below it agree.
 - Home no longer counts cancelled repairs as open or shows one as urgent, and its line about applications has the numbers of the Applications page.

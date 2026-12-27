@@ -5,41 +5,27 @@ import { agreementText } from '@/lib/leases/core';
 import { nextStart, spanOf } from '@/lib/leases/current';
 import { recordLeaseEvents } from '@/lib/leases/events';
 import { formatDate, unitLabel } from '@/lib/properties/format';
+import { actsOf } from './acts';
 import { correctLateFees } from './automatic-fees';
 import {
   centsToDecimal,
+  isHeld,
   ledgerReach,
   monthKey,
   monthStart,
-  owedCents,
   takesPayment,
   type Cents,
   type LedgerPayment,
 } from './core';
-import type { PaymentField, PaymentInput } from './payment-input';
+import { PaymentInputError, type PaymentInput } from './payment-input';
 import { leaseLedger } from './property-ledger';
+import { openPayment, partsOf, sumOf, writeRefunds, type Refunds } from './refunds';
 import { describePayment, formatMoney, spanLabel, termLabel } from './statement';
-import {
-  homeLeases,
-  leaseTerms,
-  lockLedger,
-  recordPayment,
-  rentSchedule,
-  toLedgerCharge,
-  toLedgerPayment,
-} from './store';
+import { homeLeases, recordPayment, rentSchedule, toLedgerCharge, toLedgerPayment } from './store';
 
 /** Money a manager got outside the app: recorded, put right, or taken off again. */
 
-export class PaymentInputError extends Error {
-  constructor(
-    message: string,
-    readonly field?: PaymentField,
-  ) {
-    super(message);
-    this.name = 'PaymentInputError';
-  }
-}
+export { PaymentInputError };
 
 /** The rent a payment's date brings onto the ledger. Nobody can take it off again. */
 export type AddedRent = { from: string; until: string; cents: Cents };
@@ -51,7 +37,7 @@ type Input = PaymentInput & {
   addsFrom?: string;
 };
 
-const withLedger = {
+export const withLedger = {
   charges: true,
   payments: true,
   unit: { select: { leases: homeLeases } },
@@ -64,10 +50,10 @@ type LedgerLease = Prisma.LeaseGetPayload<{
 const YEAR_MS = 366 * 86_400_000;
 
 /** Refuses a day that can't be right, and says when it adds rent that nobody agreed to. */
-function rentAdded(
+export function rentAdded(
   lease: LedgerLease,
   others: LedgerPayment[],
-  { paidAt, addsFrom }: Input,
+  { paidAt, addsFrom }: Pick<Input, 'paidAt' | 'addsFrom'>,
   now: Date,
 ): AddedRent | null {
   if (paidAt.getTime() < lease.startDate.getTime() - YEAR_MS)
@@ -114,9 +100,6 @@ export async function recordReceived(
     if (sent.amountCents === amountCents) return { paymentId: sent.id!, duplicate: true };
     throw new PaymentInputError('This payment is saved already. Close this to see it.');
   }
-  const charges = lease.charges.map(toLedgerCharge);
-  if (!takesPayment(lease.status, owedCents(leaseTerms(lease), charges, payments, now)))
-    throw new PaymentInputError('Nothing is owed on this lease.', 'leaseId');
   const adds = rentAdded(lease, payments, input, now);
   if (adds) return { adds };
   const saved = await recordPayment(
@@ -136,26 +119,29 @@ export async function recordReceived(
   return saved;
 }
 
-/** Only what somebody entered, while the money is still there. */
-const changeable = (organizationId: string, id: string) =>
-  ({
-    id,
-    organizationId,
-    status: 'SUCCEEDED',
-    providerReference: { startsWith: 'manual:' },
-  }) satisfies Prisma.PaymentWhereInput;
+export const GONE = 'This payment has changed. Reload the page.';
 
-const GONE = 'This payment was refunded or removed.';
-
-/** A deposit statement counted with it. */
-async function keepSettled(
+/** Refuses what a deposit statement has counted with. The ledger has to be locked. */
+export async function keepSettled(
   tx: Prisma.TransactionClient,
   { organizationId, leaseId, createdAt }: Payment,
 ): Promise<void> {
-  // Nobody sends one while this changes.
-  await lockLedger(tx, organizationId, leaseId);
   if (await isOnStatement(tx, organizationId, leaseId, createdAt))
     throw new PaymentInputError(ON_STATEMENT);
+}
+
+/** A payment that somebody entered, with what went back of it, to be put right. */
+async function openEntered(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  paymentId: string,
+): Promise<Refunds & { was: LedgerPayment }> {
+  const book = await openPayment(tx, organizationId, paymentId);
+  if (!book || !actsOf(toLedgerPayment(book.payment)).edit) throw new PaymentInputError(GONE);
+  await keepSettled(tx, book.payment);
+  // What it was when it came in.
+  const amountCents = book.leftCents + sumOf(book.refunds);
+  return { ...book, was: { ...toLedgerPayment(book.payment), amountCents } };
 }
 
 /** "$1,850.00 · Check 1042 · Dec 3, 2026" */
@@ -173,31 +159,44 @@ export async function changeReceived(
   { client = db, now = new Date() }: Options = {},
 ): Promise<SavedPayment> {
   const changed = await client.$transaction(async (tx) => {
-    const row = await tx.payment.findFirst({
-      where: changeable(organizationId, paymentId),
-      include: { lease: { omit: agreementText, include: withLedger } },
+    const { was: before, ...book } = await openEntered(tx, organizationId, paymentId);
+    const { payment, refunds } = book;
+    const { leaseId } = payment;
+    const lease = await tx.lease.findUniqueOrThrow({
+      where: { id: leaseId },
+      omit: agreementText,
+      include: withLedger,
     });
-    if (!row) throw new PaymentInputError(GONE);
-    await keepSettled(tx, row);
-    const others = row.lease.payments.filter(({ id }) => id !== row.id).map(toLedgerPayment);
-    const adds = rentAdded(row.lease, others, input, now);
+    const others = lease.payments.filter(({ id }) => id !== paymentId).map(toLedgerPayment);
+    // A deposit from before never says where the rent begins.
+    const adds = isHeld(payment) ? null : rentAdded(lease, others, input, now);
     if (adds) return { adds, leaseId: null };
-    const before = toLedgerPayment(row);
     const { amountCents, paidWith, checkNumber, note } = input;
+    const back = sumOf(refunds);
+    const returned = payment.status === 'FAILED';
+    if (amountCents < back || (returned && amountCents === back))
+      throw new PaymentInputError(`${formatMoney(back)} of it went back.`, 'amount');
+    if (refunds.some(({ at }) => at && at < input.paidAt))
+      throw new PaymentInputError('Some of it went back before this day.', 'date');
     // The same day keeps its time, and so its place among that day's payments.
-    const sameDay = row.paidAt && formatDate(row.paidAt) === formatDate(input.paidAt);
-    const paidAt = sameDay ? row.paidAt : input.paidAt;
-    const { count } = await tx.payment.updateMany({
-      where: changeable(organizationId, paymentId),
-      data: { amount: centsToDecimal(amountCents), paidAt, paidWith, checkNumber, note },
+    const sameDay = payment.paidAt && formatDate(payment.paidAt) === formatDate(input.paidAt);
+    const paidAt = sameDay ? payment.paidAt : input.paidAt;
+    const leftCents = amountCents - back;
+    await tx.payment.update({
+      where: { id: paymentId },
+      data: {
+        ...{ paidAt, paidWith, checkNumber, note },
+        // One that the bank took back stays that.
+        ...(returned && { amount: centsToDecimal(leftCents) }),
+      },
     });
-    if (!count) throw new PaymentInputError(GONE);
+    if (!returned) await writeRefunds(tx, { ...book, leftCents });
     const [was, is] = [
       paymentSummary(before),
       paymentSummary({ ...before, amountCents, paidAt, paidWith, checkNumber }),
     ];
     if (was !== is)
-      await recordLeaseEvents(tx, organizationId, row.leaseId, [
+      await recordLeaseEvents(tx, organizationId, leaseId, [
         {
           kind: 'NOTE',
           area: 'MONEY',
@@ -205,34 +204,51 @@ export async function changeReceived(
           message: `Payment changed: ${was} → ${is}`,
         },
       ]);
-    return { adds: null, leaseId: row.leaseId };
+    return { adds: null, leaseId };
   });
   if (changed.adds) return { adds: changed.adds };
   await correctLateFees(organizationId, changed.leaseId, client);
   return { paymentId, duplicate: false };
 }
 
-/** Takes a payment off that never was one. The lease's activity keeps what it said. */
+/**
+ * Takes a payment off that never was one, with what went back of it and the fee for its return. The
+ * lease's activity keeps what it said.
+ */
 export async function removeReceived(
   { organizationId, name }: { organizationId: string; name: string },
   paymentId: string,
   { client = db }: Pick<Options, 'client'> = {},
 ): Promise<void> {
   await client.$transaction(async (tx) => {
-    const where = changeable(organizationId, paymentId);
-    const row = await tx.payment.findFirst({ where });
-    if (row) await keepSettled(tx, row);
-    const { count } = row ? await tx.payment.deleteMany({ where }) : { count: 0 };
-    if (!row || !count) throw new PaymentInputError(GONE);
-    await recordLeaseEvents(tx, organizationId, row.leaseId, [
+    const { payment, refunds, was } = await openEntered(tx, organizationId, paymentId);
+    await tx.charge.deleteMany({ where: { organizationId, returnedPaymentId: paymentId } });
+    await tx.payment.deleteMany({
+      where: { organizationId, OR: [{ id: paymentId }, partsOf(paymentId)] },
+    });
+    const back = sumOf(refunds);
+    const what = [paymentSummary(was), ...(back ? [`${formatMoney(back)} refunded`] : [])];
+    await recordLeaseEvents(tx, organizationId, payment.leaseId, [
       {
         kind: 'NOTE',
         area: 'MONEY',
         actorName: name,
-        message: `Payment removed: ${paymentSummary(toLedgerPayment(row))}`,
+        message: `Payment removed: ${what.join(' · ')}`,
       },
     ]);
   });
+}
+
+/** What a manager writes down about a payment that came in online. The tenant never sees it. */
+export async function noteOnPayment(
+  organizationId: string,
+  paymentId: string,
+  note: string | null,
+  { client = db }: Pick<Options, 'client'> = {},
+): Promise<void> {
+  const row = await client.payment.findFirst({ where: { id: paymentId, organizationId } });
+  if (!row || !actsOf(toLedgerPayment(row)).note) throw new PaymentInputError(GONE);
+  await client.payment.update({ where: { id: paymentId }, data: { note } });
 }
 
 export type PayableLease = {
@@ -243,42 +259,59 @@ export type PayableLease = {
   owesCents: Cents;
 };
 
-/** The leases money can still come in on: those that run, and those that are over and owe. */
+export const withNames = {
+  unit: { include: { property: true, leases: homeLeases } },
+  tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },
+} satisfies Prisma.LeaseInclude;
+type NamedLease = Prisma.LeaseGetPayload<{
+  omit: typeof agreementText;
+  include: typeof withNames;
+}>;
+
+/** "Dana Ortiz · Maple Court · Unit 4B" */
+export const leaseName = ({ tenants, unit }: Pick<NamedLease, 'tenants' | 'unit'>): string =>
+  [tenants.map(({ tenant }) => tenant.name).join(', '), unitLabel(unit.property, unit)]
+    .filter(Boolean)
+    .join(' · ');
+
+/** Leases to choose from by who lives where: those that run, then those that are over. */
+export function leaseChoices<Lease extends NamedLease>(leases: Lease[], now: Date) {
+  const named = new Map(leases.map((lease) => [lease, leaseName(lease)]));
+  const names = [...named.values()];
+  return leases
+    .map((lease) => {
+      const [name, active] = [named.get(lease)!, lease.status === 'ACTIVE'];
+      // Two leases of the same people are told apart by their dates.
+      const isPlain = active && names.filter((other) => other === name).length === 1;
+      const label = isPlain ? name : `${name} · ${spanLabel(spanOf(lease, now, nextStart(lease)))}`;
+      return { id: lease.id, label, active, lease };
+    })
+    .sort((a, b) => Number(b.active) - Number(a.active) || a.label.localeCompare(b.label));
+}
+
+/** The leases money is to be expected on: those that run, and those that are over and owe. */
 export async function payableLeases(
   organizationId: string,
   where: Prisma.LeaseWhereInput = {},
-  { client = db, now = new Date() }: Options = {},
+  {
+    client = db,
+    now = new Date(),
+    settled = false,
+  }: Options & {
+    /** With those that are over and owe nothing. Something can come in on them all the same. */
+    settled?: boolean;
+  } = {},
 ): Promise<PayableLease[]> {
   const leases = await client.lease.findMany({
     where: { AND: [where, { organizationId, status: { not: 'DRAFT' } }] },
     omit: agreementText,
-    include: {
-      ...withLedger,
-      unit: { include: { property: true, leases: homeLeases } },
-      tenants: { include: { tenant: true }, orderBy: { isPrimary: 'desc' } },
-    },
+    include: { ...withLedger, ...withNames },
     orderBy: { startDate: 'desc' },
   });
-  const payable = leases.flatMap((lease) => {
-    const { balanceCents } = leaseLedger(lease, now);
-    if (!takesPayment(lease.status, balanceCents)) return [];
-    const names = lease.tenants.map(({ tenant }) => tenant.name).join(', ');
-    return {
-      id: lease.id,
-      name: [names, unitLabel(lease.unit.property, lease.unit)].filter(Boolean).join(' · '),
-      term: spanLabel(spanOf(lease, now, nextStart(lease))),
-      active: lease.status === 'ACTIVE',
-      owesCents: balanceCents,
-    };
-  });
-  return payable
-    .map(({ name, term, ...lease }) => ({
-      ...lease,
-      // Two leases of the same people are told apart by their dates.
-      label:
-        lease.active && payable.filter((other) => other.name === name).length === 1
-          ? name
-          : `${name} · ${term}`,
-    }))
-    .sort((a, b) => Number(b.active) - Number(a.active) || a.label.localeCompare(b.label));
+  const owed = new Map(leases.map((lease) => [lease.id, leaseLedger(lease, now).balanceCents]));
+  const payable = leases.filter(({ id, status }) => settled || takesPayment(status, owed.get(id)!));
+  return leaseChoices(payable, now).map(({ id, label, active }) => ({
+    ...{ id, label, active },
+    owesCents: owed.get(id)!,
+  }));
 }

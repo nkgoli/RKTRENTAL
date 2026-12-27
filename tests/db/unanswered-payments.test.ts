@@ -2,13 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { connect } from '@/lib/db/connect';
 import { applyPaymentWebhook } from '@/lib/ledger';
+import { addLateFees, setLateFees } from '@/lib/ledger/automatic-fees';
+import { recordRefund, removeRefund } from '@/lib/ledger/refunds-by-hand';
 import { askAboutPayments, settleUnanswered } from '@/lib/ledger/unanswered';
 import { toAskFor } from '@/lib/payments/online';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
 import type { PaymentAnswer, PaymentsProvider } from '@/lib/providers/types';
 import { loadTenantPayView } from '@/lib/tenant-pay';
+import { leave, now as january, send, year } from './deposit-landlord';
 import { createLandlord, d } from './landlord';
 import { notesOn } from './notes';
+import { rolledBack } from './rolled-back';
+import { stayLandlord } from './stay-landlord';
 
 /** Knows how these payments ended, and none of the others. */
 class Bank extends MockPaymentsProvider {
@@ -180,8 +185,133 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('bank payments (PostgreS
       expect((await payment.stored()).status).toBe('PENDING');
     // Nor is one decided twice.
     await settle(theirs, true);
-    await expect(settle(theirs, false)).rejects.toThrow('settled already');
+    await expect(settle(theirs, true)).rejects.toThrow('settled already');
     expect((await theirs.stored()).status).toBe('SUCCEEDED');
+  });
+
+  it('can be answered the other way, until the bank says something', async () => {
+    const [first, second] = [await sent(8), await sent(8)];
+    await settle(first, true);
+    expect(await first.stored()).toMatchObject({ status: 'SUCCEEDED', answeredByHand: true });
+    expect(await settle(first, false)).toEqual({ received: false, byBank: false });
+    expect(await first.stored()).toMatchObject({ status: 'FAILED', answeredByHand: true });
+    // While the bank still works on it, the manager knows more.
+    const slow = new Bank({ [first.reference]: 'pending' });
+    expect(await settle(first, true, slow)).toEqual({ received: true, byBank: false });
+    expect(await first.stored()).toMatchObject({ status: 'SUCCEEDED', paidAt: now });
+    // Once it was there, it has the day on which it was.
+    expect(await first.notes()).toEqual(
+      ['received', 'not received', 'received'].map((outcome, index) => [
+        'Jordan Mills',
+        `Payment marked as ${outcome}: $1,850.00 · Online payment · Dec ${index ? 20 : 12}, 2026`,
+      ]),
+    );
+
+    // What went back of it comes off first.
+    const refund = {
+      ...{ amountCents: 1_000, refundedOn: d('2026-12-20'), paidWith: 'CASH' as const },
+      ...{ checkNumber: null, note: null },
+    };
+    const { organizationId, id: paymentId } = first;
+    await recordRefund(organizationId, { paymentId, key: 'back' }, refund, { client, now });
+    await expect(settle(first, false)).rejects.toThrow(
+      'Some of it was refunded. Remove the refund first.',
+    );
+    const { id: refundId } = await client.payment.findFirstOrThrow({
+      where: { providerReference: `refund:${paymentId}:back` },
+    });
+    await removeRefund({ ...manager, organizationId }, refundId, { client });
+
+    // What the bank says is the end of it.
+    const bank = new Bank({ [first.reference]: 'failed', [second.reference]: 'succeeded' });
+    expect(await settle(first, false, bank)).toEqual({ received: false, byBank: true });
+    expect(await first.stored()).toMatchObject({
+      ...{ status: 'FAILED', failure: 'money', answeredByHand: false },
+    });
+    await settle(second, false);
+    expect(await settle(second, true, bank)).toEqual({ received: true, byBank: true });
+    for (const payment of [first, second])
+      for (const received of [true, false])
+        await expect(settle(payment, received)).rejects.toThrow('settled already');
+    const { organizationId: other } = await newLandlord();
+    const third = await sent(8);
+    await settle(third, true);
+    await expect(settle({ ...third, organizationId: other }, false)).rejects.toThrow(
+      'settled already',
+    );
+  });
+
+  it('take their late fee back once they are said to have arrived', async () => {
+    const by = await newLandlord();
+    const { organizationId } = by;
+    const payment = await sent(16, { by });
+    await client.charge.updateMany({
+      where: { organizationId },
+      data: { createdAt: d('2026-12-01') },
+    });
+    await setLateFees(organizationId, true, { client, now: d('2026-12-02') });
+    const fees = () => client.charge.count({ where: { organizationId, kind: 'LATE_FEE' } });
+    await settle(payment, false);
+    await addLateFees(organizationId, { client, now });
+    expect(await fees()).toBe(1);
+    expect(await payment.due()).toBe(RENT + 7_500);
+    // They had sent it in time.
+    await settle(payment, true);
+    expect(await fees()).toBe(0);
+  });
+
+  it('stay as a deposit statement counted with them', async () => {
+    await rolledBack(client, async (own) => {
+      const h = await stayLandlord(own, january);
+      const { organizationId } = h;
+      const { id: leaseId } = await year(h, own);
+      const { id } = await own.payment.create({
+        data: {
+          ...{ organizationId, leaseId, amount: '1850', status: 'PENDING' },
+          ...{ providerReference: `pi_${randomUUID()}`, createdAt: d('2026-12-26') },
+        },
+      });
+      const answer = (received: boolean) =>
+        settleUnanswered({ ...manager, organizationId }, id, received, {
+          ...{ client: own, now: january, provider: new Bank() },
+        });
+      await answer(true);
+      await leave(h, own, leaseId);
+      await send(h, own, leaseId);
+      await expect(answer(false)).rejects.toThrow(
+        'This is on the deposit statement. Reopen it to change this.',
+      );
+      expect(await own.payment.count({ where: { id, status: 'SUCCEEDED' } })).toBe(1);
+    });
+  });
+
+  it('that a manager took for paid can still turn out not to be', async () => {
+    const [payment, sure] = [await sent(8), await sent(8)];
+    await settle(payment, true);
+    await settle(sure, true, new Bank({ [sure.reference]: 'succeeded' }));
+    const report = (eventType: string, { organizationId, reference }: typeof payment) =>
+      applyPaymentWebhook(
+        { provider: 'mock', organizationId, eventType },
+        JSON.stringify({ data: { providerReference: reference, failure: 'money' } }),
+        client,
+      );
+    await report('payment.failed', payment);
+    expect(await payment.stored()).toMatchObject({
+      ...{ status: 'FAILED', failure: 'money', answeredByHand: false },
+    });
+    // What the bank had said itself stands.
+    await report('payment.failed', sure);
+    expect((await sure.stored()).status).toBe('SUCCEEDED');
+  });
+
+  it('that a manager was right about need no other answer', async () => {
+    const payment = await sent(8);
+    await settle(payment, true);
+    const bank = new Bank({ [payment.reference]: 'succeeded' });
+    expect(await settle(payment, false, bank)).toEqual({ received: true, byBank: true });
+    expect(await payment.stored()).toMatchObject({
+      ...{ status: 'SUCCEEDED', paidAt: now, answeredByHand: false },
+    });
   });
 
   it('that got no answer at all are asked for again, once nobody waits for it any more', async () => {

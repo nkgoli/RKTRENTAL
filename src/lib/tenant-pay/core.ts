@@ -14,6 +14,7 @@ import {
   type PaymentStatusName,
 } from '@/lib/ledger/core';
 import { applyPayments, describeCharge, isPartRent, paymentMethod } from '@/lib/ledger/statement';
+import { withRefunds } from '@/lib/ledger/with-refunds';
 import { listText } from '@/lib/lease-create/format';
 import { own } from '@/lib/own';
 import { failureText } from '@/lib/payments/failures';
@@ -195,16 +196,26 @@ export type Receipt = {
   paymentId: string | undefined;
   /** What it paid for. */
   label: string;
+  /** What came in, whatever went back of it since. */
   amountCents: number;
   /** What the card cost on top. */
   cardFeeCents: number;
   status: PaymentStatusName;
-  statusLabel: 'Paid' | 'On its way' | 'Failed' | 'Refunded' | 'Settled';
+  statusLabel: 'Paid' | 'On its way' | 'Failed' | 'Returned' | 'Refunded' | 'Settled';
   date: Date;
   /** "Autopay", or "Check 1042" where the manager said so. What they noted about it stays with them. */
   method?: string;
   /** Why it failed: "Not enough money". */
   reason?: string;
+  /** What went back of it, the newest first. */
+  refunds: {
+    amountCents: number;
+    cardFeeCents: number;
+    /** Older refunds don't say. */
+    date: Date | null;
+    /** "Check 2051", where it went back outside the app. */
+    method?: string;
+  }[];
 };
 
 const STATUS_LABEL: Record<PaymentStatusName, Receipt['statusLabel']> = {
@@ -222,33 +233,45 @@ export function buildReceipts(ledgers: Ledger[], limit = 6): Receipt[] {
       for (const [charge, parts] of applyPayments(charges, onItsWay(payments)))
         for (const { paymentId } of parts)
           covered.set(paymentId, [...(covered.get(paymentId) ?? []), chargeLabel(charge)]);
-      return payments.map((payment): Receipt => {
-        const names = covered.get(payment.id ?? '');
-        const counts = payment.status === 'SUCCEEDED' || payment.status === 'PENDING';
-        const settled = payment.status === 'REFUNDED' && Boolean(payment.depositReturnId);
-        const reason = payment.status === 'FAILED' && failureText(payment.failure);
-        return {
-          paymentId: payment.id,
-          label: names
-            ? namesOf(names)
-            : counts
-              ? 'Paid ahead'
-              : settled
-                ? 'Security deposit'
-                : 'Payment',
-          amountCents: payment.amountCents,
-          cardFeeCents: payment.cardFeeCents ?? 0,
-          status: payment.status,
-          statusLabel: settled ? 'Settled' : STATUS_LABEL[payment.status],
-          date: payment.paidAt ?? payment.createdAt ?? new Date(0),
-          ...(payment.autopayRunId ||
-          isFromDeposit(payment) ||
-          (payment.paidWith && payment.paidWith !== 'OTHER')
-            ? { method: paymentMethod(payment) }
-            : {}),
-          ...(reason ? { reason } : {}),
-        };
-      });
+      return withRefunds(payments).map(
+        ({ payment, amountCents, cardFeeCents, refunds }): Receipt => {
+          const names = covered.get(payment.id ?? '');
+          const counts = payment.status === 'SUCCEEDED' || payment.status === 'PENDING';
+          const settled = payment.status === 'REFUNDED' && Boolean(payment.depositReturnId);
+          const reason = payment.status === 'FAILED' && failureText(payment.failure);
+          return {
+            paymentId: payment.id,
+            label: names
+              ? namesOf(names)
+              : counts
+                ? 'Paid ahead'
+                : settled
+                  ? 'Security deposit'
+                  : 'Payment',
+            amountCents,
+            cardFeeCents,
+            status: payment.status,
+            statusLabel: settled
+              ? 'Settled'
+              : payment.failure === 'returned'
+                ? 'Returned'
+                : STATUS_LABEL[payment.status],
+            date: payment.paidAt ?? payment.createdAt ?? new Date(0),
+            ...(payment.autopayRunId ||
+            isFromDeposit(payment) ||
+            (payment.paidWith && payment.paidWith !== 'OTHER')
+              ? { method: paymentMethod(payment) }
+              : {}),
+            ...(reason ? { reason } : {}),
+            refunds: refunds.map(({ at: date, paidWith, checkNumber, ...back }) => ({
+              ...{ amountCents: back.amountCents, cardFeeCents: back.cardFeeCents, date },
+              ...(paidWith && paidWith !== 'OTHER'
+                ? { method: paymentMethod({ paidWith, checkNumber, providerReference: null }) }
+                : {}),
+            })),
+          };
+        },
+      );
     })
     .sort((a, b) => b.date.getTime() - a.date.getTime())
     .slice(0, limit);

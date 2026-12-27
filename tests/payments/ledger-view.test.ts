@@ -73,9 +73,16 @@ describe('ledger view helpers', () => {
     expect(folded.settled?.label).toBe('June – July 2026 · 2 charges · all settled');
     expect(paidDateLabel(settled)).toBeUndefined();
     const label = (status: 'REFUNDED' | 'SUCCEEDED', ofDeposit: boolean) =>
-      paymentPill({ status, ofDeposit }).label;
+      paymentPill({ status, ofDeposit, returned: null }).label;
     expect([label('REFUNDED', true), label('SUCCEEDED', true)]).toEqual(['Settled', 'Kept']);
     expect([label('REFUNDED', false), label('SUCCEEDED', false)]).toEqual(['Refunded', 'Received']);
+  });
+
+  it('tells a payment that came back from one that never came', () => {
+    const failed = { status: 'FAILED', ofDeposit: false } as const;
+    const returned = { on: null, feeCents: 0, dateLabel: null };
+    expect(paymentPill({ ...failed, returned: null })).toEqual({ tone: 'danger', label: 'Failed' });
+    expect(paymentPill({ ...failed, returned })).toEqual({ tone: 'danger', label: 'Returned' });
   });
 
   it('folds a waived charge as well, which nobody is asked for', () => {

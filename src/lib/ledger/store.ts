@@ -7,6 +7,7 @@ import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import type { PaymentsProvider } from '@/lib/providers/types';
 import {
   assertCents,
+  cameAt,
   centsToDecimal,
   chargeData,
   computeBalance,
@@ -32,6 +33,7 @@ import {
   type RentSchedule,
   type RentStatus,
 } from './core';
+import { actsOf } from './acts';
 import { cameIn } from './held-deposit';
 import { assessLateFee, type FeeLease, type LateFeeDecision } from './late-fees';
 import { BY_HAND, sentPayouts, type SentPayout } from './payouts';
@@ -165,6 +167,7 @@ export const toLedgerCharge = (row: {
   dueDate: Date;
   coversThrough: Date | null;
   description: string | null;
+  returnedPaymentId?: string | null;
   depositReturnId: string | null;
 }): LedgerCharge => ({
   id: row.id,
@@ -175,6 +178,7 @@ export const toLedgerCharge = (row: {
   dueDate: row.dueDate,
   coversThrough: row.coversThrough,
   description: row.description,
+  returnedPaymentId: row.returnedPaymentId,
   depositReturnId: row.depositReturnId,
 });
 
@@ -186,6 +190,9 @@ export const toLedgerPayment = (row: {
   status: LedgerPayment['status'];
   paidAt: Date | null;
   refundedAt: Date | null;
+  refundedWith?: LedgerPayment['refundedWith'];
+  refundNumber?: string | null;
+  refundNote?: string | null;
   createdAt: Date;
   providerReference: string | null;
   paymentMethodId?: string | null;
@@ -194,6 +201,8 @@ export const toLedgerPayment = (row: {
   paidWith?: LedgerPayment['paidWith'];
   checkNumber?: string | null;
   note?: string | null;
+  returnedOn?: Date | null;
+  answeredByHand?: boolean;
   depositReturnId: string | null;
 }): LedgerPayment => ({
   id: row.id,
@@ -203,6 +212,9 @@ export const toLedgerPayment = (row: {
   status: row.status,
   paidAt: row.paidAt,
   refundedAt: row.refundedAt,
+  refundedWith: row.refundedWith,
+  refundNumber: row.refundNumber,
+  refundNote: row.refundNote,
   createdAt: row.createdAt,
   providerReference: row.providerReference,
   paymentMethodId: row.paymentMethodId,
@@ -211,6 +223,8 @@ export const toLedgerPayment = (row: {
   paidWith: row.paidWith,
   checkNumber: row.checkNumber,
   note: row.note,
+  returnedOn: row.returnedOn,
+  answeredByHand: row.answeredByHand,
   depositReturnId: row.depositReturnId,
 });
 
@@ -592,10 +606,8 @@ export type RentRollRow = {
   /** What a late fee added now comes to; 0 where none can be. */
   lateFeeCents: Cents;
   lateFeeApplied: boolean;
+  /** The last one that can go back. */
   lastPaymentId: string | null;
-  lastPaymentCents: Cents;
-  /** What came on top of it for the card. A refund gives that back too. */
-  lastCardFeeCents: Cents;
   creditCents: Cents;
 };
 
@@ -687,8 +699,6 @@ export async function loadPaymentsOverview(
     const lateFee = charges.find((c) => c.description === `late-fee:${lease.id}:${month}`);
     const tenant = lease.tenants[0]?.tenant;
     const name = tenant?.name ?? 'Unassigned tenant';
-    const succeeded = payments.filter((p) => p.status === 'SUCCEEDED');
-    const last = succeeded.at(-1);
     rentDueCents += rentCents;
     rentPaidCents += rentCents - unpaid;
     const due = computeBalance(charges, payments, dueBy);
@@ -714,9 +724,11 @@ export async function loadPaymentsOverview(
       outstandingCents: due.outstandingCents,
       lateFeeCents: decision.eligible ? decision.fee.amountCents : 0,
       lateFeeApplied: Boolean(lateFee?.amountCents),
-      lastPaymentId: last?.id ?? null,
-      lastPaymentCents: last?.amountCents ?? 0,
-      lastCardFeeCents: toCents(lease.payments.find(({ id }) => id === last?.id)?.cardFee ?? 0),
+      lastPaymentId:
+        payments
+          .filter((payment) => actsOf(payment).refund)
+          .toSorted((a, b) => cameAt(a) - cameAt(b))
+          .at(-1)?.id ?? null,
       creditCents: balance.creditCents,
     });
   }

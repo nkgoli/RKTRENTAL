@@ -2151,6 +2151,13 @@ h4 {
     white-space: normal;
     background: transparent;
   }
+  /* A card is marked as one piece, not cell by cell. */
+  .table[data-mobile='cards'] > tbody > tr.row-link:hover {
+    background: var(--rr-hover);
+  }
+  .table[data-mobile='cards'] > tbody > tr.row-link:hover > :is(td, th) {
+    background: transparent;
+  }
   .table[data-mobile='cards'] [data-cell='title'] {
     grid-column: 1;
     grid-row: 1;

@@ -93,6 +93,8 @@ export type LedgerCharge = {
   /** The last day that rent is for, when it is not for the whole month. */
   coversThrough?: Date | null;
   description?: string | null;
+  /** The payment that the bank took back, where this is the fee for it. */
+  returnedPaymentId?: string | null;
   /** What `owedCharges` took off it because it was given back. */
   returnedCents?: Cents;
   /** The return that settled this deposit, or that this was taken off. */
@@ -109,6 +111,10 @@ export type LedgerPayment = {
   paidAt?: Date | null;
   /** When it was given back. Older refunds don't say. */
   refundedAt?: Date | null;
+  /** How the landlord gave it back outside the app. */
+  refundedWith?: PaidWithName | null;
+  refundNumber?: string | null;
+  refundNote?: string | null;
   createdAt?: Date;
   providerReference?: string | null;
   /** What a tenant paid with in the app. */
@@ -122,6 +128,10 @@ export type LedgerPayment = {
   checkNumber?: string | null;
   /** For managers: a tenant never sees it. */
   note?: string | null;
+  /** The day on which the bank took back what a manager had written down. */
+  returnedOn?: Date | null;
+  /** A manager said how it ended, because the bank never did. */
+  answeredByHand?: boolean;
   /** The return that settled a deposit: this was held until then, or it is what was kept of it. */
   depositReturnId?: string | null;
 };
@@ -340,6 +350,9 @@ export const heldPaymentRef = (leaseId: string) => manualPaymentRef(`${leaseId}$
 export const isHeld = ({ providerReference }: { providerReference?: string | null }) =>
   Boolean(providerReference?.endsWith(HELD));
 export const refundRef = (paymentId: string, key: string) => `refund:${paymentId}:${key}`;
+/** The payment that a part went back of, where this is such a part. */
+export const refundedFrom = ({ providerReference }: Pick<LedgerPayment, 'providerReference'>) =>
+  /^refund:([^:]+):/.exec(providerReference ?? '')?.[1] ?? null;
 /** What was held of a payment until its deposit was settled, once that is a payment of its own. */
 export const settledRef = (paymentId: string, returnId: string) =>
   `deposit:${paymentId}:${returnId}`;
@@ -349,6 +362,12 @@ export const keptRef = (returnId: string, leaseId: string) => `${KEPT}${returnId
 /** Either of the two: money that was here already, and not sent by anybody. */
 export const isFromDeposit = ({ providerReference }: Pick<LedgerPayment, 'providerReference'>) =>
   /^(deposit|kept):/.test(providerReference ?? '');
+/** What a manager wrote down. */
+export const isManual = ({ providerReference }: Pick<LedgerPayment, 'providerReference'>) =>
+  /^manual:/.test(providerReference ?? '');
+/** What the provider took, and can give back. */
+export const isOnline = ({ providerReference }: Pick<LedgerPayment, 'providerReference'>) =>
+  /^(?!(?:manual|refund|deposit|kept):)./.test(providerReference ?? '');
 
 // ---------------------------------------------------------------------------------------- charges
 
@@ -750,7 +769,7 @@ export const owedCents = (
   asOf: Date,
 ): Cents => computeBalance(owedCharges(lease, charges, payments), payments, asOf).outstandingCents;
 
-/** Whether money can still come in on a lease: while it runs, and afterwards while it is owed. */
+/** Whether money is to be expected on a lease: while it runs, and afterwards while it is owed. */
 export const takesPayment = (status: LeaseTerms['status'], balanceCents: Cents) =>
   status === 'ACTIVE' || (status !== 'DRAFT' && balanceCents > 0);
 
@@ -782,7 +801,8 @@ export const compareCharges = (a: Due, b: Due): number =>
   (a.description ?? '').localeCompare(b.description ?? '') ||
   (a.id ?? '').localeCompare(b.id ?? '');
 
-const cameAt = ({ paidAt, createdAt }: Money) => (paidAt ?? createdAt)?.getTime() ?? 0;
+/** When money came in. What is on its way counts from when it was sent. */
+export const cameAt = ({ paidAt, createdAt }: Money) => (paidAt ?? createdAt)?.getTime() ?? 0;
 
 export function settledCents(payments: LedgerPayment[]): Cents {
   return payments.reduce((sum, p) => (p.status === 'SUCCEEDED' ? sum + p.amountCents : sum), 0);

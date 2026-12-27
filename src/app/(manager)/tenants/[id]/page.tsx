@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Fragment } from 'react';
 import { statusTones } from '@/components/maintenance/editor-view';
+import { paymentPill, toPaymentView } from '@/components/payments/ledger-view';
+import { PaymentMenu, RefundEdit } from '@/components/payments/PaymentMenu';
 import { RecordPayment } from '@/components/payments/RecordPayment';
 import { PageHeader } from '@/components/shell/PageHeader';
 import {
@@ -23,8 +26,7 @@ import { inShort, tenantAutopays } from '@/lib/autopay/office';
 import { autopayStatus } from '@/lib/homes/look';
 import { ensureRentCharges } from '@/lib/ledger';
 import { payableLeases } from '@/lib/ledger/received';
-import { describePayment, spanLabel } from '@/lib/ledger/statement';
-import { failureText } from '@/lib/payments/failures';
+import { spanLabel } from '@/lib/ledger/statement';
 import { leavingDates } from '@/lib/leases/close';
 import { neverStarted, nextStart, spanOf } from '@/lib/leases/current';
 import { loadEnding } from '@/lib/leases/ended';
@@ -57,18 +59,13 @@ import { unitName, wholeDays } from '@/lib/properties/format';
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-const PAYMENT_TONE = {
-  SUCCEEDED: 'success',
-  PENDING: 'warning',
-  FAILED: 'danger',
-  REFUNDED: 'neutral',
-} as const;
-const PAYMENT_LABEL = {
-  SUCCEEDED: 'Paid',
-  PENDING: 'Pending',
-  FAILED: 'Failed',
-  REFUNDED: 'Refunded',
-} as const;
+/** What is said about a payment after its name. */
+const muted = (...words: (string | null)[]) =>
+  words.filter(Boolean).map((said) => (
+    <span key={said} className={styles.muted}>
+      {said}
+    </span>
+  ));
 /** Repairs listed here; the home's own list has the rest. */
 const REPAIRS = 5;
 /** Payments on one page of the history. */
@@ -206,18 +203,17 @@ export default async function TenantDetailPage({
   const error = typeof raw.error === 'string' ? raw.error : undefined;
   const noteAdded = raw.note === '1';
   const allPayments = leases
-    .flatMap((lease) => lease.payments.map((payment) => ({ payment, lease })))
-    .sort(
-      (a, b) =>
-        (b.payment.paidAt ?? b.payment.createdAt).getTime() -
-        (a.payment.paidAt ?? a.payment.createdAt).getTime(),
-    );
+    .flatMap((lease) => lease.history.map((payment) => ({ payment, lease })))
+    .sort((a, b) => (b.payment.date?.getTime() ?? 0) - (a.payment.date?.getTime() ?? 0));
   const payPage = pageFrom(
     typeof raw.payPage === 'string' ? raw.payPage : undefined,
     allPayments.length,
     PAYMENTS,
   );
-  const payments = paginate(allPayments, payPage, PAYMENTS);
+  const payments = paginate(allPayments, payPage, PAYMENTS).map(({ payment, lease }) => ({
+    payment: toPaymentView(payment),
+    lease,
+  }));
   const draftLease = leases.find(({ standing }) => standing === 'DRAFT');
   const activeLease = currentLease?.standing === 'ACTIVE' ? currentLease : undefined;
   const canPay = owes.length > 0 || leases.some(({ standing }) => standing === 'ACTIVE');
@@ -541,52 +537,82 @@ export default async function TenantDetailPage({
                         Amount
                       </th>
                       <th scope="col">Status</th>
+                      <th scope="col" className="end">
+                        Actions
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {payments.length === 0 && (
                       <tr>
-                        <td colSpan={4} className={styles.muted}>
+                        <td colSpan={5} className={styles.muted}>
                           No payments recorded.
                         </td>
                       </tr>
                     )}
-                    {payments.map(({ payment, lease }) => (
-                      <tr key={payment.id}>
-                        <th scope="row" data-cell="meta">
-                          {formatDate(payment.paidAt ?? payment.createdAt)}
-                        </th>
-                        <td data-cell="title">
-                          <Dots
-                            items={[
-                              homes > 1 && unitLabel(lease),
-                              <Link key="lease" href={`/leases/${lease.id}`}>
-                                {describePayment(payment)}
-                              </Link>,
-                              ...[failureText(payment.failure), payment.note]
-                                .filter(Boolean)
-                                .map((said) => (
-                                  <span key={said} className={styles.muted}>
-                                    {said}
-                                  </span>
-                                )),
-                            ]}
-                          />
-                        </td>
-                        <td data-cell="amount" className="num">
-                          {formatMoney(payment.amount)}
-                        </td>
-                        <td data-cell="status">
-                          <Badge tone={PAYMENT_TONE[payment.status]}>
-                            {!payment.depositReturnId
-                              ? PAYMENT_LABEL[payment.status]
-                              : payment.status === 'REFUNDED'
-                                ? 'Settled'
-                                : 'Kept'}
-                          </Badge>
-                        </td>
-                      </tr>
-                    ))}
+                    {payments.map(({ payment, lease }, index) => {
+                      const { returned, reason, note } = payment;
+                      const pill = paymentPill(payment);
+                      const on = {
+                        id: lease.id,
+                        balanceCents: lease.balanceCents,
+                        active: lease.status === 'ACTIVE',
+                      };
+                      // On a phone the first ones are enough until somebody asks for more.
+                      const more = index > 2 || undefined;
+                      return (
+                        <Fragment key={payment.id}>
+                          <tr data-more={more}>
+                            <th scope="row" data-cell="meta">
+                              {payment.dateLabel}
+                            </th>
+                            <td data-cell="title">
+                              <Dots
+                                items={[
+                                  homes > 1 && unitLabel(lease),
+                                  <Link key="lease" href={`/leases/${lease.id}?tab=payments`}>
+                                    {payment.reference}
+                                  </Link>,
+                                  ...muted(
+                                    returned?.dateLabel ? `Returned ${returned.dateLabel}` : reason,
+                                    note,
+                                  ),
+                                ]}
+                              />
+                            </td>
+                            <td data-cell="amount" className="num">
+                              {formatMoney(payment.amountCents / 100)}
+                            </td>
+                            <td data-cell="status">
+                              <Badge tone={pill.tone}>{pill.label}</Badge>
+                            </td>
+                            <td data-cell="actions" className="end">
+                              <PaymentMenu payment={payment} lease={on} />
+                            </td>
+                          </tr>
+                          {payment.refunds.map((refund) => (
+                            <tr key={refund.id} data-more={more} className={styles.refund}>
+                              <td data-cell="meta">{refund.dateLabel}</td>
+                              <td data-cell="title">
+                                <Dots items={['Refund', ...muted(refund.method, refund.note)]} />
+                              </td>
+                              <td data-cell="amount" className="num">
+                                −{formatMoney(refund.amountCents / 100)}
+                              </td>
+                              <td data-cell="status" />
+                              <td data-cell="actions" className="end">
+                                <RefundEdit
+                                  payment={payment}
+                                  refund={refund}
+                                  lease={on}
+                                  className="btn btn-ghost btn-sm"
+                                />
+                              </td>
+                            </tr>
+                          ))}
+                        </Fragment>
+                      );
+                    })}
                   </tbody>
                 </Table>
               </PaymentHistory>

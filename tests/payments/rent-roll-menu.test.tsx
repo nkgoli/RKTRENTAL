@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 
 // Synthetic rent roll only: the ledger loader and the server actions are mocked, so no record is
 // read or written.
-const mocks = vi.hoisted(() => ({ overview: vi.fn(), lateFee: vi.fn(), refund: vi.fn() }));
+const mocks = vi.hoisted(() => ({ overview: vi.fn(), lateFee: vi.fn() }));
 vi.mock('@/lib/auth/access', () => ({
   requireArea: async () => ({ organizationId: 'org', role: 'MANAGER' }),
 }));
@@ -19,8 +19,6 @@ vi.mock('@/lib/autopay/office', () => ({ tenantAutopays: async () => [], forMont
 vi.mock('@/lib/payments/provider', () => ({ providerOf: async () => ({ payout: vi.fn() }) }));
 vi.mock('@/app/(manager)/payments/actions', () => ({
   applyLateFeeAction: mocks.lateFee,
-  recordPaymentAction: vi.fn(),
-  refundPaymentAction: mocks.refund,
   runPayoutsAction: vi.fn(),
 }));
 import PaymentsPage from '@/app/(manager)/payments/page';
@@ -139,7 +137,6 @@ describe('rent-roll row menu targeting', () => {
     const form = mocks.lateFee.mock.calls[0][0] as FormData;
     expect(form.get('leaseId')).toBe('lease-1');
     expect(form.get('month')).toBe('2026-10');
-    expect(mocks.refund).not.toHaveBeenCalled();
   });
 
   it('cancelling the confirmation submits nothing and returns focus to the action', async () => {

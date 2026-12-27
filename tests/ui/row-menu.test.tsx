@@ -130,6 +130,29 @@ describe('RowMenu', () => {
     expect(document.activeElement).toBe(trigger('Lily Dixon'));
   });
 
+  it('closes before a dialog opens elsewhere, which gives the focus back to it', async () => {
+    const user = userEvent.setup();
+    let opener: Element | null = null;
+    render(
+      <RowMenu label="Actions for Chloe Fisher" closes>
+        <button type="button" onClick={() => (opener = document.activeElement)}>
+          Refund
+        </button>
+        <button type="button">Edit</button>
+      </RowMenu>,
+    );
+    await user.click(trigger('Chloe Fisher'));
+    await user.click(within(panel('Chloe Fisher')).getByRole('button', { name: 'Refund' }));
+    expect(panel('Chloe Fisher').hidden).toBe(true);
+    expect(document.activeElement).toBe(trigger('Chloe Fisher'));
+    // Also for whoever takes the keyboard.
+    opener = null;
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(opener).not.toBeNull();
+    expect(panel('Chloe Fisher').hidden).toBe(true);
+    expect(document.activeElement).toBe(trigger('Chloe Fisher'));
+  });
+
   it('closes after following a link', async () => {
     const user = userEvent.setup();
     render(<Rows />);

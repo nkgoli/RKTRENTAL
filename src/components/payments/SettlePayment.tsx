@@ -4,15 +4,17 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { settlePaymentAction } from '@/app/(manager)/payments/actions';
 import { Alert, Button, Dialog, useToast } from '@/components/ui';
-import { formatMoney } from '@/lib/ledger/statement';
-import type { PaymentView } from './ledger-view';
+import { paymentLine, type PaymentView } from './ledger-view';
 
 /** The bank never said how a payment ended, so a manager says whether the money is there. */
 export function SettlePayment({
   payment,
+  answered,
   onClose,
 }: {
   payment: Pick<PaymentView, 'id' | 'amountCents' | 'reference' | 'dateLabel'>;
+  /** What was said before, to be put right. */
+  answered?: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -41,17 +43,25 @@ export function SettlePayment({
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button disabled={pending} onClick={() => settle(false)}>
-            Not received
-          </Button>
-          <Button variant="primary" disabled={pending} onClick={() => settle(true)}>
-            Received
-          </Button>
+          {answered !== false && (
+            <Button
+              variant={answered ? 'primary' : 'secondary'}
+              disabled={pending}
+              onClick={() => settle(false)}
+            >
+              Not received
+            </Button>
+          )}
+          {!answered && (
+            <Button variant="primary" disabled={pending} onClick={() => settle(true)}>
+              Received
+            </Button>
+          )}
         </>
       }
     >
       {message && <Alert tone="error">{message}</Alert>}
-      <p>{[formatMoney(payment.amountCents), payment.reference, payment.dateLabel].join(' · ')}</p>
+      <p>{paymentLine(payment)}</p>
     </Dialog>
   );
 }

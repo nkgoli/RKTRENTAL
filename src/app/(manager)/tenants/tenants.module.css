@@ -261,6 +261,19 @@
 .payments tbody th {
   font-weight: 500;
 }
+/* What went back of a payment belongs to the row above it. */
+.payments.payments tr:has(+ .refund),
+.payments.payments tr:has(+ .refund) > * {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.payments.payments .refund td {
+  height: auto;
+  padding-top: 0;
+  color: var(--design-muted);
+  font-weight: 400;
+  font-size: 13px;
+}
 
 /* Forms. */
 .formHint {
@@ -315,12 +328,23 @@
   .directory .person small {
     display: none;
   }
-  .paymentHistory[data-expanded='false'] tbody tr:nth-child(n + 4) {
+  .paymentHistory[data-expanded='false'] tr[data-more] {
     display: none;
   }
   .paymentToggle {
     display: flex;
-    margin: 8px 2px;
+    margin: 8px calc(var(--rr-card-pad) - 13px);
+  }
+  .payments.payments [data-cell='title'] .muted {
+    font-weight: 400;
+  }
+  /* Nothing is said about the state of a refund: that corner is for changing it. */
+  .payments.payments .refund [data-cell='status'] {
+    display: none;
+  }
+  .payments.payments .refund [data-cell='actions'] {
+    grid-area: 1 / 2;
+    margin: -12px 0;
   }
 }
 @media (pointer: coarse) {

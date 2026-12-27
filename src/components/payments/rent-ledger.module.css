@@ -227,12 +227,17 @@
   gap: 4px;
 }
 .review {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--design-primary);
+  font: inherit;
   font-size: 13px;
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
   white-space: nowrap;
+  cursor: pointer;
 }
 .amount {
   display: grid;
@@ -315,13 +320,25 @@
   list-style: none;
 }
 .historyList li {
+  padding: 10px 0;
+  border-top: 1px dashed var(--rr-border, #e5e7eb);
+}
+.payment,
+.refund {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 124px minmax(124px, auto) 50px;
   grid-template-areas: 'main status amount view';
   align-items: center;
   gap: 4px 14px;
-  padding: 10px 0;
-  border-top: 1px dashed var(--rr-border, #e5e7eb);
+}
+.menu {
+  grid-area: view;
+}
+/* What went back of a payment stands under it, on its lines. */
+.refund {
+  grid-template-areas: 'main main amount view';
+  color: var(--design-muted, #64748b);
+  font-size: 13px;
 }
 .detailLease {
   grid-column: 1 / -1;
@@ -409,11 +426,25 @@
   .view {
     justify-self: end;
   }
-  .historyList li {
+  .payment,
+  .refund {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .payment {
     grid-template-areas:
       'main amount'
       'status view';
+  }
+  .refund {
+    grid-template-areas:
+      'main amount'
+      'main view';
+    align-items: start;
+  }
+  /* As tall as the words beside them; there is room around them to press. */
+  .menu,
+  .refund .view {
+    margin-block: -10px;
   }
   .groupMeta {
     margin-left: 20px;

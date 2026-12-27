@@ -63,7 +63,7 @@ Stripe keeps 2.9% + 30¢ of a card payment and 0.8%, at most $5, of one from a b
 - It is **2.9%** of what is paid, a little less than what Stripe keeps. A landlord who has agreed on a lower price with Stripe should leave it off: the fee may not be higher than what the card costs them.
 - In **Oklahoma** it is **2%**. In **Connecticut, Maine and Massachusetts** there is none, because the law forbids it. What counts is the state of the home.
 - It stands on a line of its own before the tenant pays, in what they agree to with autopay, and among their receipts.
-- A **refund** gives as much of it back: all of it with all of the rent, half with half. Stripe keeps its own fee.
+- A **refund** through Stripe gives as much of it back: all of it with all of the rent, half with half. Stripe keeps its own fee. Money that you give back **Outside the app** has no fee with it.
 
 Before turning it on:
 
@@ -79,6 +79,7 @@ Sources, read in December 2026: [Connecticut § 42-133ff](https://law.justia.com
 - When a bank can't confirm an account at once, Stripe sends a small deposit there. The tenant confirms it on Stripe's page before the account can be used: **Confirm the small deposit**, among the payment methods, leads there.
 - The ledger has a payment before Stripe is asked for the money, with a key that Stripe counts once. When an answer gets lost, the server asks again within the hour. Nobody pays twice.
 - A bank can take money back for weeks after it has arrived. The payment then fails with **Taken back by the bank**, the rent is open again, and that account can't be used any more.
+- **Refund** in the app sends back all of a payment or a part of it. What was refused can be tried again, and the same refund never goes out twice.
 - Refunds, disputes and closed bank accounts are followed wherever they happen, in the app or at Stripe. Of money that a landlord gives back at Stripe itself, the rent counts first and the card's fee last.
 - A landlord who disconnects the app at Stripe, or closes the account there, has online payments off from then on.
 
@@ -86,7 +87,7 @@ Sources, read in December 2026: [Connecticut § 42-133ff](https://law.justia.com
 
 - No page for a card whose bank wants to ask the tenant again (3-D Secure). Such a payment fails with **Not confirmed with the bank**; another card or a bank account works.
 - No payouts to owners. You pay them yourself and record it under Payments.
-- Without the reports of step 3, card payments still work and the server finds out about bank payments by itself, two days after they were made and then every hour. Refunds, disputes and removed cards at Stripe stay unknown.
+- Without the reports of step 3, card payments still work and the server finds out about bank payments by itself, two days after they were made and then every hour. Refunds, disputes and removed cards at Stripe stay unknown; money that went back can be entered as a refund **Outside the app**.
 
 ## In the code
 

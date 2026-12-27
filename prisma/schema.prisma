@@ -836,8 +836,12 @@ model Charge {
   /// With this one, the deposit that was charged is settled. Anything else is what was taken off it.
   depositReturnId String?
   depositReturn  DepositReturn? @relation(fields: [depositReturnId, organizationId], references: [id, organizationId], onDelete: NoAction)
+  /// The payment that the bank took back, when this is the fee for it.
+  returnedPaymentId String?
+  returnedPayment Payment?    @relation(fields: [returnedPaymentId, organizationId], references: [id, organizationId], onDelete: NoAction)
   createdAt      DateTime     @default(now())
 
+  @@unique([returnedPaymentId, organizationId])
   @@index([organizationId, leaseId, dueDate])
   @@index([depositReturnId])
 }
@@ -865,12 +869,22 @@ model Payment {
   paidAt            DateTime?
   /// Kept since December 2026: a payment refunded in full before then has none.
   refundedAt        DateTime?
-  /// Only money a manager got outside the app has these three.
+  /// How a manager gave it back outside the app. Without it, the provider did.
+  refundedWith      PaidWith?
+  refundNumber      String?
+  /// For managers, like `note`.
+  refundNote        String?
+  /// Only money a manager got outside the app has these two.
   paidWith          PaidWith?
   /// Of a check or a money order.
   checkNumber       String?
   /// For managers. The tenant never sees it.
   note              String?
+  /// The day on which the bank took back what a manager got outside the app.
+  returnedOn        DateTime?     @db.Date
+  returnFee         Charge?
+  /// The bank never said how it ended, and a manager did. What the bank says later counts more.
+  answeredByHand    Boolean       @default(false)
   /// Autopay took it.
   autopayRunId      String?
   autopayRun        AutopayRun?   @relation(fields: [autopayRunId, organizationId], references: [id, organizationId], onDelete: NoAction)
@@ -879,6 +893,7 @@ model Payment {
   depositReturn     DepositReturn? @relation(fields: [depositReturnId, organizationId], references: [id, organizationId], onDelete: NoAction)
   createdAt         DateTime      @default(now())
 
+  @@unique([id, organizationId])
   @@unique([autopayRunId, organizationId])
   @@index([organizationId, leaseId, createdAt])
   @@index([depositReturnId])

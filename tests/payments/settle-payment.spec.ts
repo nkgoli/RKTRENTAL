@@ -85,6 +85,14 @@ for (const width of [1440, 390])
     await question.getByRole('button', { name: 'Received', exact: true }).click();
     await expect(page.getByText('Payment marked as received', { exact: true })).toBeVisible();
     await expect(balance).not.toHaveText(owed!);
+    // Whoever pressed the wrong button takes it back.
+    await second.getByRole('button', { name: /^More about/ }).click();
+    await second.getByRole('button', { name: 'Mark as not received' }).click();
+    await expect(question.getByRole('button', { name: 'Received', exact: true })).toHaveCount(0);
+    await question.getByRole('button', { name: 'Not received' }).click();
+    await expect(question).toHaveCount(0);
+    await expect(balance).toHaveText(owed!);
+    await expect(second).toContainText('Failed');
 
     // The lease keeps who said so.
     await page.goto(`/leases/${leaseId}?tab=activity`);

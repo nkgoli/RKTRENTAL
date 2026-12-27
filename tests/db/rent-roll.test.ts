@@ -1,7 +1,7 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '@/lib/db/connect';
-import { loadPaymentsOverview, runOwnerPayouts, setupKey } from '@/lib/ledger';
+import { loadPayment, loadPaymentsOverview, runOwnerPayouts, setupKey } from '@/lib/ledger';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
 import { organizationTenants } from '@/lib/tenants/queries';
 import { rolledBack } from './rolled-back';
@@ -94,6 +94,42 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('rent roll (PostgreSQL)'
         lateCents: 0,
         outstandingCents: 185000,
       });
+    });
+  });
+
+  it('offers the payment that came in last to be given back', async () => {
+    await rolledBack(prisma, async (client) => {
+      const { organizationId, leases, pay, read } = await roll(client);
+      const last = async () => (await read('2026-12', '2026-12-22')).rows[0].lastPaymentId;
+      expect(await last()).toBeNull();
+      const { id: december } = await pay(0, '1850', '2026-12-04');
+      expect(await last()).toBe(december);
+      // Written down later, but it came in before.
+      const { id: november } = await pay(0, '1850', '2026-11-03');
+      expect(await last()).toBe(december);
+      // What is on its way can't go back yet, and what is gone can't go back again.
+      const { id: transfer } = await pay(0, '100', '2026-12-20');
+      const set = (id: string, data: Prisma.PaymentUncheckedUpdateInput) =>
+        client.payment.update({ where: { id }, data });
+      await set(transfer, { status: 'PENDING', paidAt: null });
+      expect(await last()).toBe(december);
+      await set(december, { status: 'REFUNDED', refundedAt: d('2026-12-10') });
+      expect(await last()).toBe(november);
+
+      // What the form shows of it, and of the lease that it is on.
+      const load = (organization: string, id: string) =>
+        loadPayment(organization, id, d('2026-12-22'), client);
+      expect(await load(organizationId, november)).toMatchObject({
+        payment: { id: november, amountCents: 185_000, leftCents: 185_000, refunds: [] },
+        lease: { id: leases[0].leaseId, balanceCents: 185_000, active: true },
+      });
+      expect(await load(organizationId, december)).toMatchObject({
+        payment: { amountCents: 185_000, leftCents: 0, refunds: [{ amountCents: 185_000 }] },
+      });
+      await client.lease.update({ where: { id: leases[0].leaseId }, data: { status: 'ENDED' } });
+      expect((await load(organizationId, november))!.lease.active).toBe(false);
+      expect(await load(organizationId, 'gone')).toBeNull();
+      expect(await load('somebody-else', november)).toBeNull();
     });
   });
 

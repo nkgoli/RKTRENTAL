@@ -48,7 +48,10 @@ vi.mock('@/lib/autopay/office', async (original) => ({
   ...(await original<typeof import('@/lib/autopay/office')>()),
   tenantAutopays: fixture.autopays,
 }));
-vi.mock('@/lib/ledger', () => ({ ensureRentCharges: fixture.post }));
+vi.mock('@/lib/ledger', async (original) => ({
+  ...(await original<typeof import('@/lib/ledger')>()),
+  ensureRentCharges: fixture.post,
+}));
 vi.mock('@/lib/leases/ended', () => ({ loadEnding: fixture.ending }));
 vi.mock('@/app/(manager)/leases/ending-actions', () => ({}));
 vi.mock('@/lib/leases/people', () => ({ loadPeople: fixture.people }));
@@ -69,6 +72,7 @@ const { default: TenantDetailPage } = await import('@/app/(manager)/tenants/[id]
 const { leads } = await import('@/lib/auth/areas');
 const { listedFor } = await import('@/lib/storage/lists');
 const { ownLeases } = await import('@/lib/tenants/own-leases');
+const { check, entries, on, online, wentBack } = await import('../payments/shown');
 
 const manager: Viewer = { organizationId: 'org-1', role: 'MANAGER' };
 const helper = (...areas: Area[]): Viewer => ({ ...manager, role: 'HELPER', areas });
@@ -97,23 +101,8 @@ const lease = {
     leases: [],
   },
   documents: [],
-  charges: [],
-  payments: [
-    {
-      id: 'paid',
-      amount: '1234.00',
-      status: 'SUCCEEDED',
-      paidAt: day('2026-12-02'),
-      createdAt: day('2026-12-02'),
-      refundedAt: null,
-      providerReference: null,
-      paidWith: 'CHECK',
-      checkNumber: '1042',
-      failure: null,
-      note: null,
-      depositReturnId: null,
-    },
-  ],
+  balanceCents: 61_600,
+  history: entries([check({ amountCents: 123_400, note: null })]),
   tenants: [{ tenantId: 'alex', tenant: person }],
 };
 const detail = {
@@ -175,7 +164,9 @@ async function show(
   // What the page asks for is what it is given: nobody owes anything without the books.
   const money = who.role === 'MANAGER' || who.areas!.includes('MONEY');
   const on = leases.map((one) => ({
-    lease: (money ? one : { ...one, payments: [] }) as TenantDetail['leases'][number],
+    lease: (money
+      ? one
+      : { ...one, balanceCents: 0, history: [] }) as unknown as TenantDetail['leases'][number],
     ...{ joinedOn: null, addedAt: null, ...days[one.id as string] },
   }));
   const own = ownLeases(
@@ -235,6 +226,52 @@ describe('a tenant’s own page', () => {
     expect(words()).toContain('Leaking tap');
     expect(words()).toContain('Autopay$1,850 on Jan 1');
     expect(ways()).toContain('/inbox?with=alex');
+  });
+
+  it('lists what came in and what went back, with what can be done about each', async () => {
+    const rent = check({ amountCents: 120_000 });
+    const bounced = check({
+      ...{ id: 'p0', checkNumber: '1040', note: null, paidAt: on('2026-11-03') },
+      ...{ status: 'FAILED', failure: 'returned', returnedOn: on('2026-11-09') },
+    });
+    const earlier = online({ id: 'p3', paidAt: on('2026-10-02') });
+    const first = online({ id: 'p4', paidAt: on('2026-09-02') });
+    const history = entries([
+      ...[rent, wentBack(rent, 5_000, { refundNote: 'Paid twice' }), bounced],
+      ...[earlier, first, wentBack(first, 5_000, { refundedWith: null })],
+    ]);
+    await show(manager, {}, [{ ...lease, history }]);
+    const payments = document.querySelector<HTMLElement>('#payment-history')!;
+    const rows = within(payments).getAllByRole<HTMLTableRowElement>('row').slice(1);
+    const cells = (row: HTMLTableRowElement) => [...row.cells].map((cell) => cell.textContent);
+    expect(rows.map(cells)).toEqual([
+      [
+        ...['Dec 3, 2026', 'Check 1042 · Dropped off', '$1,250.00', 'Received'],
+        'EditRefundMark as returnedChange lease',
+      ],
+      ['Dec 10, 2026', 'Refund · Cash · Paid twice', '−$50.00', '', 'Edit'],
+      [
+        ...['Nov 3, 2026', 'Check 1040 · Returned Nov 9, 2026', '$1,850.00', 'Returned'],
+        'Edit paymentEdit returnChange lease',
+      ],
+      ['Oct 2, 2026', 'Online payment', '$1,850.00', 'Received', 'RefundAdd note'],
+      ['Sep 2, 2026', 'Online payment', '$1,900.00', 'Received', 'RefundAdd note'],
+      ['Dec 10, 2026', 'Refund · Online', '−$50.00', '', ''],
+    ]);
+    // On a phone, the first three payments with what went back of them.
+    expect(rows.map((row) => row.dataset.more)).toEqual([
+      ...[undefined, undefined, undefined, undefined],
+      ...['true', 'true'],
+    ]);
+    expect(within(payments).getByRole('link', { name: 'Check 1042' }).getAttribute('href')).toBe(
+      '/leases/lease-1?tab=payments',
+    );
+
+    // Whatever is done about one of them is worked out with what is owed on that lease.
+    fireEvent.click(within(payments).getByRole('button', { name: /^More about Check 1042/ }));
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Refund' }));
+    const dialog = screen.getByRole('dialog', { name: 'Refund payment' });
+    expect(within(dialog).getByText('Leaves $1,816.00 open')).toBeTruthy();
   });
 
   it('is without the books and the repairs for a helper who finds the tenants', async () => {

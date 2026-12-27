@@ -149,25 +149,26 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('ledger store (PostgreSQ
     expect(early).toEqual({ eligible: false, reason: 'in-grace' });
   });
 
-  it('refunds a manual payment in part and then in full without double counting', async () => {
-    const { paymentId } = await recordPayment(
-      {
+  it('refunds a payment in part and then in full without double counting', async () => {
+    const { id: paymentId } = await prisma.payment.create({
+      data: {
         organizationId: org,
         leaseId: L2,
-        amountCents: 120000,
-        idempotencyKey: 'l2-full',
+        amount: '1200.00',
+        status: 'SUCCEEDED',
+        providerReference: `mock-${randomUUID()}`,
         paidAt: asOf,
       },
-      prisma,
-    );
+    });
     expect((await rows(L2))?.status).toBe('PAID');
+    const now = new Date('2026-10-15T09:00:00Z');
+    const options = { client: prisma, provider, now };
     const partial = { organizationId: org, paymentId, amountCents: 20000, idempotencyKey: 'r1' };
-    const now = new Date('2026-10-12T09:00:00Z');
-    expect(await refundPayment(partial, { client: prisma, now })).toEqual({
+    expect(await refundPayment(partial, options)).toEqual({
       refundedCents: 20000,
       duplicate: false,
     });
-    expect(await refundPayment(partial, { client: prisma })).toMatchObject({ duplicate: true });
+    expect(await refundPayment(partial, options)).toMatchObject({ duplicate: true });
     const parts = await prisma.payment.findMany({
       where: { leaseId: L2 },
       orderBy: { amount: 'desc' },
@@ -178,10 +179,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('ledger store (PostgreSQ
     ]);
     expect((await rows(L2))?.outstandingCents).toBe(20000);
     expect(
-      await refundPayment(
-        { organizationId: org, paymentId, idempotencyKey: 'r2' },
-        { client: prisma, now },
-      ),
+      await refundPayment({ organizationId: org, paymentId, idempotencyKey: 'r2' }, options),
     ).toEqual({ refundedCents: 100000, duplicate: false });
     // When it went back, beside when it came in.
     const { paidAt, refundedAt } = await prisma.payment.findUniqueOrThrow({
@@ -190,10 +188,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('ledger store (PostgreSQ
     expect(refundedAt).toEqual(now);
     expect(paidAt).not.toEqual(now);
     expect(
-      await refundPayment(
-        { organizationId: org, paymentId, idempotencyKey: 'r2' },
-        { client: prisma },
-      ),
+      await refundPayment({ organizationId: org, paymentId, idempotencyKey: 'r2' }, options),
     ).toMatchObject({ duplicate: true });
     expect((await rows(L2))?.outstandingCents).toBe(120000);
   });

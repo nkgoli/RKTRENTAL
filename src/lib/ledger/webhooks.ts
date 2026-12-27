@@ -64,9 +64,17 @@ async function settlePayment(
       data: { providerReference },
     });
   const { count } = await client.payment.updateMany({
-    where: { ...payment, status: { in: allowedFrom[status] } },
+    where: {
+      ...payment,
+      OR: [
+        { status: { in: allowedFrom[status] } },
+        // What a manager said about it was only a guess.
+        ...(status === 'FAILED' ? [{ status: 'SUCCEEDED' as const, answeredByHand: true }] : []),
+      ],
+    },
     data: {
       status,
+      answeredByHand: false,
       ...(status === 'SUCCEEDED' ? { paidAt: now, failure: null } : {}),
       ...(status === 'FAILED' ? { failure } : {}),
       ...(status === 'REFUNDED' ? { refundedAt: now } : {}),

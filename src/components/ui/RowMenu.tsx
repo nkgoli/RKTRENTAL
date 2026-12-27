@@ -96,11 +96,14 @@ export function RowMenu({
   label = 'More actions',
   children,
   align = 'end',
+  closes = false,
   className,
 }: {
   label?: string;
   children: ReactNode;
   align?: 'start' | 'end';
+  /** Its buttons open something outside of it, so it is gone as soon as one is pressed. */
+  closes?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -243,6 +246,11 @@ export function RowMenu({
           const target = event.target as HTMLElement;
           if (target.closest('dialog')) return;
           if (target.closest('a[href], button[type="submit"]')) setOpen(false);
+          else if (closes && target.closest('button')) {
+            setOpen(false);
+            // What opens gives the focus back to where it was.
+            trigger.current?.focus({ preventScroll: true });
+          }
         }}
         onSubmit={(event) => {
           // Confirmed in a dialog: close the menu once the action finishes and the dialog goes.

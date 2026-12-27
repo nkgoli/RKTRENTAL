@@ -32,15 +32,16 @@ Everything starts here, and the arrow at the top of every other page leads back.
 - A payment goes to rent first, then to your deposit, then to fees and other
   charges.
 - Cash, checks and other money you gave your manager directly are among the
-  receipts once they are entered, with how you paid.
+  receipts once they are entered, with how you paid. What you got back of a
+  payment is below it, and a check that bounced says **Returned**.
 - **Add a bank account** and **Add a card** lead to the payment provider's
   page, where you enter the number. Your manager never sees it, so never email
   card or bank numbers. If your bank can't confirm an account at once, a small deposit
   arrives there within a day or two: **Confirm the small deposit** opens the page
   that asks about it. The account can be used after that.
 - Paying from a bank account costs you nothing, and neither does a debit card. A
-  credit card can have a fee, which is on a line of its own before you pay. If
-  you get your money back, you get the fee back too.
+  credit card can have a fee, which is on a line of its own before you pay. When
+  your money goes back to the card, the fee does too.
 - Pay in full or in part; a card payment confirms immediately, a payment from
   your bank is **On its way** until the bank settles it (a few business days).
   You aren't asked for that money again in the meantime. If the bank sends it

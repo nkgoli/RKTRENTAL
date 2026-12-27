@@ -83,6 +83,15 @@ const fixture = () => ({
     statusLabel: ['Paid', 'On its way', 'Failed', 'Refunded'][i],
     ...(i ? {} : { method: 'Check 1042' }),
     ...(status === 'FAILED' && { reason: 'Not enough money' }),
+    refunds: i
+      ? []
+      : [
+          {
+            ...{ amountCents: 5000, cardFeeCents: 145, method: 'Cash' },
+            date: new Date('2026-10-20') as Date | null,
+          },
+          { amountCents: 2500, cardFeeCents: 0, date: null },
+        ],
   })),
 });
 
@@ -96,6 +105,8 @@ it('asks for what is left, and says what it is made of', async () => {
     'Source amount 181047 back to /pay',
     'Receipts',
     'Source receipt 0October 3 · Check 1042 · $14.50 card fee$500',
+    'RefundOctober 20 · Cash · $1.45 card fee−$50',
+    'Refund−$25',
     'Source receipt 1October 3On its way $500',
     'Source receipt 2October 3 · Not enough moneyFailed $500',
     'Source receipt 3October 3Refunded $500',

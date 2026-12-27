@@ -1,10 +1,11 @@
 import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '@/lib/db/connect';
-import { applyLateFee, refundPayment } from '@/lib/ledger';
+import { applyLateFee } from '@/lib/ledger';
 import { heldPaymentRef } from '@/lib/ledger/core';
 import { leaseLedger } from '@/lib/ledger/property-ledger';
 import { recordReceived, removeReceived } from '@/lib/ledger/received';
+import { recordRefund } from '@/lib/ledger/refunds-by-hand';
 import { homeLeases, ownerPayouts, toLedgerCharge } from '@/lib/ledger/store';
 import { openTenantAccount } from '@/lib/auth/accounts';
 import { addNote, removeEntry, startReport } from '@/lib/condition/store';
@@ -332,8 +333,16 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases signed elsewhere
       const { organizationId } = h;
       const id = await h.add();
       const [{ id: paymentId }] = (await h.read(id)).payments;
-      await refundPayment(
-        { organizationId, paymentId, amountCents: 50_000, idempotencyKey: 'half' },
+      await recordRefund(
+        organizationId,
+        { paymentId, key: 'half' },
+        {
+          amountCents: 50_000,
+          refundedOn: d('2026-12-20'),
+          paidWith: 'ZELLE',
+          checkNumber: null,
+          note: null,
+        },
         { client, now },
       );
       await h.change(id, { deposit: '1850.00' });

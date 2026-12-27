@@ -27,28 +27,11 @@ import { RentLedgerRows } from '@/components/payments/RentLedger';
 import { ToastProvider } from '@/components/ui';
 import { pressButton } from '../press';
 import { line } from '../support/line';
+import { check, on, online, shown } from './shown';
 
 const dana = { id: 'dana', label: 'Dana Ortiz · Unit 4B', active: true, owesCents: 185_000 };
 const abel = { id: 'abel', label: 'Abel Young · Unit 6', active: true, owesCents: -500 };
 const omar = { id: 'omar', label: 'Omar Owes · Unit 3', active: false, owesCents: 64_200 };
-const check: PaymentView = {
-  id: 'p1',
-  dateLabel: 'Dec 3, 2026',
-  amountCents: 185_000,
-  status: 'SUCCEEDED',
-  method: 'Check 1042',
-  reference: 'Check 1042',
-  note: 'Dropped off',
-  creditCents: 0,
-  entry: {
-    id: 'p1',
-    amountCents: 185_000,
-    date: '2026-12-03',
-    paidWith: 'CHECK',
-    checkNumber: '1042',
-    note: 'Dropped off',
-  },
-};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -261,14 +244,9 @@ const history = (payments: PaymentView[], rows: LedgerRowView[] = []) =>
   );
 
 describe('a bank payment without an answer', () => {
-  const waiting: PaymentView = {
-    ...check,
-    status: 'PENDING',
-    reference: 'Online payment',
-    method: 'Online payment',
-    note: null,
-    entry: null,
-  };
+  const waiting = online({ status: 'PENDING', paidAt: null, createdAt: on('2026-12-21') });
+  /** More than two weeks later the bank has still said nothing. */
+  const overdue = { ...waiting, createdAt: on('2026-12-03') };
   const december: LedgerRowView = {
     key: 'dec',
     type: 'Rent',
@@ -289,11 +267,11 @@ describe('a bank payment without an answer', () => {
     pressButton(name, screen.getByRole('dialog', { name: 'Did this payment arrive?' }));
 
   it('is pointed out among the charges, and only once the bank is late', async () => {
-    const { container, unmount } = history([waiting], [december]);
+    const { container, unmount } = history(shown([waiting]), [december]);
     expect(container.querySelector('details')?.open).toBe(false);
     expect(screen.queryByRole('button', { name: /^Settle/, hidden: true })).toBeNull();
     unmount();
-    const late = history([{ ...waiting, unanswered: true }], [december]);
+    const late = history(shown([overdue]), [december]);
     expect(late.container.querySelector('details')?.open).toBe(true);
     expect(screen.getByText(line('Dec 3, 2026 · No answer from the bank'))).toBeTruthy();
   });
@@ -303,18 +281,18 @@ describe('a bank payment without an answer', () => {
     ['Not received', false],
   ])('is settled by a manager: %s', async (name, received) => {
     mocks.settle.mockResolvedValue({ result: 'Payment settled' });
-    history([{ ...waiting, unanswered: true }]);
+    history(shown([overdue]));
     await open();
     expect(screen.getByText('$1,850.00 · Online payment · Dec 3, 2026')).toBeTruthy();
     await answer(name);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(mocks.settle).toHaveBeenCalledExactlyOnceWith('p1', received);
+    expect(mocks.settle).toHaveBeenCalledExactlyOnceWith('p2', received);
     expect(screen.getByText('Payment settled')).toBeTruthy();
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
   it('stays open and says why it can’t be settled', async () => {
-    history([{ ...waiting, unanswered: true }]);
+    history(shown([overdue]));
     await open();
     mocks.settle.mockResolvedValueOnce({ problem: 'The bank is still working on this payment.' });
     await answer('Not received');
@@ -329,25 +307,24 @@ describe('a bank payment without an answer', () => {
 });
 
 describe('a recorded payment', () => {
+  /** From its menu, which has gone by then. */
+  const edit = async () => {
+    const menu = screen.getByRole('button', { name: 'More about Check 1042, Dec 3, 2026' });
+    await userEvent.click(menu);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+  };
+
   it('shows how it was paid and the note, and can be put right', async () => {
-    const online = {
-      ...check,
-      id: 'p2',
-      reference: 'Online payment',
-      method: 'Online payment',
-      note: null,
-      entry: null,
-    };
-    history([check, online]);
+    history(shown([check(), online()]));
     const [mine, theirs] = screen.getAllByRole('listitem');
     expect(within(mine).getByText('Check 1042')).toBeTruthy();
     expect(within(mine).getByText(line('Dec 3, 2026 · Dropped off'))).toBeTruthy();
     expect(within(theirs).getByText('Dec 3, 2026')).toBeTruthy();
-    expect(within(theirs).queryByRole('button')).toBeNull();
+    // What the provider says about a payment is not for a manager to change.
+    expect(within(theirs).queryByRole('button', { name: 'Edit', hidden: true })).toBeNull();
 
-    await userEvent.click(
-      within(mine).getByRole('button', { name: 'Edit Check 1042, Dec 3, 2026' }),
-    );
+    await edit();
     expect(screen.getByRole('dialog', { name: 'Edit payment' })).toBeTruthy();
     expect([amount().value, day().value]).toEqual(['1,850.00', '2026-12-03']);
     expect(method('Check')).toHaveProperty('checked', true);
@@ -364,15 +341,17 @@ describe('a recorded payment', () => {
   });
 
   it('is taken off after a second look', async () => {
-    history([check]);
-    await userEvent.click(screen.getByRole('button', { name: /^Edit/ }));
+    history(shown([check()]));
+    await edit();
     await press('Remove');
     const confirm = screen.getByRole('dialog', { name: 'Remove this payment?' });
     expect(within(confirm).getByText('$1,850.00 · Dec 3, 2026')).toBeTruthy();
     expect(mocks.remove).not.toHaveBeenCalled();
-    mocks.remove.mockResolvedValueOnce({ message: 'This payment was refunded or removed.' });
+    mocks.remove.mockResolvedValueOnce({
+      message: 'This payment has changed. Reload the page.',
+    });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Remove' }));
-    await screen.findByText('This payment was refunded or removed.');
+    await screen.findByText('This payment has changed. Reload the page.');
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Remove this payment?' })).toBeNull(),
     );

@@ -36,7 +36,8 @@ export type Letter = {
 };
 
 const day = (iso: string) => longDate(new Date(iso));
-const money = (cents: number) => (cents < 0 ? `−${formatMoney(-cents)}` : formatMoney(cents));
+/** The font that letters are written in has no minus sign, and a dash looks like one. */
+const money = (cents: number) => (cents < 0 ? `–${formatMoney(-cents)}` : formatMoney(cents));
 
 /** The words of Michigan's law stand out by at least four points from all the others. */
 const LOUD: Style = { size: 15, leading: 20.5, face: 'bold' };

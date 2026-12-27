@@ -106,6 +106,24 @@ describe('the letter', () => {
   });
 });
 
+describe('what went back before', () => {
+  it('comes off what is held', async () => {
+    const { text, at } = await letter({
+      statement: statement({
+        held: [
+          { name: 'Security deposit', cents: 170_000 },
+          { name: 'Given back before', cents: -20_000 },
+        ],
+        ...{ inHand: 150_000, back: 26_000 },
+      }),
+    });
+    expect(text).toContain(
+      'Held Security deposit $1,700.00 Given back before –$200.00 Total $1,500.00',
+    );
+    expect(at('–$200.00').x).toBeGreaterThan(at('$1,700.00').x);
+  });
+});
+
 describe('what a state wants in it', () => {
   const FLORIDA = 'This is a notice of my intention to impose a claim';
   it('is there when something is kept, and only then', async () => {

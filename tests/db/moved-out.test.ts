@@ -4,7 +4,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '../../src/lib/db/connect';
 import { loadCollectionSeries } from '../../src/lib/returns/collected';
 import { ensureLeaseSetupCharges } from '../../src/lib/ledger/lease-setup';
-import { loadPropertyLedger, refundPayment, rentKey } from '../../src/lib/ledger';
+import { loadPropertyLedger, rentKey } from '../../src/lib/ledger';
+import { recordRefund } from '../../src/lib/ledger/refunds-by-hand';
 import { terminateLease } from '../../src/lib/leases/service';
 import { MockPaymentsProvider } from '../../src/lib/providers/mock';
 import { loadTenantPayView, payRent } from '../../src/lib/tenant-pay';
@@ -259,9 +260,17 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
             ?.balanceCents;
         expect(await owes()).toBe(100_000);
         // The deposit goes back as well, and changes nothing about the rent.
-        await refundPayment(
-          { organizationId: h.organizationId, paymentId: deposit.id, idempotencyKey: 'deposit' },
-          { client, now: d('2026-10-02') },
+        await recordRefund(
+          h.organizationId,
+          { paymentId: deposit.id, key: 'deposit' },
+          {
+            amountCents: 90_000,
+            refundedOn: d('2026-10-02'),
+            paidWith: 'CHECK',
+            checkNumber: '77',
+            note: null,
+          },
+          { client, now },
         );
         expect(await owes()).toBe(100_000);
       });

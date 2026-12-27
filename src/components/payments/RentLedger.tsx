@@ -6,26 +6,23 @@ import { Button } from '@/components/ui/Button';
 import { cx } from '@/components/ui/cx';
 import { Dialog } from '@/components/ui/Dialog';
 import { Dots } from '@/components/ui/Dots';
-import type { PaymentEntry } from '@/lib/ledger';
 import { formatMoney } from '@/lib/ledger/statement';
 import { wholeDays } from '@/lib/properties/format';
 import {
   foldSettledRows,
   isOver,
   paidDateLabel,
-  paymentPill,
   STATUS_PILL,
   type LastPaymentView,
   type LedgerRowView,
   type PaymentView,
 } from './ledger-view';
 import { ChargeDialog } from './ChargeDialog';
-import { PaymentDialog } from './PaymentDialog';
-import { SettlePayment } from './SettlePayment';
+import { PaymentHistory } from './PaymentHistory';
 import styles from './rent-ledger.module.css';
 
 export type RentLedgerGroup = {
-  /** Stable id; selection keys are `${id}|${row.key}`. */
+  /** The lease's; selection keys are `${id}|${row.key}`. */
   id: string;
   heading: string;
   /** Period, charge count and (for ended leases) "Ended". */
@@ -110,83 +107,6 @@ const cell = (groupId: string, rowKey: string) => `${groupId}|${rowKey}`;
 /** "Balance $12.00" or, when payments exceed charges, "Credit $12.00". */
 const balanceText = (cents: number) =>
   `${cents < 0 ? 'Credit' : 'Balance'} ${formatMoney(Math.abs(cents))}`;
-
-/**
- * Every payment on one lease term, including ones that settled no listed charge (credit), so
- * payment-only history stays visible without inventing charges.
- */
-function PaymentHistory({
-  group,
-  open,
-}: {
-  group: Pick<RentLedgerGroup, 'id' | 'heading' | 'payments'>;
-  open: boolean;
-}) {
-  const [editing, setEditing] = useState<PaymentEntry | null>(null);
-  const [settling, setSettling] = useState<PaymentView | null>(null);
-  const payments = group.payments ?? [];
-  if (!payments.length) return null;
-  return (
-    <details className={styles.history} open={open || undefined}>
-      <summary>
-        Payment history ({payments.length} {payments.length === 1 ? 'payment' : 'payments'})
-      </summary>
-      <ul className={styles.historyList} aria-label={`Payments on ${group.heading}`}>
-        {payments.map((p) => {
-          const pill = paymentPill(p);
-          const { entry } = p;
-          return (
-            <li key={p.id} data-status={p.status}>
-              <span className={styles.main}>
-                <strong>{p.reference}</strong>
-                <small>
-                  <Dots
-                    items={[
-                      p.dateLabel,
-                      p.method !== p.reference && p.method,
-                      p.reason,
-                      p.unanswered && 'No answer from the bank',
-                      p.note,
-                    ]}
-                  />
-                </small>
-              </span>
-              <span className={styles.status}>
-                <Badge tone={pill.tone}>{pill.label}</Badge>
-              </span>
-              <span className={styles.amount}>
-                <strong>{formatMoney(p.amountCents)}</strong>
-                {p.creditCents > 0 && <small>{formatMoney(p.creditCents)} credit</small>}
-              </span>
-              {entry && (
-                <button
-                  type="button"
-                  className={styles.view}
-                  aria-label={`Edit ${p.reference}, ${p.dateLabel}`}
-                  onClick={() => setEditing(entry)}
-                >
-                  Edit
-                </button>
-              )}
-              {p.unanswered && (
-                <button
-                  type="button"
-                  className={styles.view}
-                  aria-label={`Settle ${p.reference}, ${p.dateLabel}`}
-                  onClick={() => setSettling(p)}
-                >
-                  Settle
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {editing && <PaymentDialog entry={editing} onClose={() => setEditing(null)} />}
-      {settling && <SettlePayment payment={settling} onClose={() => setSettling(null)} />}
-    </details>
-  );
-}
 
 /** "January rent" says what it is for; a name that somebody typed may not. */
 const saysType = ({ description, type }: LedgerRowView) =>
@@ -389,12 +309,10 @@ export function RentLedgerRows({
                   ))}
                 {!compact && (
                   <PaymentHistory
-                    group={group}
-                    open={
-                      current !== 'charges' ||
-                      group.rows.length === 0 ||
-                      Boolean(group.payments?.some((p) => p.unanswered))
-                    }
+                    heading={group.heading}
+                    payments={group.payments ?? []}
+                    lease={group}
+                    open={current !== 'charges' || group.rows.length === 0}
                   />
                 )}
               </div>

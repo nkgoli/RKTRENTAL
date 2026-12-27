@@ -5,9 +5,12 @@ import { askEach } from '@/lib/payments/ask-each';
 import { askFor, unanswered } from '@/lib/payments/online';
 import { providerBehind } from '@/lib/payments/provider';
 import type { PaymentsProvider } from '@/lib/providers/types';
+import { actsOf } from './acts';
+import { correctLateFees } from './automatic-fees';
 import { isUnanswered, type PaymentStatusName } from './core';
 import { askAboutPayment } from './news';
-import { PaymentInputError, paymentSummary } from './received';
+import { keepSettled, PaymentInputError, paymentSummary } from './received';
+import { openPayment } from './refunds';
 import { toLedgerPayment } from './store';
 
 /**
@@ -15,6 +18,8 @@ import { toLedgerPayment } from './store';
  * lost, and so can the word that a bank's money has arrived. Nobody would be asked for the rent again:
  * so the app asks the provider, and a manager decides about what the provider doesn't know.
  */
+
+const SETTLED = 'This payment has been settled already.';
 
 /** By then, whoever asked for the money has its answer, or never gets it. */
 const ANSWERED_WITHIN_MS = 2 * 60_000;
@@ -71,7 +76,10 @@ export async function askAboutPayments({
   return settled;
 }
 
-/** What a manager says about one that never got an answer. The provider is asked once more first. */
+/**
+ * What a manager says about one that never got an answer, also when they said something else before. The
+ * provider is asked once more first.
+ */
 export async function settleUnanswered(
   { organizationId, name }: { organizationId: string; name: string },
   paymentId: string,
@@ -83,25 +91,28 @@ export async function settleUnanswered(
     include: { paymentMethod: true },
   });
   const payment = row && toLedgerPayment(row);
-  if (!row || !payment || !isUnanswered(payment, now))
-    throw new PaymentInputError('This payment has been settled already.');
+  if (!row || !payment || !(isUnanswered(payment, now) || actsOf(payment).answer))
+    throw new PaymentInputError(SETTLED);
 
-  const { providerReference: reference, requestKey } = row;
+  const { providerReference: reference, requestKey, answeredByHand: again } = row;
+  if (again && received === (row.status === 'SUCCEEDED')) throw new PaymentInputError(SETTLED);
   const provider = await providerBehind(organizationId, row.paymentMethod, {
     client,
     provider: given,
   });
   const said = async (): Promise<PaymentStatusName | null> => {
     if (!provider || (!reference && !requestKey)) return null;
-    if (!reference) return (await askFor(client, row.id, { provider: given, now })).status;
+    // Without an answer to the request, there is nothing to ask about a second time.
+    if (!reference)
+      return again ? null : (await askFor(client, row.id, { provider: given, now })).status;
     const its = { organizationId, providerReference: reference };
     const { known } = await askAboutPayment(client, its, provider, now);
     if (!known) return null;
-    const { status } = await client.payment.findUniqueOrThrow({
+    const { status, answeredByHand } = await client.payment.findUniqueOrThrow({
       where: { id: paymentId },
-      select: { status: true },
+      select: { status: true, answeredByHand: true },
     });
-    return status;
+    return answeredByHand ? null : status;
   };
   const status = await said().catch((error) => {
     console.error('A payment could not be checked', error);
@@ -112,11 +123,19 @@ export async function settleUnanswered(
   if (status) return { received: status !== 'FAILED', byBank: true };
 
   await client.$transaction(async (tx) => {
-    const { count } = await tx.payment.updateMany({
-      where: { id: paymentId, organizationId, status: 'PENDING' },
-      data: received ? { status: 'SUCCEEDED', paidAt: now } : { status: 'FAILED' },
+    const book = await openPayment(tx, organizationId, paymentId);
+    if (!book || book.payment.status !== row.status) throw new PaymentInputError(SETTLED);
+    if (book.refunds.length)
+      throw new PaymentInputError('Some of it was refunded. Remove the refund first.');
+    const paidAt = book.payment.paidAt ?? now;
+    if (again) await keepSettled(tx, { ...book.payment, createdAt: paidAt });
+    await tx.payment.update({
+      where: { id: paymentId },
+      data: {
+        ...(received ? { status: 'SUCCEEDED', paidAt } : { status: 'FAILED' }),
+        answeredByHand: true,
+      },
     });
-    if (!count) throw new PaymentInputError('This payment has been settled already.');
     const outcome = received ? 'received' : 'not received';
     await recordLeaseEvents(tx, organizationId, row.leaseId, [
       {
@@ -127,5 +146,6 @@ export async function settleUnanswered(
       },
     ]);
   });
+  if (again) await correctLateFees(organizationId, row.leaseId, client);
   return { received, byBank: false };
 }

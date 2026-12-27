@@ -352,8 +352,9 @@ export async function removeBroughtIn(
     const files = await tx.document.findMany({ where, select: { storageKey: true } });
     const ofRules = await takeRulesFrom(tx, organizationId, leaseId);
     await tx.document.deleteMany({ where });
-    await tx.payment.deleteMany({ where });
+    // The fee for a returned payment names that payment.
     await tx.charge.deleteMany({ where });
+    await tx.payment.deleteMany({ where });
     const { count } = await tx.lease.deleteMany({ where: own(organizationId, leaseId) });
     if (count !== 1) throw new LeaseServiceError('This lease was removed already.');
     await tx.tenant.deleteMany({

@@ -24,7 +24,7 @@ type Row = Prisma.PaymentGetPayload<object>;
 /** Makes the ledger say the same as the provider, and says whether that is news. */
 async function fit(
   tx: Prisma.TransactionClient,
-  { id, status, paidAt, failure: known, paymentMethodId }: Row,
+  { id, status, paidAt, failure: known, paymentMethodId, answeredByHand }: Row,
   providerReference: string,
   news: PaymentNews,
   now: Date,
@@ -40,8 +40,8 @@ async function fit(
         'PENDING',
         // A manager can have given it up, without knowing why.
         ...(known ? [] : (['FAILED'] as const)),
-        // Money that has arrived can only be lost by going back.
-        ...(failure === 'returned' ? (['SUCCEEDED'] as const) : []),
+        // Money that has arrived can only be lost by going back. That a manager said so isn't enough.
+        ...(failure === 'returned' || answeredByHand ? (['SUCCEEDED'] as const) : []),
       ]
     : ['PENDING', 'FAILED'];
   let changed = false;
@@ -51,6 +51,7 @@ async function fit(
       data: {
         providerReference,
         failure,
+        answeredByHand: false,
         status: failure ? 'FAILED' : 'SUCCEEDED',
         // Money that the bank took back and gave again came in on the first day.
         ...(!failure && { paidAt: paidAt ?? now }),
@@ -59,6 +60,9 @@ async function fit(
     changed = count > 0;
     if (changed && failure) await noteFailure(tx, paymentMethodId, failure);
   }
+  // The bank says the same, and nobody has to ask about it again.
+  if (answeredByHand && !changed)
+    await tx.payment.update({ where: { id }, data: { providerReference, answeredByHand: false } });
   if (failure || !news.back) return changed;
   return (await fitRefunds(tx, id, news.back, now)) || changed;
 }

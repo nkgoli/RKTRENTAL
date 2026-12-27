@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { Fragment, useId, type ReactNode } from 'react';
 import type { leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
 import look from '@/components/look/look.module.css';
 import { TENANT } from '@/components/shell/nav';
@@ -211,25 +211,39 @@ export function Payments({
   detail,
 }: {
   receipts: Receipt[];
-  /** What to say under each. */
-  detail?: (receipt: Receipt) => string;
+  /** What to say under each, and under what went back of it. */
+  detail?: (
+    paid: Pick<Receipt, 'cardFeeCents' | 'method' | 'reason'> & { date: Date | null },
+  ) => string;
 }) {
   if (!receipts.length) return <p className={cx(look.line, look.mute)}>None yet</p>;
   return (
     <ul className={styles.rows}>
       {receipts.map((receipt, index) => (
-        <li key={receipt.paymentId ?? index} className={look.line}>
-          <span>
-            {receipt.label}
-            {detail && <small>{detail(receipt)}</small>}
-          </span>
-          <span>
-            {receipt.status !== 'SUCCEEDED' && (
-              <span className={look.mute}>{receipt.statusLabel} </span>
-            )}
-            {formatUsd(receipt.amountCents)}
-          </span>
-        </li>
+        <Fragment key={receipt.paymentId ?? index}>
+          <li className={look.line}>
+            <span>
+              {receipt.label}
+              {detail && <small>{detail(receipt)}</small>}
+            </span>
+            <span>
+              {receipt.status !== 'SUCCEEDED' && (
+                <span className={look.mute}>{receipt.statusLabel} </span>
+              )}
+              {formatUsd(receipt.amountCents)}
+            </span>
+          </li>
+          {/* Alone, "Refunded" says it already. */}
+          {(detail || receipt.status !== 'REFUNDED' ? receipt.refunds : []).map((refund, at) => (
+            <li key={at} className={look.line}>
+              <span>
+                Refund
+                {detail && <small>{detail(refund)}</small>}
+              </span>
+              <span>−{formatUsd(refund.amountCents)}</span>
+            </li>
+          ))}
+        </Fragment>
       ))}
     </ul>
   );

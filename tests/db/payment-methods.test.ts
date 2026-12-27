@@ -227,12 +227,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('payment methods (Postgr
         where: { id: card },
         data: { accountId: 'acct_before' },
       });
-      await expect(back()).rejects.toThrow('Payments provider unavailable');
+      await expect(back()).rejects.toThrow('isn’t connected any more');
       expect(refund).not.toHaveBeenCalled();
       await client.paymentMethod.update({ where: { id: card }, data: { accountId: null } });
       // The provider says no: the ledger doesn't say anything else.
       refund.mockResolvedValueOnce({ id: 'refund_no', status: 'failed' });
-      await expect(back()).rejects.toThrow('not refunded by the provider');
+      await expect(back()).rejects.toThrow('The refund didn’t go through.');
       expect(await status()).toBe('SUCCEEDED');
       expect(await back()).toEqual({ refundedCents: RENT, duplicate: false });
       expect(await status()).toBe('REFUNDED');

@@ -5,7 +5,7 @@ import { useId, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, Button, ConfirmDialog, Dialog, Field, Select, useToast } from '@/components/ui';
 import type { ToastInput } from '@/components/ui/Toast';
-import { useEntry, type Ending, type SaveEntry } from '../look/useEntry';
+import { useEntry, type Ending, type Remove, type SaveEntry } from '../look/useEntry';
 import styles from './entry.module.css';
 
 const never = () => () => {};
@@ -40,7 +40,7 @@ export function EntryDialog<
   /** What it is, in lower case: "mortgage". */
   noun: string;
   /** What is done with a new one, when it isn't added. */
-  adding?: { verb: string; done: string };
+  adding?: { verb: string; done: string; title?: string };
   /** Null for a new one. */
   id: string | null;
   /** What a link has in its address to open this form: "mortgage" in `?mortgage=new`. */
@@ -49,7 +49,7 @@ export function EntryDialog<
   removing?: string;
   ending?: Ending;
   onSave: SaveEntry<Problems, Saved>;
-  onRemove: (id: string) => Promise<void>;
+  onRemove: Remove;
   /** A way to what was saved, when it can't be seen from here. */
   afterwards?: (data: FormData) => ToastInput['action'];
   /** What to say when there is more to it than that it was saved. */
@@ -101,7 +101,7 @@ export function EntryDialog<
       <Dialog
         open
         onClose={close}
-        title={`${id ? 'Edit' : adding.verb} ${noun}`}
+        title={(!id && adding.title) || `${id ? 'Edit' : adding.verb} ${noun}`}
         size={size}
         footer={
           <>

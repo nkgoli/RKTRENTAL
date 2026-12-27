@@ -24,6 +24,8 @@ export type SaveEntry<Problems, Saved = Done> = (
   data: FormData,
 ) => Promise<Saved | { problems: Problems; message?: string }>;
 
+export type Remove = (id: string) => Promise<{ message?: string } | void>;
+
 /** Something while it is written down, put right or removed. */
 export function useEntry<Problems extends object, Saved extends object = Done>({
   noun,
@@ -41,8 +43,8 @@ export function useEntry<Problems extends object, Saved extends object = Done>({
   onSave: SaveEntry<Problems, Saved>;
   /** It is pending until that is done as well. */
   onSaved: (data: FormData, saved: Saved) => unknown;
-  /** For something that can be removed again. */
-  onRemove?: (id: string) => Promise<void>;
+  /** For something that can be removed again. It can say why this one can't. */
+  onRemove?: Remove;
   /** When it isn't removed, but something else. */
   ending?: Ending;
   onRemoved?: (words: Ending) => void;
@@ -90,8 +92,9 @@ export function useEntry<Problems extends object, Saved extends object = Done>({
       start(async () => {
         setMessage('');
         try {
-          await onRemove?.(id!);
-          return onRemoved?.(ending);
+          const refused = await onRemove?.(id!);
+          if (!refused?.message) return onRemoved?.(ending);
+          setMessage(refused.message);
         } catch {
           setMessage(ending.failed);
         }

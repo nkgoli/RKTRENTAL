@@ -141,8 +141,15 @@ for (const width of [1280, 390]) {
       await expect(page.getByText('Credit on account', { exact: true })).toBeVisible();
       await expect(page.getByTestId('balance')).toHaveText('$100.00');
       await expect(page.getByRole('list', { name: /Payments on/ })).toContainText('$100.00 credit');
-      await expect(page.getByRole('link', { name: 'Record payment', exact: true })).toHaveCount(0);
       await capture(page, `lease-credit-history-${width}`);
+      // Nothing is owed on this ended lease, and what was missed on it can still be written down.
+      const record = page.getByRole('link', { name: 'Record payment', exact: true });
+      await expect(record).toHaveAttribute('href', `/leases/${lease.credit}?tab=payments&record=1`);
+      await record.click();
+      const dialog = page.getByRole('dialog', { name: 'Record payment' });
+      await expect(dialog.getByTestId('dialog-lease')).toContainText('Pat Credit');
+      await expect(dialog.locator('input[name="leaseId"]')).toHaveValue(lease.credit);
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
     });
 
     test('lease and unit scopes report the same balance for a term', async ({ page }) => {

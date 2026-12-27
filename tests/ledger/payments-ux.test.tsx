@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({
   overview: vi.fn(),
-  refund: vi.fn(),
+  payment: vi.fn(),
   payable: vi.fn(),
   autopays: vi.fn(),
 }));
@@ -16,6 +16,7 @@ vi.mock('@/lib/ledger', async (original) => ({
   ...(await original<typeof import('@/lib/ledger')>()),
   ensureRentCharges: vi.fn(),
   loadPaymentsOverview: mocks.overview,
+  loadPayment: mocks.payment,
 }));
 vi.mock('@/lib/ledger/received', () => ({ payableLeases: mocks.payable }));
 vi.mock('@/lib/autopay/office', async (original) => ({
@@ -31,10 +32,12 @@ vi.mock('@/app/(manager)/payments/actions', () => ({
   applyLateFeeAction: vi.fn(),
   savePaymentAction: vi.fn(),
   removePaymentAction: vi.fn(),
-  refundPaymentAction: mocks.refund,
+  saveRefundAction: vi.fn(),
+  removeRefundAction: vi.fn(),
   runPayoutsAction: vi.fn(),
 }));
 import PaymentsPage from '@/app/(manager)/payments/page';
+import { entries, online } from '../payments/shown';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -61,9 +64,7 @@ beforeEach(() => {
       status,
       lateFeeEligible: status === 'LATE',
       lateFeeApplied: false,
-      lastPaymentId: status === 'PAID' ? 'payment-paid' : null,
-      lastPaymentCents: status === 'PAID' ? 150_000 : 0,
-      lastCardFeeCents: status === 'PAID' ? 4_350 : 0,
+      lastPaymentId: status === 'PENDING' ? null : `payment-${status}`,
     })),
     rentDueCents: 450000,
     rentPaidCents: 150000,
@@ -193,28 +194,48 @@ describe('payment rent roll actions', () => {
       '/payments?month=2026-09&propertyId=property',
     );
   });
-  it('requires a refund confirmation and submits the original payment and scope', async () => {
-    const user = userEvent.setup();
-    const { container } = render(
-      await PaymentsPage({
-        searchParams: Promise.resolve({ month: '2026-10', propertyId: 'property', unitId: 'unit' }),
-      }),
+  it('opens the refund of the last payment over the list', async () => {
+    const page = async (params: Record<string, string>) =>
+      render(await PaymentsPage({ searchParams: Promise.resolve(params) }));
+    const scope = { month: '2026-10', propertyId: 'property', unitId: 'unit' };
+    const { container, unmount } = await page(scope);
+    expect(mocks.payment).not.toHaveBeenCalled();
+    const refund = async (lease: string) => {
+      const row = within(container.querySelector(`tr[data-lease="${lease}"]`) as HTMLElement);
+      const menu = row.queryByLabelText(`Actions for ${lease} Tenant`);
+      if (menu) await userEvent.click(menu);
+      return row.queryByRole('link', { name: 'Refund' })?.getAttribute('href');
+    };
+    // Whatever is still open on the lease, what they paid can go back.
+    expect(await refund('LATE')).toContain('refund=payment-LATE');
+    expect(await refund('PENDING')).toBeUndefined();
+    const href = (await refund('PAID'))!;
+    const asked = Object.fromEntries(new URL(href, 'http://app.test').searchParams);
+    expect(asked).toEqual({ ...scope, size: '25', page: '1', refund: 'payment-PAID' });
+    unmount();
+
+    const lease = { id: 'PAID', balanceCents: 0, active: true };
+    const rent = online({ id: 'payment-PAID', amountCents: 150_000, cardFeeCents: 4_350 });
+    const [payment] = entries([rent], { applied: { 'payment-PAID': 150_000 } });
+    mocks.payment.mockResolvedValue({ payment, lease });
+    const { unmount: close } = await page(asked);
+    expect(mocks.payment).toHaveBeenCalledExactlyOnceWith('org', 'payment-PAID', expect.any(Date));
+    const dialog = within(screen.getByRole('dialog', { name: 'Refund payment' }));
+    expect(dialog.getByRole<HTMLInputElement>('textbox', { name: 'Amount' }).value).toBe(
+      '1,500.00',
     );
-    const row = container.querySelector('tr[data-lease="PAID"]') as HTMLElement;
-    await user.click(within(row).getByLabelText('Actions for PAID Tenant'));
-    await user.click(within(row).getByRole('button', { name: 'Refund' }));
-    expect(mocks.refund).not.toHaveBeenCalled();
-    const dialog = screen.getByRole('dialog', { name: 'Refund payment for PAID Tenant?' });
-    expect(dialog.textContent).toContain(
-      'The last payment of $1,500 goes back, with the $43.50 card fee.',
-    );
-    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Refund payment' }));
-    await waitFor(() => expect(mocks.refund).toHaveBeenCalledOnce());
-    const form = mocks.refund.mock.calls[0][0] as FormData;
-    expect(form.get('paymentId')).toBe('payment-paid');
-    expect(form.get('month')).toBe('2026-10');
-    expect(form.get('propertyId')).toBe('property');
-    expect(form.get('unitId')).toBe('unit');
+    expect(dialog.getByText('Plus $43.50 card fee · Leaves $1,500.00 open')).toBeTruthy();
+    expect(screen.getByRole('table', { name: 'Rent roll' })).toBeTruthy();
+    close();
+
+    // One that is gone by now, or was never theirs, leaves the list as it is.
+    const [gone] = entries([{ ...rent, status: 'REFUNDED' }]);
+    for (const found of [null, { payment: gone, lease }]) {
+      mocks.payment.mockResolvedValue(found);
+      const { unmount: leave } = await page(asked);
+      expect(screen.getByRole('table', { name: 'Rent roll' })).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      leave();
+    }
   });
 });

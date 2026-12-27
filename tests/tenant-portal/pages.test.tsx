@@ -79,6 +79,7 @@ const pay = () => ({
     status: 'SUCCEEDED',
     statusLabel: 'Paid',
     date: day('2026-10-01'),
+    refunds: [],
   })),
 });
 const paid = () => ({

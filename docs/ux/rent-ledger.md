@@ -94,10 +94,13 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
   (or "$x credit on ended lease"); that amount never joins Balance due or the total. Two ACTIVE
   terms on one unit stay one row whose balance is the sum of both.
 - Every lease term lists its **Payment history** (date, method, reference, Received/Pending/Failed/
-  Refunded, and any credit not applied to a listed charge). It is folded under the charges, and open
-  when the term has no charges, so payment-only history reads "No charges on this lease · $x credit."
-  instead of disappearing. It is also open when the bank owes an answer (**No answer from the bank**).
-  Group headings say "Credit $x" when payments exceed charges.
+  Returned/Refunded, and any credit not applied to a listed charge). It is folded under the charges,
+  and open when the term has no charges, so payment-only history reads "No charges on this lease ·
+  $x credit." instead of disappearing. It is also open when the bank owes an answer (**No answer from
+  the bank**), and stays open once that was given. Group headings say "Credit $x" when payments exceed
+  charges.
+- A payment is listed with what came in, and what went back of it is on lines beneath
+  (`src/lib/ledger/with-refunds.ts`), for tenants among their receipts too.
 - Charge Details name the lease term (heading and period) so the term stays identifiable.
 
 ## Actions
@@ -137,25 +140,44 @@ ledger (`?record=1`), a tenant (`?record=1`) and the property/unit Payments
 - It asks for the amount (what is owed to begin with), the day it was received and how it was paid
   (`Payment.paidWith`), and optionally for a check or order number and a note. The note is for
   managers; tenants see the day, the amount and how it was paid.
-- It can be for every ACTIVE lease, and for an ended one while it still owes something (listed apart
-  as **Ended leases**). A stale, settled or foreign id shows a warning and an empty, required lease
-  choice; it never falls back to another lease.
+- From the rent roll it can be for every ACTIVE lease, and for an ended one while it still owes
+  something (listed apart as **Ended leases**). A lease's own pages offer it for every lease but a
+  draft. A stale or foreign id shows a warning and an empty, required lease choice; it never falls
+  back to another lease.
 - The ledger starts with the month of the earliest payment. A payment dated before that would add the
   rent of the months since, so the form says which months and how much first ("Also adds rent for
   September – October 2026: $3,700.00") and saves on the second press. A day before the ledger can
   reach is refused. A lease that was signed elsewhere starts with `Lease.chargedFrom` instead: an
   earlier payment adds no rent to it and is credit.
-- Payments entered by hand have **Edit** in Payment history until they are refunded: everything but
-  the lease can be corrected, or the payment removed. Either writes a note to the lease's activity
-  with the name of whoever did it. Online payments are changed by their provider only, except for
-  **Settle** on a bank payment that has had no answer for a week: the bank is asked once more, and if
-  it knows nothing either, the manager says whether the money arrived.
-- A refund takes off only what went back, whether it was made here or at the provider: the payment
-  keeps the rest, and the returned part gets its own line, with its share of the card's fee
-  (`fitRefunds` in `src/lib/ledger/refunds.ts`). When a refund fails, that line goes away again.
 - Rules on the server: `src/lib/ledger/received.ts` (tests `tests/ledger/received.test.ts`,
   `tests/db/received-payments.test.ts`), what is typed: `src/lib/ledger/payment-input.ts`. The form
   itself: `tests/payments/payment-dialog.test.tsx` and `tests/payments/record-payment.spec.ts`.
+
+## What becomes of a payment
+
+The **⋯** of a payment (`src/components/payments/PaymentMenu.tsx`) is in Payment history and on the
+tenant's page. `actsOf` in `src/lib/ledger/acts.ts` says what is in it, and the services ask the same
+rules again. Every change writes a note to the lease's activity with the name of whoever made it.
+
+- **Edit** is for what was entered by hand: everything but the lease can be corrected, or the payment
+  removed. An online payment is what its provider says about it, so it only has **Add note**.
+- **Refund** takes off what goes back: the payment keeps the rest, and the part that is gone gets a
+  row of its own. Online it goes through the provider, with its share of the card's fee
+  (`src/lib/ledger/refunds.ts`); a refund that fails goes away again. **Outside the app** writes down
+  the day and the way (`refunds-by-hand.ts`), and **Edit** beside it corrects or removes that.
+- **Mark as returned** is for a check or a transfer that the bank took back (`returned.ts`). The
+  payment is FAILED with `Payment.returnedOn`, so its rent is open again. The fee is a charge that
+  names the payment (`Charge.returnedPaymentId`) and goes when the return is undone.
+- **Change lease** moves it to another lease of the landlord (`moved.ts`). When that adds rent for
+  months before the other ledger began, the form says how much first, as **Record payment** does.
+- **Settle** is on a bank payment that has had no answer for a week: the bank is asked once more, and
+  if it knows nothing either, the manager says whether the money arrived (`unanswered.ts`). That
+  answer can be changed, until the bank says something itself.
+- What a deposit statement has settled stays as it is until the statement is reopened.
+- Late fees that the change makes too much are taken back (`correctLateFees`).
+- Tests with a database: `tests/db/{refunds,returned-payments,move-payment,unanswered-payments}.test.ts`.
+  The menu and its forms: `tests/payments/payment-menu.test.tsx`. In a browser:
+  `tests/payments/{refunds,online}.spec.ts`.
 
 Equivalent-scope regressions: `tests/ledger/rent-ledger-scope.test.ts`. Component behaviour:
 `tests/payments/rent-ledger.test.tsx`. In the browser, at 1280px and 390px:

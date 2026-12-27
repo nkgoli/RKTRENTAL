@@ -213,6 +213,56 @@ describe('receipts', () => {
     ]);
   });
 
+  it('say what came in, and what went back of it', () => {
+    const part = (id: string, amountCents: number, change: Partial<LedgerPayment>) =>
+      payment({
+        ...{ id, amountCents, status: 'REFUNDED', providerReference: `refund:rent:${id}` },
+        ...change,
+      });
+    const [receipt, ...others] = buildReceipts([
+      {
+        charges: [october],
+        payments: [
+          payment({ id: 'rent', amountCents: 169_000, cardFeeCents: 4_930 }),
+          part('cash', 10_000, {
+            ...{ refundedAt: d('2026-10-20'), refundedWith: 'CASH' },
+            refundNote: 'Sorry about the heat',
+          }),
+          part('card', 5_000, { refundedAt: d('2026-10-25'), cardFeeCents: 145 }),
+          part('other', 1_000, { refundedAt: d('2026-10-15'), refundedWith: 'OTHER' }),
+        ],
+      },
+    ]);
+    expect(others).toEqual([]);
+    expect(receipt).toMatchObject({
+      ...{ label: 'October rent', statusLabel: 'Paid' },
+      ...{ amountCents: 185_000, cardFeeCents: 5_075 },
+    });
+    expect(receipt.refunds).toEqual([
+      { amountCents: 5_000, cardFeeCents: 145, date: d('2026-10-25') },
+      { amountCents: 10_000, cardFeeCents: 0, date: d('2026-10-20'), method: 'Cash' },
+      { amountCents: 1_000, cardFeeCents: 0, date: d('2026-10-15') },
+    ]);
+  });
+
+  it('say so when the bank took it back', () => {
+    const [receipt] = buildReceipts([
+      {
+        charges: [october],
+        payments: [
+          payment({
+            ...{ id: 'check', status: 'FAILED', failure: 'returned' },
+            ...{ paidWith: 'CHECK', checkNumber: '1042', returnedOn: d('2026-10-09') },
+          }),
+        ],
+      },
+    ]);
+    expect(receipt).toMatchObject({
+      ...{ label: 'Payment', statusLabel: 'Returned', method: 'Check 1042' },
+      reason: 'Taken back by the bank',
+    });
+  });
+
   it('say what became of a deposit', () => {
     const by = { depositReturnId: 'return' };
     const cleaning = charge({

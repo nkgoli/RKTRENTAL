@@ -333,7 +333,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
             receipts={view.receipts}
             detail={({ date, method: by, reason, cardFeeCents }) =>
               [
-                nearDay(date, now),
+                date && nearDay(date, now),
                 by,
                 cardFeeCents > 0 && `${formatUsd(cardFeeCents)} card fee`,
                 reason,

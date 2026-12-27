@@ -35,11 +35,55 @@ keepsLandlordsApart([
       {
         send: (of) => [
           of.payment.check,
-          form({ leaseId: of.lease.signed, amount: '100', date: of.day.today, paidWith: 'CASH' }),
+          form({ amount: '1000', date: `${of.month.paid}-01`, paidWith: 'CASH' }),
         ],
       },
     ],
     removePaymentAction: { send: (of) => [of.payment.check] },
+    saveRefundAction: [
+      {
+        send: (of) => [
+          of.payment.card,
+          null,
+          form({ way: 'online', amount: '10', key: 'c'.repeat(24) }),
+        ],
+      },
+      {
+        send: (of) => [
+          of.payment.check,
+          null,
+          form({ ...{ amount: '10', date: of.day.today }, paidWith: 'CASH', key: 'd'.repeat(24) }),
+        ],
+      },
+      {
+        send: (of) => [
+          of.payment.check,
+          of.refund,
+          form({ amount: '5', date: of.day.today, paidWith: 'CASH' }),
+        ],
+      },
+    ],
+    removeRefundAction: { send: (of) => [of.refund] },
+    // What their lease asks for a returned payment, in cents.
+    returnFeeAction: { send: (of) => [of.payment.check], tells: /^\d{4}$/ },
+    saveReturnAction: {
+      send: (of) => [of.payment.check, form({ date: of.day.today, fee: '35' })],
+    },
+    undoReturnAction: { send: (of) => [of.payment.bounced] },
+    leasesToMoveToAction: { send: (of) => [of.payment.check] },
+    movePaymentAction: [
+      {
+        send: (of) => [of.payment.check, form({ leaseId: of.lease.neighbor })],
+        tells: /"adds":/,
+      },
+      {
+        send: (of) => [
+          of.payment.check,
+          form({ leaseId: of.lease.neighbor, addsFrom: of.month.paid }),
+        ],
+      },
+    ],
+    savePaymentNoteAction: { send: (of) => [of.payment.card, form({ note: 'Plain note' })] },
     settlePaymentAction: { send: (of) => [of.payment.bank, true] },
     saveChargeAction: {
       send: (of) => [of.charge.extra, form({ amount: '20', reason: 'Agreed', was: of.charge.was })],
@@ -50,7 +94,6 @@ keepsLandlordsApart([
     applyLateFeeAction: {
       send: (of) => [form({ leaseId: of.lease.signed, month: of.month.late })],
     },
-    refundPaymentAction: { send: (of) => [form({ paymentId: of.payment.card })] },
     savePayoutAction: [
       {
         send: (of) => [

@@ -15,13 +15,15 @@ import { Pagination, pageFrom, paginate } from '@/components/ui/Pagination';
 import { requireArea } from '@/lib/auth/access';
 import { may } from '@/lib/auth/areas';
 import { forMonth, tenantAutopays } from '@/lib/autopay/office';
-import { RecordPayment } from '@/components/payments/RecordPayment';
+import { toPaymentView } from '@/components/payments/ledger-view';
+import { RecordPayment, RefundPayment } from '@/components/payments/RecordPayment';
 import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { scopeFilterFrom, scopeQuery, unitScopeWhere } from '@/lib/workspace/scope';
 import {
   addMonths,
   ensureRentCharges,
   formatUsd,
+  loadPayment,
   loadPaymentsOverview,
   monthKey,
   monthStart,
@@ -31,7 +33,7 @@ import {
 } from '@/lib/ledger';
 import { payableLeases } from '@/lib/ledger/received';
 import { providerOf } from '@/lib/payments/provider';
-import { applyLateFeeAction, refundPaymentAction } from './actions';
+import { applyLateFeeAction } from './actions';
 import { OwnerPayouts } from './OwnerPayouts';
 
 import { parseMonthInput } from '@/lib/returns/period';
@@ -44,6 +46,7 @@ type SearchParams = Promise<{
   month?: string;
   filter?: string;
   record?: string;
+  refund?: string;
   notice?: string;
   propertyId?: string;
   unitId?: string;
@@ -59,9 +62,6 @@ const notices: Record<string, { tone: 'success' | 'warning'; text: string }> = {
   'fee-no-fee': { tone: 'warning', text: 'This lease does not charge a late fee.' },
   'fee-no-rent-charge': { tone: 'warning', text: 'There is no rent charge for that month.' },
   'fee-failed': { tone: 'warning', text: 'The late fee could not be added.' },
-  refunded: { tone: 'success', text: 'Payment refunded.' },
-  'refund-duplicate': { tone: 'success', text: 'That refund was already processed.' },
-  'refund-failed': { tone: 'warning', text: 'The refund could not be processed.' },
   'payouts-sent': { tone: 'success', text: 'Owner payouts sent.' },
   'payouts-none': { tone: 'success', text: 'No owner payouts are waiting to be sent.' },
 };
@@ -121,9 +121,12 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
   const recordable = recording
     ? await payableLeases(session.organizationId, unitScopeWhere(scope), { now })
     : [];
+  const refunding = params.refund
+    ? await loadPayment(session.organizationId, params.refund, now)
+    : null;
   // The form opens over the list as it is.
-  const recordHref = (leaseId: string) =>
-    `/payments?month=${month}${filterQuery}${scopeSuffix}&size=${size}&page=${page}&record=${leaseId}`;
+  const formHref = (form: 'record' | 'refund', id: string) =>
+    `/payments?month=${month}${filterQuery}${scopeSuffix}&size=${size}&page=${page}&${form}=${id}`;
   // A lease and its ledger are one page for those who work with leases.
   const leasing = may(session, 'LEASING');
   const ledgerHref = (leaseId: string) =>
@@ -164,7 +167,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
           {
             label: 'Record payment',
             icon: 'plus',
-            href: recordHref('1'),
+            href: formHref('record', '1'),
             primary: true,
           },
         ]}
@@ -196,6 +199,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
       />
       {recording && (
         <RecordPayment key={now.getTime()} leases={recordable} leaseId={params.record} />
+      )}
+      {refunding?.payment.acts.refund && (
+        <RefundPayment
+          key={now.getTime()}
+          payment={toPaymentView(refunding.payment)}
+          lease={refunding.lease}
+        />
       )}
 
       <section className="card flush">
@@ -329,7 +339,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                         <Button
                           size="sm"
                           variant="secondary"
-                          href={recordHref(row.leaseId)}
+                          href={formHref('record', row.leaseId)}
                           scroll={false}
                         >
                           Record payment
@@ -363,25 +373,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
                           />
                         )}
                         {row.lateFeeApplied && <small className="muted">Late fee applied</small>}
-                        {row.status === 'PAID' && row.lastPaymentId && (
-                          <ConfirmButton
-                            label="Refund"
-                            title={`Refund payment for ${row.tenantName}?`}
-                            description={`The last payment of ${formatUsd(row.lastPaymentCents)} goes back${
-                              row.lastCardFeeCents > 0
-                                ? `, with the ${formatUsd(row.lastCardFeeCents)} card fee`
-                                : ''
-                            }.`}
-                            confirmLabel="Refund payment"
-                            action={refundPaymentAction}
-                            fields={{
-                              paymentId: row.lastPaymentId,
-                              month,
-                              filter,
-                              propertyId: scope.propertyId,
-                              unitId: scope.unitId,
-                            }}
-                          />
+                        {row.lastPaymentId && (
+                          <Link href={formHref('refund', row.lastPaymentId)} scroll={false}>
+                            Refund
+                          </Link>
                         )}
                       </RowMenu>
                     </td>

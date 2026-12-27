@@ -228,7 +228,7 @@ export default async function LeaseDetailPage({
   };
   const recordHref = `${tabHref(activeTab)}${tabHref(activeTab).includes('?') ? '&' : '?'}record=1`;
   const recordable = recording
-    ? await payableLeases(organizationId, { id: lease.id }, { now })
+    ? await payableLeases(organizationId, { id: lease.id }, { now, settled: true })
     : [];
   const leaseFile = lease.documents.find((d) => d.kind === 'LEASE');
   const channel =
@@ -605,7 +605,10 @@ export default async function LeaseDetailPage({
         back={{ href: backHref, label: scoped ? `${property.name} leases` : 'Leases' }}
         meta={`${tenantLine} · ${termLine} · ${rent}/mo`}
         actions={[
-          ...(books && takesPayment(lease.status, ledger.balanceCents)
+          ...(books &&
+          (takesPayment(lease.status, ledger.balanceCents) ||
+            // Beside its ledger there is a way to put that right, also once it is settled.
+            (activeTab === 'payments' && lease.status !== 'DRAFT'))
             ? [{ label: 'Record payment', href: recordHref }]
             : []),
           ...(active

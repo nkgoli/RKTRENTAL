@@ -12,7 +12,7 @@ import { loadReminderChannels, loadReminderChoices } from '@/components/notifica
 import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { isSigned } from '@/lib/esign/types';
-import { ensureRentCharges, leaseLedger, periodLabel, takesPayment } from '@/lib/ledger';
+import { ensureRentCharges, leaseLedger, periodLabel } from '@/lib/ledger';
 import { payableLeases } from '@/lib/ledger/received';
 import { formatMoney, spanLabel } from '@/lib/ledger/statement';
 import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
@@ -93,7 +93,7 @@ export default async function LeaseLedgerPage({
   const recordable =
     query.record === undefined
       ? []
-      : await payableLeases(session.organizationId, { id: lease.id }, { now });
+      : await payableLeases(session.organizationId, { id: lease.id }, { now, settled: true });
 
   return (
     <>
@@ -166,7 +166,7 @@ export default async function LeaseLedgerPage({
             </>
           }
           footer={
-            takesPayment(lease.status, ledger.balanceCents) && (
+            lease.status !== 'DRAFT' && (
               <Button size="sm" href={`${leaseHref}/ledger?record=1`} scroll={false}>
                 Record payment
               </Button>

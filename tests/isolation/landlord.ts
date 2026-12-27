@@ -33,6 +33,8 @@ import { chooseApplicant } from '@/lib/leasing/applicants';
 import { addMonths, ensureRentCharges, monthKey } from '@/lib/ledger';
 import { setLateFees } from '@/lib/ledger/automatic-fees';
 import { toCents } from '@/lib/ledger/core';
+import { recordRefund } from '@/lib/ledger/refunds-by-hand';
+import { markReturned } from '@/lib/ledger/returned';
 import { openHome } from '@/lib/listings/offered';
 import { askQuestion } from '@/lib/listings/questions';
 import { saveListing } from '@/lib/listings/store';
@@ -224,6 +226,10 @@ export async function completeLandlord(
       content: {
         ...smallLease([
           { ...smallLease().items[0], id: 'quiet', title: `Quiet ${word}`, body: `Be ${word}.` },
+          {
+            ...{ ...smallLease().items[0], id: 'returned', title: 'Returned payment' },
+            body: 'A returned payment costs {{returned_payment_fee}}.',
+          },
         ]),
         name: row.name,
         state: 'TX',
@@ -253,6 +259,7 @@ export async function completeLandlord(
     const draft = settle({
       ...(await newLeaseDraft(organizationId, { unitId, tenants: [person] }, client)),
       ...startingFees(smallLease(), 'TX', amount(1_500)),
+      returnedPaymentFee: `19.${odd}`,
       startDate: day(startDate),
       monthlyRent: amount(1_500),
       deposit: amount(1_600),
@@ -405,15 +412,38 @@ export async function completeLandlord(
     createdAt: first(-3),
     providerReference: `charge_${randomUUID()}`,
   });
-  const check = await pay(signed, {
-    amount: amount(1_500),
-    paidAt: first(-2),
-    createdAt: first(-2),
-    providerReference: `manual:${signed}:${randomUUID()}`,
-    paidWith: 'CHECK',
-    checkNumber: `No ${word}`,
-    note: `Late again, ${word}`,
+  const checkFor = (paid: string, month: number) =>
+    pay(signed, {
+      amount: paid,
+      paidAt: first(month),
+      createdAt: first(month),
+      providerReference: `manual:${signed}:${randomUUID()}`,
+      paidWith: 'CHECK',
+      checkNumber: `No ${word}`,
+      note: `Late again, ${word}`,
+    });
+  // One was for more than the rent, and one never cleared.
+  const tooMuch = toCents(amount(10));
+  const check = await checkFor(((toCents(amount(1_500)) + tooMuch) / 100).toFixed(2), -2);
+  const bounced = await checkFor(amount(1_500), -1);
+  await recordRefund(
+    organizationId,
+    { paymentId: check, key: randomUUID() },
+    {
+      ...{ amountCents: tooMuch, refundedOn: first(-2), paidWith: 'CHECK' },
+      ...{ checkNumber: `Back ${word}`, note: `Too much, ${word}` },
+    },
+    { client, now },
+  );
+  const { id: refund } = await client.payment.findFirstOrThrow({
+    where: { ...own, refundedWith: 'CHECK' },
   });
+  await markReturned(
+    { organizationId, name: by },
+    bounced,
+    { returnedOn: new Date(day(ago(2))), feeCents: toCents(amount(35)) },
+    { client, now },
+  );
   const bank = await pay(neighbor, {
     amount: amount(300),
     status: 'PENDING',
@@ -1049,7 +1079,8 @@ export async function completeLandlord(
       ...{ signed, neighbor, draft, sent, elsewhere, ending, over, begun, byHand, gone, settled },
     },
     template: { published: template, editing },
-    payment: { card, check, bank },
+    payment: { card, check, bank, bounced },
+    refund,
     payout,
     charge: { extra, was: String(Math.round(Number(amount(130)) * 100)) },
     method: { card: savedCard, bank: savedBank },

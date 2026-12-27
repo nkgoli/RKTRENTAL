@@ -3,24 +3,34 @@
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { requireArea } from '@/lib/auth/access';
-import { applyLateFee, monthKey, refundPayment, runOwnerPayouts } from '@/lib/ledger';
+import { applyLateFee, monthKey, refundPayment, runOwnerPayouts, type Cents } from '@/lib/ledger';
 import { ChargeChangeError, changeCharge, removeCharge } from '@/lib/ledger/charges';
+import { leasesToMoveTo, movePayment } from '@/lib/ledger/moved';
 import {
   parseChargeInput,
+  parseNote,
   parsePaymentInput,
   parsePayoutInput,
+  parseRefundAmount,
+  parseRefundInput,
+  parseReturnInput,
+  PaymentInputError,
   type ChargeProblems,
   type PaymentProblems,
   type PayoutProblems,
+  type RefundProblems,
+  type ReturnProblems,
 } from '@/lib/ledger/payment-input';
 import { changePayout, PayoutError, recordPayout, removePayout } from '@/lib/ledger/payouts';
 import {
   changeReceived,
-  PaymentInputError,
+  noteOnPayment,
   recordReceived,
   removeReceived,
   type AddedRent,
 } from '@/lib/ledger/received';
+import { changeRefund, recordRefund, removeRefund } from '@/lib/ledger/refunds-by-hand';
+import { markReturned, returnFeeOf, undoReturned } from '@/lib/ledger/returned';
 import { settleUnanswered } from '@/lib/ledger/unanswered';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
@@ -44,6 +54,26 @@ function back(notice: string, data: FormData): never {
   redirect(`/payments?${params}`);
 }
 
+/** Runs it, or says in words why it can't be saved: beside its field, or above the form. */
+async function saving<Saved extends object>(
+  save: () => Promise<Saved>,
+): Promise<Saved | { problems: PaymentProblems; message?: string }> {
+  try {
+    return await save();
+  } catch (error) {
+    if (!(error instanceof PaymentInputError)) throw error;
+    return error.field
+      ? { problems: { [error.field]: error.message } }
+      : { problems: {}, message: error.message };
+  }
+}
+/** The same for what has no fields. */
+async function ending(end: () => Promise<void>): Promise<{ message?: string }> {
+  const refused = await saving(async () => (await end(), {}));
+  return 'problems' in refused ? { message: refused.message } : {};
+}
+const SAVED = { saved: true } as const;
+
 export type SavePaymentResult =
   { saved: true } | { adds: AddedRent } | { problems: PaymentProblems; message?: string };
 
@@ -60,28 +90,103 @@ export async function savePaymentAction(
   if (!parsed.ok || noLease.leaseId)
     return { problems: { ...noLease, ...(parsed.ok ? {} : parsed.problems) } };
   const input = { ...parsed.data, addsFrom: text(data, 'addsFrom') || undefined };
-  try {
+  return saving<{ saved: true } | { adds: AddedRent }>(async () => {
     const result = paymentId
       ? await changeReceived(session, paymentId, input, { now })
       : await recordReceived(session.organizationId, { leaseId, key: keyOf(data) }, input, { now });
-    return 'adds' in result ? result : { saved: true };
-  } catch (error) {
-    if (!(error instanceof PaymentInputError)) throw error;
-    return error.field
-      ? { problems: { [error.field]: error.message } }
-      : { problems: {}, message: error.message };
-  }
+    return 'adds' in result ? result : SAVED;
+  });
 }
 
 export async function removePaymentAction(paymentId: string): Promise<{ message?: string }> {
   const session = await requireArea('MONEY');
-  try {
-    await removeReceived(session, paymentId);
-    return {};
-  } catch (error) {
-    if (error instanceof PaymentInputError) return { message: error.message };
-    throw error;
+  return ending(() => removeReceived(session, paymentId));
+}
+
+/** Gives a payment back online, or keeps what a manager entered about money they gave back themselves. */
+export async function saveRefundAction(
+  paymentId: string,
+  refundId: string | null,
+  data: FormData,
+): Promise<{ saved: true } | { problems: RefundProblems; message?: string }> {
+  const session = await requireArea('MONEY');
+  const { organizationId } = session;
+  const now = new Date();
+  if (!refundId && text(data, 'way') === 'online') {
+    const parsed = parseRefundAmount(data);
+    if (!parsed.ok) return { problems: parsed.problems };
+    const refund = { paymentId, amountCents: parsed.data, idempotencyKey: keyOf(data) };
+    return saving(async () => (await refundPayment({ organizationId, ...refund }, { now }), SAVED));
   }
+  const parsed = parseRefundInput(data, now);
+  if (!parsed.ok) return { problems: parsed.problems };
+  return saving(async () => {
+    if (refundId) await changeRefund(session, refundId, parsed.data, { now });
+    else await recordRefund(organizationId, { paymentId, key: keyOf(data) }, parsed.data, { now });
+    return SAVED;
+  });
+}
+
+export async function removeRefundAction(refundId: string): Promise<{ message?: string }> {
+  const session = await requireArea('MONEY');
+  return ending(() => removeRefund(session, refundId));
+}
+
+/** What the lease of a payment asks for when that comes back. */
+export async function returnFeeAction(paymentId: string): Promise<Cents> {
+  const { organizationId } = await requireArea('MONEY');
+  return returnFeeOf(organizationId, String(paymentId));
+}
+
+/** Keeps that the bank took a payment back, on which day, and what that costs. */
+export async function saveReturnAction(
+  paymentId: string,
+  data: FormData,
+): Promise<{ saved: true } | { problems: ReturnProblems; message?: string }> {
+  const session = await requireArea('MONEY');
+  const now = new Date();
+  const parsed = parseReturnInput(data, now);
+  if (!parsed.ok) return { problems: parsed.problems };
+  return saving(async () => (await markReturned(session, paymentId, parsed.data, { now }), SAVED));
+}
+
+export async function undoReturnAction(paymentId: string): Promise<{ message?: string }> {
+  const session = await requireArea('MONEY');
+  return ending(() => undoReturned(session, paymentId));
+}
+
+/** The leases that a payment can go to. */
+export async function leasesToMoveToAction(paymentId: string) {
+  const { organizationId } = await requireArea('MONEY');
+  return leasesToMoveTo(organizationId, String(paymentId));
+}
+
+/** Puts a payment on the lease it is for. */
+export async function movePaymentAction(
+  paymentId: string,
+  data: FormData,
+): Promise<SavePaymentResult> {
+  const session = await requireArea('MONEY');
+  const to = { leaseId: text(data, 'leaseId'), addsFrom: text(data, 'addsFrom') || undefined };
+  const moved = await saving<{ moved: true } | { adds: AddedRent }>(() =>
+    movePayment(session, paymentId, to, { now: new Date() }),
+  );
+  if ('moved' in moved) return SAVED;
+  // The day stays what it is, so whatever is wrong with it is up to the lease.
+  return 'problems' in moved && moved.problems.date
+    ? { problems: { leaseId: moved.problems.date } }
+    : moved;
+}
+
+/** Keeps what a manager writes down about an online payment. */
+export async function savePaymentNoteAction(
+  paymentId: string,
+  data: FormData,
+): Promise<{ saved: true } | { problems: { note?: string }; message?: string }> {
+  const { organizationId } = await requireArea('MONEY');
+  const parsed = parseNote(data);
+  if (!parsed.ok) return { problems: parsed.problems };
+  return saving(async () => (await noteOnPayment(organizationId, paymentId, parsed.data), SAVED));
 }
 
 /** Whether a bank payment without an answer has arrived. The bank is asked once more before that. */
@@ -153,23 +258,6 @@ export async function applyLateFeeAction(data: FormData) {
   });
   if (!decision) back('fee-failed', data);
   back(decision.eligible ? 'fee-applied' : `fee-${decision.reason}`, data);
-}
-
-export async function refundPaymentAction(data: FormData) {
-  const session = await requireArea('MONEY');
-  let notice: string;
-  try {
-    const { duplicate } = await refundPayment({
-      organizationId: session.organizationId,
-      paymentId: text(data, 'paymentId'),
-      idempotencyKey: randomUUID(),
-    });
-    notice = duplicate ? 'refund-duplicate' : 'refunded';
-  } catch (error) {
-    console.error('A refund failed', error);
-    notice = 'refund-failed';
-  }
-  back(notice, data);
 }
 
 /** Keeps what a manager entered about a payout they made themselves. */

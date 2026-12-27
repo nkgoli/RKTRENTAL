@@ -8,6 +8,7 @@ import {
   type LedgerCharge,
   type LedgerPayment,
 } from '@/lib/ledger/core';
+import { leaseLedger } from '@/lib/ledger/property-ledger';
 import {
   homeLeases,
   leasesBehind,
@@ -363,7 +364,7 @@ export function organizationTenants(
                 where: { ...files, maintenancePhoto: { is: null } },
                 orderBy: { createdAt: 'desc' },
               },
-              charges: { where: money ? { dueDate: { lte: today } } : NOTHING },
+              charges: { where: money ? {} : NOTHING },
               payments: { where: money ? {} : NOTHING, orderBy: { createdAt: 'desc' } },
               tenants: { include: { tenant: true } },
               formerTenants: { include: { tenant: true } },
@@ -380,7 +381,15 @@ export function organizationTenants(
         },
       });
       if (!tenant) return null;
-      const leases = ownLeases(tenant, now);
+      const leases = ownLeases(tenant, now).map((lease) => {
+        const { payments, balanceCents } = leaseLedger(lease, now);
+        return {
+          ...lease,
+          balanceCents,
+          // What was paid while they were on it: the others have paid before them, or after.
+          history: payments.filter(({ date }) => !date || whileOn(lease, date)),
+        };
+      });
       const active = leases.filter(({ standing }) => standing === 'ACTIVE');
       const current = currentLease(active, now);
       const owes = leases
@@ -396,16 +405,9 @@ export function organizationTenants(
         }))
         .filter(({ cents }) => cents > 0);
       const balance = owes.reduce((sum, { cents }) => sum + cents, 0);
-      // What was paid while they were on it: the others have paid before them, or after.
-      const paid = <L extends (typeof leases)[number]>(lease: L): L => ({
-        ...lease,
-        payments: lease.payments.filter(({ paidAt, createdAt }) =>
-          whileOn(lease, paidAt ?? createdAt),
-        ),
-      });
       return {
         tenant,
-        leases: leases.map(paid),
+        leases,
         /** The leases there is something owed on. */
         owes,
         currentLease: current ?? leases[0] ?? null,

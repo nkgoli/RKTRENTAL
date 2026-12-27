@@ -68,7 +68,8 @@ for (const width of [1440, 390])
     await expect(portal.getByText('Left at the office')).toHaveCount(0);
     await portal.close();
 
-    await row.getByRole('button', { name: /^Edit/ }).click();
+    await row.getByRole('button', { name: /^More about Check 1042/ }).click();
+    await row.getByRole('button', { name: 'Edit', exact: true }).click();
     const edit = page.getByRole('dialog', { name: 'Edit payment' });
     await expect(edit.getByLabel('Amount')).toHaveValue('21.50');
     await expect(edit.getByRole('radio', { name: 'Check', exact: true })).toBeChecked();
@@ -80,7 +81,8 @@ for (const width of [1440, 390])
     await expect(changed).toContainText('Zelle');
     await expect(changed).toContainText('Left at the office');
 
-    await changed.getByRole('button', { name: /^Edit/ }).click();
+    await changed.getByRole('button', { name: /^More about Zelle/ }).click();
+    await changed.getByRole('button', { name: 'Edit', exact: true }).click();
     await edit.getByRole('button', { name: 'Remove' }).click();
     await page
       .getByRole('dialog', { name: 'Remove this payment?' })

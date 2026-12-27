@@ -173,25 +173,50 @@ export function PaymentFields({
   );
 }
 
-/** The leases to choose from, those that ended last. */
+/** The lease that a payment is for. */
 export function LeaseChoice({ payment }: { payment: PaymentDraft }) {
-  const { leases, lease } = payment;
-  const option = ({ id, label }: PayableChoice) => (
+  const { leases, lease, choose, problems } = payment;
+  return (
+    <LeaseSelect
+      leases={leases}
+      chosen={lease?.id ?? ''}
+      choose={choose}
+      problem={problems.leaseId}
+    />
+  );
+}
+
+/** The leases to choose from, those that ended last. */
+export function LeaseSelect({
+  leases,
+  chosen,
+  choose,
+  ask = 'Choose a lease',
+  problem,
+}: {
+  leases: Pick<PayableLease, 'id' | 'label' | 'active'>[];
+  chosen: string;
+  choose: (id: string) => void;
+  /** What it says until one is chosen. */
+  ask?: string;
+  problem?: string;
+}) {
+  const option = ({ id, label }: (typeof leases)[number]) => (
     <option key={id} value={id}>
       {label}
     </option>
   );
   const ended = leases.filter(({ active }) => !active);
   return (
-    <Field label="Lease" error={payment.problems.leaseId}>
+    <Field label="Lease" error={problem}>
       <Select
         name="leaseId"
-        value={lease?.id ?? ''}
-        onChange={(event) => payment.choose(event.target.value)}
+        value={chosen}
+        onChange={(event) => choose(event.target.value)}
         required
       >
         <option value="" disabled>
-          Choose a lease
+          {ask}
         </option>
         {leases.filter(({ active }) => active).map(option)}
         {ended.length > 0 && <optgroup label="Ended leases">{ended.map(option)}</optgroup>}

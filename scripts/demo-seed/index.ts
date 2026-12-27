@@ -262,9 +262,10 @@ async function seedDatabase() {
             dueDate: decision.fee.dueDate, description: decision.fee.description });
         }
       }
+      // A check that the bank sent back, and that was made good for on that day.
       if (returned) payments.push({ id: `demo-payment-${lease.id}-${month}-returned`, organizationId,
-        leaseId: lease.id, amount: cents(lease.rentCents), status: 'FAILED', failure: 'money',
-        providerReference: `demo-returned:${lease.id}:${month}`, paidAt: null, createdAt: dueDate });
+        leaseId: lease.id, amount: cents(lease.rentCents), status: 'FAILED', paidWith: 'CHECK', returnedOn: paidAt,
+        providerReference: `manual:${lease.id}:${month}:returned`, paidAt: dueDate, createdAt: dueDate });
       const paidCents = partial ? Math.round(lease.rentCents * 0.55) : lease.rentCents + feeCents;
       const id = `demo-payment-${lease.id}-${month}`;
       payments.push({ id, organizationId, leaseId: lease.id, amount: cents(paidCents), status: 'SUCCEEDED',
@@ -287,19 +288,20 @@ async function seedDatabase() {
   }
   await createManyInChunks(charges, (data) => prisma.charge.createMany({ data }));
   await createManyInChunks(payments, (data) => prisma.payment.createMany({ data }));
-  // The ledger's refund service applies the same status and balance rules as a manager refund.
-  const { refundPayment } = await import('../../src/lib/ledger/refunds');
+  // A deposit that went back by check, written down the way a manager does it.
+  const { recordRefund } = await import('../../src/lib/ledger/refunds-by-hand');
   for (const paymentId of refunds.slice(0, 8)) {
     const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
     const lease = leaseRows.find((row) => row.id === payment.leaseId)!;
     const depositCents = Math.round(Number(lease.deposit) * 100);
     if (depositCents < Math.round(Number(payment.amount) * 100)) {
-      await refundPayment({ organizationId, paymentId, amountCents: depositCents,
-        idempotencyKey: `move-out:${payment.leaseId}` }, { client: prisma });
+      await recordRefund(organizationId, { paymentId, key: 'move-out' }, { amountCents: depositCents,
+        refundedOn: new Date(lease.endDate), paidWith: 'CHECK', checkNumber: null, note: null },
+        { client: prisma, now });
       // The deposit went back at move-out, not when the demo was seeded.
       await prisma.payment.updateMany({
         where: { leaseId: payment.leaseId, status: 'REFUNDED', createdAt: { gte: now } },
-        data: { paidAt: lease.endDate, createdAt: lease.endDate },
+        data: { createdAt: lease.endDate },
       });
     }
   }

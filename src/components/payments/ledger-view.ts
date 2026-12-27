@@ -2,11 +2,12 @@ import type { BadgeTone } from '@/components/ui/Badge';
 import { dateFormat } from '@/lib/date-format';
 import type {
   LastPayment,
-  PaymentEntry,
   PaymentHistoryEntry,
+  PaymentRefund,
   StatementRow,
   StatementStatus,
 } from '@/lib/ledger';
+import { formatMoney } from '@/lib/ledger/statement';
 
 /** Serializable Rent ledger row shared by the lease, unit and property Payments views. */
 export type LedgerRowView = {
@@ -34,23 +35,22 @@ export type LedgerRowView = {
 
 export type LastPaymentView = { dateLabel: string; amountCents: number } | null;
 
+/** What went back of a payment, as shown beneath it. */
+export type RefundView = Omit<PaymentRefund, 'date'> & {
+  /** Older refunds don't say. */
+  dateLabel: string | null;
+};
+
 /** One payment on a lease as shown in its payment history. */
-export type PaymentView = {
-  id: string;
+export type PaymentView = Omit<
+  PaymentHistoryEntry,
+  'date' | 'refunds' | 'returned' | 'appliedCents'
+> & {
   dateLabel: string;
-  amountCents: number;
-  status: PaymentHistoryEntry['status'];
-  /** Held until its deposit was settled, or kept of that. */
-  ofDeposit?: boolean;
-  /** Why it failed. */
-  reason?: string | null;
-  method: string;
-  reference: string;
-  note?: string | null;
-  /** Set for one that a manager entered and can still change. */
-  entry?: PaymentEntry | null;
-  unanswered?: boolean;
-  /** Settled amount not applied to any listed charge: credit on the lease. */
+  refunds: RefundView[];
+  /** The bank took it back. */
+  returned: (NonNullable<PaymentHistoryEntry['returned']> & { dateLabel: string | null }) | null;
+  /** What is left of it and not applied to any listed charge: credit on the lease. */
   creditCents: number;
 };
 
@@ -62,10 +62,15 @@ export const PAYMENT_PILL: Record<PaymentView['status'], { tone: BadgeTone; labe
 };
 
 /** Of a deposit, what was held is settled, and what paid for something is kept. */
-export const paymentPill = ({ status, ofDeposit }: Pick<PaymentView, 'status' | 'ofDeposit'>) =>
-  ofDeposit
-    ? { ...PAYMENT_PILL[status], label: status === 'REFUNDED' ? 'Settled' : 'Kept' }
-    : PAYMENT_PILL[status];
+export function paymentPill({
+  status,
+  ofDeposit,
+  returned,
+}: Pick<PaymentView, 'status' | 'ofDeposit' | 'returned'>) {
+  const pill = PAYMENT_PILL[status];
+  if (returned) return { ...pill, label: 'Returned' };
+  return ofDeposit ? { ...pill, label: status === 'REFUNDED' ? 'Settled' : 'Kept' } : pill;
+}
 
 export const STATUS_PILL: Record<StatementStatus, { tone: BadgeTone; label: string }> = {
   PAID: { tone: 'success', label: 'Paid' },
@@ -196,21 +201,34 @@ export function recentLedgerRows(rows: LedgerRowView[], limit = 4): LedgerRowVie
   return rows.filter((r) => keep.has(r));
 }
 
-export const toPaymentViews = (payments: PaymentHistoryEntry[]): PaymentView[] =>
-  payments.map((p) => ({
-    id: p.id,
-    dateLabel: p.date ? ledgerDate(p.date) : 'Unknown date',
-    amountCents: p.amountCents,
-    status: p.status,
-    ofDeposit: p.ofDeposit,
-    reason: p.reason,
-    method: p.method,
-    reference: p.reference,
-    note: p.note,
-    entry: p.entry,
-    unanswered: p.unanswered,
-    creditCents: p.status === 'SUCCEEDED' && p.amountCents > 0 ? p.amountCents - p.appliedCents : 0,
-  }));
+export const toPaymentView = ({
+  date,
+  refunds,
+  returned,
+  appliedCents,
+  ...payment
+}: PaymentHistoryEntry): PaymentView => ({
+  ...payment,
+  dateLabel: date ? ledgerDate(date) : 'Unknown date',
+  refunds: refunds.map(({ date: day, ...refund }) => ({
+    ...refund,
+    dateLabel: day && ledgerDate(day),
+  })),
+  returned: returned && {
+    ...returned,
+    dateLabel: returned.on && ledgerDate(new Date(returned.on)),
+  },
+  creditCents: payment.leftCents > 0 ? payment.leftCents - appliedCents : 0,
+});
+export const toPaymentViews = (payments: PaymentHistoryEntry[]) => payments.map(toPaymentView);
+
+/** Which payment a form is about: "$1,850.00 · Check 1042 · Dec 3, 2026" */
+export const paymentLine = ({
+  amountCents,
+  reference,
+  dateLabel,
+}: Pick<PaymentView, 'amountCents' | 'reference' | 'dateLabel'>) =>
+  [formatMoney(amountCents), reference, dateLabel].join(' · ');
 
 export const toLastPayment = (last: LastPayment | null): LastPaymentView =>
   last && { dateLabel: ledgerDate(last.date), amountCents: last.amountCents };

@@ -7,7 +7,16 @@ const mocks = vi.hoisted(() => ({
   settle: vi.fn(),
   changeCharge: vi.fn(),
   removeCharge: vi.fn(),
+  note: vi.fn(),
   refund: vi.fn(),
+  recordRefund: vi.fn(),
+  changeRefund: vi.fn(),
+  removeRefund: vi.fn(),
+  feeOf: vi.fn(),
+  returned: vi.fn(),
+  undoReturned: vi.fn(),
+  leasesTo: vi.fn(),
+  move: vi.fn(),
   fee: vi.fn(),
   payout: vi.fn(),
   recordPayout: vi.fn(),
@@ -31,6 +40,21 @@ vi.mock('@/lib/ledger/received', async (importOriginal) => ({
   recordReceived: mocks.record,
   changeReceived: mocks.change,
   removeReceived: mocks.remove,
+  noteOnPayment: mocks.note,
+}));
+vi.mock('@/lib/ledger/refunds-by-hand', () => ({
+  recordRefund: mocks.recordRefund,
+  changeRefund: mocks.changeRefund,
+  removeRefund: mocks.removeRefund,
+}));
+vi.mock('@/lib/ledger/returned', () => ({
+  returnFeeOf: mocks.feeOf,
+  markReturned: mocks.returned,
+  undoReturned: mocks.undoReturned,
+}));
+vi.mock('@/lib/ledger/moved', () => ({
+  leasesToMoveTo: mocks.leasesTo,
+  movePayment: mocks.move,
 }));
 vi.mock('@/lib/ledger/unanswered', () => ({ settleUnanswered: mocks.settle }));
 vi.mock('@/lib/ledger/payouts', async (importOriginal) => ({
@@ -46,15 +70,22 @@ vi.mock('@/lib/ledger/charges', async (importOriginal) => ({
 }));
 import {
   applyLateFeeAction,
-  refundPaymentAction,
+  leasesToMoveToAction,
+  movePaymentAction,
   removeChargeAction,
   removePaymentAction,
   removePayoutAction,
+  removeRefundAction,
+  returnFeeAction,
   runPayoutsAction,
   saveChargeAction,
   savePaymentAction,
+  savePaymentNoteAction,
   savePayoutAction,
+  saveRefundAction,
+  saveReturnAction,
   settlePaymentAction,
+  undoReturnAction,
 } from '@/app/(manager)/payments/actions';
 import { ChargeChangeError } from '@/lib/ledger/charges';
 import { PayoutError } from '@/lib/ledger/payouts';
@@ -308,12 +339,177 @@ describe('a payout made outside the app', () => {
   });
 });
 
-describe('payment return context', () => {
-  it('preserves context after refunds and late fee decisions', async () => {
-    mocks.refund.mockResolvedValue({ duplicate: true });
-    await expect(refundPaymentAction(form())).rejects.toThrow(
-      'notice=refund-duplicate&month=2026-09&propertyId=property-1&unitId=unit-1&filter=late',
+describe('what becomes of a payment later', () => {
+  const key = 'fedcba9876543210fedcba98';
+  const at = { now: expect.any(Date) };
+  const filled = (fields: Record<string, string>) => {
+    const data = new FormData();
+    for (const [name, value] of Object.entries({ key, ...fields })) data.set(name, value);
+    return data;
+  };
+  const cash = { amount: '50', date: '2026-10-10', paidWith: 'CASH', note: ' Paid twice ' };
+  const given = {
+    ...{ amountCents: 5_000, refundedOn: new Date('2026-10-10T00:00:00.000Z') },
+    ...{ paidWith: 'CASH', checkNumber: null, note: 'Paid twice' },
+  };
+
+  it('is for managers only', async () => {
+    mocks.session.mockRejectedValue(new Error('NEXT_REDIRECT'));
+    for (const run of [
+      () => saveRefundAction('payment-1', null, filled({ way: 'online', amount: '50' })),
+      () => saveRefundAction('payment-1', null, filled(cash)),
+      () => saveRefundAction('payment-1', 'refund-1', filled(cash)),
+      () => removeRefundAction('refund-1'),
+      () => returnFeeAction('payment-1'),
+      () => saveReturnAction('payment-1', filled({ date: '2026-10-10' })),
+      () => undoReturnAction('payment-1'),
+      () => leasesToMoveToAction('payment-1'),
+      () => movePaymentAction('payment-1', filled({ leaseId: 'lease-2' })),
+      () => savePaymentNoteAction('payment-1', filled({ note: 'For October' })),
+    ])
+      await expect(run()).rejects.toThrow('NEXT_REDIRECT');
+    for (const [name, mock] of Object.entries(mocks))
+      if (name !== 'session') expect(mock, name).not.toHaveBeenCalled();
+  });
+
+  it('goes back the way it came when that is asked for', async () => {
+    const online = filled({ way: 'online', amount: '$50' });
+    expect(await saveRefundAction('payment-1', null, online)).toEqual({ saved: true });
+    expect(mocks.refund).toHaveBeenCalledExactlyOnceWith(
+      {
+        ...{ organizationId: 'isolated-test', paymentId: 'payment-1' },
+        ...{ amountCents: 5_000, idempotencyKey: key },
+      },
+      at,
     );
+    // The provider never hears what isn't a key of the form.
+    await saveRefundAction('payment-1', null, filled({ way: 'online', amount: '50', key: '../x' }));
+    expect(mocks.refund.mock.lastCall![0].idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    expect(
+      await saveRefundAction('payment-1', null, filled({ way: 'online', amount: '0' })),
+    ).toEqual({ problems: { amount: 'Enter an amount, like 50.00.' } });
+    expect(mocks.refund).toHaveBeenCalledTimes(2);
+    expect(mocks.recordRefund).not.toHaveBeenCalled();
+  });
+
+  it('goes back by hand, and is put right or taken off again', async () => {
+    expect(await saveRefundAction('payment-1', null, filled(cash))).toEqual({ saved: true });
+    const outside = filled({ ...cash, way: 'outside' });
+    expect(await saveRefundAction('payment-1', null, outside)).toEqual({ saved: true });
+    for (const call of mocks.recordRefund.mock.calls)
+      expect(call).toEqual(['isolated-test', { paymentId: 'payment-1', key }, given, at]);
+    // One that is there already is never sent again, whatever the browser asks for.
+    const changed = filled({ ...cash, way: 'online' });
+    expect(await saveRefundAction('payment-1', 'refund-1', changed)).toEqual({ saved: true });
+    expect(mocks.changeRefund).toHaveBeenCalledExactlyOnceWith(session, 'refund-1', given, at);
+    expect(mocks.refund).not.toHaveBeenCalled();
+    expect(mocks.recordRefund).toHaveBeenCalledTimes(2);
+
+    expect(await removeRefundAction('refund-1')).toEqual({});
+    expect(mocks.removeRefund).toHaveBeenCalledExactlyOnceWith(session, 'refund-1');
+    expect(
+      await saveRefundAction('payment-1', null, filled({ amount: '', date: '', paidWith: '' })),
+    ).toEqual({
+      problems: {
+        amount: 'Enter an amount, like 50.00.',
+        date: 'Enter the date it went back.',
+        paidWith: 'Choose how it was paid.',
+      },
+    });
+  });
+
+  it('comes back from the bank, with a fee or without one', async () => {
+    mocks.feeOf.mockResolvedValue(3_500);
+    expect(await returnFeeAction('payment-1')).toBe(3_500);
+    expect(mocks.feeOf).toHaveBeenCalledExactlyOnceWith('isolated-test', 'payment-1');
+    const [on, returnedOn] = ['2026-10-10', given.refundedOn];
+    for (const [fee, feeCents] of [
+      ['35', 3_500],
+      ['', 0],
+    ] as const) {
+      expect(await saveReturnAction('payment-1', filled({ date: on, fee }))).toEqual({
+        saved: true,
+      });
+      const input = { returnedOn, feeCents };
+      expect(mocks.returned).toHaveBeenLastCalledWith(session, 'payment-1', input, at);
+    }
+    expect(await saveReturnAction('payment-1', filled({ date: '', fee: 'x' }))).toEqual({
+      problems: { date: 'Enter the date it came back.', fee: 'Enter an amount, like 35.00.' },
+    });
+    expect(mocks.returned).toHaveBeenCalledTimes(2);
+    expect(await undoReturnAction('payment-1')).toEqual({});
+    expect(mocks.undoReturned).toHaveBeenCalledExactlyOnceWith(session, 'payment-1');
+  });
+
+  it('goes to another lease, once what that adds is agreed to', async () => {
+    const leases = [{ id: 'lease-2', label: 'Omar Owes', active: true }];
+    mocks.leasesTo.mockResolvedValue(leases);
+    expect(await leasesToMoveToAction('payment-1')).toEqual(leases);
+    expect(mocks.leasesTo).toHaveBeenCalledExactlyOnceWith('isolated-test', 'payment-1');
+    const adds = { from: '2026-08', until: '2026-09', cents: 370_000 };
+    mocks.move.mockResolvedValueOnce({ adds }).mockResolvedValueOnce({ moved: true });
+    const to = filled({ leaseId: 'lease-2' });
+    expect(await movePaymentAction('payment-1', to)).toEqual({ adds });
+    to.set('addsFrom', '2026-08');
+    expect(await movePaymentAction('payment-1', to)).toEqual({ saved: true });
+    expect(mocks.move.mock.calls.map(([, , where]) => where)).toEqual([
+      { leaseId: 'lease-2', addsFrom: undefined },
+      { leaseId: 'lease-2', addsFrom: '2026-08' },
+    ]);
+    // There is no day in that form, so whatever is wrong with it is said beside the lease.
+    const early = new PaymentInputError('This is before the lease.', 'date');
+    mocks.move.mockRejectedValueOnce(early);
+    expect(await movePaymentAction('payment-1', to)).toEqual({
+      problems: { leaseId: 'This is before the lease.' },
+    });
+  });
+
+  it('gets a note', async () => {
+    const data = filled({ note: ' For October ' });
+    expect(await savePaymentNoteAction('payment-1', data)).toEqual({ saved: true });
+    expect(mocks.note).toHaveBeenCalledExactlyOnceWith('isolated-test', 'payment-1', 'For October');
+    expect(await savePaymentNoteAction('payment-1', filled({ note: 'x'.repeat(501) }))).toEqual({
+      problems: { note: 'Use up to 500 characters.' },
+    });
+    expect(mocks.note).toHaveBeenCalledOnce();
+  });
+
+  it('says why it can’t be, and hides nothing else', async () => {
+    const changed = new PaymentInputError('This payment has changed. Reload the page.');
+    const lost = new Error('Connection lost');
+    const day = '2026-10-10';
+    for (const [write, run] of [
+      [mocks.refund, () => saveRefundAction('p', null, filled({ way: 'online', amount: '5' }))],
+      [mocks.recordRefund, () => saveRefundAction('p', null, filled(cash))],
+      [mocks.changeRefund, () => saveRefundAction('p', 'r', filled(cash))],
+      [mocks.returned, () => saveReturnAction('p', filled({ date: day }))],
+      [mocks.move, () => movePaymentAction('p', filled({ leaseId: 'lease-2' }))],
+      [mocks.note, () => savePaymentNoteAction('p', filled({ note: '' }))],
+    ] as const) {
+      write.mockRejectedValueOnce(changed);
+      expect(await run()).toEqual({ problems: {}, message: changed.message });
+      write.mockRejectedValueOnce(lost);
+      await expect(run()).rejects.toThrow('Connection lost');
+    }
+    for (const [end, run] of [
+      [mocks.removeRefund, () => removeRefundAction('r')],
+      [mocks.undoReturned, () => undoReturnAction('p')],
+    ] as const) {
+      end.mockRejectedValueOnce(changed);
+      expect(await run()).toEqual({ message: changed.message });
+      end.mockRejectedValueOnce(lost);
+      await expect(run()).rejects.toThrow('Connection lost');
+    }
+    const field = new PaymentInputError('There is only $5.00 of it left.', 'amount');
+    mocks.recordRefund.mockRejectedValueOnce(field);
+    expect(await saveRefundAction('p', null, filled(cash))).toEqual({
+      problems: { amount: 'There is only $5.00 of it left.' },
+    });
+  });
+});
+
+describe('payment return context', () => {
+  it('preserves context after late fee decisions', async () => {
     mocks.fee.mockResolvedValue({ eligible: false, reason: 'in-grace' });
     await expect(applyLateFeeAction(form())).rejects.toThrow(
       'notice=fee-in-grace&month=2026-09&propertyId=property-1&unitId=unit-1&filter=late',

@@ -13,6 +13,7 @@ import { search } from '@/lib/find/search';
 import { conditionOf } from '@/lib/condition/load';
 import { addNote } from '@/lib/condition/store';
 import { addPerson, moveOut } from '@/lib/leases/people';
+import { recordRefund } from '@/lib/ledger/refunds-by-hand';
 import type { OpenChannel } from '@/lib/mail/channel';
 import { sendRepairMails } from '@/lib/maintenance/news';
 import { membersOf } from '@/lib/messages/core';
@@ -171,6 +172,64 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           others: ['Kim Lee · Maple Court 102 · left'],
         });
       });
+
+      check(
+        'keeps what was paid while they lived there, and what went back of it',
+        async (o, client) => {
+          const { organizationId, dana, kim, shared, options } = o;
+          const robin = await o.resident('Robin Hale');
+          await client.payment.deleteMany({ where: { organizationId, leaseId: shared.id } });
+          await o.pay(shared.id, '1000', '2027-01-02');
+          const { id: february } = await o.pay(shared.id, '2000', '2027-02-03');
+          await moveOut(organizationId, shared.id, kim.id, d('2027-02-28'), options);
+          const joined = { known: robin.id, joined: d('2027-03-05') };
+          await addPerson(organizationId, shared.id, joined, options);
+          await o.pay(shared.id, '3000', '2027-03-08');
+          await recordRefund(
+            organizationId,
+            { paymentId: february, key: 'too-much' },
+            {
+              ...{ amountCents: 5_000, refundedOn: d('2027-03-09'), paidWith: 'CASH' },
+              ...{ checkNumber: null, note: null },
+            },
+            { client, now },
+          );
+          await o.post(now);
+          const page = async (id: string) => {
+            const detail = await organizationTenants(organizationId, client, now).detail(id);
+            return detail!.leases[0];
+          };
+          const paid = async (id: string) =>
+            (await page(id)).history.map(({ date, amountCents, refunds }) => [
+              ...[
+                iso(date),
+                amountCents,
+                ...refunds.map((one) => [iso(one.date), one.amountCents]),
+              ],
+            ]);
+          const [january, march] = [
+            ['2027-01-02', 100_000],
+            ['2027-03-08', 300_000],
+          ];
+          const back = ['2027-02-03', 200_000, ['2027-03-09', 5_000]];
+          expect(await paid(dana.id)).toEqual([march, back, january]);
+          expect(await paid(kim.id)).toEqual([back, january]);
+          expect(await paid(robin.id)).toEqual([march]);
+          // What is owed is owed by the lease, whoever of them looks at it.
+          const { balanceCents } = await page(dana.id);
+          // Rent since January, less what was paid and not given back.
+          expect(balanceCents).toBe(3 * 185_000 - 595_000);
+          for (const { id } of [kim, robin])
+            expect((await page(id)).balanceCents).toBe(balanceCents);
+          // A helper without the books is told nothing of it.
+          const without = organizationTenants(organizationId, client, now, {
+            ...{ money: false, files: {} },
+          });
+          expect((await without.detail(dana.id))!.leases[0]).toMatchObject({
+            ...{ history: [], payments: [], charges: [], balanceCents: 0 },
+          });
+        },
+      );
 
       check('has no home to look at, and only what they signed', async (o, client) => {
         const { organizationId, kim, dana, shared, options } = o;

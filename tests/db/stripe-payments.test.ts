@@ -405,7 +405,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('rent through Stripe (Po
 
     // Stripe refuses for another reason: nothing changes, and the manager hears of it.
     await stripe.dispute(harbor.accountId, intentId, { asks: true });
-    await expect(alex.refund(paymentId)).rejects.toThrow('not refunded by the provider');
+    await expect(alex.refund(paymentId)).rejects.toThrow('The refund didn’t go through.');
     expect((await alex.row(paymentId)).status).toBe('SUCCEEDED');
     vi.spyOn(console, 'error').mockImplementation(() => {});
     stripe.state.away = true;
@@ -545,7 +545,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('rent through Stripe (Po
       account.connected = false;
       expect(await providerOf(organizationId, { client })).toBeNull();
       const give = { organizationId, paymentId, idempotencyKey: 'rest' };
-      await expect(refundPayment(give, { client })).rejects.toThrow('provider unavailable');
+      await expect(refundPayment(give, { client })).rejects.toThrow('isn’t connected any more');
       expect(await client.payment.findUnique({ where: { id: paymentId } })).toMatchObject({
         status: 'SUCCEEDED',
       });

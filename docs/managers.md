@@ -248,20 +248,32 @@ name, your company and the number your tenants can call from their home page.
   declined stays here, to read, to copy, or to email later.
 - **Payments** (`/payments`) — review charges and payments, refunds and
   payouts. Charges, late fees and balances live on the lease ledger. What is paid
-  online updates by itself, also when a bank answers days later. **Refund** in
-  the **⋯** of a row gives an online payment back, with the card's fee if there
-  was one.
+  online updates by itself, also when a bank answers days later.
   **Record payment** enters money that came in outside the app: cash, a
   check, Zelle, a money order or a bank transfer, with the day you received
   it, a check number and a note only managers see. It is also on the tenant,
-  the lease, its ledger and the property, and works for what is left on a
-  lease that is over. **Edit** under Payment history corrects or removes what
-  was entered by hand; the lease's activity keeps what changed and who did it.
+  the lease, its ledger and the property, and works for a lease that is over.
+  What can be done about a payment is in its **⋯**, under Payment history on
+  the ledger and on the tenant's page. The lease's activity keeps what changed
+  and who did it.
+  **Edit** corrects or removes what was entered by hand.
+  **Refund** gives a payment back, all of it or a part. What was paid online
+  goes back the way it came, with as much of the card's fee. Choose **Outside
+  the app** when you gave the money back yourself, and for a payment by check or
+  in cash enter the day and how. Each refund is listed below its payment, where
+  **Edit** corrects or removes what you entered. The **⋯** of a row on the rent
+  roll has **Refund** for the last payment.
+  **Mark as returned** is for a check that bounced or a transfer the bank took
+  back. That rent is owed again, with the fee your lease names for it, or
+  another one. If it was a mistake, **Edit return** has **Undo**.
+  **Change lease** moves a payment that was entered for the wrong one.
+  **Add note** is for online payments, whose amount and day stay as they are.
   An online payment that failed says why, such as **Not enough money** or **Card
   expired**; the tenant reads the same.
   A bank payment nobody has heard of for a week has **Settle** there: look at
   your bank account and say whether it arrived. If it did not, the tenant can
-  pay that rent again.
+  pay that rent again. **Mark as received** and **Mark as not received** change
+  your answer.
   To lower a charge or let it go, open its **Details** on the ledger and choose
   **Edit**. **Waive** takes it down to nothing and keeps it on the ledger, so it
   isn't charged again; **Remove** is there for what you added yourself. What it

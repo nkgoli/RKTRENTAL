@@ -3,10 +3,12 @@ import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
 import { failureText } from '@/lib/payments/failures';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
+import { actsOf, type PaymentActs } from './acts';
 import {
   centsToDecimal,
   isUnanswered,
   type Cents,
+  type LedgerCharge,
   type LedgerPayment,
   type PaidWithName,
 } from './core';
@@ -20,6 +22,7 @@ import {
   type LeaseStatement,
   type StatementRow,
 } from './statement';
+import { withRefunds, type WentBack, type WithRefunds } from './with-refunds';
 
 type Client = PrismaClient;
 
@@ -27,7 +30,7 @@ export type LedgerTenant = { id: string; name: string; initials: string };
 
 export type LastPayment = { date: Date; amountCents: Cents };
 
-/** One payment on a lease as recorded, with how much of it settled charges listed on the ledger. */
+/** One payment on a lease as it came in, with how much of it settled charges listed on the ledger. */
 export type PaymentHistoryEntry = {
   id: string;
   date: Date | null;
@@ -40,37 +43,83 @@ export type PaymentHistoryEntry = {
   method: string;
   reference: string;
   note: string | null;
-  /** What a manager can put right: entered by hand, and the money is still there. */
+  /** What went back of it since, the newest first. */
+  refunds: PaymentRefund[];
+  /** What came of its return: only a manager writes down the day, and charges a fee. */
+  returned: { on: string | null; feeCents: Cents } | null;
+  /** What a manager can do about it by hand. */
+  acts: PaymentActs;
+  /** What the form for it opens with, where a manager entered it. */
   entry: PaymentEntry | null;
   /** The bank never said how it ended, so a manager has to. */
   unanswered: boolean;
+  /** What is left of it, and of what the card cost on top. */
+  leftCents: Cents;
+  leftFeeCents: Cents;
   /** Portion of a settled payment applied to listed charges; the rest is credit on the lease. */
   appliedCents: Cents;
 };
 
-/** A payment as it was entered. */
+export type PaymentRefund = {
+  id: string;
+  /** Older refunds don't say. */
+  date: Date | null;
+  amountCents: Cents;
+  /** "Check 2051", or "Online" where the provider gave it back. */
+  method: string | null;
+  note: string | null;
+  /** What the form for it opens with, where a manager entered it. */
+  entry: PaymentEntry | null;
+};
+
+/** Money that came in or went back, as it was entered. */
 export type PaymentEntry = {
   id: string;
   amountCents: Cents;
-  /** "2026-12-03". */
+  /** "2026-12-03". Empty for an older refund. */
   date: string;
   paidWith: PaidWithName | null;
   checkNumber: string;
   note: string;
 };
 
-/** What the form for a recorded payment opens with; null for one that cannot be changed. */
-export function paymentEntry(payment: LedgerPayment): PaymentEntry | null {
-  const date = payment.paidAt ?? payment.createdAt;
-  const manual = payment.providerReference?.startsWith('manual:');
-  if (!payment.id || !date || payment.status !== 'SUCCEEDED' || !manual) return null;
+const dayOf = (date: Date | null | undefined) => date?.toISOString().slice(0, 10) ?? '';
+
+/** What the form for a payment opens with: what came in, whatever went back of it since. */
+const paymentEntry = ({ payment, amountCents }: WithRefunds): PaymentEntry | null =>
+  payment.id && actsOf(payment).edit
+    ? {
+        ...{ id: payment.id, amountCents },
+        date: dayOf(payment.paidAt ?? payment.createdAt),
+        paidWith: payment.paidWith ?? null,
+        checkNumber: payment.checkNumber ?? '',
+        note: payment.note ?? '',
+      }
+    : null;
+
+/** A refund in the history of a payment. */
+function refundLine({ payment }: WithRefunds, refund: WentBack, index: number): PaymentRefund {
+  const { id, at, amountCents, paidWith, checkNumber, note, byHand } = refund;
+  // What the bank took back altogether has to be there again first.
+  const changes = id && byHand && payment.status !== 'FAILED';
   return {
-    id: payment.id,
-    amountCents: payment.amountCents,
-    date: date.toISOString().slice(0, 10),
-    paidWith: payment.paidWith ?? null,
-    checkNumber: payment.checkNumber ?? '',
-    note: payment.note ?? '',
+    id: id ?? `refund-${index}`,
+    date: at,
+    amountCents,
+    method: paidWith
+      ? paymentMethod({ paidWith, checkNumber, providerReference: null })
+      : byHand
+        ? null
+        : 'Online',
+    note,
+    entry: changes
+      ? {
+          ...{ id, amountCents, paidWith },
+          date: dayOf(at),
+          checkNumber: checkNumber ?? '',
+          note: note ?? '',
+        }
+      : null,
   };
 }
 
@@ -105,10 +154,10 @@ export type PropertyLedger = {
 /** Most recent settled payment (by paid date, else recorded date); failed and pending ones never count. */
 export function lastSettledPayment(payments: LedgerPayment[]): LastPayment | null {
   let last: LastPayment | null = null;
-  for (const p of payments) {
-    const date = p.paidAt ?? p.createdAt;
-    if (p.status !== 'SUCCEEDED' || p.amountCents <= 0 || !date) continue;
-    if (!last || date > last.date) last = { date, amountCents: p.amountCents };
+  for (const { payment, amountCents } of withRefunds(payments)) {
+    const date = payment.paidAt ?? payment.createdAt;
+    if (payment.status !== 'SUCCEEDED' || amountCents <= 0 || !date) continue;
+    if (!last || date > last.date) last = { date, amountCents };
   }
   return last;
 }
@@ -127,17 +176,40 @@ export function leaseLedger(
   asOf: Date,
 ): LeaseStatement & { lastPayment: LastPayment | null; payments: PaymentHistoryEntry[] } {
   const payments = lease.payments.map(toLedgerPayment);
-  const statement = buildLeaseStatement({
-    lease: rentSchedule(lease),
-    charges: lease.charges.map(toLedgerCharge),
-    payments,
-    asOf,
-  });
+  const charges = lease.charges.map(toLedgerCharge);
+  const statement = buildLeaseStatement({ lease: rentSchedule(lease), charges, payments, asOf });
   return {
     ...statement,
     lastPayment: lastSettledPayment(payments),
-    payments: paymentHistory(payments, statement.rows, asOf),
+    payments: paymentHistory(payments, statement.rows, asOf, charges),
   };
+}
+
+/** The lease that a payment is on, as far as a change to the payment touches it. */
+export type PaymentLease = {
+  id: string;
+  /** What is owed on it; below nothing, their credit. */
+  balanceCents: Cents;
+  active: boolean;
+};
+
+/** One payment with its lease, as the ledger has it. Null for one that isn't there any more. */
+export async function loadPayment(
+  organizationId: string,
+  paymentId: string,
+  asOf: Date,
+  client: Client = db,
+): Promise<{ payment: PaymentHistoryEntry; lease: PaymentLease } | null> {
+  const lease = await client.lease.findFirst({
+    where: { organizationId, payments: { some: { id: paymentId } } },
+    omit: agreementText,
+    include: { charges: true, payments: true, unit: { select: { leases: homeLeases } } },
+  });
+  if (!lease) return null;
+  const { balanceCents, payments } = leaseLedger(lease, asOf);
+  const payment = payments.find(({ id }) => id === paymentId);
+  const active = lease.status === 'ACTIVE';
+  return payment ? { payment, lease: { id: lease.id, balanceCents, active } } : null;
 }
 
 /** Payments newest first with the amount each applied to the statement rows. */
@@ -145,26 +217,42 @@ export function paymentHistory(
   payments: LedgerPayment[],
   rows: Pick<StatementRow, 'applied'>[],
   asOf: Date,
+  /** Among them the fees for payments that came back. */
+  charges: Pick<LedgerCharge, 'returnedPaymentId' | 'amountCents'>[] = [],
 ): PaymentHistoryEntry[] {
   const applied = new Map<string, Cents>();
   for (const row of rows)
     for (const a of row.applied)
       applied.set(a.paymentId, (applied.get(a.paymentId) ?? 0) + a.amountCents);
-  return payments
-    .map((p, index) => ({
-      id: p.id ?? `payment-${index}`,
-      date: p.paidAt ?? p.createdAt ?? null,
-      amountCents: p.amountCents,
-      status: p.status,
-      ofDeposit: Boolean(p.depositReturnId),
-      reason: p.status === 'FAILED' ? failureText(p.failure) : null,
-      method: paymentMethod(p),
-      reference: describePayment(p),
-      note: p.note ?? null,
-      entry: paymentEntry(p),
-      unanswered: isUnanswered(p, asOf),
-      appliedCents: (p.id && applied.get(p.id)) || 0,
-    }))
+  const feeFor = (id: string | undefined) =>
+    charges.find(({ returnedPaymentId }) => returnedPaymentId && returnedPaymentId === id)
+      ?.amountCents ?? 0;
+  return withRefunds(payments)
+    .map((came, index): PaymentHistoryEntry => {
+      const { payment: p, amountCents } = came;
+      return {
+        id: p.id ?? `payment-${index}`,
+        date: p.paidAt ?? p.createdAt ?? null,
+        amountCents,
+        status: p.status,
+        ofDeposit: Boolean(p.depositReturnId),
+        reason: p.status === 'FAILED' ? failureText(p.failure) : null,
+        method: paymentMethod(p),
+        reference: describePayment(p),
+        note: p.note ?? null,
+        refunds: came.refunds.map((refund, at) => refundLine(came, refund, at)),
+        returned:
+          p.status === 'FAILED' && p.failure === 'returned'
+            ? { on: dayOf(p.returnedOn) || null, feeCents: feeFor(p.id) }
+            : null,
+        acts: actsOf(p),
+        entry: paymentEntry(came),
+        unanswered: isUnanswered(p, asOf),
+        leftCents: p.status === 'SUCCEEDED' ? p.amountCents : 0,
+        leftFeeCents: p.status === 'SUCCEEDED' ? (p.cardFeeCents ?? 0) : 0,
+        appliedCents: (p.id && applied.get(p.id)) || 0,
+      };
+    })
     .sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
 }
 

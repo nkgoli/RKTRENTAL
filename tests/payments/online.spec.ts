@@ -73,16 +73,20 @@ async function pay(page: Page, amount: string) {
   await expect(page.getByText(`Payment of ${amount} submitted`, { exact: true })).toBeVisible();
 }
 
-/** Gives Dana's last payment back from the rent roll. */
-async function refund(page: Page, says: string) {
+/** Gives Dana's last payment back from the rent roll, or a part of what is left of it. */
+async function refund(page: Page, left: string, says: string, amount?: string) {
   await page.goto('/payments');
   const row = page.getByRole('row').filter({ hasText: 'Dana Das' });
   await row.getByRole('button', { name: 'Actions for Dana Das' }).click();
-  await row.getByRole('button', { name: 'Refund', exact: true }).click();
-  const asked = page.getByRole('dialog', { name: 'Refund payment for Dana Das?' });
+  await row.getByRole('link', { name: 'Refund', exact: true }).click();
+  const asked = page.getByRole('dialog', { name: 'Refund payment' });
+  await expect(asked.getByRole('radio', { name: 'Online' })).toBeChecked();
+  await expect(asked.getByLabel('Amount')).toHaveValue(left);
+  if (amount) await asked.getByLabel('Amount').fill(amount);
   await expect(asked).toContainText(says);
-  await asked.getByRole('button', { name: 'Refund payment' }).click();
-  await expect(page.getByText('Payment refunded.')).toBeVisible();
+  await seen(page);
+  await asked.getByRole('button', { name: 'Send refund' }).click();
+  await expect(page.getByText('Refund sent', { exact: true })).toBeVisible();
 }
 
 test('a landlord opens an account, a tenant pays into it, and gets money back', async ({
@@ -134,10 +138,16 @@ test('a landlord opens an account, a tenant pays into it, and gets money back', 
   await expect(receipt(home)).toContainText('$3,700');
   await expect(receipt(home)).not.toContainText('On its way');
 
-  // The landlord gives it back from the rent roll, and Stripe is told so.
-  await refund(page, 'The last payment of $3,700 goes back.');
+  // The landlord gives it back from the rent roll, first a part of it, and Stripe is told so.
+  await refund(page, '3,700.00', 'Leaves $500.00 open', '500');
+  await home.reload();
+  await expect(receipt(home)).toContainText('$3,700');
+  await expect(home.getByRole('region', { name: 'Receipts' })).toContainText('−$500');
+  await looks(home);
+  await refund(page, '3,200.00', 'Leaves $3,700.00 open');
   expect(theirs.refunds).toEqual([
-    expect.objectContaining({ payment_intent: intent.id, amount: 370_000 }),
+    expect.objectContaining({ payment_intent: intent.id, amount: 50_000 }),
+    expect.objectContaining({ payment_intent: intent.id, amount: 320_000 }),
   ]);
   await home.reload();
   for (const month of [days.first(-1), days.first(0)])
@@ -199,7 +209,7 @@ test('a credit card costs more once the landlord says so, and a refund gives tha
   const [intent] = theirs.intents.values();
   expect(intent).toMatchObject({ amount: 380_730, status: 'succeeded' });
 
-  await refund(page, 'The last payment of $3,700 goes back, with the $107.30 card fee.');
+  await refund(page, '3,700.00', 'Plus $107.30 card fee · Leaves $3,700.00 open');
   expect(theirs.refunds).toEqual([
     expect.objectContaining({ payment_intent: intent.id, amount: 380_730 }),
   ]);

@@ -67,6 +67,12 @@ const reorder = {
     }),
   ],
 };
+/** Something about a file is changed by hand. */
+const change = (id: string, what: Record<string, unknown>) =>
+  [post('/api/files/x', what, 'PATCH'), params({ id })] as [
+    Request,
+    { params: Promise<{ id: string }> },
+  ];
 const newFile = { fileName: 'new.pdf', mimeType: 'application/pdf', sizeBytes: 15, kind: 'OTHER' };
 
 keepsLandlordsApart([
@@ -137,13 +143,30 @@ keepsLandlordsApart([
       { by: receipts, send: (of) => read(of.file.receipt) },
       { by: receipts, send: (of) => read(of.file.bill) },
     ],
-    PATCH: {
-      by: papers,
-      send: (of) => [
-        post('/api/files/x', { kind: 'ADDENDUM' }, 'PATCH'),
-        params({ id: of.file.lease }),
-      ],
-    },
+    PATCH: [
+      { by: papers, send: (of) => change(of.file.lease, { name: 'Lease', kind: 'ADDENDUM' }) },
+      { by: papers, send: (of) => change(of.file.pool, { leftOut: true }) },
+      { by: pictures, send: (of) => change(of.file.photo, { caption: 'From the street' }) },
+      {
+        by: papers,
+        send: (of) =>
+          change(of.file.lease, { targetType: 'property', targetId: of.property.court }),
+      },
+      {
+        by: papers,
+        send: (of) => change(of.file.room, { targetType: 'lease', targetId: of.lease.signed }),
+      },
+      {
+        by: pictures,
+        send: (of) => change(of.file.photo, { targetType: 'unit', targetId: of.unit.vacant }),
+      },
+    ],
+  }),
+  suite('api/files/[id]/places', () => import('@/app/api/files/[id]/places/route'), [], {
+    GET: [
+      { by: papers, send: (of) => read(of.file.lease) },
+      { by: pictures, send: (of) => read(of.file.photo) },
+    ],
   }),
   suite('api/files/[id]/download', () => import('@/app/api/files/[id]/download/route'), [], {
     GET: reads,
@@ -209,19 +232,6 @@ keepsLandlordsApart([
   suite('find', () => import('@/app/(manager)/find/route'), helpers, {
     POST: { send: () => [post('/find', { q: 'tess' })] },
   }),
-  suite(
-    'leases/[id]/documents/rename',
-    () => import('@/app/(manager)/leases/[id]/documents/rename/route'),
-    ['leasing'],
-    {
-      POST: {
-        send: (of) => [
-          post('/leases/x/documents/rename', form({ id: of.file.lease, name: 'Lease.pdf' })),
-          params({ id: of.lease.signed }),
-        ],
-      },
-    },
-  ),
   suite('leases/[id]/print', () => import('@/app/(manager)/leases/[id]/print/route'), ['leasing'], {
     GET: [
       {

@@ -92,6 +92,12 @@ The tenant portal's Lease tab lists current, upcoming and previous leases, each 
 files. Files marked Addendum when a lease is sent are part of the agreement; other files are
 not.
 
+An addendum that was sent keeps its name, its type and its place, and can't be deleted. **Leave out of
+the lease**, under **⋯** beside it or in the lease editor, keeps it out of the next version
+(`Document.leftOutAt`). A copy that is out for signature no longer matches then and has to be sent
+again, and tenants don't find the file on their lease any more. While everyone's signatures stand
+under it, it stays in. Whoever has signed a version with it can still open it.
+
 ## Verification observed on 2026-10-21
 
 This records the first version of these screens. Names and file paths are from that date.

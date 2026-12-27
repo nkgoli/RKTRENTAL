@@ -54,6 +54,7 @@ import { sessionChannel } from '@/lib/mail/channel';
 import { propertiesDb } from '@/lib/properties/data';
 import { addressLine, formatDate, unitName, wholeDays } from '@/lib/properties/format';
 import { loadLeaseRules } from '@/lib/rules/load';
+import { fileEntry, goesOut } from '@/lib/storage/acts';
 import { listedFor } from '@/lib/storage/lists';
 import { ChangeHome } from '../ChangeHome';
 import { EditLastDay, ReopenLease } from '../Ended';
@@ -339,10 +340,12 @@ export default async function LeaseDetailPage({
         mimeType: signedDocument?.mimeType ?? 'application/pdf',
       }
     : null;
-  const filed = (kind: string) =>
-    lease.documents.filter((d) => d.kind === kind && d.id !== signedFile?.id);
-  const addendums = filed('ADDENDUM');
-  const papers = [...(signedFile ? [signedFile] : []), ...filed('LEASE'), ...addendums];
+  const addendums = lease.documents.filter(goesOut);
+  const papers = [
+    ...(signedFile ? [signedFile] : []),
+    ...lease.documents.filter(({ id, kind }) => kind === 'LEASE' && id !== signedFile?.id),
+    ...addendums,
+  ];
   // Page by page, as they were added.
   const uploaded = lease.documents.filter(({ kind }) => kind === 'LEASE').toReversed();
   const byHand = signature.kind === 'ELSEWHERE' || signature.kind === 'RECORDED';
@@ -1033,17 +1036,12 @@ export default async function LeaseDetailPage({
               </CardHead>
               <LeaseDocumentGrid
                 leaseId={lease.id}
-                withUploader
                 documents={lease.documents.map((file) => ({
-                  id: file.id,
-                  name: file.name,
-                  kind: file.kind.toLowerCase(),
+                  ...fileEntry(file)!,
                   uploaded: formatDate(file.createdAt),
-                  mimeType: file.mimeType,
                   size: formatFileSize(Number(file.sizeBytes)) || undefined,
                   // An uploaded file is on record, not proof of signatures (as in Documents).
                   signed: file.id === signature.signedFileId && signature.kind === 'SIGNED',
-                  kept: file._count.agreementFiles > 0,
                 }))}
               />
             </section>

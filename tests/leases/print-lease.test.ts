@@ -181,6 +181,29 @@ describe('a lease to sign by hand', () => {
     expect(signatures.map((line) => line.text)).toContain('Synthetic Tenant');
   });
 
+  it('names what is signed with it, and nothing that was left out', async () => {
+    const paper = (name: string, kind: string, leftOutAt: Date | null = null) => ({
+      ...{ id: name, name, kind, leftOutAt, mimeType: 'application/pdf' },
+    });
+    fixture.lease!.documents = [
+      paper('Pets.pdf', 'ADDENDUM'),
+      paper('Pool.pdf', 'ADDENDUM', day('2034-12-01')),
+      paper('Lead paint.pdf', 'DISCLOSURE'),
+    ];
+    const names = (text: string) => text.match(/\b(Pets|Pool|Lead paint)\.pdf/g);
+    fixture.open = { draft: leaseDraft(withTenant) };
+    expect(names((await printed()).text)).toEqual(['Pets.pdf']);
+
+    // The same once it was started without sending it.
+    fixture.open = null;
+    fixture.lease!.status = 'ACTIVE';
+    fixture.written = { draft: leaseDraft(withTenant) };
+    fixture.lease!.termsSnapshot = {
+      items: [{ id: 'use', section: 'CLAUSE', title: 'Use', body: 'Only as a home.' }],
+    };
+    expect(names((await printed()).text)).toEqual(['Pets.pdf']);
+  });
+
   it('is not there without its wording, or for anybody else', async () => {
     fixture.lease!.status = 'ACTIVE';
     // A lease that was only uploaded: the app doesn't know what it says.

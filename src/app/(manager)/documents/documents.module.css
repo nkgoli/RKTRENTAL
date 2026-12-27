@@ -233,6 +233,11 @@
   flex: 0 1 auto;
 }
 
+/* The dots, not their button, end where the card's heading ends. */
+.fileMenu {
+  margin-right: -9px;
+}
+
 /* ---------- Preview ---------- */
 /* The card is as long as the files beside it; what it shows stays in view. */
 .previewBody {
@@ -436,9 +441,22 @@
     padding: 10px 12px;
   }
 
+  /* Their first word or icon stands under the file's name, and the dots under the card's right end. */
   .documentActions {
     justify-content: flex-start;
     width: 100%;
+  }
+
+  .documentActions > :global(.btn:first-child) {
+    margin-left: calc(-1 * var(--btn-edge));
+  }
+
+  .documentActions > :global(.icon-btn:first-child) {
+    margin-left: -9px;
+  }
+
+  .documentActions > .fileMenu {
+    margin-left: auto;
   }
 
   .uploadFields {

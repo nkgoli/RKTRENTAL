@@ -2,8 +2,12 @@ import Link from 'next/link';
 import { EmptyState } from '@/components/RouteStates';
 import { db } from '@/lib/db/client';
 import { requireArea } from '@/lib/auth/access';
+import { fileEntry } from '@/lib/storage/acts';
+import { withReferences } from '@/lib/storage/change';
+import { kindLabel } from '@/lib/storage/kinds';
 import { listedFor } from '@/lib/storage/lists';
 import { agreementText } from '@/lib/leases/core';
+import { FileMenu } from '@/components/files/FileMenu';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { scopeFilterFrom } from '@/lib/workspace/scope';
@@ -30,6 +34,7 @@ import { Icon } from '@/components/shell/Icons';
 import { DocumentFilters } from './DocumentFilters';
 import {
   KIND_FILTERS,
+  isLeftOut,
   isRestrictedDocument,
   isSignedDocument,
   leaseFileSections,
@@ -42,17 +47,6 @@ import {
   unitLabel,
 } from './library-view';
 import styles from './documents.module.css';
-
-const KIND_LABELS: Record<LibraryDocumentKind, string> = {
-  LEASE: 'Lease',
-  ADDENDUM: 'Addendum',
-  DISCLOSURE: 'Disclosure',
-  NOTICE: 'Notice',
-  INSPECTION: 'Inspection',
-  ID: 'ID',
-  PHOTO: 'Photo',
-  OTHER: 'Other',
-};
 
 const TYPE_TONES: Record<'pdf' | 'img' | 'doc', BadgeTone> = {
   pdf: 'danger',
@@ -130,7 +124,7 @@ function FileMeta({ file, withKind = true }: { file: LibraryDocument; withKind?:
       <small>
         <Dots
           items={[
-            withKind && KIND_LABELS[file.kind],
+            withKind && kindLabel(file.kind),
             formatDate(file.createdAt),
             formatBytes(file.sizeBytes),
             isRestrictedDocument(file) && (
@@ -142,6 +136,7 @@ function FileMeta({ file, withKind = true }: { file: LibraryDocument; withKind?:
         />
       </small>
       {isSignedDocument(file) && <Badge tone="success">Signed</Badge>}
+      {isLeftOut(file) && <Badge>Left out</Badge>}
     </span>
   );
 }
@@ -193,6 +188,7 @@ function DocumentRow({
           <Icon name="download" />
           Download
         </a>
+        {file.entry && <FileMenu file={file.entry} className={styles.fileMenu} />}
       </div>
     </div>
   );
@@ -237,16 +233,7 @@ export default async function DocumentsPage({
         property: { select: { id: true, name: true } },
         unit: { include: { property: { select: { id: true, name: true } } } },
         // Signing proof: only an executed agreement that pins the file marks it Signed.
-        agreementFiles: {
-          select: {
-            agreementId: true,
-            slot: true,
-            sha256: true,
-            agreement: {
-              select: { version: true, signedAt: true, supersededAt: true, archiveStatus: true },
-            },
-          },
-        },
+        ...withReferences,
       },
       orderBy: { createdAt: 'desc' },
     }),
@@ -281,6 +268,7 @@ export default async function DocumentsPage({
   const libraryFiles: LibraryDocument[] = rows.map((row) => ({
     id: row.id,
     name: row.name,
+    caption: row.caption,
     kind: row.kind as LibraryDocumentKind,
     mimeType: row.mimeType,
     sizeBytes: Number(row.sizeBytes),
@@ -291,6 +279,7 @@ export default async function DocumentsPage({
     property: row.property,
     unit: row.unit,
     agreementFiles: row.agreementFiles,
+    entry: fileEntry(row),
     lease: row.lease
       ? {
           id: row.lease.id,
@@ -474,9 +463,15 @@ export default async function DocumentsPage({
         )}
         {matchingFiles.length > 0 && (
           <div className={styles.columns}>
-            <Card className={styles.panel}>
+            <Card
+              className={styles.panel}
+              role="region"
+              aria-labelledby="lease-files-heading"
+              data-files
+              tabIndex={-1}
+            >
               <div className="card-header">
-                <h2>Lease documents</h2>
+                <h2 id="lease-files-heading">Lease documents</h2>
                 <span className={styles.caption}>
                   {plural(allLeaseGroups.length, 'lease')} · {plural(leaseFileCount, 'file')}
                 </span>
@@ -657,7 +652,7 @@ export default async function DocumentsPage({
                       </li>
                       <li>
                         <span>Type</span>
-                        <span>{KIND_LABELS[preview.kind]}</span>
+                        <span>{kindLabel(preview.kind)}</span>
                       </li>
                     </ul>
                     <div className={styles.previewActions}>
@@ -701,7 +696,13 @@ export default async function DocumentsPage({
               </div>
             </Card>
 
-            <Card className={styles.panel} role="region" aria-labelledby="property-files-heading">
+            <Card
+              className={styles.panel}
+              role="region"
+              aria-labelledby="property-files-heading"
+              data-files
+              tabIndex={-1}
+            >
               <div className="card-header">
                 <h2 id="property-files-heading">Property files</h2>
                 {allPropertyFiles.length > 0 && (
@@ -736,6 +737,8 @@ export default async function DocumentsPage({
               className={`${styles.panel} ${styles.photos}`}
               role="region"
               aria-labelledby="photos-heading"
+              data-files
+              tabIndex={-1}
             >
               <div className="card-header">
                 <h2 id="photos-heading">Photos</h2>
@@ -787,6 +790,7 @@ export default async function DocumentsPage({
                             >
                               <Icon name="download" />
                             </a>
+                            {photo.entry && <FileMenu file={photo.entry} />}
                           </div>
                         </div>
                       );

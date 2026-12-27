@@ -330,7 +330,12 @@ name, your company and the number your tenants can call from their home page.
   page lists their repairs and has **New repair** too.
 - **Files** (`/documents`) — upload lease documents, notices, inspection
   reports and photos (PDF/JPG/PNG/HEIC/DOC/DOCX, up to 25 MB) against a
-  lease, property or unit.
+  lease, property or unit. Under **⋯** beside a file, here and wherever else it
+  is listed, **Edit** changes its name, its type, where it belongs and what a
+  photo shows, and **Delete** takes it away for good. Tenants can open what
+  belongs to their lease, except IDs. What was sent to be signed, or with a
+  deposit, stays as it was sent. If it was the wrong addendum, **Leave out of the
+  lease** keeps it out of the version you send next.
 - **Money** (`/money`) — what came in, what it cost and what is left, for a
   month or a year. **Return** is the cap rate of the last twelve months, with
   **≈** when some of them are estimated. Click a property to see its months,

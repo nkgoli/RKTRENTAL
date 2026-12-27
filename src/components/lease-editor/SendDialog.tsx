@@ -114,7 +114,7 @@ export function SendDialog({
       ? []
       : [{ name: 'Utilities', message: 'Nobody pays them', token: 'TENANT_UTILITIES' }]),
   ];
-  const signed = files.filter((file) => file.kind === 'ADDENDUM');
+  const signed = files.filter((file) => file.kind === 'ADDENDUM' && !file.leftOut);
   return (
     <Dialog
       open={open}

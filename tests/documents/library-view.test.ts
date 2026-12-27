@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { LibraryDocument } from '@/lib/documents/library';
+import { filterLibraryDocuments, type LibraryDocument } from '@/lib/documents/library';
+import { fileEntry } from '@/lib/storage/acts';
 import {
+  isLeftOut,
   isSignedDocument,
   leaseFileSections,
   librarySummary,
@@ -79,6 +81,18 @@ describe('documents library view helpers', () => {
     expect(sections.other.map((entry) => entry.kind)).toEqual(['NOTICE']);
   });
 
+  it('keeps an addendum that was left out apart from those that go with the lease', () => {
+    const sent = { agreementFiles: signed(null) };
+    const [stays, left] = [null, new Date()].map((leftOutAt) => {
+      const one = leaseFile({ kind: 'ADDENDUM', ...sent });
+      return { ...one, entry: fileEntry({ ...one, leftOutAt }) };
+    });
+    expect([isLeftOut(stays), isLeftOut(left)]).toEqual([false, true]);
+    const sections = leaseFileSections([stays, left]);
+    expect(sections.addendums).toEqual([stays]);
+    expect(sections.other).toEqual([left]);
+  });
+
   it('summarises portfolio counts from live files', () => {
     const id = leaseFile({ kind: 'ID', name: 'Photo ID.pdf', sizeBytes: 756 });
     const files = [
@@ -97,6 +111,13 @@ describe('documents library view helpers', () => {
     });
     expect(summary.latestLease?.leaseId).toBe('lease');
     expect(librarySummary([]).signed).toEqual({ count: 0, first: null });
+  });
+
+  it('finds a photo by what it shows', () => {
+    const photo = file({ kind: 'PHOTO', name: 'IMG_2041.jpg', caption: 'Living room' });
+    const found = (query: string) => filterLibraryDocuments([photo, file({})], { query });
+    expect(found(' living ROOM ')).toEqual([photo]);
+    expect(found('kitchen')).toEqual([]);
   });
 
   it('counts photos per property, largest first', () => {

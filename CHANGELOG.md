@@ -140,7 +140,12 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Rent that is still to come can be changed or waived ahead. It had to be charged first.
 - **Add charge** is on a lease and its ledger too, and works for a lease that is over. It was on the property's page, for running leases only.
 - What is wrong with a new charge stands beside its field, and nothing has to be typed again.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand` and `20270101000000_charges_by_hand`.
+- **⋯** beside a file, wherever one is listed, has **Edit** and **Delete**. Its name, its type and where it belongs can be changed, and what a photo shows. A file could only be renamed or deleted on the page of its lease, and a photo only deleted.
+- **Remove** in the upload box deletes the file. It said so before, but the file stayed, for tenants to read as well.
+- **Leave out of the lease** keeps a wrong addendum out of the version you send next, and **Put back in the lease** takes it in again. Once it had been sent, it went out with every version after that.
+- What is uploaded on the page of a lease gets the type you pick. It was always filed as **Lease**. HEIC photos can be added there too.
+- **Files** takes addendums and disclosures, and its search finds a photo by its caption.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand` and `20270101120000_files_by_hand`.
 
 ### Tenants who have a lease already
 
@@ -510,6 +515,9 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Late months next to each other are one block on the ledger.
 - A lease whose start was moved from partway through a month to the first of it was charged for the same days twice. What is charged already isn't charged again.
 - Choosing something further down a page leaves the page where it is. It could jump to the top.
+- As long as there are no files, **Upload files** in the middle of **Files** opens the dialog too. Only the button at the top did.
+- Tenants find the photos of their home on the page of their lease, without those of its repairs.
+- On a phone, the buttons of a file in **Files** start where its name does.
 
 ### Tenant logins and signing emails
 

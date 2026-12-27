@@ -3,19 +3,11 @@
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { FileUploader } from '@/components/upload';
+import { FILE_KINDS, type FileKind } from '@/lib/storage/kinds';
 import styles from './documents.module.css';
 
 type TargetKind = 'lease' | 'property' | 'unit';
 type TargetOption = { id: string; label: string };
-
-const kinds = [
-  ['LEASE', 'Lease'],
-  ['NOTICE', 'Notice'],
-  ['INSPECTION', 'Inspection'],
-  ['ID', 'ID'],
-  ['PHOTO', 'Photo'],
-  ['OTHER', 'Other'],
-] as const;
 
 export function UploadDocumentForm({
   leases,
@@ -49,7 +41,7 @@ export function UploadDocumentForm({
   const [targetId, setTargetId] = useState(
     options[firstTarget].some((target) => target.id === initialId) ? initialId : '',
   );
-  const [kind, setKind] = useState<(typeof kinds)[number][0]>('LEASE');
+  const [kind, setKind] = useState<FileKind>('LEASE');
 
   const availableTargets = options[targetType];
 
@@ -99,9 +91,9 @@ export function UploadDocumentForm({
           <select
             aria-label="File type"
             value={kind}
-            onChange={(event) => setKind(event.target.value as (typeof kinds)[number][0])}
+            onChange={(event) => setKind(event.target.value as FileKind)}
           >
-            {kinds.map(([value, label]) => (
+            {FILE_KINDS.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
@@ -117,6 +109,7 @@ export function UploadDocumentForm({
           documentKind={kind}
           label="Upload files"
           onUploaded={() => router.refresh()}
+          onRemoved={() => router.refresh()}
         />
       ) : (
         <p className="muted">

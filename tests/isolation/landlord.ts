@@ -313,6 +313,46 @@ export async function completeLandlord(
         issuedAt: Math.floor(now.getTime() / 1000),
         expiresAt: Math.floor(now.getTime() / 1000) + 3600,
       }));
+  // Files. What is in them has the word as well.
+  const storage = createStorageAdapter();
+  const file = async (
+    target:
+      | { leaseId: string }
+      | { propertyId: string }
+      | { unitId: string }
+      | { expenseId: string }
+      | { conditionEntryId: string }
+      | { depositDeductionId: string },
+    kind: 'LEASE' | 'ADDENDUM' | 'ID' | 'PHOTO' | 'RECEIPT',
+    over: Partial<Prisma.DocumentUncheckedCreateInput> = {},
+    picture?: Buffer,
+  ) => {
+    const [[key, id]] = Object.entries(target);
+    const photo = kind === 'PHOTO';
+    const name = `${kind.toLowerCase()} ${word}.${photo ? 'jpg' : 'pdf'}`;
+    const storageKey = `org/${organizationId}/${key.slice(0, -2)}/${id}/${randomUUID()}-${name}`;
+    const body =
+      picture ??
+      (photo
+        ? Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xfe]), Buffer.from(`Photo of ${word}`)])
+        : Buffer.from(`%PDF-1.4\n% ${kind} of ${word}\n%%EOF\n`));
+    const mimeType = photo ? 'image/jpeg' : 'application/pdf';
+    await storage.put(storageKey, body, mimeType);
+    return client.document.create({
+      data: {
+        ...own,
+        ...target,
+        kind,
+        name,
+        storageKey,
+        sizeBytes: body.length,
+        mimeType,
+        caption: photo ? `View of ${word}` : null,
+        ...over,
+      },
+    });
+  };
+
   const start = async (leaseId: string) => {
     await activateLease(organizationId, leaseId, client);
     return sendLeaseForSignature(organizationId, leaseId, client, {
@@ -343,6 +383,7 @@ export async function completeLandlord(
   });
   const draft = await written(units.draft, people.dana, first(1));
   const sent = await written(units.sent, people.sam, first(1));
+  const pool = await file({ leaseId: sent }, 'ADDENDUM');
   const waiting = await start(sent);
   const ending = await rented(units.ending, people.eve, [first(-10), eve(2)]);
   const over = await rented(units.over, people.olga, [first(-14), eve(-2)], { term: 'FIXED' });
@@ -688,45 +729,7 @@ export async function completeLandlord(
     },
   });
 
-  // Files. What is in them has the word as well.
-  const storage = createStorageAdapter();
-  const file = async (
-    target:
-      | { leaseId: string }
-      | { propertyId: string }
-      | { unitId: string }
-      | { expenseId: string }
-      | { conditionEntryId: string }
-      | { depositDeductionId: string },
-    kind: 'LEASE' | 'ID' | 'PHOTO' | 'RECEIPT',
-    over: Partial<Prisma.DocumentUncheckedCreateInput> = {},
-    picture?: Buffer,
-  ) => {
-    const [[key, id]] = Object.entries(target);
-    const photo = kind === 'PHOTO';
-    const name = `${kind.toLowerCase()} ${word}.${photo ? 'jpg' : 'pdf'}`;
-    const storageKey = `org/${organizationId}/${key.slice(0, -2)}/${id}/${randomUUID()}-${name}`;
-    const body =
-      picture ??
-      (photo
-        ? Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xfe]), Buffer.from(`Photo of ${word}`)])
-        : Buffer.from(`%PDF-1.4\n% ${kind} of ${word}\n%%EOF\n`));
-    const mimeType = photo ? 'image/jpeg' : 'application/pdf';
-    await storage.put(storageKey, body, mimeType);
-    return client.document.create({
-      data: {
-        ...own,
-        ...target,
-        kind,
-        name,
-        storageKey,
-        sizeBytes: body.length,
-        mimeType,
-        caption: photo ? `View of ${word}` : null,
-        ...over,
-      },
-    });
-  };
+  // Files.
   const paper = await file({ leaseId: signed }, 'LEASE');
   const idCard = await file({ leaseId: signed }, 'ID');
   const cover = await file({ propertyId: court }, 'PHOTO', { isCover: true, sortOrder: 0 });
@@ -1101,6 +1104,7 @@ export async function completeLandlord(
     mortgage,
     file: {
       lease: paper.id,
+      pool: pool.id,
       id: idCard.id,
       cover: cover.id,
       photo: photo.id,

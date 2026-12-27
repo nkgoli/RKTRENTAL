@@ -1,18 +1,19 @@
 .media { display: grid; gap: 24px; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px; }
-.photo { min-width: 0; overflow: hidden; border: 1px solid var(--rr-border); border-radius: 8px; background: var(--design-surface); }
+.photo { display: grid; grid-template-rows: auto 1fr; min-width: 0; overflow: hidden; border: 1px solid var(--rr-border); border-radius: 8px; background: var(--design-surface); }
 .thumbnail { position: relative; width: 100%; min-height: 110px; aspect-ratio: 4 / 3; background: var(--design-background); }
 .thumbnail img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .placeholder { display: grid; place-items: center; width: 100%; height: 100%; padding: 16px; text-align: center; color: var(--design-muted); font-size: 12px; }
 .cover { position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 7px; background: var(--design-surface); color: var(--design-primary); box-shadow: var(--rr-card-shadow); font-size: 11px; font-weight: 700; }
-.photoFooter { display: grid; gap: 8px; padding: 10px; }
+/* A long name moves no button out of its line. */
+.photoFooter { display: grid; align-content: space-between; gap: 8px; padding: 10px; }
 .photoName { overflow-wrap: anywhere; font-size: 13px; font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.actions button { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; min-width: 36px; padding: 5px 8px; border: 1px solid var(--rr-ring); border-radius: 9px; background: var(--design-surface); color: var(--design-primary); font: 600 12px/1.2 var(--design-font); cursor: pointer; }
+.actions > button, .more.more > :global(.icon-btn) { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; min-width: 36px; padding: 5px 8px; border: 1px solid var(--rr-ring); border-radius: 9px; background: var(--design-surface); color: var(--design-primary); font: 600 12px/1.2 var(--design-font); cursor: pointer; }
 /* At the end of every photo, whatever stands before it. */
-.actions button.remove { margin-left: auto; padding: 0; color: var(--design-danger); }
-.actions button:disabled { opacity: .4; cursor: default; }
-.actions button:focus-visible { outline: 3px solid var(--design-primary); outline-offset: 2px; }
+.actions > .more { margin-left: auto; }
+.actions > button:disabled { opacity: .4; cursor: default; }
+.actions > button:focus-visible { outline: 3px solid var(--design-primary); outline-offset: 2px; }
 .empty { grid-column: 1 / -1; color: var(--design-muted); font-size: 13px; }
 .media h4 { margin: 0 0 8px; font-size: 14px; }
 .upload { display: grid; gap: 12px; border: 1px dashed var(--rr-border-strong); border-radius: 8px; padding: 16px; background: var(--design-background); }
@@ -25,7 +26,7 @@
 /* Two rows of equal buttons on every photo. */
 @media (max-width: 640px), (pointer: coarse) {
   .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .actions button { min-height: 44px; padding-inline: 2px; }
-  .actions button.remove { margin-left: 0; }
-  .actions:not(:has(> :nth-child(3))) button { grid-column: 1 / -1; }
+  .actions > button, .actions > .more > :global(.icon-btn) { width: 100%; min-height: 44px; padding-inline: 2px; }
+  .actions > .more { margin-left: 0; }
+  .actions:not(:has(> :nth-child(3))) > * { grid-column: 1 / -1; }
 }

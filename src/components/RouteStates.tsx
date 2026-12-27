@@ -41,6 +41,8 @@ export function EmptyState({
     );
   }
   const Heading = headingLevel === 1 ? 'h1' : headingLevel === 3 ? 'h3' : 'h2';
+  // The router would change the address without a word, and what waits for `#upload` would stay shut.
+  const Way = href?.startsWith('#') ? 'a' : Link;
 
   return (
     <section className={styles.empty}>
@@ -50,9 +52,9 @@ export function EmptyState({
       {action && href && (
         <WayTo page={href}>
           <div className={styles.actions}>
-            <Link className={`btn btn-${variant}`} href={href}>
+            <Way className={`btn btn-${variant}`} href={href}>
               {action}
-            </Link>
+            </Way>
           </div>
         </WayTo>
       )}

@@ -1,6 +1,15 @@
 'use client';
 
-import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { Icon } from '../shell/Icons';
 import { cx } from './cx';
 
@@ -98,6 +107,7 @@ export function RowMenu({
   align = 'end',
   closes = false,
   className,
+  ref,
 }: {
   label?: string;
   children: ReactNode;
@@ -105,6 +115,8 @@ export function RowMenu({
   /** Its buttons open something outside of it, so it is gone as soon as one is pressed. */
   closes?: boolean;
   className?: string;
+  /** The button that opens it. */
+  ref?: Ref<HTMLButtonElement>;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -115,6 +127,7 @@ export function RowMenu({
   /** Set when a dialog inside the menu was confirmed: close once that dialog is gone. */
   const confirmed = useRef(false);
   const panelId = useId();
+  useImperativeHandle(ref, () => trigger.current!, []);
 
   const show = (focus: 'first' | 'last' | null) => {
     focusOnOpen.current = focus;

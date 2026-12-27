@@ -13,7 +13,10 @@ export type AgreementAddendum = {
 
 export const sha256 = (body: Uint8Array) => createHash('sha256').update(body).digest('hex');
 
-/** Called with the lease lock held. Names typed into the wizard are not stored files. */
+/**
+ * The files that go out with a lease, without those a manager left out. Called with the lease lock held.
+ * Names typed into the wizard are not stored files.
+ */
 export async function snapshotAddendums(
   tx: Prisma.TransactionClient,
   organizationId: string,
@@ -21,7 +24,7 @@ export async function snapshotAddendums(
   freeze = false,
 ): Promise<AgreementAddendum[]> {
   const documents = await tx.document.findMany({
-    where: { organizationId, leaseId, kind: 'ADDENDUM' },
+    where: { organizationId, leaseId, kind: 'ADDENDUM', leftOutAt: null },
     orderBy: { id: 'asc' },
   });
   const result: AgreementAddendum[] = [];

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Fragment } from 'react';
+import { FileMenu } from '@/components/files/FileMenu';
 import { statusTones } from '@/components/maintenance/editor-view';
 import { paymentPill, toPaymentView } from '@/components/payments/ledger-view';
 import { PaymentMenu, RefundEdit } from '@/components/payments/PaymentMenu';
@@ -38,6 +39,8 @@ import { listTenantRequests } from '@/lib/maintenance';
 import { statusLabels } from '@/lib/maintenance/editor';
 import { maintenanceFormHref } from '@/lib/maintenance/navigation';
 import { inboxPath } from '@/lib/messages/core';
+import { fileEntry } from '@/lib/storage/acts';
+import { kindLabel } from '@/lib/storage/kinds';
 import { listedFor } from '@/lib/storage/lists';
 import { formatBytes, formatDate, formatMoney, initials } from '@/lib/tenants/format';
 import { lastHome, stayOf, whileOn } from '@/lib/tenants/own-leases';
@@ -626,7 +629,7 @@ export default async function TenantDetailPage({
             </Card>
           )}
 
-          <Card id="tenant-documents" className={styles.stack}>
+          <Card id="tenant-documents" className={styles.stack} data-files tabIndex={-1}>
             <div className="card-header">
               <h2>Documents</h2>
               {documentCount > 0 && (
@@ -651,7 +654,7 @@ export default async function TenantDetailPage({
                       <small>
                         <Dots
                           items={[
-                            doc.kind.toLowerCase(),
+                            kindLabel(doc.kind),
                             formatDate(doc.createdAt),
                             formatBytes(doc.sizeBytes),
                           ]}
@@ -665,6 +668,7 @@ export default async function TenantDetailPage({
                       <Button href={`/api/files/${doc.id}/download`} variant="secondary" size="sm">
                         Download
                       </Button>
+                      <FileMenu file={fileEntry(doc)!} className={styles.fileMenu} />
                     </div>
                   </div>
                 ))}

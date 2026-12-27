@@ -11,6 +11,7 @@ import { isOneDocument, storedDraft } from '@/lib/lease-create/lease-terms';
 import type { WizardDraft } from '@/lib/lease-create/types';
 import { renewedLeaseId } from '@/lib/leases/core';
 import type { LeaseDetail } from '@/lib/leases/queries';
+import { goesOut } from '@/lib/storage/acts';
 import type { SignatureSummary } from './lease-view';
 
 /** The lease as it was last sent. One the lease no longer matches is marked as replaced. */
@@ -108,7 +109,7 @@ export function leasePaper(
     wizard: raw,
     parties: lease.tenants.map(({ tenant }) => ({ role: 'TENANT', expectedName: tenant.name })),
     addendums: lease.documents
-      .filter(({ kind }) => kind === 'ADDENDUM')
+      .filter(goesOut)
       .map(({ id, name, mimeType }) => ({ documentId: id, name, mimeType })),
   });
   return document.terms.length ? { kind: 'stored', document } : null;
@@ -176,7 +177,7 @@ export function printedLease(
           .join(''),
       })),
     addendums: documents
-      .filter(({ kind }) => kind === 'ADDENDUM')
+      .filter(goesOut)
       .map(({ id, name, mimeType }) => ({ id, name, mimeType, sha256: '' })),
   };
 }

@@ -57,6 +57,8 @@ const KEPT_BY: Record<FileTarget['kind'], readonly Area[]> = {
   message: ['LEASING'],
   rule: ['LEASING'],
 };
+export const keepsFiles = (actor: FileActor, at: FileTarget['kind']): boolean =>
+  actor.role !== 'HELPER' || may(actor, ...KEPT_BY[at]);
 
 /** Whose work a file belongs to. What a home looks like, everybody on the team sees. */
 function areasOf(doc: StoredDocument): readonly Area[] {
@@ -67,13 +69,16 @@ function areasOf(doc: StoredDocument): readonly Area[] {
   return doc.leaseId || doc.kind !== 'PHOTO' ? ['LEASING'] : AREAS;
 }
 
-/** What is kept from somebody, although they see others at the same place. */
-export const hiddenFrom = (actor: FileActor, doc: StoredDocument): boolean =>
+/** What is never theirs to see, although others at the same place are. */
+const keptFrom = (actor: FileActor, doc: StoredDocument): boolean =>
   actor.role === 'HELPER'
     ? !may(actor, ...areasOf(doc))
     : // Documents are attached to a shared lease, so ID files cannot be safely exposed to
       // co-tenants until the schema records which tenant uploaded each one.
       actor.role === 'TENANT' && doc.kind === 'ID';
+/** What isn't listed for somebody. An addendum that was left out is no part of their lease any more. */
+export const hiddenFrom = (actor: FileActor, doc: StoredDocument): boolean =>
+  keptFrom(actor, doc) || (actor.role === 'TENANT' && Boolean(doc.leftOutAt));
 
 /** Pure rule over a TargetLookup — the unit-tested core. */
 export function createFileAccess(lookup: TargetLookup): FileAccess {
@@ -156,11 +161,12 @@ export function createFileAccess(lookup: TargetLookup): FileAccess {
     lookup.signedFileExists({ documentId, organizationId, tenantId: tenantId! });
   return {
     async canAccessTarget(actor, target) {
-      if (actor.role === 'HELPER' && !may(actor, ...KEPT_BY[target.kind])) return false;
-      return isTheirs(actor, target);
+      return keepsFiles(actor, target.kind) && isTheirs(actor, target);
     },
     async canAccessDocument(actor, doc) {
-      if (doc.organizationId !== actor.organizationId || hiddenFrom(actor, doc)) return false;
+      if (doc.organizationId !== actor.organizationId || keptFrom(actor, doc)) return false;
+      // What they signed with an earlier version stays open to them.
+      if (hiddenFrom(actor, doc)) return isSigned(actor, doc);
       if (doc.leaseId)
         return (
           (await isTheirs(actor, { kind: 'lease', id: doc.leaseId })) || (await isSigned(actor, doc))

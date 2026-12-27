@@ -200,7 +200,8 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   its address where that is shown. The rent is `Unit.listedRent`.
 - A photo in a listing is a copy (`src/lib/storage/pictures.ts`): upright, 640 and 1600 pixels wide and
   without what the camera wrote into it, such as where it was taken. It has an address of its own and
-  goes when the photo it was made from is deleted. Files of the app still need a login.
+  goes when the photo it was made from is deleted, or put where it no longer shows this home. Files of
+  the app still need a login.
 - A question (`ListingQuestion`) counts once a day per person and text, five a day per person and forty
   per home. Today and Leasing show it until it is answered.
 - **Apply** makes an ordinary invitation with `createdBy: 'listing'` (`apply.ts`) and emails its link,

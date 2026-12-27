@@ -24,6 +24,10 @@ export function isRestrictedDocument(file: Pick<LibraryDocument, 'kind'>) {
   return file.kind === 'ID';
 }
 
+/** An addendum that went out with a lease before, and stays out of its next version. */
+export const isLeftOut = ({ entry }: Pick<LibraryDocument, 'entry'>) =>
+  entry?.acts.leave === 'back';
+
 /**
  * A file counts as signed only when an executed agreement pins it. File kind and name are never
  * signing proof.
@@ -64,7 +68,8 @@ export type LeaseFileSections = {
 export function leaseFileSections(files: LibraryDocument[]): LeaseFileSections {
   const sections: LeaseFileSections = { agreement: [], addendums: [], inspections: [], other: [] };
   for (const file of files) {
-    if (file.kind === 'LEASE') sections.agreement.push(file);
+    if (isLeftOut(file)) sections.other.push(file);
+    else if (file.kind === 'LEASE') sections.agreement.push(file);
     else if (file.kind === 'ADDENDUM' || file.kind === 'DISCLOSURE') sections.addendums.push(file);
     else if (file.kind === 'INSPECTION' || file.kind === 'ID') sections.inspections.push(file);
     else sections.other.push(file);

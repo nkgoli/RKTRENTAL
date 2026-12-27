@@ -149,7 +149,7 @@ for (const width of [1280, 390]) {
       await expect(card(page, 'Lease agreement')).toContainText('The signed deposit is $1,850.');
     });
 
-    test('files are checked, uploaded, renamed, downloaded and deleted', async ({ page }) => {
+    test('files are checked, uploaded, corrected, downloaded and deleted', async ({ page }) => {
       await signInTo(page, route('active', 'documents'));
       const uploader = card(page, 'Upload lease document');
       const input = uploader.getByLabel('Choose files');
@@ -190,19 +190,22 @@ for (const width of [1280, 390]) {
         .getAttribute('href');
 
       await page.getByRole('button', { name: `More for ${name}` }).click();
-      await page.getByRole('button', { name: 'Rename', exact: true }).click();
-      const rename = page.getByRole('dialog', { name: 'Rename file' });
-      const title = rename.getByRole('textbox', { name: 'Name' });
+      await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+      const edit = page.getByRole('dialog', { name: 'Edit file' });
+      const title = edit.getByRole('textbox', { name: 'Name' });
       await expect(title).toBeFocused();
       await title.fill('   ');
       await title.press('Enter');
-      await expect(rename.getByRole('alert')).toHaveText('Enter a document name.');
+      await expect(edit.getByRole('alert')).toHaveText('Enter a name.');
       await expect(title).toHaveAttribute('aria-invalid', 'true');
       const long = `Review-${width}-${'LongDocumentTitle'.repeat(9)}.pdf`;
       await title.fill(long);
+      await edit.getByLabel('Type').selectOption('Addendum');
       await title.press('Enter');
-      await expect(rename).toBeHidden();
-      await expect(row(long)).toBeVisible();
+      await expect(edit).toBeHidden();
+      await expect(
+        page.getByRole('region', { name: 'Addendums' }).getByRole('article'),
+      ).toContainText(long);
       const more = page.getByRole('button', { name: `More for ${long}` });
       await expect(more).toBeFocused();
       await fits(page);
@@ -217,7 +220,7 @@ for (const width of [1280, 390]) {
       await page.route(endpoint, (request) => request.fulfill({ status: 500, body: 'No' }));
       await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
       await expect(confirm.getByRole('alert')).toHaveText(
-        'The file could not be deleted. Please try again.',
+        'The file could not be deleted. Try again.',
       );
       await page.unroute(endpoint);
       await confirm.getByRole('button', { name: 'Delete', exact: true }).click();

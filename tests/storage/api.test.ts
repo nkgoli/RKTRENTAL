@@ -64,6 +64,7 @@ let POST: typeof import('../../src/app/api/files/route').POST;
 let GET: typeof import('../../src/app/api/files/route').GET;
 let previewGET: typeof import('../../src/app/api/files/[id]/preview/route').GET;
 let downloadGET: typeof import('../../src/app/api/files/[id]/download/route').GET;
+let PATCH: typeof import('../../src/app/api/files/[id]/route').PATCH;
 
 beforeAll(async () => {
   const dir = await mkdtemp(path.join(process.cwd(), 'tests/storage/.tmp-api-'));
@@ -75,6 +76,7 @@ beforeAll(async () => {
   ({ POST, GET } = await import('../../src/app/api/files/route'));
   previewGET = (await import('../../src/app/api/files/[id]/preview/route')).GET;
   downloadGET = (await import('../../src/app/api/files/[id]/download/route')).GET;
+  ({ PATCH } = await import('../../src/app/api/files/[id]/route'));
 });
 
 describe('files API (route handlers, in-memory repo + local storage)', () => {
@@ -110,6 +112,52 @@ describe('files API (route handlers, in-memory repo + local storage)', () => {
     });
     expect(download.headers.get('content-disposition')).toContain('attachment');
     expect(Buffer.from(await download.arrayBuffer()).equals(Buffer.from(PDF))).toBe(true);
+  });
+  it('changes what a file is, and says which field is wrong', async () => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({ targetType: 'unit', targetId: 'unit-1' }))
+      form.set(name, value);
+    form.set('file', new File([Buffer.from(JPG)], 'IMG_1.jpg', { type: 'image/jpeg' }));
+    const created = await POST(
+      new Request('http://test/api/files', { method: 'POST', body: form }),
+    );
+    const { file } = (await created.json()) as { file: { id: string } };
+    const change = async (body: unknown, id = file.id) => {
+      const answer = await PATCH(
+        new Request('http://test/api/files/x', { method: 'PATCH', body: JSON.stringify(body) }),
+        { params: Promise.resolve({ id }) },
+      );
+      return [answer.status, await answer.json()];
+    };
+    expect(await change({ kind: 'PHOTO', caption: '  The   door ', name: 'Door' })).toEqual([
+      200,
+      {
+        file: expect.objectContaining({
+          ...{ id: file.id, unitId: 'unit-1', leaseId: null, mimeType: 'image/jpeg' },
+          ...{ kind: 'PHOTO', caption: 'The door', name: 'Door.jpg', leftOut: false },
+        }),
+      },
+    ]);
+    // Without words it has no caption, and of a paper nobody asks for one.
+    const caption = (value: unknown) => ({ file: expect.objectContaining({ caption: value }) });
+    expect(await change({ caption: ' ' })).toEqual([200, caption(null)]);
+    expect(await change({ caption: 'Door', kind: 'OTHER' })).toEqual([200, caption(null)]);
+    expect(await change({ caption: 'x'.repeat(201), kind: 'PHOTO' })).toEqual([
+      400,
+      { error: 'Use 200 characters or fewer.', code: 'VALIDATION', field: 'caption' },
+    ]);
+    expect(await change({ targetType: 'lease', targetId: 'lease-9' })).toEqual([
+      403,
+      { error: 'Choose another place.', code: 'FORBIDDEN', field: 'target' },
+    ]);
+    expect(await change({ targetType: 'lease', targetId: 'lease-1' })).toEqual([
+      200,
+      { file: expect.objectContaining({ leaseId: 'lease-1', unitId: null, propertyId: null }) },
+    ]);
+    expect(await change({ name: 'Door' }, 'doc-none')).toEqual([
+      404,
+      { error: 'File not found', code: 'NOT_FOUND' },
+    ]);
   });
   it('rejects a disallowed type through the API with 400', async () => {
     const form = new FormData();

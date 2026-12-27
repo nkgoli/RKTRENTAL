@@ -5,7 +5,7 @@ import { getStorage } from '@/lib/storage/config';
 import { webPictures } from '@/lib/storage/pictures';
 import { removeStored } from '@/lib/storage/remove';
 import { listWorkspacePhotos } from '@/lib/storage/service';
-import type { StorageAdapter } from '@/lib/storage/types';
+import type { FileTarget, StorageAdapter } from '@/lib/storage/types';
 import { ListingError, PHOTO_WIDTHS, type PhotoSize } from './core';
 
 /** The photos of a listing. They are copies, so nothing else of a landlord's files is ever public. */
@@ -80,6 +80,33 @@ export const removeCopies = (
   ids: readonly string[],
   storage?: Pick<Storage, 'delete'>,
 ) => removeStored(keysOf(organizationId, ids), storage && ((key) => storage.delete(key)));
+
+/**
+ * Takes a photo out of the listings it no longer belongs in, now that it shows another place, or none. A
+ * listing shows its home and that home's building. Gives the copies that go with it.
+ */
+export async function leaveListings(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  documentId: string,
+  place: FileTarget | null,
+): Promise<string[]> {
+  const shown = await tx.listingPhoto.findMany({
+    where: { organizationId, documentId },
+    select: {
+      id: true,
+      listing: { select: { unitId: true, unit: { select: { propertyId: true } } } },
+    },
+  });
+  const stays = {
+    unit: ({ listing }: (typeof shown)[number]) => listing.unitId === place?.id,
+    property: ({ listing }: (typeof shown)[number]) => listing.unit.propertyId === place?.id,
+  };
+  const isStill = place?.kind === 'unit' || place?.kind === 'property' ? stays[place.kind] : null;
+  const gone = shown.filter((photo) => !isStill?.(photo)).map(({ id }) => id);
+  await tx.listingPhoto.deleteMany({ where: { id: { in: gone } } });
+  return keysOf(organizationId, gone);
+}
 
 /** The copies of a photo that is about to be deleted. They go with it. */
 export async function copiesOf(

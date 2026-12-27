@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { may } from '@/lib/auth/areas';
 import type { FileAccess } from './access';
 import { assertDocumentAccess, assertTargetAccess, hiddenFrom } from './access';
+import { actsOn } from './acts';
 import type {
   DocumentKindValue,
   FileActor,
@@ -12,6 +13,15 @@ import type {
   StoredDocument,
 } from './types';
 import { forbiddenError, notFoundError, StorageError, validationError } from './types';
+import {
+  changeDocument,
+  planChange,
+  SENT,
+  withReferences,
+  type FileChange,
+  type FilePatch,
+} from './change';
+import { galleryOf, HOLDS, heldBy, lastPlace, lockPhotos } from './gallery';
 import { removeStored } from './remove';
 import { sanitizeFileName, validateUpload, validateUploadMeta } from './validation';
 import {
@@ -29,6 +39,12 @@ export interface DocumentRepository {
   findByStorageKey(orgId: string, storageKey: string): Promise<StoredDocument | null>;
   delete(id: string): Promise<void>;
   deleteWithStorage?(document: StoredDocument, removeBytes: () => Promise<void>): Promise<void>;
+  /** Changes what a file is, planned once more from what it is by then (`change.ts`). */
+  change(
+    document: StoredDocument,
+    plan: (document: StoredDocument) => FilePatch,
+    limitOf: (target: FileTarget) => number | null,
+  ): Promise<StoredDocument>;
   /** Optional fast photo count; falls back to listByTarget when omitted. */
   countPhotos?(orgId: string, target: FileTarget): Promise<number>;
   /**
@@ -52,18 +68,6 @@ export interface DocumentRepository {
   /** Optional transactional cover switch; must leave exactly one cover per target. */
   setCover?(orgId: string, target: FileTarget, documentId: string): Promise<StoredDocument[]>;
 }
-
-/** What holds the files of a kind of target. */
-const HOLDS = {
-  lease: 'leaseId',
-  property: 'propertyId',
-  unit: 'unitId',
-  expense: 'expenseId',
-  condition: 'conditionEntryId',
-  deduction: 'depositDeductionId',
-  message: 'messageId',
-  rule: 'houseRuleId',
-} as const satisfies Record<FileTarget['kind'], keyof StoredDocument>;
 
 export function targetMatches(doc: StoredDocument, target: FileTarget): boolean {
   return doc[HOLDS[target.kind]] === target.id;
@@ -515,15 +519,33 @@ export class FileService {
     if (!obj) throw notFoundError('File content not found');
     return { document, body: obj.body, signedUrl: null };
   }
-  async delete(actor: FileActor, id: string): Promise<void> {
-    if (actor.role !== 'MANAGER' && actor.role !== 'HELPER')
-      throw new StorageError('Forbidden', 'FORBIDDEN', 403);
+  /** A file for somebody who may change it or take it away. A helper may look at more than that. */
+  async getOwnDocument(actor: FileActor, id: string): Promise<StoredDocument> {
+    if (actor.role !== 'MANAGER' && actor.role !== 'HELPER') throw forbiddenError();
     const document = await this.getDocument(actor, id);
-    // A helper may look at more than they may take away.
     if (actor.role === 'HELPER')
       await assertTargetAccess(this.access, actor, targetOf(document));
-    if (document.agreementFiles?.length)
-      throw new StorageError('Agreement documents must be retained', 'FORBIDDEN', 403);
+    return document;
+  }
+  /** Calls a file something else, puts it somewhere else, or keeps it out of its lease. */
+  async change(actor: FileActor, id: string, change: FileChange): Promise<StoredDocument> {
+    const document = await this.getOwnDocument(actor, id);
+    const now = new Date();
+    const patch = planChange(document, change, now);
+    if (patch.kind) assertUploadAllowed(actor, patch.kind);
+    if (change.target && !(await this.access.canAccessTarget(actor, change.target)))
+      throw new StorageError('Choose another place.', 'FORBIDDEN', 403, 'target');
+    if (!Object.keys(patch).length) return document;
+    return this.repo.change(
+      document,
+      (current) => planChange(current, change, now),
+      (target) => photoLimitForTarget(target, this.env),
+    );
+  }
+  async delete(actor: FileActor, id: string): Promise<void> {
+    const document = await this.getOwnDocument(actor, id);
+    const { sentWith } = actsOn(document);
+    if (sentWith) throw forbiddenError(SENT[sentWith]);
     if (document.conditionEntryId)
       throw new StorageError('Remove this photo where the condition is', 'FORBIDDEN', 403);
     if (document.messageId)
@@ -544,29 +566,12 @@ export async function createPrismaFileService(): Promise<FileService> {
     import('./access'),
     import('./config'),
   ]);
-  const targetWhere = (orgId: string, target: FileTarget) => ({
-    organizationId: orgId,
-    [HOLDS[target.kind]]: target.id,
-  });
-  const galleryPhotoWhere = (target: FileTarget) =>
-    target.kind === 'lease' ? {} : { maintenancePhoto: { is: null as null } };
   const visibleTargetWhere = (orgId: string, target: FileTarget) => ({
-    ...targetWhere(orgId, target),
+    ...heldBy(orgId, target),
     ...(target.kind === 'lease' ? {} : {
       OR: [{ kind: { not: 'PHOTO' as const } }, { maintenancePhoto: { is: null as null } }],
     }),
   });
-  const agreementInclude = {
-    maintenancePhoto: { select: { id: true } },
-    depositLetterOf: { select: { id: true } },
-    agreementFiles: {
-      include: {
-        agreement: {
-          select: { version: true, signedAt: true, supersededAt: true, archiveStatus: true },
-        },
-      },
-    },
-  } as const;
   /** What a deposit paid for keeps its files once its tenants have been told. */
   const holdOpen = async (tx: Prisma.TransactionClient, deductionId: string) => {
     const [found] = await tx.$queryRaw<{ sentAt: Date | null }[]>`
@@ -587,7 +592,7 @@ export async function createPrismaFileService(): Promise<FileService> {
       return { ...row, sizeBytes: Number(row.sizeBytes) };
     },
     async countPhotos(orgId, target) {
-      return db.document.count({ where: { ...targetWhere(orgId, target), kind: 'PHOTO', ...galleryPhotoWhere(target) } });
+      return db.document.count({ where: galleryOf(orgId, target) });
     },
     async createPhotoWithinLimit(input, max) {
       const { agreementFiles: _references, ...data } = input;
@@ -597,20 +602,11 @@ export async function createPrismaFileService(): Promise<FileService> {
         : input.unitId
           ? { kind: 'unit', id: input.unitId }
           : { kind: 'lease', id: input.leaseId ?? '' };
-      const lockKey = `photo-target:${input.organizationId}:${target.kind}:${target.id}`;
       const row = await db.$transaction(async (tx) => {
         // Serialize concurrent photo inserts for this target across processes;
         // the count and insert below then cannot race past the limit.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
-        const where = { ...targetWhere(input.organizationId, target), kind: 'PHOTO' as const, ...galleryPhotoWhere(target) };
-        const used = await tx.document.count({ where });
-        assertPhotoWithinLimit(target, used, max);
-        const top = await tx.document.findFirst({
-          where,
-          orderBy: { sortOrder: 'desc' },
-          select: { sortOrder: true },
-        });
-        const sortOrder = top?.sortOrder != null ? top.sortOrder + 1 : used;
+        await lockPhotos(tx, input.organizationId, target);
+        const sortOrder = await lastPlace(tx, input.organizationId, target, max);
         return tx.document.create({
           data: { ...data, sortOrder, sizeBytes: BigInt(input.sizeBytes) },
         });
@@ -620,7 +616,7 @@ export async function createPrismaFileService(): Promise<FileService> {
     async listByTarget(orgId, target) {
       const rows = await db.document.findMany({
         where: visibleTargetWhere(orgId, target),
-        include: agreementInclude,
+        include: withReferences,
         orderBy: [
           { isCover: 'desc' },
           { sortOrder: { sort: 'asc', nulls: 'last' } },
@@ -634,13 +630,10 @@ export async function createPrismaFileService(): Promise<FileService> {
       return { ...row, sizeBytes: Number(row.sizeBytes) };
     },
     async reorderPhotos(orgId, target, orderedIds) {
-      const where = { ...targetWhere(orgId, target), ...galleryPhotoWhere(target) };
+      const where = galleryOf(orgId, target);
       const rows = await db.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`photo-target:${orgId}:${target.kind}:${target.id}`}))`;
-        const existing = await tx.document.findMany({
-          where: { ...where, kind: 'PHOTO' },
-          select: { id: true, kind: true },
-        });
+        await lockPhotos(tx, orgId, target);
+        const existing = await tx.document.findMany({ where, select: { id: true } });
         if (existing.length !== orderedIds.length || existing.some((r) => !orderedIds.includes(r.id)))
           throw validationError('orderedIds must include every photo on this target');
         for (const [index, id] of orderedIds.entries())
@@ -650,19 +643,12 @@ export async function createPrismaFileService(): Promise<FileService> {
       return rows.map((r) => ({ ...r, sizeBytes: Number(r.sizeBytes) }));
     },
     async setCover(orgId, target, documentId) {
-      const where = { ...targetWhere(orgId, target), ...galleryPhotoWhere(target) };
+      const where = galleryOf(orgId, target);
       const rows = await db.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`photo-target:${orgId}:${target.kind}:${target.id}`}))`;
-        const doc = await tx.document.findFirst({
-          where: { ...where, id: documentId },
-          select: { id: true, kind: true },
-        });
-        if (!doc || doc.kind !== 'PHOTO')
+        await lockPhotos(tx, orgId, target);
+        if (!(await tx.document.count({ where: { ...where, id: documentId } })))
           throw validationError('Photo does not belong to this target');
-        await tx.document.updateMany({
-          where: { ...where, kind: 'PHOTO', isCover: true },
-          data: { isCover: false },
-        });
+        await tx.document.updateMany({ where: { ...where, isCover: true }, data: { isCover: false } });
         await tx.document.update({ where: { id: documentId }, data: { isCover: true } });
         return tx.document.findMany({ where });
       });
@@ -671,32 +657,34 @@ export async function createPrismaFileService(): Promise<FileService> {
     async findById(orgId, id) {
       const row = await db.document.findFirst({
         where: { id, organizationId: orgId },
-        include: agreementInclude,
+        include: withReferences,
       });
       return row ? { ...row, sizeBytes: Number(row.sizeBytes) } : null;
     },
     async findByStorageKey(orgId, storageKey) {
       const row = await db.document.findFirst({
         where: { storageKey, organizationId: orgId },
-        include: agreementInclude,
+        include: withReferences,
       });
       return row ? { ...row, sizeBytes: Number(row.sizeBytes) } : null;
     },
     async delete(id) {
       await db.document.delete({ where: { id } });
     },
+    change: (document, plan, limitOf) => changeDocument(db, document, plan, limitOf),
     async deleteWithStorage(document, removeBytes) {
       const { copiesOf } = await import('@/lib/listings/photos');
       const copies = await db.$transaction(async (tx) => {
         if (document.leaseId)
           await tx.$queryRaw`SELECT "id" FROM "Lease" WHERE "id" = ${document.leaseId} FOR UPDATE`;
         const references = await tx.leaseAgreementFile.count({ where: { documentId: document.id } });
-        if (references)
-          throw new StorageError('Agreement documents must be retained', 'FORBIDDEN', 403);
+        if (references) throw forbiddenError(SENT.lease);
         if (document.depositDeductionId) await holdOpen(tx, document.depositDeductionId);
         if (await tx.depositReturn.count({ where: { letterId: document.id } }))
-          throw new StorageError('A deposit statement that was sent must be retained', 'FORBIDDEN', 403);
+          throw forbiddenError(SENT.statement);
         const shown = await copiesOf(tx, document.organizationId, document.id);
+        // A repair doesn't keep the record of a photo that is gone.
+        await tx.maintenancePhoto.deleteMany({ where: { documentId: document.id } });
         await removeBytes();
         await tx.document.delete({ where: { id: document.id } });
         return shown;

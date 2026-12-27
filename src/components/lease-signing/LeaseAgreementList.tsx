@@ -106,7 +106,10 @@ export async function leaseAgreements(session: AuthSession, client: PrismaClient
         omit: { snapshot: true },
         include: { parties: true },
       },
-      documents: { where: { agreementFiles: { some: {} } }, orderBy: { createdAt: 'desc' } },
+      documents: {
+        where: { agreementFiles: { some: {} }, leftOutAt: null },
+        orderBy: { createdAt: 'desc' },
+      },
     },
     orderBy: { startDate: 'desc' },
   });

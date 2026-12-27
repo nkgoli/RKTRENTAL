@@ -9,6 +9,7 @@ import {
   type LeaseTermName,
 } from '@/lib/leases/current';
 import type { MailStatus } from '@/lib/mail/status';
+import type { FileEntry } from '@/lib/storage/acts';
 import type { LeasePerson } from './LeasePeople';
 
 const DAY = 86_400_000;
@@ -328,13 +329,17 @@ export const DOCUMENT_GROUPS: { key: DocumentGroupKey; title: string }[] = [
 
 /**
  * A lease document's group in the Lease documents card. Only the executed agreement is "Signed
- * agreement"; other uploads of kind LEASE stay with the other lease files.
+ * agreement"; other uploads of kind LEASE stay with the other lease files, and so does an addendum that
+ * was left out.
  */
-export function documentGroup(kind: string, signed = false): DocumentGroupKey {
-  const k = kind.toUpperCase();
+export function documentGroup({
+  kind,
+  signed,
+  acts,
+}: Pick<FileEntry, 'kind' | 'acts'> & { signed?: boolean }): DocumentGroupKey {
   if (signed) return 'signed';
-  if (k === 'ADDENDUM') return 'addendums';
-  if (k === 'INSPECTION' || k === 'ID') return 'inspections';
+  if (kind === 'ADDENDUM' && acts.leave !== 'back') return 'addendums';
+  if (kind === 'INSPECTION' || kind === 'ID') return 'inspections';
   return 'other';
 }
 
@@ -365,7 +370,7 @@ export function lateLine(
 }
 
 /** Document kinds whose files carry personal identity data. */
-export const isRestrictedKind = (kind: string) => kind.toUpperCase() === 'ID';
+export const isRestrictedKind = (kind: string) => kind === 'ID';
 
 type OnLease = {
   tenantId: string;

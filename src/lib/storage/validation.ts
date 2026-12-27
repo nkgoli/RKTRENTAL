@@ -13,6 +13,34 @@ export function sanitizeFileName(fileName: string): string {
     .slice(0, 180);
   return cleaned || 'file';
 }
+/** The longest name a file can have. */
+export const MAX_NAME = 180;
+export const MAX_CAPTION = 200;
+
+/**
+ * A name typed by hand. Every language's letters are fine in it. It keeps an ending that says what the
+ * file is, or programs on the other side wouldn't know how to open it.
+ */
+export function typedFileName(
+  typed: string,
+  { name, mimeType }: { name: string; mimeType: string },
+): string {
+  const words = typed
+    .replace(/[\\/]+/g, '-')
+    // Neither line breaks nor marks that turn the direction of what follows.
+    .replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]+/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  const own = Object.values(ALLOWED_TYPES).find(({ canonicalMime }) => canonicalMime === mimeType);
+  const isEnding = (ending: string) => own?.extensions.includes(ending) ?? false;
+  const given = extensionOf(words);
+  const said = isEnding(given) ? words.slice(-given.length) : '';
+  const base = (said ? words.slice(0, -said.length) : words).replace(/[.\s]+$/u, '');
+  if (!base) throw validationError('Enter a name.', 'name');
+  const before = extensionOf(name);
+  const ending = said || (isEnding(before) ? before : (own?.extensions[0] ?? ''));
+  return [...base].slice(0, MAX_NAME - ending.length).join('') + ending;
+}
 function typeForExtension(ext: string) {
   return Object.values(ALLOWED_TYPES).find((t) => t.extensions.includes(ext));
 }

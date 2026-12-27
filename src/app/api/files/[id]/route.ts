@@ -1,7 +1,11 @@
-import { may } from '@/lib/auth/areas';
 import { createPrismaFileService } from '@/lib/storage/service';
-import { errorResponse, fileResponse, publicDocument, requireActor } from '@/lib/storage/http';
-import { db } from '@/lib/db/client';
+import {
+  errorResponse,
+  fileResponse,
+  parseJsonChange,
+  publicDocument,
+  requireActor,
+} from '@/lib/storage/http';
 
 export const runtime = 'nodejs';
 type Ctx = { params: Promise<{ id: string }> };
@@ -34,20 +38,17 @@ export async function DELETE(_request: Request, { params }: Ctx) {
   }
 }
 
-/** A manager may classify an existing lease attachment without changing its target or contents. */
+/** PATCH /api/files/:id: its name, its type, its caption, where it belongs, whether it is left out. */
 export async function PATCH(request: Request, { params }: Ctx) {
-  const actor = await requireActor();
-  if (actor instanceof Response) return actor;
-  if (!may(actor, 'LEASING') && actor.role !== 'ADMIN')
-    return Response.json({ error: 'Forbidden' }, { status: 403 });
-  const { kind } = (await request.json().catch(() => ({}))) as { kind?: unknown };
-  if (kind !== 'LEASE' && kind !== 'ADDENDUM' && kind !== 'DISCLOSURE' && kind !== 'OTHER')
-    return Response.json({ error: 'Choose a lease document type.' }, { status: 400 });
-  const { id } = await params;
-  const { count } = await db.document.updateMany({
-    where: { id, organizationId: actor.organizationId, leaseId: { not: null }, kind: { not: 'PHOTO' } },
-    data: { kind },
-  });
-  if (!count) return Response.json({ error: 'Lease document not found.' }, { status: 404 });
-  return Response.json({ id, kind });
+  try {
+    const actor = await requireActor();
+    if (actor instanceof Response) return actor;
+    const change = parseJsonChange(await request.json().catch(() => null));
+    if (change instanceof Response) return change;
+    const { id } = await params;
+    const file = await (await createPrismaFileService()).change(actor, id, change);
+    return Response.json({ file: publicDocument(file) });
+  } catch (e) {
+    return errorResponse(e);
+  }
 }

@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
 import { FileRow } from '@/components/ui';
 import { formatBytes, formatDate } from '@/lib/properties/format';
+import { kindLabel } from '@/lib/storage/kinds';
 
 type FileItem = {
   id: string;
   name: string;
+  kind: string;
   mimeType: string;
   sizeBytes: number;
   createdAt: Date;
@@ -52,7 +55,15 @@ export function fileKind(mime: string): 'pdf' | 'img' | 'doc' {
   return 'doc';
 }
 
-export function FileList({ files, empty }: { files: FileItem[]; empty: string }) {
+export function FileList<File extends FileItem>({
+  files,
+  empty,
+  menu,
+}: {
+  files: File[];
+  empty: string;
+  menu?: (file: File) => ReactNode;
+}) {
   if (!files.length) {
     return (
       <p className="muted" style={{ fontSize: 13, padding: '4px 0' }}>
@@ -67,11 +78,14 @@ export function FileList({ files, empty }: { files: FileItem[]; empty: string })
           key={f.id}
           kind={fileKind(f.mimeType)}
           name={f.name}
-          meta={`Uploaded ${formatDate(f.createdAt)} · ${formatBytes(f.sizeBytes)}`}
+          meta={[kindLabel(f.kind), formatDate(f.createdAt), formatBytes(f.sizeBytes)].join(' · ')}
           action={
-            <a className="btn btn-sm btn-secondary" href={downloadUrl(f.id)}>
-              Download
-            </a>
+            <div className="row-end">
+              <a className="btn btn-sm btn-secondary" href={downloadUrl(f.id)}>
+                Download
+              </a>
+              {menu?.(f)}
+            </div>
           }
         />
       ))}

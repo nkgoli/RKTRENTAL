@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { deleteFile } from '@/components/files/requests';
 import type { FileTarget } from '@/lib/storage/types';
 import { MAX_FILE_BYTES } from '@/lib/storage/types';
 import { validateUploadMeta } from '@/lib/storage/validation';
@@ -27,6 +28,8 @@ export interface FileUploaderItem {
   previewUrl?: string;
   isCover: boolean;
   document?: UploadedDocument;
+  /** It is being deleted. */
+  isRemoving?: boolean;
 }
 
 export interface ExistingUploadedFile {
@@ -89,8 +92,12 @@ export interface FileUploaderProps {
   documentKind?: string;
   /** Files already stored on the target; shown as uploaded items that count toward the limit. */
   initialFiles?: ExistingUploadedFile[];
-  /** Called before an already uploaded item is removed; throw to keep it. */
-  onRemove?: (item: FileUploaderItem) => void | Promise<void>;
+  /** Uploaded files stay in the box and can be taken away again, unless the page lists them itself. */
+  listed?: boolean;
+  /** Files that can't be taken away any more. */
+  stays?: (item: FileUploaderItem) => boolean;
+  /** An uploaded file was taken away, and is deleted. */
+  onRemoved?: (item: FileUploaderItem) => void;
   max?: number;
   /** Photos already stored on the target, counted toward the photo counter. */
   existingCount?: number;
@@ -243,8 +250,14 @@ export function FileUploader(props: FileUploaderProps) {
         documentKind: props.documentKind,
         onProgress: (percent) => updateItem(item.id, { progress: percent }),
       });
+      if (!itemsRef.current.some(({ id }) => id === item.id)) {
+        // It was taken away while it was on its way.
+        if (document.id) void deleteFile(document.id).catch(() => {});
+        return;
+      }
       const done: FileUploaderItem = { ...item, status: 'done', progress: 100, document };
-      updateItem(item.id, { status: 'done', progress: 100, document });
+      if (callbacksRef.current.listed) dropItem(item);
+      else updateItem(item.id, { status: 'done', progress: 100, document });
       setAnnouncement(`${item.name} uploaded.`);
       callbacksRef.current.onUploaded?.(document, done);
     } catch (error) {
@@ -337,20 +350,25 @@ export function FileUploader(props: FileUploaderProps) {
     if (!formField) for (const item of accepted) void startUpload(item);
   }
 
+  function dropItem({ id, previewUrl }: FileUploaderItem) {
+    if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
+    itemsRef.current = itemsRef.current.filter((entry) => entry.id !== id);
+    setItems((current) => current.filter((entry) => entry.id !== id));
+  }
+
   async function removeItem(item: FileUploaderItem) {
-    if (item.document?.id && callbacksRef.current.onRemove) {
-      try {
-        await callbacksRef.current.onRemove(item);
-      } catch (error) {
-        setLimitError(error instanceof Error ? error.message : 'The file could not be removed.');
-        return;
-      }
+    const id = item.document?.id;
+    if (id) {
+      updateItem(item.id, { isRemoving: true, error: undefined });
+      const error = await deleteFile(id).then(
+        (refused) => refused?.message,
+        () => 'The file could not be removed. Try again.',
+      );
+      if (error) return updateItem(item.id, { isRemoving: false, error });
     }
-    if (item.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl);
-    const next = itemsRef.current.filter((entry) => entry.id !== item.id);
-    itemsRef.current = next;
-    setItems(next);
+    dropItem(item);
     setAnnouncement(`${item.name} removed.`);
+    if (id) callbacksRef.current.onRemoved?.(item);
     if (item.isCover) callbacksRef.current.onCoverChange?.(null);
   }
 
@@ -505,7 +523,7 @@ export function FileUploader(props: FileUploaderProps) {
                     Retry
                   </button>
                 ) : null}
-                {kind === 'photo' && item.status !== 'error' ? (
+                {props.onOrderChange && item.status !== 'error' ? (
                   <>
                     <button
                       type="button"
@@ -523,26 +541,31 @@ export function FileUploader(props: FileUploaderProps) {
                     >
                       Move down
                     </button>
-                    {item.isCover ? (
-                      <span className={styles.coverBadge}>Cover</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setAsCover(item)}
-                        aria-label={`Set ${item.name} as cover`}
-                      >
-                        Set as cover
-                      </button>
-                    )}
                   </>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => void removeItem(item)}
-                  aria-label={`Remove ${item.name}`}
-                >
-                  Remove
-                </button>
+                {props.onCoverChange && item.status !== 'error' ? (
+                  item.isCover ? (
+                    <span className={styles.coverBadge}>Cover</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAsCover(item)}
+                      aria-label={`Set ${item.name} as cover`}
+                    >
+                      Set as cover
+                    </button>
+                  )
+                ) : null}
+                {!props.stays?.(item) && (
+                  <button
+                    type="button"
+                    disabled={item.isRemoving}
+                    onClick={() => void removeItem(item)}
+                    aria-label={`Remove ${item.name}`}
+                  >
+                    {item.isRemoving ? 'Removing…' : 'Remove'}
+                  </button>
+                )}
               </div>
             </li>
           ))}

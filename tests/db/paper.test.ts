@@ -1,14 +1,11 @@
 import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { AuthSession } from '@/lib/auth/session';
 import { connect } from '@/lib/db/connect';
 import {
   getLeaseSignStatus,
   readSigningAgreement,
   sentCopyMatches,
   sendLeaseForSignature,
-  SIGNATURE_CONSENT_VERSION,
-  submitLeaseSignature,
 } from '@/lib/esign/service';
 import type { WizardDraft } from '@/lib/lease-create/types';
 import { bringInLease } from '@/lib/leases/bring-in';
@@ -17,10 +14,11 @@ import { loadPapers, notSigned, signedOnPaper, takeBack } from '@/lib/leases/pap
 import { canReopen } from '@/lib/leases/reopen';
 import { activateLease, terminateLease } from '@/lib/leases/service';
 import { updateLeaseTerms } from '@/lib/leases/terms';
-import { createDraft, createHome, type Home } from './home';
+import { createDraft, createHome } from './home';
 import { createLandlord, d } from './landlord';
 import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
+import { signing } from './signing';
 
 const now = new Date('2026-12-22T15:00:00.000Z');
 const by = 'Jordan Mills';
@@ -37,34 +35,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases and their papers
         where: { id },
         include: { agreements: { orderBy: { version: 'asc' } }, charges: true, unit: true },
       });
-    const session = async (one: Home['owner'], tenantId?: string): Promise<AuthSession> => {
-      const { updatedAt, id, email, name, role } = await client.user.findUniqueOrThrow({
-        where: { id: one.id },
-      });
-      const issuedAt = Math.floor(Date.now() / 1000);
-      return {
-        ...{ organizationId: h.organizationId, subjectId: id, email, name, role, tenantId },
-        ...{ authVersion: updatedAt.getTime(), issuedAt, expiresAt: issuedAt + 3600 },
-      };
-    };
-    const sign = async (id: string, who: AuthSession) => {
-      const agreement = await readSigningAgreement(who, id, client);
-      await submitLeaseSignature(
-        who,
-        id,
-        {
-          ...{ agreementId: agreement.id, snapshotHash: agreement.snapshotHash! },
-          ...{ fullName: who.name, email: who.email, phone: '+1 (415) 555-0123' },
-          ...{ consent: true, consentVersion: SIGNATURE_CONSENT_VERSION },
-        },
-        client,
-      );
-    };
     const written = async (change?: Partial<WizardDraft>) =>
       (await createDraft(client, h, change)).leaseId;
     const said = async (leaseId: string) =>
       (await notesOn(client, { leaseId, kind: 'NOTE' })).map(({ message }) => message);
-    return { ...h, options, read, session, sign, written, said };
+    return { ...h, ...signing(client, h.organizationId), options, read, written, said };
   }
 
   it('starts a draft that was printed and signed', () =>

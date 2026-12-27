@@ -775,6 +775,8 @@ model Document {
   listingPhotos    ListingPhoto[]
   contentSha256    String?
   agreementFiles   LeaseAgreementFile[]
+  /// An addendum that went out with its lease and stays out of the next version.
+  leftOutAt        DateTime?
 
   @@unique([id, organizationId])
   @@unique([conditionEntryId, organizationId])

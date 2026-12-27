@@ -218,7 +218,10 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
       ? db.document.findMany({
           where: { organizationId, leaseId: saved.leaseId, kind: { not: 'PHOTO' } },
           orderBy: { createdAt: 'asc' },
-          select: { id: true, name: true, sizeBytes: true, kind: true },
+          select: {
+            ...{ id: true, name: true, sizeBytes: true, kind: true, leftOutAt: true },
+            _count: { select: { agreementFiles: true } },
+          },
         })
       : [],
     tenantsWithTakenEmail(organizationId),
@@ -271,6 +274,8 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
         name: file.name,
         sizeBytes: Number(file.sizeBytes),
         kind: FILE_KINDS.find((kind) => kind === file.kind) ?? 'OTHER',
+        sent: file._count.agreementFiles > 0,
+        leftOut: file.leftOutAt !== null,
       }))}
       sourceEnd={source ? dateInput(source.endDate) : undefined}
       sourceMonthly={Boolean(source && monthlySince(source, new Date()))}

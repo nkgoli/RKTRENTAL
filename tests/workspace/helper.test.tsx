@@ -348,14 +348,14 @@ describe('the photos of a home, for a helper', () => {
   it('are without its papers where those aren’t theirs', () => {
     render(<WorkspaceMedia target={target} photos={[photo]} files={null} arranges />);
     expect(screen.queryByText('Unit documents')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Remove exterior.png' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'More for exterior.png' })).toBeTruthy();
     expect(screen.getByText('1 of 10 photos')).toBeTruthy();
   });
 
   it('are only to look at for whoever just keeps the books', () => {
     render(<WorkspaceMedia target={target} photos={[photo]} files={null} arranges={false} />);
     expect(screen.getByAltText('exterior.png')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /remove|cover/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /more|cover/i })).toBeNull();
     expect(document.querySelector('input[type="file"]')).toBeNull();
   });
 });

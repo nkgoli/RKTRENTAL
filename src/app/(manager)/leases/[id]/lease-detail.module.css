@@ -453,7 +453,12 @@
   height: 16px;
 }
 .uploader {
+  display: grid;
+  gap: 12px;
   margin-top: 16px;
+}
+.fileKind {
+  max-width: 260px;
 }
 .documentGroup :global(h3.eyebrow) {
   margin: 20px 0 4px;
@@ -562,6 +567,9 @@
   }
   .fileMenu {
     grid-area: 1 / 3;
+  }
+  .fileKind {
+    max-width: none;
   }
   .fileBadges,
   .fileOpen {

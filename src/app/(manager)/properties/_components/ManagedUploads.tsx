@@ -75,7 +75,7 @@ export function PhotoManager({
             }),
           );
         }}
-        onRemove={(item) => send(`/api/files/${idOf(item)}`, 'DELETE').then(() => router.refresh())}
+        onRemoved={() => router.refresh()}
       />
       {error && (
         <p role="alert" style={{ color: 'var(--design-danger)' }}>

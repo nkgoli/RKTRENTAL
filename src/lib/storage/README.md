@@ -33,7 +33,26 @@ Auth is the session cookie from `src/lib/auth`; unauthenticated requests get 401
 - `GET /api/files/:id/preview` — inline; `GET /api/files/:id/download` — attachment
   (S3: `302` to a signed GET URL; local: streamed). `?small` on a photo's preview
   sends a JPEG 320 pixels wide
-- `GET /api/files/:id?meta=1` — metadata; `DELETE /api/files/:id` — managers only
+- `GET /api/files/:id?meta=1` — metadata; `DELETE /api/files/:id` — for managers, and for
+  helpers where they work
+- `PATCH /api/files/:id` — JSON `{name?,kind?,caption?,targetType?,targetId?,leftOut?}` for the
+  same people → `{file}`, or `{error,code,field}`
+- `GET /api/files/:id/places` — the leases, homes and buildings it can be put with → `{groups}`
+
+## Changing a file by hand
+
+`acts.ts` says what can be done about a file, to the server as to its menu
+(`src/components/files/FileMenu.tsx`). `change.ts` plans a change and carries it out.
+
+- What was sent, with a lease or about a deposit, keeps its name, its type and its place, and isn't
+  deleted. An addendum can still be left out of the [next version](../../../docs/leases/signing-ui.md)
+  of its lease.
+- A photo of a repair stays one, at that home. When it is deleted, so is its `MaintenancePhoto`.
+- A photo that comes to a place stands last there and counts toward its limit. It is no longer the
+  cover of the place it leaves, nor in the listing of a home it doesn't show any more.
+- What stands with a cost, a message, a rule, a deduction or a condition report is changed there.
+- The bytes stay where they are. `storageKey` has the place a file was first added to, and nothing
+  reads that from it.
 
 ## Access
 
@@ -43,13 +62,14 @@ managers within their organization; helpers what belongs to their work; owners
 only files of their own properties, with the receipts of what was spent on them;
 tenants only files of their own lease, of the conversations they are in and of the house rules
 that count for them. A tenant who moved out while the others stayed keeps the files of the
-agreement they signed (`signedFileExists`), and no others of that lease. Other roles are denied. Tests inject a stub `FileAccess`/`TargetLookup`
+agreement they signed (`signedFileExists`), and no others of that lease. An addendum that was left
+out is open to the tenants who signed it. Other roles are denied. Tests inject a stub `FileAccess`/`TargetLookup`
 (see `tests/storage/`), so no TODO hook remains — swap the stub there.
 
 For a helper, `areasOf` says whose work a file is: a lease's files, the papers of
 a building, what came with a message and house rules are leasing, photos of a repair are repairs, receipts and the letter
 about a deposit are money. What a home looks like, and how it was at a move, all of
-them see. `KEPT_BY` says where they can add, arrange and delete files. Lists leave
+them see. `KEPT_BY` says where they can add, arrange, change and delete files. Lists leave
 out what somebody can't open (`listedFor` in `lists.ts`).
 
 ## Photos of a move-in or move-out

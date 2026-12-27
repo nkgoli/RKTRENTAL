@@ -30,6 +30,7 @@ import { signedTerms, type WhenSigned } from '@/lib/esign/when-signed';
 import { toCents, type RentChange } from '@/lib/ledger/core';
 import { comingRent, rentToday } from '@/lib/ledger/steps';
 import { homeLeases, rentSchedule } from '@/lib/ledger/store';
+import { galleryOf } from '@/lib/storage/gallery';
 import type { FileService } from '@/lib/storage/service';
 import {
   forbiddenError,
@@ -194,6 +195,7 @@ const latestFiles = (client: Client, organizationId: string, leaseId: string) =>
       leaseId,
       kind: { notIn: NOT_FILES },
       agreementFiles: { none: { slot: 'LEASE' } },
+      leftOutAt: null,
     },
     orderBy: { createdAt: 'desc' },
     take: 3,
@@ -451,7 +453,7 @@ export async function loadTenantLease(
     over
       ? []
       : client.document.findMany({
-          where: { organizationId, unitId: lease.unitId, kind: 'PHOTO' },
+          where: galleryOf(organizationId, { kind: 'unit', id: lease.unitId }),
           orderBy: [
             { isCover: 'desc' },
             { sortOrder: { sort: 'asc', nulls: 'last' } },

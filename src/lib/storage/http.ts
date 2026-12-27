@@ -1,5 +1,6 @@
 import { getSession } from '@/lib/auth/server-session';
 import type { AuthSession } from '@/lib/auth/session';
+import type { FileChange } from './change';
 import type { FileActor, FileTarget, FileTargetKind, StoredDocument } from './types';
 import { StorageError } from './types';
 import { documentAgreementMetadata } from '@/lib/documents/library';
@@ -41,6 +42,25 @@ export function parseJsonTarget(body: Record<string, unknown>): FileTarget | Res
     );
   return { kind: kind as FileTargetKind, id };
 }
+/** What somebody changes about a file. What isn't sent stays. */
+export function parseJsonChange(body: unknown): FileChange | Response {
+  const sent = (body ?? {}) as Record<string, unknown>;
+  const change: Record<string, unknown> = {};
+  for (const [field, type] of [
+    ['name', 'string'],
+    ['kind', 'string'],
+    ['caption', 'string'],
+    ['leftOut', 'boolean'],
+  ] as const) {
+    if (sent[field] === undefined) continue;
+    if (typeof sent[field] !== type)
+      return Response.json({ error: `${field} must be a ${type}` }, { status: 400 });
+    change[field] = sent[field];
+  }
+  if (sent.targetType === undefined && sent.targetId === undefined) return change;
+  const target = parseJsonTarget(sent);
+  return target instanceof Response ? target : { ...change, target };
+}
 export function targetFromForm(form: FormData): FileTarget | Response {
   const p = new URLSearchParams();
   for (const k of ['targetType', 'targetId']) {
@@ -66,7 +86,7 @@ export function targetFromForm(form: FormData): FileTarget | Response {
 }
 export function errorResponse(e: unknown): Response {
   if (e instanceof StorageError)
-    return Response.json({ error: e.message, code: e.code }, { status: e.status });
+    return Response.json({ error: e.message, code: e.code, field: e.field }, { status: e.status });
   console.error(e);
   return Response.json({ error: 'Internal server error' }, { status: 500 });
 }
@@ -82,6 +102,8 @@ export function publicDocument(d: StoredDocument) {
     name: d.name,
     sizeBytes: d.sizeBytes,
     mimeType: d.mimeType,
+    caption: d.caption ?? null,
+    leftOut: Boolean(d.leftOutAt),
     isCover: d.isCover ?? false,
     sortOrder: d.sortOrder ?? null,
     createdAt: d.createdAt.toISOString(),

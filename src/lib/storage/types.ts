@@ -96,6 +96,8 @@ export interface StoredDocument {
   maintenancePhoto?: { id: string } | null;
   /** Set on the letter that says what became of a deposit. */
   depositLetterOf?: { id: string } | null;
+  /** Set on an addendum that stays out of the lease's next version. */
+  leftOutAt?: Date | null;
   createdAt: Date;
 }
 /** A file before it is kept. What it is shown with comes later. */
@@ -133,18 +135,23 @@ export interface StorageAdapter {
   ): Promise<string | null>;
 }
 
+/** What a form about a file asks for. */
+export type FileField = 'name' | 'kind' | 'caption' | 'target';
+
 export class StorageError extends Error {
   constructor(
     message: string,
     readonly code: 'VALIDATION' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFIG' | 'STORAGE' = 'VALIDATION',
     readonly status = 400,
+    /** What was wrong in what somebody entered. */
+    readonly field?: FileField,
   ) {
     super(message);
     this.name = 'StorageError';
   }
 }
-export function validationError(m: string) {
-  return new StorageError(m, 'VALIDATION', 400);
+export function validationError(m: string, field?: FileField) {
+  return new StorageError(m, 'VALIDATION', 400, field);
 }
 export function forbiddenError(m = 'Forbidden') {
   return new StorageError(m, 'FORBIDDEN', 403);

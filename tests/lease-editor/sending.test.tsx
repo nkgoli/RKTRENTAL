@@ -134,6 +134,7 @@ describe('before it goes out', () => {
         files: [
           { ...file, id: 'rules', name: 'House rules.pdf' },
           { ...file, id: 'scan', name: 'Old lease.pdf', kind: 'LEASE' },
+          { ...file, id: 'pool', name: 'Pool rules.pdf', sent: true, leftOut: true },
         ],
       }),
     );
@@ -156,6 +157,7 @@ describe('before it goes out', () => {
     );
     expect(box.getByText('House rules.pdf')).toBeTruthy();
     expect(box.queryByText('Old lease.pdf')).toBeNull();
+    expect(box.queryByText('Pool rules.pdf')).toBeNull();
     fireEvent.click(box.getByRole('button', { name: 'Utilities Nobody pays them' }));
     closed();
     expect(document.activeElement).toBe(button('Utilities'));

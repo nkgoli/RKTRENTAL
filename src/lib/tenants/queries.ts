@@ -27,6 +27,7 @@ import {
 import { EXPIRING_DAYS } from '@/lib/leases/queries';
 import { usable } from '@/lib/payments/methods';
 import { providerOf } from '@/lib/payments/provider';
+import { withReferences } from '@/lib/storage/change';
 import { todayUtc } from './format';
 import { ownLeases, whileOn } from './own-leases';
 import {
@@ -362,6 +363,7 @@ export function organizationTenants(
               // Repair photos stay on their maintenance request, not in the lease's documents.
               documents: {
                 where: { ...files, maintenancePhoto: { is: null } },
+                include: withReferences,
                 orderBy: { createdAt: 'desc' },
               },
               charges: { where: money ? {} : NOTHING },

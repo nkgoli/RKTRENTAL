@@ -13,6 +13,7 @@ import {
   type AgreementState,
 } from '@/app/(manager)/leases/[id]/lease-view';
 import { ledgerSummary } from '@/app/(manager)/leases/[id]/ledger/ledger-summary';
+import { FREE } from '@/lib/storage/acts';
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
 const fmt = (d: Date) => d.toISOString().slice(0, 10);
@@ -281,13 +282,15 @@ describe('late line', () => {
 
 describe('lease documents', () => {
   it('groups files and keeps unsigned lease uploads out of Signed agreement', () => {
-    expect(documentGroup('lease', true)).toBe('signed');
-    expect(documentGroup('lease')).toBe('other');
-    expect(documentGroup('addendum')).toBe('addendums');
-    expect(documentGroup('inspection')).toBe('inspections');
-    expect(documentGroup('id')).toBe('inspections');
-    expect(isRestrictedKind('id')).toBe(true);
-    expect(isRestrictedKind('inspection')).toBe(false);
+    const group = (kind: string, more = {}) => documentGroup({ kind, acts: FREE, ...more });
+    expect(group('LEASE', { signed: true })).toBe('signed');
+    expect(group('LEASE')).toBe('other');
+    expect(group('ADDENDUM')).toBe('addendums');
+    expect(group('ADDENDUM', { acts: { ...FREE, leave: 'back' } })).toBe('other');
+    expect(group('INSPECTION')).toBe('inspections');
+    expect(group('ID')).toBe('inspections');
+    expect(isRestrictedKind('ID')).toBe(true);
+    expect(isRestrictedKind('INSPECTION')).toBe(false);
   });
 
   it('formats file sizes', () => {

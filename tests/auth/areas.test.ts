@@ -178,7 +178,7 @@ const found = readdirSync(root, { recursive: true, encoding: 'utf8' })
     };
   });
 /** They only hand a form on to an action, and the action has the guard. */
-const HANDS_ON = ['leases/[id]/documents/rename/route.ts', 'maintenance/form/route.ts'];
+const HANDS_ON = ['maintenance/form/route.ts'];
 
 describe('the pages themselves', () => {
   it('are all there', () => {

@@ -8,7 +8,22 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn((file: Blob) => `blob:${(file as File).name}`);
   URL.revokeObjectURL = vi.fn();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** What the server says when a file is to be deleted, one answer after the other. */
+function answers(...given: (Response | Error)[]) {
+  const fetch = vi.fn<(address: string, init: RequestInit) => Promise<Response>>(async () => {
+    const answer = given.shift();
+    if (!answer || answer instanceof Error) throw answer ?? new Error('Nothing was expected.');
+    return answer;
+  });
+  vi.stubGlobal('fetch', fetch);
+  return () => fetch.mock.calls.map(([address, { method }]) => `${method} ${address}`);
+}
+const deleted = () => new Response(null, { status: 204 });
 
 function imageFile(name: string): File {
   return new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], name, { type: 'image/jpeg' });
@@ -105,6 +120,7 @@ describe('FileUploader', () => {
   });
 
   it('supports retry after a failed upload and remove', async () => {
+    const asked = answers(deleted());
     let attempts = 0;
     const flaky: UploadFileFn = async (file) => {
       attempts += 1;
@@ -125,8 +141,78 @@ describe('FileUploader', () => {
     await user.click(screen.getByRole('button', { name: 'Retry porch.jpg' }));
     await waitFor(() => expect(screen.getByText('Uploaded')).toBeTruthy());
     await user.click(screen.getByRole('button', { name: 'Remove porch.jpg' }));
-    expect(screen.queryByText('porch.jpg')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('porch.jpg')).toBeNull());
     expect(screen.getByText('0 of 10 photos')).toBeTruthy();
+    expect(asked()).toEqual(['DELETE /api/files/doc-1']);
+  });
+
+  it('removes a file that never arrived without asking the server', async () => {
+    const asked = answers();
+    const onRemoved = vi.fn();
+    render(
+      <FileUploader
+        kind="document"
+        target={{ kind: 'property', id: 'property-1' }}
+        uploadFile={() => Promise.reject(new Error('Network failed'))}
+        onRemoved={onRemoved}
+      />,
+    );
+    chooseFiles([imageFile('porch.jpg')]);
+    await screen.findByText('Network failed');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove porch.jpg' }));
+    await waitFor(() => expect(screen.queryByText('porch.jpg')).toBeNull());
+    expect(asked()).toEqual([]);
+    expect(onRemoved).not.toHaveBeenCalled();
+  });
+
+  it('deletes a file that was taken away while it was on its way', async () => {
+    const asked = answers(deleted());
+    const onUploaded = vi.fn();
+    const upload = Promise.withResolvers<{ id: string }>();
+    render(
+      <FileUploader
+        kind="document"
+        target={{ kind: 'property', id: 'property-1' }}
+        uploadFile={() => upload.promise}
+        onUploaded={onUploaded}
+      />,
+    );
+    chooseFiles([imageFile('porch.jpg')]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove porch.jpg' }));
+    await waitFor(() => expect(screen.queryByText('porch.jpg')).toBeNull());
+    expect(asked()).toEqual([]);
+    upload.resolve({ id: 'doc-1' });
+    await waitFor(() => expect(asked()).toEqual(['DELETE /api/files/doc-1']));
+    expect(onUploaded).not.toHaveBeenCalled();
+    expect(screen.queryByText('porch.jpg')).toBeNull();
+  });
+
+  it('leaves what is there to a page that lists the files itself', async () => {
+    const onUploaded = vi.fn();
+    const uploadFile: UploadFileFn = async (file, context) => {
+      if (file.name === 'broken.jpg') throw new Error('Network failed');
+      return okUpload(file, context);
+    };
+    render(
+      <FileUploader
+        kind="photo"
+        target={{ kind: 'property', id: 'property-1' }}
+        max={10}
+        uploadFile={uploadFile}
+        onUploaded={onUploaded}
+        listed
+      />,
+    );
+    chooseFiles([imageFile('front.jpg'), imageFile('broken.jpg')]);
+    await screen.findByText('Network failed');
+    await waitFor(() => expect(screen.queryByText('front.jpg')).toBeNull());
+    expect(onUploaded).toHaveBeenCalledExactlyOnceWith(
+      { id: 'doc-front.jpg', name: 'front.jpg' },
+      expect.objectContaining({ name: 'front.jpg', status: 'done' }),
+    );
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:front.jpg');
+    // What didn't arrive stays, to be tried again.
+    expect(screen.getByRole('button', { name: 'Retry broken.jpg' })).toBeTruthy();
   });
 
   it('reorders photos and sets a cover photo, client-side', async () => {
@@ -172,8 +258,13 @@ describe('FileUploader', () => {
     expect(screen.getByText('1 of 5 photos')).toBeTruthy();
   });
 
-  it('shows existing photos counted toward the limit and confirms removal through onRemove', async () => {
-    const onRemove = vi.fn().mockResolvedValue(undefined);
+  it('shows existing photos counted toward the limit, and takes one away once it is deleted', async () => {
+    const asked = answers(
+      new Error('No connection'),
+      Response.json({ code: 'FORBIDDEN', error: 'This file stays as it is.' }, { status: 403 }),
+      new Response(null, { status: 404 }),
+    );
+    const onRemoved = vi.fn();
     render(
       <FileUploader
         kind="photo"
@@ -183,15 +274,36 @@ describe('FileUploader', () => {
           { id: 'p1', name: 'front.jpg', isCover: true },
           { id: 'p2', name: 'rear.jpg' },
         ]}
-        onRemove={onRemove}
+        stays={({ document }) => document?.id === 'p1'}
+        onRemoved={onRemoved}
       />,
     );
     expect(screen.getByText('2 of 10 photos')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Remove rear.jpg'));
+    // Nobody asked for their order, or for a cover.
+    expect(screen.queryByRole('button', { name: /^(Move|Set) / })).toBeNull();
+    expect(screen.queryByLabelText('Remove front.jpg')).toBeNull();
+    const remove = () => screen.getByLabelText<HTMLButtonElement>('Remove rear.jpg');
+    fireEvent.click(remove());
+    expect([remove().textContent, remove().disabled]).toEqual(['Removing…', true]);
+    // Why it is still there stands beside it.
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        'The file could not be removed. Try again.',
+      ),
+    );
+    fireEvent.click(remove());
+    await waitFor(() =>
+      expect(screen.queryByRole('alert')?.textContent).toBe('This file stays as it is.'),
+    );
+    expect(screen.getByText('2 of 10 photos')).toBeTruthy();
+    expect(onRemoved).not.toHaveBeenCalled();
+    // Somebody else was faster.
+    fireEvent.click(remove());
     await waitFor(() => expect(screen.getByText('1 of 10 photos')).toBeTruthy());
-    expect(onRemove).toHaveBeenCalledWith(
+    expect(onRemoved).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ document: { id: 'p2', name: 'rear.jpg' } }),
     );
+    expect(asked()).toEqual(Array(3).fill('DELETE /api/files/p2'));
   });
 
   it('keeps the cover first when reordering', () => {

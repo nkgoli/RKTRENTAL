@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { isSigned } from '@/lib/esign/types';
 import { homeLeases } from '@/lib/ledger/store';
+import { withReferences } from '@/lib/storage/change';
 import { agreementText } from './core';
 import { endsWithin, isPastLease, monthlySince, nextLeases, nextStarts } from './current';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
@@ -72,7 +73,7 @@ export function leasesDb(organizationId: string, client: PrismaClient = db, now 
           documents: {
             where: files,
             orderBy: { createdAt: 'desc' },
-            include: { _count: { select: { agreementFiles: true } } },
+            include: withReferences,
           },
           charges: { orderBy: { dueDate: 'desc' } },
           payments: { orderBy: { createdAt: 'desc' } },

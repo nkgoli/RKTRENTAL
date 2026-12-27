@@ -221,6 +221,10 @@
 .file > .actions {
   gap: 8px;
 }
+/* The dots, not their button, end where the card's heading ends. */
+.fileMenu {
+  margin-right: -9px;
+}
 .fileIcon {
   display: inline-grid;
   flex: none;
@@ -318,7 +322,7 @@
   .file > .actions {
     width: 100%;
   }
-  .file > .actions > * {
+  .file > .actions > :not(.fileMenu) {
     flex: 1;
   }
   .formActions > * {

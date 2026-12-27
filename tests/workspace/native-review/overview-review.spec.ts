@@ -321,7 +321,9 @@ test('candidate synthetic media upload, cover, reorder, remove and preview recov
   // Remove both synthetic photos; the gallery returns to its empty state.
   await page.reload();
   for (const name of ['synth-a.png', 'synth-b.png']) {
-    await page.getByRole('button', { name: `Remove ${name}` }).click();
+    await page.getByRole('button', { name: `More for ${name}` }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.getByText(name, { exact: true })).not.toBeVisible({ timeout: 20000 });
   }
   await expect(page.getByText('No photos yet.')).toBeVisible();

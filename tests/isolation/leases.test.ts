@@ -228,16 +228,6 @@ keepsLandlordsApart([
     activateDetailLeaseAction: { send: (of) => [{}, form({ leaseId: of.lease.draft })] },
     terminateDetailLeaseAction: { send: (of) => [{}, form({ leaseId: of.lease.neighbor })] },
   }),
-  suite(
-    'leases/[id]/documentActions',
-    () => import('@/app/(manager)/leases/[id]/documentActions'),
-    ['leasing'],
-    {
-      renameLeaseDocumentAction: {
-        send: (of) => [form({ id: of.file.lease, leaseId: of.lease.signed, name: 'Lease.pdf' })],
-      },
-    },
-  ),
   suite('leases/new', () => import('@/app/(manager)/leases/new/actions'), ['leasing'], {
     saveTemplateFromDraftAction: {
       send: (of) => [{ name: 'Kept', draft: written(of, of.unit.draft, of.tenant.dana) }],

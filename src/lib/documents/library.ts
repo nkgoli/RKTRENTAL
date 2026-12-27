@@ -1,3 +1,4 @@
+import type { FileEntry } from '@/lib/storage/acts';
 import type { AgreementFileReference } from '@/lib/storage/types';
 
 export const DOCUMENT_KINDS = [
@@ -61,6 +62,8 @@ export interface LibraryDocument {
   agreementFiles?: AgreementFileReference[];
   id: string;
   name: string;
+  /** What a photo shows. */
+  caption?: string | null;
   kind: LibraryDocumentKind;
   mimeType: string;
   sizeBytes: number;
@@ -71,6 +74,8 @@ export interface LibraryDocument {
   lease: LibraryLease | null;
   property: LibraryProperty | null;
   unit: LibraryUnit | null;
+  /** What its menu needs, unless it stands with something else. */
+  entry?: FileEntry | null;
 }
 
 export interface LibraryFilters {
@@ -100,6 +105,7 @@ function searchText(file: LibraryDocument): string {
   const unit = documentUnit(file);
   return [
     file.name,
+    file.caption,
     file.kind,
     property?.name,
     unit?.number,

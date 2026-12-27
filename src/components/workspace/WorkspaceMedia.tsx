@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileList } from '@/app/(manager)/properties/_components/Media';
-import { Icon } from '@/components/shell/Icons';
+import { FileMenu, fileTitle } from '@/components/files/FileMenu';
 import { FileUploader } from '@/components/upload';
-import { ConfirmDialog, useToast } from '@/components/ui';
+import { useToast } from '@/components/ui';
 import type { PropertyDetail, UnitDetail } from '@/lib/properties/data';
+import { FREE } from '@/lib/storage/acts';
 import { photoLimitForTarget } from '@/lib/storage/photo-limits';
 import styles from './WorkspaceMedia.module.css';
 
@@ -53,22 +54,18 @@ export function WorkspaceMedia({ target, photos, files, arranges = true }: {
   const router = useRouter();
   const [mode, setMode] = useState<'photo' | 'document'>('photo');
   const [error, setError] = useState('');
-  const [removing, setRemoving] = useState<Photo | null>(null);
-  const [pending, setPending] = useState(false);
   const toast = useToast();
   const max = photoLimitForTarget(target);
 
-  async function persist(action: () => Promise<void>, message = 'Photo updated') {
+  async function persist(action: () => Promise<void>) {
     setError('');
     try {
       await action();
-      toast.success(message);
+      toast.success('Photo updated');
       router.refresh();
-      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The change could not be saved.');
       toast.error(cause instanceof Error ? cause.message : 'The change could not be saved.');
-      return false;
     }
   }
 
@@ -80,27 +77,30 @@ export function WorkspaceMedia({ target, photos, files, arranges = true }: {
     }));
   }
 
+  // Nobody was sent any of these, and a repair keeps its own photos.
+  const menu = (file: Photo | File, className?: string) => <FileMenu file={{ ...file, place: `${target.kind}:${target.id}`, acts: FREE }} className={className} />;
+
   return <div className={styles.media}>
-    <div className={styles.gallery} aria-label={`${target.kind === 'property' ? 'Property' : 'Unit'} photos`}>
+    <div className={styles.gallery} aria-label={`${target.kind === 'property' ? 'Property' : 'Unit'} photos`} data-files tabIndex={-1}>
       {photos.length ? photos.map((photo, index) => <div key={photo.id} className={styles.photo}>
         <Thumbnail photo={photo} />
         <div className={styles.photoFooter}>
-          <span className={styles.photoName}>{photo.caption ?? photo.name}</span>
+          <span className={styles.photoName}>{fileTitle(photo)}</span>
           {arranges && <div className={styles.actions}>
             {!photo.isCover && <>
               <button type="button" title="Move up" aria-label={`Move ${photo.name} up`} disabled={index === 0 || photos[index - 1]?.isCover} onClick={() => reorder(index, -1)}>↑</button>
               <button type="button" title="Move down" aria-label={`Move ${photo.name} down`} disabled={index === photos.length - 1} onClick={() => reorder(index, 1)}>↓</button>
             </>}
             <button type="button" aria-label={photo.isCover ? 'Current cover' : `Set cover · ${photo.name}`} disabled={photo.isCover} onClick={() => void persist(() => send('/api/files/cover', 'POST', { targetType: target.kind, targetId: target.id, documentId: photo.id }))}>{photo.isCover ? 'Current cover' : 'Set cover'}</button>
-            <button type="button" title="Remove photo" aria-label={`Remove ${photo.name}`} className={styles.remove} onClick={() => setRemoving(photo)}><Icon name="trash" size={18} /></button>
+            {menu(photo, styles.more)}
           </div>}
         </div>
       </div>) : <p className={styles.empty}>No photos yet.</p>}
     </div>
 
-    {files && <div>
+    {files && <div data-files tabIndex={-1}>
       <h4>{target.kind === 'property' ? 'Property documents' : 'Unit documents'}</h4>
-      <FileList files={files} empty="No documents yet." />
+      <FileList files={files} empty="No documents yet." menu={menu} />
     </div>}
 
     {arranges && <div className={styles.upload} id="photos">
@@ -112,18 +112,10 @@ export function WorkspaceMedia({ target, photos, files, arranges = true }: {
         {max !== null && <span className={styles.count}>{photos.length} of {max} photos</span>}
       </div>
       {mode === 'photo' ? <FileUploader
-        key={`photo-${photos.map((photo) => photo.id).join(',')}`}
-        kind="photo" target={target} max={max ?? undefined} showCounter={false}
+        key="photo" kind="photo" target={target} max={max ?? undefined} showCounter={false} listed
         existingCount={photos.length} onUploaded={() => { toast.success('Photo uploaded'); router.refresh(); }}
-      /> : <FileUploader kind="document" target={target} onUploaded={() => { toast.success('Document uploaded'); router.refresh(); }} />}
+      /> : <FileUploader key="document" kind="document" target={target} listed onUploaded={() => { toast.success('Document uploaded'); router.refresh(); }} />}
     </div>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    <ConfirmDialog open={!!removing} onClose={() => { if (!pending) setRemoving(null); }} title={`Remove ${removing?.caption ?? removing?.name ?? 'photo'}?`} description={removing?.isCover ? 'This will permanently remove the cover photo from this property or unit.' : 'This will permanently remove this photo. It cannot be undone.'} confirmLabel={pending ? 'Removing…' : 'Remove photo'} pending={pending} onConfirm={async () => {
-      if (!removing || pending) return;
-      setPending(true);
-      const removed = await persist(() => send(`/api/files/${removing.id}`, 'DELETE'), 'Photo removed');
-      setPending(false);
-      if (removed) setRemoving(null);
-    }} />
   </div>;
 }

@@ -25,6 +25,7 @@ import { ToastProvider } from '@/components/ui';
 import { localToday } from '@/lib/local-day';
 import type { LeaseRules, Rule, RulePage, RulePlaces, Told } from '@/lib/rules/core';
 import { browserParts } from '../lease-editor/fixture';
+import { pressButton } from '../press';
 
 const DAY = 86_400_000;
 const day = (away: number) => localToday(new Date(Date.now() + away * DAY));
@@ -190,8 +191,7 @@ describe('adding a rule', () => {
       .mockRejectedValueOnce(new Error('offline'));
     show(page());
     await user.click(button('Add rule'));
-    const save = () =>
-      user.click(dialog('Add rule').getByRole('button', { name: /^(Add rule|Saving…)$/ }));
+    const save = () => pressButton('Add rule', screen.getByRole('dialog', { name: 'Add rule' }));
     await save();
     expect(await screen.findByText('Enter a title.')).toBeTruthy();
     expect(document.activeElement).toBe(field(/^Title/));
@@ -214,7 +214,7 @@ describe('adding a rule', () => {
     show(page());
     await user.click(button('Add rule'));
     const add = (...files: File[]) => user.upload(screen.getByLabelText(/^Add a file/), files);
-    const save = () => user.click(dialog('Add rule').getByRole('button', { name: 'Add rule' }));
+    const save = () => pressButton('Add rule', screen.getByRole('dialog', { name: 'Add rule' }));
     await add(scan('Plan.pdf'), scan('music.mp3'));
     expect(screen.getByText('Choose a PDF, a Word file or a photo.')).toBeTruthy();
     expect(screen.queryByText('music.mp3')).toBeNull();

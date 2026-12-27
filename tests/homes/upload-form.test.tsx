@@ -22,6 +22,7 @@ vi.mock('@/app/(manager)/leases/paper-actions', () => ({
 import { UploadForm } from '@/components/homes/UploadForm';
 import { ToastProvider } from '@/components/ui';
 import type { HomePapers, OpenLease } from '@/lib/leases/paper';
+import { pressButton } from '../press';
 import { home, vacant } from './sample';
 
 const alex = { id: 'alex', name: 'Alex Rivera' };
@@ -79,7 +80,7 @@ async function show(papers: HomePapers, at = papers.current ? home('2a') : vacan
   await screen.findByRole('radiogroup', { name: 'Which lease' });
 }
 const field = (name: string | RegExp) => screen.getByLabelText<HTMLInputElement>(name);
-const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+const press = (name: string) => pressButton(name);
 const kinds = () =>
   screen
     .getAllByRole<HTMLInputElement>('radio')
@@ -262,7 +263,6 @@ describe('a lease that is uploaded', () => {
     expect(screen.getAllByRole('img', { name: 'Uploaded' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Remove Signed lease.pdf' })).toBeNull();
     expect(mocks.done).not.toHaveBeenCalled();
-    await waitFor(() => screen.getByRole('button', { name: 'Save lease' }));
     await press('Save lease');
     await waitFor(() => expect(mocks.done).toHaveBeenCalledOnce());
     // Only what was missing goes up again.

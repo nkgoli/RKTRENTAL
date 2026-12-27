@@ -15,6 +15,7 @@ vi.mock('@/app/(manager)/properties/home-actions', () => ({ addTenantsAction: mo
 
 import { TenantsForm } from '@/components/homes/TenantsForm';
 import { ToastProvider } from '@/components/ui';
+import { pressButton } from '../press';
 import { vacant } from './sample';
 
 beforeEach(() => {
@@ -37,7 +38,7 @@ const page = (email = true) => (
 );
 const show = (email = true) => render(page(email));
 const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
-const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+const press = (name: string) => pressButton(name);
 /** Dates are typed whole: jsdom has no parts of them. */
 const date = async (name: string, value: string) => {
   await userEvent.clear(field(name));
@@ -168,10 +169,8 @@ describe('tenants with a signed lease', () => {
     await press('Save tenant');
     expect(await screen.findByText('Kim Lee’s lease ended Nov 30, 2026.')).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(field('Starts')));
-    await waitFor(() => screen.getByRole('button', { name: 'Save tenant' }));
     await press('Save tenant');
     expect(await screen.findByText('Unit not found or archived.')).toBeTruthy();
-    await waitFor(() => screen.getByRole('button', { name: 'Save tenant' }));
     await press('Save tenant');
     expect(await screen.findByText('The tenants could not be saved. Try again.')).toBeTruthy();
     expect(field('Name').value).toBe('Dana');

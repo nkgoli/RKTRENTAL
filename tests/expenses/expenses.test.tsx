@@ -522,7 +522,7 @@ describe('an expense that repeats', () => {
     await userEvent.click(form.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(document.activeElement).toBe(form.getByLabelText('Next')));
     fireEvent.change(form.getByLabelText('Next'), { target: { value: '2027-02-01' } });
-    await userEvent.click(form.getByRole('button', { name: 'Save' }));
+    await pressButton('Save', screen.getByRole('dialog', { name: 'Edit repeating cost' }));
     expect(await screen.findByText('Repeating cost saved')).toBeTruthy();
     expect(mocks.change.mock.lastCall![0]).toBe('r1');
     expect(Object.fromEntries(mocks.change.mock.lastCall![1] as FormData)).toEqual({

@@ -1,0 +1,93 @@
+.files {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  border-radius: 12px;
+}
+.over {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 4px;
+}
+.files ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.files li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.files li + li {
+  border-top: 1px solid var(--rr-border);
+}
+.files li > svg {
+  flex: none;
+}
+.files li > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.files li small {
+  flex: none;
+  color: var(--design-muted);
+  font-size: 13px;
+}
+.sent {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+}
+.drop,
+.more {
+  position: relative;
+  overflow: hidden;
+  font-weight: 600;
+  cursor: pointer;
+}
+.drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 72px;
+  border: 1.5px dashed var(--rr-ring);
+  border-radius: 12px;
+}
+.drop:hover,
+.over .drop {
+  border-color: var(--design-primary);
+}
+.drop[data-wrong] {
+  border-color: var(--design-danger);
+}
+.more {
+  justify-self: start;
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+.more:hover {
+  text-decoration-color: var(--design-primary);
+}
+.files input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+:is(.drop, .more):has(:focus-visible) {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .more {
+    margin: -12px 0;
+    padding: 12px 0;
+  }
+}

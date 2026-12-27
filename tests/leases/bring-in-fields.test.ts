@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { dueSince, nextRentDay, parseSignedLease, rentDays } from '@/lib/leases/bring-in-fields';
+import {
+  dueSince,
+  nextRentDay,
+  parsePastLease,
+  parseSignedLease,
+  readPastDay,
+  rentDays,
+} from '@/lib/leases/bring-in-fields';
 import { planRentCharges, type RentSchedule } from '@/lib/ledger';
 import { missingFirstRent } from '@/lib/ledger/lease-setup';
 
@@ -22,7 +29,9 @@ const filled = {
   lateFee: ['75'],
   graceDays: ['5'],
 };
-function parse(change: Partial<Record<keyof typeof filled | 'monthly' | 'goesOn', string[]>> = {}) {
+function parse(
+  change: Partial<Record<keyof typeof filled | 'monthly' | 'goesOn' | 'tenant', string[]>> = {},
+) {
   const form = new FormData();
   for (const [name, values] of Object.entries({ ...filled, ...change }))
     for (const value of values ?? []) form.append(name, value);
@@ -127,6 +136,7 @@ describe('the days rent can be charged from', () => {
 describe('a signed lease as it is typed in', () => {
   it('is read', () => {
     expect(data()).toEqual({
+      known: [],
       tenants: [{ name: 'Alex Rivera', email: 'alex@example.test', phone: '(512) 555-0142' }],
       startDate: d('2025-09-01'),
       endDate: d('2027-08-31'),
@@ -171,6 +181,19 @@ describe('a signed lease as it is typed in', () => {
     expect(problems({ name: [''], email: [''], phone: [''] })).toEqual({ name0: 'Enter a name.' });
   });
 
+  it('takes tenants who are here already, and then nobody else has to be typed in', () => {
+    const nobody = { name: [''], email: [''], phone: [''] };
+    expect(data({ tenant: ['one', 'two', 'one', ''], ...nobody })).toMatchObject({
+      known: ['one', 'two'],
+      tenants: [],
+    });
+    expect(data({ tenant: ['one'], name: [], email: [], phone: [] }).tenants).toEqual([]);
+    expect(data({ tenant: ['one'] }).tenants).toHaveLength(1);
+    expect(problems({ tenant: ['one'], name: [''], email: ['kim@example.test'] })).toEqual({
+      name0: 'Enter a name.',
+    });
+  });
+
   it('runs from month to month, or goes on after its last day', () => {
     // The first month closes on its last day.
     expect(data({ monthly: ['on'], endDate: [] })).toMatchObject({
@@ -191,7 +214,9 @@ describe('a signed lease as it is typed in', () => {
     expect(data(future).chargedFrom).toBeNull();
     expect(problems({ chargedFrom: ['2026-12-05'] })).toEqual({ chargedFrom: 'Choose a day.' });
     expect(problems({ chargedFrom: ['2025-11-01'] })).toEqual({ chargedFrom: 'Choose a day.' });
-    expect(problems({ chargedFrom: ['2027-02-01'] })).toEqual({ chargedFrom: 'Choose a day.' });
+    // Rent can be paid ahead under the lease before, and then this one goes on from there.
+    expect(data({ chargedFrom: ['2027-04-01'] }).chargedFrom).toEqual(d('2027-04-01'));
+    expect(problems({ chargedFrom: ['2028-06-01'] })).toEqual({ chargedFrom: 'Choose a day.' });
   });
 
   it('says what is missing or wrong', () => {
@@ -218,5 +243,63 @@ describe('a signed lease as it is typed in', () => {
     expect(problems({ startDate: ['0025-09-01'] })).toEqual({
       startDate: 'Enter the first day.',
     });
+  });
+});
+
+describe('a lease that is over', () => {
+  const over = {
+    name: 'Kim Cole',
+    startDate: '2024-07-01',
+    endDate: '2025-06-30',
+    monthlyRent: '1,700',
+  };
+  const past = (change: Record<string, string> = {}) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({ ...over, ...change })) form.append(name, value);
+    return parsePastLease(form, now);
+  };
+
+  it('needs who, when and the rent', () => {
+    expect(past()).toEqual({
+      ok: true,
+      data: {
+        known: [],
+        tenants: [{ name: 'Kim Cole', email: null, phone: null }],
+        startDate: d('2024-07-01'),
+        endDate: d('2025-06-30'),
+        leftOn: null,
+        monthlyRent: '1700.00',
+      },
+    });
+    expect(past({ leftOn: '2025-09-15' })).toMatchObject({ data: { leftOn: d('2025-09-15') } });
+    expect(past({ name: '', startDate: '', endDate: '', monthlyRent: '' })).toEqual({
+      ok: false,
+      problems: {
+        name0: 'Enter a name.',
+        startDate: 'Enter the first day.',
+        endDate: 'Enter the last day.',
+        monthlyRent: 'Enter the rent.',
+      },
+    });
+  });
+
+  it('can’t end before it began, or go on', () => {
+    const wrong = (change: Record<string, string>) => {
+      const parsed = past(change);
+      return parsed.ok ? {} : parsed.problems;
+    };
+    expect(wrong({ endDate: '2024-06-30' })).toEqual({ endDate: 'This is before it starts.' });
+    expect(wrong({ leftOn: '2024-06-30' })).toEqual({ leftOn: 'This is before it starts.' });
+    expect(wrong({ leftOn: '2027-01-15' })).toEqual({ leftOn: 'This date is in the future.' });
+    // Its last day is still to come: they left before that.
+    expect(wrong({ endDate: '2027-06-30' })).toEqual({ leftOn: 'Enter the day they left.' });
+    expect(past({ endDate: '2027-06-30', leftOn: '2026-11-30' }).ok).toBe(true);
+  });
+
+  it('takes a day that has begun somewhere already', () => {
+    expect(readPastDay('', now)).toEqual({ day: null });
+    expect(readPastDay('2026-12-23', now)).toEqual({ day: d('2026-12-23') });
+    expect(readPastDay('2026-12-24', now).problem).toBe('This date is in the future.');
+    expect(readPastDay('0202-01-01', now).problem).toBe('Enter a day.');
   });
 });

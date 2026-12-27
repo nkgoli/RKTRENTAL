@@ -1,12 +1,22 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { heldPaymentRef, toCents } from '@/lib/ledger/core';
+import {
+  addMonths,
+  dayBefore,
+  heldPaymentRef,
+  monthKey,
+  monthStart,
+  toCents,
+  type Cents,
+} from '@/lib/ledger/core';
 import { holdDeposit } from '@/lib/ledger/held-deposit';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { ensureRentCharges, lockLedger } from '@/lib/ledger/store';
+import { formatDate } from '@/lib/properties/format';
 import { removeStored } from '@/lib/storage/remove';
 import { lockTenantContacts, matchingTenantContacts } from '@/lib/tenants/identity';
-import type { NewTenant, SignedLease } from './bring-in-fields';
+import type { NewTenant, PastLease, SignedLease } from './bring-in-fields';
+import { neverStarted, nextStart, runsThrough } from './current';
 import { recordLeaseEvents } from './events';
 import {
   assertAfterOthers,
@@ -16,11 +26,13 @@ import {
   overlapError,
   takeOver,
 } from './service';
+import { stayLease, stayWith } from './tenancy';
 
 /**
- * Tenants who came with a lease that nobody signed in the app. It runs as it was signed; only rent from
- * the day that was chosen is charged. A lease that was entered by mistake can be removed until the app
- * has done something with it.
+ * Leases that nobody signed in the app: of tenants who came with theirs, of tenants whose next one was
+ * signed on paper, and those that are over. One that runs does so as it was signed; only rent from the
+ * day that was chosen is charged. A lease that was entered by mistake can be removed until the app has
+ * done something with it.
  */
 
 type Options = { client?: PrismaClient; now?: Date };
@@ -29,13 +41,18 @@ type AddedTenant = Pick<NewTenant, 'name' | 'email'> & { id: string };
 
 const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
-/** Whoever was a tenant before, by their email and their name, keeps their page. */
+/** Whoever was a tenant before, by their id or by their email and their name, keeps their page. */
 async function tenantsFor(
   tx: Prisma.TransactionClient,
   organizationId: string,
-  tenants: NewTenant[],
-): Promise<AddedTenant[]> {
+  { known: ids, tenants }: { known: string[]; tenants: NewTenant[] },
+): Promise<{ all: AddedTenant[]; typed: AddedTenant[] }> {
   await lockTenantContacts(tx, organizationId);
+  const here = await tx.tenant.findMany({
+    where: { organizationId, id: { in: ids } },
+    select: { id: true, name: true, email: true },
+  });
+  if (here.length !== ids.length) throw new LeaseServiceError('A tenant is gone. Reload the page.');
   const added: AddedTenant[] = [];
   for (const [index, { name, email, phone }] of tenants.entries()) {
     const known = email ? await matchingTenantContacts(tx, organizationId, email) : [];
@@ -43,6 +60,8 @@ async function tenantsFor(
     if (known.length && !same)
       throw new LeaseServiceError(`${known[0].name} has this email.`, `email${index}`);
     if (same) {
+      if (ids.includes(same.id) || added.some(({ id }) => id === same.id))
+        throw new LeaseServiceError(`${same.name} is on it already.`, `name${index}`);
       if (phone && !same.phone)
         await tx.tenant.updateMany({ where: { id: same.id, organizationId }, data: { phone } });
       added.push({ id: same.id, name: same.name, email });
@@ -54,22 +73,64 @@ async function tenantsFor(
     });
     added.push({ id, name, email });
   }
-  return added;
+  const inOrder = ids.map((id) => here.find((tenant) => tenant.id === id)!);
+  return { all: [...inOrder, ...added], typed: added };
+}
+
+const putOn = (
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  leaseId: string,
+  tenants: AddedTenant[],
+) =>
+  tx.leaseTenant.createMany({
+    data: tenants.map(({ id: tenantId }, index) => ({
+      organizationId,
+      leaseId,
+      tenantId,
+      isPrimary: index === 0,
+    })),
+  });
+
+type Renewed = { id: string; depositCents: Cents };
+
+/** The lease that some of these tenants go on from. Its deposit stays where it is, unless it went back. */
+async function renewedBy(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  unitId: string,
+  tenants: AddedTenant[],
+  terms: Pick<SignedLease, 'startDate' | 'endDate' | 'term'>,
+): Promise<Renewed | null> {
+  const earlier = await tx.lease.findMany({
+    where: { organizationId, unitId, startDate: { lt: terms.startDate } },
+    select: { ...stayLease, deposit: true, depositReturn: { select: { sentAt: true } } },
+  });
+  const own = {
+    ...{ id: '', unitId, status: 'ACTIVE' as const, moveOutDate: null },
+    ...{ startDate: terms.startDate, endDate: terms.endDate, term: terms.term },
+    tenants: tenants.map(({ id: tenantId }) => ({ tenantId })),
+  };
+  const id = stayWith([...earlier, own], own.id).at(-2)?.id;
+  const before = earlier.find((lease) => lease.id === id);
+  if (!before || before.depositReturn?.sentAt) return null;
+  return { id: before.id, depositCents: toCents(before.deposit) };
 }
 
 export async function bringInLease(
   organizationId: string,
   unitId: string,
-  { tenants, depositPaid, ...terms }: SignedLease,
+  { known, tenants, depositPaid, ...terms }: SignedLease,
   actorName: string,
   { client = db, now = new Date() }: Options = {},
 ): Promise<{ leaseId: string; tenants: AddedTenant[] }> {
   const created = await client
     .$transaction(async (tx) => {
-      const people = await tenantsFor(tx, organizationId, tenants);
+      const people = await tenantsFor(tx, organizationId, { known, tenants });
       await lockUnit(tx, organizationId, unitId);
       await assertAvailable(tx, organizationId, unitId, terms);
       await assertAfterOthers(tx, organizationId, unitId, terms.startDate);
+      const renewed = await renewedBy(tx, organizationId, unitId, people.all, terms);
       const { id: leaseId } = await tx.lease.create({
         data: {
           organizationId,
@@ -77,37 +138,102 @@ export async function bringInLease(
           ...terms,
           status: 'ACTIVE',
           eSignStatus: 'SIGNED_ELSEWHERE',
+          ...(renewed ? { termsSnapshot: { renewsLeaseId: renewed.id } } : {}),
         },
         select: { id: true },
       });
-      await tx.leaseTenant.createMany({
-        data: people.map((tenant, index) => ({
-          organizationId,
-          leaseId,
-          tenantId: tenant.id,
-          isPrimary: index === 0,
-        })),
-      });
+      await putOn(tx, organizationId, leaseId, people.all);
       await tx.unit.updateMany({
         where: { id: unitId, organizationId },
         data: { status: 'OCCUPIED' },
       });
       const lease = { id: leaseId, unitId, startDate: terms.startDate };
       await takeOver(tx, organizationId, lease, { now });
-      if (depositPaid) await holdDeposit(tx, organizationId, lease, toCents(terms.deposit), now);
+      const more = toCents(terms.deposit) - (renewed?.depositCents ?? 0);
+      if (depositPaid) await holdDeposit(tx, organizationId, lease, more, now);
       await ensureLeaseSetupCharges(tx, organizationId, leaseId);
       await recordLeaseEvents(tx, organizationId, leaseId, [
         { kind: 'CREATED', actorName, message: 'Signed lease added' },
       ]);
-      return { leaseId, tenants: people };
+      if (renewed)
+        await recordLeaseEvents(tx, organizationId, renewed.id, [{ kind: 'RENEWED', actorName }]);
+      return { leaseId, tenants: people.typed };
     })
     .catch(overlapError);
   await ensureRentCharges(organizationId, now, client);
   return created;
 }
 
+/**
+ * A lease that is over, of a home that somebody else can have by now. Nothing was charged for it in the
+ * app and nothing is: its rent counts as none that was due.
+ */
+export async function addPastLease(
+  organizationId: string,
+  unitId: string,
+  { known, tenants, leftOn, startDate, endDate, monthlyRent }: PastLease,
+  actorName: string,
+  { client = db }: Pick<Options, 'client'> = {},
+): Promise<{ leaseId: string; tenants: AddedTenant[] }> {
+  return client.$transaction(async (tx) => {
+    const people = await tenantsFor(tx, organizationId, { known, tenants });
+    await lockUnit(tx, organizationId, unitId);
+    const leases = await tx.lease.findMany({
+      where: { organizationId, unitId, status: { not: 'DRAFT' } },
+      orderBy: { startDate: 'asc' },
+      select: {
+        ...stayLease,
+        tenants: {
+          orderBy: { isPrimary: 'desc' },
+          select: { tenantId: true, tenant: { select: { name: true } } },
+        },
+      },
+    });
+    const until = leftOn ?? endDate;
+    const lived = leases.filter((lease) => !neverStarted(lease));
+    for (const lease of lived) {
+      const last = runsThrough(lease, nextStart({ ...lease, unit: { leases } }));
+      // One can move out on the day the next one moves in.
+      if (lease.startDate >= until || (last && last <= startDate)) continue;
+      const whose = lease.tenants[0] ? `${lease.tenants[0].tenant.name}’s` : 'Another';
+      throw new LeaseServiceError(
+        last
+          ? `${whose} lease ran from ${formatDate(lease.startDate)} to ${formatDate(last)}.`
+          : `${whose} lease runs since ${formatDate(lease.startDate)}.`,
+        startDate >= lease.startDate ? 'startDate' : leftOn ? 'leftOn' : 'endDate',
+      );
+    }
+    const next = lived.find((lease) => lease.startDate >= until);
+    // Whoever has the next lease as well did not move out in between.
+    const stayed =
+      next?.tenants.some(({ tenantId }) => people.all.some(({ id }) => id === tenantId)) &&
+      (!leftOn || leftOn >= dayBefore(next.startDate));
+    const { id: leaseId } = await tx.lease.create({
+      data: {
+        ...{ organizationId, unitId, startDate, endDate, monthlyRent },
+        term: until > endDate ? 'FIXED_THEN_MONTHLY' : 'FIXED',
+        moveOutDate: stayed ? null : until,
+        chargedFrom: monthStart(addMonths(monthKey(until), 1)),
+        deposit: '0.00',
+        status: 'ENDED',
+        eSignStatus: 'SIGNED_ELSEWHERE',
+      },
+      select: { id: true },
+    });
+    await putOn(tx, organizationId, leaseId, people.all);
+    await recordLeaseEvents(tx, organizationId, leaseId, [
+      { kind: 'CREATED', actorName, message: 'Past lease added' },
+    ]);
+    return { leaseId, tenants: people.typed };
+  });
+}
+
+/** Entered with its papers: one that was written here has a draft. One that is over never asked for money. */
 const own = (organizationId: string, leaseId: string) =>
-  ({ id: leaseId, organizationId, status: 'ACTIVE', eSignStatus: 'SIGNED_ELSEWHERE' }) as const;
+  ({
+    ...{ id: leaseId, organizationId, eSignStatus: 'SIGNED_ELSEWHERE', draft: null },
+    OR: [{ status: 'ACTIVE' }, { status: 'ENDED', charges: { none: {} } }],
+  }) satisfies Prisma.LeaseWhereInput;
 
 /** Whether nothing has happened with a lease since it was entered, other than its own charges. */
 export async function isRemovable(
@@ -181,8 +307,9 @@ export async function removeBroughtIn(
   leaseId: string,
   {
     client = db,
+    now = new Date(),
     removeBytes,
-  }: Pick<Options, 'client'> & { removeBytes?: (storageKey: string) => Promise<void> } = {},
+  }: Options & { removeBytes?: (storageKey: string) => Promise<void> } = {},
 ): Promise<{ unitId: string; propertyId: string }> {
   const { storageKeys, ...removed } = await client.$transaction(async (tx) => {
     await lockTenantContacts(tx, organizationId);
@@ -232,6 +359,8 @@ export async function removeBroughtIn(
       storageKeys: files.map(({ storageKey }) => storageKey),
     };
   });
+  // The lease before it goes on where this one had taken over.
+  await ensureRentCharges(organizationId, now, client);
   await removeStored(storageKeys, removeBytes);
   return removed;
 }

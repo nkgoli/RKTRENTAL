@@ -9,10 +9,19 @@ import { homeLeases, ownerPayouts, toLedgerCharge } from '@/lib/ledger/store';
 import { openTenantAccount } from '@/lib/auth/accounts';
 import { addNote, removeEntry, startReport } from '@/lib/condition/store';
 import { saveDeduction } from '@/lib/deposits/store';
-import { bringInLease, isRemovable, leavingWith, removeBroughtIn } from '@/lib/leases/bring-in';
-import type { SignedLease } from '@/lib/leases/bring-in-fields';
+import {
+  addPastLease,
+  bringInLease,
+  isRemovable,
+  leavingWith,
+  removeBroughtIn,
+} from '@/lib/leases/bring-in';
+import type { PastLease, SignedLease } from '@/lib/leases/bring-in-fields';
 import { chargeFrom, earlierStarts } from '@/lib/leases/monthly';
-import { updateLeaseTerms, type Terms } from '@/lib/leases/service';
+import { loadPapers } from '@/lib/leases/paper';
+import { terminateLease, updateLeaseTerms, type Terms } from '@/lib/leases/service';
+import { loadStay } from '@/lib/leases/tenancy';
+import { loadCollectionSeries } from '@/lib/returns/collected';
 import { loadTenantPayView } from '@/lib/tenant-pay';
 import { createLandlord, d } from './landlord';
 import { rolledBack } from './rolled-back';
@@ -24,6 +33,7 @@ const sam = { name: 'Sam Rivera', email: null, phone: null };
 
 /** Two years from September 2025, with the deposit and all rent so far settled without the app. */
 const signed: SignedLease = {
+  known: [],
   tenants: [alex, sam],
   startDate: d('2025-09-01'),
   endDate: d('2027-08-31'),
@@ -471,6 +481,304 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases signed elsewhere
       await expect(removeBroughtIn(organizationId, id, { client })).rejects.toThrow();
       expect((await h.read(id)).id).toBe(id);
     }));
+
+  describe('for tenants who stay', () => {
+    const people = async (h: Awaited<ReturnType<typeof landlord>>, id: string) =>
+      (await h.read(id)).tenants.map(({ tenantId }) => tenantId);
+    /** Until the end of the year, with everything paid. */
+    const running = async (h: Awaited<ReturnType<typeof landlord>>) => {
+      const id = await h.add({ endDate: d('2026-12-31'), chargedFrom: d('2026-12-01') });
+      await h.pay(id, '1850.00', '2026-12-01');
+      return { id, known: await people(h, id) };
+    };
+    const next = {
+      tenants: [],
+      startDate: d('2027-01-01'),
+      endDate: d('2027-12-31'),
+      monthlyRent: '1900.00',
+      chargedFrom: null,
+      depositPaid: false,
+    };
+
+    it('goes on from the lease they have, with the deposit they paid', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const { id, known } = await running(h);
+        const after = await h.add({ ...next, known, deposit: '1800.00' });
+        expect(await people(h, after)).toEqual(known);
+        expect(await client.tenant.count({ where: { organizationId: h.organizationId } })).toBe(2);
+        // Only what the deposit is more than before.
+        expect(await h.charges(after)).toEqual([['setup:deposit', '2027-01-01', 300]]);
+        expect((await h.read(after)).payments).toEqual([]);
+        expect((await h.read(id)).status).toBe('ACTIVE');
+        const stay = await loadStay(client, h.organizationId, after);
+        expect(stay.map((lease) => lease.id)).toEqual([id, after]);
+        expect(
+          await client.leaseEvent.findMany({ where: { leaseId: id, kind: 'RENEWED' } }),
+        ).toHaveLength(1);
+        await h.post(new Date('2027-01-03T15:00:00.000Z'));
+        expect(await h.rent(id)).toEqual(['2026-12-01']);
+        expect(await h.charges(after)).toContainEqual(['rent:2027-01', '2027-01-01', 1900]);
+        // A deposit that was typed wrong is put right by what it is more than theirs.
+        await h.change(after, { deposit: '2000.00' });
+        expect((await h.charges(after))[0]).toEqual(['setup:deposit', '2027-01-01', 500]);
+        await h.change(after, { deposit: '1500.00' });
+        expect((await h.charges(after)).map(([key]) => key)).toEqual(['rent:2027-01']);
+        await h.change(after, { deposit: '1600.00' });
+        expect(await h.charges(after)).toContainEqual(['setup:deposit', '2027-01-01', 100]);
+        expect((await h.read(after)).payments).toEqual([]);
+      }));
+
+    it('began a while ago, and rent that was paid since stays where it is', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const id = await h.add({
+          ...{ term: 'FIXED_THEN_MONTHLY', endDate: d('2026-08-31'), chargedFrom: d('2026-09-01') },
+        });
+        for (const month of ['09', '10', '11', '12'])
+          await h.pay(id, '1850.00', `2026-${month}-01`);
+        const paid = ['2026-09-01', '2026-10-01', '2026-11-01', '2026-12-01'];
+        const { terms } = await loadPapers(h.organizationId, h.unitId, { client, now });
+        expect(terms).toMatchObject({ startDate: '2027-01-01', settledUntil: '2026-12-31' });
+        // The paper is from September.
+        const known = terms!.tenants.map((tenant) => tenant.id);
+        const since = { startDate: d('2026-09-01'), endDate: d('2027-08-31') };
+        await expect(
+          h.add({ ...next, known, ...since, chargedFrom: d('2026-12-01') }),
+        ).rejects.toMatchObject({
+          message:
+            'Rent for Dec 2026 is paid on the current lease. Charge rent from Jan 1, 2027 or later.',
+          field: 'chargedFrom',
+        });
+        const after = await h.add({ ...next, known, ...since, chargedFrom: d('2027-01-01') });
+        expect(await h.rent(id)).toEqual(paid);
+        expect(await h.rent(after)).toEqual([]);
+        for (const lease of [id, after]) expect((await h.read(lease)).ledger.balanceCents).toBe(0);
+        // Every month was due once, and nothing of them is left to add.
+        const months = async () =>
+          (await loadCollectionSeries(h.organizationId, now, 5, client)).map(
+            ({ dueCents, collectedCents }) => [dueCents, collectedCents],
+          );
+        const once = [[0, 0], ...paid.map(() => [185_000, 185_000])];
+        expect(await months()).toEqual(once);
+        const lease = await h.read(after);
+        expect(earlierStarts(lease, lease.charges.map(toLedgerCharge), now)).toEqual([]);
+        const later = new Date('2027-02-03T15:00:00.000Z');
+        await h.post(later);
+        expect(await h.rent(id)).toEqual(paid);
+        expect(await h.rent(after)).toEqual(['2027-01-01', '2027-02-01']);
+        expect(
+          (await loadPapers(h.organizationId, h.unitId, { client, now })).current,
+        ).toMatchObject({ id: after, from: '2026-09-01', to: '2027-08-31' });
+        // It stays like that once they have left.
+        await terminateLease(h.organizationId, after, client, later);
+        expect((await h.read(id)).status).toBe('ENDED');
+        expect(await months()).toEqual(once);
+      }));
+
+    it('is known by an email as well, and takes somebody new along', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const { id, known } = await running(h);
+        const kim = { name: 'Kim Cole', email: 'kim@example.test', phone: null };
+        const { leaseId, tenants } = await bringInLease(
+          h.organizationId,
+          h.unitId,
+          { ...signed, ...next, known: [], tenants: [kim, alex], depositPaid: true },
+          'Jordan Mills',
+          { client, now },
+        );
+        // Alex paid the deposit under the lease before.
+        expect(await h.charges(leaseId)).toEqual([]);
+        expect((await loadStay(client, h.organizationId, leaseId)).map((one) => one.id)).toEqual([
+          id,
+          leaseId,
+        ]);
+        expect(tenants.map(({ name }) => name)).toEqual(['Kim Cole', 'Alex Rivera']);
+        expect(await people(h, leaseId)).toContain(known[0]);
+        await expect(
+          h.add({
+            ...{ ...next, known, tenants: [alex] },
+            ...{ startDate: d('2028-01-01'), endDate: d('2028-12-31') },
+          }),
+        ).rejects.toMatchObject({ message: 'Alex Rivera is on it already.', field: 'name0' });
+      }));
+
+    it('is a lease of its own for somebody else, or once the deposit went back', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        await running(h);
+        const kim = { name: 'Kim Cole', email: null, phone: null };
+        const id = await h.add({ ...next, tenants: [kim], depositPaid: true });
+        expect(await h.charges(id)).toEqual([['setup:deposit', '2026-12-22', 1500]]);
+        expect(await loadStay(client, h.organizationId, id)).toHaveLength(1);
+
+        const again = await landlord(client);
+        const { id: before, known } = await running(again);
+        await client.depositReturn.create({
+          data: {
+            ...{ organizationId: again.organizationId, leaseId: before },
+            ...{ sentAt: now, sentBy: 'Jordan Mills', statement: {}, settledOn: now },
+          },
+        });
+        const after = await again.add({ ...next, known, depositPaid: true });
+        expect(await again.charges(after)).toEqual([['setup:deposit', '2026-12-22', 1500]]);
+      }));
+
+    it('takes only tenants of this landlord', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const theirs = await landlord(client);
+        const stranger = await theirs.tenant('Kim Cole');
+        await expect(h.add({ known: [stranger], tenants: [] })).rejects.toThrow('gone');
+        expect(await client.lease.count({ where: { unitId: h.unitId } })).toBe(0);
+      }));
+
+    it('gives the rent back to the lease before it where it is removed', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const terms = { term: 'FIXED_THEN_MONTHLY' as const, endDate: d('2026-10-31') };
+        const id = await h.add({ ...terms, chargedFrom: d('2026-10-01') });
+        expect(await h.rent(id)).toEqual(['2026-10-01', '2026-11-01', '2026-12-01']);
+        const after = await h.add({
+          ...{ ...next, known: await people(h, id) },
+          ...{ startDate: d('2026-11-01'), chargedFrom: d('2026-11-01') },
+        });
+        expect(await h.rent(id)).toEqual(['2026-10-01']);
+        expect(await h.rent(after)).toEqual(['2026-11-01', '2026-12-01']);
+        expect(await isRemovable(h.organizationId, id, client)).toBe(false);
+        expect(await isRemovable(h.organizationId, after, client)).toBe(true);
+        const options = { client, now, removeBytes: async () => {} };
+        await removeBroughtIn(h.organizationId, after, options);
+        expect(await h.rent(id)).toEqual(['2026-10-01', '2026-11-01', '2026-12-01']);
+        expect((await h.read(id)).unit.status).toBe('OCCUPIED');
+        expect(await client.tenant.count({ where: { organizationId: h.organizationId } })).toBe(2);
+      }));
+  });
+
+  describe('that are over', () => {
+    const kim = { name: 'Kim Cole', email: 'kim@example.test', phone: null };
+    const past: PastLease = {
+      known: [],
+      tenants: [kim],
+      startDate: d('2024-07-01'),
+      endDate: d('2025-06-30'),
+      leftOn: null,
+      monthlyRent: '1700.00',
+    };
+    const add = async (
+      client: PrismaClient,
+      h: Awaited<ReturnType<typeof landlord>>,
+      change: Partial<PastLease> = {},
+    ) =>
+      (
+        await addPastLease(h.organizationId, h.unitId, { ...past, ...change }, 'Jordan Mills', {
+          client,
+        })
+      ).leaseId;
+
+    it('are kept without touching the home or its money', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const id = await add(client, h);
+        const lease = await h.read(id);
+        expect(lease).toMatchObject({
+          status: 'ENDED',
+          eSignStatus: 'SIGNED_ELSEWHERE',
+          term: 'FIXED',
+          moveOutDate: d('2025-06-30'),
+          unit: { status: 'VACANT' },
+          charges: [],
+          payments: [],
+        });
+        expect(Number(lease.deposit)).toBe(0);
+        expect(lease.tenants.map(({ tenant }) => tenant.name)).toEqual(['Kim Cole']);
+        expect(await h.post()).toBe(0);
+        expect(earlierStarts(lease as never, [], now)).toEqual([]);
+        // Nobody has to have paid rent for it.
+        const months = await loadCollectionSeries(h.organizationId, now, 36, client);
+        expect(months.every(({ dueCents }) => dueCents === 0)).toBe(true);
+        expect(await client.depositReturn.count({ where: { leaseId: id } })).toBe(0);
+        expect(await client.leaseEvent.findMany({ where: { leaseId: id } })).toMatchObject([
+          { kind: 'CREATED', message: 'Past lease added', actorName: 'Jordan Mills' },
+        ]);
+      }));
+
+    it('can have gone on after the last day, or ended before it', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const later = await add(client, h, { leftOn: d('2025-09-15') });
+        expect(await h.read(later)).toMatchObject({
+          term: 'FIXED_THEN_MONTHLY',
+          moveOutDate: d('2025-09-15'),
+          chargedFrom: d('2025-10-01'),
+        });
+        const early = await add(client, h, {
+          ...{ tenants: [sam], startDate: d('2023-07-01'), endDate: d('2024-06-30') },
+          leftOn: d('2024-02-29'),
+        });
+        expect(await h.read(early)).toMatchObject({ term: 'FIXED', moveOutDate: d('2024-02-29') });
+        const [stay] = await loadStay(client, h.organizationId, early);
+        expect(stay.id).toBe(early);
+      }));
+
+    it('fit between the others', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        await h.add();
+        await add(client, h);
+        const refused = (change: Partial<PastLease>) =>
+          expect(add(client, h, { tenants: [sam], ...change })).rejects;
+        await refused({}).toMatchObject({
+          message: 'Kim Cole’s lease ran from Jul 1, 2024 to Jun 30, 2025.',
+          field: 'startDate',
+        });
+        await refused({ startDate: d('2025-07-01'), endDate: d('2025-09-30') }).toMatchObject({
+          message: 'Alex Rivera’s lease ran from Sep 1, 2025 to Aug 31, 2027.',
+          field: 'endDate',
+        });
+        await refused({
+          ...{ startDate: d('2025-07-01'), endDate: d('2025-08-31'), leftOn: d('2025-09-02') },
+        }).toMatchObject({ field: 'leftOn' });
+        // Out in the morning, and the next ones in at noon.
+        await add(client, h, {
+          ...{ tenants: [sam], startDate: d('2025-06-30'), endDate: d('2025-09-01') },
+        });
+        expect(await client.lease.count({ where: { unitId: h.unitId } })).toBe(3);
+      }));
+
+    it('begin the stay of whoever is still there', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const id = await h.add({ depositPaid: false });
+        const known = (await h.read(id)).tenants.map(({ tenantId }) => tenantId);
+        const terms = { startDate: d('2024-09-01'), endDate: d('2025-08-31') };
+        const before = await add(client, h, { ...terms, known, tenants: [] });
+        expect((await h.read(before)).moveOutDate).toBeNull();
+        const stay = await loadStay(client, h.organizationId, id);
+        expect(stay.map((lease) => lease.id)).toEqual([before, id]);
+        expect((await h.read(id)).unit.status).toBe('OCCUPIED');
+      }));
+
+    it('can be removed', () =>
+      rolledBack(prisma, async (client) => {
+        const h = await landlord(client);
+        const { organizationId } = h;
+        const id = await add(client, h);
+        expect(await isRemovable(organizationId, id, client)).toBe(true);
+        await removeBroughtIn(organizationId, id, { client, now, removeBytes: async () => {} });
+        expect(await client.tenant.count({ where: { organizationId } })).toBe(0);
+        // One that ran here and has ended since is no such lease.
+        const ran = await h.add({
+          chargedFrom: d('2026-12-01'),
+          deposit: '0.00',
+          depositPaid: false,
+        });
+        await terminateLease(organizationId, ran, client, now);
+        expect((await h.read(ran)).status).toBe('TERMINATED');
+        expect(await isRemovable(organizationId, ran, client)).toBe(false);
+      }));
+  });
 
   it('cannot be removed where the app wrote the lease, or once it is renewed', () =>
     rolledBack(prisma, async (client) => {

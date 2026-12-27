@@ -29,9 +29,9 @@ The bar has four places. On a phone they are at the bottom of the screen.
   applications and all leases are at the top.
 
 **Find** (press `/`) looks for people, homes, files and pages. **Add** records a
-payment, a repair or a cost, adds tenants, starts a lease or adds a home,
-wherever you are. The speech bubble between them is **Messages**, with how many
-wait for you.
+payment, a repair or a cost, adds tenants, starts or uploads a lease or adds a
+home, wherever you are. The speech bubble between them is **Messages**, with how
+many wait for you.
 Your team, owners, reminders, automatic emails, payment settings and connected
 services are in the menu under your initials. **Your details** there has your
 name, your company and the number your tenants can call from their home page.
@@ -55,6 +55,13 @@ name, your company and the number your tenants can call from their home page.
   **Email them a login** invites them. Their lease works like any other: **Edit
   terms** on its page puts right what was entered wrong, and **Remove lease**
   takes all of it back until there is a payment, a reminder or a new lease.
+- **Leases signed on paper** — press **Add** > **Upload lease** and pick the
+  home, or **Upload lease** in the home's menu. Drop the file, or a photo of
+  every page, and say what it says. **Next** is the lease of tenants who stay,
+  or of whoever comes after them; it starts with what the current one says.
+  **Current** adds the signed copy to the lease that runs. **Past** keeps one
+  that is over, with who lived there, and asks nobody for its rent. Tenants can
+  open the files of their own lease, and nobody has to sign anything again.
 - **Tenants** (`/tenants`) — keep tenant contact and emergency-contact
   details, notes, and move-in/move-out status in one place. **Login** on a
   tenant's page shows whether they can sign in and emails them an invite. When

@@ -1,4 +1,5 @@
 import './mocks';
+import { addMonths } from '@/lib/ledger';
 import type { Office } from './landlord';
 import { helpers } from './mix';
 import { form, keepsLandlordsApart, suite } from './suite';
@@ -106,10 +107,25 @@ keepsLandlordsApart([
         ],
       },
     ],
-    addTenantsAction: {
-      by: ['leasing'],
-      send: (of) => [of.unit.empty, form(signedLease(of))],
-    },
+    addTenantsAction: [
+      { by: ['leasing'], send: (of) => [of.unit.empty, form(signedLease(of))] },
+      // The next lease of somebody who lives there.
+      {
+        by: ['leasing'],
+        send: (of) => [
+          of.unit.neighbor,
+          form({
+            tenant: of.tenant.ned,
+            monthlyRent: '1500',
+            rentDueDay: '1',
+            deposit: '1500',
+            graceDays: '3',
+            startDate: `${addMonths(of.month.now, 6)}-01`,
+            endDate: `${addMonths(of.month.now, 18)}-01`,
+          }),
+        ],
+      },
+    ],
   }),
   suite('maintenance', () => import('@/app/(manager)/maintenance/actions'), ['repairs'], {
     createMaintenanceAction: {

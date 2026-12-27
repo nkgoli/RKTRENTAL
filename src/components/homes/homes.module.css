@@ -224,6 +224,24 @@
 }
 
 /* ---------- Tenants with the lease they signed ---------- */
+.whos {
+  display: grid;
+  gap: 12px;
+}
+/* One who is here already begins no group of fields. */
+.stays.stays {
+  margin-top: 0;
+}
+.stays + .stays.stays {
+  margin-top: -8px;
+}
+.more {
+  align-items: center;
+  gap: 8px 16px;
+}
+.span {
+  margin: 4px 0 0;
+}
 /* A group of fields that begins something else. */
 .also {
   position: relative;
@@ -247,34 +265,6 @@
   align-items: center;
   height: 40px;
   margin-top: 26px;
-}
-.file {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-}
-.file label {
-  position: relative;
-  overflow: hidden;
-}
-.file input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.file label:focus-within {
-  outline: 2px solid var(--design-primary);
-  outline-offset: 2px;
-}
-.file > span:first-of-type {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.file > :global(.field-error) {
-  flex-basis: 100%;
 }
 
 /* ---------- A message before it is sent ---------- */

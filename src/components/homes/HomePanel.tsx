@@ -37,10 +37,11 @@ import { PaymentForm } from './PaymentForm';
 import { ReminderForm } from './ReminderForm';
 import { RepairForm } from './RepairForm';
 import { TenantsForm } from './TenantsForm';
+import { UploadForm } from './UploadForm';
 
 /** What is being written down about a home. */
 export type HomeForm = {
-  kind: 'payment' | 'repair' | 'reminder' | 'tenants';
+  kind: 'payment' | 'repair' | 'reminder' | 'tenants' | 'lease';
   home: string;
   /** The repair to take further, and how far it is going to be. */
   repair?: string;
@@ -118,6 +119,8 @@ export function HomePanel({
         <ReminderForm lease={home.lease.id} done={done} cancel={cancel} />
       ) : form?.kind === 'tenants' && vacant ? (
         <TenantsForm home={home} email={email} done={done} cancel={cancel} />
+      ) : form?.kind === 'lease' ? (
+        <UploadForm home={home} email={email} done={done} cancel={cancel} />
       ) : form?.kind === 'repair' ? (
         <RepairForm
           key={form.repair}
@@ -150,6 +153,13 @@ export function HomePanel({
             {leasing && (
               <li>
                 <a href={`/properties/${building.id}/leases?unit=${home.id}`}>All leases</a>
+              </li>
+            )}
+            {leasing && (
+              <li>
+                <button type="button" onClick={() => start('lease')}>
+                  Upload lease
+                </button>
               </li>
             )}
             {leasing && home.people.length > 0 && (

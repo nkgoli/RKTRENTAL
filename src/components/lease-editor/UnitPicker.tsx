@@ -79,6 +79,10 @@ export function UnitPicker({
     if (unit.draft) params.set('fresh', '1');
     return `/leases/new?${params}`;
   };
+  /** For one that is signed already. */
+  const signed = initialUnit
+    ? `/properties?home=${encodeURIComponent(initialUnit)}&form=lease`
+    : '/properties?add=lease';
   const resume = ({ draft }: PickerUnit) => `/leases/new?draft=${encodeURIComponent(draft!.id)}`;
 
   return (
@@ -97,6 +101,9 @@ export function UnitPicker({
         <p className={ws.name}>
           <b>New lease</b> {context.template && <span>{context.template.name}</span>}
         </p>
+        <Link className={look.text} href={signed}>
+          Upload lease
+        </Link>
       </header>
       <div className={styles.picker}>
         {asked ? (

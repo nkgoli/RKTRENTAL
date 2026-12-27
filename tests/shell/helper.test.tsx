@@ -102,6 +102,7 @@ describe('the frame around a helper’s pages', () => {
     expect(screen.getAllByRole('listitem').map((one) => one.textContent)).toEqual([
       'Tenant',
       'Lease',
+      'Upload lease',
     ]);
   });
 

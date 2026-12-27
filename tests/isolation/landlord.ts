@@ -24,6 +24,7 @@ import {
   saveTemplateDraft,
 } from '@/lib/lease-create/template-service';
 import { bringInLease } from '@/lib/leases/bring-in';
+import { signedOnPaper } from '@/lib/leases/paper';
 import { activateLease } from '@/lib/leases/service';
 import { sendOffer } from '@/lib/leasing/offers';
 import { chooseApplicant } from '@/lib/leasing/applicants';
@@ -163,6 +164,7 @@ export async function completeLandlord(
     ending: await unit('3B'),
     over: await unit('4A'),
     begun: await unit('4B'),
+    byHand: await unit('4C', 'VACANT'),
     vacant: await unit('5A', 'VACANT'),
     empty: await unit('5B', 'VACANT'),
     settled: await unit('6A', 'VACANT'),
@@ -194,6 +196,7 @@ export async function completeLandlord(
     olga: await tenant('Olga'),
     rita: await tenant('Rita'),
     gus: await tenant('Gus'),
+    pete: await tenant('Pete'),
     lone: await tenant('Lone'),
     // Rented here before, and applies again.
     zoe: await tenant('Zoe'),
@@ -330,6 +333,8 @@ export async function completeLandlord(
   const over = await rented(units.over, people.olga, [first(-14), eve(-2)], { term: 'FIXED' });
   const begun = await written(units.begun, people.rita, first(1));
   await activateLease(organizationId, begun, client);
+  const byHand = await written(units.byHand, people.pete, first(1));
+  await signedOnPaper(organizationId, byHand, first(0), by, { client, now });
   const gone = await rented(units.vacant, people.gus, [first(-15), eve(-3)], {
     status: 'ENDED',
     moveOutDate: eve(-3),
@@ -343,6 +348,7 @@ export async function completeLandlord(
     organizationId,
     units.elsewhere,
     {
+      known: [],
       tenants: [contact('Paula'), contact('Quinn')],
       startDate: first(-5),
       endDate: eve(7),
@@ -977,7 +983,9 @@ export async function completeLandlord(
         string
       >),
     },
-    lease: { signed, neighbor, draft, sent, elsewhere, ending, over, begun, gone, settled },
+    lease: {
+      ...{ signed, neighbor, draft, sent, elsewhere, ending, over, begun, byHand, gone, settled },
+    },
     template: { published: template, editing },
     payment: { card, check, bank },
     charge: { extra, was: String(Math.round(Number(amount(130)) * 100)) },

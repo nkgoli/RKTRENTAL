@@ -54,8 +54,8 @@ export async function holdDeposit(
 }
 
 /**
- * The deposit or the first day of such a lease was entered wrong. What was charged for the deposit
- * follows, and with it what was paid before; not once some of it was given back.
+ * The deposit or the first day of a lease that wasn't signed here was entered wrong. What was charged
+ * for the deposit follows, and with it what was paid before; not once some of it was given back.
  */
 export async function correctDeposit(
   tx: Prisma.TransactionClient,
@@ -63,11 +63,32 @@ export async function correctDeposit(
   lease: Start & { id: string; deposit: Amount },
   next: Start & { deposit: string },
   now: Date,
+  {
+    fromBefore = 0,
+    wasPaid = true,
+  }: {
+    /** What the lease it renews has of it. */
+    fromBefore?: Cents;
+    /** One that is new was paid without the app. */
+    wasPaid?: boolean;
+  } = {},
 ): Promise<void> {
   const where = { organizationId, leaseId: lease.id };
-  const [before, after] = [toCents(lease.deposit), toCents(next.deposit)];
-  if (!before) return holdDeposit(tx, organizationId, { ...lease, ...next }, after, now);
+  const [before, after] = [lease.deposit, next.deposit].map((deposit) =>
+    Math.max(0, toCents(deposit) - fromBefore),
+  );
   const key = { ...where, description: setupKey('deposit', lease.id) };
+  if (!before) {
+    if (wasPaid) return holdDeposit(tx, organizationId, { ...lease, ...next }, after, now);
+    if (after > 0)
+      await tx.charge.create({
+        data: chargeData(organizationId, {
+          ...{ leaseId: lease.id, kind: 'DEPOSIT', description: key.description },
+          ...{ amountCents: after, dueDate: next.startDate },
+        }),
+      });
+    return;
+  }
   const charge = await tx.charge.findFirst({ where: key });
   if (!charge || toCents(charge.amount) !== before) return;
   const held = await tx.payment.findFirst({

@@ -97,6 +97,39 @@ keepsLandlordsApart([
       send: (of) => [{}, form({ leaseId: of.lease.neighbor, left: of.day.today })],
     },
   }),
+  suite('leases/paper-actions', () => import('@/app/(manager)/leases/paper-actions'), ['leasing'], {
+    loadPapersAction: [
+      { send: (of) => [of.unit.signed] },
+      { send: (of) => [of.unit.draft] },
+      { send: (of) => [of.unit.begun] },
+    ],
+    addPastLeaseAction: [
+      {
+        send: (of) => [
+          of.unit.empty,
+          form({
+            name: 'Nora New',
+            email: 'nora@past.example',
+            ...terms(firstOf(of, -30), firstOf(of, -18)),
+          }),
+        ],
+      },
+      // The first one of somebody who lives there now.
+      {
+        send: (of) => [
+          of.unit.neighbor,
+          form({ tenant: of.tenant.ned, ...terms(firstOf(of, -30), firstOf(of, -18)) }),
+        ],
+      },
+    ],
+    signedOnPaperAction: [
+      { send: (of) => [of.lease.draft, form({})] },
+      { send: (of) => [of.lease.sent, form({ signedOn: of.day.today })] },
+      { send: (of) => [of.lease.begun, form({ signedOn: of.day.today })] },
+    ],
+    notSignedAction: { send: (of) => [of.lease.byHand] },
+    takeBackAction: { send: (of) => [of.lease.sent] },
+  }),
   suite('leases/[id]', () => import('@/app/(manager)/leases/[id]/actions'), ['leasing'], {
     editDetailTermsAction: {
       send: (of) => [

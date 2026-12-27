@@ -133,7 +133,8 @@ export async function templateColumns(tx: Tx, organizationId: string, draft: Wiz
 
 /**
  * Works a lease's wording out again from its current numbers, tenants and home, and stores it only
- * when something reads differently. Leases with no wording of their own are left alone.
+ * when something reads differently. Leases with no wording of their own are left alone, and so is one
+ * that was signed on paper: it stays as it was printed.
  */
 export async function refreshLeaseTerms(
   tx: Tx,
@@ -145,7 +146,7 @@ export async function refreshLeaseTerms(
     include: leaseRecords,
   });
   const raw = lease && storedDraft(lease);
-  if (!raw) return null;
+  if (!raw || lease.eSignStatus === 'SIGNED_ELSEWHERE') return null;
   const renewId = renewedLeaseId(lease);
   const saved = coerceDraft(raw);
   // Leases from before templates have only fixed text, which names no amounts.

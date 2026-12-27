@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { agreementText } from '@/lib/leases/core';
-import { leaseAfter } from '@/lib/leases/current';
+import { goesOn, leaseAfter } from '@/lib/leases/current';
 import { providerOf } from '@/lib/payments/provider';
 import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import type { PaymentsProvider } from '@/lib/providers/types';
@@ -104,17 +104,30 @@ export type HomeLease = Prisma.LeaseGetPayload<{ select: (typeof homeLeases)['se
 export const shareTenants = (...[one, other]: Pick<HomeLease, 'tenants'>[]) =>
   one.tenants.some(({ tenantId }) => other.tenants.some((tenant) => tenant.tenantId === tenantId));
 
+/**
+ * When the next lease of a home takes rent over: with its first day, or for the same tenants with the
+ * first day it charges, `nextRent`. One that was entered long after it began can charge from later on,
+ * and what went on from month to month did so until then.
+ */
+export function takenOver(
+  lease: Pick<LeaseTerms, 'status' | 'term' | 'moveOutDate'>,
+  next: Pick<HomeLease, 'startDate' | 'chargedFrom'>,
+  nextRent: Date | null,
+): { nextStart: Date; nextRent: Date | null } {
+  const stayed = goesOn(lease) && (lease.status === 'ACTIVE' || !lease.moveOutDate);
+  const late = nextRent && stayed && next.chargedFrom && next.chargedFrom > next.startDate;
+  return { nextStart: late ? next.chargedFrom! : next.startDate, nextRent };
+}
+
 /** What rent is planned from: a lease with those of its home. */
 export function rentSchedule(
   lease: LeaseRow & { unit: { leases: readonly HomeLease[] } },
 ): RentSchedule {
   const next = leaseAfter(lease);
   const own = lease.unit.leases.find(({ id }) => id === lease.id);
-  return {
-    ...leaseTerms(lease),
-    nextStart: next?.startDate ?? null,
-    nextRent: next && own && shareTenants(own, next) ? rentStartsOn(next) : null,
-  };
+  if (!next) return { ...leaseTerms(lease), nextStart: null, nextRent: null };
+  const nextRent = own && shareTenants(own, next) ? rentStartsOn(next) : null;
+  return { ...leaseTerms(lease), ...takenOver(lease, next, nextRent) };
 }
 
 /** The same for all the leases of some homes. */

@@ -5,7 +5,12 @@ import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ save: vi.fn(), done: vi.fn(), cancel: vi.fn(), send: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  save: vi.fn(),
+  done: vi.fn(),
+  cancel: vi.fn(),
+  send: vi.fn<(url: string, init: { body: FormData }) => Promise<unknown>>(),
+}));
 vi.mock('@/app/(manager)/properties/home-actions', () => ({ addTenantsAction: mocks.save }));
 
 import { TenantsForm } from '@/components/homes/TenantsForm';
@@ -179,8 +184,10 @@ describe('tenants with a signed lease', () => {
 describe('the signed lease', () => {
   const pdf = new File(['%PDF'], 'Lease 2025.pdf', { type: 'application/pdf' });
   // Looking for it by its label finds the button, as everybody else does.
-  const choose = (file: File) =>
-    userEvent.upload(field('Upload lease'), file, { applyAccept: false });
+  const choose = (...files: File[]) =>
+    userEvent.upload(screen.getByLabelText(/^(Upload lease|Add a file)$/), files, {
+      applyAccept: false,
+    });
 
   it('goes up once the lease it belongs to is saved', async () => {
     show();
@@ -189,7 +196,7 @@ describe('the signed lease', () => {
     await userEvent.type(field('Name'), 'Dana');
     await press('Save tenant');
     await waitFor(() => expect(mocks.done).toHaveBeenCalled());
-    const [url, { body }] = mocks.send.mock.lastCall! as [string, { body: FormData }];
+    const [url, { body }] = mocks.send.mock.lastCall!;
     expect(url).toBe('/api/files');
     expect([body.get('targetType'), body.get('targetId'), body.get('kind')]).toEqual([
       'lease',
@@ -220,9 +227,40 @@ describe('the signed lease', () => {
     expect(screen.getByRole('alert').textContent).toBe('This file is larger than 25 MB.');
     await choose(pdf);
     expect(screen.queryByRole('alert')).toBeNull();
-    await press('Remove file');
+    await press('Remove Lease 2025.pdf');
     expect(screen.queryByText('Lease 2025.pdf')).toBeNull();
     expect(document.activeElement).toBe(field('Upload lease'));
+  });
+
+  it('can be a photo of every page, each of them once', async () => {
+    const page = (n: number) => new File([`${n}`.repeat(n)], `Page ${n}.jpg`);
+    const large = new File(['x'], 'Scan.pdf');
+    Object.defineProperty(large, 'size', { value: 26 * 1024 * 1024 });
+    show();
+    await choose(page(1), page(2), large);
+    // Whatever can be taken is, and what is left out is named.
+    expect(screen.getByRole('alert').textContent).toBe('Scan.pdf is larger than 25 MB.');
+    const [first] = field('Add a file').closest('div')!.querySelectorAll('li');
+    expect(first.textContent).toBe('Page 1.jpg1 B');
+    await choose(page(3));
+    await userEvent.type(field('Name'), 'Dana');
+    await press('Save tenant');
+    await waitFor(() => expect(mocks.done).toHaveBeenCalled());
+    const names = mocks.send.mock.calls.map(([, { body }]) => (body.get('file') as File).name);
+    expect(names).toEqual(['Page 1.jpg', 'Page 2.jpg', 'Page 3.jpg']);
+  });
+
+  it('can be dropped where it goes', async () => {
+    show();
+    const box = field('Upload lease').closest('div')!;
+    const files = { types: ['Files'], files: [pdf] };
+    fireEvent.dragOver(box, { dataTransfer: files });
+    fireEvent.drop(box, { dataTransfer: files });
+    expect(screen.getByText('Lease 2025.pdf')).toBeTruthy();
+    // Words that are dragged over it are none of its business.
+    expect(fireEvent.dragOver(box, { dataTransfer: { types: ['text/plain'], files: [] } })).toBe(
+      true,
+    );
   });
 
   it('keeps what somebody typed before the page had loaded its script', async () => {

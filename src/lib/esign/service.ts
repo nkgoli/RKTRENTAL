@@ -445,7 +445,8 @@ export async function getLeaseSignStatus(
   const result = await transaction(client, async (tx) => {
     const lease = await lockLease(tx, organizationId, leaseId);
     const agreement = await latestAgreement(tx, organizationId, leaseId);
-    if (agreement) {
+    // Signed on paper, whatever was sent before that.
+    if (agreement && lease.eSignStatus !== 'SIGNED_ELSEWHERE') {
       const current = await isCurrent(tx, lease, agreement);
       return { ...envelope(agreement), ...(!current ? { status: 'NOT_SENT' as const } : {}) };
     }
@@ -528,6 +529,7 @@ async function accessibleAgreement(
     throw denied();
   if (!agreement.signedAt && !['DRAFT', 'ACTIVE'].includes(lease.status))
     throw conflict('This lease is no longer open for signing.');
+  if (lease.eSignStatus === 'SIGNED_ELSEWHERE') throw conflict('This lease was signed on paper.');
   if (agreement.supersededAt)
     throw conflict('The agreement changed. Ask the manager to send a new version.');
   // What everyone has signed stands, and stays open to them when a name or an email changes later.

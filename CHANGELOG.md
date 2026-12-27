@@ -73,6 +73,15 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Prisma's own commands read the database's address from `prisma.config.ts` now, and `.env` still works.
 - The Docker image builds again. Installing the packages needs the database schema, which was copied in too late. It leaves out what only the next build would use, so it is smaller.
 
+### Leases signed on paper
+
+- **Upload lease** takes a lease that was signed on paper or elsewhere: the next one of tenants who stay or of whoever comes after them, the signed copy of the one that runs, or one that is over. It is under **Add**, on Leases, in the menu of a home and where a new lease begins. Until now only a vacant home could take one.
+- The file comes first, or a photo of every page. The next lease starts with what the current one says: who lives there, the rent, the deposit, the late fee.
+- Tenants who stay keep the deposit they paid. If the new one is higher, only the difference is charged.
+- Rent that was paid on the lease before stays there. **Charge rent from** offers what is still open.
+- A past lease keeps who lived there and its papers, and nobody is asked for its rent.
+- A draft that was printed and signed by hand starts with its signed copy. If a copy was out for signature, it can't be signed any more.
+
 ### Tenants who have a lease already
 
 - Tenants who live in a home already, or have signed a lease on paper, can be added with it. **Add tenants** is on every vacant home, in Leasing and on Tenants, and **Tenant** is under **Add**. Until now a tenant had to apply and sign in the app.

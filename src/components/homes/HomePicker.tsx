@@ -18,17 +18,19 @@ const URGENCY = { late: 0, due: 1, way: 2, paid: 3, none: 4, vacant: 5 };
 const SHOWN = 40;
 
 /** What can be added to a home from anywhere. */
-export type Added = 'payment' | 'repair' | 'tenants';
+export type Added = 'payment' | 'repair' | 'tenants' | 'lease';
 const TITLES: Record<Added, string> = {
   payment: 'Payment',
   repair: 'Repair',
   tenants: 'Tenant',
+  lease: 'Upload lease',
 };
 /** Tenants move into a home that is free. */
 const fits: Record<Added, (home: Home) => boolean> = {
   payment: ({ lease }) => Boolean(lease),
   repair: () => true,
   tenants: ({ state, starts }) => state === 'vacant' && !starts,
+  lease: () => true,
 };
 
 /** Which home is it for? Those with late rent come first. */

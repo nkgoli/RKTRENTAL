@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   preview: vi.fn(),
   dispatch: vi.fn(),
   add: vi.fn(),
+  papers: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => window.location.pathname,
@@ -21,6 +22,7 @@ vi.mock('@/app/(manager)/properties/home-actions', () => ({
   saveRepairAction: mocks.repair,
   addTenantsAction: mocks.add,
 }));
+vi.mock('@/app/(manager)/leases/paper-actions', () => ({ loadPapersAction: mocks.papers }));
 vi.mock('@/app/(manager)/payments/actions', () => ({ savePaymentAction: mocks.pay }));
 vi.mock('@/app/(manager)/notifications/actions', () => ({
   openReminder: mocks.open,
@@ -707,6 +709,21 @@ describe('Add and Find', () => {
     );
   });
 
+  it('ask whose signed lease is uploaded, and open the form for it', async () => {
+    mocks.papers.mockResolvedValue({ current: null, next: null, draft: null, terms: null });
+    show('/properties?add=lease', homesOf(building([empty, paid])));
+    const box = panel('Upload lease');
+    expect(
+      within(box.getByRole('list'))
+        .getAllByRole('button')
+        .map(({ textContent }) => textContent),
+    ).toEqual(['1BVacantMaple Court 1B', '2AAlex RiveraMaple Court 2A']);
+    await userEvent.click(box.getByRole('button', { name: /1B/ }));
+    expect(address()).toBe('/properties?home=1b');
+    expect(await panel('Maple Court 1B').findByLabelText('Upload lease')).toBeTruthy();
+    expect(mocks.papers).toHaveBeenCalledWith('1b');
+  });
+
   it('offer every home for a repair, and say when there is none of that name', async () => {
     show('/properties?add=repair');
     const box = panel('Repair');
@@ -789,10 +806,8 @@ describe('for a helper', () => {
   it('who finds tenants, homes are about the leases', async () => {
     show('/properties?home=1b', homes, helper('LEASING'));
     expect(looks()).toEqual([]);
-    expect(buttons(panel('Maple Court 1B')).slice(1, 3)).toEqual([
-      'Add tenants',
-      'Open in Leasing',
-    ]);
+    expect(buttons(panel('Maple Court 1B')).slice(1, 3)).toEqual(['Add tenants', 'Upload lease']);
+    expect(panel('Maple Court 1B').getByRole('link', { name: 'Open in Leasing' })).toBeTruthy();
     await userEvent.click(tile(/2B/));
     const one = 'Maple Court 2B';
     expect(panel(one).getByRole('link', { name: 'Dana Das' }).getAttribute('href')).toBe(
@@ -803,6 +818,7 @@ describe('for a helper', () => {
     );
     expect(sections(one)).toEqual(['Rent', 'Lease']);
     expect(more(one)).toEqual(['Details', 'All leases', 'Moving out', 'Photos']);
+    expect(panel(one).getByRole('button', { name: 'Upload lease' })).toBeTruthy();
     // What it rents for, and not how the rent stands.
     expect(panel(one).getByText('$1,850 a month')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/late|997/i);
@@ -821,6 +837,7 @@ describe('for a helper', () => {
     ['/properties?home=2b&form=payment', 'REPAIRS', 'Amount'],
     ['/properties?home=2b&form=repair', 'MONEY', 'What'],
     ['/properties?home=1b&form=tenants', 'MONEY', 'Name'],
+    ['/properties?home=1b&form=lease', 'REPAIRS', 'Name'],
   ] as const)('a link to %s opens the home alone', (link, area, field) => {
     show(link, homes, helper(area));
     const [, id] = /home=(\w+)/.exec(link)!;
@@ -833,6 +850,7 @@ describe('for a helper', () => {
     ['payment', 'REPAIRS'],
     ['repair', 'LEASING'],
     ['tenants', 'MONEY'],
+    ['lease', 'MONEY'],
   ] as const)('there is no %s to add with only %s', (adding, area) => {
     show(`/properties?add=${adding}`, homes, helper(area));
     noPanel();

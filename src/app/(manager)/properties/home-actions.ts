@@ -6,7 +6,7 @@ import { inviteResult } from '@/lib/auth/invite-result';
 import type { AuthSession } from '@/lib/auth/session';
 import { bringInLease } from '@/lib/leases/bring-in';
 import { parseSignedLease, type SignedLeaseProblems } from '@/lib/leases/bring-in-fields';
-import { LeaseServiceError } from '@/lib/leases/service';
+import { leaseProblems } from '@/lib/leases/service';
 import { mailProblem } from '@/lib/mail/status';
 import { recordRepair, RepairInputError } from '@/lib/maintenance/record';
 import { parseRepairInput, type RepairProblems } from '@/lib/maintenance/stages';
@@ -85,10 +85,6 @@ export async function addTenantsAction(
         : [];
     return { saved: true, leaseId, emails };
   } catch (error) {
-    if (!(error instanceof LeaseServiceError)) throw error;
-    // The home itself is no field of the form.
-    return error.field && error.field !== 'unitId'
-      ? { problems: { [error.field]: error.message } }
-      : { problems: {}, message: error.message };
+    return leaseProblems(error);
   }
 }

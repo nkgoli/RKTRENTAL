@@ -123,6 +123,71 @@ for (const [width, height] of [
       });
     });
 
+    test('leases that were signed on paper are uploaded: the next one, and one that is over', async ({
+      page,
+    }) => {
+      const { email, ending } = await office(db);
+      const scan = (name: string) => ({
+        name,
+        mimeType: 'application/pdf',
+        buffer: Buffer.from('%PDF-1.4\n%%EOF'),
+      });
+      await signInTo(page, '/leases', email, PASSWORD);
+      await page.getByRole('link', { name: 'Upload lease', exact: true }).first().click();
+      const picker = beside(page, 'Upload lease');
+      await expect(picker.getByRole('button', { name: /1B/ })).toBeVisible();
+      await picker.getByRole('searchbox', { name: 'Home or tenant' }).fill('kim lee');
+      await page.keyboard.press('Enter');
+
+      // Kim stays. What the lease of today says is there already.
+      const home = beside(page, 'Maple Court 1A');
+      const which = home.getByRole('radiogroup', { name: 'Which lease' });
+      await which.getByText('Next', { exact: true }).click();
+      await expect(home.getByText('Kim Lee', { exact: true }).first()).toBeVisible();
+      const { startDate, endDate } = await db.lease.findUniqueOrThrow({ where: { id: ending.id } });
+      const next = new Date(endDate.getTime() + 86_400_000).toISOString().slice(0, 10);
+      await expect(home.getByLabel('Starts')).toHaveValue(next);
+      await home.getByLabel('Upload lease').setInputFiles([scan('Lease.pdf'), scan('Pets.pdf')]);
+      await home.getByLabel('Ends').fill(`${Number(next.slice(0, 4)) + 1}-12-31`);
+      await home.getByLabel('Each month').fill('1950');
+      await check(page);
+      await home.getByRole('button', { name: 'Save lease' }).click();
+      await expect(page.getByText('Lease saved')).toBeVisible();
+      const [renewed] = await db.lease.findMany({
+        where: { unitId: ending.unitId, id: { not: ending.id } },
+        include: { documents: { orderBy: { name: 'asc' } }, tenants: true, charges: true },
+      });
+      expect(renewed).toMatchObject({ status: 'ACTIVE', eSignStatus: 'SIGNED_ELSEWHERE' });
+      expect(renewed.documents.map(({ name }) => name)).toEqual(['Lease.pdf', 'Pets.pdf']);
+      expect(renewed.tenants.map(({ tenantId }) => tenantId)).toEqual([ending.tenantId]);
+      expect([Number(renewed.monthlyRent), renewed.charges.length]).toEqual([1950, 0]);
+
+      // Somebody lived there before Kim.
+      await home.getByLabel('More about Maple Court 1A').click();
+      await home.getByRole('button', { name: 'Upload lease' }).click();
+      await which.getByText('Past', { exact: true }).click();
+      await home.getByLabel('Upload lease').setInputFiles(scan('Old lease.pdf'));
+      await home.getByLabel('Name').fill('Pat Moore');
+      const before = startDate.getUTCFullYear() - 2;
+      await home.getByLabel('Starts').fill(`${before}-03-01`);
+      await home.getByLabel('Ends').fill(`${before + 1}-02-28`);
+      await home.getByLabel('Each month').fill('1700');
+      await check(page);
+      await home.getByRole('button', { name: 'Save lease' }).click();
+      const view = page.getByRole('link', { name: 'View', exact: true }).last();
+      await expect(view).toHaveAttribute('href', new RegExp(`^/leases/(?!${renewed.id})`));
+      await view.click();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByText('Pat Moore').first()).toBeVisible();
+      await check(page);
+      const past = await db.lease.findFirstOrThrow({
+        where: { unitId: ending.unitId, status: 'ENDED' },
+        include: { documents: true, charges: true },
+      });
+      expect(page.url()).toContain(past.id);
+      expect([past.documents[0].name, past.charges.length]).toEqual(['Old lease.pdf', 0]);
+    });
+
     test('homes are picked out, listed, and found by name', async ({ page }) => {
       const { email, vacant, propertyId } = await office(db);
       // As it was called before.

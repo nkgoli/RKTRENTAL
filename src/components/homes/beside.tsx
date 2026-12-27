@@ -20,6 +20,7 @@ const FORMS: Record<HomeForm['kind'], Area> = {
   reminder: 'MONEY',
   repair: 'REPAIRS',
   tenants: 'LEASING',
+  lease: 'LEASING',
 };
 /** What a home is chosen for first. */
 const isAdded = (kind: HomeForm['kind']): kind is Added => kind !== 'reminder';

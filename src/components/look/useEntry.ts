@@ -39,7 +39,8 @@ export function useEntry<Problems extends object, Saved extends object = Done>({
   /** Null for a new one. */
   id: string | null;
   onSave: SaveEntry<Problems, Saved>;
-  onSaved: (data: FormData, saved: Saved) => void;
+  /** It is pending until that is done as well. */
+  onSaved: (data: FormData, saved: Saved) => unknown;
   /** For something that can be removed again. */
   onRemove?: (id: string) => Promise<void>;
   /** When it isn't removed, but something else. */
@@ -51,6 +52,7 @@ export function useEntry<Problems extends object, Saved extends object = Done>({
   const [message, setMessage] = useState('');
   const [asking, setAsking] = useState(false);
   const [pending, start] = useTransition();
+  const busy = useRef(false);
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [problems]);
@@ -59,6 +61,8 @@ export function useEntry<Problems extends object, Saved extends object = Done>({
     problems,
     message,
     pending,
+    /** Its fields have moved, so what was wrong with them is said beside others. */
+    forget: () => setProblems({}),
     /** How it ends. */
     words: ending,
     /** Whether it is really to be removed. */
@@ -66,14 +70,20 @@ export function useEntry<Problems extends object, Saved extends object = Done>({
     setAsking,
     save: (data: FormData) =>
       start(async () => {
+        if (busy.current) return;
+        busy.current = true;
         setMessage('');
         try {
           const saved = await onSave(id, data);
-          if (!('problems' in saved)) return onSaved(data, saved);
-          setProblems(saved.problems);
-          setMessage(saved.message ?? '');
+          if (!('problems' in saved)) await onSaved(data, saved);
+          else {
+            setProblems(saved.problems);
+            setMessage(saved.message ?? '');
+          }
         } catch {
           setMessage(`The ${noun} could not be saved. Try again.`);
+        } finally {
+          busy.current = false;
         }
       }),
     remove: () =>

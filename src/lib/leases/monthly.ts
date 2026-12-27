@@ -7,6 +7,7 @@ import {
   missingRent,
   monthKey,
   rentMonth,
+  rentStartsOn,
   startOfUtcDay,
   type Cents,
   type LedgerCharge,
@@ -20,11 +21,12 @@ import {
   lockLedger,
   rentSchedule,
   shareTenants,
+  takenOver,
   toLedgerCharge,
 } from '@/lib/ledger/store';
 import { formatDate } from '@/lib/properties/format';
 import { dateInput } from './core';
-import { goesOn, hasStarted, pastEndDate } from './current';
+import { goesOn, hasStarted, leaseAfter, pastEndDate } from './current';
 import { recordLeaseEvents } from './events';
 import { LeaseServiceError } from './service';
 
@@ -74,11 +76,17 @@ function earlierRent(lease: HomeLease, charges: LedgerCharge[], now: Date): NewC
   if (lease.status !== 'ACTIVE' || first > last) return [];
   const { leases } = lease.unit;
   const own = leases.find(({ id }) => id === lease.id);
-  const renews = leases.some(
+  const renewed = leases.filter(
     (other) => own && other.startDate < lease.startDate && shareTenants(own, other),
   );
+  // Where the one before went on until this one charges rent, there is none in between.
+  const before = renewed.find(
+    (other) => leaseAfter({ ...other, unit: lease.unit })?.id === own?.id,
+  );
+  if (own && before && takenOver(before, own, rentStartsOn(own)).nextStart > own.startDate)
+    return [];
   const schedule = { ...rentSchedule(lease), chargedFrom: null };
-  const days = first === start && !renews ? missingFirstRent(schedule, charges) : null;
+  const days = first === start && !renewed.length ? missingFirstRent(schedule, charges) : null;
   return [...(days ? [days] : []), ...missingRent(schedule, charges, first, last)].sort(
     (a, b) => a.dueDate.getTime() - b.dueDate.getTime(),
   );

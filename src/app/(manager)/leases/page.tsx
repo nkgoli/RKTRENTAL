@@ -115,6 +115,12 @@ export default async function LeasesPage({
         actions={[
           { label: 'Review applications', href: '/applications' },
           { label: 'Lease templates', href: '/leases/templates' },
+          {
+            label: 'Upload lease',
+            href: scope.unitId
+              ? `/properties?home=${encodeURIComponent(scope.unitId)}&form=lease`
+              : '/properties?add=lease',
+          },
           { label: 'New lease', href: setupHref(scope), primary: true, icon: 'plus' },
         ]}
       />

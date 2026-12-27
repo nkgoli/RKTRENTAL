@@ -136,7 +136,10 @@ export const MANAGER_PAGES: ManagerPage[] = [
     href: '/leases',
     icon: 'file',
     place: 'leasing',
-    actions: [{ label: 'New lease', href: '/leases/new', primary: true, icon: 'plus' }],
+    actions: [
+      { label: 'New lease', href: '/leases/new', primary: true, icon: 'plus' },
+      { label: 'Upload lease', href: '/properties?add=lease' },
+    ],
   },
   {
     label: 'Templates',
@@ -209,7 +212,7 @@ type Addable = {
   /** Whose it is to add. Homes are for whoever runs the company. */
   area?: Area;
 };
-/** What can be added from anywhere. A payment, a repair or a tenant opens beside the homes. */
+/** What can be added from anywhere. Most of it opens beside the homes. */
 export const ADD: Addable[] = [
   {
     key: 'payment',
@@ -228,6 +231,13 @@ export const ADD: Addable[] = [
     area: 'LEASING',
   },
   { key: 'lease', label: 'Lease', href: '/leases/new', icon: 'leasing', area: 'LEASING' },
+  {
+    key: 'upload',
+    label: 'Upload lease',
+    href: '/properties?add=lease',
+    icon: 'upload',
+    area: 'LEASING',
+  },
   { key: 'home', label: 'Home', href: '/properties/new', icon: 'homes' },
 ];
 export const addable = (who: Member): Addable[] =>

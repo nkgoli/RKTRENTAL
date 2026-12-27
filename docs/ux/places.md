@@ -71,6 +71,16 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   (`src/lib/leases/bring-in.ts`) makes the tenants, an active lease with `eSignStatus`
   `SIGNED_ELSEWHERE` and its charges in one step. `isSigned` is true for it, and it is never sent
   for signature.
+- **Upload lease** (`UploadForm`, `?home=<unit>&form=lease`; `?add=lease` asks for the home first)
+  does the same on every home. `loadPapers` (`src/lib/leases/paper.ts`) finds the lease that runs,
+  the next one and the draft, and what the next one begins with. It opens on the lease that still
+  lacks its papers, or else on the next one. With somebody on it who lives there already, that is a
+  renewal (`termsSnapshot.renewsLeaseId`): only what the deposit is more than before is charged, and
+  rent stays on the lease before until `chargedFrom` (`takenOver` in `src/lib/ledger/store.ts`).
+- One that is over (`addPastLease`) is `ENDED` from the start, has no charges and leaves the home as
+  it is. It has to fit between the others.
+- `signedOnPaper` marks a lease that was written here. A draft starts with it, and the copy that is
+  out for signature is void.
 - `Lease.chargedFrom` is the first rent day that is charged. The ledger owes nothing from before it,
   a renewal takes it over, and **Add earlier rent** moves it back. A deposit that was paid before is
   charged and paid on the day before the lease (`holdDeposit`, reference `manual:<lease>:held`). It

@@ -137,6 +137,7 @@ const drawings = {
     </>
   ),
   download: <path d="M12 4v11M7 10l5 5 5-5M4 19h16" />,
+  upload: <path d="M12 15V4M7 9l5-5 5 5M4 19h16" />,
   eye: (
     <>
       <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />

@@ -14,9 +14,14 @@ import { pastEndDate, type LeaseTermName } from './current';
 
 export type NewTenant = { name: string; email: string | null; phone: string | null };
 
-/** A lease that was signed on paper or in another app. */
-export type SignedLease = {
+type People = {
+  /** Those who are the landlord's tenants already, by their ids. They come first. */
+  known: string[];
   tenants: NewTenant[];
+};
+
+/** A lease that was signed on paper or in another app. */
+export type SignedLease = People & {
   startDate: Date;
   endDate: Date;
   term: LeaseTermName;
@@ -31,6 +36,15 @@ export type SignedLease = {
   graceDays: number;
 };
 
+/** One that is over: kept for its files, and for who lived there when. */
+export type PastLease = People & {
+  startDate: Date;
+  endDate: Date;
+  /** The day they moved out. Empty: with the end date, or not at all where they have the next lease. */
+  leftOn: Date | null;
+  monthlyRent: string;
+};
+
 /** By the name of the field. Those of a tenant end in their place: "email1". */
 export type SignedLeaseProblems = Partial<Record<string, string>>;
 
@@ -40,19 +54,26 @@ const DAY_MS = 86_400_000;
 const [EARLIEST, YEARS_AHEAD] = [new Date(Date.UTC(1950, 0, 1)), 5];
 
 /**
- * The days that rent can be charged from, for a lease that runs already: up to the next one. Where it
- * began partway through a month, its first days are among them.
+ * The days that rent can be charged from, for a lease that runs already: up to the next one, or the
+ * first one after a day that rent is settled until. Where it began partway through a month, its first
+ * days are among them.
  */
-export function rentDays(startDate: Date, rentDueDay: number, today: Date): Date[] {
+export function rentDays(
+  startDate: Date,
+  rentDueDay: number,
+  today: Date,
+  until: Date = today,
+): Date[] {
   if (startDate > today) return [];
   const [month, start] = [monthKey(today), monthKey(startDate)];
   const first = [addMonths(month, -MONTHS_BACK), start].sort()[1];
   const days = start === first && startDate.getUTCDate() !== rentDueDay ? [startDate] : [];
-  for (let key = first; key <= addMonths(month, 1); key = addMonths(key, 1)) {
+  const last = addMonths(monthKey(until), 1);
+  for (let key = first; key <= last; key = addMonths(key, 1)) {
     const due = rentDueDate(key, rentDueDay);
     if (due >= startDate) days.push(due);
   }
-  return days.slice(0, days.findIndex((day) => day > today) + 1);
+  return days.slice(0, days.findIndex((day) => day > until) + 1);
 }
 
 /** What comes next: everything before it was settled without the app. */
@@ -83,15 +104,16 @@ export function dueSince(
 
 const isSame = (a: Date) => (b: Date) => a.getTime() === b.getTime();
 
-export function parseSignedLease(
-  form: FormData,
-  now: Date,
-): { ok: true; data: SignedLease } | { ok: false; problems: SignedLeaseProblems } {
-  const problems: SignedLeaseProblems = {};
-  const text = (name: string) => String(form.get(name) ?? '').trim();
-  const isOn = (name: string) => form.get(name) === 'on';
-  const today = startOfUtcDay(now);
+type Parsed<T> = { ok: true; data: T } | { ok: false; problems: SignedLeaseProblems };
 
+const reader = (form: FormData) => ({
+  text: (name: string) => String(form.get(name) ?? '').trim(),
+  isOn: (name: string) => form.get(name) === 'on',
+});
+
+/** Who is on the lease: tenants of the landlord by their ids, and the ones typed in. */
+function readPeople(form: FormData, problems: SignedLeaseProblems): People {
+  const known = [...new Set(form.getAll('tenant').map(String))].filter(Boolean);
   const rows = form.getAll('name').map((_, index) => ({
     index,
     get: (name: string) => form.getAll(name)[index] ?? null,
@@ -99,7 +121,7 @@ export function parseSignedLease(
   const tenants: NewTenant[] = [];
   for (const { index, get } of rows) {
     const blank = ['name', 'email', 'phone'].every((name) => !String(get(name) ?? '').trim());
-    if (blank && index > 0) continue;
+    if (blank && (index > 0 || known.length)) continue;
     const errors: FieldErrors = {};
     const person = parsePerson({ get }, errors, 'Enter a name.');
     const twice = person.email && tenants.find(({ email }) => email === person.email);
@@ -107,10 +129,42 @@ export function parseSignedLease(
     for (const [name, problem] of Object.entries(errors)) problems[`${name}${index}`] = problem;
     tenants.push(person);
   }
-  if (!rows.length) problems.name0 = 'Enter a name.';
+  if (!rows.length && !known.length) problems.name0 = 'Enter a name.';
+  return { known, tenants };
+}
 
-  const monthlyRent = parseMoney(text('monthlyRent'));
-  if (!monthlyRent || Number(monthlyRent) <= 0) problems.monthlyRent = 'Enter the rent.';
+function readRent(text: string, problems: SignedLeaseProblems): string | null {
+  const rent = parseMoney(text);
+  if (rent && Number(rent) > 0) return rent;
+  problems.monthlyRent = 'Enter the rent.';
+  return null;
+}
+
+function readStart(text: string, problems: SignedLeaseProblems, now: Date): Date | null {
+  const startDate = parseLeaseDate(text);
+  const latest = new Date(Date.UTC(now.getUTCFullYear() + YEARS_AHEAD, 11, 31));
+  if (startDate && startDate >= EARLIEST && startDate <= latest) return startDate;
+  problems.startDate = 'Enter the first day.';
+  return null;
+}
+
+/** Somewhere it is tomorrow already. */
+const isAhead = (day: Date, now: Date) => day.getTime() > now.getTime() + DAY_MS;
+
+/** A day that can be left out, and can't be still to come. */
+export function readPastDay(text: string, now: Date): { day: Date | null; problem?: string } {
+  if (!text) return { day: null };
+  const day = parseLeaseDate(text);
+  if (!day || day < EARLIEST) return { day: null, problem: 'Enter a day.' };
+  return isAhead(day, now) ? { day: null, problem: 'This date is in the future.' } : { day };
+}
+
+export function parseSignedLease(form: FormData, now: Date): Parsed<SignedLease> {
+  const problems: SignedLeaseProblems = {};
+  const { text, isOn } = reader(form);
+  const today = startOfUtcDay(now);
+  const people = readPeople(form, problems);
+  const monthlyRent = readRent(text('monthlyRent'), problems);
   const dueDay = Number(text('rentDueDay') || 1);
   const rentDueDay = Number.isInteger(dueDay) && dueDay >= 1 && dueDay <= 28 ? dueDay : null;
   if (!rentDueDay) problems.rentDueDay = 'Choose a day.';
@@ -124,10 +178,7 @@ export function parseSignedLease(
   if (!Number.isInteger(graceDays) || graceDays < 0 || graceDays > 31)
     problems.graceDays = 'Enter 0 to 31 days.';
 
-  const startDate = parseLeaseDate(text('startDate'));
-  const latest = new Date(Date.UTC(today.getUTCFullYear() + YEARS_AHEAD, 11, 31));
-  if (!startDate || startDate < EARLIEST || startDate > latest)
-    problems.startDate = 'Enter the first day.';
+  const startDate = readStart(text('startDate'), problems, now);
   const monthly = isOn('monthly');
   const endDate = parseLeaseDate(
     monthly
@@ -142,9 +193,9 @@ export function parseSignedLease(
 
   let chargedFrom: Date | null = null;
   if (startDate <= today) {
-    // It can be a day later already where the form was filled in.
+    // It can be a day later already where the form was filled in, and rent can be paid ahead.
     const days = [today, new Date(today.getTime() + DAY_MS)].flatMap((day) =>
-      rentDays(startDate, rentDueDay, day),
+      rentDays(startDate, rentDueDay, day, new Date(day.getTime() + 366 * DAY_MS)),
     );
     const chosen = text('chargedFrom');
     const from = chosen ? parseLeaseDate(chosen) : nextRentDay(days, today);
@@ -156,7 +207,7 @@ export function parseSignedLease(
   return {
     ok: true,
     data: {
-      tenants,
+      ...people,
       startDate,
       endDate,
       term: monthly ? 'MONTHLY' : goesOn ? 'FIXED_THEN_MONTHLY' : 'FIXED',
@@ -169,4 +220,23 @@ export function parseSignedLease(
       graceDays,
     },
   };
+}
+
+export function parsePastLease(form: FormData, now: Date): Parsed<PastLease> {
+  const problems: SignedLeaseProblems = {};
+  const { text } = reader(form);
+  const people = readPeople(form, problems);
+  const monthlyRent = readRent(text('monthlyRent'), problems);
+  const startDate = readStart(text('startDate'), problems, now);
+  const endDate = parseLeaseDate(text('endDate'));
+  if (!endDate) problems.endDate = 'Enter the last day.';
+  else if (startDate && endDate < startDate) problems.endDate = 'This is before it starts.';
+  const { day: leftOn, problem } = readPastDay(text('leftOn'), now);
+  if (problem) problems.leftOn = problem;
+  else if (startDate && leftOn && leftOn < startDate) problems.leftOn = 'This is before it starts.';
+  else if (!leftOn && endDate && isAhead(endDate, now))
+    problems.leftOn = 'Enter the day they left.';
+  if (Object.keys(problems).length || !startDate || !endDate || !monthlyRent)
+    return { ok: false, problems };
+  return { ok: true, data: { ...people, startDate, endDate, leftOn, monthlyRent } };
 }

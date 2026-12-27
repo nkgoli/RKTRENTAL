@@ -260,6 +260,7 @@ describe('Add', () => {
       ['Cost', '/money?add=cost'],
       ['Tenant', '/properties?add=tenants'],
       ['Lease', '/leases/new'],
+      ['Upload lease', '/properties?add=lease'],
       ['Home', '/properties/new'],
     ]);
     fireEvent.keyDown(within(menu).getAllByRole('link')[0], { key: 'Escape' });

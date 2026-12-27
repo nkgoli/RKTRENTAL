@@ -140,9 +140,9 @@ describe('the app of a helper', () => {
   it('offers to add what they work on', () => {
     const add = (...areas: Area[]) => addable(helper(...areas)).map(({ label }) => label);
     expect(add('REPAIRS')).toEqual(['Repair']);
-    expect(add('LEASING')).toEqual(['Tenant', 'Lease']);
+    expect(add('LEASING')).toEqual(['Tenant', 'Lease', 'Upload lease']);
     expect(add('MONEY')).toEqual(['Payment', 'Cost']);
-    expect(add(...AREAS)).toEqual(['Payment', 'Repair', 'Cost', 'Tenant', 'Lease']);
+    expect(add(...AREAS)).toEqual(['Payment', 'Repair', 'Cost', 'Tenant', 'Lease', 'Upload lease']);
     expect(addable(manager)).toEqual(ADD);
   });
 
@@ -159,13 +159,14 @@ describe('the app of a helper', () => {
 });
 
 describe('what can be added', () => {
-  it('is a payment, a repair, a cost, a tenant, a lease or a home', () => {
+  it('is a payment, a repair, a cost, a tenant, a lease, a signed one or a home', () => {
     expect(ADD.map(({ label }) => label)).toEqual([
       'Payment',
       'Repair',
       'Cost',
       'Tenant',
       'Lease',
+      'Upload lease',
       'Home',
     ]);
     for (const { href } of ADD) expect(placeOf(href.split('?')[0])).toBeTruthy();

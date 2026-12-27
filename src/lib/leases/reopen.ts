@@ -16,6 +16,7 @@ type Tx = Prisma.TransactionClient;
 
 const facts = {
   status: true,
+  eSignStatus: true,
   unitId: true,
   noticeGivenAt: true,
   termsSnapshot: true,
@@ -42,6 +43,7 @@ function kept(leaseId: string, lease: Facts, now: Date): string | null {
   if (lease.status !== 'ACTIVE') return 'Only an active lease can go back to a draft.';
   if (!lease.draft || !isOneDocument(lease)) return 'This lease was not written here.';
   if (lease.agreements.length) return 'Everyone has signed this lease.';
+  if (lease.eSignStatus === 'SIGNED_ELSEWHERE') return 'This lease was signed on paper.';
   if (lease.noticeGivenAt) return 'Notice was given on this lease.';
   if (
     lease._count.payments ||

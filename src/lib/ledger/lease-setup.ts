@@ -260,7 +260,7 @@ export async function ensureSetupCharges(
 }
 
 /** What the landlord already holds from the lease being renewed; only an increase is charged. */
-async function heldDeposits(
+export async function heldDeposits(
   tx: Prisma.TransactionClient,
   organizationId: string,
   renewsLeaseId: string | null,

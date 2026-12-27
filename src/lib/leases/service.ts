@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { finishTerms, refreshLeaseTerms } from '@/lib/lease-create/lease-terms';
+import { finishTerms, refreshLeaseTerms, storedDraft } from '@/lib/lease-create/lease-terms';
 import {
   rentMonth,
   rentStartsOn,
@@ -9,13 +9,18 @@ import {
   type RentSchedule,
 } from '@/lib/ledger/core';
 import { correctDeposit } from '@/lib/ledger/held-deposit';
-import { chargesAgain, ensureFirstRent, ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
+import {
+  chargesAgain,
+  ensureFirstRent,
+  ensureLeaseSetupCharges,
+  heldDeposits,
+} from '@/lib/ledger/lease-setup';
 import { termLabel } from '@/lib/ledger/statement';
-import { homeLeases, leaseTerms, rentSchedule, shareTenants } from '@/lib/ledger/store';
+import { homeLeases, leaseTerms, rentSchedule, shareTenants, takenOver } from '@/lib/ledger/store';
 import { formatDate } from '@/lib/properties/format';
 import { recordLeaseEvents } from './events';
 import { closeLease, leavingProblem } from './close';
-import { nextLeaseStart, overlaps, renewalEnd, type LeaseWindow } from './core';
+import { nextLeaseStart, overlaps, renewalEnd, renewedLeaseId, type LeaseWindow } from './core';
 import { goesOn, lastDay, neverStarted } from './current';
 import { startAfter } from './next';
 import { fitRent, moveSetupCharges } from './rent';
@@ -28,6 +33,17 @@ export class LeaseServiceError extends Error {
     super(message);
     this.name = 'LeaseServiceError';
   }
+}
+
+/** What a form says of it, beside the field it is about. The home itself is no field of a form. */
+export function leaseProblems(error: unknown): {
+  problems: Partial<Record<string, string>>;
+  message?: string;
+} {
+  if (!(error instanceof LeaseServiceError)) throw error;
+  return error.field && error.field !== 'unitId'
+    ? { problems: { [error.field]: error.message } }
+    : { problems: {}, message: error.message };
 }
 
 export type Terms = LeaseWindow & {
@@ -162,16 +178,16 @@ export async function takeOver(
   for (const lease of before) {
     const same = shareTenants(lease, next);
     if (!goesOn(lease) && !same) continue;
-    const terms: RentSchedule = {
-      ...leaseTerms(lease),
-      nextStart: startDate,
-      nextRent: same ? nextRent : null,
-    };
+    const after = takenOver(lease, { ...next, startDate }, same ? nextRent : null);
+    const terms: RentSchedule = { ...leaseTerms(lease), ...after };
     const paid = await fitRent(tx, organizationId, terms, startDate);
     const last = paid.filter(({ dueDate }) => same || dueDate >= startDate).at(-1);
     if (!last) continue;
     const until = last.coversThrough ?? rentMonth(last.dueDate, lease.rentDueDay).until;
-    const orLater = `Start on ${formatDate(nextLeaseStart(until))} or later`;
+    const free = `${formatDate(nextLeaseStart(until))} or later`;
+    if (same && goesOn(lease) && next.chargedFrom)
+      throw paidRent(last, 'the current', `Charge rent from ${free}`, 'chargedFrom');
+    const orLater = `Start on ${free}`;
     const orFree = !moved && nextRent <= until && rentFromNext(false) > until;
     throw paidRent(
       last,
@@ -181,10 +197,10 @@ export async function takeOver(
   }
 }
 
-const paidRent = ({ dueDate }: LedgerCharge, which: string, way: string) =>
+const paidRent = ({ dueDate }: LedgerCharge, which: string, way: string, field = 'startDate') =>
   new LeaseServiceError(
     `Rent for ${termLabel(dueDate, dueDate)} is paid on ${which} lease. ${way}.`,
-    'startDate',
+    field,
   );
 
 export async function createLease(
@@ -312,6 +328,7 @@ export async function updateLeaseTerms(
         where: { id: leaseId, organizationId },
         include: {
           agreements: { select: { id: true }, take: 1 },
+          draft: { select: { data: true } },
           unit: { select: { leases: homeLeases } },
         },
       });
@@ -349,8 +366,13 @@ export async function updateLeaseTerms(
       });
       if (!count) throw new LeaseServiceError('Lease not found.');
       // Nobody signed these terms here, so another deposit is one that was entered wrong.
-      if (active && lease.eSignStatus === 'SIGNED_ELSEWHERE')
-        await correctDeposit(tx, organizationId, lease, terms, now);
+      if (active && lease.eSignStatus === 'SIGNED_ELSEWHERE') {
+        const renewed = renewedLeaseId(lease);
+        await correctDeposit(tx, organizationId, lease, terms, now, {
+          fromBefore: (await heldDeposits(tx, organizationId, renewed)).deposit,
+          wasPaid: !renewed && !storedDraft(lease),
+        });
+      }
       if (moved) {
         await moveSetupCharges(tx, organizationId, leaseId, startDate);
         await ensureFirstRent(tx, organizationId, leaseId, now);
@@ -361,39 +383,42 @@ export async function updateLeaseTerms(
     .catch(overlapError);
 }
 
-export async function activateLease(
+/** Makes a finished draft the lease of its home. */
+export async function startDraft(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  leaseId: string,
+): Promise<void> {
+  const lease = await tx.lease.findFirst({
+    where: { id: leaseId, organizationId },
+    select: { id: true, unitId: true, startDate: true, endDate: true, status: true },
+  });
+  if (!lease) throw new LeaseServiceError('Lease not found.');
+  if (lease.status !== 'DRAFT') throw new LeaseServiceError('Only a draft lease can be activated.');
+  await lockUnit(tx, organizationId, lease.unitId);
+  await assertAvailable(tx, organizationId, lease.unitId, lease);
+  const unfinished = await finishTerms(tx, organizationId, leaseId);
+  if (unfinished) throw new LeaseServiceError(`Finish this lease first. ${unfinished}`);
+  // A draft deleted while this waited for the unit lock is not resurrected.
+  const { count } = await tx.lease.updateMany({
+    where: { id: leaseId, organizationId, status: 'DRAFT' },
+    data: { status: 'ACTIVE' },
+  });
+  if (!count) throw new LeaseServiceError('Only a draft lease can be activated.');
+  await tx.unit.updateMany({
+    where: { id: lease.unitId, organizationId },
+    data: { status: 'OCCUPIED' },
+  });
+  await takeOver(tx, organizationId, lease);
+  await ensureLeaseSetupCharges(tx, organizationId, leaseId);
+}
+
+export const activateLease = (
   organizationId: string,
   leaseId: string,
   client: PrismaClient = db,
-) {
-  return client
-    .$transaction(async (tx) => {
-      const lease = await tx.lease.findFirst({
-        where: { id: leaseId, organizationId },
-        select: { id: true, unitId: true, startDate: true, endDate: true, status: true },
-      });
-      if (!lease) throw new LeaseServiceError('Lease not found.');
-      if (lease.status !== 'DRAFT')
-        throw new LeaseServiceError('Only a draft lease can be activated.');
-      await lockUnit(tx, organizationId, lease.unitId);
-      await assertAvailable(tx, organizationId, lease.unitId, lease);
-      const unfinished = await finishTerms(tx, organizationId, leaseId);
-      if (unfinished) throw new LeaseServiceError(`Finish this lease first. ${unfinished}`);
-      // A draft deleted while this waited for the unit lock is not resurrected.
-      const { count } = await tx.lease.updateMany({
-        where: { id: leaseId, organizationId, status: 'DRAFT' },
-        data: { status: 'ACTIVE' },
-      });
-      if (!count) throw new LeaseServiceError('Only a draft lease can be activated.');
-      await tx.unit.updateMany({
-        where: { id: lease.unitId, organizationId },
-        data: { status: 'OCCUPIED' },
-      });
-      await takeOver(tx, organizationId, lease);
-      await ensureLeaseSetupCharges(tx, organizationId, leaseId);
-    })
-    .catch(overlapError);
-}
+): Promise<void> =>
+  client.$transaction((tx) => startDraft(tx, organizationId, leaseId)).catch(overlapError);
 
 export async function terminateLease(
   organizationId: string,

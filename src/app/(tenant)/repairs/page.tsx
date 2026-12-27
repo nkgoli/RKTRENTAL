@@ -1,4 +1,5 @@
 import { EmptyState } from '@/components/RouteStates';
+import { Fold } from '@/components/look/Fold';
 import look from '@/components/look/look.module.css';
 import { TENANT } from '@/components/shell/nav';
 import { cx } from '@/components/ui/cx';
@@ -9,7 +10,6 @@ import { shortDay } from '@/lib/homes/look';
 import { own } from '@/lib/own';
 import { nearDay } from '@/lib/tenant-pay';
 import { isOpenRepair, repairState, repairStatusLabel } from '@/lib/tenant-portal';
-import { Fold } from '../_components/Fold';
 import { Photo } from '../_components/Photo';
 import styles from '../tenant.module.css';
 import { loadTenantRepairs } from './data';

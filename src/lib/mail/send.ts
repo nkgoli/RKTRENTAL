@@ -23,6 +23,7 @@ export type MailKind =
   | 'AUTOPAY'
   | 'MESSAGE'
   | 'REPAIR'
+  | 'RULE'
   | 'TEST'
   | NoticeKind;
 /** These can carry a link into somebody's account, so they are never part of a shared history. */

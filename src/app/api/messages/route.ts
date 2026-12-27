@@ -6,6 +6,7 @@ import { filesProblem, inboxPath, membersFrom, MessageError, PLACE } from '@/lib
 import { loadInbox, loadThread } from '@/lib/messages/load';
 import { messageSent } from '@/lib/messages/news';
 import { sendMessage } from '@/lib/messages/store';
+import { readFiles } from '@/lib/storage/attached';
 
 export const runtime = 'nodejs';
 
@@ -82,13 +83,7 @@ export async function POST(request: Request) {
       to: building ? { building } : { members },
       text: field('text'),
       key: field('key'),
-      files: await Promise.all(
-        files.map(async (file) => ({
-          name: file.name,
-          type: file.type,
-          body: new Uint8Array(await file.arrayBuffer()),
-        })),
-      ),
+      files: await readFiles(files),
     });
     messageSent(
       session,

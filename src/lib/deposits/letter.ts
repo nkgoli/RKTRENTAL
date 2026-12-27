@@ -1,9 +1,9 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { PDFDocument, type PDFPage } from 'pdf-lib';
 import { AT_NAME } from '@/lib/condition/core';
 import { drawThenAndNow, picturesOf, shownIn } from '@/lib/condition/pdf';
 import { longDate } from '@/lib/lease-create/format';
 import { formatMoney } from '@/lib/ledger/statement';
+import { drawEnclosed, enclosed, type Enclosed } from '@/lib/pdf/enclosed';
 import {
   columnWidth,
   COLUMN_GAP,
@@ -17,7 +17,6 @@ import {
   type Shown,
   type Style,
 } from '@/lib/pdf/paper';
-import type { WebPicture } from '@/lib/storage/pictures';
 import type { StorageAdapter } from '@/lib/storage/types';
 import { howPaid, type Line, type Statement } from './core';
 import { demandOf } from './law';
@@ -33,8 +32,7 @@ export type Letter = {
   on: Date;
   /** What the rooms looked like that something was taken off for. */
   rooms: { name: string; then: Shown[]; now: Shown[] }[];
-  /** A photo, the pages of a PDF, or neither where the file can't be read. */
-  receipts: { name: string; photo?: WebPicture; pages?: PDFDocument }[];
+  receipts: Enclosed[];
 };
 
 const day = (iso: string) => longDate(new Date(iso));
@@ -180,45 +178,14 @@ export async function letterPdf({ state, on, ...given }: Letter): Promise<Uint8A
     paper.y -= 4;
     await paper.inTwos(labelled(now, after));
   }
-  const files = [];
-  for (const [index, { photo, pages }] of receipts.entries())
-    files.push({
-      name: names[index],
-      photo,
-      pages: pages && (await copied(pages, paper.pdf)),
-    });
-  const photos = files.flatMap(({ name, photo }) => (photo ? { photo, label: name } : []));
-  const others = files.filter(({ photo }) => !photo);
-  if (files.length) {
-    paper.heading('Receipts', photos.length ? 220 : 40);
-    paper.lines(
-      others.flatMap(({ name, pages }) =>
-        paper.wrap(
-          pages ? `${name}, attached` : `${name}, can’t be shown`,
-          RIGHT - LEFT,
-          STYLES.body,
-        ),
-      ),
-      LEFT,
-      STYLES.body,
-    );
-    if (others.length && photos.length) paper.y -= 10;
-    await paper.inTwos(photos);
-  }
+  const attach = await drawEnclosed(
+    paper,
+    'Receipts',
+    receipts.map((file, index) => ({ ...file, name: names[index] })),
+  );
   paper.foot(`${home}  ·  ${title}`);
-  // They keep their own look, and come last.
-  for (const page of files.flatMap(({ pages }) => pages ?? [])) paper.pdf.addPage(page);
+  attach();
   return paper.pdf.save();
-}
-
-/** All pages of a receipt. Some files only begin like a PDF. */
-async function copied(from: PDFDocument, to: PDFDocument): Promise<PDFPage[] | undefined> {
-  try {
-    const pages = await to.copyPages(from, from.getPageIndices());
-    return pages.length ? pages : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 const entries = {
@@ -240,16 +207,15 @@ export async function letterOf(
     include: { entries, before: { include: { entries } } },
   });
   const rooms = ids.flatMap((id) => found.find((room) => room.id === id) ?? []);
-  const files = deductions.flatMap((one) => one.files);
-  const [photos, pictures] = await Promise.all([
+  const [photos, receipts] = await Promise.all([
     picturesOf(
       rooms.flatMap(({ entries, before }) =>
         [...entries, ...(before?.entries ?? [])].flatMap(({ photo }) => photo ?? []),
       ),
       storage,
     ),
-    picturesOf(
-      files.filter(({ mimeType }) => mimeType.startsWith('image/')),
+    enclosed(
+      deductions.flatMap((one) => one.files),
       storage,
     ),
   ]);
@@ -260,13 +226,6 @@ export async function letterOf(
       })),
       photos,
     );
-  const receipts: Letter['receipts'] = [];
-  for (const { id, name, mimeType, storageKey } of files) {
-    const photo = pictures.get(id);
-    const file = mimeType === 'application/pdf' ? await storage.get(storageKey) : null;
-    const pages = file && (await PDFDocument.load(file.body).catch(() => null));
-    receipts.push({ name, ...(photo && { photo }), ...(pages && { pages }) });
-  }
   return letterPdf({
     statement,
     state: deposit.last.unit.property.state,

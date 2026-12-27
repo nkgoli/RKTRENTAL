@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 const managerPages = [
-  '/dashboard', '/properties', '/tenants', '/leases', '/leases/new', '/leases/seed-lease-maple-11/condition', '/applications',
+  '/dashboard', '/properties', '/tenants', '/leases', '/leases/new', '/leases/seed-lease-maple-11/condition', '/leases/seed-lease-maple-11?tab=agreement', '/leases/rules', '/applications',
   '/payments', '/payments/settings', '/money', '/money?property=all', '/taxes', '/taxes?property=all', '/returns', '/roi-analysis', '/rent-comps', '/maintenance', '/documents', '/integrations', '/team',
   '/inbox', '/inbox?with=seed-tenant-maple-11', '/inbox?new=1', '/inbox?everyone=seed-property-maple',
 ];

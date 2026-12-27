@@ -9,7 +9,9 @@ import { getSession } from '@/lib/auth/server-session';
 import { db } from '@/lib/db/client';
 import { readSigningAgreement } from '@/lib/esign/service';
 import { EsignError } from '@/lib/esign/types';
+import { dateInput } from '@/lib/leases/core';
 import { unitLabel } from '@/lib/properties/format';
+import { rulesOf } from '@/lib/rules/counts';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,13 +41,17 @@ export default async function SignLeasePage({ params }: { params: Promise<{ id: 
       redirect(choosePath(page));
     notFound();
   }
-  const { view, problem } = await readSigningAgreement(session, id).then(
-    (agreement) => ({ view: agreement, problem: null }),
-    (error: unknown) => {
-      if (error instanceof EsignError) return { view: null, problem: error.message };
-      throw error;
-    },
-  );
+  const now = new Date();
+  const [{ view, problem }, rules] = await Promise.all([
+    readSigningAgreement(session, id).then(
+      (agreement) => ({ view: agreement, problem: null }),
+      (error: unknown) => {
+        if (error instanceof EsignError) return { view: null, problem: error.message };
+        throw error;
+      },
+    ),
+    rulesOf(db, session.organizationId, id, now),
+  ]);
   return (
     <ToastProvider>
       <SigningPage
@@ -58,6 +64,8 @@ export default async function SignLeasePage({ params }: { params: Promise<{ id: 
         }
         initial={view}
         problem={problem}
+        rules={rules}
+        today={dateInput(now)}
       />
     </ToastProvider>
   );

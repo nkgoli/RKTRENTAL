@@ -7,6 +7,7 @@ import { rowsOf } from '../../src/lib/leasing/steps';
 import { PHOTO_WIDTHS, type PhotoSize } from '../../src/lib/listings/core';
 import { openHomes } from '../../src/lib/listings/offered';
 import { photoKey } from '../../src/lib/listings/photos';
+import { loadRules } from '../../src/lib/rules/load';
 import { createStorageAdapter } from '../../src/lib/storage/config';
 import { photoLimits } from '../../src/lib/storage/photo-limits';
 
@@ -224,6 +225,16 @@ describe('seeded database audit', () => {
         const writer = side === 'TENANT' && one.tenants.find(({ tenantId }) => tenantId === byId);
         if (side === 'TENANT') expect(writer && writer.tenant.user?.passwordHash).toBeTruthy();
       }
+      // Everybody who rented at the time has been told of the house rules.
+      const page = await loadRules(organizationId, { client: db, now, email: true });
+      const rules = page.groups.flatMap((group) => group.rules);
+      const named = Map.groupBy(page.groups, ({ rules: [rule] }) => rule?.title);
+      expect(named.get('Quiet hours')).toMatchObject([{ name: 'All homes' }]);
+      expect(named.get('Grills and open flames')).toMatchObject([{ name: 'Harbor View Lofts' }]);
+      expect(named.get('Second parking space')).toHaveLength(1);
+      expect(rules.every(({ told }) => told.mail && typeof told.mail === 'object' && told.mail.state === 'kept')).toBe(true);
+      expect(rules.filter(({ files }) => files.length).map(({ title, told }) => [title, told.missed]))
+        .toEqual([['Second parking space', '']]);
       let nextDocument = 0;
       await Promise.all(Array.from({ length: 24 }, async () => {
         while (nextDocument < documents.length) {
@@ -231,7 +242,7 @@ describe('seeded database audit', () => {
           const file = await storage.get(document.storageKey);
           expect(file, `Missing stored file for ${document.id}`).not.toBeNull();
           expect(file!.body.byteLength).toBe(Number(document.sizeBytes));
-          if (document.conditionEntryId || document.messageId) {
+          if (document.conditionEntryId || document.messageId || document.houseRuleId) {
             // The app keeps these the way it keeps the photos of a phone.
             expect(document.mimeType).toBe('image/jpeg');
             expect(Array.from(file!.body.slice(0, 3))).toEqual([255, 216, 255]);

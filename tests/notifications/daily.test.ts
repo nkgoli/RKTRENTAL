@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   deposits: vi.fn(async () => {}),
   repairs: vi.fn(async () => {}),
   messages: vi.fn(async () => {}),
+  rules: vi.fn(async () => {}),
   costs: vi.fn(async () => {}),
   after: vi.fn(),
   wait: vi.fn(async () => {}),
@@ -34,6 +35,7 @@ vi.mock('@/lib/ledger/automatic-fees', () => ({ addDueLateFees: mocks.fees }));
 vi.mock('@/lib/deposits/news', () => ({ remindOfDeposits: mocks.deposits }));
 vi.mock('@/lib/maintenance/news', () => ({ sendLeftRepairMails: mocks.repairs }));
 vi.mock('@/lib/messages/news', () => ({ sendLeftMessageMails: mocks.messages }));
+vi.mock('@/lib/rules/news', () => ({ sendLeftRuleMails: mocks.rules }));
 vi.mock('@/lib/expenses/repeats', () => ({ enterDueCosts: mocks.costs }));
 vi.mock('@/lib/notifications/run', () => ({ sendNotices: mocks.send, UNDO_MS: 60_000 }));
 vi.mock('@/lib/notifications/settings', () => ({
@@ -118,6 +120,7 @@ it('pays, then adds late fees, and writes to people once both are done; costs co
   mocks.deposits.mockImplementationOnce(breaks('deposits'));
   mocks.repairs.mockImplementationOnce(breaks('repairs'));
   mocks.messages.mockImplementationOnce(breaks('messages'));
+  mocks.rules.mockImplementationOnce(breaks('house rules'));
   mocks.costs.mockImplementationOnce(breaks('costs'));
   startDailyNotices();
   await vi.advanceTimersByTimeAsync(60_000);
@@ -132,14 +135,15 @@ it('pays, then adds late fees, and writes to people once both are done; costs co
     'deposits',
     'repairs',
     'messages',
+    'house rules',
     'costs',
   ]);
-  expect(errors).toHaveBeenCalledTimes(10);
+  expect(errors).toHaveBeenCalledTimes(11);
   await vi.advanceTimersByTimeAsync(3_600_000);
   const { accounts, methods, bank, autopay, fees, organizations, costs } = mocks;
   for (const step of [accounts, methods, bank, autopay, fees, organizations, costs])
     expect(step).toHaveBeenCalledTimes(2);
-  for (const step of [mocks.deposits, mocks.repairs, mocks.messages])
+  for (const step of [mocks.deposits, mocks.repairs, mocks.messages, mocks.rules])
     expect(step).toHaveBeenCalledTimes(2);
 });
 
@@ -148,7 +152,7 @@ it('takes nobody’s rent and writes to nobody at night', async () => {
   startDailyNotices();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(mocks.fees).toHaveBeenCalledTimes(1);
-  const byDay = [mocks.autopay, mocks.deposits, mocks.repairs, mocks.messages];
+  const byDay = [mocks.autopay, mocks.deposits, mocks.repairs, mocks.messages, mocks.rules];
   for (const step of byDay) expect(step).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(3_600_000);
   for (const step of byDay) expect(step).toHaveBeenCalledTimes(1);

@@ -3,6 +3,7 @@ import { fillCondition } from '../scripts/demo-seed/condition';
 import { picturePng, type SceneName } from '../scripts/demo-seed/image';
 import type { Hue } from '../scripts/demo-seed/looks';
 import { fillMessages, type SampleMessage } from '../scripts/demo-seed/messages';
+import { fillRules, planRules } from '../scripts/demo-seed/rules';
 import { receiptPdf } from '../scripts/demo-seed/receipt';
 import { hashPassword } from '../src/lib/auth/password';
 import { connect } from '../src/lib/db/connect';
@@ -515,6 +516,11 @@ async function main() {
       { client: prisma, storage },
     );
     await fillMessages(sampleMessages(days), jordan, { client: prisma, storage });
+    await fillRules(
+      planRules({ propertyId: 'seed-property-maple', leaseId: alexLease }, days.ago(0)),
+      jordan,
+      { client: prisma, storage },
+    );
   }
 
   await ensureStandardTemplate(organizationId, prisma);

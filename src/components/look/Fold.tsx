@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useRef, type ReactNode } from 'react';
-import look from '@/components/look/look.module.css';
-import { Icon } from '@/components/shell/Icons';
-import { useAsked } from '@/components/shell/section';
-import styles from '../tenant.module.css';
+import { Icon } from '../shell/Icons';
+import { useAsked } from '../shell/section';
+import styles from './fold.module.css';
+import look from './look.module.css';
 
 /** A row that opens. An address that names it opens it too. */
 export function Fold({
@@ -15,7 +15,7 @@ export function Fold({
 }: {
   id: string;
   name: string;
-  says: string;
+  says: ReactNode;
   children: ReactNode;
 }) {
   const fold = useRef<HTMLDetailsElement>(null);

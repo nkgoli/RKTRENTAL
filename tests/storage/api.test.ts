@@ -33,6 +33,10 @@ const lookup: TargetLookup = {
     if (messageId !== 'message-1' || organizationId !== 'org-1') return false;
     return tenantId === undefined || tenantId === 'tenant-1';
   },
+  async ruleExists({ ruleId, organizationId, tenantId }) {
+    if (ruleId !== 'rule-1' || organizationId !== 'org-1') return false;
+    return tenantId === undefined || tenantId === 'tenant-1';
+  },
 };
 const session = {
   subjectId: 'u1',

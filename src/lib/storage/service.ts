@@ -62,6 +62,7 @@ const HOLDS = {
   condition: 'conditionEntryId',
   deduction: 'depositDeductionId',
   message: 'messageId',
+  rule: 'houseRuleId',
 } as const satisfies Record<FileTarget['kind'], keyof StoredDocument>;
 
 export function targetMatches(doc: StoredDocument, target: FileTarget): boolean {
@@ -175,7 +176,7 @@ function kindFor(
 ): DocumentKindValue {
   const ofCost = target.kind === 'expense' || target.kind === 'deduction';
   const kind = asked ?? (ofCost ? 'RECEIPT' : 'OTHER');
-  const elsewhere = target.kind === 'condition' || target.kind === 'message';
+  const elsewhere = ['condition', 'message', 'rule'].includes(target.kind);
   if (!KINDS.includes(kind) || (kind === 'RECEIPT') !== ofCost || elsewhere)
     throw new StorageError(`Unknown kind "${kind}"`, 'VALIDATION', 400);
   assertUploadAllowed(actor, kind);
@@ -527,6 +528,8 @@ export class FileService {
       throw new StorageError('Remove this photo where the condition is', 'FORBIDDEN', 403);
     if (document.messageId)
       throw new StorageError('What was sent stays as it is', 'FORBIDDEN', 403);
+    if (document.houseRuleId)
+      throw new StorageError('Edit the house rule to remove its files', 'FORBIDDEN', 403);
     if (this.repo.deleteWithStorage)
       return this.repo.deleteWithStorage(document, () => this.storage.delete(document.storageKey));
     await this.storage.delete(document.storageKey);

@@ -53,6 +53,10 @@ Each signature is listed separately with its time. A version that changed after 
 disables the form until the signer loads the new one. A network failure keeps what was
 typed. The page checks a pending agreement every 15 seconds while it is visible.
 
+[House rules](../ux/places.md#house-rules) stand below the signatures, to be read. They are not in the version
+that is signed, so they can change later without another signature. Whoever signs has read those that
+were there by then (`isUntold` in `src/lib/rules/counts.ts`) and isn't emailed about them.
+
 `SIGNED` and the stored PDF are separate results. A PDF that is still being prepared, or
 that failed, keeps every signature and never asks for them again. Only `ARCHIVED` with a
 document ID shows the PDF links. Opening the page only reads

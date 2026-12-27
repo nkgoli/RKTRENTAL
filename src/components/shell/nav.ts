@@ -150,6 +150,14 @@ export const MANAGER_PAGES: ManagerPage[] = [
     whole: true,
   },
   {
+    label: 'House rules',
+    href: '/leases/rules',
+    icon: 'list',
+    place: 'leasing',
+    words: 'regulations policies notice quiet hours parking trash',
+    whole: true,
+  },
+  {
     label: 'Rent analysis',
     href: '/rent-analysis',
     icon: 'tag',

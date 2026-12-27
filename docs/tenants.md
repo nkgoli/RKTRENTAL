@@ -87,6 +87,10 @@ files. A lease that was signed on paper is one of them. A lease sent to you is
 signed from here or from Home. Notice and move-out dates your manager records
 appear here too. Earlier leases stay under **Other leases** with their files.
 
+**House rules** is what your manager asks for besides the lease, each with the
+day it counts from. You don't sign them, and your lease stays as you signed it. A
+new or changed one is on Home until it counts, and for two weeks at least.
+
 If your lease continues month to month after its end date, this page says since
 when, and the rent goes on until you move out or your next lease starts. For a
 month in which your lease starts or ends, you usually pay for those days only.
@@ -146,7 +150,8 @@ A message you haven't read is emailed to you, and so is what your manager writes
 about a repair of yours. Your manager can also email or text you about overdue
 rent, and can turn on emails about rent that is due or late, how far your repairs
 are and the end of your lease. One comes when your manager has confirmed how your
-home was as you moved in or out. **Email notices** in your account menu stops all
+home was as you moved in or out, and one when a house rule is new, has changed or
+is gone. **Email notices** in your account menu stops all
 of those; the emails you need to sign in or to sign a lease still come, and so
 does what you have to know about your autopay. In sandbox/demo deployments nothing
 is emailed.

@@ -1,14 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import {
-  Fragment,
-  useId,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { Fragment, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { loadTodayAction } from '@/app/(manager)/properties/home-actions';
 import {
   allHomes,
@@ -23,11 +16,11 @@ import {
   type Mark,
 } from '@/lib/homes/look';
 import type { Homes } from '@/lib/homes/types';
-import { localToday } from '@/lib/local-day';
 import { dateFormat } from '@/lib/date-format';
 import { tasksOf, waitingIn, withDone, type Task, type Today } from '@/lib/today/tasks';
 import { useBeside } from '../homes/beside';
 import { useAddress } from '../look/address';
+import { useToday } from '../look/day';
 import { useLive } from '../look/live';
 import look from '../look/look.module.css';
 import { Icon, type IconName } from '../shell/Icons';
@@ -45,18 +38,7 @@ const MANY = 200;
 const HOMES = '/properties';
 
 const dayName = dateFormat({ weekday: 'long', month: 'long', day: 'numeric' });
-const never = () => () => {};
-/** The day where somebody looks from. The server doesn't know it, and says its own. */
-const useDay = (server: string) =>
-  dayName(
-    new Date(
-      useSyncExternalStore(
-        never,
-        () => localToday(),
-        () => server,
-      ),
-    ),
-  );
+const useDay = (server: string) => dayName(new Date(useToday(server)));
 
 /** What waits, what comes next, and how the month stands. */
 export function TodayView({

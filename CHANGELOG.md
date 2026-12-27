@@ -85,6 +85,18 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Take back** ends the signing of a lease until everyone has signed it, so it can be changed, printed or sent again.
 - The page of a lease that was uploaded shows the file itself, page by page. On a phone a PDF opens in a tab of its own.
 
+### House rules
+
+- **House rules**, under **⋯** in Leasing, has what you ask of tenants besides their lease. Nobody signs them, and a signed lease stays as it is. A rule is written down or added as a file, for all homes, a building or one home.
+- Quiet hours, trash, parking, laundry and grills are ready to start from.
+- A rule counts from a day you choose, 30 days ahead at first. Some states ask for that much notice.
+- Tenants are emailed when a rule is new, has changed or is gone, and read their rules under their lease. A new one is on their Home until it counts, and for two weeks at least.
+- Whoever has a lease to sign sees the rules of that home beside it.
+- Under each rule stands when it was emailed and whom it didn't reach. **Email tenants** is there for them, and **Print** makes a notice of it.
+- Removing a rule can be undone at once, or later with **Put back**.
+- The rules of one home are on the page of its lease too, under **Agreement**.
+- New migration `20261228120000_house_rules`.
+
 ### Tenants who have a lease already
 
 - Tenants who live in a home already, or have signed a lease on paper, can be added with it. **Add tenants** is on every vacant home, in Leasing and on Tenants, and **Tenant** is under **Add**. Until now a tenant had to apply and sign in the app.
@@ -147,6 +159,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The large demo has deposit statements of the last to leave, one of them still open.
 - Both samples have a helper for repairs, Robin Hale.
 - Both samples have conversations with tenants, and a message to everybody in a building.
+- Both samples have house rules: one for every home, one that starts in a building in three weeks, and one with a photo for a single home.
 - The large demo lost its renewal offers and most of the tenants who are leaving when it was made on the last day of a month.
 - `npm run db:seed` leaves sample data that is there already alone. It used to put back whatever had been changed. To start over, run `npm run db:reset` first, or `scripts\start.ps1 -ResetDatabase` on Windows.
 - **Renewals ahead** on Home reads **1 day** for a lease that ends tomorrow and **Ends today** on its last day. It used to say "1 days" and "0 days".

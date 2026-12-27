@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import ws from '@/components/lease-document/workspace.module.css';
 import look from '@/components/look/look.module.css';
+import { RuleFolds } from '@/components/rules/RuleFolds';
 import { Icon } from '@/components/shell/Icons';
 import { cx } from '@/components/ui/cx';
 import { agreementDocument } from '@/lib/esign/agreement-document';
+import type { RuleText } from '@/lib/rules/core';
 import { AgreementSheet } from './AgreementSheet';
 import { CopySigningLink } from './SigningActions';
 import { FileLinks } from './FileLinks';
@@ -75,6 +77,8 @@ export function SigningPage({
   back,
   initial,
   problem,
+  rules,
+  today,
 }: {
   leaseId: string;
   /** Property and unit, "Maple Court · Unit 3A". */
@@ -83,6 +87,10 @@ export function SigningPage({
   initial: SigningView | null;
   /** Why there is nothing to sign, when there is not. */
   problem: string | null;
+  /** The house rules that come with it. Nobody signs those. */
+  rules: readonly RuleText[];
+  /** Where the server is. */
+  today: string;
 }) {
   const { view, error, stale, updated, setUpdated, checking, signing, check, sign } = useSigning(
     leaseId,
@@ -193,6 +201,14 @@ export function SigningPage({
               <Signers signers={signers} />
               {!me && view.status !== 'SIGNED' && <CopySigningLink leaseId={leaseId} />}
             </section>
+            {rules.length > 0 && (
+              <section className={styles.rules} aria-labelledby="rules">
+                <div className={look.sec}>
+                  <h2 id="rules">House rules</h2>
+                </div>
+                <RuleFolds rules={rules} today={today} />
+              </section>
+            )}
             {me?.signedAt ? (
               <p className={cx(look.sec, styles.done)} role="status" tabIndex={-1} ref={done}>
                 <span data-mark="paid">

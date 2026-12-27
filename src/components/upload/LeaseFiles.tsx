@@ -1,146 +1,17 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
-import { newId } from '@/lib/new-id';
-import { formatBytes } from '@/lib/properties/format';
-import { MAX_FILE_BYTES } from '@/lib/storage/types';
-import look from '../look/look.module.css';
-import { Icon } from '../shell/Icons';
-import { cx } from '../ui/cx';
-import styles from './LeaseFiles.module.css';
-
-const ENDINGS = ['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png', '.heic', '.heif'];
+import { FileChooser, type ChosenFile } from './FileChooser';
 
 /** A file that belongs to a lease, chosen before the lease itself is saved. */
-export type LeaseFile = {
-  key: string;
-  file: File;
-  /** It is in the lease's files. */
-  sent?: boolean;
-  /** Why it isn't yet. */
-  problem?: string;
-};
-
-const isKnown = ({ name }: File) => ENDINGS.some((ending) => name.toLowerCase().endsWith(ending));
-const isSame = (a: File) => (b: File) =>
-  a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+export type LeaseFile = ChosenFile;
 
 /** The signed lease: one file, or a photo of each page. */
-export function LeaseFiles({
-  files,
-  choose,
-  error,
-}: {
+export const LeaseFiles = (props: {
   files: readonly LeaseFile[];
   choose: (files: LeaseFile[]) => void;
   /** What is wrong with having none. */
   error?: string;
-}) {
-  const field = useRef<HTMLInputElement>(null);
-  const [problem, setProblem] = useState('');
-  const [over, setOver] = useState(false);
-  const says = useId();
-  const wrong = problem || error;
-
-  const add = (chosen: File[]) => {
-    const large = chosen.find(({ size }) => size > MAX_FILE_BYTES);
-    setProblem(
-      !chosen.every(isKnown)
-        ? 'Choose a PDF, a Word file or a photo.'
-        : large
-          ? `${chosen.length > 1 ? large.name : 'This file'} is larger than 25 MB.`
-          : '',
-    );
-    const fresh = chosen.filter(
-      (file) =>
-        isKnown(file) &&
-        file.size <= MAX_FILE_BYTES &&
-        !files.some((one) => isSame(file)(one.file)),
-    );
-    if (fresh.length) choose([...files, ...fresh.map((file) => ({ key: newId(), file }))]);
-  };
-  return (
-    <div
-      className={cx(styles.files, over && styles.over)}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return;
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
-      }}
-      onDrop={(event) => {
-        if (!event.dataTransfer.files.length) return;
-        event.preventDefault();
-        setOver(false);
-        add([...event.dataTransfer.files]);
-      }}
-    >
-      {files.length > 0 && (
-        <ul>
-          {files.map((one) => (
-            <li key={one.key}>
-              <Icon name="file" size={20} />
-              <span>
-                {one.file.name}
-                {one.problem && (
-                  <span className="field-error" role="alert">
-                    {one.problem}
-                  </span>
-                )}
-              </span>
-              <small>{formatBytes(one.file.size)}</small>
-              {one.sent ? (
-                <span className={styles.sent} role="img" aria-label="Uploaded">
-                  <Icon name="check" size={18} />
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className={look.ghost}
-                  aria-label={`Remove ${one.file.name}`}
-                  onClick={() => {
-                    setProblem('');
-                    choose(files.filter(({ key }) => key !== one.key));
-                    field.current?.focus();
-                  }}
-                >
-                  <Icon name="close" size={18} />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <label
-        className={files.length ? styles.more : styles.drop}
-        data-wrong={wrong ? '' : undefined}
-      >
-        {!files.length && <Icon name="upload" size={20} />}
-        {files.length ? 'Add a file' : 'Upload lease'}
-        <input
-          ref={field}
-          type="file"
-          multiple
-          accept={ENDINGS.join(',')}
-          aria-invalid={wrong ? true : undefined}
-          aria-describedby={wrong ? says : undefined}
-          onChange={(event) => {
-            add([...(event.target.files ?? [])]);
-            // The same one can be chosen again after it was taken away.
-            event.target.value = '';
-          }}
-        />
-      </label>
-      {wrong && (
-        <span className="field-error" id={says} role="alert">
-          {wrong}
-        </span>
-      )}
-    </div>
-  );
-}
+}) => <FileChooser label="Upload lease" {...props} />;
 
 const NOT_SENT = 'This file could not be uploaded.';
 

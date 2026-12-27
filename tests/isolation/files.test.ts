@@ -12,6 +12,9 @@ const settled: Person[] = ['manager', 'neighbor', 'owner'];
 /** Who writes to Tess, and who writes to Ned. */
 const talk: Person[] = ['manager', 'tenant'];
 const hisTalk: Person[] = ['manager', 'neighbor'];
+/** Who may read the house rules of all homes, of Oscar's building, and of Ned's lease. */
+const everybody: Person[] = ['manager', 'tenant', 'neighbor', 'owner', 'otherOwner'];
+const court: Person[] = ['manager', 'tenant', 'neighbor', 'owner'];
 
 const pdf = () => new File(['%PDF-1.4\n%%EOF\n'], 'plain.pdf', { type: 'application/pdf' });
 const photo = () =>
@@ -39,6 +42,10 @@ const reads = [
   { works: talk, by: papers, send: (of: Office) => read(of.file.map) },
   { works: talk, by: papers, send: (of: Office) => read(of.file.gate) },
   { works: hisTalk, by: papers, send: (of: Office) => read(of.file.dark) },
+  { works: everybody, by: papers, send: (of: Office) => read(of.rule.everywhere.file) },
+  { works: court, by: papers, send: (of: Office) => read(of.rule.court.file) },
+  { works: settled, by: papers, send: (of: Office) => read(of.rule.his.file) },
+  { by: papers, send: (of: Office) => read(of.rule.gone.file) },
 ];
 const setCover = {
   by: pictures,

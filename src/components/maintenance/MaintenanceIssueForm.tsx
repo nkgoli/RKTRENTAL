@@ -1,17 +1,10 @@
 'use client';
-import {
-  startTransition,
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import type { RequestActionResult, RequestAction } from './RequestActionForm';
 import styles from './issue-form.module.css';
 import { restoreIssueDraft } from './issue-draft';
+import { useToday } from '@/components/look/day';
 import { useToast } from '@/components/ui/Toast';
-import { localToday } from '@/lib/local-day';
 import { returnText } from '@/lib/maintenance/navigation';
 import type { Resident } from '@/lib/maintenance/reported';
 
@@ -25,7 +18,6 @@ export type IssueVendorOption = { id: string; name: string };
 const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
 const PHOTO_PATTERN = /\.(jpe?g|png|hei[cf])$/i;
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
-const never = () => () => {};
 
 /** The property that owns the scoped unit, else the scoped property, else the only property. */
 export function initialPropertyId(
@@ -122,11 +114,7 @@ export function MaintenanceIssueForm({
   const units = unitsOf(propertyId);
   const tenants = units.find((u) => u.id === unitId)?.tenants ?? [];
   // The server cannot know which day it is for whoever fills this in.
-  const today = useSyncExternalStore(
-    never,
-    () => localToday(),
-    () => '',
-  );
+  const today = useToday('');
   const [reportedOn, setReportedOn] = useState<string | null>(null);
   const scopedProperties = scope?.propertyId
     ? properties.filter((p) => p.id === scope.propertyId)

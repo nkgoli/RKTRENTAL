@@ -212,6 +212,23 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   itself, it would be a new one each time the server draws it, and a form sent before its scripts have
   loaded would never be answered.
 
+### House rules
+
+- `/leases/rules` (`src/components/rules`), under **⋯**, has what a landlord asks for besides the leases,
+  by where it counts (`HouseRule`): in every home, in a building, or in one home for as long as the same
+  people stay there. The page of a lease has its own under **Agreement**.
+- A rule is no part of a lease, so nothing that was signed changes. `rulesOf` (`src/lib/rules/counts.ts`)
+  finds those that count for a lease whenever somebody looks: at `/lease#rule-<id>`, beside a lease
+  that is out for signature, and on Home while one is new (`ruleNews`).
+- Every change of what a rule says or where it counts raises its `version`. `told` is the version that
+  tenants were last to hear of. Whoever signs in the app after a change has read it there.
+- `news.ts` emails each tenant what they don't know: that a rule is new, what it says now, or that it is
+  gone. It waits a minute, so **Undo** comes in time, and what couldn't be sent goes out with the hourly
+  look. `toldOf` says under each rule when that was and whom it didn't reach.
+- A rule that is removed is kept with its day. From then on only the team can open its files
+  (`readers.ts`).
+- `/leases/rules/<id>/print` is a rule as a notice on paper, with its files and without a line to sign on.
+
 ## Moving in and out
 
 - A `ConditionReport` belongs to a lease and a move (`MOVE_IN` or `MOVE_OUT`), a `ConditionRoom` to a
@@ -353,9 +370,9 @@ They are drawn for a phone and stay one column on a larger screen.
 ## Checks
 
 `tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/listings`, `tests/condition`, `tests/deposits`,
-`tests/messages`, `tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,renewal-offers,lease-template,find,recorded-repairs,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
-and the browser tests `tests/{today,homes,money,leasing,listings,condition,deposits,messages,team,lease-create,lease-templates}/*.spec.ts`,
+`tests/rules`, `tests/messages`, `tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,renewal-offers,lease-template,find,recorded-repairs,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
+and the browser tests `tests/{today,homes,money,leasing,listings,condition,deposits,rules,messages,team,lease-create,lease-templates}/*.spec.ts`,
 which run at 1440 px and at 390 px. The tenant's pages have `tests/{tenant-portal,tenant-pay,tenant-repairs}`,
 and `tests/layout/lines.spec.ts` measures at three widths that everything on them stands on the same
 two lines.

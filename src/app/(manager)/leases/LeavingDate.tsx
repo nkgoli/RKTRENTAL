@@ -1,11 +1,8 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useToday } from '@/components/look/day';
 import { Field, Input } from '@/components/ui';
 import type { LeavingDates } from '@/lib/leases/close';
-import { localToday } from '@/lib/local-day';
-
-const never = () => () => {};
 
 /** The day somebody left, in a dialog that ends their lease. */
 export function LeavingDate({
@@ -18,11 +15,7 @@ export function LeavingDate({
   error?: string;
 }) {
   // Whoever fills it in may still have yesterday.
-  const today = useSyncExternalStore(
-    never,
-    () => localToday(),
-    () => max,
-  );
+  const today = useToday(max);
   const last = today >= min && today < max ? today : max;
   return (
     <Field label={label} error={error}>

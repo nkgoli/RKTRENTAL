@@ -67,6 +67,20 @@ name, your company and the number your tenants can call from their home page.
   still missing is left blank. **Signed on paper** then takes the day and the
   signed copy, and starts a draft. It also works for a lease that is out for
   signature; the link stops working. **Not signed**, under **⋯**, undoes it.
+- **House rules** (`/leases/rules`) — what you ask of tenants besides their
+  lease, without anybody signing again. Press **Add rule**, or one that is ready,
+  such as **Quiet hours**. Write it down or add the file you have, and choose
+  whether it is for all homes, a building or one home. It counts from the day you
+  enter. That is 30 days away unless you change it, because some states ask for
+  so much notice. Tenants are emailed, have it on Home while it is new and can
+  always read it under their lease. Whoever signs a lease later has the rules
+  beside it. The signed lease stays as it is: a rule says how a home is used, and
+  can't raise the rent or take away what the lease promises. That takes
+  everybody's agreement in writing. Several states only accept rules that are
+  clear, reasonable and the same for all tenants; this is no legal advice. Under
+  **⋯** you change a rule, email it to whoever hasn't had it, print it as a
+  notice or remove it. **Put back**, under **Removed** at the end, undoes that.
+  The rules of one home are on the page of its lease too.
 - **Tenants** (`/tenants`) — keep tenant contact and emergency-contact
   details, notes, and move-in/move-out status in one place. **Login** on a
   tenant's page shows whether they can sign in and emails them an invite. When

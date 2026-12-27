@@ -1,0 +1,31 @@
+/* A row that opens. Its words begin on the line of the page or the panel it is in. */
+.fold {
+  border-top: 1px solid var(--rr-border);
+}
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 var(--rr-side, 24px);
+  list-style: none;
+  cursor: pointer;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fold > summary > svg {
+  flex: none;
+  transition: transform 0.15s;
+}
+.fold[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.fold > div {
+  padding: 0 var(--rr-side, 24px) 20px;
+}

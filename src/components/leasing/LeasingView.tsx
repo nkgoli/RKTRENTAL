@@ -21,6 +21,7 @@ const TEMPLATES = '/leases/templates';
 const MORE = [
   { label: 'Applications', href: '/applications' },
   { label: 'All leases', href: '/leases' },
+  { label: 'House rules', href: '/leases/rules' },
   { label: 'Rent analysis', href: '/rent-analysis' },
 ];
 /** What only has to be seen in the panel. */

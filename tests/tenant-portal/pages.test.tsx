@@ -9,6 +9,8 @@ const loaders = vi.hoisted(() => ({
   agreements: vi.fn(),
   condition: vi.fn(),
   deposit: vi.fn(),
+  rules: vi.fn(),
+  news: vi.fn(),
 }));
 vi.mock('@/lib/auth/access', () => ({
   requireTenantRole: async () => ({
@@ -20,6 +22,8 @@ vi.mock('@/lib/auth/access', () => ({
 }));
 vi.mock('@/lib/condition/load', () => ({ conditionOf: loaders.condition }));
 vi.mock('@/lib/deposits/load', () => ({ loadTenantDeposit: loaders.deposit }));
+vi.mock('@/lib/db/client', () => ({ db: 'the database' }));
+vi.mock('@/lib/rules/counts', () => ({ rulesOf: loaders.rules, ruleNews: loaders.news }));
 vi.mock('@/lib/tenant-portal', async (original) => ({
   ...(await original<typeof import('@/lib/tenant-portal')>()),
   loadTenantHome: loaders.home,
@@ -179,6 +183,8 @@ beforeEach(() => {
   loaders.agreements.mockResolvedValue([]);
   loaders.condition.mockResolvedValue([]);
   loaders.deposit.mockResolvedValue(null);
+  loaders.rules.mockResolvedValue([]);
+  loaders.news.mockResolvedValue([]);
 });
 
 describe('a tenant’s home', () => {
@@ -487,6 +493,64 @@ describe('a tenant’s home', () => {
       'DepositOpen$150 still owedNovember 2',
     );
     expect((await seen({ back: 0 }))[0]).toBe('DepositOpenSettledNovember 2');
+  });
+});
+
+describe('house rules', () => {
+  const news = (id: string, title: string, startsOn: string, changed = false) => ({
+    ...{ id, title, startsOn, changed },
+  });
+  const quiet = news('quiet', 'Quiet hours', '2026-12-01');
+  const trash = news('trash', 'Trash', '2026-10-01', true);
+
+  it('are on Home while they are new, and lead to what they say', async () => {
+    const seen = async (...rules: object[]) => {
+      loaders.news.mockResolvedValue(rules);
+      return seeHome();
+    };
+    const html = await seen(quiet);
+    expect(wordsOf(html)).toContain('Pay NovemberNew house ruleQuiet hoursFrom Dec 1LeaseOpen');
+    expect(html).toContain('href="/lease#rule-quiet"');
+    expect(loaders.news).toHaveBeenLastCalledWith(
+      ...['the database', 'org', 'lease', 'own', new Date()],
+    );
+    const parking = news('parking', 'Parking', '2026-11-20');
+    expect(wordsOf(await seen(quiet, parking))).toContain('New house rulesQuiet hours');
+    expect(wordsOf(await seen(trash))).toContain('House rule changedTrashSince Oct 1');
+    expect(wordsOf(await seen(trash, { ...quiet, changed: true }))).toContain(
+      'House rules changedTrash',
+    );
+    expect(wordsOf(await seen(quiet, trash))).toContain('House rulesQuiet hours');
+    expect(wordsOf(await seen())).not.toContain('ouse rules changed');
+  });
+
+  it('are not for somebody who has moved out', async () => {
+    loaders.home.mockResolvedValue(null);
+    loaders.former.mockResolvedValue(home());
+    loaders.news.mockResolvedValue([quiet]);
+    expect(wordsOf(await seeHome())).not.toContain('New house rule');
+    expect(loaders.news).not.toHaveBeenCalled();
+  });
+
+  it('are read on their lease', async () => {
+    expect(wordsOf(await seeLease())).not.toContain('House rules');
+    const text = 'No loud music.\nAsk before a party.';
+    const file = (id: string, name: string, mimeType: string) => ({
+      ...{ id, name, mimeType, sizeBytes: 9 },
+    });
+    const files = [
+      file('map', 'Map.pdf', 'application/pdf'),
+      file('list', 'List.docx', 'application/msword'),
+    ];
+    loaders.rules.mockResolvedValue([{ ...quiet, text, files }]);
+    const html = await seeLease();
+    expect(wordsOf(html)).toContain(
+      `manager@example.testHouse rulesQuiet hoursFrom Dec 1${text}Map.pdfList.docxFiles`,
+    );
+    expect(html).toContain('id="rule-quiet"');
+    expect(html).toContain('href="/api/files/map/preview"');
+    expect(html).toContain('href="/api/files/list/download"');
+    expect(loaders.rules).toHaveBeenLastCalledWith(...['the database', 'org', 'lease', new Date()]);
   });
 });
 

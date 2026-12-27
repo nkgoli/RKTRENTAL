@@ -38,6 +38,9 @@ import { membersOf } from '@/lib/messages/core';
 import { sendMessage, type NewFile, type Outgoing } from '@/lib/messages/store';
 import { PaymentReminders } from '@/lib/notifications/reminders';
 import { setNotice } from '@/lib/notifications/settings';
+import type { Where } from '@/lib/rules/core';
+import { sendRuleMails } from '@/lib/rules/news';
+import { removeRule, saveRule, tellRule } from '@/lib/rules/store';
 import { decline } from '@/lib/screening/decline';
 import { recordReport } from '@/lib/screening/review';
 import { createStorageAdapter } from '@/lib/storage/config';
@@ -763,6 +766,33 @@ export async function completeLandlord(
   const sentWith = async (messageId: string, kind: 'PHOTO' | 'OTHER') =>
     (await client.document.findFirstOrThrow({ where: { ...own, messageId, kind } })).id;
 
+  // What is asked of them besides the lease: everywhere, in one building, and of one lease. The last
+  // was taken back.
+  const rule = async (title: string, where: Partial<Where>, days: number) => {
+    const key = randomUUID();
+    const { id } = await saveRule(
+      mona,
+      null,
+      {
+        ...{ title: `${title} at ${word}`, text: `${title} of ${word} is for everybody.` },
+        ...{ where: { propertyId: null, leaseId: null, ...where }, startsOn: first(1) },
+        ...{ keep: [], tell: false },
+      },
+      { files: [attached(title, null)], key },
+      { client, now: ago(days), storage },
+    );
+    const { id: file } = await client.document.findFirstOrThrow({ where: { houseRuleId: id } });
+    return { id, key, file };
+  };
+  const rules = {
+    everywhere: await rule('Quiet', {}, 6),
+    court: await rule('Trash', { propertyId: court }, 5),
+    hers: await rule('Dog', { leaseId: signed }, 4),
+    his: await rule('Bike', { leaseId: neighbor }, 4),
+    gone: await rule('Pool', {}, 8),
+  };
+  await removeRule(mona, rules.gone.id, { tell: false }, { client, now: ago(3) });
+
   // Repairs.
   const { id: vendor } = await client.vendor.create({
     data: { ...own, name: `Pipes by ${word}`, trade: 'Plumbing', email: `pipes@${domain}` },
@@ -935,6 +965,8 @@ export async function completeLandlord(
     return (await client.renewalOffer.findFirstOrThrow({ where: { leaseId } })).id;
   };
   const offered = await offer(signed);
+  await tellRule(mona, rules.everywhere.id, { client, now: ago(1) });
+  await sendRuleMails(organizationId, channel, { client, now });
   await client.tenantNote.create({
     data: { ...own, tenantId: tess.id, authorName: by, body: `Has a dog called ${word}` },
   });
@@ -1018,6 +1050,7 @@ export async function completeLandlord(
     question: question!,
     roommates: both,
     message: { hers: herQuestion.id, key: herKey, everyone: everyone.id },
+    rule: rules,
     vendor: { pipes: vendor, wires: otherVendor },
     repair: repair.id,
     repaired: repair.updatedAt.toISOString(),

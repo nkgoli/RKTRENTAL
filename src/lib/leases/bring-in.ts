@@ -13,6 +13,7 @@ import { holdDeposit } from '@/lib/ledger/held-deposit';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { ensureRentCharges, lockLedger } from '@/lib/ledger/store';
 import { formatDate } from '@/lib/properties/format';
+import { takeRulesFrom } from '@/lib/rules/leaving';
 import { removeStored } from '@/lib/storage/remove';
 import { lockTenantContacts, matchingTenantContacts } from '@/lib/tenants/identity';
 import type { NewTenant, PastLease, SignedLease } from './bring-in-fields';
@@ -337,6 +338,7 @@ export async function removeBroughtIn(
     const people = await leavingWith(organizationId, leaseId, tx);
     const where = { organizationId, leaseId };
     const files = await tx.document.findMany({ where, select: { storageKey: true } });
+    const ofRules = await takeRulesFrom(tx, organizationId, leaseId);
     await tx.document.deleteMany({ where });
     await tx.payment.deleteMany({ where });
     await tx.charge.deleteMany({ where });
@@ -360,7 +362,7 @@ export async function removeBroughtIn(
     return {
       unitId,
       propertyId: lease.unit.propertyId,
-      storageKeys: files.map(({ storageKey }) => storageKey),
+      storageKeys: [...files.map(({ storageKey }) => storageKey), ...ofRules],
     };
   });
   // The lease before it goes on where this one had taken over.

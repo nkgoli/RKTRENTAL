@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { takeRulesFrom } from '@/lib/rules/leaving';
 import { removeStored } from '@/lib/storage/remove';
 
 /** What a draft carries that decides whether it may be deleted. */
@@ -125,6 +126,8 @@ export async function deleteLeaseDraft(
     });
     if (blocker) return { ok: false, reason: 'ineligible', message: blocker } as const;
 
+    // It can have been a lease that ran before it was a draft again.
+    const ofRules = await takeRulesFrom(tx, organizationId, leaseId);
     // Document → Lease is RESTRICT, so the draft's own uploads go first. Agreement-pinned files
     // were refused above and are also guarded by the Document_agreement_retention trigger.
     if (documentIds.length)
@@ -142,7 +145,7 @@ export async function deleteLeaseDraft(
       propertyId: lease.unit.propertyId,
       unitId: lease.unitId,
       removedFiles: documentIds.length,
-      storageKeys: lease.documents.map((d) => d.storageKey),
+      storageKeys: [...lease.documents.map((d) => d.storageKey), ...ofRules],
     } as const;
   });
   if (!result.ok) return result;

@@ -394,36 +394,6 @@ button.photo {
 .reply :global(.btn) {
   height: var(--rr-field);
 }
-.fold {
-  border-top: 1px solid var(--rr-border);
-}
-.fold > summary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  padding: 0 var(--rr-side);
-  list-style: none;
-  cursor: pointer;
-}
-.fold > summary::-webkit-details-marker {
-  display: none;
-}
-.fold > summary > :first-child {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.fold > summary > svg {
-  flex: none;
-  transition: transform 0.15s;
-}
-.fold[open] > summary > svg {
-  transform: rotate(90deg);
-}
-.fold > div {
-  padding: 0 var(--rr-side) 20px;
-}
 
 /* ---------- The home ---------- */
 .views {

@@ -135,6 +135,7 @@ describe('the head of a page', () => {
       '/leases/new',
       '/leases/templates',
       '/leases/templates/abc',
+      '/leases/rules',
     ]) {
       pathname = path;
       rerender(ui());

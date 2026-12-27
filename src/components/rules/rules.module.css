@@ -1,0 +1,160 @@
+/* House rules: where each applies, what it says, and who has been told. */
+.group {
+  display: grid;
+  grid-template-columns: minmax(180px, 22%) minmax(0, 1fr);
+  column-gap: 24px;
+  border-top: 1px solid var(--rr-border);
+}
+.group + .group {
+  margin-top: 12px;
+}
+/* Level with the first rule. */
+.where {
+  padding: 20px 0 12px;
+}
+.where h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.where p {
+  margin: 0;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* ---------- One of them ---------- */
+.rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rules > li {
+  padding: 12px 0 18px;
+  scroll-margin-top: 12px;
+}
+.rules > li + li {
+  border-top: 1px solid var(--rr-border);
+}
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0 12px;
+}
+.head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.since {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Three dots that end where the lines do. */
+.more {
+  margin-right: -10px;
+}
+.more.more > summary {
+  border-color: transparent;
+  background: none;
+}
+.more.more > summary:hover {
+  background: var(--rr-subtle);
+}
+.words {
+  max-width: 68ch;
+  margin: 2px 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.place,
+.told {
+  margin: 0;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.told {
+  margin-top: 8px;
+}
+.missed {
+  color: var(--rr-warn);
+}
+
+/* ---------- None, and those that were removed ---------- */
+.none {
+  display: grid;
+  gap: 14px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rr-border);
+}
+.none h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+/* Their words begin where everything else does. */
+.removed,
+.card {
+  --rr-side: 0px;
+}
+.card .rules > li:first-child {
+  padding-top: 0;
+}
+.card .rules > li:last-child,
+.card details:last-child > div {
+  padding-bottom: 0;
+}
+.removed {
+  margin-top: 40px;
+  border-bottom: 1px solid var(--rr-border);
+}
+.removed ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.removed li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 60px;
+  border-top: 1px solid var(--rr-border);
+}
+.removed li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.removed small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@media (max-width: 900px) {
+  .more {
+    margin-right: -12px;
+  }
+  .group {
+    display: block;
+  }
+  .group + .group {
+    margin-top: 20px;
+  }
+  .where {
+    padding: 14px 0 0;
+    color: var(--design-muted);
+  }
+}

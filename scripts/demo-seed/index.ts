@@ -31,6 +31,7 @@ import { keptChannel } from './mail';
 import { homeKind, HUES, hueOf, type Hue } from './looks';
 import { fillMessages, planMessages } from './messages';
 import { planNext } from './next';
+import { fillRules, planRules } from './rules';
 import {
   assertNoLeaseOverlap, company, listedRent, pickInt, planPortfolio, prng, properties,
   propertyId,
@@ -498,6 +499,9 @@ async function seedDatabase() {
   const deposits = planDeposits(plan, now, hueOf);
   for (const deposit of deposits) await fillDeposit(deposit, manager, { client: prisma, storage });
   await fillMessages(messages, manager, { client: prisma, storage });
+  // The home of the login that everybody has.
+  const rules = planRules({ propertyId: propertyId('harbor'), leaseId: portalLease!.id }, now);
+  await fillRules(rules, manager, { client: prisma, storage });
   // Whoever didn't get a home lately has been emailed about it.
   const channel = await keptChannel(organizationId, prisma);
   for (const { id, status, decidedAt } of applications) {
@@ -508,7 +512,7 @@ async function seedDatabase() {
   }
 
   const elapsed = Math.round(performance.now() - started);
-  console.log(`Demo seed ${seed}: ${properties.length} properties, ${plan.units.length} units, ${plan.leases.length} leases, ${payments.length} payments, ${groups.length} application groups, ${applications.length} applicants, ${maintenance.length} maintenance requests, ${photos.length} photos, ${free.length} listings, ${conditions.length} condition reports, ${deposits.length} deposit statements, ${messages.length} messages in ${elapsed} ms.`);
+  console.log(`Demo seed ${seed}: ${properties.length} properties, ${plan.units.length} units, ${plan.leases.length} leases, ${payments.length} payments, ${groups.length} application groups, ${applications.length} applicants, ${maintenance.length} maintenance requests, ${photos.length} photos, ${free.length} listings, ${conditions.length} condition reports, ${deposits.length} deposit statements, ${messages.length} messages, ${rules.length} house rules in ${elapsed} ms.`);
   console.log(`Pictures: ${photos.filter((photo) => photo.propertyId).length} property, ${photos.filter((photo) => photo.unitId).length} unit, ${photoAttachments.length} maintenance across ${maintenancePhotoTargets.length} requests (${Math.round(maintenancePhotoTargets.length / maintenance.length * 100)}%).`);
   console.log(`Charges: ${charges.length}; expenses: ${expenses.length}; partial deposit refunds: ${Math.min(refunds.length, 8)}.`);
   console.log('Property | Year | Leases | Charges | Payments | Groups | Applicants');

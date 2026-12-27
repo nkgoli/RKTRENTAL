@@ -105,6 +105,7 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
     ...['agreement', 'documents', 'history', 'ledger'].map((tab) => ({
       send: (of: Office) => ({ path: `/leases/${of.lease.signed}`, query: { tab } }),
     })),
+    { send: (of) => ({ path: `/leases/${of.lease.draft}`, query: { tab: 'agreement' } }) },
     { send: (of) => ({ path: `/leases/${of.lease.elsewhere}` }) },
     {
       send: (of) => ({
@@ -146,6 +147,7 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
     },
     { send: (of) => ({ query: { applicant: of.application.chosen, fresh: '1' } }) },
   ],
+  '/leases/rules': {},
   '/leases/templates': {},
   '/leases/templates/[id]': [
     { send: (of) => ({ path: `/leases/templates/${of.template.editing}` }) },

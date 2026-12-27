@@ -162,7 +162,7 @@ tests run with `RUN_DB_INTEGRATION=1` and never commit.
 - [Email](docs/notifications/email.md) — what is emailed, the mail server, and what to check when it fails.
 - [Rent through Stripe](docs/payments/stripe.md) — paying rent online into each landlord's own account, and what a card may cost.
 - [Manager help](docs/managers.md) — day-to-day work for property managers.
-- [Tenant help](docs/tenants.md) — paying rent, repairs and messages.
+- [Tenant help](docs/tenants.md) — paying rent, the lease and house rules, repairs and messages.
 - [Changelog](CHANGELOG.md) — release notes, including v1.0.0.
 
 ## Folder layout

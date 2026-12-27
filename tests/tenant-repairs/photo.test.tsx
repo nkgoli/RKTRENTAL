@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { Fold } from '@/app/(tenant)/_components/Fold';
+import { Fold } from '@/components/look/Fold';
 import { Photo } from '@/app/(tenant)/_components/Photo';
 import { browserParts } from '../lease-editor/fixture';
 

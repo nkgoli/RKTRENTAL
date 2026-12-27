@@ -59,6 +59,7 @@ describe('the places of the app', () => {
   it('knows a page from the one it is under', () => {
     expect(findManagerPage('/leases/abc')?.label).toBe('Leases');
     expect(findManagerPage('/leases/templates/abc')?.label).toBe('Templates');
+    expect(findManagerPage('/leases/rules')?.label).toBe('House rules');
     expect(findManagerPage('/notifications')?.label).toBe('Reminders');
     expect(findManagerPage('/notifications/automatic')?.label).toBe('Automatic emails');
     expect(findManagerPage('/payments')?.label).toBe('Payments');
@@ -81,7 +82,10 @@ describe('the app of a helper', () => {
       {
         Today: ['Today'],
         Homes: ['Homes', 'Tenants', 'Messages', 'Files'],
-        Leasing: ['Leasing', 'Applications', 'Leases', 'Templates', 'Rent analysis'],
+        Leasing: [
+          ...['Leasing', 'Applications', 'Leases', 'Templates', 'House rules'],
+          'Rent analysis',
+        ],
       },
     ],
     [
@@ -98,7 +102,10 @@ describe('the app of a helper', () => {
         Today: ['Today'],
         Homes: ['Homes', 'Tenants', 'Messages', 'Files'],
         Repairs: ['Repairs'],
-        Leasing: ['Leasing', 'Applications', 'Leases', 'Templates', 'Rent analysis'],
+        Leasing: [
+          ...['Leasing', 'Applications', 'Leases', 'Templates', 'House rules'],
+          'Rent analysis',
+        ],
       },
     ],
     [

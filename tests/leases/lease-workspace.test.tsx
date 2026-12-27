@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { Area, Member } from '@/lib/auth/areas';
 import type { ConditionLine } from '@/lib/condition/core';
 import { isoDay, type DepositLine } from '@/lib/deposits/core';
+import type { LeaseRules } from '@/lib/rules/core';
 import { wordsOf } from '../support/line';
 
 const fixture = vi.hoisted(() => ({
@@ -29,6 +30,8 @@ const fixture = vi.hoisted(() => ({
   /** What is held of theirs, or what became of it. */
   deposit: null as (DepositLine & { recorded: boolean }) | null,
   asked: [] as unknown[],
+  /** The house rules that go with it. */
+  rules: null as LeaseRules | null,
   /** Who looks at the lease. */
   who: { role: 'MANAGER' } as Member,
   /** The rent that has come due is posted. */
@@ -76,6 +79,13 @@ vi.mock('@/lib/deposits/load', () => ({
     return fixture.deposit;
   },
 }));
+vi.mock('@/lib/rules/load', () => ({
+  loadLeaseRules: async (...asked: unknown[]) => {
+    fixture.asked.push(asked);
+    return fixture.rules;
+  },
+}));
+vi.mock('@/app/(manager)/leases/rules/actions', () => ({ loadLeaseRulesAction: vi.fn() }));
 vi.mock('@/lib/esign/service', () => ({
   SIGNED_LEASE_NAME: 'Signed lease agreement.pdf',
   sentCopyMatches: async () => fixture.current,
@@ -225,6 +235,7 @@ beforeEach(() => {
     condition: [],
     deposit: null,
     asked: [],
+    rules: null,
     who: { role: 'MANAGER' },
   });
   fixture.post.mockReset();
@@ -549,6 +560,43 @@ describe('agreement tab', () => {
     fixture.written = null;
     tab = await agreementTab();
     expect(tab.beside).toContain('activate lease');
+  });
+
+  it('has the house rules, which are only read before it starts', async () => {
+    const quiet = {
+      ...{ id: 'quiet', title: 'Quiet hours', text: 'No loud music.', files: [], place: 'all' },
+      ...{ startsOn: '2026-01-05', told: { mail: null, missed: '', again: false, ever: false } },
+    };
+    const none = { rules: [], places: [], email: false, today: '2026-06-01' };
+    fixture.rules = none;
+    let tab = await agreementTab();
+    expect(tab.first).toContain('Texas lease House rules Add rule Notice Record notice');
+    fixture.rules = { ...none, rules: [quiet] };
+    tab = await agreementTab();
+    expect(tab.first).toMatch(/House rules Add rule Quiet hours Since Jan 5 .*No loud music\./);
+    // They are asked for with the lease, and emails are offered where they can go out.
+    for (const [mode, email] of [
+      ['off', false],
+      ['sandbox', true],
+      ['live', true],
+    ] as const) {
+      Object.assign(fixture, { mode, asked: [] });
+      await agreementTab();
+      const now = expect.any(Date);
+      expect(fixture.asked).toContainEqual(['org-1', 'lease-1', { now, email }]);
+    }
+
+    Object.assign(fixture.lease, { status: 'DRAFT', eSignStatus: 'NOT_SENT', signedAt: null });
+    tab = await agreementTab();
+    expect(tab.first).toMatch(/House rules All → Quiet hours Since Jan 5 No loud music\./);
+    expect(tab.html).toContain('href="/leases/rules"');
+    expect(tab.first).not.toContain('Add rule');
+    fixture.rules = none;
+    expect((await agreementTab()).first).not.toContain('House rules');
+    // Everywhere else on the page there is no need for them.
+    fixture.asked = [];
+    await render();
+    expect(fixture.asked).not.toContainEqual(expect.arrayContaining(['lease-1', { email: true }]));
   });
 
   it('charges a renewal only for what the landlord does not hold yet', async () => {

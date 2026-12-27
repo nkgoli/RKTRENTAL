@@ -6,8 +6,12 @@ import { cx } from '@/components/ui/cx';
 import { requireTenantRole } from '@/lib/auth/access';
 import { personOf } from '@/lib/auth/person';
 import { conditionOf } from '@/lib/condition/load';
+import { db } from '@/lib/db/client';
 import { loadTenantDeposit } from '@/lib/deposits/load';
+import { dateInput } from '@/lib/leases/core';
 import { formatDate } from '@/lib/properties/format';
+import { rulePath, sinceText, type RuleNews } from '@/lib/rules/core';
+import { ruleNews } from '@/lib/rules/counts';
 import { formatUsd, nearDay } from '@/lib/tenant-pay';
 import {
   canPreview,
@@ -22,6 +26,31 @@ import styles from '../tenant.module.css';
 import { NewLease } from './NewLease';
 
 export const dynamic = 'force-dynamic';
+
+/** The house rules they haven't been asked to follow until now. */
+function Rules({ news, today }: { news: RuleNews[]; today: string }) {
+  if (!news.length) return null;
+  const changed = news.filter((rule) => rule.changed).length;
+  const rules = news.length > 1 ? 'rules' : 'rule';
+  const title =
+    changed === news.length
+      ? `House ${rules} changed`
+      : changed
+        ? `House ${rules}`
+        : `New house ${rules}`;
+  return (
+    <Section title={title}>
+      {news.map((rule) => (
+        <p key={rule.id} className={look.line}>
+          <a className={styles.name} href={rulePath(rule.id)}>
+            {rule.title}
+          </a>
+          <span className={look.mute}>{sinceText(rule.startsOn, today)}</span>
+        </p>
+      ))}
+    </Section>
+  );
+}
 
 /** Their lease in a line, and what comes after it. */
 function Lease({ home, now }: { home: TenantHomeView; now: Date }) {
@@ -154,13 +183,14 @@ export default async function TenantHomePage() {
   if (!home && !toSign.length)
     return <EmptyState title="No active lease yet" action="Check again" href={TENANT.home} />;
   const person = personOf(session);
-  const [condition, deposit] =
+  const [condition, deposit, news] =
     home && person
       ? await Promise.all([
           conditionOf(person, home.leaseId, { now }),
           loadTenantDeposit(person, home.leaseId, { now }),
+          current ? ruleNews(db, person.organizationId, home.leaseId, person.id, now) : [],
         ])
-      : [[], null];
+      : [[], null, []];
   const signed = leases.some(
     ({ lease, state }) => lease.id === home?.leaseId && !state?.open && state?.action,
   );
@@ -170,6 +200,7 @@ export default async function TenantHomePage() {
     <>
       {home && <Rent pay={home.pay} now={now} link />}
       <ToSign rows={toSign} now={now} />
+      <Rules news={news} today={dateInput(now)} />
       <Conditions lines={condition} />
       {deposit && <Deposit deposit={deposit} now={now} />}
       {current &&

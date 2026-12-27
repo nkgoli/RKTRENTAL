@@ -1,7 +1,7 @@
 # File and document storage
 
 Documents/photos attached to exactly one lease, property, unit, expense, entry of a condition
-report, deduction from a deposit or message (`Document` in `prisma/schema.prisma`). Limits:
+report, deduction from a deposit, message or house rule (`Document` in `prisma/schema.prisma`). Limits:
 PDF, JPG/JPEG, PNG, HEIC/HEIF, DOC, DOCX, max 25 MB; extension, MIME and magic bytes are all
 checked (`validation.ts`). `proxyClientMaxBodySize` in `next.config.ts` lets requests of
 that size through; Next.js cuts them off after 10 MB otherwise.
@@ -41,12 +41,12 @@ Auth is the session cookie from `src/lib/auth`; unauthenticated requests get 401
 (`createPrismaFileAccess`) reuses `buildLeaseAccessWhere` from the auth policy:
 managers within their organization; helpers what belongs to their work; owners
 only files of their own properties, with the receipts of what was spent on them;
-tenants only files of their own lease and of the conversations they are in; other roles
-denied. Tests inject a stub `FileAccess`/`TargetLookup`
+tenants only files of their own lease, of the conversations they are in and of the house rules
+that count for them; other roles denied. Tests inject a stub `FileAccess`/`TargetLookup`
 (see `tests/storage/`), so no TODO hook remains — swap the stub there.
 
 For a helper, `areasOf` says whose work a file is: a lease's files, the papers of
-a building and what came with a message are leasing, photos of a repair are repairs, receipts and the letter
+a building, what came with a message and house rules are leasing, photos of a repair are repairs, receipts and the letter
 about a deposit are money. What a home looks like, and how it was at a move, all of
 them see. `KEPT_BY` says where they can add, arrange and delete files. Lists leave
 out what somebody can't open (`listedFor` in `lists.ts`).
@@ -64,6 +64,12 @@ Both sides of that lease can open it like any other file. It can't be sent or de
 those above, and PDFs and Word files as they are, with a [message](../../../docs/ux/places.md#messages).
 They stay with it: nobody can change or delete them, and `/api/files` takes none. A file sent to a
 whole building is stored once.
+
+## What comes with a house rule
+
+`POST /api/house-rules` keeps up to five files with a [rule](../../../docs/ux/places.md#house-rules), in the
+same way (`attached.ts`). Whoever changes the rule can take them off again; `/api/files` neither takes
+nor deletes any.
 
 ## Receipts for what a deposit paid for
 

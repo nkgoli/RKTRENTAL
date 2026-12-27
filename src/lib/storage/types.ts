@@ -10,7 +10,8 @@ export type FileTargetKind =
   | 'expense'
   | 'condition'
   | 'deduction'
-  | 'message';
+  | 'message'
+  | 'rule';
 export interface FileTarget {
   kind: FileTargetKind;
   id: string;
@@ -79,6 +80,8 @@ export interface StoredDocument {
   depositDeductionId?: string | null;
   /** What came with a message. */
   messageId?: string | null;
+  /** The house rule it says, or says more about. */
+  houseRuleId?: string | null;
   kind: DocumentKindValue;
   name: string;
   storageKey: string;

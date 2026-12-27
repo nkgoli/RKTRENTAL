@@ -99,6 +99,8 @@ it('offers no payment where nobody lives', async () => {
 it.each([
   ['people', ['/tenants', '/team', '/owners']],
   ['templates', ['/leases/templates']],
+  ['house rules', ['/leases/rules']],
+  ['regulations', ['/leases/rules']],
   ['rent roll', ['/payments']],
   ['late fees', ['/payments/settings']],
   ['maintenance', ['/maintenance']],

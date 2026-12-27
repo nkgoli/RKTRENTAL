@@ -22,6 +22,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 | Condition      | Leasing and repairs, or the tenants with a login | The other side confirms how a home was at a move-in or move-out                        |
 | Deposit        | Every tenant on the lease                        | **Send** on their deposit statement                                                    |
 | Deposit due    | Whoever keeps the books                          | A week before the last day to return a deposit                                         |
+| House rule     | Every tenant it counts for                       | It is added, changed or removed, unless **Email tenants** is off there                 |
 | Test           | The manager who asks for it                      | **Send test email** in Integrations                                                    |
 
 - A tenant without a login gets one when their lease is sent. The same email lets them choose a password and then opens the lease. An owner without a password is let in the same way.
@@ -36,6 +37,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 - What somebody writes in one go comes in one email: it waits until they have been quiet for a minute, five minutes at the longest. A new repair doesn't wait, day or night. One that couldn't be sent is tried again every hour for three days.
 - Files that came with a message are named in its email and opened in the app.
 - A deposit statement isn't emailed to tenants who turned **Email notices** off. They, and whoever else no email reached, are named on its page, and **Print letter** is there for them.
+- An email about a house rule waits a minute, so it can still be undone. Nobody hears twice what they know, and whoever signed a lease in the app after the rule was there has read it. Tenants who turned **Email notices** off aren't emailed either: the page names them, and **Print** is there for them.
 - The reminder about a deposit goes out once, by itself, within the hours below. If it can't get out, it is tried again every hour until the last day.
 
 ## Emails that go out by themselves
@@ -58,7 +60,7 @@ All of them are off until a manager turns them on, one by one, under **Reminders
 - A tenant turns all of them off with **Email notices** in their account menu. That also turns off payment reminders by email, and it stays that way if they get another login.
 - Answers go to the manager who turned the email on; about a repair, to whoever changed its status. Nobody gets them whose work it isn't any more: then it is the manager who has been there longest.
 
-The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates and what somebody writes leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run` within the same hours. Autopay takes the rent with the same look, within the same hours. Late fees that are added automatically come with it at any time of the day. That call does both too, and sends the reminders about deposits and whatever is left of messages and repairs.
+The server looks once an hour between 15:00 UTC, when it is morning on the West Coast, and midnight UTC. It has to keep running for that, as the Docker image and `npm start` do. On a host that stops the app between requests, only repair updates, house rules and what somebody writes leave by themselves; the others wait until a signed-in manager calls `POST /api/notifications/run` within the same hours. Autopay takes the rent with the same look, within the same hours. Late fees that are added automatically come with it at any time of the day. That call does both too, and sends the reminders about deposits and whatever is left of messages, repairs and house rules.
 
 ## Turn it on
 
@@ -89,7 +91,7 @@ With `ROCKETRENTAL_SANDBOX=true` nothing leaves the app. Each email is kept as i
 
 Without `ROCKETRENTAL_APP_URL`, links start with the address the manager is using.
 
-Automatic emails and those about messages and repairs that a sandbox only kept go out once email is live, if they still apply. Everything else is sent again from its page.
+Automatic emails and those about messages, repairs and house rules that a sandbox only kept go out once email is live, if they still apply. Everything else is sent again from its page.
 
 ## When an email fails
 
@@ -131,6 +133,7 @@ Every email is a row in `EmailDelivery`: who it went to, its text, and `status` 
 | `src/lib/mail/news.ts`, `team.ts`             | When these go out, and to whom on a landlord's team                    |
 | `src/lib/condition/news.ts`                   | What both sides hear about a move-in or move-out                       |
 | `src/lib/deposits/news.ts`                    | The deposit statement, and the reminder before its last day            |
+| `src/lib/rules/news.ts`                       | House rules: who hasn't heard of one yet, and what they are told       |
 | `src/lib/mail/batch.ts`                       | Sends all of these, each once, and tries again what failed             |
 | `src/lib/notifications/daily.ts`              | The hourly look, started by `src/instrumentation.ts`                   |
 | `src/lib/notifications/reminder-transport.ts` | The SMTP connection                                                    |

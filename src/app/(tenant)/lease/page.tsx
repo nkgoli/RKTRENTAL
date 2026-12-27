@@ -1,6 +1,7 @@
 import { leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
 import look from '@/components/look/look.module.css';
 import { EmptyState } from '@/components/RouteStates';
+import { RuleFolds } from '@/components/rules/RuleFolds';
 import { Icon } from '@/components/shell/Icons';
 import { TENANT } from '@/components/shell/nav';
 import { cx } from '@/components/ui/cx';
@@ -9,14 +10,17 @@ import { requireTenantRole } from '@/lib/auth/access';
 import { personOf } from '@/lib/auth/person';
 import { AT_NAME, conditionPath, progressText } from '@/lib/condition/core';
 import { conditionOf } from '@/lib/condition/load';
+import { db } from '@/lib/db/client';
 import { loadTenantDeposit } from '@/lib/deposits/load';
 import { homeName } from '@/lib/homes/plan';
 import { ordinal } from '@/lib/lease-create/format';
 import { hasStarted, pastEndDate } from '@/lib/leases/current';
+import { dateInput } from '@/lib/leases/core';
 import { statusLabel, term as termOf } from '@/lib/leases/format';
 import { formatUsd } from '@/lib/ledger/core';
 import { callTo } from '@/lib/phone';
 import { formatBytes, formatDate, wholeDays } from '@/lib/properties/format';
+import { rulesOf } from '@/lib/rules/counts';
 import { canPreview, loadTenantLease, type TenantLeaseView } from '@/lib/tenant-portal';
 import { Fact, Facts } from '../_components/Facts';
 import { Deposit, LANDLORD, Section, ToSign } from '../_components/parts';
@@ -176,13 +180,14 @@ export default async function TenantLeasePage({
   ]);
   const now = new Date();
   const person = personOf(session);
-  const [condition, deposit] =
+  const [condition, deposit, rules] =
     view && person
       ? await Promise.all([
           conditionOf(person, view.leaseId, { now }),
           loadTenantDeposit(person, view.leaseId, { now }),
+          rulesOf(db, person.organizationId, view.leaseId, now),
         ])
-      : [[], null];
+      : [[], null, []];
   const others = leases.filter(({ lease, state }) => !state?.open && lease.id !== view?.leaseId);
   return (
     <>
@@ -194,6 +199,14 @@ export default async function TenantLeasePage({
             state={leases.find(({ lease }) => lease.id === view.leaseId)?.state ?? null}
             now={now}
           />
+          {rules.length > 0 && (
+            <section aria-labelledby="rules">
+              <div className={look.sec}>
+                <h2 id="rules">House rules</h2>
+              </div>
+              <RuleFolds rules={rules} today={dateInput(now)} />
+            </section>
+          )}
           {condition.length > 0 && (
             <Section title="Condition">
               {condition.map((line) => (

@@ -51,6 +51,10 @@ const lookup: TargetLookup = {
     if (messageId !== 'message-1' || organizationId !== 'org-1') return false;
     return tenantId === undefined || tenantId === 'tenant-1';
   },
+  async ruleExists({ ruleId, organizationId, tenantId }) {
+    if (ruleId !== 'rule-1' || organizationId !== 'org-1') return false;
+    return tenantId === undefined || tenantId === 'tenant-1';
+  },
 };
 const access = createFileAccess(lookup);
 const dirs: string[] = [];
@@ -222,6 +226,33 @@ describe('the files of a message', () => {
   });
 });
 
+describe('the files of a house rule', () => {
+  it('come with it, and are changed where it is', async () => {
+    const repo = memoryRepo();
+    const svc = await service(repo);
+    for (const who of [manager, tenant])
+      await expect(
+        svc.upload(who, {
+          target: { kind: 'rule', id: 'rule-1' },
+          ...{ fileName: 'a.pdf', mimeType: 'application/pdf', body: PDF },
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+    const doc = await repo.create({
+      ...{ organizationId: 'org-1', kind: 'OTHER', name: 'a.pdf', sizeBytes: 1 },
+      ...{ leaseId: null, propertyId: null, unitId: null, houseRuleId: 'rule-1' },
+      ...{ storageKey: 'org/org-1/rule/a', mimeType: 'application/pdf' },
+    });
+    for (const who of [manager, tenant])
+      await expect(svc.delete(who, doc.id)).rejects.toMatchObject({ status: 403 });
+    expect(repo.rows).toHaveLength(1);
+    // Tenants open what counts in their own home, and owners what counts in what they own.
+    for (const who of [manager, tenant, { ...manager, role: 'OWNER' as const }])
+      expect(await access.canAccessDocument(who, doc)).toBe(true);
+    for (const who of [otherOrgManager, { ...tenant, tenantId: 'tenant-2' }])
+      expect(await access.canAccessDocument(who, doc)).toBe(false);
+  });
+});
+
 describe('a helper and the files', () => {
   const helper = (...areas: Area[]): FileActor => ({
     subjectId: 'u4',
@@ -261,6 +292,7 @@ describe('a helper and the files', () => {
     ['a photo of the move', { conditionEntryId: 'entry-1', kind: 'PHOTO' }, 'RLM'],
     ['what came with a message', { messageId: 'message-1' }, 'L'],
     ['a photo in a message', { messageId: 'message-1', kind: 'PHOTO' }, 'L'],
+    ['what says a house rule', { houseRuleId: 'rule-1' }, 'L'],
   ])('sees %s when it belongs to their work', async (_what, over, whose) => {
     const doc = file(over);
     for (const area of AREAS)

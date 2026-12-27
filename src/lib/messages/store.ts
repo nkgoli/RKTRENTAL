@@ -1,15 +1,11 @@
-import { createHash } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { Person } from '@/lib/auth/person';
 import { db } from '@/lib/db/client';
 import { runningLease } from '@/lib/leases/current';
 import { lock, ONE_AT_A_TIME } from '@/lib/ledger/store';
-import { newId } from '@/lib/new-id';
+import { keptOf, recordOf, withFiles, type KeptFile, type NewFile } from '@/lib/storage/attached';
 import { getStorage } from '@/lib/storage/config';
-import { webPictures } from '@/lib/storage/pictures';
-import { removeStored } from '@/lib/storage/remove';
-import { StorageError, type StorageAdapter } from '@/lib/storage/types';
-import { sanitizeFileName, validateUpload } from '@/lib/storage/validation';
+import type { StorageAdapter } from '@/lib/storage/types';
 import {
   filesProblem,
   idsOf,
@@ -34,8 +30,6 @@ const MOST_AN_HOUR = 100;
 const HOUR = 3_600_000;
 /** Nobody shares a home with more people than this. */
 const MOST_PEOPLE = 50;
-/** Enough to read a letter in it. */
-const LONGEST_SIDE = 2000;
 
 /**
  * Whether somebody may write to these tenants: in a conversation they have, to one tenant alone, or
@@ -99,7 +93,7 @@ export async function householdsIn(
   return { name: property.name, members: [...new Set(members)].sort() };
 }
 
-export type NewFile = { name: string; type: string; body: Uint8Array };
+export type { NewFile };
 export type Outgoing = {
   /** The tenants of a conversation, or a building: then it goes to every home there. */
   to: { members: string } | { building: string };
@@ -110,42 +104,12 @@ export type Outgoing = {
 };
 export type Sent = { id: string; places: { conversationId: string; members: string }[] };
 
-type Kept = {
-  kind: 'PHOTO' | 'OTHER';
-  name: string;
-  mimeType: string;
-  storageKey: string;
-  body: Uint8Array;
-};
-
-/** What is kept of a file: a photo upright, and without where it was taken. */
-async function kept(organizationId: string, file: NewFile): Promise<Kept> {
-  const { name, type: mimeType, body } = file;
-  let type: string;
-  try {
-    ({ canonicalMime: type } = validateUpload({
-      fileName: name,
-      mimeType,
-      sizeBytes: body.byteLength,
-      body,
-    }));
-  } catch (error) {
-    throw error instanceof StorageError ? new MessageError(notAFile(name)) : error;
-  }
-  const place = `org/${organizationId}/message/${newId()}`;
-  if (type !== 'image/jpeg' && type !== 'image/png') {
-    const called = sanitizeFileName(name);
-    return { kind: 'OTHER', name: called, mimeType: type, storageKey: `${place}-${called}`, body };
-  }
-  const [picture] = (await webPictures(body, [LONGEST_SIDE])) ?? [];
-  if (!picture) throw new MessageError(`“${name}” can’t be read. Choose another photo.`);
-  return {
-    kind: 'PHOTO',
-    name: sanitizeFileName(`${name.replace(/\.[^.]*$/, '')}.jpg`),
-    mimeType: 'image/jpeg',
-    storageKey: `${place}.jpg`,
-    body: picture.body,
-  };
+async function kept(organizationId: string, file: NewFile): Promise<KeptFile> {
+  const found = await keptOf(organizationId, 'message', file);
+  if (found === 'kind') throw new MessageError(notAFile(file.name));
+  if (found === 'unreadable')
+    throw new MessageError(`“${file.name}” can’t be read. Choose another photo.`);
+  return found;
 }
 
 /** Puts a message into its conversations. They begin with it, where there are none yet. */
@@ -230,13 +194,9 @@ export async function sendMessage(
     if (!(await mayWrite(person, members[0], client))) throw new MessageError(GONE);
   }
 
-  const store: Kept[] = [];
+  const store: KeptFile[] = [];
   for (const file of files) store.push(await kept(organizationId, file));
-  const stored = store.map(({ storageKey }) => storageKey);
-  const away = () => removeStored(stored, (one) => storage.delete(one));
-  try {
-    for (const { storageKey, body, mimeType } of store)
-      await storage.put(storageKey, body, mimeType);
+  return withFiles(store, storage, async (away) => {
     const { again, ...sent } = await client.$transaction(async (tx) => {
       // The same message can come twice at once: from a second press, or from an impatient browser.
       await lock(tx, `message:${organizationId}:${key}`);
@@ -266,13 +226,10 @@ export async function sendMessage(
         data: { organizationId, side, by, byId, text, everyoneAt, sendKey: key, createdAt: now },
       });
       await tx.document.createMany({
-        data: store.map(({ body, ...file }, sortOrder) => ({
-          ...file,
+        data: store.map((file, sortOrder) => ({
+          ...recordOf(file, sortOrder),
           organizationId,
           messageId: id,
-          sortOrder,
-          sizeBytes: BigInt(body.byteLength),
-          contentSha256: createHash('sha256').update(body).digest('hex'),
           createdAt: now,
         })),
       });
@@ -281,10 +238,7 @@ export async function sendMessage(
     }, ONE_AT_A_TIME);
     if (again) await away();
     return sent;
-  } catch (error) {
-    await away();
-    throw error;
-  }
+  });
 }
 
 /** Remembers how far somebody has read. It never goes back. */

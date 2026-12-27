@@ -281,6 +281,7 @@ model Organization {
   depositReturns      DepositReturn[]
   conversations       Conversation[]
   messages            Message[]
+  houseRules          HouseRule[]
 }
 
 model User {
@@ -360,6 +361,7 @@ model Property {
   expenses               Expense[]
   repeatingCosts         RepeatingCost[]
   mortgages              Mortgage[]
+  houseRules             HouseRule[]
 
   @@unique([id, organizationId])
   @@index([organizationId, archivedAt])
@@ -513,6 +515,7 @@ model Lease {
   offers            RenewalOffer[]
   conditionReports  ConditionReport[]
   depositReturn     DepositReturn?
+  houseRules        HouseRule[]
 
   @@unique([id, organizationId])
   @@index([organizationId, unitId, status])
@@ -722,6 +725,9 @@ model Document {
   /// The message it came with.
   messageId        String?
   message          Message?          @relation(fields: [messageId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// The house rule it says, or says more about.
+  houseRuleId      String?
+  houseRule        HouseRule?        @relation(fields: [houseRuleId, organizationId], references: [id, organizationId], onDelete: Cascade)
   depositLetterOf  DepositReturn?
   kind             DocumentKind
   name             String
@@ -745,6 +751,7 @@ model Document {
   @@index([organizationId, expenseId])
   @@index([depositDeductionId])
   @@index([messageId])
+  @@index([houseRuleId])
 }
 
 model TenantNote {
@@ -1646,4 +1653,40 @@ model ConversationMessage {
 
   @@id([conversationId, number])
   @@unique([messageId, conversationId])
+}
+
+/// A rule that leases get after they were signed. Tenants are told of it and sign nothing: what they
+/// signed stays as it is.
+model HouseRule {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// Where it holds: in one building, or for one lease and what renews it. With neither, everywhere.
+  propertyId     String?
+  property       Property?    @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  leaseId        String?
+  lease          Lease?       @relation(fields: [leaseId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  title          String
+  /// Empty where a file says it.
+  text           String
+  /// The first day it counts.
+  startsOn       DateTime     @db.Date
+  /// What it says. Every change makes it another one.
+  version        Int          @default(1)
+  changedAt      DateTime     @default(now())
+  /// The one that tenants were last to be told of, 0 where they weren't, and when that was.
+  told           Int          @default(0)
+  noticedAt      DateTime?
+  /// It no longer counts. What it was stays, and it can be put back.
+  removedAt      DateTime?
+  /// Made up where it is written. Sent again after a lost answer, it is still one rule.
+  sendKey        String
+  createdAt      DateTime     @default(now())
+  files          Document[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, sendKey])
+  @@index([propertyId])
+  @@index([leaseId])
+  @@index([noticedAt])
 }

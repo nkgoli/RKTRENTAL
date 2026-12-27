@@ -14,6 +14,7 @@ import {
   toPaymentViews,
 } from '@/components/payments/ledger-view';
 import { RecordPayment } from '@/components/payments/RecordPayment';
+import { LeaseRulesCard } from '@/components/rules/LeaseRulesCard';
 import { Icon, type IconKey } from '@/components/shell/Icons';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Alert, Avatar, Badge, Dots, cx } from '@/components/ui';
@@ -46,6 +47,7 @@ import { termsLocked } from '@/lib/leases/service';
 import { sessionChannel } from '@/lib/mail/channel';
 import { propertiesDb } from '@/lib/properties/data';
 import { addressLine, formatDate, initials, unitName, wholeDays } from '@/lib/properties/format';
+import { loadLeaseRules } from '@/lib/rules/load';
 import { listedFor } from '@/lib/storage/lists';
 import { EditTermsForm, FormDisclosure, LeaseStatusActions, NoticeForm } from '../LeaseForms';
 import { AgreementTab, CardHead, SignaturesCard } from './AgreementTab';
@@ -217,10 +219,13 @@ export default async function LeaseDetailPage({
     ? await payableLeases(organizationId, { id: lease.id }, { now })
     : [];
   const leaseFile = lease.documents.find((d) => d.kind === 'LEASE');
-  const [mails, channel] =
-    activeTab === 'agreement' && sent && !sent.signedAt
-      ? await Promise.all([signerMails(organizationId, sent), sessionChannel(session)])
-      : [undefined, undefined];
+  const channel = activeTab === 'agreement' ? await sessionChannel(session) : null;
+  const [mails, rules] = channel
+    ? await Promise.all([
+        sent && !sent.signedAt ? signerMails(organizationId, sent) : undefined,
+        loadLeaseRules(organizationId, lease.id, { now, email: channel.mode !== 'off' }),
+      ])
+    : [undefined, null];
   const signature = signatureSummary({
     eSignStatus: lease.eSignStatus,
     signedAt: lease.signedAt,
@@ -752,7 +757,7 @@ export default async function LeaseDetailPage({
                     signature={signature}
                     written={Boolean(writing.raw)}
                     printable={Boolean(paper)}
-                    email={channel?.mode}
+                    email={mails && channel?.mode}
                     files={byHand ? uploaded : signedFile ? [signedFile] : []}
                     listed={Boolean(paper)}
                     archiveStatus={sent?.archiveStatus ?? null}
@@ -830,6 +835,7 @@ export default async function LeaseDetailPage({
                     )}
                   </dl>
                 </section>
+                {rules && <LeaseRulesCard leaseId={lease.id} rules={rules} started={active} />}
                 {(active || noticeGiven || moveOut) && (
                   <section
                     className={cx('card', styles.card)}

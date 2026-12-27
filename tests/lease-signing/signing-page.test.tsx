@@ -5,6 +5,7 @@ import { SigningPage } from '@/components/lease-signing/SigningPage';
 import type { SigningView } from '@/components/lease-signing/useSigning';
 import { ToastProvider } from '@/components/ui';
 import type { EsignEnvelope } from '@/lib/esign/types';
+import type { RuleText } from '@/lib/rules/core';
 import { leaseSnapshot, olderSnapshot } from './snapshots';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -67,7 +68,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const show = (initial: SigningView | null = agreement(), problem: string | null = null) =>
+const show = (
+  initial: SigningView | null = agreement(),
+  problem: string | null = null,
+  rules: readonly RuleText[] = [],
+) =>
   render(
     <ToastProvider>
       <SigningPage
@@ -76,6 +81,8 @@ const show = (initial: SigningView | null = agreement(), problem: string | null 
         back={{ href: '/sign', label: 'Leases' }}
         initial={initial}
         problem={problem}
+        rules={rules}
+        today="2026-12-27"
       />
     </ToastProvider>,
   );
@@ -111,6 +118,31 @@ describe('signing a lease', () => {
     expect(screen.getByRole('status').textContent).toBe('0 of 3 signed');
     expect(screen.getByRole('button', { name: 'Copy signing link' })).toBeTruthy();
     expect(server).not.toHaveBeenCalled();
+  });
+
+  it('has the house rules to read, which nobody signs', () => {
+    show();
+    expect(screen.queryByRole('region', { name: 'House rules' })).toBeNull();
+    cleanup();
+    const rule = (id: string, title: string, startsOn: string, text: string) => ({
+      ...{ id, title, startsOn, text, files: [] },
+    });
+    show(agreement(), null, [
+      rule('quiet', 'Quiet hours', '2026-06-30', 'Keep noise down from 10 PM to 7 AM.'),
+      {
+        ...rule('grills', 'Grills', '2027-01-17', ''),
+        files: [{ id: 'map', name: 'Map.pdf', mimeType: 'application/pdf', sizeBytes: 9 }],
+      },
+    ]);
+    const rules = within(screen.getByRole('region', { name: 'House rules' }));
+    expect(rules.getByText('Since Jun 30')).toBeTruthy();
+    expect(rules.getByText('From Jan 17')).toBeTruthy();
+    expect(rules.getByText('Keep noise down from 10 PM to 7 AM.')).toBeTruthy();
+    expect(rules.getByRole('link', { name: /Map\.pdf/ }).getAttribute('href')).toBe(
+      '/api/files/map/preview',
+    );
+    expect(form().textContent).not.toContain('Quiet hours');
+    expect(screen.getByRole('article').textContent).not.toContain('Quiet hours');
   });
 
   it('asks for a name, a phone and consent, and goes to the first one missing', () => {

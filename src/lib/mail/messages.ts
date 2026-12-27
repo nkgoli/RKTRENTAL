@@ -283,6 +283,63 @@ export const messageMail = ({
   ...(!notice.origin && { note: BY_EMAIL }),
 });
 
+export type RuleMail = {
+  /** Theirs from now on, or since before they came; it says something else now, or no longer counts. */
+  what: 'new' | 'here' | 'changed' | 'removed';
+  title: string;
+  text: string[];
+  startsOn: Date;
+  /** "All homes", a building or their home. */
+  where?: string;
+  /** What they are called. */
+  files: string[];
+  path: string;
+};
+const RULE_WORDS: Record<RuleMail['what'], string> = {
+  new: 'New house rule',
+  here: 'House rule',
+  changed: 'House rule changed',
+  removed: 'House rule removed',
+};
+
+/** To a tenant, what a house rule says. */
+export function ruleMail({
+  what,
+  title,
+  text,
+  startsOn,
+  where,
+  files,
+  path,
+  ...notice
+}: Reader & RuleMail): MailContent {
+  const heading = `${RULE_WORDS[what]}: ${title}`;
+  if (what === 'removed')
+    return {
+      subject: heading,
+      heading,
+      text: ['This rule no longer applies.'],
+      ...ending(notice, 'View lease', path),
+    };
+  return {
+    subject: heading,
+    heading,
+    text,
+    facts: [
+      ...(where ? [{ label: 'Applies to', value: where }] : []),
+      { label: 'From', value: dateText(startsOn) },
+      ...(files.length
+        ? [{ label: files.length > 1 ? 'Files' : 'File', value: files.join(', ') }]
+        : []),
+    ],
+    ...ending(notice, 'Read rule', path),
+    ...(!notice.origin &&
+      files.length > 0 && {
+        note: `To get the ${files.length > 1 ? 'files' : 'file'}, reply to this email.`,
+      }),
+  };
+}
+
 /**
  * The link to apply for a home. Somebody who asked for it on the home's page gets no name in it:
  * nobody knows yet that it was them, and with a form like that others could write to whomever they

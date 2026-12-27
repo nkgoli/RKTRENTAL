@@ -58,6 +58,9 @@
   border: 1.5px dashed var(--rr-ring);
   border-radius: 12px;
 }
+.slim {
+  min-height: 48px;
+}
 .drop:hover,
 .over .drop {
   border-color: var(--design-primary);

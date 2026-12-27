@@ -10,6 +10,7 @@ import { sendLeftRepairMails } from '@/lib/maintenance/news';
 import { sendLeftMessageMails } from '@/lib/messages/news';
 import { askAboutAccounts } from '@/lib/payments/accounts';
 import { askAboutMethods } from '@/lib/payments/methods';
+import { sendLeftRuleMails } from '@/lib/rules/news';
 import { sendNotices } from './run';
 import { organizationsWithNotices } from './settings';
 
@@ -48,6 +49,7 @@ const STEPS: readonly [trouble: string, step: () => Promise<unknown>][] = [
   ['Deposit reminders failed', async () => isDaytime(new Date()) && remindOfDeposits()],
   ['Emails about repairs failed', async () => isDaytime(new Date()) && sendLeftRepairMails()],
   ['Emails about messages failed', async () => isDaytime(new Date()) && sendLeftMessageMails()],
+  ['Emails about house rules failed', async () => isDaytime(new Date()) && sendLeftRuleMails()],
   ['Repeating costs could not be entered', () => enterDueCosts()],
 ];
 

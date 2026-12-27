@@ -596,14 +596,21 @@ describe('emails about autopay', () => {
   });
 
   it('say why it is off, and what is still on its way', () => {
-    const off = autopayOffMail({ ...reader, ended: false, sent: '$1,850' });
+    const theirs = { ...reader, byLandlord: false };
+    const off = autopayOffMail({ ...theirs, ended: false, sent: '$1,850' });
     expect(off.text).toEqual([
       'From now on, you pay your rent yourself. A payment of $1,850 is still on its way.',
     ]);
     expect(off.note).toBeTruthy();
-    const ended = autopayOffMail({ ...reader, ended: true });
+    const ended = autopayOffMail({ ...theirs, ended: true });
     expect(ended.text).toEqual(['Your lease has ended, so nothing more is taken.']);
     expect(ended).not.toHaveProperty('note');
+    // Nobody has to ask themselves who did that.
+    const byLandlord = autopayOffMail({ ...reader, byLandlord: true, ended: false });
+    expect(byLandlord.text).toEqual([
+      'Harbor Homes turned it off. From now on, you pay your rent yourself.',
+    ]);
+    expect(byLandlord).not.toHaveProperty('note');
   });
 
   it('say what it pays, paid and couldn’t get', () => {

@@ -7,7 +7,11 @@ vi.mock('next/headers', async () => {
   const { cookies, headers } = (await import('./frame')).request;
   return { cookies, headers };
 });
-vi.mock('next/cache', () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock('next/cache', () => ({
+  revalidatePath: () => {},
+  revalidateTag: () => {},
+  refresh: () => {},
+}));
 vi.mock('next/server', async (original) => ({
   ...(await original<typeof import('next/server')>()),
   after: (await import('./frame')).request.after,

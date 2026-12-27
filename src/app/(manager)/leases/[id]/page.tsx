@@ -6,6 +6,7 @@ import signingStyles from '@/components/lease-signing/signing.module.css';
 import look from '@/components/look/look.module.css';
 import { ChooseOwner } from '@/components/owners/ChooseOwner';
 import { AddCharge } from '@/components/payments/ChargeDialog';
+import { LeaseSettings } from '@/components/payments/LeaseSettings';
 import { RentLedger, RentLedgerRows } from '@/components/payments/RentLedger';
 import {
   nextCharges,
@@ -39,6 +40,7 @@ import { dateInput } from '@/lib/leases/core';
 import { leavingDates } from '@/lib/leases/close';
 import { goesOn, neverStarted, nextStart, spanOf } from '@/lib/leases/current';
 import { loadEnding } from '@/lib/leases/ended';
+import { loadLeaseSettings } from '@/lib/leases/load-settings';
 import { leaseName, payableLeases } from '@/lib/ledger/received';
 import { formatMoney } from '@/lib/ledger/statement';
 import { changeText, comingRent, daysToChoose, rentToday } from '@/lib/ledger/steps';
@@ -265,6 +267,7 @@ export default async function LeaseDetailPage({
     lease.status === 'ACTIVE' &&
     writing.written &&
     (await canReopen(organizationId, lease.id));
+  const settings = activeTab === 'payments' ? await loadLeaseSettings(lease, now) : null;
   const removable =
     activeTab === 'agreement' &&
     lease.eSignStatus === 'SIGNED_ELSEWHERE' &&
@@ -1049,6 +1052,7 @@ export default async function LeaseDetailPage({
           {activeTab === 'payments' && (
             <>
               {paymentTermsCard}
+              {settings && <LeaseSettings {...settings} today={isoDay(now)} />}
               <RentLedger
                 scope={ledgerScope}
                 balanceCents={ledger.balanceCents}

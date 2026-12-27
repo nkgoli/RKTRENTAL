@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Fragment } from 'react';
 import { FileMenu } from '@/components/files/FileMenu';
 import { statusTones } from '@/components/maintenance/editor-view';
+import { StopAutopay } from '@/components/payments/LeaseSettings';
 import { paymentPill, toPaymentView } from '@/components/payments/ledger-view';
 import { PaymentMenu, RefundEdit } from '@/components/payments/PaymentMenu';
 import { RecordPayment } from '@/components/payments/RecordPayment';
@@ -32,6 +33,7 @@ import { leavingDates } from '@/lib/leases/close';
 import { neverStarted, nextStart, spanOf } from '@/lib/leases/current';
 import { loadEnding } from '@/lib/leases/ended';
 import { listedTerm } from '@/lib/leases/format';
+import { isOnItsWay } from '@/lib/leases/load-settings';
 import { loadPeople } from '@/lib/leases/people';
 import { canLeave } from '@/lib/leases/people-fields';
 import { sessionChannel } from '@/lib/mail/channel';
@@ -462,8 +464,18 @@ export default async function TenantDetailPage({
                   {autopay && (
                     <>
                       <dt>Autopay</dt>
-                      <dd className={autopay.trouble === 'failed' ? styles.dangerText : undefined}>
-                        {autopayStatus(autopay, now.toISOString().slice(0, 10))}
+                      <dd className={styles.autopay}>
+                        <span
+                          className={autopay.trouble === 'failed' ? styles.dangerText : undefined}
+                        >
+                          {autopayStatus(autopay, now.toISOString().slice(0, 10))}
+                        </span>
+                        <StopAutopay
+                          tenant={tenant}
+                          unitId={own.unitId}
+                          onItsWay={isOnItsWay(currentLease.payments)}
+                          variant="text"
+                        />
                       </dd>
                     </>
                   )}

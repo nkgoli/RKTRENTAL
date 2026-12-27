@@ -842,13 +842,15 @@ export const autopayOnMail = ({
   ...button(notice, 'See autopay', settings),
 });
 
-/** They turned it off, or their lease has ended. */
+/** They turned it off, or their landlord did, or their lease has ended. */
 export const autopayOffMail = ({
   ended,
+  byLandlord,
   sent,
   ...notice
 }: Notice & {
   ended: boolean;
+  byLandlord: boolean;
   /** What it took before that, and has yet to arrive. */
   sent?: string;
 }): MailContent => ({
@@ -858,12 +860,12 @@ export const autopayOffMail = ({
     [
       ended
         ? 'Your lease has ended, so nothing more is taken.'
-        : 'From now on, you pay your rent yourself.',
+        : `${byLandlord ? `${notice.from} turned it off. ` : ''}From now on, you pay your rent yourself.`,
       ...(sent ? [`A payment of ${sent} is still on its way.`] : []),
     ].join(' '),
   ],
   facts: [{ label: 'Home', value: notice.place }],
-  ...(!ended && { note: NOT_YOU }),
+  ...(!ended && !byLandlord && { note: NOT_YOU }),
   ...button(notice, 'See payments', '/pay'),
 });
 

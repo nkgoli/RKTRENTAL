@@ -167,6 +167,7 @@ export async function sendAutopayMails(
           autopayOffMail({
             ...reader,
             ended: !rents(tenant, unitId, now),
+            byLandlord: autopay.stoppedByOffice,
             sent: dollars(
               runs.reduce(
                 (sum, { payment, amount }) =>
@@ -211,7 +212,10 @@ export async function sendAutopayMails(
               due: dueDate,
               left: formatUsd(Math.min(amount, left)),
               method,
-              reason: failureText(payment ? payment.failure : run.paymentMethod.problem),
+              reason:
+                !payment && ledger!.onlineOff
+                  ? 'Online payments are off'
+                  : failureText(payment ? payment.failure : run.paymentMethod.problem),
             }),
           ),
         );

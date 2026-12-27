@@ -299,6 +299,8 @@ name, your company and the number your tenants can call from their home page.
   page say what it takes next. **Autopay failed** means that they have to pay
   that rent themselves; they were emailed about it. While payments aren't
   connected, or the card they chose isn't taken any more, it is **Paused**.
+  **Turn off**, beside it on the tenant's page and on the lease, ends it. They
+  get an email, and only they can turn it on again.
 - **Payment settings** (`/payments/settings`) — **Online payments** lets tenants
   pay from a bank account or by card, into a Stripe account of your own. **Set
   up** leads to Stripe, which asks who you are and where the money goes; the row
@@ -316,6 +318,11 @@ name, your company and the number your tenants can call from their home page.
   fees by lease** lists the days and the amount that count, and what the lease
   says where the state allows less or gives more time. Enter a payment with the
   day you received it: if that was in time, the fee goes away again.
+- **One lease can be different.** Its **Payments** tab has switches of its own
+  for late fees and online payments, as long as they are on for everybody.
+  Without automatic late fees, you add a fee yourself where you want one.
+  Without online payments, those tenants are told to ask you how to pay, their
+  autopay waits, and what is on its way still arrives. A renewal keeps both.
 - **Reminders** (`/notifications`) — **Overdue rent** writes to the tenants of
   one lease after you have seen the text. **Automatic** turns on emails that
   go out by themselves: rent due, rent late, repair updates and a lease that

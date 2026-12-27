@@ -271,8 +271,9 @@ export function organizationTenants(
           property: { id: lease.unit.property.id, name: lease.unit.property.name },
           unit: { id: lease.unit.id, number: lease.unit.number, isImplicit: lease.unit.isImplicit },
           tenant: { id: tenant.id, name: tenant.name, email: tenant.email, phone: tenant.phone },
-          /** Null while no tenant can pay online. */
-          checklist: provider && deriveSetupChecklist(tenant.paymentMethods),
+          /** Null while they can't pay online. */
+          checklist:
+            provider && !lease.onlineOff ? deriveSetupChecklist(tenant.paymentMethods) : null,
           autopay: tenant.autopays.some(({ unitId }) => unitId === lease.unitId),
         }));
       });

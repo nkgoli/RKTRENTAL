@@ -373,6 +373,7 @@ describe('with autopay', () => {
     startsOn: day('2026-01-01'),
     people: 1,
     rentCents: 256047,
+    onlineOff: false,
     others: { cents: 0, all: false },
     planned: [],
   };

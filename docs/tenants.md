@@ -80,6 +80,10 @@ turns out to have expired or to be closed when you pay is taken off by itself.
 - When your rent goes up, you are asked to confirm the new amount. Until you do,
   autopay pays the old one and the rest is yours to pay.
 - **Change autopay** changes it or turns it off. It ends when you move out.
+- Your landlord can turn it off as well. An email tells you: from then on you
+  pay your rent yourself, until you turn it on again.
+- **Paused** means that it takes nothing for now, because online payments are
+  off or your card isn't taken any more. Pay your rent another way meanwhile.
 
 ## Your lease (`/lease`)
 

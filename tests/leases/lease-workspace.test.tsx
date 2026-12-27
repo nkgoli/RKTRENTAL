@@ -6,6 +6,7 @@ import type { Area, Member } from '@/lib/auth/areas';
 import type { ConditionLine } from '@/lib/condition/core';
 import { isoDay, type DepositLine } from '@/lib/deposits/core';
 import type { LeaseEnding } from '@/lib/leases/ended';
+import type { LeaseSettings } from '@/lib/leases/load-settings';
 import type { PeopleView } from '@/lib/leases/people-fields';
 import type { LeaseRules } from '@/lib/rules/core';
 import { wordsOf } from '../support/line';
@@ -26,6 +27,8 @@ const fixture = vi.hoisted(() => ({
   ending: null as LeaseEnding | null,
   /** Who is on it, and since when, while it runs. */
   people: null as PeopleView | null,
+  /** What is otherwise for it than for all the others. */
+  settings: null as LeaseSettings | null,
   /** The lease that takes over the home. */
   next: null as { id: string; startDate: Date } | null,
   mode: 'off' as 'off' | 'sandbox' | 'live',
@@ -116,6 +119,12 @@ vi.mock('@/lib/leases/people', () => ({
   },
 }));
 vi.mock('@/app/(manager)/leases/people-actions', () => ({}));
+vi.mock('@/lib/leases/load-settings', () => ({
+  loadLeaseSettings: async (...asked: unknown[]) => {
+    fixture.asked.push(['settings', ...asked]);
+    return fixture.settings;
+  },
+}));
 vi.mock('@/app/(manager)/leases/home-actions', () => ({}));
 vi.mock('@/lib/leases/bring-in', () => ({
   isRemovable: async () => fixture.leaving !== null,
@@ -271,6 +280,7 @@ beforeEach(() => {
     leaving: null,
     ending: null,
     people: null,
+    settings: null,
     form: null,
   });
   fixture.post.mockReset();
@@ -952,7 +962,7 @@ describe('lease workspace', () => {
     ]);
     // A draft has nobody in it yet, and the other tabs have no place for it.
     fixture.asked = [];
-    await render({ tab: 'payments' });
+    await render({ tab: 'documents' });
     fixture.lease.status = 'DRAFT';
     await render();
     expect(fixture.asked).toEqual([]);
@@ -1133,6 +1143,32 @@ describe('lease workspace', () => {
       '$75 after 5 days',
     ])
       expect(payments, `payments: ${value}`).toContain(value);
+  });
+
+  it('has what can be otherwise for it than for all the others between its terms and its ledger', async () => {
+    const list = 'aria-label="Settings for this lease"';
+    expect(await render({ tab: 'payments' })).not.toContain(list);
+    fixture.settings = {
+      ...{ leaseId: 'lease-1', unitId: 'unit-1', tenants: [{ id: 'tenant-1', name: 'Alex Rivera' }] },
+      lateFees: { on: true, graceDays: 5, cents: 7_500 },
+      online: { on: false, takes: ['ach', 'card'] },
+      autopays: [{ person: 'tenant-1', next: null, trouble: 'paused' }],
+      onItsWay: false,
+    };
+    const html = await render({ tab: 'payments' });
+    const order = ['id="lease-payment-terms"', list, 'Rent ledger'].map((part) =>
+      html.indexOf(part),
+    );
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(order).not.toContain(-1);
+    expect(shown(html)).toContain(
+      'Automatic late fees · $75 after 5 days of grace Online payments · by bank or card Autopay · Paused Turn off',
+    );
+    expect(fixture.asked).toContainEqual(['settings', fixture.lease, expect.any(Date)]);
+    // Nobody looks for them where they aren't shown.
+    fixture.asked = [];
+    await render({ tab: 'overview' });
+    expect(fixture.asked.flat()).not.toContain('settings');
   });
 
   it('includes the visible text in every labelled link’s accessible name', async () => {

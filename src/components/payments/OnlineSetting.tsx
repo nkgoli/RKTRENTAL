@@ -28,7 +28,7 @@ const SAYS: Record<Exclude<OnlinePayments['state'], 'new' | 'on' | 'off'>, strin
 };
 
 /** By what tenants can pay with. */
-const BY: Record<string, string> = {
+export const BY: Record<string, string> = {
   'ach,card': 'by bank or card',
   ach: 'by bank',
   card: 'by card',

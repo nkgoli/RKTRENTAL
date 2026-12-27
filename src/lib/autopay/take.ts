@@ -89,7 +89,8 @@ async function start(
     });
     const { cents } = turn;
     const tooLate = turn.by < daysAfter(today, -MAKE_UP_DAYS);
-    const status = !cents ? 'NOTHING' : tooLate || !works(method, provider) ? 'MISSED' : 'DONE';
+    const can = !tooLate && !lease.onlineOff && works(method, provider);
+    const status = !cents ? 'NOTHING' : can ? 'DONE' : 'MISSED';
     const run = await tx.autopayRun.create({
       data: {
         organizationId,

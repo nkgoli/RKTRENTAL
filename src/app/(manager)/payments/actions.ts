@@ -1,8 +1,13 @@
 'use server';
 
 import { randomUUID } from 'node:crypto';
+import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireArea } from '@/lib/auth/access';
+import { sendAutopayMails } from '@/lib/autopay/mail';
+import { stopAutopayOf } from '@/lib/autopay/settings';
+import { LeaseServiceError } from '@/lib/leases/error';
+import { setLateFeesFor, setOnlineFor } from '@/lib/leases/settings';
 import { applyLateFee, monthKey, refundPayment, runOwnerPayouts, type Cents } from '@/lib/ledger';
 import { addCharge, ChargeChangeError, changeCharge, endCharge } from '@/lib/ledger/charges';
 import { leasesToMoveTo, movePayment } from '@/lib/ledger/moved';
@@ -34,6 +39,7 @@ import {
 import { changeRefund, recordRefund, removeRefund } from '@/lib/ledger/refunds-by-hand';
 import { markReturned, returnFeeOf, undoReturned } from '@/lib/ledger/returned';
 import { settleUnanswered } from '@/lib/ledger/unanswered';
+import { sendAfterwards } from '@/lib/mail/news';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
@@ -295,6 +301,50 @@ export async function savePayoutAction(
 export async function removePayoutAction(payoutId: string): Promise<void> {
   const { organizationId } = await requireArea('MONEY');
   await removePayout(organizationId, String(payoutId));
+}
+
+/** Turns something on or off for one lease, or says in words why it can't be. */
+async function turning(turn: () => Promise<void>): Promise<{ problem?: string }> {
+  try {
+    await turn();
+  } catch (error) {
+    if (!(error instanceof LeaseServiceError)) throw error;
+    return { problem: error.message };
+  }
+  refresh();
+  return {};
+}
+
+/** Whether the app adds late fees on a lease, where it does so by itself. */
+export async function setLeaseLateFeesAction(leaseId: string, on: boolean) {
+  const session = await requireArea('MONEY');
+  return turning(() => setLateFeesFor(session, String(leaseId), on === true));
+}
+
+/** Whether the tenants of a lease can pay online, where the others can. */
+export async function setLeaseOnlineAction(leaseId: string, on: boolean) {
+  const session = await requireArea('MONEY');
+  return turning(() => setOnlineFor(session, String(leaseId), on === true));
+}
+
+/** Turns off a tenant's autopay, and writes to them. It is fine if it was off by now. */
+export async function stopAutopayAction(
+  tenantId: string,
+  unitId: string,
+): Promise<{ saved: true }> {
+  const session = await requireArea('MONEY');
+  const stopped = await stopAutopayOf(session, {
+    tenantId: String(tenantId),
+    unitId: String(unitId),
+  });
+  if (stopped)
+    sendAfterwards(
+      session,
+      'Autopay email',
+      (organizationId, channel) => sendAutopayMails(organizationId, channel, stopped),
+      { atOnce: true },
+    );
+  return SAVED;
 }
 
 export async function runPayoutsAction(data: FormData) {

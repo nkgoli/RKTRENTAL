@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Lease, Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { byNumber } from '@/lib/homes/plan';
 import { agreementText } from '@/lib/leases/core';
@@ -86,17 +86,36 @@ export async function setLateFees(
   });
 }
 
-/** What a lease charges for a month's rent that isn't there in time. */
-export type LeaseFee = {
-  leaseId: string;
-  tenant: string;
-  home: string;
-  /** The days of grace and the fee that count, and what the lease says where its state's law differs. */
+/** The days of grace and the fee that count, and what the lease says where its state's law differs. */
+type FeeByLaw = {
   graceDays: number;
   leaseGraceDays: number;
   cents: Cents;
   leaseCents: Cents;
 };
+/** What a lease charges for a month's rent that isn't there in time. */
+export type LeaseFee = FeeByLaw & {
+  leaseId: string;
+  tenant: string;
+  home: string;
+  /** The app adds none on this one. */
+  off: boolean;
+};
+
+export function feeByLaw(
+  lease: Pick<Lease, 'monthlyRent' | 'lateFee' | 'graceDays'> & {
+    unit: { property: { state: string } };
+  },
+): FeeByLaw {
+  const { state } = lease.unit.property;
+  const [rent, leaseCents] = [toCents(lease.monthlyRent), toCents(lease.lateFee)];
+  return {
+    graceDays: daysOfGrace({ graceDays: lease.graceDays, state }),
+    leaseGraceDays: lease.graceDays,
+    cents: lateFeeFor({ lateFeeCents: leaseCents, state }, rent, rent),
+    leaseCents,
+  };
+}
 
 /** The same for every lease that rent is asked for under, home by home. */
 export async function leaseFees(
@@ -109,6 +128,7 @@ export async function leaseFees(
       id: true,
       monthlyRent: true,
       lateFee: true,
+      lateFeesOff: true,
       graceDays: true,
       unit: {
         select: {
@@ -126,24 +146,27 @@ export async function leaseFees(
     orderBy: { id: 'asc' },
   });
   return leases
-    .map(({ id, unit, tenants, ...lease }): LeaseFee => {
-      const { state } = unit.property;
-      const [rent, leaseCents] = [toCents(lease.monthlyRent), toCents(lease.lateFee)];
-      return {
-        leaseId: id,
-        tenant: tenants[0]?.tenant.name ?? 'No tenant',
-        home: unitLabel(unit.property, unit),
-        graceDays: daysOfGrace({ graceDays: lease.graceDays, state }),
-        leaseGraceDays: lease.graceDays,
-        cents: lateFeeFor({ lateFeeCents: leaseCents, state }, rent, rent),
-        leaseCents,
-      };
-    })
+    .map((lease): LeaseFee => ({
+      leaseId: lease.id,
+      tenant: lease.tenants[0]?.tenant.name ?? 'No tenant',
+      home: unitLabel(lease.unit.property, lease.unit),
+      off: lease.lateFeesOff,
+      ...feeByLaw(lease),
+    }))
     .sort((a, b) => byNumber.compare(a.home, b.home));
 }
 
 type Adding = { since: Date; now: Date };
 type Job = Adding & { organizationId: string; client: PrismaClient };
+
+/** From when on the app adds them on a lease; null where it doesn't. */
+const addingOn = (
+  lease: Pick<LedgerLease, 'status' | 'lateFeesOff' | 'lateFeesFrom'>,
+  { since, now }: Adding,
+): Adding | null =>
+  lease.status !== 'ACTIVE' || lease.lateFeesOff
+    ? null
+    : { since: lease.lateFeesFrom && lease.lateFeesFrom > since ? lease.lateFeesFrom : since, now };
 
 /** Brings a lease's automatic fees in line with what is known by now, and says how many it added. */
 export async function fitLateFees(
@@ -175,8 +198,8 @@ export async function fitLateFees(
       notes.push(`${name} removed: ${was} · ${why}`);
     }
   }
-  const fees =
-    adding && lease.status === 'ACTIVE' ? feesToAdd(terms, charges, payments, adding) : [];
+  const from = adding && addingOn(lease, adding);
+  const fees = from ? feesToAdd(terms, charges, payments, from) : [];
   for (const fee of fees)
     notes.push(
       `${describeCharge(fee)} added automatically: ${formatMoney(fee.amountCents)} · Rent was due by ${formatDate(dayBefore(fee.dueDate))}`,
@@ -229,12 +252,19 @@ async function leasesToCheck({ organizationId, client, since, now }: Job): Promi
       leaseId: true,
       dueDate: true,
       payBy: true,
-      lease: { select: { graceDays: true, ...homeState } },
+      lease: {
+        select: {
+          ...{ status: true, lateFeesOff: true, lateFeesFrom: true, graceDays: true },
+          ...homeState,
+        },
+      },
     },
   });
-  const late = rents.filter(({ lease: { graceDays, unit }, ...rent }) =>
-    turnedLate({ graceDays, state: unit.property.state }, rent, { since, now }),
-  );
+  const late = rents.filter(({ lease, ...rent }) => {
+    const adding = addingOn(lease, { since, now });
+    const { state } = lease.unit.property;
+    return adding && turnedLate({ graceDays: lease.graceDays, state }, rent, adding);
+  });
   if (!late.length) return [];
   const keyOf = ({ leaseId, dueDate }: (typeof rents)[number]) =>
     lateFeeKey(leaseId, monthKey(dueDate));
@@ -270,7 +300,8 @@ export async function addLateFees(
   for (const lease of leases)
     try {
       const ledger = ledgerOf(lease);
-      if (feesToAdd(...ledger, { since, now }).length || feesToCorrect(...ledger).length)
+      const adding = addingOn(lease, { since, now });
+      if ((adding && feesToAdd(...ledger, adding).length) || feesToCorrect(...ledger).length)
         added += await client.$transaction((tx) =>
           fitLateFees(tx, organizationId, lease.id, { since, now }),
         );

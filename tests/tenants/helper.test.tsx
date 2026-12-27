@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Area, Viewer } from '@/lib/auth/areas';
 import type { PeopleView } from '@/lib/leases/people-fields';
@@ -16,6 +16,7 @@ const fixture = vi.hoisted(() => ({
   payable: vi.fn(async () => []),
   repairs: vi.fn(),
   autopays: vi.fn(),
+  stop: vi.fn(),
   ending: vi.fn(),
   people: vi.fn<(...asked: unknown[]) => Promise<PeopleView | null>>(),
   setHeader: vi.fn(),
@@ -60,6 +61,10 @@ vi.mock('@/app/(manager)/leases/people-actions', () => ({
   moveOutAllAction: vi.fn(),
 }));
 vi.mock('@/lib/ledger/received', () => ({ payableLeases: fixture.payable }));
+vi.mock('@/app/(manager)/payments/actions', async (original) => ({
+  ...(await original<typeof import('@/app/(manager)/payments/actions')>()),
+  stopAutopayAction: fixture.stop,
+}));
 vi.mock('@/app/(manager)/tenants/actions', () => ({
   addNoteAction: vi.fn(),
   inviteTenantAction: vi.fn(),
@@ -101,6 +106,7 @@ const lease = {
     leases: [],
   },
   documents: [],
+  payments: [] as { status: string; paymentMethodId: string | null }[],
   balanceCents: 61_600,
   history: entries([check({ amountCents: 123_400, note: null })]),
   tenants: [{ tenantId: 'alex', tenant: person }],
@@ -226,6 +232,28 @@ describe('a tenant’s own page', () => {
     expect(words()).toContain('Leaking tap');
     expect(words()).toContain('Autopay$1,850 on Jan 1');
     expect(ways()).toContain('/inbox?with=alex');
+  });
+
+  it('lets a manager turn their autopay off, and says what still arrives', async () => {
+    fixture.stop.mockResolvedValue({ saved: true });
+    const ask = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Turn off Alex’s autopay' }));
+      return screen.getByRole('dialog', { name: 'Turn off Alex’s autopay?' });
+    };
+    // A payment that somebody entered by hand is never on its way.
+    const byHand = { status: 'PENDING', paymentMethodId: null };
+    const paid = { status: 'SUCCEEDED', paymentMethodId: 'bank' };
+    await show(manager, {}, [{ ...lease, payments: [byHand, paid] }]);
+    expect(ask().textContent).toContain('Alex gets an email.');
+    expect(ask().textContent).not.toContain('on its way');
+    cleanup();
+    await show(manager, {}, [
+      { ...lease, payments: [paid, { status: 'PENDING', paymentMethodId: 'bank' }] },
+    ]);
+    const dialog = ask();
+    expect(dialog.textContent).toContain('What is on its way still arrives.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }));
+    await waitFor(() => expect(fixture.stop).toHaveBeenCalledExactlyOnceWith('alex', 'home-1'));
   });
 
   it('lists what came in and what went back, with what can be done about each', async () => {

@@ -15,6 +15,7 @@ export function Ask({
   description,
   run,
   done,
+  failed = 'The lease could not be saved. Try again.',
   onDone,
   variant = 'ghost',
   className,
@@ -26,6 +27,8 @@ export function Ask({
   description: ReactNode;
   run: () => Promise<Saved>;
   done: string;
+  /** Said where nobody knows why it didn't work. */
+  failed?: string;
   onDone?: () => void;
   /** With `text`, it stands in a line of text. */
   variant?: ButtonVariant | 'text';
@@ -76,7 +79,7 @@ export function Ask({
               onDone?.();
               router.refresh();
             } catch {
-              setProblem('The lease could not be saved. Try again.');
+              setProblem(failed);
             }
           })
         }

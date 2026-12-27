@@ -47,6 +47,8 @@ export type RentedHome = {
   people: number;
   /** For a month, and the highest where that changes. */
   rentCents: Cents;
+  /** The landlord takes no online payments for it. */
+  onlineOff: boolean;
 };
 
 export async function rentedHomes(
@@ -65,6 +67,7 @@ export async function rentedHomes(
       term: true,
       monthlyRent: true,
       rentSteps: true,
+      onlineOff: true,
       tenants: { select: { tenantId: true } },
       unit: {
         select: {
@@ -90,6 +93,7 @@ export async function rentedHomes(
       startsOn: own.at(-1)!.startDate,
       people: Math.max(...own.map(({ tenants }) => tenants.length)),
       rentCents: Math.max(...own.map((lease) => highestRent(rentTerms(lease), now))),
+      onlineOff: lease.onlineOff,
     };
   });
 }
@@ -105,6 +109,8 @@ export type AutopayMethod = {
 export type LeaseAutopay = AutopayLedger & {
   leaseId: string;
   unitId: string;
+  /** The landlord takes no online payments for it: until that changes, nothing is taken. */
+  onlineOff: boolean;
   rules: (AutopayRule & { method: AutopayMethod; saved: Saved })[];
   turns: AutopayTurn[];
 };
@@ -113,12 +119,14 @@ type Saved = Parameters<typeof works>[0];
 
 /** The turns that can be taken: none with a method that doesn't work, or while nobody takes payments. */
 export const workingTurns = (
-  { rules, turns }: Pick<LeaseAutopay, 'rules' | 'turns'>,
+  { rules, turns, onlineOff }: Pick<LeaseAutopay, 'rules' | 'turns' | 'onlineOff'>,
   provider: PaymentsProvider | null,
 ): AutopayTurn[] =>
-  turns.filter(({ autopayId }) =>
-    rules.some(({ id, saved }) => id === autopayId && works(saved, provider)),
-  );
+  onlineOff
+    ? []
+    : turns.filter(({ autopayId }) =>
+        rules.some(({ id, saved }) => id === autopayId && works(saved, provider)),
+      );
 
 /** What is open of the rent up to a due day. Money on its way counts as paid. */
 export const openRent = ({ charges, payments }: AutopayLedger, dueDate: Date): Cents =>
@@ -215,6 +223,7 @@ export async function leaseAutopays(
       payments: lease.payments.map(toLedgerPayment),
     };
     const turns = planAutopay(ledger, rules, { now, until });
-    return [{ leaseId: lease.id, unitId: lease.unitId, ...ledger, rules, turns }];
+    const { id: leaseId, unitId, onlineOff } = lease;
+    return [{ leaseId, unitId, onlineOff, ...ledger, rules, turns }];
   });
 }

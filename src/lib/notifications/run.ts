@@ -172,6 +172,7 @@ async function leaseNotices(
       chargedFrom: true,
       monthlyRent: true,
       lateFee: true,
+      lateFeesOff: true,
       graceDays: true,
       rentDueDay: true,
       rentSteps: true,
@@ -211,7 +212,7 @@ async function leaseNotices(
         createdAt: row.createdAt,
       })),
       payments: lease.payments.map(toLedgerPayment),
-      fees: addsFees ? feeTerms(lease) : null,
+      fees: addsFees && !lease.lateFeesOff ? feeTerms(lease) : null,
     },
   }));
   const notices: Notice[] = [];

@@ -66,6 +66,11 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
   and marks them `Charge.automatic`. What counts is the money that was there on the last day, by the
   date it was received: `correctLateFees` runs after every change to a payment or a charge, and takes
   back or lowers a fee that wasn't earned after all. What a manager waived or changed stays.
+- **One lease can go without** automatic late fees (`Lease.lateFeesOff`) or online payments
+  (`Lease.onlineOff`): `src/lib/leases/settings.ts`, with its switches in
+  `src/components/payments/LeaseSettings.tsx` on the lease and its ledger. A change goes for the
+  leases of the same tenants after it too, and a renewal takes both over (`keepSettings`). Late fees
+  turned on again are added for rent that turns late from then on (`Lease.lateFeesFrom`).
 - Money that is on its way from a bank (`PENDING`) is not deducted from a balance until it arrives.
   Nobody is asked for it again: the tenant's pages and the automatic emails ask for what it leaves
   over (`onItsWay`), and `payRent` in `src/lib/tenant-pay/service.ts` takes one payment at a time for
@@ -77,6 +82,9 @@ Statuses are shared: Paid, Partially paid, Late, Due, Scheduled.
   `Autopay.since`. Parts (`share`) go before whoever pays the rest. A payment that was declined isn't
   tried again.
   Rent it was too late for (`MISSED`) gets no automatic late fee.
+  A manager can turn it off (`stopAutopayOf`), and the email says so. Only the tenant can turn it
+  on: they agree to what is taken from them. Without online payments it is paused, as it is when the
+  landlord takes none at all.
 - Every **online payment** (`src/lib/payments`) is on the ledger, as on its way, before the provider is
   asked for the money, with a key of its own (`Payment.requestKey`). When a server stops in between or
   the answer gets lost, `askFor` asks again with the same key, and later looks for the payment there:

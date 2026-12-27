@@ -74,6 +74,12 @@ function fakeDb() {
         ),
       findFirst: async ({ where }: { where: { id: string } }) =>
         leases.find((l) => l.id === where.id) ?? null,
+      findUniqueOrThrow: async ({ where, select }: { where: { id: string }; select: object }) => {
+        const row = leases.find((l) => l.id === where.id)!;
+        return Object.fromEntries(Object.keys(select).map((key) => [key, row[key]]));
+      },
+      update: async ({ where, data }: { where: { id: string }; data: object }) =>
+        Object.assign(leases.find((l) => l.id === where.id)!, data),
       create: async ({ data }: { data: Record<string, unknown> }) => {
         const row = {
           ...data,

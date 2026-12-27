@@ -132,6 +132,9 @@ keepsLandlordsApart([
       },
     ],
     removePayoutAction: { send: (of) => [of.payout] },
+    setLeaseLateFeesAction: { send: (of) => [of.lease.signed, false] },
+    setLeaseOnlineAction: { send: (of) => [of.lease.signed, false] },
+    stopAutopayAction: { send: (of) => [of.tenant.tess, of.unit.signed] },
     runPayoutsAction: [
       { send: (of) => [form({ month: of.month.paid, propertyId: of.property.court })] },
       { send: (of) => [form({ month: of.month.paid })] },

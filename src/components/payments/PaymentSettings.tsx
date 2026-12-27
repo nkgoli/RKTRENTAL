@@ -1,14 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useOptimistic, useState, useTransition, type ComponentProps } from 'react';
 import {
   setCardFeeAction,
   setCardsAction,
   setLateFeesAction,
 } from '@/app/(manager)/payments/settings/actions';
-import { Setting, SettingList } from '@/components/settings/Settings';
-import { Avatar, Card, ConfirmDialog, Switch, Table, useToast } from '@/components/ui';
+import { SettingList } from '@/components/settings/Settings';
+import { SwitchSetting } from '@/components/settings/SwitchSetting';
+import { Avatar, Card, Table } from '@/components/ui';
 import type { LeaseFee } from '@/lib/ledger/automatic-fees';
 import { formatUsd } from '@/lib/ledger/core';
 import { initials } from '@/lib/properties/format';
@@ -118,7 +118,7 @@ export function PaymentSettings({
               </thead>
               <tbody>
                 {leases.map((lease) => (
-                  <Row key={lease.leaseId} {...lease} />
+                  <Row key={lease.leaseId} {...lease} off={since !== null && lease.off} />
                 ))}
               </tbody>
             </Table>
@@ -129,71 +129,9 @@ export function PaymentSettings({
   );
 }
 
-/** One that is just on or off. */
-function SwitchSetting({
-  on: saved,
-  disabled,
-  save,
-  said,
-  ask,
-  ...about
-}: Omit<ComponentProps<typeof Setting>, 'children'> & {
-  on: boolean;
-  disabled?: boolean;
-  save: (on: boolean) => Promise<{ problem?: string }>;
-  /** What is said once it is saved. */
-  said: (on: boolean) => string;
-  /** Asked before it is turned on, or off. */
-  ask?:
-    | false
-    | (Pick<
-        ComponentProps<typeof ConfirmDialog>,
-        'title' | 'description' | 'confirmLabel' | 'tone'
-      > & { before: boolean });
-}) {
-  const toast = useToast();
-  const [on, change] = useOptimistic(saved);
-  const [asking, setAsking] = useState(false);
-  const [pending, start] = useTransition();
-  const turn = (next: boolean) =>
-    start(async () => {
-      change(next);
-      try {
-        const { problem } = await save(next);
-        if (problem) toast.error(problem);
-        else toast.success(said(next));
-      } catch {
-        toast.error('That was not saved. Try again.');
-      }
-      setAsking(false);
-    });
-  return (
-    <Setting {...about}>
-      <Switch
-        on={on}
-        label={about.name}
-        disabled={disabled}
-        onChange={(next) => (ask && ask.before === next ? setAsking(true) : turn(next))}
-      />
-      {ask && (
-        <ConfirmDialog
-          open={asking}
-          onClose={() => setAsking(false)}
-          title={ask.title}
-          description={ask.description}
-          confirmLabel={pending ? 'Saving…' : ask.confirmLabel}
-          tone={ask.tone}
-          pending={pending}
-          onConfirm={() => turn(ask.before)}
-        />
-      )}
-    </Setting>
-  );
-}
-
 const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
 
-function Row({ leaseId, tenant, home, ...terms }: LeaseFee) {
+function Row({ leaseId, tenant, home, off, ...terms }: LeaseFee) {
   const { leaseGraceDays, cents, leaseCents } = terms;
   // What the law says about it only matters where there is a fee.
   const graceDays = leaseCents > 0 ? terms.graceDays : leaseGraceDays;
@@ -204,7 +142,7 @@ function Row({ leaseId, tenant, home, ...terms }: LeaseFee) {
           <span aria-hidden="true">
             <Avatar initials={initials(tenant)} size="sm" />
           </span>
-          <Link className={`row-anchor ${styles.name}`} href={`/leases/${leaseId}`}>
+          <Link className={`row-anchor ${styles.name}`} href={`/leases/${leaseId}?tab=payments`}>
             {tenant}
           </Link>
         </span>
@@ -218,6 +156,7 @@ function Row({ leaseId, tenant, home, ...terms }: LeaseFee) {
       <td data-cell="status" className={`num ${styles.fee}`}>
         {leaseCents > 0 ? formatUsd(cents) : <span className="muted">None</span>}
         {cents !== leaseCents && <small>{formatUsd(leaseCents)} in the lease</small>}
+        {off && leaseCents > 0 && <small>Not automatic</small>}
       </td>
     </tr>
   );

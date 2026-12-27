@@ -37,6 +37,7 @@ const lease = (over: Partial<LeaseFee> = {}): LeaseFee => ({
   leaseId: 'elm',
   tenant: 'Alex Rivera',
   home: 'Maple Court · Unit 3A',
+  off: false,
   graceDays: 5,
   leaseGraceDays: 5,
   cents: 7_500,
@@ -334,7 +335,20 @@ describe('what each lease charges', () => {
       ['Maple Court · Unit 3A', '1 day of grace', 'None'],
     ]);
     expect(within(rows[0]).getByRole('link', { name: 'Alex Rivera' }).getAttribute('href')).toBe(
-      '/leases/elm',
+      '/leases/elm?tab=payments',
     );
+  });
+
+  it('isn’t added by itself on a lease where a manager turned that off', () => {
+    const leases = [lease({ off: true }), lease({ off: true, cents: 0, leaseCents: 0 })];
+    const fees = () =>
+      [...screen.getByRole<HTMLTableElement>('table').tBodies[0].rows].map(
+        ({ cells }) => [...cells].at(-1)!.textContent,
+      );
+    const { rerender } = render(settings({ since: '2026-12-01T00:00:00.000Z', leases }));
+    expect(fees()).toEqual(['$75Not automatic', 'None']);
+    // Nobody's is, then.
+    rerender(settings({ since: null, leases }));
+    expect(fees()).toEqual(['$75', 'None']);
   });
 });

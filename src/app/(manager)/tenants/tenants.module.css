@@ -17,6 +17,14 @@
 .dangerText {
   color: var(--design-danger);
 }
+.autopay {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.autopay button {
+  font-size: 14px;
+}
 /* A link beside a heading, or at the end of a figure. */
 .link {
   display: inline-flex;

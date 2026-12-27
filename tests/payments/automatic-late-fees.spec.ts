@@ -1,74 +1,21 @@
-import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
-import { hashPassword } from '../../src/lib/auth/password';
+import { expect, test } from '@playwright/test';
 import { connect } from '../../src/lib/db/connect';
-import { createLandlord } from '../db/landlord';
 import { fits, seen, signInTo } from '../lease-create/editor';
+import { DAY, day, dueOn, PASSWORD, rented, round, since, today } from './landlord';
 
 /** Late fees that the app adds by itself: switched on, added, taken back, and told to the tenant. */
 
 const client = connect();
 test.afterAll(() => client.$disconnect());
 
-const PASSWORD = 'MorganDemo#2026';
-const DAY = 86_400_000;
-const today = new Date(new Date().toISOString().slice(0, 10));
-const day = (away: number) => new Date(today.getTime() + away * DAY);
-/** The first of these days that every month has: rent is due on it. */
-const dueOn = (...days: number[]) => days.map(day).find((date) => date.getUTCDate() <= 28)!;
 const named = (date: Date) =>
   date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
-
-/** A landlord with one lease that began that day: $1,850 a month, and $75 more after three days. */
-async function rented(due: Date) {
-  const { organizationId, tenant, lease, post } = await createLandlord(client, new Date());
-  const person = async (name: string, role: 'MANAGER' | 'TENANT') =>
-    client.user.create({
-      data: {
-        organizationId,
-        name,
-        role,
-        email: `${role.toLowerCase()}-${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
-      },
-    });
-  const [{ email: manager }, account] = [
-    await person('Morgan Manager', 'MANAGER'),
-    await person('Tess Tenant', 'TENANT'),
-  ];
-  const tenantId = await tenant(account.name);
-  await client.tenant.update({
-    where: { id: tenantId },
-    data: { userId: account.id, email: account.email },
-  });
-  const { id: leaseId } = await lease({
-    tenantId,
-    term: 'FIXED',
-    startDate: due,
-    endDate: new Date(due.getTime() + 364 * DAY),
-    rentDueDay: due.getUTCDate(),
-    graceDays: 3,
-  });
-  // The rent was on the ledger on its day.
-  if (due <= today) await post(due);
-  return { organizationId, leaseId, manager, tenant: account.email };
-}
-const since = (organizationId: string, lateFeesFrom: Date) =>
-  client.organization.update({ where: { id: organizationId }, data: { lateFeesFrom } });
-
-/** What the server does by itself every hour. */
-async function round(page: Page) {
-  const answer = await page.evaluate(
-    async () => (await fetch('/api/notifications/run', { method: 'POST' })).status,
-  );
-  expect(answer).toBe(200);
-}
 
 test('late fees are switched on, added, and taken back when the rent was there in time', async ({
   page,
 }) => {
   const due = dueOn(-9, -10, -11, -12);
-  const { organizationId, leaseId, manager } = await rented(due);
+  const { organizationId, leaseId, manager } = await rented(client, due);
   await signInTo(page, '/payments', manager, PASSWORD);
   await page.getByRole('link', { name: 'Payment settings' }).click();
   await expect(page).toHaveURL(/\/payments\/settings$/);
@@ -98,7 +45,7 @@ test('late fees are switched on, added, and taken back when the rent was there i
   };
   await round(page);
   await owes('$1,850.00');
-  await since(organizationId, day(-30));
+  await since(client, organizationId, day(-30));
   await round(page);
   await owes('$1,925.00');
   // Once, however often it looks.
@@ -128,8 +75,8 @@ test('late fees are switched on, added, and taken back when the rent was there i
 test('a tenant knows what late rent costs before it is late, and after', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const soon = dueOn(3, 2, 1, 0);
-  const early = await rented(soon);
-  await since(early.organizationId, day(-30));
+  const early = await rented(client, soon);
+  await since(client, early.organizationId, day(-30));
   await signInTo(page, '/pay', early.tenant, PASSWORD);
   const lastDay = named(new Date(soon.getTime() + 3 * DAY));
   await expect(page.getByText(`$75 late fee after ${lastDay}`)).toBeVisible();
@@ -138,8 +85,8 @@ test('a tenant knows what late rent costs before it is late, and after', async (
 
   await page.context().clearCookies();
   const due = dueOn(-9, -10, -11, -12);
-  const late = await rented(due);
-  await since(late.organizationId, day(-30));
+  const late = await rented(client, due);
+  await since(client, late.organizationId, day(-30));
   await signInTo(page, '/payments', late.manager, PASSWORD);
   await round(page);
   await page.context().clearCookies();

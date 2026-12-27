@@ -44,7 +44,10 @@ export type AutopayHome = RentedHome & {
     wantedCents: Cents | null;
     /** The due days of rent it couldn't get. */
     failed: Date[];
-    /** Nobody takes payments any more, or the method doesn't work: until that changes, it takes nothing. */
+    /**
+     * Nobody takes payments any more, or not for this lease, or the method doesn't work: until that
+     * changes, it takes nothing.
+     */
     paused: boolean;
   } | null;
   /** What roommates pay by autopay: their parts of a month's rent, or all that is left of it. */
@@ -145,7 +148,7 @@ export async function loadAutopay(
             next: next && payment(next),
             wantedCents: next && next.wantedCents > next.cents ? next.wantedCents : null,
             failed: autopay.runs.map(({ dueDate }) => dueDate),
-            paused: !works(autopay.paymentMethod, provider),
+            paused: home.onlineOff || !works(autopay.paymentMethod, provider),
           }
         : null,
       others: {
@@ -153,7 +156,7 @@ export async function loadAutopay(
         all: others.some(({ share }) => !share),
       },
       // It can't be turned on while nobody takes payments.
-      first: provider ? first : [],
+      first: provider && !home.onlineOff ? first : [],
       planned: turns
         .filter(({ cents }) => cents > 0)
         .map((turn) => ({

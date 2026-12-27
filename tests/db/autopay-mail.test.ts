@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { sendAutopayMails } from '@/lib/autopay/mail';
 import { runAutopay } from '@/lib/autopay/round';
-import { setAutopay, stopAutopay, type AutopayChoice } from '@/lib/autopay/settings';
+import { setAutopay, stopAutopay, stopAutopayOf, type AutopayChoice } from '@/lib/autopay/settings';
 import { connect } from '@/lib/db/connect';
+import { setOnlineFor } from '@/lib/leases/settings';
 import type { OpenChannel } from '@/lib/mail/channel';
 import { listNotices } from '@/lib/notifications/history';
 import { sendNotices } from '@/lib/notifications/run';
@@ -131,8 +132,32 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', 
       const [off] = await h.write(later);
       expect(subjects([off])).toEqual(['Autopay is off for the home']);
       expect(off.body).toContain('From now on, you pay your rent yourself.');
+      expect(off.body).toContain('If you didn’t do this, reply to this email.');
       expect(off.body).not.toContain('on its way');
       expect(await h.write(later)).toEqual([]);
+    }));
+
+  it('say that it was their landlord who turned it off', () =>
+    rolledBack(prisma, async (client) => {
+      const h = await landlord(client);
+      const lease = await h.alex();
+      const { unitId, tenantId, email } = lease;
+      const id = await h.autopay(lease, { type: 'ach' });
+      await h.round();
+      await h.write(due);
+      const editor = { organizationId: h.organizationId, name: 'Jordan' };
+      const later = at('01-02T09:00');
+      expect(await stopAutopayOf(editor, { tenantId, unitId }, { client, now: later })).toEqual({
+        autopayId: id,
+      });
+      const [off, ...others] = await h.write(later, id);
+      expect(others).toEqual([]);
+      expect(off).toMatchObject({ kind: 'AUTOPAY', recipient: email });
+      expect(subjects([off])).toEqual(['Autopay is off for the home']);
+      expect(off.body).toContain(
+        'Harbor Homes turned it off. From now on, you pay your rent yourself. A payment of $1,850 is still on its way.',
+      );
+      expect(off.body).not.toContain('If you didn’t do this');
     }));
 
   it('say what was paid, and with what', () =>
@@ -240,6 +265,34 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', 
       const [mail] = await h.write(due);
       expect(subjects([mail])).toEqual(['Autopay didn’t go through for the home']);
       expect(mail.body).toContain('Tried with: Card ••••4242\nReason: Card expired\n');
+    }));
+
+  it('say so where their landlord takes no online payments for their lease', () =>
+    rolledBack(prisma, async (client) => {
+      const h = await landlord(client);
+      const [lease, declined] = [await h.alex(), await h.alex()];
+      await h.autopay(lease);
+      await h.autopay(declined, { token: 'pm_declined' });
+      await h.last4(lease.tenantId, '4242');
+      const off = ({ id }: { id: string }, now: Date) =>
+        setOnlineFor({ organizationId: h.organizationId, name: 'Jordan' }, id, false, {
+          client,
+          now,
+        });
+      await off(lease, agreed);
+      await h.round();
+      // What the bank said before that stays the reason.
+      await off(declined, due);
+      const mails = await h.write(due);
+      expect(subjects(mails)).toEqual([
+        'Autopay didn’t go through for the home',
+        'Autopay didn’t go through for the home',
+      ]);
+      const body = (address: string) => mails.find(({ recipient }) => recipient === address)!.body;
+      expect(body(lease.email)).toContain(
+        'To pay: $1,850\nDue: January 1, 2027\nTried with: Card ••••4242\nReason: Online payments are off\n',
+      );
+      expect(body(declined.email)).toContain('\nReason: Declined by the bank\n');
     }));
 
   it('ask for the new amount once the rent goes up', () =>
@@ -392,14 +445,24 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', 
         expect((await announce(h, client)).map(({ recipient }) => recipient)).toEqual([
           lease.email,
         ]);
-        await client.emailDelivery.deleteMany({ where: { organizationId: h.organizationId } });
+        const asked = ['Rent for the home is due January 1', 'Rent for the home is due January 1'];
+        const again = async () => {
+          await client.emailDelivery.deleteMany({ where: { organizationId: h.organizationId } });
+        };
+        await again();
+        const online = (on: boolean) =>
+          setOnlineFor({ organizationId: h.organizationId, name: 'Jordan' }, lease.id, on, {
+            client,
+          });
+        await online(false);
+        await sendNotices(h.organizationId, channel, { client, now: soon, provider: h.provider });
+        expect(subjects(await h.news())).toEqual(asked);
+        await online(true);
+        await again();
         vi.stubEnv('ROCKETRENTAL_SANDBOX', 'false');
         vi.stubEnv('STRIPE_SECRET_KEY', '');
         await sendNotices(h.organizationId, channel, { client, now: soon });
-        expect(subjects(await h.news())).toEqual([
-          'Rent for the home is due January 1',
-          'Rent for the home is due January 1',
-        ]);
+        expect(subjects(await h.news())).toEqual(asked);
       }));
   });
 });

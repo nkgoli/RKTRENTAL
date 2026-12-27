@@ -510,6 +510,12 @@ model Lease {
   takenRent         Json?
   /// What a manager made of rent that is still to come, by its key (`src/lib/ledger/coming.ts`).
   comingRent        Json?
+  /// The app adds no late fees here, also where the landlord has it add them (`src/lib/leases/settings.ts`).
+  lateFeesOff       Boolean          @default(false)
+  /// Since when it does again, where it didn't for a while.
+  lateFeesFrom      DateTime?
+  /// Nobody can pay online here, also where the landlord takes online payments.
+  onlineOff         Boolean          @default(false)
   /// What the lease said before it was ended, to undo that (`src/lib/leases/ended.ts`).
   beforeEnd         Json?
   createdAt         DateTime         @default(now())
@@ -1127,6 +1133,8 @@ model Autopay {
   agreedAt        DateTime
   /// It is on while this is empty.
   stoppedAt       DateTime?
+  /// The landlord turned it off, and not the tenant.
+  stoppedByOffice Boolean       @default(false)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   runs            AutopayRun[]

@@ -9,7 +9,10 @@ import type { PaymentsProvider } from '@/lib/providers/types';
 import { DAYS_BEFORE } from './plan';
 import { rentedHomes } from './store';
 
-/** Who has autopay, and for how much: tenants turn it on for their own home, change it and turn it off. */
+/**
+ * Who has autopay, and for how much: tenants turn it on for their own home, change it and turn it off.
+ * Their landlord can only turn it off.
+ */
 
 export type AutopayProblem =
   | 'no-lease'
@@ -64,7 +67,7 @@ export async function setAutopay(
   if (shareCents === null && (await client.autopay.count({ where: all })))
     throw new AutopayError('roommate');
   const provider = await providerOf(organizationId, { client, provider: given });
-  if (!provider) throw new AutopayError('unavailable');
+  if (!provider || home.onlineOff) throw new AutopayError('unavailable');
   const upToCents = shareCents ?? rentCents;
   const data = {
     paymentMethodId,
@@ -93,7 +96,11 @@ export async function setAutopay(
     const { id } = await tx.autopay.upsert({
       where,
       create: { organizationId, tenantId, unitId, ...data, since: now, agreedAt: now },
-      update: { ...data, agreedAt: now, ...(on ? {} : { since: now, stoppedAt: null }) },
+      update: {
+        ...data,
+        agreedAt: now,
+        ...(on ? {} : { since: now, stoppedAt: null, stoppedByOffice: false }),
+      },
     });
     const amount = `${formatMoney(upToCents)}${shareCents === null ? '' : ` of ${formatMoney(rentCents)}`}`;
     await recordLeaseEvents(tx, organizationId, home.leaseId, [
@@ -109,18 +116,28 @@ export async function setAutopay(
   });
 }
 
-/** Turns it off. What has been sent by then still arrives. Null where it wasn't on. */
-export async function stopAutopay(
-  { organizationId, tenantId, name }: Tenant,
-  unitId: string,
-  { client = db, now = new Date() }: Omit<Options, 'provider'> = {},
-): Promise<{ autopayId: string } | null> {
+type Whose = { tenantId: string; unitId: string };
+type Stopped = { autopayId: string } | null;
+
+/** What has been sent by then still arrives. Null where it wasn't on. */
+async function stop(
+  { name: actorName, organizationId }: { organizationId: string; name: string },
+  { tenantId, unitId }: Whose,
+  { client = db, now = new Date() }: Omit<Options, 'provider'>,
+  /** Their landlord does it, and not the tenant. */
+  byOffice: boolean,
+): Promise<Stopped> {
   return client.$transaction(async (tx) => {
     await lock(tx, `autopay:${tenantId}:${unitId}`);
-    const own = { organizationId, tenantId, unitId, stoppedAt: null };
-    const autopay = await tx.autopay.findFirst({ where: own, select: { id: true } });
+    const autopay = await tx.autopay.findFirst({
+      where: { organizationId, tenantId, unitId, stoppedAt: null },
+      select: { id: true, tenant: { select: { name: true } } },
+    });
     if (!autopay) return null;
-    await tx.autopay.update({ where: { id: autopay.id }, data: { stoppedAt: now } });
+    await tx.autopay.update({
+      where: { id: autopay.id },
+      data: { stoppedAt: now, stoppedByOffice: byOffice },
+    });
     const homes = await rentedHomes(tx, organizationId, tenantId, now);
     const home = homes.find((one) => one.unitId === unitId);
     if (home)
@@ -129,10 +146,26 @@ export async function stopAutopay(
           kind: 'NOTE',
           area: 'MONEY',
           tenantId,
-          actorName: name,
-          message: `Autopay turned off by ${name}`,
+          actorName,
+          message: byOffice
+            ? `Autopay of ${autopay.tenant.name} turned off`
+            : `Autopay turned off by ${actorName}`,
         },
       ]);
     return { autopayId: autopay.id };
   });
 }
+
+/** Turns off a tenant's own. */
+export const stopAutopay = (
+  { tenantId, ...tenant }: Tenant,
+  unitId: string,
+  options: Omit<Options, 'provider'> = {},
+): Promise<Stopped> => stop(tenant, { tenantId, unitId }, options, false);
+
+/** Turns off that of a tenant, for their landlord. Only they can turn it on again. */
+export const stopAutopayOf = (
+  editor: { organizationId: string; name: string },
+  whose: Whose,
+  options: Omit<Options, 'provider'> = {},
+): Promise<Stopped> => stop(editor, whose, options, true);

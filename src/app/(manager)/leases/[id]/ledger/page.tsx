@@ -5,6 +5,7 @@ import { AutoSubmitSelect, Badge, Button, Dots } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { workspaceTabHref } from '@/components/workspace/routes';
 import { AddCharge } from '@/components/payments/ChargeDialog';
+import { LeaseSettings } from '@/components/payments/LeaseSettings';
 import { RecordPayment } from '@/components/payments/RecordPayment';
 import { RentLedgerRows } from '@/components/payments/RentLedger';
 import { toLastPayment, toLedgerRows, toPaymentViews } from '@/components/payments/ledger-view';
@@ -17,6 +18,7 @@ import { ensureRentCharges, leaseLedger, periodLabel } from '@/lib/ledger';
 import { leaseName, payableLeases } from '@/lib/ledger/received';
 import { formatMoney, spanLabel } from '@/lib/ledger/statement';
 import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
+import { loadLeaseSettings } from '@/lib/leases/load-settings';
 import { earlierStarts, rentStarts } from '@/lib/leases/monthly';
 import { leasesDb } from '@/lib/leases/queries';
 import { rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
@@ -65,8 +67,9 @@ export default async function LeaseLedgerPage({
   if (query.term && query.term !== lease.id && terms.some((t) => t.id === query.term))
     redirect(`/leases/${encodeURIComponent(query.term)}/ledger`);
 
-  const [provider, choices, channels] = await Promise.all([
+  const [provider, settings, choices, channels] = await Promise.all([
     providerOf(session.organizationId),
+    loadLeaseSettings(lease, now),
     loadReminderChoices(session.organizationId, { unitId: lease.unitId }),
     loadReminderChannels(session.organizationId),
   ]);
@@ -81,7 +84,7 @@ export default async function LeaseLedgerPage({
   const next =
     lease.status === 'ACTIVE' ? await leasesDb(session.organizationId).next(lease) : null;
   const status = leaseStatusBadge(lease, now, next);
-  const online = onlineLabel(provider);
+  const online = onlineLabel(lease.onlineOff ? null : provider);
   const leaseHref = `/leases/${lease.id}`;
   const propertyPayments = workspaceTabHref(property.id, 'payments');
   const unitPayments = workspaceTabHref(property.id, 'payments', lease.unitId);
@@ -237,6 +240,8 @@ export default async function LeaseLedgerPage({
             )}
           </div>
         </section>
+
+        {settings && <LeaseSettings {...settings} today={now.toISOString().slice(0, 10)} />}
 
         <section
           className={styles.reminders}

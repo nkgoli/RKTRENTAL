@@ -325,7 +325,9 @@ function lateFeeOf({ lease, ledger }: Account, automatic: boolean): TenantPayVie
   const added = rent && lateFeeKey(lease.id, monthOf(rent.charge)!);
   if (!rent || charges.some(({ description }) => description === added)) return null;
   const fee = feeAhead(terms, rent);
-  return fee && { chargeId: rent.charge.id, ...fee, automatic };
+  return (
+    fee && { chargeId: rent.charge.id, ...fee, automatic: automatic && !lease.lateFeesOff }
+  );
 }
 
 const sameDay =
@@ -482,7 +484,7 @@ export async function loadTenantPayView(
       ),
     },
     feeRate: rateIn(lease.unit.property.state),
-    online: provider && { ...offerOf(provider), test: provider.test },
+    online: provider && !lease.onlineOff ? { ...offerOf(provider), test: provider.test } : null,
   };
 }
 
@@ -528,7 +530,8 @@ export async function payRent(
   });
   if (!lease) throw new TenantPayError('Lease not found', 'lease');
   const provider = await providerOf(organizationId, { client, provider: given });
-  if (!provider) throw new TenantPayError('Online payments are off', 'unavailable');
+  if (!provider || lease.onlineOff)
+    throw new TenantPayError('Online payments are off', 'unavailable');
   const method = await client.paymentMethod.findFirst({
     where: { id: paymentMethodId, organizationId, tenantId },
   });

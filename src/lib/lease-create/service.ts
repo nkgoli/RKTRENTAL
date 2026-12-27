@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { recordLeaseEvents } from '@/lib/leases/events';
 import { LeaseServiceError, takeOver } from '@/lib/leases/service';
+import { keepSettings } from '@/lib/leases/settings';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { asJson, storedTerms, templateColumns } from './lease-terms';
 import type { WizardDraft } from './types';
@@ -100,6 +101,7 @@ export async function createLeaseFromWizard(
         data: { status: 'OCCUPIED' },
       });
       await takeOver(tx, organizationId, { ...terms, id: lease.id, unitId: draft.unitId });
+      await keepSettings(tx, organizationId, lease.id);
       await ensureLeaseSetupCharges(tx, organizationId, lease.id);
     }
     await recordLeaseEvents(tx, organizationId, lease.id, [
@@ -151,6 +153,7 @@ export async function createRenewalFromWizard(
     });
     if (status === 'ACTIVE') {
       await takeOver(tx, organizationId, { ...terms, id: lease.id, unitId: source.unitId });
+      await keepSettings(tx, organizationId, lease.id);
       await ensureLeaseSetupCharges(tx, organizationId, lease.id);
     }
     await recordLeaseEvents(tx, organizationId, lease.id, [

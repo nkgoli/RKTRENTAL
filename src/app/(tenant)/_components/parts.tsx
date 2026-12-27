@@ -44,6 +44,9 @@ export function Section({
 /** Who has to confirm it, too. */
 export const LANDLORD = 'your landlord';
 
+/** What stands where they would pay, while nobody takes payments for their lease. */
+export const ONLINE_OFF = 'Online payments are off. Ask your property manager how to pay.';
+
 /** The photos and notes of their move, for as long as there is something to do about them. */
 export function Conditions({ lines }: { lines: readonly ConditionLine[] }) {
   return lines

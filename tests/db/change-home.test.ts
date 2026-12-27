@@ -648,7 +648,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('another home (PostgreSQ
         });
         const [live, old] = [
           await h.autopay(alex, { daysBefore: 2 }),
-          await h.autopay(earlier, { stoppedAt: at('2025-12-31'), share: '700.00' }),
+          await h.autopay(earlier, {
+            ...{ stoppedAt: at('2025-12-31'), stoppedByOffice: true, share: '700.00' },
+          }),
         ];
         const run = (autopay: typeof live, leaseId: string, day: string) =>
           client.autopayRun.create({
@@ -670,18 +672,20 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('another home (PostgreSQ
               include: { runs: { orderBy: { dueDate: 'asc' } } },
             })
           )
-            .map(({ unitId, paymentMethodId, daysBefore, share, stoppedAt, runs }) => ({
-              ...{ unitId, paymentMethodId, daysBefore, stoppedAt, share: share?.toString() },
+            .map(({ unitId, paymentMethodId, daysBefore, share, runs, ...one }) => ({
+              ...{ unitId, paymentMethodId, daysBefore, share: share?.toString() },
+              ...{ stoppedAt: one.stoppedAt, stoppedByOffice: one.stoppedByOffice },
               runs: runs.map(({ dueDate }) => dueDate.toISOString().slice(0, 10)),
             }))
             .sort((a, b) => a.daysBefore - b.daysBefore);
         const theirs = {
           ...{ paymentMethodId: old.paymentMethodId, daysBefore: 0, share: '700' },
-          ...{ stoppedAt: at('2025-12-31'), runs: ['2025-12-01', '2027-01-01'] },
+          ...{ stoppedAt: at('2025-12-31'), stoppedByOffice: true },
+          runs: ['2025-12-01', '2027-01-01'],
         };
         const running = {
           ...{ paymentMethodId: live.paymentMethodId, daysBefore: 2, share: undefined },
-          ...{ stoppedAt: null, runs: ['2027-01-01', '2027-02-01'] },
+          ...{ stoppedAt: null, stoppedByOffice: false, runs: ['2027-01-01', '2027-02-01'] },
         };
         expect(await state()).toEqual([
           { unitId: earlier.unitId, ...theirs },

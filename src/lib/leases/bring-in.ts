@@ -27,6 +27,7 @@ import {
   overlapError,
   takeOver,
 } from './service';
+import { keepSettings } from './settings';
 import { stayLease, stayWith } from './tenancy';
 
 /**
@@ -153,6 +154,7 @@ export async function bringInLease(
       });
       const lease = { id: leaseId, unitId, startDate: terms.startDate };
       await takeOver(tx, organizationId, lease, { now });
+      await keepSettings(tx, organizationId, leaseId);
       const more = toCents(terms.deposit) - (renewed?.depositCents ?? 0);
       if (depositPaid) await holdDeposit(tx, organizationId, lease, more, now);
       await ensureLeaseSetupCharges(tx, organizationId, leaseId);

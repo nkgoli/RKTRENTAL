@@ -49,7 +49,7 @@ With a test key no money moves, and the settings say **test mode**. Use Stripe's
 | **test payments, no money moves**   | A sandbox without a key: tenants practice with test cards                                      |
 | **not connected to Stripe yet**     | This server has no key and isn't a sandbox. Payments from outside the app can be recorded      |
 
-The switch turns it off: nobody can pay online then, autopay pauses, and what was paid stays paid. Turned on again, it is the same account.
+The switch turns it off: nobody can pay online then, autopay pauses, and what was paid stays paid. Turned on again, it is the same account. A single lease has a switch of its own, on its **Payments** tab (`Lease.onlineOff`).
 
 Until a landlord's account is ready, a sandbox offers test payments. After that it never does again, so test money can't mix with rent.
 

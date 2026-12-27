@@ -337,6 +337,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('automatic late fees (Po
         leaseId: second,
         tenant: 'Alex Rivera',
         home: 'Birch House · Unit 2',
+        off: false,
         graceDays: 15,
         leaseGraceDays: 5,
         cents: 7_400,

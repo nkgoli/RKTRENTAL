@@ -145,7 +145,11 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Leave out of the lease** keeps a wrong addendum out of the version you send next, and **Put back in the lease** takes it in again. Once it had been sent, it went out with every version after that.
 - What is uploaded on the page of a lease gets the type you pick. It was always filed as **Lease**. HEIC photos can be added there too.
 - **Files** takes addendums and disclosures, and its search finds a photo by its caption.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand` and `20270101120000_files_by_hand`.
+- One lease can go without automatic late fees or without online payments: its **Payments** tab has a switch for each. A renewal keeps them. They could only be turned on or off for all leases at once.
+- **Turn off** ends a tenant's autopay, on the lease and on the tenant's page. The tenant gets an email that says who did it, and only they can turn it on again.
+- **Late fees by lease** says where a fee isn't added by itself.
+- A tenant's autopay page says why it is paused. It showed choices that couldn't be saved.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand` and `20270102000000_payments_by_lease`.
 
 ### Tenants who have a lease already
 

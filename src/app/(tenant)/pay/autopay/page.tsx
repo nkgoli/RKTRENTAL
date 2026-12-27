@@ -1,5 +1,6 @@
 import { EmptyState } from '@/components/RouteStates';
 import { TENANT } from '@/components/shell/nav';
+import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Feedback';
 import { requireTenantRole } from '@/lib/auth/access';
 import { loadAutopay } from '@/lib/autopay/load';
@@ -12,21 +13,39 @@ import { askAboutMethods, offerOf, savedMethods, unconfirmedMethods } from '@/li
 import { providerOf } from '@/lib/payments/provider';
 import { cardFees } from '@/lib/payments/settings';
 import { nearDay } from '@/lib/tenant-pay';
+import { ONLINE_OFF, Section } from '../../_components/parts';
 import styles from '../../tenant.module.css';
 import { CONFIRM_LATER } from '../Unconfirmed';
 import { AutopayForm } from './AutopayForm';
 
 export const dynamic = 'force-dynamic';
 
-const problems: Record<Exclude<AutopayProblem, 'no-lease'> | 'failed' | 'method-failed', string> = {
+type Told = Exclude<AutopayProblem, 'no-lease' | 'unavailable'> | 'failed' | 'method-failed';
+const problems: Record<Told, string> = {
   'rent-changed': 'The rent has changed since you opened the page. Check it and save again.',
   amount: 'Enter an amount greater than zero and no more than the rent.',
   roommate: 'Someone you live with already pays all of it. Choose a part.',
   method: 'That payment method could not be used.',
-  unavailable: 'Online payments are off. Ask your property manager.',
   failed: 'Autopay could not be saved. Try again.',
   'method-failed': 'That payment method could not be added.',
 };
+
+/** While nobody takes payments for their lease, it waits. It can be turned off all the same. */
+function Paused({ unitId }: { unitId: string }) {
+  return (
+    <form className={styles.page} method="post" action="/pay/autopay/submit">
+      <input type="hidden" name="home" value={unitId} />
+      <Section title="Paused">
+        <p className={styles.said}>{ONLINE_OFF}</p>
+      </Section>
+      <div className={styles.foot}>
+        <Button type="submit" name="stop" value="yes" block>
+          Turn off
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 /** Their rent, paid by itself: turned on, changed and turned off here. */
 export default async function AutopayPage({
@@ -37,11 +56,12 @@ export default async function AutopayPage({
   const { organizationId, tenantId } = await requireTenantRole();
   const { home: unitId, notice, method } = await searchParams;
   const now = new Date();
-  const [homes, provider] = await Promise.all([
+  const [homes, taker] = await Promise.all([
     tenantId ? loadAutopay(organizationId, tenantId, now) : [],
     providerOf(organizationId),
   ]);
   const home = unitId ? homes.find((one) => one.unitId === unitId) : homes[0];
+  const provider = home?.onlineOff ? null : taker;
   if (!tenantId || !home || (!home.on && !home.first.length))
     return (
       <EmptyState
@@ -49,6 +69,19 @@ export default async function AutopayPage({
         action="See payments"
         href={TENANT.pay}
       />
+    );
+  const problem = own(problems, notice);
+  const said = (problem || notice === 'method-confirm') && (
+    <div className={styles.notice}>
+      <Alert tone={problem ? 'error' : 'success'}>{problem ?? CONFIRM_LATER}</Alert>
+    </div>
+  );
+  if (!provider)
+    return (
+      <>
+        {said}
+        <Paused unitId={home.unitId} />
+      </>
     );
   // They can come from the page on which they confirm a bank account.
   await askAboutMethods({ organizationId, tenantId });
@@ -61,15 +94,10 @@ export default async function AutopayPage({
       select: { name: true },
     }),
   ]);
-  const problem = own(problems, notice);
   const today = startOfUtcDay(now);
   return (
     <>
-      {(problem || notice === 'method-confirm') && (
-        <div className={styles.notice}>
-          <Alert tone={problem ? 'error' : 'success'}>{problem ?? CONFIRM_LATER}</Alert>
-        </div>
-      )}
+      {said}
       <AutopayForm
         home={home}
         first={home.first.map((payment) => ({
@@ -79,7 +107,7 @@ export default async function AutopayPage({
         methods={methods}
         unconfirmed={unconfirmed}
         added={method}
-        offer={provider ? offerOf(provider) : { takes: [], bankTakes: '' }}
+        offer={offerOf(provider)}
         back={settingsPath(home.unitId)}
         feeRate={rateIn(home.state)}
         landlord={name}

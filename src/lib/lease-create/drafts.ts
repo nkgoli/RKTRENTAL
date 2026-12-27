@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { recordLeaseEvents } from '@/lib/leases/events';
 import { LeaseServiceError, takeOver } from '@/lib/leases/service';
+import { keepSettings } from '@/lib/leases/settings';
 import { parseLeaseDate, parseMoney, renewedLeaseId } from '@/lib/leases/core';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
 import { clampStep, coerceDraft, homeFields, savedSteps, settle } from './draft-model';
@@ -410,6 +411,7 @@ export async function activateDraftLease(
       unitId: draft.unitId,
       startDate: terms.startDate,
     });
+    await keepSettings(tx, organizationId, leaseId);
     await ensureLeaseSetupCharges(tx, organizationId, leaseId);
     if (source) {
       await recordLeaseEvents(tx, organizationId, leaseId, [

@@ -22,7 +22,7 @@ import {
   type TenantPayView,
 } from '@/lib/tenant-pay';
 import { Fact, Facts } from '../_components/Facts';
-import { Besides, Payments, Rent, Section } from '../_components/parts';
+import { Besides, ONLINE_OFF, Payments, Rent, Section } from '../_components/parts';
 import styles from '../tenant.module.css';
 import { PayForm } from './PayForm';
 import { PaymentNotice } from './PaymentNotice';
@@ -319,9 +319,7 @@ export default async function TenantPayPage({ searchParams }: { searchParams: Se
       )}
       {open && !online && (
         <Section title="Pay with">
-          <p className={styles.said}>
-            Online payments are off. Ask your property manager how to pay.
-          </p>
+          <p className={styles.said}>{ONLINE_OFF}</p>
         </Section>
       )}
       {!open && online && !view.over && <PaymentMethods {...view} />}

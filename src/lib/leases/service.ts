@@ -12,6 +12,7 @@ import { nextLeaseStart, overlaps, type LeaseWindow } from './core';
 import { goesOn, goOnTogether, lastDay, neverStarted, onLease } from './current';
 import { LeaseServiceError } from './error';
 import { fitRent } from './rent';
+import { keepSettings } from './settings';
 
 export { leaseProblems, LeaseServiceError } from './error';
 
@@ -218,6 +219,7 @@ export async function createLease(
         });
       if (status === 'ACTIVE') {
         await takeOver(tx, organizationId, { id: lease.id, unitId, startDate: terms.startDate });
+        await keepSettings(tx, organizationId, lease.id);
         await ensureLeaseSetupCharges(tx, organizationId, lease.id);
       }
       await recordLeaseEvents(tx, organizationId, lease.id, [{ kind: 'CREATED' }]);
@@ -253,6 +255,7 @@ export async function startDraft(
     data: { status: 'OCCUPIED' },
   });
   await takeOver(tx, organizationId, lease);
+  await keepSettings(tx, organizationId, leaseId);
   await ensureLeaseSetupCharges(tx, organizationId, leaseId);
 }
 

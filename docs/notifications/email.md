@@ -29,7 +29,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 - Whoever sends a lease is not emailed about signing it themselves.
 - What concerns repairs, leasing or the books goes to all managers and to the helpers whose work it is (`teamToTell` in `src/lib/mail/team.ts`). Each of them can turn **Email notices** off in their account menu; invites, passwords and leases to sign still arrive.
 - Answers go to whoever sent the invite or the lease.
-- Nobody has to turn the autopay emails on, and **Email notices** in the tenant's account menu stops only the one that says it has paid. What went wrong is told for as long as that rent is open, up to 30 days. A higher rent is announced once, when it is known, with a button to confirm the new amount.
+- Nobody has to turn the autopay emails on, and **Email notices** in the tenant's account menu stops only the one that says it has paid. What went wrong is told for as long as that rent is open, up to 30 days. A higher rent is announced once, when it is known, with a button to confirm the new amount. When a manager turned it off, the email says that their landlord did.
 - A sign-up email goes out once a minute and five times a day at most to the same address. Nothing that was typed in the form is in it, and the app keeps no copy.
 - Questions and applications go to everybody who works on leasing once whoever listed the home has left. An answer to a question goes straight to the person who asked.
 - The letter to somebody who was declined goes out once. If it couldn't, or wasn't wanted at first, **Email** in the letter on their application sends it as it was written then. An answer goes to whoever sent it.

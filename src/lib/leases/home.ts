@@ -443,7 +443,7 @@ async function moveAutopay(
   if (!goesTo(other.unitId) && (own.stoppedAt || !other.stoppedAt)) return;
   const agreed = ({ paymentMethodId, daysBefore, share, upTo, since, ...one }: typeof own) => ({
     ...{ paymentMethodId, daysBefore, share, upTo, since },
-    ...{ agreedAt: one.agreedAt, stoppedAt: one.stoppedAt },
+    ...{ agreedAt: one.agreedAt, stoppedAt: one.stoppedAt, stoppedByOffice: one.stoppedByOffice },
   });
   const runs = await tx.autopayRun.findMany({
     where: { autopayId: { in: [own.id, other.id] } },

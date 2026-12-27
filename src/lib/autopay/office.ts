@@ -17,7 +17,10 @@ export type TenantAutopay = {
   next: { leaseId: string; on: Date; dueDate: Date; cents: Cents }[];
   /** The rent it couldn't get, for as long as that is open. */
   failed: { leaseId: string; dueDate: Date }[];
-  /** Nobody takes payments any more, or the method doesn't work: until that changes, it takes nothing. */
+  /**
+   * Nobody takes payments any more, or not for this lease, or the method doesn't work: until that
+   * changes, it takes nothing.
+   */
   paused: boolean;
 };
 
@@ -44,6 +47,8 @@ export async function tenantAutopays(
   const rules = leases.flatMap(({ unitId, ...lease }) =>
     lease.rules.map(({ id, tenantId, saved }) => ({ id, tenantId, unitId, saved })),
   );
+  const isOff = (id: string) =>
+    leases.every((lease) => lease.onlineOff || lease.rules.every((rule) => rule.id !== id));
   if (!rules.length) return [];
   const [provider, misses] = await Promise.all([
     providerOf(organizationId, { client, provider: given }),
@@ -60,7 +65,8 @@ export async function tenantAutopays(
   ]);
   const open = misses.filter(({ leaseId, dueDate }) => {
     const lease = leases.find((one) => one.leaseId === leaseId);
-    return lease && openRent(lease, dueDate) > 0;
+    // Where they take no online payments themselves, that is nothing to look into.
+    return lease && !lease.onlineOff && openRent(lease, dueDate) > 0;
   });
   // It is one for the home, whatever lease the rent is on.
   return [...new Map(rules.map((rule) => [rule.id, rule])).values()].map(
@@ -82,7 +88,7 @@ export async function tenantAutopays(
       failed: open
         .filter(({ autopayId }) => autopayId === id)
         .map(({ leaseId, dueDate }) => ({ leaseId, dueDate })),
-      paused: !works(saved, provider),
+      paused: isOff(id) || !works(saved, provider),
     }),
   );
 }

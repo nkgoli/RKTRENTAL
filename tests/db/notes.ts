@@ -4,7 +4,14 @@ import { expect } from 'vitest';
 
 /** How the notes of before the areas were told apart, when each had to say whose news it is. */
 const migration = readFileSync('prisma/migrations/20261227180000_team/migration.sql', 'utf8');
-const aboutMoney = new RegExp(`${/"message" ~ '([^']+)'/.exec(migration)![1]}| added: \\$`);
+const aboutMoney = new RegExp(
+  [
+    /"message" ~ '([^']+)'/.exec(migration)![1],
+    ' added: \\$',
+    '^(Automatic late fees|Online payments) turned ',
+    '^Autopay of .+ turned off$',
+  ].join('|'),
+);
 
 /**
  * What stands in the history of leases, oldest first. What is said about money has to be kept for

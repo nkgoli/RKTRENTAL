@@ -1,6 +1,6 @@
-import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import {
   askAboutAccounts,
   loseAccount,
@@ -22,7 +22,7 @@ const back = { again: 'https://rent.example.com/again', done: 'https://rent.exam
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'a landlord’s own account at Stripe (PostgreSQL)',
   () => {
-    const client = new PrismaClient();
+    const client = connect();
     const made: string[] = [];
     let stripe: StripeStandIn;
     beforeAll(async () => {

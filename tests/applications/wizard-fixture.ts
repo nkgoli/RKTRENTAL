@@ -1,11 +1,11 @@
-import { PrismaClient } from '@prisma/client';
+import { connect } from '../../src/lib/db/connect';
 import { tenantLifecycleFixture } from '../tenants/lifecycle-fixture';
 import { promoteApplication } from '../../src/lib/applications/promotion';
 
 /** Synthetic collision: the promoted contact changed email; a different tenant has the old one. */
 export async function applicantWizardFixture(width: number) {
   const base = await tenantLifecycleFixture(width);
-  const client = new PrismaClient();
+  const client = connect();
   const organizationId = 'seed-rocket-rental';
   const promoted = await promoteApplication(
     { organizationId, role: 'MANAGER', subjectId: 'seed-jordan-mills' },

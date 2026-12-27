@@ -1,6 +1,7 @@
-import { PrismaClient, type Prisma } from '@prisma/client';
+import type { PrismaClient, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { applyPaymentWebhook, lockLedger } from '@/lib/ledger';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
 import { loadTenantPayView, payRent } from '@/lib/tenant-pay';
@@ -64,7 +65,7 @@ type How = {
 
 /** Nobody pays for the same rent twice: not again, not with a roommate, not in another window. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('paying once (PostgreSQL)', () => {
-  const client = new PrismaClient();
+  const client = connect();
   const now = new Date('2026-12-20T15:00:00Z');
   const RENT = 185_000;
   const HALF = RENT / 2;

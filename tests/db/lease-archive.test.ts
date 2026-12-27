@@ -1,10 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PrismaClient, type User } from '@prisma/client';
+import type { PrismaClient, User } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { db } from '@/lib/db/client';
 import { createSessionToken, type AuthSession } from '@/lib/auth/session';
+import { connect } from '@/lib/db/connect';
 import { emptyDraft } from '@/lib/lease-create/types';
 import { createLeaseFromWizard, createRenewalFromWizard } from '@/lib/lease-create/service';
 import { renewalDefaults } from '@/lib/lease-create/start';
@@ -82,7 +83,7 @@ async function embeddedSnapshot(bytes: Uint8Array) {
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'signed agreement archival and document access (real PostgreSQL)',
   () => {
-    const client = new PrismaClient();
+    const client = connect();
     let storage: FaultStorage;
 
     beforeAll(async () => {

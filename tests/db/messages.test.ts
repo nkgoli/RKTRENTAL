@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import sharp from 'sharp';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { Person } from '@/lib/auth/person';
+import { connect } from '@/lib/db/connect';
 import { loadPeople, loadThread, loadWaiting, unreadCount } from '@/lib/messages/load';
 import { householdsIn, keepUnread, markSeen, mayWrite, sendMessage } from '@/lib/messages/store';
 import { messageLandlord, type MessageLandlord } from './message-landlord';
@@ -14,7 +15,7 @@ const PDF = new TextEncoder().encode('%PDF-1.4\n%%EOF\n');
 const GONE = 'This is gone. Reload the page.';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('messages', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
   const check = (
     title: string,

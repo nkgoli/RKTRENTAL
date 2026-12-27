@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createRecoveryStore, resetPassword, sendPasswordRecovery } from '@/lib/auth/recovery';
 import { createRecoveryToken } from '@/lib/auth/recovery-token';
 import { hashPassword, verifyPasswordHash } from '@/lib/auth/password';
 import { hydrateCurrentSession } from '@/lib/auth/server-session';
+import { connect } from '@/lib/db/connect';
 import { sendMail } from '@/lib/mail/send';
 
 const url = process.env.AUTH_RECOVERY_DATABASE_URL;
 const organizationId = `auth-recovery-test-${randomUUID()}`;
 const secret = 'isolated-test-reset-secret-at-least-32-characters';
-const client = url ? new PrismaClient({ datasourceUrl: url }) : null;
+const client = url ? connect(url) : null;
 
 describe.runIf(Boolean(url))('password recovery in isolated PostgreSQL fixtures', () => {
   afterAll(async () => {

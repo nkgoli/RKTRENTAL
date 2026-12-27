@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { connect } from '../../src/lib/db/connect';
 import { needsThrowawayDatabase } from '../throwaway-database';
 
 /** A fresh applicant and vacant unit; never reuse or modify the seeded tenant contacts. */
 export async function tenantLifecycleFixture(width: number) {
   needsThrowawayDatabase();
 
-  const client = new PrismaClient();
+  const client = connect();
   const organizationId = 'seed-rocket-rental';
   const propertyId = 'seed-property-maple';
   const suffix = randomUUID();

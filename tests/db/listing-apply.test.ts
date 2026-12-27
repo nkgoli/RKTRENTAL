@@ -1,7 +1,8 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { FROM_LISTING, tokenHash } from '@/lib/applications/invitation-policy';
 import { completeInvitation, getApplicantInvitation } from '@/lib/applications/invitations';
+import { connect } from '@/lib/db/connect';
 import { invitePerson } from '@/lib/leasing/invite';
 import { loadLeasing } from '@/lib/leasing/load';
 import { applicantMail, applyMode, sendApplyLink } from '@/lib/listings/apply';
@@ -27,7 +28,7 @@ const grace = { name: 'Grace Turner', email: 'grace@example.com' };
 const DAY = 86_400_000;
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applying by a page (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   type At = ListingLandlord & {

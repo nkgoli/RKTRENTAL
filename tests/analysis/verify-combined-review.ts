@@ -1,15 +1,14 @@
 /** Read-only verification of this Task's isolated runtime; data stays on disk. */
-import { PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { PayloadSchema, calculatePayload } from '../../src/lib/analysis';
+import { connect } from '../../src/lib/db/connect';
 
-const db = new PrismaClient({
-  datasourceUrl:
-    'postgresql://roi_review:roi_review@127.0.0.1:55568/combined_analysis_review?schema=public',
-});
+const db = connect(
+  'postgresql://roi_review:roi_review@127.0.0.1:55568/combined_analysis_review?schema=public',
+);
 const directory = path.resolve('.data/combined-analysis-review');
 const baselineFile = path.join(directory, 'verification-baseline.json');
 const hash = (data: unknown) => createHash('sha256').update(JSON.stringify(data)).digest('hex');

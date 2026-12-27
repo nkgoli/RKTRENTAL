@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { connect } from '@/lib/db/connect';
 import { ExpenseError, type ExpenseInput } from '@/lib/expenses/core';
 import {
   countExpenses,
@@ -20,7 +21,7 @@ const everything = { skip: 0, take: 100 };
 
 /** Run after db:migrate with RUN_DB_INTEGRATION=1 and DATABASE_URL set. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('expenses', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   /** Two landlords; the one this is about has two properties and one that is archived. */

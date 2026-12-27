@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { connect } from '../../src/lib/db/connect';
 import { usd } from '../../src/lib/homes/look';
 import { office, PASSWORD } from '../homes/office';
 import { fits, seen, signInTo } from '../lease-create/editor';
 
 /** What a landlord does with a year for the tax return: look, enter what is missing, take it along. */
-const db = new PrismaClient();
+const db = connect();
 test.afterAll(() => db.$disconnect());
 
 const beside = (page: Page, name: string) => page.getByRole('complementary', { name });

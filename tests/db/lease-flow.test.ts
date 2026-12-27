@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import { connect } from '@/lib/db/connect';
 import { getLeaseSignStatus, sendLeaseForSignature, signingProblem } from '@/lib/esign/service';
 import { deleteLeaseDraft } from '@/lib/lease-create/delete-draft';
 import { settle } from '@/lib/lease-create/draft-model';
@@ -24,7 +24,7 @@ import { notesOn } from './notes';
 import { rolledBack } from './rolled-back';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('from a draft to a sent lease', () => {
-  const database = new PrismaClient();
+  const database = connect();
   let client = database;
   const check = (name: string, run: () => Promise<void>) =>
     it(name, () =>

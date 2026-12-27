@@ -1,12 +1,11 @@
 ﻿/** Optional, explicit fixture for the isolated review runtime; never targets user data. */
-import { PrismaClient } from '@prisma/client';
 import { analysisService } from '../../src/lib/analysis/service';
+import { connect } from '../../src/lib/db/connect';
 import { mapleCourt, mapleOptions } from '../roi/fixtures/maple-court';
 import { DraftInputSchema, type AnalysisPayload } from '../../src/lib/analysis';
-const db = new PrismaClient({
-  datasourceUrl:
-    'postgresql://roi_review:roi_review@127.0.0.1:55568/combined_analysis_review?schema=public',
-});
+const db = connect(
+  'postgresql://roi_review:roi_review@127.0.0.1:55568/combined_analysis_review?schema=public',
+);
 async function main() {
   try {
     const service = analysisService({ organizationId: 'seed-rocket-rental', role: 'MANAGER' }, db);

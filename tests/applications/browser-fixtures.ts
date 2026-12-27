@@ -1,8 +1,8 @@
 /** Synthetic fixtures for configured-browser checks. Never run against a shared or live database. */
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { createInvitation } from '@/lib/applications/invitations';
 import { invitationLink } from '@/lib/applications/invitation-policy';
+import { connect } from '@/lib/db/connect';
 
 async function main() {
   const url = new URL(process.env.DATABASE_URL ?? '');
@@ -12,7 +12,7 @@ async function main() {
     !['localhost', '127.0.0.1'].includes(url.hostname)
   )
     throw new Error('Explicit isolated local sandbox required.');
-  const client = new PrismaClient();
+  const client = connect();
   const organizationId = 'seed-rocket-rental';
   const actor = { organizationId, subjectId: 'seed-user-jordan', role: 'MANAGER' as const };
   try {

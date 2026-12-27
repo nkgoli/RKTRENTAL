@@ -1,7 +1,8 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forMonth, inShort, tenantAutopays } from '@/lib/autopay/office';
 import { stopAutopay } from '@/lib/autopay/settings';
+import { connect } from '@/lib/db/connect';
 import { loadHomes } from '@/lib/homes/load';
 import { allHomes } from '@/lib/homes/look';
 import { organizationTenants } from '@/lib/tenants/queries';
@@ -37,7 +38,7 @@ async function landlord(client: PrismaClient) {
 }
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what managers see of autopay', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   beforeEach(() => vi.stubEnv('ROCKETRENTAL_SANDBOX', 'true'));
   afterEach(() => vi.unstubAllEnvs());
   afterAll(() => prisma.$disconnect());

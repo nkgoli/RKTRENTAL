@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { allHomes } from '@/lib/homes/look';
 import { loadHomes } from '@/lib/homes/load';
 import { manager } from '../support/team';
@@ -10,7 +11,7 @@ import { rolledBack } from './rolled-back';
 const now = new Date('2026-12-24T15:00:00.000Z');
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   const from = (startDate: string, endDate: string, over: object = {}) =>

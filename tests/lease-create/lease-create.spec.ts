@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 import { inputDate, longDate, sampleLease } from '../support/sample-lease';
 import {
   addTenant,
@@ -65,7 +65,7 @@ test('a lease is written, left, resumed, sent, and signed by both sides', async 
   browser,
 }) => {
   test.setTimeout(120_000);
-  const client = new PrismaClient();
+  const client = connect();
   const { organizationId } = await client.unit.findUniqueOrThrow({ where: { id: unitId } });
   const { id: userId } = await client.user.create({
     data: {
@@ -346,7 +346,7 @@ test('a draft is deleted from its page', async ({ page }) => {
   await asked.getByRole('button', { name: 'Delete draft' }).click();
   await expect(page).toHaveURL(new RegExp(`/leasing\\?home=${unitId}$`));
   await expect(page.getByText('Draft lease deleted.')).toBeVisible();
-  const client = new PrismaClient();
+  const client = connect();
   expect(await client.lease.findUnique({ where: { id } })).toBeNull();
   await client.$disconnect();
 });

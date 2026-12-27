@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { PrismaClient, type User } from '@prisma/client';
+import type { User } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { db } from '@/lib/db/client';
+import { connect } from '@/lib/db/connect';
 import { emptyDraft } from '@/lib/lease-create/types';
 import { createLeaseFromWizard, createRenewalFromWizard } from '@/lib/lease-create/service';
 import { renewalDefaults } from '@/lib/lease-create/start';
@@ -36,7 +37,7 @@ vi.mock('next/server', async (original) => ({
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'durable authenticated individual lease signing (real PostgreSQL)',
   () => {
-    const client = new PrismaClient();
+    const client = connect();
     beforeAll(async () => {
       // Refuse to write fixtures anywhere except the explicitly designated disposable cluster.
       const rows =

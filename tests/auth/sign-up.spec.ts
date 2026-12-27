@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
+import { connect } from '../../src/lib/db/connect';
 import { fits, ready, seen } from '../lease-create/editor';
 
 /** A landlord nobody knows yet opens an account, all the way to their first home and tenants. */
 
-const client = new PrismaClient();
+const client = connect();
 test.afterAll(() => client.$disconnect());
 
 const PASSWORD = 'ErinDemo#2026-first';

@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { leaseTerms } from '@/lib/ledger';
 import { setupKey } from '@/lib/ledger/lease-setup';
 import { chargeFrom } from '@/lib/leases/monthly';
@@ -13,7 +14,7 @@ const now = new Date('2026-12-22T15:00:00.000Z');
 const day = (date: Date) => date.toISOString().slice(0, 10);
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases entered after they began', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   /** Entered in December, for somebody who moved in on another day. */

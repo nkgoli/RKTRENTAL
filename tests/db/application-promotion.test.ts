@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PrismaClient, type ApplicationStatus } from '@prisma/client';
+import type { ApplicationStatus } from '@prisma/client';
 import { promoteApplication } from '@/lib/applications/promotion';
 import { createInvitation, completeInvitation } from '@/lib/applications/invitations';
 import { invitationLink } from '@/lib/applications/invitation-policy';
+import { connect } from '@/lib/db/connect';
 import { createTenant, updateTenant } from '@/lib/tenants/service';
 import { leasesDb } from '@/lib/leases/queries';
 import { organizationTenants } from '@/lib/tenants/queries';
@@ -11,7 +12,7 @@ import { organizationTenants } from '@/lib/tenants/queries';
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'approved applicant promotion database contract',
   () => {
-    const client = new PrismaClient();
+    const client = connect();
     const org = `promotion-${randomUUID()}`,
       other = `${org}-other`;
     const actor = { organizationId: org, role: 'MANAGER' as const, subjectId: 'synthetic-manager' };

@@ -61,6 +61,17 @@ database it can create tables in. Migrations live in `prisma/migrations/` and
 are applied with `prisma migrate deploy`; there is no destructive step. Back
 up the database before each release and restore-test the backup periodically.
 
+If the database is on another computer, add `sslmode=verify-full` to
+`DATABASE_URL`. The app then encrypts what it sends there and checks the
+server's certificate. Some providers sign their certificates themselves: add
+the file with theirs, `&sslrootcert=/path/to/ca.pem`. `sslmode=no-verify`
+encrypts without checking. Without `sslmode` nothing is encrypted, and the
+server says so when it starts.
+
+The address can also say how many connections the app may open and how many
+seconds it waits for a free one: `connection_limit=10&pool_timeout=10`, which is
+what it does by itself.
+
 For local development you can skip external Postgres entirely: `npm run
 db:local` runs an embedded Postgres whose data persists in
 `prisma/.local-postgres/`. The preview launcher applies pending migrations to

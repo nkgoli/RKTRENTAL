@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import { connect } from '../../src/lib/db/connect';
 import { propertiesDb } from '../../src/lib/properties/data';
 import { analysisService } from '../../src/lib/analysis/service';
 import { loadSeedRoiInputs, seedRoiInputs } from '../../prisma/seed-roi-inputs';
@@ -7,7 +7,7 @@ import { demoOrganizationId } from '../../prisma/roi-examples';
 
 // Run through tests/analysis/property-inputs-runtime.mjs (isolated embedded PostgreSQL only).
 describe.skipIf(process.env.RUN_ANALYSIS_DB !== '1')('demo provenance persistence', () => {
-  const db = new PrismaClient();
+  const db = connect();
   const [maple, harbor, cedar, elm] = seedRoiInputs();
   const read = (id: string) =>
     db.property.findUniqueOrThrow({ where: { id }, include: { roiProvenance: true } });

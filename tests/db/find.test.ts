@@ -1,5 +1,5 @@
-import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { search } from '@/lib/find/search';
 import type { Area } from '@/lib/auth/areas';
 import { helper, manager } from '../support/team';
@@ -9,7 +9,7 @@ import { rolledBack } from './rolled-back';
 const now = new Date('2026-12-24T15:00:00.000Z');
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('Find (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   it('finds people, homes and files by any of their words, and only this landlord’s', () =>

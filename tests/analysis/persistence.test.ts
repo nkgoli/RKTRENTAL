@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { analysisService } from '../../src/lib/analysis/service';
 import { calculatePayload } from '../../src/lib/analysis/contract';
+import { connect } from '../../src/lib/db/connect';
 import { payload } from './fixture';
 import { applyScenarios, scenarioExamples } from '../../src/lib/analysis/scenarios';
 
 describe.skipIf(process.env.RUN_ANALYSIS_DB !== '1')(
   'isolated analysis persistence and authorization',
   () => {
-    const db = new PrismaClient();
+    const db = connect();
     const a = analysisService({ organizationId: 'analysis-a', role: 'MANAGER' }, db);
     const b = analysisService({ organizationId: 'analysis-b', role: 'MANAGER' }, db);
     beforeAll(async () => {

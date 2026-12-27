@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { loadPaymentsOverview, runOwnerPayouts, setupKey } from '@/lib/ledger';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
 import { organizationTenants } from '@/lib/tenants/queries';
@@ -9,7 +10,7 @@ import { rolledBack } from './rolled-back';
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('rent roll (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   /** One home per lease: rent on the 1st, five days of grace, charged for November and December. */

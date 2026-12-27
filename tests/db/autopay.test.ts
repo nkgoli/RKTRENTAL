@@ -1,4 +1,4 @@
-import { PrismaClient, type Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   setAutopay,
@@ -7,6 +7,7 @@ import {
   type AutopayError,
 } from '@/lib/autopay/settings';
 import { takeAutopay } from '@/lib/autopay/take';
+import { connect } from '@/lib/db/connect';
 import { applyPaymentWebhook } from '@/lib/ledger';
 import { addLateFees, setLateFees } from '@/lib/ledger/automatic-fees';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
@@ -16,7 +17,7 @@ import { d } from './landlord';
 import { rolledBack } from './rolled-back';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('autopay (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterEach(() => vi.unstubAllEnvs());
   afterAll(() => prisma.$disconnect());
 

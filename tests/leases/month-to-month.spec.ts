@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { PrismaClient, type Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 import { createHome } from '../db/home';
 import { fits, openLease, seen, signInTo } from '../lease-create/editor';
 
 /** Leases that go on after their end date: kept, charged, renewed and ended. */
 
-const client = new PrismaClient();
+const client = connect();
 test.afterAll(() => client.$disconnect());
 
 const PASSWORD = { manager: 'MorganDemo#2026', tenant: 'TomDemo#2026' };

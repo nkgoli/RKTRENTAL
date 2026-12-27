@@ -1,7 +1,7 @@
-import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadAutopay } from '@/lib/autopay/load';
 import { takeAutopay } from '@/lib/autopay/take';
+import { connect } from '@/lib/db/connect';
 import { addMethodPage, savedMethods } from '@/lib/payments/methods';
 import { providerBehind, providerOf } from '@/lib/payments/provider';
 import {
@@ -19,7 +19,7 @@ const now = new Date('2026-12-05T15:00:00Z');
 const dates = { startDate: d('2026-12-01'), endDate: d('2027-11-30') };
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('cards (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   it('cost a tenant what the state of the home allows, and only credit cards do', () =>

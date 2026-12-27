@@ -1,12 +1,12 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 import { nextLeaseStart } from '../../src/lib/leases/core';
 import { office, PASSWORD } from '../homes/office';
 import { fits, ready, saved, seen, signInTo } from '../lease-create/editor';
 
 /** From a home without tenants to its next lease, and from a lease that ends to the next one. */
-const db = new PrismaClient();
+const db = connect();
 test.afterAll(() => db.$disconnect());
 
 const beside = (page: Page, no: string) =>

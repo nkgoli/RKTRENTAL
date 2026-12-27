@@ -63,10 +63,13 @@ All notable changes to RocketRental. This project uses semantic versioning.
 ### Security updates
 
 - Next.js 15.5.31 closes a critical hole in its image feature. The app shows no pictures through it, but Next.js serves it anyway.
-- PostCSS, axios, follow-redirects, semver and the tools for development and tests are up to date too. `npm audit` lists 5 known problems instead of 20, and none of them is critical. Those 5, in Prisma and Zod, need new major versions.
+- Prisma 7 and Zod 4 close the last five known problems: `npm audit` finds none any more. There were 20.
+- PostCSS, axios, follow-redirects, semver and the tools for development and tests are up to date too.
 
 ### Deployment
 
+- **A database on another computer:** add `sslmode=verify-full` to `DATABASE_URL`. Prisma 7 encrypts the connection only if the address says so, and Prisma 6 did it by itself. The server says so when it starts without. See `docs/deployment.md`.
+- Prisma's own commands read the database's address from `prisma.config.ts` now, and `.env` still works.
 - The Docker image builds again. Installing the packages needs the database schema, which was copied in too late.
 
 ### Tenants who have a lease already

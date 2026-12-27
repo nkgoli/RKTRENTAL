@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { applyPaymentWebhook, refundPayment } from '@/lib/ledger';
 import { loadPropertyLedger } from '@/lib/ledger/property-ledger';
 import { addMethodPage, keepAddedMethod, removeMethod, savedMethods } from '@/lib/payments/methods';
@@ -31,7 +32,7 @@ async function renter(client: PrismaClient) {
 }
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('payment methods (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterEach(() => vi.unstubAllEnvs());
   afterAll(() => prisma.$disconnect());
 

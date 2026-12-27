@@ -1,6 +1,6 @@
-import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { applyPaymentWebhook } from '@/lib/ledger';
 import { askAboutPayments, settleUnanswered } from '@/lib/ledger/unanswered';
 import { toAskFor } from '@/lib/payments/online';
@@ -27,7 +27,7 @@ class Bank extends MockPaymentsProvider {
 
 /** Rent is never stuck behind a bank payment whose answer got lost. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('bank payments (PostgreSQL)', () => {
-  const client = new PrismaClient();
+  const client = connect();
   const now = new Date('2026-12-20T15:00:00Z');
   const RENT = 185_000;
   const landlords: string[] = [];

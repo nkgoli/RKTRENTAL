@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { FROM_LISTING } from '@/lib/applications/invitation-policy';
+import { connect } from '@/lib/db/connect';
 import { chooseApplicant, saveRules } from '@/lib/leasing/applicants';
 import type { MailChannel, OpenChannel } from '@/lib/mail/channel';
 import type { ReminderTransport } from '@/lib/notifications/reminder-transport';
@@ -42,7 +43,7 @@ function server() {
 const OFF: MailChannel = { mode: 'off', reason: 'Email isn’t set up.' };
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('declining applicants (PostgreSQL)', () => {
-  const database = new PrismaClient();
+  const database = connect();
   afterAll(() => database.$disconnect());
 
   async function landlord(client: PrismaClient, home?: Parameters<typeof appliedTo>[2]) {

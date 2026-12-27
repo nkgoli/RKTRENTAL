@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import { connect } from '../../src/lib/db/connect';
 import { parsePropertyInput } from '../../src/lib/properties/validation';
 import { parseRoiInputs, type PropertyRoiInputs } from '../../src/lib/properties/roi-inputs';
 import { propertiesDb } from '../../src/lib/properties/data';
@@ -65,7 +65,7 @@ describe('optional property ROI parsing', () => {
 });
 
 describe.skipIf(process.env.RUN_ANALYSIS_DB !== '1')('property ROI database round trips', () => {
-  const db = new PrismaClient();
+  const db = connect();
   const properties = propertiesDb('roi-input-a', db);
   const analysis = analysisService({ organizationId: 'roi-input-a', role: 'MANAGER' }, db);
   const foreign = propertiesDb('roi-input-b', db);

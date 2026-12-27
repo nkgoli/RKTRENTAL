@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
 import { rentState } from '@/lib/tenant-pay';
 import { loadTenantPayView, payRent } from '@/lib/tenant-pay/service';
@@ -10,7 +10,7 @@ const day = (value: string) => new Date(`${value}T00:00:00Z`);
 
 /** Somebody who is paid up can pay the next rent early. It has to be the rent the lease asks for. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the next rent (PostgreSQL)', () => {
-  const client = new PrismaClient();
+  const client = connect();
   const organizationId = `next-rent-${randomUUID()}`;
   let propertyId = '';
 

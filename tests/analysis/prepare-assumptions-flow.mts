@@ -1,15 +1,15 @@
 // Prepares an ISOLATED database for assumptions-flow-runtime.mjs: a READY analysis, a saved
 // DRAFT with a scenario, and a property whose rent and insurance are unknown.
 // node --import ./prisma/os-userinfo.mjs --import tsx tests/analysis/prepare-assumptions-flow.mts <dbPort> <ready> <draft> <missing>
-import { PrismaClient } from '@prisma/client';
 import { analysisService } from '@/lib/analysis/service';
+import { connect } from '@/lib/db/connect';
 import { propertiesDb } from '@/lib/properties/data';
 
 const [port, ready, draft, missing] = process.argv.slice(2);
 if (!port || ['5433', '5434'].includes(port)) throw Error('Isolated database port required.');
-const db = new PrismaClient({
-  datasourceUrl: `postgresql://rocketrental:rocketrental@localhost:${port}/rocketrental?schema=public`,
-});
+const db = connect(
+  `postgresql://rocketrental:rocketrental@localhost:${port}/rocketrental?schema=public`,
+);
 const organizationId = 'seed-rocket-rental';
 const analysis = analysisService({ organizationId, role: 'MANAGER' }, db);
 try {

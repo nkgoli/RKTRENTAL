@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/webhooks/[provider]/route';
+import { connect } from '@/lib/db/connect';
 import { sandboxReport } from '@/lib/providers/mock';
 import { createLandlord, d } from './landlord';
 
@@ -9,7 +9,7 @@ const secret = 'webhook-test-secret';
 
 /** Messages from the practice payment and screening provider, through the address they are sent to. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('provider messages', () => {
-  const client = new PrismaClient();
+  const client = connect();
   const id = randomUUID();
   let organizationId: string;
   let applicationId: string;

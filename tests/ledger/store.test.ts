@@ -1,6 +1,6 @@
-import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { connect } from '../../src/lib/db/connect';
 import {
   applyLateFee,
   applyPaymentWebhook,
@@ -37,7 +37,7 @@ describe('a report from the test provider', () => {
 });
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('ledger store (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   const org = `test-ledger-${randomUUID()}`;
   const provider = new MockPaymentsProvider();
 

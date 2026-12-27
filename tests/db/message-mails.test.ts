@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import type { OpenChannel } from '@/lib/mail/channel';
 import { markSeen } from '@/lib/messages/store';
 import { loadThread } from '@/lib/messages/load';
@@ -24,7 +25,7 @@ function server() {
 }
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about messages', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
   type Office = MessageLandlord & {
     /** Sends what is due so many minutes after `now`, and says what has arrived. */

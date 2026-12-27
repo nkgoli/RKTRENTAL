@@ -2,12 +2,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 
 const url = new URL(process.env.DATABASE_URL ?? '');
 assert(['127.0.0.1', 'localhost'].includes(url.hostname));
 assert.equal(url.port, '55438');
-const db = new PrismaClient();
+const db = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 const mode = process.argv[2];
 const file = '.orchestra/task-c0e3b203-before.json';
 try {

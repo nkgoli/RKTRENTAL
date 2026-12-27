@@ -3,13 +3,16 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 
 const directory = path.resolve('.data/rent-selector-review');
 const baselineFile = path.join(directory, 'verification-baseline.json');
 const db = new PrismaClient({
-  datasourceUrl:
-    'postgresql://selector_review:selector_review@127.0.0.1:55572/rent_selector_review?schema=public',
+  adapter: new PrismaPg({
+    connectionString:
+      'postgresql://selector_review:selector_review@127.0.0.1:55572/rent_selector_review?schema=public',
+  }),
 });
 try {
   const [identity] = await db.$queryRaw`

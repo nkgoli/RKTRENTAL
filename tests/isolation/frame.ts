@@ -3,13 +3,15 @@ import { createHash } from 'node:crypto';
 import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { Prisma, PrismaClient } from '@prisma/client';
+import type { PrismaClient, Prisma } from '@prisma/client';
+import { vi } from 'vitest';
 import {
   createSessionToken,
   SESSION_COOKIE,
   verifySessionToken,
   type AuthRole,
 } from '@/lib/auth/session';
+import { connect } from '@/lib/db/connect';
 import { secretsIn, secretsOf, sumsOf, TABLES } from './secrets';
 
 /**
@@ -53,12 +55,22 @@ function inTurn<T>(work: Work<T>): Promise<T> {
   return turn;
 }
 
+let began = 0;
+let trying = false;
+/** While the clock is stopped, setting up moves it on, so that what came last is also the newest. */
+function moment() {
+  if (!trying && vi.isFakeTimers()) vi.setSystemTime(Date.now() + 1);
+}
+
 const READS = /^(find|count|aggregate|groupBy)/;
 /** Like Prisma's own, a call that starts once somebody waits for it. */
 function call(work: Work, reads: boolean): Call {
   const inside = running.getStore();
   let started: Promise<unknown> | undefined;
-  const start = () => (started ??= inside ? work() : inTurn(reads ? work : () => undoable(work)));
+  const start = () => {
+    if (!started && !reads) moment();
+    return (started ??= inside ? work() : inTurn(reads ? work : () => undoable(work)));
+  };
   const lazy = {
     [RUN]: work,
     then: (done: never, failed: never) => start().then(done, failed),
@@ -190,6 +202,7 @@ export async function attempt(
   what: Work,
   landlords: string[],
 ): Promise<Outcome> {
+  trying = true;
   await signIn(as);
   const token = jar.get(SESSION_COOKIE);
   const before = await picture(landlords);
@@ -228,6 +241,7 @@ export async function attempt(
         rowsNow.push(line);
   await sql('ROLLBACK TO SAVEPOINT attempt');
   if (changes.some((key) => key.includes(path.sep))) await putFilesBack();
+  trying = false;
   return { answer, crashed, changed, rowsNow: rowsNow.join('\n') };
 }
 
@@ -254,17 +268,19 @@ async function putFilesBack() {
   await cp(kept, files, { recursive: true });
 }
 
-/** From here on, what is on file is what every attempt starts with. */
+/** From here on, what is on file is what every attempt starts with, at the time it all began. */
 export async function keepFiles() {
+  if (vi.isFakeTimers()) vi.setSystemTime(began);
   await rm(kept, { recursive: true, force: true });
   await cp(files, kept, { recursive: true });
 }
 
-const database = new PrismaClient();
+const database = connect();
 let close = () => {};
 let closed: Promise<unknown> = Promise.resolve();
 
 export async function begin() {
+  began = Date.now();
   files = await mkdtemp(path.join(tmpdir(), 'landlords-'));
   kept = `${files}-kept`;
   process.env.STORAGE_LOCAL_DIR = files;

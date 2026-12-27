@@ -1,7 +1,7 @@
-import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { takeAutopay } from '@/lib/autopay/take';
+import { connect } from '@/lib/db/connect';
 import { refundPayment } from '@/lib/ledger';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
 import { askAboutMethods, savedMethods, unconfirmedMethods } from '@/lib/payments/methods';
@@ -21,7 +21,7 @@ const FEE = 5_365;
 
 /** Rent that is paid through Stripe, and what Stripe has to say about it later. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('rent through Stripe (PostgreSQL)', () => {
-  const client = new PrismaClient();
+  const client = connect();
   let stripe: StripeStandIn;
   let harbor: Awaited<ReturnType<typeof stripeLandlord>>;
   let clock = NOW;

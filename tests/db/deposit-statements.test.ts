@@ -1,8 +1,8 @@
 import type { PrismaClient as Client } from '@prisma/client';
-import { PrismaClient } from '@prisma/client';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, describe, expect, it } from 'vitest';
 import { addNote, addPhoto, addRoom } from '@/lib/condition/store';
+import { connect } from '@/lib/db/connect';
 import { previewLetter, reopenStatement, sendStatement } from '@/lib/deposits/send';
 import {
   changeDraft,
@@ -44,7 +44,7 @@ const SENT = 'This statement was sent. Reopen it first.';
 const ON_STATEMENT = 'This is on the deposit statement. Reopen it to change this.';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposit statements', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
   const check = (title: string, run: (h: StayLandlord, client: Client) => Promise<void>) =>
     it(title, () =>

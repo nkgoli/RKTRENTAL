@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient, type UserRole } from '@prisma/client';
+import type { UserRole } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { authenticateCredentials, CredentialAttemptLimiter } from '@/lib/auth/credentials';
 import { WrongPasswordError } from '@/lib/auth/first-password';
@@ -13,13 +13,14 @@ import {
   sendSignUp,
   SIGN_UP_TTL_MS,
 } from '@/lib/auth/sign-up';
+import { connect } from '@/lib/db/connect';
 import { rolledBack } from './rolled-back';
 
 const PASSWORD = 'the one long secret';
 const ORIGIN = 'https://rentals.example';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('an account of one’s own', () => {
-  const database = new PrismaClient();
+  const database = connect();
   let client = database;
   const check = (name: string, run: () => Promise<void>) =>
     it(name, () =>

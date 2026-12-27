@@ -1,9 +1,10 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { sendAutopayMails } from '@/lib/autopay/mail';
 import { runAutopay } from '@/lib/autopay/round';
 import { setAutopay, stopAutopay, type AutopayChoice } from '@/lib/autopay/settings';
+import { connect } from '@/lib/db/connect';
 import type { OpenChannel } from '@/lib/mail/channel';
 import { listNotices } from '@/lib/notifications/history';
 import { sendNotices } from '@/lib/notifications/run';
@@ -76,7 +77,7 @@ const subjects = (mails: Mail[]) =>
   mails.map(({ subject }) => subject.replace(/Maple Court · Unit \d+/, 'the home')).sort();
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterEach(() => vi.unstubAllEnvs());
   afterAll(() => prisma.$disconnect());
 

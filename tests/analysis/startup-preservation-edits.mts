@@ -2,15 +2,15 @@
 // through the app's own write paths, so a repeat start.ps1 can prove it never
 // reseeds, duplicates or overwrites them. Refuses the live 5433/5434 datasets.
 // node --import ./prisma/os-userinfo.mjs --import tsx tests/analysis/startup-preservation-edits.ts <dbPort>
-import { PrismaClient } from '@prisma/client';
 import { analysisService } from '@/lib/analysis/service';
+import { connect } from '@/lib/db/connect';
 import { propertiesDb } from '@/lib/properties/data';
 
 const port = process.argv[2];
 if (!port || ['5433', '5434'].includes(port)) throw Error('Isolated database port required.');
-const db = new PrismaClient({
-  datasourceUrl: `postgresql://rocketrental:rocketrental@localhost:${port}/rocketrental?schema=public`,
-});
+const db = connect(
+  `postgresql://rocketrental:rocketrental@localhost:${port}/rocketrental?schema=public`,
+);
 const org = 'seed-rocket-rental';
 try {
   const properties = propertiesDb(org, db);

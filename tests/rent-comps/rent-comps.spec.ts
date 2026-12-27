@@ -1,7 +1,7 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { connect } from '../../src/lib/db/connect';
 
-const prisma = new PrismaClient();
+const prisma = connect();
 const managerEmail = 'jordan.mills@rocketrental.example';
 const managerPassword = process.env.ROCKETRENTAL_DEMO_MANAGER_PASSWORD ?? 'JordanDemo#2026';
 const propertyId = 'seed-property-maple';

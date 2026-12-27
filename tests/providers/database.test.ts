@@ -1,9 +1,9 @@
-import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '../../src/lib/db/connect';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('provider persistence', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   const organizationId = `test-provider-${randomUUID()}`;
   afterAll(async () => {
     await prisma.organization.deleteMany({ where: { id: organizationId } });

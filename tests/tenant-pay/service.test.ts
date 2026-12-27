@@ -1,6 +1,6 @@
-import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { connect } from '../../src/lib/db/connect';
 import {
   applyPaymentWebhook,
   computeBalance,
@@ -18,7 +18,7 @@ import { createLandlord, d } from '../db/landlord';
  * RUN_DB_INTEGRATION=1 against a migrated, disposable database (DATABASE_URL).
  */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant pay (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   const org = `test-tenant-pay-${randomUUID()}`;
   const provider = new MockPaymentsProvider();
   const now = new Date('2026-10-14T15:00:00.000Z');

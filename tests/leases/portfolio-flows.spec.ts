@@ -1,5 +1,5 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { connect } from '../../src/lib/db/connect';
 import { editor, fits, signInTo } from '../lease-create/editor';
 import { days } from '../support/sample-lease';
 import { needsThrowawayDatabase } from '../throwaway-database';
@@ -8,7 +8,7 @@ import { needsThrowawayDatabase } from '../throwaway-database';
  * The lists of leases, all of them and those of one property or home. One home here has a lease that
  * ends soon, a draft and 22 past leases, and the other none.
  */
-const db = new PrismaClient();
+const db = connect();
 const property = 'lease-lists-property';
 const unit = 'lease-lists-unit';
 const emptyUnit = 'lease-lists-empty-unit';

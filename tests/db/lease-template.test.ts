@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { connect } from '@/lib/db/connect';
 import {
   chooseTemplates,
   createTemplate,
@@ -28,7 +29,7 @@ import {
 import { emptyDraft } from '@/lib/lease-create/types';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('lease template persistence', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   const organizations: string[] = [];
   const by = 'Jordan Mills';
 

@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { loadCollectionSeries } from '@/lib/returns/collected';
 import { changeCharge, removeCharge } from '@/lib/ledger/charges';
 import { applyLateFee, createCharge, leaseLedger, loadPaymentsOverview } from '@/lib/ledger';
@@ -45,7 +46,7 @@ async function unpaid(client: PrismaClient) {
 }
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('charges a manager changes', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   it('lowers one, keeps what it was, and says so on the lease', () =>

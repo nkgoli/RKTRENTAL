@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import {
   ensureRentCharges,
   loadPaymentsOverview,
@@ -23,7 +24,7 @@ const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const now = new Date('2026-12-22T15:00:00.000Z');
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('received payments (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   /** A home let to Dana since March; its rent is on the ledger from November on. */

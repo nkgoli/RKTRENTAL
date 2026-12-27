@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { collectionMonths, loadCollectionSeries } from '@/lib/returns/collected';
 import { applyLateFee, rentSchedules } from '@/lib/ledger';
 import { chargeFrom } from '@/lib/leases/monthly';
@@ -25,7 +26,7 @@ const now = new Date('2026-12-22T15:00:00.000Z');
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'a lease that goes on from month to month (PostgreSQL)',
   () => {
-    const prisma = new PrismaClient();
+    const prisma = connect();
     afterAll(() => prisma.$disconnect());
 
     const landlord = (client: PrismaClient) => createLandlord(client, now);
@@ -320,7 +321,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'the leases from before month to month was kept with them (PostgreSQL)',
   () => {
-    const prisma = new PrismaClient();
+    const prisma = connect();
     afterAll(() => prisma.$disconnect());
 
     const today = new Date();

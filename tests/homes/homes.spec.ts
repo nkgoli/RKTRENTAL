@@ -1,10 +1,10 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { connect } from '../../src/lib/db/connect';
 import { fits, seen, signInTo } from '../lease-create/editor';
 import { office, PASSWORD } from './office';
 
 /** The homes, and what is written down beside one of them. */
-const db = new PrismaClient();
+const db = connect();
 test.afterAll(() => db.$disconnect());
 
 const tile = (page: Page, name: RegExp) => page.getByRole('link', { name });

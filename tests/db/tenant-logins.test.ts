@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient, type UserRole } from '@prisma/client';
+import type { UserRole } from '@prisma/client';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acceptInvite,
@@ -16,6 +16,7 @@ import { emailIs } from '@/lib/auth/email';
 import { hashPassword } from '@/lib/auth/password';
 import { createRecoveryStore, sendPasswordRecovery } from '@/lib/auth/recovery';
 import { hydrateCurrentSession } from '@/lib/auth/server-session';
+import { connect } from '@/lib/db/connect';
 import type { OpenChannel } from '@/lib/mail/channel';
 import { updateTenant } from '@/lib/tenants/service';
 import { rolledBack } from './rolled-back';
@@ -28,7 +29,7 @@ const channel: OpenChannel = {
 };
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in PostgreSQL', () => {
-  const database = new PrismaClient();
+  const database = connect();
   let client = database;
   const check = (name: string, run: () => Promise<void>) =>
     it(name, () =>

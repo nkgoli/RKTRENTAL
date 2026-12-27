@@ -1,5 +1,5 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page, type Request } from '@playwright/test';
+import { connect } from '../../src/lib/db/connect';
 import { formatAddress } from '../../src/lib/properties/format';
 import { signInTo } from '../lease-create/editor';
 
@@ -12,7 +12,7 @@ import { signInTo } from '../lease-create/editor';
 // They open every property several times, which takes a while on a slow machine.
 test.setTimeout(90_000);
 
-const db = new PrismaClient();
+const db = connect();
 test.afterAll(() => db.$disconnect());
 
 type Place = { href: string; name: string; address: string };

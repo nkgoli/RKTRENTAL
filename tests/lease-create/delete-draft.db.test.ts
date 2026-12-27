@@ -1,6 +1,7 @@
 ﻿import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
+import { connect } from '@/lib/db/connect';
 import { deleteLeaseDraft, draftRenewalSources } from '@/lib/lease-create/delete-draft';
 import { saveLeaseDraft } from '@/lib/lease-create/drafts';
 import { STEP, emptyDraft } from '@/lib/lease-create/types';
@@ -11,7 +12,7 @@ import { activateLease, LeaseServiceError } from '@/lib/leases/service';
 const live = process.env.RUN_DB_INTEGRATION === '1' && Boolean(process.env.DATABASE_URL);
 
 describe.skipIf(!live)('draft lease deletion (database)', () => {
-  const db = new PrismaClient();
+  const db = connect();
   const suffix = randomUUID().slice(0, 8);
   const org = `test-draft-delete-${suffix}`;
   const otherOrg = `test-draft-delete-other-${suffix}`;

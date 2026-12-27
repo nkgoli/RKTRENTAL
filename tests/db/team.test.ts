@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient, type User, type UserRole } from '@prisma/client';
+import type { User, UserRole } from '@prisma/client';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acceptInvite,
@@ -11,6 +11,7 @@ import {
 import type { Access, Area } from '@/lib/auth/areas';
 import { leadsSomewhere, usersWith } from '@/lib/auth/logins';
 import { hydrateCurrentSession } from '@/lib/auth/server-session';
+import { connect } from '@/lib/db/connect';
 import type { OpenChannel } from '@/lib/mail/channel';
 import { teamToTell } from '@/lib/mail/team';
 import { listOwnerRows } from '@/lib/owners/service';
@@ -31,7 +32,7 @@ const channel: OpenChannel = {
 };
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the team in PostgreSQL', () => {
-  const database = new PrismaClient();
+  const database = connect();
   let client = database;
   const check = (name: string, run: () => Promise<void>) =>
     it(name, () =>

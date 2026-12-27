@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { roiExamples, loadRoiExamples, demoOrganizationId } from '../../prisma/roi-examples';
 import { calculatePayload, missingData } from '../../src/lib/analysis/contract';
 import { analysisService } from '../../src/lib/analysis/service';
+import { connect } from '../../src/lib/db/connect';
 
 it('reconciles fictional whole-property budgets and annuity payments independently', () => {
   const results = roiExamples().map((p) => {
@@ -33,7 +33,7 @@ describe.skipIf(process.env.RUN_ROI_DEMO_DB !== '1')('dedicated synthetic demo d
   it('preserves all existing data and edited analyses across repeated loads; selects and resumes', async () => {
     if (!process.env.DATABASE_URL?.includes(':55579/fictional_roi_demo'))
       throw Error('Dedicated demo runtime required');
-    const db = new PrismaClient();
+    const db = connect();
     try {
       const service = analysisService({ organizationId: demoOrganizationId, role: 'MANAGER' }, db);
       const original = await db.property.findMany({ orderBy: { id: 'asc' } });

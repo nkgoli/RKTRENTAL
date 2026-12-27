@@ -1,4 +1,5 @@
-import { PrismaClient, type LeaseStatus } from '@prisma/client';
+import type { LeaseStatus } from '@prisma/client';
+import { connect } from '../../src/lib/db/connect';
 import { days } from '../support/sample-lease';
 import { needsThrowawayDatabase } from '../throwaway-database';
 
@@ -7,7 +8,7 @@ import { needsThrowawayDatabase } from '../throwaway-database';
  * terms on one unit, an ended-only unit that still owes, and a terminated lease with only a
  * payment on record (credit). Everything lives under ids prefixed `ledger-review-`.
  */
-export const db = new PrismaClient();
+export const db = connect();
 export const organizationId = 'seed-rocket-rental';
 export const propertyId = 'ledger-review-property';
 export const unit = { terms: 'ledger-review-unit-terms', ended: 'ledger-review-unit-ended', credit: 'ledger-review-unit-credit' };

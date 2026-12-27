@@ -6,7 +6,8 @@ when connecting to another database. Leave optional provider keys empty until
 you have test credentials; keep real secrets in your deployment secret store.
 
 ```dotenv
-# Connection to the bundled local PostgreSQL database; replace for external DBs.
+# Connection to the bundled local PostgreSQL database; replace for external DBs. One on another
+# computer needs &sslmode=verify-full at the end: see docs/deployment.md.
 DATABASE_URL="postgresql://rocketrental:rocketrental@localhost:5432/rocketrental?schema=public"
 # Port used by the bundled local PostgreSQL server; keep it aligned with DATABASE_URL.
 ROCKETRENTAL_DB_PORT=5432

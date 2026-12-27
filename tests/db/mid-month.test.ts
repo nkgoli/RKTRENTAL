@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { PrismaClient, type Prisma } from '@prisma/client';
+import type { PrismaClient, Prisma } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { renewalDraft } from '@/lib/lease-create/start';
 import { applyLateFee } from '@/lib/ledger';
 import { recordNotice } from '@/lib/leases/events';
@@ -19,7 +20,7 @@ const iso = (date: Date) => date.toISOString().slice(0, 10);
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'a lease that ends in the middle of a month (PostgreSQL)',
   () => {
-    const prisma = new PrismaClient();
+    const prisma = connect();
     afterAll(() => prisma.$disconnect());
 
     type Lease = Partial<Prisma.LeaseUncheckedCreateInput>;

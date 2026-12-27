@@ -1,11 +1,11 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { connect } from '../../src/lib/db/connect';
 import { days, monthName, sampleLease, shortDate } from '../support/sample-lease';
 
 /**
  * Tenant home and lease at phone width (390px) against the seeded demo database (Alex Rivera).
  */
-const prisma = new PrismaClient();
+const prisma = connect();
 test.use({ viewport: { width: 390, height: 844 } });
 test.afterAll(async () => prisma.$disconnect());
 

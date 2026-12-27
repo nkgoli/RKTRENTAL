@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { chooseApplicant, saveRules } from '@/lib/leasing/applicants';
 import { loadLeasing } from '@/lib/leasing/load';
 import { rowOf } from '@/lib/leasing/steps';
@@ -12,7 +13,7 @@ import { rolledBack } from './rolled-back';
 const now = new Date('2026-12-24T15:00:00.000Z');
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leasing (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   const test = (

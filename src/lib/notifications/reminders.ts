@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { collided } from '@/lib/db/collided';
 import { agreementText } from '@/lib/leases/core';
 import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
@@ -33,12 +34,8 @@ async function transaction<T>(client: PrismaClient, work: (tx: Tx) => Promise<T>
     try {
       return await client.$transaction(work, { isolationLevel: 'Serializable', timeout: 10_000 });
     } catch (e) {
-      if (
-        retry >= 3 ||
-        !(e instanceof Prisma.PrismaClientKnownRequestError) ||
-        !['P2034', 'P2002'].includes(e.code)
-      )
-        throw e;
+      const taken = e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+      if (retry >= 3 || !(taken || collided(e))) throw e;
     }
   }
 }

@@ -1,7 +1,7 @@
 import type { PrismaClient as Client } from '@prisma/client';
-import { PrismaClient } from '@prisma/client';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startReport } from '@/lib/condition/store';
+import { connect } from '@/lib/db/connect';
 import { depositLines, depositOf, loadDeposit, loadTenantDeposit } from '@/lib/deposits/load';
 import { remindOfDeposits, tellStatement } from '@/lib/deposits/news';
 import { reopenStatement, sendStatement } from '@/lib/deposits/send';
@@ -32,7 +32,7 @@ const later = (days: number, from = now) => new Date(from.getTime() + days * 86_
 const env = { ROCKETRENTAL_SANDBOX: 'true', PORT: '3111' };
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('who hears of a deposit', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
   const check = (title: string, run: (h: StayLandlord, client: Client) => Promise<void>) =>
     it(title, () =>

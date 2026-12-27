@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 import { createDraft, createHome } from '../db/home';
 import { fits, ready, seen, sign, signInTo } from '../lease-create/editor';
 import { choosePassword, desktop, device, openEmail, phone } from './by-email';
 
 /** Logins and leases by email, as a sandbox has them: nothing leaves, every email can be opened. */
 
-const client = new PrismaClient();
+const client = connect();
 test.afterAll(() => client.$disconnect());
 
 const PASSWORD = { manager: 'MorganDemo#2026', owner: 'OliveDemo#2026', tenant: 'NiaDemo#2026' };

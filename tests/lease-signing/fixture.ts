@@ -1,15 +1,15 @@
 /** Synthetic, retained UI fixture. Refuses any cluster outside this checkout's test directory. */
-import { PrismaClient } from '@prisma/client';
 import { resolve } from 'node:path';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 import { emptyDraft, STEP } from '../../src/lib/lease-create/types';
 import { saveLeaseDraft } from '../../src/lib/lease-create/drafts';
 import { createPrismaFileService } from '../../src/lib/storage/service';
 import { PDFDocument } from 'pdf-lib';
 
 async function main() {
-  const client = new PrismaClient();
+  const client = connect();
   try {
     const rows =
       await client.$queryRawUnsafe<Array<{ data_directory: string }>>('SHOW data_directory');

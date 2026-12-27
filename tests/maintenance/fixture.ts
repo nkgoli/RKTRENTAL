@@ -1,6 +1,6 @@
-import { PrismaClient } from '@prisma/client';
 import { test } from '@playwright/test';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 
 export const email = 'maintenance-pages@example.test';
 export const password = 'MaintenanceTest#2026';
@@ -17,7 +17,7 @@ export const tenant = {
 /** An organization of its own, so these tests can add and cancel requests without side effects. */
 export function withMaintenanceAccount() {
   test.beforeAll(async () => {
-    const prisma = new PrismaClient();
+    const prisma = connect();
     const organizationId = 'maintenance-pages-synthetic-20261019';
     await prisma.organization.upsert({
       where: { id: organizationId },

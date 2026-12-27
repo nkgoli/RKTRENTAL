@@ -1,8 +1,9 @@
-import { PrismaClient, type LeaseStatus, type ESignStatus } from '@prisma/client';
+import type { LeaseStatus, ESignStatus } from '@prisma/client';
+import { connect } from '../../src/lib/db/connect';
 import { days } from '../support/sample-lease';
 import { needsThrowawayDatabase } from '../throwaway-database';
 
-export const db = new PrismaClient();
+export const db = connect();
 export const organizationId = 'seed-rocket-rental';
 export const propertyId = 'seed-property-maple';
 export const fixtureId = (state: string) => `light-detail-${state}`;

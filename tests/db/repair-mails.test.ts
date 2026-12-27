@@ -1,5 +1,6 @@
-import { PrismaClient, type MaintenanceStatus, type Prisma } from '@prisma/client';
+import type { PrismaClient, MaintenanceStatus, Prisma } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import type { OpenChannel } from '@/lib/mail/channel';
 import { composeDescription } from '@/lib/maintenance/description';
 import { sendLeftRepairMails, sendRepairMails } from '@/lib/maintenance/news';
@@ -13,7 +14,7 @@ type Send = ReminderTransport['send'];
 type Who = { id: string; userId?: string };
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about repairs', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   async function office(client: PrismaClient) {

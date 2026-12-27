@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 import { device, phone } from '../auth/by-email';
 import { office, PASSWORD } from '../homes/office';
 import { fits, seen, signInTo } from '../lease-create/editor';
 
 /** The landlord writes at a computer, the tenants have a phone. */
-const db = new PrismaClient();
+const db = connect();
 test.afterAll(() => db.$disconnect());
 
 const DAY = 86_400_000;

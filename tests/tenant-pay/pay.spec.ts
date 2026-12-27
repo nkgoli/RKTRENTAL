@@ -1,12 +1,12 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { connect } from '../../src/lib/db/connect';
 import { fits, seen, signInTo } from '../lease-create/editor';
 import { days, monthName, undoSamplePayments } from '../support/sample-lease';
 
 /**
  * Tenant pay flow at phone width (390px) against the demo database.
  */
-const prisma = new PrismaClient();
+const prisma = connect();
 const alexLease = 'seed-lease-maple-11';
 const alexTenant = 'seed-tenant-maple-11';
 /** The sample tenant has paid every month but this one. */

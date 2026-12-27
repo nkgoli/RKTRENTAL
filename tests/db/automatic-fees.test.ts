@@ -1,6 +1,7 @@
-import { PrismaClient, type Prisma } from '@prisma/client';
+import type { PrismaClient, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { applyLateFee, applyPaymentWebhook } from '@/lib/ledger';
 import {
   addDueLateFees,
@@ -66,7 +67,7 @@ async function landlordWithFees(client: PrismaClient, on: Date | null = at('11-2
 }
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('automatic late fees (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   it('are off until a landlord wants them, and keep the day they were switched on', () =>

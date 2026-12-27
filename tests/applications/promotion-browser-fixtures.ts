@@ -1,5 +1,5 @@
 /** Local synthetic evidence only. Consent fixtures are not an applicant consent collection flow. */
-import { PrismaClient } from '@prisma/client';
+import { connect } from '@/lib/db/connect';
 import { organizationTenants } from '@/lib/tenants/queries';
 import { leasesDb } from '@/lib/leases/queries';
 
@@ -12,7 +12,7 @@ async function main() {
     url.port !== '5498'
   )
     throw new Error('Dedicated local promotion sandbox required.');
-  const client = new PrismaClient();
+  const client = connect();
   const organizationId = 'seed-rocket-rental';
   const emails = ['promotion.desktop@example.test', 'promotion.mobile@example.test'];
   try {

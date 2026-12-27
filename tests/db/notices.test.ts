@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import type { OpenChannel } from '@/lib/mail/channel';
 import { countNotices, listNotices, noticeTrouble } from '@/lib/notifications/history';
 import type { NoticeKind } from '@/lib/notifications/kinds';
@@ -30,7 +30,7 @@ const accepted: TransportResult = { status: 'ACCEPTED' };
 const failed = (errorCode: string): TransportResult => ({ status: 'FAILED', errorCode });
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by themselves', () => {
-  const database = new PrismaClient();
+  const database = connect();
   const organizations: string[] = [];
   afterAll(async () => {
     const mine = { organizationId: { in: organizations } };

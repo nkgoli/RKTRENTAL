@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { PrismaClient, type ChargeKind, type PaymentStatus, type Prisma } from '@prisma/client';
+import type { PrismaClient, ChargeKind, PaymentStatus, Prisma } from '@prisma/client';
+import { connect } from '@/lib/db/connect';
 import { owedCharges } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
@@ -16,7 +17,7 @@ const now = new Date('2026-12-23T18:00:00Z');
 
 /** Run after db:migrate with RUN_DB_INTEGRATION=1 and DATABASE_URL set. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposits', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   type Books = Awaited<ReturnType<typeof createLandlord>>;

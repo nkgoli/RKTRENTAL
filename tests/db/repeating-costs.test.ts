@@ -1,5 +1,6 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { connect } from '@/lib/db/connect';
 import { ExpenseError, type ExpenseInput, type RepeatingInput } from '@/lib/expenses/core';
 import {
   enterDueCosts,
@@ -30,7 +31,7 @@ const formOf = (cost: RepeatingRow): RepeatingInput => ({
 
 /** Run after db:migrate with RUN_DB_INTEGRATION=1 and DATABASE_URL set. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a cost that repeats', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   const organizations: string[] = [];
   afterAll(async () => {
     await prisma.organization.deleteMany({ where: { id: { in: organizations } } });

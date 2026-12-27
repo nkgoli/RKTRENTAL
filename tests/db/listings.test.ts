@@ -1,6 +1,7 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import sharp from 'sharp';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { loadHomes } from '@/lib/homes/load';
 import { allHomes } from '@/lib/homes/look';
 import { loadLeasing } from '@/lib/leasing/load';
@@ -20,7 +21,7 @@ const now = new Date('2026-12-24T15:00:00.000Z');
 const later = (days: number) => new Date(now.getTime() + days * 86_400_000);
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('listings (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   const test = (run: (at: ListingLandlord & { client: PrismaClient }) => Promise<void>) =>

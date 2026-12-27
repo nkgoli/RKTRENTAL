@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import {
   completeInvitation,
   createInvitation,
@@ -10,12 +9,13 @@ import {
   type Manager,
 } from '@/lib/applications/invitations';
 import { invitationLink } from '@/lib/applications/invitation-policy';
+import { connect } from '@/lib/db/connect';
 import type { ReminderTransport } from '@/lib/notifications/reminder-transport';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'application invitations database contract',
   () => {
-    const client = new PrismaClient();
+    const client = connect();
     const organizationId = `invitation-test-${randomUUID()}`;
     const otherOrg = `${organizationId}-other`;
     const propertyId = `${organizationId}-property`,

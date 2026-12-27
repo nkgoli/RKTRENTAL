@@ -1,7 +1,8 @@
-import { PrismaClient, type Prisma } from '@prisma/client';
+import type { PrismaClient, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Area } from '@/lib/auth/areas';
+import { connect } from '@/lib/db/connect';
 import { loadLeasing } from '@/lib/leasing/load';
 import { createFileAccess, type TargetLookup } from '@/lib/storage/access';
 import { listedFor } from '@/lib/storage/lists';
@@ -16,7 +17,7 @@ const now = new Date('2026-12-24T15:00:00.000Z');
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'the lists of a helper who finds tenants (PostgreSQL)',
   () => {
-    const prisma = new PrismaClient();
+    const prisma = connect();
     afterAll(() => prisma.$disconnect());
     const check = (title: string, run: (client: PrismaClient) => Promise<void>) =>
       it(title, () => rolledBack(prisma, run));

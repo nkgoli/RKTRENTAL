@@ -14,8 +14,11 @@ const mode = process.argv.includes('build')
     : 'dev';
 process.env.NODE_ENV = mode === 'dev' ? 'development' : 'production';
 if (process.argv.includes('seed')) {
+  const { PrismaPg } = require('@prisma/adapter-pg');
   const { PrismaClient } = require('@prisma/client');
-  const db = new PrismaClient();
+  const db = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+  });
   const crypto = require('node:crypto');
   const salt = crypto.randomBytes(16);
   const key = crypto.scryptSync('MaintenanceTest#2026', salt, 64);

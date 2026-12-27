@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { connect } from '../../src/lib/db/connect';
 import { actualReturnsService } from '../../src/lib/returns/actual-service';
 
 // Organization/property scoping and SQL boundaries against a real database.
@@ -8,7 +8,7 @@ import { actualReturnsService } from '../../src/lib/returns/actual-service';
 describe.skipIf(process.env.RUN_ACTUAL_RETURNS_DB !== '1')(
   'actual returns service (database)',
   () => {
-    const prisma = new PrismaClient();
+    const prisma = connect();
     const org = `actual-org-${randomUUID()}`;
     const otherOrg = `actual-other-${randomUUID()}`;
     const propertyId = `actual-prop-${randomUUID()}`;

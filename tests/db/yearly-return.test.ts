@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { connect } from '@/lib/db/connect';
 import { listRepeating, stopRepeating } from '@/lib/expenses/repeats';
 import { saveExpense } from '@/lib/expenses/service';
 import { depositsIn } from '@/lib/ledger/deposits';
@@ -19,7 +20,7 @@ const now = new Date('2026-12-23T18:00:00Z');
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'the yearly return of a new property',
   () => {
-    const prisma = new PrismaClient();
+    const prisma = connect();
     afterAll(() => prisma.$disconnect());
 
     /** A house bought in August for $240,000, with $60,000 of their own and a loan of $1,000 a month. */

@@ -16,7 +16,11 @@ import { createLandlord } from './landlord';
 
 const { client, asked, manager } = await vi.hoisted(async () => {
   const { PrismaClient } = await import('@prisma/client');
-  const client = new PrismaClient({ log: [{ emit: 'event', level: 'query' }] });
+  const { database } = await import('@/lib/db/connect');
+  const client = new PrismaClient({
+    adapter: database(),
+    log: [{ emit: 'event', level: 'query' }],
+  });
   const asked: string[] = [];
   client.$on('query', ({ query }) => asked.push(query));
   return { client, asked, manager: { organizationId: '' } };

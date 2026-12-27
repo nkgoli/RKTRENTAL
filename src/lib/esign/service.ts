@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { Prisma, type PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { z } from '@/lib/zod';
 import { db } from '@/lib/db/client';
+import { collided } from '@/lib/db/collided';
 import { AccountError, openTenantAccount } from '@/lib/auth/accounts';
 import { may } from '@/lib/auth/areas';
 import { emailIs } from '@/lib/auth/email';
@@ -116,14 +117,7 @@ async function transaction<T>(client: PrismaClient, run: (tx: Tx) => Promise<T>)
         timeout: 20000,
       });
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        attempt < 4 &&
-        (error.code === 'P2034' ||
-          (error.code === 'P2010' && ['40001', '40P01'].includes(String(error.meta?.code))))
-      )
-        continue;
-      throw error;
+      if (attempt >= 4 || !collided(error)) throw error;
     }
   }
 }

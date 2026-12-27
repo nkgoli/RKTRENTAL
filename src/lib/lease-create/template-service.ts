@@ -178,7 +178,7 @@ export async function ensureStandardTemplate(
         ...include,
         versions: { select: { publishedBy: true }, orderBy: { version: 'desc' }, take: 1 },
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
   type Found = Awaited<ReturnType<typeof find>>[number];
   const pick = (rows: Found[]) => rows.find((row) => row.name === STANDARD_NAME) ?? rows[0];
@@ -238,7 +238,7 @@ export async function listTemplates(
     client.leaseTemplate.findMany({
       where: { organizationId },
       include: { ...include, _count: { select: { leases: true } } },
-      orderBy: { updatedAt: 'desc' },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
     }),
     client.property.findMany({
       where: { organizationId, archivedAt: null },

@@ -1,10 +1,11 @@
-import { PrismaClient, type ExpenseCategory, type Prisma } from '@prisma/client';
+import type { ExpenseCategory, Prisma } from '@prisma/client';
 import { fillCondition } from '../scripts/demo-seed/condition';
 import { picturePng, type SceneName } from '../scripts/demo-seed/image';
 import type { Hue } from '../scripts/demo-seed/looks';
 import { fillMessages, type SampleMessage } from '../scripts/demo-seed/messages';
 import { receiptPdf } from '../scripts/demo-seed/receipt';
 import { hashPassword } from '../src/lib/auth/password';
+import { connect } from '../src/lib/db/connect';
 import { buildLeasePdf } from '../src/lib/esign/pdf';
 import { monthKey, rentKey } from '../src/lib/ledger/core';
 import { PHOTO_WIDTHS, slugOf, type PhotoSize } from '../src/lib/listings/core';
@@ -16,7 +17,7 @@ import { sandboxReport } from '../src/lib/providers/mock';
 import { ensureStandardTemplate } from '../src/lib/lease-create/template-service';
 import { sampleDays, type SampleDays } from './sample-days';
 
-const prisma = new PrismaClient();
+const prisma = connect();
 const organizationId = 'seed-rocket-rental';
 const company = 'RocketRental Demo';
 const seedDemoPasswords =

@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { connect } from '../../src/lib/db/connect';
 import { choosePassword, desktop, device, openEmail, phone } from '../auth/by-email';
 import { office, PASSWORD } from '../homes/office';
 import { fits, seen, signInTo } from '../lease-create/editor';
 
 /** Somebody helps a landlord: from the invite to the day they leave. */
-const db = new PrismaClient();
+const db = connect();
 test.afterAll(() => db.$disconnect());
 
 const beside = (page: Page, name: string) => page.getByRole('complementary', { name });

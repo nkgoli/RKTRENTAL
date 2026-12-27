@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 import { changePaymentSettings } from '../../src/lib/payments/settings';
 import { office, PASSWORD } from '../homes/office';
 import { fits, seen, signInTo } from '../lease-create/editor';
@@ -13,7 +13,7 @@ import { startStripe } from '../support/stripe';
  * stand-in, a thousand ports above its own (`STRIPE_API_BASE` in `scripts/e2e.mjs`), and hears from it.
  */
 
-const client = new PrismaClient();
+const client = connect();
 let stripe: Awaited<ReturnType<typeof startStripe>>;
 test.beforeAll(async ({}, { project }) => {
   const { origin, port } = new URL(project.use.baseURL!);

@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { PrismaClient, type ExpenseCategory } from '@prisma/client';
+import type { PrismaClient, ExpenseCategory } from '@prisma/client';
+import { connect } from '@/lib/db/connect';
 import { sheetsOf, type Taxes } from '@/lib/taxes/core';
 import { taxFiles } from '@/lib/taxes/download';
 import { saveBuilding, saveInterest } from '@/lib/taxes/entries';
@@ -12,7 +13,7 @@ const now = new Date('2026-12-23T18:00:00Z');
 
 /** Run after db:migrate with RUN_DB_INTEGRATION=1 and DATABASE_URL set. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax return', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   /** Maple Court, a mill that was sold in March 2026, and another landlord with the same. */

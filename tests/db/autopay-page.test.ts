@@ -1,7 +1,8 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadAutopay } from '@/lib/autopay/load';
 import { setAutopay, type AutopayError } from '@/lib/autopay/settings';
+import { connect } from '@/lib/db/connect';
 import { loadTenantPayView, payRent, rentState } from '@/lib/tenant-pay';
 import { agreed, at, autopayLandlord, due, RENT } from './autopay-landlord';
 import { d } from './landlord';
@@ -36,7 +37,7 @@ const seen = (view: View, now: Date) => ({
 });
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('what tenants see of autopay', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   beforeEach(() => vi.stubEnv('ROCKETRENTAL_SANDBOX', 'true'));
   afterEach(() => vi.unstubAllEnvs());
   afterAll(() => prisma.$disconnect());

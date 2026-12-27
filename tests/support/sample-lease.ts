@@ -1,12 +1,12 @@
-import { PrismaClient } from '@prisma/client';
 import { sampleDays } from '../../prisma/sample-days';
+import { connect } from '../../src/lib/db/connect';
 
 /** The months around this one. */
 export const days = sampleDays(new Date());
 
 /** The sample tenant's lease. Its days follow the day that the sample data was made on. */
 export async function sampleLease() {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   const { startDate, endDate } = await prisma.lease
     .findUniqueOrThrow({ where: { id: 'seed-lease-maple-11' } })
     .finally(() => prisma.$disconnect());
@@ -20,7 +20,7 @@ export async function sampleLease() {
 
 /** Takes back the payments, late fees and next rents that a test added to the sample leases. */
 export async function undoSamplePayments() {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   const leaseId = { startsWith: 'seed-lease-' };
   await prisma.payment.deleteMany({
     where: { leaseId, NOT: { id: { startsWith: 'seed-payment-' } } },

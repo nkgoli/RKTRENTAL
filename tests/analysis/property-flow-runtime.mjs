@@ -82,8 +82,9 @@ try {
     await postgres.createDatabase('property_flow');
   await client.end();
   run(['node_modules/prisma/build/index.js', 'migrate', 'deploy']);
+  const { PrismaPg } = await import('@prisma/adapter-pg');
   const { PrismaClient } = await import('@prisma/client');
-  const db = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: env.DATABASE_URL }) });
   const seeded = await db.organization.findUnique({ where: { id: 'seed-rocket-rental' } });
   await db.$disconnect();
   if (!seeded) run(['--import', 'tsx', 'prisma/seed.ts']);

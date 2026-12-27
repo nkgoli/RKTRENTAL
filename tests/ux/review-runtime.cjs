@@ -47,8 +47,9 @@ if (mode === 'prepare') {
   process.env.STORAGE_LOCAL_DIR = 'C:/Users/nkgol/RocketRental/.data/storage';
   if (mode === 'health') {
     (async () => {
+      const { PrismaPg } = require('@prisma/adapter-pg');
       const { PrismaClient } = require('@prisma/client');
-      const db = new PrismaClient();
+      const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
       try {
         await db.$queryRaw`SELECT 1`;
         const identity = JSON.parse(fs.readFileSync(identityFile, 'utf8'));

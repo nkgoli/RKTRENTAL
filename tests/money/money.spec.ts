@@ -1,11 +1,11 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { connect } from '../../src/lib/db/connect';
 import { addMonths, monthKey } from '../../src/lib/ledger/core';
 import { office, PASSWORD } from '../homes/office';
 import { fits, seen, signInTo } from '../lease-create/editor';
 
 /** What is left of the rent, and the costs and loans that are written down beside it. */
-const db = new PrismaClient();
+const db = connect();
 test.afterAll(() => db.$disconnect());
 
 const beside = (page: Page, name: string) => page.getByRole('complementary', { name });

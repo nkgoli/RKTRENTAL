@@ -1,8 +1,6 @@
-import {
-  Prisma, PrismaClient, type ChargeKind, type MaintenancePriority,
-  type MaintenanceStatus,
-} from '@prisma/client';
+import type { Prisma, ChargeKind, MaintenancePriority, MaintenanceStatus } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 import {
   centsToDecimal, computeBalance, monthKey, addMonths, rentDueDate,
   rentKey, type LedgerCharge, type LedgerPayment,
@@ -49,7 +47,7 @@ const seed = Number(rawSeed);
 if (!Number.isSafeInteger(seed) || seed < 0) throw new Error('--seed must be a non-negative integer.');
 assertDemoTarget(process.env.NODE_ENV, process.env.DATABASE_URL, process.argv.includes('--force-demo'));
 
-const prisma = new PrismaClient();
+const prisma = connect();
 
 async function resetDatabase() {
   const rows = await prisma.$queryRawUnsafe<{ tablename: string }[]>(

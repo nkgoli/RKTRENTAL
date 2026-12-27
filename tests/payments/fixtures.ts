@@ -1,5 +1,5 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { connect } from '@/lib/db/connect';
 import { addMonths, monthKey, monthStart, rentKey } from '@/lib/ledger/core';
 
 // Synthetic rent-roll fixtures for the payments browser suites. Everything lives on one
@@ -8,7 +8,7 @@ import { addMonths, monthKey, monthStart, rentKey } from '@/lib/ledger/core';
 // demo portfolio. Run against a throwaway seeded database (`npm run test:e2e`) in sandbox mode:
 // reminders are recorded as sandbox attempts and nothing is delivered.
 
-export const prisma = new PrismaClient();
+export const prisma = connect();
 export const organizationId = 'seed-rocket-rental';
 const prefix = 'e2e-reminder-';
 export const fixture = {

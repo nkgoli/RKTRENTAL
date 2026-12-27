@@ -1,6 +1,7 @@
-import { PrismaClient, type PaymentStatus, type Prisma } from '@prisma/client';
+import type { PrismaClient, PaymentStatus, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '../../src/lib/db/connect';
 import { loadCollectionSeries } from '../../src/lib/returns/collected';
 import { ensureLeaseSetupCharges } from '../../src/lib/ledger/lease-setup';
 import { loadPropertyLedger, refundPayment, rentKey } from '../../src/lib/ledger';
@@ -23,7 +24,7 @@ import { rolledBack } from './rolled-back';
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'somebody who moved out (PostgreSQL)',
   () => {
-    const prisma = new PrismaClient();
+    const prisma = connect();
     afterAll(() => prisma.$disconnect());
 
     const now = new Date('2026-10-20T15:00:00.000Z');

@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { cpSync, mkdirSync, readdirSync } from 'node:fs';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 const port = Number(process.env.ANALYSIS_TEST_PORT ?? 55439);
 const databaseDir = path.resolve('.data', `analysis-postgres-${randomUUID()}`);
@@ -47,7 +48,9 @@ try {
     '--schema',
     path.join(baseline, 'schema.prisma'),
   ]);
-  const client = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
+  const client = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
+  });
   try {
     await client.organization.create({
       data: { id: 'migration-existing', name: 'Existing organization' },
@@ -71,7 +74,9 @@ try {
   }
   run(['node_modules/prisma/build/index.js', 'migrate', 'deploy']);
   run(['node_modules/prisma/build/index.js', 'migrate', 'status']);
-  const verified = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
+  const verified = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
+  });
   try {
     const row = await verified.property.findUniqueOrThrow({
       where: { id: 'migration-existing-property' },

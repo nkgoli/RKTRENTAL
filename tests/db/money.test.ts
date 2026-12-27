@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { connect } from '@/lib/db/connect';
 import { saveExpense } from '@/lib/expenses/service';
 import { addMonths } from '@/lib/ledger/core';
 import { monthsOf, returnsOf, sumsOf, type Money } from '@/lib/money/books';
@@ -15,7 +16,7 @@ const now = new Date('2026-12-23T18:00:00Z');
 
 /** Run after db:migrate with RUN_DB_INTEGRATION=1 and DATABASE_URL set. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   /** Maple Court with two homes, rent, costs and a loan, and a house that was bought last month. */

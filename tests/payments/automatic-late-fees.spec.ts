@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 import { createLandlord } from '../db/landlord';
 import { fits, seen, signInTo } from '../lease-create/editor';
 
 /** Late fees that the app adds by itself: switched on, added, taken back, and told to the tenant. */
 
-const client = new PrismaClient();
+const client = connect();
 test.afterAll(() => client.$disconnect());
 
 const PASSWORD = 'MorganDemo#2026';

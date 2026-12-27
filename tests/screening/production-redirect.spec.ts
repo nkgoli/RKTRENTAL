@@ -1,7 +1,7 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, test } from '@playwright/test';
+import { connect } from '../../src/lib/db/connect';
 
-const db = new PrismaClient();
+const db = connect();
 test.afterAll(async () => {
   await db.$disconnect();
 });

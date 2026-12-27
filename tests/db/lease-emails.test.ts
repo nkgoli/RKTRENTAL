@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { PrismaClient, type User } from '@prisma/client';
+import type { User } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { acceptInvite, landingPage } from '@/lib/auth/accounts';
 import type { AuthSession } from '@/lib/auth/session';
+import { connect } from '@/lib/db/connect';
 import { emailEveryoneSigned, emailSigners, signerMails } from '@/lib/esign/notify';
 import {
   readSigningAgreement,
@@ -36,7 +37,7 @@ const server = (result: TransportResult) => {
 };
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about a lease', () => {
-  const database = new PrismaClient();
+  const database = connect();
   let client = database;
   let files: string;
   const check = (name: string, run: () => Promise<void>) =>

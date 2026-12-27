@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 import { createHome } from '../db/home';
 import { fits, seen, signInTo } from '../lease-create/editor';
 
 /** Emails that go out by themselves, as a sandbox has them: nothing leaves, each can be opened. */
 
-const client = new PrismaClient();
+const client = connect();
 test.afterAll(() => client.$disconnect());
 
 const PASSWORD = { manager: 'MorganDemo#2026', tenant: 'TomDemo#2026' };

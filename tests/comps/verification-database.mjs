@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 
 const url = new URL(process.env.DATABASE_URL ?? '');
 assert.equal(url.port, '55435', 'Only the Task isolated database is allowed');
-const db = new PrismaClient();
+const db = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 try {
   const identity =
     await db.$queryRaw`SELECT current_database() AS database, inet_server_port() AS port, current_setting('data_directory') AS directory`;

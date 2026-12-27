@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { completeInvitation } from '@/lib/applications/invitations';
 import { invitationLink } from '@/lib/applications/invitation-policy';
+import { connect } from '@/lib/db/connect';
 import { leaseForChosen, saveRules } from '@/lib/leasing/applicants';
 import { invitePerson } from '@/lib/leasing/invite';
 import type { ReminderTransport } from '@/lib/notifications/reminder-transport';
@@ -18,7 +18,7 @@ const env = {
 };
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('choosing the next tenants', () => {
-  const database = new PrismaClient();
+  const database = connect();
   let client = database;
   const check = (name: string, run: () => Promise<void>) =>
     it(

@@ -1,13 +1,14 @@
-import { PrismaClient, type UserRole } from '@prisma/client';
+import type { UserRole } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { detailErrors, ownDetails, saveOwnDetails } from '../../src/lib/auth/own-details';
+import { connect } from '../../src/lib/db/connect';
 import { managerContact } from '../../src/lib/tenant-portal/contact';
 import { rolledBack } from './rolled-back';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'what somebody on the team says about themselves (PostgreSQL)',
   () => {
-    const client = new PrismaClient();
+    const client = connect();
     afterAll(() => client.$disconnect());
 
     it('is what tenants see, and changing it signs nobody out', () =>

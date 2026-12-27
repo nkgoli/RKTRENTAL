@@ -1,14 +1,14 @@
 import { test, expect, type Page } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
 import fs from 'node:fs';
 import path from 'node:path';
+import { connect } from '../../../src/lib/db/connect';
 
 const databaseUrl =
   process.env.OVERVIEW_DATABASE_URL ??
   'postgresql://rocketrental:rocketrental@127.0.0.1:55441/rocketrental?schema=public';
 const baselineOrigin = process.env.OVERVIEW_BASELINE_URL ?? 'http://localhost:3241';
 const candidateOrigin = process.env.OVERVIEW_CANDIDATE_URL ?? 'http://localhost:3242';
-const db = new PrismaClient({ datasourceUrl: databaseUrl });
+const db = connect(databaseUrl);
 const evidence = path.resolve('tests/workspace/native-review/evidence');
 const synthDir = path.resolve('tests/workspace/native-review/.runtime/synth');
 const observations: Record<string, unknown>[] = [];

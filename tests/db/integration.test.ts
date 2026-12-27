@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { connect } from '../../src/lib/db/connect';
 import { organizationDb } from '../../src/lib/db/organization';
 
 // Run after db:migrate with RUN_DB_INTEGRATION=1 and DATABASE_URL set.
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'PostgreSQL lease and isolation constraints',
   () => {
-    const prisma = new PrismaClient();
+    const prisma = connect();
     const suffix = randomUUID();
     const orgA = `test-org-a-${suffix}`;
     const orgB = `test-org-b-${suffix}`;

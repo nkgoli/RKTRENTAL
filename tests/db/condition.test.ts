@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { PDFDocument } from 'pdf-lib';
 import sharp from 'sharp';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -15,6 +15,7 @@ import {
   removeRoom,
   renameRoom,
 } from '@/lib/condition/store';
+import { connect } from '@/lib/db/connect';
 import { printedText } from '../support/pdf';
 import { d } from './landlord';
 import { keepsGoing, rolledBack } from './rolled-back';
@@ -26,7 +27,7 @@ const GONE = 'This is gone. Reload the page.';
 const CLOSED = 'This is confirmed. It can’t change any more.';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('condition reports', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
   const check = (title: string, run: (h: StayLandlord, client: PrismaClient) => Promise<void>) =>
     it(title, () =>

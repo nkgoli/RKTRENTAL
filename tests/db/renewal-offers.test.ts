@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { renewalDraft } from '@/lib/lease-create/start';
 import { answerOffer, offersOn, remindOffer, sendOffer } from '@/lib/leasing/offers';
 import type { OpenChannel } from '@/lib/mail/channel';
@@ -21,7 +21,7 @@ const server = (result: TransportResult) => {
 };
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('renewal offers', () => {
-  const database = new PrismaClient();
+  const database = connect();
   let client = database;
   const check = (name: string, run: () => Promise<void>) =>
     it(

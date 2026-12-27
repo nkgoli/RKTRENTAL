@@ -1,7 +1,8 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadTenantRepairs } from '../../src/app/(tenant)/repairs/data';
+import { connect } from '../../src/lib/db/connect';
 import { loadCollectionSeries } from '../../src/lib/returns/collected';
 import { terminateLease } from '../../src/lib/leases/service';
 import { propertiesDb } from '../../src/lib/properties/data';
@@ -15,7 +16,7 @@ import { rolledBack } from './rolled-back';
 
 /** A renewal is a second active lease on the same home. Every page has to agree on which counts. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a renewed lease (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   const DAY = 86_400_000;

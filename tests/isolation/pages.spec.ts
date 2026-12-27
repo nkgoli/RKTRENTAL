@@ -1,9 +1,9 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
 import { leads, mayOpen, opensTo } from '../../src/lib/auth/areas';
 import { hashPassword } from '../../src/lib/auth/password';
+import { connect } from '../../src/lib/db/connect';
 import { signInTo } from '../lease-create/editor';
 import { completeLandlord, type Office } from './landlord';
 import {
@@ -281,7 +281,7 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
 
 const PASSWORD = 'NeverMixed#2026';
 const everybody: Person[] = ['manager', ...helpers, 'tenant', 'neighbor', 'owner'];
-const client = new PrismaClient();
+const client = connect();
 let ours: Office;
 let theirs: Office;
 let secrets: Secrets;

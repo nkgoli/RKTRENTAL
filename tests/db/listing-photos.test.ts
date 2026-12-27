@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import sharp from 'sharp';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +12,7 @@ vi.mock('@/lib/db/client', () => ({
 vi.mock('@/lib/storage/config', () => ({ getStorage: () => app.storage }));
 
 import { GET } from '@/app/rent/[landlord]/[home]/photos/[file]/route';
+import { connect } from '@/lib/db/connect';
 import { closeListing } from '@/lib/listings/store';
 import { createPrismaFileService } from '@/lib/storage/service';
 import { listingLandlord, type ListingLandlord } from './listing-landlord';
@@ -20,7 +21,7 @@ import { rolledBack } from './rolled-back';
 const now = new Date('2026-12-24T15:00:00.000Z');
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('photos of a listing (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   const test = (run: (at: ListingLandlord & { client: PrismaClient }) => Promise<void>) =>

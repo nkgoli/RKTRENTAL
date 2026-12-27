@@ -1,12 +1,12 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
+import { connect } from '../../src/lib/db/connect';
 import { needsThrowawayDatabase } from '../throwaway-database';
 
 // A bank payment that never got an answer: the tenant isn't asked for the money meanwhile, and a
 // manager says how it ended. Runs against a throwaway seeded database only.
 test.describe.configure({ timeout: 90_000 });
 
-const db = new PrismaClient();
+const db = connect();
 const [organizationId, leaseId] = ['seed-rocket-rental', 'seed-lease-maple-11'];
 const lost = { leaseId, providerReference: { startsWith: 'lost-' } };
 const people = {

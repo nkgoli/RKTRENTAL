@@ -1,5 +1,5 @@
-import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { smallLease } from '../lease-create/small-lease';
 import { helper, manager } from '../support/team';
 import { createDraft, createHome } from './home';
@@ -15,7 +15,7 @@ import { tasksOf } from '@/lib/today/tasks';
 const now = new Date('2026-12-24T15:00:00.000Z');
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('Today (PostgreSQL)', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   it('has the leases that wait for one’s own signature, and for nobody else’s', () =>

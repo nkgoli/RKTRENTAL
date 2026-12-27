@@ -1,9 +1,9 @@
 /** Dedicated local synthetic browser data. Never run against a production database. */
-import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../../../src/lib/auth/password';
+import { connect } from '../../../src/lib/db/connect';
 import { rentKey } from '../../../src/lib/ledger/core';
 
-const db = new PrismaClient();
+const db = connect();
 const org = 'synthetic-reminder-reviewed';
 if (!process.env.DATABASE_URL?.includes('localhost:55491/'))
   throw new Error('Requires the dedicated local reminder check database on port 55491');

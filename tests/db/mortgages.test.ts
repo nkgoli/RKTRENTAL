@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { connect } from '@/lib/db/connect';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics/queries';
 import type { MortgageInput } from '@/lib/mortgages/core';
 import {
@@ -29,7 +30,7 @@ const entered = (over: Partial<MortgageInput> = {}): MortgageInput => ({
 
 /** Run after db:migrate with RUN_DB_INTEGRATION=1 and DATABASE_URL set. */
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('mortgages', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   /** A landlord with one property that was added a while ago and collected rent since June. */

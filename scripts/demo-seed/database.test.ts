@@ -1,6 +1,6 @@
-import { PrismaClient } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 import { pipelineCounts, stageOf, stageSelect } from '../../src/lib/applications/pipeline';
+import { connect } from '../../src/lib/db/connect';
 import { computeBalance, toCents } from '../../src/lib/ledger/core';
 import { loadLeasing } from '../../src/lib/leasing/load';
 import { rowsOf } from '../../src/lib/leasing/steps';
@@ -13,7 +13,7 @@ import { photoLimits } from '../../src/lib/storage/photo-limits';
 describe('seeded database audit', () => {
   const verify = process.env.DEMO_SEED_VERIFY === '1' ? it : it.skip;
   verify('has non-overlapping terms, settled balances, snapshots, and fake contacts', async () => {
-    const db = new PrismaClient();
+    const db = connect();
     try {
       const organizationId = 'seed-rocket-rental';
       const [properties, units, leases, tenants, applications, documents] = await Promise.all([

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PrismaClient, type Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { connect } from '../../src/lib/db/connect';
 import { loadReturnsOverview } from '../../src/lib/returns/queries';
 import { resolvePeriod, type ResolvedPeriod } from '../../src/lib/returns/period';
 import { loadPropertyWorkspaceReturns } from '../../src/lib/metrics/queries';
@@ -11,7 +12,7 @@ import { loadCollectionSeries } from '../../src/lib/returns/collected';
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'returns ranges reconcile with the ledger',
   () => {
-    const prisma = new PrismaClient();
+    const prisma = connect();
     const org = `ranges-org-${randomUUID()}`;
     const propertyId = `ranges-prop-${randomUUID()}`;
     const now = new Date();

@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
+import { connect } from '@/lib/db/connect';
 import { applyLateFee, refundPayment } from '@/lib/ledger';
 import { heldPaymentRef } from '@/lib/ledger/core';
 import { leaseLedger } from '@/lib/ledger/property-ledger';
@@ -37,7 +38,7 @@ const signed: SignedLease = {
 };
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases signed elsewhere', () => {
-  const prisma = new PrismaClient();
+  const prisma = connect();
   afterAll(() => prisma.$disconnect());
 
   async function landlord(client: PrismaClient) {

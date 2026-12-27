@@ -6,7 +6,7 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 RUN apk add --no-cache openssl libc6-compat
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json prisma.config.ts ./
 # The schema too: installing also generates the Prisma client from it.
 COPY prisma/package.json prisma/package-lock.json prisma/schema.prisma ./prisma/
 RUN npm ci
@@ -32,6 +32,8 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/next.config.ts ./next.config.ts
+# Tells the migrations where the database is.
+COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh
 RUN chmod +x ./scripts/docker-entrypoint.sh && mkdir -p .data/storage && chown -R nextjs:nodejs /app
 USER nextjs

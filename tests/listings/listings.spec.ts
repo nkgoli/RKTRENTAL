@@ -1,11 +1,11 @@
-import { PrismaClient } from '@prisma/client';
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
+import { connect } from '../../src/lib/db/connect';
 import { office, PASSWORD } from '../homes/office';
 import { fits, seen, signInTo } from '../lease-create/editor';
 
 /** From a home without tenants to its page for everybody, and to whoever writes because of it. */
-const db = new PrismaClient();
+const db = connect();
 test.afterAll(() => db.$disconnect());
 
 const beside = (page: Page, no: string) =>

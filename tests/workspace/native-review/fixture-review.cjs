@@ -1,10 +1,11 @@
 // Operates only on the explicitly fixed task-local review database.
+const { PrismaPg } = require('@prisma/adapter-pg');
 const { PrismaClient } = require('@prisma/client');
 const fs = require('node:fs');
 const path = require('node:path');
 const runtime = path.join(__dirname, '.runtime');
 const identityPath = path.join(runtime, 'synthetic-identity.json');
-const db = new PrismaClient({ datasourceUrl: 'postgresql://rocketrental:rocketrental@127.0.0.1:55441/rocketrental?schema=public' });
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: 'postgresql://rocketrental:rocketrental@127.0.0.1:55441/rocketrental?schema=public' }) });
 async function main() {
   if (process.argv[2] === 'prepare') {
     if (fs.existsSync(identityPath)) throw new Error('Synthetic identity already exists; inspect instead of replacing');

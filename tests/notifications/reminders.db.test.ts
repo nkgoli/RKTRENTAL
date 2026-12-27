@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { connect } from '@/lib/db/connect';
 import { PaymentReminders, type ReminderActor } from '@/lib/notifications/reminders';
 import type { ReminderTransport } from '@/lib/notifications/reminder-transport';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'durable payment reminders (PostgreSQL)',
   () => {
-    const db = new PrismaClient();
+    const db = connect();
     const org = `reminders-${randomUUID()}`;
     const other = `${org}-other`;
     const manager = `${org}-manager`;
@@ -469,7 +469,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         Array.from({ length: 6 }, () => s.dispatch(actor, preview.id, idempotencyKey)),
       );
       expect(transport.send).toHaveBeenCalledTimes(2);
-      const restartedClient = new PrismaClient();
+      const restartedClient = connect();
       try {
         const restarted = service(transport, restartedClient);
         const [history] = await restarted.history(actor, lease.id);

@@ -144,13 +144,16 @@ test('opens what was clicked last, also when the page before it arrives late', a
   // The app asks twice about a page that a link leads to: first what it is made of, then for what
   // stands there while it loads. Once that has arrived, a click opens it at once.
   let ahead = false;
-  page.on('requestfinished', (request) => {
+  const arrived = (request: Request) => {
     const headers = request.headers();
     ahead ||=
       new URL(request.url()).pathname === leases &&
       'next-router-prefetch' in headers &&
       !('next-router-segment-prefetch' in headers);
-  });
+  };
+  // Some versions of Chrome report an answer as aborted although it arrived in full.
+  page.on('requestfinished', arrived);
+  page.on('requestfailed', arrived);
   await signInTo(page, place.href);
   await expectWorkspace(page, place);
   test.skip(

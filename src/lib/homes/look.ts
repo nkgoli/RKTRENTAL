@@ -1,8 +1,9 @@
 import { may, type Area, type Member } from '@/lib/auth/areas';
 import { dateFormat } from '@/lib/date-format';
 import { formatUsd } from '@/lib/ledger/core';
+import { WHOLE, whereLabel } from '@/lib/maintenance/where';
 import { byNumber } from './plan';
-import type { Autopay, Building, Home, Homes, MonthMark } from './types';
+import type { Autopay, Building, Home, Homes, MonthMark, OpenRepair, Site } from './types';
 
 /** What the homes are looked at for. */
 export const LOOKS = ['rent', 'leases', 'repairs'] as const;
@@ -99,9 +100,9 @@ function leaseKind(home: Pick<Home, 'lease'>, today: string): Kind | null {
   return lease.to <= endsLaterBy(today) ? 'soon' : null;
 }
 
-/** Everything a home counts as for one look. */
+/** Everything a home, or a building on its own, counts as for one look. */
 export function kindsOf(
-  home: Pick<Home, 'state' | 'lease' | 'repairs'>,
+  home: Pick<Home, 'state' | 'lease' | 'repairs'> | Site,
   look: Look,
   today: string,
 ): Kind[] {
@@ -110,6 +111,7 @@ export function kindsOf(
       ...(home.repairs.some(({ urgent }) => urgent) ? (['urgent'] as const) : []),
       ...(home.repairs.some(({ urgent }) => !urgent) ? (['open'] as const) : []),
     ];
+  if ('whole' in home) return [];
   if (home.state === 'vacant') return ['vacant'];
   if (look === 'leases') return [leaseKind(home, today) ?? []].flat();
   return home.state === 'none' ? [] : [home.state];
@@ -135,21 +137,28 @@ export const lastName = (name: string) => name.trim().split(/\s+/).at(-1) ?? '';
 /** The name they are called by. */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0];
 
-/** What a home's tile shows. */
-export function faceOf(home: Home, look: Look, today: string): Face {
+/** Whether it is a home, and not a building on its own. */
+export const isHome = (one: Home | Site): one is Home => !('whole' in one);
+
+/** The repair that is named where there is room for only one. */
+export const firstRepair = ({ repairs }: Pick<Site, 'repairs'>): OpenRepair | undefined =>
+  repairs.find(({ urgent }) => urgent) ?? repairs[0];
+
+/** What the tile of a home shows, or of a building on its own. */
+export function faceOf(home: Home | Site, look: Look, today: string): Face {
   const kind = kindsOf(home, look, today)[0] ?? null;
+  const plain: Face = { mark: markOf(kind), kind, value: '', icon: null, who: '' };
+  const repair = look === 'repairs' && firstRepair(home);
+  if (repair) return { ...plain, icon: 'fix', who: repair.title };
+  if (!isHome(home)) return plain;
   const vacant = home.state === 'vacant';
   const who = vacant
     ? home.starts
       ? `From ${comingDay(home.starts.from, today)}`
       : 'Vacant'
     : lastName(home.people[0]?.name ?? '');
-  const face: Face = { mark: markOf(kind), kind, value: '', icon: null, who };
-  if (look === 'repairs') {
-    const repair = home.repairs.find(({ urgent }) => urgent) ?? home.repairs[0];
-    if (repair) return { ...face, icon: 'fix', who: repair.title };
-    return vacant ? { ...face, mark: 'vacant' } : face;
-  }
+  const face = { ...plain, who };
+  if (look === 'repairs') return vacant ? { ...face, mark: 'vacant' } : face;
   if (vacant) return face;
   if (look === 'leases') {
     const last = lastDayOf(home);
@@ -163,9 +172,18 @@ export function faceOf(home: Home, look: Look, today: string): Face {
 /** Where it is written down that they have moved out. */
 export const movesOf = ({ people }: Pick<Home, 'people'>) => `/tenants/${people[0]?.id}#move-dates`;
 
+const inOrder = (homes: Home[]) => [...homes].sort((a, b) => byNumber.compare(a.no, b.no));
 /** Every home, building by building and in the order of their numbers. */
 export const allHomes = ({ buildings }: Pick<Homes, 'buildings'>): Home[] =>
-  buildings.flatMap(({ homes }) => [...homes].sort((a, b) => byNumber.compare(a.no, b.no)));
+  buildings.flatMap(({ homes }) => inOrder(homes));
+/** Everything that something can be broken in: each building on its own, then its homes. */
+export const allPlaces = ({
+  buildings,
+  bare,
+}: Pick<Homes, 'buildings' | 'bare'>): (Home | Site)[] => [
+  ...buildings.flatMap((building) => [building, ...inOrder(building.homes)]),
+  ...bare,
+];
 
 export type Count = { kind: Kind; mark: Mark; label: string; brief: string; count: number };
 
@@ -197,7 +215,7 @@ export function countsOf(homes: Homes, look: Look): Count[] {
       count('vacant', 'Vacant'),
     ];
   if (look === 'repairs') {
-    const open = all.flatMap(({ repairs }) => repairs);
+    const open = allPlaces(homes).flatMap(({ repairs }) => repairs);
     const urgent = open.filter((repair) => repair.urgent).length;
     return [
       { ...count('urgent', 'Urgent'), count: urgent },
@@ -214,8 +232,16 @@ export function countsOf(homes: Homes, look: Look): Count[] {
   ];
 }
 
+/** The row under all homes of a building, for what is broken in none of them. */
+export const rowUnder = ({ homes }: Pick<Building, 'homes'>): number =>
+  1 + Math.max(...homes.map(({ row }) => row));
+
 /** What stands beside a building's name. */
-export function sumOf(building: Pick<Building, 'homes'>, look: Look, today: string): string {
+export function sumOf(
+  building: Pick<Building, 'homes' | 'repairs'>,
+  look: Look,
+  today: string,
+): string {
   const { homes } = building;
   if (look === 'rent') {
     const [got, due] = [
@@ -230,14 +256,14 @@ export function sumOf(building: Pick<Building, 'homes'>, look: Look, today: stri
     ).length;
     return ending ? `${ending} ending by ${longMonth(at(endsLaterBy(today)))}` : '';
   }
-  const open = homes.reduce((sum, { repairs }) => sum + repairs.length, 0);
+  const open = [building, ...homes].reduce((sum, { repairs }) => sum + repairs.length, 0);
   return open ? `${open} open` : '';
 }
 
-/** Where a home stands, in the words of its panel. */
-export function statusOf(home: Home, look: Look, { month, today }: Homes): string {
-  if (look === 'repairs' && home.repairs.length)
-    return home.repairs.length > 1 ? `${home.repairs.length} open` : '1 open';
+/** Where a home stands, or a building on its own, in the words of its panel. */
+export function statusOf(home: Home | Site, look: Look, { month, today }: Homes): string {
+  if (look === 'repairs' && home.repairs.length) return `${home.repairs.length} open`;
+  if (!isHome(home)) return 'No repairs';
   if (home.state === 'vacant')
     return home.starts ? `Let from ${shortDay(home.starts.from, today)}` : 'Vacant';
   if (look === 'leases') {
@@ -275,9 +301,14 @@ export function repairStatus(repair: Home['repairs'][number]): string {
   return repair.urgent ? 'Urgent' : 'New';
 }
 
+/** "Maple Court 2A", or "Maple Court · Whole building". */
+export const nameOf = (one: Home | Site): string =>
+  isHome(one) ? one.name : whereLabel(one, null);
+
 /** Whether every word somebody typed is in a home's name or in the name of one of its people. */
-export function finds(home: Pick<Home, 'name' | 'people'>, typed: string): boolean {
-  const text = [home.name, ...home.people.map(({ name }) => name)].join(' ').toLowerCase();
+export function finds(one: Pick<Home, 'name' | 'people'> | Site, typed: string): boolean {
+  const also = 'whole' in one ? [WHOLE] : one.people.map(({ name }) => name);
+  const text = [one.name, ...also].join(' ').toLowerCase();
   return typed
     .toLowerCase()
     .split(/\s+/)

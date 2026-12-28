@@ -138,7 +138,9 @@ back. **Home** leads there around both days, and **Your lease** at any time.
   is booked, it says which. Your manager's updates are below it, and you can
   write back there. You are emailed when your manager writes something.
 - A repair you phoned in is listed here as well once your manager has entered
-  it in your name.
+  it in your name. So is what you told them about the building, like the hall or
+  the roof, for as long as you live there.
+- **Edited** beside an update means that it says something else than at first.
 
 ## Messages (`/messages`)
 

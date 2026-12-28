@@ -15,13 +15,12 @@ import {
   faceOf,
   firstName,
   movesOf,
-  repairStatus,
   shortDay,
   statusOf,
   usd,
   type Look,
 } from '@/lib/homes/look';
-import type { Autopay, Building, Home, Homes, OpenRepair, Person } from '@/lib/homes/types';
+import type { Autopay, Building, Home, Homes, Person } from '@/lib/homes/types';
 import { addMonths } from '@/lib/ledger/core';
 import type { RepairStage } from '@/lib/maintenance/stages';
 import { inboxPath, membersOf } from '@/lib/messages/core';
@@ -37,12 +36,14 @@ import styles from './homes.module.css';
 import { PaymentForm } from './PaymentForm';
 import { ReminderForm } from './ReminderForm';
 import { RepairForm } from './RepairForm';
+import { NextRepair, Repairs } from './Repairs';
 import { TenantsForm } from './TenantsForm';
 import { UploadForm } from './UploadForm';
 
-/** What is being written down about a home. */
+/** What is being written down about a home, or a repair of a whole building. */
 export type HomeForm = {
   kind: 'payment' | 'repair' | 'reminder' | 'tenants' | 'lease' | 'facts';
+  /** Its id, or the one of the building. */
   home: string;
   /** The repair to take further, and how far it is going to be. */
   repair?: string;
@@ -130,7 +131,8 @@ export function HomePanel({
       ) : form?.kind === 'repair' ? (
         <RepairForm
           key={form.repair}
-          home={home}
+          at={{ unitId: home.id }}
+          people={home.people}
           repair={home.repairs.find(({ id }) => id === form.repair)}
           stage={form.stage}
           vendors={vendors}
@@ -267,24 +269,7 @@ export function HomePanel({
               </section>
             )
           ))}
-      {repairs && (
-        <section className={look.sec}>
-          <div className={look.head}>
-            <h2>Repairs</h2>
-            <button type="button" className={look.text} onClick={() => start('repair')}>
-              New
-            </button>
-          </div>
-          {home.repairs.map((repair) => (
-            <Repair
-              key={repair.id}
-              repair={repair}
-              open={() => start('repair', { repair: repair.id })}
-            />
-          ))}
-          {!home.repairs.length && <Line mute>None open</Line>}
-        </section>
-      )}
+      {repairs && <Repairs repairs={home.repairs} start={(more) => start('repair', more)} />}
       {home.condition.length > 0 && <Condition home={home} />}
       {home.deposits.length > 0 && (
         <section className={look.sec}>
@@ -367,25 +352,13 @@ function Acts({
     ) : (
       repairs && repair(main)
     );
-  if (seen === 'repairs') {
-    const waiting = home.repairs.find(({ status, bookedFor }) => status === 'NEW' && !bookedFor);
+  if (seen === 'repairs')
     return (
       <>
-        {waiting ? (
-          <button
-            type="button"
-            className={main}
-            onClick={() => start('repair', { repair: waiting.id, stage: 'BOOKED' })}
-          >
-            Assign
-          </button>
-        ) : (
-          repair(main)
-        )}
+        <NextRepair repairs={home.repairs} start={(more) => start('repair', more)} />
         {message}
       </>
     );
-  }
   const last = lastDayOf(home);
   if (seen === 'leases' && home.lease && !home.lease.next && (!last || last <= endsLaterBy(today)))
     return (
@@ -596,14 +569,5 @@ function Leasing({ home, today }: { home: Home; today: string }) {
         </span>
       </div>
     </section>
-  );
-}
-
-function Repair({ repair, open }: { repair: OpenRepair; open: () => void }) {
-  return (
-    <button type="button" className={cx(look.line, styles.repair)} onClick={open}>
-      <span>{repair.title}</span>
-      <span className={look.mute}>{repairStatus(repair)}</span>
-    </button>
   );
 }

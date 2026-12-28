@@ -2,10 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const findMany = vi.fn<(args: unknown) => Promise<unknown[]>>(async () => []);
 vi.mock('@/lib/db/client', () => ({
-  db: { maintenanceRequest: { findMany: (args: unknown) => findMany(args) } },
+  db: {
+    maintenanceRequest: {
+      findMany: (args: unknown) => findMany(args),
+      count: async () => 0,
+      groupBy: async () => [],
+      findFirst: async () => null,
+    },
+  },
 }));
 
-import { listMaintenanceBoard } from '@/lib/maintenance/service';
+import { listMaintenancePage } from '@/lib/maintenance/service';
 import { loadPaymentsOverview } from '@/lib/ledger';
 import { filterLibraryDocuments, type LibraryDocument } from '@/lib/documents/library';
 import {
@@ -41,13 +48,15 @@ describe('scope contract', () => {
 });
 
 describe('scoped Maintenance', () => {
+  const all = { allHistory: true, page: 1 };
+
   it('queries requests for the property and unit only', async () => {
-    await listMaintenanceBoard('org-1', { propertyId: 'p1', unitId: 'u1' });
+    await listMaintenancePage('org-1', { propertyId: 'p1', unitId: 'u1' }, all);
     expect(findMany.mock.calls[0]?.[0]).toMatchObject({ where: { organizationId: 'org-1', propertyId: 'p1', unitId: 'u1' } });
   });
 
   it('stays organization-wide without a scope', async () => {
-    await listMaintenanceBoard('org-1');
+    await listMaintenancePage('org-1', {}, all);
     expect((findMany.mock.calls[0]?.[0] as { where: object }).where).toEqual({ organizationId: 'org-1' });
   });
 });

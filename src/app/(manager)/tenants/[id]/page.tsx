@@ -39,7 +39,7 @@ import { canLeave } from '@/lib/leases/people-fields';
 import { sessionChannel } from '@/lib/mail/channel';
 import { listTenantRequests } from '@/lib/maintenance';
 import { statusLabels } from '@/lib/maintenance/editor';
-import { maintenanceFormHref } from '@/lib/maintenance/navigation';
+import { newRepairHref, repairHref } from '@/lib/maintenance/navigation';
 import { inboxPath } from '@/lib/messages/core';
 import { fileEntry } from '@/lib/storage/acts';
 import { kindLabel } from '@/lib/storage/kinds';
@@ -829,7 +829,14 @@ export default async function TenantDetailPage({
                   {activeLease && (
                     <Button
                       size="sm"
-                      href={`${maintenanceFormHref(activeLease.unit.property.id, activeLease.unitId, profileHref)}&tenantId=${tenant.id}`}
+                      href={newRepairHref(
+                        {
+                          propertyId: activeLease.unit.property.id,
+                          unitId: activeLease.unitId,
+                          tenantId: tenant.id,
+                        },
+                        profileHref,
+                      )}
                     >
                       New repair
                     </Button>
@@ -837,7 +844,7 @@ export default async function TenantDetailPage({
                   {repairs.length > REPAIRS && (
                     <Link
                       className={styles.link}
-                      href={`/properties/${repairs[0].propertyId}/maintenance?unit=${encodeURIComponent(repairs[0].unitId)}`}
+                      href={`/properties/${repairs[0].propertyId}/maintenance${repairs[0].unitId ? `?unit=${encodeURIComponent(repairs[0].unitId)}` : ''}`}
                     >
                       All repairs →
                     </Link>
@@ -848,14 +855,7 @@ export default async function TenantDetailPage({
               {repairs.slice(0, REPAIRS).map((repair) => (
                 <div className={styles.file} key={repair.id} id={`request-${repair.id}`}>
                   <div>
-                    <Link
-                      href={maintenanceFormHref(
-                        repair.propertyId,
-                        repair.unitId,
-                        profileHref,
-                        repair.id,
-                      )}
-                    >
+                    <Link href={repairHref(repair.id, profileHref)}>
                       <strong>{repair.title}</strong>
                     </Link>
                     <small>{formatDate(repair.createdAt)}</small>

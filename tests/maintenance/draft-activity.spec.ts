@@ -4,7 +4,7 @@ import {
   password,
   propertyId as fixture,
   unitId as unit,
-  vendorId,
+  vendorName,
   withMaintenanceAccount,
 } from './fixture';
 
@@ -32,7 +32,9 @@ for (const width of [1440, 390])
       `/maintenance/new?propertyId=${fixture}&unitId=${unit}&returnTo=%2Fmaintenance`,
     );
     const create = page.getByRole('form', { name: 'New repair', exact: true });
-    await expect(create.getByRole('combobox', { name: 'Unit', exact: true })).toHaveValue(unit);
+    await expect(create.getByRole('combobox', { name: 'Location', exact: true })).toHaveValue(
+      `unit:${unit}`,
+    );
     await create.getByRole('textbox', { name: 'Title', exact: true }).fill(original.title);
     await create
       .getByRole('textbox', { name: 'Description', exact: true })
@@ -46,7 +48,7 @@ for (const width of [1440, 390])
     const title = page.getByRole('textbox', { name: 'Title', exact: true });
     const description = page.getByRole('textbox', { name: 'Description', exact: true });
     const priority = page.getByRole('combobox', { name: 'Priority', exact: true });
-    const vendor = page.getByRole('combobox', { name: 'Assign vendor', exact: true });
+    const vendor = page.getByRole('combobox', { name: 'Vendor', exact: true });
     const status = page.getByRole('combobox', { name: 'Status', exact: true });
     await expect(title).toHaveValue(original.title);
     await expect(page.getByText('Photos · none added', { exact: true })).toBeVisible();
@@ -59,13 +61,13 @@ for (const width of [1440, 390])
     await title.fill(draft.title);
     await description.fill(draft.description);
     await priority.selectOption(draft.priority);
-    await vendor.selectOption(vendorId);
+    await vendor.fill(vendorName);
     await status.selectOption('IN_PROGRESS');
     async function retained() {
       await expect(title).toHaveValue(draft.title);
       await expect(description).toHaveValue(draft.description);
       await expect(priority).toHaveValue(draft.priority);
-      await expect(vendor).toHaveValue(vendorId);
+      await expect(vendor).toHaveValue(vendorName);
       await expect(status).toHaveValue('IN_PROGRESS');
       await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
     }
@@ -129,9 +131,7 @@ for (const width of [1440, 390])
     await expect(persisted.getByRole('combobox', { name: 'Status', exact: true })).toHaveValue(
       'NEW',
     );
-    await expect(
-      persisted.getByRole('combobox', { name: 'Assign vendor', exact: true }),
-    ).toHaveValue('');
+    await expect(persisted.getByRole('combobox', { name: 'Vendor', exact: true })).toHaveValue('');
     await expect(persisted.getByText(comment, { exact: true })).toBeVisible();
     await persisted.close();
 

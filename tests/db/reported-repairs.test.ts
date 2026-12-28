@@ -2,15 +2,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadTenantRepairs } from '@/app/(tenant)/repairs/data';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
+import { changeRepair } from '@/lib/maintenance/change';
 import { serializeMaintenanceEditor } from '@/lib/maintenance/editor';
+import { loadRepairPlaces } from '@/lib/maintenance/places';
 import {
   addRequestComment,
   createRequestAsManager,
   createRequestAsTenant,
   getMaintenanceEditor,
-  listMaintenanceOptions,
   listTenantRequests,
-  saveMaintenanceEditor,
 } from '@/lib/maintenance/service';
 import { createHome, type Home } from './home';
 
@@ -71,28 +71,24 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reported repairs (Postg
   });
 
   const editor = async (id: string) =>
-    serializeMaintenanceEditor((await getMaintenanceEditor(h.organizationId, id))!);
+    serializeMaintenanceEditor((await getMaintenanceEditor(h.organizationId, id))!, manager);
   const save = async (id: string, change: { tenantId?: string; reportedOn?: string }) => {
-    const { title, description, priority, status, vendorId, updatedAt } = await editor(id);
-    await saveMaintenanceEditor(
-      manager,
-      id,
-      { title, description: description ?? '', priority, status, vendorId, updatedAt, ...change },
-      {},
-    );
+    const { title, description, priority, status, updatedAt } = await editor(id);
+    const input = { title, description: description ?? '', priority, status, updatedAt };
+    await changeRepair(manager, id, { ...input, ...change });
   };
 
   it('offers whoever lives in each unit now', async () => {
-    const { properties } = await listMaintenanceOptions(h.organizationId);
-    expect(properties.flatMap(({ units }) => units)).toEqual([
-      { id: h.unit.id, number: '1', tenants: [{ id: h.tenant.id, name: 'Tom Tenant' }] },
-      { id: h.otherUnit.id, number: '2', tenants: [{ id: neighbour.id, name: 'Nell Neighbour' }] },
+    const [{ homes }] = await loadRepairPlaces(h.organizationId);
+    expect(homes.map(({ id, tenants }) => ({ id, tenants }))).toEqual([
+      { id: h.unit.id, tenants: [{ id: h.tenant.id, name: 'Tom Tenant' }] },
+      { id: h.otherUnit.id, tenants: [{ id: neighbour.id, name: 'Nell Neighbour' }] },
     ]);
   });
 
   it('are the tenant’s own from the day they called', async () => {
     const { id } = await createRequestAsManager(manager, {
-      unitId: h.unit.id,
+      at: { unitId: h.unit.id },
       title: 'Leaking tap',
       tenantId: h.tenant.id,
       reportedOn: day(-3),
@@ -109,7 +105,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reported repairs (Postg
       entered: true,
       reporter: { id: h.tenant.id, name: 'Tom Tenant' },
       hears: 'Tom Tenant',
-      residents: [{ id: h.tenant.id, name: 'Tom Tenant' }],
       createdAt: `${day(-3)}T12:00:00.000Z`,
     });
     // Its history says when it was entered, and by whom.
@@ -118,10 +113,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reported repairs (Postg
     expect(Date.now() - Date.parse(opened.createdAt)).toBeLessThan(60_000);
   });
 
-  it('can only come from somebody who lives there, on a day that has been', async () => {
+  it('can only come from somebody who lives in the building, on a day that has been', async () => {
     const report = (tenantId: string | null, reportedOn?: string) =>
       createRequestAsManager(manager, {
-        unitId: h.unit.id,
+        at: { unitId: h.unit.id },
         title: 'Not to be saved',
         tenantId,
         reportedOn,
@@ -129,26 +124,31 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reported repairs (Postg
     const before = await db.tenant.findFirstOrThrow({
       where: { organizationId: h.organizationId, name: 'Bea Before' },
     });
-    for (const { id } of [neighbour, before, elsewhere.tenant])
-      await expect(report(id)).rejects.toThrow('Choose a tenant who lives in this unit.');
-    await expect(report(null, day(2))).rejects.toThrow(
-      'The date it was reported is in the future.',
-    );
-    await expect(report(null, 'soon')).rejects.toThrow('Enter the date it was reported.');
+    for (const { id } of [before, elsewhere.tenant])
+      await expect(report(id)).rejects.toMatchObject({
+        ...{ message: 'Choose a tenant who lives there.', field: 'tenantId' },
+      });
+    for (const [when, message] of [
+      [day(2), 'The date it was reported is in the future.'],
+      ['soon', 'Enter the date it was reported.'],
+    ])
+      await expect(report(null, when)).rejects.toMatchObject({ message, field: 'reportedOn' });
     expect(await db.maintenanceRequest.count({ where: { title: 'Not to be saved' } })).toBe(0);
   });
 
   it('are put right where a manager entered them, and nowhere else', async () => {
-    const entered = await createRequestAsManager(manager, { unitId: h.unit.id, title: 'Gutter' });
+    const entered = await createRequestAsManager(manager, {
+      ...{ at: { unitId: h.unit.id }, title: 'Gutter' },
+    });
     expect(Date.now() - entered.createdAt.getTime()).toBeLessThan(60_000);
     await save(entered.id, { tenantId: h.tenant.id, reportedOn: day(-9) });
     expect(await editor(entered.id)).toMatchObject({
       reporter: { id: h.tenant.id },
       createdAt: `${day(-9)}T12:00:00.000Z`,
     });
-    await expect(save(entered.id, { tenantId: neighbour.id })).rejects.toThrow(
-      'lives in this unit',
-    );
+    // Somebody next door can have seen it too.
+    await save(entered.id, { tenantId: neighbour.id });
+    expect((await editor(entered.id)).reporter).toMatchObject({ id: neighbour.id });
     await save(entered.id, { tenantId: '' });
     expect((await editor(entered.id)).reporter).toBeNull();
 

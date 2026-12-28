@@ -65,8 +65,8 @@ for (const width of [1440, 390])
     await page.getByLabel('Reported by').selectOption('Manager');
     await page.getByLabel('Date reported').fill(input(daysAgo(5)));
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(record).toContainText(short(daysAgo(5)));
-    await expect(record.getByRole('link', { name: tenant.name })).toHaveCount(0);
+    await expect(record).toHaveCount(0);
+    await expect(page.getByLabel('Date reported')).toHaveValue(input(daysAgo(5)));
     expect(await fits()).toBe(true);
     await portal.reload();
     await expect(card).toContainText(reported(daysAgo(5)));

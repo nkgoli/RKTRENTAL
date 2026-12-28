@@ -821,9 +821,18 @@ async function createSample(
     });
   await tx.vendor.createMany({
     data: [
-      { id: 'seed-vendor-northstar', name: 'Northstar Repairs', trade: 'General repairs' },
-      { id: 'seed-vendor-brightline', name: 'Brightline HVAC', trade: 'Heating and cooling' },
-      { id: 'seed-vendor-keyline', name: 'Keyline Services', trade: 'Locks and doors' },
+      {
+        ...{ id: 'seed-vendor-northstar', name: 'Northstar Repairs', trade: 'General repairs' },
+        ...{ phone: '(512) 555-0151', email: 'office@northstar.example' },
+      },
+      {
+        ...{ id: 'seed-vendor-brightline', name: 'Brightline HVAC', trade: 'Heating and cooling' },
+        ...{ phone: '(512) 555-0152', email: 'service@brightline.example' },
+      },
+      {
+        ...{ id: 'seed-vendor-keyline', name: 'Keyline Services', trade: 'Locks and doors' },
+        ...{ phone: '(512) 555-0153', email: null },
+      },
     ].map((vendor) => ({ ...vendor, organizationId })),
   });
   for (const { request } of sampleRepairs(days)) {

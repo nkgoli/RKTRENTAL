@@ -1,9 +1,8 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { may } from '@/lib/auth/areas';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
-import { rented, rents } from '@/lib/leases/current';
 import { sendDueMails, type DueMail, type MailRun } from '@/lib/mail/batch';
 import type { OpenChannel } from '@/lib/mail/channel';
 import { newRepairMail, repairCommentMail } from '@/lib/mail/messages';
@@ -11,6 +10,7 @@ import { forEachLandlord, goesOn, NEWS_MS, sendAfterwards } from '@/lib/mail/new
 import { teamOf, toTell } from '@/lib/mail/team';
 import { noticeRecipients } from '@/lib/notifications/notices';
 import { validEmail } from '@/lib/notifications/reminder-content';
+import { concerns, residences } from './concerns';
 import { parseDescription } from './description';
 import { priorityLabels } from './editor';
 
@@ -47,17 +47,16 @@ export async function sendRepairMails(
       title: true,
       description: true,
       priority: true,
-      unitId: true,
-      unit: {
-        select: { number: true, isImplicit: true, property: { select: { name: true } } },
-      },
+      ...{ unitId: true, propertyId: true },
+      property: { select: { name: true } },
+      unit: { select: { number: true, isImplicit: true } },
       tenant: {
         select: {
           name: true,
           email: true,
           emailRemindersEnabled: true,
           user: { select: { email: true, emailNotificationsEnabled: true, passwordHash: true } },
-          leases: rented,
+          ...residences,
         },
       },
       _count: { select: { photos: { where: { documentId: { not: null } } } } },
@@ -95,7 +94,7 @@ export async function sendRepairMails(
   const heard = new Set(told.map(({ eventKey, recipient }) => `${eventKey} ${recipient}`));
 
   const mails: DueMail[] = [];
-  for (const { id, title, unit, unitId, tenant, events, ...repair } of requests) {
+  for (const { id, title, property, unit, tenant, events, ...repair } of requests) {
     type Event = (typeof events)[number];
     const byTenant = ({ actor }: Event) => actor?.role === 'TENANT';
     /** What the others have written since somebody last wrote or did something here, or heard of it. */
@@ -110,7 +109,8 @@ export async function sendRepairMails(
       const waits = live && fresh[0]?.kind !== 'CREATED' && goesOn(fresh, now);
       return waits ? [] : fresh;
     };
-    const about = { title, home: homeName(unit), from: organization.name };
+    const home = unit ? homeName({ ...unit, property }) : property.name;
+    const about = { title, home, from: organization.name };
     const wordsOf = (fresh: Event[]) => fresh.flatMap(({ body }) => paragraphs(body));
 
     const last = events.findLast((event) => event.actor && !byTenant(event))?.actor?.id ?? null;
@@ -142,8 +142,8 @@ export async function sendRepairMails(
       });
     }
 
-    // Whoever has moved out has nothing to do with the home any more.
-    if (!tenant || !rents(tenant, unitId, now)) continue;
+    // Whoever has moved out has nothing to do with it any more.
+    if (!tenant || !concerns(tenant, repair, now)) continue;
     for (const { name, email, login } of noticeRecipients([tenant])) {
       const fresh = news((event) => !byTenant(event), ['COMMENT'], email);
       if (!fresh.length) continue;
@@ -167,6 +167,40 @@ export async function sendRepairMails(
     }
   }
   return sendDueMails(organizationId, channel, mails, client);
+}
+
+/**
+ * An email goes by the last comment in it. Once that one is deleted, it goes by whatever came before, so
+ * that the rest of it isn't sent again.
+ */
+export async function stillTold(
+  tx: Prisma.TransactionClient,
+  {
+    id,
+    organizationId,
+    maintenanceRequestId,
+  }: { id: string; organizationId: string; maintenanceRequestId: string },
+): Promise<void> {
+  const events = await tx.maintenanceEvent.findMany({
+    where: { organizationId, maintenanceRequestId },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true },
+  });
+  const before = events[events.findIndex((event) => event.id === id) - 1];
+  if (!before) return;
+  const eventKey = writtenKey(before.id);
+  // That one may have had an email of its own.
+  const own = await tx.emailDelivery.findMany({
+    where: { organizationId, eventKey },
+    select: { recipient: true },
+  });
+  await tx.emailDelivery.updateMany({
+    where: {
+      ...{ organizationId, eventKey: writtenKey(id) },
+      recipient: { notIn: own.map(({ recipient }) => recipient) },
+    },
+    data: { eventKey },
+  });
 }
 
 /** A new repair is sent at once, a comment when nothing has been added to it for a minute. */

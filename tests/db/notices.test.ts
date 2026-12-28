@@ -625,10 +625,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
   });
 
   describe('about repairs', () => {
-    async function leak(on: NoticeKind[] = ['REPAIR_UPDATE']) {
+    async function leak(on: NoticeKind[] = ['REPAIR_UPDATE'], { whole = false } = {}) {
       const h = await landlord(on);
       const tenant = await h.tenant('Alex');
-      const { unitId } = await h.lease([tenant]);
+      const { unitId: home } = await h.lease([tenant]);
+      const unitId = whole ? null : home;
       const request = await database.maintenanceRequest.create({
         data: {
           organizationId: h.organizationId,
@@ -743,6 +744,31 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
       // They rent another home of the same landlord by now.
       await h.lease([h.tenant]);
       expect((await h.run(noon)).considered).toBe(0);
+    });
+
+    it('are about all of a building, too, for as long as they live in it', async () => {
+      const h = await leak(['REPAIR_UPDATE'], { whole: true });
+      const mail = server();
+      await h.change('ASSIGNED', noon);
+      await h.run(later(noon, UNDO_MS), mail.channel);
+      expect(mail.send.mock.calls[0][0]).toMatchObject({
+        ...{ recipient: h.tenant.email, subject: 'Repair scheduled: Leaking tap' },
+      });
+      const { body } = mail.send.mock.calls[0][0];
+      expect(body).toContain(h.property.name);
+      expect(body).not.toContain(`${h.property.name} ·`);
+      const { id: propertyId } = await database.property.create({
+        data: {
+          ...{ organizationId: h.organizationId, name: 'Oak Row', type: 'MULTI_UNIT' },
+          ...{ street: '2 Oak St', city: 'Austin', state: 'TX', postalCode: '78702' },
+        },
+      });
+      await database.unit.updateMany({
+        where: { organizationId: h.organizationId },
+        data: { propertyId },
+      });
+      await h.change('DONE', later(noon, 2 * UNDO_MS));
+      expect((await h.run(later(noon, 3 * UNDO_MS), mail.channel)).considered).toBe(0);
     });
 
     it('go out after all when they were only kept in a sandbox', async () => {

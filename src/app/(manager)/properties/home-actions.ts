@@ -78,9 +78,9 @@ export async function deletePlaceAction(
   );
 }
 
-/** Adds a repair to a home, or saves how far one is. */
+/** Adds a repair to a home or to a building, or saves how far one is. */
 export async function saveRepairAction(
-  target: { unitId: string } | { requestId: string },
+  target: Place | { requestId: string },
   data: FormData,
 ): Promise<{ saved: true; requestId: string } | { problems: RepairProblems; message?: string }> {
   const session = await requireArea('REPAIRS');
@@ -89,9 +89,7 @@ export async function saveRepairAction(
   try {
     const { requestId, changed } = await recordRepair(
       session,
-      'requestId' in target
-        ? { requestId: String(target.requestId) }
-        : { unitId: String(target.unitId) },
+      'requestId' in target ? { requestId: String(target.requestId) } : placeOf(target),
       parsed.data,
     );
     if (changed) repairChanged(session, requestId);

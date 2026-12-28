@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allHomes,
+  allPlaces,
   autopayStatus,
   countsOf,
   dollars,
@@ -8,21 +9,25 @@ import {
   endsSoonBy,
   faceOf,
   finds,
+  firstRepair,
+  isHome,
   kindsOf,
   lastDayOf,
   lookFrom,
   lookIn,
   looksOf,
+  nameOf,
   repairStatus,
+  rowUnder,
   shortDay,
   statusOf,
   sumOf,
   usd,
 } from '@/lib/homes/look';
-import type { Autopay, Home } from '@/lib/homes/types';
-import { building, home, homesOf, repair, TODAY, until, vacant } from './sample';
+import type { Autopay, Home, Site } from '@/lib/homes/types';
+import { building, home, homesOf, repair, site, TODAY, until, vacant } from './sample';
 
-const face = (one: Home, look: 'rent' | 'leases' | 'repairs') => {
+const face = (one: Home | Site, look: 'rent' | 'leases' | 'repairs') => {
   const { mark, value, icon, who } = faceOf(one, look, TODAY);
   return [mark, value, icon, who];
 };
@@ -241,6 +246,66 @@ describe('the counts above the homes', () => {
     expect(sumOf(maple, 'leases', TODAY)).toBe('1 ending by May');
     expect(sumOf(maple, 'repairs', TODAY)).toBe('4 open');
     expect(sumOf(building([vacant('1a')]), 'rent', TODAY)).toBe('');
+  });
+});
+
+describe('a building on its own', () => {
+  const boiler = repair('boiler', { title: 'Boiler leaks', urgent: true });
+  const roof = repair('roof', { title: 'Loose tiles', status: 'ASSIGNED', vendor: 'Keyline' });
+  const floors = building([home('1a', { repairs: [repair('r1')] }), home('2a')], {
+    repairs: [roof, boiler],
+  });
+  const homes = homesOf(floors);
+
+  it('is told from a home, and says that it is all of it', () => {
+    expect([isHome(floors), isHome(floors.homes[0]), isHome(site())]).toEqual([false, true, false]);
+    expect([nameOf(floors), nameOf(floors.homes[0])]).toEqual([
+      'Maple Court · Whole building',
+      'Maple Court 1A',
+    ]);
+  });
+
+  it('shows what is broken in none of its homes, the urgent one first', () => {
+    expect(firstRepair(floors)).toBe(boiler);
+    expect(firstRepair(site({ repairs: [roof] }))).toBe(roof);
+    expect(firstRepair(site())).toBeUndefined();
+    expect(face(floors, 'repairs')).toEqual(['late', '', 'fix', 'Boiler leaks']);
+    expect(face(site({ repairs: [roof] }), 'repairs')).toEqual(['fix', '', 'fix', 'Loose tiles']);
+    expect(face(site(), 'repairs')).toEqual(['plain', '', null, '']);
+    expect([floors, site()].map((one) => statusOf(one, 'repairs', homes))).toEqual([
+      '2 open',
+      'No repairs',
+    ]);
+    // Rent and leases are matters of its homes.
+    for (const look of ['rent', 'leases'] as const) {
+      expect(face(floors, look)).toEqual(['plain', '', null, '']);
+      expect(kindsOf(floors, look, TODAY)).toEqual([]);
+    }
+  });
+
+  it('counts with the repairs of its homes', () => {
+    expect(countsOf(homes, 'repairs').map(({ count }) => count)).toEqual([1, 2]);
+    expect(sumOf(floors, 'repairs', TODAY)).toBe('3 open');
+    expect(kindsOf(floors, 'repairs', TODAY)).toEqual(['urgent', 'open']);
+    expect(kindsOf(site({ repairs: [roof] }), 'repairs', TODAY)).toEqual(['open']);
+    expect(kindsOf(site(), 'repairs', TODAY)).toEqual([]);
+  });
+
+  it('stands before its homes in a list, and under them in the picture', () => {
+    const bare = [site({ id: 'oak', name: 'Oak Row' })];
+    expect(allPlaces({ ...homes, bare }).map(({ id }) => id)).toEqual(['maple', '1a', '2a', 'oak']);
+    expect(rowUnder(floors)).toBe(2);
+    const high = { ...floors.homes[0], row: 4 };
+    expect(rowUnder({ homes: [high, floors.homes[1]] })).toBe(5);
+  });
+
+  it('is found by its name, and as the whole building', () => {
+    expect(['maple', 'whole', 'maple building'].map((typed) => finds(floors, typed))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(finds(floors, 'rivera')).toBe(false);
   });
 });
 

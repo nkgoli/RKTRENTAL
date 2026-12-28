@@ -1,6 +1,11 @@
 import type { BadgeTone } from '@/components/ui/Badge';
-import { eventLabel, type MaintenanceEditorData } from '@/lib/maintenance/editor';
-import { unitName } from '@/lib/properties/format';
+import {
+  eventLabel,
+  type EditorValues,
+  type MaintenanceEditorData,
+} from '@/lib/maintenance/editor';
+import { whereLabel } from '@/lib/maintenance/where';
+import { fileTitle } from '@/lib/storage/acts';
 
 type Status = MaintenanceEditorData['status'];
 type Priority = MaintenanceEditorData['priority'];
@@ -34,7 +39,7 @@ export const priorityTones: Record<Priority, BadgeTone> = {
   URGENT: 'danger',
 };
 
-/** "Oct 20, 2026" in UTC, matching the editor's other timestamps. */
+/** "Oct 20, 2026" in UTC, as a day that was typed is kept. */
 export function openedDate(value: string) {
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
@@ -44,19 +49,53 @@ export function openedDate(value: string) {
   }).format(new Date(value));
 }
 
-/** "Kitchen sink leak · Maple Court · Unit 4B · opened Oct 20, 2026" */
-export function requestMeta(
-  record: Pick<MaintenanceEditorData, 'title' | 'property' | 'unit' | 'createdAt'>,
-) {
-  return `${record.title} · ${record.property.name} · ${unitName(record.unit.number)} · opened ${openedDate(record.createdAt)}`;
+/** "Kitchen sink leak · Maple Court · Unit 4B" */
+export const requestMeta = (record: Pick<MaintenanceEditorData, 'title' | 'property' | 'unit'>) =>
+  `${record.title} · ${whereLabel(record.property, record.unit)}`;
+
+const OPEN: readonly Status[] = ['NEW', 'ASSIGNED', 'IN_PROGRESS'];
+
+/** What of a form is saved. What its status has no day for stays as it was. */
+export const fieldsSent = (
+  status: Status,
+  entered: boolean,
+): readonly (keyof EditorValues & string)[] => [
+  ...(['title', 'description', 'place', 'priority', 'status', 'vendor'] as const),
+  ...(OPEN.includes(status) ? (['bookedFor'] as const) : []),
+  ...(status === 'DONE' ? (['finishedOn'] as const) : []),
+  // What a tenant sent says itself who told of it, and when.
+  ...(entered ? (['tenantId', 'reportedOn'] as const) : []),
+];
+
+/**
+ * The form after one of its fields was changed, and what follows from that: a new repair that somebody
+ * comes for has been assigned, and one that nobody comes for any more is new again.
+ */
+export function edited(
+  values: EditorValues,
+  change: Partial<EditorValues>,
+  saved: EditorValues,
+  today: string,
+): EditorValues {
+  const next = { ...values, ...change };
+  if (change.status !== undefined) {
+    if (next.status === 'NEW') next.bookedFor = '';
+    else if (values.status === 'NEW') next.bookedFor = saved.bookedFor;
+    if (next.status !== values.status)
+      next.finishedOn = next.status === 'DONE' ? saved.finishedOn || today : '';
+  } else if (change.vendor !== undefined || change.bookedFor !== undefined) {
+    const isTaken = Boolean(next.vendor.trim() || next.bookedFor);
+    if (next.status === 'NEW' && isTaken) next.status = 'ASSIGNED';
+    else if (next.status === 'ASSIGNED' && !isTaken) next.status = 'NEW';
+  }
+  return next;
 }
 
 /** "seed-photo.png · 1 photo" or "Photos · none added". */
 export function photoLine(photos: MaintenanceEditorData['photos']) {
   if (!photos.length) return 'Photos · none added';
   const count = `${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}`;
-  const first = photos[0].document?.name;
-  if (!first) return count;
+  const first = fileTitle(photos[0].file);
   return photos.length === 1
     ? `${first} · ${count}`
     : `${first} and ${photos.length - 1} more · ${count}`;
@@ -69,6 +108,10 @@ export type ActivityEntry = {
   comment: boolean;
   author?: string;
   body?: string | null;
+  /** A comment that says something else than at first. */
+  edited: boolean;
+  /** Whether whoever looks at it can put it right. */
+  correctable: boolean;
 };
 
 /** Request events newest first, with stored photos summarised as one "attached" entry. */
@@ -87,22 +130,22 @@ export function activityEntries(record: Pick<MaintenanceEditorData, 'events' | '
       comment,
       author: !comment ? (event.actor?.name ?? undefined) : undefined,
       body: comment ? event.body : undefined,
+      edited: comment && Boolean(event.editedAt),
+      correctable: event.correctable,
     };
   });
   if (record.photos.length) {
     const latest = record.photos.reduce((last, photo) =>
       photo.createdAt > last.createdAt ? photo : last,
     );
-    const names = record.photos
-      .map((photo) => photo.document?.name)
-      .filter(Boolean)
-      .join(', ');
     entries.push({
       id: 'photos',
       title: `${record.photos.length} ${record.photos.length === 1 ? 'photo' : 'photos'} attached`,
       createdAt: latest.createdAt,
       comment: false,
-      author: names || undefined,
+      author: record.photos.map(({ file }) => fileTitle(file)).join(', '),
+      edited: false,
+      correctable: false,
     });
   }
   return entries.sort((left, right) => right.createdAt.localeCompare(left.createdAt));

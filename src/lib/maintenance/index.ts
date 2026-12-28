@@ -1,18 +1,13 @@
 export {
-  editRequestDetails,
-  getMaintenanceRequest,
   addRequestComment,
   addRequestPhoto,
-  assignVendor,
-  changeRequestStatus,
   createRequestAsManager,
   createRequestAsTenant,
-  listMaintenanceBoard,
   listMaintenancePage,
-  listMaintenanceOptions,
   listTenantRequests,
   listVendors,
   MaintenanceError,
 } from './service';
+export { loadRepairPlaces } from './places';
 export type { CreateMaintenanceInput, MaintenanceBoardRequest } from './service';
 export * from './query';

@@ -41,7 +41,7 @@ import { MemberContext } from '@/components/shell/member';
 import { ToastProvider } from '@/components/ui';
 import type { Area, Member } from '@/lib/auth/areas';
 import { homesFor } from '@/lib/homes/seen';
-import type { Homes } from '@/lib/homes/types';
+import type { Homes, OpenRepair } from '@/lib/homes/types';
 import { pressButton } from '../press';
 import {
   building,
@@ -50,6 +50,7 @@ import {
   home,
   homesOf,
   repair,
+  site,
   today,
   TODAY,
   until,
@@ -181,7 +182,7 @@ describe('all homes', () => {
   });
 
   it('count buildings without one, where the first can be added', async () => {
-    const bare = [{ id: 'wrong', name: 'Wrong Way' }];
+    const bare = [site({ id: 'wrong', name: 'Wrong Way' })];
     const lone = () => screen.getByRole('region', { name: 'Wrong Way' });
     const links = () =>
       within(lone())
@@ -777,6 +778,204 @@ describe('a reminder', () => {
     show('/properties?home=2b&form=reminder');
     await screen.findByText('None of the tenants can be reached by email or text.');
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+});
+
+describe('what is broken in none of the homes', () => {
+  const boiler = repair('boiler', { title: 'Boiler leaks', urgent: true });
+  const own = homesOf(building([], { ...floors, repairs: [boiler] }));
+  const WHOLE = 'Maple Court · Whole building';
+  const labels = (name = 'Maple Court') =>
+    within(screen.getByRole('region', { name }))
+      .getAllByRole('link')
+      .flatMap((link) => link.getAttribute('aria-label') ?? []);
+  const options = (name: string) =>
+    within(screen.getByRole('combobox', { name }))
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+
+  it('stands under them, as wide as the building, where repairs are looked at', async () => {
+    show('/properties', own);
+    expect(labels()).toHaveLength(4);
+    await userEvent.click(screen.getByRole('button', { name: 'Repairs' }));
+    expect(labels()).toHaveLength(5);
+    expect(labels().at(-1)).toBe(`${WHOLE}, 1 open`);
+    const wide = tile(/Whole building/);
+    expect(wide.textContent).toBe('Whole buildingBoiler leaks');
+    expect(wide.getAttribute('data-mark')).toBe('late');
+    // The homes fill two rows.
+    expect(wide.parentElement!.style.gridRow).toBe('3');
+    expect(screen.getByText('3 open')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^2\s*Urgent/ })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /^1\s*Open/ }));
+    expect(tile(/Whole building/).className).toMatch(/off/);
+    await userEvent.click(screen.getByRole('button', { name: /^2\s*Urgent/ }));
+    expect(tile(/Whole building/).className).not.toMatch(/off/);
+  });
+
+  it('is a row of the list, which says more about repairs then', async () => {
+    show('/properties?view=list', own);
+    const heads = () => screen.getAllByRole('columnheader').map(({ textContent }) => textContent);
+    const rows = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => [...row.children].map(({ textContent }) => textContent));
+    expect(heads()).not.toContain('Repairs');
+    expect(rows()).toHaveLength(4);
+    await userEvent.click(screen.getByRole('button', { name: 'Repairs' }));
+    expect(heads().at(-1)).toBe('Repairs');
+    expect(rows().map(([name, who, ...others]) => [name, who, others.at(-1)])).toEqual([
+      [WHOLE, '', '1 open'],
+      ['Maple Court 1A', 'Kim Lee', '1 open'],
+      ['Maple Court 1B', '', ''],
+      ['Maple Court 2A', 'Alex Rivera', '1 open'],
+      ['Maple Court 2B', 'Dana Das', ''],
+    ]);
+    // It has neither a rent nor a lease.
+    expect(rows()[0].slice(1, -1).join('')).toBe('');
+    await userEvent.click(screen.getByRole('button', { name: /^2\s*Urgent/ }));
+    expect(rows().map(([name]) => name)).toEqual([WHOLE, 'Maple Court 1A']);
+    await userEvent.click(within(screen.getByRole('table')).getByRole('link', { name: WHOLE }));
+    expect(panel(WHOLE).getByText('Boiler leaks')).toBeTruthy();
+    // A building where nothing is broken but in its homes has none.
+    cleanup();
+    show('/properties?view=list&look=repairs', all);
+    expect(rows().map(([name]) => name)).toEqual([
+      ...['Maple Court 1A', 'Maple Court 1B', 'Maple Court 2A', 'Maple Court 2B'],
+    ]);
+  });
+
+  it('opens beside them, where somebody gets it', async () => {
+    show('/properties?look=repairs', own);
+    await userEvent.click(tile(/Whole building/));
+    expect(address()).toBe('/properties?look=repairs&home=maple');
+    expect(tile(/Whole building/).getAttribute('aria-current')).toBe('true');
+    const box = panel(WHOLE);
+    expect(box.getByRole('heading', { name: 'Maple Court' })).toBeTruthy();
+    expect(buttons(box).slice(1, 4)).toEqual(['Assign', 'New', 'Boiler leaksUrgent']);
+    expect(
+      within(box.getByText('Details').closest('ul')!)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['Details', '/properties/maple'],
+      ['All repairs', '/properties/maple/maintenance'],
+      ['Photos', '/properties/maple/media'],
+    ]);
+    await userEvent.click(box.getByRole('button', { name: 'Assign' }));
+    expect((box.getByRole('radio', { name: 'Booked' }) as HTMLInputElement).checked).toBe(true);
+    expect((box.getByRole('textbox', { name: 'What' }) as HTMLInputElement).value).toBe(
+      'Boiler leaks',
+    );
+    mocks.repair.mockResolvedValue({ saved: true, requestId: 'boiler' });
+    await pressButton('Save repair');
+    await screen.findByText('Repair saved');
+    expect(mocks.repair).toHaveBeenCalledExactlyOnceWith(
+      { requestId: 'boiler' },
+      expect.any(FormData),
+    );
+    expect(screen.getByRole('link', { name: 'View' }).getAttribute('href')).toBe(
+      '/maintenance/boiler/edit?returnTo=%2Fproperties%3Fhome%3Dmaple',
+    );
+    expect(mocks.load).toHaveBeenCalledOnce();
+  });
+
+  it('is closed with Back like a home, and one in its place is no other step', async () => {
+    show('/properties?look=repairs', own);
+    const { length } = window.history;
+    await userEvent.click(tile(/Whole building/));
+    expect(window.history.length).toBe(length + 1);
+    await userEvent.click(tile(/2A/));
+    expect(address()).toBe('/properties?look=repairs&home=2a');
+    expect(window.history.length).toBe(length + 1);
+  });
+
+  it('is to be assigned as long as nobody comes for it', () => {
+    const next = (over: Partial<OpenRepair>) => {
+      cleanup();
+      const repairs = [repair('boiler', over)];
+      show('/properties?home=maple', homesOf(building([], { ...floors, repairs })));
+      return buttons(panel(WHOLE))[1];
+    };
+    expect(next({})).toBe('Assign');
+    expect(next({ bookedFor: '2027-01-05' })).toBe('New repair');
+    expect(next({ status: 'ASSIGNED' })).toBe('New repair');
+  });
+
+  it('can have been told of by anybody there once, by name', async () => {
+    const dana = home('3a', { people: late.people });
+    show('/properties?home=maple', homesOf(building([late, dana, paid])));
+    await userEvent.click(panel(WHOLE).getByRole('button', { name: 'New repair' }));
+    expect(options('Reported by')).toEqual(['Manager', 'Alex Rivera', 'Dana Das']);
+  });
+
+  it('is added like one of a home, and anybody who lives there can have told of it', async () => {
+    show('/properties?add=repair');
+    const box = panel('Repair');
+    const choices = () =>
+      within(box.getByRole('list'))
+        .getAllByRole('button')
+        .map(({ textContent }) => textContent);
+    expect(choices()).toHaveLength(5);
+    expect(choices()[0]).toBe('Maple CourtWhole building');
+    await userEvent.type(box.getByRole('searchbox'), 'whole{Enter}');
+    expect(address()).toBe('/properties?home=maple');
+    expect(options('Reported by')).toEqual(['Manager', 'Alex Rivera', 'Dana Das', 'Kim Lee']);
+    await userEvent.type(screen.getByRole('textbox', { name: 'What' }), 'Hall light out');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Reported by' }), 'dana');
+    mocks.repair.mockResolvedValue({ saved: true, requestId: 'r9' });
+    await pressButton('Save repair');
+    await screen.findByText('Repair recorded');
+    expect(mocks.repair).toHaveBeenCalledExactlyOnceWith(
+      { propertyId: 'maple' },
+      expect.any(FormData),
+    );
+    expect(sent(mocks.repair)).toMatchObject({ title: 'Hall light out', tenantId: 'dana' });
+    expect(panel(WHOLE).getByText('None open')).toBeTruthy();
+    expect(panel(WHOLE).getByRole('button', { name: 'New repair' })).toBeTruthy();
+  });
+
+  it('says of a building what is urgent there while one is chosen', () => {
+    show('/properties?add=repair', own);
+    expect(panel('Repair').getByRole('button', { name: /^Maple Court/ }).textContent).toBe(
+      'Maple CourtWhole buildingUrgent',
+    );
+  });
+
+  it('is nothing for a house, which is no more than its home', () => {
+    const elm = { id: 'elm', name: '18 Elm Street', whole: false };
+    const house = homesOf(building([home('e1', { no: '', name: '18 Elm Street' })], elm));
+    show('/properties?add=repair', house);
+    expect(within(panel('Repair').getByRole('list')).getAllByRole('button')).toHaveLength(1);
+    cleanup();
+    show('/properties?home=elm', house);
+    noPanel();
+  });
+
+  it('can be all there is of a building without a home', async () => {
+    const wrong = site({ id: 'wrong', name: 'Wrong Way', repairs: [boiler] });
+    show('/properties?look=repairs', { ...all, bare: [wrong] });
+    expect(labels('Wrong Way')).toEqual([
+      'Add unit to Wrong Way',
+      'Wrong Way · Whole building, 1 open',
+    ]);
+    await userEvent.click(tile(/Wrong Way · Whole building/));
+    const box = panel('Wrong Way · Whole building');
+    await userEvent.click(box.getByRole('button', { name: 'New' }));
+    // Nobody lives there who could have told of it.
+    expect(box.getByLabelText('Reported')).toBeTruthy();
+    expect(box.queryByRole('combobox', { name: 'Reported by' })).toBeNull();
+  });
+
+  it('stays with whoever does repairs', () => {
+    show('/properties?home=maple', own, { role: 'HELPER', areas: ['LEASING', 'MONEY'] });
+    noPanel();
+    cleanup();
+    show('/properties?home=maple', own, { role: 'HELPER', areas: ['REPAIRS'] });
+    expect(panel(WHOLE).getByText('Boiler leaks')).toBeTruthy();
+    // What they look at is repairs from the start.
+    expect(labels().at(-1)).toBe(`${WHOLE}, 1 open`);
   });
 });
 

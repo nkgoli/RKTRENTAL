@@ -1,5 +1,5 @@
 import { may, type Member } from '@/lib/auth/areas';
-import type { Home, HomeLease, Homes } from './types';
+import type { Home, HomeLease, Homes, Site } from './types';
 
 /** Of a lease that isn't theirs to work with, only who comes and goes. */
 const comesAndGoes = ({ id, from, leaves, next }: HomeLease): HomeLease => ({
@@ -56,10 +56,17 @@ export function homeFor(who: Member, home: Home): Home {
   };
 }
 
+/** Everybody knows the buildings, but not what is broken in them. */
+const siteFor = <One extends Site>(who: Member, site: One): One => ({
+  ...site,
+  repairs: may(who, 'REPAIRS') ? site.repairs : [],
+});
+
 export const homesFor = (who: Member, homes: Homes): Homes => ({
   ...homes,
+  bare: homes.bare.map((site) => siteFor(who, site)),
   buildings: homes.buildings.map((building) => ({
-    ...building,
+    ...siteFor(who, building),
     homes: building.homes.map(({ row, column, ...home }) => ({
       ...homeFor(who, home),
       row,

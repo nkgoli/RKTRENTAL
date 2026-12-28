@@ -1,4 +1,9 @@
-import { MaintenancePriority, MaintenanceStatus, type Prisma } from '@prisma/client';
+import {
+  MaintenancePriority,
+  type MaintenanceStatus,
+  type Prisma,
+  type PrismaClient,
+} from '@prisma/client';
 import {
   MAINTENANCE_PAGE_SIZE,
   RECENT_DONE_DAYS,
@@ -7,33 +12,56 @@ import {
 } from './query';
 import { db } from '@/lib/db/client';
 import { activeLeases, currentLease, isTakenOver, runningLease } from '@/lib/leases/current';
-import { enteredByManager, reportedAt, residentsOf, type Reported } from './reported';
 import { directScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { actorFromSession } from '@/lib/storage/http';
+import { withReferences } from '@/lib/storage/change';
 import { createPrismaFileService } from '@/lib/storage/service';
-import { MAX_FILE_BYTES } from '@/lib/storage/types';
+import { MAX_FILE_BYTES, type FileTarget } from '@/lib/storage/types';
+import { residences } from './concerns';
+import { MaintenanceError } from './error';
+import { HEARD_OF, keepEvents, whatHappened } from './history';
+import { assertResident, placeOf } from './places';
+import { reportedAt, type Reported } from './reported';
+import { vendorNamed, vendorTyped } from './vendors';
+import type { Where } from './where';
 
-export class MaintenanceError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'MaintenanceError';
-  }
-}
+export { MaintenanceError };
 
-const manager = (session: AuthSession) => {
+export const assertRepairer = (session: AuthSession): void => {
   if (!may(session, 'REPAIRS') && session.role !== 'OWNER')
     throw new MaintenanceError('Manager access required');
 };
-const required = (value: string, label: string, max: number) => {
-  const trimmed = value.trim();
-  if (!trimmed || trimmed.length > max)
-    throw new MaintenanceError(`${label} is required (up to ${max} characters)`);
-  return trimmed;
-};
 
-const boardSelect = {
+function text(typed: string, field: 'title' | 'description' | 'comment', max: number): string {
+  const trimmed = typed.trim();
+  if (trimmed.length > max)
+    throw new MaintenanceError(`Use up to ${max.toLocaleString('en-US')} characters.`, field);
+  return trimmed;
+}
+function required(typed: string, field: 'title' | 'comment', max: number): string {
+  const words = text(typed, field, max);
+  if (!words) throw new MaintenanceError(`Enter a ${field}.`, field);
+  return words;
+}
+export const commentText = (typed: string): string => required(typed, 'comment', 2000);
+
+type Words = { title: string; description?: string; priority?: string };
+
+/** What is broken, in words that can be kept. */
+export function wordsOf({ title, description = '', priority = 'NORMAL' }: Words) {
+  const level = Object.values(MaintenancePriority).find((one) => one === priority);
+  if (!level) throw new MaintenanceError('Choose a priority.', 'priority');
+  return {
+    title: required(title, 'title', 160),
+    description: text(description, 'description', 3000) || null,
+    priority: level,
+  };
+}
+
+/** What a list and the repair's own page both show. */
+const repairSelect = {
   id: true,
   title: true,
   description: true,
@@ -44,28 +72,14 @@ const boardSelect = {
   propertyId: true,
   vendorId: true,
   vendorName: true,
-  property: {
-    select: {
-      id: true,
-      name: true,
-      _count: { select: { units: { where: { status: { not: 'ARCHIVED' } } } } },
-    },
-  },
+  property: { select: { id: true, name: true } },
   unit: { select: { id: true, number: true, isImplicit: true } },
-  vendor: { select: { id: true, name: true } },
-  // Cover photo only; the image itself is fetched lazily by the browser.
-  photos: {
-    where: { documentId: { not: null } },
-    select: { documentId: true },
-    orderBy: { createdAt: 'asc' },
-    take: 1,
-  },
-  events: {
-    where: { kind: 'COMMENT' },
-    select: { id: true, body: true },
-    orderBy: { createdAt: 'desc' },
-    take: 3,
-  },
+} satisfies Prisma.MaintenanceRequestSelect;
+
+const boardSelect = {
+  ...repairSelect,
+  vendor: { select: { name: true } },
+  _count: { select: { photos: { where: { documentId: { not: null } } } } },
 } satisfies Prisma.MaintenanceRequestSelect;
 
 export type MaintenanceBoardRequest = Prisma.MaintenanceRequestGetPayload<{
@@ -185,82 +199,20 @@ export const listTenantRequests = (organizationId: string, tenantId: string, tak
     take,
   });
 
-/** Lean status/priority rows for counting (dashboard); the board itself pages via listMaintenancePage. */
-export async function listMaintenanceBoard(organizationId: string, scope: ScopeFilter = {}) {
-  return db.maintenanceRequest.findMany({
-    where: { organizationId, ...directScopeWhere(scope) },
-    select: { status: true, priority: true },
-  });
-}
-
-/** Who lives in a unit, for a request that reaches the manager by phone or in person. */
-const residents = {
-  where: { status: 'ACTIVE' },
-  select: {
-    status: true,
-    startDate: true,
-    tenants: {
-      select: { tenant: { select: { id: true, name: true } } },
-      orderBy: { isPrimary: 'desc' },
-    },
-  },
-  orderBy: { startDate: 'asc' },
-} satisfies Prisma.Unit$leasesArgs;
-
+/** Everybody who can do one, and how to reach them. */
 export const listVendors = (organizationId: string) =>
-  db.vendor.findMany({ where: { organizationId }, orderBy: { name: 'asc' } });
-
-export async function listMaintenanceOptions(organizationId: string) {
-  const [properties, vendors] = await Promise.all([
-    db.property.findMany({
-      where: { organizationId, archivedAt: null },
-      select: {
-        id: true,
-        name: true,
-        units: {
-          where: { status: { not: 'ARCHIVED' } },
-          select: { id: true, number: true, leases: residents },
-          orderBy: { number: 'asc' },
-        },
-      },
-      orderBy: { name: 'asc' },
-    }),
-    listVendors(organizationId),
-  ]);
-  return {
-    properties: properties.map(({ units, ...property }) => ({
-      ...property,
-      units: units.map(({ leases, ...unit }) => ({ ...unit, tenants: residentsOf(leases) })),
-    })),
-    vendors,
-  };
-}
+  db.vendor.findMany({
+    where: { organizationId },
+    select: { id: true, name: true, trade: true, phone: true, email: true },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+  });
 
 export type CreateMaintenanceInput = {
   unitId: string;
   title: string;
   description?: string;
-  priority?: MaintenancePriority;
+  priority?: string;
 };
-
-function openedOn(day: string): Date {
-  const at = reportedAt(day, new Date());
-  if (typeof at === 'string') throw new MaintenanceError(at);
-  return at;
-}
-
-async function assertResident(
-  client: Pick<Prisma.TransactionClient, 'leaseTenant'>,
-  organizationId: string,
-  unitId: string,
-  tenantId: string,
-) {
-  const lives = await client.leaseTenant.findFirst({
-    where: { tenantId, organizationId, lease: { unitId, status: 'ACTIVE' } },
-    select: { tenantId: true },
-  });
-  if (!lives) throw new MaintenanceError('Choose a tenant who lives in this unit.');
-}
 
 /** A portal can show historical records. New repairs need a lease on this unit that runs today. */
 export async function currentRepairLease(session: AuthSession, unitId: string, client = db) {
@@ -285,73 +237,67 @@ export async function currentRepairLease(session: AuthSession, unitId: string, c
 
 /** Always recheck eligibility on submit, even if the form was available when rendered. */
 export async function createRequestAsTenant(session: AuthSession, input: CreateMaintenanceInput) {
-  const lease = await currentRepairLease(session, input.unitId);
+  const { unitId } = input;
+  const lease = await currentRepairLease(session, unitId);
   if (!lease || !session.tenantId) throw new MaintenanceError('Unit is not on your active lease');
-  return createRequestRecord(session, input, lease.unit.propertyId, session.tenantId);
+  const { propertyId } = lease.unit;
+  return createRequestRecord(session, wordsOf(input), { propertyId, unitId }, session.tenantId);
 }
 
 export async function createRequestAsManager(
   session: AuthSession,
-  input: CreateMaintenanceInput & Reported,
+  {
+    at,
+    vendor,
+    tenantId,
+    reportedOn,
+    ...input
+  }: Words & Reported & { at: Where | null; /** Who does it, by name. */ vendor?: string },
+  { client = db, now = new Date() } = {},
 ) {
-  manager(session);
-  const unit = await db.unit.findFirst({
-    where: {
-      id: input.unitId,
-      status: { not: 'ARCHIVED' },
-      organizationId: session.organizationId,
-      property: { archivedAt: null },
-    },
-    select: { propertyId: true },
+  assertRepairer(session);
+  const { organizationId } = session;
+  const words = wordsOf(input);
+  const place = await placeOf(client, organizationId, at);
+  if (tenantId) await assertResident(client, organizationId, place, tenantId);
+  const createdAt = reportedOn === undefined ? undefined : reportedAt(reportedOn, now);
+  if (typeof createdAt === 'string') throw new MaintenanceError(createdAt, 'reportedOn');
+  return createRequestRecord(session, words, place, tenantId || null, {
+    ...{ client, now, createdAt },
+    vendor: vendorTyped(vendor ?? ''),
   });
-  if (!unit) throw new MaintenanceError('Unit not found in your portfolio');
-  const { tenantId, reportedOn } = input;
-  if (tenantId) await assertResident(db, session.organizationId, input.unitId, tenantId);
-  return createRequestRecord(
-    session,
-    input,
-    unit.propertyId,
-    tenantId || null,
-    reportedOn === undefined ? undefined : openedOn(reportedOn),
-  );
 }
 
 async function createRequestRecord(
-  session: AuthSession,
-  input: CreateMaintenanceInput,
-  propertyId: string,
+  { organizationId, subjectId }: AuthSession,
+  words: ReturnType<typeof wordsOf>,
+  { propertyId, unitId }: { propertyId: string; unitId: string | null },
   tenantId: string | null,
-  createdAt?: Date,
+  {
+    client = db,
+    now = new Date(),
+    createdAt = now,
+    vendor,
+  }: { client?: PrismaClient; now?: Date; createdAt?: Date; vendor?: string } = {},
 ) {
-  const title = required(input.title, 'Title', 160);
-  const description = input.description?.trim() || null;
-  if (description && description.length > 3000)
-    throw new MaintenanceError('Description is too long');
-  const priority = input.priority ?? MaintenancePriority.NORMAL;
-  if (!Object.values(MaintenancePriority).includes(priority))
-    throw new MaintenanceError('Invalid priority');
-  return db.$transaction(async (tx) => {
+  return client.$transaction(async (tx) => {
+    const by = vendor ? await vendorNamed(tx, organizationId, vendor) : null;
+    const status = by ? 'ASSIGNED' : 'NEW';
+    const vendorName = by?.name ?? null;
     const request = await tx.maintenanceRequest.create({
       data: {
-        organizationId: session.organizationId,
-        propertyId,
-        unitId: input.unitId,
-        tenantId,
-        title,
-        description,
-        priority,
-        createdAt,
+        ...words,
+        ...{ organizationId, propertyId, unitId, tenantId, status, createdAt },
+        ...{ vendorId: by?.id, vendorName },
       },
     });
-    // Says when and by whom it was entered, whatever day it was reported.
-    await tx.maintenanceEvent.create({
-      data: {
-        organizationId: session.organizationId,
-        maintenanceRequestId: request.id,
-        actorId: session.subjectId,
-        kind: 'CREATED',
-      },
-    });
+    // Its first event says when and by whom it was entered, whatever day it was reported.
+    await keepEvents(
+      tx,
+      { organizationId, maintenanceRequestId: request.id, actorId: subjectId },
+      [{ kind: 'CREATED' }, ...whatHappened(HEARD_OF, { ...HEARD_OF, status, vendorName })],
+      now,
+    );
     return request;
   });
 }
@@ -368,77 +314,6 @@ async function ownedRequest(session: AuthSession, requestId: string) {
   return request;
 }
 
-export async function assignVendor(session: AuthSession, requestId: string, vendorId: string) {
-  manager(session);
-  const request = await ownedRequest(session, requestId);
-  const vendor = await db.vendor.findFirst({
-    where: { id: vendorId, organizationId: session.organizationId },
-  });
-  if (!vendor) throw new MaintenanceError('Vendor not found in your portfolio');
-  return db.$transaction(async (tx) => {
-    const updated = await tx.maintenanceRequest.update({
-      where: { id: request.id },
-      data: {
-        vendorId: vendor.id,
-        vendorName: vendor.name,
-        status: request.status === 'NEW' ? 'ASSIGNED' : request.status,
-      },
-    });
-    await tx.maintenanceEvent.create({
-      data: {
-        organizationId: session.organizationId,
-        maintenanceRequestId: request.id,
-        actorId: session.subjectId,
-        kind: 'VENDOR_ASSIGNED',
-        body: vendor.name,
-      },
-    });
-    if (request.status === 'NEW')
-      await tx.maintenanceEvent.create({
-        data: {
-          organizationId: session.organizationId,
-          maintenanceRequestId: request.id,
-          actorId: session.subjectId,
-          kind: 'STATUS_CHANGED',
-          fromStatus: 'NEW',
-          toStatus: 'ASSIGNED',
-        },
-      });
-    return updated;
-  });
-}
-
-export async function changeRequestStatus(
-  session: AuthSession,
-  requestId: string,
-  status: MaintenanceStatus,
-) {
-  manager(session);
-  if (!Object.values(MaintenanceStatus).includes(status))
-    throw new MaintenanceError('Invalid status');
-  const request = await ownedRequest(session, requestId);
-  if (request.status === status) return null;
-  return db.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: request.id },
-      data: {
-        status,
-        completedAt: status === 'DONE' ? new Date() : null,
-      },
-    });
-    return tx.maintenanceEvent.create({
-      data: {
-        organizationId: session.organizationId,
-        maintenanceRequestId: request.id,
-        actorId: session.subjectId,
-        kind: 'STATUS_CHANGED',
-        fromStatus: request.status,
-        toStatus: status,
-      },
-    });
-  });
-}
-
 export async function addRequestComment(session: AuthSession, requestId: string, body: string) {
   const request = await ownedRequest(session, requestId);
   return db.maintenanceEvent.create({
@@ -447,9 +322,31 @@ export async function addRequestComment(session: AuthSession, requestId: string,
       maintenanceRequestId: request.id,
       actorId: session.subjectId,
       kind: 'COMMENT',
-      body: required(body, 'Comment', 2000),
+      body: commentText(body),
     },
   });
+}
+
+/** The lease a tenant's photo hangs on: that of the home it shows, or else theirs in the building. */
+async function ownLease(
+  { organizationId, tenantId }: AuthSession,
+  { unitId, propertyId }: { unitId: string | null; propertyId: string },
+): Promise<string> {
+  const own = await db.lease.findMany({
+    where: {
+      ...{ organizationId, status: 'ACTIVE', unit: { propertyId } },
+      tenants: { some: { tenantId, organizationId } },
+    },
+    select: {
+      ...{ id: true, unitId: true, startDate: true, endDate: true, term: true },
+      unit: { select: { leases: activeLeases } },
+    },
+  });
+  const theirs = own.filter((one) => !isTakenOver(one));
+  const there = theirs.filter((one) => one.unitId === unitId);
+  const lease = currentLease(there.length ? there : theirs);
+  if (!lease) throw new MaintenanceError('No active lease for this repair');
+  return lease.id;
 }
 
 /** FileService performs type, size and target access validation before we link its Document. */
@@ -457,24 +354,12 @@ export async function addRequestPhoto(session: AuthSession, requestId: string, f
   const request = await ownedRequest(session, requestId);
   if (!file.type.startsWith('image/')) throw new MaintenanceError('Choose an image file');
   if (file.size > MAX_FILE_BYTES) throw new MaintenanceError('Photo exceeds the 25 MB limit');
-  let target: { kind: 'lease' | 'unit'; id: string } = { kind: 'unit', id: request.unitId };
-  if (session.role === 'TENANT') {
-    const own = await db.lease.findMany({
-      where: {
-        organizationId: session.organizationId,
-        unitId: request.unitId,
-        status: 'ACTIVE',
-        tenants: { some: { tenantId: session.tenantId, organizationId: session.organizationId } },
-      },
-      select: {
-        ...{ id: true, unitId: true, startDate: true, endDate: true, term: true },
-        unit: { select: { leases: activeLeases } },
-      },
-    });
-    const lease = currentLease(own.filter((one) => !isTakenOver(one)));
-    if (!lease) throw new MaintenanceError('No active lease for this repair');
-    target = { kind: 'lease', id: lease.id };
-  }
+  const target: FileTarget =
+    session.role === 'TENANT'
+      ? { kind: 'lease', id: await ownLease(session, request) }
+      : request.unitId
+        ? { kind: 'unit', id: request.unitId }
+        : { kind: 'property', id: request.propertyId };
   const document = await (
     await createPrismaFileService()
   ).upload(actorFromSession(session), {
@@ -496,59 +381,23 @@ export async function addRequestPhoto(session: AuthSession, requestId: string, f
   });
 }
 
-/** Issue editing never changes location, status, assignment, photos or history. */
-export async function editRequestDetails(
-  session: AuthSession,
-  requestId: string,
-  input: Pick<CreateMaintenanceInput, 'title' | 'description' | 'priority'>,
-  scope: ScopeFilter = {},
-) {
-  manager(session);
-  const title = required(input.title, 'Title', 160);
-  const description = input.description?.trim() || null;
-  if (description && description.length > 3000)
-    throw new MaintenanceError('Description is too long');
-  const priority = input.priority ?? MaintenancePriority.NORMAL;
-  if (!Object.values(MaintenancePriority).includes(priority))
-    throw new MaintenanceError('Invalid priority');
-  const result = await db.maintenanceRequest.updateMany({
-    where: { id: requestId, organizationId: session.organizationId, ...directScopeWhere(scope) },
-    data: { title, description, priority },
-  });
-  if (!result.count) throw new MaintenanceError('Repair not found in this scope');
-}
-
-export async function getMaintenanceRequest(
-  organizationId: string,
-  id: string,
-  scope: ScopeFilter = {},
-) {
-  return db.maintenanceRequest.findFirst({
-    where: { id, organizationId, ...directScopeWhere(scope) },
-    select: {
-      ...boardSelect,
-      photos: { where: { documentId: { not: null } }, select: { documentId: true } },
-    },
-  });
-}
-
-/** Dedicated editor data; board queries deliberately keep their smaller projections. */
+/** All there is to one repair, for its own page. */
 export async function getMaintenanceEditor(
   organizationId: string,
   id: string,
-  scope: ScopeFilter = {},
+  client: PrismaClient = db,
 ) {
-  return db.maintenanceRequest.findFirst({
-    where: { id, organizationId, ...directScopeWhere(scope) },
+  return client.maintenanceRequest.findFirst({
+    where: { id, organizationId },
     select: {
-      ...boardSelect,
+      ...repairSelect,
       updatedAt: true,
+      bookedFor: true,
       tenantId: true,
-      tenant: { select: { id: true, name: true } },
-      unit: { select: { ...boardSelect.unit.select, leases: residents } },
+      tenant: { select: { id: true, name: true, ...residences } },
+      vendor: { select: { id: true, name: true, trade: true, phone: true, email: true } },
       photos: {
-        where: { documentId: { not: null } },
-        select: { documentId: true, createdAt: true, document: { select: { name: true } } },
+        select: { createdAt: true, document: { include: withReferences } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       },
       events: {
@@ -559,119 +408,11 @@ export async function getMaintenanceEditor(
           fromStatus: true,
           toStatus: true,
           createdAt: true,
-          actor: { select: { name: true, role: true } },
+          editedAt: true,
+          actor: { select: { id: true, name: true, role: true } },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       },
     },
-  });
-}
-
-/** One commit for staged fields, with the same assignment and status events. */
-export async function saveMaintenanceEditor(
-  session: AuthSession,
-  requestId: string,
-  input: Pick<CreateMaintenanceInput, 'title' | 'description' | 'priority'> &
-    Reported & {
-      vendorId: string | null;
-      status: MaintenanceStatus;
-      updatedAt: string;
-    },
-  scope: ScopeFilter,
-) {
-  manager(session);
-  const title = required(input.title, 'Title', 160);
-  const description = input.description?.trim() || null;
-  if (description && description.length > 3000)
-    throw new MaintenanceError('Description is too long');
-  const priority = input.priority ?? MaintenancePriority.NORMAL;
-  if (!Object.values(MaintenancePriority).includes(priority))
-    throw new MaintenanceError('Invalid priority');
-  if (!Object.values(MaintenanceStatus).includes(input.status))
-    throw new MaintenanceError('Invalid status');
-  const revision = new Date(input.updatedAt);
-  if (!Number.isFinite(revision.getTime()))
-    throw new MaintenanceError('Refresh this repair before saving. Your changes are still here.');
-  await db.$transaction(async (tx) => {
-    const where = {
-      id: requestId,
-      organizationId: session.organizationId,
-      ...directScopeWhere(scope),
-    };
-    const request = await tx.maintenanceRequest.findFirst({
-      where,
-      include: {
-        events: {
-          where: { kind: 'CREATED' },
-          select: { kind: true, actor: { select: { role: true } } },
-        },
-      },
-    });
-    if (!request) throw new MaintenanceError('Repair not found in this scope');
-    const reported: { tenantId?: string | null; createdAt?: Date } = {};
-    if (enteredByManager(request)) {
-      const { tenantId, reportedOn } = input;
-      if (tenantId !== undefined && (tenantId || null) !== request.tenantId) {
-        if (tenantId) await assertResident(tx, session.organizationId, request.unitId, tenantId);
-        reported.tenantId = tenantId || null;
-      }
-      // The same day keeps its time.
-      if (reportedOn !== undefined && reportedOn !== request.createdAt.toISOString().slice(0, 10))
-        reported.createdAt = openedOn(reportedOn);
-    }
-    const vendorChanged = input.vendorId !== request.vendorId;
-    if (vendorChanged && !input.vendorId)
-      throw new MaintenanceError('Choose a vendor from your portfolio');
-    const vendor =
-      vendorChanged && input.vendorId
-        ? await tx.vendor.findFirst({
-            where: { id: input.vendorId, organizationId: session.organizationId },
-          })
-        : null;
-    if (vendorChanged && !vendor) throw new MaintenanceError('Vendor not found in your portfolio');
-    const status =
-      vendorChanged && request.status === 'NEW' && input.status === 'NEW'
-        ? 'ASSIGNED'
-        : input.status;
-    const detailsChanged =
-      title !== request.title ||
-      description !== request.description ||
-      priority !== request.priority ||
-      Object.keys(reported).length > 0;
-    if (!detailsChanged && !vendorChanged && status === request.status) return;
-    // Compare-and-set is inside the transaction: concurrent saves cannot create duplicate events.
-    const result = await tx.maintenanceRequest.updateMany({
-      where: { ...where, updatedAt: revision },
-      data: {
-        title,
-        description,
-        priority,
-        status,
-        ...reported,
-        ...(vendor ? { vendorId: vendor.id, vendorName: vendor.name } : {}),
-        ...(status !== request.status
-          ? { completedAt: status === 'DONE' ? new Date() : null }
-          : {}),
-      },
-    });
-    if (!result.count)
-      throw new MaintenanceError(
-        'This repair changed since you opened it. Your changes are still here. Open the latest version in another tab to compare before reloading.',
-      );
-    const event = {
-      organizationId: session.organizationId,
-      maintenanceRequestId: requestId,
-      actorId: session.subjectId,
-    };
-    if (detailsChanged)
-      await tx.maintenanceEvent.create({ data: { ...event, kind: 'DETAILS_UPDATED' } });
-    if (vendor)
-      await tx.maintenanceEvent.create({
-        data: { ...event, kind: 'VENDOR_ASSIGNED', body: vendor.name },
-      });
-    if (status !== request.status)
-      await tx.maintenanceEvent.create({
-        data: { ...event, kind: 'STATUS_CHANGED', fromStatus: request.status, toStatus: status },
-      });
   });
 }

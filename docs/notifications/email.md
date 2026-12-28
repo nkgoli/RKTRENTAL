@@ -35,6 +35,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 - The letter to somebody who was declined goes out once. If it couldn't, or wasn't wanted at first, **Email** in the letter on their application sends it as it was written then. An answer goes to whoever sent it.
 - What a tenant writes goes to whoever answered them last, or worked on their repair last, as long as it is still their work; else to everybody whose work it is. An answer to such an email goes to the person who wrote, not into the app. That is how a tenant without a login answers.
 - What somebody writes in one go comes in one email: it waits until they have been quiet for a minute, five minutes at the longest. A new repair doesn't wait, day or night. One that couldn't be sent is tried again every hour for three days.
+- A comment on a repair that is put right or deleted within that minute is emailed as it is then, or not at all. After that, nobody is emailed about it again.
 - Files that came with a message are named in its email and opened in the app.
 - A deposit statement isn't emailed to tenants who turned **Email notices** off. They, and whoever else no email reached, are named on its page, and **Print letter** is there for them.
 - An email about a house rule waits a minute, so it can still be undone. Nobody hears twice what they know, and whoever signed a lease in the app after the rule was there has read it. Tenants who turned **Email notices** off aren't emailed either: the page names them, and **Print** is there for them.
@@ -56,7 +57,7 @@ All of them are off until a manager turns them on, one by one, under **Reminders
 - Rent is announced as late within a week or not at all. Rent that was paid in time and is open again because that payment was refunded is not announced.
 - Where a tenant has more time for a month's rent, both go by that day.
 - No rent is asked for under a lease that still waits for its first signatures, or for after a planned move-out. A lease that was renewed, has no end or has a move-out date is not announced as ending; one that continues month to month says so.
-- A repair's email waits a minute, so a wrong status can be put right first. It goes only to a tenant who still lives there.
+- A repair's email waits a minute, so a wrong status can be put right first. It goes only to a tenant who still has that home, or, when it is about the whole building or a neighbor's home, still lives in the building.
 - One email per person and event, however often the server looks. Tenants without a login get it without the button.
 - A tenant turns all of them off with **Email notices** in their account menu. That also turns off payment reminders by email, and it stays that way if they get another login.
 - Answers go to the manager who turned the email on; about a repair, to whoever changed its status. Nobody gets them whose work it isn't any more: then it is the manager who has been there longest.

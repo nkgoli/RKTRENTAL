@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { enteredByManager, reportedAt, residentsOf } from '@/lib/maintenance/reported';
+import {
+  correctable,
+  enteredByManager,
+  momentOn,
+  reportedAt,
+  residentsOf,
+} from '@/lib/maintenance/reported';
+import { helper, manager } from '../support/team';
 
 /** Repairs a manager hears about by phone or in person. */
 const now = new Date('2026-12-22T18:30:00.000Z');
@@ -20,6 +27,12 @@ describe('the day a repair was reported', () => {
   it('has to be a real day', () => {
     for (const day of ['', '2026-02-30', '12/19/2026', '0026-12-19'])
       expect(at(day)).toBe('Enter the date it was reported.');
+  });
+  it('is read like any other day of a repair', () => {
+    expect(momentOn('2026-12-19', now)).toEqual(new Date('2026-12-19T12:00:00.000Z'));
+    expect(momentOn('2026-12-23', now)).toBe(now);
+    expect(momentOn('2026-12-24', now)).toBe('ahead');
+    expect(momentOn('1999-12-31', now)).toBeNull();
   });
 });
 
@@ -48,4 +61,23 @@ it('knows what a manager entered from what a tenant sent', () => {
   // Older requests may have lost their account, and a manager's comment changes nothing.
   expect(by('alex', opened())).toBe(false);
   expect(by('alex', { kind: 'COMMENT', actor: { role: 'MANAGER' } })).toBe(false);
+});
+
+it('lets a comment be put right by whoever wrote it, and by whoever runs the company', () => {
+  const [jordan, robin] = [
+    { ...manager('org'), subjectId: 'jordan' },
+    { ...helper('org', 'REPAIRS'), subjectId: 'robin' },
+  ];
+  const by = (id: string, role: string, kind = 'COMMENT') => ({ kind, actor: { id, role } });
+  expect(correctable(robin, by('robin', 'HELPER'))).toBe(true);
+  expect(correctable(robin, by('jordan', 'MANAGER'))).toBe(false);
+  for (const one of [by('jordan', 'MANAGER'), by('robin', 'HELPER'), by('olive', 'OWNER')])
+    expect(correctable(jordan, one)).toBe(true);
+  // What a tenant wrote, what nobody is known to have written, and what was no comment.
+  for (const one of [
+    by('alex', 'TENANT'),
+    by('jordan', 'MANAGER', 'CREATED'),
+    { kind: 'COMMENT', actor: null },
+  ])
+    expect(correctable(jordan, one)).toBe(false);
 });

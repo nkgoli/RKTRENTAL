@@ -84,6 +84,16 @@ export const MANAGER_PAGES: ManagerPage[] = [
     place: 'homes',
     words: 'maintenance open requests',
   },
+  {
+    label: 'Vendors',
+    href: '/maintenance/vendors',
+    icon: 'user',
+    place: 'homes',
+    actions: [
+      { label: 'Add vendor', href: '/maintenance/vendors?add=1', primary: true, icon: 'plus' },
+    ],
+    words: 'contractors plumber electrician handyman repairs contacts',
+  },
   { label: 'Files', href: '/documents', icon: 'file', place: 'homes', words: 'documents photos' },
   {
     label: 'Money',
@@ -303,7 +313,8 @@ export function findManagerPage(pathname: string): ManagerPage | undefined {
 export function placeOf(pathname: string, places: readonly Place[] = PLACES): Place | undefined {
   const page = findManagerPage(pathname);
   return (
-    places.find(({ href }) => href === page?.href) ?? places.find(({ key }) => key === page?.place)
+    places.find(({ href }) => isActive(pathname, href)) ??
+    places.find(({ key }) => key === page?.place)
   );
 }
 

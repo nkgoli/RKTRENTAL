@@ -14,13 +14,7 @@ import { SummaryBand, type SummaryStat } from '@/components/ui/SummaryBand';
 import { cx } from '@/components/ui/cx';
 import { may, runsAll, type Member } from '@/lib/auth/areas';
 import { callTo } from '@/lib/phone';
-import {
-  bedBath,
-  formatDate,
-  formatMoney,
-  unitName as nameOf,
-  wholeDays,
-} from '@/lib/properties/format';
+import { bedBath, formatDate, formatMoney, wholeDays } from '@/lib/properties/format';
 import type { SavedOwner } from '@/lib/owners/service';
 import type { OverviewSignals, PropertyDetail, UnitDetail } from '@/lib/properties/data';
 import type { UnitInput } from '@/lib/properties/validation';
@@ -492,9 +486,7 @@ export function propertyNextSteps(
   const repairs = may(who, 'REPAIRS') && property.stats.openRepairs;
   if (repairs) {
     const first = signals?.repairs.first;
-    const where = first
-      ? `${first.title}${first.unitNumber ? `, ${nameOf(first.unitNumber)}` : ''}`
-      : '';
+    const where = first ? [first.title, first.place].filter(Boolean).join(', ') : '';
     const urgent = signals?.repairs.urgent ?? 0;
     steps.push({
       eyebrow: 'Repairs',

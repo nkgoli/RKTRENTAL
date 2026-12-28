@@ -886,12 +886,25 @@ export async function completeLandlord(
     actorId: manager.id,
     createdAt: ago(1),
   };
-  await client.maintenanceEvent.createMany({
-    data: [
-      { ...event, kind: 'COMMENT', body: `Coming on Monday, ${word}` },
-      { ...event, kind: 'STATUS_CHANGED', fromStatus: 'NEW', toStatus: 'ASSIGNED' },
-    ],
+  const said = async (data: Pick<typeof event, 'maintenanceRequestId' | 'actorId'>, body: string) =>
+    (await client.maintenanceEvent.create({ data: { ...event, ...data, kind: 'COMMENT', body } }))
+      .id;
+  const herComment = await said(event, `Coming on Monday, ${word}`);
+  await client.maintenanceEvent.create({
+    data: { ...event, kind: 'STATUS_CHANGED', fromStatus: 'NEW', toStatus: 'ASSIGNED' },
   });
+  // The office itself found something that is about all of a building.
+  const shared = await client.maintenanceRequest.create({
+    data: { ...own, propertyId: court, title: `Hall of ${word} is dark`, createdAt: ago(4) },
+  });
+  const inHall = { maintenanceRequestId: shared.id, actorId: manager.id };
+  await client.maintenanceEvent.create({
+    data: { ...event, ...inHall, kind: 'CREATED', createdAt: ago(4) },
+  });
+  const hisComment = await said(
+    { ...inHall, actorId: helpers.repairs },
+    `New bulbs are in, ${word}`,
+  );
   await client.maintenancePhoto.create({
     data: {
       ...own,
@@ -1132,6 +1145,9 @@ export async function completeLandlord(
     vendor: { pipes: vendor, wires: otherVendor },
     repair: repair.id,
     repaired: repair.updatedAt.toISOString(),
+    /** One that the office wrote down, about all of the building. */
+    shared: { id: shared.id, updated: shared.updatedAt.toISOString() },
+    comment: { hers: herComment, his: hisComment },
     application: applications,
     invitation: {
       id: invited.id,

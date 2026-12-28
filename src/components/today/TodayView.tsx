@@ -8,10 +8,13 @@ import {
   countsOf,
   dollars,
   faceOf,
+  isHome,
   lookFrom,
   lookIn,
   looksOf,
   monthName,
+  nameOf,
+  rowUnder,
   type Look,
   type Mark,
 } from '@/lib/homes/look';
@@ -76,13 +79,13 @@ export function TodayView({
       <Row
         key={task.key}
         task={task}
-        on={task.home?.id === address.values.home}
+        on={task.at?.id === address.values.home}
         look={lookIn(who, task.look)}
         follow={(id) => follow(id, { look: lookIn(who, task.look) })}
         start={() => {
-          const { act, home } = task;
-          if (home && act && 'form' in act)
-            openHome(home.id, act.form, { look: lookIn(who, task.look) });
+          const { act, at } = task;
+          if (at && act && 'form' in act)
+            openHome(at.id, act.form, { look: lookIn(who, task.look) });
         }}
       />
     ));
@@ -153,7 +156,7 @@ function Group({
 const ICONS: Record<string, IconName> = { message: 'mail', mail: 'letter', stripe: 'card' };
 
 function Row({
-  task: { key, home, mark, what, where, when, act, done },
+  task: { key, at, mark, what, where, when, act, done },
   look: seen,
   on,
   follow,
@@ -169,10 +172,10 @@ function Row({
   const row = (
     <>
       <span className={look.plate} data-mark={mark}>
-        {home ? (
-          home.no || <Icon name="home" size={20} />
+        {at && isHome(at) ? (
+          at.no || <Icon name="home" size={20} />
         ) : (
-          <Icon name={ICONS[key] ?? 'home'} size={20} />
+          <Icon name={at ? 'homes' : (ICONS[key] ?? 'home')} size={20} />
         )}
       </span>
       <span className={look.what}>
@@ -182,16 +185,16 @@ function Row({
     </>
   );
   // What the button is about, for whoever hears it on its own.
-  const name = act && `${act.label}: ${home?.name ?? what}`;
+  const name = act && `${act.label}: ${at ? nameOf(at) : what}`;
   return (
     <li className={styles.task}>
-      {home ? (
+      {at ? (
         <a
           className={look.open}
-          data-home={home.id}
+          data-home={at.id}
           aria-current={on ? 'true' : undefined}
-          href={`/dashboard?${new URLSearchParams({ home: home.id, ...(seen && { look: seen }) })}`}
-          onClick={follow(home.id)}
+          href={`/dashboard?${new URLSearchParams({ home: at.id, ...(seen && { look: seen }) })}`}
+          onClick={follow(at.id)}
         >
           {row}
         </a>
@@ -315,15 +318,21 @@ function Legend({
 function Street({ homes, look: seen }: { homes: Homes; look: Look }) {
   return (
     <Link className={styles.street} href={HOMES} aria-label="All homes">
-      {homes.buildings.map(({ id, columns, homes: inside }) => (
-        <span key={id} style={{ '--across': columns } as CSSProperties}>
-          {inside.map((home) => (
+      {homes.buildings.map((building) => (
+        <span key={building.id} style={{ '--across': building.columns } as CSSProperties}>
+          {building.homes.map((home) => (
             <i
               key={home.id}
               data-mark={faceOf(home, seen, homes.today).mark}
               style={{ gridRow: home.row, gridColumn: home.column }}
             />
           ))}
+          {seen === 'repairs' && building.repairs.length > 0 && (
+            <i
+              data-mark={faceOf(building, seen, homes.today).mark}
+              style={{ gridRow: rowUnder(building), gridColumn: '1 / -1' }}
+            />
+          )}
         </span>
       ))}
     </Link>

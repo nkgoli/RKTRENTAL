@@ -17,6 +17,7 @@ import {
   postRent,
   rentSchedules,
 } from '@/lib/ledger/store';
+import { movePhotos } from '@/lib/maintenance/photos';
 import { formatDate } from '@/lib/properties/format';
 import { dateInput, renewedLeaseId } from './core';
 import {
@@ -60,7 +61,7 @@ const withPeople = {
 } as const satisfies Prisma.LeaseSelect;
 const withLeases = {
   ...{ id: true, propertyId: true, number: true, isImplicit: true, status: true, listedRent: true },
-  property: { select: { name: true, ownerId: true, archivedAt: true } },
+  property: { select: { name: true, type: true, ownerId: true, archivedAt: true } },
   leases: { where: { status: { not: 'DRAFT' } }, select: withPeople },
 } as const satisfies Prisma.UnitSelect;
 type Home = Prisma.UnitGetPayload<{ select: typeof withLeases }>;
@@ -375,37 +376,43 @@ const peopleOf = (stay: readonly Held[]): string[] => [
 
 const isOn = (stay: readonly Held[], tenantId: string) => peopleOf(stay).includes(tenantId);
 
-/** What they reported while they lived there was about the other home. */
-async function repairsOf(tx: Tx, organizationId: string, { stay, from }: Move): Promise<string[]> {
+/** What they reported while they lived there was about the other home, or about all of its building. */
+async function repairsOf(tx: Tx, organizationId: string, { stay, from }: Move) {
   const [{ startDate }] = stay;
   const after = lived(from).find((one) => !stay.includes(one) && one.startDate > startDate);
   const repairs = await tx.maintenanceRequest.findMany({
     where: {
-      ...{ organizationId, unitId: from.id, tenantId: { in: peopleOf(stay) } },
+      ...{ organizationId, tenantId: { in: peopleOf(stay) } },
       createdAt: { gte: startDate, ...(after && { lt: after.startDate }) },
+      OR: [{ unitId: from.id }, { unitId: null, propertyId: from.propertyId }],
     },
-    select: { id: true },
+    select: { id: true, unitId: true },
   });
-  return repairs.map(({ id }) => id);
+  const idsOf = (some: typeof repairs) => some.map(({ id }) => id);
+  return {
+    home: idsOf(repairs.filter(({ unitId }) => unitId)),
+    building: idsOf(repairs.filter(({ unitId }) => !unitId)),
+  };
 }
 
 async function moveRepairs(tx: Tx, organizationId: string, moves: readonly Move[]): Promise<void> {
-  const repairs = new Map<Move, string[]>();
+  const repairs = new Map<Move, Awaited<ReturnType<typeof repairsOf>>>();
   for (const move of moves) repairs.set(move, await repairsOf(tx, organizationId, move));
-  for (const [{ from, to }, ids] of repairs) {
-    if (!ids.length) continue;
-    await tx.maintenanceRequest.updateMany({
-      where: { organizationId, id: { in: ids } },
-      data: { unitId: to.id, propertyId: to.propertyId },
-    });
-    // Those of the tenants hang on their lease.
-    await tx.document.updateMany({
-      where: {
-        ...{ organizationId, unitId: from.id },
-        maintenancePhoto: { maintenanceRequestId: { in: ids } },
-      },
-      data: { unitId: to.id },
-    });
+  for (const [{ to }, { home, building }] of repairs) {
+    const { id: unitId, propertyId } = to;
+    // A house is no more than its one home.
+    const isBuilding = to.property.type === 'MULTI_UNIT';
+    for (const [ids, at] of [
+      [home, { propertyId, unitId }],
+      [building, { propertyId, unitId: isBuilding ? null : unitId }],
+    ] as const) {
+      if (!ids.length) continue;
+      await tx.maintenanceRequest.updateMany({
+        where: { organizationId, id: { in: ids } },
+        data: at,
+      });
+      await movePhotos(tx, organizationId, ids, at);
+    }
   }
 }
 

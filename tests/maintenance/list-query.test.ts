@@ -74,11 +74,15 @@ describe('listMaintenancePage', () => {
     expect(args.skip).toBe(40);
   });
 
-  it('loads one cover photo and issues one findMany (no per-row queries)', async () => {
+  it('counts photos and leaves comments out, in one findMany (no per-row queries)', async () => {
     findMany.mockClear();
     await listMaintenancePage('org-1', {}, { allHistory: false, page: 1 }, now);
     expect(findMany).toHaveBeenCalledTimes(1);
-    const select = (findMany.mock.calls[0]?.[0] as { select: { photos: { take: number } } }).select;
-    expect(select.photos.take).toBe(1);
+    const { select } = findMany.mock.calls[0]?.[0] as { select: Record<string, unknown> };
+    expect(select._count).toEqual({
+      select: { photos: { where: { documentId: { not: null } } } },
+    });
+    expect(select).not.toHaveProperty('photos');
+    expect(select).not.toHaveProperty('events');
   });
 });

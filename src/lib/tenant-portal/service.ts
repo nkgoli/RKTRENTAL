@@ -30,6 +30,7 @@ import { signedTerms, type WhenSigned } from '@/lib/esign/when-signed';
 import { toCents, type RentChange } from '@/lib/ledger/core';
 import { comingRent, rentToday } from '@/lib/ledger/steps';
 import { homeLeases, rentSchedule } from '@/lib/ledger/store';
+import { reportedNearby } from '@/lib/maintenance/concerns';
 import { galleryOf } from '@/lib/storage/gallery';
 import type { FileService } from '@/lib/storage/service';
 import {
@@ -148,15 +149,15 @@ export async function tenantLeases(scope: TenantScope, unitId: string, client: C
 }
 
 /**
- * The repairs of a tenancy: the tenant's own requests, and anything raised on the home while they were
- * on its leases, renewed ones too. What another tenant asked for is not theirs to see, even while it is
- * open.
+ * The repairs of a tenancy: the tenant's own requests, anything raised on the home while they were on its
+ * leases, renewed ones too, and what they reported about the building or a neighbor's home. What another
+ * tenant asked for is not theirs to see, even while it is open.
  */
 export function repairsOf(
   scope: TenantScope,
   lease: Pick<LeasePeople, 'startDate' | 'tenants'> & {
     unitId: string;
-    unit: { leases: readonly ClosedLease[] };
+    unit: { propertyId: string; leases: readonly ClosedLease[] };
   },
   leases: Awaited<ReturnType<typeof tenantLeases>>,
 ): Prisma.MaintenanceRequestWhereInput {
@@ -165,8 +166,7 @@ export function repairsOf(
     const me = own.tenants.find((person) => person.tenantId === tenantId);
     return (me && joinedLater(me, own)) ?? own.startDate;
   };
-  return {
-    organizationId,
+  const ofHome: Prisma.MaintenanceRequestWhereInput = {
     unitId: lease.unitId,
     OR: [
       { tenantId },
@@ -182,6 +182,7 @@ export function repairsOf(
         }),
     ],
   };
+  return { organizationId, OR: [ofHome, reportedNearby(tenantId, lease.unit.propertyId)] };
 }
 
 /** Photos are the home's, and a copy of somebody's ID isn't for the others on the lease. */
@@ -493,8 +494,8 @@ export async function loadTenantLease(
 }
 
 /**
- * Reads one unit photo for the tenant's lease. The photo must belong to the unit of a lease
- * the tenant is on (checked through the lease access policy); anything else is refused.
+ * Reads one photo of the office's for the tenant. It must show the home of a lease the tenant is on
+ * (checked through the lease access policy), or a repair of theirs; anything else is refused.
  */
 export async function readTenantUnitPhoto(
   scope: TenantScope,
@@ -504,15 +505,29 @@ export async function readTenantUnitPhoto(
 ): Promise<{ document: StoredDocument; body: Uint8Array }> {
   const { organizationId } = requireTenantScope(scope);
   const row = await client.document.findFirst({
-    where: { id: photoId, organizationId, kind: 'PHOTO', unitId: { not: null } },
+    where: {
+      ...{ id: photoId, organizationId, kind: 'PHOTO' },
+      OR: [{ unitId: { not: null } }, { maintenancePhoto: { isNot: null }, leaseId: null }],
+    },
+    include: { maintenancePhoto: { select: { maintenanceRequestId: true } } },
   });
-  if (!row || !row.unitId) throw notFoundError('File not found');
+  if (!row) throw notFoundError('File not found');
+  const { maintenancePhoto, ...document } = row;
   const lease = await findTenantLeaseForPortal(scope, { client });
-  if (!lease || lease.unitId !== row.unitId) throw forbiddenError();
-  const object = await storage.get(row.storageKey);
+  if (!lease) throw forbiddenError();
+  if (maintenancePhoto) {
+    const leases = await tenantLeases(scope, lease.unitId, client);
+    const { maintenanceRequestId: id } = maintenancePhoto;
+    const repair = await client.maintenanceRequest.findFirst({
+      where: { AND: [{ id }, repairsOf(scope, lease, leases)] },
+      select: { id: true },
+    });
+    if (!repair) throw forbiddenError();
+  } else if (lease.unitId !== document.unitId) throw forbiddenError();
+  const object = await storage.get(document.storageKey);
   if (!object) throw notFoundError('File content not found');
   return {
-    document: { ...row, sizeBytes: Number(row.sizeBytes) },
+    document: { ...document, sizeBytes: Number(document.sizeBytes) },
     body: object.body,
   };
 }

@@ -155,12 +155,15 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
   ],
   '/leasing': [{}, { send: (of) => ({ query: { home: of.unit.vacant } }) }],
   '/maintenance': [{}, { send: (of) => ({ query: place(of) }) }],
-  '/maintenance/[id]/edit': {
-    send: (of) => ({ path: `/maintenance/${of.repair}/edit`, query: place(of) }),
-  },
-  '/maintenance/new': {
-    send: (of) => ({ query: { ...place(of), tenantId: of.tenant.tess } }),
-  },
+  '/maintenance/[id]/edit': [
+    { send: (of) => ({ path: `/maintenance/${of.repair}/edit` }) },
+    { send: (of) => ({ path: `/maintenance/${of.shared.id}/edit` }) },
+  ],
+  '/maintenance/new': [
+    { send: (of) => ({ query: { ...place(of), tenantId: of.tenant.tess } }) },
+    { send: (of) => ({ query: { propertyId: of.property.court, whole: '1' } }) },
+  ],
+  '/maintenance/vendors': {},
   // A tenant always finds a conversation of their own there.
   '/messages': [
     { works: ['tenant', 'neighbor'] },

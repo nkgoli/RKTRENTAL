@@ -6,8 +6,10 @@ import { cx } from '@/components/ui/cx';
 import { Dots } from '@/components/ui/Dots';
 import { Alert } from '@/components/ui/Feedback';
 import { requireTenantRole } from '@/lib/auth/access';
-import { shortDay } from '@/lib/homes/look';
+import { firstName, shortDay } from '@/lib/homes/look';
+import { WHOLE } from '@/lib/maintenance/where';
 import { own } from '@/lib/own';
+import { unitName } from '@/lib/properties/format';
 import { nearDay } from '@/lib/tenant-pay';
 import { isOpenRepair, repairState, repairStatusLabel } from '@/lib/tenant-portal';
 import { Photo } from '../_components/Photo';
@@ -42,9 +44,19 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
   const now = new Date();
   const day = (date: Date) => nearDay(date, now);
 
+  type Update = View['repairs'][number]['events'][number];
+  const writer = ({ actorId, actor }: Update) =>
+    actorId === session.subjectId
+      ? 'You'
+      : actor?.role === 'TENANT'
+        ? firstName(actor.name)
+        : 'Manager';
+
   /** Everything that is known about one, under its name. */
   const about = ({ id, title, vendorName, tenantId, ...repair }: View['repairs'][number]) => {
     const { category, where, text } = parseDescription(repair.description);
+    const place =
+      repair.unitId === view.unitId ? null : repair.unit ? unitName(repair.unit.number) : WHOLE;
     // Only photos this tenant can open: their leases' uploads, or the home's own.
     const photos = repair.photos.flatMap(({ id: photo, document }) =>
       document && (!document.leaseId || view.leaseIds.includes(document.leaseId))
@@ -54,7 +66,7 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
     return (
       <>
         <p className={cx(styles.said, look.mute)}>
-          <Dots items={[category, where, `Reported ${day(repair.createdAt)}`, vendorName]} />
+          <Dots items={[place, category, where, `Reported ${day(repair.createdAt)}`, vendorName]} />
         </p>
         {saysMore(text, title) && <p className={styles.said}>{text}</p>}
         {photos.length > 0 && (
@@ -79,12 +91,15 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
               <li key={event.id} className={look.line}>
                 {event.kind === 'COMMENT' ? (
                   <span>
-                    <b>{event.actorId === session.subjectId ? 'You' : 'Manager'}:</b> {event.body}
+                    <b>{writer(event)}:</b> {event.body}
                   </span>
                 ) : (
                   <span>{event.toStatus && repairStatusLabel(event.toStatus)}</span>
                 )}
-                <span className={look.mute}>{shortDay(iso(event.createdAt), iso(now))}</span>
+                <span className={look.mute}>
+                  {shortDay(iso(event.createdAt), iso(now))}
+                  {event.editedAt && ' · Edited'}
+                </span>
               </li>
             ))}
           </ul>

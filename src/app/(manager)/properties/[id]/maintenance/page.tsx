@@ -1,23 +1,15 @@
 import { notFound } from 'next/navigation';
 import { PropertyMaintenanceList } from '@/components/workspace/panels/operations/PropertyMaintenanceList';
 import { Button } from '@/components/ui/Button';
-import { maintenanceFormHref } from '@/lib/maintenance/navigation';
+import { newRepairHref } from '@/lib/maintenance/navigation';
 import { requireArea } from '@/lib/auth/access';
 import {
   listMaintenancePage,
-  listVendors,
   parseMaintenanceQuery,
   maintenanceQueryString,
 } from '@/lib/maintenance';
-import { withRequestPhotos } from '@/components/maintenance/request-photos';
 import { loadProperty } from '../property';
 import { first, type WorkspaceSearch } from '../routing';
-import {
-  assignPropertyMaintenanceAction,
-  statusPropertyMaintenanceAction,
-  commentPropertyMaintenanceAction,
-  photoPropertyMaintenanceAction,
-} from './actions';
 
 export default async function PropertyMaintenancePage({
   params,
@@ -43,23 +35,12 @@ export default async function PropertyMaintenancePage({
     { propertyId, ...(unitId ? { unitId } : {}) },
     query,
   );
-  const [vendors, requests] = await Promise.all([
-    listVendors(session.organizationId),
-    withRequestPhotos(session.organizationId, list.requests),
-  ]);
 
   return (
     <div className="stack">
       <PropertyMaintenanceList
         propertyId={propertyId}
-        list={{ ...list, requests }}
-        vendors={vendors}
-        actions={{
-          assign: assignPropertyMaintenanceAction.bind(null, propertyId, unitId ?? ''),
-          status: statusPropertyMaintenanceAction.bind(null, propertyId, unitId ?? ''),
-          comment: commentPropertyMaintenanceAction.bind(null, propertyId, unitId ?? ''),
-          photo: photoPropertyMaintenanceAction.bind(null, propertyId, unitId ?? ''),
-        }}
+        list={list}
         query={query}
         unitId={unitId}
         createRequestControl={
@@ -67,9 +48,8 @@ export default async function PropertyMaintenancePage({
             variant="primary"
             size={list.isEmpty ? 'md' : 'sm'}
             icon={list.isEmpty ? undefined : 'plus'}
-            href={maintenanceFormHref(
-              propertyId,
-              unitId,
+            href={newRepairHref(
+              { propertyId, unitId },
               `/properties/${propertyId}/maintenance${maintenanceQueryString(query, { unit: unitId })}`,
             )}
           >

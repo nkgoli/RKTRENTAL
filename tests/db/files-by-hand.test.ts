@@ -27,6 +27,7 @@ import { createDraft, createHome } from './home';
 import { d } from './landlord';
 import { listingLandlord, memory, type ListingLandlord } from './listing-landlord';
 import { rolledBack } from './rolled-back';
+import { whileOpen } from './while-open';
 import { signing } from './signing';
 
 const now = new Date('2026-12-24T15:00:00.000Z');
@@ -548,22 +549,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a file by hand (Postgre
         [pets, { name: 'Dogs' }],
         [keys, { target }],
       ] satisfies [string, FileChange][]) {
-        const changed = await prisma.$transaction(
-          async (tx) => {
-            const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`
-              SELECT pg_backend_pid() AS "pid" FROM "Lease" WHERE "id" = ${leaseId} FOR UPDATE`;
-            const answer = files.change(manager, id, change);
-            const waits = async () =>
-              expect(
-                await prisma.$queryRaw`
-                  SELECT "pid" FROM pg_stat_activity WHERE ${pid} = ANY(pg_blocking_pids("pid"))`,
-              ).toHaveLength(1);
-            await vi.waitFor(waits, { timeout: 10_000 });
-            return { answer };
-          },
-          { timeout: 20_000 },
+        const changed = await whileOpen(
+          prisma,
+          (tx) => tx.$queryRaw`SELECT "id" FROM "Lease" WHERE "id" = ${leaseId} FOR UPDATE`,
+          () => files.change(manager, id, change),
         );
-        expect(await changed.answer).toMatchObject({ leaseId });
+        expect(changed).toMatchObject({ leaseId });
       }
     } finally {
       await prisma.organization.delete({ where: { id: h.organizationId } });

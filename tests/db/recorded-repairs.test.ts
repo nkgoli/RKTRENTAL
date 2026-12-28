@@ -104,7 +104,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('recorded repairs (Postg
     expect(await history(requestId)).toEqual([
       ['CREATED', null],
       ['VENDOR_ASSIGNED', 'Keyline Services'],
+      ['BOOKED', '2027-01-06'],
       ['STATUS_CHANGED', 'ASSIGNED'],
+      ['BOOKED', '2027-01-08'],
       ['STATUS_CHANGED', 'DONE'],
     ]);
     // The same vendor, however the name was typed.
@@ -140,6 +142,110 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('recorded repairs (Postg
     await further(requestId, { stage: 'BOOKED', day: d('2027-01-06') });
     await further(requestId, { stage: 'TODO' });
     expect(await saved(requestId)).toMatchObject({ status: 'NEW', bookedFor: null });
+  });
+
+  it('is still done by whoever did it, until the name is taken out', async () => {
+    const { requestId } = await add({
+      ...{ stage: 'BOOKED', day: d('2027-01-06'), vendor: 'Keyline Services' },
+    });
+    // Where it isn't booked nobody is asked who comes.
+    const unasked = input({ title: 'Kitchen tap', stage: 'TODO' });
+    delete unasked.vendor;
+    await recordRepair(manager, { requestId }, unasked, later());
+    expect(await saved(requestId)).toMatchObject({
+      ...{ title: 'Kitchen tap', status: 'NEW', vendorName: 'Keyline Services', bookedFor: null },
+    });
+    await further(requestId, { title: 'Kitchen tap', stage: 'DONE', day: d('2026-12-23') });
+    expect(await saved(requestId)).toMatchObject({ vendorId: null, vendorName: null });
+    expect(await history(requestId)).toEqual([
+      ['CREATED', null],
+      ['VENDOR_ASSIGNED', 'Keyline Services'],
+      ['BOOKED', '2027-01-06'],
+      ['STATUS_CHANGED', 'ASSIGNED'],
+      ['DETAILS_UPDATED', null],
+      ['STATUS_CHANGED', 'NEW'],
+      ['VENDOR_REMOVED', 'Keyline Services'],
+      ['STATUS_CHANGED', 'DONE'],
+    ]);
+  });
+
+  it('goes on where work has begun, and keeps the day somebody came', async () => {
+    const { requestId } = await add({ stage: 'BOOKED', day: d('2026-12-21') });
+    const begun = { where: { id: requestId }, data: { status: 'IN_PROGRESS' } } as const;
+    await db.maintenanceRequest.update(begun);
+    const next = { stage: 'BOOKED', day: d('2026-12-22') } as const;
+    expect(await further(requestId, next)).toEqual({ requestId, changed: false });
+    const bookedFor = d('2026-12-22');
+    expect(await saved(requestId)).toMatchObject({ status: 'IN_PROGRESS', bookedFor });
+    await further(requestId, { stage: 'DONE', day: d('2026-12-23') });
+    expect(await saved(requestId)).toMatchObject({ status: 'DONE', bookedFor });
+  });
+
+  describe('about all of a building', () => {
+    const whole = (over: Partial<RepairInput> = {}, propertyId = h.property.id, by = manager) =>
+      recordRepair(by, { propertyId }, input({ title: 'Roof', ...over }), { now });
+
+    it('goes from the first call to the bill as well', async () => {
+      const { organizationId, property } = h;
+      // Whoever lives in one of its homes can have told of it.
+      const { requestId, changed } = await whole({ tenantId: h.tenant.id });
+      expect(changed).toBe(false);
+      expect(await saved(requestId)).toMatchObject({
+        ...{ title: 'Roof', unitId: null, propertyId: property.id },
+        ...{ tenantId: h.tenant.id, status: 'NEW', createdAt: now },
+      });
+      expect(await history(requestId)).toEqual([['CREATED', null]]);
+      await further(requestId, {
+        ...{ title: 'Roof', stage: 'DONE', day: d('2026-12-23'), costCents: 90_000 },
+      });
+      expect(await saved(requestId)).toMatchObject({ unitId: null, status: 'DONE' });
+      expect(
+        await db.expense.findFirst({ where: { organizationId, amount: '900' } }),
+      ).toMatchObject({ propertyId: property.id, description: 'Roof' });
+    });
+
+    it('can be done and paid for from the start', async () => {
+      const { organizationId, property } = h;
+      const { requestId } = await whole({
+        ...{ title: 'Boiler service', stage: 'DONE', day: d('2026-12-10') },
+        ...{ vendor: 'Brightline HVAC', costCents: 24_000 },
+      });
+      expect(await saved(requestId)).toMatchObject({
+        ...{ unitId: null, status: 'DONE', vendorName: 'Brightline HVAC', tenantId: null },
+      });
+      expect(
+        await db.expense.findFirst({ where: { organizationId, amount: '240' } }),
+      ).toMatchObject({
+        ...{ propertyId: property.id, description: 'Boiler service' },
+        ...{ vendor: 'Brightline HVAC', occurredOn: d('2026-12-10') },
+      });
+    });
+
+    it('is for one with several homes that is still in use, and for those who live there', async () => {
+      const { organizationId, property } = h;
+      const { ownerId, street, city, state, postalCode } = property;
+      const place = { organizationId, ownerId, street, city, state, postalCode };
+      const [house, closed] = await Promise.all([
+        db.property.create({ data: { ...place, name: 'Elm House', type: 'SINGLE_UNIT' } }),
+        db.property.create({
+          data: { ...place, name: 'Old Mill', type: 'MULTI_UNIT', archivedAt: now },
+        }),
+      ]);
+      const before = await db.maintenanceRequest.count({ where: { organizationId } });
+      for (const id of [house.id, closed.id, elsewhere.property.id])
+        await expect(whole({}, id)).rejects.toMatchObject({
+          message: 'This building was removed.',
+        });
+      await expect(whole({ tenantId: elsewhere.tenant.id })).rejects.toMatchObject({
+        ...{ message: 'Choose a tenant who lives here.', field: 'tenantId' },
+      });
+      const helper = { ...manager, role: 'HELPER', areas: ['LEASING', 'MONEY'] } as AuthSession;
+      await expect(whole({}, property.id, helper)).rejects.toMatchObject({
+        message: 'Manager access required',
+      });
+      expect(await db.maintenanceRequest.count({ where: { organizationId } })).toBe(before);
+      await db.property.deleteMany({ where: { id: { in: [house.id, closed.id] } } });
+    });
   });
 
   it('is for a home and a tenant of this landlord', async () => {

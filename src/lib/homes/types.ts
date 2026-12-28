@@ -127,9 +127,17 @@ export type Home = {
   photos: number;
 };
 
-export type Building = {
+/** A building on its own, and what is broken in none of its homes: its hall, its roof, its boiler. */
+export type Site = {
+  /** Of its property. */
   id: string;
   name: string;
+  /** Something can be about all of it. A house is no more than its one home. */
+  whole: boolean;
+  repairs: OpenRepair[];
+};
+
+export type Building = Site & {
   columns: number;
   /** Top floor first; `row` and `column` count from 1. */
   homes: (Home & { row: number; column: number })[];
@@ -142,5 +150,5 @@ export type Homes = {
   today: string;
   buildings: Building[];
   /** Buildings that have no home yet, or none any more. */
-  bare: { id: string; name: string }[];
+  bare: Site[];
 };

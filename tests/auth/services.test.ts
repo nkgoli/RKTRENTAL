@@ -6,15 +6,14 @@ import { invitedBy } from '@/lib/applications/invitations';
 import { promoteApplication } from '@/lib/applications/promotion';
 import { AREAS, type Area } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
+import { changeRepair } from '@/lib/maintenance/change';
+import { changeComment, deleteComment } from '@/lib/maintenance/comments';
 import { recordRepair } from '@/lib/maintenance/record';
+import { deleteRepair, loadRepairRemoval } from '@/lib/maintenance/remove';
 import {
   addRequestComment,
   addRequestPhoto,
-  assignVendor,
-  changeRequestStatus,
   createRequestAsManager,
-  editRequestDetails,
-  saveMaintenanceEditor,
 } from '@/lib/maintenance/service';
 import { actualReturnsService } from '@/lib/returns/actual-service';
 import { helper } from '../support/team';
@@ -63,7 +62,7 @@ describe('what a page calls', () => {
     [
       'REPAIRS',
       'adding a repair',
-      (who) => createRequestAsManager(who, { ...repair, unitId: 'u' }),
+      (who) => createRequestAsManager(who, { ...repair, at: { unitId: 'u' } }),
     ],
     [
       'REPAIRS',
@@ -83,20 +82,21 @@ describe('what a page calls', () => {
           { client },
         ),
     ],
-    ['REPAIRS', 'choosing a vendor', (who) => assignVendor(who, 'r', 'v')],
-    ['REPAIRS', 'taking a repair further', (who) => changeRequestStatus(who, 'r', 'DONE')],
-    ['REPAIRS', 'changing its details', (who) => editRequestDetails(who, 'r', repair)],
     [
       'REPAIRS',
       'saving its page',
       (who) =>
-        saveMaintenanceEditor(
-          who,
-          'r',
-          { ...repair, vendorId: null, status: 'NEW', updatedAt: '2026-12-24T15:00:00.000Z' },
-          {},
-        ),
+        changeRepair(who, 'r', {
+          ...repair,
+          description: '',
+          status: 'NEW',
+          updatedAt: '2026-12-24T15:00:00.000Z',
+        }),
     ],
+    ['REPAIRS', 'putting a comment right', (who) => changeComment(who, 'c', 'On my way')],
+    ['REPAIRS', 'deleting a comment', (who) => deleteComment(who, 'c')],
+    ['REPAIRS', 'asking what goes with a repair', (who) => loadRepairRemoval(who, 'r')],
+    ['REPAIRS', 'deleting a repair', (who) => deleteRepair(who, 'r', [])],
     ['LEASING', 'taking an applicant in', (who) => promoteApplication(who, 'a', {}, client)],
     ['LEASING', 'estimating a rent', (who) => loadRentProperties(who, client)],
     [

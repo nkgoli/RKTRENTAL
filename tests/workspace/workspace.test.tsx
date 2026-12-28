@@ -169,7 +169,7 @@ describe('property and unit workspace render', () => {
       stats: { ...property.stats, openRepairs: 2, expiringLeases: 1 },
     } as unknown as PropertyDetail;
     const steps = propertyNextSteps(manager, live, new Date('2026-10-22T00:00:00.000Z'), {
-      repairs: { open: 2, urgent: 1, first: { title: 'Kitchen sink leak', unitNumber: '4B', priority: 'URGENT' } },
+      repairs: { open: 2, urgent: 1, first: { title: 'Kitchen sink leak', place: 'Unit 4B', priority: 'URGENT' } },
       applicants: { 'unit-2': { count: 1, first: { name: 'Rohan Das', appliedAt: new Date('2026-10-11T00:00:00.000Z'), status: 'SCREENING' } } },
     });
     expect(steps.map((step) => [step.eyebrow, step.heading, step.detail])).toEqual([

@@ -1,6 +1,6 @@
 ﻿import { notFound } from 'next/navigation';
 import { requireArea } from '@/lib/auth/access';
-import { listVendors } from '@/lib/maintenance';
+import { listVendors, loadRepairPlaces } from '@/lib/maintenance';
 import { getMaintenanceEditor } from '@/lib/maintenance/service';
 import { serializeMaintenanceEditor } from '@/lib/maintenance/editor';
 import { maintenanceReturn } from '@/lib/maintenance/navigation';
@@ -11,30 +11,26 @@ export default async function EditRequestPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ propertyId?: string; unitId?: string; returnTo?: string }>;
+  searchParams: Promise<{ returnTo?: string }>;
 }) {
-  const [session, { id }, query] = await Promise.all([
+  const [session, { id }, { returnTo }] = await Promise.all([
     requireArea('REPAIRS'),
     params,
     searchParams,
   ]);
-  const request = await getMaintenanceEditor(session.organizationId, id, {
-    propertyId: query.propertyId,
-    unitId: query.unitId,
-  });
+  const { organizationId } = session;
+  const request = await getMaintenanceEditor(organizationId, id);
   if (!request) notFound();
-  const vendors = await listVendors(session.organizationId);
+  const [buildings, vendors] = await Promise.all([
+    loadRepairPlaces(organizationId),
+    listVendors(organizationId),
+  ]);
   return (
     <MaintenanceEditor
-      initial={serializeMaintenanceEditor(request)}
-      vendors={vendors.map(({ id, name, trade, phone, email }) => ({
-        id,
-        name,
-        trade,
-        phone,
-        email,
-      }))}
-      returnTo={maintenanceReturn(query.returnTo)}
+      initial={serializeMaintenanceEditor(request, session)}
+      buildings={buildings}
+      vendors={vendors}
+      returnTo={maintenanceReturn(returnTo)}
     />
   );
 }

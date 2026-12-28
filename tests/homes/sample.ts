@@ -1,7 +1,7 @@
 import type { Side } from '@/lib/auth/person';
 import type { At, ConditionLine } from '@/lib/condition/core';
 import type { DepositLine } from '@/lib/deposits/core';
-import type { Building, Home, HomeLease, Homes, OpenRepair } from '@/lib/homes/types';
+import type { Building, Home, HomeLease, Homes, OpenRepair, Site } from '@/lib/homes/types';
 import type { Waiting } from '@/lib/messages/core';
 import type { Today } from '@/lib/today/tasks';
 
@@ -134,10 +134,18 @@ export const message = (over: Partial<Waiting> = {}): Waiting => ({
   ...over,
 });
 
-/** Homes side by side on one floor. */
-export const building = (homes: Home[], over: Partial<Building> = {}): Building => ({
+/** A building on its own, where nothing is broken. */
+export const site = (over: Partial<Site> = {}): Site => ({
   id: 'maple',
   name: 'Maple Court',
+  whole: true,
+  repairs: [],
+  ...over,
+});
+
+/** Homes side by side on one floor. */
+export const building = (homes: Home[], over: Partial<Building> = {}): Building => ({
+  ...site(),
   columns: homes.length,
   homes: homes.map((one, index) => ({ ...one, row: 1, column: index + 1 })),
   ...over,

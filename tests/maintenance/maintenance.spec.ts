@@ -4,7 +4,7 @@ import {
   password,
   propertyId as fixture,
   unitId as unit,
-  vendorId,
+  vendorName,
   withMaintenanceAccount,
 } from './fixture';
 
@@ -28,7 +28,8 @@ for (const width of [1440, 390])
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.waitForURL('**/dashboard');
     await page.goto('/maintenance');
-    await page.getByRole('link', { name: 'New repair', exact: true }).click();
+    // Before there is any repair, the empty list offers it a second time.
+    await page.getByRole('link', { name: 'New repair', exact: true }).first().click();
     const form = page.getByRole('form', { name: 'New repair', exact: true });
     await expect(form).toBeVisible();
     await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Cancelled global draft');
@@ -38,16 +39,18 @@ for (const width of [1440, 390])
 
     const scope = `/properties/${fixture}/maintenance?unit=${unit}`;
     await page.goto(scope);
-    await page.getByRole('link', { name: /^(New repair|New repair)$/, exact: true }).click();
+    await page.getByRole('link', { name: 'New repair', exact: true }).first().click();
     await expect(form).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Unit', exact: true })).toHaveValue(unit);
+    await expect(page.getByRole('combobox', { name: 'Location', exact: true })).toHaveValue(
+      `unit:${unit}`,
+    );
     await page.getByRole('textbox', { name: 'Title', exact: true }).fill('   ');
     await page
       .getByRole('textbox', { name: 'Description', exact: true })
       .fill('Keep draft after validation');
     await page.getByRole('button', { name: 'Save repair', exact: true }).click();
-    const error = form.getByRole('alert').filter({ hasText: 'Title is required' });
-    await expect(error).toBeFocused();
+    await expect(form.getByRole('alert').filter({ hasText: 'Enter a title.' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeFocused();
     await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(
       'Keep draft after validation',
     );
@@ -80,7 +83,7 @@ for (const width of [1440, 390])
     const requestTitle = page.getByRole('textbox', { name: 'Title', exact: true });
     const description = page.getByRole('textbox', { name: 'Description', exact: true });
     const priority = page.getByRole('combobox', { name: 'Priority', exact: true });
-    const vendor = page.getByRole('combobox', { name: 'Assign vendor', exact: true });
+    const vendor = page.getByRole('combobox', { name: 'Vendor', exact: true });
     const status = page.getByRole('combobox', { name: 'Status', exact: true });
     const save = page.getByRole('button', { name: 'Save changes', exact: true }).first();
     await expect(requestTitle).toHaveValue(title);
@@ -90,7 +93,9 @@ for (const width of [1440, 390])
     await requestTitle.fill(editedTitle);
     await description.fill(editedDescription);
     await priority.selectOption('URGENT');
-    await vendor.selectOption(vendorId);
+    // Whoever has a vendor is no longer new.
+    await vendor.fill(vendorName);
+    await expect(status).toHaveValue('ASSIGNED');
     await status.selectOption('IN_PROGRESS');
     await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
     await save.click();
@@ -101,7 +106,7 @@ for (const width of [1440, 390])
     await expect(requestTitle).toHaveValue(editedTitle);
     await expect(description).toHaveValue(editedDescription);
     await expect(priority).toHaveValue('URGENT');
-    await expect(vendor).toHaveValue(vendorId);
+    await expect(vendor).toHaveValue(vendorName);
     await expect(status).toHaveValue('IN_PROGRESS');
     await expect(page.getByRole('button', { name: 'Preview repair.png', exact: true })).toHaveCount(
       1,
@@ -123,7 +128,7 @@ for (const width of [1440, 390])
     await expect(page.getByText('Retained activity', { exact: true })).toBeVisible();
     await page.reload();
     await expect(status).toHaveValue('IN_PROGRESS');
-    await expect(vendor).toHaveValue(vendorId);
+    await expect(vendor).toHaveValue(vendorName);
     await expect(page.getByText('Retained activity', { exact: true })).toBeVisible();
     await description.fill('Long issue details with retained activity. '.repeat(55));
     await save.click();

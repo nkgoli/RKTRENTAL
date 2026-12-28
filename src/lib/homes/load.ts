@@ -42,7 +42,7 @@ import {
 import { openParts, openSince } from '@/lib/listings/offered';
 import { floorPlan, tileNumbers } from './plan';
 import { homesFor } from './seen';
-import type { Draft, Home, HomeLease, Homes, MonthMark } from './types';
+import type { Draft, Home, HomeLease, Homes, MonthMark, OpenRepair, Site } from './types';
 
 const day = (date: Date) => date.toISOString().slice(0, 10);
 const cents = (applied: AppliedPayment[] = []) =>
@@ -53,6 +53,7 @@ const homesQuery = (organizationId: string, unitIds?: string[]) => ({
   select: {
     id: true,
     name: true,
+    type: true,
     units: {
       where: { status: { not: 'ARCHIVED' as const } },
       select: {
@@ -248,10 +249,19 @@ async function readHomes(
       orderBy: { createdAt: 'asc' },
     }),
     client.maintenanceRequest.findMany({
-      where: { ...inHome, status: { in: ['NEW', 'ASSIGNED', 'IN_PROGRESS'] } },
+      where: {
+        organizationId,
+        status: { in: ['NEW', 'ASSIGNED', 'IN_PROGRESS'] },
+        // What is broken in none of its homes is the building's own.
+        OR: [
+          { unitId: inHome.unitId },
+          ...(wanted ? [] : [{ unitId: null, propertyId: { in: buildings.map(({ id }) => id) } }]),
+        ],
+      },
       select: {
         id: true,
         unitId: true,
+        propertyId: true,
         title: true,
         priority: true,
         status: true,
@@ -344,7 +354,17 @@ async function readHomes(
     ]),
   );
   const leasesOf = Map.groupBy(leases, ({ unitId }) => unitId);
-  const repairsOf = Map.groupBy(repairs, ({ unitId }) => unitId);
+  const repairsIn = Map.groupBy(repairs, ({ unitId, propertyId }) => unitId ?? propertyId);
+  const repairsOf = (place: string): OpenRepair[] =>
+    (repairsIn.get(place) ?? []).map(({ id, title, priority, status, ...repair }) => ({
+      id,
+      title,
+      urgent: priority === 'URGENT',
+      status: status as OpenRepair['status'],
+      vendor: repair.vendorName,
+      since: day(repair.createdAt),
+      bookedFor: repair.bookedFor && day(repair.bookedFor),
+    }));
   const draftOf = new Map(
     drafts.map(({ id, unitId, startDate, updatedAt, tenants }): [string, Draft] => [
       unitId,
@@ -443,10 +463,16 @@ async function readHomes(
     };
   }
 
+  const siteOf = ({ id, name, type }: (typeof buildings)[number]): Site => ({
+    ...{ id, name },
+    whole: type === 'MULTI_UNIT',
+    repairs: repairsOf(id),
+  });
+
   return {
     month,
     today: day(now),
-    bare: buildings.flatMap(({ id, name, units }) => (units.length ? [] : { id, name })),
+    bare: buildings.filter(({ units }) => !units.length).map(siteOf),
     buildings: buildings.flatMap((building) => {
       const numbers = tileNumbers(building.units.map(({ number }) => number));
       const homes = building.units.flatMap((unit, index) => {
@@ -461,15 +487,7 @@ async function readHomes(
           id: unit.id,
           no,
           name: no ? `${building.name} ${no}` : building.name,
-          repairs: (repairsOf.get(unit.id) ?? []).map((repair) => ({
-            id: repair.id,
-            title: repair.title,
-            urgent: repair.priority === 'URGENT',
-            status: repair.status as 'NEW' | 'ASSIGNED' | 'IN_PROGRESS',
-            vendor: repair.vendorName,
-            since: day(repair.createdAt),
-            bookedFor: repair.bookedFor && day(repair.bookedFor),
-          })),
+          repairs: repairsOf(unit.id),
           draft: draftOf.get(unit.id) ?? null,
           condition: conditions.get(unit.id) ?? [],
           deposits: deposits.get(unit.id) ?? [],
@@ -508,8 +526,7 @@ async function readHomes(
       const plan = floorPlan(homes);
       return [
         {
-          id: building.id,
-          name: building.name,
+          ...siteOf(building),
           columns: plan.columns,
           homes: plan.homes.map(({ seen, row, column }) => ({ ...seen, row, column })),
         },

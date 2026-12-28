@@ -1,8 +1,8 @@
 ﻿import Link from 'next/link';
 import type { ReactNode } from 'react';
-import type { RequestActions } from '@/components/maintenance/RequestDetails';
 import { priorityTones, statusTones } from '@/components/maintenance/editor-view';
-import { maintenanceFormHref } from '@/lib/maintenance/navigation';
+import { repairHref } from '@/lib/maintenance/navigation';
+import { WHOLE } from '@/lib/maintenance/where';
 import { Badge } from '@/components/ui/Badge';
 import { Table } from '@/components/ui/Table';
 import {
@@ -55,8 +55,6 @@ export function PropertyMaintenanceList({
   query: MaintenanceListQuery;
   unitId?: string;
   createRequestControl: ReactNode;
-  vendors?: { id: string; name: string }[];
-  actions?: RequestActions;
 }) {
   const { requests } = list;
   const action = workspaceTabHref(propertyId, 'maintenance');
@@ -111,11 +109,9 @@ export function PropertyMaintenanceList({
                     <td data-cell="title">
                       <Link
                         className="row-anchor"
-                        href={maintenanceFormHref(
-                          propertyId,
-                          request.unit.id,
-                          `/properties/${propertyId}/maintenance${maintenanceQueryString(query, { unit: unitId })}`,
+                        href={repairHref(
                           request.id,
+                          `/properties/${propertyId}/maintenance${maintenanceQueryString(query, { unit: unitId })}`,
                         )}
                       >
                         {request.title}
@@ -123,16 +119,20 @@ export function PropertyMaintenanceList({
                       {request.description && (
                         <span className={styles.requestDescription}>{request.description}</span>
                       )}
-                      {request.photos.length > 0 && (
+                      {request._count.photos > 0 && (
                         <span className={styles.requestDescription}>Photo attached</span>
                       )}
                     </td>
                     <td data-cell="meta">
-                      <Link
-                        href={`/properties/${propertyId}?unit=${encodeURIComponent(request.unit.id)}`}
-                      >
-                        {unitName(request.unit.number)}
-                      </Link>
+                      {request.unit ? (
+                        <Link
+                          href={`/properties/${propertyId}?unit=${encodeURIComponent(request.unit.id)}`}
+                        >
+                          {unitName(request.unit.number)}
+                        </Link>
+                      ) : (
+                        WHOLE
+                      )}
                     </td>
                     <td data-cell="amount">
                       <Badge tone={priorityTones[request.priority]}>

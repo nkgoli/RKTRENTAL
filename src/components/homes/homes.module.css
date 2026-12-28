@@ -47,6 +47,18 @@
 .off {
   opacity: 0.28;
 }
+/* What is broken in none of the homes, as wide as all of them. */
+.own {
+  grid-column: 1 / -1;
+}
+.own > .tile {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.own .no {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* The place of a home where a building has none. */
 .bare {
   display: flex;
@@ -296,16 +308,16 @@
     padding: 0 7px;
   }
   /* Five or six across have room for a number and its mark. */
-  .many .tile {
+  .many li:not(.own) .tile {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     padding: 0;
   }
-  .many .value {
+  .many li:not(.own) .value {
     justify-self: center;
     font-size: 12px;
   }
-  .many .who {
+  .many li:not(.own) .who {
     display: none;
   }
   /* A lease's last month needs the line of the name. */
@@ -384,6 +396,10 @@
     height: auto;
     padding: 0;
     border: 0;
+  }
+  /* A name alone stands in the middle of its row. */
+  .list tbody td:empty {
+    display: none;
   }
   .list tbody th a {
     height: 20px;

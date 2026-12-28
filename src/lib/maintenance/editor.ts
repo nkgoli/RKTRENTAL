@@ -1,47 +1,70 @@
-import { enteredByManager, residentsOf } from './reported';
+import type { Member } from '@/lib/auth/areas';
+import { fileEntry } from '@/lib/storage/acts';
+import { formatDate } from '@/lib/tenants/format';
+import { concerns } from './concerns';
+import { correctable, enteredByManager } from './reported';
 import type { getMaintenanceEditor } from './service';
+import { whereValue } from './where';
 
 type EditorRecord = NonNullable<Awaited<ReturnType<typeof getMaintenanceEditor>>>;
 
 /** Explicit JSON boundary shared by the initial page and immediate-action responses. */
-export function serializeMaintenanceEditor(request: EditorRecord) {
-  const { tenant, tenantId, unit, ...rest } = request;
-  const { leases, ...home } = unit;
-  const residents = residentsOf(leases);
+export function serializeMaintenanceEditor(
+  { tenant, tenantId, photos, events, ...request }: EditorRecord,
+  viewer: Member & { subjectId: string },
+) {
   return {
-    ...rest,
-    unit: home,
+    ...request,
     /** The tenant it came from; nobody when the manager found it. */
-    reporter: tenant,
+    reporter: tenant && { id: tenant.id, name: tenant.name },
     /** Who is told of comments: the tenant it came from, while they live there. */
-    hears: residents.find(({ id }) => id === tenantId)?.name ?? null,
+    hears:
+      tenant && concerns(tenant, { ...request, unitId: request.unit?.id ?? null })
+        ? tenant.name
+        : null,
     /** Whether a manager wrote it down, and can put right who it came from and when. */
-    entered: enteredByManager({ tenantId, events: request.events }),
-    /** Who it can have come from, also when they have moved out since. */
-    residents:
-      tenant && !residents.some(({ id }) => id === tenant.id) ? [...residents, tenant] : residents,
+    entered: enteredByManager({ tenantId, events }),
     createdAt: request.createdAt.toISOString(),
     updatedAt: request.updatedAt.toISOString(),
     completedAt: request.completedAt?.toISOString() ?? null,
-    events: request.events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() })),
-    photos: request.photos.map((photo) => ({ ...photo, createdAt: photo.createdAt.toISOString() })),
+    /** "2026-12-29". */
+    bookedFor: request.bookedFor?.toISOString().slice(0, 10) ?? null,
+    events: events.map(({ actor, ...event }) => ({
+      ...event,
+      actor: actor && { name: actor.name, role: actor.role },
+      createdAt: event.createdAt.toISOString(),
+      editedAt: event.editedAt?.toISOString() ?? null,
+      /** Whether whoever looks at it can put it right. */
+      correctable: correctable(viewer, { kind: event.kind, actor }),
+    })),
+    photos: photos.flatMap(({ createdAt, document }) => {
+      const file = document && fileEntry(document);
+      return file ? [{ file, createdAt: createdAt.toISOString() }] : [];
+    }),
   };
 }
 
 export type MaintenanceEditorData = ReturnType<typeof serializeMaintenanceEditor>;
 export type EditorValues = Pick<MaintenanceEditorData, 'title' | 'priority' | 'status'> & {
   description: string;
-  vendorId: string;
+  /** "unit:" or "property:", and its id. */
+  place: string;
+  vendor: string;
+  /** Days, like "2026-12-03", or empty. */
+  bookedFor: string;
+  finishedOn: string;
   tenantId: string;
-  /** "2026-12-03". */
   reportedOn: string;
 };
 export const editorValues = (request: MaintenanceEditorData): EditorValues => ({
   title: request.title,
   description: request.description ?? '',
+  place: whereValue({ unitId: request.unit?.id ?? null, propertyId: request.propertyId }),
   priority: request.priority,
   status: request.status,
-  vendorId: request.vendorId ?? '',
+  vendor: request.vendor?.name ?? request.vendorName ?? '',
+  bookedFor: request.bookedFor ?? '',
+  finishedOn: request.completedAt?.slice(0, 10) ?? '',
   tenantId: request.reporter?.id ?? '',
   reportedOn: request.createdAt.slice(0, 10),
 });
@@ -60,10 +83,17 @@ export const priorityLabels = {
   URGENT: 'Urgent',
 } as const;
 
-export function eventLabel(event: MaintenanceEditorData['events'][number]) {
+export function eventLabel(
+  event: Pick<MaintenanceEditorData['events'][number], 'kind' | 'body' | 'fromStatus' | 'toStatus'>,
+) {
   if (event.kind === 'CREATED') return 'Reported';
   if (event.kind === 'VENDOR_ASSIGNED')
     return `Vendor assigned${event.body ? ` · ${event.body}` : ''}`;
+  if (event.kind === 'VENDOR_REMOVED')
+    return `Vendor removed${event.body ? ` · ${event.body}` : ''}`;
+  if (event.kind === 'BOOKED' && event.body)
+    return `Booked for ${formatDate(new Date(`${event.body}T00:00:00Z`))}`;
+  if (event.kind === 'MOVED') return event.body ?? 'Moved';
   if (event.kind === 'STATUS_CHANGED')
     return event.fromStatus && event.toStatus
       ? `${statusLabels[event.fromStatus]} → ${statusLabels[event.toStatus]}`

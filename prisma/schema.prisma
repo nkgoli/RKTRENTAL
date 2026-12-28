@@ -917,8 +917,9 @@ model MaintenanceRequest {
   organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   propertyId     String
   property       Property            @relation(fields: [propertyId, organizationId], references: [id, organizationId])
-  unitId         String
-  unit           Unit                @relation(fields: [unitId, propertyId, organizationId], references: [id, propertyId, organizationId])
+  /// Null for the whole building: its hall, its roof, its boiler.
+  unitId         String?
+  unit           Unit?               @relation(fields: [unitId, propertyId, organizationId], references: [id, propertyId, organizationId], onDelete: Restrict)
   title          String
   description    String?
   priority       MaintenancePriority @default(NORMAL)
@@ -941,6 +942,7 @@ model MaintenanceRequest {
   @@unique([id, organizationId])
   @@index([organizationId, status, priority])
   @@index([organizationId, unitId])
+  @@index([organizationId, propertyId])
 }
 
 model MaintenancePhoto {
@@ -986,6 +988,8 @@ model MaintenanceEvent {
   fromStatus           MaintenanceStatus?
   toStatus             MaintenanceStatus?
   createdAt            DateTime           @default(now())
+  /// When a comment was corrected.
+  editedAt             DateTime?
 
   @@index([organizationId, maintenanceRequestId, createdAt])
 }

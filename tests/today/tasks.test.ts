@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isHome } from '@/lib/homes/look';
 import type { Home, Homes, OpenRepair } from '@/lib/homes/types';
 import { ago, ahead, tasksOf, waitingIn, withDone, type Task, type Today } from '@/lib/today/tasks';
 import {
@@ -9,6 +10,7 @@ import {
   homesOf,
   message,
   repair,
+  site,
   today,
   TODAY,
   until,
@@ -18,8 +20,8 @@ import {
 const office = (homes: Home[], over: Partial<Today> = {}) => today(homesOf(building(homes)), over);
 const listed = (homes: Home[], over?: Partial<Today>) => tasksOf(office(homes, over));
 const lines = (tasks: Task[]) =>
-  tasks.map(({ home: at, what, when, act, done }) =>
-    [at?.no ?? '', what, when, act?.label ?? done ?? ''].join(' | '),
+  tasks.map(({ at, what, when, act, done }) =>
+    [at && isHome(at) ? at.no : '', what, when, act?.label ?? done ?? ''].join(' | '),
   );
 const late = (id: string, lateSince: string, over: Partial<Home> = {}) =>
   home(id, { state: 'late', openCents: 99_750, owesCents: 99_750, lateSince, ...over });
@@ -86,7 +88,7 @@ describe('what waits', () => {
       { toSign: [{ lease: 'l9', home: '4b', who: 'Mia Chen', sent: TODAY }], trouble: 'Oh no.' },
     );
     expect(
-      now.map(({ home: at, act }) => [at?.id, act && ('href' in act ? act.href : act.form)]),
+      now.map(({ at, act }) => [at?.id, act && ('href' in act ? act.href : act.form)]),
     ).toEqual([
       ['3a', { kind: 'reminder' }],
       ['2a', { kind: 'repair', repair: 'tap', stage: 'BOOKED' }],
@@ -243,10 +245,10 @@ describe('what waits', () => {
     const shared = { unitId: '1a', name: 'Maple Court 1A', no: '1A', left: true };
     const { now } = listed([home('1a')], { messages: [message({ home: shared })] });
     // Somebody else lives there now.
-    expect(now[0].home).toBeNull();
+    expect(now[0].at).toBeNull();
     expect(now[0].where).toEqual(['Maple Court 1A', 'When does the painter come?']);
     const [alone] = listed([], { messages: [message({ home: null })] }).now;
-    expect(alone.home).toBeNull();
+    expect(alone.at).toBeNull();
     expect(alone.where).toEqual(['When does the painter come?']);
   });
 
@@ -264,7 +266,7 @@ describe('what waits', () => {
     });
     expect(lines(now)).toEqual([' | New messages | Monday | Read']);
     expect(now[0]).toMatchObject({
-      home: null,
+      at: null,
       where: ['Kim Lee', 'Dana Das', 'Mia Chen'],
       act: { href: '/inbox' },
     });
@@ -406,6 +408,44 @@ describe('what comes up', () => {
       'Mia Chen',
       'Alex Rivera',
     ]);
+  });
+});
+
+describe('a building on its own', () => {
+  const roof = broken('roof', { urgent: true, since: TODAY });
+  const lift = broken('lift', {
+    ...{ status: 'ASSIGNED', vendor: 'Keyline Services', bookedFor: '2026-12-28' },
+  });
+  const fence = broken('fence', { since: '2026-12-22' });
+  const homes = (repairs: OpenRepair[]) =>
+    homesOf(building([home('1a', { repairs: [broken('tap')] })], { repairs }));
+  const bare = [site({ id: 'oak', name: 'Oak Row', repairs: [fence] })];
+  const { now, next } = tasksOf(today({ ...homes([roof, lift]), bare }));
+  const placed = (tasks: Task[]) => tasks.map(({ at, what, where }) => [at?.id, what, ...where]);
+
+  it('waits for somebody to be sent, as a home does', () => {
+    expect(placed(now)).toEqual([
+      ['maple', 'roof', 'Maple Court', 'Whole building'],
+      ['1a', 'tap', 'Maple Court', 'Alex Rivera'],
+      ['oak', 'fence', 'Oak Row', 'Whole building'],
+    ]);
+    expect(now[0]).toMatchObject({
+      ...{ mark: 'late', when: 'Today', look: 'repairs' },
+      act: { label: 'Assign', form: { kind: 'repair', repair: 'roof', stage: 'BOOKED' } },
+    });
+    expect(placed(next)).toEqual([['maple', 'lift', 'Maple Court', 'Keyline Services']]);
+    expect(waitingIn(now)).toBe(3);
+  });
+
+  it('is done where it stood, once somebody has seen to it', () => {
+    const booked = { ...roof, status: 'ASSIGNED', bookedFor: '2026-12-29' } as const;
+    const after = (repairs: OpenRepair[]) => {
+      const homesNow = { ...homes(repairs), bare };
+      const seen = withDone(now, tasksOf(today(homesNow)).now, homesNow);
+      return seen.map(({ at, what, done }) => [at?.id, what, done]);
+    };
+    expect(after([booked, lift])[0]).toEqual(['maple', 'roof', 'Assigned']);
+    expect(after([lift])[0]).toEqual(['maple', 'roof', 'Done']);
   });
 });
 

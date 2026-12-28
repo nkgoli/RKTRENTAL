@@ -2,8 +2,10 @@ import { may, type Member } from '@/lib/auth/areas';
 import { conditionPath } from '@/lib/condition/core';
 import { depositPath } from '@/lib/deposits/core';
 import {
+  allPlaces,
   bookedDay,
   faceOf,
+  isHome,
   looksOf,
   monthDay,
   movesOf,
@@ -13,9 +15,10 @@ import {
   type Mark,
 } from '@/lib/homes/look';
 import { byNumber } from '@/lib/homes/plan';
-import type { Building, Home, Homes } from '@/lib/homes/types';
+import type { Building, Home, Homes, Site } from '@/lib/homes/types';
 import { dateFormat } from '@/lib/date-format';
 import type { RepairStage } from '@/lib/maintenance/stages';
+import { WHOLE } from '@/lib/maintenance/where';
 import { inboxPath, PLACE, type Waiting } from '@/lib/messages/core';
 
 /** Everything that waits for the one who looks, and what comes next. */
@@ -54,8 +57,8 @@ export type Task = {
   rank: number;
   /** Since when it waits, or when it comes: the earlier, the further up. */
   day: string;
-  /** Nothing else than a home has a panel. */
-  home: Home | null;
+  /** The home it is about, or the building on its own. Nothing else has a panel. */
+  at: Home | Site | null;
   /** What its panel is about. */
   look: Look;
   mark: Mark;
@@ -116,10 +119,10 @@ const RANKS = [
 type Rank = (typeof RANKS)[number];
 const count = (number: number, one: string) => `${number} ${one}${number === 1 ? '' : 's'}`;
 
-/** What waits for somebody at one home, now and in the next days. */
+/** What waits for somebody at one home, or in a building on its own, now and in the next days. */
 function tasksAt(
-  building: Building,
-  home: Home,
+  building: Site,
+  at: Home | Site,
   toSign: Today['toSign'],
   today: string,
   worksOn: Member,
@@ -127,10 +130,8 @@ function tasksAt(
   const now: Task[] = [];
   const next: Task[] = [];
   const looks = looksOf(worksOn);
-  const { lease, starts, draft, chosen } = home;
-  const who = home.people[0]?.name ?? '';
+  const who = isHome(at) ? (at.people[0]?.name ?? '') : WHOLE;
   const until = addDays(today, AHEAD_DAYS);
-  const leasing = `/leasing?home=${home.id}`;
   const soon = (day: string | null | undefined): day is string =>
     Boolean(day && day >= today && day <= until);
 
@@ -139,12 +140,12 @@ function tasksAt(
     // Who moves in or out is worth knowing also for whoever doesn't work with the leases.
     const look = looks.includes(about) ? about : looks[0];
     return {
-      key: `${key}:${home.id}`,
+      key: `${key}:${at.id}`,
       rank: 0,
       day,
-      home,
+      at,
       look,
-      mark: faceOf(home, look, today).mark,
+      mark: faceOf(at, look, today).mark,
       where: [building.name, who].filter(Boolean),
       when: '',
       act: null,
@@ -158,7 +159,7 @@ function tasksAt(
   const comes = (kind: string, look: Look, day: string, about: About) =>
     next.push(task(kind, look, day, { when: ahead(day, today), ...about }));
 
-  for (const { id, title, urgent, status, bookedFor, vendor, since } of home.repairs) {
+  for (const { id, title, urgent, status, bookedFor, vendor, since } of at.repairs) {
     const act = (label: string, stage: RepairStage): Act => ({
       label,
       form: { kind: 'repair', repair: id, stage },
@@ -174,7 +175,11 @@ function tasksAt(
       waits('visited', 'repairs', bookedFor, { ...visit, act: act('Done', 'DONE') });
     else if (soon(bookedFor)) comes('visit', 'repairs', bookedFor, visit);
   }
+  if (!isHome(at)) return { now, next };
 
+  const home = at;
+  const { lease, starts, draft, chosen } = home;
+  const leasing = `/leasing?home=${home.id}`;
   for (const line of home.condition) {
     const { confirmed, closed } = line.progress ?? { confirmed: null, closed: true };
     const theirs = may(worksOn, 'LEASING', 'REPAIRS');
@@ -306,19 +311,23 @@ export function tasksOf({ who, homes, toSign, messages, trouble, starting, onlin
   now: Task[];
   next: Task[];
 } {
-  const all = homes.buildings.flatMap((building) =>
-    [...building.homes]
-      .sort((a, b) => byNumber.compare(a.no, b.no))
-      .map((home) =>
-        tasksAt(
-          building,
-          home,
-          toSign.filter((one) => one.home === home.id),
-          homes.today,
-          who,
-        ),
-      ),
-  );
+  const tasksFor = (building: Site, at: Home | Site) =>
+    tasksAt(
+      building,
+      at,
+      toSign.filter(({ home }) => home === at.id),
+      homes.today,
+      who,
+    );
+  const all = [
+    ...homes.buildings.flatMap((building) => [
+      tasksFor(building, building),
+      ...[...building.homes]
+        .sort((a, b) => byNumber.compare(a.no, b.no))
+        .map((home) => tasksFor(building, home)),
+    ]),
+    ...homes.bare.map((site) => tasksFor(site, site)),
+  ];
   const now = all.flatMap((tasks) => tasks.now);
   const add = (
     key: 'message' | 'stripe' | 'mail',
@@ -328,7 +337,7 @@ export function tasksOf({ who, homes, toSign, messages, trouble, starting, onlin
       key,
       rank: RANKS.indexOf(key),
       day: '',
-      home: null,
+      at: null,
       look: looksOf(who)[0],
       when: '',
       done: null,
@@ -343,7 +352,7 @@ export function tasksOf({ who, homes, toSign, messages, trouble, starting, onlin
     if (messages.length === 1)
       add('message', {
         ...about,
-        home: theirs ?? null,
+        at: theirs ?? null,
         what: `Message from ${by}`,
         where: [building?.name ?? home?.name ?? '', text].filter(Boolean),
         act: { label: 'Reply', href: inboxPath('LANDLORD', members) },
@@ -382,18 +391,19 @@ export const waitingIn = (now: readonly Task[]) => now.filter(({ act }) => act).
 /** What was on the list when it was opened keeps its place there once it is done. */
 export function withDone(before: readonly Task[], now: readonly Task[], homes: Homes): Task[] {
   const still = new Set(now.map(({ key }) => key));
-  const known = new Map(homes.buildings.flatMap((one) => one.homes).map((one) => [one.id, one]));
+  const known = new Map(allPlaces(homes).map((one) => [one.id, one]));
   const done = before
     .filter(({ key }) => !still.has(key))
     .map((task): Task => {
       const { key, look, what } = task;
-      const home = (task.home && known.get(task.home.id)) ?? null;
+      const at = (task.at && known.get(task.at.id)) ?? null;
+      const home = at && isHome(at) ? at : null;
       const paid = key.startsWith('late:') && (home?.state === 'paid' || home?.state === 'way');
-      const booked = home?.repairs.some(({ id }) => key === `repair:${id}`);
+      const booked = at?.repairs.some(({ id }) => key === `repair:${id}`);
       return {
         ...task,
-        home,
-        mark: home ? faceOf(home, look, homes.today).mark : 'plain',
+        at,
+        mark: at ? faceOf(at, look, homes.today).mark : 'plain',
         what: paid ? what.replace(/ late$/, ' paid') : what,
         when: '',
         act: null,

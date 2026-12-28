@@ -40,6 +40,16 @@ describe('what a manager writes down about a repair', () => {
     });
   });
 
+  it('leaves whoever does it alone where nobody was asked', () => {
+    const vendor = (over: Record<string, string>) => {
+      const parsed = parse(over);
+      return parsed.ok && ('vendor' in parsed.data ? parsed.data.vendor : 'not asked');
+    };
+    expect(vendor({})).toBe('not asked');
+    expect(vendor({ vendor: ' ' })).toBeNull();
+    expect(vendor({ vendor: ' Keyline   Services ' })).toBe('Keyline Services');
+  });
+
   it('has a cost only once it is done', () => {
     expect(parse({ cost: 'nonsense' })).toMatchObject({ ok: true, data: { costCents: null } });
     expect(problems({ stage: 'DONE', cost: 'nonsense' })).toEqual({

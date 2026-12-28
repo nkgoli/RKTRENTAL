@@ -70,6 +70,13 @@ export type FileEntry = {
   acts: FileActs;
 };
 
+/** What a file is called in a list: a photo by what it shows. */
+export const fileTitle = ({
+  kind,
+  caption,
+  name,
+}: Pick<FileEntry, 'kind' | 'caption' | 'name'>): string => (kind === 'PHOTO' && caption) || name;
+
 /** Null for one that stands with something else, like a receipt: that is where it is changed. */
 export function fileEntry(
   file: Placed &

@@ -1,19 +1,11 @@
 'use client';
 import { useCallback, useState } from 'react';
+import { FileMenu } from '@/components/files/FileMenu';
+import { LocalTime } from '@/components/lease-document/LocalTime';
 import { Dialog } from '@/components/ui/Dialog';
 import type { MaintenanceEditorData } from '@/lib/maintenance/editor';
-import { openedDate } from './editor-view';
+import { fileTitle } from '@/lib/storage/acts';
 import styles from './editor.module.css';
-
-export const editorDate = (value: string) =>
-  new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'UTC',
-  }).format(new Date(value)) + ' UTC';
 
 /** A photo on this device that isn't uploaded yet. */
 export function ChosenPhoto({ file }: { file: File }) {
@@ -30,16 +22,14 @@ export function ChosenPhoto({ file }: { file: File }) {
 }
 
 export function EditorPhoto({
-  photo,
-  index,
+  photo: { file, createdAt },
 }: {
   photo: MaintenanceEditorData['photos'][number];
-  index: number;
 }) {
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
-  const name = photo.document?.name ?? `Repair photo ${index + 1}`;
-  const url = `/api/files/${photo.documentId}/preview`;
+  const name = fileTitle(file);
+  const url = `/api/files/${file.id}/preview`;
   return (
     <figure className={styles.photo}>
       <button
@@ -64,10 +54,11 @@ export function EditorPhoto({
         <span className={styles.photoOverlay}>Preview ↗</span>
       </button>
       <figcaption>
-        <strong title={name}>{name}</strong>
-        <time dateTime={photo.createdAt} title={editorDate(photo.createdAt)}>
-          {openedDate(photo.createdAt)}
-        </time>
+        <div>
+          <strong title={name}>{name}</strong>
+          <LocalTime value={createdAt} dateOnly />
+        </div>
+        <FileMenu file={file} className={styles.photoMenu} />
       </figcaption>
       <Dialog
         open={open}
@@ -76,7 +67,7 @@ export function EditorPhoto({
         eyebrow="Repair photo"
         size="lg"
         footer={
-          <a className="btn btn-secondary" href={`/api/files/${photo.documentId}/download`}>
+          <a className="btn btn-secondary" href={`/api/files/${file.id}/download`}>
             Download original
           </a>
         }

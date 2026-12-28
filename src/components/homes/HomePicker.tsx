@@ -3,8 +3,18 @@
 import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
 import { mayOpen } from '@/lib/auth/areas';
-import { allHomes, faceOf, finds, repairStatus, usd } from '@/lib/homes/look';
-import type { Home, Homes } from '@/lib/homes/types';
+import {
+  allHomes,
+  allPlaces,
+  faceOf,
+  finds,
+  firstRepair,
+  isHome,
+  repairStatus,
+  usd,
+} from '@/lib/homes/look';
+import type { Home, Homes, Site } from '@/lib/homes/types';
+import { WHOLE } from '@/lib/maintenance/where';
 import look from '../look/look.module.css';
 import { Door, Panel } from '../look/Panel';
 import { Icon } from '../shell/Icons';
@@ -14,6 +24,7 @@ import { cx } from '../ui/cx';
 import styles from './homes.module.css';
 
 const URGENCY = { late: 0, due: 1, way: 2, paid: 3, none: 4, vacant: 5 };
+const urgency = (one: Home | Site) => (isHome(one) ? URGENCY[one.state] : 0);
 /** More are found by typing. */
 const SHOWN = 40;
 
@@ -25,12 +36,12 @@ const TITLES: Record<Added, string> = {
   tenants: 'Tenant',
   lease: 'Upload lease',
 };
-/** Tenants move into a home that is free. */
-const fits: Record<Added, (home: Home) => boolean> = {
-  payment: ({ lease }) => Boolean(lease),
-  repair: () => true,
-  tenants: ({ state, starts }) => state === 'vacant' && !starts,
-  lease: () => true,
+/** What it can be for: something can be broken in none of the homes, and tenants need a free one. */
+const fits: Record<Added, (homes: Homes) => (Home | Site)[]> = {
+  payment: (homes) => allHomes(homes).filter(({ lease }) => lease),
+  repair: (homes) => allPlaces(homes).filter((one) => isHome(one) || one.whole),
+  tenants: (homes) => allHomes(homes).filter(({ state, starts }) => state === 'vacant' && !starts),
+  lease: allHomes,
 };
 
 /** Which home is it for? Those with late rent come first. */
@@ -51,10 +62,10 @@ export function HomePicker({
   const field = useId();
   const paying = adding === 'payment';
   const title = TITLES[adding];
-  const possible = allHomes(homes).filter(fits[adding]);
+  const possible = fits[adding](homes);
   const found = possible
-    .filter((home) => finds(home, typed.trim()))
-    .sort((a, b) => (paying ? URGENCY[a.state] - URGENCY[b.state] : 0));
+    .filter((one) => finds(one, typed.trim()))
+    .sort((a, b) => (paying ? urgency(a) - urgency(b) : 0));
   return (
     <Panel label={title} step="ask" close={close}>
       <Door title={title} word mark="ink" close={close} />
@@ -78,10 +89,10 @@ export function HomePicker({
         </Field>
       </div>
       <ul className={styles.choices} ref={list}>
-        {found.slice(0, SHOWN).map((home) => (
-          <li key={home.id}>
-            <button type="button" className={look.open} onClick={() => pick(home.id)}>
-              <Choice home={home} adding={adding} today={homes.today} />
+        {found.slice(0, SHOWN).map((one) => (
+          <li key={one.id}>
+            <button type="button" className={look.open} onClick={() => pick(one.id)}>
+              <Choice one={one} adding={adding} today={homes.today} />
             </button>
           </li>
         ))}
@@ -109,29 +120,33 @@ export function HomePicker({
   );
 }
 
-function Choice({ home, adding, today }: { home: Home; adding: Added; today: string }) {
-  const paying = adding === 'payment';
-  const face = faceOf(home, adding === 'repair' ? 'repairs' : 'rent', today);
-  const repair = home.repairs.find(({ urgent }) => urgent) ?? home.repairs[0];
-  const stands = !paying
-    ? adding === 'repair' && repair && repairStatus(repair)
-    : {
-        late: `${usd(home.openCents)} late`,
-        due: `${usd(home.openCents)} due`,
-        way: 'On its way',
-        paid: 'Paid',
-        none: '',
-        vacant: '',
-      }[home.state];
-  const names = home.people.map(({ name }) => name).join(', ') || 'Vacant';
-  const [first, second] =
-    adding === 'tenants'
-      ? [home.name, home.rentCents ? `${usd(home.rentCents)} a month` : '']
-      : [names, home.name];
+/** How the rent of a home stands. */
+const rentOf = ({ state, openCents }: Home) =>
+  ({
+    late: `${usd(openCents)} late`,
+    due: `${usd(openCents)} due`,
+    way: 'On its way',
+    paid: 'Paid',
+    none: '',
+    vacant: '',
+  })[state];
+
+/** A home goes by who lives there, unless it is a vacant one that is looked for. */
+function wordsOf(one: Home | Site, adding: Added): [string, string] {
+  if (!isHome(one)) return [one.name, WHOLE];
+  if (adding === 'tenants') return [one.name, one.rentCents ? `${usd(one.rentCents)} a month` : ''];
+  return [one.people.map(({ name }) => name).join(', ') || 'Vacant', one.name];
+}
+
+function Choice({ one, adding, today }: { one: Home | Site; adding: Added; today: string }) {
+  const { mark } = faceOf(one, adding === 'repair' ? 'repairs' : 'rent', today);
+  const repair = adding === 'repair' && firstRepair(one);
+  const stands = repair ? repairStatus(repair) : adding === 'payment' && isHome(one) && rentOf(one);
+  const [first, second] = wordsOf(one, adding);
   return (
     <>
-      <span className={look.plate} data-mark={face.mark} aria-hidden="true">
-        {home.no || <Icon name="home" size={20} />}
+      <span className={look.plate} data-mark={mark} aria-hidden="true">
+        {isHome(one) ? one.no || <Icon name="home" size={20} /> : <Icon name="homes" size={20} />}
       </span>
       <span className={look.what}>
         <b>{first}</b>

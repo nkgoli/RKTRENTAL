@@ -3,8 +3,12 @@ import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { centsToDecimal } from '@/lib/ledger/core';
+import { HEARD_OF, keepEvents, whatHappened } from './history';
+import { findPlace, livesAt } from './places';
 import { reportedAt } from './reported';
 import type { RepairField, RepairInput } from './stages';
+import { doneBy, vendorOf } from './vendors';
+import type { Where } from './where';
 
 export class RepairInputError extends Error {
   constructor(
@@ -16,15 +20,6 @@ export class RepairInputError extends Error {
   }
 }
 
-/** The vendor of that name, added if there is none. */
-async function vendorNamed(tx: Prisma.TransactionClient, organizationId: string, name: string) {
-  return (
-    (await tx.vendor.findFirst({
-      where: { organizationId, name: { equals: name, mode: 'insensitive' } },
-    })) ?? tx.vendor.create({ data: { organizationId, name } })
-  );
-}
-
 /** Today is now; another day is that day everywhere in the country. */
 function momentOf(day: Date | null, now: Date): Date {
   const at = day ? reportedAt(day.toISOString().slice(0, 10), now) : now;
@@ -32,13 +27,43 @@ function momentOf(day: Date | null, now: Date): Date {
   return at;
 }
 
+/** A repair that isn't over yet. */
+async function openRepair(tx: Prisma.TransactionClient, organizationId: string, id: string) {
+  const known = await tx.maintenanceRequest.findFirst({
+    where: { id, organizationId },
+    include: {
+      unit: { select: { number: true, isImplicit: true } },
+      vendor: { select: { name: true } },
+    },
+  });
+  if (!known) throw new RepairInputError('This repair was removed.');
+  if (['DONE', 'CANCELLED'].includes(known.status))
+    throw new RepairInputError('This repair is closed. Open its details to change it.');
+  return known;
+}
+
+/** Where a new one is: the home, or the building, that whoever told of it lives in. */
+async function placeFor(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  at: Where,
+  tenantId: string | null,
+) {
+  const place = await findPlace(tx, organizationId, at);
+  if (!place)
+    throw new RepairInputError(`This ${'unitId' in at ? 'home' : 'building'} was removed.`);
+  if (tenantId && !(await livesAt(tx, organizationId, at, tenantId)))
+    throw new RepairInputError('Choose a tenant who lives here.', 'tenantId');
+  return { ...place, tenantId };
+}
+
 /**
- * Adds a repair to a home, or takes one further. One commit for the repair, its history and what it
- * cost. Returns its id, and whether it stands differently now.
+ * Adds a repair to a home or to a building, or takes one further. One commit for the repair, its
+ * history and what it cost. Returns its id, and whether it stands differently now.
  */
 export async function recordRepair(
   session: AuthSession,
-  target: { unitId: string } | { requestId: string },
+  target: Where | { requestId: string },
   input: RepairInput,
   { now = new Date(), client = db } = {},
 ): Promise<{ requestId: string; changed: boolean }> {
@@ -47,30 +72,14 @@ export async function recordRepair(
   const { title, stage, day, costCents } = input;
   return client.$transaction(async (tx) => {
     const known =
-      'requestId' in target
-        ? await tx.maintenanceRequest.findFirst({ where: { id: target.requestId, organizationId } })
-        : null;
-    if ('requestId' in target && !known) throw new RepairInputError('This repair was removed.');
-    if (known && ['DONE', 'CANCELLED'].includes(known.status))
-      throw new RepairInputError('This repair is closed. Open its details to change it.');
-    const unitId = known?.unitId ?? ('unitId' in target ? target.unitId : '');
-    const unit = await tx.unit.findFirst({
-      where: {
-        id: unitId,
-        organizationId,
-        ...(known ? {} : { status: { not: 'ARCHIVED' }, property: { archivedAt: null } }),
-      },
-      select: { propertyId: true, number: true, isImplicit: true },
-    });
-    if (!unit) throw new RepairInputError('This home was removed.');
-    if (!known && input.tenantId) {
-      const lives = await tx.leaseTenant.findFirst({
-        where: { tenantId: input.tenantId, organizationId, lease: { unitId, status: 'ACTIVE' } },
-        select: { tenantId: true },
-      });
-      if (!lives) throw new RepairInputError('Choose a tenant who lives here.', 'tenantId');
-    }
-    const vendor = input.vendor ? await vendorNamed(tx, organizationId, input.vendor) : null;
+      'requestId' in target ? await openRepair(tx, organizationId, target.requestId) : null;
+    const at =
+      'requestId' in target ? known! : await placeFor(tx, organizationId, target, input.tenantId);
+    const by = await doneBy(
+      tx,
+      known ?? { organizationId, vendorId: null, vendorName: null, vendor: null },
+      input.vendor,
+    );
     const status = (
       {
         URGENT: 'NEW',
@@ -86,66 +95,47 @@ export async function recordRepair(
         : stage === 'TODO' && known?.priority === 'URGENT'
           ? 'NORMAL'
           : (known?.priority ?? 'NORMAL');
+    const bookedFor =
+      stage === 'BOOKED' ? day : stage === 'DONE' ? (known?.bookedFor ?? null) : null;
     const data = {
-      title,
-      priority,
-      status,
-      ...(vendor ? { vendorId: vendor.id, vendorName: vendor.name } : {}),
-      bookedFor: stage === 'BOOKED' ? day : stage === 'DONE' ? known?.bookedFor : null,
+      ...{ title, priority, status, bookedFor, ...by },
       completedAt: stage === 'DONE' ? momentOf(day, now) : null,
-    } as const;
+    };
     const request = known
       ? await tx.maintenanceRequest.update({ where: { id: known.id }, data })
       : await tx.maintenanceRequest.create({
           data: {
             ...data,
-            organizationId,
-            propertyId: unit.propertyId,
-            unitId,
-            tenantId: input.tenantId,
+            ...{ organizationId, propertyId: at.propertyId, unitId: at.unitId },
+            tenantId: at.tenantId,
             // A visit lies ahead; it was heard of today.
             createdAt: stage === 'BOOKED' ? now : momentOf(day, now),
           },
         });
-    const event = {
-      organizationId,
-      maintenanceRequestId: request.id,
-      actorId: session.subjectId,
-    };
-    // One moment apart, so that they stay in this order.
-    let moment = now.getTime();
-    const next = () => new Date(moment++);
-    if (!known)
-      await tx.maintenanceEvent.create({
-        data: { ...event, kind: 'CREATED', createdAt: next() },
-      });
-    if (vendor && vendor.id !== known?.vendorId)
-      await tx.maintenanceEvent.create({
-        data: { ...event, kind: 'VENDOR_ASSIGNED', body: vendor.name, createdAt: next() },
-      });
-    const before = known?.status ?? 'NEW';
-    if (status !== before)
-      await tx.maintenanceEvent.create({
-        data: {
-          ...event,
-          kind: 'STATUS_CHANGED',
-          fromStatus: before,
-          toStatus: status,
-          createdAt: next(),
-        },
-      });
+    const before = known ? { ...known, vendorName: vendorOf(known) } : HEARD_OF;
+    const corrected = known && (known.title !== title || known.priority !== priority);
+    await keepEvents(
+      tx,
+      { organizationId, maintenanceRequestId: request.id, actorId: session.subjectId },
+      [
+        ...(known ? [] : [{ kind: 'CREATED' }]),
+        ...(corrected ? [{ kind: 'DETAILS_UPDATED' }] : []),
+        ...whatHappened(before, { status, bookedFor, vendorName: by.vendorName }),
+      ],
+      now,
+    );
     if (costCents)
       await tx.expense.create({
         data: {
           organizationId,
-          propertyId: unit.propertyId,
+          propertyId: at.propertyId,
           category: 'REPAIRS',
           amount: centsToDecimal(costCents),
           occurredOn: day ?? now,
-          description: unit.isImplicit ? title : `${title} · ${unit.number}`,
-          vendor: vendor?.name ?? known?.vendorName,
+          description: at.unit && !at.unit.isImplicit ? `${title} · ${at.unit.number}` : title,
+          vendor: by.vendorName,
         },
       });
-    return { requestId: request.id, changed: status !== before };
+    return { requestId: request.id, changed: status !== before.status };
   });
 }

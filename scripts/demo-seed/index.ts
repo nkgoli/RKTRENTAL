@@ -316,9 +316,9 @@ async function seedDatabase() {
   await createManyInChunks(reports, (data) => prisma.screeningReport.createMany({ data }));
 
   const vendors = [
-    { id: 'demo-vendor-northstar', name: 'Northstar Repairs', trade: 'General repairs' },
-    { id: 'demo-vendor-brightline', name: 'Brightline HVAC', trade: 'Heating and cooling' },
-    { id: 'demo-vendor-keyline', name: 'Keyline Services', trade: 'Locks and doors' },
+    { id: 'demo-vendor-northstar', name: 'Northstar Repairs', trade: 'General repairs', phone: '(512) 555-0151', email: 'office@northstar.example' },
+    { id: 'demo-vendor-brightline', name: 'Brightline HVAC', trade: 'Heating and cooling', phone: '(512) 555-0152', email: 'service@brightline.example' },
+    { id: 'demo-vendor-keyline', name: 'Keyline Services', trade: 'Locks and doors', phone: '(512) 555-0153' },
   ];
   await prisma.vendor.createMany({ data: vendors.map((vendor) => ({ ...vendor, organizationId })) });
   // Each repair topic has a plain description and goes to the vendor whose trade fits it.

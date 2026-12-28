@@ -1,3 +1,4 @@
+import { runsAll, type Member } from '@/lib/auth/areas';
 import { isTakenOver } from '@/lib/leases/current';
 import { startOfUtcDay } from '@/lib/ledger/core';
 import { parseIsoDate } from '@/lib/tenants/validation';
@@ -16,15 +17,23 @@ const DAY_MS = 86_400_000;
 
 /**
  * The moment to keep for a day: noon in UTC is that same day everywhere in the country, and today
- * is now. A sentence says what is wrong with the day.
+ * is now. Null for what is no day, and "ahead" for one that hasn't come yet.
  */
-export function reportedAt(day: string, now: Date): Date | string {
+export function momentOn(day: string, now: Date): Date | 'ahead' | null {
   const date = parseIsoDate(day);
-  if (!date || date.getUTCFullYear() < 2000) return 'Enter the date it was reported.';
+  if (!date || date.getUTCFullYear() < 2000) return null;
   const today = startOfUtcDay(now).getTime();
   // The next day has already begun further east.
-  if (date.getTime() > today + DAY_MS) return 'The date it was reported is in the future.';
+  if (date.getTime() > today + DAY_MS) return 'ahead';
   return date.getTime() < today ? new Date(date.getTime() + DAY_MS / 2) : now;
+}
+
+/** The moment something was reported. A sentence says what is wrong with the day. */
+export function reportedAt(day: string, now: Date): Date | string {
+  const at = momentOn(day, now);
+  return at === 'ahead'
+    ? 'The date it was reported is in the future.'
+    : (at ?? 'Enter the date it was reported.');
 }
 
 /** Everybody on a unit's leases once, also when a renewal has been signed. Not whoever it left out. */
@@ -54,3 +63,16 @@ export const enteredByManager = (request: {
   request.events.some(
     ({ kind, actor }) => kind === 'CREATED' && LANDLORDS.includes(actor?.role ?? ''),
   );
+
+/**
+ * Whether somebody can put a comment right: one of their own, and whoever runs the company any that the
+ * office wrote. A tenant's stays as they wrote it.
+ */
+export const correctable = (
+  who: Member & { subjectId: string },
+  { kind, actor }: { kind: string; actor: { id: string; role: string } | null },
+): boolean =>
+  kind === 'COMMENT' &&
+  !!actor &&
+  LANDLORDS.includes(actor.role) &&
+  (actor.id === who.subjectId || runsAll(who));

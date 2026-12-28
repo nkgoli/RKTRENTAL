@@ -22,17 +22,24 @@ export async function loadTenantRepairs(session: AuthSession, client = db) {
     client.maintenanceRequest.findMany({
       where: repairsOf(session, lease, leases),
       include: {
+        unit: { select: { number: true } },
         photos: {
           include: { document: { select: { id: true, name: true, leaseId: true, unitId: true } } },
           orderBy: { createdAt: 'asc' },
         },
         events: {
           where: { kind: { in: ['COMMENT', 'STATUS_CHANGED'] } },
+          include: { actor: { select: { role: true, name: true } } },
           orderBy: { createdAt: 'asc' },
         },
       },
       orderBy: { createdAt: 'desc' },
     }),
   ]);
-  return { canReport: Boolean(current), leaseIds: leases.map(({ id }) => id), repairs };
+  return {
+    canReport: Boolean(current),
+    leaseIds: leases.map(({ id }) => id),
+    unitId: lease.unitId,
+    repairs,
+  };
 }

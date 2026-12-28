@@ -37,6 +37,7 @@ describe('the places of the app', () => {
     ['/tenants/alex', 'Homes'],
     ['/payments', 'Homes'],
     ['/maintenance/new', 'Homes'],
+    ['/maintenance/vendors', 'Homes'],
     ['/documents', 'Homes'],
     ['/returns', 'Money'],
     ['/roi-analysis', 'Money'],
@@ -60,6 +61,8 @@ describe('the places of the app', () => {
     expect(findManagerPage('/leases/abc')?.label).toBe('Leases');
     expect(findManagerPage('/leases/templates/abc')?.label).toBe('Templates');
     expect(findManagerPage('/leases/rules')?.label).toBe('House rules');
+    expect(findManagerPage('/maintenance/abc/edit')?.label).toBe('Repairs');
+    expect(findManagerPage('/maintenance/vendors')?.label).toBe('Vendors');
     expect(findManagerPage('/notifications')?.label).toBe('Reminders');
     expect(findManagerPage('/notifications/automatic')?.label).toBe('Automatic emails');
     expect(findManagerPage('/payments')?.label).toBe('Payments');
@@ -76,7 +79,7 @@ describe('the app of a helper', () => {
   };
 
   it.each<[Area[], Record<string, string[]>]>([
-    [['REPAIRS'], { Today: ['Today'], Homes: ['Homes'], Repairs: ['Repairs'] }],
+    [['REPAIRS'], { Today: ['Today'], Homes: ['Homes'], Repairs: ['Repairs', 'Vendors'] }],
     [
       ['LEASING'],
       {
@@ -101,7 +104,7 @@ describe('the app of a helper', () => {
       {
         Today: ['Today'],
         Homes: ['Homes', 'Tenants', 'Messages', 'Files'],
-        Repairs: ['Repairs'],
+        Repairs: ['Repairs', 'Vendors'],
         Leasing: [
           ...['Leasing', 'Applications', 'Leases', 'Templates', 'House rules'],
           'Rent analysis',
@@ -112,7 +115,7 @@ describe('the app of a helper', () => {
       ['REPAIRS', 'MONEY'],
       {
         Today: ['Today'],
-        Homes: ['Homes', 'Payments', 'Repairs'],
+        Homes: ['Homes', 'Payments', 'Repairs', 'Vendors'],
         Money: ['Money', 'Returns', 'ROI analysis', 'Taxes'],
       },
     ],
@@ -139,7 +142,8 @@ describe('the app of a helper', () => {
 
   it('puts repairs where the menu has them', () => {
     const repairs = helper('REPAIRS');
-    expect(placeOf('/maintenance/new', placesOf(repairs))?.label).toBe('Repairs');
+    for (const page of ['/maintenance/new', '/maintenance/vendors'])
+      expect(placeOf(page, placesOf(repairs))?.label).toBe('Repairs');
     expect(placeOf('/properties/maple', placesOf(repairs))?.label).toBe('Homes');
     expect(placeOf('/maintenance/new', placesOf(helper('REPAIRS', 'MONEY')))?.label).toBe('Homes');
   });
@@ -188,11 +192,14 @@ describe('what can be added', () => {
     ).toEqual(['/properties?add=tenants']);
   });
 
-  it('is an owner on the page of the owners', () => {
-    expect(findManagerPage('/owners')).toMatchObject({
-      place: 'account',
-      actions: [{ label: 'Add owner', href: '/owners?add=1', primary: true, icon: 'plus' }],
-    });
+  it.each([
+    ['an owner', 'the owners', '/owners', 'Add owner'],
+    ['a vendor', 'the vendors', '/maintenance/vendors', 'Add vendor'],
+    ['somebody', 'the team', '/team', 'Add person'],
+  ])('is %s on the page of %s', (_, __, page, label) => {
+    expect(findManagerPage(page)?.actions).toEqual([
+      { label, href: `${page}?add=1`, primary: true, icon: 'plus' },
+    ]);
   });
 });
 

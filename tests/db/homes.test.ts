@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '@/lib/db/connect';
 import { allHomes } from '@/lib/homes/look';
 import { loadHomes } from '@/lib/homes/load';
+import type { Site } from '@/lib/homes/types';
 import { manager } from '../support/team';
 import { createLandlord, d } from './landlord';
 import { rolledBack } from './rolled-back';
@@ -347,6 +348,56 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
       ]);
       expect(seen.files.map(({ name }) => name)).toEqual(['Lease.pdf']);
       expect(seen.photos).toBe(1);
+    }));
+
+  it('has what is broken in none of the homes with their building', () =>
+    test(async ({ home, organizationId, client }) => {
+      const unitId = await home();
+      const { propertyId, property } = await client.unit.findUniqueOrThrow({
+        where: { id: unitId },
+        select: { propertyId: true, property: true },
+      });
+      const { ownerId, street, city, state, postalCode } = property;
+      const place = { organizationId, ownerId, street, city, state, postalCode };
+      const oak = await client.property.create({
+        data: { ...place, name: 'Oak Row', type: 'MULTI_UNIT' },
+      });
+      // A house is no more than its home.
+      await client.property.create({
+        data: {
+          ...{ ...place, name: '18 Elm Street', type: 'SINGLE_UNIT' },
+          units: { create: { number: 'Whole property', isImplicit: true, status: 'VACANT' } },
+        },
+      });
+      const repair = (title: string, over: object = {}) =>
+        client.maintenanceRequest.create({
+          data: { organizationId, propertyId, title, ...over },
+        });
+      await repair('Boiler leaks', { priority: 'URGENT', createdAt: d('2026-12-22') });
+      await repair('Loose tiles', { createdAt: d('2026-12-20') });
+      await repair('Gutter', { status: 'DONE' });
+      await repair('Kitchen tap', { unitId });
+      await repair('Fence', { propertyId: oak.id });
+      const { buildings, bare } = await loadHomes(manager(organizationId), now, { client });
+      const broken = ({ repairs }: Site) => repairs.map(({ title, urgent }) => [title, urgent]);
+      expect(buildings.map((one) => [one.name, one.whole, broken(one)])).toEqual([
+        ['18 Elm Street', false, []],
+        [
+          'Maple Court',
+          true,
+          [
+            ['Boiler leaks', true],
+            ['Loose tiles', false],
+          ],
+        ],
+      ]);
+      expect(buildings[1].homes[0].repairs.map(({ title }) => title)).toEqual(['Kitchen tap']);
+      expect(bare.map((one) => [one.name, one.whole, broken(one)])).toEqual([
+        ['Oak Row', true, [['Fence', false]]],
+      ]);
+      // For one home it is only what is broken there.
+      const only = await loadHomes(manager(organizationId), now, { unitIds: [unitId], client });
+      expect(only.buildings.map(broken)).toEqual([[]]);
     }));
 
   it('leaves out what was put away, and other people’s homes', () =>

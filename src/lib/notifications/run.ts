@@ -4,7 +4,7 @@ import { daysAfter, takenOn } from '@/lib/autopay/plan';
 import { leaseAutopays, workingTurns, type LeaseAutopay } from '@/lib/autopay/store';
 import { dollars, settingsPath } from '@/lib/autopay/words';
 import { db } from '@/lib/db/client';
-import { goesOn, nextStart, rented, rents } from '@/lib/leases/current';
+import { goesOn, nextStart } from '@/lib/leases/current';
 import { lateFeesFrom } from '@/lib/ledger/automatic-fees';
 import { formatUsd } from '@/lib/ledger/core';
 import {
@@ -19,6 +19,7 @@ import {
 import { sendDueMails, type MailRun } from '@/lib/mail/batch';
 import type { OpenChannel } from '@/lib/mail/channel';
 import type { MailContent } from '@/lib/mail/layout';
+import { concerns, residences } from '@/lib/maintenance/concerns';
 import {
   autopayDueMail,
   leaseEndMail,
@@ -388,14 +389,10 @@ async function repairNotices(
       id: true,
       title: true,
       vendorName: true,
-      unitId: true,
-      unit: home,
-      tenant: {
-        select: {
-          ...tenant.select,
-          leases: rented,
-        },
-      },
+      ...{ unitId: true, propertyId: true },
+      property: { select: { name: true } },
+      unit: { select: { number: true, isImplicit: true } },
+      tenant: { select: { ...tenant.select, ...residences } },
       events: {
         where: { ...changes, createdAt: { gte: since } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -420,11 +417,11 @@ async function repairNotices(
     const news = repairNews(request.events, ({ id }) => told.has(repairKey(id)));
     if (!news?.toStatus || !request.tenant || news.createdAt < recent || news.createdAt > until)
       return [];
-    const { id, title, vendorName: vendor, unit, unitId } = request;
-    // Whoever has moved out has nothing to do with the home any more.
-    if (!rents(request.tenant, unitId, now)) return [];
+    const { id, title, vendorName: vendor, unit, property } = request;
+    // Whoever has moved out has nothing to do with it any more.
+    if (!concerns(request.tenant, request, now)) return [];
     const { toStatus: status } = news;
-    const place = unitLabel(unit.property, unit);
+    const place = unit ? unitLabel(property, unit) : property.name;
     return {
       kind: 'REPAIR_UPDATE' as const,
       eventKey: repairKey(news.id),

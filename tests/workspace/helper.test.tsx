@@ -91,7 +91,7 @@ const signals = {
   repairs: {
     open: 2,
     urgent: 1,
-    first: { title: 'Kitchen sink leak', unitNumber: '4B', priority: 'URGENT' },
+    first: { title: 'Kitchen sink leak', place: 'Unit 4B', priority: 'URGENT' },
   },
   applicants: {
     u2: {

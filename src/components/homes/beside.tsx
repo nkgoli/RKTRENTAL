@@ -7,9 +7,11 @@ import type { Homes } from '@/lib/homes/types';
 import type { Address } from '../look/address';
 import { useGo } from '../shell/go';
 import { useMember } from '../shell/member';
+import { BuildingPanel } from './BuildingPanel';
 import { HomePanel, type HomeForm } from './HomePanel';
 import { HomePicker, type Added } from './HomePicker';
 
+/** `home` can be a building on its own, too. */
 type Name = 'home' | 'form' | 'add';
 /** The panel that is open, and nothing else, is what Back closes. */
 const SHUT = { home: '', form: '', add: '' };
@@ -69,6 +71,11 @@ export function useBeside<Names extends string>({
   const [form, setForm] = useState(() => formOf(values.form, values.home));
   const building = homes.buildings.find((one) => one.homes.some(({ id }) => id === values.home));
   const home = building?.homes.find(({ id }) => id === values.home);
+  const site =
+    may(who, 'REPAIRS') &&
+    [...homes.buildings, ...homes.bare].find(
+      ({ id, whole, repairs }) => id === values.home && (whole || repairs.length > 0),
+    );
   const asked = formIn(values.add);
   const adding = asked && isAdded(asked) ? asked : null;
 
@@ -107,7 +114,7 @@ export function useBeside<Names extends string>({
   const openHome = (id: string, next?: Omit<HomeForm, 'home'>, also?: Changes) => {
     from.current = document.activeElement === document.body ? null : document.activeElement;
     setForm(next ? { ...next, home: id } : null);
-    (home || adding ? show : open)({ ...SHUT, ...also, home: id } as Changes);
+    (home || site || adding ? show : open)({ ...SHUT, ...also, home: id } as Changes);
   };
   const shut = () => close(SHUT as Changes);
   return {
@@ -129,6 +136,17 @@ export function useBeside<Names extends string>({
           vendors={vendors}
           email={email}
           form={form?.home === home.id ? form : null}
+          setForm={setForm}
+          reload={reload}
+          close={shut}
+        />
+      ) : site ? (
+        <BuildingPanel
+          key={site.id}
+          site={site}
+          homes={homes}
+          vendors={vendors}
+          form={form?.home === site.id ? form : null}
           setForm={setForm}
           reload={reload}
           close={shut}

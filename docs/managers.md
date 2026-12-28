@@ -42,7 +42,9 @@ name, your company and the number your tenants can call from their home page.
   **Record payment** takes cash, a check, Zelle, a money order or a bank
   transfer, with the day you received it. **New repair** takes one a tenant
   phoned in: urgent, to do, booked for a day with somebody, or done already.
-  What a finished repair cost is recorded as an expense of the property.
+  What a finished repair cost is recorded as an expense of the property. For a
+  hall, a roof or a boiler, press **Add** > **Repair** and pick **Whole
+  building**.
 - **Properties** — **Add** > **Home** adds a property. The address is enough: it
   is called that until you give it a name. Its own page (from a
   home's menu, or the building's name) has its units, documents and history.
@@ -344,6 +346,22 @@ name, your company and the number your tenants can call from their home page.
   emailed at once to everybody who does repairs. Comments are emailed too: yours
   to the tenant, theirs to whoever worked on the repair last. The tenant's own
   page lists their repairs and has **New repair** too.
+- **Put a repair right** — open it and change what is wrong: what it is and
+  where, how far it is, who does it, the day they come and the day it was
+  finished. Leave **Vendor** empty if it is nobody. Who told of it, and when,
+  can be changed where you wrote it down yourself. **⋯** beside a comment of
+  yours, or a photo, has **Edit** and **Delete**. **Delete repair** at the end
+  of the page is for one that was entered by mistake. What a tenant reported,
+  wrote on or added a photo to stays on record: set it to **Cancelled** instead.
+- **Repairs of a whole building** — **Location** offers **Whole building** above
+  its homes. On **Homes**, under **Repairs**, they stand across the building.
+  Tenants don't see them, unless they told of one while they live there.
+- **Vendors** (`/maintenance/vendors`) — who does your repairs, what they do,
+  their phone and email, and how many of their repairs are open and done. A name
+  you type on a repair is added by itself. **⋯** beside one changes it, merges
+  it with another that is the same, or deletes it; their repairs still say who
+  did them. **Vendors** is at the top of **Repairs**, and under **⋯** on
+  **Homes**.
 - **Files** (`/documents`) — upload lease documents, notices, inspection
   reports and photos (PDF/JPG/PNG/HEIC/DOC/DOCX, up to 25 MB) against a
   lease, property or unit. Under **⋯** beside a file, here and wherever else it

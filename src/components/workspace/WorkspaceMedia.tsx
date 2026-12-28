@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileList } from '@/app/(manager)/properties/_components/Media';
-import { FileMenu, fileTitle } from '@/components/files/FileMenu';
+import { FileMenu } from '@/components/files/FileMenu';
 import { FileUploader } from '@/components/upload';
 import { useToast } from '@/components/ui';
 import type { PropertyDetail, UnitDetail } from '@/lib/properties/data';
-import { FREE } from '@/lib/storage/acts';
+import { FREE, fileTitle } from '@/lib/storage/acts';
 import { photoLimitForTarget } from '@/lib/storage/photo-limits';
 import styles from './WorkspaceMedia.module.css';
 

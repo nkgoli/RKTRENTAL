@@ -811,10 +811,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('another home (PostgreSQ
           })
         ).map(({ title, unit, property, photos: [{ document }] }) =>
           [
-            ...[title, property.name, unit.number],
+            ...[title, property.name, unit!.number],
             document!.leaseId
               ? 'on the lease'
-              : document!.unitId === unit.id
+              : document!.unitId === unit!.id
                 ? 'here'
                 : 'elsewhere',
           ].join(' '),
@@ -838,6 +838,66 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('another home (PostgreSQ
         'Lamp Oak Row 7 here',
       ]);
       expect(await h.said(sam.id)).toEqual([]);
+    }));
+
+  it('takes along what they reported about all of the building', () =>
+    rolledBack(prisma, async (client) => {
+      const h = await landlord(client);
+      const { organizationId, propertyId } = h;
+      const { id, tenantId } = await h.year('Alex Rivera');
+      const report = async (title: string, by: string | null) => {
+        const about = { organizationId, storageKey: `${organizationId}/${title}`, sizeBytes: 1 };
+        const { id: maintenanceRequestId } = await client.maintenanceRequest.create({
+          data: { organizationId, propertyId, title, tenantId: by, createdAt: at('2027-01-15') },
+        });
+        const { id: documentId } = await client.document.create({
+          data: {
+            ...{ ...about, propertyId, name: `${title}.jpg`, kind: 'PHOTO' },
+            mimeType: 'image/jpeg',
+          },
+        });
+        await client.maintenancePhoto.create({
+          data: { ...about, maintenanceRequestId, documentId, mimeType: 'image/jpeg' },
+        });
+      };
+      await report('Boiler', null);
+      await report('Hall', await h.tenant('Kim Lee'));
+      await report('Roof', tenantId);
+      const where = async () =>
+        (
+          await client.maintenanceRequest.findMany({
+            where: { organizationId },
+            orderBy: { title: 'asc' },
+            include: { photos: { include: { document: true } }, unit: true, property: true },
+          })
+        ).map(({ title, unit, property, photos: [{ document }] }) => {
+          // The photo is of the same place.
+          expect([document!.unitId, document!.propertyId]).toEqual(
+            unit ? [unit.id, null] : [null, property.id],
+          );
+          return [title, property.name, ...(unit ? [unit.number] : [])].join(' · ');
+        });
+      const home = async (name: string, type: 'MULTI_UNIT' | 'SINGLE_UNIT', number: string) => {
+        const { units } = await client.property.create({
+          data: {
+            ...{ organizationId, name, type, street: '2 Oak St', city: 'Austin' },
+            ...{ state: 'TX', postalCode: '78702' },
+            units: {
+              create: { number, isImplicit: type === 'SINGLE_UNIT', status: 'VACANT' },
+            },
+          },
+          include: { units: true },
+        });
+        return units[0].id;
+      };
+      const stay = ['Boiler · Maple Court', 'Hall · Maple Court'];
+      // Next door is the same building.
+      await h.move(id, await h.vacant());
+      expect(await where()).toEqual([...stay, 'Roof · Maple Court']);
+      await h.move(id, await home('Oak Row', 'MULTI_UNIT', '7'));
+      expect(await where()).toEqual([...stay, 'Roof · Oak Row']);
+      await h.move(id, await home('18 Elm Street', 'SINGLE_UNIT', 'Whole property'));
+      expect(await where()).toEqual([...stay, 'Roof · 18 Elm Street · Whole property']);
     }));
 
   it('waits until the letter about the deposit is taken back', () =>

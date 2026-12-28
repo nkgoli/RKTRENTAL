@@ -13,11 +13,6 @@ const property = {
   postalCode: '78701',
 };
 const unit = { number: '9Z', status: 'VACANT', bedrooms: '2', listedRent: '1500' };
-const photo = () =>
-  new File([new Uint8Array([0xff, 0xd8, 0xff, 0xfe]), 'plain'], 'plain.jpg', {
-    type: 'image/jpeg',
-  });
-const repair = { title: 'Door squeaks', description: 'In the hall', priority: 'HIGH' };
 const signedLease = (of: Office) => ({
   name: 'Nora New',
   email: 'nora@homes.example',
@@ -93,6 +88,14 @@ keepsLandlordsApart([
           }),
         ],
       },
+      // The hall of a building, and somebody who lives there told of it.
+      {
+        by: ['repairs'],
+        send: (of) => [
+          { propertyId: of.property.court },
+          form({ title: 'Hall light', stage: 'TODO', day: of.day.today, tenantId: of.tenant.tess }),
+        ],
+      },
       {
         by: ['repairs'],
         send: (of) => [
@@ -127,64 +130,34 @@ keepsLandlordsApart([
     ],
   }),
   suite('maintenance', () => import('@/app/(manager)/maintenance/actions'), ['repairs'], {
-    createMaintenanceAction: {
-      send: (of) => [
-        form({ ...repair, unitId: of.unit.signed, tenantId: of.tenant.tess, photo: photo() }),
-      ],
-    },
-    assignMaintenanceAction: {
-      send: (of) => [form({ requestId: of.repair, vendorId: of.vendor.wires })],
-    },
-    setMaintenanceStatusAction: {
-      send: (of) => [form({ requestId: of.repair, status: 'IN_PROGRESS' })],
-    },
-    commentMaintenanceAction: {
-      send: (of) => [form({ requestId: of.repair, comment: 'On my way' })],
-    },
-    uploadMaintenancePhotoAction: {
-      send: (of) => [form({ requestId: of.repair, photo: photo() })],
-    },
+    saveCommentAction: [
+      { send: (of) => [of.comment.his, form({ comment: 'On my way' })] },
+      // A helper puts right only what they wrote themselves.
+      { by: [], send: (of) => [of.comment.hers, form({ comment: 'On my way' })] },
+    ],
+    deleteCommentAction: [
+      { send: (of) => [of.comment.his] },
+      { by: [], send: (of) => [of.comment.hers] },
+    ],
+    loadRepairRemovalAction: [
+      { tells: /1 comment/, send: (of) => [of.shared.id] },
+      { send: (of) => [of.repair] },
+    ],
+    deleteRepairAction: { send: (of) => [of.shared.id, ['1 comment']] },
   }),
   suite(
-    'properties/[id]/maintenance',
-    () => import('@/app/(manager)/properties/[id]/maintenance/actions'),
+    'maintenance/vendors',
+    () => import('@/app/(manager)/maintenance/vendors/actions'),
     ['repairs'],
     {
-      createPropertyMaintenanceAction: {
-        send: (of) => [
-          of.property.court,
-          of.unit.signed,
-          form({ ...repair, unitId: of.unit.signed, tenantId: of.tenant.tess }),
-        ],
+      saveVendorAction: [
+        { send: () => [null, form({ name: 'Plain Pipes', phone: '(512) 555-0148' })] },
+        { send: (of) => [of.vendor.pipes, form({ name: 'Plain Pipes', trade: 'Drains' })] },
+      ],
+      mergeVendorAction: {
+        send: (of) => [of.vendor.pipes, form({ into: of.vendor.wires })],
       },
-      assignPropertyMaintenanceAction: {
-        send: (of) => [
-          of.property.court,
-          of.unit.signed,
-          form({ requestId: of.repair, vendorId: of.vendor.wires }),
-        ],
-      },
-      statusPropertyMaintenanceAction: {
-        send: (of) => [
-          of.property.court,
-          of.unit.signed,
-          form({ requestId: of.repair, status: 'DONE' }),
-        ],
-      },
-      commentPropertyMaintenanceAction: {
-        send: (of) => [
-          of.property.court,
-          of.unit.signed,
-          form({ requestId: of.repair, comment: 'On my way' }),
-        ],
-      },
-      photoPropertyMaintenanceAction: {
-        send: (of) => [
-          of.property.court,
-          of.unit.signed,
-          form({ requestId: of.repair, photo: photo() }),
-        ],
-      },
+      deleteVendorAction: { send: (of) => [of.vendor.pipes] },
     },
   ),
   suite('owners', () => import('@/app/(manager)/owners/actions'), [], {

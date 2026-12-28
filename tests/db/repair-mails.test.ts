@@ -1,7 +1,9 @@
 import type { PrismaClient, MaintenanceStatus, Prisma } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import type { AuthSession } from '@/lib/auth/session';
 import { connect } from '@/lib/db/connect';
 import type { OpenChannel } from '@/lib/mail/channel';
+import { deleteComment } from '@/lib/maintenance/comments';
 import { composeDescription } from '@/lib/maintenance/description';
 import { sendLeftRepairMails, sendRepairMails } from '@/lib/maintenance/news';
 import type { ReminderTransport } from '@/lib/notifications/reminder-transport';
@@ -229,6 +231,74 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about repairs', 
       data: { status: 'TERMINATED', moveOutDate: new Date('2026-12-27') },
     });
     await o.comment(id, jordan, 'The invoice is in.', 30);
+    expect(await o.round(35)).toEqual([]);
+  });
+
+  check('aren’t sent again once the last thing in them was deleted', async (o, client) => {
+    const { alex, jordan, organizationId, unitId } = o;
+    const office = { organizationId, subjectId: jordan.id, role: 'MANAGER' } as AuthSession;
+    const id = await o.report(alex);
+    await o.round(0);
+    await o.comment(id, jordan, 'The plumber comes on Friday.', 5);
+    const wrong = await o.comment(id, jordan, 'At 2.', 5.5);
+    expect(await o.round(7)).toEqual(['alex']);
+    await deleteComment(office, wrong.id, client);
+    expect(await o.round(60)).toEqual([]);
+    await o.comment(id, jordan, 'At 3.', 70);
+    expect(await o.round(72)).toEqual(['alex']);
+    expect(o.mail().body).toContain('At 3.');
+    expect(o.mail().body).not.toContain('on Friday');
+    // One with an email of its own, after one that had another.
+    const last = await o.comment(id, jordan, 'Or at 4.', 80);
+    expect(await o.round(82)).toEqual(['alex']);
+    await deleteComment(office, last.id, client);
+    expect(await o.round(120)).toEqual([]);
+    expect(await client.emailDelivery.count({ where: { recipient: alex.email } })).toBe(3);
+
+    // From when nobody wrote down who told of a repair, so that it is the first thing there.
+    const { propertyId } = await client.unit.findUniqueOrThrow({ where: { id: unitId } });
+    const { id: old } = await client.maintenanceRequest.create({
+      data: { ...{ organizationId, propertyId, unitId, tenantId: alex.id }, title: 'The door' },
+    });
+    const only = await o.comment(old, jordan, 'Does it stick?', 130);
+    expect(await o.round(135)).toEqual(['alex']);
+    await deleteComment(office, only.id, client);
+    expect(await o.round(180)).toEqual([]);
+  });
+
+  check('go to whoever told of all of a building while they live in it', async (o, client) => {
+    const { alex, jordan, organizationId, home, leaseId } = o;
+    const roof = await o.report(jordan, 0, { unitId: null, title: 'The roof leaks' });
+    const beside = await o.report(jordan, 0, { unitId: await home(), title: 'A broken window' });
+    // The office knows what it entered itself.
+    expect(await o.round(1)).toEqual([]);
+    await o.comment(roof, jordan, 'The roofer comes on Friday.', 5);
+    expect(await o.round(7)).toEqual(['alex']);
+    expect(o.mail().body).toContain(
+      'The roofer comes on Friday.\n\nRepair: The roof leaks\nHome: Maple Court\n\nReply:',
+    );
+    await o.comment(roof, alex, 'Thank you.', 10);
+    expect(await o.round(12)).toEqual(['jordan']);
+    await o.comment(beside, jordan, 'It is fixed.', 15);
+    expect(await o.round(17)).toEqual(['alex']);
+    expect(o.mail().body).toContain('Repair: A broken window\nHome: Maple Court 102\n');
+
+    const { id: elsewhere } = await client.property.create({
+      data: {
+        ...{ organizationId, name: 'Oak Row', type: 'MULTI_UNIT', street: '2 Oak St' },
+        ...{ city: 'Austin', state: 'TX', postalCode: '78702' },
+      },
+    });
+    // Another home in the building, and then one in another building.
+    await client.lease.updateMany({
+      where: { id: leaseId },
+      data: { status: 'TERMINATED', moveOutDate: new Date('2026-12-27') },
+    });
+    const { unitId: next } = await o.lives([alex], '2026-12-28');
+    await o.comment(roof, jordan, 'It rains again.', 20);
+    expect(await o.round(22)).toEqual(['alex']);
+    await client.unit.update({ where: { id: next }, data: { propertyId: elsewhere } });
+    await o.comment(roof, jordan, 'The invoice is in.', 30);
     expect(await o.round(35)).toEqual([]);
   });
 

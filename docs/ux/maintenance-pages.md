@@ -1,66 +1,83 @@
-# Dedicated maintenance forms
+# Repairs
 
-## Activity draft preservation review
+A manager, or a helper with **Repairs**, writes down what was phoned in, follows it until it is
+done, and can put right everything about it. Tenants report theirs under `/repairs`.
 
-Unsaved title, description and priority now survive the edit page's activity refresh. Immediately before a successful vendor/status/comment/photo action navigates, the current issue fields are captured into a request/property/unit-scoped, tab-local session-storage handoff. The next issue form restores those values, consumes the handoff once, and identifies them as unsaved. No core issue save is performed by an activity action. Explicit Cancel discards the restored draft; returning to edit shows persisted values. Storage failure or a concurrent issue save prevents navigation and keeps the current draft visible with guidance. Pending feedback uses plain `Saving...`.
+## Pages
 
-- Corrected production build passed compilation, lint/types, generation and route tracing.
-- `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3294 npx playwright test tests/maintenance/draft-activity.spec.ts --project=maintenance`: **2 passed in 12.7s**, at 1440 and 390. Each changes all three issue fields without saving, performs all four activity actions, and checks restoration after every refresh. A separate browser tab confirms the core persisted values remain unchanged. Explicit Cancel discards only the draft; comment/vendor/status/photo changes remain.
-- `npm test -- tests/maintenance/issue-draft.test.ts tests/maintenance/issue-form.test.tsx tests/maintenance/feedback.test.tsx`: **7 passed in three files**, covering one-shot restoration, scope separation, pending-save protection and existing form/error behavior. Scoped lint and whitespace checks passed.
-- The previously successful layout, access/service and full production-flow evidence below is reused; those unrelated checks were not repeated.
-- Latest captures: `tests/maintenance/evidence/draft-activity-1440.png`, `tests/maintenance/evidence/draft-activity-390.png`, `tests/maintenance/evidence/draft-cancel-1440.png`, `tests/maintenance/evidence/draft-cancel-390.png`. The refreshed runtime identity records this candidate/build and guarded release.
+| Address                        | What is there                                                 |
+| ------------------------------ | ------------------------------------------------------------- |
+| `/maintenance`                 | All repairs, by how far they are                              |
+| `/properties/<id>/maintenance` | Those of one building, or of one home with `?unit=<id>`       |
+| `/maintenance/new`             | A new one                                                     |
+| `/maintenance/<id>/edit`       | One repair: all about it, its photos and its activity         |
+| `/maintenance/vendors`         | Who does them                                                 |
+| `/properties?home=<id>`        | The short form beside a home or a building, with what it cost |
 
-Add requests opens `/maintenance/new`; issue editing opens `/maintenance/[id]/edit`. Both use a responsive page column capped at 880px. The form explicitly fills the column, and the edit activity section shares its width and left edge. Location is read-only on edit.
+- `newRepairHref` and `repairHref` in `src/lib/maintenance/navigation.ts` make the links. A new one
+  can come with its `propertyId`, its `unitId` or `whole=1`, and with who told of it (`tenantId`).
+- `returnTo` is where **Back**, **Cancel** and a saved new repair lead. `maintenanceReturn` allows
+  lists of repairs, Homes, Today and a tenant's page, and nothing else.
 
-## Who reported it, and when
+## Where it is
 
-A manager can enter a repair for a tenant who called: **Reported by** offers the tenants living in the
-chosen unit and starts with Manager, so nothing reaches a tenant without a choice, and **Date
-reported** starts with today. The request then is the tenant's own: they see it, can comment, and get
-the automatic repair emails that are turned on. Both can be corrected on requests a manager entered,
-never on one a tenant sent. A tenant's page lists their repairs and starts a request in their name
-(`/maintenance/new?…&tenantId=<id>`). Rules: `src/lib/maintenance/reported.ts`; tests:
-`tests/maintenance/reported.test.ts`, `tests/db/reported-repairs.test.ts`,
-`tests/maintenance/reported.spec.ts`.
+- In a home, or in none: a hall, a roof or a boiler is the building's own. `unitId` is null for it,
+  and it is called "Maple Court · Whole building" (`src/lib/maintenance/where.ts`). A house is no
+  more than its one home, so there it is always that home.
+- A filter on `unit` leaves out what has none, without a word. Ask for the `propertyId` instead.
+- **Location** offers every home and building that isn't archived. The office's photos go where the
+  repair goes (`photos.ts`), a tenant's stay with their lease.
+- When a building becomes a single home, its own repairs become that home's (`updateProperty` in
+  `src/lib/properties/data.ts`). When a lease goes to another home, so does what its tenants
+  reported: see [the lease page](property-lease-workspace.md).
 
-## Entry points and return context
+## What can be put right
 
-| Entry                                                 | Destination                                                                      |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Global Maintenance header and empty state             | New page with property/unit scope and current list query in returnTo             |
-| Property/unit Maintenance Add or first-request action | New page with validated preselection and scoped/filter return context            |
-| Global Manage request > Edit request                  | Edit page with request scope and list query                                      |
-| Property/unit Manage request > Edit request           | Edit page with request scope and scoped/filter return context                    |
-| Tenant > Repairs > New request, or one of the list    | New page with the tenant's unit and name, or edit page; Back returns to them     |
-| Back / Cancel                                         | Validated maintenance-only origin, document navigation, no write                 |
-| Created confirmation                                  | Origin plus created-request anchor; partial photo failure retains retry guidance |
+`changeRepair` in `src/lib/maintenance/change.ts` saves it all in one step, together with the
+activity.
 
-Issue saves update only title, description and priority using organization/request/property/unit constraints. Location, vendor, status, events, photos and history are preserved. Manager authentication, scope validation and existing maintenance services remain mandatory.
+- **Title, description, priority, location and status** always can. So can the **vendor**: a name
+  from the list, a new one, or nobody.
+- **Booked for** is the day somebody comes, while a repair is assigned or in progress. **Finished
+  on** is there once it is done, with today to begin with. A new one has neither. With a vendor or a
+  day it becomes assigned; without both it is new again (`edited` in
+  `src/components/maintenance/editor-view.ts`).
+- **Reported by** and **Date reported** can be changed where the office wrote the repair down
+  (`enteredByManager` in `reported.ts`). What a tenant sent says itself who told of it and when.
+  Whoever is chosen has to live in the building. Somebody who has moved out since stays the one it
+  came from.
+- If somebody else has saved it in the meantime, nothing is written and what was typed stays.
 
-Production verification exposed unusable Flight responses for Cancel and edit actions. Back/Cancel/confirmation now use document navigation. Issue forms submit through `/maintenance/form`, which returns JSON from the existing authenticated services. Retained assignment/status/comment/photo actions on the edit page use this same handler and reload the document after success with a fixed success notice. Existing global/property action services and their access/status rules remain intact.
+## Comments, photos, and all of it
 
-## Final review verification
+- A comment is changed or deleted by whoever wrote it, and by a manager when a helper did
+  (`correctable` in `reported.ts`, `comments.ts`). A tenant's stays as they wrote it. "Edited"
+  stands beside one that says something else than at first, for the tenant too.
+- A photo has the **⋯** of every other file: a caption, another name, **Delete**.
+- **Delete repair** (`remove.ts`) is for one that was entered by mistake. The question counts the
+  photos and comments that go with it, and is asked again if there are others by then. What a tenant
+  reported, wrote on or added a photo to stays, and the question names **Cancelled** instead. What a
+  repair cost stays under Money.
 
-- `node tests/maintenance/runtime.cjs build`: passed optimized production compilation, lint/type validation, static generation and route tracing, including new, edit and form-handler routes.
-- `node tests/maintenance/runtime.cjs start`: production runtime on port 3294 with the retained synthetic fixture and task-only storage/cache.
-- `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3294 npx playwright test --project=maintenance`: two production scenarios passed at 1440 and 390. Both use long titles and descriptions. They assert desktop form width above 800px, phone width above 330px, matching edit/activity widths and left edges, no horizontal overflow, and focused Save/Create actions. They also cover global creation cancellation, scoped creation/photo/preselection, rejected save and draft correction, edit/reload persistence, vendor/status/comment persistence, subsequent issue editing preserving photo/activity/status, Cancel, and unavailable IDs.
-- Configured Playwright browser observations additionally measured a shared 880px desktop form/activity width and about 343-358px on phones, no overflow and 44px actions in the viewport. JSON edit save feedback was observed. The later browser session was reset by the MCP server; the final captures below come from the passing production Playwright scenarios on the corrected source.
-- Affected tests: `npm test -- tests/maintenance/form-route.test.ts tests/maintenance/issue-form.test.tsx tests/maintenance/actions.test.ts tests/maintenance/feedback.test.tsx`: 15 passed in four files. Existing unrelated service/isolation results (22 tests across the original six files) were reused rather than rerun.
-- Scoped ESLint and whitespace checks passed. Production build supplies the corrected source's typecheck.
+## Who hears of it
 
-## Final capture manifest
+- A tenant sees what they told of, and what was entered for their home while they had it. Emails
+  go to them only about what they told of. About their own home that lasts as long as they have it;
+  about a neighbor's or the whole building, as long as they live there (`concerns.ts`).
+- What the office or somebody else noticed about the building is the office's alone.
+- The emails are in [email](../notifications/email.md).
 
-These actual production captures supersede the earlier narrow-form development captures. Each automated capture is taken during the named passing scenario with long content; edit captures include persisted vendor, status, activity and photo.
+## Vendors
 
-| Flow                                                                      | Actual submitted path                                      |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Desktop create and validation correction                                  | `tests/maintenance/evidence/automated-create-1440.png`     |
-| Desktop persisted edit and aligned activity                               | `tests/maintenance/evidence/automated-edit-1440.png`       |
-| Phone create, photo and action clearance                                  | `tests/maintenance/evidence/automated-create-390.png`      |
-| Phone persisted edit and aligned activity                                 | `tests/maintenance/evidence/automated-edit-390.png`        |
-| Scoped filter return on Cancel (retained list capture; unaffected layout) | `tests/maintenance/evidence/cancel-scoped-filters-390.png` |
-| Foreign property protection (retained unavailable-page capture)           | `tests/maintenance/evidence/access-isolation-390.png`      |
+- `src/lib/maintenance/vendors.ts` finds a vendor by their name, whatever its capitals, and adds one
+  that isn't there yet. So a name typed on a repair is enough.
+- A new name goes to all their repairs. **Merge** gives the repairs of one to another, and what that
+  one lacks: trade, phone or email. After **Delete** the repairs still say who did them.
+- Costs keep the name that was typed there. They don't belong to a vendor.
 
-## Runtime identity and release
+## Checks
 
-`tests/maintenance/evidence/runtime-identity.json` records the candidate, exact source/snapshot hashes, production build ID, runtime health/listener and release observations. The runtime snapshot is under `tests/maintenance/.runtime`; no shared build output is used. The synthetic organization and uploaded storage files are retained on disk. Only this Task's server process is stopped after checks; no database reset or shared fixture reseed is performed. Native desktop browser and external notification delivery remain untested. No push, publication or target-branch integration is claimed.
+`tests/maintenance`, `tests/tenant-repairs`,
+`tests/db/{recorded-repairs,reported-repairs,repairs-by-hand,vendors,repair-mails}.test.ts` and the
+browser tests in `tests/maintenance`. `by-hand.spec.ts` puts one right in every part, at 1440 px and
+at 390 px.

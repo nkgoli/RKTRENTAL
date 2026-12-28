@@ -39,6 +39,8 @@ const ofProperty = {
   _count: {
     select: {
       ...{ expenses: true, repeatingCosts: true, mortgages: true, payouts: true },
+      // Those of its homes, and those of the building itself.
+      maintenanceRequests: true,
       roiAnalyses: true,
     },
   },
@@ -79,10 +81,7 @@ function removalOf({ units, property }: Held): Removal {
     kept: [
       ...counted(sum(({ leases }) => leases.length) - drafts, 'lease'),
       ...counted(drafts, 'lease draft'),
-      ...counted(
-        sum(({ _count }) => _count.maintenanceRequests),
-        'repair',
-      ),
+      ...counted((property ?? units[0])._count.maintenanceRequests, 'repair'),
       ...counted(
         sum(({ _count }) => _count.applications),
         'application',

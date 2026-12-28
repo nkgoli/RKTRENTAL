@@ -5,8 +5,10 @@ import { loadTodayAction } from '@/app/(manager)/properties/home-actions';
 import { runsAll } from '@/lib/auth/areas';
 import {
   allHomes,
+  allPlaces,
   countsOf,
   faceOf,
+  isHome,
   kindsOf,
   lastDayOf,
   lookFrom,
@@ -15,13 +17,16 @@ import {
   MONTHLY,
   monthName,
   monthYear,
+  nameOf,
+  rowUnder,
   statusOf,
   sumOf,
   usd,
   type Kind,
   type Look,
 } from '@/lib/homes/look';
-import type { Building, Home, Homes } from '@/lib/homes/types';
+import type { Building, Home, Homes, Site } from '@/lib/homes/types';
+import { WHOLE } from '@/lib/maintenance/where';
 import { tasksOf, waitingIn, type Today } from '@/lib/today/tasks';
 import { useAddress } from '../look/address';
 import look from '../look/look.module.css';
@@ -85,7 +90,12 @@ export function HomesView({
     email,
     reload,
   });
-  const shown = (one: Home) => !only || kindsOf(one, seen, homes.today).includes(only);
+  // What is broken in none of the homes stands with them.
+  const places =
+    seen === 'repairs'
+      ? allPlaces(homes).filter((one) => isHome(one) || one.repairs.length > 0)
+      : all;
+  const shown = (one: Home | Site) => !only || kindsOf(one, seen, homes.today).includes(only);
   const more = lists.length > 0 && (
     <MoreMenu>
       {lists.map(({ label, href }) => (
@@ -95,6 +105,8 @@ export function HomesView({
       ))}
     </MoreMenu>
   );
+
+  const shows: Shows = { seen, only, homes, open: values.home, follow };
 
   return (
     <div className={look.body}>
@@ -163,27 +175,20 @@ export function HomesView({
         </div>
         {list ? (
           <HomeList
-            homes={all.filter(shown)}
+            places={places.filter(shown)}
             bare={only ? [] : homes.bare}
-            all={homes}
+            seen={seen}
+            homes={homes}
             open={values.home}
             follow={follow}
           />
         ) : (
           <div className={styles.street}>
             {homes.buildings.map((one) => (
-              <Block
-                key={one.id}
-                building={one}
-                seen={seen}
-                only={only}
-                homes={homes}
-                open={values.home}
-                follow={follow}
-              />
+              <Block key={one.id} building={one} {...shows} />
             ))}
             {homes.bare.map((one) => (
-              <Bare key={one.id} building={one} adds={runsAll(who)} />
+              <Bare key={one.id} building={one} adds={runsAll(who)} {...shows} />
             ))}
           </div>
         )}
@@ -194,23 +199,57 @@ export function HomesView({
 }
 
 type Follow = (id: string) => (event: MouseEvent) => void;
+/** What the tiles say, and which of them is open. */
+type Shows = { seen: Look; only?: Kind; homes: Homes; open: string; follow: Follow };
 
-function Block({
-  building,
-  seen,
-  only,
-  homes,
-  open,
-  follow,
-}: {
-  building: Building;
-  seen: Look;
-  only?: Kind;
-  homes: Homes;
-  open: string;
-  follow: Follow;
-}) {
+/** A home, or a building on its own. */
+function Tile({ one, seen, only, homes, open, follow }: Shows & { one: Home | Site }) {
   const { today } = homes;
+  const face = faceOf(one, seen, today);
+  const off = only && !kindsOf(one, seen, today).includes(only);
+  const people = isHome(one) ? one.people.slice(0, 1) : [];
+  return (
+    <a
+      data-home={one.id}
+      className={cx(styles.tile, off && styles.off)}
+      data-mark={face.mark}
+      aria-current={one.id === open ? 'true' : undefined}
+      aria-label={[nameOf(one), ...people.map(({ name }) => name), statusOf(one, seen, homes)].join(
+        ', ',
+      )}
+      href={`/properties?home=${one.id}`}
+      onClick={follow(one.id)}
+    >
+      <span className={styles.no}>
+        {isHome(one) ? one.no || <Icon name="home" size={20} /> : WHOLE}
+      </span>
+      <span className={styles.value}>
+        {face.value}
+        {face.icon && (
+          <Icon
+            name={face.icon}
+            size={face.icon === 'fix' ? 15 : 16}
+            weight={face.icon === 'check' ? 2.4 : 2.1}
+          />
+        )}
+      </span>
+      <span className={styles.who}>{face.who}</span>
+    </a>
+  );
+}
+
+/** Under its homes: what is broken in none of them. */
+function Own({ building, row, ...shows }: Shows & { building: Site; row: number }) {
+  if (shows.seen !== 'repairs' || !building.repairs.length) return null;
+  return (
+    <li className={styles.own} style={{ gridRow: row }}>
+      <Tile one={building} {...shows} />
+    </li>
+  );
+}
+
+function Block({ building, ...shows }: Shows & { building: Building }) {
+  const { seen, homes } = shows;
   const across = building.columns;
   const house = building.homes.length === 1 && !building.homes[0].no;
   return (
@@ -224,70 +263,46 @@ function Block({
       style={{ '--across': across } as CSSProperties}
     >
       <ul className={styles.floors}>
-        {building.homes.map((home) => {
-          const face = faceOf(home, seen, today);
-          const off = only && !kindsOf(home, seen, today).includes(only);
-          return (
-            <li key={home.id} style={{ gridRow: home.row, gridColumn: home.column }}>
-              <a
-                data-home={home.id}
-                className={cx(styles.tile, off && styles.off)}
-                data-mark={face.mark}
-                aria-current={home.id === open ? 'true' : undefined}
-                aria-label={[
-                  home.name,
-                  ...home.people.slice(0, 1).map(({ name }) => name),
-                  statusOf(home, seen, homes),
-                ].join(', ')}
-                href={`/properties?home=${home.id}`}
-                onClick={follow(home.id)}
-              >
-                <span className={styles.no}>{home.no || <Icon name="home" size={20} />}</span>
-                <span className={styles.value}>
-                  {face.value}
-                  {face.icon && (
-                    <Icon
-                      name={face.icon}
-                      size={face.icon === 'fix' ? 15 : 16}
-                      weight={face.icon === 'check' ? 2.4 : 2.1}
-                    />
-                  )}
-                </span>
-                <span className={styles.who}>{face.who}</span>
-              </a>
-            </li>
-          );
-        })}
+        {building.homes.map((home) => (
+          <li key={home.id} style={{ gridRow: home.row, gridColumn: home.column }}>
+            <Tile one={home} {...shows} />
+          </li>
+        ))}
+        <Own building={building} row={rowUnder(building)} {...shows} />
       </ul>
       <div className={styles.ground}>
         <h2 id={`building-${building.id}`}>
           <a href={`/properties/${building.id}`}>{building.name}</a>
         </h2>
-        {!house && <span className={look.mute}>{sumOf(building, seen, today)}</span>}
+        {!house && <span className={look.mute}>{sumOf(building, seen, homes.today)}</span>}
       </div>
     </section>
   );
 }
 
 /** A building that has no home yet, or none any more. */
-function Bare({
-  building: { id, name },
-  adds,
-}: {
-  building: Homes['bare'][number];
-  adds: boolean;
-}) {
+function Bare({ building, adds, ...shows }: Shows & { building: Site; adds: boolean }) {
+  const { id, name } = building;
   const tile = cx(styles.tile, styles.bare);
   return (
     <section className={styles.house} aria-labelledby={`building-${id}`}>
-      {adds ? (
-        <a className={tile} href={`/properties/${id}#add-unit`} aria-label={`Add unit to ${name}`}>
-          <Icon name="plus" size={18} />
-          Add unit
-        </a>
-      ) : (
-        <p className={tile}>{NO_HOMES}</p>
-      )}
+      <ul className={styles.floors} style={{ '--across': 1 } as CSSProperties}>
+        <li>
+          {adds ? (
+            <a
+              className={tile}
+              href={`/properties/${id}#add-unit`}
+              aria-label={`Add unit to ${name}`}
+            >
+              <Icon name="plus" size={18} />
+              Add unit
+            </a>
+          ) : (
+            <p className={tile}>{NO_HOMES}</p>
+          )}
+        </li>
+        <Own building={building} row={2} {...shows} />
+      </ul>
       <div className={styles.ground}>
         <h2 id={`building-${id}`}>
           <a href={`/properties/${id}`}>{name}</a>
@@ -298,22 +313,21 @@ function Bare({
 }
 
 function HomeList({
-  homes,
+  places,
   bare,
-  all,
+  seen,
+  homes,
   open,
   follow,
-}: {
-  homes: Home[];
-  bare: Homes['bare'];
-  all: Homes;
-  open: string;
-  follow: Follow;
+}: Omit<Shows, 'only'> & {
+  places: (Home | Site)[];
+  bare: Site[];
 }) {
-  const { month, today } = all;
+  const { month, today } = homes;
   const looks = looksOf(useMember());
   const [money, leases] = [looks.includes('rent'), looks.includes('leases')];
-  const repairs = !money && looks.includes('repairs');
+  const mending = seen === 'repairs';
+  const repairs = mending || (!money && looks.includes('repairs'));
   return (
     <table className={styles.list}>
       <thead>
@@ -335,43 +349,46 @@ function HomeList({
         </tr>
       </thead>
       <tbody>
-        {homes.map((home) => {
-          const last = lastDayOf(home);
+        {places.map((one) => {
+          const home = isHome(one) ? one : null;
+          const last = home && lastDayOf(home);
           return (
-            <tr key={home.id} data-on={home.id === open || undefined}>
+            <tr key={one.id} data-on={one.id === open || undefined}>
               <th scope="row">
                 <a
-                  data-home={home.id}
-                  aria-current={home.id === open ? 'true' : undefined}
-                  href={`/properties?home=${home.id}`}
-                  onClick={follow(home.id)}
+                  data-home={one.id}
+                  aria-current={one.id === open ? 'true' : undefined}
+                  href={`/properties?home=${one.id}`}
+                  onClick={follow(one.id)}
                 >
-                  {home.name}
+                  {nameOf(one)}
                 </a>
               </th>
-              <td>{home.people.map(({ name }) => name).join(', ')}</td>
+              <td>{home?.people.map(({ name }) => name).join(', ')}</td>
               {(money || leases) && (
-                <td className={cx(look.num, styles.far)}>{usd(home.rentCents)}</td>
+                <td className={cx(look.num, styles.far)}>{home && usd(home.rentCents)}</td>
               )}
               {money && (
-                <td>
-                  <span className={styles.stands}>
-                    <span className={look.dot} data-mark={faceOf(home, 'rent', today).mark} />
-                    {standsAs(home)}
-                  </span>
+                <td className={cx(mending && styles.far)}>
+                  {home && (
+                    <span className={styles.stands}>
+                      <span className={look.dot} data-mark={faceOf(home, 'rent', today).mark} />
+                      {standsAs(home)}
+                    </span>
+                  )}
                 </td>
               )}
               {leases && (
-                <td className={cx(look.num, money && styles.far)}>
-                  {home.lease ? (last ? monthYear(last) : MONTHLY) : ''}
+                <td className={cx(look.num, (money || mending) && styles.far)}>
+                  {home?.lease ? (last ? monthYear(last) : MONTHLY) : ''}
                 </td>
               )}
               {repairs && (
-                <td className={cx(leases && styles.far)}>
-                  {home.repairs.length > 0 && (
+                <td className={cx(leases && !mending && styles.far)}>
+                  {one.repairs.length > 0 && (
                     <span className={styles.stands}>
-                      <span className={look.dot} data-mark={faceOf(home, 'repairs', today).mark} />
-                      {statusOf(home, 'repairs', all)}
+                      <span className={look.dot} data-mark={faceOf(one, 'repairs', today).mark} />
+                      {statusOf(one, 'repairs', homes)}
                     </span>
                   )}
                 </td>

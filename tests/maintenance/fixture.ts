@@ -6,7 +6,7 @@ export const email = 'maintenance-pages@example.test';
 export const password = 'MaintenanceTest#2026';
 export const propertyId = 'maintenance-pages-property';
 export const unitId = 'maintenance-pages-unit';
-export const vendorId = 'maintenance-pages-vendor';
+export const vendorName = 'QA Repairs';
 /** Lives in the unit, and signs in with the same password. */
 export const tenant = {
   id: 'maintenance-pages-tenant',
@@ -55,10 +55,11 @@ export function withMaintenanceAccount() {
       update: {},
       create: { id: unitId, organizationId, propertyId, number: '4B' },
     });
+    const vendorId = 'maintenance-pages-vendor';
     await prisma.vendor.upsert({
       where: { id: vendorId },
       update: {},
-      create: { id: vendorId, organizationId, name: 'QA Repairs' },
+      create: { id: vendorId, organizationId, name: vendorName },
     });
     const { id, name, email: address } = tenant;
     await prisma.user.upsert({

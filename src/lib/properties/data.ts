@@ -3,6 +3,9 @@ import { db } from '@/lib/db/client';
 import { byNumber } from '@/lib/homes/plan';
 import { agreementText } from '@/lib/leases/core';
 import { currentLease, monthlySince, nextLeases, nextStart } from '@/lib/leases/current';
+import { movePhotos } from '@/lib/maintenance/photos';
+import { WHOLE } from '@/lib/maintenance/where';
+import { unitName } from './format';
 import {
   demoValues,
   demoValuesAfterPatch,
@@ -555,14 +558,29 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
                 ...(only.status === 'ARCHIVED' && { status: 'VACANT' }),
               },
             });
-          else
-            await tx.unit.create({
+          const { id: unitId } =
+            only ??
+            (await tx.unit.create({
               data: { organizationId, propertyId: id, number, isImplicit: true },
-            });
+              select: { id: true },
+            }));
+          await repairsToHouse(tx, { propertyId: id, unitId });
         }
       }
       return { ok: true, id, ...(analysis ? { analysis } : {}) };
     });
+  }
+
+  /** A house is no more than its one home: what was broken in all of the building is broken there. */
+  async function repairsToHouse(
+    tx: Prisma.TransactionClient,
+    { propertyId, unitId }: { propertyId: string; unitId: string },
+  ) {
+    const own = { organizationId, propertyId, unitId: null };
+    const repairs = await tx.maintenanceRequest.findMany({ where: own, select: { id: true } });
+    const ids = repairs.map(({ id }) => id);
+    await movePhotos(tx, organizationId, ids, { propertyId, unitId });
+    await tx.maintenanceRequest.updateMany({ where: own, data: { unitId } });
   }
 
   /** Says who owns a property, and changes nothing else about it. */
@@ -797,7 +815,11 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
         first: first
           ? {
               title: first.title,
-              unitNumber: first.unit.isImplicit ? null : first.unit.number,
+              place: !first.unit
+                ? WHOLE
+                : first.unit.isImplicit
+                  ? null
+                  : unitName(first.unit.number),
               priority: first.priority as string,
             }
           : null,

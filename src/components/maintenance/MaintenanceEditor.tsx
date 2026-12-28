@@ -1,13 +1,20 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import type { RepairAnswer } from '@/app/(manager)/maintenance/answers';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Icon } from '@/components/shell/Icons';
 import { WayTo } from '@/components/shell/WayTo';
+import { load } from '@/components/shell/go';
+import { LocalTime } from '@/components/lease-document/LocalTime';
+import { useChanged } from '@/components/ui/changed';
+import { useEarly } from '@/components/ui/early';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { EmailLink } from '@/components/ui/EmailLink';
-import { Alert, Steps } from '@/components/ui/Feedback';
+import { Steps } from '@/components/ui/Feedback';
+import { Field, Input, Select, Textarea } from '@/components/ui/Forms';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
+import { firstName } from '@/lib/homes/look';
+import { localToday } from '@/lib/local-day';
 import {
   editorValues,
   priorityLabels,
@@ -15,10 +22,26 @@ import {
   type EditorValues,
   type MaintenanceEditorData,
 } from '@/lib/maintenance/editor';
-import { ChosenPhoto, EditorPhoto, editorDate } from './EditorPhoto';
+import type { RepairPart } from '@/lib/maintenance/error';
+import { returnLabel } from '@/lib/maintenance/navigation';
+import { findWhere, whereLabel, type RepairBuilding } from '@/lib/maintenance/where';
+import { DeleteRepair } from './DeleteRepair';
+import { ChosenPhoto, EditorPhoto } from './EditorPhoto';
+import { RepairActivity } from './RepairActivity';
+import {
+  LocationField,
+  ReporterField,
+  VendorContact,
+  VendorField,
+  reporterAmong,
+  reporters,
+  type RepairVendor,
+} from './RepairFields';
 import {
   STATUS_STEPS,
   activityEntries,
+  edited,
+  fieldsSent,
   openedDate,
   photoLine,
   priorityTones,
@@ -27,27 +50,23 @@ import {
   statusTones,
 } from './editor-view';
 import styles from './editor.module.css';
-import { returnLabel } from '@/lib/maintenance/navigation';
-import { firstName } from '@/lib/homes/look';
-import { unitName } from '@/lib/properties/format';
 
-type Vendor = {
-  id: string;
-  name: string;
-  trade: string | null;
-  phone: string | null;
-  email: string | null;
-};
-type Result = { error?: string; message?: string; request?: MaintenanceEditorData };
+type Result = RepairAnswer & { request?: MaintenanceEditorData };
 type Operation = 'save' | 'comment' | 'photo';
+
+/** Text as a field holds it, however its lines were broken when it was sent. */
+const typed = (text: unknown) => String(text ?? '').replace(/\r\n/g, '\n');
 
 export function MaintenanceEditor({
   initial,
+  buildings,
   vendors,
   returnTo,
 }: {
   initial: MaintenanceEditorData;
-  vendors: Vendor[];
+  /** Where it can be, and who lives there. */
+  buildings: RepairBuilding[];
+  vendors: RepairVendor[];
   returnTo: string;
 }) {
   const toast = useToast();
@@ -61,16 +80,11 @@ export function MaintenanceEditor({
   const busy = useRef(false);
   const leaving = useRef(false);
   const [progress, setProgress] = useState(0);
-  const [feedback, setFeedback] = useState<{
-    operation: Operation;
-    error?: string;
-    message?: string;
-  }>();
-  const [titleError, setTitleError] = useState('');
+  const [feedback, setFeedback] = useState<RepairAnswer & { operation: Operation }>();
   const [discardTo, setDiscardTo] = useState<string>();
   const [cancelRequest, setCancelRequest] = useState(false);
-  const [allActivity, setAllActivity] = useState(false);
-  const titleInput = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const composer = useRef<HTMLFormElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const feedbackElement = useRef<HTMLParagraphElement>(null);
   // The editor's own history entry, kept so a same-document Back/Forward can be
@@ -80,22 +94,43 @@ export function MaintenanceEditor({
   const discardMode = useRef<'assign' | 'back' | 'traverse'>('assign');
   const pendingTraverse = useRef<string | null>(null);
   const navigationApi = useRef<Navigation | null>(null);
-  const dirty = (Object.keys(values) as (keyof EditorValues)[]).some(
-    (key) => values[key] !== baseline[key],
-  );
+  const building = findWhere(buildings, values.place)?.building;
+  const stays = values.place === baseline.place || building?.id === record.propertyId;
+  const among = reporters(buildings, values.place, (stays && record.reporter) || undefined);
+  // Nobody can have told of something in a building they don't live in.
+  const current = { ...values, tenantId: reporterAmong(among, values.tenantId) };
+  const sent = fieldsSent(values.status, record.entered);
+  const dirty = sent.some((key) => current[key] !== baseline[key]);
   const hasUnsaved = dirty || Boolean(comment.trim()) || Boolean(file);
   const hasUnsavedRef = useRef(hasUnsaved);
   useLayoutEffect(() => {
     hasUnsavedRef.current = hasUnsaved;
   });
-  const vendor = vendors.find((item) => item.id === values.vendorId);
-  const change = <K extends keyof EditorValues>(key: K, value: EditorValues[K]) => {
-    setValues((previous) => ({ ...previous, [key]: value }));
-    if (key === 'title') setTitleError('');
+  const change = (part: Partial<EditorValues>) => {
+    setValues((previous) => edited(previous, part, baseline, localToday()));
     if (feedback?.operation === 'save') setFeedback(undefined);
   };
+  useEarly(form, (early) => {
+    for (const [name, value] of early)
+      if (typed(values[name as keyof EditorValues]) !== typed(value)) change({ [name]: value });
+  });
+  useEarly(composer, (early) => setComment(typed(early.get('comment'))));
+  const adopt = (request: MaintenanceEditorData) => {
+    const saved = editorValues(request);
+    setValues(saved);
+    setBaseline(saved);
+    setRevision(request.updatedAt);
+  };
+  // What is changed beside the form, like a photo or a comment, comes with the page.
+  useChanged(initial, (request) => {
+    if (request.updatedAt < record.updatedAt) return;
+    setRecord(request);
+    setFeedback((said) => (said?.error ? said : undefined));
+    if (!dirty) adopt(request);
+  });
   useEffect(() => {
-    feedbackElement.current?.focus();
+    if (feedback?.field) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    else feedbackElement.current?.focus();
   }, [feedback]);
   // Refresh the editor entry after every render so a restored entry keeps the
   // current Next.js tree instead of the destination's.
@@ -214,11 +249,9 @@ export function MaintenanceEditor({
     setFeedback(undefined);
     setProgress(0);
     const data = new FormData();
-    data.set('propertyId', record.propertyId);
-    data.set('scopeUnitId', record.unit.id);
     data.set('operation', operation);
     if (operation === 'save') {
-      for (const [key, value] of Object.entries(values)) data.set(key, value);
+      for (const key of sent) data.set(key, current[key]);
       data.set('updatedAt', revision);
     }
     if (operation === 'comment') data.set('comment', comment);
@@ -248,7 +281,7 @@ export function MaintenanceEditor({
               return response.json();
             })();
       if (result.error) {
-        setFeedback({ operation, error: result.error });
+        setFeedback({ operation, error: result.error, field: result.field });
         return;
       }
       if (!result.message) throw new Error('Missing result');
@@ -256,12 +289,7 @@ export function MaintenanceEditor({
         setRecord(result.request);
         // A clean editor may adopt newer server fields; a dirty one keeps its original
         // revision so another manager's changes cannot be overwritten silently.
-        if (operation === 'save' || !dirty) {
-          const saved = editorValues(result.request);
-          setValues(saved);
-          setBaseline(saved);
-          setRevision(result.request.updatedAt);
-        }
+        if (operation === 'save' || !dirty) adopt(result.request);
       }
       if (operation === 'comment') setComment('');
       if (operation === 'photo') {
@@ -283,16 +311,16 @@ export function MaintenanceEditor({
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!values.title.trim()) {
-      setTitleError('Enter a title.');
-      titleInput.current?.focus();
-      return;
-    }
+    if (!values.title.trim())
+      return setFeedback({ operation: 'save', field: 'title', error: 'Enter a title.' });
     if (values.status === 'CANCELLED' && baseline.status !== 'CANCELLED') setCancelRequest(true);
     else void perform('save');
   }
+  const problem = (field: RepairPart) =>
+    feedback?.operation === 'save' && feedback.field === field ? feedback.error : undefined;
   const feedbackFor = (operation: Operation) =>
-    feedback?.operation === operation && (
+    feedback?.operation === operation &&
+    (operation !== 'save' || !feedback.field) && (
       <p
         ref={feedbackElement}
         tabIndex={-1}
@@ -304,7 +332,7 @@ export function MaintenanceEditor({
     );
   const step = statusStep(record.status);
   const activity = activityEntries(record);
-  const missingDescription = !record.description?.trim();
+  const booked = ['NEW', 'ASSIGNED', 'IN_PROGRESS'].includes(values.status);
 
   return (
     <div className={styles.editor}>
@@ -326,34 +354,16 @@ export function MaintenanceEditor({
         </span>
       </div>
       {feedbackFor('save')}
-      <div className={`${styles.layout} ${missingDescription ? styles.withAlert : ''}`}>
-        {missingDescription && (
-          <div className={styles.alertArea}>
-            <Alert tone="warning">
-              <div>
-                <strong>No description yet</strong>
-                <p>Add symptoms and access instructions for the vendor.</p>
-              </div>
-            </Alert>
-          </div>
-        )}
+      <div className={styles.layout}>
         <section className={`card ${styles.details}`} aria-labelledby="details-heading">
           <h2 id="details-heading">Details</h2>
-          {step >= 0 ? (
+          {step >= 0 && (
             <div aria-label={`Status: ${statusLabels[record.status]}`} role="group">
               <Steps steps={STATUS_STEPS} current={step} />
             </div>
-          ) : (
-            <p className={styles.fieldHint}>
-              This repair is cancelled. Its photos, comments and history are kept.
-            </p>
           )}
-          <div className={styles.location}>
-            <strong>
-              {record.property.name} · {unitName(record.unit.number)}
-            </strong>
-          </div>
           <form
+            ref={form}
             id="repair-editor"
             aria-label="Edit repair"
             onSubmit={submit}
@@ -361,71 +371,56 @@ export function MaintenanceEditor({
             aria-busy={pending === 'save'}
           >
             <fieldset disabled={Boolean(pending)} className={styles.fields}>
-              <label className="field">
-                Title
-                <input
-                  ref={titleInput}
+              <Field label="Title" error={problem('title')}>
+                <Input
                   name="title"
                   aria-required="true"
                   value={values.title}
                   maxLength={160}
-                  onChange={(event) => change('title', event.target.value)}
-                  aria-invalid={Boolean(titleError)}
-                  aria-describedby={titleError ? 'title-error' : undefined}
+                  onChange={(event) => change({ title: event.target.value })}
                 />
-              </label>
-              {titleError && (
-                <p id="title-error" className={styles.fieldError}>
-                  {titleError}
-                </p>
-              )}
-              <label className="field">
-                Description
-                <textarea
+              </Field>
+              <Field label="Description" error={problem('description')}>
+                <Textarea
                   name="description"
                   value={values.description}
                   maxLength={3000}
                   rows={5}
-                  onChange={(event) => change('description', event.target.value)}
-                  placeholder="Symptoms, when it started and access instructions for the vendor"
+                  onChange={(event) => change({ description: event.target.value })}
                 />
-              </label>
+              </Field>
+              <LocationField
+                buildings={buildings}
+                kept={{ value: baseline.place, name: whereLabel(record.property, record.unit) }}
+                value={values.place}
+                choose={(place) => change({ place })}
+                problem={problem('place')}
+              />
               {record.entered && (
                 <div className={styles.pair}>
-                  <label className="field">
-                    Reported by
-                    <select
-                      name="tenantId"
-                      value={values.tenantId}
-                      onChange={(event) => change('tenantId', event.target.value)}
-                    >
-                      <option value="">Manager</option>
-                      {record.residents.map(({ id, name }) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    Date reported
-                    <input
+                  <ReporterField
+                    among={among}
+                    value={current.tenantId}
+                    choose={(tenantId) => change({ tenantId })}
+                    problem={problem('tenantId')}
+                  />
+                  <Field label="Date reported" error={problem('reportedOn')}>
+                    <Input
                       name="reportedOn"
                       type="date"
                       value={values.reportedOn}
-                      onChange={(event) => change('reportedOn', event.target.value)}
+                      onChange={(event) => change({ reportedOn: event.target.value })}
                     />
-                  </label>
+                  </Field>
                 </div>
               )}
-              <div className={styles.selects}>
-                <label className="field">
-                  Status
-                  <select
+              <div className={styles.pair}>
+                <Field label="Status" error={problem('status')}>
+                  <Select
                     name="status"
                     value={values.status}
                     onChange={(event) =>
-                      change('status', event.target.value as EditorValues['status'])
+                      change({ status: event.target.value as EditorValues['status'] })
                     }
                   >
                     {Object.entries(statusLabels).map(([key, label]) => (
@@ -433,15 +428,14 @@ export function MaintenanceEditor({
                         {label}
                       </option>
                     ))}
-                  </select>
-                </label>
-                <label className="field">
-                  Priority
-                  <select
+                  </Select>
+                </Field>
+                <Field label="Priority" error={problem('priority')}>
+                  <Select
                     name="priority"
                     value={values.priority}
                     onChange={(event) =>
-                      change('priority', event.target.value as EditorValues['priority'])
+                      change({ priority: event.target.value as EditorValues['priority'] })
                     }
                   >
                     {Object.entries(priorityLabels).map(([key, label]) => (
@@ -449,44 +443,38 @@ export function MaintenanceEditor({
                         {label}
                       </option>
                     ))}
-                  </select>
-                </label>
-                <label className="field">
-                  Assign vendor
-                  <select
-                    name="vendorId"
-                    value={values.vendorId}
-                    disabled={!vendors.length}
-                    onChange={(event) => change('vendorId', event.target.value)}
-                  >
-                    <option value="" disabled={Boolean(baseline.vendorId)}>
-                      Unassigned
-                    </option>
-                    {vendors.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  </Select>
+                </Field>
               </div>
-              {!vendors.length && (
-                <p className={styles.fieldHint}>No vendors are available for this portfolio.</p>
-              )}
-              {values.vendorId !== baseline.vendorId &&
-                values.vendorId &&
-                values.status === 'NEW' && (
-                  <p className={styles.operationHint}>
-                    Assigning a vendor moves a new repair to Assigned when saved.
-                  </p>
+              <div className={styles.pair}>
+                <VendorField
+                  vendors={vendors}
+                  value={values.vendor}
+                  choose={(vendor) => change({ vendor })}
+                  problem={problem('vendor')}
+                />
+                {booked && (
+                  <Field label="Booked for" error={problem('bookedFor')}>
+                    <Input
+                      name="bookedFor"
+                      type="date"
+                      value={values.bookedFor}
+                      onChange={(event) => change({ bookedFor: event.target.value })}
+                    />
+                  </Field>
                 )}
-              {vendor && (vendor.trade || vendor.phone || vendor.email) && (
-                <div className={styles.vendorContact}>
-                  {vendor.trade && <strong>{vendor.trade}</strong>}
-                  {vendor.phone && <a href={`tel:${vendor.phone}`}>{vendor.phone}</a>}
-                  {vendor.email && <EmailLink address={vendor.email} />}
-                </div>
-              )}
+                {values.status === 'DONE' && (
+                  <Field label="Finished on" error={problem('finishedOn')}>
+                    <Input
+                      name="finishedOn"
+                      type="date"
+                      value={values.finishedOn}
+                      onChange={(event) => change({ finishedOn: event.target.value })}
+                    />
+                  </Field>
+                )}
+              </div>
+              <VendorContact vendors={vendors} name={values.vendor} />
             </fieldset>
           </form>
           <form
@@ -532,7 +520,6 @@ export function MaintenanceEditor({
                   />
                 </label>
               </div>
-              <span className={styles.fieldHint}>JPG, PNG or HEIC · up to 25 MB</span>
               {file && (
                 <div className={styles.selectedFile}>
                   {['image/jpeg', 'image/png'].includes(file.type) && <ChosenPhoto file={file} />}
@@ -568,9 +555,9 @@ export function MaintenanceEditor({
             )}
             {feedbackFor('photo')}
             {record.photos.length > 0 && (
-              <div className={styles.gallery}>
-                {record.photos.map((photo, index) => (
-                  <EditorPhoto key={photo.documentId} photo={photo} index={index} />
+              <div className={styles.gallery} data-files tabIndex={-1}>
+                {record.photos.map((photo) => (
+                  <EditorPhoto key={photo.file.id} photo={photo} />
                 ))}
               </div>
             )}
@@ -603,10 +590,10 @@ export function MaintenanceEditor({
           </div>
         </section>
         <div className={styles.side}>
-          <section className={`card ${styles.requestContext}`} aria-labelledby="record-heading">
-            <h2 id="record-heading">Record</h2>
-            <dl>
-              {record.reporter && (
+          {record.reporter && (
+            <section className={`card ${styles.requestContext}`} aria-labelledby="record-heading">
+              <h2 id="record-heading">Record</h2>
+              <dl>
                 <div>
                   <dt>Reported by</dt>
                   <dd>
@@ -615,58 +602,27 @@ export function MaintenanceEditor({
                     </WayTo>
                   </dd>
                 </div>
-              )}
-              <div>
-                <dt>Opened</dt>
-                <dd>
-                  {/* Only the day is known of what a manager wrote down. */}
-                  <time dateTime={record.createdAt}>
-                    {record.entered ? openedDate(record.createdAt) : editorDate(record.createdAt)}
-                  </time>
-                </dd>
-              </div>
-              {record.completedAt && (
                 <div>
-                  <dt>Completed</dt>
+                  <dt>Opened</dt>
                   <dd>
-                    <time dateTime={record.completedAt}>{editorDate(record.completedAt)}</time>
+                    {/* Only the day is known of what a manager wrote down. */}
+                    {record.entered ? (
+                      <time dateTime={record.createdAt}>{openedDate(record.createdAt)}</time>
+                    ) : (
+                      <LocalTime value={record.createdAt} />
+                    )}
                   </dd>
                 </div>
-              )}
-            </dl>
-          </section>
+              </dl>
+            </section>
+          )}
           <section className={`card ${styles.activity}`} aria-labelledby="activity-heading">
             <h2 id="activity-heading">
               Activity <span className={styles.count}>{activity.length}</span>
             </h2>
-            {activity.length ? (
-              <ol className={styles.timeline}>
-                {(allActivity ? activity : activity.slice(0, 8)).map((entry) => (
-                  <li key={entry.id}>
-                    <div className={styles.eventHeading}>
-                      <strong>{entry.title}</strong>
-                      <time dateTime={entry.createdAt}>{editorDate(entry.createdAt)}</time>
-                    </div>
-                    {entry.author && <p className={styles.eventAuthor}>{entry.author}</p>}
-                    {entry.comment && entry.body && (
-                      <p className={styles.commentBody}>{entry.body}</p>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className={styles.fieldHint}>No activity yet.</p>
-            )}
-            {activity.length > 8 && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setAllActivity(!allActivity)}
-              >
-                {allActivity ? 'Show recent activity' : `Show all ${activity.length} updates`}
-              </button>
-            )}
+            <RepairActivity entries={activity} />
             <form
+              ref={composer}
               aria-label="Add comment"
               className={styles.composer}
               onSubmit={(event) => {
@@ -684,7 +640,6 @@ export function MaintenanceEditor({
                   maxLength={2000}
                   rows={3}
                   disabled={Boolean(pending)}
-                  placeholder="Share a visit window, repair update or next step…"
                 />
               </label>
               <div className={styles.composerFooter}>
@@ -701,11 +656,19 @@ export function MaintenanceEditor({
           </section>
         </div>
       </div>
+      <DeleteRepair
+        id={record.id}
+        cancelled={record.status === 'CANCELLED'}
+        leave={() => {
+          leaving.current = true;
+          load(returnTo);
+        }}
+      />
       <ConfirmDialog
         open={Boolean(discardTo)}
         onClose={() => setDiscardTo(undefined)}
         title="Discard unsaved changes?"
-        description="Your pending edits, unposted comment and selected upload will be discarded. Photos and comments already saved will remain."
+        description="Comments and photos you added are kept."
         confirmLabel="Discard changes"
         onConfirm={() => {
           leaving.current = true;
@@ -734,7 +697,7 @@ export function MaintenanceEditor({
         open={cancelRequest}
         onClose={() => setCancelRequest(false)}
         title="Cancel this repair?"
-        description="Save your edits and close this repair as cancelled. Its photos, comments and history remain available."
+        description="Its photos and comments are kept."
         confirmLabel="Save and cancel repair"
         onConfirm={() => {
           setCancelRequest(false);

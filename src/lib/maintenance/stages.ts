@@ -12,7 +12,8 @@ export type RepairInput = {
   stage: RepairStage;
   /** The day it was reported, somebody comes, or it was done. Not every booking has one yet. */
   day: Date | null;
-  vendor: string | null;
+  /** Who does it; nobody when it is null. Left out, whoever did it before. */
+  vendor?: string | null;
   /** Who told them about it. */
   tenantId: string | null;
   costCents: Cents | null;
@@ -43,7 +44,9 @@ export function parseRepairInput(
   else if (title.length > 160) problems.title = 'Use up to 160 characters.';
   const stage = STAGES.find((name) => name === text('stage'));
   if (!stage) problems.stage = 'Choose how far it is.';
-  const vendor = text('vendor');
+  // Only a repair that somebody comes for, or was here for, is asked who.
+  const isAsked = (form.get('vendor') ?? null) !== null;
+  const vendor = text('vendor').replace(/\s+/g, ' ');
   if (vendor.length > 80) problems.vendor = 'Use up to 80 characters.';
   const day = parseIsoDate(text('day'));
   const today = startOfUtcDay(now).getTime();
@@ -65,7 +68,7 @@ export function parseRepairInput(
       title,
       stage,
       day,
-      vendor: vendor || null,
+      ...(isAsked && { vendor: vendor || null }),
       tenantId: text('tenantId') || null,
       costCents,
     },

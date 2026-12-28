@@ -1,65 +1,112 @@
-import { beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-const { create, save, update } = vi.hoisted(() => ({
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  session: { organizationId: 'org', role: 'MANAGER', subjectId: 'jordan' },
+  area: vi.fn(),
   create: vi.fn(),
-  save: vi.fn(),
-  update: vi.fn(),
+  photo: vi.fn(),
+  tell: vi.fn(),
+  revalidate: vi.fn(),
 }));
-vi.mock('@/components/maintenance/request-actions', () => ({
-  createRequest: create,
-  saveRequestDetails: save,
-  updateRequest: update,
+vi.mock('@/lib/auth/access', () => ({ requireArea: mocks.area }));
+vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }));
+vi.mock('@/lib/maintenance/service', () => ({
+  addRequestPhoto: mocks.photo,
+  createRequestAsManager: mocks.create,
 }));
+vi.mock('@/lib/notifications/repair-news', () => ({ repairChanged: mocks.tell }));
+
 import { POST } from '@/app/(manager)/maintenance/form/route';
+import { MaintenanceError } from '@/lib/maintenance/error';
+
+const values = {
+  ...{ place: 'unit:4b', title: ' Leak ', description: '', priority: 'HIGH', tenantId: 'alex' },
+  ...{ reportedOn: '2026-12-20', vendor: '', returnTo: '/maintenance' },
+};
+const post = async (over: Record<string, string | File> = {}) => {
+  const body = new FormData();
+  for (const [name, value] of Object.entries({ ...values, ...over })) body.set(name, value);
+  const request = new NextRequest('http://localhost/maintenance/form', { method: 'POST', body });
+  return (await POST(request)).json();
+};
+const written = () => mocks.create.mock.lastCall?.[1];
+
 beforeEach(() => {
-  vi.clearAllMocks();
-});
-function request(values: Record<string, string>) {
-  const data = new FormData();
-  for (const [k, v] of Object.entries(values)) data.set(k, v);
-  return new NextRequest('http://localhost/maintenance/form', { method: 'POST', body: data });
-}
-it('returns created result and a safe scoped destination', async () => {
-  create.mockResolvedValue({ message: 'Repair recorded.', requestId: 'r' });
-  const response = await POST(
-    request({
-      unitId: 'u',
-      propertyId: 'p',
-      scopeUnitId: 'u',
-      returnTo: '/properties/p/maintenance?unit=u',
-    }),
-  );
-  expect(await response.json()).toMatchObject({
-    requestHref: '/properties/p/maintenance?unit=u#request-r',
-  });
-  expect(create).toHaveBeenCalledWith(expect.any(FormData), 'p', 'u');
-});
-it('routes edits through the scoped existing service', async () => {
-  save.mockResolvedValue({ message: 'Repair saved.' });
-  const response = await POST(request({ requestId: 'r', propertyId: 'p', scopeUnitId: 'u' }));
-  expect(await response.json()).toEqual({ message: 'Repair saved.' });
-  expect(save).toHaveBeenCalledWith(expect.any(FormData), 'r', 'p', 'u');
-  expect(create).not.toHaveBeenCalled();
-});
-it('keeps validation errors in the JSON response', async () => {
-  save.mockResolvedValue({ error: 'Repair not found in this scope' });
-  expect(await (await POST(request({ requestId: 'foreign', propertyId: 'p' }))).json()).toEqual({
-    error: 'Repair not found in this scope',
-  });
+  vi.resetAllMocks();
+  mocks.area.mockResolvedValue(mocks.session);
+  mocks.create.mockResolvedValue({ id: 'r', status: 'NEW', propertyId: 'maple' });
 });
 
-it('keeps retained actions on the same scoped service', async () => {
-  update.mockResolvedValue({ message: 'Vendor assigned.' });
-  const response = await POST(
-    request({
-      requestId: 'r',
-      operation: 'assign',
-      propertyId: 'p',
-      scopeUnitId: 'u',
-      vendorId: 'v',
-    }),
-  );
-  expect(await response.json()).toEqual({ message: 'Vendor assigned.' });
-  expect(update).toHaveBeenCalledWith('assign', expect.any(FormData), 'p', 'u');
-  expect(save).not.toHaveBeenCalled();
+describe('the form for a new repair', () => {
+  it('writes down everything it asks for in one go', async () => {
+    expect(await post()).toEqual({
+      ...{ message: 'Repair recorded.', requestId: 'r', requestHref: '/maintenance#request-r' },
+    });
+    expect(mocks.area).toHaveBeenCalledExactlyOnceWith('REPAIRS');
+    expect(mocks.create).toHaveBeenCalledExactlyOnceWith(mocks.session, {
+      ...{ at: { unitId: '4b' }, title: 'Leak', description: '', priority: 'HIGH' },
+      ...{ tenantId: 'alex', reportedOn: '2026-12-20', vendor: '' },
+    });
+    expect(mocks.revalidate.mock.calls.flat()).toEqual([
+      ...['/maintenance', '/properties/maple', '/properties/maple/maintenance'],
+    ]);
+    // Nobody is on it yet, and no photo came with it.
+    expect(mocks.tell).not.toHaveBeenCalled();
+    expect(mocks.photo).not.toHaveBeenCalled();
+  });
+
+  it('can be about a whole building, and comes from the manager unless a tenant is named', async () => {
+    await post({ place: 'property:maple', tenantId: '' });
+    expect(written()).toMatchObject({ at: { propertyId: 'maple' }, tenantId: null });
+    await post({ place: '' });
+    expect(written()).toMatchObject({ at: null });
+  });
+
+  it('tells the tenant where somebody is on it already', async () => {
+    mocks.create.mockResolvedValue({ id: 'r', status: 'ASSIGNED', propertyId: 'maple' });
+    await post({ vendor: ' Keyline Services ' });
+    expect(written()).toMatchObject({ vendor: 'Keyline Services' });
+    expect(mocks.tell).toHaveBeenCalledExactlyOnceWith(mocks.session, 'r');
+  });
+
+  it('leads back to the repair on the page it was opened from', async () => {
+    const back = async (returnTo: string) => (await post({ returnTo })).requestHref;
+    expect(await back('/properties/p/maintenance?unit=u#top')).toBe(
+      '/properties/p/maintenance?unit=u#request-r',
+    );
+    expect(await back('/tenants/alex')).toBe('/tenants/alex#request-r');
+    expect(await back('https://example.com')).toBe('/maintenance#request-r');
+  });
+
+  it('keeps a photo, and the repair also without it', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const photo = new File(['photo'], 'sink.png');
+    expect((await post({ photo })).message).toBe('Repair recorded.');
+    expect(mocks.photo.mock.calls[0].slice(0, 2)).toEqual([mocks.session, 'r']);
+    mocks.photo.mockRejectedValue(new Error('storage unavailable'));
+    // It is there now: sent once more, it would be there twice.
+    expect(await post({ photo })).toEqual({
+      message:
+        'Repair recorded, but the photo could not be uploaded. Open the repair to add it again.',
+      ...{ requestId: 'r', requestHref: '/maintenance#request-r' },
+    });
+    expect(log).toHaveBeenCalledOnce();
+    await post({ photo: new File([], '') });
+    expect(mocks.photo).toHaveBeenCalledTimes(2);
+    log.mockRestore();
+  });
+
+  it('says which field to put right, and nothing of what goes on inside', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.create.mockRejectedValueOnce(new MaintenanceError('Enter a title.', 'title'));
+    expect(await post()).toEqual({ error: 'Enter a title.', field: 'title' });
+    mocks.create.mockRejectedValueOnce(new Error('private database credentials'));
+    expect(await post()).toEqual({
+      error: 'The repair could not be saved. Your changes are still here. Try again.',
+    });
+    expect(log).toHaveBeenCalledOnce();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
 });

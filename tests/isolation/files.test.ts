@@ -280,11 +280,8 @@ keepsLandlordsApart([
           post(
             '/maintenance/form',
             form({
-              title: 'Door squeaks',
-              description: 'In the hall',
-              priority: 'HIGH',
-              propertyId: of.property.court,
-              unitId: of.unit.signed,
+              ...{ title: 'Door squeaks', description: 'In the hall', priority: 'HIGH' },
+              place: `unit:${of.unit.signed}`,
               tenantId: of.tenant.tess,
               photo: photo(),
             }),
@@ -296,20 +293,10 @@ keepsLandlordsApart([
           post(
             '/maintenance/form',
             form({
-              requestId: of.repair,
-              title: 'Door squeaks',
-              description: 'In the hall',
-              priority: 'HIGH',
-              propertyId: of.property.court,
+              ...{ title: 'Door squeaks', priority: 'HIGH', vendor: 'Al' },
+              place: `property:${of.property.court}`,
+              tenantId: of.tenant.ned,
             }),
-          ),
-        ],
-      },
-      {
-        send: (of) => [
-          post(
-            '/maintenance/form',
-            form({ operation: 'assign', requestId: of.repair, vendorId: of.vendor.wires }),
           ),
         ],
       },
@@ -326,16 +313,9 @@ keepsLandlordsApart([
             post(
               '/maintenance/x/edit/data',
               form({
-                operation: 'save',
-                propertyId: of.property.court,
-                scopeUnitId: of.unit.signed,
-                title: 'Door squeaks',
-                description: 'In the hall',
-                priority: 'LOW',
-                status: 'IN_PROGRESS',
-                vendorId: of.vendor.wires,
-                tenantId: of.tenant.ned,
-                reportedOn: of.day.today,
+                ...{ operation: 'save', title: 'Door squeaks', description: 'In the hall' },
+                ...{ priority: 'LOW', status: 'IN_PROGRESS', vendor: 'Al' },
+                place: `unit:${of.unit.vacant}`,
                 updatedAt: of.repaired,
               }),
             ),
@@ -347,13 +327,25 @@ keepsLandlordsApart([
             post(
               '/maintenance/x/edit/data',
               form({
-                operation: 'comment',
-                propertyId: of.property.court,
-                scopeUnitId: of.unit.signed,
-                comment: 'On my way',
+                ...{ operation: 'save', title: 'Door squeaks', description: 'In the hall' },
+                ...{ priority: 'LOW', status: 'NEW', reportedOn: of.day.today },
+                tenantId: of.tenant.ned,
+                updatedAt: of.shared.updated,
               }),
             ),
+            params({ id: of.shared.id }),
+          ],
+        },
+        {
+          send: (of) => [
+            post('/maintenance/x/edit/data', form({ operation: 'comment', comment: 'On my way' })),
             params({ id: of.repair }),
+          ],
+        },
+        {
+          send: (of) => [
+            post('/maintenance/x/edit/data', form({ operation: 'photo', photo: photo() })),
+            params({ id: of.shared.id }),
           ],
         },
       ],

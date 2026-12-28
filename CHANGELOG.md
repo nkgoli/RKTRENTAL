@@ -158,7 +158,16 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Nobody can apply for an archived unit, or begin a lease there. Both were offered, and the lease always failed.
 - The day an archived building was given up can be changed under **Taxes**, with its depreciation. It was always the day it was archived, and depreciation and interest end there.
 - What was put down on a building follows from its price and its loan once one of them is changed. In the sample data an older amount stayed.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand` and `20270102000000_payments_by_lease`.
+- Everything about a repair can be put right on its page: where it is, who does it or nobody, the day they come and the day it was finished. Its home was fixed, a vendor couldn't be taken off, and the days were only in the short form beside a home.
+- **Whole building** is for a repair that is in none of the homes, like a hall, a roof or a boiler. It had to be written down for one of them. On **Homes** it stands across the building, and on **Today** in a row of its own.
+- **Delete repair** is for one that was entered by mistake. It asks first and says what goes with it. What a tenant reported, wrote on or added a photo to stays on record and is cancelled instead. A repair could not be deleted at all.
+- A comment can be changed or deleted by whoever wrote it, and by a manager when a helper did. One that says something else than at first is marked **Edited**. The photos of a repair have **Edit** and **Delete** beside them.
+- **Vendors** lists who does your repairs, with what they do, their phone and their email, and how many of their repairs are open and done. One can be added, renamed, merged with another or deleted. Vendors came to be when a name was typed on a repair, and nothing about them could be changed. Their phone and email also stand below their name on a repair.
+- What a tenant told you about the building or a neighbor's home can be entered in their name. They follow it on their repairs page and get its emails for as long as they live there.
+- A comment by somebody who shares the home has their first name on the tenants' repairs page. It said **Manager**.
+- A vendor with an underscore or a percent sign in the name isn't mistaken for another one.
+- Naming a tenant on a repair from before its activity said who entered it doesn't lock who told of it, and when.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease` and `20270103000000_repairs_by_hand`.
 
 ### Tenants who have a lease already
 

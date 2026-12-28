@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { initials, unitLabel } from '@/lib/properties/format';
-import { maintenanceFormHref } from '@/lib/maintenance/navigation';
+import { initials } from '@/lib/properties/format';
+import { newRepairHref, repairHref } from '@/lib/maintenance/navigation';
+import { whereLabel } from '@/lib/maintenance/where';
 import { priorityTones } from '@/components/maintenance/editor-view';
-import { withRequestPhotos } from '@/components/maintenance/request-photos';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { scopeFilterFrom } from '@/lib/workspace/scope';
@@ -41,20 +41,18 @@ function RequestTicket({
 }) {
   const { property } = request;
   const vendor = request.vendor?.name ?? request.vendorName;
+  const { photos } = request._count;
   return (
     <Ticket>
       <article id={`request-${request.id}`} className={styles.ticketContent}>
         <h3 className={styles.ticketTitle}>
-          <Link
-            className={styles.ticketLink}
-            href={maintenanceFormHref(request.propertyId, request.unit.id, returnTo, request.id)}
-          >
+          <Link className={styles.ticketLink} href={repairHref(request.id, returnTo)}>
             {request.title}
           </Link>
         </h3>
         <div className={styles.place}>
           <span>
-            <Dots items={unitLabel(property, request.unit)} />
+            <Dots items={whereLabel(property, request.unit)} />
           </span>
         </div>
         <div className="row between">
@@ -81,9 +79,9 @@ function RequestTicket({
             </>
           )}
         </div>
-        {request.photos.length > 0 && (
+        {photos > 0 && (
           <span>
-            {request.photos.length} {request.photos.length === 1 ? 'photo' : 'photos'}
+            {photos} {photos === 1 ? 'photo' : 'photos'}
           </span>
         )}
       </article>
@@ -99,20 +97,18 @@ export default async function MaintenancePage({
   const scope = scopeFilterFrom(params);
   const query = parseMaintenanceQuery(params);
   const list = await listMaintenancePage(session.organizationId, scope, query);
-  const { summary, statusCounts } = list;
-  const requests = await withRequestPhotos(session.organizationId, list.requests);
+  const { requests, summary, statusCounts } = list;
   const hidden = { propertyId: scope.propertyId, unitId: scope.unitId };
-  const createHref = maintenanceFormHref(
-    scope.propertyId,
-    scope.unitId,
-    `/maintenance${maintenanceQueryString(query, hidden)}`,
-  );
+  const createHref = newRepairHref(scope, `/maintenance${maintenanceQueryString(query, hidden)}`);
   return (
     <>
       <ScopeLine organizationId={session.organizationId} filter={scope} tab="maintenance" />
       <PageHeader
         title="Repairs"
-        actions={[{ label: 'New repair', href: createHref, primary: true, icon: 'plus' }]}
+        actions={[
+          { label: 'New repair', href: createHref, primary: true, icon: 'plus' },
+          { label: 'Vendors', href: '/maintenance/vendors' },
+        ]}
       />
       <SummaryBand
         label="Repair summary"

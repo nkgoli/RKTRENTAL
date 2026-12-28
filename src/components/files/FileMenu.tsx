@@ -4,11 +4,12 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { SaveDialog } from '@/app/(manager)/leases/SaveDialog';
-import { useEntry, type Ending, type Remove } from '@/components/look/useEntry';
+import { Question } from '@/components/look/Question';
+import { useEntry, type Ending } from '@/components/look/useEntry';
 import { useMember } from '@/components/shell/member';
-import { Alert, ConfirmDialog, Field, Input, RowMenu, Select, useToast } from '@/components/ui';
+import { Field, Input, RowMenu, Select, useToast } from '@/components/ui';
 import { may } from '@/lib/auth/areas';
-import type { FileActs, FileEntry } from '@/lib/storage/acts';
+import { fileTitle, type FileActs, type FileEntry } from '@/lib/storage/acts';
 import { isFileKind, kindsFor } from '@/lib/storage/kinds';
 import type { PlaceGroup } from '@/lib/storage/places';
 import { MAX_CAPTION, MAX_NAME } from '@/lib/storage/validation';
@@ -23,9 +24,6 @@ const SENT: Record<NonNullable<FileActs['sentWith']>, string> = {
 type Act = 'leave' | 'edit' | 'delete';
 
 const isPhoto = ({ kind }: Pick<FileEntry, 'kind'>) => kind === 'PHOTO';
-/** What a file is called in a list: a photo by what it shows. */
-export const fileTitle = (file: Pick<FileEntry, 'kind' | 'caption' | 'name'>): string =>
-  (isPhoto(file) && file.caption) || file.name;
 
 /** A file whose row may be about to go. Until it turns up in another group, its list has the focus. */
 let expected: string | null = null;
@@ -143,48 +141,6 @@ const putBack = (name: string): Ending => ({
   done: `${name} put back`,
   failed: 'The file could not be put back. Try again.',
 });
-
-/** Asks first, and says in the same dialog why something can't be done. */
-function Question({
-  ending,
-  tone,
-  run,
-  close,
-  done,
-  children,
-}: {
-  ending: Ending;
-  tone?: 'primary';
-  run: Remove;
-  close: () => void;
-  done: (words: string) => void;
-  /** What comes of it. */
-  children: string;
-}) {
-  const { message, pending, remove } = useEntry({
-    noun: 'file',
-    id: '',
-    onSave: async () => ({ saved: true }),
-    onSaved: () => {},
-    onRemove: run,
-    ending,
-    onRemoved: () => done(ending.done),
-  });
-  return (
-    <ConfirmDialog
-      open
-      onClose={() => pending || close()}
-      title={ending.title}
-      description={children}
-      confirmLabel={pending ? ending.pending : ending.confirm}
-      tone={tone}
-      pending={pending}
-      onConfirm={remove}
-    >
-      {message && <Alert tone="error">{message}</Alert>}
-    </ConfirmDialog>
-  );
-}
 
 const placeOfSaved = ({ leaseId, unitId, propertyId }: SavedFile) =>
   leaseId ? `lease:${leaseId}` : unitId ? `unit:${unitId}` : `property:${propertyId}`;

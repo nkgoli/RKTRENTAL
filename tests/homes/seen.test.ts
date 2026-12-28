@@ -4,7 +4,7 @@ import { looksOf } from '@/lib/homes/look';
 import { homeFor, homesFor } from '@/lib/homes/seen';
 import type { Home } from '@/lib/homes/types';
 import { tasksOf } from '@/lib/today/tasks';
-import { building, condition, deposit, home, homesOf, repair, today, vacant } from './sample';
+import { building, condition, deposit, home, homesOf, repair, site, today, vacant } from './sample';
 
 const manager = { role: 'MANAGER' };
 const helper = (...areas: Area[]) => ({ role: 'HELPER', areas });
@@ -80,6 +80,29 @@ describe('a home, for whoever runs the company', () => {
     expect(homeFor(manager, full)).toEqual(full);
     expect(homeFor(helper(...AREAS), full)).toEqual(full);
     const homes = homesOf(building([full, vacant('2b')]));
+    expect(homesFor(manager, homes)).toEqual(homes);
+  });
+});
+
+describe('a building on its own, for a helper', () => {
+  const its = (id: string) => ({ repairs: [repair(id)] });
+  const homes = {
+    ...homesOf(building([vacant('2b')], its('roof'))),
+    bare: [site({ id: 'oak', name: 'Oak Row', ...its('fence') })],
+  };
+  it.each(helpers)('says what is broken only to whoever repairs it: %s %s', (...areas) => {
+    const { buildings, bare } = homesFor(helper(...areas), homes);
+    const broken = [...buildings, ...bare].map(({ name, repairs }) => [
+      name,
+      repairs.map(({ id }) => id),
+    ]);
+    const mends = areas.includes('REPAIRS');
+    expect(broken).toEqual([
+      ['Maple Court', mends ? ['roof'] : []],
+      ['Oak Row', mends ? ['fence'] : []],
+    ]);
+  });
+  it('says it to whoever runs the company', () => {
     expect(homesFor(manager, homes)).toEqual(homes);
   });
 });

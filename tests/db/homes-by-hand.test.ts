@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '@/lib/db/connect';
 import { loadHomes } from '@/lib/homes/load';
 import { openParts, openSince } from '@/lib/listings/offered';
@@ -13,6 +13,7 @@ import { manager } from '../support/team';
 import { d } from './landlord';
 import { listingLandlord } from './listing-landlord';
 import { rolledBack } from './rolled-back';
+import { whileOpen } from './while-open';
 
 const now = new Date('2026-12-27T15:00:00.000Z');
 const later = new Date('2026-12-28T09:00:00.000Z');
@@ -56,9 +57,10 @@ async function office(client: PrismaClient) {
     removal: (what: Place) => loadRemoval(organizationId, what, client),
     remove: (what: Place, named: string[]) =>
       deletePlace(organizationId, what, named, { client, remove: h.storage.delete }),
-    repair: (tx: Prisma.TransactionClient = client) =>
+    /** Something broken in the home, or in none of them. */
+    repair: (tx: Prisma.TransactionClient = client, unitId: string | null = h.unitId) =>
       tx.maintenanceRequest.create({
-        data: { organizationId, propertyId: property.id, unitId: h.unitId, title: 'Leak' },
+        data: { organizationId, propertyId: property.id, unitId, title: 'Leak' },
       }),
     invite: () =>
       client.applicationInvitation.create({
@@ -210,7 +212,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
           const { buildings, bare } = await loadHomes(manager(organizationId), now, { client });
           return [buildings.map(({ name, homes }) => [name, homes.length]), bare];
         };
-        const maple = { id: property.id, name: 'Maple Court' };
+        const maple = { id: property.id, name: 'Maple Court', whole: true, repairs: [] };
         expect(await seen()).toEqual([[], [maple]]);
         const homes = async () =>
           (await loadMoney(organizationId, now, client)).books.map((book) => book.homes);
@@ -332,17 +334,21 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
           () => propertiesDb(h.organizationId, other).setPropertyArchived(h.property.id, true),
         ]) {
           await prisma.lease.deleteMany({ where: { organizationId: h.organizationId } });
-          const { answer } = await whileOpen(async (tx) => {
-            await tx.unit.update({ where: { id: h.unitId }, data: { status: 'OCCUPIED' } });
-            await tx.lease.create({
-              data: {
-                ...{ organizationId: h.organizationId, unitId: h.unitId, monthlyRent: '1000' },
-                ...{ startDate: d('2027-01-01'), endDate: d('2027-12-31'), status: 'ACTIVE' },
-                deposit: '0',
-              },
-            });
-          }, archive);
-          expect(await answer).toMatchObject({ ok: false });
+          const answer = await whileOpen(
+            prisma,
+            async (tx) => {
+              await tx.unit.update({ where: { id: h.unitId }, data: { status: 'OCCUPIED' } });
+              await tx.lease.create({
+                data: {
+                  ...{ organizationId: h.organizationId, unitId: h.unitId, monthlyRent: '1000' },
+                  ...{ startDate: d('2027-01-01'), endDate: d('2027-12-31'), status: 'ACTIVE' },
+                  deposit: '0',
+                },
+              });
+            },
+            archive,
+          );
+          expect(answer).toMatchObject({ ok: false });
           expect((await h.read(h.unitId)).status).toBe('OCCUPIED');
         }
       } finally {
@@ -350,29 +356,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
       }
     });
   });
-
-  /** Asks for something while somebody else is still at work, and lets them finish once it waits. */
-  const whileOpen = <T>(
-    work: (tx: Prisma.TransactionClient) => Promise<unknown>,
-    ask: () => Promise<T>,
-  ) =>
-    prisma.$transaction(
-      async (tx) => {
-        const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS "pid"`;
-        await work(tx);
-        const answer = ask();
-        await vi.waitFor(
-          async () =>
-            expect(
-              await prisma.$queryRaw`
-                SELECT "pid" FROM pg_stat_activity WHERE ${pid} = ANY(pg_blocking_pids("pid"))`,
-            ).toHaveLength(1),
-          { timeout: 10_000 },
-        );
-        return { answer };
-      },
-      { timeout: 20_000 },
-    );
 
   describe('a building that becomes a house', () => {
     it('is its one unit, which keeps everything but its number', () =>
@@ -398,6 +381,41 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
           ['Whole property', false, 'ARCHIVED'],
           ['A', true, 'TURNOVER'],
         ]);
+      }));
+
+    it('takes over what was broken in all of the building, with its photos', () =>
+      test(async ({ client, db, input, organizationId, photo, property, unitId, repair }) => {
+        const [roof, tap] = [await repair(client, null), await repair()];
+        const its = { unitId: null, propertyId: property.id };
+        const shot = await photo('Roof', its);
+        await client.maintenancePhoto.create({
+          data: {
+            ...{ organizationId, maintenanceRequestId: roof.id, documentId: shot },
+            ...{ storageKey: randomUUID(), sizeBytes: 1, mimeType: 'image/jpeg' },
+          },
+        });
+        // The front of the building is no picture of a repair.
+        const front = await photo('Front', its);
+        const at = async () => {
+          const [repairs, files] = [
+            await client.maintenanceRequest.findMany({ where: { organizationId } }),
+            await client.document.findMany({ where: { id: { in: [shot, front] } } }),
+          ];
+          return {
+            repairs: [roof, tap].map(({ id }) => repairs.find((one) => one.id === id)!.unitId),
+            files: [shot, front].map((id) => {
+              const file = files.find((one) => one.id === id)!;
+              return [file.unitId, file.propertyId];
+            }),
+          };
+        };
+        const all = [null, property.id];
+        expect(await at()).toEqual({ repairs: [null, unitId], files: [all, all] });
+        await db.updateProperty(property.id, { ...input, type: 'SINGLE_UNIT' }, ['type']);
+        expect(await at()).toEqual({
+          repairs: [unitId, unitId],
+          files: [[unitId, null], all],
+        });
       }));
 
     it('has a home, whether or not a unit is left', () =>
@@ -597,6 +615,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
           kept.push(said);
           expect(await h.removal(building)).toEqual({ kept, gone: ['1 unit', '1 photo'] });
         }
+        // What is broken in none of its homes counts with the others, and keeps no home.
+        await h.repair(client, null);
+        const [homes, both] = [kept, kept.map((one) => (one === '1 repair' ? '2 repairs' : one))];
+        expect(await h.removal(building)).toMatchObject({ kept: both });
+        expect((await h.removal(unit))!.kept).toEqual(homes.slice(0, about.length));
         for (const [place, gone] of [
           [unit, ['1 photo']],
           [building, ['1 unit', '1 photo']],
@@ -606,6 +629,17 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
         }
         expect(await client.document.count({ where: { organizationId } })).toBe(1);
         expect(h.storage.keys()).toHaveLength(1);
+      }));
+
+    it('stays for a repair of its own, with every home empty', () =>
+      test(async (h) => {
+        await h.repair(h.client, null);
+        const answer = { kept: ['1 repair'], gone: ['1 unit'] };
+        expect(await h.removal(h.building)).toEqual(answer);
+        expect(await h.remove(h.building, answer.gone)).toEqual({ removal: answer });
+        expect(await h.removal(h.unit)).toEqual({ kept: [], gone: [] });
+        expect(await h.remove(h.unit, [])).toEqual({ deleted: true });
+        expect(await h.removal(h.building)).toEqual({ kept: ['1 repair'], gone: [] });
       }));
 
     it('stays when somebody is just adding something to it', async () => {
@@ -628,12 +662,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
           ],
         ];
         for (const [place, named, add] of cases) {
-          const { answer } = await whileOpen(add, () =>
+          const answer = await whileOpen(prisma, add, () =>
             deletePlace(organizationId, place, named, options),
           );
           const now = await loadRemoval(organizationId, place, prisma);
           expect(now!.kept).not.toEqual([]);
-          expect(await answer).toEqual({ removal: now });
+          expect(answer).toEqual({ removal: now });
         }
       } finally {
         await prisma.organization.delete({ where: { id: organizationId } });
@@ -644,11 +678,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
       const h = await office(prisma);
       const { organizationId, unitId } = h;
       try {
-        const { answer } = await whileOpen(
+        const answer = await whileOpen(
+          prisma,
           (tx) => tx.unit.delete({ where: { id: unitId } }),
           () => h.repair(other).catch((error: { code?: string }) => error.code),
         );
-        expect(await answer).toBe('P2003');
+        expect(answer).toBe('P2003');
         expect(await prisma.maintenanceRequest.count({ where: { organizationId } })).toBe(0);
       } finally {
         await prisma.organization.delete({ where: { id: organizationId } });

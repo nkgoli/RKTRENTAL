@@ -136,10 +136,11 @@ Preserved: every href, permission gate, server action, confirmation and form, as
     `src/app/(manager)/leases/ChangeHome.tsx`). It is for a lease that was entered for the wrong one.
     Tenants who move get a new lease. The lease editor opens the same dialog with **Change home**
     under ⋯.
-    - **Server rule:** `changeHome` in `src/lib/leases/home.ts`. The whole stay goes: the leases before
-      and after it for the same people, with everything that hangs on them, and a renewal that is still
-      being written. Repairs that these tenants reported while they lived there go too, with their
-      photos, and so does their autopay, unless they still rent the old home under another lease.
+    - **Server rule:** `changeHome` in `src/lib/leases/home.ts`. The whole stay goes: the leases
+      before and after it for the same people, with everything that hangs on them, and a renewal
+      that is still being written. Repairs that these tenants reported while they lived there go
+      too, with their photos: those of the home to the new home, those of the whole building to its
+      building. So does their autopay, unless they still rent the old home under another lease.
     - **What stays:** listing, applications, costs and files of the old home, and repairs that name no
       tenant.
     - **Swap:** where others have a lease for that time and theirs fits into the old home, both change
@@ -168,11 +169,12 @@ Preserved: every href, permission gate, server action, confirmation and form, as
       is refused while somebody has a lease, closes the listing, and is undone with **Restore** in
       the same place or on `/properties/archived`. A listing stays closed then. A house is archived
       with its property.
-    - **Delete:** `deletePlace` in `src/lib/properties/removal.ts`. Leases, drafts, repairs,
-      applications, costs, loans and payouts are never deleted along: the question names them, and
-      offers **Archive** where that hasn't been done. Files, photos, the listing with its questions,
-      invitations, house rules and the ROI analysis go with it, and the question counts them. If
-      anything of that has changed since, nothing is deleted and the question is asked again.
+    - **Delete:** `deletePlace` in `src/lib/properties/removal.ts`. Leases, drafts, repairs (those
+      of the whole building too), applications, costs, loans and payouts are never deleted along:
+      the question names them, and offers **Archive** where that hasn't been done. Files, photos,
+      the listing with its questions, invitations, house rules and the ROI analysis go with it, and
+      the question counts them. If anything of that has changed since, nothing is deleted and the
+      question is asked again.
     - **Somebody else at the same time:** both lock the unit. A lease or a repair that is being
       added either comes first and stops the deletion, or finds no home.
 

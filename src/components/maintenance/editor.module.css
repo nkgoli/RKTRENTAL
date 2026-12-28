@@ -49,23 +49,6 @@
   min-width: 0;
 }
 
-.withAlert {
-  grid-template-areas:
-    'alert'
-    'details'
-    'side';
-}
-
-.alertArea {
-  grid-area: alert;
-  min-width: 0;
-}
-
-.alertArea strong {
-  display: block;
-  font-weight: 600;
-}
-
 .details {
   grid-area: details;
   display: grid;
@@ -86,15 +69,6 @@
   flex-direction: column;
   gap: var(--rr-gap);
   min-width: 0;
-}
-
-.location {
-  display: grid;
-  gap: 2px;
-}
-
-.location strong {
-  font-weight: 500;
 }
 
 /* ---------- Fields ---------- */
@@ -124,44 +98,21 @@
   line-height: 1.6;
 }
 
-.pair,
-.selects {
+.pair {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   min-width: 0;
 }
-.pair {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+.pair > :only-child {
+  grid-column: 1 / -1;
 }
 
 .fieldHint {
   color: var(--design-muted);
   font-size: 13px;
   line-height: 1.5;
-}
-
-.fieldError {
-  margin-top: -8px !important;
-  color: var(--design-danger);
-  font-size: 13px;
-}
-
-.operationHint {
-  color: var(--rr-primary-hover);
-  font-size: 13px;
-}
-
-.vendorContact {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.vendorContact a {
-  color: var(--design-primary);
 }
 
 /* ---------- Photos ---------- */
@@ -314,6 +265,23 @@
   text-align: left;
 }
 
+.photo figcaption {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.photo figcaption > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Its dots end where the photo does. */
+.photoMenu {
+  flex: none;
+  margin: 2px -9px 0 0;
+}
+
 .photo figcaption strong {
   display: block;
   margin: 6px 0 2px;
@@ -385,11 +353,25 @@
 }
 
 .timeline li {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
   min-width: 0;
   padding-left: 12px;
   border-left: 2px solid var(--rr-border);
+}
+
+.event {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Beside the first line, and no taller than that. */
+.commentMenu {
+  flex: none;
+  margin: -8px -9px -8px 0;
 }
 
 .eventHeading {
@@ -404,7 +386,7 @@
   font-weight: 500;
 }
 
-.eventHeading time,
+.eventHeading > span,
 .eventAuthor {
   color: var(--design-muted);
   font-size: 12px;
@@ -490,13 +472,6 @@
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     grid-template-areas: 'details side';
   }
-
-  .layout.withAlert {
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      'details alert'
-      'details side';
-  }
 }
 
 /* Phones and tablets: Cancel and Save stay reachable just above the fixed tab bar. */
@@ -512,8 +487,7 @@
 }
 
 @media (max-width: 767px) {
-  .pair,
-  .selects {
+  .pair {
     grid-template-columns: minmax(0, 1fr);
   }
 

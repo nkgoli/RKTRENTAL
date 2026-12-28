@@ -41,17 +41,6 @@
   min-width: 0;
 }
 
-.location {
-  margin: 0;
-  font-weight: 500;
-}
-
-.caption {
-  margin: 0;
-  color: var(--design-muted);
-  font-size: 13px;
-}
-
 .photoRow {
   display: flex;
   align-items: center;

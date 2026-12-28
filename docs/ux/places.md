@@ -100,11 +100,16 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - A repair is written down in one step (`src/lib/maintenance/record.ts`): urgent, to do, booked for a
   day, or done. `MaintenanceRequest.bookedFor` is the day somebody comes. A cost becomes an expense of
   the property in the same step.
+- What is broken in a building and in none of its homes is the building's own (`Site.repairs`). It has a
+  tile across the building while **Repairs** is chosen, and a panel (`BuildingPanel`,
+  `?home=<property>`). `siteFor` in `src/lib/homes/seen.ts` leaves it out for whoever doesn't do
+  repairs. See [repairs](maintenance-pages.md).
 
 ## Today
 
 - `src/lib/today/tasks.ts` turns the homes into rows. They are sorted by how much they matter, and
-  the longest waiting comes first. **Coming up** looks 30 days ahead.
+  the longest waiting comes first. **Coming up** looks 30 days ahead. A row is about a home, or about a
+  building where something is broken that belongs to all of it (`Task.at`).
 - A row whose thing was done stays where it was, with a check, until the page is opened again.
 - The number beside **Today** is how many rows wait. On other pages it is counted while the page loads
   and kept for 20 seconds (`waitingFor` in `src/lib/today/load.ts`).
@@ -380,10 +385,10 @@ They are drawn for a phone and stay one column on a larger screen.
 
 ## Checks
 
-`tests/today`, `tests/homes`, `tests/money`, `tests/leasing`, `tests/listings`, `tests/condition`, `tests/deposits`,
+`tests/today`, `tests/homes`, `tests/maintenance`, `tests/money`, `tests/leasing`, `tests/listings`, `tests/condition`, `tests/deposits`,
 `tests/rules`, `tests/messages`, `tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,renewal-offers,lease-template,find,recorded-repairs,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
-and the browser tests `tests/{today,homes,money,leasing,listings,condition,deposits,rules,messages,team,lease-create,lease-templates}/*.spec.ts`,
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
+and the browser tests `tests/{today,homes,maintenance,money,leasing,listings,condition,deposits,rules,messages,team,lease-create,lease-templates}/*.spec.ts`,
 which run at 1440 px and at 390 px. The tenant's pages have `tests/{tenant-portal,tenant-pay,tenant-repairs}`,
 and `tests/layout/lines.spec.ts` measures at three widths that everything on them stands on the same
 two lines.

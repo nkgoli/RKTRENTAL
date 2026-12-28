@@ -25,11 +25,11 @@
   border-left: 1px solid var(--rr-border);
   background: var(--design-surface);
 }
-/* It stays beside a long page and scrolls by itself. */
+/* It stays beside a long page and scrolls by itself. A short one leaves room for its menu. */
 .inner {
   position: sticky;
   top: 64px;
-  max-height: calc(100dvh - 64px);
+  height: calc(100dvh - 64px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -605,7 +605,6 @@
   .inner {
     position: static;
     height: 100%;
-    max-height: none;
     padding-bottom: env(safe-area-inset-bottom);
   }
   .chip {

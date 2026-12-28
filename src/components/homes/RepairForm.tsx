@@ -2,9 +2,11 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { saveRepairAction } from '@/app/(manager)/properties/home-actions';
-import type { Home, OpenRepair } from '@/lib/homes/types';
+import type { OpenRepair, Person } from '@/lib/homes/types';
 import { localToday } from '@/lib/local-day';
+import { repairHref } from '@/lib/maintenance/navigation';
 import { stageOfRepair, type RepairProblems, type RepairStage } from '@/lib/maintenance/stages';
+import type { Where } from '@/lib/maintenance/where';
 import look from '../look/look.module.css';
 import { Alert, Field, Input, Select, useToast } from '../ui';
 import { cx } from '../ui/cx';
@@ -19,7 +21,8 @@ const STAGE_NAMES: Record<RepairStage, string> = {
 
 /** A repair that was heard of or done outside the app, or one that goes a step further. */
 export function RepairForm({
-  home,
+  at,
+  people,
   repair,
   stage: first,
   vendors,
@@ -27,7 +30,10 @@ export function RepairForm({
   done,
   cancel,
 }: {
-  home: Home;
+  /** Where a new one is. */
+  at: Where;
+  /** Who lives there, and can have told of it. */
+  people: Person[];
   repair?: OpenRepair;
   /** How far it is going to be, when that is known already. */
   stage?: RepairStage;
@@ -59,10 +65,7 @@ export function RepairForm({
       busy.current = true;
       setMessage('');
       try {
-        const saved = await saveRepairAction(
-          repair ? { requestId: repair.id } : { unitId: home.id },
-          data,
-        );
+        const saved = await saveRepairAction(repair ? { requestId: repair.id } : at, data);
         if ('problems' in saved) {
           setProblems(saved.problems);
           setMessage(saved.message ?? '');
@@ -70,7 +73,7 @@ export function RepairForm({
         }
         toast.success(repair ? 'Repair saved' : 'Repair recorded', {
           label: 'View',
-          href: `/maintenance/${saved.requestId}/edit?returnTo=${encodeURIComponent(back)}`,
+          href: repairHref(saved.requestId, back),
         });
         done();
       } catch {
@@ -132,11 +135,11 @@ export function RepairForm({
               <Input name="cost" inputMode="decimal" autoComplete="off" placeholder="0.00" />
             </Field>
           )}
-          {!booked && !over && home.people.length > 0 && (
+          {!booked && !over && people.length > 0 && (
             <Field label="Reported by" error={problems.tenantId}>
               <Select name="tenantId" defaultValue="">
                 <option value="">Manager</option>
-                {home.people.map(({ id, name }) => (
+                {people.map(({ id, name }) => (
                   <option key={id} value={id}>
                     {name}
                   </option>
@@ -166,10 +169,7 @@ export function RepairForm({
       </datalist>
       <div className={look.end}>
         {repair && (
-          <a
-            className={cx('btn btn-ghost', look.away)}
-            href={`/maintenance/${repair.id}/edit?returnTo=${encodeURIComponent(back)}`}
-          >
+          <a className={cx('btn btn-ghost', look.away)} href={repairHref(repair.id, back)}>
             Details
           </a>
         )}

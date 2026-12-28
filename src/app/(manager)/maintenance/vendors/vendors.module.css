@@ -1,0 +1,14 @@
+.search {
+  max-width: 360px;
+}
+
+@media (min-width: 641px) {
+  .table [data-cell='title'] {
+    width: 40%;
+  }
+}
+@media (max-width: 640px) {
+  .search {
+    max-width: none;
+  }
+}

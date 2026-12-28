@@ -81,6 +81,8 @@ export type TenantLogin = Login & {
   contact: string | null;
   /** Somebody else at this landlord signs in with the email on file. */
   taken: boolean;
+  /** A lease that waits for signatures names them. Without a login, it has to be sent again. */
+  signing: boolean;
 };
 
 export async function tenantLogin(
@@ -88,12 +90,20 @@ export async function tenantLogin(
   tenantId: string,
   { client = db, now = Date.now() }: { client?: PrismaClient; now?: number } = {},
 ): Promise<TenantLogin | null> {
-  const [tenant, taken] = await Promise.all([
+  const [tenant, taken, signing] = await Promise.all([
     client.tenant.findFirst({
       where: { id: tenantId, organizationId },
       select: { email: true, user: true },
     }),
     tenantsWithTakenEmail(organizationId, client),
+    client.leaseAgreement.count({
+      where: {
+        organizationId,
+        ...{ supersededAt: null, signedAt: null },
+        lease: { status: { in: ['DRAFT', 'ACTIVE'] } },
+        parties: { some: { tenantId } },
+      },
+    }),
   ]);
   if (!tenant) return null;
   const contact = tenant.email?.trim() || null;
@@ -107,6 +117,7 @@ export async function tenantLogin(
     email: user?.email ?? null,
     contact,
     taken: taken.has(tenantId),
+    signing: signing > 0,
   };
 }
 
@@ -126,6 +137,24 @@ export async function holderOf(
     where: { organizationId, email: emailIs(email) },
     include: { tenant: { select: { id: true } } },
   });
+}
+
+/**
+ * The same for somebody who isn't a tenant. A login that no tenant has any more gives its email up: of
+ * it, only what was signed with it is kept.
+ */
+export async function signsInWith(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  email: string,
+) {
+  const holder = await holderOf(tx, organizationId, email);
+  if (!holder || holder.role !== 'TENANT' || holder.tenant) return holder;
+  await tx.user.update({
+    where: { id: holder.id },
+    data: { email: `${holder.id}@removed.invalid`, passwordHash: null },
+  });
+  return null;
 }
 
 /**
@@ -165,6 +194,27 @@ export async function openTenantAccount(
       });
   await tx.tenant.update({ where: { id: tenant.id }, data: { userId: account.id } });
   return account;
+}
+
+/**
+ * Takes a tenant's login away: they are signed out, and no link they were sent works any more. The
+ * account stays without them, because what they signed names it. The next invite opens it again.
+ */
+export async function closeTenantAccount(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  tenantId: string,
+): Promise<void> {
+  await lockTenantContacts(tx, organizationId);
+  const tenant = await tx.tenant.findFirst({
+    where: { id: tenantId, organizationId, user: { role: 'TENANT' } },
+    select: { user: { select: { id: true, email: true } } },
+  });
+  if (!tenant?.user) return;
+  const { id, email } = tenant.user;
+  await lockEmail(tx, email);
+  await tx.tenant.update({ where: { id: tenantId }, data: { userId: null } });
+  await tx.user.update({ where: { id }, data: { passwordHash: null } });
 }
 
 /** Tenants who cannot be given a login: somebody else here signs in with their email. */

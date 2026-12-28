@@ -122,7 +122,7 @@ for (const width of [1280, 390]) {
       await expect(page.getByRole('heading', { name: editedName, level: 1 })).toBeVisible();
       await expect(page.locator('#contact').getByRole('link', { name: editedEmail })).toBeVisible();
       await expect(page.locator('#contact')).toContainText('Sibling');
-      await page.getByLabel('Note', { exact: true }).fill(note);
+      await page.getByLabel('Add a note').fill(note);
       await page.getByRole('button', { name: 'Save note', exact: true }).click();
       await expect(page.locator('#tenant-history').getByText(note, { exact: true })).toBeVisible();
       await page.screenshot({

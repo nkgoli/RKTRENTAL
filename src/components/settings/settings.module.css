@@ -56,7 +56,7 @@
   .when {
     display: block;
   }
-  .when::first-letter {
+  .when:not(.exact)::first-letter {
     text-transform: uppercase;
   }
   .dot {

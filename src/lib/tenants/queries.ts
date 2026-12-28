@@ -379,6 +379,7 @@ export function organizationTenants(
         where: { id: tenantId, organizationId },
         include: {
           notes: { where: { organizationId }, orderBy: { createdAt: 'desc' } },
+          user: { select: { email: true, phone: true, emailNotificationsEnabled: true } },
           leases: theirs,
           formerLeases: theirs,
         },

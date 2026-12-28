@@ -1045,8 +1045,11 @@ export async function completeLandlord(
   const offered = await offer(signed);
   await tellRule(mona, rules.everywhere.id, { client, now: ago(1) });
   await sendRuleMails(organizationId, channel, { client, now });
-  await client.tenantNote.create({
-    data: { ...own, tenantId: tess.id, authorName: by, body: `Has a dog called ${word}` },
+  const { id: note } = await client.tenantNote.create({
+    data: {
+      ...{ ...own, tenantId: tess.id, authorName: by, body: `Has a dog called ${word}` },
+      editedAt: ago(2),
+    },
   });
   await client.webhookEvent.create({
     data: {
@@ -1148,6 +1151,7 @@ export async function completeLandlord(
     /** One that the office wrote down, about all of the building. */
     shared: { id: shared.id, updated: shared.updatedAt.toISOString() },
     comment: { hers: herComment, his: hisComment },
+    note,
     application: applications,
     invitation: {
       id: invited.id,

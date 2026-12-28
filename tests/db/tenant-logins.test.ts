@@ -17,7 +17,9 @@ import { hashPassword } from '@/lib/auth/password';
 import { createRecoveryStore, sendPasswordRecovery } from '@/lib/auth/recovery';
 import { hydrateCurrentSession } from '@/lib/auth/server-session';
 import { connect } from '@/lib/db/connect';
+import type { SessionIdentity } from '@/lib/auth/session';
 import type { OpenChannel } from '@/lib/mail/channel';
+import { turnOffLogin } from '@/lib/tenants/login';
 import { updateTenant } from '@/lib/tenants/service';
 import { rolledBack } from './rolled-back';
 
@@ -77,6 +79,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in Postgr
         inviteTenant(sender, tenantId, channel, { client, ...options }),
       login: (tenantId: string, now?: number) =>
         tenantLogin(organizationId, tenantId, { client, now }),
+      turnOff: (tenantId: string) => turnOffLogin(sender, tenantId, { client }),
       save: (tenantId: string, name: string, email: string | null) =>
         updateTenant(
           organizationId,
@@ -96,6 +99,26 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in Postgr
     };
   }
 
+  /** Every account that an email and a password open. */
+  const signIn = (typed: string, password: string) =>
+    authenticateCredentials(typed, password, {
+      remoteAddress: randomUUID(),
+      findUsers: (email) =>
+        client.user.findMany({
+          where: { email: emailIs(email) },
+          include: { tenant: { select: { id: true } } },
+        }),
+    });
+  /** What the app makes of a sign-in from before, with their account as it is now. */
+  const still = async (identity: { subjectId: string }) =>
+    hydrateCurrentSession(
+      { ...(identity as SessionIdentity), issuedAt: 1, expiresAt: 2 },
+      await client.user.findUnique({
+        where: { id: identity.subjectId },
+        include: { tenant: { select: { id: true } } },
+      }),
+    );
+
   check('take a tenant from nothing to signed in, once', async () => {
     const o = await office();
     const alex = await o.tenant('alex');
@@ -110,17 +133,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in Postgr
       expired: false,
     });
     // An account nobody has opened lets nobody in, with whatever password.
-    const signIn = (password: string) =>
-      authenticateCredentials(o.at('alex').toUpperCase(), password, {
-        remoteAddress: randomUUID(),
-        findUsers: (email) =>
-          client.user.findMany({
-            where: { email: emailIs(email) },
-            include: { tenant: { select: { id: true } } },
-          }),
-      });
-    expect(await signIn('')).toEqual([]);
-    expect(await signIn('long enough secret')).toEqual([]);
+    const email = o.at('alex').toUpperCase();
+    expect(await signIn(email, '')).toEqual([]);
+    expect(await signIn(email, 'long enough secret')).toEqual([]);
 
     const token = await o.link(o.at('alex'));
     expect(await readInvite(token, { client })).toMatchObject({
@@ -130,14 +145,98 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenant logins in Postgr
     expect(await acceptInvite(token, 'too short', { client })).toBeNull();
     const identity = await acceptInvite(token, 'long enough secret', { client });
     expect(identity).toMatchObject({ role: 'TENANT', tenantId: alex.id, email: o.at('alex') });
-    expect(await signIn('long enough secret')).toMatchObject([{ subjectId: identity!.subjectId }]);
+    expect(await signIn(email, 'long enough secret')).toMatchObject([
+      { subjectId: identity!.subjectId },
+    ]);
     expect(await o.login(alex.id)).toMatchObject({ state: 'active', mail: null });
 
     // Used up: it still says whose it was, and sets nothing.
     expect(await acceptInvite(token, 'another long secret', { client })).toBeNull();
     expect(await readInvite(token, { client })).toMatchObject({ used: true });
-    expect(await signIn('another long secret')).toEqual([]);
+    expect(await signIn(email, 'another long secret')).toEqual([]);
     await expect(o.invite(alex.id)).rejects.toThrow('They already have a login.');
+  });
+
+  check('end when a manager turns them off, and begin again as the same account', async () => {
+    const o = await office();
+    const alex = await o.tenant('alex');
+    const now = Date.now() + 90_000;
+    await o.invite(alex.id);
+    const first = await o.link(o.at('alex'));
+    const identity = (await acceptInvite(first, 'long enough secret', { client }))!;
+    // The same person owns homes elsewhere, and has one password for both.
+    const elsewhere = await office();
+    const other = await client.user.create({
+      data: {
+        ...{ organizationId: elsewhere.organizationId, role: 'OWNER', name: 'Alex' },
+        ...{ email: o.at('alex'), passwordHash: await hashPassword('long enough secret') },
+      },
+    });
+    expect(await still(identity)).toMatchObject({ role: 'TENANT', tenantId: alex.id });
+    expect(await signIn(o.at('alex'), 'long enough secret')).toHaveLength(2);
+
+    expect(await o.turnOff(alex.id)).toEqual({ autopays: [] });
+    expect(await still(identity)).toBeNull();
+    expect(
+      await client.user.findUniqueOrThrow({ where: { id: identity.subjectId } }),
+    ).toMatchObject({ email: o.at('alex'), passwordHash: null });
+    const none = { state: 'none', email: null, contact: o.at('alex'), mail: null, taken: false };
+    expect(await o.login(alex.id)).toMatchObject(none);
+    expect(await signIn(o.at('alex'), 'long enough secret')).toMatchObject([
+      { subjectId: other.id },
+    ]);
+    // Neither an old link nor a new password opens it.
+    expect(await readInvite(first, { client })).toBeNull();
+    expect(await createRecoveryStore(client).findByEmail(o.at('alex'))).toMatchObject([
+      { id: other.id },
+    ]);
+    // They can be asked in again, to all that was theirs.
+    await o.invite(alex.id, { now });
+    expect(await o.login(alex.id)).toMatchObject({ state: 'invited', email: o.at('alex') });
+    const again = await o.link(o.at('alex'));
+    const options = { client, now, authenticate: signIn };
+    expect(await acceptInvite(again, 'long enough secret', options)).toMatchObject({
+      ...{ subjectId: identity.subjectId, tenantId: alex.id },
+    });
+    expect(await signIn(o.at('alex'), 'long enough secret')).toHaveLength(2);
+  });
+
+  check('can be taken back before anybody used the invite', async () => {
+    const o = await office();
+    const alex = await o.tenant('alex');
+    await o.invite(alex.id);
+    const token = await o.link(o.at('alex'));
+    expect(await o.turnOff(alex.id)).toEqual({ autopays: [] });
+    expect(await readInvite(token, { client })).toBeNull();
+    expect(await acceptInvite(token, 'long enough secret', { client })).toBeNull();
+    expect(await o.login(alex.id)).toMatchObject({ state: 'none', mail: null });
+    expect(await o.turnOff(alex.id)).toBeNull();
+
+    // Nobody turns off what isn't a login of their own tenant.
+    const elsewhere = await office();
+    const user = await elsewhere.user('dana', 'TENANT', 'scrypt$hash');
+    const dana = await elsewhere.tenant('dana', user.email, user.id);
+    expect(await o.turnOff(dana.id)).toBeNull();
+    const lives = await o.tenant('jordan', o.manager.email, o.manager.id);
+    expect(await o.turnOff(lives.id)).toBeNull();
+    const read = (id: string) => client.user.findUniqueOrThrow({ where: { id } });
+    expect([await read(user.id), await read(o.manager.id)]).toEqual([user, o.manager]);
+  });
+
+  check('go by the name as it is put right, and stay signed in', async () => {
+    const o = await office();
+    const user = await o.user('alex', 'TENANT', 'scrypt$hash');
+    const alex = await o.tenant('alex', user.email, user.id);
+    const signedIn = {
+      ...{ subjectId: user.id, organizationId: o.organizationId, role: 'TENANT' },
+      ...{ authVersion: user.updatedAt.getTime(), email: user.email, name: 'alex' },
+    };
+    await o.save(alex.id, 'Alexandra Rivera', user.email);
+    expect(await still(signedIn)).toMatchObject({ name: 'Alexandra Rivera', tenantId: alex.id });
+    // A manager who rents a home there has a name of their own.
+    const lives = await o.tenant('jordan', o.manager.email, o.manager.id);
+    await o.save(lives.id, 'J. Mills', o.manager.email);
+    expect(await client.user.findUniqueOrThrow({ where: { id: o.manager.id } })).toEqual(o.manager);
   });
 
   check('are not promised by an email that never left', async () => {

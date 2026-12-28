@@ -166,6 +166,8 @@ export async function sendAutopayMails(
         mail(`autopay-off:${id}:${stoppedAt.getTime()}`, () =>
           autopayOffMail({
             ...reader,
+            // It can have ended together with their login.
+            origin: tenant.user && channel.origin,
             ended: !rents(tenant, unitId, now),
             byLandlord: autopay.stoppedByOffice,
             sent: dollars(

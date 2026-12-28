@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TenantLogin } from '@/lib/auth/accounts';
 import type { Area, Viewer } from '@/lib/auth/areas';
 import type { PeopleView } from '@/lib/leases/people-fields';
 import type { TenantDetail } from '@/lib/tenants/queries';
@@ -11,6 +12,8 @@ import { browserParts } from '../lease-editor/fixture';
 const fixture = vi.hoisted(() => ({
   who: { organizationId: 'org-1', role: 'MANAGER' } as Viewer,
   detail: null as TenantDetail | null,
+  login: null as TenantLogin | null,
+  channels: vi.fn(),
   read: vi.fn(),
   post: vi.fn(),
   payable: vi.fn(async () => []),
@@ -42,7 +45,9 @@ vi.mock('@/lib/tenants/queries', () => ({
     return { detail: async () => fixture.detail };
   },
 }));
-vi.mock('@/lib/auth/accounts', () => ({ tenantLogin: async () => null }));
+vi.mock('@/lib/auth/accounts', () => ({ tenantLogin: async () => fixture.login }));
+vi.mock('@/components/notifications/server', () => ({ loadReminderChannels: fixture.channels }));
+vi.mock('@/app/(manager)/notifications/actions', () => ({ setRemindersAction: vi.fn() }));
 vi.mock('@/lib/mail/channel', () => ({ sessionChannel: async () => ({ mode: 'off' }) }));
 vi.mock('@/lib/maintenance', () => ({ listTenantRequests: fixture.repairs }));
 vi.mock('@/lib/autopay/office', async (original) => ({
@@ -67,9 +72,16 @@ vi.mock('@/app/(manager)/payments/actions', async (original) => ({
 }));
 vi.mock('@/app/(manager)/tenants/actions', () => ({
   addNoteAction: vi.fn(),
+  deleteNoteAction: vi.fn(),
+  deleteTenantAction: vi.fn(),
   inviteTenantAction: vi.fn(),
+  loadMergeChoicesAction: vi.fn(),
+  loadTenantRemovalAction: vi.fn(),
+  mergeTenantAction: vi.fn(),
   moveInAction: vi.fn(),
   moveOutAction: vi.fn(),
+  saveNoteAction: vi.fn(),
+  turnOffLoginAction: vi.fn(),
   updateTenantAction: vi.fn(),
 }));
 
@@ -117,7 +129,17 @@ const detail = {
     emergencyContactName: null,
     emergencyContactPhone: null,
     emergencyContactRelationship: null,
-    notes: [{ createdAt: day('2026-12-05'), body: 'Asked for a parking space', authorName: 'Jo' }],
+    ...{ emailRemindersEnabled: true, smsRemindersEnabled: false, user: null },
+    notes: [
+      {
+        ...{ id: 'n2', createdAt: day('2026-12-06'), body: 'Got one', authorName: 'Jo' },
+        editedAt: day('2026-12-07'),
+      },
+      {
+        ...{ id: 'n1', createdAt: day('2026-12-05'), authorName: 'Jo', editedAt: null },
+        body: 'Asked for a parking space\nand a second key',
+      },
+    ],
   },
   leases: [lease],
   owes: [{ lease, cents: 61_600, late: true }],
@@ -149,6 +171,11 @@ const jumps = () =>
     .getAllByRole('link')
     .map(({ textContent }) => textContent);
 const words = () => document.body.textContent!;
+/** What somebody wrote about them, with its menu. */
+const notes = () =>
+  screen
+    .getAllByRole('button', { name: /^More for “/ })
+    .map((menu) => menu.closest<HTMLElement>('li')!);
 /** Every way out of the page, the ones in its header included. */
 const ways = () => [
   ...screen
@@ -205,6 +232,8 @@ beforeEach(() => {
   fixture.repairs.mockResolvedValue([leak]);
   fixture.autopays.mockResolvedValue([autopay]);
   fixture.people.mockResolvedValue(null);
+  fixture.channels.mockResolvedValue({ EMAIL: { mode: 'live' }, SMS: { mode: 'unavailable' } });
+  fixture.login = null;
 });
 afterEach(() => {
   cleanup();
@@ -307,7 +336,9 @@ describe('a tenant’s own page', () => {
     await show(hope, { record: '1' });
     expect(fixture.read).toHaveBeenCalledWith({ money: false, files: listedFor(hope) });
     // Nothing of it is even read, and an address that asks to record a payment does nothing.
-    for (const never of [fixture.post, fixture.payable, fixture.autopays, fixture.repairs])
+    for (const never of [
+      ...[fixture.post, fixture.payable, fixture.autopays, fixture.repairs, fixture.channels],
+    ])
       expect(never).not.toHaveBeenCalled();
     expect(jumps()).toEqual(['Lease', 'Documents', 'Move dates', 'Contact', 'History']);
     expect(headings()).toEqual([
@@ -318,11 +349,65 @@ describe('a tenant’s own page', () => {
       'Notes and history',
     ]);
     expect(words()).not.toMatch(/balance|payment history|autopay|ledger|repair|1,234|616/i);
-    // The lease and its notes are their work.
+    // The lease and its notes are their work, and so is who is on the list of tenants.
     expect(words()).toContain('$1,850.00');
     expect(words()).toContain('Asked for a parking space');
+    expect(notes()).toHaveLength(2);
+    for (const name of ['Delete tenant', 'Merge tenant'])
+      expect(screen.getByRole('button', { name })).toBeTruthy();
     expect(ways()).toContain('/inbox?with=alex');
     expect(ways().filter((href) => !leads(hope, href))).toEqual([]);
+  });
+
+  it('lets whoever wrote a note put it right, and says when somebody did', async () => {
+    await show(manager);
+    expect(notes().map(({ textContent }) => textContent)).toEqual([
+      expect.stringMatching(/^Got oneDec 6, 2026 · Note · Jo · Edited/),
+      expect.stringMatching(
+        /^Asked for a parking space\nand a second keyDec 5, 2026 · Note · Jo(?! )/,
+      ),
+    ]);
+    // What the app itself says about them stays.
+    const line = screen.getByText(/^Move-in: /).closest('li')!;
+    expect(within(line).queryByRole('button')).toBeNull();
+  });
+
+  it('has a switch for every way they can be reminded of rent', async () => {
+    const switches = () =>
+      screen.queryAllByRole('switch').map((one) => one.getAttribute('aria-label'));
+    await show(manager);
+    expect(fixture.channels).toHaveBeenCalledExactlyOnceWith('org-1');
+    expect(switches()).toEqual(['Rent reminders by email']);
+    expect(words()).toContain('Rent reminders by email · alex@example.test');
+    cleanup();
+    fixture.channels.mockResolvedValue({ EMAIL: { mode: 'live' }, SMS: { mode: 'live' } });
+    await show(helper('LEASING', 'MONEY'));
+    expect(switches()).toEqual(['Rent reminders by email', 'Rent reminders by text']);
+    expect(words()).toContain('Rent reminders by text · no phone on file');
+    cleanup();
+    fixture.channels.mockResolvedValue({
+      ...{ EMAIL: { mode: 'unavailable' }, SMS: { mode: 'unavailable' } },
+    });
+    await show(manager);
+    expect(screen.queryByRole('list', { name: 'Rent reminders' })).toBeNull();
+  });
+
+  it('says that autopay ends with their login, to whoever may know about it', async () => {
+    fixture.login = {
+      ...{ state: 'active', email: 'alex@example.test', contact: 'alex@example.test' },
+      ...{ taken: false, mail: null, expired: false, signing: false },
+    };
+    const ask = async (who: Viewer) => {
+      cleanup();
+      await show(who);
+      fireEvent.click(screen.getByRole('button', { name: 'Turn off login' }));
+      return screen.getByRole('dialog', { name: 'Turn off Alex’s login?' }).textContent;
+    };
+    expect(await ask(manager)).toContain('Autopay stops too.');
+    expect(await ask(helper('LEASING'))).not.toMatch(/autopay/i);
+    // It is somebody else's on the same lease.
+    fixture.autopays.mockResolvedValue([{ ...autopay, tenantId: 'casey' }]);
+    expect(await ask(manager)).not.toMatch(/autopay/i);
   });
 
   const card = () => {

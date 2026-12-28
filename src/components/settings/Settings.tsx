@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { LocalTime } from '@/components/lease-document/LocalTime';
 import { Icon, type IconName } from '@/components/shell/Icons';
-import { Card } from '@/components/ui';
+import { Card, cx } from '@/components/ui';
 import styles from './settings.module.css';
 
 /** An icon in the color of what it stands for. */
@@ -26,6 +26,7 @@ export const Setting = ({
   mark,
   name,
   when,
+  exact,
   since,
   children,
 }: {
@@ -34,6 +35,8 @@ export const Setting = ({
   name: string;
   /** When it happens, or how, in a few words. */
   when: ReactNode;
+  /** It is an address, not words: it never begins with a capital. */
+  exact?: boolean;
   /** Since when it does, where it matters. */
   since?: string | null;
   children: ReactNode;
@@ -42,7 +45,7 @@ export const Setting = ({
     <Tile icon={icon} mark={mark} />
     <span className={styles.what}>
       <strong>{name}</strong> <span className={styles.dot}>· </span>
-      <span className={styles.when}>{when}</span>
+      <span className={cx(styles.when, exact && styles.exact)}>{when}</span>
       {since && (
         <>
           <span className={styles.dot}> · </span>

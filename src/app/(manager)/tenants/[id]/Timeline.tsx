@@ -13,7 +13,9 @@ export function Timeline({ entries }: { entries: ReactNode[] }) {
   const long = entries.length > LATEST + 1;
   return (
     <>
-      <ol className={styles.timeline}>{long && !all ? entries.slice(0, LATEST) : entries}</ol>
+      <ol className={styles.timeline} data-activity tabIndex={-1}>
+        {long && !all ? entries.slice(0, LATEST) : entries}
+      </ol>
       {long && (
         <Button
           className={styles.timelineToggle}

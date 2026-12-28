@@ -1,8 +1,11 @@
 'use server';
 
+import { refresh } from 'next/cache';
 import { z } from '@/lib/zod';
+import { requireArea } from '@/lib/auth/access';
 import { may } from '@/lib/auth/areas';
 import { getSession } from '@/lib/auth/server-session';
+import { setReminders } from '@/lib/notifications/preference';
 import { PaymentReminders } from '@/lib/notifications/reminders';
 import { ReminderError } from '@/lib/notifications/reminder-transport';
 import { reminderReviewInput } from '@/lib/notifications/reminder-content';
@@ -84,6 +87,20 @@ export async function reminderHistory(leaseId: string): Promise<Result<Preview[]
   return result(async () =>
     new PaymentReminders().history(await requireReminderActor(), id.parse(leaseId)),
   );
+}
+
+/** Whether a tenant is reminded of rent by email, or by text. */
+export async function setRemindersAction(
+  tenantId: string,
+  channel: Channel,
+  on: boolean,
+): Promise<{ problem?: string }> {
+  const { organizationId } = await requireArea('MONEY');
+  const way = channel === 'SMS' ? 'SMS' : 'EMAIL';
+  if (!(await setReminders(organizationId, String(tenantId), way, on === true)))
+    return { problem: 'This tenant was deleted.' };
+  refresh();
+  return {};
 }
 
 export async function reconcileReminder(attemptId: string): Promise<Result<unknown>> {

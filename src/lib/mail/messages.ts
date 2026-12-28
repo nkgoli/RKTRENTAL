@@ -228,9 +228,9 @@ const button = ({ name, origin, from }: Reader, label: string, path: string) => 
   from,
   ...(origin && { action: { label, url: `${origin}${path}` } }),
 });
-/** What most of these end with. */
 /** Without a login, the email is all they have. */
 const BY_EMAIL = 'To answer, reply to this email.';
+/** What most of these end with. */
 const ending = (notice: Reader, label: string, path: string) => ({
   ...button(notice, label, path),
   ...(notice.origin && {
@@ -865,7 +865,7 @@ export const autopayOffMail = ({
     ].join(' '),
   ],
   facts: [{ label: 'Home', value: notice.place }],
-  ...(!ended && !byLandlord && { note: NOT_YOU }),
+  ...(!notice.origin ? { note: BY_EMAIL } : !ended && !byLandlord && { note: NOT_YOU }),
   ...button(notice, 'See payments', '/pay'),
 });
 

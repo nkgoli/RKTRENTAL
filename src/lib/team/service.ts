@@ -2,10 +2,10 @@ import type { EmailDelivery, Prisma, PrismaClient, User } from '@prisma/client';
 import {
   AccountError,
   EmailTakenError,
-  holderOf,
   invitesTo,
   loginOf,
   sendInvite,
+  signsInWith,
   type Login,
 } from '@/lib/auth/accounts';
 import { areasOf, type Access } from '@/lib/auth/areas';
@@ -147,7 +147,7 @@ export async function saveMember(
       await write(tx, member.id, input);
       if (sameEmail(member.email, email)) return { id: member.id, name, waits: false };
     }
-    const holder = await holderOf(tx, organizationId, email);
+    const holder = await signsInWith(tx, organizationId, email);
     if (!member && holder?.role === 'OWNER') {
       // Whoever owns property here can run the company as well, with the login they have.
       const owner = await tx.user.findUniqueOrThrow({ where: { id: holder.id }, include });

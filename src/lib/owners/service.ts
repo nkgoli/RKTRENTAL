@@ -2,10 +2,10 @@ import type { EmailDelivery, PrismaClient } from '@prisma/client';
 import {
   AccountError,
   EmailTakenError,
-  holderOf,
   invitesTo,
   loginOf,
   sendInvite,
+  signsInWith,
   type Login,
 } from '@/lib/auth/accounts';
 import { sameEmail } from '@/lib/auth/email';
@@ -99,7 +99,7 @@ export async function saveOwner(
       await tx.$executeRaw`UPDATE "User" SET name = ${name}, phone = ${phone} WHERE id = ${owner.id}`;
       return { id: owner.id, name, email: owner.email };
     }
-    const holder = await holderOf(tx, organizationId, email);
+    const holder = await signsInWith(tx, organizationId, email);
     if (holder) throw new EmailTakenError(`${holder.name} already uses this email.`);
     const select = { id: true, name: true, email: true };
     return owner

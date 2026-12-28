@@ -95,8 +95,18 @@ name, your company and the number your tenants can call from their home page.
 - **Tenants** (`/tenants`) — keep tenant contact and emergency-contact
   details, notes, and move-in/move-out status in one place. **Login** on a
   tenant's page shows whether they can sign in and emails them an invite. When
-  their email changes, move the login there too. **Past tenants owe** is what
-  people who moved out left unpaid; the Past filter lists who owes most first.
+  their email changes, move the login there too. **Turn off login** signs them
+  out and stops their autopay, **Withdraw invite** ends a link nobody has used.
+  The next invite opens the same login again. **⋯** beside a note changes or
+  deletes it. **Past tenants owe** is what people who moved out left unpaid; the
+  Past filter lists who owes most first.
+- **A tenant who was added twice** — **Merge tenant**, at the end of their page,
+  makes one of the two. Whoever may be the same person comes first in the list.
+  They go by the name and the contact details of the one you choose, and have
+  the leases, payments, repairs, messages and notes of both. The dialog says
+  which login goes on. Two who were both sent a lease to sign stay two. **Delete
+  tenant** is for one who was added by mistake. Whoever has a lease, a repair or
+  messages stays on record.
 - **Messages** (`/inbox`) — write with your tenants. **New message** lists them
   home by home. Whoever shares a home is in the conversation together; under
   **⋯** you can write to one of them alone. The paper clip adds up to five
@@ -337,7 +347,9 @@ name, your company and the number your tenants can call from their home page.
 - **Reminders** (`/notifications`) — **Overdue rent** writes to the tenants of
   one lease after you have seen the text. **Automatic** turns on emails that
   go out by themselves: rent due, rent late, repair updates and a lease that
-  is ending. Each has a preview, and **History** shows what was sent.
+  is ending. Each has a preview, and **History** shows what was sent. A tenant's
+  page has a switch for reminders of rent by email and, once texts are set up,
+  one by text. Turn that on only for somebody who agreed to get them.
 - **Repairs** (`/maintenance`) — all repairs by how urgent they are and how far
   along: New -> Assigned -> In progress -> Done, with photos and comments.
   Tenants see status updates on their repairs page. For a repair a tenant

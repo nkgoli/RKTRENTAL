@@ -66,7 +66,7 @@ test('tenant detail shows emergency contact, notice and writable notes', async (
   await page.goto('/tenants/seed-tenant-maple-11');
   await expect(page.getByText('Maria Rivera')).toBeVisible();
   const note = `Portfolio note ${Date.now()}`;
-  await page.getByLabel('Note', { exact: true }).fill(note);
+  await page.getByLabel('Add a note').fill(note);
   await page.getByRole('button', { name: 'Save note' }).click();
   await expect(page.getByText('Note added.')).toBeVisible();
   await expect(page.getByText(note)).toBeVisible();

@@ -147,6 +147,8 @@ async function place(
       "lastAt" = CASE WHEN ${toThem} THEN ${now.toISOString()}::timestamp ELSE "lastAt" END
     WHERE id = ANY(${ids})
     RETURNING id, "members", "count"`;
+  // One of them has just become part of another: two entries of one person were merged.
+  if (numbered.length < ids.length) throw new MessageError(GONE);
   await tx.conversationMessage.createMany({
     data: numbered.map(({ id: conversationId, count: number }) => ({
       organizationId,

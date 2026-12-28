@@ -167,7 +167,14 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - A comment by somebody who shares the home has their first name on the tenants' repairs page. It said **Manager**.
 - A vendor with an underscore or a percent sign in the name isn't mistaken for another one.
 - Naming a tenant on a repair from before its activity said who entered it doesn't lock who told of it, and when.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease` and `20270103000000_repairs_by_hand`.
+- **Merge tenant** makes one of a tenant who was added twice. The leases, payments, autopay, repairs, messages, notes and signatures of both are theirs, and the list shows first who may be the same person. Two entries stayed two.
+- **Delete tenant** is for one who was added by mistake. It asks first and says what goes with them. Whoever has a lease, a repair or messages stays on record. A tenant could not be deleted at all.
+- **Turn off login** signs a tenant out and stops their autopay, and **Withdraw invite** ends a link that nobody has used. The next invite opens the same login again. A login could only be moved to another email.
+- A tenant's page has a switch for rent reminders by email and, once texts are set up, one by text. Texts could never be turned on, and only the tenant could turn off the emails.
+- A US phone number gets texts however it is typed, such as (512) 555-0142. Only +15125550142 was taken.
+- A note about a tenant can be changed or deleted. One that says something else than at first is marked **Edited**.
+- A name that is put right on a tenant's page is right in their login too.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand` and `20270104000000_people_by_hand`.
 
 ### Tenants who have a lease already
 

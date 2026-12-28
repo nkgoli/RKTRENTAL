@@ -1,22 +1,28 @@
 'use client';
 
 import { useState } from 'react';
+import { Ask } from '@/app/(manager)/leases/Ask';
 import { LoginBadge } from '@/components/mail/LoginBadge';
 import { MailNote } from '@/components/mail/MailNote';
 import { useInvite } from '@/components/mail/useInvite';
 import { Button, Card, ConfirmDialog } from '@/components/ui';
 import type { TenantLogin } from '@/lib/auth/accounts';
+import { firstName } from '@/lib/homes/look';
 import type { MailChannel } from '@/lib/mail/channel';
-import { inviteTenantAction } from '../actions';
+import { inviteTenantAction, turnOffLoginAction } from '../actions';
 import styles from '../tenants.module.css';
 
-/** What a tenant signs in with, and the one step that gets them there. */
+/** What becomes of a lease that was sent to somebody whose login changes. */
+export const SIGN_AGAIN = 'The lease that waits for signatures has to be sent again.';
+
+/** What a tenant signs in with, the one step that gets them there, and the way back. */
 export function LoginCard({
   tenantId,
   name,
   login,
   mode,
   setUp,
+  paying,
   editHref,
 }: {
   tenantId: string;
@@ -26,6 +32,8 @@ export function LoginCard({
   mode: MailChannel['mode'];
   /** They may set emails up themselves. */
   setUp: boolean;
+  /** Their rent pays itself, as far as whoever looks may know that. */
+  paying: boolean;
   /** Where the email on file is changed. */
   editHref: string;
 }) {
@@ -42,7 +50,7 @@ export function LoginCard({
       () => setAsking(false),
     );
 
-  const action = () => {
+  const inviting = () => {
     if (active && !moved) return null;
     if (!contact || taken)
       return (
@@ -77,8 +85,35 @@ export function LoginCard({
     );
   };
 
+  const who = firstName(name);
+  const first = inviting();
+  const ending = active
+    ? {
+        label: 'Turn off login',
+        title: `Turn off ${who}’s login?`,
+        done: 'Login turned off',
+        description: `${who} is signed out and can’t sign in any more.${paying ? ' Autopay stops too.' : ''}`,
+      }
+    : {
+        label: 'Withdraw invite',
+        title: `Withdraw ${who}’s invite?`,
+        done: 'Invite withdrawn',
+        description: 'The link in the email stops working.',
+      };
+  const off = state !== 'none' && (
+    <Ask
+      {...ending}
+      description={`${ending.description}${login.signing ? ` ${SIGN_AGAIN}` : ''}`}
+      run={() => turnOffLoginAction(tenantId)}
+      failed="That did not work. Try again."
+      // The button is about to go.
+      onDone={() => document.getElementById('login')?.focus({ preventScroll: true })}
+      variant="secondary"
+    />
+  );
+
   return (
-    <Card id="login" className={styles.login}>
+    <Card id="login" className={styles.login} tabIndex={-1}>
       <div className="card-header">
         <h2>Login</h2>
         <LoginBadge login={login} />
@@ -95,7 +130,12 @@ export function LoginCard({
       {mode === 'off' && contact && !taken && (!active || moved) && (
         <p className={styles.muted}>Email isn’t set up.</p>
       )}
-      {action()}
+      {(first || off) && (
+        <div className={styles.loginActions}>
+          {first}
+          {off}
+        </div>
+      )}
       {message && (
         <p className={styles.dangerText} role="alert">
           {message}

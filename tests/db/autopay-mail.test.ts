@@ -10,6 +10,7 @@ import type { OpenChannel } from '@/lib/mail/channel';
 import { listNotices } from '@/lib/notifications/history';
 import { sendNotices } from '@/lib/notifications/run';
 import { setNotice } from '@/lib/notifications/settings';
+import { turnOffLogin } from '@/lib/tenants/login';
 import { agreed, at, autopayLandlord, due, RENT } from './autopay-landlord';
 import { d, savedMethod } from './landlord';
 import { rolledBack } from './rolled-back';
@@ -158,6 +159,27 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about autopay', 
         'Harbor Homes turned it off. From now on, you pay your rent yourself. A payment of $1,850 is still on its way.',
       );
       expect(off.body).not.toContain('If you didn’t do this');
+    }));
+
+  it('leave out the button for a tenant whose login ended with it', () =>
+    rolledBack(prisma, async (client) => {
+      const h = await landlord(client);
+      const lease = await h.alex();
+      const casey = await h.casey(lease.id);
+      const id = await h.autopay(lease);
+      const editor = { organizationId: h.organizationId, name: 'Jordan' };
+      const off = (tenantId: string) => turnOffLogin(editor, tenantId, { client, now: due });
+      // What Casey had was only a login.
+      expect(await off(casey.tenantId)).toEqual({ autopays: [] });
+      expect(await off(lease.tenantId)).toEqual({ autopays: [id] });
+      const [mail, ...others] = await h.write(due, id);
+      expect(others).toEqual([]);
+      expect(mail).toMatchObject({ kind: 'AUTOPAY', recipient: lease.email });
+      expect(mail.body).toContain('Harbor Homes turned it off. From now on, you pay your rent');
+      expect(mail.body).toContain('To answer, reply to this email.');
+      // They couldn't open anything.
+      expect(mail.body).not.toContain('https://rentals.example');
+      expect(await h.write(due)).toEqual([]);
     }));
 
   it('say what was paid, and with what', () =>

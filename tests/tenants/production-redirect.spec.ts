@@ -56,7 +56,7 @@ test('production edit and note complete without reload on an existing tenant', a
   await expect(page).toHaveURL(/\/tenants\/[^/?]+\?returnTo=/);
   await expect(page.locator('#edit-profile')).toHaveCount(0);
 
-  await page.getByLabel('Note', { exact: true }).fill(`Production note ${unique}`);
+  await page.getByLabel('Add a note').fill(`Production note ${unique}`);
   await page.getByRole('button', { name: 'Save note' }).click();
   await expect(
     page.locator('#tenant-history').getByText(`Production note ${unique}`, { exact: true }),

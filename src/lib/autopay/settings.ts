@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { recordLeaseEvents } from '@/lib/leases/events';
 import { centsToDecimal, toCents, type Cents } from '@/lib/ledger/core';
@@ -117,55 +117,76 @@ export async function setAutopay(
 }
 
 type Whose = { tenantId: string; unitId: string };
+type Editor = { organizationId: string; name: string };
 type Stopped = { autopayId: string } | null;
 
 /** What has been sent by then still arrives. Null where it wasn't on. */
 async function stop(
-  { name: actorName, organizationId }: { organizationId: string; name: string },
+  tx: Prisma.TransactionClient,
+  { name: actorName, organizationId }: Editor,
   { tenantId, unitId }: Whose,
-  { client = db, now = new Date() }: Omit<Options, 'provider'>,
+  now: Date,
   /** Their landlord does it, and not the tenant. */
   byOffice: boolean,
 ): Promise<Stopped> {
-  return client.$transaction(async (tx) => {
-    await lock(tx, `autopay:${tenantId}:${unitId}`);
-    const autopay = await tx.autopay.findFirst({
-      where: { organizationId, tenantId, unitId, stoppedAt: null },
-      select: { id: true, tenant: { select: { name: true } } },
-    });
-    if (!autopay) return null;
-    await tx.autopay.update({
-      where: { id: autopay.id },
-      data: { stoppedAt: now, stoppedByOffice: byOffice },
-    });
-    const homes = await rentedHomes(tx, organizationId, tenantId, now);
-    const home = homes.find((one) => one.unitId === unitId);
-    if (home)
-      await recordLeaseEvents(tx, organizationId, home.leaseId, [
-        {
-          kind: 'NOTE',
-          area: 'MONEY',
-          tenantId,
-          actorName,
-          message: byOffice
-            ? `Autopay of ${autopay.tenant.name} turned off`
-            : `Autopay turned off by ${actorName}`,
-        },
-      ]);
-    return { autopayId: autopay.id };
+  await lock(tx, `autopay:${tenantId}:${unitId}`);
+  const autopay = await tx.autopay.findFirst({
+    where: { organizationId, tenantId, unitId, stoppedAt: null },
+    select: { id: true, tenant: { select: { name: true } } },
   });
+  if (!autopay) return null;
+  await tx.autopay.update({
+    where: { id: autopay.id },
+    data: { stoppedAt: now, stoppedByOffice: byOffice },
+  });
+  const homes = await rentedHomes(tx, organizationId, tenantId, now);
+  const home = homes.find((one) => one.unitId === unitId);
+  if (home)
+    await recordLeaseEvents(tx, organizationId, home.leaseId, [
+      {
+        kind: 'NOTE',
+        area: 'MONEY',
+        tenantId,
+        actorName,
+        message: byOffice
+          ? `Autopay of ${autopay.tenant.name} turned off`
+          : `Autopay turned off by ${actorName}`,
+      },
+    ]);
+  return { autopayId: autopay.id };
 }
 
 /** Turns off a tenant's own. */
 export const stopAutopay = (
   { tenantId, ...tenant }: Tenant,
   unitId: string,
-  options: Omit<Options, 'provider'> = {},
-): Promise<Stopped> => stop(tenant, { tenantId, unitId }, options, false);
+  { client = db, now = new Date() }: Omit<Options, 'provider'> = {},
+): Promise<Stopped> =>
+  client.$transaction((tx) => stop(tx, tenant, { tenantId, unitId }, now, false));
 
 /** Turns off that of a tenant, for their landlord. Only they can turn it on again. */
 export const stopAutopayOf = (
-  editor: { organizationId: string; name: string },
+  editor: Editor,
   whose: Whose,
-  options: Omit<Options, 'provider'> = {},
-): Promise<Stopped> => stop(editor, whose, options, true);
+  { client = db, now = new Date() }: Omit<Options, 'provider'> = {},
+): Promise<Stopped> => client.$transaction((tx) => stop(tx, editor, whose, now, true));
+
+/** The same for every home they have it on for, as part of something else. */
+export async function stopEveryAutopayOf(
+  tx: Prisma.TransactionClient,
+  editor: Editor,
+  tenantId: string,
+  now: Date,
+): Promise<string[]> {
+  const on = await tx.autopay.findMany({
+    where: { organizationId: editor.organizationId, tenantId, stoppedAt: null },
+    orderBy: { unitId: 'asc' },
+    select: { unitId: true },
+  });
+  const stopped: string[] = [];
+  for (const { unitId } of on) {
+    const one = await stop(tx, editor, { tenantId, unitId }, now, true);
+    if (one) stopped.push(one.autopayId);
+  }
+  return stopped;
+}

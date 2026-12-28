@@ -8,6 +8,7 @@ import { connect } from '@/lib/db/connect';
 import type { OpenChannel } from '@/lib/mail/channel';
 import { inviteOwner, listOwnerRows, removeOwner, saveOwner } from '@/lib/owners/service';
 import { propertiesDb } from '@/lib/properties/data';
+import { turnOffLogin } from '@/lib/tenants/login';
 import { rolledBack } from './rolled-back';
 
 const HOUR = 3_600_000;
@@ -219,6 +220,17 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('owners in PostgreSQL', 
     }
     expect(await o.row(olive.id)).toMatchObject({ name: 'Olive', email: o.at('olive') });
     expect(await o.rows()).toHaveLength(1);
+    // Nor with a tenant, as long as they have a login.
+    const { id: userId, email } = await o.user('tess', 'TENANT', 'scrypt$hash');
+    const { organizationId } = o;
+    const tess = await client.tenant.create({
+      data: { organizationId, name: 'Tess', email, userId },
+    });
+    const attempt = o.save(olive.id, 'Olive', email);
+    await expect(attempt).rejects.toThrow('tess already uses this email.');
+    await turnOffLogin({ organizationId, name: 'Jordan' }, tess.id, { client });
+    expect(await o.save(olive.id, 'Olive', email)).toMatchObject({ id: olive.id });
+    expect(await o.save(olive.id, 'Olive', o.at('olive'))).toMatchObject({ id: olive.id });
     // With another landlord, the same person is somebody else.
     const elsewhere = await office();
     const other = await elsewhere.save(null, 'Olive Oakes', o.at('olive'));

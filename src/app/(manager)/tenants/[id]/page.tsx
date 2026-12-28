@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Fragment } from 'react';
 import { FileMenu } from '@/components/files/FileMenu';
 import { statusTones } from '@/components/maintenance/editor-view';
+import { loadReminderChannels } from '@/components/notifications/server';
 import { StopAutopay } from '@/components/payments/LeaseSettings';
 import { paymentPill, toPaymentView } from '@/components/payments/ledger-view';
 import { PaymentMenu, RefundEdit } from '@/components/payments/PaymentMenu';
@@ -25,7 +26,7 @@ import { requireArea } from '@/lib/auth/access';
 import { may, mayOpen } from '@/lib/auth/areas';
 import { tenantLogin } from '@/lib/auth/accounts';
 import { inShort, tenantAutopays } from '@/lib/autopay/office';
-import { autopayStatus } from '@/lib/homes/look';
+import { autopayStatus, firstName } from '@/lib/homes/look';
 import { ensureRentCharges } from '@/lib/ledger';
 import { payableLeases } from '@/lib/ledger/received';
 import { spanLabel } from '@/lib/ledger/statement';
@@ -47,6 +48,7 @@ import { listedFor } from '@/lib/storage/lists';
 import { formatBytes, formatDate, formatMoney, initials } from '@/lib/tenants/format';
 import { lastHome, stayOf, whileOn } from '@/lib/tenants/own-leases';
 import { organizationTenants, type TenantDetail } from '@/lib/tenants/queries';
+import { reminderWays } from '@/lib/tenants/reminders';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/tenants/status';
 import { EditLastDay, ReopenLease } from '../../leases/Ended';
 import { PersonButton } from '../../leases/PeopleDialogs';
@@ -57,6 +59,9 @@ import { PaymentHistory } from '../PaymentHistory';
 import { JumpLinks } from '@/components/ui/Tabs';
 import { NoticeToast } from '@/components/ui/Toast';
 import { LoginCard } from './LoginCard';
+import { NoteMenu } from './NoteMenu';
+import { ReminderSettings } from './ReminderSettings';
+import { TenantActions } from './TenantActions';
 import { Timeline } from './Timeline';
 import styles from '../tenants.module.css';
 import { unitName, wholeDays } from '@/lib/properties/format';
@@ -87,10 +92,17 @@ function unitLabel(lease: TenantDetail['leases'][number]) {
   return unit.isImplicit ? unit.property.name : `${unit.property.name} · ${unitName(unit.number)}`;
 }
 
+type Event = {
+  at: Date;
+  title: string;
+  meta: string;
+  note?: TenantDetail['tenant']['notes'][number];
+};
+
 function history(detail: TenantDetail) {
-  const events: { at: Date; title: string; meta: string }[] = [];
+  const events: Event[] = [];
   for (const note of detail.tenant.notes) {
-    events.push({ at: note.createdAt, title: note.body, meta: `Note · ${note.authorName}` });
+    events.push({ at: note.createdAt, title: note.body, meta: `Note · ${note.authorName}`, note });
   }
   for (const lease of detail.leases) {
     if (lease.noticeGivenAt && whileOn(lease, lease.noticeGivenAt)) {
@@ -239,9 +251,10 @@ export default async function TenantDetailPage({
   const documentCount = docLeases.reduce((count, lease) => count + lease.documents.length, 0);
   // Of a lease that runs, with others on it: they can have left it alone, or come later than those.
   const shared = activeLease ?? (left?.leftOn ? left : undefined);
-  const [login, channel, repairs, autopays, ending, people] = await Promise.all([
+  const [login, channel, channels, repairs, autopays, ending, people] = await Promise.all([
     tenantLogin(session.organizationId, tenant.id),
     sessionChannel(session),
+    money ? loadReminderChannels(session.organizationId) : null,
     fixes ? listTenantRequests(session.organizationId, tenant.id, REPAIRS + 1) : [],
     money
       ? tenantAutopays(session.organizationId, now, {
@@ -261,6 +274,7 @@ export default async function TenantDetailPage({
     (one) => one.tenantId === tenant.id && one.unitId === activeLease?.unitId,
   );
   const autopay = own && inShort(own);
+  const reminders = channels && reminderWays(tenant, channels);
   const leaving = activeLease ? leavingDates(activeLease, now) : null;
   const events = history(detail);
 
@@ -293,6 +307,7 @@ export default async function TenantDetailPage({
       {error && <Alert tone="error">{error}</Alert>}
       {(raw.notice === 'added' ||
         raw.notice === 'updated' ||
+        raw.notice === 'merged' ||
         raw.notice === 'lease-updated' ||
         noteAdded) && (
         <NoticeToast
@@ -301,9 +316,11 @@ export default async function TenantDetailPage({
               ? `${tenant.name} added.`
               : raw.notice === 'updated'
                 ? 'Tenant profile updated.'
-                : noteAdded
-                  ? 'Note added.'
-                  : 'Lease updated.'
+                : raw.notice === 'merged'
+                  ? 'Tenants merged.'
+                  : noteAdded
+                    ? 'Note added.'
+                    : 'Lease updated.'
           }
           params={['notice', 'note']}
         />
@@ -817,8 +834,13 @@ export default async function TenantDetailPage({
               login={login}
               mode={channel.mode}
               setUp={mayOpen(session, '/integrations')}
+              paying={autopays.some((one) => one.tenantId === tenant.id)}
               editHref={`${profileHref}&edit=1#edit-profile`}
             />
+          )}
+
+          {(reminders?.email || reminders?.text) && (
+            <ReminderSettings tenantId={tenant.id} who={firstName(tenant.name)} {...reminders} />
           )}
 
           {repairing && (
@@ -875,12 +897,15 @@ export default async function TenantDetailPage({
               <p className={styles.muted}>No activity yet.</p>
             ) : (
               <Timeline
-                entries={events.map((event, i) => (
-                  <li key={i}>
-                    <strong>{event.title}</strong>
-                    <small>
-                      <Dots items={[formatDate(event.at), event.meta]} />
-                    </small>
+                entries={events.map(({ at, title, meta, note }, i) => (
+                  <li key={note?.id ?? i}>
+                    <div>
+                      <strong>{title}</strong>
+                      <small>
+                        <Dots items={[formatDate(at), meta, note?.editedAt && 'Edited']} />
+                      </small>
+                    </div>
+                    {note && <NoteMenu tenantId={tenant.id} id={note.id} text={note.body} />}
                   </li>
                 ))}
               />
@@ -888,6 +913,8 @@ export default async function TenantDetailPage({
           </Card>
         </div>
       </div>
+
+      <TenantActions id={tenant.id} name={tenant.name} returnTo={returnTo} />
     </div>
   );
 }

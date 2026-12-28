@@ -10,7 +10,7 @@ Promotion creates no lease, occupancy, charge, document, screening consent or no
 
 - No matching email in the organization: create one tenant and atomically save the association.
 - One match, ignoring case and surrounding whitespace: show its current name, email, phone and profile link. The manager must confirm **Use existing tenant**. Linking never overwrites its details, preferences or history, even when the applicant name differs.
-- Multiple legacy matches: stop with a duplicate-contact message and tenant-directory link. No arbitrary match, automatic merge or destructive cleanup occurs.
+- Multiple legacy matches: stop with a duplicate-contact message and tenant-directory link. No arbitrary match or automatic merge occurs. A manager makes one of them with **Merge tenant** on a tenant's page, and then promotes the applicant.
 - A stale or foreign confirmation ID is rejected. After promotion, repeat/concurrent requests return the saved tenant ID and preserve the original promotion audit, regardless of subsequent contact edits.
 
 `POST /api/applications/[id]/promote` takes `{}` or `{ "existingTenantId": "…" }`. It requires a current authenticated manager, same-origin JSON, and organization-scoped `APPROVED` application. Unknown input fields are rejected. The application ID cannot be used to read or promote another organization's applicant. Invitation creation, draft save, submission, review and decline never invoke promotion.

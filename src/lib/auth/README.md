@@ -31,6 +31,8 @@ An emailed link opens the account of a tenant, an owner or somebody on the team,
 - `inviteTenant` emails the link to choose a password. Sending a lease does the same as part of the lease email (`src/lib/esign/notify.ts`), for the owner too.
 - `/welcome/[token]` sets the password, signs the person in and goes to the lease that waits for them. Opening the page changes nothing, so a mail scanner can't use the link up.
 - `tenantLogin` is what the tenant's page shows: no login, invited or active.
+- `turnOffLogin` (`src/lib/tenants/login.ts`) takes a tenant's login or invite away and stops their autopay. The account stays without a tenant and without a password, because what they signed names it. That signs them out at once and ends every link. The next invite opens the same account again, and `signsInWith` frees its email when somebody who isn't a tenant needs it.
+- When two tenants become one (`src/lib/tenants/merge.ts`), the account with a password goes on, that of the chosen one first (`mergedLogin`). The other is deleted, or kept without a password where it signed something.
 - Helpers and further managers are invited when they are added to the team (`inviteMember`). A helper without areas is let in nowhere.
 - Owners are accounts from the start, because a lease is signed with one. `src/lib/owners/service.ts` adds, changes, invites and removes them. A changed name or phone leaves their sessions and links alone; a new email takes their password away.
 

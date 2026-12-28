@@ -23,6 +23,7 @@ import {
   saveMember,
 } from '@/lib/team/service';
 import type { MemberInput } from '@/lib/team/validation';
+import { turnOffLogin } from '@/lib/tenants/login';
 import { rolledBack } from './rolled-back';
 
 const channel: OpenChannel = {
@@ -94,6 +95,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the team in PostgreSQL'
       at,
       as,
       user,
+      /** Somebody who rents a home and has a login. */
+      tenant: async (name: string) => {
+        const { id: userId, email } = await user(name, 'TENANT');
+        const data = { organizationId, name, email, userId };
+        return { ...(await client.tenant.create({ data })), userId };
+      },
       property,
       jordan,
       save,
@@ -261,7 +268,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the team in PostgreSQL'
 
   check('never shares an email with a tenant or somebody else on it', async () => {
     const o = await office();
-    await o.user('Tess', 'TENANT');
+    await o.tenant('Tess');
     const robin = await o.save(null, 'Robin', ['MONEY']);
     for (const id of [null, robin.id])
       for (const name of ['Tess', 'Jordan']) {
@@ -276,6 +283,26 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the team in PostgreSQL'
     await elsewhere.save(null, 'Robin', ['REPAIRS'], { email: o.at('Robin') });
     const accounts = await usersWith(o.at('Robin'), client);
     expect(accounts.map(({ areas }) => areas)).toEqual([['MONEY'], ['REPAIRS']]);
+  });
+
+  check('takes over the email of a tenant whose login was turned off', async () => {
+    const o = await office();
+    const tess = await o.tenant('Tess');
+    await turnOffLogin({ organizationId: o.organizationId, name: 'Jordan' }, tess.id, { client });
+    // Some that no tenant has any more kept their password.
+    await client.user.update({
+      where: { id: tess.userId },
+      data: { passwordHash: 'scrypt$hash' },
+    });
+    const { id } = await o.save(null, 'Tess', ['MONEY']);
+    expect(id).not.toBe(tess.userId);
+    // What was signed with it keeps its account, which opens nothing.
+    expect(await o.stored(tess.userId)).toMatchObject({
+      ...{ role: 'TENANT', name: 'Tess', passwordHash: null },
+      email: `${tess.userId}@removed.invalid`,
+    });
+    const accounts = await usersWith(o.at('Tess'), client);
+    expect(accounts.map(({ role }) => role)).toEqual(['HELPER']);
   });
 
   check('takes an owner in with the login they have, once they get everything', async () => {

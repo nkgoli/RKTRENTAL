@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
+import type { Channel } from './reminder-content';
 
 type Person = Pick<AuthSession, 'organizationId' | 'subjectId'>;
 
@@ -34,4 +35,22 @@ export async function setEmailNotices(
       data: { emailRemindersEnabled: on },
     }),
   ]);
+}
+
+/**
+ * Whether a tenant is reminded of rent this way, as their landlord sets it. Emails they turned off
+ * themselves stay off all the same. False when there is no such tenant.
+ */
+export async function setReminders(
+  organizationId: string,
+  tenantId: string,
+  channel: Channel,
+  on: boolean,
+  client: PrismaClient = db,
+): Promise<boolean> {
+  const { count } = await client.tenant.updateMany({
+    where: { id: tenantId, organizationId },
+    data: channel === 'SMS' ? { smsRemindersEnabled: on } : { emailRemindersEnabled: on },
+  });
+  return count > 0;
 }

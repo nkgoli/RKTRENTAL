@@ -189,6 +189,11 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.loginActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .rent {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -255,10 +260,26 @@
   border-left: 2px solid var(--rr-border);
   list-style: none;
 }
+.timeline li {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.timeline li > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .timeline strong {
   display: block;
   font-size: 13px;
   font-weight: 500;
+  white-space: pre-line;
+}
+/* Beside the first line, and no taller than that. */
+.noteMenu {
+  flex: none;
+  margin: -8px -9px -8px 0;
 }
 .timelineToggle {
   margin: 12px 0 -8px calc(-1 * var(--btn-edge));

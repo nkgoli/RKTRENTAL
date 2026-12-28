@@ -10,6 +10,7 @@ import {
   toCents,
 } from '@/lib/ledger/core';
 import type { Prisma } from '@prisma/client';
+import { textTo } from '@/lib/phone';
 import { overdueReminderMessage } from './messages';
 import { z } from '@/lib/zod';
 
@@ -147,10 +148,11 @@ export function reminderContent(lease: ReminderLease, channel: Channel, now: Dat
   // Nobody is written to about nothing.
   const tenants = amountCents > 0 ? [...lease.tenants] : [];
   for (const { tenant } of tenants.sort((a, b) => a.tenantId.localeCompare(b.tenantId))) {
+    const phone = (tenant.phone || tenant.user?.phone || '').trim();
     const recipient =
       channel === 'EMAIL'
         ? (tenant.email || tenant.user?.email || '').trim().toLowerCase()
-        : (tenant.phone || tenant.user?.phone || '').trim();
+        : (textTo(phone) ?? phone);
     const optedIn =
       channel === 'EMAIL'
         ? tenant.emailRemindersEnabled && tenant.user?.emailNotificationsEnabled !== false

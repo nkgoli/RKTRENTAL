@@ -611,6 +611,12 @@ describe('emails about autopay', () => {
       'Harbor Homes turned it off. From now on, you pay your rent yourself.',
     ]);
     expect(byLandlord).not.toHaveProperty('note');
+    expect(byLandlord.action).toMatchObject({ label: 'See payments' });
+    // Their login can have gone with it. A button would lead nowhere then.
+    const apart = autopayOffMail({ ...reader, origin: null, byLandlord: true, ended: false });
+    expect(apart.text).toEqual(byLandlord.text);
+    expect(apart.note).toBe('To answer, reply to this email.');
+    expect(apart).not.toHaveProperty('action');
   });
 
   it('say what it pays, paid and couldn’t get', () => {

@@ -414,7 +414,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       });
       await db.tenant.update({
         where: { id: second.id },
-        data: { phone: '(500) 555-0007', email: 'bad\r\nBcc: someone' },
+        data: { phone: '555-0007', email: 'bad\r\nBcc: someone' },
       });
       await expect(s.preview(actor, lease.id, 'SMS')).rejects.toMatchObject({
         code: 'NO_ELIGIBLE_RECIPIENTS',

@@ -198,6 +198,16 @@ keepsLandlordsApart([
     addNoteAction: {
       send: (of) => [of.tenant.tess, { errors: {} }, form({ body: 'Has a cat' })],
     },
+    saveNoteAction: { send: (of) => [of.tenant.tess, of.note, form({ body: 'Has a cat' })] },
+    deleteNoteAction: { send: (of) => [of.tenant.tess, of.note] },
+    turnOffLoginAction: { send: (of) => [of.tenant.tess] },
+    loadTenantRemovalAction: { send: (of) => [of.tenant.tess], tells: /1 lease/ },
+    deleteTenantAction: [
+      { send: (of) => [of.tenant.lone, []] },
+      { send: (of) => [of.tenant.tess, []], tells: /1 lease/ },
+    ],
+    loadMergeChoicesAction: { send: (of) => [of.tenant.lone] },
+    mergeTenantAction: { send: (of) => [of.tenant.lone, form({ into: of.tenant.tess })] },
     inviteTenantAction: [
       { send: (of) => [of.tenant.lone] },
       { send: (of) => [of.tenant.lone, true] },

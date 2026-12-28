@@ -54,7 +54,6 @@ export function AddNoteForm({
           name="body"
           aria-invalid={Boolean(state.errors.body)}
           aria-describedby={state.errors.body ? 'note-body-error' : undefined}
-          aria-label="Note"
           rows={3}
           maxLength={2000}
           placeholder="Called about the parking permit…"

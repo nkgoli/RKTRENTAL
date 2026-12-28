@@ -178,6 +178,10 @@ keepsLandlordsApart([
     dispatchReminder: { by: [], send: (of) => [of.preview, KEY] },
     reminderHistory: { send: (of) => [of.lease.neighbor] },
     reconcileReminder: { send: (of) => [of.attempt] },
+    setRemindersAction: [
+      { send: (of) => [of.tenant.tess, 'EMAIL', false] },
+      { send: (of) => [of.tenant.tess, 'SMS', false] },
+    ],
   }),
   suite(
     'notifications/automatic',

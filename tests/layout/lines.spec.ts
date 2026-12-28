@@ -118,6 +118,20 @@ const misplaced = (page: Page) =>
     return found;
   });
 
+/** Fields that a phone would zoom in on once they are tapped. */
+const tooSmall = (page: Page) =>
+  page.evaluate(() =>
+    [
+      ...document.querySelectorAll<HTMLInputElement>(
+        'input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select, textarea',
+      ),
+    ]
+      .filter(
+        (field) => field.checkVisibility() && parseFloat(getComputedStyle(field).fontSize) < 16,
+      )
+      .map((field) => field.name || field.id || field.outerHTML.slice(0, 80)),
+  );
+
 /** A tenant's page is one column: what in it doesn't begin on its left line or passes its right one. */
 const outOfColumn = (page: Page) =>
   page.evaluate(() => {
@@ -147,23 +161,29 @@ const outOfColumn = (page: Page) =>
 
 for (const [role, paths] of Object.entries(PAGES))
   for (const width of [1280, 820, 390])
-    test(`cards and tables of the ${role}'s pages line up at ${width}px`, async ({ page }) => {
-      test.setTimeout(150_000);
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto('/sign-in');
-      const [email, password] = LOGINS[role];
-      await page.getByLabel('Email address').fill(email);
-      await page.getByLabel('Password').fill(password);
-      await page.getByRole('button', { name: 'Sign in' }).click();
-      await expect(page).toHaveURL(role === 'tenant' ? /\/home$/ : /\/dashboard$/);
-      for (const path of paths)
-        await test.step(path, async () => {
-          await page.goto(path);
-          await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-          // What stands there while a page loads is always in line.
-          await expect(page.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0);
-          await expect.poll(() => misplaced(page), { message: path }).toEqual([]);
-          if (role === 'tenant')
-            await expect.poll(() => outOfColumn(page), { message: path }).toEqual([]);
-        });
+    test.describe(`${role} at ${width}px`, () => {
+      // Tablets and phones are touched: there are no small fields and buttons on them.
+      const touched = width < 1024;
+      test.use({ viewport: { width, height: 900 }, hasTouch: touched, isMobile: touched });
+
+      test(`cards and tables of the ${role}'s pages line up at ${width}px`, async ({ page }) => {
+        test.setTimeout(150_000);
+        await page.goto('/sign-in');
+        const [email, password] = LOGINS[role];
+        await page.getByLabel('Email address').fill(email);
+        await page.getByLabel('Password').fill(password);
+        await page.getByRole('button', { name: 'Sign in' }).click();
+        await expect(page).toHaveURL(role === 'tenant' ? /\/home$/ : /\/dashboard$/);
+        for (const path of paths)
+          await test.step(path, async () => {
+            await page.goto(path);
+            await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+            // What stands there while a page loads is always in line.
+            await expect(page.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0);
+            await expect.poll(() => misplaced(page), { message: path }).toEqual([]);
+            if (touched) expect(await tooSmall(page), path).toEqual([]);
+            if (role === 'tenant')
+              await expect.poll(() => outOfColumn(page), { message: path }).toEqual([]);
+          });
+      });
     });

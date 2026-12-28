@@ -83,6 +83,7 @@ const NOTICES: Record<string, string> = {
   screening: 'Screening request sent.',
   report: 'Report saved.',
   removed: 'Report removed.',
+  uninvited: 'Invitation withdrawn.',
 };
 /** About as many rows as stand beside one applicant. */
 const LIST_SIZE = 7;

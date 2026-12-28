@@ -383,7 +383,7 @@ const INVITED: Record<Invited['state'], string> = {
   sent: 'Sent',
   unsent: 'Not sent',
   failed: 'Email failed',
-  unknown: 'Not confirmed',
+  unknown: 'Email unconfirmed',
   expired: 'Expired',
 };
 

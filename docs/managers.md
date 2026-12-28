@@ -147,12 +147,14 @@ name, your company and the number your tenants can call from their home page.
   does it sooner.
 - **Finding tenants** — open the home in Leasing. Whoever saw your listing
   applies there, and **Invite** emails somebody you know already a link to
-  apply. **Add application**, under **⋯**, writes down one that came on paper or
-  by phone. Applicants stand side by side; what falls short of **Your
-  rules** is red. **Report** takes a screening report you got outside the app,
-  once they have agreed to one. **Choose** whoever moves in, several if they
-  move in together, then **Write lease**. Nobody is emailed until the lease is
-  sent.
+  apply. **⋯** on an invitation’s page corrects or withdraws it until they
+  apply. With another address or home it has a new link, which you send from
+  there. **Add application**, under **⋯** beside the home, writes down one that
+  came on paper or by phone. Applicants stand side by side; what falls short of
+  **Your rules** is red. **Report** takes a screening report you got outside the
+  app, once they have agreed to one. **Choose** whoever moves in, several if
+  they move in together, then **Write lease**. Nobody is emailed until the lease
+  is sent.
 - **Declining somebody** — press **Decline** below an applicant and pick the
   reasons. The letter beside them says what they will read, and goes out by
   email if you want. Once you have a screening report on them, it has the notice
@@ -161,10 +163,11 @@ name, your company and the number your tenants can call from their home page.
   has the score too. For a home in Washington it follows that state’s form. Once
   the lease is signed, whoever else applied waits under **Not chosen**, and
   **Decline all** writes to all of them. **Reopen**, under **⋯** on
-  **Applications**, takes a no back, but doesn’t tell them. Asking
-  for a larger deposit, a co-signer or a higher rent because of a report needs a
-  notice too, and the app doesn’t write that one. Some states and cities also
-  limit what you may hold against somebody. This is no legal advice.
+  **Applications**, takes a no back, but doesn’t tell them. Whoever you said no
+  to can be invited again. Asking for a larger deposit, a co-signer or a higher
+  rent because of a report needs a notice too, and the app doesn’t write that
+  one. Some states and cities also limit what you may hold against somebody.
+  This is no legal advice.
 - **Renewing** — open the home under **To renew**, enter the new rent and press
   **Send offer**. The tenants agree or decline in the app. If they told you
   instead, press **Agreed** or **Declined**. After that, **Write lease** has

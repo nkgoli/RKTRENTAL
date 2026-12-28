@@ -27,8 +27,8 @@ export function InvitationDelivery({
   expired,
   submitted,
   archived,
-  blocked,
-  latestStatus,
+  tried,
+  mails,
 }: {
   id: string;
   generation: number;
@@ -38,8 +38,10 @@ export function InvitationDelivery({
   submitted: boolean;
   /** The property takes no more applications, and its links no longer open. */
   archived: boolean;
-  blocked: boolean;
-  latestStatus?: string;
+  /** An email with this link was sent, or was to be. */
+  tried: boolean;
+  /** Whether there is a mail server to send it. */
+  mails: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -81,16 +83,16 @@ export function InvitationDelivery({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={busy || blocked}
+            disabled={busy}
             onClick={() => send('renew')}
           >
-            {busy ? 'Renewing…' : 'Renew expired link'}
+            {busy ? 'Renewing…' : 'Renew link'}
           </button>
         ) : (
           <>
             <button
               type="button"
-              className="btn btn-secondary"
+              className={`btn btn-${mails ? 'secondary' : 'primary'}`}
               disabled={!link}
               onClick={async () => {
                 if (await copyText(link!)) setCopied(true);
@@ -99,31 +101,20 @@ export function InvitationDelivery({
             >
               Copy link
             </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || blocked || !link}
-              onClick={() => send('send')}
-            >
-              {busy
-                ? 'Recording email attempt…'
-                : latestStatus === 'FAILED' || latestStatus === 'UNCONFIGURED'
-                  ? 'Retry email'
-                  : latestStatus === 'MOCK_RECORDED' || latestStatus === 'ACCEPTED'
-                    ? 'Resend invitation email'
-                    : 'Send invitation email'}
-            </button>
+            {mails && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy || !link}
+                onClick={() => send('send')}
+              >
+                {busy ? 'Sending…' : tried ? 'Send again' : 'Send email'}
+              </button>
+            )}
           </>
         )}
       </div>
       {copied && <p role="status">Link copied.</p>}
-      {blocked && (
-        <p className={styles.notice}>
-          {expired
-            ? 'Email outcome unknown, so this link can’t be renewed. Ask your administrator to check the email provider.'
-            : 'Email outcome unknown, so retries are blocked to avoid duplicates. You can still copy the link.'}
-        </p>
-      )}
       {error && (
         <p role="alert" className={styles.error}>
           {error}

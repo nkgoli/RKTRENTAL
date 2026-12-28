@@ -191,6 +191,10 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   enters one, changes it, marks it `WITHDRAWN` and opens one again that was declined or withdrawn.
   One that goes to another home takes its household along, and whoever is chosen at either home is
   measured again. `removal.ts` deletes one, unless a letter went out or a tenant came of it.
+- An invitation can be corrected or withdrawn until they apply
+  (`src/lib/applications/invitations.ts`, see [Applicant
+  invitations](../applications/invitations.md)). After a no, or once they withdrew, the same person
+  can be invited again.
 - `decline` (`src/lib/screening/decline.ts`) tells somebody no, at any time before a decision. The
   reasons and all that the letter says are stored with it (`Application.declineLetter`), so it still
   reads the same when the rules, the home or the report are different. As long as it hasn't gone
@@ -392,10 +396,13 @@ They are drawn for a phone and stay one column on a larger screen.
 
 ## Checks
 
-`tests/today`, `tests/homes`, `tests/maintenance`, `tests/money`, `tests/leasing`, `tests/applications`, `tests/listings`, `tests/condition`, `tests/deposits`,
-`tests/rules`, `tests/messages`, `tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,applications-by-hand,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
-and the browser tests `tests/{today,homes,maintenance,money,leasing,applications,listings,condition,deposits,rules,messages,team,lease-create,lease-templates}/*.spec.ts`,
-which run at 1440 px and at 390 px. The tenant's pages have `tests/{tenant-portal,tenant-pay,tenant-repairs}`,
-and `tests/layout/lines.spec.ts` measures at three widths that everything on them stands on the same
-two lines.
+`tests/today`, `tests/homes`, `tests/maintenance`, `tests/money`, `tests/leasing`,
+`tests/applications`, `tests/listings`, `tests/condition`, `tests/deposits`, `tests/rules`,
+`tests/messages`, `tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`,
+`tests/shell`, `tests/find`, `tests/look`,
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,applications-by-hand,invitations-by-hand,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
+and the browser tests
+`tests/{today,homes,maintenance,money,leasing,applications,listings,condition,deposits,rules,messages,team,lease-create,lease-templates}/*.spec.ts`,
+which run at 1440 px and at 390 px. The tenant's pages have
+`tests/{tenant-portal,tenant-pay,tenant-repairs}`, and `tests/layout/lines.spec.ts` measures at
+three widths that everything on them stands on the same two lines.

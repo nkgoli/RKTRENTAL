@@ -208,4 +208,102 @@ for (const [width, height] of [
         'They were emailed that they were declined. Let them know.',
       );
     });
+
+    test('an invitation to the wrong address, put right and taken back', async ({
+      page,
+      browser,
+    }) => {
+      const home = await office(db);
+      const { organizationId, propertyId, vacant } = home;
+      const scope = `propertyId=${propertyId}&unitId=${vacant}`;
+      await signInTo(page, `/applications/send?${scope}`, home.email, PASSWORD);
+      await page.waitForLoadState('networkidle');
+      const typing = (name: string) => page.getByRole('textbox', { name });
+      await typing('Full name').fill('Iris Novak');
+      await typing('Email').fill('irsi@example.test');
+      await button(page, 'Send invitation').click();
+      await expect(page).toHaveURL(/\/applications\/invitations\/[^/]+$/);
+      await page.waitForLoadState('networkidle');
+      // It is called by how far they are.
+      const status = page.locator('[aria-labelledby="invitation-status-title"]');
+      await expect(status.getByRole('heading', { name: 'Awaiting applicant' })).toBeVisible();
+      const link = async () =>
+        new URL(await status.getByLabel('Private application link').inputValue()).pathname;
+      await expect(status).toContainText('Kept, not sent');
+      await expect(button(status, 'Send again')).toBeEnabled();
+      await check(page);
+
+      // Somebody who has the link needs no sign-in for it.
+      const theirs = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const phone = await theirs.newPage();
+      const shows = async (path: string, title: string) => {
+        await phone.goto(path);
+        await expect(phone.getByRole('heading', { name: title })).toBeVisible();
+      };
+      const first = await link();
+      await shows(first, 'Rental application');
+      await phone.waitForLoadState('networkidle');
+      await phone.getByRole('textbox', { name: 'Phone' }).fill('(512) 555-0199');
+      await button(phone, 'Save draft').click();
+      await expect(phone.getByText('Draft saved. This link opens it again.')).toBeVisible();
+
+      // Another home: what they filled in stays, but the old link is about the old home.
+      const menu = 'More about Iris Novak';
+      const editing = asked(page, 'Edit invitation');
+      await page.reload();
+      await page.waitForLoadState('networkidle');
+      await expect(status.getByRole('heading', { name: 'Draft saved' })).toBeVisible();
+      await choose(page, menu, 'Edit invitation');
+      await editing.getByLabel('Home').selectOption({ label: 'Maple Court 2B' });
+      await expect(editing).not.toContainText('is deleted');
+      await button(editing, 'Save').click();
+      await told(page, 'Saved. Send them the new link.');
+      await expect(
+        page.getByText('Apply for Maple Court · Unit 2B', { exact: true }),
+      ).toBeVisible();
+      await expect(status).toContainText('Not sent yet');
+      await shows(first, 'This invitation is unavailable');
+      const second = await link();
+      expect(second).not.toBe(first);
+      await shows(second, 'Rental application');
+      await expect(phone.getByRole('textbox', { name: 'Phone' })).toHaveValue('(512) 555-0199');
+
+      // Another address: nobody else reads what was filled in.
+      await choose(page, menu, 'Edit invitation');
+      await editing.getByLabel('Email').fill('iris');
+      await button(editing, 'Save').click();
+      await expect(editing).toContainText('Enter a valid email address.');
+      await expect(editing.getByLabel('Email')).toBeFocused();
+      await check(page);
+      await editing.getByLabel('Email').fill('iris@example.test');
+      await expect(editing).toContainText('What they have filled in is deleted.');
+      await button(editing, 'Save').click();
+      await told(page, 'Saved. Send them the new link.');
+      await shows(second, 'This invitation is unavailable');
+      const third = await link();
+      await shows(third, 'Rental application');
+      await expect(phone.getByRole('textbox', { name: 'Phone' })).toHaveValue('');
+      await expect(phone.getByRole('textbox', { name: 'Email' })).toHaveValue('iris@example.test');
+      await button(status, 'Send email').click();
+      await expect(button(status, 'Send again')).toBeVisible();
+      await status.getByText('Emails', { exact: true }).click();
+      await expect(status.getByRole('listitem')).toHaveText([/^Kept, not sent/, /Old link$/]);
+      await check(page);
+
+      // Taken back altogether.
+      await page.waitForLoadState('networkidle');
+      await choose(page, menu, 'Withdraw invitation');
+      const withdraw = asked(page, 'Withdraw Iris Novak’s invitation?');
+      await expect(withdraw).toContainText('Their link stops working.');
+      await expect(withdraw).not.toContainText('deleted');
+      await check(page);
+      await button(withdraw, 'Withdraw invitation').click();
+      await told(page, 'Invitation withdrawn.');
+      await expect(page).toHaveURL(/\/applications\?propertyId=[^&]+&unitId=[^&]+$/);
+      await expect(page.getByRole('main')).not.toContainText('Iris Novak');
+      await shows(third, 'This invitation is unavailable');
+      await theirs.close();
+      const count = () => db.applicationInvitation.count({ where: { organizationId } });
+      expect(await count()).toBe(0);
+    });
   });

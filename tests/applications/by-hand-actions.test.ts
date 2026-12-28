@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationError } from '@/lib/applications/error';
+import { InviteError } from '@/lib/leasing/invite';
 import { ScreeningError } from '@/lib/screening/review';
 
 const mocks = vi.hoisted(() => ({
   ...{ area: vi.fn(), homes: vi.fn(), add: vi.fn(), change: vi.fn(), withdraw: vi.fn() },
   ...{ reopen: vi.fn(), removal: vi.fn(), erase: vi.fn(), report: vi.fn(), unreport: vi.fn() },
+  ...{ correct: vi.fn(), uninvite: vi.fn() },
 }));
 vi.mock('@/lib/auth/access', () => ({ requireArea: mocks.area }));
 vi.mock('@/lib/applications/homes', () => ({ homesToLet: mocks.homes }));
@@ -17,6 +19,11 @@ vi.mock('@/lib/applications/change', () => ({
 vi.mock('@/lib/applications/removal', () => ({
   loadApplicationRemoval: mocks.removal,
   deleteApplication: mocks.erase,
+}));
+vi.mock('@/lib/leasing/invite', async (original) => ({
+  ...(await original<typeof import('@/lib/leasing/invite')>()),
+  correctInvite: mocks.correct,
+  withdrawInvite: mocks.uninvite,
 }));
 vi.mock('@/lib/screening/review', async (original) => ({
   ...(await original<typeof import('@/lib/screening/review')>()),
@@ -31,8 +38,10 @@ const {
   removeReportAction,
   reopenAction,
   saveApplicationAction,
+  saveInvitationAction,
   saveReportAction,
   withdrawAction,
+  withdrawInvitationAction,
 } = await import('@/app/(manager)/leasing/actions');
 
 const session = { organizationId: 'org', subjectId: 'me', role: 'HELPER', areas: ['LEASING'] };
@@ -62,9 +71,11 @@ it('asks whether applicants are somebody’s work before anything else', async (
     () => deleteApplicationAction('rosa', []),
     () => saveReportAction('rosa', typed()),
     () => removeReportAction('rosa'),
+    () => saveInvitationAction('iris', typed()),
+    () => withdrawInvitationAction('iris'),
   ])
     await expect(run()).rejects.toMatchObject({ message: 'not theirs' });
-  expect(mocks.area.mock.calls).toEqual(Array(9).fill(['LEASING']));
+  expect(mocks.area.mock.calls).toEqual(Array(11).fill(['LEASING']));
   for (const [name, work] of Object.entries(mocks))
     if (name !== 'area') expect(work, name).not.toHaveBeenCalled();
 });
@@ -150,4 +161,42 @@ it('deletes only what the question named', async () => {
   // Whoever writes to the server by themselves can send anything.
   await deleteApplicationAction('rosa', 'all of it' as never);
   expect(mocks.erase).toHaveBeenLastCalledWith('org', 'rosa', []);
+});
+
+describe('an invitation', () => {
+  const iris = () => typed({ name: 'Iris Novak', email: 'iris@example.test' });
+
+  it('is put right with what was typed, and says whether its link is a new one', async () => {
+    for (const renewed of [true, false]) {
+      mocks.correct.mockResolvedValueOnce(renewed);
+      expect(await saveInvitationAction('iris', iris())).toEqual({ saved: true, renewed });
+    }
+    const person = { name: 'Iris Novak', email: 'iris@example.test', unitId: 'unit' };
+    expect(mocks.correct.mock.calls).toEqual(Array(2).fill([session, 'iris', person]));
+    // What a form leaves out is empty, and for the service to refuse.
+    await saveInvitationAction('iris', new FormData());
+    const nothing = { name: '', email: '', unitId: '' };
+    expect(mocks.correct).toHaveBeenLastCalledWith(session, 'iris', nothing);
+  });
+
+  it('is taken back', async () => {
+    expect(await withdrawInvitationAction('iris')).toEqual({ saved: true });
+    expect(mocks.uninvite).toHaveBeenCalledExactlyOnceWith(session, 'iris');
+  });
+
+  it('says why not, at the field it is about', async () => {
+    const clash = 'They have an invitation for this home already.';
+    mocks.correct.mockRejectedValueOnce(new InviteError(clash, 'email'));
+    expect(await saveInvitationAction('iris', iris())).toEqual({ problems: { email: clash } });
+    const message = 'This application has already been submitted.';
+    mocks.correct.mockRejectedValueOnce(new InviteError(message));
+    mocks.uninvite.mockRejectedValueOnce(new InviteError(message));
+    expect(await saveInvitationAction('iris', iris())).toEqual({ problems: {}, message });
+    expect(await withdrawInvitationAction('iris')).toEqual({ problems: {}, message });
+    // Anything else is a fault, and no answer.
+    mocks.correct.mockRejectedValueOnce(new TypeError('broken'));
+    mocks.uninvite.mockRejectedValueOnce(new TypeError('broken'));
+    await expect(saveInvitationAction('iris', iris())).rejects.toBeInstanceOf(TypeError);
+    await expect(withdrawInvitationAction('iris')).rejects.toBeInstanceOf(TypeError);
+  });
 });

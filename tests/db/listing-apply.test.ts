@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { FROM_LISTING, tokenHash } from '@/lib/applications/invitation-policy';
 import { completeInvitation, getApplicantInvitation } from '@/lib/applications/invitations';
@@ -150,6 +150,48 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applying by a page (Pos
       await send(grace, new Date(Date.now() + DAY));
       expect(sent).toHaveLength(3);
       expect(await client.application.count({ where: { organizationId } })).toBe(1);
+    }));
+
+  it('tells nobody that way what was decided', () =>
+    test(async ({ client, send, sent, wait, fill, organizationId }) => {
+      const token = (await send())!;
+      const { application } = await fill(token);
+      const change = (data: Prisma.ApplicationUncheckedUpdateInput) =>
+        client.application.update({ where: { id: application! }, data });
+      await change({ status: 'DECLINED', decidedAt: new Date(), decidedBy: 'manager' });
+      await wait();
+      expect(await send()).toBe(token);
+      expect(sent.map(({ subject }) => subject.replace(/\d+$/, '#'))).toEqual([
+        ...['Apply for 1 Maple St, Unit #', 'You applied for 1 Maple St, Unit #'],
+      ]);
+      // Whoever withdrew knows that, and gets a link of their own once more.
+      await change({ status: 'WITHDRAWN' });
+      const next = (await send())!;
+      expect(next).not.toBe(token);
+      expect(sent[2].body).toContain(`https://homes.example.test/apply/${next}`);
+      expect((await fill(next)).application).not.toBe(application);
+      expect(await client.application.count({ where: { organizationId } })).toBe(2);
+    }));
+
+  it('sends the link again when nobody knows what became of the first', () =>
+    test(async ({ channel, client, organizationId, send, sent, wait }) => {
+      const { send: deliver } = channel;
+      channel.send = async (message) => {
+        await deliver(message);
+        return { status: 'UNCERTAIN' };
+      };
+      const token = await send();
+      expect(await send()).toBe(token);
+      expect(sent).toHaveLength(1);
+      await wait();
+      expect(await send()).toBe(token);
+      expect(sent).toHaveLength(2);
+      expect(sent[1].body).toBe(sent[0].body);
+      expect(
+        await client.applicationInvitationAttempt.findMany({
+          where: { invitation: { organizationId } },
+        }),
+      ).toMatchObject([{ status: 'UNCERTAIN' }, { status: 'UNCERTAIN' }]);
     }));
 
   it('keeps an invitation of the landlord as it is', () =>

@@ -97,6 +97,13 @@ keepsLandlordsApart([
         form({ name: 'Nora New', email: 'nora@leasing.example' }),
       ],
     },
+    saveInvitationAction: {
+      send: (of) => [
+        of.invitation.id,
+        form({ name: 'Nora New', email: 'nora@corrected.example', home: of.unit.empty }),
+      ],
+    },
+    withdrawInvitationAction: { send: (of) => [of.invitation.id] },
     writeLeaseAction: [
       { send: (of) => [of.unit.vacant, {}] },
       { send: (of) => [of.unit.vacant, { [of.application.chosen]: of.tenant.zoe }] },

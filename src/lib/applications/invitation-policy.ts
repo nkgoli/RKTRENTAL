@@ -135,12 +135,12 @@ export function invitationLink(tokenCipher: string, env: InvitationEnvironment =
   }
 }
 export const deliveryLabels: Record<string, string> = {
-  SENDING: 'Email dispatch started · outcome pending',
-  MOCK_RECORDED: 'Sandbox recorded · no email sent',
-  ACCEPTED: 'Email accepted by provider · delivery unconfirmed',
-  FAILED: 'Email failed · retry available',
-  UNCONFIGURED: 'Email unavailable · link can be copied',
-  UNCERTAIN: 'Email outcome unknown · automatic retry blocked',
+  SENDING: 'Email unconfirmed',
+  MOCK_RECORDED: 'Kept, not sent',
+  ACCEPTED: 'Emailed',
+  FAILED: 'Email failed',
+  UNCONFIGURED: 'Email wasn’t set up',
+  UNCERTAIN: 'Email unconfirmed',
 };
 export function invitationStatus(
   row: { submittedAt: Date | null; expiresAt: Date; draftSavedAt: Date | null },

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireArea } from '@/lib/auth/access';
-import { db } from '@/lib/db/client';
 import {
   getManagerInvitation,
   invitationMessage,
@@ -15,17 +14,14 @@ import {
   InvitationError,
 } from '@/lib/applications/invitation-policy';
 import { invitationDeliveryState } from '@/lib/applications/pipeline';
-import { reminderTransport } from '@/lib/notifications/reminder-transport';
+import { applyMode } from '@/lib/listings/apply';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Alert, Badge } from '@/components/ui';
 import { InvitationDelivery } from '@/components/applications/InvitationForms';
+import { InvitationMenu } from '@/components/applications/InvitationMenu';
+import { LocalTime } from '@/components/lease-document/LocalTime';
 import styles from '@/components/applications/invitations.module.css';
-import { formatDate, unitName } from '@/lib/properties/format';
-
-function utc(value: Date) {
-  const time = { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' } as const;
-  return `${value.toLocaleString('en-US', time)} UTC`;
-}
+import { formatDate, unitLabel, unitName } from '@/lib/properties/format';
 
 export default async function InvitationPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requireArea('LEASING');
@@ -37,7 +33,6 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
   const expired = row.expiresAt <= now;
   const archived = isArchived(row.unit);
   const latest = row.attempts.find((a) => a.generation === row.generation);
-  const blocked = Boolean(latest && ['SENDING', 'UNCERTAIN'].includes(latest.status));
   const delivery = invitationDeliveryState(row, latest, now);
   let link: string | undefined;
   let preview: { subject: string; body: string } | undefined;
@@ -49,21 +44,18 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
     } catch (e) {
       configurationError = e instanceof Error ? e.message : 'Application link unavailable.';
     }
-  let readiness: string | undefined = 'Email isn’t set up. Copy the private link instead.';
-  try {
-    const transport = await reminderTransport(session.organizationId, 'EMAIL', db);
-    readiness = transport.name === 'mock' ? 'Sandbox · sending records a test attempt' : undefined;
-  } catch {
-    /* Unconfigured transport is an expected product state. */
-  }
-  const scope = new URLSearchParams({ propertyId: row.unit.propertyId, unitId: row.unitId });
+  const mails = (await applyMode(session.organizationId)) !== 'off';
+  const scope = { propertyId: row.unit.propertyId, unitId: row.unitId };
+  const query = new URLSearchParams(scope);
   const home = `${row.unit.property.name} · ${row.unit.isImplicit ? 'Whole property' : unitName(row.unit.number)}`;
+  const name = row.draftName ?? row.applicantName;
+  const { application } = row;
   return (
     <section className={styles.page} aria-label="Application invitation">
       <PageHeader
-        title={row.applicantName}
+        title={name}
         meta={`${row.applicantEmail} · ${home}`}
-        back={{ href: `/applications?${scope}`, label: 'Applications' }}
+        back={{ href: `/applications?${query}`, label: 'Applications' }}
       />
       <div className={styles.grid}>
         <section className={`card ${styles.formCard}`} aria-labelledby="invitation-status-title">
@@ -77,24 +69,37 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
                   : `${expired ? 'Link expired' : 'Link expires'} ${formatDate(row.expiresAt)}`}
             </p>
           </div>
-          <p className={styles.statusLine}>
+          <div className={styles.statusLine}>
             <Badge tone={delivery.tone}>{delivery.label}</Badge>
-          </p>
-          {row.applicationId && (
-            <>
-              <p className={styles.caption}>Submitting does not authorize screening.</p>
-              <div className={styles.actions}>
-                <Link
-                  className="btn btn-primary"
-                  href={`/applications?${scope}&applicant=${row.applicationId}#selected-applicant`}
-                >
-                  Review submitted application
-                </Link>
-              </div>
-            </>
+            {!row.submittedAt && (
+              <InvitationMenu
+                entry={{
+                  ...{ id: row.id, name, email: row.applicantEmail },
+                  home: { id: row.unitId, name: unitLabel(row.unit.property, row.unit) },
+                  begun: Boolean(row.draftSavedAt),
+                  works: !expired && !archived,
+                }}
+                scope={scope}
+                className={styles.menu}
+              />
+            )}
+          </div>
+          {application && (
+            <div className={styles.actions}>
+              <Link
+                className="btn btn-primary"
+                href={`/applications?${new URLSearchParams({
+                  propertyId: application.unit.propertyId,
+                  ...{ unitId: application.unitId, applicant: application.id },
+                })}#selected-applicant`}
+              >
+                Review application
+              </Link>
+            </div>
           )}
-          {/* Once an email was tried, the line above says how it went. */}
-          {link && readiness && !latest && <p className={styles.notice}>{readiness}</p>}
+          {link && !mails && (
+            <p className={styles.notice}>Email isn’t set up. Copy the link instead.</p>
+          )}
           {configurationError && <Alert tone="error">{configurationError}</Alert>}
           <InvitationDelivery
             id={row.id}
@@ -104,18 +109,19 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
             expired={expired}
             submitted={Boolean(row.submittedAt)}
             archived={archived}
-            blocked={blocked}
-            latestStatus={latest?.status}
+            tried={Boolean(latest)}
+            mails={mails}
           />
           {row.attempts.length > 0 && (
             <details>
-              <summary>Recent email attempts</summary>
+              <summary>Emails</summary>
               <ul className={styles.history}>
                 {row.attempts.map((a) => (
                   <li key={a.id}>
                     {deliveryLabels[a.status] ?? a.status}
                     <br />
-                    {utc(a.createdAt)} · link version {a.generation}
+                    <LocalTime value={a.createdAt.toISOString()} />
+                    {a.generation < row.generation && ' · Old link'}
                   </li>
                 ))}
               </ul>

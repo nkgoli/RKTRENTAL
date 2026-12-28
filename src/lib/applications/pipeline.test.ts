@@ -92,7 +92,7 @@ describe('invitation delivery state', () => {
       'not-sent',
     );
     expect(invitationDeliveryState(row, { generation: 2, status: 'ACCEPTED' }, now).label).toBe(
-      'Accepted by provider',
+      'Emailed',
     );
     expect(invitationDeliveryState(row, { generation: 2, status: 'FAILED' }, now).key).toBe(
       'failed',

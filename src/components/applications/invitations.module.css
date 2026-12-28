@@ -151,10 +151,13 @@
 }
 .statusLine {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  margin: 0;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* The three dots end where the card's other lines do. */
+.menu {
+  margin-right: -9px;
 }
 @media (max-width: 900px) {
   .grid {

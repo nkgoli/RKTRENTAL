@@ -42,6 +42,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       generation,
       requestKey: randomUUID(),
     });
+    const aMinuteLater = (invitationId: string) =>
+      client.applicationInvitationAttempt.updateMany({
+        where: { invitationId },
+        data: { createdAt: new Date(Date.now() - 61_000) },
+      });
     beforeAll(async () => {
       for (const id of [organizationId, otherOrg]) {
         await client.organization.create({ data: { id, name: 'Synthetic invitation test' } });
@@ -255,14 +260,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       await expect(manageInvitation(actor, row.id, action(), client, env, factory)).rejects.toThrow(
         'Wait a minute',
       );
-      await client.applicationInvitationAttempt.updateMany({
-        where: { invitationId: row.id },
-        data: { createdAt: new Date(Date.now() - 61_000) },
-      });
+      await aMinuteLater(row.id);
       await manageInvitation(actor, row.id, action(), client, env, factory);
       expect(send).toHaveBeenCalledTimes(2);
     });
-    it('permits explicit retry after failure but blocks uncertain outcome replay', async () => {
+    it('sends again at once after a failure, and a minute after an outcome nobody knows', async () => {
       const row = await create();
       const failed = vi.fn(async () => ({ status: 'FAILED' as const }));
       await manageInvitation(actor, row.id, action(), client, env, async () => ({
@@ -273,12 +275,60 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       const uncertain = vi.fn(async () => ({ status: 'UNCERTAIN' as const }));
       const request = action();
       const factory = async () => ({ name: 'synthetic', send: uncertain });
-      await manageInvitation(actor, row.id, request, client, env, factory);
-      await manageInvitation(actor, row.id, request, client, env, factory);
-      await expect(manageInvitation(actor, row.id, action(), client, env, factory)).rejects.toThrow(
-        'outcome is unknown',
-      );
+      const again = (what = action()) =>
+        manageInvitation(actor, row.id, what, client, env, factory);
+      await again(request);
+      // The same press is never two emails.
+      await again(request);
+      await expect(again()).rejects.toMatchObject({
+        message: 'Wait a minute before sending it again.',
+      });
       expect(uncertain).toHaveBeenCalledTimes(1);
+      await aMinuteLater(row.id);
+      await again(request);
+      expect(uncertain).toHaveBeenCalledTimes(1);
+      await again();
+      expect(uncertain).toHaveBeenCalledTimes(2);
+    });
+    it('waits for an email that may still be on its way, and no longer', async () => {
+      const row = await create();
+      const send = vi.fn(async () => ({ status: 'ACCEPTED' as const }));
+      const factory = async () => ({ name: 'synthetic', send });
+      // Whoever sent it was cut off, so nobody ever wrote down what became of it.
+      const stuck = { invitationId: row.id, createdBy: 'gone', generation: 1 };
+      await client.applicationInvitationAttempt.create({
+        data: { ...stuck, requestKey: randomUUID(), status: 'SENDING' },
+      });
+      const again = () => manageInvitation(actor, row.id, action(), client, env, factory);
+      await expect(again()).rejects.toMatchObject({
+        message: 'Wait a minute before sending it again.',
+      });
+      await aMinuteLater(row.id);
+      await again();
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+    it('renews a link although nobody knows what became of its email', async () => {
+      const row = await create();
+      const factory = async () => ({
+        name: 'synthetic',
+        send: async () => ({ status: 'UNCERTAIN' as const }),
+      });
+      await manageInvitation(actor, row.id, action(), client, env, factory);
+      const renew = () =>
+        manageInvitation(actor, row.id, { ...action(), intent: 'renew' }, client, env);
+      await expect(renew()).rejects.toMatchObject({
+        message: 'This link is still active. Copy or resend the existing invitation.',
+      });
+      await client.applicationInvitation.update({
+        where: { id: row.id },
+        data: { expiresAt: new Date(Date.now() - 1) },
+      });
+      await renew();
+      // The new one was never sent, so nothing has to be waited for.
+      await manageInvitation(actor, row.id, action(2), client, env, factory);
+      expect((await getManagerInvitation(actor, row.id, client)).attempts).toMatchObject([
+        ...[{ generation: 2 }, { generation: 1 }],
+      ]);
     });
     it('fails closed for archived properties', async () => {
       const row = await create();

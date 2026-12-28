@@ -1,6 +1,6 @@
 'use server';
 
-import { invitePerson, InviteError } from '@/lib/leasing/invite';
+import { correctInvite, invitePerson, InviteError, withdrawInvite } from '@/lib/leasing/invite';
 import { requireArea } from '@/lib/auth/access';
 import {
   addApplication,
@@ -290,6 +290,36 @@ export async function inviteAction(
       email: text(data, 'email'),
     });
     return { saved: true, ...invited };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+export type InvitationField = InviteField | 'home';
+
+/** Puts right who was asked to apply, or for which home, as long as they haven't. */
+export async function saveInvitationAction(
+  id: string,
+  data: FormData,
+): Promise<{ saved: true; renewed: boolean } | Refused<InvitationField>> {
+  const session = await requireArea('LEASING');
+  const person = {
+    ...{ name: text(data, 'name'), email: text(data, 'email') },
+    unitId: text(data, 'home'),
+  };
+  try {
+    return { saved: true, renewed: await correctInvite(session, String(id), person) };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** Takes it back that somebody was asked to apply. */
+export async function withdrawInvitationAction(id: string): Promise<{ saved: true } | Refused> {
+  const session = await requireArea('LEASING');
+  try {
+    await withdrawInvite(session, String(id));
+    return { saved: true };
   } catch (error) {
     return refused(error);
   }

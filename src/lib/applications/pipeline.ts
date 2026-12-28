@@ -157,7 +157,7 @@ export type InvitationDeliveryState = {
 
 /**
  * Email/link state for an invitation's current link generation. Provider acceptance never claims
- * delivery; "uncertain" covers in-flight and unknown outcomes, which block automatic retry.
+ * delivery; "uncertain" covers in-flight and unknown outcomes.
  */
 export function invitationDeliveryState(
   row: { submittedAt: Date | null; expiresAt: Date; generation: number },
@@ -171,14 +171,14 @@ export function invitationDeliveryState(
     case undefined:
       return { key: 'not-sent', label: 'Not sent yet', tone: 'neutral' };
     case 'MOCK_RECORDED':
-      return { key: 'sandbox', label: 'Sandbox recorded · no email sent', tone: 'neutral' };
+      return { key: 'sandbox', label: 'Kept, not sent', tone: 'neutral' };
     case 'ACCEPTED':
-      return { key: 'accepted', label: 'Accepted by provider', tone: 'success' };
+      return { key: 'accepted', label: 'Emailed', tone: 'success' };
     case 'FAILED':
     case 'UNCONFIGURED':
-      return { key: 'failed', label: 'Failed · retry available', tone: 'danger' };
+      return { key: 'failed', label: 'Email failed', tone: 'danger' };
     default:
-      return { key: 'uncertain', label: 'Uncertain · retry blocked', tone: 'warning' };
+      return { key: 'uncertain', label: 'Email unconfirmed', tone: 'warning' };
   }
 }
 

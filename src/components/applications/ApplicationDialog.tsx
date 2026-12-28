@@ -1,9 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { SaveDialog } from '@/app/(manager)/leases/SaveDialog';
-import { homesToLetAction, saveApplicationAction } from '@/app/(manager)/leasing/actions';
-import { Field, Select } from '@/components/ui';
+import { saveApplicationAction } from '@/app/(manager)/leasing/actions';
 import type { ApplicationEntry, ApplicationProblems } from '@/lib/applications/fields';
 import type { HomesToLet } from '@/lib/applications/homes';
 import { applicationsRedirectUrl } from '@/lib/screening/redirect';
@@ -12,6 +11,7 @@ import { useEntry } from '../look/useEntry';
 import { load } from '../shell/go';
 import { useAsked } from '../shell/section';
 import { ApplicationFields } from './ApplicationFields';
+import { HomeField, useHomesToLet } from './HomeField';
 
 /** As wide as the list was, around the home an application is for now. */
 function follow(scope: ScopeFilter, homes: HomesToLet, home: string): ScopeFilter {
@@ -35,20 +35,9 @@ export function ApplicationDialog({
   scope: ScopeFilter;
   close: () => void;
 }) {
-  /** Undefined while they are on their way, null when they didn't come. */
-  const [homes, setHomes] = useState<HomesToLet | null | undefined>();
   const kept = entry?.home;
+  const homes = useHomesToLet(kept?.id);
   const [chosen, choose] = useState(kept?.id ?? '');
-  useEffect(() => {
-    let isOpen = true;
-    const loaded = (found: HomesToLet | null) => {
-      if (isOpen) setHomes(found);
-    };
-    homesToLetAction(kept?.id).then(loaded, () => loaded(null));
-    return () => {
-      isOpen = false;
-    };
-  }, [kept?.id]);
 
   // Where the page is about one home, it is that one.
   const here = homes?.filter(({ id }) => !scope.propertyId || id === scope.propertyId);
@@ -72,11 +61,6 @@ export function ApplicationDialog({
       ),
   });
   const { problems } = form;
-  const option = ({ id, name }: { id: string; name: string }) => (
-    <option key={id} value={id}>
-      {name}
-    </option>
-  );
   return (
     <SaveDialog
       title={entry ? 'Edit application' : 'Add application'}
@@ -86,35 +70,7 @@ export function ApplicationDialog({
       close={close}
     >
       <ApplicationFields entry={entry} problems={problems}>
-        <Field
-          label="Home"
-          error={
-            problems.home ??
-            (homes === null ? 'The homes could not be loaded. Try again.' : undefined)
-          }
-        >
-          <Select name="home" value={home} onChange={({ target }) => choose(target.value)} required>
-            {!home && (
-              <option value="" disabled>
-                {homes === undefined
-                  ? 'Loading…'
-                  : homes?.length === 0
-                    ? 'No homes'
-                    : 'Choose a home'}
-              </option>
-            )}
-            {kept && !homes && option(kept)}
-            {homes?.map((building) =>
-              building.homes.length > 1 ? (
-                <optgroup key={building.id} label={building.name}>
-                  {building.homes.map(option)}
-                </optgroup>
-              ) : (
-                building.homes.map(option)
-              ),
-            )}
-          </Select>
-        </Field>
+        <HomeField homes={homes} kept={kept} home={home} choose={choose} problem={problems.home} />
       </ApplicationFields>
     </SaveDialog>
   );

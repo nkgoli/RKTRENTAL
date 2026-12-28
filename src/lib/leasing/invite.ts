@@ -1,20 +1,23 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
-import { InvitationError, type InvitedBy } from '@/lib/applications/invitation-policy';
+import { fullName, InvitationError, type InvitedBy } from '@/lib/applications/invitation-policy';
 import {
   addInvitation,
   changeInvitation,
+  correctInvitation,
   invitedBy,
+  withdrawInvitation,
   type Manager,
 } from '@/lib/applications/invitations';
 import { db } from '@/lib/db/client';
 import { validEmail } from '@/lib/notifications/reminder-content';
 import { reminderTransport } from '@/lib/notifications/reminder-transport';
 
+export type InviteField = 'name' | 'email' | 'home';
 export class InviteError extends Error {
   constructor(
     message: string,
-    public readonly field?: 'name' | 'email',
+    public readonly field?: InviteField,
   ) {
     super(message);
   }
@@ -34,12 +37,31 @@ function keyFor(...about: string[]) {
   ].join('-');
 }
 
-type Person = { unitId: string; name: string; email: string; requestKey: string };
+type Somebody = { unitId: string; name: string; email: string };
+type Person = Somebody & { requestKey: string };
 type Options = {
   client?: PrismaClient;
   env?: Record<string, string | undefined>;
   transport?: typeof reminderTransport;
 };
+
+function parse(person: Pick<Somebody, 'name' | 'email'>) {
+  const name = fullName.safeParse(person.name);
+  if (!name.success) throw new InviteError('Enter their full name.', 'name');
+  const email = person.email.trim().toLowerCase();
+  if (!validEmail(email)) throw new InviteError('Enter a valid email address.', 'email');
+  return { fullName: name.data, email };
+}
+
+/** Says what goes wrong with an invitation in the form it was typed in. */
+async function told<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!(error instanceof InvitationError)) throw error;
+    throw new InviteError(error.message, error.field as InviteField | undefined);
+  }
+}
 
 /** Asks somebody to apply for a home: an invitation of their own, and an email with its link. */
 export const invitePerson = async (actor: Manager, person: Person, options?: Options) =>
@@ -52,21 +74,18 @@ export async function invite(
   { client = db, env = process.env, transport = reminderTransport }: Options = {},
 ): Promise<{ id: string; mail: Mail }> {
   const { unitId } = person;
-  const [fullName, email] = [person.name.trim(), person.email.trim().toLowerCase()];
-  const requestKey = keyFor(person.requestKey, unitId, fullName, email);
-  if (fullName.length < 2 || fullName.length > 120)
-    throw new InviteError('Enter their full name.', 'name');
-  if (!validEmail(email)) throw new InviteError('Enter a valid email address.', 'email');
+  const who = parse(person);
+  const requestKey = keyFor(person.requestKey, unitId, who.fullName, who.email);
   const unit = await client.unit.findFirst({
     where: { id: unitId, organizationId: by.organizationId },
     select: { propertyId: true },
   });
   if (!unit) throw new InviteError('Home not found.');
-  try {
+  return told(async () => {
     // Whoever was asked before has an invitation already: it is sent again.
     const row = await addInvitation(
       by,
-      { fullName, email, propertyId: unit.propertyId, unitId, requestKey },
+      { ...who, propertyId: unit.propertyId, unitId, requestKey },
       client,
       env,
     );
@@ -85,8 +104,24 @@ export async function invite(
       select: { status: true },
     });
     return { id: row.id, mail: MAILS[attempt?.status ?? ''] ?? 'none' };
-  } catch (error) {
-    if (error instanceof InvitationError) throw new InviteError(error.message);
-    throw error;
-  }
+  });
 }
+
+/** Puts right who was asked, or for which home, and says whether they need a new link. */
+export const correctInvite = async (
+  actor: Manager,
+  id: string,
+  person: Somebody,
+  { client = db, env = process.env }: Pick<Options, 'client' | 'env'> = {},
+): Promise<boolean> => {
+  const corrected = { ...parse(person), unitId: person.unitId };
+  if (!person.unitId) throw new InviteError('Choose a home.', 'home');
+  return told(() => correctInvitation(invitedBy(actor), id, corrected, client, env));
+};
+
+/** Takes it back that somebody was asked. */
+export const withdrawInvite = async (
+  actor: Manager,
+  id: string,
+  { client = db }: Pick<Options, 'client'> = {},
+): Promise<void> => told(() => withdrawInvitation(invitedBy(actor), id, client));

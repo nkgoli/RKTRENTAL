@@ -2,7 +2,9 @@
 
 Managers, and helpers who do the leasing, invite somebody from a home in **Leasing**, from **Applications → Invite** or from the property's Applications tab. One press makes the invitation and sends its email (`invitePerson` in `src/lib/leasing/invite.ts`). Property and unit context carries into the form and is checked again on the server. An invitation needs a full name, one valid email address, and a unit belonging to an active property in their organization. Inviting the same person to the same home again sends the email again, with a new link if the old one has expired.
 
-Somebody who sees a home on its [public page](../ux/places.md#listings) invites themselves: **Apply** there asks for a name and an email address and sends the same invitation to it. `createdBy` is `listing` then. The page has no **Apply** as long as email or the settings below are missing. At most 60 of these emails leave a day for one home.
+Whoever has applied can't be invited to that home again while their application counts. After a no, after they withdrew, once their application is for another home, or once tenants have lived there since, the same invitation begins again (`isOver` in `src/lib/applications/invitations.ts`): it has a new link and nothing filled in, and the earlier application stays as it is.
+
+Somebody who sees a home on its [public page](../ux/places.md#listings) invites themselves: **Apply** there asks for a name and an email address and sends the same invitation to it. `createdBy` is `listing` then. The page has no **Apply** as long as email or the settings below are missing. At most 60 of these emails leave a day for one home. Somebody who asks there after a no reads that they have applied, not what was decided.
 
 ## Routes and behavior
 
@@ -10,7 +12,7 @@ Somebody who sees a home on its [public page](../ux/places.md#listings) invites 
 | ------------------------------------------ | --------------------------------------------------------------------------------- |
 | `/leasing?home=…`                          | Inviting somebody to the home that is open                                        |
 | `/applications/send?propertyId=…&unitId=…` | Inviting somebody to any home, with validated preselection                        |
-| `/applications/invitations/[id]`           | Private preview, copy, intentional send/retry, status and expired-link renewal    |
+| `/applications/invitations/[id]`           | Preview, copy, send, status, renewal, and correcting or withdrawing an invitation |
 | `/applications/invitations`                | Paginated invitation history with property/unit filters                           |
 | `/applications` and property Applications  | Recent invitations, saved drafts and submission status alongside existing reviews |
 | `/apply/[token]`                           | Public, invitation-scoped form, saved draft and submission receipt                |
@@ -20,9 +22,17 @@ Somebody who sees a home on its [public page](../ux/places.md#listings) invites 
 | `POST /api/applications/invitations/[id]`  | Send or renewal, for whoever does the leasing                                     |
 | `POST /api/applications/submit`            | Token-authorized draft save or submission                                         |
 
-`ApplicationInvitation` is separate from `Application`. Invitations and saved drafts do not enter screening, household, lease or submitted-application counts. On submission, a transaction creates exactly one `SUBMITTED` application and links it to the invitation. Existing single-applicant grouping and review behavior remains intact. The applicant may correct their full name; email and unit are bound to the invitation. To submit, they give a phone number, the day they want to move in and their monthly income; a saved draft can leave these out. Nothing else is asked.
+`ApplicationInvitation` is separate from `Application`. Invitations and saved drafts do not enter screening, household, lease or submitted-application counts. On submission, a transaction creates exactly one `SUBMITTED` application and links it to the invitation. Existing single-applicant grouping and review behavior remains intact. The applicant may correct their full name; the email address and the home are for the office to change. To submit, they give a phone number, the day they want to move in and their monthly income; a saved draft can leave these out. Nothing else is asked.
 
 The applicant explicitly confirms their details before submitting. This confirmation is **not screening authorization**. No consent or screening report is created; the existing review continues to show awaiting consent and blocks screening. A provider-specific consent collection flow is outside this implementation.
+
+## Correcting and withdrawing
+
+**Edit invitation** (`correctInvitation`) puts the name, the email address or the home right until somebody applies with the invitation. For another address or home it has a new link, which still has to be sent, and the old one stops working. What was filled in goes along to another home. For another address it is deleted, so that nobody reads it who hasn't written it. An address has one invitation for a home: one that still counts is in the way, and one that is over makes room.
+
+**Withdraw invitation** (`withdrawInvitation`) deletes it with what was filled in and its email attempts. The same person can be invited again.
+
+Neither works once they have applied. The application itself can be changed then, see `src/lib/applications/change.ts`.
 
 ## Delivery configuration
 
@@ -39,27 +49,27 @@ Apply the migration and generate the Prisma client before starting the updated s
 
 Invitations reuse `reminder-transport.ts` and its SMTP configuration, TLS, timeout and error classification. Invitation attempts have their own durable table; a sandbox invitation does not masquerade as a delivered `EmailDelivery` row.
 
-| Observed state  | Manager meaning                                                                                                        |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| No attempt      | Invitation exists; no email has been attempted. Copying a link does not change this.                                   |
-| `UNCONFIGURED`  | Email unavailable; copy still works. Configure transport and intentionally retry.                                      |
-| `MOCK_RECORDED` | Sandbox recorded; no email sent.                                                                                       |
-| `SENDING`       | Dispatch claimed, provider outcome pending. Further sends are blocked. A process failure can leave this state pending. |
-| `ACCEPTED`      | Provider accepted the email; delivery is unconfirmed.                                                                  |
-| `FAILED`        | Known transport failure; an intentional new retry is allowed.                                                          |
-| `UNCERTAIN`     | Ambiguous timeout/error; retry is blocked to prevent duplicate mail.                                                   |
+| Observed state  | Manager meaning                                                                                |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| No attempt      | Invitation exists; no email has been attempted. Copying a link does not change this.           |
+| `UNCONFIGURED`  | **Email wasn’t set up**. Copy still works, and the email can be sent once it is.               |
+| `MOCK_RECORDED` | **Kept, not sent**: a sandbox sends nothing.                                                   |
+| `SENDING`       | **Email unconfirmed**: the outcome is pending. A process failure can leave this state pending. |
+| `ACCEPTED`      | **Emailed**: the provider accepted it. Whether it arrived is not known.                        |
+| `FAILED`        | **Email failed**. It can be sent again at once.                                                |
+| `UNCERTAIN`     | **Email unconfirmed**: a timeout or an ambiguous error. It can be sent again after a minute.   |
 
-No invitation UI labels SMTP acceptance as delivered. There is no delivery webhook, bounce inbox, or automatic reconciliation for invitation SMTP. For a pending/uncertain attempt, an administrator must investigate its stored provider ID and transport logs before any operational repair. The UI provides no bypass and no background retry. An active link can still be copied.
+No invitation UI labels SMTP acceptance as delivered. There is no delivery webhook, bounce inbox, or automatic reconciliation for invitation SMTP, and nothing is sent again by itself. When nobody knows what became of an email, whoever does the leasing can send it again a minute later: an invitation that arrives twice is better than none.
 
 ## Access and replay protections
 
 - Every read/write of the landlord's side requires the manager role or the leasing area (`requireArea('LEASING')`) as it is now, and organization scope. Other helpers and the owner, tenant and admin roles cannot invoke these operations. Unit/property membership and active-property status are checked server-side; composite database foreign keys enforce organization membership.
 - Tokens contain 32 cryptographically random bytes, expose no applicant or scope identifiers, and expire after seven days. The lookup uses a SHA-256 hash; recoverable copies are authenticated ciphertext. A token authorizes only that invitation. Treat the link as a bearer secret and share it only with its applicant.
 - Public pages disable caching, indexing and referrer propagation. Configure reverse-proxy/access-log redaction for `/apply/*` and avoid collecting these URLs in analytics. Applicant POSTs carry the token in the JSON body.
-- Request keys and unique constraints protect creation and send replays. The same normalized email/unit pair returns the existing invitation, including after submission. This version supports one invitation/application cycle per email/unit pair; it does not start a second application cycle for that pair.
-- Database row locks serialize saves, submissions, renewals and send claims. Submitted data cannot be changed by a late draft. Repeated/concurrent submissions return the existing receipt. A committed send claim precedes the external transport call; process failure never triggers a blind resend.
-- An expired, unsubmitted link can be renewed by whoever does the leasing. Renewal increments its generation and invalidates the old token. Old-generation sends and repeated renewal requests are rejected. A pending/uncertain send blocks renewal as well.
-- Successful/sandbox sends have a one-minute resend interval. Each link generation permits at most ten email attempts, including unavailable/failed attempts. The valid link remains available for copying at that limit.
+- Request keys and unique constraints protect creation and send replays. The same normalized email/unit pair returns the existing invitation, until what came of it is over.
+- Database row locks serialize saves, submissions, renewals, corrections, withdrawals and send claims. Creating an invitation and giving one another address or home take turns within an organization. Submitted data cannot be changed by a late draft. Repeated/concurrent submissions return the existing receipt. A committed send claim precedes the external transport call; process failure never triggers a blind resend.
+- An expired, unsubmitted link can be renewed by whoever does the leasing. Renewal increments its generation and invalidates the old token. Old-generation sends and repeated renewal requests are rejected.
+- Unless the last email with a link failed, the next one can go out after a minute. Each link generation permits at most ten email attempts, including unavailable/failed attempts. The valid link remains available for copying at that limit.
 - JSON schemas reject injected organization, unit, email and consent fields on applicant submission. Same-origin checks apply to all POST endpoints. Invalid, expired and inactive public links share a generic unavailable page.
 
 ## Verification

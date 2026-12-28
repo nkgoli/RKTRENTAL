@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { followContactEmail } from '@/lib/auth/accounts';
 import { db } from '@/lib/db/client';
-import { collided } from '@/lib/db/collided';
+import { untilClear } from '@/lib/db/collided';
 import { homeName } from '@/lib/homes/plan';
 import { refreshLeaseTerms } from '@/lib/lease-create/lease-terms';
 import { recordLeaseEvents } from '@/lib/leases/events';
@@ -298,16 +298,10 @@ export async function mergeTenant(
   { client = db, now = new Date(), money }: Options,
 ): Promise<Merged> {
   if (!intoId || intoId === id) return { problems: { into: 'Choose a tenant.' } };
-  for (let tries = 1; ; tries += 1)
-    try {
-      return await client.$transaction(
-        (tx) => merge(tx, editor, id, intoId, { now, money }),
-        ONE_AT_A_TIME,
-      );
-    } catch (error) {
-      // Something else was written about one of them at that very moment.
-      if (tries === 3 || !collided(error)) throw error;
-    }
+  // Something else can be written about one of them at that very moment.
+  return untilClear(() =>
+    client.$transaction((tx) => merge(tx, editor, id, intoId, { now, money }), ONE_AT_A_TIME),
+  );
 }
 
 export type MergeChoice = {

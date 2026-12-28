@@ -550,6 +550,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - On an iPhone, a page no longer zooms in when one of its fields is tapped. The words in them were too small for it.
 - When a property can't be saved, the owner that was chosen stays chosen. The list went back to the one before.
 - The rent of a home or a lease is shown with its cents where it has some. It was rounded to whole dollars.
+- Sending and signing leases works when many do it in the same moment. The app tried again five times at once, which could still fail; now it waits a little longer before each try.
 
 ### Tenant logins and signing emails
 

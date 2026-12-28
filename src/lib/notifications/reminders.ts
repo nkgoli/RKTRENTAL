@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { collided } from '@/lib/db/collided';
+import { collided, untilClear } from '@/lib/db/collided';
 import { agreementText } from '@/lib/leases/core';
 import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
@@ -29,16 +29,13 @@ type TransportFactory = (
   client: PrismaClient,
 ) => Promise<ReminderTransport>;
 
-async function transaction<T>(client: PrismaClient, work: (tx: Tx) => Promise<T>): Promise<T> {
-  for (let retry = 0; ; retry++) {
-    try {
-      return await client.$transaction(work, { isolationLevel: 'Serializable', timeout: 10_000 });
-    } catch (e) {
-      const taken = e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
-      if (retry >= 3 || !(taken || collided(e))) throw e;
-    }
-  }
-}
+const taken = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+
+const transaction = <T>(client: PrismaClient, work: (tx: Tx) => Promise<T>): Promise<T> =>
+  untilClear(() => client.$transaction(work, { isolationLevel: 'Serializable', timeout: 10_000 }), {
+    again: (error) => taken(error) || collided(error),
+  });
 
 /** Whether they look after the rent at this moment, whatever their session says. */
 async function keepsBooks({ subjectId, organizationId }: ReminderActor, client: Tx) {

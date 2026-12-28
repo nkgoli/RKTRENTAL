@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { collided } from '@/lib/db/collided';
+import { collided, untilClear } from '@/lib/db/collided';
 import { connect, inTheOpen } from '@/lib/db/connect';
 
 /** This database's address, with more to say. */
@@ -141,5 +141,43 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the connection (Postgre
     expect(collided(await failure(here.$executeRaw`SELECT 1 / 0`))).toBe(false);
     expect(collided(new Error('Something else'))).toBe(false);
     expect(collided(null)).toBe(false);
+  });
+
+  it('starts over until nobody is in the way any more', async () => {
+    let tries = 0;
+    const name = await untilClear(() => {
+      tries += 1;
+      return here.$transaction(async (tx) => {
+        await read(tx);
+        // Twice somebody else is quicker.
+        if (tries < 3) await there.$transaction((other) => rename(other, names[0]), strictly);
+        return (await rename(tx, names[0])).name;
+      }, strictly);
+    });
+    expect([name, tries]).toEqual(['New', 3]);
+  });
+});
+
+describe('starting over', () => {
+  const failing = (error: unknown) => vi.fn(() => Promise.reject(error));
+  const collision = { code: 'P2034' };
+
+  it('gives whoever is in the way a moment, and gives up in the end', async () => {
+    const run = failing(collision);
+    const from = performance.now();
+    expect(await failure(untilClear(run, { tries: 3 }))).toBe(collision);
+    expect(run).toHaveBeenCalledTimes(3);
+    // At least 10 and 20 milliseconds, as far as a timer is exact.
+    expect(performance.now() - from).toBeGreaterThan(28);
+  });
+
+  it('does so for nothing else, unless it is told to', async () => {
+    const taken = { code: 'P2002' };
+    const run = failing(taken);
+    expect(await failure(untilClear(run))).toBe(taken);
+    expect(run).toHaveBeenCalledTimes(1);
+    const again = (error: unknown) => error === taken;
+    expect(await failure(untilClear(run, { tries: 2, again }))).toBe(taken);
+    expect(run).toHaveBeenCalledTimes(3);
   });
 });

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { z } from '@/lib/zod';
 import { db } from '@/lib/db/client';
-import { collided } from '@/lib/db/collided';
+import { untilClear } from '@/lib/db/collided';
 import { AccountError, openTenantAccount } from '@/lib/auth/accounts';
 import { may } from '@/lib/auth/areas';
 import { emailIs } from '@/lib/auth/email';
@@ -109,19 +109,10 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-async function transaction<T>(client: PrismaClient, run: (tx: Tx) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await client.$transaction(run, {
-        isolationLevel: 'Serializable',
-        maxWait: 10000,
-        timeout: 20000,
-      });
-    } catch (error) {
-      if (attempt >= 4 || !collided(error)) throw error;
-    }
-  }
-}
+const transaction = <T>(client: PrismaClient, run: (tx: Tx) => Promise<T>): Promise<T> =>
+  untilClear(() =>
+    client.$transaction(run, { isolationLevel: 'Serializable', maxWait: 10000, timeout: 20000 }),
+  );
 
 async function lockLease(tx: Tx, organizationId: string, leaseId: string) {
   // Shared with database invalidation triggers; serializes sends, signatures and term edits.

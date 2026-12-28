@@ -140,20 +140,24 @@ test('workspace tabs still switch under the property loading boundary', async ({
 
 test('opens what was clicked last, also when the page before it arrives late', async ({ page }) => {
   const place = (await buildings()).find(({ name }) => name === 'Maple Court')!;
+  const leases = `${place.href}/leases`;
+  // The app asks twice about a page that a link leads to: first what it is made of, then for what
+  // stands there while it loads. Once that has arrived, a click opens it at once.
+  let ahead = false;
+  page.on('requestfinished', (request) => {
+    const headers = request.headers();
+    ahead ||=
+      new URL(request.url()).pathname === leases &&
+      'next-router-prefetch' in headers &&
+      !('next-router-segment-prefetch' in headers);
+  });
   await signInTo(page, place.href);
   await expectWorkspace(page, place);
   test.skip(
     (await page.locator('script[src*="/chunks/main-app.js"]').count()) > 0,
     'The dev server shows a page only once it has loaded.',
   );
-  // The page loads its links ahead once it reacts to clicks. Before that, the browser itself would
-  // open the section, in full.
-  const leases = `${place.href}/leases`;
-  await page.waitForFunction(
-    (href) =>
-      performance.getEntriesByType('resource').some(({ name }) => new URL(name).pathname === href),
-    leases,
-  );
+  await expect.poll(() => ahead).toBe(true);
   const first = await holdBack(page, leases);
   const second = await holdBack(page, `${place.href}/edit`);
   await tabs(page).getByRole('link', { name: 'Leases', exact: true }).click();

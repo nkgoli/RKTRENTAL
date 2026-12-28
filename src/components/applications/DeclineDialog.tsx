@@ -110,7 +110,8 @@ export function DeclineDialog({
     high: String(score?.high ?? ''),
     factors: score?.factors.join('\n') ?? '',
   });
-  const [mails, setMails] = useState(!noMail);
+  const unsent = people.some(({ email }) => email) ? noMail : 'No email address.';
+  const [mails, setMails] = useState(!unsent);
 
   /** What somebody would read as it is filled in now. */
   const written = ({ letter, asks }: Declining): Written => ({
@@ -263,8 +264,8 @@ export function DeclineDialog({
             </div>
           )}
           <div className={styles.group}>
-            {noMail ? (
-              <p className={look.mute}>{noMail}</p>
+            {unsent ? (
+              <p className={look.mute}>{unsent}</p>
             ) : (
               <Check
                 name="email"

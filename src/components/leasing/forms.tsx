@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import {
   inviteAction,
+  saveApplicationAction,
   saveReportAction,
   saveRulesAction,
   sendOfferAction,
@@ -12,6 +13,7 @@ import {
   type ReportField,
   type RuleField,
 } from '@/app/(manager)/leasing/actions';
+import type { ApplicationField } from '@/lib/applications/fields';
 import { monthEnd } from '@/lib/homes/look';
 import type { HomeLease } from '@/lib/homes/types';
 import { endOptionDates } from '@/lib/lease-create/validation';
@@ -20,6 +22,7 @@ import type { OfferMails } from '@/lib/leasing/offers';
 import type { Applicant, Rules } from '@/lib/leasing/types';
 import { newId } from '@/lib/new-id';
 import { initials } from '@/lib/properties/format';
+import { ApplicationFields } from '../applications/ApplicationFields';
 import { ReportFields } from '../applications/ReportFields';
 import look from '../look/look.module.css';
 import { useEntry } from '../look/useEntry';
@@ -168,6 +171,39 @@ export function InviteForm({
             />
           </Field>
         </>
+      )}
+    </SaveForm>
+  );
+}
+
+/** Enters an application for a home that came on paper or by phone. */
+export function ApplicationForm({
+  unit,
+  view,
+  done,
+  cancel,
+}: Opened & {
+  unit: string;
+  /** Where an applicant is shown. */
+  view: (applicant: string) => string;
+}) {
+  const toast = useToast();
+  return (
+    <SaveForm<ApplicationField, { saved: true; id: string }>
+      noun="application"
+      title="Add application"
+      verb="Add application"
+      onSave={(data) => saveApplicationAction(null, data)}
+      onSaved={({ id }) => {
+        toast.success('Application added', { label: 'View', href: view(id) });
+        done();
+      }}
+      cancel={cancel}
+    >
+      {(problems) => (
+        <ApplicationFields entry={null} problems={problems}>
+          <input type="hidden" name="home" value={unit} />
+        </ApplicationFields>
       )}
     </SaveForm>
   );

@@ -19,11 +19,12 @@ import { scopeFilterFrom, unitScopeWhere } from '@/lib/workspace/scope';
 import { db } from '@/lib/db/client';
 import { requireArea } from '@/lib/auth/access';
 import { usd } from '@/lib/homes/look';
+import { homeName } from '@/lib/homes/plan';
+import { dateInput } from '@/lib/leases/core';
 import { reportFacts, rulesOf } from '@/lib/leasing/applicants';
 import { incomeTimes, shortOf } from '@/lib/leasing/steps';
 import { toCents } from '@/lib/ledger/core';
-import { mailStatus } from '@/lib/mail/status';
-import { letterKey, letterOf } from '@/lib/screening/decline';
+import { letterOf, letterTo } from '@/lib/screening/decline';
 import { reasonText } from '@/lib/screening/letter';
 import { hasCurrentConsent, OPEN, OUTSIDE, type ApplicationStatus } from '@/lib/screening/policy';
 import { applicationsRedirectUrl } from '@/lib/screening/redirect';
@@ -44,6 +45,8 @@ import { approveApplicant, requestScreening } from './actions';
 import { DecisionForm, ScreeningSubmit } from './ReviewForms';
 import { ApplicantList, BackToApplicants } from './ApplicantList';
 import styles from './applications.module.css';
+import { AddApplication } from '@/components/applications/ApplicationDialog';
+import { ApplicationMenu } from '@/components/applications/ApplicationMenu';
 import { AddReport } from '@/components/applications/AddReport';
 import { Declined } from '@/components/applications/Declined';
 import { PromoteApplicant } from '@/components/applications/PromoteApplicant';
@@ -59,7 +62,28 @@ type SearchParams = {
   unitId?: string;
   page?: string;
 };
-const statuses: ApplicationStatus[] = ['SUBMITTED', 'SCREENING', 'REVIEW', 'APPROVED', 'DECLINED'];
+const statuses: ApplicationStatus[] = [
+  'SUBMITTED',
+  'SCREENING',
+  'REVIEW',
+  'APPROVED',
+  'DECLINED',
+  'WITHDRAWN',
+];
+const isDecided = (status: ApplicationStatus) => !OPEN.includes(status);
+/** What was done to an application before the page was loaded. */
+const NOTICES: Record<string, string> = {
+  added: 'Application added.',
+  saved: 'Application saved.',
+  withdrawn: 'Application withdrawn.',
+  reopened: 'Application reopened.',
+  undone: 'Approval undone.',
+  deleted: 'Application deleted.',
+  approved: 'Applicant approved.',
+  screening: 'Screening request sent.',
+  report: 'Report saved.',
+  removed: 'Report removed.',
+};
 /** About as many rows as stand beside one applicant. */
 const LIST_SIZE = 7;
 function initials(name: string) {
@@ -182,21 +206,19 @@ export default async function ApplicationsPage({
   const canDecide = Boolean(
     selected && consent && selected.status === 'REVIEW' && report?.status === 'complete',
   );
-  const selectedDecided = selected?.status === 'APPROVED' || selected?.status === 'DECLINED';
+  const selectedDecided = Boolean(selected && isDecided(selected.status));
   // Whoever agreed to a report from outside the app has agreed to no provider.
   const screens = !selectedDecided && selectedConsent?.provider !== OUTSIDE;
-  const canScreen = Boolean(selected && canOrderReport(selected.consents, connections));
+  const canScreen = Boolean(selected && canOrderReport(selected, connections));
   // Why Run screening is unavailable; missing consent is explained by the FCRA line.
-  const screeningBlockedBy = canScreen ? undefined : consent ? 'screening-help' : 'consent-status';
+  const screeningBlockedBy = canScreen
+    ? undefined
+    : consent || !selected?.applicantEmail
+      ? 'screening-help'
+      : 'consent-status';
   // What somebody who was declined was told.
   const letter = selected?.status === 'DECLINED' ? letterOf(selected.declineLetter) : null;
-  const letterMail =
-    selected &&
-    letter &&
-    (await db.emailDelivery.findFirst({
-      where: { organizationId: session.organizationId, eventKey: letterKey(selected.id) },
-      select: { id: true, status: true, sentAt: true, errorCode: true },
-    }));
+  const letterMail = selected && letter && (await letterTo(session.organizationId, selected));
   const selectedStage = selected ? stageOf(selected, providers) : null;
   const selectedSteps = selectedStage
     ? reviewSteps(selectedStage, Boolean(selected?.promotedTenantId))
@@ -236,6 +258,7 @@ export default async function ApplicationsPage({
       <PageHeader
         actions={[
           { label: 'Screening provider', href: '/integrations#screening-providers' },
+          { label: 'Add application', href: '#add-application' },
           {
             label: 'Invite',
             href: `/applications/send${scopeParams.size ? `?${scopeParams}` : ''}`,
@@ -244,9 +267,10 @@ export default async function ApplicationsPage({
           },
         ]}
       />
-      {params.notice === 'screening' && <NoticeToast message="Screening request sent." />}
-      {params.notice === 'report' && <NoticeToast message="Report saved." />}
-      {params.notice === 'approved' && <NoticeToast message="Applicant approved." />}
+      <AddApplication scope={scope} />
+      {params.notice && Object.hasOwn(NOTICES, params.notice) && (
+        <NoticeToast message={NOTICES[params.notice]} />
+      )}
 
       <SummaryBand
         eyebrow="Submitted applications"
@@ -313,8 +337,7 @@ export default async function ApplicationsPage({
                 paramsForApplicant.set('applicant', application.id);
                 if (page > 1) paramsForApplicant.set('page', String(page));
                 // A decision stands on its own; consent only matters while screening is still open.
-                const decided =
-                  application.status === 'APPROVED' || application.status === 'DECLINED';
+                const decided = isDecided(application.status);
                 const active = application.id === selected?.id;
                 return (
                   <li key={application.id}>
@@ -400,11 +423,31 @@ export default async function ApplicationsPage({
               <div>
                 <div className={styles.name}>
                   <h2 id="selected-title">{selected.applicantName}</h2>
-                  <Badge tone={applicationStatusTone(selected.status)}>
-                    {selected.status === 'SUBMITTED' && consent
-                      ? 'Ready to screen'
-                      : labels[selected.status]}
-                  </Badge>
+                  <div className={styles.state}>
+                    <Badge tone={applicationStatusTone(selected.status)}>
+                      {selected.status === 'SUBMITTED' && consent
+                        ? 'Ready to screen'
+                        : labels[selected.status]}
+                    </Badge>
+                    <ApplicationMenu
+                      key={selected.id}
+                      entry={{
+                        id: selected.id,
+                        name: selected.applicantName,
+                        email: selected.applicantEmail,
+                        phone: selected.phone,
+                        incomeCents,
+                        movesIn: selected.moveInDate && dateInput(selected.moveInDate),
+                        appliedOn: dateInput(selected.appliedAt),
+                        home: { id: selected.unitId, name: homeName(selected.unit) },
+                        note: selected.note,
+                      }}
+                      status={selected.status}
+                      isTenant={Boolean(selected.promotedTenantId)}
+                      told={Boolean(letterMail?.told)}
+                      scope={scope}
+                    />
+                  </div>
                 </div>
                 <div className={styles.unitLine}>
                   <Dots
@@ -427,7 +470,9 @@ export default async function ApplicationsPage({
                       </Link>,
                       `Applied ${formatDate(selected.appliedAt)}`,
                       selected.moveInDate && `Moving in ${formatDate(selected.moveInDate)}`,
-                      <EmailLink key="email" address={selected.applicantEmail} />,
+                      selected.applicantEmail && (
+                        <EmailLink key="email" address={selected.applicantEmail} />
+                      ),
                       selected.phone && (
                         <a key="phone" href={`tel:${selected.phone.replace(/[^\d+]/g, '')}`}>
                           {selected.phone}
@@ -438,6 +483,7 @@ export default async function ApplicationsPage({
                 </div>
               </div>
             </div>
+            {selected.note && <p className={styles.note}>{selected.note}</p>}
             {selectedSteps && <Steps steps={selectedSteps.steps} current={selectedSteps.current} />}
             <div className={styles.provider}>
               <div className={styles.providerText}>
@@ -454,7 +500,9 @@ export default async function ApplicationsPage({
                   />
                 </small>
                 {screens && screeningBlockedBy === 'screening-help' && (
-                  <small id="screening-help">No provider is connected.</small>
+                  <small id="screening-help">
+                    {selected.applicantEmail ? 'No provider is connected.' : 'No email address.'}
+                  </small>
                 )}
               </div>
               {!selectedDecided && (
@@ -469,8 +517,13 @@ export default async function ApplicationsPage({
                       background,
                       evictions,
                     }}
+                    made={
+                      report?.provider === OUTSIDE
+                        ? dateInput(report.completedAt ?? report.createdAt)
+                        : null
+                    }
                     asks={!consent}
-                    after={applicationsRedirectUrl(selected.id, 'report', scope)}
+                    scope={scope}
                   />
                   {screens && (
                     <form action={requestScreening}>
@@ -583,11 +636,16 @@ export default async function ApplicationsPage({
                     <Declined
                       key={selected.id}
                       applicationId={selected.id}
+                      email={selected.applicantEmail}
                       letter={letter}
-                      mail={letterMail ? mailStatus(letterMail) : null}
+                      mail={letterMail?.mail ?? null}
                     />
                   )}
                 </div>
+              ) : selected.status === 'WITHDRAWN' ? (
+                <h3>
+                  {selected.decidedAt ? `Withdrawn ${formatDate(selected.decidedAt)}` : 'Withdrawn'}
+                </h3>
               ) : (
                 <DecisionForm
                   key={selected.id}

@@ -29,6 +29,10 @@ describe('screening webhook status transitions', () => {
       reportStatus: 'complete',
       applicationStatus: 'APPROVED',
     });
+    expect(screeningWebhookTransition('pending', 'WITHDRAWN', 'complete')).toEqual({
+      reportStatus: 'complete',
+      applicationStatus: 'WITHDRAWN',
+    });
     expect(screeningWebhookTransition('pending', 'REVIEW', 'pending')).toEqual({
       reportStatus: 'pending',
       applicationStatus: 'REVIEW',

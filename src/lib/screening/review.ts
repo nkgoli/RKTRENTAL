@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { currentScreeningConsent } from '@/lib/applications/pipeline';
 import { db } from '@/lib/db/client';
+import { momentOn } from '@/lib/maintenance/reported';
 import { screeningProvider } from '@/lib/providers';
 import { isSandboxEnabled } from '@/lib/providers/sandbox';
 import { recordDecision } from './decision-audit';
@@ -9,10 +10,12 @@ import { syncApplicationGroupStatus } from './groups';
 import {
   applicationStatusForReport,
   hasCurrentConsent,
+  OPEN,
   OUTSIDE,
   OUTSIDE_LABEL,
   requireApplicationTransition,
   requireCurrentConsent,
+  undecidedStatus,
   type ConsentRecord,
 } from './policy';
 
@@ -27,7 +30,7 @@ type Consent = ConsentRecord & { provider: string };
 export class ScreeningError extends Error {
   constructor(
     message: string,
-    public readonly field?: 'income' | 'credit' | 'agreed',
+    public readonly field?: 'income' | 'credit' | 'agreed' | 'madeOn',
   ) {
     super(message);
   }
@@ -56,15 +59,16 @@ const consentToOrder = <C extends Consent>(
     (item) => hasCurrentConsent(item, now) && isConnected(item.provider, connections),
   ) ?? consents.find((item) => item.provider === 'mock' && hasCurrentConsent(item, now));
 
-/** Whether the app can order a report on them. */
+/** Whether the app can order a report on them. No provider does that without an email address. */
 export function canOrderReport(
-  consents: readonly Consent[],
+  { applicantEmail, consents }: { applicantEmail: string | null; consents: readonly Consent[] },
   connections: readonly Connection[],
   now = new Date(),
 ): boolean {
   const consent = consentToOrder(consents, connections, now);
   return Boolean(
     consent &&
+    applicantEmail &&
     // No provider but the sandbox's is wired in yet.
     isSandboxEnabled() &&
     (process.env.NODE_ENV !== 'production' || isConnected(consent.provider, connections)),
@@ -83,6 +87,8 @@ export async function orderReport(
   });
   if (!application) throw new Error('Application not found');
   requireApplicationTransition(application.status, 'SCREENING');
+  const { applicantName, applicantEmail } = application;
+  if (!applicantEmail) throw new ScreeningError(`${applicantName} has no email address.`);
   const connections = await connectionsOf(organizationId, client);
   const consent = consentToOrder(application.consents, connections);
   requireCurrentConsent(consent);
@@ -92,8 +98,8 @@ export async function orderReport(
   const provider = await screeningProvider(organizationId);
   const requested = await provider.request({
     applicationId,
-    applicantName: application.applicantName,
-    applicantEmail: application.applicantEmail,
+    applicantName,
+    applicantEmail,
     consent: {
       consentedAt: consent.consentedAt,
       version: consent.consentVersion,
@@ -130,7 +136,11 @@ export async function orderReport(
       update: report,
       create: { ...report, ...key },
     }),
-    client.application.update({ where: { id: applicationId }, data: { status: nextStatus } }),
+    // Somebody can have decided on them while the provider was asked.
+    client.application.updateMany({
+      where: { id: applicationId, organizationId, status: application.status },
+      data: { status: nextStatus },
+    }),
   ]);
   await syncApplicationGroupStatus(client, applicationId);
 }
@@ -144,13 +154,24 @@ export type OutsideReport = {
   evictions: Found;
   /** The applicant has agreed to be screened. */
   agreed: boolean;
+  /** The day it was made, as "2026-12-24". Today when it is left out. */
+  madeOn?: string;
 };
 
-/** Writes down a report the manager got outside the app. After that the applicant can be decided on. */
+const lockApplication = (tx: Tx, organizationId: string, applicationId: string) => tx.$queryRaw`
+  SELECT "id" FROM "Application"
+  WHERE "id" = ${applicationId} AND "organizationId" = ${organizationId} FOR UPDATE`;
+const latest = { orderBy: { createdAt: 'desc' }, take: 1 } as const;
+const dayOf = (date: Date | null) => date?.toISOString().slice(0, 10);
+
+/**
+ * Writes down a report the manager got outside the app, or puts right the last one. After that the
+ * applicant can be decided on.
+ */
 export async function recordReport(
   actor: { organizationId: string; subjectId: string },
   applicationId: string,
-  { income, credit, background, evictions, agreed }: OutsideReport,
+  { income, credit, background, evictions, agreed, madeOn }: OutsideReport,
   { client = db, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
 ): Promise<void> {
   const { organizationId } = actor;
@@ -158,17 +179,18 @@ export async function recordReport(
     throw new ScreeningError('Enter a score from 300 to 850.', 'credit');
   if (credit === null && !background && !evictions)
     throw new ScreeningError('Enter what the report says.');
+  const made = madeOn === undefined ? now : momentOn(madeOn, now);
+  if (made === 'ahead') throw new ScreeningError('This date is in the future.', 'madeOn');
+  if (!made) throw new ScreeningError('Enter the date of the report.', 'madeOn');
   await client.$transaction(async (tx) => {
-    await tx.$queryRaw`
-      SELECT "id" FROM "Application"
-      WHERE "id" = ${applicationId} AND "organizationId" = ${organizationId} FOR UPDATE`;
+    await lockApplication(tx, organizationId, applicationId);
     const application = await tx.application.findFirst({
       where: { id: applicationId, organizationId },
-      select: { status: true, consents: true },
+      select: { status: true, consents: true, reports: latest },
     });
     if (!application) throw new ScreeningError('Application not found.');
     const { status, consents } = application;
-    if (status === 'APPROVED' || status === 'DECLINED')
+    if (!OPEN.includes(status))
       throw new ScreeningError('This application has been decided already.');
     const providers = (await connectionsOf(organizationId, tx)).map(({ provider }) => provider);
     if (!currentScreeningConsent(consents, providers, now)) {
@@ -180,28 +202,66 @@ export async function recordReport(
         create: { ...consent, organizationId, applicationId, provider: OUTSIDE },
       });
     }
-    await tx.screeningReport.create({
-      data: {
-        organizationId,
-        applicationId,
-        provider: OUTSIDE,
-        providerReference: randomUUID(),
-        status: 'complete',
-        summary: {
-          ...(credit !== null && { creditScore: credit }),
-          ...(background && { background }),
-          ...(evictions && { eviction: evictions }),
-        },
-        recordedById: actor.subjectId,
-        completedAt: now,
-        createdAt: now,
+    const written = {
+      summary: {
+        ...(credit !== null && { creditScore: credit }),
+        ...(background && { background }),
+        ...(evictions && { eviction: evictions }),
       },
-    });
+      recordedById: actor.subjectId,
+    };
+    const [last] = application.reports;
+    if (last?.provider === OUTSIDE)
+      await tx.screeningReport.update({
+        where: { id: last.id },
+        data: { ...written, ...(dayOf(last.completedAt) !== dayOf(made) && { completedAt: made }) },
+      });
+    else
+      await tx.screeningReport.create({
+        data: {
+          ...{ organizationId, applicationId, ...written },
+          ...{ provider: OUTSIDE, providerReference: randomUUID(), status: 'complete' },
+          ...{ completedAt: made, createdAt: now },
+        },
+      });
     requireApplicationTransition(status, 'SCREENING');
     requireApplicationTransition('SCREENING', 'REVIEW');
     await tx.application.update({
       where: { id: applicationId },
       data: { status: 'REVIEW', monthlyIncome: income },
+    });
+    await syncApplicationGroupStatus(tx, applicationId);
+  });
+}
+
+/**
+ * Takes away what was written down of reports from outside the app, and that they had agreed to one. A
+ * report by a provider stays.
+ */
+export async function removeReport(
+  organizationId: string,
+  applicationId: string,
+  { client = db }: { client?: PrismaClient } = {},
+): Promise<void> {
+  const byHand = { organizationId, applicationId, provider: OUTSIDE };
+  await client.$transaction(async (tx) => {
+    await lockApplication(tx, organizationId, applicationId);
+    const application = await tx.application.findFirst({
+      where: { id: applicationId, organizationId },
+      select: { status: true },
+    });
+    if (!application) throw new ScreeningError('Application not found.');
+    if (!OPEN.includes(application.status))
+      throw new ScreeningError('This application has been decided already.');
+    await tx.screeningReport.deleteMany({ where: byHand });
+    await tx.screeningConsent.deleteMany({ where: byHand });
+    const [last] = await tx.screeningReport.findMany({
+      where: { organizationId, applicationId },
+      ...latest,
+    });
+    await tx.application.update({
+      where: { id: applicationId },
+      data: { status: undecidedStatus(last) },
     });
     await syncApplicationGroupStatus(tx, applicationId);
   });
@@ -216,7 +276,7 @@ export async function approve(
   const { organizationId } = actor;
   const application = await client.application.findFirst({
     where: { id: applicationId, organizationId },
-    include: { consents: true, reports: { orderBy: { createdAt: 'desc' }, take: 1 } },
+    include: { consents: true, reports: latest },
   });
   if (!application) throw new Error('Application not found');
   const providers = (await connectionsOf(organizationId, client)).map(({ provider }) => provider);

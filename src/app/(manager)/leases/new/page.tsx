@@ -285,7 +285,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
       }))}
       notice={
         waiting
-          ? `${waiting.applicantName} (${waiting.applicantEmail}) isn’t a tenant yet. Approve and promote their application first.`
+          ? `${waiting.applicantName}${waiting.applicantEmail ? ` (${waiting.applicantEmail})` : ''} isn’t a tenant yet. Approve and promote their application first.`
           : undefined
       }
       noticeApplicantId={waiting?.id}

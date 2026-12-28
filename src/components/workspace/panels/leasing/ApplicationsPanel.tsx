@@ -192,7 +192,12 @@ export async function ApplicationsPanel({
                           href={reviewHref(application.id)}
                           className={`${styles.pill} ${ux.person}`}
                           data-status={application.status}
-                          title={`${application.applicantEmail} · applied ${date(application.appliedAt)}`}
+                          title={[
+                            application.applicantEmail,
+                            `applied ${date(application.appliedAt)}`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         >
                           <span className={styles.pillDot} aria-hidden="true" />
                           <span className={ux.name}>{application.applicantName}</span>
@@ -200,7 +205,9 @@ export async function ApplicationsPanel({
                           {application.status !== status && (
                             <small>{labels[application.status as ApplicationStatus]}</small>
                           )}
-                          <small className={ux.email}>{application.applicantEmail}</small>
+                          {application.applicantEmail && (
+                            <small className={ux.email}>{application.applicantEmail}</small>
+                          )}
                         </Link>
                         {application.promotedTenantId ? (
                           <Link

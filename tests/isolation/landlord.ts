@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import sharp from 'sharp';
 import { analysisService } from '@/lib/analysis/service';
+import { withdrawApplication } from '@/lib/applications/change';
 import { createInvitation, manageInvitation } from '@/lib/applications/invitations';
 import { invitationLink } from '@/lib/applications/invitation-policy';
 import type { Area } from '@/lib/auth/areas';
@@ -932,6 +933,7 @@ export async function completeLandlord(
           monthlyIncome: amount(5_200),
           moveInDate: first(1),
           appliedAt: ago(4),
+          note: `Asked about ${word}`,
           ...over,
         },
       })
@@ -963,7 +965,9 @@ export async function completeLandlord(
     inReview: await applied('Yara', { applicationGroupId }),
     chosen: await applied('Zoe', { applicationGroupId }),
     declined: await applied('Uma'),
+    withdrawn: await applied('Vera'),
   };
+  await withdrawApplication(boss, applications.withdrawn, { client, now });
   await client.screeningConsent.create({
     data: {
       ...own,

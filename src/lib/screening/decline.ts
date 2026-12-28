@@ -20,7 +20,7 @@ import {
   type Letter,
   type Scale,
 } from './letter';
-import { OPEN } from './policy';
+import { OPEN, OUT } from './policy';
 import { ScreeningError } from './review';
 
 /** Declining applicants, and the letter each of them gets about it. */
@@ -31,7 +31,7 @@ type Client = PrismaClient | Prisma.TransactionClient;
 /** Somebody about to be declined. */
 export type Declining = {
   id: string;
-  email: string;
+  email: string | null;
   /** What it would say now. */
   letter: Letter;
   /** Only the landlord knows who made their report. */
@@ -51,7 +51,7 @@ const about = {
   // Those who move in together pay the rent together.
   applicationGroup: {
     select: {
-      applications: { where: { status: { not: 'DECLINED' } }, select: { monthlyIncome: true } },
+      applications: { where: { status: { notIn: OUT } }, select: { monthlyIncome: true } },
     },
   },
   reports: {
@@ -165,6 +165,55 @@ export async function declining(
 /** One letter for each applicant, however often it is tried. */
 export const letterKey = (applicationId: string) => `decline:${applicationId}`;
 
+const letterMail = {
+  ...{ id: true, recipient: true, status: true, sentAt: true, errorCode: true },
+} satisfies Prisma.EmailDeliverySelect;
+const hasLeft = (row: Prisma.EmailDeliveryGetPayload<{ select: typeof letterMail }>) =>
+  mailStatus(row).state !== 'failed';
+
+/** What became of somebody's letter. */
+export async function letterTo(
+  organizationId: string,
+  { id, applicantEmail }: { id: string; applicantEmail: string | null },
+  client: Client = db,
+): Promise<{
+  /** The one to the address they have now. Null when none was ever emailed there. */
+  mail: MailStatus | null;
+  /** They know, whatever address it went to. */
+  told: boolean;
+}> {
+  const rows = await client.emailDelivery.findMany({
+    where: { organizationId, eventKey: letterKey(id) },
+    select: letterMail,
+  });
+  const address = applicantEmail?.trim().toLowerCase();
+  const mail = rows.find(({ recipient }) => recipient === address);
+  return { mail: mail ? mailStatus(mail) : null, told: rows.some(hasLeft) };
+}
+
+/** A decision is taken back: what was emailed about it stays on record, and another letter can go out. */
+export const setLetterAside = (
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  applicationId: string,
+) => tx.$executeRaw`
+  UPDATE "EmailDelivery" SET "eventKey" = "eventKey" || ':' || "id"
+  WHERE "organizationId" = ${organizationId} AND "eventKey" = ${letterKey(applicationId)}`;
+
+/** Whether somebody was ever emailed that they were declined, also if that was taken back. */
+export async function wasDeclined(
+  organizationId: string,
+  applicationId: string,
+  client: Client = db,
+): Promise<boolean> {
+  const key = letterKey(applicationId);
+  const rows = await client.emailDelivery.findMany({
+    where: { organizationId, OR: [{ eventKey: key }, { eventKey: { startsWith: `${key}:` } }] },
+    select: letterMail,
+  });
+  return rows.some(hasLeft);
+}
+
 type Addressed = Pick<Declining, 'id' | 'email' | 'letter'>;
 /** Emails the letters. A decision stands either way, so a failure is no error. */
 async function mail(
@@ -177,7 +226,7 @@ async function mail(
   if (!addressed.length) return mails;
   if (channel.mode === 'off') return { ...mails, problems: [channel.reason] };
   for (const { id, email, letter } of addressed) {
-    const recipient = email.trim().toLowerCase();
+    const recipient = email?.trim().toLowerCase() ?? '';
     if (!validEmail(recipient)) {
       mails.problems.push(`${letter.to} has no email address.`);
       continue;

@@ -13,7 +13,7 @@ export type Applicant = {
   name: string;
   /** People who apply together have the same one. */
   group: string | null;
-  stage: Exclude<ApplicationStage, 'declined'>;
+  stage: Exclude<ApplicationStage, 'declined' | 'withdrawn'>;
   /** The app can order their report from its screening provider. */
   screens: boolean;
   /** A month. */

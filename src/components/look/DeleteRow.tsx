@@ -6,17 +6,8 @@ import { Alert, Button, ConfirmDialog, Dialog, useToast } from '@/components/ui'
 import { listText } from '@/lib/lease-create/format';
 import workspace from '../workspace/WorkspaceOverview.module.css';
 
-/** At the end of a page: takes away what was entered by mistake, or says why it stays on record. */
-export function DeleteRow<Removal extends { gone: string[] }>({
-  noun,
-  title,
-  find,
-  erase,
-  kept,
-  leave,
-  children,
-}: {
-  noun: 'repair' | 'tenant';
+type Deletion<Removal> = {
+  noun: 'repair' | 'tenant' | 'application';
   title: string;
   /** What is deleted with it, or null once it is gone. */
   find: () => Promise<Removal | null>;
@@ -26,9 +17,17 @@ export function DeleteRow<Removal extends { gone: string[] }>({
   kept: (removal: Removal) => { title: string; description: string } | null;
   /** Its page is none any more. */
   leave: () => void;
-  /** What else can be done with it, after the button. */
-  children?: ReactNode;
-}) {
+};
+
+/** Takes away what was entered by mistake, or says why it stays on record. */
+export function useDeletion<Removal extends { gone: string[] }>({
+  noun,
+  title,
+  find,
+  erase,
+  kept,
+  leave,
+}: Deletion<Removal>) {
   const toast = useToast();
   const [asked, setAsked] = useState<Removal | null>(null);
   /** It is another question than before. */
@@ -42,16 +41,16 @@ export function DeleteRow<Removal extends { gone: string[] }>({
     `This ${noun} is gone. Reload the page.`,
   ];
   const close = () => setAsked(null);
-  const ask = (removal: Removal, again: boolean) => {
+  const show = (removal: Removal, again: boolean) => {
     setProblem('');
     setChanged(again);
     setAsked(removal);
   };
-  const open = () =>
+  const ask = () =>
     begin(async () => {
       if (busy) return;
       const removal = await find().catch(() => failed);
-      if (removal && typeof removal === 'object') ask(removal, false);
+      if (removal && typeof removal === 'object') show(removal, false);
       else toast.error(removal ?? gone);
     });
   const remove = (named: string[]) =>
@@ -61,7 +60,7 @@ export function DeleteRow<Removal extends { gone: string[] }>({
       const answer = await erase(named).catch(() => failed);
       if (typeof answer === 'string') setProblem(answer);
       else if (!answer) setProblem(gone);
-      else if ('removal' in answer) ask(answer.removal, true);
+      else if ('removal' in answer) show(answer.removal, true);
       else leave();
     });
   const question = (removal: Removal) => {
@@ -95,13 +94,25 @@ export function DeleteRow<Removal extends { gone: string[] }>({
       </ConfirmDialog>
     );
   };
+  return { ask, busy, dialog: asked && createPortal(question(asked), document.body) };
+}
+
+/** The same with a button of its own, at the end of a page. */
+export function DeleteRow<Removal extends { gone: string[] }>({
+  children,
+  ...deletion
+}: Deletion<Removal> & {
+  /** What else can be done with it, after the button. */
+  children?: ReactNode;
+}) {
+  const { ask, busy, dialog } = useDeletion(deletion);
   return (
     <div className={workspace.archiveRow}>
-      <Button size="sm" variant="danger" aria-busy={busy} onClick={open}>
-        Delete {noun}
+      <Button size="sm" variant="danger" aria-busy={busy} onClick={ask}>
+        Delete {deletion.noun}
       </Button>
       {children}
-      {asked && createPortal(question(asked), document.body)}
+      {dialog}
     </div>
   );
 }

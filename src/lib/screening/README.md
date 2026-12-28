@@ -2,7 +2,7 @@
 
 ## Application decisions
 
-`recordDecision({ organizationId, applicationId, decision, reason, actorId, letter })` writes the final status and audit fields together, for an application of the given organization. An approval needs one in `REVIEW`. Declining works at every step before a decision (`OPEN` in `policy.ts`). A decision is never changed, except that somebody who was chosen in Leasing can be put back there until there is a lease.
+`recordDecision({ organizationId, applicationId, decision, reason, actorId, letter })` writes the final status and audit fields together, for an application of the given organization. An approval needs one in `REVIEW`. Declining works at every step before a decision (`OPEN` in `policy.ts`). Only the office takes a decision back: `chooseApplicant` puts somebody back who was chosen, and `reopenApplication` in `src/lib/applications/change.ts` opens an application again that was declined or withdrawn. What was emailed about it stays on record.
 
 ```prisma
 decisionReason String?

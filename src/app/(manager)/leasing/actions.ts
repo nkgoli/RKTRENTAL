@@ -2,7 +2,21 @@
 
 import { invitePerson, InviteError } from '@/lib/leasing/invite';
 import { requireArea } from '@/lib/auth/access';
+import {
+  addApplication,
+  changeApplication,
+  reopenApplication,
+  withdrawApplication,
+} from '@/lib/applications/change';
+import { ApplicationError } from '@/lib/applications/error';
+import { parseApplication, type ApplicationField } from '@/lib/applications/fields';
+import { homesToLet, type HomesToLet } from '@/lib/applications/homes';
 import { PromotionError } from '@/lib/applications/promotion';
+import {
+  deleteApplication,
+  loadApplicationRemoval,
+  type ApplicationRemoval,
+} from '@/lib/applications/removal';
 import {
   chooseApplicant,
   leaseForChosen,
@@ -26,7 +40,7 @@ import { closeListing, listingDraft, saveListing, type ListingDraft } from '@/li
 import { sessionChannel } from '@/lib/mail/channel';
 import { decline, declining, sendLetter, type Declining } from '@/lib/screening/decline';
 import type { DeclineField } from '@/lib/screening/letter';
-import { orderReport, recordReport, ScreeningError } from '@/lib/screening/review';
+import { orderReport, recordReport, removeReport, ScreeningError } from '@/lib/screening/review';
 
 /** What was wrong, by the field it is about, or in a sentence. */
 export type Refused<Field extends string = never> = {
@@ -43,6 +57,7 @@ const text = (data: FormData, name: string) => {
 function refused<Field extends string>(error: unknown): Refused<Field> {
   if (
     error instanceof ScreeningError ||
+    error instanceof ApplicationError ||
     error instanceof OfferError ||
     error instanceof InviteError ||
     error instanceof ListingError ||
@@ -64,6 +79,69 @@ export async function loadLeasingAction(open: string): Promise<Leasing> {
 export async function loadMarketAction(unitId: string): Promise<Market | null> {
   const { organizationId } = await requireArea('LEASING');
   return loadMarket(organizationId, String(unitId));
+}
+
+/** The homes an application can be for. Its own is among them even once that is archived. */
+export async function homesToLetAction(home?: string): Promise<HomesToLet> {
+  const { organizationId } = await requireArea('LEASING');
+  return homesToLet(organizationId, { kept: home === undefined ? undefined : String(home) });
+}
+
+/** Enters an application that came on paper or by phone, or puts one right. */
+export async function saveApplicationAction(
+  id: string | null,
+  data: FormData,
+): Promise<{ saved: true; id: string } | Refused<ApplicationField>> {
+  const { organizationId } = await requireArea('LEASING');
+  const facts = parseApplication(data, new Date());
+  if (!facts.ok) return { problems: facts.problems };
+  try {
+    if (id === null) return { saved: true, ...(await addApplication(organizationId, facts.data)) };
+    await changeApplication(organizationId, String(id), facts.data);
+    return { saved: true, id: String(id) };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** Writes down that somebody doesn't want the home any more. */
+export async function withdrawAction(applicationId: string): Promise<{ saved: true } | Refused> {
+  const session = await requireArea('LEASING');
+  try {
+    await withdrawApplication(session, String(applicationId));
+    return { saved: true };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** Takes back that somebody was declined, or didn't want the home. */
+export async function reopenAction(applicationId: string): Promise<{ saved: true } | Refused> {
+  const { organizationId } = await requireArea('LEASING');
+  try {
+    await reopenApplication(organizationId, String(applicationId));
+    return { saved: true };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** What goes with an application, or why it is kept. */
+export async function loadApplicationRemovalAction(id: string): Promise<ApplicationRemoval | null> {
+  const { organizationId } = await requireArea('LEASING');
+  return loadApplicationRemoval(organizationId, String(id));
+}
+
+export async function deleteApplicationAction(
+  id: string,
+  named: string[],
+): Promise<{ deleted: true } | { removal: ApplicationRemoval } | null> {
+  const { organizationId } = await requireArea('LEASING');
+  return deleteApplication(
+    organizationId,
+    String(id),
+    Array.isArray(named) ? named.map(String) : [],
+  );
 }
 
 export async function chooseAction(
@@ -90,7 +168,7 @@ export async function screenAction(applicationId: string): Promise<{ saved: true
   }
 }
 
-export type ReportField = 'income' | 'credit' | 'agreed';
+export type ReportField = 'income' | 'credit' | 'agreed' | 'madeOn';
 
 /** Writes down a report that was made outside the app. */
 export async function saveReportAction(
@@ -113,7 +191,21 @@ export async function saveReportAction(
       background: finding('background'),
       evictions: finding('evictions'),
       agreed: data.has('agreed'),
+      madeOn: data.has('madeOn') ? text(data, 'madeOn') : undefined,
     });
+    return { saved: true };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** Takes away what was written down of a report from outside the app. */
+export async function removeReportAction(
+  applicationId: string,
+): Promise<{ saved: true } | Refused> {
+  const { organizationId } = await requireArea('LEASING');
+  try {
+    await removeReport(organizationId, String(applicationId));
     return { saved: true };
   } catch (error) {
     return refused(error);

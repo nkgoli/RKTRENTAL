@@ -93,7 +93,7 @@ describe('seeded database audit', () => {
         }
       }
       expect(tenants.every((tenant) => tenant.email?.endsWith('@example.com') && /555-01\d\d/.test(tenant.phone ?? ''))).toBe(true);
-      expect(applications.every((application) => application.applicantEmail.endsWith('@example.com'))).toBe(true);
+      expect(applications.every((application) => application.applicantEmail?.endsWith('@example.com'))).toBe(true);
       expect(new Set(applications.map((application) => application.status))).toEqual(
         new Set(['SUBMITTED', 'SCREENING', 'REVIEW', 'APPROVED', 'DECLINED']));
       const groupRows = await db.applicationGroup.findMany({ where: { organizationId } });

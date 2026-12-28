@@ -185,13 +185,20 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   `chooseApplicant` approves somebody whose screening report is there, or takes that back, and records
   `criteria-met` or `criteria-exception`. The incomes of all who are chosen count together.
 - `recordReport` (`src/lib/screening/review.ts`) keeps a report from outside the app, under the
-  provider `outside` and with who wrote it down. It needs the applicant's agreement.
+  provider `outside` and with who wrote it down. It needs the applicant's agreement. Saved again it
+  puts the same report right, and `removeReport` takes it away together with that agreement.
+- `src/lib/applications/change.ts` is for everything about an application that is done by hand: it
+  enters one, changes it, marks it `WITHDRAWN` and opens one again that was declined or withdrawn.
+  One that goes to another home takes its household along, and whoever is chosen at either home is
+  measured again. `removal.ts` deletes one, unless a letter went out or a tenant came of it.
 - `decline` (`src/lib/screening/decline.ts`) tells somebody no, at any time before a decision. The
   reasons and all that the letter says are stored with it (`Application.declineLetter`), so it still
-  reads the same when the rules, the home or the report are different. `letter.ts` writes it, for the
-  screen and for the email. Where a report is there it has the notice of the Fair Credit Reporting Act
-  (15 U.S.C. 1681m). A provider's report says who made it; for one from outside the app the landlord
-  is asked once, and the next letter has it already.
+  reads the same when the rules, the home or the report are different. As long as it hasn't gone
+  out, it follows a changed name or home. Opening an application again sets the email aside
+  (`setLetterAside`), so that the next no has a letter of its own. `letter.ts` writes it, for the
+  screen and for the email. Where a report is there it has the notice of the Fair Credit Reporting
+  Act (15 U.S.C. 1681m). A provider's report says who made it; for one from outside the app the
+  landlord is asked once, and the next letter has it already.
 - Whoever still waits when a lease for the home is signed (`left.ts`) is listed under **Not chosen**
   and on Today, for 90 days after they applied. Only they can be declined together, because only then
   is the reason the same for everybody.
@@ -385,10 +392,10 @@ They are drawn for a phone and stay one column on a larger screen.
 
 ## Checks
 
-`tests/today`, `tests/homes`, `tests/maintenance`, `tests/money`, `tests/leasing`, `tests/listings`, `tests/condition`, `tests/deposits`,
+`tests/today`, `tests/homes`, `tests/maintenance`, `tests/money`, `tests/leasing`, `tests/applications`, `tests/listings`, `tests/condition`, `tests/deposits`,
 `tests/rules`, `tests/messages`, `tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`, `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
-and the browser tests `tests/{today,homes,maintenance,money,leasing,listings,condition,deposits,rules,messages,team,lease-create,lease-templates}/*.spec.ts`,
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,applications-by-hand,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
+and the browser tests `tests/{today,homes,maintenance,money,leasing,applications,listings,condition,deposits,rules,messages,team,lease-create,lease-templates}/*.spec.ts`,
 which run at 1440 px and at 390 px. The tenant's pages have `tests/{tenant-portal,tenant-pay,tenant-repairs}`,
 and `tests/layout/lines.spec.ts` measures at three widths that everything on them stands on the same
 two lines.

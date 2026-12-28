@@ -3,15 +3,21 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ invite: vi.fn(), report: vi.fn(), scope: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  ...{ invite: vi.fn(), report: vi.fn(), remove: vi.fn(), scope: vi.fn() },
+}));
 vi.mock('@/app/(manager)/leasing/actions', () => ({
   inviteAction: mocks.invite,
   saveReportAction: mocks.report,
+  removeReportAction: mocks.remove,
 }));
+vi.mock('@/lib/local-day', () => ({ localToday: () => '2026-12-28' }));
 vi.mock('@/lib/workspace/scope', () => ({ loadWorkspaceScope: mocks.scope }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 
 import { AddReport } from '@/components/applications/AddReport';
 import { InvitePerson } from '@/components/applications/InvitePerson';
+import { ToastProvider } from '@/components/ui';
 import { ScopeLine } from '@/components/workspace/ScopeLine';
 import { pressButton } from '../press';
 
@@ -94,13 +100,28 @@ describe('a report that was made elsewhere', () => {
     ...{ name: 'Bo Li', incomeCents: 410_000, credit: null },
     ...{ background: null, evictions: null },
   };
+  const show = (over: Partial<Parameters<typeof AddReport>[0]> = {}) =>
+    render(
+      <ToastProvider>
+        <AddReport
+          {...{ application: 'bo', facts, made: null, asks: false }}
+          scope={{ propertyId: 'maple' }}
+          {...over}
+        />
+      </ToastProvider>,
+    );
+  const input = (name: string) => screen.getByLabelText<HTMLInputElement>(name).value;
+  const shown = (notice: string) => `/applications?propertyId=maple&applicant=bo&notice=${notice}`;
 
   it('is written down once they agreed to it, and then shown', async () => {
-    render(<AddReport application="bo" facts={facts} asks after="/applications/result?x=1" />);
+    show({ asks: true });
     expect(screen.queryByRole('dialog')).toBeNull();
     await pressButton('Add report');
     const dialog = within(screen.getByRole('dialog', { name: 'Report on Bo Li' }));
-    expect(dialog.getByLabelText<HTMLInputElement>('Monthly income').value).toBe('4,100');
+    expect(input('Monthly income')).toBe('4,100');
+    // It was made today, unless somebody says otherwise.
+    expect(input('Report date')).toBe('2026-12-28');
+    expect(dialog.queryByRole('button', { name: 'Remove' })).toBeNull();
     mocks.report.mockResolvedValueOnce({ problems: { agreed: 'They have to agree to it first.' } });
     await pressButton('Save report');
     expect(await dialog.findByText('They have to agree to it first.')).toBeTruthy();
@@ -109,20 +130,58 @@ describe('a report that was made elsewhere', () => {
     await userEvent.selectOptions(dialog.getByLabelText('Evictions'), 'Review');
     mocks.report.mockResolvedValueOnce({ saved: true });
     await pressButton('Save report');
-    await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith('/applications/result?x=1'));
+    await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith(shown('report')));
     const [id, data] = mocks.report.mock.lastCall!;
     expect([id, Object.fromEntries(data)]).toEqual([
       'bo',
-      { income: '4,100', credit: '', background: '', evictions: 'review', agreed: 'on' },
+      {
+        ...{ income: '4,100', credit: '', background: '', evictions: 'review' },
+        ...{ madeOn: '2026-12-28', agreed: 'on' },
+      },
     ]);
   });
 
   it('asks for no word of theirs where the app has it already', async () => {
-    render(<AddReport application="bo" facts={facts} asks={false} after="/applications" />);
+    show();
     await pressButton('Add report');
     expect(screen.queryByRole('checkbox')).toBeNull();
     await pressButton('Cancel');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('can be put right', async () => {
+    show({ made: '2026-12-20', facts: { ...facts, credit: 688, background: 'clear' } });
+    await pressButton('Edit report');
+    const dialog = within(screen.getByRole('dialog', { name: 'Edit report' }));
+    expect(['Credit score', 'Background', 'Report date'].map(input)).toEqual([
+      ...['688', 'clear', '2026-12-20'],
+    ]);
+    mocks.report.mockResolvedValueOnce({ problems: { madeOn: 'This date is in the future.' } });
+    await pressButton('Save');
+    expect(await dialog.findByText('This date is in the future.')).toBeTruthy();
+    mocks.report.mockResolvedValueOnce({ saved: true });
+    await pressButton('Save');
+    await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith(shown('report')));
+    expect(mocks.report.mock.lastCall![0]).toBe('bo');
+  });
+
+  it('can be removed again, after a question', async () => {
+    show({ made: '2026-12-20' });
+    await pressButton('Edit report');
+    await pressButton('Remove');
+    const question = () => screen.getByRole('dialog', { name: 'Remove this report?' });
+    expect(mocks.remove).not.toHaveBeenCalled();
+    mocks.remove.mockResolvedValueOnce({
+      ...{ problems: {}, message: 'This application has been decided already.' },
+    });
+    await pressButton('Remove', question());
+    expect(await screen.findByText('This application has been decided already.')).toBeTruthy();
+    expect(assign).not.toHaveBeenCalled();
+    await pressButton('Remove');
+    mocks.remove.mockResolvedValueOnce({ saved: true });
+    await pressButton('Remove', question());
+    await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith(shown('removed')));
+    expect(mocks.remove).toHaveBeenLastCalledWith('bo');
   });
 });
 

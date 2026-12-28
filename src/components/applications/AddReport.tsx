@@ -1,68 +1,53 @@
 'use client';
 
-import { useId, useState } from 'react';
-import { saveReportAction } from '@/app/(manager)/leasing/actions';
-import { useEntry } from '../look/useEntry';
-import { Alert, Button, Dialog } from '../ui';
+import { useState } from 'react';
+import { removeReportAction, saveReportAction } from '@/app/(manager)/leasing/actions';
+import { applicationsRedirectUrl } from '@/lib/screening/redirect';
+import type { ScopeFilter } from '@/lib/workspace/scope';
+import { EntryDialog } from '../returns/EntryDialog';
+import { load } from '../shell/go';
+import { Button } from '../ui';
 import { ReportFields, type ReportFacts, type ReportProblems } from './ReportFields';
 
 type Props = {
   application: string;
   facts: ReportFacts;
+  /** The day of the one that was written down here last. It can be put right. */
+  made: string | null;
   /** They have agreed to no report yet. */
   asks: boolean;
-  /** Where the applicant is shown with their report. */
-  after: string;
+  /** What the page shows the applications of. */
+  scope: ScopeFilter;
 };
 
 /** Writes down a screening report that was made outside the app. */
-export function AddReport(props: Props) {
+export function AddReport({ application, facts, made, asks, scope }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" onClick={() => setOpen(true)}>
-        Add report
+        {made ? 'Edit report' : 'Add report'}
       </Button>
-      {open && <ReportDialog {...props} close={() => setOpen(false)} />}
+      {open && (
+        <EntryDialog<ReportProblems>
+          noun="report"
+          adding={{ verb: 'Save', done: 'saved', title: `Report on ${facts.name}` }}
+          id={made && application}
+          onSave={(_, data) => saveReportAction(application, data)}
+          onRemove={async (id) => {
+            const answer = await removeReportAction(id);
+            if ('problems' in answer) return { message: answer.message };
+          }}
+          leave={(what) =>
+            load(
+              applicationsRedirectUrl(application, what === 'saved' ? 'report' : 'removed', scope),
+            )
+          }
+          onClose={() => setOpen(false)}
+        >
+          {(problems) => <ReportFields {...{ facts, made, asks, problems }} />}
+        </EntryDialog>
+      )}
     </>
-  );
-}
-
-function ReportDialog({ application, facts, asks, after, close }: Props & { close: () => void }) {
-  const id = useId();
-  const { form, problems, message, pending, save } = useEntry<ReportProblems>({
-    noun: 'report',
-    id: null,
-    onSave: (_, data) => saveReportAction(application, data),
-    onSaved: () => window.location.assign(after),
-  });
-  return (
-    <Dialog
-      open
-      onClose={close}
-      title={`Report on ${facts.name}`}
-      footer={
-        <>
-          <Button onClick={close}>Cancel</Button>
-          <Button type="submit" form={id} variant="primary" disabled={pending}>
-            {pending ? 'Saving…' : 'Save report'}
-          </Button>
-        </>
-      }
-    >
-      <form
-        id={id}
-        ref={form}
-        className="form"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          save(new FormData(event.currentTarget));
-        }}
-      >
-        {message && <Alert tone="error">{message}</Alert>}
-        <ReportFields facts={facts} asks={asks} problems={problems} />
-      </form>
-    </Dialog>
   );
 }

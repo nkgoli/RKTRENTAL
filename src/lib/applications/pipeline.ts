@@ -37,7 +37,8 @@ export function currentScreeningConsent<C extends ConsentRow>(
 }
 
 export type ApplicationStage =
-  'awaiting-consent' | 'ready-to-screen' | 'screening' | 'ready' | 'approved' | 'declined';
+  | ('awaiting-consent' | 'ready-to-screen' | 'screening' | 'ready')
+  | ('approved' | 'declined' | 'withdrawn');
 
 /** Where a submitted application sits in review, from its status, consent and latest report. */
 export function applicationStage({
@@ -51,6 +52,7 @@ export function applicationStage({
 }): ApplicationStage {
   if (status === 'APPROVED') return 'approved';
   if (status === 'DECLINED') return 'declined';
+  if (status === 'WITHDRAWN') return 'withdrawn';
   if (!consent) return 'awaiting-consent';
   if (status === 'SCREENING') return 'screening';
   if (status === 'REVIEW' && reportStatus === 'complete') return 'ready';
@@ -100,7 +102,7 @@ export function pipelineCounts(stages: readonly ApplicationStage[]): PipelineCou
     ready: 0,
   };
   for (const stage of stages) {
-    if (stage === 'approved' || stage === 'declined') continue;
+    if (stage === 'approved' || stage === 'declined' || stage === 'withdrawn') continue;
     counts.toReview += 1;
     if (stage === 'awaiting-consent') counts.awaitingConsent += 1;
     if (stage === 'ready-to-screen') counts.readyToScreen += 1;
@@ -122,7 +124,10 @@ export function pipelineDetail(counts: PipelineCounts) {
 
 export const REVIEW_STEPS = ['Submitted', 'Consent', 'Screened', 'Decision', 'Promote'] as const;
 
-/** Review steps for one application; `current === steps.length` means every step is done. */
+/**
+ * Review steps for one application; `current === steps.length` means every step is done. Null for one
+ * that goes nowhere any more.
+ */
 export function reviewSteps(stage: ApplicationStage, promoted: boolean) {
   const steps: string[] = [...REVIEW_STEPS];
   switch (stage) {
@@ -138,6 +143,8 @@ export function reviewSteps(stage: ApplicationStage, promoted: boolean) {
     case 'declined':
       // A declined application never reaches promotion.
       return { steps: steps.slice(0, 4), current: 4 };
+    case 'withdrawn':
+      return null;
   }
 }
 

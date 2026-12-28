@@ -30,7 +30,7 @@ vi.mock('@/lib/db/client', () => ({
     providerConnection: { findMany: mocks.connections },
     applicationInvitation: { findMany: mocks.invitations, count: mocks.invitationCount },
     organization: { findUniqueOrThrow: mocks.rules },
-    emailDelivery: { findFirst: mocks.mail },
+    emailDelivery: { findMany: mocks.mail },
   },
 }));
 vi.mock('@/lib/auth/access', () => ({
@@ -39,7 +39,11 @@ vi.mock('@/lib/auth/access', () => ({
 vi.mock('@/lib/integrations/service', () => ({ loadIntegrations: mocks.integrations }));
 vi.mock('@/components/workspace/ScopeLine', () => ({ ScopeLine: () => null }));
 vi.mock('@/components/shell/PageHeader', () => ({ PageHeader: () => null }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => '/applications',
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('@/app/(manager)/applications/actions', () => ({
   approveApplicant: vi.fn(),
   requestScreening: vi.fn(),
@@ -49,6 +53,14 @@ vi.mock('@/app/(manager)/leasing/actions', () => ({
   declineFormAction: vi.fn(),
   declineAction: vi.fn(),
   sendLetterAction: vi.fn(),
+  chooseAction: vi.fn(),
+  withdrawAction: vi.fn(),
+  reopenAction: vi.fn(),
+  removeReportAction: vi.fn(),
+  homesToLetAction: vi.fn(),
+  saveApplicationAction: vi.fn(),
+  loadApplicationRemovalAction: vi.fn(),
+  deleteApplicationAction: vi.fn(),
 }));
 vi.mock('@/components/workspace/panels/leasing/actions', () => ({
   saveApplicationSettingsAction: vi.fn(),
@@ -104,7 +116,7 @@ beforeEach(() => {
   mocks.invitations.mockResolvedValue([]);
   mocks.invitationCount.mockResolvedValue(0);
   mocks.findFirst.mockResolvedValue(null);
-  mocks.mail.mockResolvedValue(null);
+  mocks.mail.mockResolvedValue([]);
   mocks.rules.mockResolvedValue({ minIncomeTimes: '3.0', minCreditScore: 700 });
   mocks.integrations.mockResolvedValue({
     settings: {
@@ -151,9 +163,12 @@ describe('light application review preserves eligibility and context', () => {
       ...{ decidedAt: new Date('2026-12-20T10:00:00.000Z'), decisionReason: 'income, other' },
     };
     mocks.findMany.mockResolvedValue([declined]);
-    mocks.mail.mockResolvedValue({
-      ...{ id: 'm1', status: 'RECORDED', sentAt: new Date(), errorCode: null },
-    });
+    mocks.mail.mockResolvedValue([
+      {
+        ...{ id: 'm1', status: 'RECORDED', sentAt: new Date(), errorCode: null },
+        recipient: 'nina@example.com',
+      },
+    ]);
     await show({ applicant: 'app' });
     expect(screen.getByRole('heading', { name: 'Declined Dec 20, 2026' })).toBeTruthy();
     expect(screen.getByText('Income, A shorter lease')).toBeTruthy();
@@ -173,6 +188,70 @@ describe('light application review preserves eligibility and context', () => {
     await show({ applicant: 'app' });
     expect(screen.getByText('Background')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Letter' })).toBeNull();
+  });
+
+  it('shows somebody from paper, who can’t be emailed or screened', async () => {
+    mocks.findMany.mockResolvedValue([
+      {
+        ...{ ...application(), status: 'SUBMITTED', consents: [], reports: [] },
+        ...{ applicantEmail: null, note: 'Has a cat' },
+      },
+    ]);
+    const { container } = await show({ applicant: 'app' });
+    expect(screen.getByText('Has a cat')).toBeTruthy();
+    expect(screen.getByText('No email address.').id).toBe('screening-help');
+    expect(button('Run screening').disabled).toBe(true);
+    expect(button('Run screening').getAttribute('aria-describedby')).toBe('screening-help');
+    expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
+    expect(button('Add report').disabled).toBe(false);
+    expect(button('More about Nina Park')).toBeTruthy();
+  });
+
+  it('asks nothing more of somebody who has withdrawn', async () => {
+    const decidedAt = new Date('2026-12-20T10:00:00.000Z');
+    mocks.findMany.mockResolvedValue([{ ...application(), status: 'WITHDRAWN', decidedAt }]);
+    const { container } = await show({ applicant: 'app' });
+    expect(screen.getByRole('heading', { name: 'Withdrawn Dec 20, 2026' })).toBeTruthy();
+    for (const name of ['Approve', 'Decline', 'Add report', 'Run screening again', 'Letter'])
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    // No steps are left to go.
+    expect(container.textContent).not.toContain('Promote');
+    expect(
+      within(screen.getByRole('region', { name: 'Applications at a glance' })).getByText(
+        '0 to review',
+      ),
+    ).toBeTruthy();
+    expect(mocks.mail).not.toHaveBeenCalled();
+  });
+
+  it('opens a report from outside the app to put it right, but not one of a provider', async () => {
+    const made = (provider: string) => {
+      const app = application();
+      Object.assign(app.reports[0], { provider, completedAt: new Date('2026-12-20T12:00:00Z') });
+      return app;
+    };
+    mocks.findMany.mockResolvedValue([made('outside')]);
+    await show({ applicant: 'app' });
+    expect(button('Edit report')).toBeTruthy();
+    cleanup();
+    mocks.findMany.mockResolvedValue([made('mock')]);
+    await show({ applicant: 'app' });
+    expect(button('Add report')).toBeTruthy();
+  });
+
+  it('says what was done, in its own words', async () => {
+    mocks.findMany.mockResolvedValue([application()]);
+    for (const [notice, words] of [
+      ['added', 'Application added.'],
+      ['removed', 'Report removed.'],
+      ['undone', 'Approval undone.'],
+    ]) {
+      await show({ notice });
+      expect(screen.getByText(words)).toBeTruthy();
+      cleanup();
+    }
+    await show({ notice: 'constructor' });
+    expect(document.querySelector('.toast')).toBeNull();
   });
 
   it.each(['consent', 'report', 'status'])(

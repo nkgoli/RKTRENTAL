@@ -33,6 +33,7 @@ export function EntryDialog<
   onRemove,
   afterwards,
   tell,
+  leave,
   size,
   onClose,
   children,
@@ -55,6 +56,8 @@ export function EntryDialog<
   afterwards?: (data: FormData) => ToastInput['action'];
   /** What to say when there is more to it than that it was saved. */
   tell?: (saved: Saved) => ToastInput | null;
+  /** Loads another page, which says so itself. Without it this one shows what is new. */
+  leave?: (done: 'saved' | 'removed') => void;
   size?: 'sm' | 'md';
   onClose: () => void;
   children: (problems: Partial<Problems>) => ReactNode;
@@ -92,8 +95,10 @@ export function EntryDialog<
     onRemove,
     ending,
     onSaved: (data, saved) =>
-      done(`${Noun} ${id ? 'saved' : adding.done}`, afterwards?.(data), tell?.(saved)),
-    onRemoved: (words) => done(words.done),
+      leave
+        ? leave('saved')
+        : done(`${Noun} ${id ? 'saved' : adding.done}`, afterwards?.(data), tell?.(saved)),
+    onRemoved: (words) => (leave ? leave('removed') : done(words.done)),
   });
 
   if (!inBrowser) return null;

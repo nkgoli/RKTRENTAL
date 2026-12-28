@@ -401,12 +401,38 @@ describe('declining everybody who is left over', () => {
   });
 });
 
+describe('declining somebody who came on paper', () => {
+  const ann: Declining = { ...priya(), id: 'ann', email: null, asks: false };
+
+  it('says that they can’t be emailed', async () => {
+    const { user, dialog } = await open([ann]);
+    expect(dialog.getByText('No email address.')).toBeTruthy();
+    expect(dialog.queryByRole('checkbox', { name: /email/i })).toBeNull();
+    expect(submit(dialog).textContent).toBe('Decline');
+    await user.click(dialog.getByRole('button', { name: 'Already rented' }));
+    await user.click(submit(dialog));
+    expect(sent()[1]).not.toContain('email=on');
+  });
+
+  it('still emails those beside them who have an address', async () => {
+    const { dialog } = await open([ann, priya()]);
+    expect(dialog.queryByText('No email address.')).toBeNull();
+    expect(submit(dialog).textContent).toBe('Decline and email');
+  });
+});
+
 describe('the letter to somebody who was declined', () => {
   const at = '2026-12-26T15:00:00.000Z';
-  const show = (mail: Parameters<typeof Declined>[0]['mail']) =>
+  const show = (
+    mail: Parameters<typeof Declined>[0]['mail'],
+    email: string | null = 'priya@example.test',
+  ) =>
     render(
       <ToastProvider>
-        <Declined applicationId="priya" letter={letter({ reasons: ['rented'] })} mail={mail} />
+        <Declined
+          {...{ applicationId: 'priya', email, mail }}
+          letter={letter({ reasons: ['rented'] })}
+        />
       </ToastProvider>,
     );
 
@@ -423,6 +449,15 @@ describe('the letter to somebody who was declined', () => {
     expect(await navigator.clipboard.readText()).toMatch(
       /^Your application for Maple Court · Unit 3B\n\nHello Priya Nguyen,\n\n[^]*\n- The home has already been rented\n\nHarbor Homes$/,
     );
+  });
+
+  it('can only be copied for somebody without an email address', async () => {
+    const user = userEvent.setup();
+    show(null, null);
+    await user.click(screen.getByRole('button', { name: 'Letter' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Letter to Priya Nguyen' }));
+    expect(dialog.getByRole('button', { name: 'Copy' })).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: 'Email' })).toBeNull();
   });
 
   it('can be looked at as it was kept in a sandbox', () => {

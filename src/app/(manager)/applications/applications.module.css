@@ -149,6 +149,19 @@
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
+/* Where they stand, and what else can be done. The dots of its menu end where the card's text does. */
+.state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: -9px;
+}
+/* As it was typed. */
+.note {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .unitLine {
   margin-top: 4px;
   color: var(--design-muted);
@@ -282,6 +295,11 @@
 @media (max-width: 640px) {
   .identity {
     align-items: start;
+  }
+  /* Below the name, from one end to the other. */
+  .state {
+    flex: 1 0 100%;
+    justify-content: space-between;
   }
   .provider {
     flex-direction: column;

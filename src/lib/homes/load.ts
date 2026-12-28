@@ -40,6 +40,7 @@ import {
   runsThrough,
 } from '@/lib/leases/current';
 import { openParts, openSince } from '@/lib/listings/offered';
+import { OUT } from '@/lib/screening/policy';
 import { floorPlan, tileNumbers } from './plan';
 import { homesFor } from './seen';
 import type { Draft, Home, HomeLease, Homes, MonthMark, OpenRepair, Site } from './types';
@@ -287,7 +288,7 @@ async function readHomes(
       orderBy: { updatedAt: 'asc' },
     }),
     client.application.findMany({
-      where: { ...inHome, status: { not: 'DECLINED' } },
+      where: { ...inHome, status: { notIn: OUT } },
       select: {
         id: true,
         unitId: true,

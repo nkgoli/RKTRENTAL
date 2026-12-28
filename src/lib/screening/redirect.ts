@@ -1,13 +1,19 @@
-import { scopeQuery, type ScopeFilter } from '@/lib/workspace/scope';
+import type { ScopeFilter } from '@/lib/workspace/scope';
 
-/** Where an applicant is shown, with a word about what was done, keeping the property/unit scope. */
+/**
+ * Where an applicant is shown, with a word about what was done, keeping the property/unit scope.
+ * Without one, it is the list. Safe in the browser.
+ */
 export function applicationsRedirectUrl(
-  applicationId: string,
+  applicationId: string | null,
   notice: string,
-  scope: ScopeFilter,
+  { propertyId, unitId }: ScopeFilter,
 ): string {
-  const query = scopeQuery(scope);
-  query.set('applicant', applicationId);
+  const query = new URLSearchParams({
+    ...(propertyId && { propertyId }),
+    ...(unitId && { unitId }),
+  });
+  if (applicationId) query.set('applicant', applicationId);
   if (notice) query.set('notice', notice);
   return '/applications?' + query.toString();
 }

@@ -174,7 +174,13 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - A US phone number gets texts however it is typed, such as (512) 555-0142. Only +15125550142 was taken.
 - A note about a tenant can be changed or deleted. One that says something else than at first is marked **Edited**.
 - A name that is put right on a tenant's page is right in their login too.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand` and `20270104000000_people_by_hand`.
+- **Add application** writes down one that came on paper or by phone, on **Applications** and beside a home in **Leasing**. It needs a name, a home and the day, and no email address. Everybody had to apply through a link.
+- **Edit application**, under **⋯** beside an applicant, changes everything it says, with a note of your own and the home it is for. Those who applied together move to another home together. Nothing could be put right.
+- **Mark as withdrawn** is for somebody who doesn’t want the home any more. **Reopen** takes that back, and a no as well. The letter that was emailed stays on record, and another one can follow. A no could not be taken back.
+- **Delete application** is for one that was entered by mistake. It asks first and says what goes with it. Whoever was emailed a no stays on record.
+- A screening report that was written down by hand can be changed or removed, and has the day it was made. Every change added another report.
+- The letter to somebody who was declined follows their name and home until it goes out. When their address was wrong it can be emailed to the right one.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand` and `20270105000000_applications_by_hand`.
 
 ### Tenants who have a lease already
 

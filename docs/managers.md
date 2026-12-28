@@ -147,7 +147,8 @@ name, your company and the number your tenants can call from their home page.
   does it sooner.
 - **Finding tenants** — open the home in Leasing. Whoever saw your listing
   applies there, and **Invite** emails somebody you know already a link to
-  apply. Applicants stand side by side; what falls short of **Your
+  apply. **Add application**, under **⋯**, writes down one that came on paper or
+  by phone. Applicants stand side by side; what falls short of **Your
   rules** is red. **Report** takes a screening report you got outside the app,
   once they have agreed to one. **Choose** whoever moves in, several if they
   move in together, then **Write lease**. Nobody is emailed until the lease is
@@ -159,7 +160,8 @@ name, your company and the number your tenants can call from their home page.
   theirs, and how to get a free copy or dispute it. If credit was a reason, it
   has the score too. For a home in Washington it follows that state’s form. Once
   the lease is signed, whoever else applied waits under **Not chosen**, and
-  **Decline all** writes to all of them. A decision can’t be taken back. Asking
+  **Decline all** writes to all of them. **Reopen**, under **⋯** on
+  **Applications**, takes a no back, but doesn’t tell them. Asking
   for a larger deposit, a co-signer or a higher rent because of a report needs a
   notice too, and the app doesn’t write that one. Some states and cities also
   limit what you may hold against somebody. This is no legal advice.
@@ -266,7 +268,11 @@ name, your company and the number your tenants can call from their home page.
   applicant's screening consent, then run screening. A current FCRA consent
   is required before the screening provider can be contacted. **Approve** needs
   a complete report, **Decline** doesn't. The letter to somebody who was
-  declined stays here, to read, to copy, or to email later.
+  declined stays here, to read, to copy, or to email later. **Add application**
+  is for one on paper. Under **⋯** beside somebody’s name you can change what
+  their application says and the home it is for, mark them as withdrawn, undo an
+  approval, reopen what was decided, or delete one that was entered by mistake.
+  None of that emails them. Whoever was emailed a no can’t be deleted.
 - **Payments** (`/payments`) — review charges and payments, refunds and
   payouts. Charges, late fees and balances live on the lease ledger. What is paid
   online updates by itself, also when a bank answers days later.

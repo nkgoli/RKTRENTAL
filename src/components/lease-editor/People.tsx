@@ -23,7 +23,7 @@ import styles from './editor.module.css';
 export type ApplicantOption = {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   status: string;
   /** Set once the application was promoted; only tenants can be on a lease. */
   tenantId?: string;

@@ -58,20 +58,22 @@ describe('application pipeline', () => {
       'awaiting-consent',
     );
     expect(applicationStage({ status: 'DECLINED', consent: false })).toBe('declined');
-    const counts = pipelineCounts(['approved', 'declined', 'ready-to-screen']);
+    expect(applicationStage({ status: 'WITHDRAWN', consent: true })).toBe('withdrawn');
+    const counts = pipelineCounts(['approved', 'declined', 'withdrawn', 'ready-to-screen']);
     expect(counts.toReview).toBe(1);
     expect(pipelineDetail(counts)).toContain('1 ready to screen');
   });
 
   it('marks the current review step', () => {
-    expect(reviewSteps('awaiting-consent', false).current).toBe(1);
-    expect(reviewSteps('ready', false).current).toBe(3);
-    expect(reviewSteps('approved', false).current).toBe(4);
-    expect(reviewSteps('approved', true).current).toBe(5);
+    expect(reviewSteps('awaiting-consent', false)?.current).toBe(1);
+    expect(reviewSteps('ready', false)?.current).toBe(3);
+    expect(reviewSteps('approved', false)?.current).toBe(4);
+    expect(reviewSteps('approved', true)?.current).toBe(5);
     expect(reviewSteps('declined', false)).toEqual({
       steps: ['Submitted', 'Consent', 'Screened', 'Decision'],
       current: 4,
     });
+    expect(reviewSteps('withdrawn', false)).toBeNull();
   });
 });
 

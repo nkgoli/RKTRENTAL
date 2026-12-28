@@ -1,11 +1,12 @@
 import { isSigned } from '@/lib/esign/types';
+import { OPEN, type ApplicationStatus } from '@/lib/screening/policy';
 
 /** Those who still wait for an answer although the home has gone to somebody else. */
 
 type Applied = {
-  status: string;
+  status: ApplicationStatus;
   applicantName: string;
-  applicantEmail: string;
+  applicantEmail: string | null;
   promotedTenantId: string | null;
   appliedAt: Date;
 };
@@ -21,7 +22,8 @@ type Taken = {
 /** Whoever applied before that has long found another home. */
 const DAYS = 90;
 const DAY = 86_400_000;
-const same = (a: string, b: string | null) => a.trim().toLowerCase() === b?.trim().toLowerCase();
+const same = (a: string | null, b: string | null) =>
+  Boolean(a?.trim()) && a?.trim().toLowerCase() === b?.trim().toLowerCase();
 /** One that was signed elsewhere can be written down long after it began. */
 const signedOn = ({ signedAt, createdAt, startDate }: Taken) =>
   signedAt ?? (createdAt < startDate ? createdAt : startDate);
@@ -35,7 +37,7 @@ export function leftOver<One extends Applied>(
   const taken = leases.filter((one) => one.status === 'ACTIVE' && isSigned(one.eSignStatus));
   const ended = new Set<Taken>();
   const people = applications.filter((one) => {
-    if (one.status === 'APPROVED' || one.status === 'DECLINED') return false;
+    if (!OPEN.includes(one.status)) return false;
     if (one.appliedAt.getTime() < now.getTime() - DAYS * DAY) return false;
     // Whoever applied after it began wants the home for the time after it.
     const instead = taken.filter(

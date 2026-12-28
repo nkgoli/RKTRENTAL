@@ -29,6 +29,45 @@ keepsLandlordsApart([
     closeListingAction: { send: (of) => [of.unit.vacant] },
     answerQuestionAction: { send: (of) => [of.question, true] },
     removeQuestionAction: { send: (of) => [of.question] },
+    homesToLetAction: [{ send: () => [] }, { send: (of) => [of.unit.vacant] }],
+    saveApplicationAction: [
+      {
+        send: (of) => [
+          null,
+          form({ name: 'Nora New', home: of.unit.vacant, appliedOn: of.day.today }),
+        ],
+      },
+      {
+        send: (of) => [
+          of.application.toScreen,
+          form({ name: 'Nora New', home: of.unit.vacant, appliedOn: of.day.today }),
+        ],
+      },
+      // To another home, with whoever applied with them.
+      {
+        send: (of) => [
+          of.application.inReview,
+          form({ name: 'Nora New', home: of.unit.empty, appliedOn: of.day.today }),
+        ],
+      },
+    ],
+    withdrawAction: [
+      { send: (of) => [of.application.toScreen] },
+      { send: (of) => [of.application.chosen] },
+    ],
+    reopenAction: [
+      { send: (of) => [of.application.declined] },
+      { send: (of) => [of.application.withdrawn] },
+    ],
+    loadApplicationRemovalAction: {
+      send: (of) => [of.application.inReview],
+      tells: /1 screening report/,
+    },
+    deleteApplicationAction: [
+      { send: (of) => [of.application.toScreen, []] },
+      { send: (of) => [of.application.inReview, ['1 screening report']] },
+    ],
+    removeReportAction: { send: (of) => [of.application.inReview] },
     chooseAction: [
       { send: (of) => [of.application.inReview, true] },
       { send: (of) => [of.application.chosen, false] },

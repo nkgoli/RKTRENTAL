@@ -1,17 +1,21 @@
 import type { Applicant } from '@/lib/leasing/types';
 import { Check, Field, FormRow, Input, Select } from '@/components/ui';
+import { localToday } from '@/lib/local-day';
 
 export type ReportFacts = Pick<Applicant, 'name' | 'incomeCents' | 'credit'> &
   Pick<Applicant, 'background' | 'evictions'>;
-export type ReportProblems = Partial<Record<'income' | 'credit' | 'agreed', string>>;
+export type ReportProblems = Partial<Record<'income' | 'credit' | 'agreed' | 'madeOn', string>>;
 
 /** What a screening report from outside the app says about somebody. */
 export function ReportFields({
   facts: { name, incomeCents, credit, background, evictions },
+  made,
   asks,
   problems,
 }: {
   facts: ReportFacts;
+  /** The day of a report that is there already. */
+  made?: string | null;
   /** They have agreed to no report yet. */
   asks: boolean;
   problems: ReportProblems;
@@ -41,6 +45,11 @@ export function ReportFields({
       <FormRow>
         <Finding name="background" label="Background" found={background} />
         <Finding name="evictions" label="Evictions" found={evictions} />
+      </FormRow>
+      <FormRow>
+        <Field label="Report date" error={problems.madeOn}>
+          <Input name="madeOn" type="date" defaultValue={made ?? localToday()} required />
+        </Field>
       </FormRow>
       {asks && (
         <div>

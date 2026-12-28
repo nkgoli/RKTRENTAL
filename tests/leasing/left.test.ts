@@ -65,13 +65,16 @@ describe('those who applied for a home that somebody else got', () => {
     expect(out({})).not.toBeNull();
     expect(out({ status: 'DECLINED' })).toBeNull();
     expect(out({ status: 'APPROVED' })).toBeNull();
+    // They don’t want it any more themselves.
+    expect(out({ status: 'WITHDRAWN' })).toBeNull();
     // The lease was written for them without choosing them first.
     expect(out({ promotedTenantId: 't-alex' })).toBeNull();
     expect(out({ applicantEmail: ' Alex@Example.com ' })).toBeNull();
     expect(out({ applicantName: 'alex rivera', applicantEmail: 'other@example.com' })).toBeNull();
     // Somebody without an email isn't everybody without one.
     const unknown = lease({ people: [{ ...alex, email: null as never }] });
-    expect(left([applied({ applicantEmail: '' })], [unknown])).not.toBeNull();
+    for (const applicantEmail of ['', null])
+      expect(left([applied({ applicantEmail })], [unknown])).not.toBeNull();
   });
 
   it('leave out whoever wants it for the time after', () => {

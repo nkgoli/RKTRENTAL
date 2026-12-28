@@ -63,13 +63,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('choosing the next tenan
     });
     expect(Number(seen.monthlyIncome)).toBe(5200);
 
-    // Put right: the newest counts, and nobody has to agree a second time.
+    // Put right it is still the same report, and nobody has to agree a second time.
     await h.report(id, { credit: 688, agreed: false }, new Date(now.getTime() + 60_000));
     const { reports, consents } = await h.see(id);
-    expect(reports.map(({ summary }) => summary)).toEqual([
-      { creditScore: 688 },
-      { creditScore: 742, background: 'clear' },
-    ]);
+    expect(reports).toMatchObject([{ id: seen.reports[0].id, summary: { creditScore: 688 } }]);
+    expect(reports[0].summary).not.toHaveProperty('background');
     expect(consents).toHaveLength(1);
 
     await expect(

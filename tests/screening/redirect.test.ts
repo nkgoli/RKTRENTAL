@@ -12,6 +12,13 @@ describe('applicationsRedirectUrl', () => {
     expect(query.get('notice')).toBe('screening');
   });
 
+  it('shows the list where there is nobody to show', () => {
+    expect(applicationsRedirectUrl(null, 'deleted', { propertyId: 'p1' })).toBe(
+      '/applications?propertyId=p1&notice=deleted',
+    );
+    expect(applicationsRedirectUrl('a', '', {})).toBe('/applications?applicant=a');
+  });
+
   it('omits scope params when unscoped', () => {
     expect(applicationsRedirectUrl('a', 'approved', {})).toBe(
       '/applications?applicant=a&notice=approved',

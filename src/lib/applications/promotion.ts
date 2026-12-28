@@ -51,12 +51,13 @@ export async function promoteApplication(
       return { status: 'promoted', tenantId: application.promotedTenantId, reused: true };
 
     const name = application.applicantName.trim();
-    const email = application.applicantEmail.trim().toLowerCase();
-    if (!name || !validEmail(email))
+    // One on paper can come without. Then nobody can be found by it either.
+    const email = application.applicantEmail?.trim().toLowerCase() || null;
+    if (!name || (email && !validEmail(email)))
       throw new PromotionError(
         'This application needs a valid applicant name and email before promotion.',
       );
-    const matches = await matchingTenantContacts(tx, organizationId, email);
+    const matches = email ? await matchingTenantContacts(tx, organizationId, email) : [];
     if (matches.length > 1)
       throw new PromotionError(
         'Multiple tenants use this email. Resolve the duplicate contacts in Tenants before promoting.',

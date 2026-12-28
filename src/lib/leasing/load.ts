@@ -14,6 +14,7 @@ import { toCents } from '@/lib/ledger/core';
 import { landlordHref } from '@/lib/listings/core';
 import { openListings } from '@/lib/listings/offered';
 import { questionsOn } from '@/lib/listings/questions';
+import { OUT } from '@/lib/screening/policy';
 import { canOrderReport, connectionsOf } from '@/lib/screening/review';
 import { lastLeases, reportFacts, rulesOf } from './applicants';
 import { isToFill, isToRenew } from './steps';
@@ -25,6 +26,7 @@ const applicant = {
   id: true,
   unitId: true,
   applicantName: true,
+  applicantEmail: true,
   applicationGroupId: true,
   monthlyIncome: true,
   moveInDate: true,
@@ -159,7 +161,7 @@ export async function loadLeasing(
       select: { id: true, listedRent: true, marketRent: true },
     }),
     client.application.findMany({
-      where: { ...inHome, status: { not: 'DECLINED' } },
+      where: { ...inHome, status: { notIn: OUT } },
       select: applicant,
       orderBy: [{ appliedAt: 'asc' }, { id: 'asc' }],
     }),
@@ -224,7 +226,7 @@ export async function loadLeasing(
               name: row.applicantName,
               group: row.applicationGroupId,
               stage: stageOf(row, providers) as Applicant['stage'],
-              screens: canOrderReport(row.consents, connections, now),
+              screens: canOrderReport(row, connections, now),
               incomeCents: row.monthlyIncome && toCents(row.monthlyIncome),
               ...reportFacts(report?.status === 'complete' ? report.summary : undefined),
               movesIn: row.moveInDate && day(row.moveInDate),

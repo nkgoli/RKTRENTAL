@@ -6,6 +6,7 @@ import { toCents } from '@/lib/ledger/core';
 import { neverStarted } from '@/lib/leases/current';
 import { approve, ScreeningError } from '@/lib/screening/review';
 import { syncApplicationGroupStatus } from '@/lib/screening/groups';
+import { OUT } from '@/lib/screening/policy';
 import { shortOf } from './steps';
 import type { Finding, Rules } from './types';
 
@@ -88,6 +89,33 @@ export async function saveRules(
 }
 
 /**
+ * One change at a time for a home: the reason of each decision depends on who else is chosen. With
+ * `unitId`, nothing about that home changes meanwhile either.
+ */
+export async function lockApplications(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  applicationId: string,
+  unitId: string | null = null,
+): Promise<void> {
+  await tx.$queryRaw`
+    SELECT "id" FROM "Application"
+    WHERE "organizationId" = ${organizationId} AND ("id" = ${applicationId}
+      OR "unitId" = ${unitId}
+      OR "unitId" = (
+        SELECT "unitId" FROM "Application"
+        WHERE "id" = ${applicationId} AND "organizationId" = ${organizationId}))
+    ORDER BY "id" FOR UPDATE`;
+}
+
+/** What a decision leaves on an application, taken off it again. */
+export const UNDECIDED = {
+  ...{ decisionReason: null, decidedAt: null, decidedBy: null },
+  // As a tenant without a lease they stay in the contacts.
+  ...{ promotedTenantId: null, promotedAt: null, promotedBy: null },
+} as const;
+
+/**
  * Chooses somebody for a home, or takes that back. Several can be chosen: they move in together, and
  * their incomes count together. Nobody is told, so it can be changed until there is a lease.
  */
@@ -99,61 +127,58 @@ export async function chooseApplicant(
 ): Promise<void> {
   const { organizationId } = actor;
   await client.$transaction(async (tx) => {
-    // One at a time for a home: the reason of each depends on who else is chosen.
-    await tx.$queryRaw`
-      SELECT "id" FROM "Application"
-      WHERE "organizationId" = ${organizationId} AND "unitId" = (
-        SELECT "unitId" FROM "Application"
-        WHERE "id" = ${applicationId} AND "organizationId" = ${organizationId})
-      ORDER BY "id" FOR UPDATE`;
+    await lockApplications(tx, organizationId, applicationId);
     const one = await tx.application.findFirst({
       where: { id: applicationId, organizationId },
-      select: {
-        status: true,
-        unitId: true,
-        unit: { select: { listedRent: true, marketRent: true } },
-      },
+      select: { status: true, unitId: true },
     });
     if (!one) throw new ScreeningError('Application not found.');
     if (chosen === (one.status === 'APPROVED')) return;
     if (chosen) {
-      if (one.status === 'DECLINED')
+      if (OUT.includes(one.status))
         throw new ScreeningError('This application has been decided already.');
       if (one.status !== 'REVIEW') throw new ScreeningError('They have no screening report yet.');
       await approve(actor, applicationId, { client: tx, now });
     } else {
       await tx.application.update({
         where: { id: applicationId },
-        data: {
-          status: 'REVIEW',
-          ...{ decisionReason: null, decidedAt: null, decidedBy: null },
-          // As a tenant without a lease they stay in the contacts.
-          ...{ promotedTenantId: null, promotedAt: null, promotedBy: null },
-        },
+        data: { status: 'REVIEW', ...UNDECIDED },
       });
       await syncApplicationGroupStatus(tx, applicationId);
     }
-
-    const together = await chosenAt(organizationId, one.unitId, now, tx);
-    const incomes = together.flatMap(({ monthlyIncome }) => monthlyIncome ?? []);
-    const incomeCents = incomes.length
-      ? incomes.reduce((sum, income) => sum + toCents(income), 0)
-      : null;
-    const rules = await rulesOf(organizationId, tx);
-    const askCents = toCents(one.unit.listedRent ?? one.unit.marketRent ?? 0);
-    for (const { id, reports } of together) {
-      const short = shortOf({ incomeCents, ...reportFacts(reports[0]?.summary) }, askCents, rules);
-      await tx.application.update({
-        where: { id },
-        data: {
-          // An exception is one who falls short of the manager's rules.
-          decisionReason: Object.values(short).some(Boolean)
-            ? 'criteria-exception'
-            : 'criteria-met',
-        },
-      });
-    }
+    await measureChosen(tx, organizationId, one.unitId, now);
   });
+}
+
+/** Holds those who are chosen for a home against the manager's rules once more. */
+export async function measureChosen(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  unitId: string,
+  now: Date,
+): Promise<void> {
+  const together = await chosenAt(organizationId, unitId, now, tx);
+  if (!together.length) return;
+  const incomes = together.flatMap(({ monthlyIncome }) => monthlyIncome ?? []);
+  const incomeCents = incomes.length
+    ? incomes.reduce((sum, income) => sum + toCents(income), 0)
+    : null;
+  const rules = await rulesOf(organizationId, tx);
+  const { listedRent, marketRent } = await tx.unit.findFirstOrThrow({
+    where: { id: unitId, organizationId },
+    select: { listedRent: true, marketRent: true },
+  });
+  const askCents = toCents(listedRent ?? marketRent ?? 0);
+  for (const { id, reports } of together) {
+    const short = shortOf({ incomeCents, ...reportFacts(reports[0]?.summary) }, askCents, rules);
+    await tx.application.update({
+      where: { id },
+      data: {
+        // An exception is one who falls short of the manager's rules.
+        decisionReason: Object.values(short).some(Boolean) ? 'criteria-exception' : 'criteria-met',
+      },
+    });
+  }
 }
 
 /** Whoever is chosen for a home now, the first one first. */

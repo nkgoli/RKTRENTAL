@@ -196,6 +196,7 @@ enum ApplicationStatus {
   REVIEW
   APPROVED
   DECLINED
+  WITHDRAWN
 }
 
 enum MaintenancePriority {
@@ -1210,11 +1211,14 @@ model Application {
   applicationGroupId String?
   applicationGroup   ApplicationGroup?  @relation(fields: [applicationGroupId, organizationId], references: [id, organizationId])
   applicantName      String
-  applicantEmail     String
+  /// Null for one on paper that came without.
+  applicantEmail     String?
   /// What they filled in, as far as they did.
   phone              String?
   monthlyIncome      Decimal?           @db.Decimal(12, 2)
   moveInDate         DateTime?          @db.Date
+  /// Only the office sees it.
+  note               String?
   promotedTenantId   String?
   promotedTenant     Tenant?            @relation(fields: [promotedTenantId, organizationId], references: [id, organizationId], onDelete: Restrict)
   promotedAt         DateTime?

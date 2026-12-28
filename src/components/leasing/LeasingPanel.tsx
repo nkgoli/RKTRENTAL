@@ -15,14 +15,21 @@ import { useToast } from '../ui';
 import { cx } from '../ui/cx';
 import { Applicants, applicantsHref, NotChosen } from './Applicants';
 import type { Deeds, Known } from './deeds';
-import { InviteForm, OfferForm, ReportForm, RulesForm, SamePersonForm } from './forms';
+import {
+  ApplicationForm,
+  InviteForm,
+  OfferForm,
+  ReportForm,
+  RulesForm,
+  SamePersonForm,
+} from './forms';
 import { Listing, Questions } from './Listing';
 import { ListingForm } from './ListingForm';
 import { MarketRent } from './MarketRent';
 
 /** What is being written down about a home. */
 export type LeasingForm =
-  | { kind: 'list' | 'rules' | 'offer' }
+  | { kind: 'list' | 'rules' | 'offer' | 'apply' }
   | { kind: 'invite'; person?: { id: string; name: string; email: string } }
   | { kind: 'report'; applicant: string }
   | { kind: 'same'; person: SamePerson; known: Known };
@@ -80,6 +87,7 @@ export function LeasingPanel({
       ? [{ label: 'Add tenants', href: `/properties?home=${home.id}&form=tenants` }]
       : [];
   const invite = { label: 'Invite', act: () => setForm({ kind: 'invite' }) };
+  const apply = { label: 'Add application', act: () => setForm({ kind: 'apply' }) };
   const list = { label: 'List', act: () => setForm({ kind: 'list' }) };
   const write = { label: 'Write lease', href: `/leases/new?unit=${home.id}` };
   const renew = { label: 'Write lease', href: `/leases/new?renew=${lease?.id}` };
@@ -97,12 +105,13 @@ export function LeasingPanel({
       if (at === 2)
         return {
           main: [{ label: 'Write lease', act: () => deeds.write(home.id) }],
-          more: [invite, ...unlisted, ...signed, all, details],
+          more: [invite, apply, ...unlisted, ...signed, all, details],
         };
-      if (at === 1) return { main: [invite], more: [...unlisted, write, ...signed, all, details] };
+      if (at === 1)
+        return { main: [invite], more: [apply, ...unlisted, write, ...signed, all, details] };
       return listing
-        ? { main: [invite, write], more: [...signed, all, details] }
-        : { main: [list, invite], more: [write, ...signed, all, details] };
+        ? { main: [invite, write], more: [apply, ...signed, all, details] }
+        : { main: [list, invite], more: [apply, write, ...signed, all, details] };
     }
     if (!offer) return { main: [], more: [renew, leaving, details] };
     if (offer.answer === 'agreed') return { main: [renew], more: [change, leaving, details] };
@@ -170,6 +179,9 @@ export function LeasingPanel({
           unavailable={noInvites}
           {...opened}
         />
+      )}
+      {form?.kind === 'apply' && (
+        <ApplicationForm unit={home.id} view={(id) => applicantsHref(opening, id)} {...opened} />
       )}
       {form?.kind === 'rules' && <RulesForm rules={rules} {...opened} />}
       {applicant && <ReportForm key={applicant.id} applicant={applicant} {...opened} />}

@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   offer: vi.fn(),
   remind: vi.fn(),
   answer: vi.fn(),
+  apply: vi.fn(),
   declineForm: vi.fn(),
   decline: vi.fn(),
 }));
@@ -34,6 +35,7 @@ vi.mock('@/app/(manager)/leasing/actions', () => ({
   sendOfferAction: mocks.offer,
   remindOfferAction: mocks.remind,
   answerOfferAction: mocks.answer,
+  saveApplicationAction: mocks.apply,
   declineFormAction: mocks.declineForm,
   declineAction: mocks.decline,
 }));
@@ -184,24 +186,25 @@ describe('Leasing', () => {
     };
     const chosen = applicant('mia', { chosen: TODAY });
     const listing = listed();
+    const apply = 'Add application';
     expect(lets('1A', toFill('1a'))).toEqual([
       ['List', 'Invite'],
-      ['Write lease', 'Add tenants', 'Applications', 'Details'],
+      [apply, 'Write lease', 'Add tenants', 'Applications', 'Details'],
     ]);
     expect(lets('1A', toFill('1a', { listing }))).toEqual([
       ['Invite', 'Write lease'],
-      ['Add tenants', 'Applications', 'Details'],
+      [apply, 'Add tenants', 'Applications', 'Details'],
     ]);
     expect(lets('1A', toFill('1a', { applicants: [mia] }))).toEqual([
       ['Invite'],
-      ['List', 'Write lease', 'Add tenants', 'Applications', 'Details'],
+      [apply, 'List', 'Write lease', 'Add tenants', 'Applications', 'Details'],
     ]);
     expect(lets('1A', toFill('1a', { listing, applicants: [mia] }))[1]).toEqual([
-      ...['Write lease', 'Add tenants', 'Applications', 'Details'],
+      ...[apply, 'Write lease', 'Add tenants', 'Applications', 'Details'],
     ]);
     expect(lets('1A', toFill('1a', { applicants: [chosen] }))).toEqual([
       ['Write lease'],
-      ['Invite', 'List', 'Add tenants', 'Applications', 'Details'],
+      ['Invite', apply, 'List', 'Add tenants', 'Applications', 'Details'],
     ]);
     expect(lets('1A', toFill('1a', { paper: paper() }))).toEqual([
       ['Open lease'],
@@ -300,6 +303,7 @@ describe('the applicants of a home', () => {
     await pressButton('Add report: Bo Lee');
     const field = (name: string) => beside('1A').getByLabelText<HTMLInputElement>(name);
     expect(field('Monthly income').value).toBe('4,100');
+    expect(field('Report date').value).toBe(TODAY);
     await userEvent.type(field('Credit score'), '688');
     await userEvent.selectOptions(field('Background'), 'Clear');
     mocks.report.mockResolvedValueOnce({ problems: { agreed: 'They have to agree to it first.' } });
@@ -314,11 +318,43 @@ describe('the applicants of a home', () => {
     expect(await screen.findByText('Report saved')).toBeTruthy();
     expect(sent(mocks.report)).toEqual([
       'bo',
-      { income: '4,100', credit: '688', background: 'clear', evictions: '', agreed: 'on' },
+      {
+        ...{ income: '4,100', credit: '688', background: 'clear', evictions: '' },
+        ...{ madeOn: TODAY, agreed: 'on' },
+      },
     ]);
     // The form is gone, and the buttons are back.
     expect(beside('1A').queryByRole('button', { name: 'Save report' })).toBeNull();
     expect(beside('1A').getByRole('button', { name: 'Invite' })).toBeTruthy();
+  });
+
+  it('can be written down by whoever took their application', async () => {
+    show('/leasing?home=1a');
+    await userEvent.click(beside('1A').getByRole('button', { name: 'Add application' }));
+    const field = (name: string | RegExp) => beside('1A').getByLabelText<HTMLInputElement>(name);
+    // The home is the one it was opened for.
+    expect(beside('1A').queryByLabelText('Home')).toBeNull();
+    expect(field('Applied').value).toBe(TODAY);
+    await userEvent.type(field('Full name'), 'Ann Park');
+    await userEvent.type(field(/^Note/), 'Has a cat');
+    mocks.apply.mockResolvedValueOnce({ problems: { name: 'Enter the applicant’s full name.' } });
+    await pressButton('Add application', box('1A').querySelector('form')!);
+    await waitFor(() => expect(document.activeElement).toBe(field('Full name')));
+    expect(beside('1A').getByText('Enter the applicant’s full name.')).toBeTruthy();
+    mocks.apply.mockResolvedValueOnce({ saved: true, id: 'ann' });
+    await pressButton('Add application', box('1A').querySelector('form')!);
+    expect(await screen.findByText('Application added')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View' }).getAttribute('href')).toBe(
+      '/applications?propertyId=maple&unitId=1a&applicant=ann',
+    );
+    expect(sent(mocks.apply)).toEqual([
+      null,
+      {
+        ...{ home: '1a', name: 'Ann Park', email: '', phone: '', appliedOn: TODAY },
+        ...{ movesIn: '', income: '', note: 'Has a cat' },
+      },
+    ]);
+    expect(mocks.load).toHaveBeenLastCalledWith('1a');
   });
 
   it('are declined one by one, and leave the table', async () => {

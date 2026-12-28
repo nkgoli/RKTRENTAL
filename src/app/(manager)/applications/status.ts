@@ -7,6 +7,7 @@ export const applicationStatusLabels: Record<ApplicationStatus, string> = {
   REVIEW: 'Ready',
   APPROVED: 'Approved',
   DECLINED: 'Declined',
+  WITHDRAWN: 'Withdrawn',
 };
 export function applicationStatusTone(status: ApplicationStatus): BadgeTone {
   return {
@@ -15,5 +16,6 @@ export function applicationStatusTone(status: ApplicationStatus): BadgeTone {
     REVIEW: 'success',
     APPROVED: 'success',
     DECLINED: 'danger',
+    WITHDRAWN: 'neutral',
   }[status] as BadgeTone;
 }

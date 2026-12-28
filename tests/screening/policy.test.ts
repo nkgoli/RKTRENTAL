@@ -5,6 +5,7 @@ import {
   hasCurrentConsent,
   requireApplicationTransition,
   requireCurrentConsent,
+  undecidedStatus,
 } from '../../src/lib/screening/policy';
 
 describe('screening consent policy', () => {
@@ -42,11 +43,27 @@ describe('application and report status transitions', () => {
     );
   });
 
+  it('lets anybody withdraw who wasn’t told no, and leads nowhere from there', () => {
+    for (const from of ['SUBMITTED', 'SCREENING', 'REVIEW', 'APPROVED'] as const)
+      expect(canTransitionApplication(from, 'WITHDRAWN'), from).toBe(true);
+    expect(canTransitionApplication('DECLINED', 'WITHDRAWN')).toBe(false);
+    for (const to of ['SUBMITTED', 'SCREENING', 'REVIEW', 'APPROVED', 'DECLINED'] as const)
+      expect(canTransitionApplication('WITHDRAWN', to), to).toBe(false);
+  });
+
+  it('knows where somebody stands without a decision', () => {
+    expect(undecidedStatus()).toBe('SUBMITTED');
+    expect(undecidedStatus({ status: 'pending' })).toBe('SCREENING');
+    expect(undecidedStatus({ status: 'complete' })).toBe('REVIEW');
+    expect(undecidedStatus({ status: 'failed' })).toBe('REVIEW');
+  });
+
   it('keeps webhook report results in the correct application state', () => {
     expect(applicationStatusForReport('SUBMITTED', 'pending')).toBe('SCREENING');
     expect(applicationStatusForReport('SCREENING', 'complete')).toBe('REVIEW');
     expect(applicationStatusForReport('SCREENING', 'failed')).toBe('REVIEW');
     expect(applicationStatusForReport('APPROVED', 'complete')).toBe('APPROVED');
     expect(applicationStatusForReport('DECLINED', 'pending')).toBe('DECLINED');
+    expect(applicationStatusForReport('WITHDRAWN', 'complete')).toBe('WITHDRAWN');
   });
 });

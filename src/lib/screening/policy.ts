@@ -1,7 +1,10 @@
-export type ApplicationStatus = 'SUBMITTED' | 'SCREENING' | 'REVIEW' | 'APPROVED' | 'DECLINED';
+export type ApplicationStatus =
+  'SUBMITTED' | 'SCREENING' | 'REVIEW' | 'APPROVED' | 'DECLINED' | 'WITHDRAWN';
 export type ReportStatus = 'pending' | 'complete' | 'failed';
 /** Nobody has decided on them. */
 export const OPEN: ApplicationStatus[] = ['SUBMITTED', 'SCREENING', 'REVIEW'];
+/** They don't get the home, or don't want it any more. */
+export const OUT: ApplicationStatus[] = ['DECLINED', 'WITHDRAWN'];
 
 export type ConsentRecord = {
   consentedAt: Date;
@@ -13,12 +16,14 @@ export type ConsentRecord = {
 export const OUTSIDE = 'outside';
 export const OUTSIDE_LABEL = 'Outside the app';
 
+/** What comes next. Only a manager takes a decision back (lib/applications/change.ts). */
 const applicationTransitions: Record<ApplicationStatus, readonly ApplicationStatus[]> = {
-  SUBMITTED: ['SCREENING', 'DECLINED'],
-  SCREENING: ['REVIEW', 'DECLINED'],
-  REVIEW: ['SCREENING', 'APPROVED', 'DECLINED'],
-  APPROVED: [],
+  SUBMITTED: ['SCREENING', 'DECLINED', 'WITHDRAWN'],
+  SCREENING: ['REVIEW', 'DECLINED', 'WITHDRAWN'],
+  REVIEW: ['SCREENING', 'APPROVED', 'DECLINED', 'WITHDRAWN'],
+  APPROVED: ['WITHDRAWN'],
   DECLINED: [],
+  WITHDRAWN: [],
 };
 
 export function hasCurrentConsent(
@@ -61,7 +66,11 @@ export function applicationStatusForReport(
   current: ApplicationStatus,
   report: ReportStatus,
 ): ApplicationStatus {
-  if (current === 'APPROVED' || current === 'DECLINED') return current;
+  if (!OPEN.includes(current)) return current;
   if (report === 'pending') return 'SCREENING';
   return 'REVIEW';
 }
+
+/** Where somebody stands whom nobody has decided on, by their latest report. */
+export const undecidedStatus = (report?: { status: string }): ApplicationStatus =>
+  report ? applicationStatusForReport('SUBMITTED', report.status as ReportStatus) : 'SUBMITTED';

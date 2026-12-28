@@ -17,12 +17,15 @@ const FAILED = 'That didn’t work. Try again.';
 /** The letter of somebody who was declined, and what became of it. */
 export function Declined({
   applicationId,
+  email,
   letter,
   mail,
 }: {
   applicationId: string;
+  /** Where they are emailed. */
+  email: string | null;
   letter: Written;
-  /** Null when it was never emailed. */
+  /** Null when it was never emailed there. */
   mail: MailStatus | null;
 }) {
   const [open, setOpen] = useState(false);
@@ -65,7 +68,7 @@ export function Declined({
         footer={
           <>
             <Button onClick={copy}>Copy</Button>
-            {!left && (
+            {email && !left && (
               <Button variant="primary" disabled={sending} onClick={send}>
                 {sending ? 'Sending…' : 'Email'}
               </Button>

@@ -2,13 +2,13 @@
 
 After the existing screening/review decision records an application as **Approved**, choose **Promote to tenant** in its review. This action is also available for applications approved before this release. Property application groups expose a promotion link for each approved member; promoting one member never promotes their household automatically.
 
-Promotion carries the applicant's saved name and normalized email into a tenant. These are the contact fields currently collected by applications; no phone or emergency contact is invented. It records `Application.promotedTenantId`, `promotedAt` and `promotedBy`, retaining the original application, decision, screening records and invitation. The tenant appears in the existing tenant directory/profile and lease selector. **View tenant** uses the saved association, and **Create lease** passes the exact tenant ID and unit to the existing lease workflow, even if the tenant's email later changes.
+Promotion carries the applicant's saved name, normalized email and phone into a tenant. An application that was entered by hand can come without an email or a phone; neither is invented. It records `Application.promotedTenantId`, `promotedAt` and `promotedBy`, retaining the original application, decision, screening records and invitation. The tenant appears in the existing tenant directory/profile and lease selector. **View tenant** uses the saved association, and **Create lease** passes the exact tenant ID and unit to the existing lease workflow, even if the tenant's email later changes.
 
 Promotion creates no lease, occupancy, charge, document, screening consent or notification. New tenants start like any other: payment reminders by email are on, until they turn off **Email notices** in the account menu of their login, and texts are off. Existing tenant preferences remain unchanged. Lease setup and move-in remain separate intentional actions.
 
 ## Matching and retries
 
-- No matching email in the organization: create one tenant and atomically save the association.
+- No email, or none that matches in the organization: create one tenant and atomically save the association.
 - One match, ignoring case and surrounding whitespace: show its current name, email, phone and profile link. The manager must confirm **Use existing tenant**. Linking never overwrites its details, preferences or history, even when the applicant name differs.
 - Multiple legacy matches: stop with a duplicate-contact message and tenant-directory link. No arbitrary match or automatic merge occurs. A manager makes one of them with **Merge tenant** on a tenant's page, and then promotes the applicant.
 - A stale or foreign confirmation ID is rejected. After promotion, repeat/concurrent requests return the saved tenant ID and preserve the original promotion audit, regardless of subsequent contact edits.

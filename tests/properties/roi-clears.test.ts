@@ -54,6 +54,25 @@ describe('explicit property financial clears', () => {
       'loanAmount',
     );
   });
+  it('lets the sum put down follow from a price or a loan given by hand', () => {
+    const patches: [string, Partial<PropertyRoiInputs>][] = [
+      ['price', { input: { purchase: { purchasePrice: 250000 } } }],
+      ['loan', { input: { financing: { loanAmount: 0 } } }],
+      ['percent', { input: { financing: { downPaymentPercent: 25 } } }],
+      ['no price', { cleared: ['input.purchase.purchasePrice'] }],
+      ['no loan', { cleared: ['input.financing.loanAmount'] }],
+      ['no percent', { cleared: ['input.financing.downPaymentPercent'] }],
+    ];
+    for (const [what, patch] of patches)
+      expect(
+        roiStorage(saved, { version: 1, input: {}, options: {}, ...patch }),
+        what,
+      ).toHaveProperty('downPayment', null);
+    const other = { income: { monthlyRent: 1300 }, financing: { interestRate: 5 } };
+    expect(roiStorage(saved, { version: 1, input: other, options: {} })).not.toHaveProperty(
+      'downPayment',
+    );
+  });
   it('allows re-entering a cleared value and rejects ambiguous or unsafe clear paths', () => {
     const unknown = mergeRoiInputs(saved, {
       version: 1,

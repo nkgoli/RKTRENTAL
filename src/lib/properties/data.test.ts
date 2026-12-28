@@ -12,7 +12,13 @@ const unitInput = {
   marketRent: null,
   floor: null,
   amenities: [] as string[],
+  hasBalconyPatio: false,
   status: 'VACANT' as const,
+};
+const by = { id: 'jordan', name: 'Jordan Mills' };
+const place = {
+  ...{ street: '1 Oak', city: 'Austin', state: 'TX', postalCode: '78704' },
+  ...{ yearBuilt: null, hasSharedLaundry: false, isFloodZone: false, ownerId: null },
 };
 
 function fakeClient(overrides: Record<string, unknown> = {}) {
@@ -31,9 +37,11 @@ function fakeClient(overrides: Record<string, unknown> = {}) {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     lease: { count: vi.fn().mockResolvedValue(0) },
+    listing: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     user: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
     document: { findMany: vi.fn().mockResolvedValue([]) },
     maintenanceRequest: { count: vi.fn().mockResolvedValue(0) },
+    $queryRaw: vi.fn().mockResolvedValue([]),
     $transaction: vi.fn(),
     ...overrides,
   };
@@ -75,7 +83,7 @@ describe('propertiesDb scoping', () => {
 
   it('refuses to add a unit to a property in another organization', async () => {
     const c = fakeClient();
-    const r = await propertiesDb(ORG, asPrisma(c)).createUnit('p-other', unitInput);
+    const r = await propertiesDb(ORG, asPrisma(c)).createUnit('p-other', unitInput, by);
     expect(r.ok).toBe(false);
     expect(c.unit.create).not.toHaveBeenCalled();
   });
@@ -83,14 +91,9 @@ describe('propertiesDb scoping', () => {
   it('stamps new properties and implicit units with the session organization', async () => {
     const c = fakeClient();
     const r = await propertiesDb(ORG, asPrisma(c)).createProperty({
+      ...place,
       name: 'Elm',
       type: 'SINGLE_UNIT',
-      street: '1 Elm',
-      city: 'Austin',
-      state: 'TX',
-      postalCode: '78745',
-      yearBuilt: null,
-      ownerId: null,
       unitCount: 0,
     });
     expect(r).toEqual({ ok: true, id: 'p1' });
@@ -105,14 +108,9 @@ describe('propertiesDb scoping', () => {
   it('creates numbered units for a multi-unit property', async () => {
     const c = fakeClient();
     await propertiesDb(ORG, asPrisma(c)).createProperty({
+      ...place,
       name: 'Oak',
       type: 'MULTI_UNIT',
-      street: '1 Oak',
-      city: 'Austin',
-      state: 'TX',
-      postalCode: '78704',
-      yearBuilt: null,
-      ownerId: null,
       unitCount: 3,
     });
     const data = c.unit.createMany.mock.calls[0]![0].data as {
@@ -126,13 +124,9 @@ describe('propertiesDb scoping', () => {
   it('rejects an owner from another organization', async () => {
     const c = fakeClient();
     const r = await propertiesDb(ORG, asPrisma(c)).createProperty({
+      ...place,
       name: 'Oak',
       type: 'MULTI_UNIT',
-      street: '1 Oak',
-      city: 'Austin',
-      state: 'TX',
-      postalCode: '78704',
-      yearBuilt: null,
       ownerId: 'owner-elsewhere',
       unitCount: 0,
     });
@@ -152,7 +146,7 @@ describe('propertiesDb scoping', () => {
       archivedAt: null,
       units: [{ status: 'VACANT' }],
     });
-    const r = await propertiesDb(ORG, asPrisma(c)).createUnit('p1', unitInput);
+    const r = await propertiesDb(ORG, asPrisma(c)).createUnit('p1', unitInput, by);
     expect(r.ok).toBe(false);
     expect(c.unit.create).not.toHaveBeenCalled();
   });
@@ -186,16 +180,18 @@ describe('propertiesDb scoping', () => {
   it('keeps a leased unit occupied and blocks archiving it', async () => {
     const c = fakeClient();
     c.unit.findFirst.mockResolvedValue({
-      id: 'u1',
-      number: '4B',
-      isImplicit: false,
+      ...{ id: 'u1', number: '4B', isImplicit: false, status: 'OCCUPIED', marketRent: null },
       leases: [{ id: 'l1' }],
     });
     const db = propertiesDb(ORG, asPrisma(c));
-    expect((await db.updateUnit('p1', 'u1', { ...unitInput, status: 'ARCHIVED' })).ok).toBe(false);
-    expect((await db.updateUnit('p1', 'u1', { ...unitInput, status: 'VACANT' })).ok).toBe(true);
+    expect(await db.setUnitArchived('u1', true)).toEqual({
+      ok: false,
+      errors: { _form: 'End the active lease before archiving this unit' },
+    });
+    expect(c.unit.updateMany).not.toHaveBeenCalled();
+    expect((await db.updateUnit('u1', { ...unitInput, status: 'VACANT' }, by)).ok).toBe(true);
     expect(c.unit.updateMany.mock.calls[0]![0]).toMatchObject({
-      where: { id: 'u1', propertyId: 'p1', organizationId: ORG },
+      where: { id: 'u1', organizationId: ORG },
       data: { status: 'OCCUPIED' },
     });
   });

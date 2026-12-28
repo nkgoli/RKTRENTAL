@@ -32,15 +32,25 @@ export async function saveInterest(
 export async function saveBuilding(
   organizationId: string,
   propertyId: string,
-  { buildingCents, rentedSince }: BuildingInput,
+  { buildingCents, rentedSince, rentedUntil }: BuildingInput,
   client: PrismaClient = db,
 ): Promise<void> {
-  const { count } = await client.property.updateMany({
-    where: { id: propertyId, organizationId },
-    data: {
-      buildingValue: buildingCents === null ? null : centsToDecimal(buildingCents),
-      rentedSince,
-    },
+  const where = { id: propertyId, organizationId };
+  await client.$transaction(async (tx) => {
+    const { count } = await tx.property.updateMany({
+      where,
+      data: {
+        buildingValue: buildingCents === null ? null : centsToDecimal(buildingCents),
+        rentedSince,
+      },
+    });
+    if (!count) throw new TaxError('This property was removed.');
+    // It was given up on the day it was archived, unless somebody knows better. One that was brought
+    // back in the meantime stays.
+    if (rentedUntil)
+      await tx.property.updateMany({
+        where: { ...where, archivedAt: { not: null } },
+        data: { archivedAt: rentedUntil },
+      });
   });
-  if (!count) throw new TaxError('This property was removed.');
 }

@@ -141,4 +141,6 @@ export type Homes = {
   /** Today, "2026-12-24". */
   today: string;
   buildings: Building[];
+  /** Buildings that have no home yet, or none any more. */
+  bare: { id: string; name: string }[];
 };

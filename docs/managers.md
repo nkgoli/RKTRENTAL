@@ -45,8 +45,17 @@ name, your company and the number your tenants can call from their home page.
   What a finished repair cost is recorded as an expense of the property.
 - **Properties** — **Add** > **Home** adds a property. The address is enough: it
   is called that until you give it a name. Its own page (from a
-  home's menu, or the building's name) has its units, listed and market rent,
-  documents and history. Archive units you no longer manage.
+  home's menu, or the building's name) has its units, documents and history.
+  **Edit** in a home's **⋯** menu, or on its page, changes what it is like: its
+  number, rooms and size, asking and market rent, amenities, and whether it is
+  vacant or in turnover. **Edit** at the top of a property's page changes the
+  building: its address, its owner, shared laundry or a flood zone.
+- **Archive or delete a home** — both are at the end of its page, and a
+  property's page has them for all of it. **Archive** is for what you no longer
+  rent out, once nobody has a lease. It leaves your lists and keeps its records;
+  **Archived**, under **⋯** on Homes, brings it back. **Delete** is for what was
+  added by mistake. It says what goes with it, or what it still has: with a
+  lease, a repair, an application or a cost it can only be archived.
 - **Tenants who have signed a lease already** — open their home and press **Add
   tenants**, or press **Add** > **Tenant** and pick the home. Enter who they are
   and what the lease says, and add the signed file if you have it. **Charge rent
@@ -358,7 +367,8 @@ name, your company and the number your tenants can call from their home page.
   it, it is worked out from the loan's amount and rate, which you enter under
   Money, and marked **≈**. **Depreciation** needs what the building cost without
   the land, and the day from which it was up for rent: it is spread evenly over
-  27½ years. **Improvements** are written off the same way from the month you paid
+  27½ years. For one you have archived it ends on that day, or on the one you
+  enter. **Improvements** are written off the same way from the month you paid
   them. What you keep of a deposit counts as rent, in the year its statement was
   sent. **Download** is one ZIP file with a summary by line, every cost and the
   receipts, for whoever prepares the return. None of this is tax advice.
@@ -401,5 +411,5 @@ name, your company and the number your tenants can call from their home page.
 - Start on Today: when **Now** says **All done**, nothing waits.
 - Keep provider errors from Connected services visible: a failed webhook means a
   screening result is still pending, not lost — providers retry.
-- Archive rather than delete: archived units keep their lease and document
-  history for reporting.
+- Archive a home you no longer rent out: its leases, payments and files stay
+  for your records.

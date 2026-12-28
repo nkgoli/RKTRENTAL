@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Card, CardHeader } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { RangePicker, YearOverYear } from '@/components/returns/RangePicker';
-import { formatMoney, unitName } from '@/lib/properties/format';
+import { formatDollars, unitName } from '@/lib/properties/format';
 import type { ScopedReturns } from '@/lib/metrics/scoped';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
 import type { EntryProperty } from '@/components/returns/EntryDialog';
@@ -16,7 +16,7 @@ import { periodParams } from '@/lib/returns/period';
 import returnStyles from '@/components/returns/returns.module.css';
 import styles from './ReturnsWorkspace.module.css';
 
-const moneyCents = (amount: number) => formatMoney(amount / 100);
+const moneyCents = (amount: number) => formatDollars(amount / 100);
 
 export function ReturnsWorkspace({
   returns,

@@ -71,7 +71,7 @@ test('add a property, add a unit, open the unit', async ({ page }) => {
   const addUnit = page.getByRole('dialog', { name: 'Add unit' });
   await page.getByRole('button', { name: 'Add unit' }).first().click();
   await addUnit.getByLabel('Unit number').fill('6A');
-  await addUnit.getByLabel('Monthly rent').fill('$1,750');
+  await addUnit.getByLabel('Asking rent').fill('$1,750');
   await addUnit.getByRole('button', { name: 'Save unit' }).click();
   await expect(addUnit).toBeHidden();
   const unit = units.getByRole('link', { name: 'Open unit 6A' });
@@ -109,8 +109,10 @@ test('add a property, add a unit, open the unit', async ({ page }) => {
   // Edit the unit.
   const facts = page.locator('#unit-facts');
   await facts.getByRole('button', { name: 'Edit unit' }).click();
-  await facts.getByLabel('Bedrooms').fill('3');
-  await facts.getByRole('button', { name: 'Save' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit unit' });
+  await edit.getByLabel('Bedrooms').fill('3');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toHaveCount(0);
   await expect(facts.getByRole('button', { name: 'Edit unit' })).toBeVisible();
   await expect(facts.getByText('3', { exact: true })).toBeVisible();
 
@@ -139,10 +141,12 @@ test('single-unit property links straight to its one unit; archive hides it', as
   await page.getByText('Lease timeline').click();
   await expect(page.getByTestId('lease-timeline')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
-  // The implicit unit is the whole property: its page has no unit facts card, so there is
-  // no Delete control at all. The property is removed with Archive property instead.
-  await expect(page.getByRole('button', { name: /^Delete/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Archive property' })).toBeVisible();
+  // The house is its one unit: its facts are here, and it goes only as a whole.
+  await expect(page.getByRole('heading', { name: 'Home facts' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Delete|Archive)/ })).toHaveText([
+    'Delete property',
+    'Archive property',
+  ]);
 
   // Edit on its dedicated page, then archive from the property overview.
   await page.getByRole('main').getByRole('link', { name: 'Homes', exact: true }).click();
@@ -156,7 +160,9 @@ test('single-unit property links straight to its one unit; archive hides it', as
 
   await page.getByRole('button', { name: 'Archive property' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Archive property' }).click();
-  await expect(page).toHaveURL(/\/properties$/);
+  await expect(page.getByRole('button', { name: 'Restore property' })).toBeVisible();
+  await page.goto('/properties');
+  await expect(page.getByRole('heading', { name: 'Homes', level: 1 })).toBeVisible();
   await expect(page.getByRole('link', { name: new RegExp(name) })).toHaveCount(0);
 
   await page.goto('/properties?filter=archived');
@@ -180,9 +186,11 @@ test('seeded Maple Court shows its units and the 4B lease', async ({ page }) => 
     /\/leases\//,
   );
   await expect(page.getByRole('heading', { name: '1 open repair' })).toBeVisible();
-  // A unit with linked records (lease, requests) cannot be deleted.
-  await expect(page.getByRole('button', { name: 'Delete unit' })).toBeDisabled();
-  await expect(page.getByText('A unit with linked records cannot be deleted.')).toBeVisible();
+  // A unit with leases and repairs stays on record.
+  await page.getByRole('button', { name: 'Delete unit' }).click();
+  const kept = page.getByRole('dialog', { name: 'Unit 4B can’t be deleted' });
+  await expect(kept).toContainText(/It still has 1 lease and \d+ repairs?\. Archive it/);
+  await kept.getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('unit switcher keeps the tab; timeline, applications, leases and maintenance states', async ({

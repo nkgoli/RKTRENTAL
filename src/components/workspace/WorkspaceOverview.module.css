@@ -14,8 +14,10 @@
 .archiveArea {
   min-width: 0;
 }
-.unitsArea:empty {
-  display: none;
+.unitsArea {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rr-gap);
 }
 .bandActions {
   gap: 8px;
@@ -248,7 +250,8 @@
   min-width: 0;
   overflow: hidden;
 }
-.unitActions {
+.unitActions,
+.unitLinks {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -391,24 +394,41 @@
     display: block;
     padding: 0 var(--rr-card-pad) 8px;
   }
+  .phoneEmpty {
+    padding-block: 16px;
+  }
   .phoneList:first-child > .phoneRow:first-child {
     border-top: 0;
   }
   .unitActions :global(.btn) {
     min-height: 44px;
   }
+  /* The button stays beside the heading, and the links have a line of their own. */
+  .manyActions {
+    display: contents;
+  }
+  .manyActions > .unitLinks {
+    order: 1;
+    width: 100%;
+  }
   .stepLink {
     min-height: 44px;
   }
 }
 
-/* ---------- Archive row: one quiet action at the end of the page ---------- */
+/* ---------- Put away or delete: quiet, at the end of the page ---------- */
 .archiveRow {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 8px;
+}
+/* Alone, its words end where the cards do. */
+.archiveRow > :global(.btn-danger):last-child {
+  margin-right: calc(-1 * var(--btn-edge));
 }
 
-/* ---------- Unit facts (inline edit) in the shared field look ---------- */
+/* ---------- What a home is like ---------- */
 .facts {
   display: grid;
   grid-template-columns: 108px minmax(0, 1fr);
@@ -434,79 +454,15 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-.facts dd input,
-.facts dd select {
-  width: 100%;
-  min-width: 0;
-  min-height: var(--rr-control);
-  padding: 9px 14px;
-  border: 1px solid var(--rr-border-strong);
-  border-radius: var(--rr-control-radius);
-  background: var(--design-surface);
-  color: var(--design-text);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 400;
-}
-.facts dd input:focus-visible,
-.facts dd select:focus-visible {
-  outline: 2px solid var(--design-primary);
-  outline-offset: 2px;
-}
-.facts dd input[aria-invalid='true'],
-.facts dd select[aria-invalid='true'] {
-  border-color: var(--design-danger);
-}
-.facts dd input:read-only,
-.facts dd select:disabled {
-  background-color: var(--design-background);
-  color: var(--design-muted);
-  opacity: 1;
-}
-.facts dd :global(.hint) {
-  display: block;
-  margin-top: 5px;
-  color: var(--design-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.4;
-}
 .facts dd:has(:global(.badge)) {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
-.editActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
 @media (max-width: 440px) {
   .facts {
     grid-template-columns: 82px minmax(0, 1fr);
     gap: 12px;
-  }
-  .facts:has(input) {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-  }
-  .facts:has(input) dt:not(:first-child) {
-    margin-top: 8px;
-  }
-  .facts dd input,
-  .facts dd select {
-    font-size: 16px;
-  }
-  .editActions button {
-    min-height: 44px;
-  }
-}
-@media (pointer: coarse) {
-  .facts dd input,
-  .facts dd select,
-  .editActions button {
-    min-height: 44px;
   }
 }
 @media (forced-colors: active) {

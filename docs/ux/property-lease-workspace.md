@@ -161,6 +161,21 @@ Preserved: every href, permission gate, server action, confirmation and form, as
     - **Activity:** "Moved from Maple Court 4B to Maple Court 3A · Signatures kept". A lease whose rent
       changed because of it says so as well.
 
+15. **Archive** and **Delete** are at the end of the page of a unit or a property (`PlaceActions` in
+    `src/components/workspace/PlaceActions.tsx`). One archives what is no longer rented out, the
+    other deletes what was added by mistake.
+    - **Archive:** `setUnitArchived` and `setPropertyArchived` in `src/lib/properties/data.ts`. It
+      is refused while somebody has a lease, closes the listing, and is undone with **Restore** in
+      the same place or on `/properties/archived`. A listing stays closed then. A house is archived
+      with its property.
+    - **Delete:** `deletePlace` in `src/lib/properties/removal.ts`. Leases, drafts, repairs,
+      applications, costs, loans and payouts are never deleted along: the question names them, and
+      offers **Archive** where that hasn't been done. Files, photos, the listing with its questions,
+      invitations, house rules and the ROI analysis go with it, and the question counts them. If
+      anything of that has changed since, nothing is deleted and the question is asked again.
+    - **Somebody else at the same time:** both lock the unit. A lease or a repair that is being
+      added either comes first and stops the deletion, or finds no home.
+
 ## Verification
 
 - The before and after screenshots were taken at 1440×900 and 390×844 against a local dev server.
@@ -172,5 +187,6 @@ Preserved: every href, permission gate, server action, confirmation and form, as
   - Reminder history shows its tooltip on focus.
   - Tab order runs from the signing bar to the Signing page link. Pressing Enter on the bar's
     agreement action opens the Agreement tab.
-  - Pressing Enter on Edit unit opens the inline form, and Cancel closes it.
+  - Pressing Enter on Edit unit opens its dialog. Cancel closes it, and the focus is back on Edit
+    unit.
 - No horizontal overflow on any captured page at either width.

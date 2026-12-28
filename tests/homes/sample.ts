@@ -147,6 +147,7 @@ export const homesOf = (...buildings: Building[]): Homes => ({
   month: TODAY.slice(0, 7),
   today: TODAY,
   buildings,
+  bare: [],
 });
 
 export const today = (homes: Homes, over: Partial<Today> = {}): Today => ({

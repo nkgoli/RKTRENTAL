@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  checkTypeChange,
-  parsePropertyInput,
-  parseUnitInput,
-  resolveUnitStatus,
-} from './validation';
+import { checkTypeChange, parsePropertyInput, parseUnitInput } from './validation';
 
 const valid = {
   name: ' Oak Terrace ',
@@ -32,10 +27,20 @@ describe('parsePropertyInput', () => {
         state: 'TX',
         postalCode: '78704',
         yearBuilt: 1998,
+        hasSharedLaundry: false,
+        isFloodZone: false,
         ownerId: null,
         unitCount: 3,
       },
     });
+  });
+
+  it('takes what is ticked, each on its own', () => {
+    for (const ticked of ['hasSharedLaundry', 'isFloodZone'])
+      expect(parsePropertyInput({ ...valid, [ticked]: 'on' }, { now })).toMatchObject({
+        ok: true,
+        data: { hasSharedLaundry: false, isFloodZone: false, [ticked]: true },
+      });
   });
 
   it('reads FormData', () => {
@@ -111,6 +116,7 @@ describe('parseUnitInput', () => {
         marketRent: null,
         floor: null,
         amenities: [],
+        hasBalconyPatio: false,
         status: 'VACANT',
       },
     });
@@ -130,12 +136,27 @@ describe('parseUnitInput', () => {
     expect(parseUnitInput({ number: '4B', floor: 'x' }).ok).toBe(false);
   });
 
-  it('treats blanks as null and defaults to vacant', () => {
-    const r = parseUnitInput({ number: '1' });
-    expect(r).toMatchObject({
+  it('treats blanks as null, and what was not asked as well', () => {
+    expect(parseUnitInput({ number: '1', bedrooms: ' ' })).toMatchObject({
       ok: true,
-      data: { bedrooms: null, listedRent: null, status: 'VACANT' },
+      data: { bedrooms: null, listedRent: null, hasBalconyPatio: false, status: null },
     });
+    // A house has no number.
+    expect(parseUnitInput({ bedrooms: '3', hasBalconyPatio: 'on' })).toMatchObject({
+      ok: true,
+      data: { number: null, bedrooms: 3, hasBalconyPatio: true },
+    });
+  });
+
+  it('lets a lease say whether somebody lives there, and an archived one is no answer here', () => {
+    expect(parseUnitInput({ number: '1', status: 'TURNOVER' })).toMatchObject({
+      data: { status: 'TURNOVER' },
+    });
+    for (const status of ['OCCUPIED', 'ARCHIVED'])
+      expect(parseUnitInput({ number: '1', status })).toEqual({
+        ok: false,
+        errors: { status: 'Choose a status' },
+      });
   });
 
   it('rejects bad values', () => {
@@ -160,20 +181,13 @@ describe('parseUnitInput', () => {
     }
   });
 
-  it('uses the fixed number for an implicit unit', () => {
-    const r = parseUnitInput({ number: 'ignored' }, { implicit: true });
-    expect(r.ok && r.data.number).toBe('Whole property');
-  });
-});
-
-describe('resolveUnitStatus', () => {
-  it('forces OCCUPIED while a lease is active and blocks archiving', () => {
-    expect(resolveUnitStatus('VACANT', true)).toEqual({ ok: true, data: 'OCCUPIED' });
-    expect(resolveUnitStatus('ARCHIVED', true).ok).toBe(false);
-  });
-  it('rejects OCCUPIED without a lease', () => {
-    expect(resolveUnitStatus('OCCUPIED', false).ok).toBe(false);
-    expect(resolveUnitStatus('TURNOVER', false)).toEqual({ ok: true, data: 'TURNOVER' });
+  it('keeps one space between the words of a number, and no more than 40 characters', () => {
+    expect(parseUnitInput({ number: ' Suite   B ' })).toMatchObject({
+      data: { number: 'Suite B' },
+    });
+    expect(parseUnitInput({ number: 'x'.repeat(41) })).toMatchObject({
+      errors: { number: 'Unit number must be 40 characters or fewer' },
+    });
   });
 });
 

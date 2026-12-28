@@ -29,7 +29,7 @@ export async function loadMoney(
         downPayment: true,
         loanAmount: true,
         roiInputs: true,
-        _count: { select: { units: true } },
+        _count: { select: { units: { where: { status: { not: 'ARCHIVED' } } } } },
       },
       orderBy: { name: 'asc' },
     }),

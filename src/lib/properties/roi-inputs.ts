@@ -176,6 +176,13 @@ export function clearRoiPath(object: unknown, path: string) {
     delete (parent as Record<string, unknown>)[keys.at(-1)!];
 }
 
+/** What the sum put down follows from. */
+const PURCHASE = [
+  'input.purchase.purchasePrice',
+  'input.financing.loanAmount',
+  'input.financing.downPaymentPercent',
+];
+
 /** Price/debt have one authoritative storage location; never retain stale duplicates. */
 export function roiStorage(existing: unknown, patch?: PropertyRoiInputs) {
   if (!patch) return {};
@@ -196,6 +203,9 @@ export function roiStorage(existing: unknown, patch?: PropertyRoiInputs) {
       : patch.cleared?.includes('input.financing.loanAmount')
         ? { loanAmount: null }
         : {}),
+    ...(PURCHASE.some((path) => valueAt(patch, path) !== undefined || patch.cleared?.includes(path))
+      ? { downPayment: null }
+      : {}),
   };
 }
 

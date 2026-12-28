@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient, type UserRole } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { byNumber } from '@/lib/homes/plan';
 import { agreementText } from '@/lib/leases/core';
 import { currentLease, monthlySince, nextLeases, nextStart } from '@/lib/leases/current';
 import {
@@ -11,8 +12,9 @@ import {
 } from './roi-inputs';
 import {
   IMPLICIT_UNIT_NUMBER,
+  NO_NUMBER,
+  NUMBER_TAKEN,
   checkTypeChange,
-  resolveUnitStatus,
   type FieldErrors,
   type PropertyInput,
   type PropertyTypeValue,
@@ -34,8 +36,48 @@ export type WriteResult =
   | { ok: true; id: string; analysis?: { revision: number; status: 'DRAFT' | 'READY' } }
   | { ok: false; errors: FieldErrors };
 
+/** Whoever changes something. */
+export type By = { id: string; name: string };
+
 const num = (value: Prisma.Decimal | number | null | undefined) =>
   value == null ? null : Number(value);
+
+const NOT_FOUND = { ok: false, errors: { _form: 'Property not found' } } as const;
+const UNIT_NOT_FOUND = { ok: false, errors: { _form: 'Unit not found' } } as const;
+
+type FactsRow = Omit<UnitInput, 'number' | 'bathrooms' | 'listedRent' | 'marketRent' | 'status'> & {
+  number: string;
+  isImplicit: boolean;
+  bathrooms: Prisma.Decimal | null;
+  listedRent: Prisma.Decimal | null;
+  marketRent: Prisma.Decimal | null;
+  status: UnitStatusValue;
+};
+
+/** What a home is like, as its form shows it. `isLet`: somebody has a lease for it. */
+const factsOf = (unit: FactsRow, isLet: boolean): UnitInput => ({
+  number: unit.isImplicit ? null : unit.number,
+  bedrooms: unit.bedrooms,
+  bathrooms: num(unit.bathrooms),
+  squareFeet: unit.squareFeet,
+  listedRent: num(unit.listedRent),
+  marketRent: num(unit.marketRent),
+  floor: unit.floor,
+  amenities: unit.amenities,
+  hasBalconyPatio: unit.hasBalconyPatio,
+  status:
+    isLet || unit.status === 'ARCHIVED' ? null : unit.status === 'TURNOVER' ? 'TURNOVER' : 'VACANT',
+});
+
+/** What a home could bring in, and who said so when: a comparison of rents names them as well. */
+const marketRentBy = (marketRent: number | null, by: By, now: Date) => ({
+  marketRent,
+  marketRentSetById: marketRent === null ? null : by.id,
+  marketRentSetByName: marketRent === null ? null : by.name,
+  marketRentSetAt: marketRent === null ? null : now,
+});
+
+const aLease = { where: { status: 'ACTIVE' }, select: { id: true }, take: 1 } as const;
 
 export function propertyFilterFrom(value: string | undefined): PropertyFilter {
   return PROPERTY_FILTERS.includes(value as PropertyFilter) ? (value as PropertyFilter) : 'all';
@@ -186,6 +228,33 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
     return { all: active, multi, single, archived };
   }
 
+  /** Units that were put away by themselves, not together with their building. */
+  const putAway = {
+    organizationId,
+    status: 'ARCHIVED',
+    property: { archivedAt: null },
+  } as const satisfies Prisma.UnitWhereInput;
+
+  async function listArchivedUnits() {
+    const units = await client.unit.findMany({
+      where: putAway,
+      select: { id: true, number: true, property: { select: { id: true, name: true } } },
+    });
+    return units.sort(
+      (a, b) =>
+        byNumber.compare(a.property.name, b.property.name) || byNumber.compare(a.number, b.number),
+    );
+  }
+
+  /** How many buildings and units there are to bring back. */
+  async function countArchived(): Promise<number> {
+    const [properties, units] = await Promise.all([
+      client.property.count({ where: { organizationId, archivedAt: { not: null } } }),
+      client.unit.count({ where: putAway }),
+    ]);
+    return properties + units;
+  }
+
   async function getProperty(id: string) {
     const property = await client.property.findFirst({
       where: { id, organizationId },
@@ -233,6 +302,7 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
         squareFeet: u.squareFeet,
         listedRent: num(u.listedRent),
         status: u.status as UnitStatusValue,
+        facts: factsOf(u, u.leases.length > 0),
         leaseId: lease?.id ?? null,
         rent: lease ? Number(lease.monthlyRent) : null,
         /** Term of the active lease shown on the overview's units table (read-only). */
@@ -265,6 +335,8 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
       state: property.state,
       postalCode: property.postalCode,
       yearBuilt: property.yearBuilt,
+      hasSharedLaundry: property.hasSharedLaundry,
+      isFloodZone: property.isFloodZone,
       roiInputs: readPropertyRoiInputs(property),
       archived: property.archivedAt != null,
       owner: property.owner,
@@ -324,6 +396,10 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
       floor: unit.floor,
       amenities: unit.amenities,
       status: unit.status as UnitStatusValue,
+      facts: factsOf(
+        unit,
+        unit.leases.some(({ status }) => status === 'ACTIVE'),
+      ),
       property: {
         id: unit.property.id,
         name: unit.property.name,
@@ -373,6 +449,15 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
       photos: documents.filter((d) => d.kind === 'PHOTO').map(fileView),
       files: documents.filter((d) => d.kind !== 'PHOTO').map(fileView),
     };
+  }
+
+  /** What a home is like, or null if there is none of that id. */
+  async function getFacts(unitId: string): Promise<UnitInput | null> {
+    const unit = await client.unit.findFirst({
+      where: { id: unitId, organizationId },
+      include: { leases: aLease },
+    });
+    return unit && factsOf(unit, unit.leases.length > 0);
   }
 
   async function createProperty(input: PropertyInput): Promise<WriteResult> {
@@ -428,9 +513,9 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
       await tx.$queryRaw`SELECT id FROM "Property" WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`;
       const current = await tx.property.findFirst({
         where: { id, organizationId },
-        include: { units: { select: { id: true, status: true } } },
+        include: { units: { select: { id: true, number: true, status: true } } },
       });
-      if (!current) return { ok: false, errors: { _form: 'Property not found' } };
+      if (!current) return NOT_FOUND;
       const basics = changedBasics
         ? Object.fromEntries(Object.entries(fields).filter(([key]) => changedBasics.includes(key)))
         : fields;
@@ -456,21 +541,24 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
             where: { propertyId: id, organizationId },
             data: { isImplicit: false },
           });
-        } else if (current.units.length) {
-          const only = current.units.find((u) => u.status !== 'ARCHIVED') ?? current.units[0];
-          await tx.unit.updateMany({
-            where: { id: only.id, organizationId },
-            data: { isImplicit: true, number: IMPLICIT_UNIT_NUMBER },
-          });
         } else {
-          await tx.unit.create({
-            data: {
-              organizationId,
-              propertyId: id,
-              number: IMPLICIT_UNIT_NUMBER,
-              isImplicit: true,
-            },
-          });
+          // Its one unit is the house now. Without any, the house it was before it had units is back.
+          const house = current.units.find((u) => u.number === IMPLICIT_UNIT_NUMBER);
+          const only = current.units.find((u) => u.status !== 'ARCHIVED') ?? house;
+          const number = !house || house === only ? IMPLICIT_UNIT_NUMBER : only!.number;
+          if (only)
+            await tx.unit.updateMany({
+              where: { id: only.id, organizationId },
+              data: {
+                isImplicit: true,
+                number,
+                ...(only.status === 'ARCHIVED' && { status: 'VACANT' }),
+              },
+            });
+          else
+            await tx.unit.create({
+              data: { organizationId, propertyId: id, number, isImplicit: true },
+            });
         }
       }
       return { ok: true, id, ...(analysis ? { analysis } : {}) };
@@ -485,14 +573,14 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
       where: { id, organizationId },
       data: { ownerId },
     });
-    return count ? { ok: true, id } : { ok: false, errors: { _form: 'Property not found' } };
+    return count ? { ok: true, id } : NOT_FOUND;
   }
 
   async function updateRoiInputs(id: string, patch: PropertyRoiInputs): Promise<WriteResult> {
     return client.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Property" WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`;
       const current = await tx.property.findFirst({ where: { id, organizationId } });
-      if (!current) return { ok: false, errors: { _form: 'Property not found' } };
+      if (!current) return NOT_FOUND;
       await tx.property.updateMany({
         where: { id, organizationId },
         data: roiStorage(current.roiInputs, patch),
@@ -520,50 +608,96 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
     });
   }
 
+  /** Takes a property off every list, or puts it back. Its page for strangers doesn't come back. */
   async function setPropertyArchived(id: string, archived: boolean): Promise<WriteResult> {
-    const existing = await client.property.findFirst({
-      where: { id, organizationId },
-      select: { id: true },
-    });
-    if (!existing) return { ok: false, errors: { _form: 'Property not found' } };
-    if (archived) {
-      const active = await client.lease.count({
-        where: { organizationId, status: 'ACTIVE', unit: { propertyId: id } },
+    return client.$transaction(async (tx) => {
+      // A lease that is about to begin waits for this, or this for the lease.
+      await tx.$queryRaw`SELECT "id" FROM "Unit" WHERE "propertyId" = ${id} AND "organizationId" = ${organizationId} ORDER BY "id" FOR UPDATE`;
+      const existing = await tx.property.findFirst({
+        where: { id, organizationId },
+        select: { id: true },
       });
-      if (active > 0) {
-        return {
-          ok: false,
-          errors: {
-            _form: `${active} active ${active === 1 ? 'lease' : 'leases'} must end before this property can be archived`,
-          },
-        };
+      if (!existing) return NOT_FOUND;
+      const its = { organizationId, unit: { propertyId: id } };
+      if (archived) {
+        const active = await tx.lease.count({ where: { ...its, status: 'ACTIVE' } });
+        if (active > 0) {
+          return {
+            ok: false,
+            errors: {
+              _form: `${active} active ${active === 1 ? 'lease' : 'leases'} must end before this property can be archived`,
+            },
+          };
+        }
+        await tx.listing.updateMany({ where: its, data: { openSince: null } });
       }
-    }
-    await client.property.updateMany({
-      where: { id, organizationId },
-      data: { archivedAt: archived ? new Date() : null },
+      await tx.property.updateMany({
+        where: { id, organizationId },
+        data: { archivedAt: archived ? new Date() : null },
+      });
+      return { ok: true, id };
     });
-    return { ok: true, id };
   }
 
-  async function createUnit(propertyId: string, input: UnitInput): Promise<WriteResult> {
+  /** The same for one unit. A house has only one, so that is archived with its property. */
+  async function setUnitArchived(unitId: string, archived: boolean): Promise<WriteResult> {
+    return client.$transaction(async (tx) => {
+      const unit = await lockedUnit(tx, unitId);
+      if (!unit || (archived && unit.isImplicit)) return UNIT_NOT_FOUND;
+      const isLet = unit.leases.length > 0;
+      if (archived && isLet)
+        return {
+          ok: false,
+          errors: { _form: 'End the active lease before archiving this unit' },
+        };
+      if (archived)
+        await tx.listing.updateMany({
+          where: { organizationId, unitId },
+          data: { openSince: null },
+        });
+      if (archived !== (unit.status === 'ARCHIVED'))
+        await tx.unit.updateMany({
+          where: { id: unitId, organizationId },
+          data: { status: archived ? 'ARCHIVED' : isLet ? 'OCCUPIED' : 'VACANT' },
+        });
+      return { ok: true, id: unitId };
+    });
+  }
+
+  /** A unit that nobody else can change until this is through, nor begin a lease for. */
+  async function lockedUnit(tx: Prisma.TransactionClient, unitId: string) {
+    await tx.$queryRaw`SELECT "id" FROM "Unit" WHERE "id" = ${unitId} AND "organizationId" = ${organizationId} FOR UPDATE`;
+    return tx.unit.findFirst({
+      where: { id: unitId, organizationId },
+      include: { leases: aLease },
+    });
+  }
+
+  async function createUnit(
+    propertyId: string,
+    input: UnitInput,
+    by: By,
+    now = new Date(),
+  ): Promise<WriteResult> {
+    const { number, marketRent, status, ...facts } = input;
+    if (number === null) return { ok: false, errors: { number: NO_NUMBER } };
     const property = await client.property.findFirst({
       where: { id: propertyId, organizationId },
       include: { units: { select: { status: true } } },
     });
-    if (!property) return { ok: false, errors: { _form: 'Property not found' } };
+    if (!property) return NOT_FOUND;
     if (property.archivedAt)
       return { ok: false, errors: { _form: 'Restore this property before adding units' } };
     if (property.type === 'SINGLE_UNIT' && property.units.some((u) => u.status !== 'ARCHIVED')) {
       return { ok: false, errors: { _form: 'A single-unit property already has its one unit' } };
     }
-    const status = resolveUnitStatus(input.status, false);
-    if (!status.ok) return status;
     try {
       const unit = await client.unit.create({
         data: {
-          ...input,
-          status: status.data,
+          ...facts,
+          ...marketRentBy(marketRent, by, now),
+          number,
+          status: status ?? 'VACANT',
           organizationId,
           propertyId,
           isImplicit: property.type === 'SINGLE_UNIT',
@@ -572,43 +706,40 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
       });
       return { ok: true, id: unit.id };
     } catch (e) {
-      if (isUniqueViolation(e))
-        return {
-          ok: false,
-          errors: { number: 'This property already has a unit with that number' },
-        };
+      if (isUniqueViolation(e)) return { ok: false, errors: { number: NUMBER_TAKEN } };
       throw e;
     }
   }
 
+  /**
+   * Changes what a home is like. Whether it is occupied follows its lease, and an archived one stays
+   * archived. What it was compared to is said again only when its market rent is another one.
+   */
   async function updateUnit(
-    propertyId: string,
     unitId: string,
-    input: UnitInput,
+    { number, marketRent, status, ...facts }: UnitInput,
+    by: By,
+    now = new Date(),
   ): Promise<WriteResult> {
-    const unit = await client.unit.findFirst({
-      where: { id: unitId, propertyId, organizationId },
-      include: { leases: { where: { status: 'ACTIVE' }, select: { id: true } } },
-    });
-    if (!unit) return { ok: false, errors: { _form: 'Unit not found' } };
-    const status = resolveUnitStatus(input.status, unit.leases.length > 0);
-    if (!status.ok) return status;
     try {
-      await client.unit.updateMany({
-        where: { id: unitId, propertyId, organizationId },
-        data: {
-          ...input,
-          number: unit.isImplicit ? unit.number : input.number,
-          status: status.data,
-        },
+      return await client.$transaction(async (tx) => {
+        const unit = await lockedUnit(tx, unitId);
+        if (!unit) return UNIT_NOT_FOUND;
+        const isLet = unit.leases.length > 0;
+        const said = unit.status === 'ARCHIVED' ? null : isLet ? 'OCCUPIED' : status;
+        await tx.unit.updateMany({
+          where: { id: unitId, organizationId },
+          data: {
+            ...facts,
+            ...(number !== null && !unit.isImplicit && { number }),
+            ...(marketRent !== num(unit.marketRent) && marketRentBy(marketRent, by, now)),
+            ...(said && { status: said }),
+          },
+        });
+        return { ok: true, id: unitId };
       });
-      return { ok: true, id: unitId };
     } catch (e) {
-      if (isUniqueViolation(e))
-        return {
-          ok: false,
-          errors: { number: 'This property already has a unit with that number' },
-        };
+      if (isUniqueViolation(e)) return { ok: false, errors: { number: NUMBER_TAKEN } };
       throw e;
     }
   }
@@ -680,14 +811,18 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
     listProperties,
     listPropertyNames,
     countByFilter,
+    listArchivedUnits,
+    countArchived,
     getProperty,
     getUnit,
+    getFacts,
     getOverviewSignals,
     createProperty,
     updateProperty,
     setOwner,
     updateRoiInputs,
     setPropertyArchived,
+    setUnitArchived,
     createUnit,
     updateUnit,
   };

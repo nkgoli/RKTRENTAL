@@ -213,6 +213,26 @@ describe('what only the landlord knows', () => {
     expect(maple.queryByLabelText('Building value')).toBeNull();
   });
 
+  it('ends where a home was given up, which can be before it was archived', async () => {
+    show('/taxes?year=2025&property=maple');
+    await userEvent.click(beside('Maple Court').getByRole('button', { name: /^Depreciation/ }));
+    expect(screen.queryByLabelText('Up for rent until')).toBeNull();
+    cleanup();
+    show('/taxes?year=2025&property=mill');
+    const mill = beside('Old Mill');
+    await userEvent.click(mill.getByRole('button', { name: /^Depreciation/ }));
+    const until = mill.getByLabelText<HTMLInputElement>('Up for rent until');
+    expect(until.value).toBe('2025-03-04');
+    await userEvent.clear(until);
+    await userEvent.type(until, '2025-01-20');
+    await pressButton('Save depreciation');
+    await screen.findByText('Depreciation saved');
+    expect(sent(mocks.saveBuilding)).toEqual([
+      'mill',
+      { buildingValue: '330,000.00', rentedSince: '2020-01-10', rentedUntil: '2025-01-20' },
+    ]);
+  });
+
   it('closes with the year it is about', async () => {
     show('/taxes?year=2025&property=maple');
     await userEvent.click(button('Mortgage interest, $11,000'));

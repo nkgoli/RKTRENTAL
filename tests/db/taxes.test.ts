@@ -174,20 +174,41 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
   it('keeps what a home is written off from', () =>
     rolledBack(prisma, async (client) => {
       const { organizationId, maple, mill, load } = await start(client);
-      const input = { buildingCents: 33_000_000, rentedSince: d('2020-01-10') };
+      const input = {
+        ...{ buildingCents: 33_000_000, rentedSince: d('2020-01-10'), rentedUntil: null },
+      };
       await saveBuilding(organizationId, maple, input, client);
       await saveBuilding(organizationId, mill, input, client);
       const depreciation = async (year: string) =>
         sheetsOf(await load(), year).map(({ sheet }) => sheet.total.cents);
       expect(await depreciation('2026')).toEqual([1_200_000, 250_000]);
-      await saveBuilding(organizationId, maple, { buildingCents: null, rentedSince: null }, client);
+      const nothing = { buildingCents: null, rentedSince: null, rentedUntil: null };
+      await saveBuilding(organizationId, maple, nothing, client);
       expect(known(await load(), maple)).toMatchObject({ buildingCents: null, rentedSince: null });
 
+      // The mill was given up before it was archived, so it is written off until then.
+      expect(known(await load(), mill).archivedOn).toBe('2026-03-04');
+      const sold = { rentedUntil: d('2026-01-20') };
+      await saveBuilding(organizationId, mill, { ...input, ...sold }, client);
+      expect(known(await load(), mill)).toMatchObject({
+        ...{ archivedOn: '2026-01-20', buildingCents: 33_000_000 },
+      });
+      expect(await depreciation('2026')).toEqual([0, 50_000]);
+      // It stays the same where nobody was asked, and one that is up for rent has no such day.
+      await saveBuilding(organizationId, mill, input, client);
+      expect(known(await load(), mill).archivedOn).toBe('2026-01-20');
+      await saveBuilding(organizationId, maple, { ...input, ...sold }, client);
+      expect(known(await load(), maple)).toMatchObject({
+        ...{ archivedOn: null, buildingCents: 33_000_000 },
+      });
+
       const other = await start(client);
-      await expect(saveBuilding(organizationId, other.maple, input, client)).rejects.toThrow(
-        TaxError,
-      );
+      for (const theirs of [other.maple, other.mill])
+        await expect(
+          saveBuilding(organizationId, theirs, { ...input, ...sold }, client),
+        ).rejects.toThrow(TaxError);
       expect(known(await other.load(), other.maple).buildingCents).toBeNull();
+      expect(known(await other.load(), other.mill).archivedOn).toBe('2026-03-04');
     }));
 
   it('goes out as one download, with every receipt that can be found', () =>

@@ -3,6 +3,18 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const handed = vi.hoisted(() => ({ facts: vi.fn() }));
+vi.mock('@/app/(manager)/properties/home-actions', () => ({}));
+vi.mock('@/components/workspace/Facts', async (original) => {
+  const parts = await original<typeof import('@/components/workspace/Facts')>();
+  return {
+    ...parts,
+    FactsCard: (props: Parameters<typeof parts.FactsCard>[0]) => {
+      handed.facts(props.facts);
+      return <parts.FactsCard {...props} />;
+    },
+  };
+});
 vi.mock('next/navigation', () => ({
   usePathname: () => '/properties/p1',
   useSearchParams: () => new URLSearchParams(),
@@ -10,6 +22,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { MemberContext } from '@/components/shell/member';
+import { ToastProvider } from '@/components/ui';
 import { Workspace } from '@/components/workspace/Workspace';
 import { WorkspaceMedia } from '@/components/workspace/WorkspaceMedia';
 import { PropertyOverview, UnitOverview } from '@/components/workspace/WorkspaceOverview';
@@ -98,7 +111,12 @@ const unit = {
   listedRent: 2000,
   marketRent: 2100,
   floor: 4,
-  amenities: ['Balcony'],
+  amenities: ['Dishwasher'],
+  facts: {
+    ...{ number: '4B', bedrooms: 2, bathrooms: 1.5, squareFeet: 900, floor: 4 },
+    ...{ listedRent: 2000, marketRent: 2100, amenities: ['Dishwasher'] },
+    ...{ hasBalconyPatio: true, status: null },
+  },
   status: 'OCCUPIED',
   property: { id: 'p1', name: 'Maple Court', type: 'MULTI_UNIT', archived: false },
   currentLease: {
@@ -283,11 +301,13 @@ describe('a building, for a helper', () => {
 
 describe('a home’s own page, for a helper', () => {
   const overview = (who: Member, one: UnitDetail = unit) =>
-    show(
-      who,
-      <UnitOverview who={who} unit={one} canDelete signals={signals} payments={payments} />,
-    );
+    show(who, <UnitOverview who={who} unit={one} signals={signals} payments={payments} />);
   const terms = () => all('#lease-terms dt');
+  /** The rents that reach the browser, shown or not. */
+  const rents = () => {
+    const { listedRent, marketRent } = handed.facts.mock.lastCall![0];
+    return [listedRent, marketRent];
+  };
 
   it('who does repairs, is who lives there and how to reach them, with nothing about the lease', () => {
     overview(helper('REPAIRS'));
@@ -295,6 +315,7 @@ describe('a home’s own page, for a helper', () => {
     expect(terms()).toEqual(['Name', 'Phone', 'Email']);
     expect(words()).toContain('Open repairs');
     expect(words()).not.toMatch(/\$|Jan 15|2027|Lease terms|Asking/);
+    expect(rents()).toEqual([null, null]);
     expect(ways()).toEqual([
       '/properties/p1/maintenance?unit=u1',
       'mailto:alex@example.test',
@@ -306,6 +327,7 @@ describe('a home’s own page, for a helper', () => {
   it('who finds tenants, is the lease', () => {
     overview(helper('LEASING'));
     expect(terms()).toEqual(['Tenant', 'Term', 'Rent', 'Deposit']);
+    expect(rents()).toEqual([2000, 2100]);
     expect(words()).toContain('Lease ends');
     expect(words()).not.toMatch(/repair|sink|Payments/i);
     expect(ways().filter((way) => /maintenance|payments|notifications/.test(way))).toEqual([]);
@@ -314,6 +336,7 @@ describe('a home’s own page, for a helper', () => {
   it('who keeps the books, is what it rents for', () => {
     overview(helper('MONEY'));
     expect(terms()).toEqual(['Tenant', 'Rent', 'Deposit']);
+    expect(rents()).toEqual([2000, 2100]);
     expect(words()).toContain('$1,975');
     expect(words()).not.toMatch(/repair|sink|2027|Lease ends/i);
     expect(ways().filter((way) => /maintenance|leases|tenants|listing/.test(way))).toEqual([]);
@@ -329,6 +352,78 @@ describe('a home’s own page, for a helper', () => {
     expect(starts(helper('LEASING'))).toBe(true);
     expect(starts(helper('REPAIRS', 'MONEY'))).toBe(false);
     expect(words()).toContain('No active lease on this unit.');
+  });
+});
+
+describe('a building with homes that were put away', () => {
+  const [let_, empty] = property.units;
+  const gone = { ...empty, id: 'u3', number: '9', status: 'ARCHIVED' as const };
+  const view = (who: Member, change: Partial<PropertyDetail>) => {
+    cleanup();
+    show(
+      who,
+      <ToastProvider>
+        <PropertyOverview who={who} property={{ ...property, ...change }} signals={signals} />
+      </ToastProvider>,
+    );
+  };
+  const button = (name: string) => screen.queryByRole('button', { name });
+  const archived = () =>
+    [...document.querySelectorAll('a[href="/properties/archived"]')].map(
+      ({ textContent }) => textContent,
+    );
+
+  it('says so to whoever can bring them back, and lists the others', () => {
+    view(manager, { units: [let_, gone, empty] });
+    expect(archived()).toEqual([expect.stringMatching(/^1 archived/)]);
+    expect(all('table[aria-label="Property units"] tbody tr')).toHaveLength(2);
+    expect(words()).not.toContain('Unit 9');
+    expect(screen.getByText('Occupancy').parentElement!.textContent).toContain('1 of 2 units');
+    view(helper('LEASING', 'MONEY', 'REPAIRS'), { units: [let_, gone, empty] });
+    expect(archived()).toEqual([]);
+    expect(button('Archive property')).toBeNull();
+    view(manager, {});
+    expect(archived()).toEqual([]);
+  });
+
+  it('has none left, and room for the first', () => {
+    const none = { units: [gone], stats: { ...property.stats, occupied: 0, monthlyRent: 0 } };
+    view(manager, none);
+    expect(screen.getByText('Occupancy').parentElement!.textContent).toBe('Occupancy—No units');
+    expect(all('table[aria-label="Property units"] tbody tr')).toEqual(['No units']);
+    expect(archived()).toHaveLength(1);
+    expect(button('Add unit')).toBeTruthy();
+    expect(button('Archive property')).toBeTruthy();
+    // Put away as a whole, it gets no new ones, and each comes back with it.
+    view(manager, { ...none, archived: true });
+    expect(button('Add unit')).toBeNull();
+    expect(archived()).toEqual([]);
+    expect(button('Restore property')).toBeTruthy();
+    expect(all('ul h4')).toEqual(['2 open repairs']);
+  });
+
+  it('starts no lease in one of them', () => {
+    const one = { ...unit, id: 'u3', status: 'ARCHIVED', currentLease: null } as UnitDetail;
+    const property = { ...one.property, archived: true };
+    // One of an archived building comes back with it.
+    for (const [home, brings] of [
+      [one, true],
+      [{ ...one, property }, false],
+      [{ ...one, property, status: 'VACANT' as const }, false],
+    ] as const) {
+      cleanup();
+      show(
+        manager,
+        <ToastProvider>
+          <UnitOverview who={manager} unit={home} />
+        </ToastProvider>,
+      );
+      expect(screen.queryByRole('link', { name: /create lease/i })).toBeNull();
+      expect(words()).toContain('No active lease on this unit.');
+      expect(words()).not.toMatch(/below market|vacant/i);
+      expect(Boolean(button('Restore unit'))).toBe(brings);
+      expect(button('Delete unit')).toBeTruthy();
+    }
   });
 });
 

@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { may } from '@/lib/auth/areas';
+import { may, runsAll } from '@/lib/auth/areas';
 import { AT_NAME, conditionPath, progressText } from '@/lib/condition/core';
 import { depositPath, depositState } from '@/lib/deposits/core';
 import {
@@ -32,6 +32,7 @@ import { Door, MoreMenu, Panel } from '../look/Panel';
 import { Icon } from '../shell/Icons';
 import { useMember } from '../shell/member';
 import { cx } from '../ui/cx';
+import { FactsForm } from './FactsForm';
 import styles from './homes.module.css';
 import { PaymentForm } from './PaymentForm';
 import { ReminderForm } from './ReminderForm';
@@ -41,13 +42,15 @@ import { UploadForm } from './UploadForm';
 
 /** What is being written down about a home. */
 export type HomeForm = {
-  kind: 'payment' | 'repair' | 'reminder' | 'tenants' | 'lease';
+  kind: 'payment' | 'repair' | 'reminder' | 'tenants' | 'lease' | 'facts';
   home: string;
   /** The repair to take further, and how far it is going to be. */
   repair?: string;
   stage?: RepairStage;
+  /** The field somebody came for. */
+  first?: string;
 };
-type Start = (kind: HomeForm['kind'], repair?: Pick<HomeForm, 'repair' | 'stage'>) => void;
+type Start = (kind: HomeForm['kind'], more?: Omit<HomeForm, 'kind' | 'home'>) => void;
 
 /** Where somebody writes to them: in the app, or with their own mail where that isn't theirs. */
 const write = (people: Person[], inApp: boolean) =>
@@ -62,6 +65,7 @@ function useAreas() {
     money: may(who, 'MONEY'),
     leasing: may(who, 'LEASING'),
     repairs: may(who, 'REPAIRS'),
+    all: runsAll(who),
   };
 }
 
@@ -93,9 +97,9 @@ export function HomePanel({
   close: () => void;
 }) {
   const { today } = homes;
-  const { money, leasing, repairs } = useAreas();
+  const { money, leasing, repairs, all } = useAreas();
   const vacant = home.state === 'vacant';
-  const start: Start = (kind, repair) => setForm({ kind, home: home.id, ...repair });
+  const start: Start = (kind, more) => setForm({ kind, home: home.id, ...more });
   const done = async () => {
     setForm(null);
     await reload();
@@ -121,6 +125,8 @@ export function HomePanel({
         <TenantsForm home={home} email={email} done={done} cancel={cancel} />
       ) : form?.kind === 'lease' ? (
         <UploadForm home={home} email={email} done={done} cancel={cancel} />
+      ) : form?.kind === 'facts' ? (
+        <FactsForm home={home.id} first={form.first} done={done} cancel={cancel} />
       ) : form?.kind === 'repair' ? (
         <RepairForm
           key={form.repair}
@@ -145,6 +151,13 @@ export function HomePanel({
             <li>
               <a href={details}>Details</a>
             </li>
+            {all && (
+              <li>
+                <button type="button" onClick={() => start('facts')}>
+                  Edit
+                </button>
+              </li>
+            )}
             {money && home.lease && (
               <li>
                 <a href={`/leases/${home.lease.id}/ledger`}>Payments</a>
@@ -215,9 +228,20 @@ export function HomePanel({
         <section className={look.sec}>
           <div className={look.head}>
             <h2>{vacant ? 'Asking rent' : 'Rent'}</h2>
-            <span className={look.mute}>
-              {home.rentCents ? `${usd(home.rentCents)} a month` : 'Not set'}
-            </span>
+            {vacant && !home.rentCents && all ? (
+              <button
+                type="button"
+                className={look.text}
+                aria-label="Set asking rent"
+                onClick={() => start('facts', { first: 'listedRent' })}
+              >
+                Set
+              </button>
+            ) : (
+              <span className={look.mute}>
+                {home.rentCents ? `${usd(home.rentCents)} a month` : 'Not set'}
+              </span>
+            )}
           </div>
           {!vacant && money && <Year home={home} month={homes.month} />}
           {home.autopay.map((autopay) => (

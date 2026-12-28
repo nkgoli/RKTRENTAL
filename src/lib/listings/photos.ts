@@ -16,7 +16,8 @@ type Storage = Pick<StorageAdapter, 'put' | 'get' | 'delete'>;
 const SIZES = Object.keys(PHOTO_WIDTHS) as PhotoSize[];
 export const photoKey = (organizationId: string, id: string, size: PhotoSize) =>
   `org/${organizationId}/listing/${id}-${size}.jpg`;
-const keysOf = (organizationId: string, ids: readonly string[]) =>
+/** Where the copies of these photos of listings are. */
+export const keysOf = (organizationId: string, ids: readonly string[]) =>
   ids.flatMap((id) => SIZES.map((size) => photoKey(organizationId, id, size)));
 
 /** Every browser and every place that takes an ad can show these. */

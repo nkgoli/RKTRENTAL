@@ -12,6 +12,7 @@ export function EmptyState({
   description,
   action,
   href,
+  also,
   eyebrow,
   variant = 'secondary',
   headingLevel = 2,
@@ -21,6 +22,8 @@ export function EmptyState({
   description?: string;
   action?: string;
   href?: string;
+  /** A second way, for whoever may go the first. */
+  also?: { action: string; href: string };
   eyebrow?: string;
   variant?: 'primary' | 'secondary';
   headingLevel?: 1 | 2 | 3;
@@ -55,6 +58,11 @@ export function EmptyState({
             <Way className={`btn btn-${variant}`} href={href}>
               {action}
             </Way>
+            {also && (
+              <Link className="btn btn-secondary" href={also.href}>
+                {also.action}
+              </Link>
+            )}
           </div>
         </WayTo>
       )}

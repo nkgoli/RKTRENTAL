@@ -89,6 +89,7 @@ export function activeUnits<T extends Pick<OverviewUnit, 'status'>>(units: T[]) 
 /** "11 of 12 units · Unit 3A vacant", or "· 2 vacant" when more than one is open. */
 export function occupancyDetail(units: OverviewUnit[], occupied: number) {
   const live = activeUnits(units);
+  if (!live.length) return 'No units';
   const open = live.filter((unit) => unit.status !== 'OCCUPIED');
   const base = `${occupied} of ${live.length} unit${live.length === 1 ? '' : 's'}`;
   if (open.length === 0) return `${base} · fully occupied`;

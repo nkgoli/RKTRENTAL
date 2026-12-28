@@ -5,11 +5,15 @@ export type Parsed<T> = { ok: true; data: T } | { ok: false; errors: FieldErrors
 export const PROPERTY_TYPES = ['SINGLE_UNIT', 'MULTI_UNIT'] as const;
 export type PropertyTypeValue = (typeof PROPERTY_TYPES)[number];
 
-export const UNIT_STATUSES = ['OCCUPIED', 'VACANT', 'TURNOVER', 'ARCHIVED'] as const;
-export type UnitStatusValue = (typeof UNIT_STATUSES)[number];
+export type UnitStatusValue = 'OCCUPIED' | 'VACANT' | 'TURNOVER' | 'ARCHIVED';
+/** What can be said of a home that nobody has a lease for. A lease says the rest. */
+export const EMPTY_STATUSES = ['VACANT', 'TURNOVER'] as const satisfies UnitStatusValue[];
+export type EmptyStatus = (typeof EMPTY_STATUSES)[number];
 
 export const IMPLICIT_UNIT_NUMBER = 'Whole property';
 export const MAX_UNITS_ON_CREATE = 200;
+export const NO_NUMBER = 'Unit number is required';
+export const NUMBER_TAKEN = 'This property already has a unit with that number';
 const MAX_NAME = 120;
 
 export type PropertyInput = {
@@ -21,13 +25,16 @@ export type PropertyInput = {
   state: string;
   postalCode: string;
   yearBuilt: number | null;
+  hasSharedLaundry: boolean;
+  isFloodZone: boolean;
   ownerId: string | null;
   /** Units to create alongside a new multi-unit property. */
   unitCount: number;
 };
 
 export type UnitInput = {
-  number: string;
+  /** Null where it wasn't asked: a house has none. */
+  number: string | null;
   bedrooms: number | null;
   bathrooms: number | null;
   squareFeet: number | null;
@@ -35,7 +42,9 @@ export type UnitInput = {
   marketRent: number | null;
   floor: number | null;
   amenities: string[];
-  status: UnitStatusValue;
+  hasBalconyPatio: boolean;
+  /** Null where it wasn't asked, because somebody has a lease. */
+  status: EmptyStatus | null;
 };
 
 type Raw = Record<string, unknown>;
@@ -54,6 +63,9 @@ function text(raw: Raw, key: string): string {
   const value = raw[key];
   return typeof value === 'string' ? value.trim() : value == null ? '' : String(value).trim();
 }
+
+/** A box that is ticked. One that isn't is never sent. */
+const ticked = (raw: Raw, key: string): boolean => text(raw, key) === 'on';
 
 function optionalInt(
   raw: Raw,
@@ -130,6 +142,8 @@ export function parsePropertyInput(
       state,
       postalCode,
       yearBuilt,
+      hasSharedLaundry: ticked(raw, 'hasSharedLaundry'),
+      isFloodZone: ticked(raw, 'isFloodZone'),
       ownerId,
       unitCount,
       ...(roi.success && roi.data !== undefined ? { roiInputs: roi.data } : {}),
@@ -137,17 +151,14 @@ export function parsePropertyInput(
   };
 }
 
-export function parseUnitInput(
-  source: FormData | Raw,
-  opts: { implicit?: boolean } = {},
-): Parsed<UnitInput> {
+export function parseUnitInput(source: FormData | Raw): Parsed<UnitInput> {
   const raw = toRaw(source);
   const errors: FieldErrors = {};
 
-  let number = opts.implicit ? IMPLICIT_UNIT_NUMBER : text(raw, 'number');
-  if (!number) errors.number = 'Unit number is required';
-  else if (number.length > 40) errors.number = 'Unit number must be 40 characters or fewer';
-  number = number.replace(/\s+/g, ' ');
+  const number = raw.number === undefined ? null : text(raw, 'number').replace(/\s+/g, ' ');
+  if (number === '') errors.number = NO_NUMBER;
+  else if (number && number.length > 40)
+    errors.number = 'Unit number must be 40 characters or fewer';
 
   const bedrooms = optionalInt(raw, 'bedrooms', 'Bedrooms', 0, 20, errors);
   const squareFeet = optionalInt(raw, 'squareFeet', 'Size', 1, 100000, errors);
@@ -170,7 +181,7 @@ export function parseUnitInput(
     }
     return Number(value);
   };
-  const listedRent = rent('listedRent', 'Rent');
+  const listedRent = rent('listedRent', 'Asking rent');
   const marketRent = rent('marketRent', 'Market rent');
   const floor = optionalInt(raw, 'floor', 'Floor', 0, 200, errors);
   const amenities = [
@@ -184,9 +195,8 @@ export function parseUnitInput(
   if (amenities.length > 30 || amenities.some((a) => a.length > 60))
     errors.amenities = 'List up to 30 amenities, each 60 characters or fewer';
 
-  const statusText = text(raw, 'status') || 'VACANT';
-  const status = statusText as UnitStatusValue;
-  if (!UNIT_STATUSES.includes(status)) errors.status = 'Choose a status';
+  const status = (text(raw, 'status') || null) as EmptyStatus | null;
+  if (status && !EMPTY_STATUSES.includes(status)) errors.status = 'Choose a status';
 
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
@@ -200,32 +210,10 @@ export function parseUnitInput(
       marketRent,
       floor,
       amenities,
+      hasBalconyPatio: ticked(raw, 'hasBalconyPatio'),
       status,
     },
   };
-}
-
-/**
- * Status can't contradict the lease: a unit with an active lease is OCCUPIED and
- * can't be archived; a unit without one can't be marked OCCUPIED.
- */
-export function resolveUnitStatus(
-  requested: UnitStatusValue,
-  hasActiveLease: boolean,
-): Parsed<UnitStatusValue> {
-  if (hasActiveLease) {
-    if (requested === 'ARCHIVED') {
-      return {
-        ok: false,
-        errors: { status: 'End or terminate the active lease before archiving this unit' },
-      };
-    }
-    return { ok: true, data: 'OCCUPIED' };
-  }
-  if (requested === 'OCCUPIED') {
-    return { ok: false, errors: { status: 'A unit is occupied once it has an active lease' } };
-  }
-  return { ok: true, data: requested };
 }
 
 /** Switching types is only allowed when the unit count fits the new type. */

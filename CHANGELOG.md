@@ -149,6 +149,15 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Turn off** ends a tenant's autopay, on the lease and on the tenant's page. The tenant gets an email that says who did it, and only they can turn it on again.
 - **Late fees by lease** says where a fee isn't added by itself.
 - A tenant's autopay page says why it is paused. It showed choices that couldn't be saved.
+- **Edit** changes everything about a home, in the **⋯** menu beside it and on its page: number, rooms, size, floor, asking and market rent, amenities, a balcony, and whether it is vacant or in turnover. A house had no such form, so nobody could say how many rooms it has.
+- **Shared laundry** and **Flood zone** are kept with the building, and a balcony with the home. A new lease starts with them. They had to be ticked in every lease.
+- **Archived** lists units too, and brings each building or unit back with **Restore**. An archived unit was on no list, and with nothing else left in **Homes** there was no way to the archived buildings either.
+- **Delete** is for a unit or a property that was added by mistake. It asks first and says what goes with it, such as photos, a listing or invitations. Where there are leases, repairs, applications or costs it names them and offers to archive it instead. A property could not be deleted at all.
+- A building without a unit stays on **Homes**, with **Add unit**. It disappeared, and its page had no way to add one.
+- Restoring a building leaves its listings closed. They were public again without anybody asking for it.
+- Nobody can apply for an archived unit, or begin a lease there. Both were offered, and the lease always failed.
+- The day an archived building was given up can be changed under **Taxes**, with its depreciation. It was always the day it was archived, and depreciation and interest end there.
+- What was put down on a building follows from its price and its loan once one of them is changed. In the sample data an older amount stayed.
 - New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand` and `20270102000000_payments_by_lease`.
 
 ### Tenants who have a lease already
@@ -522,6 +531,9 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - As long as there are no files, **Upload files** in the middle of **Files** opens the dialog too. Only the button at the top did.
 - Tenants find the photos of their home on the page of their lease, without those of its repairs.
 - On a phone, the buttons of a file in **Files** start where its name does.
+- On an iPhone, a page no longer zooms in when one of its fields is tapped. The words in them were too small for it.
+- When a property can't be saved, the owner that was chosen stays chosen. The list went back to the one before.
+- The rent of a home or a lease is shown with its cents where it has some. It was rounded to whole dollars.
 
 ### Tenant logins and signing emails
 

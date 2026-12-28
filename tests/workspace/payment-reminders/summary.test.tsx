@@ -1,16 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('@/app/(manager)/properties/_components/PropertyForm', () => ({
-  ArchiveButton: () => null,
-}));
-vi.mock('@/components/workspace/InlineFacts', () => ({
+vi.mock('@/components/workspace/Facts', () => ({
+  FactsCard: () => null,
   PropertyFactsCard: () => null,
-  UnitFactsCard: () => null,
 }));
 vi.mock('@/app/(manager)/properties/_components/AddUnitDialog', () => ({
   AddUnitDialog: () => null,
 }));
-vi.mock('@/components/units/DeleteUnitControl', () => ({ DeleteUnitControl: () => null }));
+vi.mock('@/components/workspace/PlaceActions', () => ({ PlaceActions: () => null }));
 import { PaymentsSummary } from '@/components/workspace/WorkspaceOverview';
 
 describe('overdue overview entry', () => {

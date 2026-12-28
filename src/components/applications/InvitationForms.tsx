@@ -61,7 +61,7 @@ export function InvitationDelivery({
   }
   if (submitted) return null;
   if (archived)
-    return <p className={styles.notice}>This property is archived, so the invitation is closed.</p>;
+    return <p className={styles.notice}>This home is archived, so the invitation is closed.</p>;
   return (
     <>
       {!expired && link && (

@@ -36,6 +36,14 @@ export function invitedBy(actor: Manager): InvitedBy {
     throw new InvitationError('Manager access required.', 403);
   return { organizationId, createdBy: subjectId };
 }
+/** A home that is archived, or whose property is, takes no applications. */
+export const isArchived = ({
+  status,
+  property,
+}: {
+  status: string;
+  property: { archivedAt: Date | null };
+}) => status === 'ARCHIVED' || Boolean(property.archivedAt);
 export const invitationParts = {
   organization: { select: { name: true } },
   unit: { include: { property: true, listing: { select: { showsAddress: true } } } },
@@ -89,6 +97,7 @@ export async function addInvitation(
         id: input.unitId,
         propertyId: input.propertyId,
         organizationId,
+        status: { not: 'ARCHIVED' },
         property: { archivedAt: null, organizationId },
       },
     });
@@ -208,8 +217,8 @@ export async function changeInvitation(
       throw new InvitationError('The invitation changed. Reload before continuing.', 409);
     if (row.submittedAt)
       throw new InvitationError('This application has already been submitted.', 409);
-    if (row.unit.property.archivedAt)
-      throw new InvitationError('This property is no longer accepting applications.', 409);
+    if (isArchived(row.unit))
+      throw new InvitationError('This home is no longer accepting applications.', 409);
     const latest = row.attempts.find((a) => a.generation === row.generation);
     if (latest && ['SENDING', 'UNCERTAIN'].includes(latest.status))
       throw new InvitationError(
@@ -293,7 +302,7 @@ export async function getApplicantInvitation(token: string, client: PrismaClient
     where: { tokenHash: tokenHash(token) },
     include: invitationParts,
   });
-  if (!row || row.expiresAt <= new Date() || row.unit.property.archivedAt) return null;
+  if (!row || row.expiresAt <= new Date() || isArchived(row.unit)) return null;
   return row;
 }
 /** Keeps what they filled in, or hands it in. `application` is there once it has just come of it. */
@@ -327,7 +336,7 @@ export async function completeInvitation(
     if (
       row.tokenHash !== tokenHash(input.token) ||
       row.expiresAt <= new Date() ||
-      row.unit.property.archivedAt
+      isArchived(row.unit)
     )
       throw new InvitationError('This invitation is invalid or has expired.', 410);
     if (row.submittedAt) return { submitted: true };

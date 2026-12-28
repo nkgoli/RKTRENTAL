@@ -5,6 +5,7 @@ import {
   createInvitation,
   getApplicantInvitation,
   getManagerInvitation,
+  isArchived,
   manageInvitation,
   type Manager,
 } from '@/lib/applications/invitations';
@@ -303,6 +304,26 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       } finally {
         await client.property.update({ where: { id: propertyId }, data: { archivedAt: null } });
       }
+    });
+    it('fails closed for a home that was archived by itself', async () => {
+      const row = await create();
+      const to = (status: 'ARCHIVED' | 'VACANT') =>
+        client.unit.update({ where: { id: unitId }, data: { status } });
+      await to('ARCHIVED');
+      try {
+        expect(await getApplicantInvitation(token(row), client)).toBeNull();
+        await expect(createInvitation(actor, input(), client, env)).rejects.toThrow(
+          'active property',
+        );
+        await expect(manageInvitation(actor, row.id, action(), client, env)).rejects.toThrow(
+          'no longer accepting',
+        );
+        expect(isArchived((await getManagerInvitation(actor, row.id, client)).unit)).toBe(true);
+      } finally {
+        await to('VACANT');
+      }
+      expect(await getApplicantInvitation(token(row), client)).not.toBeNull();
+      expect(isArchived((await getManagerInvitation(actor, row.id, client)).unit)).toBe(false);
     });
   },
 );

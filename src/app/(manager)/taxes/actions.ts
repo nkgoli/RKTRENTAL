@@ -37,7 +37,7 @@ export async function saveBuildingAction(
   data: FormData,
 ): Promise<Answer<BuildingProblems>> {
   const { organizationId } = await requireArea('MONEY');
-  return answer(parseBuilding(data), (input) =>
+  return answer(parseBuilding(data, new Date()), (input) =>
     saveBuilding(organizationId, String(propertyId), input),
   );
 }

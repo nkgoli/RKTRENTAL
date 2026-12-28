@@ -11,7 +11,6 @@ import { payload } from '../analysis/fixture';
 vi.mock('@/app/(manager)/properties/actions', () => ({
   createPropertyAction: vi.fn(),
   savePropertyPageAction: vi.fn(),
-  setPropertyArchivedAction: vi.fn(),
 }));
 beforeEach(() => {
   vi.resetAllMocks();
@@ -102,6 +101,8 @@ it('prefills the combined edit form and distinguishes clear, zero and unchanged 
         state: 'TX',
         postalCode: '78701',
         yearBuilt: 2000,
+        hasSharedLaundry: false,
+        isFloodZone: true,
         ownerId: null,
         unitCount: 1,
         roiInputs: initial,
@@ -125,6 +126,67 @@ it('prefills the combined edit form and distinguishes clear, zero and unchanged 
     options: {},
     cleared: ['input.purchase.purchasePrice', 'input.expenses.propertyTax'],
   });
+});
+it('keeps what a building has beside its other facts, and sends only what was changed', async () => {
+  render(
+    <PropertyForm
+      owners={[]}
+      cancelHref="/properties/test-home"
+      initial={{
+        ...{ id: 'test-home', name: 'Saved home', type: 'MULTI_UNIT', unitCount: 4 },
+        ...{ street: '1 Test', city: 'Austin', state: 'TX', postalCode: '78701' },
+        ...{ yearBuilt: 2000, ownerId: null, hasSharedLaundry: false, isFloodZone: true },
+        roiInputs: { version: 1, input: {}, options: {} },
+      }}
+    />,
+  );
+  const tick = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+  expect([tick('Shared laundry').checked, tick('Flood zone').checked]).toEqual([false, true]);
+  const save = async () => {
+    vi.mocked(savePropertyPageAction).mockClear();
+    fireEvent.submit(screen.getByRole('button', { name: 'Save property' }).closest('form')!);
+    await waitFor(() => expect(savePropertyPageAction).toHaveBeenCalledOnce());
+    const data = vi.mocked(savePropertyPageAction).mock.calls[0][1];
+    const read = parsePropertyInput(data);
+    return [
+      data.get('changedBasics'),
+      read.ok && [read.data.hasSharedLaundry, read.data.isFloodZone],
+    ];
+  };
+  fireEvent.click(tick('Shared laundry'));
+  expect(await save()).toEqual(['["hasSharedLaundry"]', [true, true]]);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save property' })).toBeTruthy());
+  fireEvent.click(tick('Shared laundry'));
+  fireEvent.click(tick('Flood zone'));
+  expect(await save()).toEqual(['["isFloodZone"]', [false, false]]);
+});
+it('keeps the owner and the ticks as they were chosen when the save is refused', async () => {
+  render(
+    <PropertyForm
+      owners={[{ id: 'ada', name: 'Ada Vale' }]}
+      cancelHref="/properties/test-home"
+      initial={{
+        ...{ id: 'test-home', name: 'Saved home', type: 'MULTI_UNIT', unitCount: 4 },
+        ...{ street: '1 Test', city: 'Austin', state: 'TX', postalCode: '78701' },
+        ...{ yearBuilt: 2000, ownerId: 'ada', hasSharedLaundry: false, isFloodZone: true },
+        roiInputs: { version: 1, input: {}, options: {} },
+      }}
+    />,
+  );
+  vi.mocked(savePropertyPageAction).mockResolvedValue({ errors: { yearBuilt: 'Not a year' } });
+  const owner = screen.getByRole<HTMLSelectElement>('combobox', { name: /^Owner/ });
+  const ticks = () =>
+    screen.getAllByRole<HTMLInputElement>('checkbox').map(({ checked }) => checked);
+  fireEvent.change(owner, { target: { value: '' } });
+  screen.getAllByRole('checkbox').forEach((tick) => fireEvent.click(tick));
+  fireEvent.submit(owner.closest('form')!);
+  await screen.findByText('Not a year');
+  expect([owner.value, ticks()]).toEqual(['', [true, false]]);
+});
+it('asks nothing about a building that is being added', () => {
+  render(<PropertyForm owners={[]} cancelHref="/properties" />);
+  expect(screen.queryByRole('checkbox', { name: 'Shared laundry' })).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: 'Flood zone' })).toBeNull();
 });
 it('provides Cancel navigation without submitting the form', () => {
   render(<PropertyForm owners={[]} cancelHref="/properties?filter=multi" />);

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { PropertyFactsCard, UnitFactsCard } from '@/components/workspace/InlineFacts';
-import { updateUnitAction } from '@/app/(manager)/properties/actions';
+import { PropertyFactsCard } from '@/components/workspace/Facts';
 import { WorkspaceHeader } from '@/components/workspace/WorkspaceHeader';
 
 vi.mock('next/navigation', () => ({
@@ -10,10 +9,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/properties/saved-home',
   useRouter: () => ({ push: vi.fn() }),
 }));
-
-vi.mock('@/app/(manager)/properties/actions', () => ({
-  updateUnitAction: vi.fn(async () => ({ ok: true })),
-}));
+vi.mock('@/app/(manager)/properties/home-actions', () => ({}));
 afterEach(cleanup);
 
 it('offers one dedicated property editor in the header and read-only property facts', () => {
@@ -54,32 +50,25 @@ it('offers one dedicated property editor in the header and read-only property fa
   expect(document.querySelector('form')).toBeNull();
 });
 
-it('keeps unit facts editing inline and uses the unchanged unit action', async () => {
-  render(
-    <UnitFactsCard
-      propertyId="saved-home"
-      unitId="unit-a"
-      implicit={false}
-      hasActiveLease={false}
-      initial={{
-        number: 'A',
-        status: 'VACANT',
-        bedrooms: 1,
-        bathrooms: 1,
-        squareFeet: 500,
-        listedRent: 1000,
-        marketRent: null,
-        floor: 0,
-        amenities: [],
-      }}
-    />,
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Edit unit' }));
-  fireEvent.change(screen.getByLabelText('Bedrooms'), { target: { value: '2' } });
-  fireEvent.submit(screen.getByRole('button', { name: 'Save' }).closest('form')!);
-  await waitFor(() => expect(updateUnitAction).toHaveBeenCalledOnce());
-  const data = vi.mocked(updateUnitAction).mock.calls[0][1];
-  expect(data.get('unitId')).toBe('unit-a');
-  expect(data.get('bedrooms')).toBe('2');
-  expect(await screen.findByRole('button', { name: 'Edit unit' })).toBeTruthy();
+it('says of a building only what it has', () => {
+  const said = (has: { hasSharedLaundry?: boolean; isFloodZone?: boolean }) => {
+    cleanup();
+    render(
+      <PropertyFactsCard
+        initial={{
+          ...{ name: 'Saved home', type: 'MULTI_UNIT', street: '1 Main', city: 'Austin' },
+          ...{ state: 'TX', postalCode: '78701', yearBuilt: 2001 },
+          ...has,
+        }}
+      />,
+    );
+    return [...document.querySelectorAll('dl > div')].map((row) => row.textContent);
+  };
+  expect(said({})).toEqual(['Year built2001']);
+  expect(said({ hasSharedLaundry: false, isFloodZone: false })).toEqual(['Year built2001']);
+  expect(said({ hasSharedLaundry: true, isFloodZone: false })).toEqual([
+    'Year built2001',
+    'Shared laundryYes',
+  ]);
+  expect(said({ isFloodZone: true })).toEqual(['Year built2001', 'Flood zoneYes']);
 });

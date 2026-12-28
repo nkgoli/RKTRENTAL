@@ -54,6 +54,7 @@ describe('overview model', () => {
       unit({ id: '9Z', status: 'ARCHIVED' }),
     ];
     expect(occupancyDetail(units, 2)).toBe('2 of 3 units · Unit 3A vacant');
+    expect(occupancyDetail([], 0)).toBe('No units');
     expect(expiringDetail(firstExpiring(units, today))).toBe('First: Unit 4B · Nov 30');
     expect(expiringDetail(null)).toBe('None in the next 90 days');
   });

@@ -11,7 +11,7 @@ export function purchaseOf(property: {
   downPayment: Amount;
   loanAmount: Amount;
   roiInputs: unknown;
-}): Omit<Purchase, 'mortgaged'> {
+}): Required<Omit<Purchase, 'mortgaged'>> {
   const price = cents(property.purchasePrice);
   const percent = readPropertyRoiInputs(property).input.financing?.downPaymentPercent;
   return {

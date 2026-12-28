@@ -63,7 +63,7 @@ export function AddUnitForm({ propertyId, onClose }: { propertyId: string; onClo
             />
             <FieldError id={`${formId}-number-error`} message={e.number} />
           </Field>
-          <Field label="Monthly rent">
+          <Field label="Asking rent">
             <Input
               name="listedRent"
               placeholder="$1,750"

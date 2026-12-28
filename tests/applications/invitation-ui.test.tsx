@@ -38,9 +38,9 @@ describe('what a manager can still do with an invitation', () => {
     expect(screen.getByText(/can’t be renewed. Ask your administrator/)).toBeTruthy();
   });
 
-  it('closes the invitation of an archived property without blaming the email', () => {
+  it('closes the invitation to an archived home without blaming the email', () => {
     view({ archived: true, link: undefined });
-    expect(screen.getByText(/This property is archived/)).toBeTruthy();
+    expect(screen.getByText(/This home is archived/)).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText(/outcome unknown/)).toBeNull();
   });

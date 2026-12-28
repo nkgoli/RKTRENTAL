@@ -10,7 +10,7 @@ import { requireArea } from '@/lib/auth/access';
 import { enterDueCosts, listRepeating } from '@/lib/expenses/repeats';
 import { repeatingView } from '@/lib/expenses/view';
 import { listMortgages } from '@/lib/mortgages/service';
-import { formatMoney } from '@/lib/properties/format';
+import { formatDollars } from '@/lib/properties/format';
 import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
 import { cardSeries } from '@/components/returns/card-series';
 import { CollectionChart } from '@/components/returns/CollectionChart';
@@ -39,7 +39,7 @@ export const dynamic = 'force-dynamic';
 const COLLECTED_MONTHS = 60;
 
 /** Returns are summaries: whole dollars, like the rest of the reports. */
-const formatUsd = (cents: number) => formatMoney(Math.round(cents) / 100);
+const formatUsd = (cents: number) => formatDollars(Math.round(cents) / 100);
 const unitsLine = ({ units, occupied }: { units: number; occupied: number }) =>
   `${units} ${units === 1 ? 'unit' : 'units'} · ${occupied} occupied`;
 

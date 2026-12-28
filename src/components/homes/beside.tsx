@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import { may, type Area } from '@/lib/auth/areas';
+import { may, runsAll, type Member } from '@/lib/auth/areas';
 import type { Look } from '@/lib/homes/look';
 import type { Homes } from '@/lib/homes/types';
 import type { Address } from '../look/address';
@@ -15,15 +15,16 @@ type Name = 'home' | 'form' | 'add';
 const SHUT = { home: '', form: '', add: '' };
 
 /** Whose it is to write something down. */
-const FORMS: Record<HomeForm['kind'], Area> = {
-  payment: 'MONEY',
-  reminder: 'MONEY',
-  repair: 'REPAIRS',
-  tenants: 'LEASING',
-  lease: 'LEASING',
+const FORMS: Record<HomeForm['kind'], (who: Member) => boolean> = {
+  payment: (who) => may(who, 'MONEY'),
+  reminder: (who) => may(who, 'MONEY'),
+  repair: (who) => may(who, 'REPAIRS'),
+  tenants: (who) => may(who, 'LEASING'),
+  lease: (who) => may(who, 'LEASING'),
+  facts: runsAll,
 };
 /** What a home is chosen for first. */
-const isAdded = (kind: HomeForm['kind']): kind is Added => kind !== 'reminder';
+const isAdded = (kind: HomeForm['kind']): kind is Added => kind !== 'reminder' && kind !== 'facts';
 
 /** The home that is open beside a place, or the choice of one that something is added to. */
 export function useBeside<Names extends string>({
@@ -54,7 +55,7 @@ export function useBeside<Names extends string>({
   const formIn = useCallback(
     (value: string): HomeForm['kind'] | null => {
       const kind = value in FORMS ? (value as HomeForm['kind']) : null;
-      return kind && may(who, FORMS[kind]) ? kind : null;
+      return kind && FORMS[kind](who) ? kind : null;
     },
     [who],
   );

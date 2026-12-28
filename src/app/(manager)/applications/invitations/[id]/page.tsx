@@ -3,7 +3,11 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
-import { getManagerInvitation, invitationMessage } from '@/lib/applications/invitations';
+import {
+  getManagerInvitation,
+  invitationMessage,
+  isArchived,
+} from '@/lib/applications/invitations';
 import {
   deliveryLabels,
   invitationLink,
@@ -31,7 +35,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
   });
   const now = new Date();
   const expired = row.expiresAt <= now;
-  const archived = Boolean(row.unit.property.archivedAt);
+  const archived = isArchived(row.unit);
   const latest = row.attempts.find((a) => a.generation === row.generation);
   const blocked = Boolean(latest && ['SENDING', 'UNCERTAIN'].includes(latest.status));
   const delivery = invitationDeliveryState(row, latest, now);

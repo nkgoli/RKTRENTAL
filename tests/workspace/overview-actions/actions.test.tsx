@@ -1,19 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { WorkspaceHeader } from '@/components/workspace/WorkspaceHeader';
 import { WorkspaceTabs } from '@/components/workspace/WorkspaceTabs';
-import { PropertyFactsCard, UnitFactsCard } from '@/components/workspace/InlineFacts';
+import { FactsCard, PropertyFactsCard } from '@/components/workspace/Facts';
 import { workspaceTabHref } from '@/components/workspace/routes';
 
-const nav = vi.hoisted(() => ({ query: '', pathname: '/properties/p1', update: vi.fn() }));
+const nav = vi.hoisted(() => ({ query: '', pathname: '/properties/p1' }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(nav.query),
   usePathname: () => nav.pathname,
   useRouter: () => ({ push: vi.fn() }),
 }));
-vi.mock('@/app/(manager)/properties/actions', () => ({ updateUnitAction: nav.update }));
+vi.mock('@/app/(manager)/properties/home-actions', () => ({}));
 
 const scope = {
   propertyId: 'p1',
@@ -27,7 +26,7 @@ const units = [
 ];
 const facts = {
   number: 'Townhome 1',
-  status: 'OCCUPIED',
+  status: null,
   bedrooms: 2,
   bathrooms: 1.5,
   squareFeet: 900,
@@ -35,12 +34,12 @@ const facts = {
   listedRent: 1650,
   marketRent: 1725,
   amenities: ['Garage'],
+  hasBalconyPatio: false,
 };
 
 afterEach(() => {
   cleanup();
   nav.query = '';
-  nav.update.mockReset();
 });
 
 describe('overview actions', () => {
@@ -72,13 +71,7 @@ describe('overview actions', () => {
           unitSummary="2 units"
           owner="No owner"
         />
-        <UnitFactsCard
-          propertyId="p1"
-          unitId="u1"
-          implicit={false}
-          hasActiveLease
-          initial={facts}
-        />
+        <FactsCard unitId="u1" facts={facts} />
       </>,
     );
     expect(screen.getAllByRole('link', { name: 'Edit property' })).toHaveLength(1);
@@ -96,42 +89,6 @@ describe('overview actions', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'Cedar Row · Townhome 1',
     );
-  });
-
-  it('cancels unit changes and saves only the selected unit while keeping active-lease status locked', async () => {
-    const user = userEvent.setup();
-    nav.update.mockResolvedValue({ ok: true });
-    render(
-      <UnitFactsCard propertyId="p1" unitId="u1" implicit={false} hasActiveLease initial={facts} />,
-    );
-    await user.click(screen.getByRole('button', { name: 'Edit unit' }));
-    expect((screen.getByLabelText('Status') as HTMLSelectElement).disabled).toBe(true);
-    expect(screen.getByText('Occupied while a lease is active.')).toBeTruthy();
-    await user.clear(screen.getByLabelText('Bedrooms'));
-    await user.type(screen.getByLabelText('Bedrooms'), '3');
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(nav.update).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Edit unit' }));
-    expect((screen.getByLabelText('Bedrooms') as HTMLInputElement).value).toBe('2');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByRole('button', { name: 'Edit unit' });
-    const data = nav.update.mock.calls[0][1] as FormData;
-    expect(data.get('propertyId')).toBe('p1');
-    expect(data.get('unitId')).toBe('u1');
-    expect(data.has('status')).toBe(false);
-  });
-
-  it('leaves invalid unit edits open with their field error', async () => {
-    nav.update.mockResolvedValue({ errors: { bedrooms: 'Enter a valid bedroom count.' } });
-    const user = userEvent.setup();
-    render(
-      <UnitFactsCard propertyId="p1" unitId="u1" implicit={false} hasActiveLease initial={facts} />,
-    );
-    await user.click(screen.getByRole('button', { name: 'Edit unit' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByText('Enter a valid bedroom count.');
-    expect(screen.getByLabelText('Bedrooms').getAttribute('aria-invalid')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
   });
 
   it('carries report dates across tabs without carrying one-shot flags', () => {

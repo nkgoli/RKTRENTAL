@@ -446,6 +446,7 @@ async function readHomes(
   return {
     month,
     today: day(now),
+    bare: buildings.flatMap(({ id, name, units }) => (units.length ? [] : { id, name })),
     buildings: buildings.flatMap((building) => {
       const numbers = tileNumbers(building.units.map(({ number }) => number));
       const homes = building.units.flatMap((unit, index) => {

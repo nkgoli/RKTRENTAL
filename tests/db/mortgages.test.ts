@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { connect } from '@/lib/db/connect';
+import { ensureRentCharges } from '@/lib/ledger/store';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics/queries';
 import type { MortgageInput } from '@/lib/mortgages/core';
 import {
@@ -10,6 +11,8 @@ import {
   removeMortgage,
   saveMortgage,
 } from '@/lib/mortgages/service';
+import { propertiesDb } from '@/lib/properties/data';
+import type { PropertyRoiInputs } from '@/lib/properties/roi-inputs';
 import { actualReturnsService } from '@/lib/returns/actual-service';
 import { resolvePeriod } from '@/lib/returns/period';
 import { loadReturnsOverview } from '@/lib/returns/queries';
@@ -144,6 +147,47 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('mortgages', () => {
       await save(entered());
       expect(await metrics()).toMatchObject({ cashInvestedCents: null, cashOnCash: null });
       expect((await metrics()).capRate).not.toBeNull();
+    }));
+
+  it('count what was put down by the price and the loan as they were last given', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, propertyId, save } = await start(client);
+      await ensureRentCharges(organizationId, d('2026-07-02'), client);
+      await save(entered());
+      await client.expense.create({
+        data: {
+          ...{ organizationId, propertyId, category: 'INSURANCE', amount: '100' },
+          occurredOn: d('2026-07-05'),
+        },
+      });
+      const cash = async () => {
+        const overview = await loadReturnsOverview(organizationId, year, client, now);
+        const own = await actualReturnsService(
+          { organizationId, role: 'MANAGER', areas: [] },
+          client,
+          () => now,
+        ).load({ propertyId, from: '2026-07-01', to: '2026-12-31' });
+        if (!own.ok) throw new Error(own.code);
+        const { cashFlow, periodCashOnCash } = own.data.actual;
+        return [
+          overview.portfolio!.metrics.cashInvestedCents,
+          Math.round(cashFlow.value! / periodCashOnCash.value!),
+        ];
+      };
+      const change = (input: PropertyRoiInputs['input']) =>
+        propertiesDb(organizationId, client).updateRoiInputs(propertyId, {
+          ...{ version: 1, options: {} },
+          input,
+        });
+      expect(await cash()).toEqual([10_000_000, 10_000_000]);
+      await change({ purchase: { purchasePrice: 500_000 } });
+      expect(await cash()).toEqual([20_000_000, 20_000_000]);
+      await change({ financing: { loanAmount: 450_000 } });
+      expect(await cash()).toEqual([5_000_000, 5_000_000]);
+      // The loan isn't given, but how much of the price was put down.
+      await client.property.update({ where: { id: propertyId }, data: { loanAmount: null } });
+      await change({ financing: { downPaymentPercent: 30 } });
+      expect(await cash()).toEqual([15_000_000, 15_000_000]);
     }));
 
   it('are listed with those that go on first, and can be put right or removed', () =>

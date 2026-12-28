@@ -1,13 +1,21 @@
 import { dateFormat } from '@/lib/date-format';
 
-const usd = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  maximumFractionDigits: 0,
-});
+const usd = (digits: number) =>
+  new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+const whole = usd(0);
+const exact = usd(2);
 
+/** "$1,850", and "$1,912.50" where there are cents. */
 export const formatMoney = (value: number | null | undefined) =>
-  value == null ? '—' : usd.format(value);
+  value == null ? '—' : (Math.round(value * 100) % 100 ? exact : whole).format(value);
+/** Without the cents, for figures that are worked out and not owed. */
+export const formatDollars = (value: number | null | undefined) =>
+  value == null ? '—' : whole.format(value);
 
 const day = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' });
 export const formatDate = (date: Date | null | undefined) => (date ? day(date) : '—');

@@ -2,6 +2,7 @@
 
 import type { CSSProperties, MouseEvent } from 'react';
 import { loadTodayAction } from '@/app/(manager)/properties/home-actions';
+import { runsAll } from '@/lib/auth/areas';
 import {
   allHomes,
   countsOf,
@@ -33,12 +34,14 @@ import { useWaiting } from '../shell/waiting';
 import { cx } from '../ui/cx';
 import { useBeside } from './beside';
 import styles from './homes.module.css';
+import { ARCHIVED } from './NoHomes';
 
 const ADDRESS = ['look', 'only', 'view', 'home', 'form', 'add'] as const;
 const LOOK_NAMES: Record<Look, string> = { rent: 'Rent', leases: 'Leases', repairs: 'Repairs' };
-const PUT_AWAY = { label: 'Archived', href: '/properties/archived' };
+const PUT_AWAY = { label: ARCHIVED.action, href: ARCHIVED.href };
 /** With more homes than this, a list is easier to read than the buildings. */
 const MANY = 200;
+const NO_HOMES = 'No homes';
 
 /** Every home, by building or in a list, and beside it the one that is open. */
 export function HomesView({
@@ -52,7 +55,7 @@ export function HomesView({
   vendors: string[];
   /** Emails can be sent. */
   email: boolean;
-  /** How many buildings were put away. */
+  /** How many buildings and units were put away. */
   archived: number;
 }) {
   const [today, reload] = useLive(given, loadTodayAction);
@@ -159,7 +162,13 @@ export function HomesView({
           </div>
         </div>
         {list ? (
-          <HomeList homes={all.filter(shown)} all={homes} open={values.home} follow={follow} />
+          <HomeList
+            homes={all.filter(shown)}
+            bare={only ? [] : homes.bare}
+            all={homes}
+            open={values.home}
+            follow={follow}
+          />
         ) : (
           <div className={styles.street}>
             {homes.buildings.map((one) => (
@@ -172,6 +181,9 @@ export function HomesView({
                 open={values.home}
                 follow={follow}
               />
+            ))}
+            {homes.bare.map((one) => (
+              <Bare key={one.id} building={one} adds={runsAll(who)} />
             ))}
           </div>
         )}
@@ -257,13 +269,43 @@ function Block({
   );
 }
 
+/** A building that has no home yet, or none any more. */
+function Bare({
+  building: { id, name },
+  adds,
+}: {
+  building: Homes['bare'][number];
+  adds: boolean;
+}) {
+  const tile = cx(styles.tile, styles.bare);
+  return (
+    <section className={styles.house} aria-labelledby={`building-${id}`}>
+      {adds ? (
+        <a className={tile} href={`/properties/${id}#add-unit`} aria-label={`Add unit to ${name}`}>
+          <Icon name="plus" size={18} />
+          Add unit
+        </a>
+      ) : (
+        <p className={tile}>{NO_HOMES}</p>
+      )}
+      <div className={styles.ground}>
+        <h2 id={`building-${id}`}>
+          <a href={`/properties/${id}`}>{name}</a>
+        </h2>
+      </div>
+    </section>
+  );
+}
+
 function HomeList({
   homes,
+  bare,
   all,
   open,
   follow,
 }: {
   homes: Home[];
+  bare: Homes['bare'];
   all: Homes;
   open: string;
   follow: Follow;
@@ -271,6 +313,7 @@ function HomeList({
   const { month, today } = all;
   const looks = looksOf(useMember());
   const [money, leases] = [looks.includes('rent'), looks.includes('leases')];
+  const repairs = !money && looks.includes('repairs');
   return (
     <table className={styles.list}>
       <thead>
@@ -288,7 +331,7 @@ function HomeList({
               Lease ends
             </th>
           )}
-          {!money && looks.includes('repairs') && <th scope="col">Repairs</th>}
+          {repairs && <th scope="col">Repairs</th>}
         </tr>
       </thead>
       <tbody>
@@ -323,7 +366,7 @@ function HomeList({
                   {home.lease ? (last ? monthYear(last) : MONTHLY) : ''}
                 </td>
               )}
-              {!money && looks.includes('repairs') && (
+              {repairs && (
                 <td className={cx(leases && styles.far)}>
                   {home.repairs.length > 0 && (
                     <span className={styles.stands}>
@@ -336,6 +379,16 @@ function HomeList({
             </tr>
           );
         })}
+        {bare.map(({ id, name }) => (
+          <tr key={id}>
+            <th scope="row">
+              <a href={`/properties/${id}`}>{name}</a>
+            </th>
+            <td colSpan={1 + [money || leases, money, leases, repairs].filter(Boolean).length}>
+              {NO_HOMES}
+            </td>
+          </tr>
+        ))}
       </tbody>
     </table>
   );

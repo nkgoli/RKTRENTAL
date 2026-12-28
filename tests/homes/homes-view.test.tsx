@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
   add: vi.fn(),
   papers: vi.fn(),
+  facts: vi.fn(),
+  keep: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => window.location.pathname,
@@ -21,6 +23,8 @@ vi.mock('@/app/(manager)/properties/home-actions', () => ({
   loadTodayAction: mocks.load,
   saveRepairAction: mocks.repair,
   addTenantsAction: mocks.add,
+  loadFactsAction: mocks.facts,
+  saveFactsAction: mocks.keep,
 }));
 vi.mock('@/app/(manager)/leases/paper-actions', () => ({ loadPapersAction: mocks.papers }));
 vi.mock('@/app/(manager)/payments/actions', () => ({ savePaymentAction: mocks.pay }));
@@ -174,6 +178,34 @@ describe('all homes', () => {
       'Maple Court 2B',
     ]);
     expect(address()).toBe('/properties?view=list');
+  });
+
+  it('count buildings without one, where the first can be added', async () => {
+    const bare = [{ id: 'wrong', name: 'Wrong Way' }];
+    const lone = () => screen.getByRole('region', { name: 'Wrong Way' });
+    const links = () =>
+      within(lone())
+        .getAllByRole('link')
+        .map((link) => [link.ariaLabel ?? link.textContent, link.getAttribute('href')]);
+    show('/properties', { ...all, bare });
+    expect(links()).toEqual([
+      ['Add unit to Wrong Way', '/properties/wrong#add-unit'],
+      ['Wrong Way', '/properties/wrong'],
+    ]);
+
+    // In the list they come last, and are none of those that are picked out.
+    await userEvent.click(screen.getByRole('button', { name: 'List' }));
+    const last = () => screen.getAllByRole('row').at(-1)!;
+    expect(last().textContent).toBe('Wrong WayNo homes');
+    expect(within(last()).getByRole('link').getAttribute('href')).toBe('/properties/wrong');
+    await userEvent.click(screen.getByRole('button', { name: /Late/ }));
+    expect(last().textContent).not.toContain('Wrong Way');
+
+    // Whoever doesn't run the company has nothing to add.
+    cleanup();
+    show('/properties', { ...all, bare }, { role: 'HELPER', areas: ['REPAIRS'] });
+    expect(links()).toEqual([['Wrong Way', '/properties/wrong']]);
+    expect(within(lone()).getByText('No homes')).toBeTruthy();
   });
 
   it('are a list from the start when there are hundreds', async () => {
@@ -482,6 +514,107 @@ describe('one home', () => {
     const said = months.map((month) => month.querySelector('.sr-only')?.textContent);
     expect(said).toContain('August: Paid late');
     expect(said).toContain('December: Paid');
+  });
+});
+
+describe('what a home is like', () => {
+  const facts = {
+    ...{ number: '1B', bedrooms: 2, bathrooms: 1, squareFeet: null, floor: 1 },
+    ...{ listedRent: 1950, marketRent: null, amenities: ['Dishwasher'] },
+    ...{ hasBalconyPatio: false, status: 'VACANT' },
+  };
+  const edit = async (box: ReturnType<typeof panel>) => {
+    await userEvent.click(box.getByLabelText(/^More about/));
+    await userEvent.click(box.getByRole('button', { name: 'Edit' }));
+  };
+
+  it('is put right in its panel, which then shows it', async () => {
+    mocks.facts.mockResolvedValue(facts);
+    mocks.keep.mockResolvedValue({ saved: true });
+    show('/properties?home=1b');
+    const box = panel('Maple Court 1B');
+    await edit(box);
+    expect(mocks.facts).toHaveBeenCalledWith('1b');
+    const number = await box.findByLabelText<HTMLInputElement>('Unit number');
+    expect(box.getByRole('heading', { name: 'Edit unit' })).toBeTruthy();
+    expect(document.activeElement).toBe(number);
+    await userEvent.clear(box.getByLabelText('Asking rent'));
+    await userEvent.type(box.getByLabelText('Asking rent'), '2050');
+    mocks.load.mockClear();
+    await pressButton('Save unit');
+    await screen.findByText('Unit saved');
+    expect(mocks.keep.mock.lastCall![0]).toBe('1b');
+    expect(sent(mocks.keep)).toMatchObject({ number: '1B', listedRent: '2050' });
+    expect(mocks.load).toHaveBeenCalled();
+    expect(address()).toBe('/properties?home=1b');
+    expect(box.queryByLabelText('Unit number')).toBeNull();
+  });
+
+  it('says where it could not be loaded or saved', async () => {
+    mocks.facts.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(facts);
+    show('/properties?home=1b');
+    const box = panel('Maple Court 1B');
+    await edit(box);
+    expect((await box.findByRole('alert')).textContent).toBe(
+      'The details could not be loaded. Try again.',
+    );
+    await userEvent.click(box.getByRole('button', { name: 'Cancel' }));
+    expect(box.queryByRole('alert')).toBeNull();
+
+    await edit(box);
+    await box.findByLabelText('Unit number');
+    mocks.keep.mockResolvedValue({
+      problems: { number: 'This property already has a unit with that number' },
+    });
+    await userEvent.type(box.getByLabelText('Unit number'), 'x');
+    await pressButton('Save unit');
+    await box.findByText('This property already has a unit with that number');
+    expect(document.activeElement).toBe(box.getByLabelText('Unit number'));
+    expect(box.getByLabelText<HTMLInputElement>('Unit number').value).toBe('1Bx');
+  });
+
+  it('can be begun at the asking rent where there is none', async () => {
+    mocks.facts.mockResolvedValue({ ...facts, listedRent: null });
+    const none = homesOf(
+      building([], {
+        ...floors,
+        homes: floors.homes.map((one) => (one.id === '1b' ? { ...one, rentCents: 0 } : one)),
+      }),
+    );
+    show('/properties?home=1b', none);
+    const box = panel('Maple Court 1B');
+    await userEvent.click(box.getByRole('button', { name: 'Set asking rent' }));
+    const rent = await box.findByLabelText<HTMLInputElement>('Asking rent');
+    expect([rent.value, document.activeElement === rent]).toEqual(['', true]);
+    cleanup();
+    // Where there is one, it is changed like everything else.
+    show('/properties?home=1b');
+    expect(screen.queryByRole('button', { name: 'Set asking rent' })).toBeNull();
+    cleanup();
+    show('/properties?home=1b', none, { role: 'HELPER', areas: ['LEASING'] });
+    expect(screen.queryByRole('button', { name: 'Set asking rent' })).toBeNull();
+  });
+
+  it('leaves the keyboard of a phone alone until a field is chosen', async () => {
+    window.matchMedia = vi.fn(() => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    mocks.facts.mockResolvedValue(facts);
+    show('/properties?home=1b&form=facts');
+    const number = await panel('Maple Court 1B').findByLabelText('Unit number');
+    expect(document.activeElement).not.toBe(number);
+  });
+
+  it('is only for whoever runs the company', async () => {
+    show('/properties?home=1b', all, { role: 'HELPER', areas: ['LEASING', 'MONEY', 'REPAIRS'] });
+    const box = panel('Maple Court 1B');
+    await userEvent.click(box.getByLabelText(/^More about/));
+    expect(box.queryByRole('button', { name: 'Edit' })).toBeNull();
+    cleanup();
+    show('/properties?home=1b&form=facts', all, { role: 'HELPER', areas: ['LEASING'] });
+    expect(mocks.facts).not.toHaveBeenCalled();
   });
 });
 
@@ -857,9 +990,23 @@ describe('for a helper', () => {
   });
 
   it('there is no home to add where there is none', () => {
-    render(<NoHomes who={helper('REPAIRS', 'LEASING', 'MONEY')} />);
-    expect(screen.getByRole('heading', { name: 'No homes yet' })).toBeTruthy();
+    render(<NoHomes who={helper('REPAIRS', 'LEASING', 'MONEY')} archived={2} />);
+    expect(screen.getByRole('heading', { name: 'No homes' })).toBeTruthy();
     expect(screen.queryByRole('link')).toBeNull();
+    cleanup();
+    // Those that were put away can be found from here.
+    render(<NoHomes who={{ role: 'MANAGER' }} archived={2} />);
+    expect(screen.getByRole('heading', { name: 'No homes' })).toBeTruthy();
+    expect(
+      screen.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['Add a home', '/properties/new'],
+      ['Archived', '/properties/archived'],
+    ]);
+    cleanup();
+    render(<NoHomes who={{ role: 'MANAGER' }} />);
+    expect(screen.getByRole('heading', { name: 'No homes yet' })).toBeTruthy();
+    expect(screen.getAllByRole('link')).toHaveLength(1);
     cleanup();
     render(<NoHomes who={{ role: 'MANAGER' }} />);
     expect(screen.getByRole('link', { name: 'Add a home' }).getAttribute('href')).toBe(

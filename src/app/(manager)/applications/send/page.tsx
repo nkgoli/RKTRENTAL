@@ -6,6 +6,8 @@ import { db } from '@/lib/db/client';
 import { invitationLinkConfigurationError } from '@/lib/applications/link-config';
 import { InvitePerson } from '@/components/applications/InvitePerson';
 
+const living = { status: { not: 'ARCHIVED' } } as const;
+
 export default async function SendApplicationPage({
   searchParams,
 }: {
@@ -13,11 +15,18 @@ export default async function SendApplicationPage({
 }) {
   const [session, query] = await Promise.all([requireArea('LEASING'), searchParams]);
   const properties = await db.property.findMany({
-    where: { organizationId: session.organizationId, archivedAt: null },
+    where: {
+      ...{ organizationId: session.organizationId, archivedAt: null },
+      units: { some: living },
+    },
     select: {
       id: true,
       name: true,
-      units: { select: { id: true, number: true, isImplicit: true }, orderBy: { number: 'asc' } },
+      units: {
+        where: living,
+        select: { id: true, number: true, isImplicit: true },
+        orderBy: { number: 'asc' },
+      },
     },
     orderBy: { name: 'asc' },
   });

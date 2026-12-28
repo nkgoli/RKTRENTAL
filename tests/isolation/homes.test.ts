@@ -37,12 +37,6 @@ keepsLandlordsApart([
     createPropertyAction: {
       send: (of) => [{}, form({ ...property, unitCount: '2', ownerId: of.user.owner })],
     },
-    updatePropertyAction: {
-      send: (of) => [
-        {},
-        form({ ...property, propertyId: of.property.court, ownerId: of.user.otherOwner }),
-      ],
-    },
     savePropertyPageAction: {
       send: (of) => [
         {},
@@ -63,22 +57,27 @@ keepsLandlordsApart([
         }),
       ],
     },
-    setPropertyArchivedAction: [
-      { send: (of) => [{}, form({ propertyId: of.property.house, archived: 'true' })] },
-      { send: (of) => [{}, form({ propertyId: of.property.archived, archived: 'false' })] },
-    ],
     createUnitAction: {
       send: (of) => [{}, form({ ...unit, propertyId: of.property.court })],
-    },
-    updateUnitAction: {
-      send: (of) => [{}, form({ ...unit, propertyId: of.property.court, unitId: of.unit.empty })],
-    },
-    deleteEmptyUnitAction: {
-      send: (of) => [form({ propertyId: of.property.court, unitId: of.unit.empty })],
     },
   }),
   suite('properties/home-actions', () => import('@/app/(manager)/properties/home-actions'), [], {
     loadTodayAction: { by: helpers, send: () => [] },
+    loadFactsAction: { send: (of) => [of.unit.empty], tells: /"number":"[^"]+"/ },
+    saveFactsAction: { send: (of) => [of.unit.empty, form(unit)] },
+    archiveAction: [
+      { send: (of) => [{ unitId: of.unit.empty }, true] },
+      { send: (of) => [{ propertyId: of.property.house }, true] },
+      { send: (of) => [{ propertyId: of.property.archived }, false] },
+    ],
+    loadRemovalAction: [
+      { send: (of) => [{ unitId: of.unit.signed }], tells: /"kept":\["/ },
+      { send: (of) => [{ propertyId: of.property.court }], tells: /"kept":\["/ },
+    ],
+    deletePlaceAction: [
+      { send: (of) => [{ unitId: of.unit.empty }, []] },
+      { send: (of) => [{ propertyId: of.property.court }, []], tells: /"kept":\["/ },
+    ],
     saveRepairAction: [
       {
         by: ['repairs'],

@@ -6,6 +6,7 @@ import { formatMonth } from '@/lib/properties/format';
 import { interestOf, type TaxBooks } from '@/lib/taxes/core';
 import { interestField, type BuildingProblems, type InterestProblems } from '@/lib/taxes/input';
 import { EntryForm } from '../look/EntryForm';
+import look from '../look/look.module.css';
 import { typed } from '../returns/fields';
 import { Field, Input } from '../ui';
 
@@ -79,9 +80,16 @@ export function DepreciationForm({ book, ...ways }: Common) {
               defaultValue={typed(book.buildingCents)}
             />
           </Field>
-          <Field label="Up for rent since" error={problems.rentedSince}>
-            <Input name="rentedSince" type="date" defaultValue={book.rentedSince ?? ''} />
-          </Field>
+          <div className={book.archivedOn ? look.two : undefined}>
+            <Field label="Up for rent since" error={problems.rentedSince}>
+              <Input name="rentedSince" type="date" defaultValue={book.rentedSince ?? ''} />
+            </Field>
+            {book.archivedOn && (
+              <Field label="Up for rent until" error={problems.rentedUntil}>
+                <Input name="rentedUntil" type="date" defaultValue={book.archivedOn} />
+              </Field>
+            )}
+          </div>
         </>
       )}
     </EntryForm>

@@ -6,6 +6,7 @@ import { toCents } from '@/lib/ledger/core';
 import { unsettled } from '@/lib/ledger/store';
 import { loanPayments } from '@/lib/mortgages/service';
 import { actualPeriod, computeActualReturns, type ActualReturns, type PeriodError } from './actual';
+import { purchaseOf } from './purchase';
 
 type Manager = Pick<AuthSession, 'organizationId' | 'role' | 'areas'>;
 
@@ -19,8 +20,6 @@ export type ActualReturnsFailure = {
 };
 
 export type ActualReturnsResult = { ok: true; data: ActualReturns } | ActualReturnsFailure;
-
-const cents = (value: { toString(): string } | null) => (value === null ? null : toCents(value));
 
 /**
  * Recorded returns for one property and an explicit inclusive day range. Pass only a trusted
@@ -54,6 +53,7 @@ export function actualReturnsService(
         purchasePrice: true,
         downPayment: true,
         loanAmount: true,
+        roiInputs: true,
       },
     });
     if (!property) return { ok: false, code: 'NOT_FOUND' };
@@ -166,9 +166,7 @@ export function actualReturnsService(
         property: {
           id: property.id,
           name: property.name,
-          purchasePriceCents: cents(property.purchasePrice),
-          downPaymentCents: cents(property.downPayment),
-          loanAmountCents: cents(property.loanAmount),
+          ...purchaseOf(property),
         },
         loans: loans.get(propertyId) ?? null,
         period,

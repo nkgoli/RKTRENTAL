@@ -64,6 +64,14 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - `src/lib/homes/load.ts` reads all homes of a landlord in one go; `look.ts` says what is on a tile
   for rent, leases and repairs; `plan.ts` puts the homes of a building on floors, by their numbers.
 - Buildings are drawn for up to 200 homes. More are shown as a list.
+- A building without a home (`Homes.bare`) stands after the others, with **Add unit** in the place
+  of one.
+- **Edit** under ⋯ changes what a home is like (`FactsForm`, `?home=<unit>&form=facts`), with the
+  fields of the dialog on its page (`FactFields` in `src/components/homes/Facts.tsx`). Its lease
+  says whether it is occupied, so **Status** is only asked while it is empty, and a house has no
+  number.
+- **Archived** under ⋯ (`/properties/archived`) lists buildings, and units that were archived by
+  themselves.
 - Rent is recorded with the same rules as everywhere (`savePaymentAction`), a reminder goes through
   the same check and preview as on `/notifications`.
 - Tenants with a lease that was signed outside the app are added on their vacant home (`TenantsForm`,
@@ -153,10 +161,11 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   `interestDue` (`src/lib/mortgages/core.ts`) works it out from the amount and the rate, for the
   payments that fell due while the home was for rent. It has a "≈" then, and so do the totals. Without
   an amount or a rate the page asks for it: nothing is guessed.
-- Depreciation (line 18) is the building without the land over 27½ years, from the middle of the month
-  in which it was up for rent to the middle of the one in which it was archived. An improvement is
-  written off like that from the month it was paid. `tests/taxes/core.test.ts` compares the first year
-  with the table of the IRS.
+- Depreciation (line 18) is the building without the land over 27½ years, from the middle of the
+  month in which it was up for rent to the middle of the one in which it was given up. That is
+  `Property.archivedAt`: the day it was archived, until somebody enters another one here. An
+  improvement is written off like that from the month it was paid. `tests/taxes/core.test.ts`
+  compares the first year with the table of the IRS.
 - `/taxes/export` sends a ZIP file: `Summary.csv`, `Costs.csv` and the receipts, one after the other,
   so they are never all in memory (`download.ts`, `src/lib/zip.ts`). A receipt that can't be read is
   named as missing in both lists.

@@ -16,7 +16,7 @@ async function signIn(page: Page) {
 test('unit detail shows floor, market rent and amenities', async ({ page }) => {
   await signIn(page);
   await page.goto('/properties/seed-property-maple/units/seed-unit-maple-11');
-  const facts = page.locator('dl').filter({ hasText: 'Listed rent' });
+  const facts = page.locator('dl').filter({ hasText: 'Asking rent' });
   await expect(facts.getByText('Floor', { exact: true })).toBeVisible();
   await expect(facts.getByText('Market rent', { exact: true })).toBeVisible();
   await expect(facts.getByText('In-unit laundry')).toBeVisible();

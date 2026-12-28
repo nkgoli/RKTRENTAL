@@ -39,22 +39,38 @@ export function parseInterest(
     : { ok: true, data: { year, loans } };
 }
 
-export type BuildingInput = { buildingCents: Cents | null; rentedSince: Date | null };
-export type BuildingProblems = Partial<Record<'buildingValue' | 'rentedSince', string>>;
+export type BuildingInput = {
+  buildingCents: Cents | null;
+  rentedSince: Date | null;
+  /** The day it was given up. Null where it wasn't asked, because it still is up for rent. */
+  rentedUntil: Date | null;
+};
+export type BuildingProblems = Partial<
+  Record<'buildingValue' | 'rentedSince' | 'rentedUntil', string>
+>;
+const DAY_MS = 86_400_000;
 
-/** What a home is written off from: both, or neither. */
-export function parseBuilding(form: FormData): Parsed<BuildingInput, BuildingProblems> {
-  const [value, since] = ['buildingValue', 'rentedSince'].map((name) =>
+/** What a home is written off from: both, or neither. One that was given up ends on a day as well. */
+export function parseBuilding(form: FormData, now: Date): Parsed<BuildingInput, BuildingProblems> {
+  const [value, since, until] = ['buildingValue', 'rentedSince', 'rentedUntil'].map((name) =>
     String(form.get(name) ?? '').trim(),
   );
   const problems: BuildingProblems = {};
   const buildingCents = parseAmount(value);
   const rentedSince = parseIsoDate(since);
+  const rentedUntil = parseIsoDate(until);
   if (value || since) {
     if (buildingCents === null) problems.buildingValue = 'Enter an amount, like 240,000.00.';
     if (!rentedSince) problems.rentedSince = 'Enter a date.';
   }
+  if (form.has('rentedUntil')) {
+    if (!rentedUntil) problems.rentedUntil = 'Enter a date.';
+    else if (rentedUntil.getTime() > now.getTime() + DAY_MS)
+      problems.rentedUntil = 'This date is in the future.';
+    else if (rentedSince && rentedUntil < rentedSince)
+      problems.rentedUntil = 'This is before it was up for rent.';
+  }
   return Object.keys(problems).length
     ? { ok: false, problems }
-    : { ok: true, data: { buildingCents, rentedSince } };
+    : { ok: true, data: { buildingCents, rentedSince, rentedUntil } };
 }

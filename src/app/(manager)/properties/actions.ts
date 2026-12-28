@@ -1,9 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
 import { requireManagerRole } from '@/lib/auth/access';
-import { db } from '@/lib/db/client';
 import { propertiesDb } from '@/lib/properties/data';
 import { parsePropertyInput, parseUnitInput, type FieldErrors } from '@/lib/properties/validation';
 import { parseRoiInputs } from '@/lib/properties/roi-inputs';
@@ -40,22 +38,6 @@ export async function createPropertyAction(
   return { ok: true, destination: back === TODAY ? back : `/properties/${result.id}` };
 }
 
-export async function updatePropertyAction(
-  _prev: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const propertyId = String(formData.get('propertyId') ?? '');
-  const session = await requireManagerRole();
-  const parsed = parsePropertyInput(formData);
-  if (!parsed.ok) return failed(parsed.errors);
-  const result = await propertiesDb(session.organizationId).updateProperty(propertyId, parsed.data);
-  if (!result.ok) return failed(result.errors);
-  revalidatePath('/properties');
-  revalidatePath(`/properties/${propertyId}`);
-  revalidatePath('/roi-analysis');
-  return { ok: true, message: 'Property saved.' };
-}
-
 /** Dedicated Edit Property form submits only changed basics and financial leaf patches. */
 export async function savePropertyPageAction(
   _prev: FormState,
@@ -65,7 +47,10 @@ export async function savePropertyPageAction(
   const propertyId = String(formData.get('propertyId') ?? '');
   const parsed = parsePropertyInput(formData);
   if (!parsed.ok) return failed(parsed.errors);
-  const allowed = ['name', 'type', 'street', 'city', 'state', 'postalCode', 'yearBuilt', 'ownerId'];
+  const allowed = [
+    ...['name', 'type', 'street', 'city', 'state', 'postalCode', 'yearBuilt', 'ownerId'],
+    ...['hasSharedLaundry', 'isFloodZone'],
+  ];
   let changes: string[];
   try {
     const raw: unknown = JSON.parse(String(formData.get('changedBasics')));
@@ -115,71 +100,16 @@ export async function updatePropertyRoiAction(
   return { ok: true, message: 'ROI details saved.' };
 }
 
-export async function setPropertyArchivedAction(
-  _prev: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const propertyId = String(formData.get('propertyId') ?? '');
-  const archived = formData.get('archived') === 'true';
-  const session = await requireManagerRole();
-  const result = await propertiesDb(session.organizationId).setPropertyArchived(
-    propertyId,
-    archived,
-  );
-  if (!result.ok) return failed(result.errors);
-  revalidatePath('/properties', 'layout');
-  if (archived) redirect('/properties?notice=property-archived');
-  return { ok: true, message: 'Property restored.' };
-}
-
 export async function createUnitAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const propertyId = String(formData.get('propertyId') ?? '');
   const session = await requireManagerRole();
   const parsed = parseUnitInput(formData);
   if (!parsed.ok) return failed(parsed.errors);
-  const result = await propertiesDb(session.organizationId).createUnit(propertyId, parsed.data);
-  if (!result.ok) return failed(result.errors);
-  revalidatePath(`/properties/${propertyId}`);
-  return { ok: true, message: `${unitName(parsed.data.number)} added.` };
-}
-
-export async function updateUnitAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const propertyId = String(formData.get('propertyId') ?? '');
-  const unitId = String(formData.get('unitId') ?? '');
-  const session = await requireManagerRole();
-  const parsed = parseUnitInput(formData);
-  if (!parsed.ok) return failed(parsed.errors);
-  const result = await propertiesDb(session.organizationId).updateUnit(
-    propertyId,
-    unitId,
-    parsed.data,
-  );
-  if (!result.ok) return failed(result.errors);
-  revalidatePath(`/properties/${propertyId}`, 'layout');
-  return { ok: true, message: 'Unit saved.' };
-}
-
-export async function deleteEmptyUnitAction(formData: FormData): Promise<never> {
-  const propertyId = String(formData.get('propertyId') ?? '');
-  const unitId = String(formData.get('unitId') ?? '');
-  const session = await requireManagerRole();
-  if (!propertyId || !unitId) redirect('/properties');
-
-  const result = await db.unit.deleteMany({
-    where: {
-      id: unitId,
-      propertyId,
-      organizationId: session.organizationId,
-      isImplicit: false,
-      leases: { none: {} },
-      documents: { none: {} },
-      maintenanceRequests: { none: {} },
-      applications: { none: {} },
-    },
+  const result = await propertiesDb(session.organizationId).createUnit(propertyId, parsed.data, {
+    id: session.subjectId,
+    name: session.name,
   });
-  revalidatePath('/properties');
+  if (!result.ok) return failed(result.errors);
   revalidatePath(`/properties/${propertyId}`);
-  redirect(
-    `/properties/${propertyId}?notice=${result.count ? 'unit-deleted' : 'unit-delete-blocked'}`,
-  );
+  return { ok: true, message: `${unitName(parsed.data.number ?? '')} added.` };
 }

@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
-import { Alert, NoticeToast } from '@/components/ui';
+import { NoticeToast } from '@/components/ui';
 import { UnitOverview, PropertyOverview } from '@/components/workspace/WorkspaceOverview';
 import { requireTeam } from '@/lib/auth/access';
 import { may, runsAll } from '@/lib/auth/areas';
@@ -36,17 +36,10 @@ export default async function PropertyOverviewPage({
 
   if (unit && !unit.isImplicit) {
     const photos = await listWorkspacePhotos(session.organizationId, { kind: 'unit', id: unit.id });
-    const canDelete =
-      !unit.isImplicit &&
-      unit.leaseHistory.length === 0 &&
-      unit.maintenance.length === 0 &&
-      unit.files.length === 0 &&
-      unit.photos.length === 0;
     return (
       <UnitOverview
         who={session}
         unit={{ ...unit, photos }}
-        canDelete={canDelete}
         timeline={timeline}
         payments={payments}
         signals={signals}
@@ -66,12 +59,6 @@ export default async function PropertyOverviewPage({
         <NoticeToast message="Property and its ROI analysis saved" />
       )}
       {notice === 'unit-deleted' && <NoticeToast message="Unit deleted" />}
-      {notice === 'unit-delete-blocked' && (
-        <Alert tone="warning">
-          This unit has linked records or is the single-family home unit, so it could not be
-          deleted.
-        </Alert>
-      )}
       <PropertyOverview
         who={session}
         property={{ ...property, photos }}

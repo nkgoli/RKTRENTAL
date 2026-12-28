@@ -1,23 +1,8 @@
 'use client';
 
 import { useActionState, useEffect, useId, useRef, useState } from 'react';
-import {
-  Alert,
-  Button,
-  ConfirmDialog,
-  Field,
-  FormRow,
-  Input,
-  Select,
-  useToast,
-} from '@/components/ui';
-import { useChanged } from '@/components/ui/changed';
-import {
-  createPropertyAction,
-  savePropertyPageAction,
-  setPropertyArchivedAction,
-  type FormState,
-} from '../actions';
+import { Alert, Button, Check, Field, FormRow, Input, Select } from '@/components/ui';
+import { createPropertyAction, savePropertyPageAction, type FormState } from '../actions';
 import { valuesFrom } from '@/components/analysis/fields';
 import { OwnerDialog } from '@/components/owners/OwnerDialog';
 import type { AnalysisPayload } from '@/lib/analysis';
@@ -38,10 +23,23 @@ export type EditableProperty = {
   state: string;
   postalCode: string;
   yearBuilt: number | null;
+  hasSharedLaundry: boolean;
+  isFloodZone: boolean;
   ownerId: string | null;
   unitCount: number;
   roiInputs: PropertyRoiInputs;
 };
+
+/** Its type is chosen beside these. */
+const BASICS = [
+  ...(['name', 'street', 'city', 'state', 'postalCode', 'yearBuilt', 'ownerId'] as const),
+  ...(['hasSharedLaundry', 'isFloodZone'] as const),
+];
+/** What a field says at first. A ticked box says "on". */
+function saidAtFirst(value: string | number | boolean | null): string {
+  if (typeof value === 'boolean') return value ? 'on' : '';
+  return String(value ?? '');
+}
 
 /** Edit Property opened from Returns & ROI to change the analysis baseline. */
 export type RoiEditContext = {
@@ -86,18 +84,7 @@ export function PropertyForm({
   const [adding, setAdding] = useState(false);
   const [values, setValues] = useState<Record<string, string>>(() =>
     initial
-      ? Object.fromEntries(
-          [
-            'name',
-            'street',
-            'city',
-            'state',
-            'postalCode',
-            'yearBuilt',
-            'ownerId',
-            'unitCount',
-          ].map((key) => [key, String(initial[key as keyof EditableProperty] ?? '')]),
-        )
+      ? Object.fromEntries(BASICS.map((key) => [key, saidAtFirst(initial[key])]))
       : { unitCount: '' },
   );
   // From ROI, fields show the values the analysis uses; only fields you change are saved.
@@ -115,6 +102,12 @@ export function PropertyForm({
       },
     };
   }
+  const tickProps = (name: string) => ({
+    name,
+    checked: values[name] === 'on',
+    onChange: ({ target }: React.ChangeEvent<HTMLInputElement>) =>
+      setValues((previous) => ({ ...previous, [name]: saidAtFirst(target.checked) })),
+  });
   const e = { ...state.errors };
   // Clear the local minimum error immediately without discarding server-side validation.
   if (e.unitCount === 'Enter at least 1 unit.' && Number(values.unitCount) >= 1) delete e.unitCount;
@@ -131,6 +124,8 @@ export function PropertyForm({
         ref={form}
         className={styles.propertyForm}
         action={action}
+        // A refused save would put lists and ticks back to what they were at first.
+        onReset={(event) => event.preventDefault()}
         noValidate
         aria-busy={saving}
       >
@@ -142,22 +137,10 @@ export function PropertyForm({
           <input
             type="hidden"
             name="changedBasics"
-            value={JSON.stringify(
-              [
-                'name',
-                'street',
-                'city',
-                'state',
-                'postalCode',
-                'yearBuilt',
-                'ownerId',
-                'type',
-              ].filter(
-                (key) =>
-                  (key === 'type' ? type : values[key]) !==
-                  String(initial[key as keyof EditableProperty] ?? ''),
-              ),
-            )}
+            value={JSON.stringify([
+              ...BASICS.filter((key) => values[key] !== saidAtFirst(initial[key])),
+              ...(type === initial.type ? [] : ['type']),
+            ])}
           />
         )}
         {state.message && !state.ok && <Alert tone="warning">{state.message}</Alert>}
@@ -279,6 +262,12 @@ export function PropertyForm({
               </button>
             </div>
           </FormRow>
+          {initial && (
+            <div className={styles.traits}>
+              <Check label="Shared laundry" {...tickProps('hasSharedLaundry')} />
+              <Check label="Flood zone" {...tickProps('isFloodZone')} />
+            </div>
+          )}
         </section>
         <PropertyRoiFields
           values={roiValues}
@@ -335,56 +324,4 @@ export function AddPropertyForm({
   onCancel: () => void;
 }) {
   return <PropertyForm owners={owners} cancelHref="/properties" onCancel={onCancel} />;
-}
-
-export function ArchiveButton({
-  propertyId,
-  archived,
-  propertyName = 'property',
-  compact,
-}: {
-  propertyId: string;
-  archived: boolean;
-  propertyName?: string;
-  /** Small button with no top margin, for the overview's archive row. */ compact?: boolean;
-}) {
-  const [state, action, pending] = useActionState(setPropertyArchivedAction, empty);
-  const [open, setOpen] = useState(false);
-  const toast = useToast();
-  useChanged(state, () => {
-    if (state.ok) setOpen(false);
-  });
-  useEffect(() => {
-    if (state.ok) toast.success(state.message ?? 'Property updated');
-  }, [state, toast]);
-  return (
-    <div className="row" style={compact ? undefined : { marginTop: 12 }}>
-      <Button
-        type="button"
-        onClick={() => setOpen(true)}
-        variant={archived ? 'secondary' : 'danger'}
-        size={compact ? 'sm' : 'md'}
-        disabled={pending}
-      >
-        {archived ? 'Restore property' : 'Archive property'}
-      </Button>
-      <ConfirmDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={`${archived ? 'Restore' : 'Archive'} ${propertyName}?`}
-        description={
-          archived
-            ? 'It returns to your active portfolio.'
-            : 'It leaves your active portfolio. Its records stay saved and you can restore it later.'
-        }
-        confirmLabel={pending ? 'Saving…' : archived ? 'Restore property' : 'Archive property'}
-        tone={archived ? 'primary' : 'danger'}
-        pending={pending}
-        action={action}
-        fields={{ propertyId, archived: String(!archived) }}
-      >
-        {state.message && !state.ok && <FieldError message={state.message} />}
-      </ConfirmDialog>
-    </div>
-  );
 }

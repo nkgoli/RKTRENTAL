@@ -10,9 +10,7 @@ import type { PropertyDetail, UnitDetail } from '@/lib/properties/data';
 vi.mock('@/app/(manager)/properties/_components/ManagedUploads', () => ({
   FilesUploader: () => <button type="button">Upload files</button>,
 }));
-vi.mock('@/components/units/DeleteUnitControl', () => ({
-  DeleteUnitControl: () => <button type="button">Delete</button>,
-}));
+vi.mock('@/app/(manager)/properties/home-actions', () => ({}));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/unscoped',
   useSearchParams: () => new URLSearchParams(),
@@ -43,6 +41,7 @@ const property = {
 
 const unit = {
   id: 'unit-1', number: '4B', isImplicit: false, bedrooms: 2, bathrooms: 1.5, squareFeet: 900, listedRent: 2000, marketRent: 2100, floor: 4, amenities: ['Balcony'], status: 'VACANT',
+  facts: { number: '4B', bedrooms: 2, bathrooms: 1.5, squareFeet: 900, floor: 4, listedRent: 2000, marketRent: 2100, amenities: ['Dishwasher'], hasBalconyPatio: true, status: 'VACANT' },
   property: { id: 'property-1', name: 'Maple Court', type: 'MULTI_UNIT', archived: false },
   currentLease: null, leaseHistory: [], maintenance: [], openRepairs: 0, photos: [], files: [],
 } as unknown as UnitDetail;
@@ -155,7 +154,8 @@ describe('property and unit workspace render', () => {
     expect(wordsOf(html)).toContain('1 of 1 unit · fully occupied');
     expect(html).toContain('Rent roll');
     expect(html).not.toContain('All caught up');
-    expect(html).toContain('aria-label="Archive property"');
+    expect(html).toContain('Archive property</button>');
+    expect(html).toContain('Delete property</button>');
     expect(html).not.toContain('Asks for confirmation first');
   });
 
@@ -185,7 +185,7 @@ describe('property and unit workspace render', () => {
   });
 
   it('renders one lease card, read-only unit facts and empty-state next steps', () => {
-    const html = renderToStaticMarkup(<UnitOverview who={manager} unit={unit} canDelete />);
+    const html = renderToStaticMarkup(<UnitOverview who={manager} unit={unit} />);
 
     expect(html).toContain('Lease terms');
     expect(html).not.toContain('Current lease');
@@ -194,7 +194,8 @@ describe('property and unit workspace render', () => {
     expect(html).not.toContain('Maintenance at a glance');
     expect(html).not.toContain('<dt>Status</dt>');
     expect(html).toContain('Unit facts');
-    expect(html).toContain('Balcony');
+    expect(html).toContain('Dishwasher');
+    expect(html).toContain('Balcony or patio');
     expect(html).toContain('Create a lease for this unit');
     expect(html).not.toContain('Photos &amp; documents');
     expect(html).not.toContain('Unit documents');

@@ -47,6 +47,17 @@
 .off {
   opacity: 0.28;
 }
+/* The place of a home where a building has none. */
+.bare {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 1px dashed var(--rr-border-strong);
+  color: var(--design-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
 .no {
   font-weight: 600;
   line-height: 20px;

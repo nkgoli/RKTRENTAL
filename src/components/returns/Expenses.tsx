@@ -7,7 +7,7 @@ import { Badge, Button, Card, cx, Pagination, SearchField, Table } from '@/compo
 import { EXPENSE_CATEGORY_LABELS } from '@/lib/expenses/core';
 import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
 import { formatMoney } from '@/lib/ledger/statement';
-import { formatMoney as formatDollars } from '@/lib/properties/format';
+import { formatDollars } from '@/lib/properties/format';
 import type { EntryProperty } from './EntryDialog';
 import type { ExpenseList } from './expense-view';
 import { ExpenseDialog, RepeatingDialog } from './ExpenseDialog';

@@ -23,13 +23,13 @@ import {
 } from '@/lib/properties/format';
 import type { SavedOwner } from '@/lib/owners/service';
 import type { OverviewSignals, PropertyDetail, UnitDetail } from '@/lib/properties/data';
-import { ArchiveButton } from '@/app/(manager)/properties/_components/PropertyForm';
+import type { UnitInput } from '@/lib/properties/validation';
 import { ChooseOwner } from '@/components/owners/ChooseOwner';
-import { DeleteUnitControl } from '@/components/units/DeleteUnitControl';
 import { daysBetween, type Timeline } from '@/lib/workspace/timeline';
 import type { PaymentsMonth } from '@/lib/workspace/timeline-data';
-import { PropertyFactsCard, UnitFactsCard } from './InlineFacts';
+import { FactsCard, PropertyFactsCard } from './Facts';
 import { LeaseTimeline } from './LeaseTimeline';
+import { PlaceActions } from './PlaceActions';
 import { AddUnitDialog } from '@/app/(manager)/properties/_components/AddUnitDialog';
 import {
   activeUnits,
@@ -58,6 +58,19 @@ const applicantStatus: Record<string, string> = {
 
 function Arrow() {
   return <span aria-hidden="true">→</span>;
+}
+
+/** What a home is like, with what it is let for only where that is somebody's to know. */
+function Facts({ who, unitId, facts }: { who: Member; unitId: string; facts: UnitInput }) {
+  const rents = may(who, 'MONEY', 'LEASING');
+  return (
+    <FactsCard
+      unitId={unitId}
+      facts={rents ? facts : { ...facts, listedRent: null, marketRent: null }}
+      rents={rents}
+      edits={runsAll(who)}
+    />
+  );
 }
 
 /**
@@ -328,21 +341,30 @@ function PropertyUnits({
   );
   const phoneRest = (priority.length ? rest : rest.slice(3)).map((u) => view(byId.get(u.id)!));
 
+  const archived = runsAll(who) && !property.archived ? property.units.length - all.length : 0;
   return (
     <Card flush id="units" className={styles.units}>
       <div className="card-header">
         <h3>Units</h3>
-        <div className={styles.unitActions}>
-          {leasing && (
-            <Link className={styles.stepLink} href={`/properties/${property.id}/leases`}>
-              Lease history
-              <Arrow />
-            </Link>
-          )}
+        <div className={cx(styles.unitActions, archived > 0 && styles.manyActions)}>
+          <div className={styles.unitLinks}>
+            {archived > 0 && (
+              <Link className={styles.stepLink} href="/properties/archived">
+                {archived} archived
+                <Arrow />
+              </Link>
+            )}
+            {leasing && (
+              <Link className={styles.stepLink} href={`/properties/${property.id}/leases`}>
+                Lease history
+                <Arrow />
+              </Link>
+            )}
+          </div>
           {!property.archived && runsAll(who) && <AddUnitDialog propertyId={property.id} />}
         </div>
       </div>
-      {all.length === 0 && <p className={`muted ${styles.phoneEmpty}`}>No active units yet.</p>}
+      {all.length === 0 && <p className={`muted ${styles.phoneEmpty}`}>No units</p>}
       {all.length > 0 && (
         <div className={styles.phoneUnits}>
           <ul
@@ -396,7 +418,7 @@ function PropertyUnits({
             {rows.length === 0 && (
               <tr>
                 <td colSpan={3 + (rents ? 1 : 0) + (leasing ? 2 : 0)} className="muted">
-                  No active units yet.
+                  No units
                 </td>
               </tr>
             )}
@@ -457,21 +479,6 @@ function PropertyUnits({
   );
 }
 
-/** The button is its own label; its confirmation dialog states the consequence. */
-function ArchiveRow({ property }: { property: PropertyDetail }) {
-  const title = property.archived ? 'Restore property' : 'Archive property';
-  return (
-    <section className={styles.archiveRow} aria-label={title}>
-      <ArchiveButton
-        propertyId={property.id}
-        propertyName={property.name}
-        archived={property.archived}
-        compact
-      />
-    </section>
-  );
-}
-
 /** Up to three live next steps: open repairs, expiring leases and vacancy. */
 export function propertyNextSteps(
   who: Member,
@@ -497,7 +504,7 @@ export function propertyNextSteps(
       href: `${base}/maintenance`,
     });
   }
-  if (!may(who, 'LEASING')) return steps;
+  if (!may(who, 'LEASING') || property.archived) return steps;
   const expiring = property.stats.expiringLeases;
   if (expiring) {
     const first = firstExpiring(units, today);
@@ -558,15 +565,14 @@ export function PropertyOverview({
   const today = timeline?.today ?? new Date();
   const live = activeUnits(property.units);
   const units = live.map((unit) => ({ ...unit, leaseEnd: termOf(unit, timeline).end }));
-  const multiUnit = live.some((unit) => !unit.isImplicit);
-  const occupancyPct = live.length ? Math.round((property.stats.occupied / live.length) * 100) : 0;
+  const house = live.length === 1 && live[0].isImplicit ? live[0] : null;
   const steps = propertyNextSteps(who, property, today, signals);
   const base = `/properties/${property.id}`;
   const [money, leasing] = [may(who, 'MONEY'), may(who, 'LEASING')];
   const stats: SummaryStat[] = [
     {
       label: 'Occupancy',
-      value: `${occupancyPct}%`,
+      value: live.length ? `${Math.round((property.stats.occupied / live.length) * 100)}%` : '—',
       detail: occupancyDetail(units, property.stats.occupied),
     },
   ];
@@ -620,6 +626,8 @@ export function PropertyOverview({
             state: property.state,
             postalCode: property.postalCode,
             yearBuilt: property.yearBuilt,
+            hasSharedLaundry: property.hasSharedLaundry,
+            isFloodZone: property.isFloodZone,
           }}
           links={
             (money || leasing) && (
@@ -643,7 +651,17 @@ export function PropertyOverview({
         />
       </div>
       <div className={styles.unitsArea}>
-        {multiUnit ? (
+        {house ? (
+          <>
+            <Facts who={who} unitId={house.id} facts={house.facts} />
+            {timeline && (
+              <Card aria-label="Lease timeline">
+                <CardHeader title="Lease timeline" />
+                <LeaseTimeline timeline={timeline} propertyId={property.id} />
+              </Card>
+            )}
+          </>
+        ) : (
           <PropertyUnits
             who={who}
             property={property}
@@ -652,23 +670,25 @@ export function PropertyOverview({
             signals={signals}
             today={today}
           />
-        ) : (
-          timeline && (
-            <Card aria-label="Lease timeline">
-              <CardHeader title="Lease timeline" />
-              <LeaseTimeline timeline={timeline} propertyId={property.id} />
-            </Card>
-          )
         )}
       </div>
       {runsAll(who) && (
         <div className={styles.archiveArea}>
-          <ArchiveRow property={property} />
+          <PlaceActions
+            place={{ propertyId: property.id }}
+            noun="property"
+            name={property.name}
+            archived={property.archived}
+            after="/properties?notice=property-deleted"
+          />
         </div>
       )}
     </div>
   );
 }
+
+/** It was put away, or its whole building was. Nobody can move in there. */
+const isArchived = (unit: UnitDetail) => unit.status === 'ARCHIVED' || unit.property.archived;
 
 function UnitLeaseSummary({ unit, who }: { unit: UnitDetail; who: Member }) {
   const current = unit.currentLease;
@@ -677,7 +697,7 @@ function UnitLeaseSummary({ unit, who }: { unit: UnitDetail; who: Member }) {
     return (
       <div className={styles.emptyLease}>
         <strong>No active lease on this unit.</strong>
-        {leasing && (
+        {leasing && !isArchived(unit) && (
           <Link className="btn btn-primary btn-sm" href={`/leases/new?unit=${unit.id}`}>
             Create lease
           </Link>
@@ -786,7 +806,7 @@ export function unitNextSteps(
       href: `${base}/maintenance?unit=${unit.id}`,
     });
   }
-  if (!may(who, 'LEASING')) return steps;
+  if (!may(who, 'LEASING') || isArchived(unit)) return steps;
   if (!lease) {
     steps.push({
       eyebrow: 'Lease',
@@ -812,7 +832,7 @@ export function unitNextSteps(
     steps.push({
       eyebrow: 'Pricing',
       heading: `${formatMoney(rentGap)} below market rent`,
-      detail: `Listed ${formatMoney(unit.listedRent)} · market ${formatMoney(unit.marketRent)}`,
+      detail: `Asking ${formatMoney(unit.listedRent)} · market ${formatMoney(unit.marketRent)}`,
       linkLabel: 'Review pricing',
       href: `${base}/listing?unit=${unit.id}`,
     });
@@ -832,14 +852,12 @@ export function unitNextSteps(
 export function UnitOverview({
   who,
   unit,
-  canDelete,
   timeline,
   payments,
   signals,
 }: {
   who: Member;
   unit: UnitDetail;
-  canDelete: boolean;
   timeline?: Timeline;
   payments?: PaymentsMonth;
   signals?: OverviewSignals;
@@ -903,36 +921,7 @@ export function UnitOverview({
         </Card>
       </div>
       <div className={styles.unitsArea}>
-        <UnitFactsCard
-          propertyId={unit.property.id}
-          unitId={unit.id}
-          implicit={unit.isImplicit}
-          hasActiveLease={!!currentLease}
-          initial={{
-            number: unit.number,
-            status: unit.status,
-            bedrooms: unit.bedrooms,
-            bathrooms: unit.bathrooms,
-            squareFeet: unit.squareFeet,
-            listedRent: rents ? unit.listedRent : null,
-            marketRent: rents ? unit.marketRent : null,
-            floor: unit.floor,
-            amenities: unit.amenities,
-          }}
-          rents={rents}
-          edits={runsAll(who)}
-          footer={
-            runsAll(who) && (
-              <DeleteUnitControl
-                propertyId={unit.property.id}
-                unitId={unit.id}
-                unitLabel={unitName(unit)}
-                disabled={unit.isImplicit || !canDelete}
-                implicit={unit.isImplicit}
-              />
-            )
-          }
-        />
+        <Facts who={who} unitId={unit.id} facts={unit.facts} />
       </div>
       {timeline && (
         <div className={styles.archiveArea}>
@@ -942,6 +931,18 @@ export function UnitOverview({
               <LeaseTimeline timeline={timeline} propertyId={unit.property.id} />
             </details>
           </Card>
+        </div>
+      )}
+      {runsAll(who) && (
+        <div className={styles.archiveArea}>
+          <PlaceActions
+            place={{ unitId: unit.id }}
+            noun="unit"
+            name={unitName(unit)}
+            archived={unit.status === 'ARCHIVED'}
+            restorable={!unit.property.archived}
+            after={`${base}?notice=unit-deleted`}
+          />
         </div>
       )}
     </div>

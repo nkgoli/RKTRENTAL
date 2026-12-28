@@ -67,6 +67,10 @@ propagate; they are never disguised as missing data. DTOs are plain JSON (ISO st
 | `purchasePrice`, `downPayment`        | Denominators only. Cash invested = down payment, else the price less a known loan amount; unknown while nobody said how much was borrowed.                                                                                                                                                                                                                                 |
 | Never used                            | Appreciation, projected/forecast rent (`roiInputs`), listed/market rent, vacancy, assumed debt, zero-filled expenses (`excludedAssumptions`).                                                                                                                                                                                                                              |
 
+The purchase figures are the ones of Returns (`purchaseOf` in `src/lib/returns/purchase.ts`): a loan
+can also follow from **Down payment (%)**, and a recorded down payment is dropped as soon as the
+price or the loan is changed by hand (`roiStorage`).
+
 ## Observations and coverage
 
 `ActualAmount.status` keeps three cases distinct:

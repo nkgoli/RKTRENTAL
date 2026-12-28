@@ -18,7 +18,7 @@ export type TaxBooks = {
   id: string;
   name: string;
   address: string;
-  /** The day it was archived. */
+  /** The day it was archived, or given up before that. */
   archivedOn: string | null;
   rent: ByYear<Cents>;
   costs: ByYear<Partial<Record<ExpenseCategoryValue, Cents>>>;

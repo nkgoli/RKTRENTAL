@@ -5,9 +5,9 @@ import { draftNotice } from '@/components/lease-create/draft-notice';
 import { NoticeToast } from '@/components/ui';
 import { requireTeam } from '@/lib/auth/access';
 import { may, mayOpen } from '@/lib/auth/areas';
-import { db } from '@/lib/db/client';
 import { sessionChannel } from '@/lib/mail/channel';
 import { listVendors } from '@/lib/maintenance';
+import { propertiesDb } from '@/lib/properties/data';
 import { loadToday } from '@/lib/today/load';
 
 type Search = Record<'add' | 'filter' | 'notice', string | string[] | undefined>;
@@ -24,15 +24,14 @@ export default async function HomesPage({ searchParams }: { searchParams: Promis
     loadToday(session),
     may(session, 'REPAIRS') ? listVendors(organizationId) : [],
     sessionChannel(session),
-    mayOpen(session, '/properties/archived')
-      ? db.property.count({ where: { organizationId, archivedAt: { not: null } } })
-      : 0,
+    mayOpen(session, '/properties/archived') ? propertiesDb(organizationId).countArchived() : 0,
   ]);
-  const message = notice === 'property-archived' ? 'Property archived' : draftNotice(notice);
+  const { buildings, bare } = today.homes;
+  const message = notice === 'property-deleted' ? 'Property deleted' : draftNotice(notice);
   return (
     <>
       {message && <NoticeToast message={message} />}
-      {today.homes.buildings.length > 0 ? (
+      {buildings.length > 0 || bare.length > 0 ? (
         <HomesView
           today={today}
           vendors={vendors.map(({ name }) => name)}
@@ -40,7 +39,7 @@ export default async function HomesPage({ searchParams }: { searchParams: Promis
           archived={archived}
         />
       ) : (
-        <NoHomes who={session} />
+        <NoHomes who={session} archived={archived} />
       )}
     </>
   );

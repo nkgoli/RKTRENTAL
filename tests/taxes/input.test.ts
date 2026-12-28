@@ -43,15 +43,19 @@ describe('the interest that lenders report', () => {
 });
 
 describe('what a home is written off from', () => {
-  const parse = (buildingValue: string, rentedSince: string) =>
-    parseBuilding(form({ buildingValue, rentedSince }));
+  const parse = (buildingValue: string, rentedSince: string, until: Record<string, string> = {}) =>
+    parseBuilding(form({ buildingValue, rentedSince, ...until }), new Date('2026-12-24T15:00Z'));
 
   it('is an amount and a day, or neither', () => {
+    const still = { rentedUntil: null };
     expect(parse('$240,000', '2020-03-01')).toEqual({
       ok: true,
-      data: { buildingCents: 24_000_000, rentedSince: new Date('2020-03-01') },
+      data: { buildingCents: 24_000_000, rentedSince: new Date('2020-03-01'), ...still },
     });
-    expect(parse('', ' ')).toEqual({ ok: true, data: { buildingCents: null, rentedSince: null } });
+    expect(parse('', ' ')).toEqual({
+      ok: true,
+      data: { buildingCents: null, rentedSince: null, ...still },
+    });
     expect(parse('240,000', '')).toEqual({ ok: false, problems: { rentedSince: 'Enter a date.' } });
     expect(parse('', '2020-03-01')).toEqual({
       ok: false,
@@ -64,5 +68,21 @@ describe('what a home is written off from', () => {
         rentedSince: 'Enter a date.',
       },
     });
+  });
+
+  it('ends on a day where the home was given up, whatever else is known', () => {
+    const until = (rentedUntil: string, since = '2020-03-01', value = '240,000') => {
+      const parsed = parse(value, since, { rentedUntil });
+      return parsed.ok ? parsed.data.rentedUntil : parsed.problems;
+    };
+    expect(until('2026-10-31')).toEqual(new Date('2026-10-31'));
+    expect(until('2020-03-01')).toEqual(new Date('2020-03-01'));
+    expect(until('2026-10-31', '', '')).toEqual(new Date('2026-10-31'));
+    // It can be tomorrow where they are, but no later.
+    expect(until('2026-12-25')).toEqual(new Date('2026-12-25'));
+    expect(until('2026-12-26')).toEqual({ rentedUntil: 'This date is in the future.' });
+    expect(until('2020-02-29')).toEqual({ rentedUntil: 'This is before it was up for rent.' });
+    expect(until('')).toEqual({ rentedUntil: 'Enter a date.' });
+    expect(until('', '')).toEqual({ rentedSince: 'Enter a date.', rentedUntil: 'Enter a date.' });
   });
 });

@@ -28,7 +28,10 @@ type Options = {
 
 const homeOf = (organizationId: string, unitId: string, client: PrismaClient) =>
   client.unit.findFirst({
-    where: { id: unitId, organizationId, property: { archivedAt: null } },
+    where: {
+      ...{ id: unitId, organizationId, status: { not: 'ARCHIVED' } },
+      property: { archivedAt: null },
+    },
     select: {
       id: true,
       propertyId: true,

@@ -15,7 +15,6 @@ vi.mock('@/app/(manager)/properties/actions', () => ({
     errors: { street: 'Street address is required' },
     message: 'Please fix the highlighted fields.',
   })),
-  setPropertyArchivedAction: vi.fn(),
 }));
 vi.mock('@/app/(manager)/owners/actions', () => ({
   saveOwnerAction: vi.fn(async (_: null, form: FormData) => ({

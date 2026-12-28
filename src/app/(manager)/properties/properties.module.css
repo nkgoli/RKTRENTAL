@@ -12,13 +12,19 @@
   gap: 6px;
   font-size: 13px;
 }
-.propertyForm input,
+.propertyForm input:not([type='checkbox']),
 .propertyForm select {
   width: 100%;
   min-width: 0;
 }
 .propertyForm [aria-invalid='true'] {
   border: 2px solid var(--design-danger);
+}
+/* What a whole building has. */
+.traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
 }
 /* A new owner is added from beside the label. */
 .owner {
@@ -42,6 +48,12 @@
 .formPage {
   width: 100%;
   min-width: 0;
+}
+/* What was put away: buildings, and units of the others. */
+.archived {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rr-gap);
 }
 .basicsSection,
 .formPage .roiDetails {
@@ -162,7 +174,12 @@
   color: var(--rr-warn);
 }
 @media (max-width: 640px) {
-  .propertyForm input,
+  /* The button stands beside both lines of its row. */
+  .archived :global(.table) td:global(.end)[data-cell='status'] {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+  .propertyForm input:not([type='checkbox']),
   .propertyForm select {
     min-height: 44px;
     font-size: 16px;
